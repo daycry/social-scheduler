@@ -199,14 +199,45 @@ test.describe('axe · login social, cuentas vinculadas y consentimiento', { tag:
         await loginAs(page, user);
         await confirmPassword(page, user.password);
         await page.goto('/profile');
-        await page.getByRole('button', { name: 'Eliminar cuenta', exact: true }).click();
+        const deletePasswords: (string | undefined)[] = [];
+        page.on('request', request => {
+            if (request.method() === 'DELETE' && new URL(request.url()).pathname === '/profile') {
+                deletePasswords.push(request.postDataJSON()?.password);
+            }
+        });
+        const openDialog = page.getByRole('button', { name: 'Eliminar cuenta', exact: true });
+        await openDialog.focus();
+        await page.keyboard.press('Enter');
         const dialog = page.getByRole('alertdialog', { name: '¿Seguro que quieres eliminar tu cuenta?' });
         const password = dialog.getByLabel('Contraseña', { exact: true });
         await expect(password).toBeFocused();
+        await expect(dialog).toHaveAccessibleDescription(/Esta acción es permanente/);
         const id = await password.getAttribute('id');
         expect(id).toBeTruthy();
         await expect(page.locator(`[id="${id}"]`)).toHaveCount(1);
         await expect(page.locator(`[id="${id}-error"]`)).toHaveCount(1);
+
+        await page.keyboard.press('Escape');
+        await expect(dialog).toHaveCount(0);
+        await expect(openDialog).toBeFocused();
+        expect(deletePasswords).toHaveLength(0);
+
+        await page.keyboard.down('Enter');
+        await expect(password).toBeFocused();
+        await page.keyboard.down('Enter');
+        await page.keyboard.up('Enter');
+        await page.keyboard.press('Escape');
+        await expect(dialog).toHaveCount(0);
+        await expect(openDialog).toBeFocused();
+        expect(deletePasswords).toHaveLength(0);
+
+        const invalidPassword = 'deliberately-incorrect-test-password';
+        await openDialog.click();
+        await expect(password).toBeFocused();
+        await password.fill(invalidPassword);
+        await password.press('Enter');
+        await expect(password).toHaveAttribute('aria-invalid', 'true');
+        expect(deletePasswords).toEqual([invalidPassword]);
     });
 
     test('consentimiento OAuth: pantalla de autorización y pantalla de error', async ({ page, request, baseURL }) => {

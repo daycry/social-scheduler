@@ -608,6 +608,7 @@
 ### M-05 — Restauración de copia (A-03)
 - **Qué revisar**: Restaurar un respaldo en un entorno limpio
 - **Por qué no se automatiza**: Requiere destino externo y servidor
+- **Evidencia local**: Copia cifrada de MySQL y medios, recuperación en una base vacía y arranque de Laravel por HTTP. Falta repetir con una copia recuperada del destino externo. [Ensayo local](testing/local-followup/report.md)
 - **Criterio de aceptación**:
   - [ ] La aplicación arranca con los datos restaurados
 - **Cubre tareas**: T-09
@@ -615,6 +616,7 @@
 ### M-06 — Despliegue en el VPS (A-06, A-10, E-05, E-18)
 - **Qué revisar**: Desplegar con el script nuevo, comprobar workers y cabeceras
 - **Por qué no se automatiza**: Requiere el VPS
+- **Evidencia local**: Sintaxis y `--dry-run` del despliegue, migraciones en MySQL, salud después de restaurar y exportación ZIP consumida por el worker en el entorno E2E. [Ensayo local](testing/local-followup/report.md)
 - **Criterio de aceptación**:
   - [ ] Mantenimiento corto
   - [ ] Colas consumidas
@@ -631,6 +633,7 @@
 ### M-08 — Revisión visual del modo oscuro (F-25)
 - **Qué revisar**: Recorrer toda la UI en oscuro
 - **Por qué no se automatiza**: Juicio visual
+- **Evidencia local**: 21 vistas y estados en tres tamaños de pantalla. La revisión completa incluye los demás estados y vistas de la aplicación. [Ensayo local](testing/local-followup/report.md)
 - **Criterio de aceptación**:
   - [ ] Sin texto ilegible ni iconos perdidos
 - **Cubre tareas**: T-97, T-98
@@ -638,6 +641,7 @@
 ### M-09 — Protección de `main` (A-02)
 - **Qué revisar**: Ejecutar `protect-main.sh` y comprobar que no se fusiona con CI roja
 - **Por qué no se automatiza**: Requiere permisos de administrador del repo
+- **Estado verificado el 2026-11-28**: Protección activa. La API de GitHub confirma que `main` exige una PR actualizada y el check `tests` de GitHub Actions, también a los administradores. [Evidencia](testing/local-followup/report.md)
 - **Criterio de aceptación**:
   - [ ] Fusión bloqueada con `CI / tests` en rojo
 - **Cubre tareas**: T-10
@@ -653,11 +657,12 @@
 - **Qué revisar**: Abrir el PPTX exportado en PowerPoint/LibreOffice
 - **Por qué no se automatiza**: Juicio visual en software externo
 - **Criterio de aceptación**:
-  - [ ] Se abre sin reparar y respeta el diseño
+  - [x] Se abre sin reparar y respeta el diseño de la muestra de dos páginas en PowerPoint y LibreOffice (2026-11-28). [Ensayo local](testing/local-followup/report.md)
 - **Cubre tareas**: T-35
 
 ### M-12 — Accesibilidad con lector de pantalla (D-05, D-10, D-17)
 - **Entorno**: Navegador de escritorio, lector de pantalla activo y una cuenta de pruebas en la aplicación. Anotar navegador, lector y versiones.
+- **Evidencia local**: El foco, el teclado y la semántica del navegador se verifican por separado de los anuncios del lector de pantalla. [Ensayo local](testing/local-followup/report.md)
 - **Pasos**:
   1. En el compositor, abrir «Enlace con UTM» con Enter. Escuchar el título del diálogo y el nombre del primer campo. Recorrerlo con Tab y Mayús+Tab. Pulsar Escape y confirmar que se anuncia el botón que lo abrió.
   2. Abrir la confirmación de eliminar cuenta desde el perfil, escuchar su consecuencia y cerrarla con Escape sin enviar el formulario.

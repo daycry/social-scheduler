@@ -21,6 +21,12 @@ const confirmUserDeletion = () => {
     nextTick(() => passwordInput.value.focus());
 };
 
+/** @param {KeyboardEvent} event */
+function ignoreRepeatedEnter(event) {
+    // Al abrir con Enter, la misma pulsación puede repetirse sobre la contraseña al cambiar el foco.
+    if (event.repeat) event.preventDefault();
+}
+
 const deleteUser = () => {
     form.delete(route('profile.destroy'), {
         preserveScroll: true,
@@ -49,7 +55,7 @@ const closeModal = () => {
             </p>
         </header>
 
-        <DangerButton @click="confirmUserDeletion">Eliminar cuenta</DangerButton>
+        <DangerButton type="button" @click="confirmUserDeletion">Eliminar cuenta</DangerButton>
 
         <BaseDialog
             v-if="confirmingUserDeletion"
@@ -62,7 +68,7 @@ const closeModal = () => {
             aria-label="¿Seguro que quieres eliminar tu cuenta?"
             @close="closeModal"
         >
-            <div class="p-6">
+            <form class="p-6" @keydown.enter="ignoreRepeatedEnter" @submit.prevent="deleteUser">
                 <h2 class="text-lg font-medium text-foreground-strong"> ¿Seguro que quieres eliminar tu cuenta? </h2>
 
                 <p id="delete-account-description" class="mt-1 text-sm text-foreground-muted">
@@ -86,7 +92,6 @@ const closeModal = () => {
                             type="password"
                             class="mt-1 block w-3/4"
                             placeholder="Contraseña"
-                            @keyup.enter="deleteUser"
                         />
                     </FormField>
                 </div>
@@ -95,15 +100,15 @@ const closeModal = () => {
                     <SecondaryButton :disabled="form.processing" @click="closeModal"> Cancelar </SecondaryButton>
 
                     <DangerButton
+                        type="submit"
                         class="ms-3"
                         :class="{ 'opacity-25': form.processing }"
                         :disabled="form.processing"
-                        @click="deleteUser"
                     >
                         Eliminar cuenta
                     </DangerButton>
                 </div>
-            </div>
+            </form>
         </BaseDialog>
     </section>
 </template>

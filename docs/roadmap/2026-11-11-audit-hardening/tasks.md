@@ -458,7 +458,9 @@ estado: completado
 
 **Evidencia**: `bash -n deploy/github/protect-main.sh` → sin salida. `bash deploy/github/protect-main.sh --dry-run` (solo lectura: `gh api` GET) → «sin proteccion» actual y el JSON que se aplicaría; no se ejecutó la aplicación ni se cambió nada en GitHub. `gh api …/commits/main/check-runs` → check-run `tests`. YAML del workflow de aviso válido (`yaml.safe_load`). Pest/Playwright: no aplican (sin código PHP).
 
-**Decisiones**: El estado requerido en la API es `tests` (nombre del job), no `CI / tests` (así solo se ve en la UI de la PR); documentado y configurable con `CHECK_CONTEXT`. `APPROVALS=0` y `enforce_admins=true` por defecto (un único desarrollador que es administrador: sin esto A-02 seguiría abierto; hotfix con `ENFORCE_ADMINS=false` o `--revert`, documentado). Aviso: workflow nuevo `ci-failure-notify.yml` (workflow_run, issue deduplicada por título, cierre automático al volver a verde; valores del evento pasados por `env`, no interpolados en el script). `ci.yml` no se modificó. Pendiente del usuario: ejecutar el script con permisos de admin.
+**Decisiones**: El estado requerido en la API es `tests` (nombre del job), no `CI / tests` (así solo se ve en la UI de la PR); documentado y configurable con `CHECK_CONTEXT`. `APPROVALS=0` y `enforce_admins=true` por defecto (un único desarrollador que es administrador: sin esto A-02 seguiría abierto; hotfix con `ENFORCE_ADMINS=false` o `--revert`, documentado). Aviso: workflow nuevo `ci-failure-notify.yml` (workflow_run, issue deduplicada por título, cierre automático al volver a verde; valores del evento pasados por `env`, no interpolados en el script). `ci.yml` no se modificó.
+
+**Activación (2026-11-28).** Con autorización del usuario se ejecutó `bash deploy/github/protect-main.sh --yes`. La API de GitHub confirmó PR obligatoria, rama actualizada, check `tests` de GitHub Actions obligatorio (app `15368`), administradores incluidos y bloqueo de force push y de borrado de la rama. [Evidencia y prueba pendiente](testing/local-followup/report.md).
 
 **Notas**: Tamaño S. Qué se puede hacer ya: script y docs. Queda a la espera (U): ejecutar el script con permisos de administrador del repo. No se ejecuta desde el plan; los merges los hace el usuario. **A la espera (no bloquea la fase)**: Ejecución del script con permisos de admin en GitHub (usuario).
 
@@ -2542,7 +2544,7 @@ Cierre verificado de T-55. Pest completo pasó 4.137 pruebas, con 9 omitidas y 2
 - **Previsión IA**: 300k in / 80k out tok · ⚠️ verificar € (precio de tokens sin confirmar)
 - **Dependencias**: T-54
 - **Tipo**: frontend
-- **Archivos**: `resources/js/Components/BaseDialog.vue`, `resources/js/Components/Modal.vue`, `resources/js/Components/Studio/StudioDialog.vue`, `resources/js/Components/UtmModal.vue`
+- **Archivos**: `resources/js/Components/BaseDialog.vue`, `resources/js/Components/Modal.vue`, `resources/js/Components/Studio/StudioDialog.vue`, `resources/js/Components/UtmModal.vue`, `resources/js/Pages/Profile/Partials/DeleteUserForm.vue`, `tests/e2e/a11y.spec.ts`
 - **Cubre**: D-05
 - **Cubre (unificación)**: U-10
 - **Cubre (tests)**: E2E-08, M-12
@@ -2569,6 +2571,10 @@ Cierre verificado de T-55. Pest completo pasó 4.137 pruebas, con 9 omitidas y 2
 RED: `base-dialog.test.mjs` encontró la confirmación de borrado de cuenta sin `alertdialog` y la paleta de búsqueda como `alertdialog`; `theme-ui-palette.test.mjs` no encontró el respaldo para el fondo modal · 2026-11-28.
 
 **Correcciones de la revisión (2026-11-28).** Las cuatro confirmaciones destructivas del perfil anuncian su consecuencia y bloquean el cierre mientras se envían. Buscar, ayuda y onboarding usan el rol de diálogo y sus selectores E2E se han actualizado. El fondo modal declara un respaldo RGB para cada tema.
+
+RED: `a11y.spec.ts` no pudo cerrar con Escape el diálogo de borrado de perfil tras abrirlo con Enter porque la apertura envió un `DELETE /profile` con contraseña vacía. La prueba posterior también reprodujo el envío al mantener Enter pulsado · 2026-11-28.
+
+**Seguimiento M-12 (2026-11-28).** El disparador abre el diálogo y el formulario nativo procesa la confirmación. El formulario ignora las repeticiones de Enter cuando el foco pasa del disparador a la contraseña. El lector de pantalla sigue pendiente. [Evidencia local](testing/local-followup/report.md).
 
 **Preparación T-56 (2026-11-17).** La copia aislada integra el diálogo nativo común para el perfil, el compositor, el calendario y el Estudio, incluidas la presentación y la confirmación anidada de tablas. Se adaptaron los arneses de montaje de Vue al extraer el diálogo. Pasaron 71 pruebas focales y, al combinar con T-55, 660 de Node, lint, formato, tipos y build. El caso UTM comprueba la capa modal nativa y la vuelta de Tab en ambos sentidos. Se aplicó al checkout. RED real: el UTM anterior no era un elemento `dialog:modal` (`storage/framework/testing/t43/run-general-1fd1dd9d-04e4-46cb-81b1-0fa5f7ed8b01/results.json`). GREEN UTM 3/3 con cierre y Tab en ambas direcciones, en `storage/framework/testing/t43/run-general-6a0a31b2-0042-4e90-a5ac-307802785b5e/results.json`. Pasaron lint, formato, tipos, build y 660 pruebas de Node. La única apertura modal nativa está en BaseDialog. La regresión amplia está en marcha. Detectó que Escape deja abierto el selector de GIF con el campo de búsqueda relleno y que no se recupera el foco del botón «Añadir audio» en Instagram. Se preparó el manejo de Escape para que se procese antes de que el campo de búsqueda lo consuma. El ajuste `%TEMP%/metricool-t56-search-escape-preview.patch` pasó 23 pruebas de Node en la copia y queda pendiente de aplicar y repetir los dos recorridos de navegador. Pendientes Pest final y revisión de aceptación y calidad con Opus 5.5.
 

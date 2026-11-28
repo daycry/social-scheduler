@@ -1,18 +1,19 @@
 <script setup>
 import { computed } from 'vue';
-const props = defineProps({ selection: { type: Array, default: () => [] }, kit: Object, fonts: { type: Array, default: () => [] }, imageBusy: Boolean });
+import { STUDIO_DOCUMENT_COLORS } from '@/Studio/document';
+const props = defineProps({ selection: { type: Array, default: () => [] }, kit: Object, fonts: { type: Array, default: () => [] }, imageBusy: Boolean, chartLoading: Boolean });
 const emit = defineEmits(['patch', 'action', 'remove-background', 'edit-chart']);
 const item = computed(() => props.selection[0]);
 const patch = (key, value) => emit('patch', { [key]: value });
 const numeric = (key, event) => { const value = Number(event.target.value); if (Number.isFinite(value) && event.target.value !== '') patch(key, value); };
-const solid = computed(() => typeof item.value?.fill === 'string' ? item.value.fill : item.value?.fill?.stops?.[0]?.color ?? '#7c3aed');
+const solid = computed(() => typeof item.value?.fill === 'string' ? item.value.fill : item.value?.fill?.stops?.[0]?.color ?? STUDIO_DOCUMENT_COLORS.element);
 const gradient = (field, value) => {
-    const existing = typeof item.value.fill === 'object' ? JSON.parse(JSON.stringify(item.value.fill)) : { type: 'linear', angle: 45, stops: [{ offset: 0, color: solid.value }, { offset: 1, color: '#ffffff' }] };
+    const existing = typeof item.value.fill === 'object' ? JSON.parse(JSON.stringify(item.value.fill)) : { type: 'linear', angle: 45, stops: [{ offset: 0, color: solid.value }, { offset: 1, color: STUDIO_DOCUMENT_COLORS.white }] };
     if (field === 'angle') existing.angle = Number(value);
     else existing.stops[field === 'start' ? 0 : existing.stops.length - 1].color = value;
     patch('fill', existing);
 };
-const shadow = (key, value) => patch('shadow', { color: '#00000066', blur: 12, offsetX: 0, offsetY: 4, ...item.value.shadow, [key]: value });
+const shadow = (key, value) => patch('shadow', { color: STUDIO_DOCUMENT_COLORS.shadow, blur: 12, offsetX: 0, offsetY: 4, ...item.value.shadow, [key]: value });
 const filter = (key, value) => patch('filters', { ...item.value.filters, [key]: value });
 const table = computed(() => item.value?.type === 'table' ? item.value.table : null);
 const tableRows = computed(() => table.value?.rows.length ?? 0);
@@ -93,7 +94,7 @@ function chooseMask(type) {
                             ></select
                         ></label
                     >
-                    <p v-if="item.font_id" class="text-[10px] leading-relaxed text-accent-secondary-ink"
+                    <p v-if="item.font_id" class="text-[10px] leading-relaxed text-accent-strong"
                         >Este texto utiliza un archivo tipográfico de la marca, también en sus exportaciones.</p
                     >
                     <div class="grid grid-cols-2 gap-2"
@@ -120,19 +121,19 @@ function chooseMask(type) {
                     <div class="flex gap-2"
                         ><button
                             type="button"
-                            class="toggle font-bold"
+                            class="btn-toggle font-bold"
                             :aria-pressed="item.fontWeight === 'bold'"
                             @click="patch('fontWeight', item.fontWeight === 'bold' ? 'normal' : 'bold')"
                             >Negrita</button
                         ><button
                             type="button"
-                            class="toggle italic"
+                            class="btn-toggle italic"
                             :aria-pressed="item.fontStyle === 'italic'"
                             @click="patch('fontStyle', item.fontStyle === 'italic' ? 'normal' : 'italic')"
                             >Cursiva</button
                         ><button
                             type="button"
-                            class="toggle underline"
+                            class="btn-toggle underline"
                             :aria-pressed="item.underline"
                             @click="patch('underline', !item.underline)"
                             >Subrayado</button
@@ -173,13 +174,13 @@ function chooseMask(type) {
                                             @change="editCell(r, c, $event.target.value)" /></td></tr></tbody></table
                     ></div>
                     <div class="grid grid-cols-2 gap-2"
-                        ><button type="button" class="toggle" :disabled="tableRows >= 30" @click="addRow"
+                        ><button type="button" class="btn-tool" :disabled="tableRows >= 30" @click="addRow"
                             >Añadir fila</button
-                        ><button type="button" class="toggle" :disabled="tableRows <= 1" @click="removeRow"
+                        ><button type="button" class="btn-tool" :disabled="tableRows <= 1" @click="removeRow"
                             >Quitar fila</button
-                        ><button type="button" class="toggle" :disabled="tableCols >= 12" @click="addColumn"
+                        ><button type="button" class="btn-tool" :disabled="tableCols >= 12" @click="addColumn"
                             >Añadir columna</button
-                        ><button type="button" class="toggle" :disabled="tableCols <= 1" @click="removeColumn"
+                        ><button type="button" class="btn-tool" :disabled="tableCols <= 1" @click="removeColumn"
                             >Quitar columna</button
                         ></div
                     >
@@ -264,7 +265,7 @@ function chooseMask(type) {
                             >Color de la línea<input
                                 type="color"
                                 class="mt-1 h-8 w-full"
-                                :value="(item.stroke || '#7c3aed').slice(0,7)"
+                                :value="(item.stroke || STUDIO_DOCUMENT_COLORS.element).slice(0,7)"
                                 @input="patch('stroke',$event.target.value)" /></label
                         ><label
                             >Grosor de la línea<input
@@ -278,13 +279,17 @@ function chooseMask(type) {
                 </section>
                 <section
                     v-if="item.type === 'chart'"
-                    class="space-y-2 rounded-xl border border-accent-secondary-border bg-accent-secondary-soft p-3"
+                    class="space-y-2 rounded-xl border border-accent-border bg-accent-soft p-3"
                     ><h3 class="font-semibold">Gráfico con datos guardados</h3
                     ><p class="text-xs"
                         >Tabla {{ item.chart.binding.dataset.id }} · Revisión
                         {{ item.chart.binding.dataset.revision }} fija</p
                     ><p class="break-all font-mono text-[10px]">{{item.chart.binding.dataset.sha256}}</p
-                    ><button type="button" class="toggle bg-surface" @click="emit('edit-chart')"
+                    ><button
+                        type="button"
+                        class="btn-tool aria-busy:cursor-wait aria-busy:opacity-60"
+                        :aria-busy="chartLoading || undefined"
+                        @click="emit('edit-chart')"
                         >Editar configuración y datos del gráfico</button
                     ></section
                 ><div class="grid grid-cols-2 gap-2"
@@ -331,7 +336,7 @@ function chooseMask(type) {
                         ><input
                             type="checkbox"
                             :checked="typeof item.fill === 'object'"
-                            @change="patch('fill', $event.target.checked ? {type:'linear',angle:45,stops:[{offset:0,color:solid},{offset:1,color:'#ffffff'}]} : solid)"
+                            @change="patch('fill', $event.target.checked ? {type:'linear',angle:45,stops:[{offset:0,color:solid},{offset:1,color:STUDIO_DOCUMENT_COLORS.white}]} : solid)"
                         />Degradado</label
                     >
                     <div v-if="typeof item.fill === 'object'" class="grid grid-cols-3 gap-2"
@@ -361,7 +366,7 @@ function chooseMask(type) {
                             >Color del borde<input
                                 type="color"
                                 class="mt-1 h-8 w-full"
-                                :value="item.stroke || '#000000'"
+                                :value="item.stroke || STUDIO_DOCUMENT_COLORS.black"
                                 @input="patch('stroke',$event.target.value)" /></label
                         ><label
                             >Grosor del borde<input
@@ -402,7 +407,7 @@ function chooseMask(type) {
                         >{{ field.label
                         }}<input
                             type="range"
-                            class="w-full accent-accent-secondary-fill"
+                            class="w-full accent-accent-fill"
                             :min="field.key === 'blur' ? 0 : -1"
                             max="1"
                             step="0.05"
@@ -447,7 +452,7 @@ function chooseMask(type) {
                                 @change="patch('mask',{ type:'rounded_rect', radius:Number($event.target.value) })" /></label
                         ><button
                             type="button"
-                            class="w-full rounded-lg border border-accent-secondary-border bg-accent-secondary-soft px-3 py-2 text-xs font-medium text-accent-secondary-ink hover:bg-accent-secondary-marker disabled:opacity-50"
+                            class="w-full rounded-lg border border-accent-border bg-accent-soft px-3 py-2 text-xs font-medium text-accent-strong hover:bg-accent-marker disabled:opacity-50"
                             :disabled="imageBusy"
                             @click="emit('remove-background',item.asset_id)"
                             >Quitar fondo de imagen seleccionada</button
@@ -481,7 +486,7 @@ function chooseMask(type) {
                             min="0"
                             max="1"
                             step="0.05"
-                            class="w-full accent-accent-secondary-fill"
+                            class="w-full accent-accent-fill"
                             :value="item.volume"
                             @change="numeric('volume',$event)" /></label
                     ><label class="flex items-center gap-2"
@@ -497,7 +502,7 @@ function chooseMask(type) {
                         ><input
                             type="checkbox"
                             :checked="!!item.shadow"
-                            @change="patch('shadow',$event.target.checked ? {color:'#00000066',blur:12,offsetX:0,offsetY:4} : null)"
+                            @change="patch('shadow',$event.target.checked ? {color:STUDIO_DOCUMENT_COLORS.shadow,blur:12,offsetX:0,offsetY:4} : null)"
                         />Sombra</label
                     ><div v-if="item.shadow" class="mt-3 grid grid-cols-2 gap-2"
                         ><label
@@ -517,8 +522,9 @@ function chooseMask(type) {
                                 @change="shadow(field.key,Number($event.target.value))" /></label></div
                 ></div>
                 <div class="flex gap-2"
-                    ><button type="button" class="toggle" @click="emit('action','flip','x')">Voltear horizontal</button
-                    ><button type="button" class="toggle" @click="emit('action','flip','y')"
+                    ><button type="button" class="btn-tool" @click="emit('action','flip','x')"
+                        >Voltear horizontal</button
+                    ><button type="button" class="btn-tool" @click="emit('action','flip','y')"
                         >Voltear vertical</button
                     ></div
                 >
@@ -527,7 +533,7 @@ function chooseMask(type) {
                         v-for="align in [{key:'left',label:'Izquierda'},{key:'center',label:'Centro'},{key:'right',label:'Derecha'},{key:'top',label:'Arriba'},{key:'middle',label:'Medio'},{key:'bottom',label:'Abajo'}]"
                         :key="align.key"
                         type="button"
-                        class="toggle"
+                        class="btn-tool"
                         :aria-label="`Alinear ${align.label.toLowerCase()}`"
                         @click="emit('action','align',align.key)"
                         >{{ align.label }}</button
@@ -537,8 +543,3 @@ function chooseMask(type) {
         </template>
     </section>
 </template>
-<style scoped>
-.toggle {
-    @apply rounded-lg border border-control-border p-2 text-[11px] hover:bg-canvas aria-pressed:border-focus aria-pressed:bg-accent-secondary-marker aria-pressed:text-accent-secondary-ink;
-}
-</style>

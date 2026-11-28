@@ -17,9 +17,9 @@ export function createPreparedBarChartGeometry(handle, options = {}) {
 const DEFAULT_PALETTE = Object.freeze(['#7c3aed', '#0284c7', '#059669', '#d97706', '#dc2626', '#db2777', '#4f46e5', '#0891b2', '#65a30d', '#ea580c', '#9333ea', '#475569']);
 const KINDS = ['bar', 'column', 'bar-grouped', 'column-grouped', 'bar-stacked', 'column-stacked', 'bar-proportional', 'column-proportional', 'bar-multicolor', 'column-multicolor'];
 const FIELDS = ['kind', 'width', 'height', 'band_gap', 'series_gap', 'palette', 'opacity', 'domain_min', 'domain_max', 'tick_count'];
-const fail = message => { throw new TypeError(message); };
+const fail = (message, field) => { throw Object.assign(new TypeError(message), { field }); };
 const numeric = (value, min, max, field) => {
-    if (!Number.isFinite(value) || value < min || value > max) fail(`Gráfico.${field}: número fuera de rango.`);
+    if (!Number.isFinite(value) || value < min || value > max) fail(`Gráfico.${field}: número fuera de rango.`, `chart.options.${field}`);
 };
 // This receives only the fresh result graph created below, never arbitrary input objects.
 function immutable(value) {
@@ -51,15 +51,15 @@ export function normalizeBarChartOptions(value = {}) {
     }
     const result = { kind: 'column', width: 640, height: 360, band_gap: 0.2, series_gap: 0.1,
         opacity: 1, domain_min: null, domain_max: null, tick_count: 5, palette: DEFAULT_PALETTE, ...captured };
-    if (!KINDS.includes(result.kind)) fail('Gráfico.kind: variante desconocida.');
+    if (!KINDS.includes(result.kind)) fail('Gráfico.kind: variante desconocida.', 'chart.options.kind');
     for (const key of ['width', 'height']) numeric(result[key], 40, 8000, key);
     for (const key of ['band_gap', 'series_gap']) numeric(result[key], 0, 0.9, key);
     numeric(result.opacity, 0, 1, 'opacity'); numeric(result.tick_count, 2, 21, 'tick_count');
-    if (!Number.isInteger(result.tick_count)) fail('Gráfico.tick_count: entero requerido.');
-    for (const key of ['domain_min', 'domain_max']) if (result[key] !== null && !Number.isFinite(result[key])) fail(`Gráfico.${key}: número finito o null requerido.`);
+    if (!Number.isInteger(result.tick_count)) fail('Gráfico.tick_count: entero requerido.', 'chart.options.tick_count');
+    for (const key of ['domain_min', 'domain_max']) if (result[key] !== null && !Number.isFinite(result[key])) fail(`Gráfico.${key}: número finito o null requerido.`, 'chart.options.domain');
     if (!Array.isArray(result.palette)) fail('Gráfico.palette: lista requerida.');
     const length = Object.getOwnPropertyDescriptor(result.palette, 'length')?.value;
-    if (!Number.isInteger(length) || length < 1 || length > 24) fail('Gráfico.palette: entre 1 y 24 colores.');
+    if (!Number.isInteger(length) || length < 1 || length > 24) fail('Gráfico.palette: entre 1 y 24 colores.', 'chart.options.palette');
     const colors = Object.getOwnPropertyDescriptors(result.palette); const palette = [];
     if (Reflect.ownKeys(colors).length !== length + 1) fail('Gráfico.palette: propiedades adicionales.');
     for (let i = 0; i < length; i++) {
@@ -83,7 +83,7 @@ function geometryFromProjection(projection, config) {
     const stacked = config.kind.endsWith('stacked');
     const grouped = config.kind.endsWith('grouped');
     const multicolor = config.kind.endsWith('multicolor');
-    if (proportional && ((config.domain_min !== null && config.domain_min !== 0) || (config.domain_max !== null && config.domain_max !== 100))) fail('Gráfico: el dominio proporcional debe ser 0…100.');
+    if (proportional && ((config.domain_min !== null && config.domain_min !== 0) || (config.domain_max !== null && config.domain_max !== 100))) fail('Gráfico: el dominio proporcional debe ser 0…100.', 'chart.options.domain');
     for (let index = 0; index < projection.categories.length; index++) {
         let positive = 0, negative = 0;
         let largest = 0, total = 0, count = 0, cumulative = 0;
@@ -113,9 +113,9 @@ function geometryFromProjection(projection, config) {
     else {
         const observedMin = min, observedMax = max;
         min = config.domain_min ?? min; max = config.domain_max ?? max;
-        if (min > 0 || max < 0 || min > observedMin || max < observedMax || min > max) fail('Gráfico: el dominio debe incluir cero y todos los extremos de los datos.');
+        if (min > 0 || max < 0 || min > observedMin || max < observedMax || min > max) fail('Gráfico: el dominio debe incluir cero y todos los extremos de los datos.', 'chart.options.domain');
         if (min === max) {
-            if (config.domain_min !== null && config.domain_max !== null) fail('Gráfico: el dominio explícito no puede ser degenerado.');
+            if (config.domain_min !== null && config.domain_max !== null) fail('Gráfico: el dominio explícito no puede ser degenerado.', 'chart.options.domain');
             if (config.domain_max !== null) min = -1; else max = 1;
         }
     }

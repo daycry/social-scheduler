@@ -42,11 +42,11 @@ function create() {
                 /></label>
                 <div
                     v-if="template?.template_fields?.length"
-                    class="space-y-4 rounded-xl border border-accent-secondary-marker bg-accent-secondary-soft/60 p-4"
+                    class="space-y-4 rounded-xl border border-accent-marker bg-accent-soft/60 p-4"
                 >
                     <div
-                        ><h3 class="text-sm font-semibold text-accent-secondary-ink">Contenido de la plantilla</h3
-                        ><p class="mt-1 text-xs leading-relaxed text-accent-secondary-ink"
+                        ><h3 class="text-sm font-semibold text-accent-strong">Contenido de la plantilla</h3
+                        ><p class="mt-1 text-xs leading-relaxed text-accent-strong"
                             >Sustituye los campos por tu contenido. Puedes dejarlos vacíos; se conservan los espacios y
                             saltos de línea.</p
                         ></div
@@ -87,7 +87,7 @@ function create() {
                     >Cancelar</button
                 ><button
                     type="submit"
-                    class="btn-secondary-accent"
+                    class="btn-primary"
                     :disabled="busy || !name.trim()"
                     >{{ busy ? 'Creando…' : 'Crear diseño' }}</button
                 ></div

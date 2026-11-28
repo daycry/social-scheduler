@@ -16,11 +16,11 @@ use Illuminate\Validation\ValidationException;
 /** IA creativa del estudio (T-14): estado, trabajos de imagen y automatizaciones de texto. Web y API comparten el servicio. */
 class StudioAiController extends Controller
 {
-    public function status(Request $request, Brand $brand, StudioAi $ai, StudioAiText $text): JsonResponse
+    public function status(Request $request, Brand $brand, StudioAi $ai): JsonResponse
     {
         Ownership::assert($brand, $request->user());
 
-        return response()->json($ai->status($request->user()) + ['text' => $text->status($request->user())]);
+        return response()->json($ai->status($request->user()));
     }
 
     public function store(Request $request, Brand $brand, StudioAi $ai): JsonResponse

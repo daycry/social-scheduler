@@ -4,7 +4,7 @@ import { router, useForm } from '@inertiajs/vue3';
 import BaseDialog from '@/Components/BaseDialog.vue';
 import Checkbox from '@/Components/Checkbox.vue';
 import CommandPalette from '@/Components/CommandPalette.vue';
-import InputError from '@/Components/InputError.vue';
+import FormField from '@/Components/FormField.vue';
 import Onboarding from '@/Components/Onboarding.vue';
 import { useNavigationContext } from '@/Composables/useNavigationContext';
 import { useShortcuts } from '@/Composables/useShortcuts';
@@ -93,7 +93,7 @@ async function openGuide() {
         v-if="helpOpen"
         open
         close-on-backdrop
-        role="alertdialog"
+        role="dialog"
         aria-labelledby="global-help-title"
         aria-describedby="global-help-description"
         class="dialog-panel max-w-lg space-y-4 p-4 sm:p-6"
@@ -110,11 +110,12 @@ async function openGuide() {
             >Los atajos globales actúan fuera de los campos de edición y de los diálogos.</p
         >
         <form class="space-y-2" @submit.prevent="saveShortcuts">
-            <label class="flex items-center gap-2 text-sm text-foreground-secondary">
-                <Checkbox v-model:checked="form.single_key_shortcuts" />
-                Activar los atajos globales de una sola tecla
-            </label>
-            <InputError :message="form.errors.single_key_shortcuts" />
+            <FormField :error="form.errors.single_key_shortcuts" v-slot="{ control }">
+                <label class="flex items-center gap-2 text-sm text-foreground-secondary">
+                    <Checkbox v-bind="control" v-model:checked="form.single_key_shortcuts" />
+                    Activar los atajos globales de una sola tecla
+                </label>
+            </FormField>
             <div class="flex flex-wrap items-center gap-2">
                 <button type="submit" class="btn-secondary" :disabled="form.processing || !form.isDirty"
                     >Guardar atajos</button

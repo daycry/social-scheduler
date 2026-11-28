@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import Icon from '@/Components/Icon.vue';
+import EmptyState from '@/Components/EmptyState.vue';
 import FlashBanner from '@/Components/FlashBanner.vue';
 import EditorToolbar from '@/Components/Studio/EditorToolbar.vue';
 import Inspector from '@/Components/Studio/Inspector.vue';
@@ -20,6 +21,8 @@ import { useStudioSave } from '@/Studio/composables/useStudioSave';
 import { useChartFlow } from '@/Studio/composables/useChartFlow';
 import { usePresentation } from '@/Studio/composables/usePresentation';
 import { useEditorDialogs } from '@/Studio/composables/useEditorDialogs';
+import { useEditorPanels } from '@/Studio/composables/useEditorPanels';
+import { onTabsKeydown } from '@/Composables/useTabs';
 import { useEditorLibrary } from '@/Studio/composables/useEditorLibrary';
 import { useEditorCanvas } from '@/Studio/composables/useEditorCanvas';
 import { useEditorDesignOperations } from '@/Studio/composables/useEditorDesignOperations';
@@ -59,8 +62,7 @@ const template = ref(props.design.is_template);
 const kitRevision = ref(props.design.revision);
 const pageId = ref(documentData.value.pages[0].id);
 const page = computed(() => findPage(documentData.value, pageId.value) ?? documentData.value.pages[0]);
-const panel = ref('layers');
-const leftPanel = ref('elements');
+const { panel, leftPanel, leftTabs, rightTabs } = useEditorPanels();
 watch(contextActive, (active) => {
     if (active || disposed.value) return;
     disposed.value = true;
@@ -532,6 +534,10 @@ const {
     fontsOpen,
     collabOpen,
     exportLoading,
+    dialogLoading,
+    relatedDialogLoading,
+    relatedDialogError,
+    prepareRelatedDialog,
     publishPending,
     publishFromEditor,
     closeEditorDialogs,
@@ -557,6 +563,9 @@ const {
     />
     <Head :title="`${name} · Estudio`" />
     <AuthenticatedLayout full-bleed>
+        <template #header>
+            <h1 class="break-words text-xl font-bold text-foreground-strong">{{ name }}</h1>
+        </template>
         <div class="min-w-0 space-y-3">
             <EditorToolbar
                 v-model:name="name"
@@ -568,7 +577,7 @@ const {
                 :automation-busy="automationBusy"
                 :busy="busy"
                 :export-busy="exportBusy"
-                :export-loading="exportLoading"
+                :export-loading="dialogLoading.export || exportLoading"
                 :publish-pending="publishPending"
                 :conflict="conflict"
                 :dirty="dirty"
@@ -593,60 +602,66 @@ const {
             >
                 <button
                     type="button"
-                    class="tool text-xs"
+                    class="btn-tool aria-busy:cursor-wait aria-busy:opacity-60"
                     :disabled="!ready || busy || automationBusy"
+                    :aria-busy="dialogLoading.collab || undefined"
                     @click="openCollab"
                     >Compartir y comentarios</button
                 >
                 <button
                     v-if="access.is_owner"
                     type="button"
-                    class="tool text-xs"
+                    class="btn-tool aria-busy:cursor-wait aria-busy:opacity-60"
                     :disabled="!ready || busy || automationBusy || exportBusy || conflict"
+                    :aria-busy="dialogLoading.template || undefined"
                     @click="openTemplateSave"
                     >Guardar como plantilla</button
                 >
                 <button
                     v-if="access.is_owner"
                     type="button"
-                    class="tool text-xs"
+                    class="btn-tool aria-busy:cursor-wait aria-busy:opacity-60"
                     :disabled="!ready || busy || automationBusy || exportBusy || conflict"
+                    :aria-busy="dialogLoading.variants || undefined"
                     @click="openVariants"
                     >Crear variantes</button
                 >
                 <button
                     v-if="access.is_owner"
                     type="button"
-                    class="tool text-xs"
+                    class="btn-tool aria-busy:cursor-wait aria-busy:opacity-60"
                     :disabled="!ready || busy || automationBusy || exportBusy || conflict"
+                    :aria-busy="dialogLoading.batch || undefined"
                     @click="batchOpen = true"
                     >Exportar en lote</button
                 >
                 <button
                     v-if="access.is_owner"
                     type="button"
-                    class="tool text-xs"
+                    class="btn-tool"
                     :disabled="!ready || busy || automationBusy || exportBusy || conflict"
                     @click="applyBrandKit"
                     >Aplicar identidad de marca</button
                 >
                 <button
                     type="button"
-                    class="tool text-xs"
+                    class="btn-tool aria-busy:cursor-wait aria-busy:opacity-60"
                     :disabled="busy || automationBusy || exportBusy"
+                    :aria-busy="dialogLoading.datasets || undefined"
                     @click="startChart"
                     >Tablas de datos</button
                 >
                 <button
                     type="button"
-                    class="tool text-xs"
+                    class="btn-tool aria-busy:cursor-wait aria-busy:opacity-60"
                     :disabled="busy || automationBusy || exportBusy"
+                    :aria-busy="dialogLoading.fonts || undefined"
                     @click="fontsOpen = true"
                     >Tipografías de marca</button
                 >
                 <button
                     type="button"
-                    class="tool text-xs"
+                    class="btn-tool"
                     :aria-pressed="timelineOpen"
                     :disabled="!ready || busy || automationBusy || exportBusy"
                     @click="openTimeline"
@@ -654,10 +669,10 @@ const {
                 >
                 <span
                     v-if="template"
-                    class="ml-auto rounded-full bg-accent-secondary-soft px-3 py-1 text-[10px] font-semibold text-accent-secondary-ink"
+                    class="ml-auto rounded-full bg-accent-soft px-3 py-1 text-[10px] font-semibold text-accent-strong"
                     >Plantilla de {{ brand.name }}</span
                 >
-                <span v-if="automationBusy" role="status" class="text-xs text-accent-secondary-ink"
+                <span v-if="automationBusy" role="status" class="text-xs text-accent-strong"
                     >Guardando y preparando el diseño…</span
                 >
             </div>
@@ -699,17 +714,23 @@ const {
                     class="min-w-0 rounded-2xl border border-border bg-surface p-4 xl:max-h-[calc(100vh-210px)] xl:overflow-y-auto"
                     aria-label="Herramientas de diseño"
                 >
-                    <div class="mb-4 flex gap-1 rounded-lg bg-surface-hover p-1"
+                    <div
+                        class="mb-4 flex gap-1 rounded-lg bg-surface-hover p-1"
+                        role="tablist"
+                        aria-label="Herramientas de diseño"
+                        @keydown="onTabsKeydown"
                         ><button
                             type="button"
                             class="flex-1 rounded-md px-2 py-2 text-xs font-medium"
                             :class="leftPanel === 'elements' ? 'bg-surface shadow-sm' : 'text-foreground-subtle'"
+                            v-bind="leftTabs.tabProps('elements')"
                             @click="leftPanel = 'elements'"
                             >Elementos</button
                         ><button
                             type="button"
                             class="flex-1 rounded-md px-2 py-2 text-xs font-medium"
                             :class="leftPanel === 'assets' ? 'bg-surface shadow-sm' : 'text-foreground-subtle'"
+                            v-bind="leftTabs.tabProps('assets')"
                             @click="leftPanel = 'assets'"
                             >Recursos</button
                         ><button
@@ -717,185 +738,193 @@ const {
                             type="button"
                             class="flex-1 rounded-md px-2 py-2 text-xs font-medium"
                             :class="leftPanel === 'ai' ? 'bg-surface shadow-sm' : 'text-foreground-subtle'"
+                            v-bind="leftTabs.tabProps('ai')"
                             @click="leftPanel = 'ai'"
                             >IA</button
                         ></div
                     >
-                    <div v-if="leftPanel === 'elements'" class="space-y-5"
-                        ><button
-                            type="button"
-                            class="flex w-full items-center justify-center gap-2 rounded-xl bg-accent-secondary-fill px-3 py-3 text-sm font-semibold text-on-accent-secondary hover:bg-accent-secondary-hover disabled:opacity-50"
-                            :disabled="!ready || busy"
-                            @click="addText"
-                            ><span class="font-serif text-xl" aria-hidden="true">T</span>Añadir texto</button
-                        ><button
-                            type="button"
-                            class="w-full rounded-xl border border-accent-secondary-border bg-accent-secondary-soft px-3 py-3 text-sm font-semibold text-accent-secondary-ink disabled:opacity-50"
-                            :disabled="!ready || busy"
-                            @click="startChart"
-                            >Añadir gráfico con datos</button
-                        ><div class="grid grid-cols-2 gap-2"
+                    <div v-bind="leftTabs.panelProps('elements')" v-show="leftPanel === 'elements'">
+                        <div v-if="leftPanel === 'elements'" class="space-y-5"
                             ><button
                                 type="button"
-                                class="rounded-xl border border-border px-2 py-2.5 text-xs font-semibold text-foreground-secondary hover:border-accent-secondary-border hover:bg-accent-secondary-soft disabled:opacity-50"
+                                class="flex w-full items-center justify-center gap-2 rounded-xl bg-accent-fill px-3 py-3 text-sm font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-50"
                                 :disabled="!ready || busy"
-                                @click="action('addTable')"
-                                >Añadir tabla</button
+                                @click="addText"
+                                ><span class="font-serif text-xl" aria-hidden="true">T</span>Añadir texto</button
                             ><button
                                 type="button"
-                                class="rounded-xl border border-border px-2 py-2.5 text-xs font-semibold text-foreground-secondary hover:border-accent-secondary-border hover:bg-accent-secondary-soft disabled:opacity-50"
+                                class="w-full rounded-xl border border-accent-border bg-accent-soft px-3 py-3 text-sm font-semibold text-accent-strong disabled:opacity-50 aria-busy:cursor-wait aria-busy:opacity-60"
                                 :disabled="!ready || busy"
-                                title="Con dos elementos seleccionados, los une con una flecha que los sigue al moverlos"
-                                @click="action('addConnector')"
-                                >Añadir conector</button
-                            ></div
-                        ><div
-                            ><h2 class="mb-3 text-xs font-semibold">Formas</h2
-                            ><div class="grid grid-cols-3 gap-2"
+                                :aria-busy="dialogLoading.datasets || undefined"
+                                @click="startChart"
+                                >Añadir gráfico con datos</button
+                            ><div class="grid grid-cols-2 gap-2"
                                 ><button
-                                    v-for="shape in [{key:'rect',label:'Rectángulo',symbol:'▭'},{key:'ellipse',label:'Elipse',symbol:'◯'},{key:'triangle',label:'Triángulo',symbol:'△'},{key:'line',label:'Línea',symbol:'╱'},{key:'path',label:'Trazado',symbol:'〰'}]"
-                                    :key="shape.key"
                                     type="button"
-                                    class="rounded-xl border border-border py-3 text-2xl text-foreground-muted transition hover:border-accent-secondary-border hover:bg-accent-secondary-soft disabled:opacity-50"
-                                    :aria-label="`Añadir ${shape.label.toLowerCase()}`"
-                                    :title="shape.label"
+                                    class="rounded-xl border border-border px-2 py-2.5 text-xs font-semibold text-foreground-secondary hover:border-accent-border hover:bg-accent-soft disabled:opacity-50"
                                     :disabled="!ready || busy"
-                                    @click="addShape(shape.key)"
-                                    >{{ shape.symbol }}</button
+                                    @click="action('addTable')"
+                                    >Añadir tabla</button
+                                ><button
+                                    type="button"
+                                    class="rounded-xl border border-border px-2 py-2.5 text-xs font-semibold text-foreground-secondary hover:border-accent-border hover:bg-accent-soft disabled:opacity-50"
+                                    :disabled="!ready || busy"
+                                    title="Con dos elementos seleccionados, los une con una flecha que los sigue al moverlos"
+                                    @click="action('addConnector')"
+                                    >Añadir conector</button
+                                ></div
+                            ><div
+                                ><h2 class="mb-3 text-xs font-semibold">Formas</h2
+                                ><div class="grid grid-cols-3 gap-2"
+                                    ><button
+                                        v-for="shape in [{key:'rect',label:'Rectángulo',symbol:'▭'},{key:'ellipse',label:'Elipse',symbol:'◯'},{key:'triangle',label:'Triángulo',symbol:'△'},{key:'line',label:'Línea',symbol:'╱'},{key:'path',label:'Trazado',symbol:'〰'}]"
+                                        :key="shape.key"
+                                        type="button"
+                                        class="rounded-xl border border-border py-3 text-2xl text-foreground-muted transition hover:border-accent-border hover:bg-accent-soft disabled:opacity-50"
+                                        :aria-label="`Añadir ${shape.label.toLowerCase()}`"
+                                        :title="shape.label"
+                                        :disabled="!ready || busy"
+                                        @click="addShape(shape.key)"
+                                        >{{ shape.symbol }}</button
+                                    ></div
+                                ></div
+                            ><div class="space-y-3 border-t border-border-subtle pt-4"
+                                ><button
+                                    type="button"
+                                    class="w-full rounded-lg border px-3 py-2 text-xs font-medium"
+                                    :class="drawing ? 'border-accent-border bg-accent-soft text-accent-strong' : 'border-border'"
+                                    :aria-pressed="drawing"
+                                    :disabled="!ready"
+                                    @click="toggleDrawing"
+                                    >Dibujo libre</button
+                                ><div v-if="drawing" class="flex items-center gap-2"
+                                    ><label class="sr-only" for="studio-draw-color">Color del pincel</label
+                                    ><input
+                                        id="studio-draw-color"
+                                        v-model="drawColor"
+                                        type="color"
+                                        class="h-8 w-10"
+                                        @input="getAdapter()?.setDrawing(true, drawColor, drawWidth)" /><label
+                                        class="sr-only"
+                                        for="studio-draw-width"
+                                        >Grosor del pincel</label
+                                    ><input
+                                        id="studio-draw-width"
+                                        v-model.number="drawWidth"
+                                        type="number"
+                                        min="1"
+                                        max="200"
+                                        class="field w-20 text-xs"
+                                        @change="getAdapter()?.setDrawing(true, drawColor, drawWidth)" /></div></div
+                            ><div class="border-t border-border-subtle pt-4"
+                                ><h3 class="mb-3 text-xs font-semibold">Colores de {{ brand.name }}</h3
+                                ><div class="flex flex-wrap gap-2"
+                                    ><button
+                                        v-for="color in kit?.palette ?? []"
+                                        :key="color"
+                                        type="button"
+                                        class="h-7 w-7 rounded-full border border-border"
+                                        :style="{ background: color }"
+                                        :aria-label="`Color de marca ${color}`"
+                                        :disabled="!selection.length || selection.some(item => item.type === 'chart')"
+                                        @click="patchSelection({fill:color})" /></div
+                                ><p class="mt-3 text-[10px] leading-relaxed text-foreground-subtle"
+                                    >Selecciona un elemento para aplicarle un color.</p
                                 ></div
                             ></div
-                        ><div class="space-y-3 border-t border-border-subtle pt-4"
-                            ><button
+                        >
+                    </div>
+                    <div v-bind="leftTabs.panelProps('assets')" v-show="leftPanel === 'assets'">
+                        <div v-if="leftPanel === 'assets'" class="space-y-3">
+                            <button
                                 type="button"
-                                class="w-full rounded-lg border px-3 py-2 text-xs font-medium"
-                                :class="drawing ? 'border-accent-secondary-border bg-accent-secondary-soft text-accent-secondary-ink' : 'border-border'"
-                                :aria-pressed="drawing"
-                                :disabled="!ready"
-                                @click="toggleDrawing"
-                                >Dibujo libre</button
-                            ><div v-if="drawing" class="flex items-center gap-2"
-                                ><label class="sr-only" for="studio-draw-color">Color del pincel</label
-                                ><input
-                                    id="studio-draw-color"
-                                    v-model="drawColor"
-                                    type="color"
-                                    class="h-8 w-10"
-                                    @input="getAdapter()?.setDrawing(true, drawColor, drawWidth)" /><label
-                                    class="sr-only"
-                                    for="studio-draw-width"
-                                    >Grosor del pincel</label
-                                ><input
-                                    id="studio-draw-width"
-                                    v-model.number="drawWidth"
-                                    type="number"
-                                    min="1"
-                                    max="200"
-                                    class="field w-20 text-xs"
-                                    @change="getAdapter()?.setDrawing(true, drawColor, drawWidth)" /></div></div
-                        ><div class="border-t border-border-subtle pt-4"
-                            ><h3 class="mb-3 text-xs font-semibold">Colores de {{ brand.name }}</h3
-                            ><div class="flex flex-wrap gap-2"
-                                ><button
-                                    v-for="color in kit?.palette ?? []"
-                                    :key="color"
-                                    type="button"
-                                    class="h-7 w-7 rounded-full border border-border"
-                                    :style="{ background: color }"
-                                    :aria-label="`Color de marca ${color}`"
-                                    :disabled="!selection.length || selection.some(item => item.type === 'chart')"
-                                    @click="patchSelection({fill:color})" /></div
-                            ><p class="mt-3 text-[10px] leading-relaxed text-foreground-subtle"
-                                >Selecciona un elemento para aplicarle un color.</p
-                            ></div
-                        ></div
-                    >
-                    <div v-else-if="leftPanel === 'assets'" class="space-y-3">
-                        <button
-                            type="button"
-                            class="w-full rounded-xl bg-accent-secondary-fill px-3 py-2.5 text-xs font-semibold text-on-accent-secondary disabled:opacity-50"
-                            :disabled="busy"
-                            @click="fileInput.click()"
-                            >Subir recursos</button
-                        >
-                        <input
-                            ref="fileInput"
-                            class="sr-only"
-                            type="file"
-                            accept="image/png,image/jpeg,image/webp,video/mp4,video/quicktime,audio/mpeg,audio/wav,audio/mp4,audio/aac,audio/ogg,.mp3,.wav,.m4a,.aac,.ogg"
-                            multiple
-                            aria-label="Subir recursos de marca"
-                            @change="upload"
-                        />
-                        <label class="sr-only" for="studio-asset-query">Buscar recursos</label
-                        ><input
-                            id="studio-asset-query"
-                            v-model="assetQuery"
-                            type="search"
-                            class="field text-xs"
-                            placeholder="Buscar recursos…"
-                        />
-                        <button
-                            v-if="pendingAudio"
-                            type="button"
-                            class="tool text-xs"
-                            :disabled="busy"
-                            @click="retryAudioValidation"
-                            >Reintentar validación del audio</button
-                        ><p
-                            v-if="uploadStatus"
-                            role="status"
-                            class="text-xs text-accent-secondary-ink"
-                            >{{ uploadStatus }}</p
-                        >
-                        <div class="grid grid-cols-2 gap-2"
-                            ><article
-                                v-for="asset in visibleAssets"
-                                :key="asset.id"
-                                class="min-w-0 overflow-hidden rounded-xl border border-border bg-canvas"
-                                ><button
-                                    type="button"
-                                    class="block w-full min-w-0 text-left hover:bg-accent-secondary-soft"
-                                    :aria-label="`Añadir ${asset.name}`"
-                                    :disabled="!ready || busy"
-                                    @click="addLibraryAsset(asset)"
-                                    ><img
+                                class="w-full rounded-xl bg-accent-fill px-3 py-2.5 text-xs font-semibold text-on-accent disabled:opacity-50"
+                                :disabled="busy"
+                                @click="fileInput.click()"
+                                >Subir recursos</button
+                            >
+                            <input
+                                ref="fileInput"
+                                class="sr-only"
+                                type="file"
+                                accept="image/png,image/jpeg,image/webp,video/mp4,video/quicktime,audio/mpeg,audio/wav,audio/mp4,audio/aac,audio/ogg,.mp3,.wav,.m4a,.aac,.ogg"
+                                multiple
+                                aria-label="Subir recursos de marca"
+                                @change="upload"
+                            />
+                            <label class="sr-only" for="studio-asset-query">Buscar recursos</label
+                            ><input
+                                id="studio-asset-query"
+                                v-model="assetQuery"
+                                type="search"
+                                class="field text-xs"
+                                placeholder="Buscar recursos…"
+                            />
+                            <button
+                                v-if="pendingAudio"
+                                type="button"
+                                class="btn-tool"
+                                :disabled="busy"
+                                @click="retryAudioValidation"
+                                >Reintentar validación del audio</button
+                            ><p
+                                v-if="uploadStatus"
+                                role="status"
+                                class="text-xs text-accent-strong"
+                                >{{ uploadStatus }}</p
+                            >
+                            <div class="grid grid-cols-2 gap-2"
+                                ><article
+                                    v-for="asset in visibleAssets"
+                                    :key="asset.id"
+                                    class="min-w-0 overflow-hidden rounded-xl border border-border bg-canvas"
+                                    ><button
+                                        type="button"
+                                        class="block w-full min-w-0 text-left hover:bg-accent-soft"
+                                        :aria-label="`Añadir ${asset.name}`"
+                                        :disabled="!ready || busy"
+                                        @click="addLibraryAsset(asset)"
+                                        ><img
+                                            v-if="asset.kind === 'image'"
+                                            :src="asset.preview_url"
+                                            :alt="asset.name"
+                                            class="aspect-square w-full object-cover"
+                                            loading="lazy"
+                                        /><span
+                                            v-else
+                                            class="flex aspect-square items-center justify-center text-2xl text-accent-strong"
+                                            aria-hidden="true"
+                                            >{{ asset.kind === 'audio' ? '♫' : '▶' }}</span
+                                        ><span class="block truncate p-2 text-[10px]">{{ asset.name }}</span></button
+                                    ><button
                                         v-if="asset.kind === 'image'"
-                                        :src="asset.preview_url"
-                                        :alt="asset.name"
-                                        class="aspect-square w-full object-cover"
-                                        loading="lazy"
-                                    /><span
-                                        v-else
-                                        class="flex aspect-square items-center justify-center text-2xl text-accent-secondary-ink"
-                                        aria-hidden="true"
-                                        >{{ asset.kind === 'audio' ? '♫' : '▶' }}</span
-                                    ><span class="block truncate p-2 text-[10px]">{{ asset.name }}</span></button
-                                ><button
-                                    v-if="asset.kind === 'image'"
-                                    type="button"
-                                    class="block w-full border-t border-border px-2 py-2 text-[10px] font-medium text-accent-secondary-ink hover:bg-accent-secondary-soft disabled:opacity-50"
-                                    :aria-label="`Quitar fondo de ${asset.name}`"
-                                    :disabled="imageBusy"
-                                    @click="removeBackground(asset.id)"
-                                    >Quitar fondo</button
-                                ><button
-                                    v-if="asset.kind === 'image' && access.is_owner && ai_configured"
-                                    type="button"
-                                    class="block w-full border-t border-border px-2 py-2 text-[10px] font-medium text-accent-secondary-ink hover:bg-accent-secondary-soft"
-                                    :aria-label="`Editar con IA ${asset.name}`"
-                                    @click="editWithAi(asset.id)"
-                                    >Editar con IA</button
-                                ></article
-                            ></div
-                        >
-                        <p
-                            v-if="!visibleAssets.length"
-                            class="py-5 text-xs leading-relaxed text-foreground-subtle"
-                            >{{ assetQuery ? 'No hay recursos con ese nombre.' : 'Sube imágenes, vídeos o audio para usarlos en los diseños de esta marca.' }}</p
-                        >
+                                        type="button"
+                                        class="block w-full border-t border-border px-2 py-2 text-[10px] font-medium text-accent-strong hover:bg-accent-soft disabled:opacity-50"
+                                        :aria-label="`Quitar fondo de ${asset.name}`"
+                                        :disabled="imageBusy"
+                                        @click="removeBackground(asset.id)"
+                                        >Quitar fondo</button
+                                    ><button
+                                        v-if="asset.kind === 'image' && access.is_owner && ai_configured"
+                                        type="button"
+                                        class="block w-full border-t border-border px-2 py-2 text-[10px] font-medium text-accent-strong hover:bg-accent-soft"
+                                        :aria-label="`Editar con IA ${asset.name}`"
+                                        @click="editWithAi(asset.id)"
+                                        >Editar con IA</button
+                                    ></article
+                                ></div
+                            >
+                            <EmptyState
+                                v-if="!visibleAssets.length"
+                                compact
+                                :title="assetQuery ? 'No hay recursos con ese nombre.' : 'Aún no hay recursos'"
+                                :description="assetQuery ? null : 'Sube imágenes, vídeos o audio para usarlos en los diseños de esta marca.'"
+                            />
+                        </div>
                     </div>
                     <StudioAiPanel
                         v-if="access.is_owner"
+                        v-bind="leftTabs.panelProps('ai')"
                         v-show="leftPanel === 'ai'"
                         :active="leftPanel === 'ai'"
                         :brand-id="initialContext.brandId"
@@ -931,21 +960,21 @@ const {
                         ><div class="ml-auto flex items-center gap-1"
                             ><button
                                 type="button"
-                                class="tool text-xs"
+                                class="btn-tool"
                                 :disabled="!selection.length || busy"
                                 aria-label="Duplicar elemento"
                                 @click="action('duplicate')"
                                 >Duplicar</button
                             ><button
                                 type="button"
-                                class="tool text-xs text-danger"
+                                class="btn-tool-danger"
                                 :disabled="!selection.length || busy"
                                 aria-label="Eliminar elemento"
                                 @click="action('delete')"
                                 >Eliminar</button
                             ><button
                                 type="button"
-                                class="tool text-xs"
+                                class="btn-tool"
                                 :disabled="!selection.length || busy"
                                 aria-label="Bloquear elemento"
                                 @click="action('lock')"
@@ -984,7 +1013,11 @@ const {
                         ><span class="text-foreground-subtle"
                             >{{ documentData.width }} × {{ documentData.height }} px</span
                         ><div class="flex items-center gap-2"
-                            ><button type="button" class="tool" aria-label="Reducir zoom" @click="setZoom(zoom - 10)"
+                            ><button
+                                type="button"
+                                class="btn-tool"
+                                aria-label="Reducir zoom"
+                                @click="setZoom(zoom - 10)"
                                 >−</button
                             ><label class="sr-only" for="studio-zoom">Zoom</label
                             ><input
@@ -996,9 +1029,13 @@ const {
                                 class="w-16 rounded-lg border-border py-1 text-xs"
                                 @change="setZoom($event.target.value)"
                             /><span>%</span
-                            ><button type="button" class="tool" aria-label="Aumentar zoom" @click="setZoom(zoom + 10)"
+                            ><button
+                                type="button"
+                                class="btn-tool"
+                                aria-label="Aumentar zoom"
+                                @click="setZoom(zoom + 10)"
                                 >+</button
-                            ><button type="button" class="tool" @click="fit">Ajustar</button></div
+                            ><button type="button" class="btn-tool" @click="fit">Ajustar</button></div
                         ></div
                     >
                     <TimelinePanel
@@ -1036,7 +1073,7 @@ const {
                         class="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-surface p-3 text-xs"
                         ><button
                             type="button"
-                            class="tool"
+                            class="btn-tool"
                             @click="togglePlayback"
                             >{{ playing ? 'Pausar vídeo' : 'Reproducir vídeo' }}</button
                         ><label class="flex items-center gap-2"
@@ -1059,19 +1096,19 @@ const {
                             ><div class="flex flex-wrap gap-1"
                                 ><button
                                     type="button"
-                                    class="tool text-xs"
+                                    class="btn-tool"
                                     :disabled="busy || !ready || documentData.pages.length >= 100"
                                     @click="pageAction('add')"
                                     >Añadir página</button
                                 ><button
                                     type="button"
-                                    class="tool text-xs"
+                                    class="btn-tool"
                                     :disabled="busy || !ready || documentData.pages.length >= 100"
                                     @click="pageAction('duplicate')"
                                     >Duplicar página</button
                                 ><button
                                     type="button"
-                                    class="tool text-xs"
+                                    class="btn-tool"
                                     :disabled="busy || !ready || documentData.pages.length < 2"
                                     @click="pageAction('delete')"
                                     >Eliminar página</button
@@ -1083,7 +1120,7 @@ const {
                                 :key="item.id"
                                 type="button"
                                 class="min-w-24 max-w-40 shrink-0 rounded-lg border p-2 text-left"
-                                :class="pageId === item.id ? 'border-accent-secondary-fill bg-accent-secondary-soft text-accent-secondary-ink' : 'border-border'"
+                                :class="pageId === item.id ? 'border-accent-fill bg-accent-soft text-accent-strong' : 'border-border'"
                                 :aria-pressed="pageId === item.id"
                                 :disabled="busy"
                                 @click="changePage(item.id)"
@@ -1095,13 +1132,13 @@ const {
                         ><div class="mt-3 flex flex-wrap gap-2 border-t border-border-subtle pt-3"
                             ><button
                                 type="button"
-                                class="tool text-xs"
+                                class="btn-tool"
                                 :disabled="busy || documentData.pages[0].id === pageId"
                                 @click="pageAction('move',-1)"
                                 >← Mover página</button
                             ><button
                                 type="button"
-                                class="tool text-xs"
+                                class="btn-tool"
                                 :disabled="busy || documentData.pages.at(-1).id === pageId"
                                 @click="pageAction('move',1)"
                                 >Mover página →</button
@@ -1114,28 +1151,36 @@ const {
                     class="min-w-0 rounded-2xl border border-border bg-surface p-4 xl:max-h-[calc(100vh-210px)] xl:overflow-y-auto"
                     aria-label="Panel de edición"
                 >
-                    <div class="mb-5 flex gap-1 rounded-lg bg-surface-hover p-1"
+                    <div
+                        class="mb-5 flex gap-1 rounded-lg bg-surface-hover p-1"
+                        role="tablist"
+                        aria-label="Panel de edición"
+                        @keydown="onTabsKeydown"
                         ><button
                             type="button"
                             class="flex-1 rounded-md px-2 py-2 text-xs font-medium"
                             :class="panel === 'layers' ? 'bg-surface shadow-sm' : 'text-foreground-subtle'"
+                            v-bind="rightTabs.tabProps('layers')"
                             @click="panel = 'layers'"
                             >Capas</button
                         ><button
                             type="button"
                             class="flex-1 rounded-md px-2 py-2 text-xs font-medium"
                             :class="panel === 'properties' ? 'bg-surface shadow-sm' : 'text-foreground-subtle'"
+                            v-bind="rightTabs.tabProps('properties')"
                             @click="panel = 'properties'"
                             >Propiedades</button
                         ><button
                             type="button"
                             class="flex-1 rounded-md px-2 py-2 text-xs font-medium"
                             :class="panel === 'page' ? 'bg-surface shadow-sm' : 'text-foreground-subtle'"
+                            v-bind="rightTabs.tabProps('page')"
                             @click="panel = 'page'"
                             >Página</button
                         ></div
                     >
                     <LayerPanel
+                        v-bind="rightTabs.panelProps('layers')"
                         v-show="panel === 'layers'"
                         :layers="layers"
                         :selection="selection"
@@ -1144,17 +1189,19 @@ const {
                         @action="action"
                     />
                     <Inspector
+                        v-bind="rightTabs.panelProps('properties')"
                         v-show="panel === 'properties'"
                         :selection="selection"
                         :kit="kit"
                         :fonts="localFonts"
                         :image-busy="imageBusy"
+                        :chart-loading="dialogLoading.charts"
                         @patch="patchSelection"
                         @action="action"
                         @remove-background="removeBackground"
                         @edit-chart="editChart"
                     />
-                    <section v-show="panel === 'page'" class="space-y-4 text-xs">
+                    <section v-bind="rightTabs.panelProps('page')" v-show="panel === 'page'" class="space-y-4 text-xs">
                         <h2 class="text-sm font-semibold">Ajustes de página</h2>
                         <label class="block space-y-1"
                             >Nombre de la página<input
@@ -1236,7 +1283,7 @@ const {
                             >
                             <button
                                 type="button"
-                                class="tool w-full text-xs"
+                                class="btn-tool w-full"
                                 :disabled="busy || !ready || conflict"
                                 @click="resizeDesign"
                                 >Aplicar tamaño</button
@@ -1296,7 +1343,9 @@ const {
             :brand-id="initialContext.brandId"
             :brand-name="brand.name"
             selectable
-            @select-chart="selectChartData"
+            :related-dialog-loading="relatedDialogLoading"
+            :related-dialog-error="relatedDialogError"
+            @select-chart="(source, isCurrent) => prepareRelatedDialog('charts', () => { if (isCurrent()) selectChartData(source); })"
         />
         <StudioChartsDialog
             v-if="contextActive && chartsMounted"
@@ -1307,7 +1356,9 @@ const {
             :chart-resources="chartResources"
             :fonts="localFonts"
             :kit="kit"
-            @choose-data="chooseChartData"
+            :related-dialog-loading="relatedDialogLoading"
+            :related-dialog-error="relatedDialogError"
+            @choose-data="(draft, isCurrent) => prepareRelatedDialog('datasets', () => { if (isCurrent()) chooseChartData(draft); })"
             @apply="applyChart"
         />
         <StudioDialog
@@ -1323,7 +1374,7 @@ const {
                 ><div class="flex flex-wrap justify-end gap-2"
                     ><button type="button" class="btn-secondary" @click="templateSaveOpen = false"
                         >Cerrar plantilla</button
-                    ><Link :href="route('studio.designs.edit', templateCreated.id)" class="btn-secondary-accent"
+                    ><Link :href="route('studio.designs.edit', templateCreated.id)" class="btn-primary"
                         >Ver plantilla</Link
                     ></div
                 ></div
@@ -1343,7 +1394,7 @@ const {
                 ><FlashBanner :error="templateSaveError" /><div class="flex justify-end"
                     ><button
                         type="submit"
-                        class="btn-secondary-accent"
+                        class="btn-primary"
                         :disabled="automationBusy || !templateName.trim()"
                         >{{ automationBusy ? 'Guardando…' : 'Guardar plantilla' }}</button
                     ></div
@@ -1380,9 +1431,5 @@ const {
     background-color: rgb(var(--color-editor-stage));
     background-image: radial-gradient(rgb(var(--color-editor-stage-dot)) 0.7px, transparent 0.7px);
     background-size: 14px 14px;
-}
-
-.tool {
-    @apply inline-flex min-h-[30px] items-center justify-center rounded-lg border border-control-border bg-surface px-[9px] py-[5px] text-foreground-muted hover:border-focus hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-40;
 }
 </style>

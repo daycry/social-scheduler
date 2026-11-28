@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import vue from '@vitejs/plugin-vue';
@@ -6,11 +7,14 @@ import { renderToString } from '@vue/server-renderer';
 import { createServer } from 'vite';
 import { computed, createSSRApp } from 'vue';
 import { onTabsKeydown } from '../../resources/js/Composables/useTabs.js';
-import { firstGroupError } from '../../resources/js/lib/form-errors.js';
+import * as formErrors from '../../resources/js/lib/form-errors.js';
+
+const { firstGroupError } = formErrors;
 
 const videoError = 'Usa la URL de un video de YouTube';
 const permissionError = 'El permiso seleccionado no es válido.';
 const loginError = 'Estas credenciales no coinciden con nuestros registros.';
+const targetError = 'La cuenta de destino no es válida.';
 const fixtureModules = new Map([
     ['@inertiajs/vue3', `
         export const Head = () => null;
@@ -20,6 +24,7 @@ const fixtureModules = new Map([
             ...fields, processing: false,
             errors: 'email' in fields ? { email: ${JSON.stringify(loginError)} } :
                 'abilities' in fields ? { 'abilities.2': ${JSON.stringify(permissionError)} } :
+                'targets' in fields ? { 'targets.1': ${JSON.stringify(targetError)} } :
                 'pages' in fields ? { 'pages.0.blocks.0.url': ${JSON.stringify(videoError)} } :
                 'blocks' in fields ? { 'blocks.0.url': ${JSON.stringify(videoError)} } : {},
         });
@@ -197,4 +202,85 @@ test('SmartLinks associates the URL error with the video input', async () => {
     assert.match(input, /aria-invalid="true"/);
     const errorId = input.match(/aria-describedby="([^"]+)"/)?.[1];
     assert.ok(errorId && html.includes(`id="${errorId}"`) && html.includes(videoError));
+});
+
+test('Autolists describes the destination fieldset with an indexed validation message', async () => {
+    const html = await render('Autolists/Index.vue', {
+        brand: { id: 1, name: 'Marca' }, accounts: [], templates: [], autolists: [],
+    });
+    const fieldset = html.match(/<fieldset\b[^>]*>(?=<legend[^>]*>Cuentas de destino)/)?.[0] ?? '';
+    const description = fieldset.match(/aria-describedby="([^"]+)"/)?.[1];
+    assert.ok(description && html.includes(`id="${description}"`) && html.includes(targetError));
+});
+
+const sourceFile = file => readFileSync(new URL(`../../resources/js/${file}.vue`, import.meta.url), 'utf8');
+
+test('the editor has two keyboard tablists and panels for every available tab', () => {
+    const editor = sourceFile('Pages/Studio/Editor');
+    assert.equal((editor.match(/role="tablist"/g) ?? []).length, 2);
+    assert.equal((editor.match(/@keydown="onTabsKeydown"/g) ?? []).length, 2);
+    for (const tab of ['elements', 'assets', 'ai', 'layers', 'properties', 'page']) {
+        assert.match(editor, new RegExp(`tabProps\\('${tab}'\\)`));
+        assert.match(editor, new RegExp(`panelProps\\('${tab}'\\)`));
+    }
+});
+
+test('chart steps use the same keyboard tab pattern', () => {
+    const charts = sourceFile('Components/Studio/StudioChartsDialog');
+    assert.match(charts, /role="tablist"[^]*?@keydown="onTabsKeydown"/);
+    for (const tab of ['data', 'style']) {
+        assert.ok(charts.includes(`tabProps('${tab}')`));
+        assert.ok(charts.includes(`panelProps('${tab}')`));
+    }
+});
+
+test('previewed posts describe the date, accounts and text errors at their respective controls', () => {
+    const plan = sourceFile('Pages/Posts/Plan');
+    for (const field of ['scheduled_at', 'account_ids', 'text']) {
+        assert.match(plan, new RegExp(`<FormField[^>]*row\\.item\\.errors\\.${field}[^]*?v-bind="(?:control|group)"`));
+    }
+    assert.doesNotMatch(plan, /chosen\[index\]\.errors = \[\]\.concat/);
+});
+
+test('plan validation preserves every message by submitted position and corresponding field', () => {
+    assert.equal(typeof formErrors.planItemErrors, 'function', 'the item mapper must preserve separate fields');
+    assert.deepEqual(formErrors.planItemErrors({
+        'items.0.text': ['El texto es obligatorio', 'El texto es demasiado largo'],
+        'items.0.scheduled_at': 'Fecha inválida',
+        'items.0.account_ids': 'Selecciona cuentas',
+        'items.0.account_ids.1': ['Cuenta inválida'],
+        'items.1': ['La publicación no es válida'],
+        'items': 'Error del lote',
+    }), [
+        {
+            text: ['El texto es obligatorio', 'El texto es demasiado largo'],
+            scheduled_at: ['Fecha inválida'],
+            account_ids: ['Selecciona cuentas', 'Cuenta inválida'],
+        },
+        { item: ['La publicación no es válida'] },
+    ]);
+});
+
+test('settings and series describe validation errors at fields or fieldsets', () => {
+    for (const [file, error] of [
+        ['Components/GlobalActions', 'form.errors.single_key_shortcuts'],
+        ['Pages/Profile/Notifications', 'prefs.errors.notify_weekly_digest'],
+        ['Pages/Series/Index', 'errors.time_local'],
+    ]) {
+        assert.match(sourceFile(file), new RegExp(`<FormField[^>]*:error="${error.replaceAll('.', '\\.')}[^"]*"`));
+    }
+});
+
+test('Studio dialogs reuse the accessible client pager', () => {
+    for (const file of ['CaptionsPanel', 'NativeExportJobs', 'StudioChartsDialog', 'StudioFontsDialog', 'StudioDatasetsDialog']) {
+        assert.match(sourceFile(`Components/Studio/${file}`), /<ClientPagination\b/, file);
+    }
+});
+
+test('the client pager exposes its navigation label, current page and unavailable direction', async () => {
+    const html = await render('ClientPagination.vue', { page: 2, lastPage: 2, label: 'Páginas de tablas' }, 'Components');
+    assert.match(html, /<nav[^>]+aria-label="Páginas de tablas"/);
+    assert.match(html, /aria-disabled="false"[^>]*>\s*Anterior/);
+    assert.match(html, /aria-disabled="true"[^>]*>\s*Siguiente/);
+    assert.match(html, /<span role="status">Página 2 de 2/);
 });

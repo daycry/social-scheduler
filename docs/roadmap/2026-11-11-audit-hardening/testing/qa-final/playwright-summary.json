@@ -1,0 +1,121 @@
+{
+  "general": {
+    "run": "run-general-eccf442f-48f9-4094-9c87-d95c44e8af00",
+    "stats": {
+      "startTime": "2026-11-28T18:23:33.951Z",
+      "duration": 5792374.516,
+      "expected": 928,
+      "skipped": 4,
+      "unexpected": 7,
+      "flaky": 0
+    },
+    "projects": {
+      "desktop": {
+        "expected": 353,
+        "unexpected": 4
+      },
+      "mobile": {
+        "expected": 288,
+        "skipped": 2,
+        "unexpected": 1
+      },
+      "mobile-360": {
+        "expected": 287,
+        "skipped": 2,
+        "unexpected": 2
+      }
+    }
+  },
+  "supplementRuns": [
+    {
+      "run": "run-general-43f4bb4b-6c0f-439e-9592-814e75fbac15",
+      "stats": {
+        "startTime": "2026-11-28T20:00:31.175Z",
+        "duration": 217602.085,
+        "expected": 26,
+        "skipped": 0,
+        "unexpected": 0,
+        "flaky": 0
+      },
+      "projects": {
+        "desktop": {
+          "expected": 10
+        },
+        "mobile": {
+          "expected": 8
+        },
+        "mobile-360": {
+          "expected": 8
+        }
+      }
+    },
+    {
+      "run": "run-general-516732ca-3877-497c-b558-2fccf8164b0b",
+      "stats": {
+        "startTime": "2026-11-28T20:05:44.319Z",
+        "duration": 51769.751000000004,
+        "expected": 3,
+        "skipped": 0,
+        "unexpected": 0,
+        "flaky": 0
+      },
+      "projects": {
+        "desktop": {
+          "expected": 1
+        },
+        "mobile": {
+          "expected": 1
+        },
+        "mobile-360": {
+          "expected": 1
+        }
+      }
+    }
+  ],
+  "recoveredGeneralFailures": [
+    {
+      "project": "mobile-360",
+      "file": "pages.spec.ts",
+      "title": "páginas autenticadas › api-keys",
+      "initialStatus": "unexpected"
+    },
+    {
+      "project": "desktop",
+      "file": "studio-automation.spec.ts",
+      "title": "Studio automation: brand styles, proportional resize and independent variants persist and export",
+      "initialStatus": "unexpected"
+    },
+    {
+      "project": "desktop",
+      "file": "studio-imaging.spec.ts",
+      "title": "Imágenes y tipografías del Estudio › Studio imaging: real private font upload, preview, search, kit, archive and protected deletion",
+      "initialStatus": "unexpected"
+    },
+    {
+      "project": "desktop",
+      "file": "studio-watermark-batch.spec.ts",
+      "title": "Marca de agua y exportación en lote › Studio watermark and batch export: configure the brand mark, export three formats and find one watermarked file per format",
+      "initialStatus": "unexpected"
+    },
+    {
+      "project": "mobile",
+      "file": "studio-watermark-batch.spec.ts",
+      "title": "Marca de agua y exportación en lote › Studio watermark and batch export: configure the brand mark, export three formats and find one watermarked file per format",
+      "initialStatus": "unexpected"
+    },
+    {
+      "project": "mobile-360",
+      "file": "studio-watermark-batch.spec.ts",
+      "title": "Marca de agua y exportación en lote › Studio watermark and batch export: configure the brand mark, export three formats and find one watermarked file per format",
+      "initialStatus": "unexpected"
+    },
+    {
+      "project": "desktop",
+      "file": "studio.spec.ts",
+      "title": "Studio: undo, page ordering and portable JPEG/WebP/SVG/PDF exports retain the design",
+      "initialStatus": "unexpected"
+    }
+  ],
+  "remainingGeneralFailures": [],
+  "remainingSupplementFailures": []
+}

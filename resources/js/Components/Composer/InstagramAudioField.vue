@@ -198,7 +198,7 @@ onBeforeUnmount(() => { ++searchSequence; ++trackSequence; clearTimeout(searchTi
             ref="trigger"
             type="button"
             :disabled="!editable || !available"
-            class="inline-flex items-center gap-2 rounded-lg border border-dashed border-accent-secondary-border bg-accent-secondary-soft/50 px-3 py-2 text-sm font-medium text-accent-secondary-ink transition hover:border-accent-secondary-fill hover:bg-accent-secondary-soft disabled:cursor-not-allowed disabled:opacity-50"
+            class="inline-flex items-center gap-2 rounded-lg border border-dashed border-accent-border bg-accent-soft/50 px-3 py-2 text-sm font-medium text-accent-strong transition hover:border-accent-fill hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-50"
             @click="show"
         >
             <svg

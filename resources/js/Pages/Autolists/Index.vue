@@ -1,5 +1,6 @@
 <script setup>
 import FormField from '@/Components/FormField.vue';
+import { firstGroupError } from '@/lib/form-errors';
 import { createDateFormatter } from '@/lib/format';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
@@ -150,8 +151,8 @@ const fmtDate = computed(() => createDateFormatter(props.brand?.timezone, { date
                         >
                     </FormField>
 
-                    <FormField :error="form.errors.targets" v-slot="{ control }">
-                        <fieldset v-bind="control">
+                    <FormField :error="firstGroupError(form.errors, 'targets')" v-slot="{ group }">
+                        <fieldset v-bind="group">
                             <legend class="text-xs font-medium text-foreground-subtle">Cuentas de destino</legend>
                             <p v-if="accounts.length === 0" class="mt-1 text-sm text-foreground-subtle"
                                 >Conecta una cuenta en esta marca.</p
@@ -181,8 +182,8 @@ const fmtDate = computed(() => createDateFormatter(props.brand?.timezone, { date
                         </fieldset>
                     </FormField>
 
-                    <FormField :error="form.errors.slots" v-slot="{ control }">
-                        <fieldset v-bind="control">
+                    <FormField :error="firstGroupError(form.errors, 'slots')" v-slot="{ group }">
+                        <fieldset v-bind="group">
                             <legend class="text-xs font-medium text-foreground-subtle"
                                 >Franjas semanales ({{ brand.timezone }})</legend
                             >

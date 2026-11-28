@@ -35,14 +35,14 @@
 - **Cubre tareas**: T-04
 
 ### E2E-03 — Notificaciones de caducidad y de jobs (B-03, B-13)
-- **Objetivo**: Caducidad próxima y fin de jobs generan avisos
+- **Objetivo**: Comprobar avisos de caducidad, de fallo de un informe y de finalización de una exportación larga
 - **Precondiciones**: app levantada en la URL local con la base SQLite de pruebas y datos de fábrica; proveedores simulados
 - **Pasos**:
-  1. Preparar una cuenta con token que caduca en N días y un informe programado
-  2. Abrir Notificaciones
+  1. Preparar una cuenta que caduca dentro del umbral y ejecutar dos veces el comando de avisos de caducidad
+  2. Abrir Notificaciones con los avisos simulados de un informe fallido y de una exportación MP4 terminada
 - **Aserciones**:
   - [ ] Aparece el aviso de caducidad una sola vez
-  - [ ] Aparece la notificación del informe terminado
+  - [ ] Aparecen el aviso de fallo del informe y el aviso de descarga del MP4. Un informe enviado correctamente se entrega por correo, como define T-23.
 - **Capturas esperadas**: estado inicial y resultado final de la acción principal
 - **Cubre tareas**: T-23
 
@@ -62,8 +62,8 @@
 - **Objetivo**: Se cargan todos los tableros y se pueden refrescar
 - **Precondiciones**: app levantada en la URL local con la base SQLite de pruebas y datos de fábrica; proveedores simulados
 - **Pasos**:
-  1. Conectar una cuenta Pinterest simulada con más de 25 tableros
-  2. Pulsar «Refrescar tableros»
+  1. Conectar una cuenta de Pinterest simulada cuya lista de tableros devuelve un cursor y una segunda página
+  2. Pulsar «Actualizar tableros» tras cambiar la segunda página del proveedor simulado
 - **Aserciones**:
   - [ ] Se listan todos los tableros
   - [ ] El refresco actualiza la lista
@@ -79,7 +79,7 @@
   3. Borrar la carpeta
 - **Aserciones**:
   - [ ] El diseño se ve en la nueva carpeta
-  - [ ] Al borrar se pide destino y no se pierde el diseño
+  - [ ] Antes de borrar se confirma el traslado a «Sin carpeta» y el diseño sigue disponible después
 - **Capturas esperadas**: estado inicial y resultado final de la acción principal
 - **Cubre tareas**: T-33
 
@@ -555,31 +555,32 @@
 ## API (smoke de endpoints, los ejecuta `qa` con curl)
 
 ### API-01 — API v1 posts
-- **Método y ruta**: GET /api/v1/posts (relativa a la URL local, con API key de prueba)
+- **Método y ruta**: `GET /api/v1/brands/{brand}/posts` en la URL local, con una API key de prueba que tenga `posts:read`
 - **Status esperado**: 200
 - **Aserción sobre el body**: lista solo posts del usuario de la API key
 - **Cubre tareas**: T-28
 
 ### API-02 — API v1 recursos
-- **Método y ruta**: GET /api/v1/brands (relativa a la URL local, con API key de prueba)
+- **Método y ruta**: `GET /api/v1/brands` en la URL local, con una API key de prueba que tenga `brands:read`
 - **Status esperado**: 200
-- **Aserción sobre el body**: marcas del usuario; `GET` de otro usuario devuelve 404/403
+- **Aserción sobre el body**: marcas del usuario; `GET /api/v1/brands/{brand}` con una marca ajena devuelve 404
 - **Cubre tareas**: T-29, T-108
 
 ### API-03 — Salud estricta
-- **Método y ruta**: GET /health?strict=1 (relativa a la URL local, con API key de prueba)
-- **Status esperado**: 200 sano / 503 con checks en rojo
+- **Método y ruta**: `GET /health?strict=1` en la URL local, con `X-Health-Token` configurado para la prueba
+- **Status esperado**: 200 sano / 503 con avisos o fallos en modo estricto
 - **Aserción sobre el body**: cuerpo con el detalle de checks
 - **Cubre tareas**: T-05
 
 ## Manuales (M — los realiza una persona)
 
-### M-01 — Smoke Pinterest sandbox (A-05, B-01)
-- **Qué revisar**: Publicar vídeo e imagen y leer analítica en el entorno sandbox
-- **Por qué no se automatiza**: Requiere credenciales reales y `PINTEREST_API_HOST` de sandbox
+### M-01 — Smoke Pinterest en sandbox y producción (A-05, B-01)
+- **Qué revisar**: Publicar vídeo e imagen en un tablero de sandbox. Comprobar que se ve el perfil y aparece el aviso de que el sandbox carece de analítica. Cuando se conceda el acceso estándar a producción, consultar la analítica con una cuenta y un pin autorizados que ya tengan datos.
+- **Por qué no se automatiza**: Requiere credenciales de sandbox para publicación y acceso estándar de producción para la analítica. Usa el `PINTEREST_API_HOST` correspondiente en cada comprobación.
 - **Criterio de aceptación**:
-  - [ ] Vídeo publicado sin errores de memoria
-  - [ ] Analítica visible
+  - [ ] Vídeo e imagen publicados en el tablero de sandbox sin errores de memoria
+  - [ ] Perfil visible y aviso de analítica no disponible en sandbox
+  - [ ] Analítica de la cuenta y del pin visible con el acceso aprobado de producción
 - **Cubre tareas**: T-07, T-21
 
 ### M-02 — Smoke LinkedIn (A-04)
@@ -656,10 +657,14 @@
 - **Cubre tareas**: T-35
 
 ### M-12 — Accesibilidad con lector de pantalla (D-05, D-10, D-17)
-- **Qué revisar**: Recorrer diálogos, formularios y pestañas con un lector
-- **Por qué no se automatiza**: Juicio humano
+- **Entorno**: Navegador de escritorio, lector de pantalla activo y una cuenta de pruebas en la aplicación. Anotar navegador, lector y versiones.
+- **Pasos**:
+  1. En el compositor, abrir «Enlace con UTM» con Enter. Escuchar el título del diálogo y el nombre del primer campo. Recorrerlo con Tab y Mayús+Tab. Pulsar Escape y confirmar que se anuncia el botón que lo abrió.
+  2. Abrir la confirmación de eliminar cuenta desde el perfil, escuchar su consecuencia y cerrarla con Escape sin enviar el formulario.
+  3. En el acceso, enviar un correo de prueba con contraseña incorrecta. Volver al campo de correo y escuchar su etiqueta y su error asociado.
+  4. Abrir un diseño de prueba. Recorrer «Elementos», «Recursos» e «IA» con flechas, Inicio y Fin. Repetir con «Capas», «Propiedades» y «Página». Escuchar el nombre y estado seleccionado de cada pestaña y comprobar el panel anunciado.
 - **Criterio de aceptación**:
-  - [ ] Todo se anuncia correctamente
+  - [ ] El lector anuncia los nombres, consecuencias, errores y estados seleccionados. El foco entra, queda dentro del diálogo y vuelve al disparador cuando se cierra.
 - **Cubre tareas**: T-56, T-60
 
 ## Cobertura (tarea → escenarios)

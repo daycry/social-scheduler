@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { axeSeriousCritical, cleanComposerBrands, e2eUser, expectNoOverflow, loginAs, seedComposerBrand, seedInboxComment, seedInboxProviders, settle, stamp, watch, type ComposerBrand } from './helpers';
+import { artisan, axeSeriousCritical, cleanComposerBrands, e2eUser, expectNoOverflow, loginAs, seedComposerBrand, seedInboxComment, seedInboxProviders, settle, stamp, watch, type ComposerBrand } from './helpers';
 
 /**
  * T-20 · Inbox ampliado: cobertura por red (TikTok fuera con su motivo), filtros por red/estado/etiqueta/asignado, cierre,
@@ -25,17 +25,47 @@ test.afterEach(async ({}, info) => {
 const row = (page: import('@playwright/test').Page, text: string) => page.locator('li').filter({ hasText: text }).first();
 const rows = (page: import('@playwright/test').Page) => page.getByTestId('select-comment');
 
-test('E2E-20a · cobertura por red, filtro por red y por estado', { tag: '@responsive' }, async ({ page }) => {
+test('E2E-20a · cobertura por red, filtro por red y por estado · E2E-04', { tag: '@responsive' }, async ({ page }, info) => {
     const w = watch(page);
+    // Facebook sigue conectado para publicar, pero la Página de prueba no permite leer comentarios.
+    artisan(String.raw`App\Models\SocialAccount::withoutUserScope()->where('brand_id', ${brand.id})->where('network', 'facebook')->sole()->forceFill(['scopes' => ['pages_manage_posts']])->save();`);
     await page.goto(`/inbox?brand_id=${brand.id}`);
     await settle(page);
     await expect(rows(page)).toHaveCount(4);
+
+    const notice = page.getByTestId('inbox-unavailable');
+    await expect(notice).toBeVisible();
+    await expect(notice).toHaveAttribute('role', 'alert');
+    await expect(notice).toContainText('No disponible para:');
+    const facebook = notice.getByRole('listitem').filter({ hasText: 'e2e Facebook' });
+    await expect(facebook).toContainText('Facebook necesita el permiso pages_read_user_content');
+    await expect(facebook).toContainText('actívalo en los casos de uso de la app de Meta');
+    await expect(facebook).toContainText('META_EXTRA_SCOPES');
+    await expect(facebook).toContainText('reconecta la cuenta desde Conexiones');
+    await expect(facebook.getByRole('link', { name: 'Ir a Conexiones', exact: true })).toHaveAttribute(
+        'href', new RegExp(`/brands/${brand.id}/connections$`),
+    );
+    await notice.screenshot({ path: info.outputPath('inbox-permiso-meta.png') });
+
+    const coverage = page.getByTestId('coverage');
+    await expect(coverage.getByRole('heading', { name: 'Cobertura por red', exact: true })).toBeVisible();
     await expect(page.getByTestId('coverage-tiktok')).toContainText('No disponible');
     await expect(page.getByTestId('coverage-tiktok')).toContainText('API pública');
     await expect(page.getByTestId('coverage-threads')).toContainText('Leer y responder');
-    await expect(page.getByTestId('coverage-linkedin')).toContainText('Community Management');
-    await expect(page.getByTestId('coverage-pinterest')).toContainText('No disponible');
+    const linkedIn = coverage.getByTestId('coverage-linkedin');
+    await expect(linkedIn).toContainText('No disponible');
+    await expect(linkedIn.getByText(
+        'Fuera por ahora: los comentarios exigen el permiso de Community Management de LinkedIn, que se aprueba aparte (se activará cuando LinkedIn lo conceda).',
+        { exact: true },
+    )).toBeVisible();
+    const pinterest = coverage.getByTestId('coverage-pinterest');
+    await expect(pinterest).toContainText('No disponible');
+    await expect(pinterest.getByText(
+        'Fuera: la API de Pinterest no permite leer ni responder los comentarios de los pines.',
+        { exact: true },
+    )).toBeVisible();
     await expect(page.getByTestId('coverage-instagram')).toContainText('mensajes directos');
+    await coverage.screenshot({ path: info.outputPath('inbox-cobertura-redes.png') });
     await expectNoOverflow(page);
     await axeSeriousCritical(page, 'Inbox ampliado (inicio)');
 

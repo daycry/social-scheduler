@@ -95,7 +95,7 @@ onBeforeUnmount(() => { disposed = true; monitor.stop(); emit('busy', false); })
                             v-for="preset in STUDIO_FORMAT_PRESETS"
                             :key="preset.key"
                             class="flex min-w-0 cursor-pointer items-center gap-3 rounded-xl border p-3 transition"
-                            :class="selected.includes(preset.key) ? 'border-accent-secondary-border bg-accent-secondary-soft' : 'border-border hover:border-accent-secondary-border'"
+                            :class="selected.includes(preset.key) ? 'border-accent-border bg-accent-soft' : 'border-border hover:border-accent-border'"
                             ><input
                                 v-model="selected"
                                 type="checkbox"
@@ -151,11 +151,7 @@ onBeforeUnmount(() => { disposed = true; monitor.stop(); emit('busy', false); })
                 >
             </fieldset>
             <section v-if="items.length" aria-label="Estado del lote" class="space-y-3">
-                <p
-                    role="status"
-                    class="rounded-xl bg-accent-secondary-soft p-3 text-sm text-accent-secondary-ink"
-                    >{{ summary }}</p
-                >
+                <p role="status" class="rounded-xl bg-accent-soft p-3 text-sm text-accent-strong">{{ summary }}</p>
                 <ul class="space-y-2"
                     ><li
                         v-for="item in items"
@@ -183,10 +179,7 @@ onBeforeUnmount(() => { disposed = true; monitor.stop(); emit('busy', false); })
                 >
                 <p v-else-if="tracking.paused && working" class="text-xs text-foreground-subtle"
                     >Dejamos de consultar el estado. El lote sigue en segundo plano.
-                    <button
-                        type="button"
-                        class="font-medium text-accent-secondary-ink underline"
-                        @click="monitor.start()"
+                    <button type="button" class="font-medium text-accent-strong underline" @click="monitor.start()"
                         >Actualizar estado</button
                     ></p
                 >
@@ -197,7 +190,7 @@ onBeforeUnmount(() => { disposed = true; monitor.stop(); emit('busy', false); })
                     >Cerrar exportación en lote</button
                 ><button
                     type="submit"
-                    class="btn-secondary-accent"
+                    class="btn-primary"
                     :disabled="busy || working"
                     data-dialog-initial-focus
                     >{{ busy ? 'Preparando…' : failed.length ? 'Reintentar los fallidos' : items.length ? 'Exportar de nuevo' : 'Exportar en lote' }}</button

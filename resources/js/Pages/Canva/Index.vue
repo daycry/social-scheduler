@@ -267,7 +267,7 @@ onMounted(() => {
 
                 <p
                     v-if="focus"
-                    class="rounded-lg border border-accent-secondary-border bg-accent-secondary-soft p-3 text-sm text-accent-secondary-ink"
+                    class="rounded-lg border border-accent-border bg-accent-soft p-3 text-sm text-accent-strong"
                     role="status"
                     data-testid="canva-returned"
                     >Has vuelto de Canva. Tu diseño aparece resaltado más abajo: ya puedes exportarlo a la
@@ -388,7 +388,7 @@ onMounted(() => {
                             v-for="d in designs"
                             :key="d.id"
                             class="rounded-lg border p-3 text-sm"
-                            :class="d.id === focus ? 'border-accent-secondary-fill bg-accent-secondary-soft' : 'border-border'"
+                            :class="d.id === focus ? 'border-accent-fill bg-accent-soft' : 'border-border'"
                             :aria-current="d.id === focus ? 'true' : undefined"
                             :data-testid="`canva-design-${d.id}`"
                         >
@@ -485,7 +485,7 @@ onMounted(() => {
                             v-for="t in templates"
                             :key="t.id"
                             class="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm"
-                            :class="template?.id === t.id ? 'border-accent-secondary-fill bg-accent-secondary-soft' : 'border-border'"
+                            :class="template?.id === t.id ? 'border-accent-fill bg-accent-soft' : 'border-border'"
                             :data-testid="`canva-template-${t.id}`"
                         >
                             <span class="min-w-0 break-words font-medium text-foreground-strong">{{ t.title }}</span>

@@ -300,6 +300,9 @@ onMounted(() => {
         <BaseDialog
             v-if="deleting !== null"
             open
+            role="alertdialog"
+            aria-describedby="delete-passkey-description"
+            :closeable="!deleteForm.processing"
             close-on-backdrop
             class="dialog-panel max-w-md"
             aria-label="Eliminar la passkey"
@@ -307,13 +310,13 @@ onMounted(() => {
         >
             <div class="p-6">
                 <h2 class="text-lg font-medium text-foreground-strong">Eliminar la passkey</h2>
-                <p class="mt-1 text-sm text-foreground-muted">
+                <p id="delete-passkey-description" class="mt-1 text-sm text-foreground-muted">
                     ¿Eliminar «{{ deleting?.name }}»? Dejará de servir para entrar. Podrás volver a añadirla cuando
                     quieras y seguirás pudiendo entrar con tu contraseña.
                 </p>
 
                 <div class="mt-6 flex justify-end gap-3">
-                    <SecondaryButton @click="closeDelete">Cancelar</SecondaryButton>
+                    <SecondaryButton :disabled="deleteForm.processing" @click="closeDelete">Cancelar</SecondaryButton>
                     <DangerButton
                         type="button"
                         :class="{ 'opacity-25': deleteForm.processing }"

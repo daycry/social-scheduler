@@ -120,6 +120,11 @@ class StudioController extends Controller
     {
         $props = $this->editor->web($request->user(), $design, $request->exportsPage());
 
+        if ($props['access']['is_owner']) {
+            // Las props compartidas de Inertia leen la petición original, no el FormRequest.
+            CurrentBrand::align(request(), (int) $design->brand_id);
+        }
+
         $postId = $request->integer('post_id');
         if ($postId > 0 && $props['access']['is_owner']) {
             $props['source_post_id'] = Post::ownedBy($request->user()->id)->where('brand_id', $design->brand_id)

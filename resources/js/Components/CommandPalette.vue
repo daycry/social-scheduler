@@ -149,7 +149,7 @@ onBeforeUnmount(() => search.close());
     <BaseDialog
         v-if="open"
         open
-        role="alertdialog"
+        role="dialog"
         close-on-backdrop
         :return-focus-to="returnTo"
         class="dialog-panel max-w-2xl max-sm:my-0 max-sm:h-dvh max-sm:max-h-none max-sm:w-screen max-sm:max-w-none max-sm:rounded-none sm:mt-20"

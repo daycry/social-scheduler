@@ -11,8 +11,8 @@ function mountPanel(client) {
     const compiled = compileScript(descriptor, { id: 'export-panel-regression' }).content
         .replace(/^import .*?;\r?$/gm, '').replace('export default', 'return');
     const visits = [], hooks = [], props = reactive({ active: true, format: 'mp4', designId: 7, prepare: async () => ({}) });
-    const factory = new Function('ref', 'watch', 'onBeforeUnmount', 'router', 'createStudioExportClient', 'createExportMonitor', compiled);
-    const component = factory(ref, watch, fn => hooks.push(fn), { visit: url => visits.push(url) }, () => client, createExportMonitor);
+    const factory = new Function('ref', 'watch', 'onBeforeUnmount', 'router', 'createStudioExportClient', 'createExportMonitor', 'ClientPagination', compiled);
+    const component = factory(ref, watch, fn => hooks.push(fn), { visit: url => visits.push(url) }, () => client, createExportMonitor, {});
     const scope = effectScope();
     const state = scope.run(() => component.setup(props, { expose: () => {}, emit: () => {} }));
     return { props, state, visits, close() { for (const hook of hooks) hook(); scope.stop(); } };

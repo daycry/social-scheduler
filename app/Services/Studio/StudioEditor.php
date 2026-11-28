@@ -31,14 +31,21 @@ class StudioEditor
      */
     public function brandProps(User $user, Brand $brand): array
     {
+        return ['brand' => $brand->only(['id', 'name', 'timezone'])]
+            + $this->identityProps($user, $brand)
+            + ['folders' => $this->studio->folders($user, $brand)];
+    }
+
+    /** @return array<string, mixed> */
+    public function identityProps(User $user, Brand $brand): array
+    {
         $this->assets->assertBrand($user, $brand);
         $kit = $this->studio->kit($user, $brand);
         $kitFonts = $this->fonts->many($user, $brand, array_values(array_filter($kit['font_ids'] ?? [])))
             ->map(fn ($font) => $this->fonts->present($font))->values()->all();
 
-        return ['brand' => $brand->only(['id', 'name', 'timezone']), 'kit' => $kit,
+        return ['kit' => $kit,
             'assets' => $this->assets->list($user, $brand)->map(fn ($asset) => $this->assets->present($brand, $asset))->all(),
-            'folders' => $this->studio->folders($user, $brand),
             'fonts' => collect(array_merge($this->fonts->listing($user, $brand)['fonts'], $kitFonts))->unique('id')->values()->all()];
     }
 

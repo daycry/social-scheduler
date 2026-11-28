@@ -25,9 +25,27 @@ class CurrentBrand
         return $request->attributes->get('shell.brands');
     }
 
-    /** Marca elegida explicitamente (query o sesion), sin caer en la primera. */
+    /** La marca de un diseño propio prevalece sobre la query del enlace que lo abre. */
+    public static function align(Request $request, int $brandId): void
+    {
+        $brand = self::brands($request)->firstWhere('id', $brandId);
+        if ($brand === null) {
+            return;
+        }
+
+        $request->attributes->set('shell.selected_brand', $brand);
+        if ($request->hasSession()) {
+            $request->session()->put(self::SESSION_KEY, $brand->id);
+        }
+    }
+
+    /** Marca elegida explícitamente, sin caer en la primera. */
     public static function explicit(Request $request): ?Brand
     {
+        if (($selected = $request->attributes->get('shell.selected_brand')) instanceof Brand) {
+            return $selected;
+        }
+
         $brands = self::brands($request);
         $query = $request->query('brand_id');
         $routeBrand = $request->route('brand');

@@ -49,7 +49,7 @@ async function evidence(page: Page, info: TestInfo, name: string) {
 async function mark(page: Page, closed = false) { return page.evaluate(closed => { const p = (window as any).__presentationProbe; p.closed = closed; return performance.now(); }, closed); }
 async function paused(page: Page) { await expect.poll(() => page.evaluate(() => (window as any).__presentationProbe.nodes.every((n: HTMLMediaElement) => n.paused))).toBe(true); }
 async function installAV(page: Page, info: TestInfo, id: number) {
-    const bytes = fixtures(info); await page.getByRole('button', { name: 'Recursos', exact: true }).click();
+    const bytes = fixtures(info); await page.getByRole('tab', { name: 'Recursos', exact: true }).click();
     for (const [name, mimeType, buffer] of [['own-video.mp4', 'video/mp4', bytes.video], ['own-audio.wav', 'audio/wav', bytes.audio]] as const) {
         await page.getByLabel('Subir recursos de marca', { exact: true }).setInputFiles({ name, mimeType, buffer });
         await page.getByRole('button', { name: `Añadir ${name}`, exact: true }).click();

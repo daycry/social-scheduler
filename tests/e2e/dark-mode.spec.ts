@@ -167,7 +167,7 @@ test.describe('E2E-35 · tema del layout y controles comunes', { tag: '@responsi
                 }
 
                 await page.getByRole('button', { name: 'Ayuda y atajos', exact: true }).click();
-                const help = page.getByRole('alertdialog', { name: 'Ayuda y atajos', exact: true });
+                const help = page.getByRole('dialog', { name: 'Ayuda y atajos', exact: true });
                 await expect(help.getByRole('checkbox')).toBeVisible();
                 await auditAxe(page, 'dialog[aria-labelledby="global-help-title"]');
                 await help.getByRole('button', { name: 'Cerrar ayuda' }).click();

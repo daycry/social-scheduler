@@ -27,14 +27,7 @@ class AiAssistantController extends Controller
 
     public function status(Request $request): JsonResponse
     {
-        $enabled = $this->ai->enabled();
-
-        // `vision`: el modelo admite imagenes (texto alternativo); sin IA configurada no hay nada que ofrecer.
-        return response()->json([
-            'enabled' => $enabled,
-            'remaining' => $enabled ? $this->ai->remaining($request->user()) : 0,
-            'vision' => $enabled && (bool) config('social.ai.vision', true),
-        ]);
+        return response()->json($this->ai->status($request->user()));
     }
 
     public function suggest(Request $request): JsonResponse
@@ -51,7 +44,7 @@ class AiAssistantController extends Controller
         $brand = isset($data['brand_id']) ? Brand::query()->find((int) $data['brand_id']) : null; // UserScope: una marca ajena no se usa
 
         try {
-            $text = $this->ai->suggest($request->user(), $data['brief'], $brand?->name, $data['network'] ?? null);
+            $text = $this->ai->suggest($request->user(), $data['brief'], $brand?->name, $data['network'] ?? null, $brand);
         } catch (PostValidationException $e) {
             return response()->json(['message' => collect($e->errors())->flatten()->first(), 'remaining' => $this->ai->remaining($request->user())], 422);
         }

@@ -44,6 +44,7 @@
  *     href: (context: NavigationContext) => string,
  *     when?: (context: NavigationContext) => boolean,
  *     badge?: (context: NavigationContext) => number,
+ *     isActive?: (context: NavigationContext) => boolean,
  * }} NavigationModule
  * @typedef {{ key: string, label: string, href: string, active: boolean }} ResolvedItem
  * @typedef {ResolvedItem & (
@@ -52,19 +53,20 @@
  * )} ResolvedSideItem
  */
 
+const STUDIO_INDEX = ['studio.index', 'studio.designs.index'];
+
+/** @param {NavigationContext} context */
+function studioSection(context) {
+    if (context.is('brands.show')) return context.route().params.tab === 'identity' ? 'brand-kit' : null;
+    if (!context.is(...STUDIO_INDEX)) return 'designs';
+    const params = context.route().params;
+    if (String(params.archived) === '1') return 'archived-designs';
+    if (String(params.templates) === '1') return 'templates';
+    return 'designs';
+}
+
 /** @type {NavigationModule[]} */
 export const MODULES = [
-    {
-        key: 'studio', label: 'Estudio', icon: 'palette', match: ['studio.*'],
-        when: (c) => c.has('studio.index'),
-        href: (c) => c.route('studio.index', c.q),
-        side: [
-            { key: 'designs', label: 'Mis diseños', icon: 'grid', match: ['studio.index', 'studio.designs.*'], href: (c) => c.route('studio.index', c.q) },
-            { key: 'templates', label: 'Plantillas de diseño', icon: 'bookmark', match: [], href: (c) => c.route('studio.index', { ...c.q, templates: 1 }) },
-            { key: 'brand-kit', label: 'Identidad de marca', icon: 'palette', match: [], href: (c) => c.route('studio.index', { ...c.q, tab: 'brand' }) },
-            { key: 'archived-designs', label: 'Papelera de diseños', icon: 'trash', match: [], href: (c) => c.route('studio.index', { ...c.q, archived: 1 }) },
-        ],
-    },
     {
         key: 'analytics',
         label: 'Analítica',
@@ -99,6 +101,19 @@ export const MODULES = [
             { key: 'approvals', label: 'Aprobaciones', icon: 'users', match: ['approvals.*'], when: (c) => c.has('approvals.index'), href: (c) => c.route('approvals.index') },
             { key: 'series', label: 'Series', icon: 'repeat', match: ['series.*'], when: (c) => c.has('series.index'), href: (c) => c.route('series.index') },
             { key: 'trash', label: 'Papelera de publicaciones', icon: 'trash', match: ['trash.*'], when: (c) => c.has('trash.index'), href: (c) => c.route('trash.index') },
+        ],
+    },
+    {
+        key: 'studio', label: 'Estudio', icon: 'palette', match: ['studio.*', 'canva.*', 'brands.show'],
+        when: (c) => c.has('studio.index'),
+        isActive: (c) => !c.is('brands.show') || studioSection(c) === 'brand-kit',
+        href: (c) => c.route('studio.index', c.q),
+        side: [
+            { key: 'designs', label: 'Mis diseños', icon: 'grid', match: ['studio.index', 'studio.designs.*'], isActive: (c) => studioSection(c) === 'designs', href: (c) => c.route('studio.index', c.q) },
+            { key: 'templates', label: 'Plantillas de diseño', icon: 'bookmark', match: STUDIO_INDEX, isActive: (c) => studioSection(c) === 'templates', href: (c) => c.route('studio.index', { ...c.q, templates: 1 }) },
+            { key: 'brand-kit', label: 'Identidad de marca', icon: 'palette', match: ['brands.show'], isActive: (c) => studioSection(c) === 'brand-kit', href: (c) => c.brand ? c.route('brands.show', { brand: c.brand.id, tab: 'identity' }) : null },
+            { key: 'archived-designs', label: 'Papelera de diseños', icon: 'trash', match: STUDIO_INDEX, isActive: (c) => studioSection(c) === 'archived-designs', href: (c) => c.route('studio.index', { ...c.q, archived: 1 }) },
+            { key: 'canva', label: 'Canva', icon: 'palette', match: ['canva.*'], when: (c) => c.has('canva.index'), href: (c) => c.brand ? c.route('canva.index', c.brand.id) : null },
         ],
     },
     {
@@ -175,7 +190,7 @@ export const ACCOUNT_MODULE = {
 export const visibleModules = (c) => MODULES.filter((m) => !m.when || m.when(c));
 
 /** @param {NavigationContext} c */
-export const activeModule = (c) => visibleModules(c).find((m) => c.is(...m.match)) ?? ACCOUNT_MODULE;
+export const activeModule = (c) => visibleModules(c).find((m) => c.is(...m.match) && (!m.isActive || m.isActive(c))) ?? ACCOUNT_MODULE;
 
 /**
  * Entradas de la barra lateral del módulo, ya resueltas (href, activa, avatar de red...).

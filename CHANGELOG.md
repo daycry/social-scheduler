@@ -5,6 +5,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed — Studio and planning integration (`2026-11-11-audit-hardening`)
+
+- Studio follows Planning in navigation, includes Canva and marks the active view. Opening a design you own selects its brand (T-103).
+- Manage colors, fonts, logos, watermark, voice and style guidance under the brand’s Identity tab. The composer and Studio use the brand’s guidance and share a daily AI allowance for text and images (T-104).
+- Studio and Planning use the same accent, controls and empty states. Closing a dropdown with Escape returns focus to its trigger (T-102, T-107).
+
 ### Changed — dark mode across pages and Studio (audit-hardening, T-98)
 
 - The selected theme now reaches the social pages, analytics charts and Studio controls. Designs retain their colors on the canvas, in previews and in exports.

@@ -44,7 +44,8 @@ const moduleTitle = computed(() => current.value.label);
 const switchBrand = (id) => {
     const name = route().current();
     if (name?.startsWith('studio.')) return router.get(route('studio.index', { brand_id: id }));
-    if (name === 'brands.connections.index' || name === 'brands.posts.create') {
+    if (name === 'brands.show') return router.get(route('brands.show', { brand: id, tab: route().params.tab }));
+    if (name === 'brands.connections.index' || name === 'brands.posts.create' || name === 'canva.index') {
         return router.get(route(name, id));
     }
     const [path, qs] = page.url.split('?');
@@ -239,6 +240,7 @@ const initials = computed(() => (user.value?.name ?? '?').split(/\s+/).map((p) =
                     :href="m.href"
                     class="flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium"
                     :class="activeKey === m.key ? 'bg-chrome-hover text-chrome-strong' : 'text-chrome-muted hover:bg-chrome-strong/5'"
+                    :aria-current="activeKey === m.key ? 'page' : undefined"
                 >
                     <Icon :name="m.icon" class="h-5 w-5" />{{ m.label
                     }}<span
@@ -257,6 +259,7 @@ const initials = computed(() => (user.value?.name ?? '?').split(/\s+/).map((p) =
                     :href="i.href"
                     class="flex items-center gap-3 rounded-md px-3 py-2 text-sm"
                     :class="i.active ? 'bg-chrome-hover text-chrome-strong' : 'text-chrome-muted hover:bg-chrome-strong/5'"
+                    :aria-current="i.active ? 'page' : undefined"
                 >
                     <NetworkIcon v-if="i.network !== undefined" :network="i.network" size="sm" />
                     <Icon v-else :name="i.icon" class="h-5 w-5" />
@@ -323,7 +326,10 @@ const initials = computed(() => (user.value?.name ?? '?').split(/\s+/).map((p) =
 
             <div class="min-w-0 flex-1">
                 <div v-if="$slots.header" class="border-b border-border bg-surface">
-                    <div class="mx-auto max-w-7xl px-4 py-4 sm:px-6 lg:px-8">
+                    <div
+                        class="mx-auto py-4"
+                        :class="fullBleed ? 'w-full px-3 sm:px-4' : 'max-w-7xl px-4 sm:px-6 lg:px-8'"
+                    >
                         <slot name="header" />
                     </div>
                 </div>

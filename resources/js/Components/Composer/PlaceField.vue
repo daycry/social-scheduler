@@ -105,7 +105,7 @@ function clear() {
         </ul>
         <p
             v-if="chosenLabel"
-            class="flex flex-wrap items-center gap-2 rounded-lg border border-accent-secondary-border bg-accent-secondary-soft px-3 py-2 text-sm text-accent-secondary-ink"
+            class="flex flex-wrap items-center gap-2 rounded-lg border border-accent-border bg-accent-soft px-3 py-2 text-sm text-accent-strong"
             :data-testid="`${base}-chosen`"
         >
             <span

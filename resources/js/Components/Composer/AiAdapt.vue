@@ -97,7 +97,8 @@ const discard = () => {
             >Escribe el texto común y elige al menos una red para adaptarlo.</p
         >
         <p v-else-if="loaded" :id="hintId" class="mt-1 max-w-xs text-xs text-foreground-muted"
-            >La IA propone una versión por red y tú confirmas. Te quedan {{ remaining }} usos hoy.</p
+            >Al adaptar, se envía el texto a Anthropic junto con la voz y la guía de estilo de la marca, si las has
+            configurado. Te quedan {{ remaining }} usos hoy.</p
         >
         <p v-if="error" class="mt-1 text-sm text-danger" role="alert" data-testid="ai-adapt-error">{{ error }}</p>
         <p

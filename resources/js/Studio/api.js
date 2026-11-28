@@ -34,11 +34,3 @@ export async function attachStudioAsset(brandId, mediaId, { signal } = {}) {
 export function uploadStudioFile(file, onStatus = () => {}) {
     return withStudioErrors(uploadMedia(file, { onStatus, errorDetails: fieldErrorDetails }));
 }
-
-export function downloadStudioBlob(blob, name) {
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url; link.download = name.replace(/[\\/:*?"<>|\r\n]/g, '_');
-    document.body.append(link); link.click(); link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-}

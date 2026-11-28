@@ -4,7 +4,7 @@ import BaseDialog from '@/Components/BaseDialog.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import SocialProviderIcon from '@/Components/SocialProviderIcon.vue';
 import FormField from '@/Components/FormField.vue';
-import { router, usePage } from '@inertiajs/vue3';
+import { router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 
 defineProps({
@@ -21,6 +21,7 @@ const error = computed(() => page.props.errors?.social ?? '');
 
 const busy = ref(false);
 const unlinking = ref(null);
+const unlinkForm = useForm({});
 
 const dateFormat = new Intl.DateTimeFormat('es-ES', { dateStyle: 'medium' });
 const formatDate = (iso) => (iso ? dateFormat.format(new Date(iso)) : null);
@@ -34,7 +35,7 @@ const link = (account) => {
 
 const confirmUnlink = () => {
     const account = unlinking.value;
-    router.delete(route('social.unlink', account.provider), {
+    unlinkForm.delete(route('social.unlink', account.provider), {
         preserveScroll: true,
         onFinish: () => (unlinking.value = null),
     });
@@ -110,6 +111,9 @@ const confirmUnlink = () => {
         <BaseDialog
             v-if="unlinking !== null"
             open
+            role="alertdialog"
+            aria-describedby="unlink-account-description"
+            :closeable="!unlinkForm.processing"
             close-on-backdrop
             class="dialog-panel max-w-md"
             :aria-label="`Desvincular ${nameOf(unlinking?.provider)}`"
@@ -119,14 +123,18 @@ const confirmUnlink = () => {
                 <h2 class="text-lg font-medium text-foreground-strong"
                     >Desvincular {{ nameOf(unlinking?.provider) }}</h2
                 >
-                <p class="mt-1 text-sm text-foreground-muted">
+                <p id="unlink-account-description" class="mt-1 text-sm text-foreground-muted">
                     Dejarás de poder entrar con esa cuenta y no se volverá a vincular sola. Podrás vincularla de nuevo
                     desde aquí cuando quieras.
                 </p>
 
                 <div class="mt-6 flex justify-end gap-3">
-                    <SecondaryButton @click="unlinking = null">Cancelar</SecondaryButton>
-                    <DangerButton type="button" @click="confirmUnlink">Desvincular</DangerButton>
+                    <SecondaryButton :disabled="unlinkForm.processing" @click="unlinking = null"
+                        >Cancelar</SecondaryButton
+                    >
+                    <DangerButton type="button" :disabled="unlinkForm.processing" @click="confirmUnlink"
+                        >Desvincular</DangerButton
+                    >
                 </div>
             </div>
         </BaseDialog>

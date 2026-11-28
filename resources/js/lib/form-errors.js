@@ -10,6 +10,24 @@ export function firstGroupError(errors, field) {
 }
 
 /**
+ * Agrupa los errores por posición del lote enviado y por control de la publicación.
+ * @param {Record<string, string | string[]>} errors
+ */
+export function planItemErrors(errors) {
+    /** @type {Partial<Record<'item' | 'text' | 'scheduled_at' | 'account_ids', string[]>>[]} */
+    const byItem = [];
+    for (const [name, messages] of Object.entries(errors)) {
+        const match = /^items\.(\d+)(?:\.([^.]+)(?:\..+)?)?$/.exec(name);
+        if (!match) continue;
+        const [, position, key] = match;
+        const field = key === 'text' || key === 'scheduled_at' || key === 'account_ids' ? key : 'item';
+        const item = (byItem[Number(position)] ??= {});
+        (item[field] ??= []).push(...[messages].flat());
+    }
+    return byItem;
+}
+
+/**
  * Espera al render de Inertia antes de enfocar el primer error visible del formulario enviado.
  * @param {HTMLFormElement | null | undefined} form
  */

@@ -1,0 +1,23 @@
+{
+  "openapi": {
+    "errors": 0,
+    "warnings": 12,
+    "baselineWarningsUnchanged": true
+  },
+  "curl": [
+    "/api/v1/brands/1/posts 200",
+    "/api/v1/brands 200",
+    "/api/v1/brands/2 404",
+    "/health?strict=1 200",
+    "/health 200",
+    "/health?strict=1 503",
+    "/health?strict=1 503"
+  ],
+  "healthStatuses": [
+    "strict healthy",
+    "degraded without strict accepted",
+    "degraded with strict rejected",
+    "scheduler down rejected"
+  ],
+  "fixtures": "disposable loopback SQLite"
+}

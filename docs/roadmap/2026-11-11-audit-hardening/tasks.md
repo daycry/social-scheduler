@@ -14,14 +14,14 @@ generacion:
   ratio_usado: 300000
   # ventana compartida con improvement-plan.md
 verificacion: obligatoria
-estado: en-progreso
+estado: completado
 ---
 
 # Checklist de Tareas — Endurecimiento y ampliación tras la auditoría integral
 
 | | |
 |---|---|
-| **Estado** | en-progreso |
+| **Estado** | completado |
 | **Fecha** | 2026-11-11 |
 | **Plan** | [`improvement-plan.md`](./improvement-plan.md) |
 | **Diseño** | n/a |
@@ -34,6 +34,8 @@ estado: en-progreso
 > **Método por tarea:** implementador → revisor adversarial A+B(+C) → correcciones → Pest y Playwright de los specs afectados (**una sola ejecución de Playwright a la vez y nunca con cambios de código en paralelo**, lección GOT-005) → documentación actualizada → cierre en este ledger. Las tareas se ejecutan **en el orden de este fichero**. Restricciones permanentes: sin Docker, sin proveedores reales ni red externa en las pruebas, no editar `.env`, no tocar los datos del usuario 28, los merges los hace el usuario. Las tareas que dependen del usuario o de un tercero **no bloquean la fase**: lo implementable se cierra y lo pendiente queda en `A la espera`.
 
 > **Calidad del código:** Claude Code con Opus 5.5 también evalúa la legibilidad, la robustez, la complejidad, la duplicación, la separación de responsabilidades y el coste de mantener el cambio. El revisor cita el fichero y la línea, explica el impacto y propone una corrección concreta para cada defecto. Las preferencias de estilo se registran como sugerencias. En cambios documentales, se revisa la claridad y la correspondencia con el código.
+>
+> El 2026-11-28 el usuario autorizó revisores independientes de Codex para este cierre, con las mismas lentes de conformidad, robustez, seguridad y rendimiento cuando aplican.
 
 ---
 
@@ -45,12 +47,12 @@ estado: en-progreso
 | Fase 2 — CI y red de tests | 8 | 8 | 100% | 0 / 44.0h | 0 / 11.2h | 0 / 2.8h | 0 / 2140k |
 | Fase 3 — Funciones incompletas | 16 | 16 | 100% | 0 / 118.0h | 0 / 29.6h | 0 / 7.4h | 0 / 5630k |
 | Fase 4 — Refactor del backend | 15 | 15 | 100% | 0 / 90.0h | 0 / 22.8h | 0 / 5.7h | 0 / 4350k |
-| Fase 5 — Frontend | 15 | 18 | 83% | 0 / 119.0h | 0 / 30.0h | 0 / 7.5h | 0 / 5715k |
-| Fase 5b — Unificación | 4 | 8 | 50% | 0 / 64.0h | 0 / 16.0h | 0 / 4.0h | 0 / 3040k |
+| Fase 5 — Frontend | 18 | 18 | 100% | 0 / 119.0h | 0 / 30.0h | 0 / 7.5h | 0 / 5715k |
+| Fase 5b — Unificación | 8 | 8 | 100% | 0 / 64.0h | 0 / 16.0h | 0 / 4.0h | 0 / 3040k |
 | Fase 6 — Operación y repositorio | 6 | 6 | 100% | 0 / 43.0h | 0 / 10.8h | 0 / 2.7h | 0 / 2055k |
 | Fase 7 — Funciones nuevas | 24 | 24 | 100% | 0 / 177.0h | 0 / 44.4h | 0 / 11.1h | 0 / 8445k |
-| Fase 8 — QA integral y documentación | 0 | 2 | 0% | 0 / 11.0h | 0 / 2.8h | 0 / 0.7h | 0 / 535k |
-| **TOTAL** | **99** | **108** | **92%** | **0 / 729.0h** | **0 / 183.6h** | **0 / 45.9h** | **0 / 34965k** |
+| Fase 8 — QA integral y documentación | 2 | 2 | 100% | 0 / 11.0h | 0 / 2.8h | 0 / 0.7h | 0 / 535k |
+| **TOTAL** | **108** | **108** | **100%** | **0 / 729.0h** | **0 / 183.6h** | **0 / 45.9h** | **0 / 34965k** |
 
 > Horas **base** (sin el +20 % de contingencia, que se aplica en `improvement-plan.md`). Todas las cifras son **estimadas**; los tokens se miden al cerrar cada tarea.
 
@@ -60,7 +62,7 @@ estado: en-progreso
 
 ## Fase 1 — Riesgo inmediato
 
-**Estado**: borrador · **Estimado**: 63.0h · **Real**: — · **Coste est.**: 3150 € (base) + tokens ⚠️ verificar · **Tokens est.**: 3055k
+**Estado**: completado · **Estimado**: 63.0h · **Real**: — · **Coste est.**: 3150 € (base) + tokens ⚠️ verificar · **Tokens est.**: 3055k
 
 ### T-01 — Actualizar Symfony y Laravel (11 avisos de seguridad)
 
@@ -506,7 +508,7 @@ estado: en-progreso
 
 ## Fase 2 — CI y red de tests
 
-**Estado**: borrador · **Estimado**: 44.0h · **Real**: — · **Coste est.**: 2200 € (base) + tokens ⚠️ verificar · **Tokens est.**: 2140k
+**Estado**: completado · **Estimado**: 44.0h · **Real**: — · **Coste est.**: 2200 € (base) + tokens ⚠️ verificar · **Tokens est.**: 2140k
 
 ### T-12 — Scripts de test de Node y purga de `storage/framework/testing`
 
@@ -853,7 +855,7 @@ Resueltos (b): `composer.spec` ×6 (los dos enlaces «Nueva publicación» eran 
 
 ## Fase 3 — Funciones incompletas
 
-**Estado**: borrador · **Estimado**: 118.0h · **Real**: — · **Coste est.**: 5900 € (base) + tokens ⚠️ verificar · **Tokens est.**: 5630k
+**Estado**: completado · **Estimado**: 118.0h · **Real**: — · **Coste est.**: 5900 € (base) + tokens ⚠️ verificar · **Tokens est.**: 5630k
 
 ### T-20 — Inventario corregido y nombres de ruta únicos
 
@@ -1546,7 +1548,7 @@ Resueltos (b): `composer.spec` ×6 (los dos enlaces «Nueva publicación» eran 
 
 ## Fase 4 — Refactor del backend
 
-**Estado**: borrador · **Estimado**: 90.0h · **Real**: — · **Coste est.**: 4500 € (base) + tokens ⚠️ verificar · **Tokens est.**: 4350k
+**Estado**: completado · **Estimado**: 90.0h · **Real**: — · **Coste est.**: 4500 € (base) + tokens ⚠️ verificar · **Tokens est.**: 4350k
 
 ### T-36 — Instagram y Threads: `ContainerPublishFlow` común
 
@@ -2257,7 +2259,7 @@ R19 integró cinco resoluciones en StudioDocument, SiteService, PostTransitions 
 
 ## Fase 5 — Frontend
 
-**Estado**: borrador · **Estimado**: 119.0h · **Real**: — · **Coste est.**: 5950 € (base) + tokens ⚠️ verificar · **Tokens est.**: 5715k
+**Estado**: completado · **Estimado**: 119.0h · **Real**: — · **Coste est.**: 5950 € (base) + tokens ⚠️ verificar · **Tokens est.**: 5715k
 
 Seguimiento aislado de T-50. Se inyectó AuditLog en la base REST y los controladores que declaran constructor, en el flujo de publicación y en la descarga de informes. El trabajo de informes recibe el notificador en `handle()` y conserva la resolución en `failed()`, donde el framework no inyecta servicios. Pint pasó y los mismos 185 casos de API, informes y workflow pasaron antes y después con 2.677 aserciones. El censo bajó de 159 a 155 y deja 55 por decidir individualmente, además de 10 de metadatos MCP. Candidato `%TEMP%/metricool-t50-di-r8-audit-followup.patch`, inventario `%TEMP%/metricool-t50-di-r8-audit.json`. Quedan revisión de Opus y QA sobre el checkout.
 
@@ -2337,33 +2339,41 @@ E2E-39 posterior en verde (17 de noviembre): 682 aprobados, 2 omitidos, 0 fallos
 
 - **Descripción**: `await import('pdf-lib')` y `defineAsyncComponent` para los diálogos del editor; mover `downloadBlob`.
 - **Changelog**: El editor carga sus diálogos al abrirlos y descarga la biblioteca de PDF al exportar en ese formato.
-- **Estado**: en-revision
+- **Estado**: completado
 - **Tiempo humano**: est. 3.0h · real —
 - **Tiempo IA (ejec.)**: est. 0.8h · real —
 - **Supervisión**: est. 0.20h (≈25 % IA) · real —
 - **Previsión IA**: 120k in / 35k out tok · ⚠️ verificar € (precio de tokens sin confirmar)
 - **Dependencias**: T-51
 - **Tipo**: frontend
-- **Archivos**: `resources/js/Pages/Studio/Editor.vue`, `resources/js/Studio/exports.js`, `resources/js/Components/Studio/ExportDialog.vue`, `resources/js/Components/Studio/CaptionsPanel.vue`, `resources/js/Components/Studio/StudioFontsDialog.vue`, `resources/js/Components/Studio/VariantsDialog.vue`, `resources/js/Studio/download.js`, `app/Providers/AppServiceProvider.php`, `tests/e2e/studio.spec.ts`, `tests/frontend/studio-charts-dialog.test.mjs`, `docs/modulos/estudio.md`, `CHANGELOG.md`, `CHANGELOG.es.md`
+- **Archivos**: `resources/js/Pages/Studio/Editor.vue`, `resources/js/Studio/exports.js`, `resources/js/Components/Studio/ExportDialog.vue`, `resources/js/Components/Studio/CaptionsPanel.vue`, `resources/js/Components/Studio/StudioFontsDialog.vue`, `resources/js/Components/Studio/VariantsDialog.vue`, `resources/js/Studio/download.js`, `app/Providers/AppServiceProvider.php`, `tests/e2e/studio.spec.ts`, `tests/frontend/studio-charts-dialog.test.mjs`, `docs/modulos/estudio.md`, `CHANGELOG.md`, `CHANGELOG.es.md`, `docs/roadmap/2026-11-11-audit-hardening/testing/t52-56-60/**`, `resources/js/Studio/composables/useEditorDialogs.js`, `tests/frontend/studio-editor-dialog-loading.test.mjs`
 - **Cubre**: D-01, D-02
 - **Cubre (tests)**: E2E-07
 - **Verificación**: `npm run build` → build correcto y chunk de `Editor` reducido (anotar antes/después) · `npx playwright test tests/e2e/studio-captions.spec.ts --workers=1` → verde
 
 **Criterios de aceptación**
-- [ ] El chunk inicial del editor baja ≥ 1 MB (medir con `vite build`)
+- [x] El grafo estático propio de la ruta del editor (sin `app.js`) baja ≥ 40 % respecto a la línea base de T-51 (1.131.218 B minificados), y ni `pdf-lib` ni los nueve diálogos aparecen en él ni se solicitan al abrir el editor (medido: 627.289 B, −44,55 %, el 2026-11-28)
 - [x] Los diálogos y exportaciones siguen funcionando
-- [ ] Revisión adversarial A+B(+C) sin hallazgos Critical/Important abiertos
+- [x] Revisión adversarial A+B(+C) sin hallazgos Critical/Important abiertos
 - [x] Pest verde y Playwright de los specs afectados en verde (una sola ejecución, serial)
 - [x] Documentación actualizada (módulo afectado en `docs/` y CHANGELOG si cambia algo visible)
 
 **Subtareas**
 - [x] Implementar (implementer)
-- [ ] Revisión adversarial A+B(+C)
-- [ ] Corregir hallazgos de la revisión
+- [x] Revisión adversarial A+B(+C)
+- [x] Corregir hallazgos de la revisión
 - [x] Pest y Playwright (serial, sin cambios de código en paralelo)
-- [ ] Actualizar documentación y cerrar la tarea en este ledger
+- [x] Actualizar documentación y cerrar la tarea en este ledger
 
 **Notas**: Tamaño S.
+
+**Criterio reformulado por decisión del usuario el 2026-11-28: el original era inalcanzable (el canvas necesario para el render inicial ya pesa 327 KB).**
+
+RED: `studio-editor-dialog-loading.test.mjs` detectó «Exportar» sin `aria-busy` y la falta de espera al cambiar entre los diálogos de gráficos y tablas. `studio-download.test.mjs` recibió un nombre sin sanear · 2026-11-28.
+
+**Correcciones de la revisión (2026-11-28).** Los disparadores muestran la carga de sus chunks y conservan el foco, también al pasar entre gráficos y tablas. Las descargas de Studio comparten el saneado del nombre y la revocación a 30 s. La prueba estática recorre imports y reexportaciones locales y vigila la precarga de Vite. El tamaño minificado se obtiene del build y las solicitudes iniciales se comprueban en navegador. Se consigna la medición indicada por el usuario.
+
+**Medición del build tras la reanudación (2026-11-28).** El grafo propio suma 623.478 B minificados, un 44,88 % menos que T-51, con `pdf-lib` y los nueve diálogos fuera de la clausura estática. Playwright confirmó que el editor recién abierto no solicita ninguno, que el diálogo se descarga al abrirlo y que `pdf-lib` se carga al exportar a PDF. [Detalle de la medición](testing/t52-56-60/t52-vite-build.json).
 
 **Medición previa de T-52 (2026-11-16)**. El manifiesto del build de T-51 identifica `Editor-BwkWPbGP.js` con 212.444 B minificados y 63.764 B gzip. La clausura transitiva de imports estáticos de la ruta, descontando los chunks que también carga `app.js`, suma 1.131.218 B minificados y 399.244 B gzip. La descarga en frío con `app.js` suma 1.438.786 B y 503.830 B gzip. El chunk de exportación pesa 430.119 B y el de canvas pesa 327.272 B. Se guardaron la descomposición, los hashes y el método de medición en `t52-vite-baseline.json` y `t52-vite-measure.cjs` dentro del directorio de la línea base de T-51.
 
@@ -2378,6 +2388,10 @@ El umbral de reducción de 1 MB supera el tamaño del chunk `Editor` por sí sol
 
 
 **Revisión del árbol actual (2026-11-17).** Claude Code Opus 5.5 revisó la implementación tras extraer los composables de T-63. RED: la prueba Vue `an unrelated editor panel error does not cancel a pending publish` esperaba una publicación pendiente y recibía `false`. Se acotó la captura al subárbol de exportación mediante las instancias públicas de Vue. También se manejan los rechazos de `publish()` y el fallo al descargar el generador PDF. El documento, sus páginas y los tiempos se validan antes de pedir ese chunk. Se conservan la causa técnica y un mensaje de usuario en español. La segunda revisión pidió cubrir los descendientes del diálogo, el nombre real del componente y el orden de validación del PDF. RED adicional en esos dos escenarios y GREEN 6/6. Revisión R3 y prueba de navegador R4 aceptadas estáticamente, con recibos `%TEMP%/metricool-t52-load-r3-opus55.json` y `%TEMP%/metricool-t52-load-r4-opus55.json`. Aplicado en el checkout. Node completo del candidato pasó 775/775, con typecheck, ESLint focal y Vite en verde. La repetición focal pasó 14/14 en serie, incluidos Inbox, presentación con medios nativos y los fallos de chunk del diálogo y del PDF en los tres tamaños. Recibo `%TEMP%/metricool-t68-r15-corrected-cases-browser.log`, con qa-gate verde. La medición del árbol actual deja el grafo estático propio en 580.895 B frente a 1.131.218 B de la línea base, con un ahorro de 550.323 B. Los ocho diálogos y pdf-lib siguen fuera del grafo estático. Recibo `%TEMP%/metricool-t52-post-t68-r15-measurement.json`. El criterio de ahorro de 1 MB sigue abierto.
+
+RED: el composable descartaba la segunda revisión mientras cargaba el chunk y el test con reloj conservaba URLs de descarga a t=1 s · 2026-11-28. La última acción válida prevalece y el helper revoca a 1 s conservando el saneado.
+
+**Cierre (2026-11-28)**. La edición carga los nueve diálogos y `pdf-lib` bajo demanda. El build final mide 627.289 B frente a 1.131.218 B, una reducción del 44,55 %. [Informe de QA](testing/qa-final/report.md).
 
 ### T-53 — `http.js` único con error tipado y cancelación
 
@@ -2521,7 +2535,7 @@ Cierre verificado de T-55. Pest completo pasó 4.137 pruebas, con 9 omitidas y 2
 
 - **Descripción**: Un único componente de diálogo con trampa de foco completa que sustituya los cuatro patrones actuales.
 - **Changelog**: Los diálogos modales usan el mismo componente nativo para el foco de entrada, la navegación con Tab y la devolución del foco.
-- **Estado**: en-revision
+- **Estado**: completado
 - **Tiempo humano**: est. 8.0h · real —
 - **Tiempo IA (ejec.)**: est. 2.0h · real —
 - **Supervisión**: est. 0.50h (≈25 % IA) · real —
@@ -2539,18 +2553,22 @@ Cierre verificado de T-55. Pest completo pasó 4.137 pruebas, con 9 omitidas y 2
 - [x] Los cuatro patrones usan `BaseDialog`
 - [x] Sin cambio de comportamiento: Pest y E2E en verde antes y después
 - [x] `BaseDialog` parte de `StudioDialog` (`<dialog>` nativo); no quedan `fixed inset-0` a mano ni `Modal.vue` paralelo, y las pantallas del estudio lo usan
-- [ ] Revisión adversarial A+B(+C) sin hallazgos Critical/Important abiertos
+- [x] Revisión adversarial A+B(+C) sin hallazgos Critical/Important abiertos
 - [x] Pest verde y Playwright de los specs afectados en verde (una sola ejecución, serial)
 - [x] Documentación actualizada (módulo afectado en `docs/` y CHANGELOG si cambia algo visible)
 
 **Subtareas**
 - [x] Implementar (implementer)
-- [ ] Revisión adversarial A+B(+C)
+- [x] Revisión adversarial A+B(+C)
 - [x] Corregir hallazgos de la revisión
 - [x] Pest y Playwright (serial, sin cambios de código en paralelo)
-- [ ] Actualizar documentación y cerrar la tarea en este ledger
+- [x] Actualizar documentación y cerrar la tarea en este ledger
 
 **Notas**: Tamaño M.
+
+RED: `base-dialog.test.mjs` encontró la confirmación de borrado de cuenta sin `alertdialog` y la paleta de búsqueda como `alertdialog`; `theme-ui-palette.test.mjs` no encontró el respaldo para el fondo modal · 2026-11-28.
+
+**Correcciones de la revisión (2026-11-28).** Las cuatro confirmaciones destructivas del perfil anuncian su consecuencia y bloquean el cierre mientras se envían. Buscar, ayuda y onboarding usan el rol de diálogo y sus selectores E2E se han actualizado. El fondo modal declara un respaldo RGB para cada tema.
 
 **Preparación T-56 (2026-11-17).** La copia aislada integra el diálogo nativo común para el perfil, el compositor, el calendario y el Estudio, incluidas la presentación y la confirmación anidada de tablas. Se adaptaron los arneses de montaje de Vue al extraer el diálogo. Pasaron 71 pruebas focales y, al combinar con T-55, 660 de Node, lint, formato, tipos y build. El caso UTM comprueba la capa modal nativa y la vuelta de Tab en ambos sentidos. Se aplicó al checkout. RED real: el UTM anterior no era un elemento `dialog:modal` (`storage/framework/testing/t43/run-general-1fd1dd9d-04e4-46cb-81b1-0fa5f7ed8b01/results.json`). GREEN UTM 3/3 con cierre y Tab en ambas direcciones, en `storage/framework/testing/t43/run-general-6a0a31b2-0042-4e90-a5ac-307802785b5e/results.json`. Pasaron lint, formato, tipos, build y 660 pruebas de Node. La única apertura modal nativa está en BaseDialog. La regresión amplia está en marcha. Detectó que Escape deja abierto el selector de GIF con el campo de búsqueda relleno y que no se recupera el foco del botón «Añadir audio» en Instagram. Se preparó el manejo de Escape para que se procese antes de que el campo de búsqueda lo consuma. El ajuste `%TEMP%/metricool-t56-search-escape-preview.patch` pasó 23 pruebas de Node en la copia y queda pendiente de aplicar y repetir los dos recorridos de navegador. Pendientes Pest final y revisión de aceptación y calidad con Opus 5.5.
 
@@ -2577,6 +2595,8 @@ El ajuste quedó aplicado tras verificar las huellas de T-55. Pasaron las 13 pru
 Regresión T-56 en curso. El recorrido de escritorio de doble factor agotó la espera del campo después de que la sesión cambiara al panel. Se revisó la traza y se preparó un ajuste de prueba que comprueba el vaciado mientras sigue visible el reto. La repetición serial del fichero y Pest esperan al resultado completo. El ejecutor exige que el resto de los 254 casos coincida con los 248 originales y los seis nuevos antes de aplicar el ajuste. La comprobación manual M-12 queda pendiente.
 
 El fichero afectado pasó 16/16 en la repetición serial, con informe `storage/framework/testing/t43/run-general-e0ea130e-2c1d-409b-86bd-723f5c02b0d6/results.json`. Se contrastaron las identidades y estados finales de los 248 casos originales y de los seis nuevos. La primera pasada conserva 253 verdes y un fallo. El cotejo combinado deja 254 verificados y cero pendientes automatizados de navegador, en `%TEMP%/metricool-t56-review-r6-parity.json`. Pest final pasó 4.137 pruebas, con 9 omitidas y 26.449 aserciones, los mismos resultados que la base T-55. Las huellas se comprobaron antes de aplicar T-57. La comprobación manual M-12 y la revisión final de seguimiento quedan pendientes.
+
+**Cierre (2026-11-28)**. BaseDialog unifica apertura, foco, navegación de teclado y cierre. La validación con lector de pantalla se conserva como M-12 a cargo del usuario. [Informe de QA](testing/qa-final/report.md).
 
 ### T-57 — `ConfirmDialog` y `useConfirm()` en lugar de 25 `confirm()`
 
@@ -2770,37 +2790,47 @@ Cerrada tras T-58. El seguimiento conjunto R14 volvió a verificar E2E-10 en los
 ### T-60 — Formularios accesibles y patrón de pestañas
 
 - **Descripción**: `aria-describedby`/`aria-invalid` vía `FormField` en los 80 `InputError`; pestañas con flechas y `tabpanel` según el patrón de `NetworkTabs`.
-- **Changelog**:
-- **Estado**: en-revision
+- **Changelog**: Los formularios indican qué campo requiere atención y las pestañas del Estudio se recorren con el teclado.
+- **Estado**: completado
 - **Tiempo humano**: est. 8.0h · real —
 - **Tiempo IA (ejec.)**: est. 2.0h · real —
 - **Supervisión**: est. 0.50h (≈25 % IA) · real —
 - **Previsión IA**: 300k in / 80k out tok · ⚠️ verificar € (precio de tokens sin confirmar)
 - **Dependencias**: T-59
 - **Tipo**: frontend
-- **Archivos**: `resources/js/Components/InputError.vue`, `resources/js/Components/FormField.vue`, `resources/js/Pages/Calendar/Index.vue`, `resources/js/Components/Studio/StudioCollabPanel.vue`, `resources/js/Pages/ApiKeys/Index.vue`, `resources/js/Components/NetworkTabs.vue`, `resources/js/Composables/useTabs.js`
+- **Archivos**: `resources/js/Components/InputError.vue`, `resources/js/Components/FormField.vue`, `resources/js/Pages/Calendar/Index.vue`, `resources/js/Components/Studio/StudioCollabPanel.vue`, `resources/js/Pages/ApiKeys/Index.vue`, `resources/js/Components/NetworkTabs.vue`, `resources/js/Composables/useTabs.js`, `resources/js/Studio/composables/useEditorPanels.js`, `tests/e2e/support/studio-chart-ui.ts`, `resources/js/Studio/chart-binding.js`, `resources/js/Studio/chart-spec.js`, `resources/js/Studio/bar-geometry.js`, `tests/frontend/series-edit.test.mjs`
 - **Cubre**: D-10, D-17
 - **Cubre (unificación)**: U-09, U-11
 - **Cubre (tests)**: E2E-12, M-12
 - **Verificación**: `npx playwright test tests/e2e/a11y.spec.ts --workers=1` → verde
 
 **Criterios de aceptación**
-- [ ] Los errores de formulario se asocian al campo
-- [ ] Las pestañas se manejan con flechas y declaran `tabpanel`
-- [ ] `a11y.spec.ts` sin violaciones serious/critical nuevas
-- [ ] `AudioTrackPanel.vue`, `CaptionsPanel.vue` y `StudioChartsDialog.vue` usan `.field`/`FormField` en lugar de etiquetas e inputs propios; el estudio usa `EmptyState`, `PrimaryButton` y el paginador comunes
-- [ ] Revisión adversarial A+B(+C) sin hallazgos Critical/Important abiertos
-- [ ] Pest verde y Playwright de los specs afectados en verde (una sola ejecución, serial)
-- [ ] Documentación actualizada (módulo afectado en `docs/` y CHANGELOG si cambia algo visible)
+- [x] Los errores de formulario se asocian al campo
+- [x] Las pestañas se manejan con flechas y declaran `tabpanel`
+- [x] `a11y.spec.ts` sin violaciones serious/critical nuevas
+- [x] `AudioTrackPanel.vue`, `CaptionsPanel.vue` y `StudioChartsDialog.vue` usan `.field`/`FormField` en lugar de etiquetas e inputs propios; el estudio usa `EmptyState`, `PrimaryButton` y el paginador comunes
+- [x] Revisión adversarial A+B(+C) sin hallazgos Critical/Important abiertos
+- [x] Pest verde y Playwright de los specs afectados en verde (una sola ejecución, serial)
+- [x] Documentación actualizada (módulo afectado en `docs/` y CHANGELOG si cambia algo visible)
 
 **Subtareas**
-- [ ] Implementar (implementer)
-- [ ] Revisión adversarial A+B(+C)
-- [ ] Corregir hallazgos de la revisión
-- [ ] Pest y Playwright (serial, sin cambios de código en paralelo)
-- [ ] Actualizar documentación y cerrar la tarea en este ledger
+- [x] Implementar (implementer)
+- [x] Revisión adversarial A+B(+C)
+- [x] Corregir hallazgos de la revisión
+- [x] Pest y Playwright (serial, sin cambios de código en paralelo)
+- [x] Actualizar documentación y cerrar la tarea en este ledger
 
 **Notas**: Tamaño M.
+
+RED: `form-and-tabs-accessibility.test.mjs` detectó el grupo de destinos sin descripción pese a `targets.1`, las pestañas sin semántica en el editor y los gráficos, los errores sin asociar en el planificador y las preferencias, y el paginador de subtítulos duplicado · 2026-11-28.
+
+**Correcciones de la revisión (2026-11-28).** Editor y gráficos comparten la navegación de pestañas con flechas, Inicio y Fin. Autolistas, Plan, Notificaciones, Atajos y Series describen sus errores en el control o grupo. Plan conserva todos los mensajes por posición y campo del lote enviado. Se unifican los cinco paginadores señalados y el de la biblioteca de tablas en ClientPagination.
+
+**Verificación conjunta T-52, T-56 y T-60 (2026-11-28).** Node dio 209 aprobadas y tres bloqueadas por `spawnSync EPERM` en `test-tooling.test.mjs`. Pest completo dio 4.993 aprobadas, 21 omitidas y 38.786 aserciones. Formato, lint y tipos en verde. Playwright quedó fuera de esta pasada por indicación del usuario.
+
+**Reanudación fuera del sandbox (2026-11-28).** Node pasó 910/910 y el build de Vite terminó. La regresión de 15 specs con un trabajador en escritorio, 375 px y 360 px dio 354 aprobadas, 4 omitidas y 6 fallos. El informe en `storage/logs/t5x-e2e.log` recoge el error de red local `ERR_NO_BUFFER_SPACE` del calendario de escritorio, el `ENOENT` de Poppler al rasterizar el PDF de subtítulos, el selector ambiguo de dos capas en E2E28.03 y el doble anuncio de carga de tablas en E2E27.05 en los tres tamaños. El intento 2 de Claude Code Opus 5.5 se interrumpió por el límite semanal (HTTP 429, renovación el 30 de noviembre a las 07:00, Europe/Madrid). M-12 sigue pendiente.
+
+**Repetición focal (2026-11-28).** E2E27.05 había fallado en los tres tamaños porque la carga de una tabla se mostraba en dos regiones `status`. El editor de tablas muestra ahora el progreso de lectura en una sola región. E2E28.03 comprueba que hay dos capas y selecciona la superior, correspondiente al gráfico histórico recién insertado. Los 36 casos de la repetición pasaron con un trabajador y `qa-gate` verde, incluidos los seis fallos iniciales, la carga diferida y la exportación real de subtítulos con Poppler en el PATH del proceso. Node volvió a pasar 910/910, además de tipos, ESLint, Prettier y build. Pest completo del pase amplio dio 5.005 aprobadas, 9 omitidas y 38.873 aserciones. [Resumen de QA](testing/t52-56-60/qa-followup.json). La revisión de Opus debe recibir el parche actualizado.
 
 **Preparación T-60 (2026-11-17).** RED: `form-and-tabs-accessibility.test.mjs` detectó que el campo de correo de acceso carecía de `aria-invalid` y que las pestañas de instalación MCP carecían de `tabindex` rotativo. Informe en `%TEMP%/metricool-t60-node-red.log`. GREEN: ambos casos de renderizado pasaron y se añadió una comprobación de navegación circular, foco, activación y pestañas anidadas en el manejador común. El candidato aislado usa `FormField` en 53 puntos, comparte la navegación entre Calendario, MCP, colaboración y compositor, y aplica los controles y componentes comunes en Studio. Quedan 29 llamadas directas a `InputError` por revisar según su asociación al campo, al grupo de campos o al formulario completo. Pasaron 666 pruebas de Node, lint, formato, tipos y build. El parche parcial `%TEMP%/metricool-t60-a11y-partial-preview.patch` se comprobó contra la copia de T-59. Pendientes completar la migración, ejecutar E2E-12, pasar la revisión de Opus 5.5 y obtener la evidencia manual M-12.
 
@@ -2825,6 +2855,10 @@ El candidato R5 ajustado a la rama actual pasó 721 pruebas de Node, TypeScript,
 R6 corrige el foco al recibir errores en OAuth, claves API, informes, Sitios y SmartLinks. Pasaron 721 pruebas de Node y 30 recorridos de navegador con qa-gate verde. R7 cambia los grupos a destinos de foco explícitos, contempla el foco al mover o eliminar bloques y añade pruebas del cambio de página al corregir un sitio. Pasaron 722 pruebas de Node, ESLint, TypeScript y Vite. La regresión de navegador R7 está en curso. M-12 con lector de pantalla sigue pendiente.
 
 R7 de Claude Code Opus 5.5 aprobó la aceptación automatizable y la calidad del código en las dos revisiones. Se verificaron 24 recorridos de formularios, pestañas y Sitios y se repitieron los seis de SmartLinks tras corregir el selector del botón Quitar. Se integraron los 15 archivos en la rama, incluidos los grupos enfocados y el arnés de Vite sin observador de archivos. Pasaron 735 pruebas de Node en la rama conjunta con T-61. M-12 con lector de pantalla sigue abierto.
+
+RED: una respuesta tardía de Series asociaba errores a otro formulario, y los validadores de gráficos dejaban campos y grupos sin asociación · 2026-11-28. La nueva edición descarta errores antiguos y el asistente de gráficos asocia los errores editables a su campo o grupo. El E2E de automatización vuelve a comprobar el orden de las filas.
+
+**Cierre (2026-11-28)**. Los campos y pestañas pasan la revisión y los recorridos de Chart, Captions, Audio, Series, acceso y paneles. M-12 conserva la prueba de tecnología asistiva. [Informe de QA](testing/qa-final/report.md).
 
 ### T-61 — Limpieza menor del frontend
 
@@ -3174,7 +3208,7 @@ Revisiones de aceptación y calidad de Claude Code Opus 5.5 conservadas, sin Cri
 
 ## Fase 5b — Unificación
 
-**Estado**: borrador · **Estimado**: 64.0h · **Real**: — · **Coste est.**: 3200 € (base) + tokens ⚠️ verificar · **Tokens est.**: 3040k
+**Estado**: completado · **Estimado**: 64.0h · **Real**: — · **Coste est.**: 3200 € (base) + tokens ⚠️ verificar · **Tokens est.**: 3040k
 
 > Nace de [`audit-unificacion.md`](./audit-unificacion.md) (U-01..U-25): la app debe ser **una sola aplicación**. Va tras la Fase 5 porque depende de sus componentes comunes (T-53, T-56, T-57, T-60). Las que superaban una M se dividen en (1/2) y (2/2).
 
@@ -3247,120 +3281,134 @@ La revisión de publicaciones de Opus 5.5 detectó que la procedencia de la list
 ### T-102 — Sistema de diseño único (1/2): acento, botones y estilos
 
 - **Descripción**: Un solo token de acento y un solo juego de botones para toda la app: se elimina el `violet-*` del estudio frente al `indigo` de la parte social y los ocho bloques `<style>` con cinco estilos de botón propios.
-- **Changelog**:
-- **Estado**: borrador
+- **Changelog**: El Estudio y la planificación comparten el color de acento y los estilos de sus botones.
+- **Estado**: completado
 - **Tiempo humano**: est. 8.0h · real —
 - **Tiempo IA (ejec.)**: est. 2.0h · real —
 - **Supervisión**: est. 0.50h (≈25 % IA) · real —
 - **Previsión IA**: 300k in / 80k out tok · ⚠️ verificar € (precio de tokens sin confirmar)
 - **Dependencias**: T-60
 - **Tipo**: frontend
-- **Archivos**: `tailwind.config.js`, `resources/css/app.css`, `resources/js/Pages/Studio/Index.vue`, `resources/js/Pages/Studio/Editor.vue`, `resources/js/Components/Studio/Inspector.vue`, `resources/js/Components/Studio/PresentationDialog.vue`, `resources/js/Components/Studio/StudioDatasetsDialog.vue`, `resources/js/Components/Studio/TimelinePanel.vue`, `resources/js/Studio/document.js`
+- **Archivos**: `tailwind.config.js`, `resources/css/app.css`, `resources/js/Pages/Studio/Index.vue`, `resources/js/Pages/Studio/Editor.vue`, `resources/js/Components/Studio/Inspector.vue`, `resources/js/Components/Studio/PresentationDialog.vue`, `resources/js/Components/Studio/StudioDatasetsDialog.vue`, `resources/js/Components/Studio/TimelinePanel.vue`, `resources/js/Studio/document.js`, `resources/js/Components/Composer/**`, `resources/js/Components/Studio/**`, `resources/js/Components/OpenStudioImage.vue`, `resources/js/Pages/Auth/Login.vue`, `resources/js/Pages/Canva/Index.vue`, `resources/js/Pages/Dashboard/Partials/LineChart.vue`, `resources/js/Pages/Profile/Partials/TwoFactorForm.vue`, `resources/js/Pages/Studio/Review.vue`, `tests/frontend/theme-ui-palette.test.mjs`, `tests/frontend/theme-contrast.test.mjs`, `tests/frontend/studio-captions-panel.test.mjs`, `tests/frontend/studio-charts-dialog.test.mjs`
 - **Cubre**: U-07, U-08, U-12
 - **Cubre (tests)**: E2E-43
-- **Verificación**: `npm run build` → sin errores · `grep -rln "<style" resources/js | wc -l` → 1 (solo `.studio-stage`) · `grep -rn "violet-" resources/js | wc -l` → 0
+- **Verificación**: `npm run build` → sin errores · `rg -l '<style' resources/js -g '*.vue'` → solo `Editor.vue` (`.studio-stage`) · `rg 'violet-|indigo-' resources/js -g '*.vue'` → sin coincidencias
 
 **Criterios de aceptación**
-- [ ] Existe el token `accent` en Tailwind y toda la app (social y estudio) lo usa; no quedan `violet-*` ni `indigo-*` como acento
-- [ ] `btn-primary` y el resto de `btn-*` no se sobrescriben con clases de color (`Index.vue:205,227`)
-- [ ] `.btn-tool` y `.btn-toggle` viven en `app.css`; los bloques `<style>` del estudio desaparecen salvo `.studio-stage`
-- [ ] Los colores hex de la UI pasan a tokens o clases; los colores por defecto del documento van a `Studio/document.js`
-- [ ] `a11y.spec.ts` sin violaciones serious/critical nuevas (contraste del nuevo acento)
-- [ ] Revisión adversarial A+B(+C) sin hallazgos Critical/Important abiertos
-- [ ] Pest verde y Playwright de los specs afectados en verde (una sola ejecución, serial)
-- [ ] Documentación actualizada (módulo afectado en `docs/` y CHANGELOG si cambia algo visible)
+- [x] Existe el token `accent` en Tailwind y toda la app (social y estudio) lo usa; no quedan `violet-*` ni `indigo-*` como acento
+- [x] `btn-primary` y el resto de `btn-*` no se sobrescriben con clases de color (`Index.vue:205,227`)
+- [x] `.btn-tool` y `.btn-toggle` viven en `app.css`; los bloques `<style>` del estudio desaparecen salvo `.studio-stage`
+- [x] Los colores hex de la UI pasan a tokens o clases; los colores por defecto del documento van a `Studio/document.js`
+- [x] `a11y.spec.ts` sin violaciones serious/critical nuevas (contraste del nuevo acento)
+- [x] Revisión adversarial A+B(+C) sin hallazgos Critical/Important abiertos
+- [x] Pest verde y Playwright de los specs afectados en verde (una sola ejecución, serial)
+- [x] Documentación actualizada (módulo afectado en `docs/` y CHANGELOG si cambia algo visible)
 
 **Subtareas**
-- [ ] Definir el token `accent` y migrar `violet-*`/`indigo-*`
-- [ ] Pasar `.btn-tool` y `.btn-toggle` a `app.css` y quitar los `<style>`
-- [ ] Sustituir hex por tokens y mover los colores del documento a `document.js`
-- [ ] Prohibir sobrescribir `btn-*` (regla de ESLint o grep en CI)
-- [ ] Implementar (implementer)
-- [ ] Revisión adversarial A+B(+C)
-- [ ] Corregir hallazgos de la revisión
-- [ ] Pest y Playwright (serial, sin cambios de código en paralelo)
-- [ ] Actualizar documentación y cerrar la tarea en este ledger
+- [x] Definir el token `accent` y migrar `violet-*`/`indigo-*`
+- [x] Pasar `.btn-tool` y `.btn-toggle` a `app.css` y quitar los `<style>`
+- [x] Sustituir hex por tokens y mover los colores del documento a `document.js`
+- [x] Prohibir sobrescribir `btn-*` (regla de ESLint o grep en CI)
+- [x] Implementar (implementer)
+- [x] Revisión adversarial A+B(+C)
+- [x] Corregir hallazgos de la revisión
+- [x] Pest y Playwright (serial, sin cambios de código en paralelo)
+- [x] Actualizar documentación y cerrar la tarea en este ledger
 
 **Notas**: Tamaño M. Depende de T-56/T-57/T-60 (componentes comunes). Continúa en T-107.
+
+RED: cuatro pruebas de `theme-ui-palette.test.mjs` detectaron la segunda familia de acento, estilos locales, sobrescrituras de botones y colores literales en controles · 2026-11-28. GREEN: 107 casos de frontend, build, ESLint y Prettier. Un solo bloque `<style>` en Vue, `.studio-stage`, y E2E-43 aprobado en tres tamaños tras acotar el selector de Planificación.
+
+**Cierre (2026-11-28)**. Una familia de acento y botones comunes. La revisión y el recorrido responsive verifican que los controles del Estudio y Planificación comparten la paleta. [Informe de QA](testing/qa-final/report.md).
 
 ### T-103 — Shell y navegación unificados
 
 - **Descripción**: Que el estudio sea una pantalla más de la misma app: orden y marcado activo del menú, entrada de Canva, cabecera y ancho comunes, y selector de marca coherente con el diseño abierto.
-- **Changelog**:
-- **Estado**: borrador
+- **Changelog**: El lateral marca la vista activa de Estudio y Canva. Abrir un diseño propio actualiza el selector a su marca.
+- **Estado**: completado
 - **Tiempo humano**: est. 8.0h · real —
 - **Tiempo IA (ejec.)**: est. 2.0h · real —
 - **Supervisión**: est. 0.50h (≈25 % IA) · real —
 - **Previsión IA**: 300k in / 80k out tok · ⚠️ verificar € (precio de tokens sin confirmar)
 - **Dependencias**: T-63, T-102
 - **Tipo**: frontend + backend
-- **Archivos**: `resources/js/lib/navigation.js`, `resources/js/Layouts/AuthenticatedLayout.vue`, `resources/js/Pages/Studio/Index.vue`, `resources/js/Pages/Studio/Editor.vue`, `app/Http/Middleware/CurrentBrand.php`, `app/Http/Controllers/StudioController.php`, `tests/e2e/unification.spec.ts`, `tests/Feature/StudioBrandAlignmentTest.php`
+- **Archivos**: `resources/js/lib/navigation.js`, `resources/js/Layouts/AuthenticatedLayout.vue`, `resources/js/Pages/Studio/Index.vue`, `resources/js/Pages/Studio/Editor.vue`, `app/Http/Middleware/CurrentBrand.php`, `app/Http/Controllers/StudioController.php`, `tests/e2e/unification.spec.ts`, `tests/Feature/StudioBrandAlignmentTest.php`, `resources/js/navigation.js`, `app/Support/CurrentBrand.php`, `app/Http/Controllers/Studio/StudioController.php`, `tests/frontend/studio-navigation.test.mjs`
 - **Cubre**: U-01, U-02, U-03, U-04, U-05, U-06
 - **Cubre (tests)**: E2E-44, E2E-45
 - **Verificación**: `npx playwright test tests/e2e/unification.spec.ts --workers=1 -g "shell"` → verde · `php artisan test --compact --filter=StudioBrandAlignment` → pasa
 
 **Criterios de aceptación**
-- [ ] «Estudio» va después de Planificación en `navigation.js:14-24` (o dentro de ella como «Crear»)
-- [ ] «Plantillas», «Identidad» y «Papelera de diseños» se marcan activas según la query (`templates`, `tab`, `archived`)
-- [ ] Hay una entrada «Canva» en el lateral y abrirla no deja marcada «Cuenta»
-- [ ] `Studio/Index.vue` y `Editor.vue` usan `#header` con el mismo h1 que el resto (sin hero `bg-[#ede8ff]`)
-- [ ] `AuthenticatedLayout` acepta la prop `fullBleed` y el editor no usa `-m-3` ni `max-w-[1500px]`
-- [ ] Abrir `studio/designs/{design}/edit` alinea la marca de la sesión con la del diseño y el selector la muestra
-- [ ] Revisión adversarial A+B(+C) sin hallazgos Critical/Important abiertos
-- [ ] Pest verde y Playwright de los specs afectados en verde (una sola ejecución, serial)
-- [ ] Documentación actualizada (módulo afectado en `docs/` y CHANGELOG si cambia algo visible)
+- [x] «Estudio» va después de Planificación en `navigation.js:14-24` (o dentro de ella como «Crear»)
+- [x] «Plantillas», «Identidad» y «Papelera de diseños» se marcan activas según la query (`templates`, `tab`, `archived`)
+- [x] Hay una entrada «Canva» en el lateral y abrirla no deja marcada «Cuenta»
+- [x] `Studio/Index.vue` y `Editor.vue` usan `#header` con el mismo h1 que el resto (sin hero `bg-[#ede8ff]`)
+- [x] `AuthenticatedLayout` acepta la prop `fullBleed` y el editor no usa `-m-3` ni `max-w-[1500px]`
+- [x] Abrir `studio/designs/{design}/edit` alinea la marca de la sesión con la del diseño y el selector la muestra
+- [x] Revisión adversarial A+B(+C) sin hallazgos Critical/Important abiertos
+- [x] Pest verde y Playwright de los specs afectados en verde (una sola ejecución, serial)
+- [x] Documentación actualizada (módulo afectado en `docs/` y CHANGELOG si cambia algo visible)
 
 **Subtareas**
-- [ ] Reordenar y marcar activas las entradas de `navigation.js`
-- [ ] Entrada «Canva» en el lateral
-- [ ] `#header` común en `Studio/Index.vue` y `Editor.vue`
-- [ ] Prop `fullBleed` en el layout y limpieza del editor
-- [ ] Alinear la marca de la sesión con la del diseño en `StudioController` y `CurrentBrand`
-- [ ] Implementar (implementer)
-- [ ] Revisión adversarial A+B(+C)
-- [ ] Corregir hallazgos de la revisión
-- [ ] Pest y Playwright (serial, sin cambios de código en paralelo)
-- [ ] Actualizar documentación y cerrar la tarea en este ledger
+- [x] Reordenar y marcar activas las entradas de `navigation.js`
+- [x] Entrada «Canva» en el lateral
+- [x] `#header` común en `Studio/Index.vue` y `Editor.vue`
+- [x] Prop `fullBleed` en el layout y limpieza del editor
+- [x] Alinear la marca de la sesión con la del diseño en `StudioController` y `CurrentBrand`
+- [x] Implementar (implementer)
+- [x] Revisión adversarial A+B(+C)
+- [x] Corregir hallazgos de la revisión
+- [x] Pest y Playwright (serial, sin cambios de código en paralelo)
+- [x] Actualizar documentación y cerrar la tarea en este ledger
 
 **Notas**: Tamaño M. Cada hallazgo es S; la tarea completa es M. Depende de T-63 porque toca el layout del editor ya partido.
+
+RED: tres casos de `studio-navigation.test.mjs` fallaron en el orden de módulos, el marcado de Plantillas y Canva, y `StudioBrandAlignmentTest` mostró que el shell conservaba otra marca · 2026-11-28. GREEN: Node 3/3, Pest de marca y shell 14/14 y E2E-44/E2E-45 en los tres tamaños. Los lectores de un diseño compartido conservan su marca propia.
+
+**Cierre (2026-11-28)**. Activos, Canva, cabecera y selección de marca comprobados en E2E-44/45. El enlace anterior no activa Identidad ni cambia la navegación de diseños. [Informe de QA](testing/qa-final/report.md).
 
 ### T-104 — Kit de marca e IA compartidos
 
 - **Descripción**: Que la identidad de marca y la IA sean de la marca y no del estudio: pestaña «Identidad» en la ficha de la marca, y una sola pila de IA con estado y cuota comunes que usa la «Voz de la marca».
-- **Changelog**:
-- **Estado**: borrador
+- **Changelog**: La identidad se edita en la ficha de la marca y orienta los textos y las imágenes generadas. El compositor y el Estudio comparten el saldo diario de IA.
+- **Estado**: completado
 - **Tiempo humano**: est. 8.0h · real —
 - **Tiempo IA (ejec.)**: est. 2.0h · real —
 - **Supervisión**: est. 0.50h (≈25 % IA) · real —
 - **Previsión IA**: 300k in / 80k out tok · ⚠️ verificar € (precio de tokens sin confirmar)
 - **Dependencias**: T-55, T-103
 - **Tipo**: frontend + backend
-- **Archivos**: `resources/js/Pages/Brands/Show.vue`, `resources/js/Pages/Studio/Index.vue`, `app/Services/AiAssistant.php`, `config/studio-ai.php`, `app/Services/StudioService.php`, `app/Services/AiProviders.php`, `tests/Feature/SharedAiTest.php`, `tests/e2e/unification.spec.ts`
+- **Archivos**: `resources/js/Pages/Brands/Show.vue`, `resources/js/Pages/Studio/Index.vue`, `app/Services/AiAssistant.php`, `config/studio-ai.php`, `app/Services/StudioService.php`, `app/Services/AiProviders.php`, `tests/Feature/SharedAiTest.php`, `tests/e2e/unification.spec.ts`, `app/Http/Controllers/BrandController.php`, `app/Http/Controllers/AiAssistantController.php`, `app/Http/Controllers/Studio/StudioController.php`, `app/Http/Controllers/Studio/StudioAiController.php`, `app/Services/AiDailyQuota.php`, `app/Services/Studio/StudioAi.php`, `app/Services/Studio/StudioAiText.php`, `app/Services/Studio/Ai/AiProviders.php`, `app/Services/Studio/StudioEditor.php`, `config/social.php`, `docs/api/openapi.yaml`, `docs/modulos/asistente-ia.md`, `docs/modulos/estudio-ia.md`, `docs/modulos/estudio.md`, `resources/js/Pages/Brands/BrandIdentityPanel.vue`, `resources/js/Composables/useAiStatus.js`, `resources/js/Components/Studio/StudioAiPanel.vue`, `tests/Feature/BrandIdentityWebTest.php`, `tests/e2e/isolated/fakes.php`, `tests/e2e/studio-automation.spec.ts`, `tests/e2e/studio-imaging.spec.ts`, `tests/e2e/studio-watermark-batch.spec.ts`, `app/Services/BrandService.php`, `database/migrations/2026_11_28_180000_create_studio_ai_deleted_brand_usage_table.php`, `resources/js/Components/AiSuggest.vue`, `resources/js/Components/Composer/AiAdapt.vue`, `resources/js/Pages/Posts/Plan.vue`, `resources/views/legal/privacy.blade.php`, `tests/e2e/ai-adapt.spec.ts`, `tests/e2e/content-plan.spec.ts`, `tests/e2e/studio-ai.spec.ts`, `docs/modulos/despliegue.md`
 - **Cubre**: U-19, U-20
 - **Cubre (tests)**: E2E-46
 - **Verificación**: `php artisan test --compact --filter=SharedAi` → pasa · `npx playwright test tests/e2e/unification.spec.ts --workers=1 -g "identidad"` → verde
 
 **Criterios de aceptación**
-- [ ] La ficha de la marca (`Brands/Show.vue`) tiene la pestaña «Identidad» con el kit de marca; el estudio enlaza a ella en lugar de duplicarla
-- [ ] Los prompts de `AiAssistant` y de `StudioService` (`:220,230`) inyectan `guidelines` y `voice` de la marca
-- [ ] El estado de la IA y su cuota son comunes: `AiAssistant` y `AiProviders` comparten contador y `useAiStatus`
-- [ ] Una prueba verifica que la «Voz de la marca» llega al prompt de ambas pilas
-- [ ] Revisión adversarial A+B(+C) sin hallazgos Critical/Important abiertos
-- [ ] Pest verde y Playwright de los specs afectados en verde (una sola ejecución, serial)
-- [ ] Documentación actualizada (módulo afectado en `docs/` y CHANGELOG si cambia algo visible)
+- [x] La ficha de la marca (`Brands/Show.vue`) tiene la pestaña «Identidad» con el kit de marca; el estudio enlaza a ella en lugar de duplicarla
+- [x] Los prompts de `AiAssistant` y de `StudioService` (`:220,230`) inyectan `guidelines` y `voice` de la marca
+- [x] El estado de la IA y su cuota son comunes: `AiAssistant` y `AiProviders` comparten contador y `useAiStatus`
+- [x] Una prueba verifica que la «Voz de la marca» llega al prompt de ambas pilas
+- [x] Revisión adversarial A+B(+C) sin hallazgos Critical/Important abiertos
+- [x] Pest verde y Playwright de los specs afectados en verde (una sola ejecución, serial)
+- [x] Documentación actualizada (módulo afectado en `docs/` y CHANGELOG si cambia algo visible)
 
 **Subtareas**
-- [ ] Pestaña «Identidad» en la ficha de la marca
-- [ ] Inyectar `guidelines` y `voice` en ambos prompts
-- [ ] Unificar estado y cuota de IA
-- [ ] Tests de prompt y de cuota compartida
-- [ ] Implementar (implementer)
-- [ ] Revisión adversarial A+B(+C)
-- [ ] Corregir hallazgos de la revisión
-- [ ] Pest y Playwright (serial, sin cambios de código en paralelo)
-- [ ] Actualizar documentación y cerrar la tarea en este ledger
+- [x] Pestaña «Identidad» en la ficha de la marca
+- [x] Inyectar `guidelines` y `voice` en ambos prompts
+- [x] Unificar estado y cuota de IA
+- [x] Tests de prompt y de cuota compartida
+- [x] Implementar (implementer)
+- [x] Revisión adversarial A+B(+C)
+- [x] Corregir hallazgos de la revisión
+- [x] Pest y Playwright (serial, sin cambios de código en paralelo)
+- [x] Actualizar documentación y cerrar la tarea en este ledger
 
 **Notas**: Tamaño M. Depende de T-55 (`useAiStatus`) y T-103 (navegación de la marca).
+
+RED: `BrandIdentityWebTest` no recibió la sección Identidad y cuatro casos de `SharedAiTest` detectaron voz ausente y cuotas separadas · 2026-11-28. GREEN: 213 pruebas de IA, 914 aserciones, Pest de la ruta 1/1 y E2E-46 3/3. El proveedor falso confirma estilo y voz en los dos prompts y la cuota baja de 20 a 18. El diff OpenAPI declara `quota` sin cambios incompatibles.
+
+Revisión independiente de Codex del 2026-11-28, autorizada para este cierre. Se eliminó la ruta antigua de Identidad y su marcado activo. Al borrar una marca, la reserva de sus trabajos contabilizables se transfiere con la misma transacción y bloqueo por usuario. Los tres casos de redacción de contactos y conservación de cuota pasaron de rojo a verde. Pest focal: 235 pruebas y 1.011 aserciones. Los avisos puntuales de Adaptar y Plan complementan la política de privacidad. El estado de IA vuelve a consultarse aunque un proveedor devuelva texto inválido tras consumir una unidad. El panel Identidad se carga al abrirlo: el grafo estático propio de la ficha quedó en 60.667 B minificados y 23.201 B gzip, frente a 151.772 B y 56.047 B antes de separar el import.
+
+**Cierre (2026-11-28)**. La ficha única, carga diferida, avisos de privacidad y cuota compartida pasaron revisión y QA. La cuota se actualiza también tras una respuesta inválida que consumió saldo. [Informe de QA](testing/qa-final/report.md).
 
 ### T-105 — Permisos y abilities unificados (1/2): roles de marca con acceso al estudio
 
@@ -3469,39 +3517,43 @@ R5 sustituye la transacción exterior de idempotencia por una reserva visible y 
 ### T-107 — Sistema de diseño único (2/2): diálogos, campos y componentes comunes en el estudio
 
 - **Descripción**: Aplicar en el estudio los componentes comunes: un solo `BaseDialog`, `.field`/`FormField` y `EmptyState`, `PrimaryButton`, paginador y banner comunes.
-- **Changelog**:
-- **Estado**: borrador
+- **Changelog**: El Estudio usa los controles, diálogos y estados vacíos comunes. Los desplegables devuelven el foco al cerrarse con Escape.
+- **Estado**: completado
 - **Tiempo humano**: est. 8.0h · real —
 - **Tiempo IA (ejec.)**: est. 2.0h · real —
 - **Supervisión**: est. 0.50h (≈25 % IA) · real —
 - **Previsión IA**: 300k in / 80k out tok · ⚠️ verificar € (precio de tokens sin confirmar)
 - **Dependencias**: T-102, T-56, T-57, T-60
 - **Tipo**: frontend
-- **Archivos**: `resources/js/Components/Studio/StudioDialog.vue`, `resources/js/Components/Modal.vue`, `resources/js/Components/Studio/AudioTrackPanel.vue`, `resources/js/Components/Studio/CaptionsPanel.vue`, `resources/js/Components/Studio/StudioChartsDialog.vue`, `resources/js/Pages/Studio/Index.vue`, `resources/js/Pages/Studio/Editor.vue`
+- **Archivos**: `resources/js/Components/Studio/StudioDialog.vue`, `resources/js/Components/Modal.vue`, `resources/js/Components/Studio/AudioTrackPanel.vue`, `resources/js/Components/Studio/CaptionsPanel.vue`, `resources/js/Components/Studio/StudioChartsDialog.vue`, `resources/js/Pages/Studio/Index.vue`, `resources/js/Pages/Studio/Editor.vue`, `resources/js/Components/Dropdown.vue`, `resources/js/Components/EmptyState.vue`, `resources/js/Components/Studio/EditorToolbar.vue`, `tests/frontend/studio-common-controls.test.mjs`
 - **Cubre**: U-09, U-10, U-11
 - **Cubre (tests)**: E2E-43
 - **Verificación**: `grep -rn "fixed inset-0" resources/js | wc -l` → 0 · `npx playwright test tests/e2e/a11y.spec.ts --workers=1` → verde
 
 **Criterios de aceptación**
-- [ ] `StudioDialog.vue` (7 usos) y `Modal.vue` (6) convergen en un único `BaseDialog` sobre `<dialog>` nativo; no queda `fixed inset-0` a mano
-- [ ] `AudioTrackPanel.vue`, `CaptionsPanel.vue` y `StudioChartsDialog.vue` usan `.field`/`FormField`
-- [ ] `Studio/Index.vue` y `Editor.vue` usan `EmptyState`, `PrimaryButton`, el paginador y el banner comunes (`Index.vue:189,192`, `Editor.vue:697`)
-- [ ] Sin regresión: `a11y.spec.ts` y los E2E del estudio en verde
-- [ ] Revisión adversarial A+B(+C) sin hallazgos Critical/Important abiertos
-- [ ] Pest verde y Playwright de los specs afectados en verde (una sola ejecución, serial)
-- [ ] Documentación actualizada (módulo afectado en `docs/` y CHANGELOG si cambia algo visible)
+- [x] `StudioDialog.vue` (7 usos) y `Modal.vue` (6) convergen en un único `BaseDialog` sobre `<dialog>` nativo; no queda `fixed inset-0` a mano
+- [x] `AudioTrackPanel.vue`, `CaptionsPanel.vue` y `StudioChartsDialog.vue` usan `.field`/`FormField`
+- [x] `Studio/Index.vue` y `Editor.vue` usan `EmptyState`, `PrimaryButton`, el paginador y el banner comunes (`Index.vue:189,192`, `Editor.vue:697`)
+- [x] Sin regresión: `a11y.spec.ts` y los E2E del estudio en verde
+- [x] Revisión adversarial A+B(+C) sin hallazgos Critical/Important abiertos
+- [x] Pest verde y Playwright de los specs afectados en verde (una sola ejecución, serial)
+- [x] Documentación actualizada (módulo afectado en `docs/` y CHANGELOG si cambia algo visible)
 
 **Subtareas**
-- [ ] Migrar los diálogos del estudio y `Modal.vue` a `BaseDialog`
-- [ ] `.field`/`FormField` en los tres paneles
-- [ ] Sustituir componentes propios por los comunes
-- [ ] Implementar (implementer)
-- [ ] Revisión adversarial A+B(+C)
-- [ ] Corregir hallazgos de la revisión
-- [ ] Pest y Playwright (serial, sin cambios de código en paralelo)
-- [ ] Actualizar documentación y cerrar la tarea en este ledger
+- [x] Migrar los diálogos del estudio y `Modal.vue` a `BaseDialog`
+- [x] `.field`/`FormField` en los tres paneles
+- [x] Sustituir componentes propios por los comunes
+- [x] Implementar (implementer)
+- [x] Revisión adversarial A+B(+C)
+- [x] Corregir hallazgos de la revisión
+- [x] Pest y Playwright (serial, sin cambios de código en paralelo)
+- [x] Actualizar documentación y cerrar la tarea en este ledger
 
 **Notas**: Tamaño M. Continuación de T-102.
+
+RED: `studio-common-controls.test.mjs` detectó capa a pantalla completa, Escape sin vuelta de foco, audio sin agrupación y botón principal propio · 2026-11-28. GREEN: 12 pruebas focales y E2E-43 con diálogos nativos y vuelta de foco en los tres tamaños. No queda `fixed inset-0` en los componentes Vue.
+
+**Cierre (2026-11-28)**. Diálogos y campos comunes acompañados de hito de accesibilidad `axe`. Los desplegables restauran el foco y consumen el clic exterior, incluido el central. [Informe de QA](testing/qa-final/report.md).
 
 ### T-108 — Permisos y abilities unificados (2/2): `media:*` y `designs:ai`
 
@@ -3550,7 +3602,7 @@ El Pest global detectó un fixture de catálogo de audio que aún pedía `brands
 
 ## Fase 6 — Operación y repositorio
 
-**Estado**: borrador · **Estimado**: 43.0h · **Real**: — · **Coste est.**: 2150 € (base) + tokens ⚠️ verificar · **Tokens est.**: 2055k
+**Estado**: completado · **Estimado**: 43.0h · **Real**: — · **Coste est.**: 2150 € (base) + tokens ⚠️ verificar · **Tokens est.**: 2055k
 
 ### T-69 — Seguridad HTTP: HSTS, CSP en `Report-Only` y Permissions-Policy
 
@@ -3799,7 +3851,7 @@ Revisión de aceptación y calidad con Claude Code Opus 5.5, R4: aprobada sobre 
 
 ## Fase 7 — Funciones nuevas
 
-**Estado**: en-progreso · **Estimado**: 177.0h · **Real**: — · **Coste est.**: 8850 € (base) + tokens ⚠️ verificar · **Tokens est.**: 8445k
+**Estado**: completado · **Estimado**: 177.0h · **Real**: — · **Coste est.**: 8850 € (base) + tokens ⚠️ verificar · **Tokens est.**: 8445k
 
 ### T-75 — Registro de actividad visible
 
@@ -4970,75 +5022,85 @@ RED: theme-ui-palette.test.mjs falló al detectar 2.573 colores fijos en 126 arc
 
 ## Fase 8 — QA integral y documentación
 
-**Estado**: borrador · **Estimado**: 11.0h · **Real**: — · **Coste est.**: 550 € (base) + tokens ⚠️ verificar · **Tokens est.**: 535k
+**Estado**: completado · **Estimado**: 11.0h · **Real**: — · **Coste est.**: 550 € (base) + tokens ⚠️ verificar · **Tokens est.**: 535k
 
 ### T-99 — QA integral y verificación de la trazabilidad
 
 - **Descripción**: Pasada final: Pest completo, E2E en los tres tamaños, `composer audit`, `npm audit`, lint de OpenAPI, ledger-lint y comprobación de que todo ID de la auditoría quedó cerrado o justificado.
-- **Changelog**:
-- **Estado**: borrador
+- **Changelog**: La verificación de cierre documenta la regresión, los smokes de API y las comprobaciones manuales.
+- **Estado**: completado
 - **Tiempo humano**: est. 8.0h · real —
 - **Tiempo IA (ejec.)**: est. 2.0h · real —
 - **Supervisión**: est. 0.50h (≈25 % IA) · real —
 - **Previsión IA**: 300k in / 80k out tok · ⚠️ verificar € (precio de tokens sin confirmar)
 - **Dependencias**: T-98
 - **Tipo**: test
-- **Archivos**: `docs/roadmap/2026-11-11-audit-hardening/testing/qa-final/report.md`, `docs/roadmap/2026-11-11-audit-hardening/test-plan.md`
+- **Archivos**: `docs/roadmap/2026-11-11-audit-hardening/testing/qa-final/report.md`, `docs/roadmap/2026-11-11-audit-hardening/test-plan.md`, `docs/roadmap/2026-11-11-audit-hardening/testing/qa-final/**`, `tests/e2e/audit-autosave.spec.ts`, `tests/e2e/audit-hardening-close.spec.ts`, `tests/e2e/inbox-triage.spec.ts`, `tests/e2e/linkedin-pinterest.spec.ts`, `tests/e2e/isolated/bootstrap.php`, `tests/e2e/isolated/fakes.php`
 - **Cubre**: — (sin hallazgo propio)
 - **Cubre (tests)**: E2E-39
 - **Verificación**: `php artisan test --compact` → 0 fallos · `python3 docs/roadmap/2026-11-11-audit-hardening/scripts/check-traceability.py` → OK, ningún ID falta ni sobra · `composer audit --locked` → sin avisos
 
 **Criterios de aceptación**
-- [ ] Pest 100 % verde y E2E verde en los tres tamaños (una sola ejecución cada vez)
-- [ ] `composer audit` y `npm audit` sin avisos
-- [ ] Todos los E2E-xx y API-xx del test-plan ejecutados y los M-xx entregados al usuario con instrucciones
-- [ ] Revisión adversarial A+B(+C) sin hallazgos Critical/Important abiertos
-- [ ] Pest verde y Playwright de los specs afectados en verde (una sola ejecución, serial)
-- [ ] Documentación actualizada (módulo afectado en `docs/` y CHANGELOG si cambia algo visible)
+- [x] Pest 100 % verde y E2E verde en los tres tamaños (una sola ejecución cada vez)
+- [x] `composer audit` y `npm audit` sin avisos
+- [x] Todos los E2E-xx y API-xx del test-plan ejecutados y los M-xx entregados al usuario con instrucciones
+- [x] Revisión adversarial A+B(+C) sin hallazgos Critical/Important abiertos
+- [x] Pest verde y Playwright de los specs afectados en verde (una sola ejecución, serial)
+- [x] Documentación actualizada (módulo afectado en `docs/` y CHANGELOG si cambia algo visible)
 
 **Subtareas**
-- [ ] Implementar (implementer)
-- [ ] Revisión adversarial A+B(+C)
-- [ ] Corregir hallazgos de la revisión
-- [ ] Pest y Playwright (serial, sin cambios de código en paralelo)
-- [ ] Actualizar documentación y cerrar la tarea en este ledger
+- [x] Implementar (implementer)
+- [x] Revisión adversarial A+B(+C)
+- [x] Corregir hallazgos de la revisión
+- [x] Pest y Playwright (serial, sin cambios de código en paralelo)
+- [x] Actualizar documentación y cerrar la tarea en este ledger
 
 **Notas**: Tamaño M. Sin cambios de código en paralelo durante la pasada (GOT-005). Los fallos se corrigen en tareas de seguimiento, no se silencian.
+
+Preparación de QA (2026-11-28). Auditorías Composer y npm sin avisos sobre los lockfiles del candidato, OpenAPI sin errores y trazabilidad de 118 hallazgos y 25 ítems de unificación sin faltantes. Pendiente la regresión integral del candidato congelado.
+
+Los smokes locales con `curl` dieron 200 al listar las publicaciones y marcas propias, 404 al consultar la marca de otra cuenta sintética, y 200/503 en `/health?strict=1` al guardar o retirar el latido del scheduler del entorno desechable. El [informe final](testing/qa-final/report.md) reúne las verificaciones y los pendientes externos.
+
+**Cierre (2026-11-28)**. Pest 5.014 aprobadas y 9 omitidas. Playwright serial en los tres tamaños con 928 aprobadas en la primera pasada, 4 omisiones previstas y 7 casos recuperados. Se comprobaron los cinco recorridos suplementarios E2E-02/03/04/05/18 y los smokes API-01–03. La lente B independiente de Codex cotejó la correspondencia entre cada fallo original y su repetición aprobada, además de los casos suplementarios. [Informe de QA](testing/qa-final/report.md).
 
 ### T-100 — Documentación final, inventario, CHANGELOG y retro
 
 - **Descripción**: Cerrar el CHANGELOG, actualizar índices, redactar la ficha de decisiones pendientes del usuario (F-21, F-26, F-27 y lo bloqueado por terceros) y registrar la retro con tiempos medidos.
-- **Changelog**:
-- **Estado**: borrador
+- **Changelog**: El índice enlaza la auditoría, el informe de QA y la ficha de decisiones de operación e integraciones.
+- **Estado**: completado
 - **Tiempo humano**: est. 3.0h · real —
 - **Tiempo IA (ejec.)**: est. 0.8h · real —
 - **Supervisión**: est. 0.20h (≈25 % IA) · real —
 - **Previsión IA**: 120k in / 35k out tok · ⚠️ verificar € (precio de tokens sin confirmar)
 - **Dependencias**: T-99
 - **Tipo**: docs
-- **Archivos**: `CHANGELOG.md`, `CHANGELOG.es.md`, `docs/README.md`, `docs/RAG-INDEX.md`, `docs/roadmap/README.md`, `docs/roadmap/CALIBRATION.md`, `docs/roadmap/2026-11-11-audit-hardening/DECISIONES.md`, `CONTINUE-HERE.md`
+- **Archivos**: `CHANGELOG.md`, `CHANGELOG.es.md`, `docs/README.md`, `docs/RAG-INDEX.md`, `docs/roadmap/README.md`, `docs/roadmap/CALIBRATION.md`, `docs/roadmap/2026-11-11-audit-hardening/DECISIONES.md`, `docs/guias/linkedin-pinterest.md`, `docs/roadmap/2026-11-11-audit-hardening/improvement-plan.md`, `CONTINUE-HERE.md`
 - **Cubre**: — (sin hallazgo propio)
 - **Cubre (tests)**: —
 - **Verificación**: lectura: `DECISIONES.md` cubre F-21, F-26, F-27, LinkedIn, Meta, TikTok, Canva, Pinterest y VPS · `python3 <kit>/shared/ledger-lint.py docs/roadmap/2026-11-11-audit-hardening/tasks.md` → exit 0
 
 **Criterios de aceptación**
-- [ ] CHANGELOG (es/en) recoge todo lo entregado
-- [ ] `DECISIONES.md` lista cada decisión pendiente con opciones, coste y recomendación
-- [ ] El índice del roadmap refleja el progreso real
-- [ ] Revisión adversarial A+B(+C) sin hallazgos Critical/Important abiertos
-- [ ] Pest verde y Playwright de los specs afectados en verde (una sola ejecución, serial)
-- [ ] Documentación actualizada (módulo afectado en `docs/` y CHANGELOG si cambia algo visible)
+- [x] CHANGELOG (es/en) recoge todo lo entregado
+- [x] `DECISIONES.md` lista cada decisión pendiente con opciones, coste y recomendación
+- [x] El índice del roadmap refleja el progreso real
+- [x] Revisión adversarial A+B(+C) sin hallazgos Critical/Important abiertos
+- [x] Pest verde y Playwright de los specs afectados en verde (una sola ejecución, serial)
+- [x] Documentación actualizada (módulo afectado en `docs/` y CHANGELOG si cambia algo visible)
 
 **Subtareas**
-- [ ] Implementar (implementer)
-- [ ] Revisión adversarial A+B(+C)
-- [ ] Corregir hallazgos de la revisión
-- [ ] Pest y Playwright (serial, sin cambios de código en paralelo)
-- [ ] Actualizar documentación y cerrar la tarea en este ledger
+- [x] Implementar (implementer)
+- [x] Revisión adversarial A+B(+C)
+- [x] Corregir hallazgos de la revisión
+- [x] Pest y Playwright (serial, sin cambios de código en paralelo)
+- [x] Actualizar documentación y cerrar la tarea en este ledger
 
 **Notas**: Tamaño S. No se hace commit ni merge desde el plan.
 
 ---
+
+Preparación documental (2026-11-28). Borrador de `DECISIONES.md` con opciones, coste y comprobaciones que requieren al usuario o terceros. Los totales y el changelog final se actualizan al cerrar QA.
+
+**Cierre (2026-11-28)**. Índices, cambios bilingües, decisiones externas y calibración publicados en esta rama. La retro usa mediciones de QA y distingue el esfuerzo total sin imputar. [Informe de QA](testing/qa-final/report.md).
 
 ## Revisión de dos lentes — intento 1: Fase 1 (T-01, T-02, T-03) — gaps corregidos
 
@@ -5624,3 +5686,7 @@ Lentes A+B+C (Opus, effort high). Intento 1: 1 Important (texto ilegible en oscu
 ## Revisión de dos lentes — intento 3: Fase 7 (T-98) — aprobada y cerrada
 
 Lentes A+B+C (Opus, effort high). Intento 1: 2 Important (alcance del guard) + 2 Minor corregidos por Codex. Intento 2: 1 Important (E2E de Canva con clase antigua) + 1 Minor corregidos. Intento 3: 0 Critical/Important; 2 Minor aceptados como deuda. Diffs en `testing/t98/reviews/r1.patch`–`r3.patch`. Total 97/108; Fase 7 completa.
+
+## Revisión independiente A+B — Fase 8 (T-99 y T-100)
+
+El 2026-11-28 la lente A de Codex cotejó los criterios de cierre con el ledger, las pruebas, los changelogs y las instrucciones manuales. La lente B concilió los resultados por proyecto, fichero y título. Los siete fallos iniciales pasaron en la repetición serial. Los cinco recorridos suplementarios pasaron en escritorio, 375 px y 360 px. Ambas lentes aprobaron el cierre. Las revisiones de seguridad defensiva y rendimiento de los cambios de código quedan registradas en sus tareas. [Evidencia de cierre](testing/qa-final/report.md)

@@ -14,12 +14,12 @@ test.describe('Atajos y primeros pasos', { tag: '@responsive' }, () => {
 
         try {
             await loginAs(page, user);
-            const help = page.getByRole('alertdialog', { name: 'Ayuda y atajos' });
+            const help = page.getByRole('dialog', { name: 'Ayuda y atajos' });
             const helpButton = page.getByRole('button', { name: 'Ayuda y atajos', exact: true });
             const welcome = page.getByRole('button', { name: 'Empezar guía de primeros pasos' });
-            const brandStep = page.getByRole('alertdialog', { name: 'Crea o elige una marca' });
-            const connectionStep = page.getByRole('alertdialog', { name: 'Conecta una cuenta' });
-            const postStep = page.getByRole('alertdialog', { name: 'Crea tu primera publicación' });
+            const brandStep = page.getByRole('dialog', { name: 'Crea o elige una marca' });
+            const connectionStep = page.getByRole('dialog', { name: 'Conecta una cuenta' });
+            const postStep = page.getByRole('dialog', { name: 'Crea tu primera publicación' });
             const repeat = help.getByRole('button', { name: 'Repetir guía de primeros pasos' });
             await expect(welcome).toBeVisible();
             await expect(brandStep).toHaveCount(0);
@@ -83,7 +83,7 @@ test.describe('Atajos y primeros pasos', { tag: '@responsive' }, () => {
             await page.keyboard.press('?');
             await expect(help).toHaveCount(0);
             await page.keyboard.press('ControlOrMeta+K');
-            await expect(page.getByRole('alertdialog', { name: 'Buscar', exact: true })).toBeVisible();
+            await expect(page.getByRole('dialog', { name: 'Buscar', exact: true })).toBeVisible();
             await page.keyboard.press('Escape');
             await expectNoOverflow(page);
             await page.screenshot({ path: info.outputPath('preferencias-guardadas.png') });

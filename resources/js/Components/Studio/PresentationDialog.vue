@@ -431,7 +431,7 @@ const secondaryButtonClass =
                         @click="act('previous')"
                         >Anterior</button
                     ><button
-                        class="btn-secondary-accent px-3 text-xs font-medium hover:bg-accent-secondary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-40"
+                        class="btn-primary px-3 text-xs font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-40"
                         type="button"
                         :disabled="busy"
                         @click="act('togglePlay')"

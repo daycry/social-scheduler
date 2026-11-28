@@ -27,8 +27,8 @@ function mount(client = {}, initial = {}, core = fakeCore) {
     const defaults = { list: async () => ({ datasets: [], pagination: { current_page: 1, last_page: 1, total: 0 } }), ...client };
     const confirmation = createConfirmState();
     const app = createApp({}).provide(confirmKey, confirmation);
-    const factory = new Function('computed', 'nextTick', 'onBeforeUnmount', 'ref', 'shallowRef', 'watch', 'createDatasetClient', 'tableCore', 'downloadStudioBlob', 'window', 'BaseDialog', 'useConfirm', compiled);
-    const component = factory(computed, nextTick, fn => hooks.push(fn), ref, shallowRef, watch, () => defaults, core, (...args) => downloads.push(args), fakeWindow, {}, () => app.runWithContext(useConfirm));
+    const factory = new Function('computed', 'nextTick', 'onBeforeUnmount', 'ref', 'shallowRef', 'watch', 'createDatasetClient', 'tableCore', 'downloadBlob', 'window', 'BaseDialog', 'useConfirm', 'ClientPagination', compiled);
+    const component = factory(computed, nextTick, fn => hooks.push(fn), ref, shallowRef, watch, () => defaults, core, (...args) => downloads.push(args), fakeWindow, {}, () => app.runWithContext(useConfirm), {});
     const scope = effectScope(); const state = scope.run(() => component.setup(props, { expose() {}, emit: (...args) => emitted.push(args) }));
     return { state, props, emitted, downloads, windowListeners, confirmation, close() { hooks.forEach(hook => hook()); scope.stop(); } };
 }

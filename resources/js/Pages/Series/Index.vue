@@ -1,5 +1,6 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import FormField from '@/Components/FormField.vue';
 import EmptyState from '@/Components/EmptyState.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
 import { workflowError, workflowRequest } from '@/Composables/useWorkflow';
@@ -35,8 +36,11 @@ const form = ref({
 const brand = computed(() => props.brands.find((b) => b.id === Number(form.value.brand_id)));
 const message = ref('');
 const error = ref('');
+const errors = ref({});
+const editErrors = ref({});
 const busy = ref(false);
 const editing = ref(null);
+let editVersion = 0;
 const edit = ref({ text: '', time_local: '', requires_approval: false });
 
 const toggleAccount = (account, on) => {
@@ -56,9 +60,21 @@ const done = (text) => {
     router.reload({ preserveScroll: true, only: ['series'] });
 };
 
+function validationErrors(result) {
+    const fields = Object.create(null);
+    if (result.status !== 422) return fields;
+    for (const [path, messages] of Object.entries(result.data?.errors ?? {})) {
+        const field = path.split('.')[0];
+        fields[field] = [fields[field], ...[messages].flat()].filter(Boolean).join('\n');
+    }
+    return fields;
+}
+
 const create = async () => {
     if (busy.value) return;
     busy.value = true;
+    errors.value = {};
+    error.value = '';
     const f = form.value;
     const body = {
         brand_id: f.brand_id, frequency: f.frequency, time_local: f.time_local, starts_on: f.starts_on, text: f.text, media: [],
@@ -71,7 +87,12 @@ const create = async () => {
     const result = await workflowRequest('POST', route('workflow.series.store'), body);
     busy.value = false;
     if (result.ok) done(`Serie creada con ${result.data.series.generated} publicaciones programadas.`);
-    else error.value = workflowError(result);
+    else {
+        errors.value = validationErrors(result);
+        error.value = result.status === 422
+            ? errors.value.series || errors.value.media || result.data?.message || workflowError(result)
+            : workflowError(result);
+    }
 };
 const cancel = async (s) => {
     if (busy.value || !(await ask({
@@ -93,19 +114,34 @@ const recover = async (s) => {
     result.ok ? done(`Se han recuperado ${result.data.recovered} fechas perdidas: saldrán en unos minutos.`) : (error.value = workflowError(result));
 };
 const startEdit = (s) => {
+    editVersion++;
     editing.value = s.id;
+    editErrors.value = {};
     edit.value = { text: s.text ?? '', time_local: s.time_local, requires_approval: !!s.requires_approval };
 };
+const closeEdit = () => {
+    editVersion++;
+    editing.value = null;
+    editErrors.value = {};
+};
 const saveEdit = async (s) => {
-    if (busy.value) return;
+    if (busy.value || editing.value !== s.id) return;
+    const version = editVersion;
     busy.value = true;
+    editErrors.value = {};
+    error.value = '';
     const result = await workflowRequest('PATCH', route('workflow.series.update', s.id), { text: edit.value.text, time_local: edit.value.time_local, requires_approval: edit.value.requires_approval });
     busy.value = false;
+    const sameEdit = version === editVersion;
     if (result.ok) {
-        editing.value = null;
+        if (sameEdit) closeEdit();
         done('Serie actualizada: las ocurrencias futuras sin editar han cambiado.');
     } else {
-        error.value = workflowError(result);
+        const fields = validationErrors(result);
+        if (sameEdit) editErrors.value = fields;
+        error.value = result.status === 422
+            ? fields.series || fields.targets || fields.media || result.data?.message || workflowError(result)
+            : workflowError(result);
     }
 };
 const freq = (s) => ({ diaria: 'Cada día', mensual: 'Cada mes', semanal: `Cada semana (${(s.weekdays ?? []).map((d) => DAYS.find((x) => x[0] === d)?.[1]).join(', ')})` })[s.frequency];
@@ -140,61 +176,98 @@ const ends = (s) => (s.ends_on ? `hasta el ${s.ends_on}` : s.max_occurrences ? `
                 <h2 id="new-series" class="text-base font-semibold text-foreground-strong">Nueva serie</h2>
                 <form class="mt-3 grid gap-3 sm:grid-cols-2" @submit.prevent="create">
                     <div>
-                        <label for="s-brand" class="block text-sm font-medium text-foreground">Marca</label>
-                        <select id="s-brand" v-model="form.brand_id" class="field w-full" @change="form.targets = {}">
-                            <option v-for="b in brands" :key="b.id" :value="b.id">{{ b.name }}</option>
-                        </select>
+                        <FormField
+                            id="s-brand"
+                            :error="errors.brand_id"
+                            error-class="whitespace-pre-line"
+                            v-slot="{ control }"
+                        >
+                            <label for="s-brand" class="block text-sm font-medium text-foreground">Marca</label>
+                            <select
+                                v-bind="control"
+                                v-model="form.brand_id"
+                                class="field w-full"
+                                @change="form.targets = {}"
+                            >
+                                <option v-for="b in brands" :key="b.id" :value="b.id">{{ b.name }}</option>
+                            </select>
+                        </FormField>
                     </div>
                     <div>
-                        <label for="s-freq" class="block text-sm font-medium text-foreground">Frecuencia</label>
-                        <select
+                        <FormField
                             id="s-freq"
-                            v-model="form.frequency"
-                            class="field w-full"
-                            data-testid="series-frequency"
+                            :error="errors.frequency"
+                            error-class="whitespace-pre-line"
+                            v-slot="{ control }"
                         >
-                            <option value="diaria">Diaria</option>
-                            <option value="semanal">Semanal</option>
-                            <option value="mensual">Mensual</option>
-                        </select>
+                            <label for="s-freq" class="block text-sm font-medium text-foreground">Frecuencia</label>
+                            <select
+                                v-bind="control"
+                                v-model="form.frequency"
+                                class="field w-full"
+                                data-testid="series-frequency"
+                            >
+                                <option value="diaria">Diaria</option>
+                                <option value="semanal">Semanal</option>
+                                <option value="mensual">Mensual</option>
+                            </select>
+                        </FormField>
                     </div>
-                    <fieldset v-if="form.frequency === 'semanal'" class="sm:col-span-2">
-                        <legend class="text-sm font-medium text-foreground">Días de la semana</legend>
-                        <div class="mt-1 flex flex-wrap gap-3">
-                            <label v-for="d in DAYS" :key="d[0]" class="inline-flex items-center gap-1 text-sm">
-                                <input
-                                    type="checkbox"
-                                    class="h-4 w-4 rounded border-control-border text-accent"
-                                    :checked="form.weekdays.includes(d[0])"
-                                    :data-testid="`weekday-${d[0]}`"
-                                    @change="toggleDay(d[0])"
-                                />{{ d[1] }}
-                            </label>
-                        </div>
-                    </fieldset>
+                    <div v-if="form.frequency === 'semanal'" class="sm:col-span-2"
+                        ><FormField :error="errors.weekdays" error-class="whitespace-pre-line" v-slot="{ group }">
+                            <fieldset v-bind="group">
+                                <legend class="text-sm font-medium text-foreground">Días de la semana</legend>
+                                <div class="mt-1 flex flex-wrap gap-3">
+                                    <label v-for="d in DAYS" :key="d[0]" class="inline-flex items-center gap-1 text-sm">
+                                        <input
+                                            type="checkbox"
+                                            class="h-4 w-4 rounded border-control-border text-accent"
+                                            :checked="form.weekdays.includes(d[0])"
+                                            :data-testid="`weekday-${d[0]}`"
+                                            @change="toggleDay(d[0])"
+                                        />{{ d[1] }}
+                                    </label>
+                                </div>
+                            </fieldset>
+                        </FormField></div
+                    >
                     <div>
-                        <label for="s-time" class="block text-sm font-medium text-foreground"
-                            >Hora (zona de la marca{{ brand ? `: ${brand.timezone}` : '' }})</label
-                        >
-                        <input
+                        <FormField
                             id="s-time"
-                            v-model="form.time_local"
-                            type="time"
-                            class="field w-full"
-                            required
-                            data-testid="series-time"
-                        />
+                            :error="errors.time_local"
+                            error-class="whitespace-pre-line"
+                            v-slot="{ control }"
+                        >
+                            <label for="s-time" class="block text-sm font-medium text-foreground"
+                                >Hora (zona de la marca{{ brand ? `: ${brand.timezone}` : '' }})</label
+                            >
+                            <input
+                                v-bind="control"
+                                v-model="form.time_local"
+                                type="time"
+                                class="field w-full"
+                                required
+                                data-testid="series-time"
+                            />
+                        </FormField>
                     </div>
                     <div>
-                        <label for="s-start" class="block text-sm font-medium text-foreground">Primer día</label>
-                        <input
+                        <FormField
                             id="s-start"
-                            v-model="form.starts_on"
-                            type="date"
-                            class="field w-full"
-                            required
-                            data-testid="series-start"
-                        />
+                            :error="errors.starts_on"
+                            error-class="whitespace-pre-line"
+                            v-slot="{ control }"
+                        >
+                            <label for="s-start" class="block text-sm font-medium text-foreground">Primer día</label>
+                            <input
+                                v-bind="control"
+                                v-model="form.starts_on"
+                                type="date"
+                                class="field w-full"
+                                required
+                                data-testid="series-start"
+                            />
+                        </FormField>
                     </div>
                     <fieldset class="sm:col-span-2">
                         <legend class="text-sm font-medium text-foreground">Fin</legend>
@@ -202,87 +275,125 @@ const ends = (s) => (s.ends_on ? `hasta el ${s.ends_on}` : s.max_occurrences ? `
                             <label class="inline-flex items-center gap-1"
                                 ><input v-model="form.end_mode" type="radio" value="count" />Tras</label
                             >
-                            <label class="sr-only" for="s-count">Número de veces</label>
-                            <input
+                            <FormField
                                 id="s-count"
-                                v-model="form.max_occurrences"
-                                type="number"
-                                min="1"
-                                max="366"
-                                class="field w-24"
-                                :disabled="form.end_mode !== 'count'"
-                                data-testid="series-count"
-                            />
+                                :error="errors.max_occurrences"
+                                error-class="whitespace-pre-line"
+                                v-slot="{ control }"
+                            >
+                                <label class="sr-only" for="s-count">Número de veces</label>
+                                <input
+                                    v-bind="control"
+                                    v-model="form.max_occurrences"
+                                    type="number"
+                                    min="1"
+                                    max="366"
+                                    class="field w-24"
+                                    :disabled="form.end_mode !== 'count'"
+                                    data-testid="series-count"
+                                />
+                            </FormField>
                             <span>veces</span>
                             <label class="inline-flex items-center gap-1"
                                 ><input v-model="form.end_mode" type="radio" value="date" />El día</label
                             >
-                            <label class="sr-only" for="s-end">Fecha de fin</label>
-                            <input
+                            <FormField
                                 id="s-end"
-                                v-model="form.ends_on"
-                                type="date"
-                                class="field w-auto"
-                                :disabled="form.end_mode !== 'date'"
-                            />
+                                :error="errors.ends_on"
+                                error-class="whitespace-pre-line"
+                                v-slot="{ control }"
+                            >
+                                <label class="sr-only" for="s-end">Fecha de fin</label>
+                                <input
+                                    v-bind="control"
+                                    v-model="form.ends_on"
+                                    type="date"
+                                    class="field w-auto"
+                                    :disabled="form.end_mode !== 'date'"
+                                />
+                            </FormField>
                             <label class="inline-flex items-center gap-1"
                                 ><input v-model="form.end_mode" type="radio" value="none" />Sin fin</label
                             >
                         </div>
                     </fieldset>
-                    <fieldset class="sm:col-span-2">
-                        <legend class="text-sm font-medium text-foreground">Cuentas de destino</legend>
-                        <p v-if="!brand?.accounts.length" class="text-xs text-foreground-muted"
-                            >Esta marca no tiene cuentas conectadas.</p
-                        >
-                        <div
-                            v-for="a in brand?.accounts ?? []"
-                            :key="a.id"
-                            class="mt-1 flex flex-wrap items-center gap-2 text-sm"
-                        >
-                            <label class="inline-flex items-center gap-1">
-                                <input
-                                    type="checkbox"
-                                    class="h-4 w-4 rounded border-control-border text-accent"
-                                    :checked="a.id in form.targets"
-                                    :data-testid="`series-account-${a.id}`"
-                                    @change="toggleAccount(a, $event.target.checked)"
-                                />
-                                {{ a.network_label }} · {{ a.name }}
-                            </label>
-                            <template v-if="a.id in form.targets">
-                                <label class="sr-only" :for="`s-type-${a.id}`">Tipo de contenido de {{ a.name }}</label>
-                                <select :id="`s-type-${a.id}`" v-model="form.targets[a.id]" class="field w-auto py-1">
-                                    <option
-                                        v-for="t in a.content_types"
-                                        :key="t.value"
-                                        :value="t.value"
-                                        >{{ t.label }}</option
-                                    >
-                                </select>
-                            </template>
-                        </div>
-                    </fieldset>
+                    <div class="sm:col-span-2"
+                        ><FormField :error="errors.targets" error-class="whitespace-pre-line" v-slot="{ group }">
+                            <fieldset v-bind="group">
+                                <legend class="text-sm font-medium text-foreground">Cuentas de destino</legend>
+                                <p v-if="!brand?.accounts.length" class="text-xs text-foreground-muted"
+                                    >Esta marca no tiene cuentas conectadas.</p
+                                >
+                                <div
+                                    v-for="a in brand?.accounts ?? []"
+                                    :key="a.id"
+                                    class="mt-1 flex flex-wrap items-center gap-2 text-sm"
+                                >
+                                    <label class="inline-flex items-center gap-1">
+                                        <input
+                                            type="checkbox"
+                                            class="h-4 w-4 rounded border-control-border text-accent"
+                                            :checked="a.id in form.targets"
+                                            :data-testid="`series-account-${a.id}`"
+                                            @change="toggleAccount(a, $event.target.checked)"
+                                        />
+                                        {{ a.network_label }} · {{ a.name }}
+                                    </label>
+                                    <template v-if="a.id in form.targets">
+                                        <label class="sr-only" :for="`s-type-${a.id}`"
+                                            >Tipo de contenido de {{ a.name }}</label
+                                        >
+                                        <select
+                                            :id="`s-type-${a.id}`"
+                                            v-model="form.targets[a.id]"
+                                            class="field w-auto py-1"
+                                        >
+                                            <option
+                                                v-for="t in a.content_types"
+                                                :key="t.value"
+                                                :value="t.value"
+                                                >{{ t.label }}</option
+                                            >
+                                        </select>
+                                    </template>
+                                </div>
+                            </fieldset>
+                        </FormField></div
+                    >
                     <div class="sm:col-span-2">
-                        <label for="s-text" class="block text-sm font-medium text-foreground">Texto</label>
-                        <textarea
+                        <FormField
                             id="s-text"
-                            v-model="form.text"
-                            rows="3"
-                            class="field w-full"
-                            data-testid="series-text"
-                        ></textarea>
+                            :error="errors.text"
+                            error-class="whitespace-pre-line"
+                            v-slot="{ control }"
+                        >
+                            <label for="s-text" class="block text-sm font-medium text-foreground">Texto</label>
+                            <textarea
+                                v-bind="control"
+                                v-model="form.text"
+                                rows="3"
+                                class="field w-full"
+                                data-testid="series-text"
+                            ></textarea>
+                        </FormField>
                     </div>
                     <div class="sm:col-span-2">
-                        <label class="inline-flex items-center gap-2 text-sm text-foreground">
-                            <input
-                                v-model="form.requires_approval"
-                                type="checkbox"
-                                class="h-4 w-4 rounded border-control-border text-accent"
-                                data-testid="series-requires-approval"
-                            />
-                            Cada publicación necesita aprobación antes de salir
-                        </label>
+                        <FormField
+                            :error="errors.requires_approval"
+                            error-class="whitespace-pre-line"
+                            v-slot="{ control }"
+                        >
+                            <label class="inline-flex items-center gap-2 text-sm text-foreground">
+                                <input
+                                    v-bind="control"
+                                    v-model="form.requires_approval"
+                                    type="checkbox"
+                                    class="h-4 w-4 rounded border-control-border text-accent"
+                                    data-testid="series-requires-approval"
+                                />
+                                Cada publicación necesita aprobación antes de salir
+                            </label>
+                        </FormField>
                     </div>
                     <div class="sm:col-span-2">
                         <button
@@ -380,34 +491,50 @@ const ends = (s) => (s.ends_on ? `hasta el ${s.ends_on}` : s.max_occurrences ? `
                             >
                         </div>
                         <form v-if="editing === s.id" class="mt-3 space-y-2" @submit.prevent="saveEdit(s)">
-                            <label :for="`e-text-${s.id}`" class="block text-sm font-medium text-foreground"
-                                >Texto de las próximas ocurrencias</label
-                            >
-                            <textarea
+                            <FormField
                                 :id="`e-text-${s.id}`"
-                                v-model="edit.text"
-                                rows="3"
-                                class="field w-full"
-                            ></textarea>
-                            <label :for="`e-time-${s.id}`" class="block text-sm font-medium text-foreground"
-                                >Hora</label
+                                :error="editErrors.text"
+                                error-class="whitespace-pre-line"
+                                v-slot="{ control }"
                             >
-                            <input
+                                <label :for="`e-text-${s.id}`" class="block text-sm font-medium text-foreground"
+                                    >Texto de las próximas ocurrencias</label
+                                >
+                                <textarea v-bind="control" v-model="edit.text" rows="3" class="field w-full"></textarea>
+                            </FormField>
+                            <FormField
                                 :id="`e-time-${s.id}`"
-                                v-model="edit.time_local"
-                                type="time"
-                                class="field w-auto"
-                                required
-                            />
-                            <label class="inline-flex items-center gap-2 text-sm text-foreground">
+                                :error="editErrors.time_local"
+                                error-class="whitespace-pre-line"
+                                v-slot="{ control }"
+                            >
+                                <label :for="`e-time-${s.id}`" class="block text-sm font-medium text-foreground"
+                                    >Hora</label
+                                >
                                 <input
-                                    v-model="edit.requires_approval"
-                                    type="checkbox"
-                                    class="h-4 w-4 rounded border-control-border text-accent"
-                                    :data-testid="`series-edit-approval-${s.id}`"
+                                    v-bind="control"
+                                    v-model="edit.time_local"
+                                    type="time"
+                                    class="field w-auto"
+                                    required
                                 />
-                                Cada publicación necesita aprobación antes de salir
-                            </label>
+                            </FormField>
+                            <FormField
+                                :error="editErrors.requires_approval"
+                                error-class="whitespace-pre-line"
+                                v-slot="{ control }"
+                            >
+                                <label class="inline-flex items-center gap-2 text-sm text-foreground">
+                                    <input
+                                        v-bind="control"
+                                        v-model="edit.requires_approval"
+                                        type="checkbox"
+                                        class="h-4 w-4 rounded border-control-border text-accent"
+                                        :data-testid="`series-edit-approval-${s.id}`"
+                                    />
+                                    Cada publicación necesita aprobación antes de salir
+                                </label>
+                            </FormField>
                             <p class="text-xs text-foreground-muted"
                                 >Las ocurrencias que hayas editado a mano no cambian su texto u hora. Al activar la
                                 aprobación, las próximas publicaciones pendientes de salir pasan a pendientes de
@@ -417,10 +544,7 @@ const ends = (s) => (s.ends_on ? `hasta el ${s.ends_on}` : s.max_occurrences ? `
                                 <button type="submit" class="btn btn-primary px-3 py-1 text-sm" :disabled="busy"
                                     >Guardar</button
                                 >
-                                <button
-                                    type="button"
-                                    class="btn btn-secondary px-3 py-1 text-sm"
-                                    @click="editing = null"
+                                <button type="button" class="btn btn-secondary px-3 py-1 text-sm" @click="closeEdit"
                                     >Cerrar</button
                                 >
                             </div>

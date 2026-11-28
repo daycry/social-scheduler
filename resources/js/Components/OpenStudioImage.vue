@@ -36,7 +36,7 @@ onBeforeUnmount(() => clearTimeout(reopen));
             type="submit"
             :aria-label="`Abrir en el Estudio, ${media.name}, abre en una pestaña nueva`"
             :aria-disabled="opening"
-            class="text-sm text-accent-secondary-ink underline"
+            class="text-sm text-accent-strong underline"
         >
             Abrir en el Estudio
         </button>

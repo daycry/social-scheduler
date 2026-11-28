@@ -23,8 +23,10 @@ test.describe('Marca de agua y exportación en lote', { tag: '@responsive' }, ()
                 $m = new App\Models\MediaAsset(['disk' => config('filesystems.media'), 'path' => $path, 'original_name' => 'logo-rojo.png', 'mime' => 'image/png', 'kind' => 'image', 'declared_size' => strlen($png), 'size' => strlen($png), 'width' => 20, 'height' => 20, 'status' => 'listo']);
                 $m->user_id = $u->id; $m->save(); app(App\Services\Studio\StudioAssets::class)->attach($u, $b, $m->id);`);
             await loginAs(page, user);
-            await page.goto(`/studio?brand_id=${brand.id}&tab=brand`);
-            const kit = page.getByRole('dialog', { name: 'Identidad de marca', exact: true });
+            await page.goto(`/studio?brand_id=${brand.id}`);
+            await page.getByRole('main').getByRole('link', { name: 'Identidad de marca', exact: true }).click();
+            await expect(page).toHaveURL(`/brands/${brand.id}?tab=identity`);
+            const kit = page.getByRole('region', { name: 'Identidad de marca', exact: true });
             await kit.getByLabel('Logo de marca logo-rojo.png', { exact: true }).check();
             await kit.getByLabel('Aplicar marca de agua automáticamente', { exact: true }).check();
             await kit

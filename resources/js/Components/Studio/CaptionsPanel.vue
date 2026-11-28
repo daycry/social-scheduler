@@ -1,7 +1,9 @@
 <script setup>
+import ClientPagination from '@/Components/ClientPagination.vue';
 import { ref, computed, watch, onBeforeUnmount } from 'vue';
 import { CAPTION_LIMITS, compileCaptions, parseCaptionFile, encodeCaptionFile } from '@/Studio/captions';
 import { downloadBlob } from '@/Studio/download';
+import { STUDIO_DOCUMENT_COLORS } from '@/Studio/document';
 import { studioRequest } from '@/Studio/api';
 import AiNotConfigured from '@/Components/AiNotConfigured.vue';
 const props = defineProps({ document: Object, time: Number, duration: Number, apply: Function, disabled: Boolean, fonts: Array, kitFonts: Array, brandId: Number });
@@ -124,9 +126,7 @@ function exportFile(format) {
         <div class="flex flex-wrap items-center gap-2"
             ><h3 class="mr-auto text-xs font-semibold text-foreground-secondary"
                 >Subtítulos <span class="font-normal text-foreground-subtle">{{ cues.length }}/5000</span></h3
-            ><button type="button" class="caption-button" :disabled="blocked" @click="addCue"
-                >Añadir subtítulo</button
-            ></div
+            ><button type="button" class="btn-tool" :disabled="blocked" @click="addCue">Añadir subtítulo</button></div
         >
         <p class="text-[11px] text-foreground-subtle"
             >Una pista para todo el proyecto. Importa SRT/VTT o escribe texto; el reconocimiento de voz aún no está
@@ -148,9 +148,9 @@ function exportFile(format) {
                     :disabled="blocked"
                     @change="importFile"
             /></label>
-            <button type="button" class="caption-button" :disabled="blocked || !cues.length" @click="exportFile('srt')"
+            <button type="button" class="btn-tool" :disabled="blocked || !cues.length" @click="exportFile('srt')"
                 >Descargar SRT</button
-            ><button type="button" class="caption-button" :disabled="blocked || !cues.length" @click="exportFile('vtt')"
+            ><button type="button" class="btn-tool" :disabled="blocked || !cues.length" @click="exportFile('vtt')"
                 >Descargar VTT</button
             >
         </div>
@@ -174,7 +174,7 @@ function exportFile(format) {
                 :disabled="blocked"
                 data-testid="caption-row"
                 class="flex w-full min-w-0 gap-2 rounded-lg border p-2 text-left text-xs"
-                :class="activeIds.has(cue.id) ? 'border-accent-secondary-fill bg-accent-secondary-soft' : 'border-border-subtle'"
+                :class="activeIds.has(cue.id) ? 'border-accent-fill bg-accent-soft' : 'border-border-subtle'"
                 @click="selectedId = cue.id"
             >
                 <span class="shrink-0 text-[10px] text-foreground-subtle"
@@ -183,14 +183,14 @@ function exportFile(format) {
                 ><span v-if="activeIds.has(cue.id)" class="sr-only">Activo</span> </button
             ><p v-if="!rows.length" class="text-xs text-foreground-subtle">No hay subtítulos para mostrar.</p>
         </div>
-        <div v-if="lastPage > 1" class="flex items-center gap-2 text-xs"
-            ><button type="button" class="caption-button" :disabled="page <= 1" @click="page--">Anterior</button
-            ><span>Página {{ page }} de {{ lastPage }}</span
-            ><button type="button" class="caption-button" :disabled="page >= lastPage" @click="page++"
-                >Siguiente</button
-            ></div
-        >
-        <div v-if="selected" class="space-y-2 rounded-xl bg-accent-secondary-soft/50 p-3">
+        <ClientPagination
+            v-if="lastPage > 1"
+            label="Páginas de subtítulos"
+            :page="page"
+            :last-page="lastPage"
+            @change="page = $event"
+        />
+        <div v-if="selected" class="space-y-2 rounded-xl bg-accent-soft/50 p-3">
             <label class="flex min-w-0 flex-col gap-1 text-xs text-foreground-muted"
                 >Texto del subtítulo<textarea
                     class="field min-w-0"
@@ -224,11 +224,11 @@ function exportFile(format) {
                         @change="patchCue({ end: Number($event.target.value) })" /></label
             ></div>
             <div class="flex flex-wrap gap-2"
-                ><button type="button" class="caption-button" :disabled="blocked" @click="emit('seek', selected.start)"
+                ><button type="button" class="btn-tool" :disabled="blocked" @click="emit('seek', selected.start)"
                     >Ir al subtítulo</button
                 ><button
                     type="button"
-                    class="caption-button text-danger"
+                    class="btn-tool-danger"
                     :disabled="blocked"
                     @click="apply({ action: 'delete', ids: [selected.id] })"
                     >Eliminar subtítulo</button
@@ -245,7 +245,7 @@ function exportFile(format) {
                     :disabled="blocked" /></label
             ><button
                 type="button"
-                class="caption-button"
+                class="btn-tool"
                 :disabled="blocked || !cues.length"
                 @click="apply({ action: 'offset', seconds: offset })"
                 >Aplicar desplazamiento</button
@@ -353,7 +353,7 @@ function exportFile(format) {
                     >Color<input
                         class="field min-w-0"
                         type="color"
-                        :value="style.fill ?? '#ffffff'"
+                        :value="style.fill ?? STUDIO_DOCUMENT_COLORS.white"
                         :disabled="blocked"
                         @change="patchStyle('fill', $event.target.value)"
                 /></label>
@@ -361,7 +361,7 @@ function exportFile(format) {
                     >Contorno<input
                         class="field min-w-0"
                         type="color"
-                        :value="style.stroke ?? '#000000'"
+                        :value="style.stroke ?? STUDIO_DOCUMENT_COLORS.black"
                         :disabled="blocked"
                         @change="patchStyle('stroke', $event.target.value)"
                 /></label>
@@ -413,7 +413,7 @@ function exportFile(format) {
                     >Fondo<input
                         class="field min-w-0"
                         type="color"
-                        :value="style.background ?? '#000000'"
+                        :value="style.background ?? STUDIO_DOCUMENT_COLORS.black"
                         :disabled="blocked"
                         @change="patchStyle('background', $event.target.value)"
                 /></label>
@@ -441,8 +441,3 @@ function exportFile(format) {
         </details>
     </section>
 </template>
-<style scoped>
-.caption-button {
-    @apply rounded-lg border border-control-border bg-surface px-2.5 py-[7px] text-[11px] text-accent-secondary-ink hover:bg-accent-secondary-soft disabled:cursor-not-allowed disabled:opacity-40;
-}
-</style>

@@ -1,8 +1,11 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link } from '@inertiajs/vue3';
+import { defineAsyncComponent } from 'vue';
 
-defineProps({ brand: Object });
+const BrandIdentityPanel = defineAsyncComponent(() => import('./BrandIdentityPanel.vue'));
+
+defineProps({ brand: Object, activeTab: String, identity: Object });
 </script>
 
 <template>
@@ -13,7 +16,30 @@ defineProps({ brand: Object });
             <h1 class="text-xl font-bold text-foreground-strong">{{ brand.name }}</h1>
         </template>
 
-        <div>
+        <nav aria-label="Ficha de la marca" class="mb-4 flex flex-wrap gap-2">
+            <Link
+                :href="route('brands.show', brand.id)"
+                class="btn-secondary"
+                :aria-current="activeTab === 'overview' ? 'page' : undefined"
+                >Resumen</Link
+            >
+            <Link
+                :href="route('brands.show', { brand: brand.id, tab: 'identity' })"
+                class="btn-secondary"
+                :aria-current="activeTab === 'identity' ? 'page' : undefined"
+                >Identidad</Link
+            >
+        </nav>
+
+        <BrandIdentityPanel
+            v-if="identity"
+            :key="brand.id"
+            :brand="brand"
+            :kit="identity.kit"
+            :assets="identity.assets"
+            :fonts="identity.fonts"
+        />
+        <div v-else>
             <div class="max-w-3xl space-y-3 card p-6">
                 <p class="text-foreground-secondary">{{ brand.description }}</p>
                 <p class="text-sm text-foreground-subtle">Zona horaria: {{ brand.timezone }}</p>

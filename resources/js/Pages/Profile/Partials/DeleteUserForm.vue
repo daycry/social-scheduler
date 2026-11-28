@@ -54,6 +54,9 @@ const closeModal = () => {
         <BaseDialog
             v-if="confirmingUserDeletion"
             open
+            role="alertdialog"
+            aria-describedby="delete-account-description"
+            :closeable="!form.processing"
             close-on-backdrop
             class="dialog-panel max-w-2xl"
             aria-label="¿Seguro que quieres eliminar tu cuenta?"
@@ -62,7 +65,7 @@ const closeModal = () => {
             <div class="p-6">
                 <h2 class="text-lg font-medium text-foreground-strong"> ¿Seguro que quieres eliminar tu cuenta? </h2>
 
-                <p class="mt-1 text-sm text-foreground-muted">
+                <p id="delete-account-description" class="mt-1 text-sm text-foreground-muted">
                     Esta acción es permanente. Introduce tu contraseña para confirmar que quieres eliminar tu cuenta.
                 </p>
 
@@ -89,7 +92,7 @@ const closeModal = () => {
                 </div>
 
                 <div class="mt-6 flex justify-end">
-                    <SecondaryButton @click="closeModal"> Cancelar </SecondaryButton>
+                    <SecondaryButton :disabled="form.processing" @click="closeModal"> Cancelar </SecondaryButton>
 
                     <DangerButton
                         class="ms-3"

@@ -9,7 +9,7 @@ const networkColors = [...networkCatalog.matchAll(/self::\w+ => '#([\da-f]{6})'/
     [0, 2, 4].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16)),
 ]);
 const surfaces = ['canvas', 'surface', 'surface-raised', 'surface-hover', 'accent-soft'];
-const secondarySurfaces = ['accent-secondary-soft', 'accent-secondary-marker', 'surface-pressed'];
+const selectedSurfaces = ['accent-soft', 'accent-marker', 'surface-pressed'];
 const vue = new URL('../../resources/js/', import.meta.url);
 
 test('Auth, Profile, Pagination and EmptyState use semantic colors for their UI', () => {
@@ -60,23 +60,15 @@ const pairs = [
         ['accent-fill', 'danger-fill', 'check'].map((foreground) => [foreground, background, 3]),
     ),
     ['chrome-strong', 'check', 3], // Marca blanca del plugin forms.
-    ['accent-strong', 'accent-marker', 4.5],
-    ...[...surfaces, ...secondarySurfaces].map((background) => ['accent-secondary-ink', background, 4.5]),
-    ...secondarySurfaces.flatMap((background) =>
+    ...['accent-marker', 'surface-pressed'].map((background) => ['accent-strong', background, 4.5]),
+    ...selectedSurfaces.flatMap((background) =>
         ['foreground-strong', 'foreground-secondary', 'foreground-muted'].map((foreground) => [
             foreground,
             background,
             4.5,
         ]),
     ),
-    ...['accent-secondary-fill', 'accent-secondary-hover'].map((background) => [
-        'on-accent-secondary',
-        background,
-        4.5,
-    ]),
-    ...['surface', 'surface-raised', 'canvas'].flatMap((background) =>
-        ['accent-secondary-fill', 'success-fill'].map((foreground) => [foreground, background, 3]),
-    ),
+    ...['surface', 'surface-raised', 'canvas'].map((background) => ['success-fill', background, 3]),
     ['on-success', 'success-fill', 4.5],
     ['calendar-event-ink', 'calendar-event-soft', 4.5],
     ['chrome-strong', 'control-border', 3], // Pomo del interruptor de presets apagado.
@@ -135,7 +127,7 @@ for (const [theme, selector] of [
             assert.ok(ratio >= minimum, `${foreground} / ${background}: ${ratio.toFixed(2)} < ${minimum} in ${theme}`);
         }
 
-        for (const token of ['accent-secondary-border', 'calendar-event-border', 'editor-stage', 'editor-stage-dot']) {
+        for (const token of ['accent-border', 'calendar-event-border', 'editor-stage', 'editor-stage-dot']) {
             assert.ok(tokens[token], `Missing decorative --color-${token} in ${theme}`);
         }
         assert.ok(contrast(tokens['editor-stage'], tokens['editor-stage-dot']) > 1.25);

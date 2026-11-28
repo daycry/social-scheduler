@@ -1,4 +1,5 @@
 <script setup>
+import ClientPagination from '@/Components/ClientPagination.vue';
 import { exportFailure } from '@/Studio/export-conflict';
 import { onBeforeUnmount, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
@@ -73,14 +74,14 @@ onBeforeUnmount(() => { disposed = true; view++; monitor.stop(); emit('busy', fa
 
 <template>
     <section class="space-y-4" aria-label="Exportación en segundo plano">
-        <div class="rounded-xl border border-accent-secondary-border bg-accent-secondary-soft p-4">
-            <p class="text-sm leading-relaxed text-accent-secondary-ink"
+        <div class="rounded-xl border border-accent-border bg-accent-soft p-4">
+            <p class="text-sm leading-relaxed text-accent-strong"
                 >{{ format === 'pptx' ? 'El archivo se prepara en segundo plano y se descarga desde esta lista; no se guarda en la biblioteca.' : 'El archivo se prepara en segundo plano y se guarda en la biblioteca de esta marca.' }}
                 Puedes cerrar este diálogo y seguir editando.</p
             >
             <button
                 type="button"
-                class="btn-secondary-accent mt-3"
+                class="btn-primary mt-3"
                 :disabled="submitting || action !== null"
                 @click="begin"
                 >{{ submitting ? 'Guardando y enviando…' : `Preparar ${format.toUpperCase()}` }}</button
@@ -134,7 +135,7 @@ onBeforeUnmount(() => { disposed = true; view++; monitor.stop(); emit('busy', fa
                         :id="`export-progress-${job.id}`"
                         :value="job.progress.percent"
                         max="100"
-                        class="h-2 w-full accent-accent-secondary-fill"
+                        class="h-2 w-full accent-accent-fill"
                 /></div>
                 <p v-if="job.error" class="break-words text-xs leading-relaxed text-danger-ink">{{ job.error }}</p>
                 <div class="flex flex-wrap gap-2">
@@ -164,7 +165,7 @@ onBeforeUnmount(() => { disposed = true; view++; monitor.stop(); emit('busy', fa
                     <button
                         v-if="sourcePostId && canUseInPost(job)"
                         type="button"
-                        class="btn-secondary-accent text-xs"
+                        class="btn-primary text-xs"
                         :disabled="action !== null || submitting"
                         @click="control(job, 'update')"
                         >Actualizar publicación</button
@@ -173,7 +174,7 @@ onBeforeUnmount(() => { disposed = true; view++; monitor.stop(); emit('busy', fa
                         v-if="canUseInPost(job)"
                         type="button"
                         class="text-xs"
-                        :class="sourcePostId ? 'btn-secondary' : 'btn-secondary-accent'"
+                        :class="sourcePostId ? 'btn-secondary' : 'btn-primary'"
                         :disabled="action !== null || submitting"
                         @click="control(job, 'draft')"
                         >{{ sourcePostId ? 'Crear borrador nuevo' : 'Crear borrador' }}</button
@@ -181,24 +182,13 @@ onBeforeUnmount(() => { disposed = true; view++; monitor.stop(); emit('busy', fa
                 </div>
             </section>
         </div>
-        <nav
+        <ClientPagination
             v-if="pagination.last_page > 1"
-            aria-label="Páginas de exportaciones"
-            class="flex flex-wrap items-center justify-between gap-2 text-xs"
-            ><button
-                type="button"
-                class="btn-secondary text-xs"
-                :disabled="page <= 1 || submitting || action !== null"
-                @click="turn(page - 1)"
-                >Anteriores</button
-            ><span>Página {{ page }} de {{ pagination.last_page }}</span
-            ><button
-                type="button"
-                class="btn-secondary text-xs"
-                :disabled="page >= pagination.last_page || submitting || action !== null"
-                @click="turn(page + 1)"
-                >Siguientes</button
-            ></nav
-        >
+            label="Páginas de exportaciones"
+            :page="page"
+            :last-page="pagination.last_page"
+            :busy="submitting || action !== null"
+            @change="turn"
+        />
     </section>
 </template>

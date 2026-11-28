@@ -1,64 +1,66 @@
 import { createConfirmState } from '../../resources/js/Composables/useConfirm.js';
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { parse, compileScript, compileTemplate } from '@vue/compiler-sfc';
-import * as realCore from '../../resources/js/Studio/dataset-table.js';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { parse, compileScript, compileTemplate } from '@vue/compiler-sfc';
+import * as realCore from '../../resources/js/Studio/dataset-table.js';
 import { computed, defineAsyncComponent, ref, shallowRef, watch, reactive, nextTick, effectScope } from 'vue';
-
-const blank = () => ({ columns: [{ id: 'c1', label: 'Columna 1' }], rows: [{ id: 'r1', values: [''] }] });
-const fakeCore = {
-    blankDatasetTable: blank,
-    createDatasetHistory(initial) {
-        let table = initial; const undo = [], redo = [];
-        return { get table() { return table; }, get canUndo() { return undo.length > 0; }, get canRedo() { return redo.length > 0; }, limit: 30,
-            commit(next) { undo.push(table); table = next; redo.length = 0; }, reset(next) { table = next; undo.length = redo.length = 0; },
-            undo() { if (undo.length) { redo.push(table); table = undo.pop(); } return table; }, redo() { if (redo.length) { undo.push(table); table = redo.pop(); } return table; },
-        };
-    },
-};
-function mount(client = {}, initial = {}, core = fakeCore) {
-    const source = readFileSync(new URL('../../resources/js/Components/Studio/StudioDatasetsDialog.vue', import.meta.url), 'utf8');
-    const { descriptor } = parse(source);
-    const compiled = compileScript(descriptor, { id: 'datasets-dialog-regression' }).content.replace(/^import .*?;\r?$/gm, '').replace('export default', 'return');
-    const downloads = [], windowListeners = new Map();
-    const fakeWindow = { addEventListener: (name, fn) => windowListeners.set(name, fn), removeEventListener: name => windowListeners.delete(name) };
-    const props = reactive({ modelValue: true, brandId: 3, brandName: 'Marca A', ...initial }), hooks = [], emitted = [];
-    const defaults = { list: async () => ({ datasets: [], pagination: { current_page: 1, last_page: 1, total: 0 } }), ...client };
+
+const blank = () => ({ columns: [{ id: 'c1', label: 'Columna 1' }], rows: [{ id: 'r1', values: [''] }] });
+const fakeCore = {
+    blankDatasetTable: blank,
+    createDatasetHistory(initial) {
+        let table = initial; const undo = [], redo = [];
+        return { get table() { return table; }, get canUndo() { return undo.length > 0; }, get canRedo() { return redo.length > 0; }, limit: 30,
+            commit(next) { undo.push(table); table = next; redo.length = 0; }, reset(next) { table = next; undo.length = redo.length = 0; },
+            undo() { if (undo.length) { redo.push(table); table = undo.pop(); } return table; }, redo() { if (redo.length) { undo.push(table); table = redo.pop(); } return table; },
+        };
+    },
+};
+function mount(client = {}, initial = {}, core = fakeCore) {
+    const source = readFileSync(new URL('../../resources/js/Components/Studio/StudioDatasetsDialog.vue', import.meta.url), 'utf8');
+    const { descriptor } = parse(source);
+    const compiled = compileScript(descriptor, { id: 'datasets-dialog-regression' }).content.replace(/^import .*?;\r?$/gm, '').replace('export default', 'return');
+    const downloads = [], windowListeners = new Map();
+    const fakeWindow = { addEventListener: (name, fn) => windowListeners.set(name, fn), removeEventListener: name => windowListeners.delete(name) };
+    const props = reactive({ modelValue: true, brandId: 3, brandName: 'Marca A', ...initial }), hooks = [], emitted = [];
+    const defaults = { list: async () => ({ datasets: [], pagination: { current_page: 1, last_page: 1, total: 0 } }), ...client };
     const confirmation = createConfirmState();
-    const factory = new Function('computed', 'nextTick', 'onBeforeUnmount', 'ref', 'shallowRef', 'watch', 'createDatasetClient', 'tableCore', 'downloadStudioBlob', 'window', 'BaseDialog', 'useConfirm', compiled);
-    const component = factory(computed, nextTick, fn => hooks.push(fn), ref, shallowRef, watch, () => defaults, core, (...args) => downloads.push(args), fakeWindow, {}, () => confirmation.ask);
-    const scope = effectScope(); const state = scope.run(() => component.setup(props, { expose() {}, emit: (...args) => emitted.push(args) }));
+    const factory = new Function('computed', 'nextTick', 'onBeforeUnmount', 'ref', 'shallowRef', 'watch', 'createDatasetClient', 'tableCore', 'downloadBlob', 'window', 'BaseDialog', 'useConfirm', 'ClientPagination', compiled);
+    const component = factory(computed, nextTick, fn => hooks.push(fn), ref, shallowRef, watch, () => defaults, core, (...args) => downloads.push(args), fakeWindow, {}, () => confirmation.ask, {});
+    const scope = effectScope(); const state = scope.run(() => component.setup(props, { expose() {}, emit: (...args) => emitted.push(args) }));
     return { state, props, emitted, downloads, windowListeners, confirmation, close() { hooks.forEach(hook => hook()); scope.stop(); } };
-}
-const flush = async () => { await nextTick(); await new Promise(resolve => setImmediate(resolve)); };
-
-test('saved chart selection emits pinned metadata only and rejects text numbers and dirty drafts', async () => {
- const table = { columns: [{id:'cat',label:'Categor?a'},{id:'num',label:'Valor'},{id:'txt',label:'Texto'}], rows:[{id:'r1',values:['A',realCore.datasetNumber('2'),'3']},{id:'r2',values:['B',null,'4']}] };
- const panel=mount({load:async()=>({table,revision:2,sha256:'a'.repeat(64)})},{selectable:true},realCore);
- try {
- await panel.state.selectDataset({id:7,name:'Datos',revision:2});
- assert.equal(panel.state.canSelectChart?.value,true);
- panel.state.selectChart();
- const payload=panel.emitted.find(e=>e[0]==='select-chart')[1];
- assert.deepEqual(payload.dataset,{id:7,revision:2,sha256:'a'.repeat(64)});
- assert.deepEqual(payload.columns.map(c=>c.numeric),[false,true,false]);
- assert.equal('table' in payload,false);
- panel.state.name.value='Borrador'; panel.state.selectChart();
- assert.equal(panel.emitted.filter(e=>e[0]==='select-chart').length,1);
- } finally {panel.close();}
-});
+}
+const flush = async () => { await nextTick(); await new Promise(resolve => setImmediate(resolve)); };
+
+test('saved chart selection emits pinned metadata only and rejects text numbers and dirty drafts', async () => {
+ const table = { columns: [{id:'cat',label:'Categor?a'},{id:'num',label:'Valor'},{id:'txt',label:'Texto'}], rows:[{id:'r1',values:['A',realCore.datasetNumber('2'),'3']},{id:'r2',values:['B',null,'4']}] };
+ const panel=mount({load:async()=>({table,revision:2,sha256:'a'.repeat(64)})},{selectable:true},realCore);
+ try {
+ await panel.state.selectDataset({id:7,name:'Datos',revision:2});
+ assert.equal(panel.state.canSelectChart?.value,true);
+ panel.state.selectChart();
+ const payload=panel.emitted.find(e=>e[0]==='select-chart')[1];
+ assert.deepEqual(payload.dataset,{id:7,revision:2,sha256:'a'.repeat(64)});
+ assert.deepEqual(payload.columns.map(c=>c.numeric),[false,true,false]);
+ assert.equal('table' in payload,false);
+ panel.state.name.value='Borrador'; panel.state.selectChart();
+ assert.equal(panel.emitted.filter(e=>e[0]==='select-chart').length,1);
+ } finally {panel.close();}
+});
 import { existsSync } from 'node:fs';
-import { normalizeChartSpec } from '../../resources/js/Studio/chart-spec.js';
-import { blankDocument, newElement } from '../../resources/js/Studio/document.js';
+import { createBarChartGeometry } from '../../resources/js/Studio/bar-geometry.js';
+import { CHART_TEXT_LIMIT, normalizeChartSpec } from '../../resources/js/Studio/chart-spec.js';
+import { blankDocument, newElement, STUDIO_CHART_COLOR_EXAMPLES } from '../../resources/js/Studio/document.js';
+const formFieldStub = { name: 'FormField' };
 function chartMount(renderStudioPage, initial={}) {
  const path=new URL('../../resources/js/Components/Studio/StudioChartsDialog.vue',import.meta.url);
  const source=existsSync(path)?readFileSync(path,'utf8'):'<script setup>const draft = null;</script><template><div /></template>';
  const {descriptor}=parse(source); const compiled=compileScript(descriptor,{id:'charts-regression'}).content.replace(/^import .*?;\r?$/gm,'').replace('export default','return');
  const props=reactive({modelValue:true,brandId:3,chartResources:{},fonts:[],kit:{palette:['#11223388'],fonts:['Georgia']},chart:null,source:{dataset:{id:7,revision:2,sha256:'a'.repeat(64)},columns:[{id:'cat',label:'Categoría',numeric:false},{id:'val',label:'Valor',numeric:true}]},...initial});
  const hooks=[],emitted=[];
- const factory=new Function('computed','nextTick','onBeforeUnmount','ref','shallowRef','watch','normalizeChartSpec','blankDocument','newElement','renderStudioPage','StudioDialog','tableCore',compiled);
- const component=factory(computed,nextTick,fn=>hooks.push(fn),ref,shallowRef,watch,normalizeChartSpec,blankDocument,newElement,renderStudioPage,{},realCore);
+ const factory=new Function('computed','nextTick','onBeforeUnmount','ref','shallowRef','watch','CHART_TEXT_LIMIT','normalizeChartSpec','blankDocument','newElement','STUDIO_CHART_COLOR_EXAMPLES','renderStudioPage','StudioDialog','tableCore','useTabs','onTabsKeydown','ClientPagination','FormField',compiled);
+ const component=factory(computed,nextTick,fn=>hooks.push(fn),ref,shallowRef,watch,CHART_TEXT_LIMIT,normalizeChartSpec,blankDocument,newElement,STUDIO_CHART_COLOR_EXAMPLES,renderStudioPage,{},realCore,() => ({ tabProps: () => ({}), panelProps: () => ({}) }),() => {},{},formFieldStub);
  const scope=effectScope();const state=scope.run(()=>component.setup(props,{expose(){},emit:(...args)=>emitted.push(args)}));
  return {state,props,emitted,close(){hooks.forEach(h=>h());scope.stop();}};
 }
@@ -77,7 +79,7 @@ test('chart configuration remains a clone and insertion requires a successful re
 test('chart rejects incompatible series and percentages instead of repairing them',async()=>{
  const panel=chartMount(async()=>{throw new Error('must not render invalid');});
  try{assert.ok(panel.state.draft?.value);panel.state.draft.value.style.value_labels='percentage';await panel.state.refreshPreview();assert.match(panel.state.error.value,/percentage|porcent/i);assert.equal(panel.state.canApply.value,false);}finally{panel.close();}
-});
+});
 import { useChartFlow } from '../../resources/js/Studio/composables/useChartFlow.js';
 function editorMount() {
  const props = reactive({ design: { id: 4 }, brand: { id: 3 } });
@@ -108,7 +110,13 @@ function nodes(vnode) {
  if(vnode===null||vnode===undefined||typeof vnode==='boolean')return[];
  if(Array.isArray(vnode))return vnode.flatMap(nodes);
  if(typeof vnode!=='object')return[];
- return [vnode,...nodes(vnode.children),...(vnode.children?.default?nodes(vnode.children.default()):[])];
+ const describedBy = vnode.type === formFieldStub ? [vnode.props['described-by'], vnode.props.error && 'validation-error'].filter(Boolean).join(' ') : '';
+ const bound = describedBy ? { 'aria-describedby': describedBy } : {};
+ const slotProps = vnode.type === formFieldStub ? {
+     control: { ...bound, 'aria-invalid': vnode.props.error ? 'true' : undefined },
+     group: { ...bound, 'data-error-target': vnode.props.error ? 'true' : undefined },
+ } : undefined;
+ return [vnode,...nodes(vnode.children),...(vnode.children?.default?nodes(vnode.children.default(slotProps)):[])];
 }
 function text(vnode){if(Array.isArray(vnode))return vnode.map(text).join('');if(vnode==null)return '';if(typeof vnode!=='object')return String(vnode);return text(vnode.children);}
 test('compiled real Vue template exposes ten types, every style control and hex alpha palette',async()=>{
@@ -140,7 +148,7 @@ test('cancel preserves original chart and never disposes the editor resource reg
 test('data view retains typed immutable tokens, duplicates and null distinctly with local pagination',async()=>{
  const number=realCore.datasetNumber('-0.00');const table={columns:[{id:'cat',label:'Category'},{id:'val',label:'Value'}],rows:Array.from({length:101},(_,i)=>({id:`r${i}`,values:['Same',i===0?number:i===1?null:i===2?'':realCore.datasetNumber('0')]}))};
  const panel=chartMount(async()=>{}, {chartResources:{resolve:async()=>({table})}});
- try{await panel.state.viewData();assert.equal(panel.state.dataTable.value,table);assert.equal(panel.state.cellLabel(number),'Número: -0.00');assert.equal(panel.state.cellLabel(null),'Vacío (null)');assert.equal(panel.state.cellLabel(''),'Texto: ""');assert.equal(panel.state.displayedRows.value.length,50);panel.state.dataPage.value=2;assert.equal(panel.state.displayedRows.value.length,1);const tree=nodes(rendered(panel));assert.ok(tree.some(n=>n.type==='table'));assert.ok(tree.some(n=>n.type==='nav'&&n.props['aria-label']==='Páginas de datos del gráfico'));}finally{panel.close();}
+ try{await panel.state.viewData();assert.equal(panel.state.dataTable.value,table);assert.equal(panel.state.cellLabel(number),'Número: -0.00');assert.equal(panel.state.cellLabel(null),'Vacío (null)');assert.equal(panel.state.cellLabel(''),'Texto: ""');assert.equal(panel.state.displayedRows.value.length,50);panel.state.dataPage.value=2;assert.equal(panel.state.displayedRows.value.length,1);const tree=nodes(rendered(panel));assert.ok(tree.some(n=>n.type==='table'));assert.ok(tree.some(n=>n.type===panel.state.ClientPagination&&n.props.label==='Páginas de datos del gráfico'&&n.props.page===3&&n.props['last-page']===3));}finally{panel.close();}
 });
 test('chart preview surfaces warnings produced by the shared scene',async()=>{
  const panel=chartMount(async()=>({canvas:{toDataURL:()=> 'ok',getObjects:()=>[{studioChartScene:{warnings:['Dense labels']}}]},dispose(){}}));
@@ -212,7 +220,24 @@ test('chart data scroll container is a named keyboard-focusable region',async()=
  const panel=chartMount(async()=>{},{chartResources:{resolve:async()=>({table})}});
  try{await panel.state.viewData();const tree=nodes(rendered(panel));const region=tree.find(node=>node.props?.role==='region'&&nodes(node).some(child=>child.type==='table'));assert.ok(region,'scrolling table has a region');assert.equal(Number(region.props.tabindex),0);assert.ok(region.props['aria-label']||region.props['aria-labelledby'],'focusable region has an accessible name');}finally{panel.close();}
 });
-test('opening source data survives scheduled preview startup',async(t)=>{ t.mock.timers.enable({apis:['setTimeout']}); let finish; const table={columns:[{id:'cat',label:'Category'},{id:'val',label:'Value'}],rows:[{id:'r1',values:['Original',realCore.datasetNumber('-20')]}]}; const panel=chartMount(async()=>({canvas:{toDataURL:()=> 'data:image/png;base64,preview',getObjects:()=>[]},dispose(){}}),{chartResources:{resolve:()=>new Promise(resolve=>{finish=resolve;})}}); try{  const pending=panel.state.viewData();assert.equal(panel.state.dataBusy.value,true);  t.mock.timers.tick(200);await flush();  finish({table});await pending;await flush();  assert.equal(panel.state.dataTable.value,table,'starting the preview cannot discard the requested source table');  assert.equal(panel.state.dataOpen.value,true);  const rows=nodes(rendered(panel)).filter(node=>node.type==='td').map(text);  assert.deepEqual(rows,['Texto: Original','Número: -20']); }finally{panel.close();t.mock.timers.reset();}});test('viewing an empty historical dataset preserves its valid numeric binding and style',async()=>{ const chart=normalizeChartSpec({binding:{dataset:{id:7,revision:1,sha256:'b'.repeat(64)},category_column:'cat',series_columns:['val']},style:{title:'Empty history',fontFamily:'Georgia',background:'#11223388'}});
+test('opening source data survives scheduled preview startup',async(t)=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ let finish;
+ const table={columns:[{id:'cat',label:'Category'},{id:'val',label:'Value'}],rows:[{id:'r1',values:['Original',realCore.datasetNumber('-20')]}]};
+ const panel=chartMount(async()=>({canvas:{toDataURL:()=> 'data:image/png;base64,preview',getObjects:()=>[]},dispose(){}}),{chartResources:{resolve:()=>new Promise(resolve=>{finish=resolve;})}});
+ try{
+  const pending=panel.state.viewData();assert.equal(panel.state.dataBusy.value,true);
+  t.mock.timers.tick(200);await flush();
+  finish({table});await pending;await flush();
+  assert.equal(panel.state.dataTable.value,table,'starting the preview cannot discard the requested source table');
+  assert.equal(panel.state.dataOpen.value,true);
+  const rows=nodes(rendered(panel)).filter(node=>node.type==='td').map(text);
+  assert.deepEqual(rows,['Texto: Original','Número: -20']);
+ }finally{panel.close();t.mock.timers.reset();}
+});
+
+test('viewing an empty historical dataset preserves its valid numeric binding and style',async()=>{
+ const chart=normalizeChartSpec({binding:{dataset:{id:7,revision:1,sha256:'b'.repeat(64)},category_column:'cat',series_columns:['val']},style:{title:'Empty history',fontFamily:'Georgia',background:'#11223388'}});
  const table={columns:[{id:'cat',label:'Category'},{id:'val',label:'Value'}],rows:[]};let renders=0;
  const panel=chartMount(async()=>{renders++;return {canvas:{toDataURL:()=> 'ok',getObjects:()=>[]},dispose(){}};},{chart,source:null,chartResources:{resolve:async()=>({table})}});
  try{await panel.state.refreshPreview();assert.equal(panel.state.canApply.value,true,'empty historical chart valid before inspecting data');const before=JSON.parse(JSON.stringify(panel.state.draft.value));await panel.state.viewData();await flush();assert.equal(panel.state.configuration.value.error,'','inspecting zero rows cannot invalidate numeric roles');assert.deepEqual(panel.state.draft.value,before);assert.equal(panel.state.dataTable.value,table);assert.equal(table.rows.length,0);assert.ok(nodes(rendered(panel)).some(n=>n.type==='table'));await panel.state.refreshPreview();assert.equal(panel.state.canApply.value,true);assert.equal(renders,2);panel.state.apply();const applied=panel.emitted.find(e=>e[0]==='apply')[1];assert.deepEqual(applied,before);assert.equal(chart.binding.dataset.revision,1);}finally{panel.close();}
@@ -222,4 +247,216 @@ test('saved empty tables expose numeric roles without coercing existing text cel
  const panel=mount({load:async(_brand,id,revision)=>({table:{columns,rows:id===7?[]:[{id:'r1',values:['A','1']}]},revision,sha256:'b'.repeat(64)})},{selectable:true},realCore);
  try{await panel.state.selectDataset({id:7,name:'Empty',revision:1});assert.equal(panel.state.canSelectChart.value,true);panel.state.selectChart();const empty=panel.emitted.find(e=>e[0]==='select-chart')[1];assert.deepEqual(empty.columns.map(c=>c.numeric),[true,true]);assert.equal('rows' in empty,false);await panel.state.selectDataset({id:8,name:'Text',revision:1});assert.deepEqual(panel.state.chartColumns.value.map(c=>c.numeric),[false,false]);assert.equal(panel.state.table.value.rows[0].values[1],'1');}finally{panel.close();}
 });
-test('empty historical chart data renders a table-wide footer without inventing tbody rows',async()=>{ const chart=normalizeChartSpec({binding:{dataset:{id:7,revision:1,sha256:'b'.repeat(64)},category_column:'cat',series_columns:['val']}}); const table={columns:[{id:'cat',label:'Category'},{id:'val',label:'Value'},{id:'unused',label:'Unselected'},{id:'extra',label:'Another series'}],rows:[]}; const panel=chartMount(async()=>{}, {chart,source:null,chartResources:{resolve:async()=>({table})}}); try{  const before=JSON.parse(JSON.stringify(panel.state.draft.value));await panel.state.viewData();  let renderedTable=nodes(rendered(panel)).find(n=>n.type==='table');assert.ok(renderedTable);  assert.equal(renderedTable.props?.role,undefined);assert.equal(nodes(renderedTable).find(n=>n.type==='caption')?.children,'Categorías y series seleccionadas, tipos y valores originales');  assert.deepEqual(nodes(nodes(renderedTable).find(n=>n.type==='thead')).filter(n=>n.type==='th').map(text),['Fila','Category','Value']);  const body=nodes(renderedTable).find(n=>n.type==='tbody');assert.equal(nodes(body).filter(n=>n.type==='tr').length,0);  let footer=nodes(renderedTable).find(n=>n.type==='tfoot');assert.ok(footer,'empty revision needs a visible table-wide footer');  assert.equal(nodes(footer).filter(n=>n.type==='tr').length,1);let cells=nodes(footer).filter(n=>n.type==='td');assert.equal(cells.length,1);assert.equal(Number(cells[0].props.colspan),3,'span includes only Fila and selected columns');assert.equal(text(cells[0]),'Esta revisión no contiene filas.');  assert.deepEqual(panel.state.draft.value,before);assert.equal(table.rows.length,0);assert.ok(nodes(rendered(panel)).some(n=>n.props?.role==='status'&&text(n).includes('0 filas')));  panel.state.draft.value.binding.series_columns.push('extra');  renderedTable=nodes(rendered(panel)).find(n=>n.type==='table');footer=nodes(renderedTable).find(n=>n.type==='tfoot');cells=nodes(footer).filter(n=>n.type==='td');assert.equal(Number(cells[0].props.colspan),4,'footer tracks changed selected series'); }finally{panel.close();}});test('nonempty chart data keeps typed cells and headers without an empty footer even on an empty page',async()=>{ const table={columns:[{id:'cat',label:'Category'},{id:'val',label:'Value'}],rows:[{id:'r1',values:['Original',realCore.datasetNumber('-20')]}]}; const panel=chartMount(async()=>{}, {chartResources:{resolve:async()=>({table})}}); try{  await panel.state.viewData();let renderedTable=nodes(rendered(panel)).find(n=>n.type==='table');  assert.equal(nodes(renderedTable).some(n=>n.type==='tfoot'),false);assert.deepEqual(nodes(nodes(renderedTable).find(n=>n.type==='thead')).filter(n=>n.type==='th').map(text),['Fila','Category','Value']);  assert.deepEqual(nodes(nodes(renderedTable).find(n=>n.type==='tbody')).filter(n=>n.type==='td').map(text),['Texto: Original','Número: -20']);assert.equal(nodes(nodes(renderedTable).find(n=>n.type==='tbody')).filter(n=>n.type==='tr').length,1);  panel.state.dataPage.value=9;assert.equal(panel.state.displayedRows.value.length,0);renderedTable=nodes(rendered(panel)).find(n=>n.type==='table');assert.equal(nodes(renderedTable).some(n=>n.type==='tfoot'),false,'empty visible page does not mean the revision is empty');assert.equal(table.rows.length,1); }finally{panel.close();}});
+
+test('empty historical chart data renders a table-wide footer without inventing tbody rows',async()=>{
+ const chart=normalizeChartSpec({binding:{dataset:{id:7,revision:1,sha256:'b'.repeat(64)},category_column:'cat',series_columns:['val']}});
+ const table={columns:[{id:'cat',label:'Category'},{id:'val',label:'Value'},{id:'unused',label:'Unselected'},{id:'extra',label:'Another series'}],rows:[]};
+ const panel=chartMount(async()=>{}, {chart,source:null,chartResources:{resolve:async()=>({table})}});
+ try{
+  const before=JSON.parse(JSON.stringify(panel.state.draft.value));await panel.state.viewData();
+  let renderedTable=nodes(rendered(panel)).find(n=>n.type==='table');assert.ok(renderedTable);
+  assert.equal(renderedTable.props?.role,undefined);assert.equal(nodes(renderedTable).find(n=>n.type==='caption')?.children,'Categorías y series seleccionadas, tipos y valores originales');
+  assert.deepEqual(nodes(nodes(renderedTable).find(n=>n.type==='thead')).filter(n=>n.type==='th').map(text),['Fila','Category','Value']);
+  const body=nodes(renderedTable).find(n=>n.type==='tbody');assert.equal(nodes(body).filter(n=>n.type==='tr').length,0);
+  let footer=nodes(renderedTable).find(n=>n.type==='tfoot');assert.ok(footer,'empty revision needs a visible table-wide footer');
+  assert.equal(nodes(footer).filter(n=>n.type==='tr').length,1);let cells=nodes(footer).filter(n=>n.type==='td');assert.equal(cells.length,1);assert.equal(Number(cells[0].props.colspan),3,'span includes only Fila and selected columns');assert.equal(text(cells[0]),'Esta revisión no contiene filas.');
+  assert.deepEqual(panel.state.draft.value,before);assert.equal(table.rows.length,0);assert.ok(nodes(rendered(panel)).some(n=>n.type===panel.state.ClientPagination&&text(n.children.default()).includes('0 filas')));
+  panel.state.draft.value.binding.series_columns.push('extra');
+  renderedTable=nodes(rendered(panel)).find(n=>n.type==='table');footer=nodes(renderedTable).find(n=>n.type==='tfoot');cells=nodes(footer).filter(n=>n.type==='td');assert.equal(Number(cells[0].props.colspan),4,'footer tracks changed selected series');
+ }finally{panel.close();}
+});
+
+test('nonempty chart data keeps typed cells and headers without an empty footer even on an empty page',async()=>{
+ const table={columns:[{id:'cat',label:'Category'},{id:'val',label:'Value'}],rows:[{id:'r1',values:['Original',realCore.datasetNumber('-20')]}]};
+ const panel=chartMount(async()=>{}, {chartResources:{resolve:async()=>({table})}});
+ try{
+  await panel.state.viewData();let renderedTable=nodes(rendered(panel)).find(n=>n.type==='table');
+  assert.equal(nodes(renderedTable).some(n=>n.type==='tfoot'),false);assert.deepEqual(nodes(nodes(renderedTable).find(n=>n.type==='thead')).filter(n=>n.type==='th').map(text),['Fila','Category','Value']);
+  assert.deepEqual(nodes(nodes(renderedTable).find(n=>n.type==='tbody')).filter(n=>n.type==='td').map(text),['Texto: Original','Número: -20']);assert.equal(nodes(nodes(renderedTable).find(n=>n.type==='tbody')).filter(n=>n.type==='tr').length,1);
+  panel.state.dataPage.value=9;assert.equal(panel.state.displayedRows.value.length,0);renderedTable=nodes(rendered(panel)).find(n=>n.type==='table');assert.equal(nodes(renderedTable).some(n=>n.type==='tfoot'),false,'empty visible page does not mean the revision is empty');assert.equal(table.rows.length,1);
+ }finally{panel.close();}
+});
+
+test('editable chart range errors are attached to the correct inline field or domain group', async () => {
+ const panel=chartMount(async()=>{throw new Error('must not render invalid chart');});
+ try {
+  panel.state.tab.value='style';
+  const draft=panel.state.draft.value;
+  for(const [key,value,label] of [
+   ['category_label_limit',81,'Límite visual de categoría'],
+   ['fontSize',73,'Tamaño de letra'],
+   ['tick_count',22,'Número de marcas del eje'],
+   ['band_gap',1,'Separación de categorías'],
+   ['series_gap',-1,'Separación de series'],
+   ['domain_min',1,'Dominio'],
+  ]) {
+   const values=key in draft.style?draft.style:draft.options;
+   const previous=values[key];
+   values[key]=value;
+   await panel.state.refreshPreview();
+   const tree=nodes(rendered(panel));
+   const descriptor=tree.find(node=>node.type?.name==='FormField' && node.props?.error);
+   assert.ok(descriptor,label+' should have an inline error');
+   assert.match(text(nodes(descriptor).find(node=>node.type=== (key==='domain_min'?'legend':'label'))),new RegExp(label));
+   const target=nodes(descriptor).find(node=>node.type===(key==='domain_min'?'fieldset':'input'));
+   assert.equal(target.props['aria-describedby'],'validation-error');
+   assert.equal(target.props[key==='domain_min'?'data-error-target':'aria-invalid'],'true');
+   assert.equal(tree.filter(node=>node.type?.name==='FormField' && node.props?.error).length,1);
+   assert.equal(tree.some(node=>node.props?.role==='alert' && text(node)===descriptor.props.error),false);
+   assert.equal(panel.state.canApply.value,false);
+   values[key]=previous;
+  }
+ } finally {panel.close();}
+});
+
+test('chart style errors remain actionable from the data tab', async () => {
+ const panel=chartMount(async()=>{throw new Error('must not render invalid chart');});
+ try {
+  panel.state.draft.value.style.category_label_limit=81;
+  await panel.state.refreshPreview();
+  let tree=nodes(rendered(panel));
+  assert.equal(panel.state.tab.value,'data');
+  assert.ok(tree.some(node=>node.props?.role==='alert' && text(node).includes('fuera de rango')));
+  assert.equal(tree.some(node=>node.type?.name==='FormField' && node.props?.error),false);
+  const edit=tree.find(node=>node.type==='button' && text(node)==='Ir al ajuste con error');
+  assert.ok(edit);
+  let focused=false;
+  panel.state.stylePanel.value={querySelector:selector=>{
+   assert.match(selector,/aria-invalid/);
+   assert.equal(panel.state.tab.value,'style');
+   return {focus:()=>{focused=true;}};
+  }};
+  await edit.props.onClick();
+  assert.equal(panel.state.tab.value,'style');
+  assert.equal(focused,true);
+  tree=nodes(rendered(panel));
+  assert.equal(tree.some(node=>node.type?.name==='FormField' && node.props?.error),true);
+  assert.equal(tree.some(node=>node.props?.role==='alert' && text(node).includes('fuera de rango')),false);
+ } finally {panel.close();}
+});
+
+test('chart text, palette and label choice errors describe the corresponding style controls', async () => {
+ const panel=chartMount(async()=>{throw new Error('must not render invalid chart');});
+ try {
+  panel.state.tab.value='style';
+  const {style,options}=panel.state.draft.value;
+  const cases=[
+   [style,'title','🍋'.repeat(257),'Título'], [style,'subtitle','a'.repeat(257),'Subtítulo'],
+   [style,'source','a'.repeat(257),'Fuente de datos'], [style,'x_title','a'.repeat(257),'Título del eje X'],
+   [style,'y_title','a'.repeat(257),'Título del eje Y'],
+   [options,'palette',['not a colour'],'Paleta propia'], [options,'palette',[],'Paleta propia'],
+   [options,'palette',Array(25).fill('#123'),'Paleta propia'],
+   [style,'text_color','#ggg','Color del texto'], [style,'axis_color','#ggg','Color de ejes'],
+   [style,'grid_color','#ggg','Color de rejilla'], [style,'background','#ggg','Fondo'],
+   [style,'value_labels','percentage','Etiquetas de valores'],
+  ];
+  for(const [values,key,value,label] of cases) {
+   const previous=values[key]; values[key]=value;
+   await panel.state.refreshPreview();
+   const tree=nodes(rendered(panel));
+   const fields=tree.filter(node=>node.type===formFieldStub && node.props?.error);
+   assert.equal(fields.length,1,label+' should have one attached error');
+   assert.match(text(nodes(fields[0]).find(node=>node.type==='label')),new RegExp(label));
+   const target=nodes(fields[0]).find(node=>node.type==='input' || node.type==='select');
+   assert.equal(target.props['aria-invalid'],'true');
+   assert.match(target.props['aria-describedby'],/validation-error/);
+   assert.equal(tree.some(node=>node.props?.role==='alert' && text(node)===fields[0].props.error),false);
+   assert.equal(panel.state.canApply.value,false);
+   values[key]=previous;
+  }
+  const fields=nodes(rendered(panel)).filter(node=>node.type===formFieldStub && node.props?.['described-by']);
+  assert.equal(fields.length,5,'all chart text controls share an accessible length hint');
+  assert.ok(fields.every(node=>nodes(node).find(child=>child.type==='input').props.maxlength===undefined));
+  assert.ok(nodes(rendered(panel)).some(node=>node.type==='p' && text(node).includes('256 caracteres')));
+ } finally {panel.close();}
+});
+
+test('chart binding errors caused by editing series describe the series group', async () => {
+ const source={dataset:{id:7,revision:2,sha256:'a'.repeat(64)},
+  columns:[{id:'cat',label:'Categoría',numeric:true},{id:'val',label:'Valor',numeric:true},{id:'second',label:'Otro',numeric:true}]};
+ const panel=chartMount(async()=>{throw new Error('must not render invalid chart');},{source});
+ try {
+  for(const series of [[],['cat'],['val','second']]) {
+   panel.state.draft.value.binding.series_columns=series;
+   await panel.state.refreshPreview();
+   const tree=nodes(rendered(panel));
+   const descriptor=tree.find(node=>node.type===formFieldStub && node.props?.error);
+   assert.ok(descriptor,'the invalid series are associated with their group');
+   const group=nodes(descriptor).find(node=>node.type==='fieldset');
+   assert.match(text(group),/Series/);
+   assert.equal(group.props['aria-describedby'],'validation-error');
+   assert.equal(group.props['data-error-target'],'true');
+   assert.equal(tree.some(node=>node.props?.role==='alert' && text(node)===descriptor.props.error),false);
+  }
+ } finally {panel.close();}
+});
+
+
+test('preview domain errors proven by real geometry attach only to the current domain group', async () => {
+ const panel=chartMount(async document=>{
+  const chart=document.pages[0].elements[0].chart;
+  const table={columns:[{id:'cat',label:'Categoría'},{id:'val',label:'Valor'}],
+   rows:[{id:'r1',values:['A',realCore.datasetNumber('20')]}]};
+  createBarChartGeometry(chart.binding,{...chart.binding.dataset,table},chart.options);
+  return {canvas:{toDataURL:()=> 'ok',getObjects:()=>[]},dispose(){}};
+ });
+ try {
+  panel.state.tab.value='style';
+  panel.state.draft.value.options.domain_max=1;
+  await flush();
+  assert.equal(panel.state.configuration.value.error,'');
+  await panel.state.refreshPreview();
+
+  const tree=nodes(rendered(panel));
+  const failure=tree.find(node=>node.type===formFieldStub && node.props?.error);
+  assert.ok(failure,'preview validation must reach the domain group');
+  assert.match(text(nodes(failure).find(node=>node.type==='legend')),/Dominio/);
+  assert.match(failure.props.error,/extremos de los datos/);
+  assert.equal(tree.some(node=>node.props?.role==='alert' && text(node)===failure.props.error),false);
+  assert.equal(panel.state.canApply.value,false);
+
+  panel.state.draft.value.options.domain_max=20;
+  await flush();
+  assert.equal(nodes(rendered(panel)).some(node=>node.type===formFieldStub && node.props?.error),false);
+  await panel.state.refreshPreview();
+  assert.equal(panel.state.canApply.value,true);
+ } finally {panel.close();}
+});
+
+test('the missing category and series of a replacement revision each point to their editable control', async () => {
+ const dataset={id:7,revision:2,sha256:'a'.repeat(64)};
+ const panel=chartMount(async()=>{throw new Error('must not render missing columns');},{
+  chart:{binding:{dataset,category_column:'old_cat',series_columns:['old_val']}},
+  source:{dataset,columns:[{id:'cat',label:'Categoría',numeric:false},{id:'val',label:'Valor',numeric:true}]},
+ });
+ try {
+  const findField=()=>nodes(rendered(panel)).find(node=>node.type===formFieldStub && node.props?.error);
+  let field=findField();
+  assert.ok(field,'category error should attach to the category picker');
+  assert.match(text(nodes(field).find(node=>node.type==='label')),/Categoría/);
+  panel.state.draft.value.binding.category_column='cat';
+  await flush();
+  field=findField();
+  assert.ok(field,'series error should attach to the series group after category is remapped');
+  assert.match(text(nodes(field).find(node=>node.type==='legend')),/Series/);
+  assert.equal(panel.state.canApply.value,false);
+ } finally {panel.close();}
+});
+
+test('an aborted out-of-range preview cannot annotate the settings of a newer draft', async () => {
+ const pending=Promise.withResolvers();
+ const panel=chartMount(()=>pending.promise);
+ try {
+  panel.state.tab.value='style';
+  panel.state.draft.value.options.domain_max=1;
+  await flush();
+  const older=panel.state.refreshPreview();
+  panel.state.draft.value.options.domain_max=20;
+  await flush();
+  pending.reject(Object.assign(new TypeError('Dominio viejo'),{field:'chart.options.domain'}));
+  await older;
+  const tree=nodes(rendered(panel));
+  assert.equal(tree.some(node=>node.type===formFieldStub && node.props?.error),false);
+  assert.equal(tree.some(node=>node.props?.role==='alert' && text(node).includes('Dominio viejo')),false);
+ } finally {panel.close();}
+});

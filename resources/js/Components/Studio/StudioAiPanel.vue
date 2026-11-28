@@ -1,5 +1,6 @@
 <script setup>
 import AiNotConfigured from '@/Components/AiNotConfigured.vue';
+import { useAiStatus } from '@/Composables/useAiStatus';
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { studioRequest } from '@/Studio/api';
 
@@ -21,6 +22,8 @@ const submitting = ref(false);
 const error = ref('');
 let timer = null;
 let disposed = false;
+let statusRequest = 0;
+const { enabled: textEnabled, vision: textVision, remaining: textRemaining, syncStatus: syncTextStatus } = useAiStatus({ lazy: true });
 
 const providers = computed(() => (status.value?.providers ?? []).filter(p => p.configured));
 const provider = computed(() => providers.value.find(p => p.id === form.provider) ?? null);
@@ -35,11 +38,18 @@ const maskStyle = computed(() => ({ left: `${form.mask.x}%`, top: `${form.mask.y
 const active = computed(() => jobs.value.some(j => ['queued', 'processing'].includes(j.status)));
 
 async function load() {
+    const request = ++statusRequest;
     try {
-        status.value = await studioRequest('GET', route('studio.ai.status', props.brandId));
+        const result = await studioRequest('GET', route('studio.ai.status', props.brandId));
+        if (disposed || request !== statusRequest) return;
+        status.value = result;
+        loadError.value = '';
+        syncTextStatus(result.text);
         const first = providers.value[0];
         if (first && !form.provider) form.provider = first.id;
-    } catch (e) { loadError.value = e.message; }
+    } catch (e) {
+        if (!disposed && request === statusRequest) loadError.value = e.message;
+    }
 }
 watch(kinds, list => { if (list.length && !list.includes(form.kind)) form.kind = list[0]; });
 watch(() => props.presetToken, () => {
@@ -86,17 +96,23 @@ async function poll() {
 
 // Textos con Claude
 const text = reactive({ brief: '', busy: false, error: '', result: null, list: '', fill: null, fillBusy: false, fillError: '', created: {}, altId: null, alt: '', altBusy: false, altError: '' });
-async function textRequest(body) { return (await studioRequest('POST', route('studio.ai-text', props.brandId), body)).result; }
+async function textRequest(body) {
+    try {
+        return (await studioRequest('POST', route('studio.ai-text', props.brandId), body)).result;
+    } finally {
+        if (!disposed) void load();
+    }
+}
 async function generateCopy() {
     if (text.busy || !text.brief.trim()) return;
     text.busy = true; text.error = ''; text.result = null;
-    try { text.result = await textRequest({ action: 'copy', brief: text.brief.trim(), count: 3 }); load(); } catch (e) { text.error = e.message; } finally { text.busy = false; }
+    try { text.result = await textRequest({ action: 'copy', brief: text.brief.trim(), count: 3 }); } catch (e) { text.error = e.message; } finally { text.busy = false; }
 }
 async function fillTemplate() {
     const items = text.list.split('\n').map(s => s.trim()).filter(Boolean);
     if (text.fillBusy || !items.length) return;
     text.fillBusy = true; text.fillError = ''; text.fill = null; text.created = {};
-    try { text.fill = await textRequest({ action: 'fill_template', design_id: props.designId, items }); load(); } catch (e) { text.fillError = e.message; } finally { text.fillBusy = false; }
+    try { text.fill = await textRequest({ action: 'fill_template', design_id: props.designId, items }); } catch (e) { text.fillError = e.message; } finally { text.fillBusy = false; }
 }
 async function createFromRow(index) {
     const row = text.fill.rows[index];
@@ -109,7 +125,7 @@ async function createFromRow(index) {
 async function suggestAlt() {
     if (text.altBusy || !text.altId) return;
     text.altBusy = true; text.altError = ''; text.alt = '';
-    try { text.alt = (await textRequest({ action: 'alt_text', media_id: text.altId })).alt; load(); } catch (e) { text.altError = e.message; } finally { text.altBusy = false; }
+    try { text.alt = (await textRequest({ action: 'alt_text', media_id: text.altId })).alt; } catch (e) { text.altError = e.message; } finally { text.altBusy = false; }
 }
 async function copyAlt() { try { await navigator.clipboard.writeText(text.alt); } catch { /* el texto sigue visible para copiarlo a mano */ } }
 
@@ -120,7 +136,8 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer); });
 </script>
 
 <template>
-    <section class="space-y-4" aria-label="IA creativa">
+    <section class="space-y-4" aria-labelledby="studio-ai-title">
+        <h2 id="studio-ai-title" class="sr-only">IA creativa</h2>
         <p v-if="!status && !loadError" class="text-xs text-foreground-subtle" role="status"
             >Cargando la configuración de IA…</p
         >
@@ -132,6 +149,12 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer); });
         >
 
         <template v-if="status">
+            <p v-if="status.configured || textEnabled" class="text-xs text-foreground-subtle">
+                Para generar contenido, se usan la voz y la guía de estilo guardadas en la ficha de esta marca.
+            </p>
+            <p v-if="status.quota && (status.configured || textEnabled)" class="text-xs text-foreground-subtle">
+                Cuota compartida de hoy: quedan {{ status.quota.remaining }} de {{ status.quota.daily_limit }}.
+            </p>
             <AiNotConfigured
                 v-if="!status.configured"
                 data-testid="ai-unconfigured"
@@ -181,7 +204,7 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer); });
                             :src="source.preview_url"
                             :alt="`Zona a rellenar sobre ${source.name}`"
                             class="block w-full" /><span
-                            class="pointer-events-none absolute border-2 border-accent-secondary-fill bg-accent-secondary-fill/30"
+                            class="pointer-events-none absolute border-2 border-accent-fill bg-accent-fill/30"
                             :style="maskStyle"
                     /></div>
                     <div class="grid grid-cols-2 gap-2">
@@ -272,7 +295,7 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer); });
                 /></div>
                 <button
                     type="submit"
-                    class="w-full rounded-xl bg-accent-secondary-fill px-3 py-2.5 text-xs font-semibold text-on-accent-secondary hover:bg-accent-secondary-hover disabled:opacity-50"
+                    class="w-full rounded-xl bg-accent-fill px-3 py-2.5 text-xs font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-50"
                     :disabled="!canSubmit"
                     >{{ KINDS[form.kind] }}</button
                 >
@@ -325,7 +348,7 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer); });
                                 class="aspect-square w-full rounded-lg border border-border object-cover"
                             /><button
                                 type="button"
-                                class="mt-1 w-full rounded-lg bg-accent-secondary-fill px-2 py-1.5 text-[10px] font-semibold text-on-accent-secondary hover:bg-accent-secondary-hover"
+                                class="mt-1 w-full rounded-lg bg-accent-fill px-2 py-1.5 text-[10px] font-semibold text-on-accent hover:bg-accent-hover"
                                 :aria-label="`Insertar resultado ${i + 1} en el diseño`"
                                 @click="emit('add', asset)"
                                 >Insertar en el diseño</button
@@ -337,9 +360,9 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer); });
 
             <div class="space-y-3 border-t border-border-subtle pt-4" aria-label="Textos con IA">
                 <h3 class="text-xs font-semibold text-foreground">Textos con IA</h3>
-                <AiNotConfigured v-if="!status.text.enabled" data-testid="ai-text-unconfigured" />
+                <AiNotConfigured v-if="!textEnabled" data-testid="ai-text-unconfigured" />
                 <template v-else>
-                    <p class="text-[10px] text-foreground-subtle">Quedan {{ status.text.remaining }} peticiones hoy.</p>
+                    <p class="text-[10px] text-foreground-subtle">Quedan {{ textRemaining }} peticiones hoy.</p>
                     <div>
                         <label class="mb-1 block text-xs font-medium" for="ai-brief"
                             >Brief para titulares y copies</label
@@ -354,8 +377,8 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer); });
                         />
                         <button
                             type="button"
-                            class="mt-2 w-full rounded-xl border border-accent-secondary-border bg-accent-secondary-soft px-3 py-2 text-xs font-semibold text-accent-secondary-ink disabled:opacity-50"
-                            :disabled="text.busy || !text.brief.trim()"
+                            class="mt-2 w-full rounded-xl border border-accent-border bg-accent-soft px-3 py-2 text-xs font-semibold text-accent-strong disabled:opacity-50"
+                            :disabled="text.busy || textRemaining < 1 || !text.brief.trim()"
                             @click="generateCopy"
                             >{{ text.busy ? 'Generando…' : 'Generar textos' }}</button
                         >
@@ -373,7 +396,7 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer); });
                                 ><span class="min-w-0 flex-1 break-words">{{ line }}</span
                                 ><button
                                     type="button"
-                                    class="shrink-0 rounded-lg border border-accent-secondary-border px-2 py-1 text-[10px] font-semibold text-accent-secondary-ink"
+                                    class="shrink-0 rounded-lg border border-accent-border px-2 py-1 text-[10px] font-semibold text-accent-strong"
                                     :aria-label="`Insertar texto: ${line}`"
                                     @click="emit('text', line)"
                                     >Insertar</button
@@ -394,8 +417,8 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer); });
                         />
                         <button
                             type="button"
-                            class="w-full rounded-xl border border-accent-secondary-border bg-accent-secondary-soft px-3 py-2 text-xs font-semibold text-accent-secondary-ink disabled:opacity-50"
-                            :disabled="text.fillBusy || !text.list.trim()"
+                            class="w-full rounded-xl border border-accent-border bg-accent-soft px-3 py-2 text-xs font-semibold text-accent-strong disabled:opacity-50"
+                            :disabled="text.fillBusy || textRemaining < 1 || !text.list.trim()"
                             @click="fillTemplate"
                             >{{ text.fillBusy ? 'Rellenando…' : 'Rellenar plantilla' }}</button
                         >
@@ -417,22 +440,19 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer); });
                                 ><a
                                     v-if="text.created[i]"
                                     :href="route('studio.designs.edit', text.created[i])"
-                                    class="mt-1 inline-block text-[10px] font-semibold text-accent-secondary-ink underline"
+                                    class="mt-1 inline-block text-[10px] font-semibold text-accent-strong underline"
                                     >Abrir diseño creado</a
                                 ><button
                                     v-else
                                     type="button"
-                                    class="mt-1 rounded-lg border border-accent-secondary-border px-2 py-1 text-[10px] font-semibold text-accent-secondary-ink"
+                                    class="mt-1 rounded-lg border border-accent-border px-2 py-1 text-[10px] font-semibold text-accent-strong"
                                     @click="createFromRow(i)"
                                     >Crear diseño</button
                                 ></li
                             >
                         </ul>
                     </div>
-                    <div
-                        v-if="status.text.vision && images.length"
-                        class="space-y-2 border-t border-border-subtle pt-3"
-                    >
+                    <div v-if="textVision && images.length" class="space-y-2 border-t border-border-subtle pt-3">
                         <label class="block text-xs font-medium" for="ai-alt-source"
                             >Texto alternativo de una imagen</label
                         >
@@ -442,8 +462,8 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer); });
                         >
                         <button
                             type="button"
-                            class="w-full rounded-xl border border-accent-secondary-border bg-accent-secondary-soft px-3 py-2 text-xs font-semibold text-accent-secondary-ink disabled:opacity-50"
-                            :disabled="text.altBusy || !text.altId"
+                            class="w-full rounded-xl border border-accent-border bg-accent-soft px-3 py-2 text-xs font-semibold text-accent-strong disabled:opacity-50"
+                            :disabled="text.altBusy || textRemaining < 1 || !text.altId"
                             @click="suggestAlt"
                             >{{ text.altBusy ? 'Analizando…' : 'Sugerir texto alternativo' }}</button
                         >
@@ -463,7 +483,7 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer); });
                             >{{ text.alt }}
                             <button
                                 type="button"
-                                class="ml-1 text-[10px] font-semibold text-accent-secondary-ink underline"
+                                class="ml-1 text-[10px] font-semibold text-accent-strong underline"
                                 @click="copyAlt"
                                 >Copiar</button
                             ></p

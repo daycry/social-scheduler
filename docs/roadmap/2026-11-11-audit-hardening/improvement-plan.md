@@ -24,7 +24,7 @@ generacion:
 | | |
 |---|---|
 | **Fecha** | 2026-11-11 |
-| **Estado** | borrador |
+| **Estado** | completado |
 | **Tipo** | Refactor / Bugfix / Infra / Nueva Funcionalidad |
 | **Prioridad** | Alta |
 | **Solicitante** | usuario |
@@ -39,12 +39,12 @@ generacion:
 
 | Métrica | Estimado | Real | Confianza |
 |--------|---------|------|-----------|
-| Tiempo humano | **874.8h** (729.0h base +20 %) | 0h | Media |
-| Tiempo IA (ejecución) | **220.3h** (+ 55.1h supervisión) | 0h | Baja (ratio no calibrado) |
-| Coste total | **43740 €** + tokens ⚠️ verificar | 0 € | Media |
-| Tokens IA | **34965k** (in 27540k / out 7425k) | 0 | Baja |
+| Tiempo humano | **874.8h** (729.0h base +20 %) | Sin imputación consolidada | Media |
+| Tiempo IA (ejecución) | **220.3h** (+ 55.1h supervisión) | Sin imputación consolidada | Baja (ratio no calibrado) |
+| Coste total | **43740 €** + tokens ⚠️ verificar | Sin imputación consolidada | Media |
+| Tokens IA | **34965k** (in 27540k / out 7425k) | Sin medición total | Baja |
 | Multiplicador productividad | **×3.2** | — | — |
-| Tareas | **108** | 0 hechas | — |
+| Tareas | **108** | 108 cerradas | — |
 
 > Todas las cifras son **estimadas** (sin medición previa; no hay muestras calibradas en `CALIBRATION.md`). El coste de tokens no se calcula: el precio no está confirmado (`⚠️ verificar`, usar la skill `rates-verify`).
 

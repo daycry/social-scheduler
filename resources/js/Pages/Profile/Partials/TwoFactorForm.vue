@@ -251,6 +251,9 @@ const downloadCodes = () => {
         <BaseDialog
             v-if="confirmingDisable"
             open
+            role="alertdialog"
+            aria-describedby="disable-two-factor-description"
+            :closeable="!disableForm.processing"
             close-on-backdrop
             class="dialog-panel max-w-2xl"
             aria-label="Desactivar el doble factor"
@@ -258,7 +261,7 @@ const downloadCodes = () => {
         >
             <form class="p-6" @submit.prevent="disable" novalidate>
                 <h2 class="text-lg font-medium text-foreground-strong">Desactivar el doble factor</h2>
-                <p class="mt-1 text-sm text-foreground-muted"
+                <p id="disable-two-factor-description" class="mt-1 text-sm text-foreground-muted"
                     >Para confirmarlo, escribe tu contraseña y un código de tu app (o uno de recuperación).</p
                 >
 
@@ -333,7 +336,7 @@ const downloadCodes = () => {
                 </button>
 
                 <div class="mt-6 flex justify-end gap-3">
-                    <SecondaryButton @click="closeDisable">Cancelar</SecondaryButton>
+                    <SecondaryButton :disabled="disableForm.processing" @click="closeDisable">Cancelar</SecondaryButton>
                     <DangerButton
                         type="submit"
                         :class="{ 'opacity-25': disableForm.processing }"
@@ -345,10 +348,3 @@ const downloadCodes = () => {
         </BaseDialog>
     </section>
 </template>
-
-<style scoped>
-/* El margen del QR prolonga el fondo blanco de la imagen para facilitar la lectura. */
-.totp-qr {
-    background: white;
-}
-</style>

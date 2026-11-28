@@ -6,12 +6,50 @@ use App\Connectors\Bluesky\BlueskyConnector;
 use App\Connectors\Data\RefreshResult;
 use App\Connectors\Mastodon\MastodonConnector;
 use App\Connectors\Network;
+use App\Connectors\Pinterest\PinterestConnector;
 use App\Connectors\Telegram\TelegramConnector;
 use App\Models\SocialAccount;
 use Carbon\CarbonImmutable;
 use Firebase\JWT\JWT;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+
+/**
+ * E2E-05 keeps the real token exchange, profile read and boards pagination.
+ * Only the browser redirect is local, as in the other isolated OAuth fixtures.
+ */
+class GeneralPinterestBoardsConnector extends PinterestConnector
+{
+    public function authorizationUrl(string $state, string $redirectUri, bool $rerequest = false): string
+    {
+        return (new T43Connector('pinterest', [Network::Pinterest]))->authorizationUrl($state, $redirectUri, $rerequest);
+    }
+}
+
+function generalFakePinterestBoards(string $secondPage): void
+{
+    $base = rtrim((string) config('social.pinterest.api_host'), '/').'/v5';
+    Http::fake([
+        $base.'/oauth/token' => Http::response([
+            'access_token' => 'pinterest-boards-fake-access',
+            'expires_in' => 86400,
+            'scope' => implode(',', (array) config('social.pinterest.scopes')),
+        ]),
+        $base.'/user_account' => Http::response(['id' => 'pinterest-boards-e2e', 'username' => 'pinterest-boards-e2e']),
+        $base.'/boards*' => function (Request $request) use ($secondPage) {
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+            return match ($query['bookmark'] ?? null) {
+                null => Http::response([
+                    'items' => array_map(fn (int $i) => ['id' => (string) $i, 'name' => 'Tablero '.$i], range(1, 100)),
+                    'bookmark' => 'next-pinterest-page',
+                ]),
+                'next-pinterest-page' => Http::response(['items' => json_decode(file_get_contents($secondPage), true, flags: JSON_THROW_ON_ERROR)]),
+                default => Http::response(['message' => 'Bookmark inesperado en la prueba'], 400),
+            };
+        },
+    ]);
+}
 
 /** Receptor virtual de E2E, activado únicamente por el bootstrap aislado con bandera propia. */
 function generalFakeWebhooks(string $root): void
@@ -120,10 +158,20 @@ function generalFakeAi(): void
         'generativelanguage.googleapis.com/*' => fn () => Http::response(['steps' => [['type' => 'model_output', 'content' => [['type' => 'image', 'mime_type' => 'image/png', 'data' => base64_encode($png())]]]]]),
         'api.anthropic.com/*' => function (Request $request) {
             $content = $request['messages'][0]['content'] ?? '';
+            $capture = storage_path('ai-identity-capture');
+            if (is_file($capture) && is_string($content)) {
+                file_put_contents($capture, json_encode([
+                    'system' => $request['system'] ?? '',
+                    'content' => $content,
+                ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)."\n", FILE_APPEND | LOCK_EX);
+            }
             if (is_array($content)) {
                 return Http::response(['content' => [['type' => 'text', 'text' => 'Un círculo amarillo sobre un fondo violeta liso']]]);
             }
             $input = json_decode((string) $content, true);
+            if (is_array($input) && ($input['brief'] ?? null) === 'e2e-respuesta-invalida') {
+                return Http::response(['content' => [['type' => 'text', 'text' => '{}']]]);
+            }
             if (is_array($input) && isset($input['destinos'])) {
                 // T-82 («Adaptar a cada red»): una version corta por destino; con «e2e-excede» en el texto, Bluesky devuelve una que no cabe (301 > 300).
                 $versions = [];

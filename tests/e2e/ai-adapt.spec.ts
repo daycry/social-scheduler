@@ -80,6 +80,7 @@ test('E2E-21 · con IA, «Adaptar» muestra una versión por red dentro de sus l
 
     await page.getByLabel('Texto', { exact: true }).fill('Hoy estrenamos pan de masa madre en la panadería.');
     await expect(adaptButton(page)).toBeEnabled();
+    await expect(adaptButton(page)).toHaveAccessibleDescription(/envía.*la voz y la guía de estilo/);
     await page.screenshot({ path: 'test-results/ai-adapt-inicial.png' });
     await adaptButton(page).click();
 

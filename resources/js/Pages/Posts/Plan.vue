@@ -8,6 +8,8 @@ import { countText } from '@/Composables/textLength';
 import { useAiStatus } from '@/Composables/useAiStatus';
 import { useConfirm } from '@/Composables/useConfirm';
 import { newIdempotencyKey } from '@/Composables/useWorkflow';
+import FormField from '@/Components/FormField.vue';
+import { planItemErrors } from '@/lib/form-errors';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { HttpError, requestJson } from '@/lib/http';
 import { Head, Link } from '@inertiajs/vue3';
@@ -77,7 +79,7 @@ const propose = async () => {
         items.value = (data?.items ?? []).map((item) => ({
             ...item,
             include: true,
-            errors: [],
+            errors: {},
         }));
         notices.value = data?.notices ?? [];
         idempotencyKey = newIdempotencyKey();
@@ -172,10 +174,8 @@ const send = async (key, body, chosen = []) => {
         unresolved.value = null;
         if (failure.status === 422 && failure.errors) {
             // Los errores llegan por posición dentro de lo ENVIADO (`items.N`): se devuelven a su elemento.
-            Object.entries(failure.errors).forEach(([name, messages]) => {
-                const index = Number(name.match(/^items\.(\d+)/)?.[1]);
-                if (chosen[index]) chosen[index].errors = [].concat(messages);
-            });
+            const errors = planItemErrors(failure.errors);
+            chosen.forEach((item, index) => { item.errors = errors[index] ?? {}; });
         }
         if (failure.status === 409 || (failure.status === 422 && failure.data?.already_used)) {
             // La clave está reservada por una confirmación que ya creó el plan o sigue en curso: NO se renueva ni se invita a reconfirmar.
@@ -195,7 +195,7 @@ const send = async (key, body, chosen = []) => {
 
 const confirm = async () => {
     if (!canConfirm.value) return;
-    items.value.forEach((i) => (i.errors = []));
+    items.value.forEach((i) => (i.errors = {}));
     const chosen = selected.value.map((r) => r.item);
     await send(idempotencyKey, {
         brand_id: props.brand.id,
@@ -268,8 +268,8 @@ const discard = () => {
                     ></textarea>
                     <p :id="hintId" class="text-xs text-foreground-muted">
                         Cuenta cuántas publicaciones, de qué y cuándo (hasta {{ maxItems }}). No incluyas datos
-                        personales: se quitan los correos, teléfonos y enlaces antes de enviarlo. El briefing se envía
-                        al proveedor de IA (Anthropic) para generar el plan.
+                        personales. Antes del envío se quitan los correos, teléfonos y enlaces. Para generar el plan, se
+                        envían a Anthropic el briefing, la voz y la guía de estilo que hayas configurado en la marca.
                         <template v-if="enabled">Te quedan {{ remaining }} usos hoy.</template>
                     </p>
                     <p class="text-xs text-foreground-muted" data-testid="plan-accounts">
@@ -298,6 +298,7 @@ const discard = () => {
                             class="btn btn-primary"
                             :disabled="!canPropose"
                             :aria-busy="loading"
+                            :aria-describedby="hintId"
                             data-testid="plan-propose"
                             @click="propose"
                             >{{ loading ? 'Preparando el plan…' : 'Proponer plan' }}</button
@@ -413,92 +414,118 @@ const discard = () => {
                                 Incluir la publicación {{ index + 1 }}
                             </label>
 
-                            <div :class="{ 'opacity-60': !row.item.include }" class="space-y-3">
-                                <label class="block">
-                                    <span class="block text-xs font-medium text-foreground-subtle"
-                                        >Fecha y hora ({{ brand.timezone }})</span
+                            <FormField
+                                :error="row.item.include ? row.item.errors.item?.join('\n') : undefined"
+                                error-class="whitespace-pre-line"
+                                v-slot="{ group }"
+                            >
+                                <div
+                                    v-bind="group"
+                                    role="group"
+                                    :aria-label="'Publicación ' + (index + 1)"
+                                    :class="{ 'opacity-60': !row.item.include }"
+                                    class="space-y-3"
+                                >
+                                    <FormField
+                                        :error="row.item.include ? row.item.errors.scheduled_at?.join('\n') : undefined"
+                                        error-class="whitespace-pre-line"
+                                        v-slot="{ control }"
                                     >
-                                    <input
-                                        v-model="row.item.scheduled_at"
-                                        type="datetime-local"
-                                        class="field"
-                                        :disabled="!row.item.include"
-                                        :aria-label="`Fecha y hora de la publicación ${index + 1}`"
-                                        data-testid="plan-item-date"
-                                    />
-                                </label>
-
-                                <fieldset :disabled="!row.item.include" class="min-w-0">
-                                    <legend class="text-xs font-medium text-foreground-subtle">Cuentas</legend>
-                                    <div class="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-                                        <label
-                                            v-for="a in accounts"
-                                            :key="a.id"
-                                            class="flex items-center gap-1.5 text-sm text-foreground"
-                                        >
-                                            <input
-                                                type="checkbox"
-                                                class="rounded border-control-border text-accent shadow-sm focus:ring-focus"
-                                                :checked="row.item.account_ids.includes(a.id)"
-                                                @change="toggleAccount(row.item, a.id, $event.target.checked)"
-                                            />
-                                            <NetworkIcon :network="a.network" size="sm" />
-                                            <span class="break-words">{{ a.network_label }} · {{ a.name }}</span>
-                                        </label>
-                                    </div>
-                                </fieldset>
-
-                                <label class="block">
-                                    <span class="block text-xs font-medium text-foreground-subtle">Texto</span>
-                                    <textarea
-                                        v-model="row.item.text"
-                                        rows="4"
-                                        :maxlength="maxText"
-                                        class="field"
-                                        :disabled="!row.item.include"
-                                        :aria-label="`Texto de la publicación ${index + 1}`"
-                                        data-testid="plan-item-text"
-                                    ></textarea>
-                                    <span
-                                        class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs"
-                                        data-testid="plan-item-counters"
-                                    >
-                                        <span
-                                            v-for="c in row.counters"
-                                            :key="c.account_id"
-                                            class="flex min-w-0 items-center gap-1.5"
-                                        >
-                                            <NetworkIcon :network="c.network" size="sm" />
-                                            <span class="truncate text-foreground-muted">{{ c.label }}</span>
-                                            <span
-                                                class="rounded px-1.5 py-0.5 font-medium"
-                                                :class="c.problems.length ? 'bg-danger-soft text-danger-ink' : 'bg-surface-hover text-foreground-secondary'"
-                                                >{{ formatThousands(c.chars)
-                                                }}<template v-if="c.max != null">
-                                                    / {{ formatThousands(c.max) }}</template
-                                                ></span
+                                        <label class="block">
+                                            <span class="block text-xs font-medium text-foreground-subtle"
+                                                >Fecha y hora ({{ brand.timezone }})</span
                                             >
-                                        </span>
-                                    </span>
-                                </label>
+                                            <input
+                                                v-bind="control"
+                                                v-model="row.item.scheduled_at"
+                                                type="datetime-local"
+                                                class="field"
+                                                :disabled="!row.item.include"
+                                                :aria-label="`Fecha y hora de la publicación ${index + 1}`"
+                                                data-testid="plan-item-date"
+                                            />
+                                        </label>
+                                    </FormField>
+                                    <FormField
+                                        :error="row.item.include ? row.item.errors.account_ids?.join('\n') : undefined"
+                                        error-class="whitespace-pre-line"
+                                        v-slot="{ group }"
+                                    >
+                                        <fieldset v-bind="group" :disabled="!row.item.include" class="min-w-0">
+                                            <legend class="text-xs font-medium text-foreground-subtle">Cuentas</legend>
+                                            <div class="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                                                <label
+                                                    v-for="a in accounts"
+                                                    :key="a.id"
+                                                    class="flex items-center gap-1.5 text-sm text-foreground"
+                                                >
+                                                    <input
+                                                        type="checkbox"
+                                                        class="rounded border-control-border text-accent shadow-sm focus:ring-focus"
+                                                        :checked="row.item.account_ids.includes(a.id)"
+                                                        @change="toggleAccount(row.item, a.id, $event.target.checked)"
+                                                    />
+                                                    <NetworkIcon :network="a.network" size="sm" />
+                                                    <span class="break-words"
+                                                        >{{ a.network_label }} · {{ a.name }}</span
+                                                    >
+                                                </label>
+                                            </div>
+                                        </fieldset>
+                                    </FormField>
 
-                                <div v-if="row.item.include">
-                                    <p
-                                        v-for="p in row.problems"
-                                        :key="p.account_id"
-                                        class="text-xs text-warning-ink"
-                                        data-testid="plan-item-problem"
-                                        >{{ p.label }}: {{ p.message }} Edita el texto para poder confirmarlo.</p
+                                    <FormField
+                                        :error="row.item.include ? row.item.errors.text?.join('\n') : undefined"
+                                        error-class="whitespace-pre-line"
+                                        v-slot="{ control }"
                                     >
-                                    <p
-                                        v-for="message in row.item.errors"
-                                        :key="message"
-                                        class="text-xs text-danger"
-                                        data-testid="plan-item-error"
-                                        >{{ message }}</p
-                                    >
+                                        <label class="block">
+                                            <span class="block text-xs font-medium text-foreground-subtle">Texto</span>
+                                            <textarea
+                                                v-bind="control"
+                                                v-model="row.item.text"
+                                                rows="4"
+                                                :maxlength="maxText"
+                                                class="field"
+                                                :disabled="!row.item.include"
+                                                :aria-label="`Texto de la publicación ${index + 1}`"
+                                                data-testid="plan-item-text"
+                                            ></textarea>
+                                            <span
+                                                class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs"
+                                                data-testid="plan-item-counters"
+                                            >
+                                                <span
+                                                    v-for="c in row.counters"
+                                                    :key="c.account_id"
+                                                    class="flex min-w-0 items-center gap-1.5"
+                                                >
+                                                    <NetworkIcon :network="c.network" size="sm" />
+                                                    <span class="truncate text-foreground-muted">{{ c.label }}</span>
+                                                    <span
+                                                        class="rounded px-1.5 py-0.5 font-medium"
+                                                        :class="c.problems.length ? 'bg-danger-soft text-danger-ink' : 'bg-surface-hover text-foreground-secondary'"
+                                                        >{{ formatThousands(c.chars)
+                                                        }}<template v-if="c.max != null">
+                                                            / {{ formatThousands(c.max) }}</template
+                                                        ></span
+                                                    >
+                                                </span>
+                                            </span>
+                                        </label>
+                                    </FormField>
+
+                                    <div v-if="row.item.include">
+                                        <p
+                                            v-for="p in row.problems"
+                                            :key="p.account_id"
+                                            class="text-xs text-warning-ink"
+                                            data-testid="plan-item-problem"
+                                            >{{ p.label }}: {{ p.message }} Edita el texto para poder confirmarlo.</p
+                                        >
+                                    </div>
                                 </div>
-                            </div>
+                            </FormField>
                         </li>
                     </ul>
 

@@ -72,7 +72,7 @@ async function saveNative(page: Page, info: TestInfo, name: string) { const data
 async function musicUpload(page: Page, info: TestInfo, bytes: Buffer) {
     fs.writeFileSync(info.outputPath('own-timer.wav'), bytes);
     fs.writeFileSync(info.outputPath('own-timer-source.json'), JSON.stringify({ bytes: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex'), duration: .35, sampleRate: 16000, frequency: 440 }, null, 2));
-    await page.getByRole('button', { name: 'Recursos', exact: true }).click();
+    await page.getByRole('tab', { name: 'Recursos', exact: true }).click();
     await page.getByLabel('Subir recursos de marca', { exact: true }).setInputFiles({ name: 'own-timer.wav', mimeType: 'audio/wav', buffer: bytes });
     // Upload alone captures a brand resource; never click “Añadir” or add a timeline track.
     await expect(page.getByRole('button', { name: 'Añadir own-timer.wav', exact: true })).toBeVisible();

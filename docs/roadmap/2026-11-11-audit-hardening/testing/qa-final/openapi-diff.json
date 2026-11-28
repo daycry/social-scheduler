@@ -1,0 +1,12 @@
+{
+  "modo": "diff",
+  "exit": 0,
+  "cambios": [
+    {
+      "ruta": "/paths//brands/{brand}/ai/get/responses/200/content/application~1json/schema/properties/quota",
+      "mensaje": "campo de respuesta nuevo (opcional): quota",
+      "rompedor": false
+    }
+  ],
+  "rompedores": 0
+}

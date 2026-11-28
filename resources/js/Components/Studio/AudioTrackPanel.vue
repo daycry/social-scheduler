@@ -36,104 +36,89 @@ const fadeOut = computed(() => selected.value?.gainPoints?.at(-1)?.value === 0 ?
         <p v-if="!tracks.length" class="text-xs text-foreground-subtle"
             >Sube un audio en Recursos y añádelo a la línea de tiempo.</p
         >
-        <div v-if="selected" class="space-y-3 rounded-xl bg-success-soft/60 p-3">
-            <p class="truncate text-xs font-semibold text-success-ink">{{ label(selected) }}</p>
+        <fieldset v-if="selected" class="min-w-0 space-y-3 rounded-xl bg-success-soft/60 p-3" :disabled="disabled">
+            <legend class="sr-only">Controles de audio: {{ label(selected) }}</legend>
+            <p class="truncate text-xs font-semibold text-success-ink" aria-hidden="true">{{ label(selected) }}</p>
             <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 <label class="flex min-w-0 flex-col gap-1 text-xs text-foreground-muted"
                     >Inicio del audio<input
                         class="field min-w-0"
-                        aria-label="Inicio del audio"
                         type="number"
                         min="0"
                         :max="duration - 1 / fps"
                         :step="1 / fps"
                         :value="selected.start"
-                        :disabled="disabled"
                         @change="number('start', $event)"
                 /></label>
                 <label class="flex min-w-0 flex-col gap-1 text-xs text-foreground-muted"
                     >Duración del audio<input
                         class="field min-w-0"
-                        aria-label="Duración del audio"
                         type="number"
                         :min="1 / fps"
                         :max="duration - selected.start"
                         :step="1 / fps"
                         :value="selected.duration"
-                        :disabled="disabled"
                         @change="number('duration', $event)"
                 /></label>
                 <label class="flex min-w-0 flex-col gap-1 text-xs text-foreground-muted"
                     >Velocidad del audio<input
                         class="field min-w-0"
-                        aria-label="Velocidad del audio"
                         type="number"
                         min="0.25"
                         max="4"
                         step="0.25"
                         :value="selected.playbackRate"
-                        :disabled="disabled"
                         @change="number('playbackRate', $event)"
                 /></label>
                 <label class="flex min-w-0 flex-col gap-1 text-xs text-foreground-muted"
                     >Recorte inicial del audio<input
                         class="field min-w-0"
-                        aria-label="Recorte inicial del audio"
                         type="number"
                         min="0"
                         :max="(selected.trimEnd ?? source?.duration ?? 3600) - 0.001"
                         step="0.001"
                         :value="selected.trimStart"
-                        :disabled="disabled"
                         @change="number('trimStart', $event)"
                 /></label>
                 <label class="flex min-w-0 flex-col gap-1 text-xs text-foreground-muted"
                     >Recorte final del audio<input
                         class="field min-w-0"
-                        aria-label="Recorte final del audio"
                         type="number"
                         :min="selected.trimStart + 0.001"
                         :max="source?.duration ?? 3600"
                         step="0.001"
                         :placeholder="String(source?.duration ?? '')"
                         :value="selected.trimEnd"
-                        :disabled="disabled"
                         @change="number('trimEnd', $event)"
                 /></label>
                 <label class="flex min-w-0 flex-col gap-1 text-xs text-foreground-muted"
                     >Volumen del audio<input
                         class="field min-w-0"
-                        aria-label="Volumen del audio"
                         type="number"
                         min="0"
                         max="1"
                         step="0.05"
                         :value="selected.volume"
-                        :disabled="disabled"
                         @change="number('volume', $event)"
                 /></label>
                 <label class="flex min-w-0 flex-col gap-1 text-xs text-foreground-muted"
                     >Fundido de entrada<input
                         class="field min-w-0"
-                        aria-label="Fundido de entrada"
                         type="number"
                         min="0"
                         :max="selected.duration - fadeOut"
                         step="0.1"
                         :value="fadeIn"
-                        :disabled="disabled"
                         @change="emit('fade', { in: Number($event.target.value), out: fadeOut })"
                 /></label>
                 <label class="flex min-w-0 flex-col gap-1 text-xs text-foreground-muted"
                     >Fundido de salida<input
                         class="field min-w-0"
-                        aria-label="Fundido de salida"
                         type="number"
                         min="0"
                         :max="selected.duration - fadeIn"
                         step="0.1"
                         :value="fadeOut"
-                        :disabled="disabled"
                         @change="emit('fade', { in: fadeIn, out: Number($event.target.value) })"
                 /></label>
             </div>
@@ -142,7 +127,6 @@ const fadeOut = computed(() => selected.value?.gainPoints?.at(-1)?.value === 0 ?
                     ><input
                         type="checkbox"
                         :checked="selected.loop"
-                        :disabled="disabled"
                         @change="emit('patch', { loop: $event.target.checked })"
                     />Repetir audio</label
                 >
@@ -150,25 +134,23 @@ const fadeOut = computed(() => selected.value?.gainPoints?.at(-1)?.value === 0 ?
                     ><input
                         type="checkbox"
                         :checked="selected.muted"
-                        :disabled="disabled"
                         @change="emit('patch', { muted: $event.target.checked })"
                     />Silenciar audio</label
                 >
                 <button
                     type="button"
                     class="rounded-lg border border-success-border bg-surface px-3 py-2 disabled:opacity-40"
-                    :disabled="disabled || !canSplit"
+                    :disabled="!canSplit"
                     @click="emit('split')"
                     >Dividir audio</button
                 >
                 <button
                     type="button"
                     class="rounded-lg px-3 py-2 text-danger disabled:opacity-40"
-                    :disabled="disabled"
                     @click="emit('remove')"
                     >Eliminar audio</button
                 >
             </div>
-        </div>
+        </fieldset>
     </section>
 </template>

@@ -13,6 +13,8 @@ import { useStudioSave } from '../../resources/js/Studio/composables/useStudioSa
 import { useEditorDesignOperations } from '../../resources/js/Studio/composables/useEditorDesignOperations.js';
 import { usePresentation } from '../../resources/js/Studio/composables/usePresentation.js';
 import { useChartFlow } from '../../resources/js/Studio/composables/useChartFlow.js';
+import { useEditorPanels } from '../../resources/js/Studio/composables/useEditorPanels.js';
+import { onTabsKeydown } from '../../resources/js/Composables/useTabs.js';
 import { useEditorDialogs } from '../../resources/js/Studio/composables/useEditorDialogs.js';
 import { useEditorLibrary } from '../../resources/js/Studio/composables/useEditorLibrary.js';
 import { useEditorCanvas } from '../../resources/js/Studio/composables/useEditorCanvas.js';
@@ -37,7 +39,7 @@ async function mountPendingEditor({ compile = compileTimeline, request, player, 
     const listeners = new Map();
     let resolveCanvas, canvasOptions;
     const canvasPromise = new Promise(resolve => { resolveCanvas = resolve; });
-    const dependencies = { ...vue, ...documentCore, useStudioHistory, useStudioSave, useTimelineEditing, useEditorDialogs, useEditorLibrary,
+    const dependencies = { ...vue, ...documentCore, useStudioHistory, useStudioSave, useTimelineEditing, useEditorDialogs, useEditorPanels, onTabsKeydown, useEditorLibrary,
         usePresentation, useEditorDesignOperations, studioRequest: request,
         useTimelinePlayback: options => useTimelinePlayback(options, {
             compile, createPreview: player?.create,

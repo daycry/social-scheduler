@@ -1,12 +1,13 @@
 <script setup>
+import ClientPagination from '@/Components/ClientPagination.vue';
 import BaseDialog from '@/Components/BaseDialog.vue';
 import { useConfirm } from '@/Composables/useConfirm';
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
-import { downloadStudioBlob } from '@/Studio/api';
+import { downloadBlob } from '@/Studio/download';
 import { createDatasetClient } from '@/Studio/dataset-client';
 import * as tableCore from '@/Studio/dataset-table';
 
-const props = defineProps({ modelValue: Boolean, brandId: Number, brandName: { type: String, default: '' }, selectable: { type: Boolean, default: false } });
+const props = defineProps({ modelValue: Boolean, brandId: Number, brandName: { type: String, default: '' }, selectable: { type: Boolean, default: false }, relatedDialogLoading: Boolean, relatedDialogError: String });
 const emit = defineEmits(['update:modelValue', 'changed', 'select-chart']);
 const client = createDatasetClient({ createAssembler: tableCore.createDatasetAssembler, tableChunks: tableCore.datasetTableChunks });
 const ask = useConfirm();
@@ -39,6 +40,7 @@ const error = ref('');
 const status = ref('');
 const listBusy = ref(false);
 const readBusy = ref(false);
+const readProgress = ref(null);
 const writeBusy = ref(false);
 let context = 0;
 let disposed = false;
@@ -136,7 +138,7 @@ function downloadDraft() {
     if (!table.value) return;
     if (cellPending.value || headerPending.value) { error.value = 'Aplica o cancela la edición de la celda o encabezado antes de descargar el borrador.'; return; }
     try {
-        downloadStudioBlob(new Blob([...tableCore.datasetTableChunks(table.value)], { type: 'application/json' }), `tabla-${selected.value?.id ?? 'nueva'}-borrador.json`);
+        downloadBlob(new Blob([...tableCore.datasetTableChunks(table.value)], { type: 'application/json' }), `tabla-${selected.value?.id ?? 'nueva'}-borrador.json`);
     } catch (e) { error.value = e.message; }
 }
 
@@ -194,7 +196,10 @@ const chartColumns = computed(() => table.value?.columns.map((column, index) => 
     numeric: table.value.rows.every(row => row.values[index] === null || tableCore.cellType(row.values[index]) === 'number') })) ?? []);
 function selectChart() {
     if (!canSelectChart.value) return;
-    emit('select-chart', { dataset: { id: selected.value.id, revision: revisionView.value, sha256: sha256.value }, columns: chartColumns.value.map(column => ({ ...column })) });
+    const dataset = { id: selected.value.id, revision: revisionView.value, sha256: sha256.value };
+    const snapshot = { dataset, columns: chartColumns.value.map(column => ({ ...column })) };
+    emit('select-chart', snapshot, () => canSelectChart.value
+        && selected.value.id === dataset.id && revisionView.value === dataset.revision && sha256.value === dataset.sha256);
 }
 const rowPage = ref(0);
 const visibleRows = computed(() => table.value?.rows.slice(rowPage.value * 20, rowPage.value * 20 + 20) ?? []);
@@ -205,6 +210,7 @@ const selectedColumnId = ref('');
 function stopSelectionReads() {
     editorEpoch++; columnDrafts.value = Object.create(null);
     for (const channel of ['table', 'history']) { requests.get(channel)?.abort.abort(); requests.delete(channel); }
+    readProgress.value = null;
     readBusy.value = historyBusy.value = false; historyOpen.value = false; revisions.value = [];
 }
 function selectDataset(dataset, revision = dataset.revision, snapshotName = dataset.name) {
@@ -214,10 +220,10 @@ async function loadDataset(dataset, revision, snapshotName = dataset.name) {
     stopSelectionReads(); conflict.value = false; cellEditor.value = null;
     const ticket = ticketFor('table');
     selected.value = dataset; revisionView.value = revision; table.value = null; history = null; savedTable = null;
-    name.value = savedName.value = snapshotName; sha256.value = ''; readBusy.value = true; error.value = ''; status.value = 'Cargando tabla…';
+    name.value = savedName.value = snapshotName; sha256.value = ''; readBusy.value = true; error.value = ''; status.value = '';
     try {
         const result = await client.load(ticket.brandId, dataset.id, revision, { signal: ticket.abort.signal, onProgress: count => {
-            if (current('table', ticket)) status.value = `Cargando tabla… ${count} filas leídas`;
+            if (current('table', ticket)) readProgress.value = count;
         } });
         if (!current('table', ticket)) return;
         history = tableCore.createDatasetHistory(result.table); table.value = savedTable = history.table; historyVersion.value++;
@@ -372,7 +378,7 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
             >
                 <div class="min-w-0"
                     ><p
-                        class="truncate text-xs font-semibold uppercase tracking-wider text-accent-secondary-ink"
+                        class="truncate text-xs font-semibold uppercase tracking-wider text-accent-strong"
                         >{{ brandName || `Marca ${brandId}` }}</p
                     ><h2 class="mt-1 text-xl font-semibold tracking-tight text-foreground-strong"
                         >Tablas de datos</h2
@@ -380,7 +386,7 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                 >
                 <button
                     type="button"
-                    class="close-tool shrink-0"
+                    class="btn-icon-close shrink-0"
                     aria-label="Cerrar tablas de datos"
                     @click="requestClose"
                     >×</button
@@ -401,22 +407,26 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                     v-if="conflict"
                     class="flex flex-wrap items-center gap-3 rounded-xl border border-warning-border bg-warning-soft p-3 text-sm text-warning-ink"
                     ><span>Tu borrador permanece en el editor.</span
-                    ><button type="button" class="data-button" :disabled="writeBusy" @click="reloadSaved"
+                    ><button type="button" class="btn-tool" :disabled="writeBusy" @click="reloadSaved"
                         >Recargar versión guardada</button
                     ></div
                 >
-                <p v-if="status" role="status" class="text-sm text-accent-secondary-ink">{{ status }}</p>
+                <p v-if="status" role="status" class="text-sm text-accent-strong">{{ status }}</p>
                 <p
                     v-if="writeBusy"
                     role="status"
-                    class="rounded-xl bg-accent-secondary-marker p-3 text-sm font-medium text-accent-secondary-ink"
+                    class="rounded-xl bg-accent-marker p-3 text-sm font-medium text-accent-strong"
                     >Hay una escritura en curso. Puedes cerrar esta ventana; su resultado se conservará en la marca de
                     origen.</p
                 >
                 <div class="grid min-w-0 gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
                     <aside class="min-w-0 space-y-4" aria-label="Biblioteca de tablas">
                         <div class="rounded-2xl border border-border bg-surface p-4">
-                            <button type="button" class="data-primary w-full" :disabled="writeBusy" @click="newTable"
+                            <button
+                                type="button"
+                                class="btn-primary text-xs w-full"
+                                :disabled="writeBusy"
+                                @click="newTable"
                                 >Nueva tabla</button
                             >
                             <form class="mt-4 flex gap-2" role="search" @submit.prevent="loadList()"
@@ -426,11 +436,9 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                                     v-model="query"
                                     type="search"
                                     maxlength="120"
-                                    class="data-input min-w-0 flex-1"
+                                    class="field min-w-0 flex-1"
                                     placeholder="Buscar tablas…"
-                                /><button type="submit" class="data-button px-3" :disabled="listBusy"
-                                    >Buscar</button
-                                ></form
+                                /><button type="submit" class="btn-tool px-3" :disabled="listBusy">Buscar</button></form
                             >
                             <p v-if="listBusy" role="status" class="mt-3 text-xs text-foreground-subtle"
                                 >Buscando tablas…</p
@@ -446,8 +454,8 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                                         :aria-label="dataset.name"
                                         :aria-pressed="selected?.id === dataset.id"
                                         :disabled="writeBusy"
-                                        class="w-full rounded-xl border p-3 text-left transition hover:border-accent-secondary-fill"
-                                        :class="selected?.id === dataset.id ? 'border-accent-secondary-fill bg-accent-secondary-soft' : 'border-border bg-surface'"
+                                        class="w-full rounded-xl border p-3 text-left transition hover:border-accent-fill"
+                                        :class="selected?.id === dataset.id ? 'border-accent-fill bg-accent-soft' : 'border-border bg-surface'"
                                         @click="selectDataset(dataset)"
                                         ><span
                                             class="block break-words text-sm font-semibold text-foreground-strong"
@@ -463,25 +471,15 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                                     ></li
                                 >
                             </ul>
-                            <nav
+                            <ClientPagination
                                 v-if="pagination.last_page > 1"
-                                aria-label="Páginas de tablas"
-                                class="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs"
-                                ><button
-                                    type="button"
-                                    class="data-button"
-                                    :disabled="listBusy || pagination.current_page <= 1"
-                                    @click="loadList(pagination.current_page - 1)"
-                                    >Tablas anteriores</button
-                                ><span>{{ pagination.current_page }} / {{ pagination.last_page }}</span
-                                ><button
-                                    type="button"
-                                    class="data-button"
-                                    :disabled="listBusy || pagination.current_page >= pagination.last_page"
-                                    @click="loadList(pagination.current_page + 1)"
-                                    >Tablas siguientes</button
-                                ></nav
-                            >
+                                label="Páginas de tablas"
+                                class="mt-4"
+                                :page="pagination.current_page"
+                                :last-page="pagination.last_page"
+                                :busy="listBusy"
+                                @change="loadList"
+                            />
                             <p class="mt-3 text-[11px] leading-relaxed text-foreground-subtle"
                                 >La biblioteca incluye las tablas activas y archivadas de esta marca.</p
                             >
@@ -495,14 +493,12 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                                     <label class="block text-xs font-medium text-foreground-secondary"
                                         >Nombre de la importación<input
                                             v-model="importName"
-                                            class="data-input mt-1 w-full"
+                                            class="field mt-1 w-full"
                                             required
                                             placeholder="Datos de la campaña"
                                     /></label>
                                     <label class="block text-xs font-medium text-foreground-secondary"
-                                        >Formato de importación<select
-                                            v-model="importFormat"
-                                            class="data-input mt-1 w-full"
+                                        >Formato de importación<select v-model="importFormat" class="field mt-1 w-full"
                                             ><option value="csv">CSV</option
                                             ><option value="tsv">TSV</option
                                             ><option value="json">JSON tipado</option></select
@@ -514,7 +510,7 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                                         ><input
                                             v-model="importHeader"
                                             type="checkbox"
-                                            class="mt-0.5 rounded border-control-border text-accent-secondary-ink"
+                                            class="mt-0.5 rounded border-control-border text-accent-strong"
                                         />La primera fila contiene encabezados</label
                                     >
                                     <label class="block text-xs font-medium text-foreground-secondary"
@@ -522,14 +518,14 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                                             ref="fileInput"
                                             type="file"
                                             accept=".csv,.tsv,.json"
-                                            class="mt-2 block w-full min-w-0 text-xs file:mr-2 file:rounded-lg file:border-0 file:bg-accent-secondary-marker file:px-2 file:py-2 file:text-accent-secondary-ink"
+                                            class="mt-2 block w-full min-w-0 text-xs file:mr-2 file:rounded-lg file:border-0 file:bg-accent-marker file:px-2 file:py-2 file:text-accent-strong"
                                             @change="pickFile"
                                     /></label>
                                     <p class="text-[11px] leading-relaxed text-foreground-subtle"
                                         >CSV y TSV: hasta 25 MB. JSON tipado: hasta 52 MB. Máximo 1.000 filas y 100
                                         columnas. CSV y TSV se importan como texto.</p
                                     >
-                                    <button type="submit" class="data-button w-full" :disabled="!importFile"
+                                    <button type="submit" class="btn-tool w-full" :disabled="!importFile"
                                         >Importar archivo</button
                                     >
                                 </fieldset></form
@@ -540,8 +536,8 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                         <div
                             v-if="readBusy"
                             role="status"
-                            class="rounded-2xl border border-accent-secondary-border bg-accent-secondary-soft p-8 text-center text-sm text-accent-secondary-ink"
-                            >Cargando tabla…</div
+                            class="rounded-2xl border border-accent-border bg-accent-soft p-8 text-center text-sm text-accent-strong"
+                            >{{ readProgress === null ? 'Cargando tabla…' : `Cargando tabla… ${readProgress} filas leídas` }}</div
                         >
                         <section
                             v-else-if="table"
@@ -552,12 +548,12 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                                 <label class="block min-w-0 flex-1 text-xs font-medium text-foreground-muted"
                                     >Nombre de la tabla<input
                                         v-model="name"
-                                        class="data-input mt-1 w-full text-base font-semibold text-foreground-strong"
+                                        class="field mt-1 w-full text-base font-semibold text-foreground-strong"
                                         :disabled="!canEdit"
                                 /></label>
                                 <button
                                     type="button"
-                                    class="data-primary"
+                                    class="btn-primary text-xs"
                                     :disabled="!canEdit || !dirty"
                                     @click="saveTable"
                                     >Guardar tabla</button
@@ -583,31 +579,23 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                                 ></div
                             >
                             <div class="flex flex-wrap gap-2"
-                                ><button
-                                    type="button"
-                                    class="data-button"
-                                    :disabled="!canUndo"
-                                    @click="undoTable('undo')"
+                                ><button type="button" class="btn-tool" :disabled="!canUndo" @click="undoTable('undo')"
                                     >Deshacer tabla</button
-                                ><button
-                                    type="button"
-                                    class="data-button"
-                                    :disabled="!canRedo"
-                                    @click="undoTable('redo')"
+                                ><button type="button" class="btn-tool" :disabled="!canRedo" @click="undoTable('redo')"
                                     >Rehacer tabla</button
-                                ><button type="button" class="data-button" :disabled="writeBusy" @click="copyTable"
+                                ><button type="button" class="btn-tool" :disabled="writeBusy" @click="copyTable"
                                     >Duplicar tabla</button
                                 ><button
                                     v-if="selected"
                                     type="button"
-                                    class="data-button"
+                                    class="btn-tool"
                                     :disabled="writeBusy"
                                     @click="showHistory()"
                                     >Historial de revisiones</button
                                 ><button
                                     v-if="viewingHistory"
                                     type="button"
-                                    class="data-button"
+                                    class="btn-tool"
                                     :disabled="writeBusy"
                                     @click="reloadSaved"
                                     >Volver a la revisión actual</button
@@ -670,8 +658,8 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                                                     :data-testid="`dataset-cell-${row.id}-${column.id}`"
                                                     :aria-label="`Editar fila ${rowPage * 20 + rowIndex + 1}, columna ${column.index + 1}: ${column.label}`"
                                                     :disabled="!canEdit"
-                                                    class="block min-h-12 w-full px-3 py-2 text-left hover:bg-accent-secondary-soft disabled:opacity-100"
-                                                    :class="selectedRowId === row.id && selectedColumnId === column.id ? 'bg-accent-secondary-soft ring-1 ring-inset ring-accent-secondary-border' : ''"
+                                                    class="block min-h-12 w-full px-3 py-2 text-left hover:bg-accent-soft disabled:opacity-100"
+                                                    :class="selectedRowId === row.id && selectedColumnId === column.id ? 'bg-accent-soft ring-1 ring-inset ring-accent-border' : ''"
                                                     @click="openCell(row.id, column.id)"
                                                     ><span
                                                         class="mb-1 block text-xs font-semibold uppercase tracking-wide text-foreground-muted"
@@ -695,11 +683,7 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                             </div>
                             <div class="flex flex-wrap items-center justify-between gap-3 text-xs"
                                 ><div class="flex items-center gap-2"
-                                    ><button
-                                        type="button"
-                                        class="data-button"
-                                        :disabled="rowPage === 0"
-                                        @click="rowPage--"
+                                    ><button type="button" class="btn-tool" :disabled="rowPage === 0" @click="rowPage--"
                                         >Filas anteriores</button
                                     ><span
                                         >{{ table.rows.length ? rowPage * 20 + 1 : 0
@@ -707,7 +691,7 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                                         {{ table.rows.length }}</span
                                     ><button
                                         type="button"
-                                        class="data-button"
+                                        class="btn-tool"
                                         :disabled="(rowPage + 1) * 20 >= table.rows.length"
                                         @click="rowPage++"
                                         >Filas siguientes</button
@@ -715,7 +699,7 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                                 ><div class="flex items-center gap-2"
                                     ><button
                                         type="button"
-                                        class="data-button"
+                                        class="btn-tool"
                                         :disabled="columnPage === 0"
                                         @click="columnPage--"
                                         >Columnas anteriores</button
@@ -724,7 +708,7 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                                         }}–{{ Math.min((columnPage + 1) * 8, table.columns.length) }}</span
                                     ><button
                                         type="button"
-                                        class="data-button"
+                                        class="btn-tool"
                                         :disabled="(columnPage + 1) * 8 >= table.columns.length"
                                         @click="columnPage++"
                                         >Columnas siguientes</button
@@ -742,15 +726,14 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                             >
                             <fieldset
                                 v-if="cellEditor"
-                                class="space-y-3 rounded-xl border border-accent-secondary-border bg-accent-secondary-soft/60 p-4"
+                                class="space-y-3 rounded-xl border border-accent-border bg-accent-soft/60 p-4"
                                 :disabled="!canEdit"
-                                ><legend class="px-1 text-sm font-semibold text-accent-secondary-ink"
-                                    >Editar celda</legend
+                                ><legend class="px-1 text-sm font-semibold text-accent-strong">Editar celda</legend
                                 ><label class="block text-xs font-medium"
                                     >Tipo de la celda<select
                                         ref="cellTypeInput"
                                         v-model="cellTypeDraft"
-                                        class="data-input mt-1 w-full sm:max-w-xs"
+                                        class="field mt-1 w-full sm:max-w-xs"
                                         ><option value="text">Texto</option
                                         ><option value="number">Número</option
                                         ><option value="empty">Vacío</option></select
@@ -760,7 +743,7 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                                         ref="cellInput"
                                         v-model="cellDraft"
                                         rows="4"
-                                        class="data-input mt-1 w-full font-mono text-sm"
+                                        class="field mt-1 w-full font-mono text-sm"
                                         :disabled="cellTypeDraft === 'empty'"
                                         spellcheck="false"
                                     /></label
@@ -768,9 +751,9 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                                     >Texto conserva ceros iniciales y fórmulas literalmente. Número usa punto decimal,
                                     sin separador de miles; Vacío guarda un valor null.</p
                                 ><div class="flex flex-wrap gap-2"
-                                    ><button type="button" class="data-primary" @click="commitCell"
+                                    ><button type="button" class="btn-primary text-xs" @click="commitCell"
                                         >Aplicar celda</button
-                                    ><button type="button" class="data-button" @click="cellEditor = null"
+                                    ><button type="button" class="btn-tool" @click="cellEditor = null"
                                         >Cancelar edición de celda</button
                                     ></div
                                 ></fieldset
@@ -781,9 +764,7 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                                 ><fieldset class="mt-4 space-y-5" :disabled="!canEdit">
                                     <div class="grid gap-3 sm:grid-cols-2"
                                         ><label class="block text-xs font-medium"
-                                            >Fila seleccionada<select
-                                                v-model="selectedRowId"
-                                                class="data-input mt-1 w-full"
+                                            >Fila seleccionada<select v-model="selectedRowId" class="field mt-1 w-full"
                                                 ><option v-if="!table.rows.length" value="">No hay filas</option
                                                 ><option
                                                     v-for="(row, index) in table.rows"
@@ -795,7 +776,7 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                                         ><label class="block text-xs font-medium"
                                             >Columna seleccionada<select
                                                 v-model="selectedColumnId"
-                                                class="data-input mt-1 w-full"
+                                                class="field mt-1 w-full"
                                                 ><option
                                                     v-for="(column, index) in table.columns"
                                                     :key="column.id"
@@ -806,19 +787,19 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                                         ></div
                                     >
                                     <div class="flex flex-wrap gap-2"
-                                        ><button type="button" class="data-button" @click="structure('add-row')"
+                                        ><button type="button" class="btn-tool" @click="structure('add-row')"
                                             >Añadir fila</button
-                                        ><button type="button" class="data-button" @click="structure('add-column')"
+                                        ><button type="button" class="btn-tool" @click="structure('add-column')"
                                             >Añadir columna</button
                                         ><button
                                             type="button"
-                                            class="data-button"
+                                            class="btn-tool"
                                             :disabled="!selectedRowId"
                                             @click="structure('remove-row')"
                                             >Eliminar fila seleccionada</button
                                         ><button
                                             type="button"
-                                            class="data-button"
+                                            class="btn-tool"
                                             :disabled="table.columns.length <= 1"
                                             @click="structure('remove-column')"
                                             >Eliminar columna seleccionada</button
@@ -831,12 +812,12 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                                         ><label class="block text-xs font-medium"
                                             >Tipo de conversión<select
                                                 v-model="conversionType"
-                                                class="data-input mt-1 w-full sm:max-w-xs"
+                                                class="field mt-1 w-full sm:max-w-xs"
                                                 ><option value="number">Número</option
                                                 ><option value="text">Texto</option
                                                 ><option value="empty">Vacío</option></select
                                             ></label
-                                        ><button type="button" class="data-button" @click="previewConversion"
+                                        ><button type="button" class="btn-tool" @click="previewConversion"
                                             >Previsualizar conversión</button
                                         ><div
                                             v-if="conversionPreview"
@@ -867,7 +848,7 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                                                 ></ul
                                             ><button
                                                 type="button"
-                                                class="data-primary"
+                                                class="btn-primary text-xs"
                                                 :disabled="conversionPreview.errors.length > 0"
                                                 @click="applyConversion"
                                                 >Aplicar conversión</button
@@ -881,31 +862,29 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                                             ><input
                                                 v-model="onlySelectedColumn"
                                                 type="checkbox"
-                                                class="rounded border-control-border text-accent-secondary-ink"
+                                                class="rounded border-control-border text-accent-strong"
                                             />Sólo columna seleccionada</label
                                         ><div class="grid gap-3 sm:grid-cols-2"
                                             ><label class="block text-xs font-medium"
                                                 >Texto a buscar<input
                                                     v-model="searchText"
-                                                    class="data-input mt-1 w-full" /></label
+                                                    class="field mt-1 w-full" /></label
                                             ><label class="block text-xs font-medium"
                                                 >Texto de reemplazo<input
                                                     v-model="replacementText"
-                                                    class="data-input mt-1 w-full" /></label></div
+                                                    class="field mt-1 w-full" /></label></div
                                         ><p class="text-xs text-foreground-subtle"
                                             >Reemplazo literal dentro de celdas de texto, sin expresiones ni cambios a
                                             números.</p
                                         ><button
                                             type="button"
-                                            class="data-button"
+                                            class="btn-tool"
                                             :disabled="!searchText"
                                             @click="replaceText"
                                             >Reemplazar texto</button
                                         ><div class="grid gap-3 border-t border-border-subtle pt-4 sm:grid-cols-2"
                                             ><label class="block text-xs font-medium"
-                                                >Tipo del relleno<select
-                                                    v-model="fillType"
-                                                    class="data-input mt-1 w-full"
+                                                >Tipo del relleno<select v-model="fillType" class="field mt-1 w-full"
                                                     ><option value="text">Texto</option
                                                     ><option value="number">Número</option
                                                     ><option value="empty">Vacío</option></select
@@ -913,22 +892,22 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                                             ><label class="block text-xs font-medium"
                                                 >Valor para vacíos<input
                                                     v-model="fillText"
-                                                    class="data-input mt-1 w-full"
+                                                    class="field mt-1 w-full"
                                                     :disabled="fillType === 'empty'" /></label></div
                                         ><label class="flex items-start gap-2 text-xs"
                                             ><input
                                                 v-model="includeEmptyStrings"
                                                 type="checkbox"
-                                                class="rounded border-control-border text-accent-secondary-ink"
+                                                class="rounded border-control-border text-accent-strong"
                                             />Incluir textos vacíos</label
-                                        ><button type="button" class="data-button" @click="fillBlanks"
+                                        ><button type="button" class="btn-tool" @click="fillBlanks"
                                             >Rellenar vacíos</button
                                         ></section
                                     >
                                     <section
                                         class="space-y-3 border-t border-border-subtle pt-4"
                                         aria-label="Transponer"
-                                        ><button type="button" class="data-button" @click="transposeTable"
+                                        ><button type="button" class="btn-tool" @click="transposeTable"
                                             >Transponer tabla</button
                                         ><div
                                             v-if="transposePreview"
@@ -938,11 +917,11 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                                                 valores de la primera columna «Columna»; las demás columnas se llamarán
                                                 «Fila 1», «Fila 2»… Se crearán identificadores nuevos. Esta operación
                                                 admite hasta 99 filas y se puede deshacer.</p
-                                            ><button type="button" class="data-primary" @click="confirmTranspose"
+                                            ><button type="button" class="btn-primary text-xs" @click="confirmTranspose"
                                                 >Confirmar transposición</button
                                             ><button
                                                 type="button"
-                                                class="data-button ml-2"
+                                                class="btn-tool ml-2"
                                                 @click="transposePreview = false"
                                                 >Cancelar transposición</button
                                             ></div
@@ -956,7 +935,7 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                                 aria-label="Historial de revisiones"
                                 ><div class="flex items-center justify-between gap-3"
                                     ><h3 class="text-sm font-semibold">Historial de revisiones</h3
-                                    ><button type="button" class="data-button" @click="historyOpen = false"
+                                    ><button type="button" class="btn-tool" @click="historyOpen = false"
                                         >Ocultar historial</button
                                     ></div
                                 ><p v-if="historyBusy" role="status" class="text-xs text-foreground-subtle"
@@ -965,7 +944,7 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                                     ><li v-for="revision in revisions" :key="revision.revision"
                                         ><button
                                             type="button"
-                                            class="flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border border-border p-3 text-left hover:border-accent-secondary-fill"
+                                            class="flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border border-border p-3 text-left hover:border-accent-fill"
                                             :aria-label="`Ver revisión ${revision.revision}`"
                                             :disabled="writeBusy"
                                             @click="selectDataset(selected, revision.revision, revision.name)"
@@ -977,42 +956,35 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                                                     {{ revision.column_count }} columnas ·
                                                     {{ revision.json_bytes }} bytes</span
                                                 ></span
-                                            ><span class="text-xs text-accent-secondary-ink"
+                                            ><span class="text-xs text-accent-strong"
                                                 >Ver revisión {{ revision.revision }}</span
                                             ></button
                                         ></li
                                     ></ul
-                                ><nav
+                                ><ClientPagination
                                     v-if="historyPagination.last_page > 1"
-                                    class="flex flex-wrap items-center justify-between gap-2 text-xs"
-                                    aria-label="Páginas de revisiones"
-                                    ><button
-                                        type="button"
-                                        class="data-button"
-                                        :disabled="historyBusy || historyPagination.current_page <= 1"
-                                        @click="showHistory(historyPagination.current_page - 1)"
-                                        >Revisiones anteriores</button
-                                    ><span
-                                        >{{ historyPagination.current_page }} / {{ historyPagination.last_page }}</span
-                                    ><button
-                                        type="button"
-                                        class="data-button"
-                                        :disabled="historyBusy || historyPagination.current_page >= historyPagination.last_page"
-                                        @click="showHistory(historyPagination.current_page + 1)"
-                                        >Revisiones siguientes</button
-                                    ></nav
-                                ></section
-                            >
+                                    label="Páginas de revisiones"
+                                    :page="historyPagination.current_page"
+                                    :last-page="historyPagination.last_page"
+                                    :busy="historyBusy"
+                                    @change="showHistory"
+                            /></section>
                             <section
                                 v-if="selectable"
-                                class="space-y-3 rounded-xl border border-accent-secondary-border bg-accent-secondary-soft p-4"
+                                class="space-y-3 rounded-xl border border-accent-border bg-accent-soft p-4"
                                 aria-label="Datos para gráfico"
                                 ><button
                                     type="button"
-                                    class="data-primary"
+                                    class="btn-primary text-xs aria-busy:cursor-wait aria-busy:opacity-60"
                                     :disabled="!canSelectChart"
+                                    :aria-busy="relatedDialogLoading || undefined"
                                     @click="selectChart"
                                     >Usar revisión guardada para gráfico</button
+                                ><p
+                                    v-if="relatedDialogError"
+                                    class="text-xs text-danger"
+                                    role="alert"
+                                    >{{ relatedDialogError }}</p
                                 ><p v-if="dirty" class="text-xs"
                                     >Guarda los cambios y recarga la revisión antes de seleccionarla.</p
                                 ><p v-else-if="!sha256" class="text-xs"
@@ -1020,7 +992,7 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                                 ><button
                                     v-if="selected && !sha256"
                                     type="button"
-                                    class="data-button"
+                                    class="btn-tool"
                                     :disabled="readBusy || writeBusy"
                                     @click="reloadSaved"
                                     >Recargar revisión guardada</button
@@ -1031,15 +1003,13 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                             ><section class="space-y-3 border-t border-border pt-4" aria-label="Descargas de datos"
                                 ><div v-if="selected" class="grid gap-3 sm:grid-cols-2"
                                     ><label class="block text-xs font-medium"
-                                        >Formato de descarga<select
-                                            v-model="downloadFormat"
-                                            class="data-input mt-1 w-full"
+                                        >Formato de descarga<select v-model="downloadFormat" class="field mt-1 w-full"
                                             ><option value="csv">CSV</option
                                             ><option value="tsv">TSV</option
                                             ><option value="json">JSON tipado</option></select
                                         ></label
                                     ><label v-if="downloadFormat !== 'json'" class="block text-xs font-medium"
-                                        >Modo de descarga<select v-model="downloadMode" class="data-input mt-1 w-full"
+                                        >Modo de descarga<select v-model="downloadMode" class="field mt-1 w-full"
                                             ><option value="spreadsheet">Segura para hojas de cálculo</option
                                             ><option value="text">Fiel al original</option></select
                                         ></label
@@ -1049,14 +1019,13 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                                     antepone un apóstrofo a todos los textos para evitar que una hoja de cálculo ejecute
                                     fórmulas. El modo fiel conserva los textos originales.</p
                                 ><div class="flex flex-wrap gap-2"
-                                    ><a v-if="selected" :href="downloadUrl" download class="data-button"
-                                        >Descargar tabla</a
-                                    ><button type="button" class="data-button" @click="downloadDraft"
+                                    ><a v-if="selected" :href="downloadUrl" download class="btn-tool">Descargar tabla</a
+                                    ><button type="button" class="btn-tool" @click="downloadDraft"
                                         >Descargar borrador JSON</button
                                     ><button
                                         v-if="selected"
                                         type="button"
-                                        class="data-button ml-auto text-foreground-muted"
+                                        class="btn-tool ml-auto"
                                         :disabled="writeBusy"
                                         @click="mutateDataset(selected.archived_at ? 'restore' : 'archive')"
                                         >{{ selected.archived_at ? 'Restaurar tabla' : 'Archivar tabla' }}</button
@@ -1068,9 +1037,9 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                         </section>
                         <div
                             v-else
-                            class="rounded-2xl border border-dashed border-accent-secondary-border bg-surface p-8 text-center"
+                            class="rounded-2xl border border-dashed border-accent-border bg-surface p-8 text-center"
                             ><div
-                                class="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-secondary-marker text-2xl text-accent-secondary-ink"
+                                class="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-marker text-2xl text-accent-strong"
                                 aria-hidden="true"
                                 >▦</div
                             ><h3 class="text-base font-semibold text-foreground-strong"
@@ -1081,7 +1050,7 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                             ><button
                                 v-if="selected"
                                 type="button"
-                                class="data-button mt-4"
+                                class="btn-tool mt-4"
                                 :disabled="writeBusy"
                                 @click="reloadSaved"
                                 >Reintentar carga de tabla</button
@@ -1093,12 +1062,3 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
         </div>
     </BaseDialog>
 </template>
-
-<style scoped>
-.data-input { @apply rounded-lg border border-control-border bg-surface px-3 py-2 text-sm text-foreground shadow-sm disabled:bg-canvas disabled:text-foreground-subtle; }
-select.data-input { appearance: auto; background-image: none; }
-.data-button { @apply inline-flex items-center justify-center rounded-lg border border-control-border bg-surface px-3 py-2 text-xs font-semibold text-foreground-secondary hover:border-accent-secondary-fill hover:bg-accent-secondary-soft disabled:cursor-not-allowed disabled:opacity-50; }
-.data-primary { @apply inline-flex items-center justify-center rounded-lg bg-accent-secondary-fill px-4 py-2.5 text-xs font-semibold text-on-accent-secondary hover:bg-accent-secondary-hover disabled:cursor-not-allowed disabled:opacity-50; }
-.close-tool { @apply flex h-9 w-9 items-center justify-center rounded-lg text-2xl text-foreground-subtle hover:bg-surface-hover; }
-:global(.datasets-dialog :is(button, a, input, select, textarea, summary, [tabindex]):focus-visible) { outline: 3px solid rgb(var(--color-focus)); outline-offset: 2px; }
-</style>

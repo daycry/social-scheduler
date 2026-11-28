@@ -1,6 +1,7 @@
 <script setup>
 import { Link } from '@inertiajs/vue3';
 import Icon from '@/Components/Icon.vue';
+import PrimaryButton from '@/Components/PrimaryButton.vue';
 
 const name = defineModel('name', { type: String, required: true });
 
@@ -26,8 +27,6 @@ defineProps({
 });
 
 defineEmits(['rename', 'undo', 'redo', 'save', 'present', 'export', 'publish']);
-const historyButtonClass =
-    'btn-secondary min-h-[30px] border-border px-[9px] py-[5px] text-sm font-normal text-foreground-muted shadow-none transition-none hover:border-accent-secondary-border disabled:opacity-40';
 </script>
 
 <template>
@@ -63,7 +62,7 @@ const historyButtonClass =
         <div class="flex flex-wrap items-center gap-2"
             ><button
                 type="button"
-                :class="historyButtonClass"
+                class="btn-tool text-sm"
                 :disabled="!canUndo || busy || automationBusy"
                 aria-label="Deshacer"
                 title="Deshacer (Ctrl+Z)"
@@ -71,7 +70,7 @@ const historyButtonClass =
                 >↶</button
             ><button
                 type="button"
-                :class="historyButtonClass"
+                class="btn-tool text-sm"
                 :disabled="!canRedo || busy || automationBusy"
                 aria-label="Rehacer"
                 title="Rehacer (Ctrl+Mayús+Z)"
@@ -93,18 +92,19 @@ const historyButtonClass =
             ><button
                 v-if="isOwner"
                 type="button"
-                class="btn-secondary text-xs"
+                class="btn-secondary text-xs aria-busy:cursor-wait aria-busy:opacity-60"
                 :disabled="!ready || busy || exportBusy || automationBusy"
+                :aria-busy="exportLoading || undefined"
                 @click="$emit('export')"
                 >Exportar</button
-            ><button
+            ><PrimaryButton
                 v-if="isOwner"
                 type="button"
-                class="rounded-lg bg-accent-secondary-fill px-3 py-2.5 text-xs font-semibold text-on-accent-secondary hover:bg-accent-secondary-hover disabled:opacity-50"
+                class="px-3 py-2.5 text-xs aria-busy:cursor-wait aria-busy:opacity-60"
                 :disabled="!ready || busy || exportBusy || automationBusy"
                 :aria-busy="exportLoading || publishPending || undefined"
                 @click="$emit('publish')"
-                >{{ updatesPost ? 'Actualizar publicación' : 'Usar en publicación' }}</button
+                >{{ updatesPost ? 'Actualizar publicación' : 'Usar en publicación' }}</PrimaryButton
             ></div
         >
     </header>

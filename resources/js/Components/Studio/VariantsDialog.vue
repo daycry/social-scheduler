@@ -49,7 +49,7 @@ function create() {
                     ><Link
                         :href="route('studio.designs.edit', design.id)"
                         :aria-label="design.name"
-                        class="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-4 py-3 text-sm font-medium text-accent-secondary-ink hover:border-accent-secondary-border hover:bg-accent-secondary-soft"
+                        class="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-4 py-3 text-sm font-medium text-accent-strong hover:border-accent-border hover:bg-accent-soft"
                         ><span class="min-w-0 break-words">{{ design.name }}</span
                         ><span class="shrink-0 text-xs font-normal text-foreground-subtle">Abrir ↗</span></Link
                     ></li
@@ -72,7 +72,7 @@ function create() {
                         v-for="preset in STUDIO_FORMAT_PRESETS"
                         :key="preset.key"
                         class="flex min-w-0 cursor-pointer items-center gap-3 rounded-xl border p-3 transition"
-                        :class="selected.includes(preset.key) ? 'border-accent-secondary-border bg-accent-secondary-soft' : 'border-border hover:border-accent-secondary-border'"
+                        :class="selected.includes(preset.key) ? 'border-accent-border bg-accent-soft' : 'border-border hover:border-accent-border'"
                         ><input
                             v-model="selected"
                             type="checkbox"
@@ -134,8 +134,8 @@ function create() {
                         >{{ mode === 'contain' ? 'Escala y centra el contenido conservando sus proporciones. Pueden quedar márgenes.' : mode === 'cover' ? 'Escala y centra conservando proporciones. Lo que quede fuera del lienzo no aparecerá en la exportación.' : 'Cambia las dimensiones del lienzo y conserva posiciones y tamaños de las capas.' }}</p
                     ></div
                 >
-                <div v-if="templateFields?.length" class="space-y-3 rounded-xl bg-accent-secondary-soft p-4"
-                    ><h3 class="text-sm font-semibold text-accent-secondary-ink">Contenido para todas las variantes</h3
+                <div v-if="templateFields?.length" class="space-y-3 rounded-xl bg-accent-soft p-4"
+                    ><h3 class="text-sm font-semibold text-accent-strong">Contenido para todas las variantes</h3
                     ><label v-for="key in templateFields" :key="key" class="block break-words text-sm"
                         >Campo
                         {{ key
@@ -167,7 +167,7 @@ function create() {
                     >{{ count }} {{ count === 1 ? 'formato seleccionado' : 'formatos seleccionados' }}</span
                 ><button
                     type="submit"
-                    class="btn-secondary-accent"
+                    class="btn-primary"
                     :disabled="busy || !count"
                     >{{ busy ? 'Creando…' : 'Crear variantes' }}</button
                 ></div

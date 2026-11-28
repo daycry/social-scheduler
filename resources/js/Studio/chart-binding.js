@@ -1,9 +1,9 @@
 /** Pure chart data binding; document integration and geometry are separate concerns. */
 import { validateDatasetTable } from './dataset-table.js';
 
-const fail = message => { throw new TypeError(message); };
-function columnId(value) {
-    if (typeof value !== 'string' || value.length < 1 || value.length > 64 || !/^[A-Za-z0-9_-]+$/.test(value)) fail('Gráfico: ID de columna inválido.');
+const fail = (message, field) => { throw Object.assign(new TypeError(message), { field }); };
+function columnId(value, field) {
+    if (typeof value !== 'string' || value.length < 1 || value.length > 64 || !/^[A-Za-z0-9_-]+$/.test(value)) fail('Gráfico: ID de columna inválido.', field);
     return value;
 }
 function keys(value, required, optional, path) {
@@ -21,15 +21,15 @@ function keys(value, required, optional, path) {
     }
     return captured;
 }
-function denseArray(value, min, max, path) {
-    if (!Array.isArray(value)) fail(`${path}: lista requerida.`);
+function denseArray(value, min, max, path, field) {
+    if (!Array.isArray(value)) fail(`${path}: lista requerida.`, field);
     const descriptors = Object.getOwnPropertyDescriptors(value);
     const length = descriptors.length?.value;
-    if (!Number.isInteger(length) || length < min || length > max || Reflect.ownKeys(descriptors).length !== length + 1) fail(`${path}: longitud o propiedades inválidas.`);
+    if (!Number.isInteger(length) || length < min || length > max || Reflect.ownKeys(descriptors).length !== length + 1) fail(`${path}: longitud o propiedades inválidas.`, field);
     const result = [];
     for (let index = 0; index < length; index++) {
         const descriptor = descriptors[index];
-        if (!descriptor || !Object.hasOwn(descriptor, 'value') || !descriptor.enumerable) fail(`${path}: lista densa de datos propios requerida.`);
+        if (!descriptor || !Object.hasOwn(descriptor, 'value') || !descriptor.enumerable) fail(`${path}: lista densa de datos propios requerida.`, field);
         result.push(descriptor.value);
     }
     return result;
@@ -43,11 +43,12 @@ function reference(value) {
 export function normalizeChartBinding(value) {
     value = keys(value, ['dataset', 'category_column', 'series_columns'], ['precision'], 'Gráfico');
     const precision = Object.hasOwn(value, 'precision') ? value.precision : 'safe';
-    if (!['safe', 'approximate'].includes(precision)) fail('Gráfico.precision: modo desconocido.');
-    const category = columnId(value.category_column);
-    const series = denseArray(value.series_columns, 1, 12, 'Series');
+    if (!['safe', 'approximate'].includes(precision)) fail('Gráfico.precision: modo desconocido.', 'chart.binding.precision');
+    const category = columnId(value.category_column, 'chart.binding.category_column');
+    const seriesField = 'chart.binding.series_columns';
+    const series = denseArray(value.series_columns, 1, 12, 'Series', seriesField);
     const selected = new Set([category]);
-    for (const id of series) { columnId(id); if (selected.has(id)) fail('Gráfico: columnas seleccionadas repetidas.'); selected.add(id); }
+    for (const id of series) { columnId(id, seriesField); if (selected.has(id)) fail('Gráfico: columnas seleccionadas repetidas.', seriesField); selected.add(id); }
     return Object.freeze({ dataset: reference(value.dataset), category_column: category,
         series_columns: Object.freeze(series), precision });
 }

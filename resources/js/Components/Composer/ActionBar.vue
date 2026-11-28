@@ -89,7 +89,7 @@ const confirmLibrary = () => saveToLibrary(libraryName.value, { onSaved: closeLi
                 id="actions-menu-button"
                 ref="toggle"
                 type="button"
-                class="btn-primary rounded-l-none border-l border-focus px-2.5"
+                class="btn-primary-split rounded-l-none px-2.5"
                 aria-haspopup="menu"
                 aria-controls="actions-menu"
                 :aria-expanded="open"

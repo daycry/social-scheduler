@@ -54,64 +54,66 @@ test('Studio: fractional exports round to 21 pixels and register PNG JPEG WebP i
     } finally { cleanComposerBrands(user.email); }
 });
 
-test('Studio: design persists, exports real PNG and starts a publication in its brand', { tag: '@responsive' }, async ({ page }, info) => {
-    const user = e2eUser(info.project.name);
-    cleanComposerBrands(user.email);
-    const brand = seedComposerBrand(user.email, `studio-${stamp()}-${info.project.name}`);
-    try {
-        await loginAs(page, user);
-        await page.goto(`/studio?brand_id=${brand.id}`);
-        await expect(page.getByRole('heading', { name: 'Estudio creativo', exact: true })).toBeVisible();
-        await page.getByRole('button', { name: 'Nuevo diseño', exact: true }).click();
-        const dialog = page.getByRole('dialog', { name: 'Nuevo diseño' });
-        await dialog.getByLabel('Nombre', { exact: true }).fill('Lanzamiento de la marca');
-        await dialog.getByRole('button', { name: 'Crear diseño', exact: true }).click();
-        await expect(page).toHaveURL(/\/studio\/designs\/\d+\/edit$/);
-        await expect(page.getByLabel('Nombre del diseño', { exact: true })).toHaveValue('Lanzamiento de la marca');
-        await page.getByRole('button', { name: 'Añadir texto', exact: true }).click();
-        await page.getByRole('button', { name: 'Propiedades', exact: true }).click();
-        await page.getByLabel('Contenido del texto', { exact: true }).fill('Hola, nueva colección');
-        await page.getByRole('button', { name: 'Guardar ahora', exact: true }).click();
-        await expect(page.getByTestId('studio-save-status')).toHaveText('Guardado');
-        await page.reload();
-        await expect(page.getByTestId('studio-layer')).toHaveCount(1);
-        await expect(page.getByRole('button', { name: 'Añadir texto', exact: true })).toBeEnabled();
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-        await page.screenshot({ path: info.outputPath('studio-editor.png'), fullPage: true });
-
-        const fontsLoaded = page.waitForResponse(response =>
-            /\/brands\/\d+\/(?:studio\/fonts|design-fonts)$/.test(new URL(response.url()).pathname)
-                && response.request().method() === 'GET',
-        );
-        await page.getByRole('button', { name: 'Tipografías de marca', exact: true }).click();
-        const fonts = page.getByRole('dialog', { name: 'Tipografías de marca', exact: true });
-        await expect(fonts).toBeVisible();
-        expect((await fontsLoaded).status()).toBe(200);
-        await fonts.getByRole('button', { name: 'Cerrar tipografías de marca', exact: true }).click();
-
-        await page.getByRole('button', { name: 'Exportar', exact: true }).click();
-        const exporter = page.getByRole('dialog', { name: 'Exportar diseño' });
-        await exporter.getByLabel('Formato', { exact: true }).selectOption('png');
-        const downloaded = page.waitForEvent('download');
-        await exporter.getByRole('button', { name: 'Descargar', exact: true }).click();
-        const file = await downloaded;
-        const output = info.outputPath('studio-export.png');
-        await file.saveAs(output);
-        const bytes = fs.readFileSync(output);
-        expect(bytes.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
-        expect(bytes.readUInt32BE(16)).toBe(1080);
-        expect(bytes.readUInt32BE(20)).toBe(1080);
-        await page.getByRole('button', { name: 'Cerrar exportación', exact: true }).click();
-
-        // La primera acción de esta instancia del editor abre la exportación y crea el borrador.
-        await page.reload();
-        await page.getByRole('button', { name: 'Usar en publicación', exact: true }).click();
-        await expect(page).toHaveURL(/\/posts\/\d+\/edit$/);
-        await expect(page.getByRole('button', { name: 'Quitar', exact: true })).toHaveCount(1);
-        await expect(page.locator('aside img')).toBeVisible();
-    } finally {
+test.describe('Editor del Estudio', { tag: '@responsive' }, () => {
+    test('Studio: design persists, exports real PNG and starts a publication in its brand', async ({ page }, info) => {
+        const user = e2eUser(info.project.name);
         cleanComposerBrands(user.email);
-    }
+        const brand = seedComposerBrand(user.email, `studio-${stamp()}-${info.project.name}`);
+        try {
+            await loginAs(page, user);
+            await page.goto(`/studio?brand_id=${brand.id}`);
+            await expect(page.getByRole('heading', { name: 'Estudio creativo', exact: true })).toBeVisible();
+            await page.getByRole('button', { name: 'Nuevo diseño', exact: true }).click();
+            const dialog = page.getByRole('dialog', { name: 'Nuevo diseño' });
+            await dialog.getByLabel('Nombre', { exact: true }).fill('Lanzamiento de la marca');
+            await dialog.getByRole('button', { name: 'Crear diseño', exact: true }).click();
+            await expect(page).toHaveURL(/\/studio\/designs\/\d+\/edit$/);
+            await expect(page.getByLabel('Nombre del diseño', { exact: true })).toHaveValue('Lanzamiento de la marca');
+            await page.getByRole('button', { name: 'Añadir texto', exact: true }).click();
+            await page.getByRole('tab', { name: 'Propiedades', exact: true }).click();
+            await page.getByLabel('Contenido del texto', { exact: true }).fill('Hola, nueva colección');
+            await page.getByRole('button', { name: 'Guardar ahora', exact: true }).click();
+            await expect(page.getByTestId('studio-save-status')).toHaveText('Guardado');
+            await page.reload();
+            await expect(page.getByTestId('studio-layer')).toHaveCount(1);
+            await expect(page.getByRole('button', { name: 'Añadir texto', exact: true })).toBeEnabled();
+            expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+            await page.screenshot({ path: info.outputPath('studio-editor.png'), fullPage: true });
+
+            const fontsLoaded = page.waitForResponse(response =>
+                /\/brands\/\d+\/(?:studio\/fonts|design-fonts)$/.test(new URL(response.url()).pathname)
+                    && response.request().method() === 'GET',
+            );
+            await page.getByRole('button', { name: 'Tipografías de marca', exact: true }).click();
+            const fonts = page.getByRole('dialog', { name: 'Tipografías de marca', exact: true });
+            await expect(fonts).toBeVisible();
+            expect((await fontsLoaded).status()).toBe(200);
+            await fonts.getByRole('button', { name: 'Cerrar tipografías de marca', exact: true }).click();
+
+            await page.getByRole('button', { name: 'Exportar', exact: true }).click();
+            const exporter = page.getByRole('dialog', { name: 'Exportar diseño' });
+            await exporter.getByLabel('Formato', { exact: true }).selectOption('png');
+            const downloaded = page.waitForEvent('download');
+            await exporter.getByRole('button', { name: 'Descargar', exact: true }).click();
+            const file = await downloaded;
+            const output = info.outputPath('studio-export.png');
+            await file.saveAs(output);
+            const bytes = fs.readFileSync(output);
+            expect(bytes.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+            expect(bytes.readUInt32BE(16)).toBe(1080);
+            expect(bytes.readUInt32BE(20)).toBe(1080);
+            await page.getByRole('button', { name: 'Cerrar exportación', exact: true }).click();
+
+            // La primera acción de esta instancia del editor abre la exportación y crea el borrador.
+            await page.reload();
+            await page.getByRole('button', { name: 'Usar en publicación', exact: true }).click();
+            await expect(page).toHaveURL(/\/posts\/\d+\/edit$/);
+            await expect(page.getByRole('button', { name: 'Quitar', exact: true })).toHaveCount(1);
+            await expect(page.locator('aside img')).toBeVisible();
+        } finally {
+            cleanComposerBrands(user.email);
+        }
+    });
 });
 
 
@@ -130,7 +132,11 @@ test('Studio: undo, page ordering and portable JPEG/WebP/SVG/PDF exports retain 
         expect(manifest[entry]?.file, entry).toBeTruthy();
         return '/build/' + manifest[entry].file;
     };
-    const dialogAssets = studioDialogNames.map(name => assetPath(`resources/js/Components/Studio/${name}.vue`));
+    const dialogAssets = studioDialogNames.map(name => {
+        const source = `resources/js/Components/Studio/${name}.vue`;
+        const sharedChunk = Object.keys(manifest).find(key => key.startsWith(`_${name}-`) && key.endsWith('.js'));
+        return assetPath(manifest[source] ? source : (sharedChunk ?? source));
+    });
     const exportChunk = assetPath('resources/js/Components/Studio/ExportDialog.vue');
     const pdfChunk = assetPath('node_modules/pdf-lib/es/index.js');
     const user = e2eUser(info.project.name);
@@ -149,14 +155,14 @@ test('Studio: undo, page ordering and portable JPEG/WebP/SVG/PDF exports retain 
         await expect(page.getByTestId('studio-layer')).toHaveCount(1);
         await page.getByRole('button', { name: 'Rehacer', exact: true }).click();
         await expect(page.getByTestId('studio-layer')).toHaveCount(2);
-        await page.getByTestId('studio-layer').first().getByRole('button').first().click();
-        await page.getByRole('button', { name: 'Propiedades', exact: true }).click();
+        await page.getByTestId('studio-layer').nth(0).locator('button[aria-pressed]').click();
+        await page.getByRole('tab', { name: 'Propiedades', exact: true }).click();
         await page.getByLabel('Contenido del texto', { exact: true }).fill('Página original');
         await page.getByRole('button', { name: 'Duplicar página', exact: true }).click();
-        await page.getByRole('button', { name: 'Propiedades', exact: true }).click();
-        await page.getByRole('button', { name: 'Capas', exact: true }).click();
-        await page.getByTestId('studio-layer').getByRole('button').first().click();
-        await page.getByRole('button', { name: 'Propiedades', exact: true }).click();
+        await page.getByRole('tab', { name: 'Propiedades', exact: true }).click();
+        await page.getByRole('tab', { name: 'Capas', exact: true }).click();
+        await page.getByTestId('studio-layer').nth(0).locator('button[aria-pressed]').click();
+        await page.getByRole('tab', { name: 'Propiedades', exact: true }).click();
         await page.getByLabel('Contenido del texto', { exact: true }).fill('Página duplicada');
         await page.getByRole('button', { name: '← Mover página', exact: true }).click();
         await page.getByRole('button', { name: 'Guardar ahora', exact: true }).click();
@@ -225,7 +231,7 @@ test('Studio: a stale revision preserves local edits and can recover the server 
             return response.status;
         }, designUrl);
         expect(remoteStatus).toBe(200);
-        await page.getByRole('button', { name: 'Propiedades', exact: true }).click();
+        await page.getByRole('tab', { name: 'Propiedades', exact: true }).click();
         await page.getByLabel('Contenido del texto', { exact: true }).fill('Mi cambio local conservado');
         await page.getByRole('button', { name: 'Guardar ahora', exact: true }).click();
         await expect(page.getByTestId('studio-save-status')).toHaveText('Conflicto de revisión');
@@ -307,27 +313,29 @@ test('Studio: folders are renamed, designs move between them and deleting a fold
     } finally { cleanComposerBrands(user.email); }
 });
 
-test('T-58 · el conflicto al guardar una plantilla deja visibles las acciones de recuperación', { tag: '@responsive' }, async ({ page }, info) => {
-    const user = e2eUser(info.project.name);
-    cleanComposerBrands(user.email);
-    const brand = seedComposerBrand(user.email, `studio-template-conflict-${stamp()}-${info.project.name}`);
-    try {
-        await loginAs(page, user);
-        await page.goto(`/studio?brand_id=${brand.id}`);
-        await page.getByRole('button', { name: 'Nuevo diseño', exact: true }).click();
-        await page.getByRole('dialog', { name: 'Nuevo diseño' }).getByRole('button', { name: 'Crear diseño', exact: true }).click();
-        await expect(page).toHaveURL(/\/studio\/designs\/\d+\/edit$/);
-        await page.route('**/studio/designs/*/template', request => request.fulfill({
-            status: 409, json: { message: 'El diseño cambió en otra sesión.' },
-        }));
-
-        await page.getByRole('button', { name: 'Guardar como plantilla', exact: true }).click();
-        const dialog = page.getByRole('dialog', { name: 'Guardar como plantilla', exact: true });
-        await dialog.getByRole('button', { name: 'Guardar plantilla', exact: true }).click();
-        await expect(page.getByTestId('studio-save-status')).toHaveText('Conflicto de revisión');
-        await expect(dialog).toBeHidden();
-        await expect(page.getByRole('button', { name: 'Guardar como copia', exact: true })).toBeVisible();
-    } finally {
+test.describe('Editor del Estudio', { tag: '@responsive' }, () => {
+    test('T-58 · el conflicto al guardar una plantilla deja visibles las acciones de recuperación', async ({ page }, info) => {
+        const user = e2eUser(info.project.name);
         cleanComposerBrands(user.email);
-    }
+        const brand = seedComposerBrand(user.email, `studio-template-conflict-${stamp()}-${info.project.name}`);
+        try {
+            await loginAs(page, user);
+            await page.goto(`/studio?brand_id=${brand.id}`);
+            await page.getByRole('button', { name: 'Nuevo diseño', exact: true }).click();
+            await page.getByRole('dialog', { name: 'Nuevo diseño' }).getByRole('button', { name: 'Crear diseño', exact: true }).click();
+            await expect(page).toHaveURL(/\/studio\/designs\/\d+\/edit$/);
+            await page.route('**/studio/designs/*/template', request => request.fulfill({
+                status: 409, json: { message: 'El diseño cambió en otra sesión.' },
+            }));
+
+            await page.getByRole('button', { name: 'Guardar como plantilla', exact: true }).click();
+            const dialog = page.getByRole('dialog', { name: 'Guardar como plantilla', exact: true });
+            await dialog.getByRole('button', { name: 'Guardar plantilla', exact: true }).click();
+            await expect(page.getByTestId('studio-save-status')).toHaveText('Conflicto de revisión');
+            await expect(dialog).toBeHidden();
+            await expect(page.getByRole('button', { name: 'Guardar como copia', exact: true })).toBeVisible();
+        } finally {
+            cleanComposerBrands(user.email);
+        }
+    });
 });

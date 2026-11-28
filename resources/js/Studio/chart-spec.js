@@ -1,12 +1,13 @@
 import { normalizeChartBinding } from './chart-binding.js';
 import { normalizeBarChartOptions } from './bar-geometry.js';
 
+export const CHART_TEXT_LIMIT = 256;
 const OPTION_FIELDS = ['kind', 'band_gap', 'series_gap', 'palette', 'domain_min', 'domain_max', 'tick_count'];
 const STYLE_DEFAULTS = Object.freeze({ title: '', subtitle: '', source: '', x_title: '', y_title: '',
     fontFamily: 'Arial', fontSize: 16, fontWeight: 'normal', fontStyle: 'normal', text_color: '#111827',
     axis_color: '#64748b', grid_color: '#e2e8f0', background: '#ffffff', legend: true, show_grid: true,
     show_axis: true, category_labels: true, legend_position: 'bottom', value_labels: 'none', label_position: 'outside', category_label_limit: 24 });
-const fail = (path, message) => { throw new TypeError(`${path}: ${message}`); };
+const fail = (path, message, field = path) => { throw Object.assign(new TypeError(`${path}: ${message}`), { field }); };
 
 // Capture descriptors before reading values. Validation never executes a caller's accessor.
 function fields(value, allowed, required, path) {
@@ -59,14 +60,14 @@ export function normalizeChartSpec(value) {
     const proportional = options.kind.endsWith('-proportional');
     if (['bar', 'column', 'bar-multicolor', 'column-multicolor'].includes(options.kind) && binding.series_columns.length !== 1) fail('chart.binding.series_columns', 'esta variante requiere una sola serie.');
     if (proportional) {
-        if ((options.domain_min !== null && options.domain_min !== 0) || (options.domain_max !== null && options.domain_max !== 100)) fail('chart.options', 'el dominio proporcional debe ser 0…100.');
+        if ((options.domain_min !== null && options.domain_min !== 0) || (options.domain_max !== null && options.domain_max !== 100)) fail('chart.options', 'el dominio proporcional debe ser 0…100.', 'chart.options.domain');
     } else if ((options.domain_min !== null && options.domain_min > 0) || (options.domain_max !== null && options.domain_max < 0)
-        || (options.domain_min !== null && options.domain_max !== null && options.domain_min >= options.domain_max)) fail('chart.options', 'el dominio debe incluir cero y no ser degenerado.');
+        || (options.domain_min !== null && options.domain_max !== null && options.domain_min >= options.domain_max)) fail('chart.options', 'el dominio debe incluir cero y no ser degenerado.', 'chart.options.domain');
 
     const capturedStyle = Object.hasOwn(input, 'style') ? fields(input.style, [...Object.keys(STYLE_DEFAULTS), 'font_id'], [], 'chart.style') : {};
     const style = { ...STYLE_DEFAULTS, ...capturedStyle };
     for (const key of ['title', 'subtitle', 'source', 'x_title', 'y_title']) {
-        if (typeof style[key] !== 'string' || [...style[key]].length > 256 || /[\u0000-\u0008\u000b-\u001f\ud800-\udfff]/u.test(style[key])) fail(`chart.style.${key}`, 'texto Unicode válido de 256 caracteres sin controles requerido.');
+        if (typeof style[key] !== 'string' || [...style[key]].length > CHART_TEXT_LIMIT || /[\u0000-\u0008\u000b-\u001f\ud800-\udfff]/u.test(style[key])) fail(`chart.style.${key}`, `texto Unicode válido de ${CHART_TEXT_LIMIT} caracteres sin controles requerido.`);
     }
     if (typeof style.fontFamily !== 'string' || !/^[\p{L}\p{N}][\p{L}\p{N} .,_-]{0,99}$/u.test(style.fontFamily) || /[\r\n]/.test(style.fontFamily)
         || /(?:^|,)\s*StudioFont_/i.test(style.fontFamily)) fail('chart.style.fontFamily', 'familia tipográfica inválida o reservada.');

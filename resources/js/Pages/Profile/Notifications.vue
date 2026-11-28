@@ -3,7 +3,7 @@ import { computed, ref } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import Checkbox from '@/Components/Checkbox.vue';
 import InfoNote from '@/Components/InfoNote.vue';
-import InputError from '@/Components/InputError.vue';
+import FormField from '@/Components/FormField.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { useConfirm } from '@/Composables/useConfirm';
@@ -97,77 +97,112 @@ async function revoke(device) {
                     >Qué avisos quieres recibir</h2
                 >
                 <form class="space-y-3" @submit.prevent="savePreferences">
-                    <label class="flex items-start gap-2 text-sm text-foreground-secondary" for="notify_weekly_digest">
-                        <Checkbox
-                            id="notify_weekly_digest"
-                            v-model:checked="prefs.notify_weekly_digest"
-                            data-testid="pref-weekly-digest"
-                        />
-                        <span
-                            >Resumen semanal: cada lunes por la mañana (hora de tu marca principal), las cifras de la
-                            semana anterior de cada marca comparadas con la previa.</span
-                        >
-                    </label>
-                    <label class="ml-6 flex items-start gap-2 text-sm text-foreground-secondary" for="weekly_digest_ai">
-                        <Checkbox
-                            id="weekly_digest_ai"
-                            v-model:checked="prefs.weekly_digest_ai"
-                            :disabled="!aiAvailable"
-                            class="disabled:opacity-60"
-                            data-testid="pref-weekly-digest-ai"
-                        />
-                        <span
-                            >Añadir un párrafo escrito con IA. Se envía al proveedor solo el nombre de tus marcas y las
-                            cifras agregadas.</span
-                        >
-                    </label>
-                    <label
-                        class="flex items-start gap-2 text-sm text-foreground-secondary"
-                        for="notify_manual_reminder"
+                    <FormField
+                        id="notify_weekly_digest"
+                        :error="prefs.errors.notify_weekly_digest"
+                        v-slot="{ control }"
                     >
-                        <Checkbox
-                            id="notify_manual_reminder"
-                            v-model:checked="prefs.notify_manual_reminder"
-                            data-testid="pref-manual-reminder"
-                        />
-                        <span
-                            >Recordatorio de publicación manual: un aviso antes de la hora de una publicación que tienes
-                            que hacer a mano.</span
+                        <label
+                            class="flex items-start gap-2 text-sm text-foreground-secondary"
+                            for="notify_weekly_digest"
                         >
-                    </label>
-                    <h3 class="pt-2 text-base font-semibold text-foreground-strong">Canales por tipo de aviso</h3>
-                    <InfoNote>
-                        Los correos de verificación, restablecimiento de contraseña y seguridad de la cuenta están
-                        siempre activos. Para recibir push, activa cada dispositivo más abajo.
-                    </InfoNote>
-                    <fieldset
-                        v-for="(channels, type) in prefs.notification_channels"
-                        :key="type"
-                        :disabled="
+                            <Checkbox
+                                v-bind="control"
+                                v-model:checked="prefs.notify_weekly_digest"
+                                data-testid="pref-weekly-digest"
+                            />
+                            <span
+                                >Resumen semanal: cada lunes por la mañana (hora de tu marca principal), las cifras de
+                                la semana anterior de cada marca comparadas con la previa.</span
+                            >
+                        </label>
+                    </FormField>
+                    <FormField id="weekly_digest_ai" :error="prefs.errors.weekly_digest_ai" v-slot="{ control }">
+                        <label
+                            class="ml-6 flex items-start gap-2 text-sm text-foreground-secondary"
+                            for="weekly_digest_ai"
+                        >
+                            <Checkbox
+                                v-bind="control"
+                                v-model:checked="prefs.weekly_digest_ai"
+                                :disabled="!aiAvailable"
+                                class="disabled:opacity-60"
+                                data-testid="pref-weekly-digest-ai"
+                            />
+                            <span
+                                >Añadir un párrafo escrito con IA. Se envía al proveedor solo el nombre de tus marcas y
+                                las cifras agregadas.</span
+                            >
+                        </label>
+                    </FormField>
+                    <FormField
+                        id="notify_manual_reminder"
+                        :error="prefs.errors.notify_manual_reminder"
+                        v-slot="{ control }"
+                    >
+                        <label
+                            class="flex items-start gap-2 text-sm text-foreground-secondary"
+                            for="notify_manual_reminder"
+                        >
+                            <Checkbox
+                                v-bind="control"
+                                v-model:checked="prefs.notify_manual_reminder"
+                                data-testid="pref-manual-reminder"
+                            />
+                            <span
+                                >Recordatorio de publicación manual: un aviso antes de la hora de una publicación que
+                                tienes que hacer a mano.</span
+                            >
+                        </label>
+                    </FormField>
+                    <FormField :error="prefs.errors.notification_channels" v-slot="{ group }">
+                        <fieldset v-bind="group" class="min-w-0 space-y-3">
+                            <legend class="pt-2 text-base font-semibold text-foreground-strong"
+                                >Canales por tipo de aviso</legend
+                            >
+                            <InfoNote>
+                                Los correos de verificación, restablecimiento de contraseña y seguridad de la cuenta
+                                están siempre activos. Para recibir push, activa cada dispositivo más abajo.
+                            </InfoNote>
+                            <FormField
+                                v-for="(channels, type) in prefs.notification_channels"
+                                :key="type"
+                                :error="prefs.errors[`notification_channels.${type}`]"
+                                v-slot="{ group: channelGroup }"
+                            >
+                                <fieldset
+                                    v-bind="channelGroup"
+                                    :disabled="
                             (type === 'weekly_digest' && !prefs.notify_weekly_digest) ||
                             (type === 'manual_reminder' && !prefs.notify_manual_reminder)
                         "
-                        class="min-w-0 space-y-2 rounded-md border border-border px-3 pb-2"
-                    >
-                        <legend class="max-w-full px-1 text-sm font-medium text-foreground">{{
+                                    class="min-w-0 space-y-2 rounded-md border border-border px-3 pb-2"
+                                >
+                                    <legend class="max-w-full px-1 text-sm font-medium text-foreground">{{
                             notificationTypes[type]
-                        }}</legend>
-                        <div class="flex flex-wrap gap-x-4 gap-y-2">
-                            <label
-                                v-for="(_, channel) in channels"
-                                :key="channel"
-                                class="flex items-center gap-2 text-sm text-foreground-secondary"
-                            >
-                                <Checkbox
-                                    :checked="channels[channel] ?? false"
-                                    class="disabled:opacity-60"
-                                    @update:checked="channels[channel] = $event === true"
-                                />
-                                {{ channelNames[channel] }}
-                            </label>
-                        </div>
-                    </fieldset>
-                    <InputError v-for="(message, field) in prefs.errors" :key="field" :message="message" />
+                                    }}</legend>
+                                    <div class="flex flex-wrap gap-x-4 gap-y-2">
+                                        <FormField
+                                            v-for="(_, channel) in channels"
+                                            :key="channel"
+                                            :error="prefs.errors[`notification_channels.${type}.${channel}`]"
+                                            v-slot="{ control }"
+                                        >
+                                            <label class="flex items-center gap-2 text-sm text-foreground-secondary">
+                                                <Checkbox
+                                                    v-bind="control"
+                                                    :checked="channels[channel] ?? false"
+                                                    class="disabled:opacity-60"
+                                                    @update:checked="channels[channel] = $event === true"
+                                                />
+                                                {{ channelNames[channel] }}
+                                            </label>
+                                        </FormField>
+                                    </div>
+                                </fieldset>
+                            </FormField>
+                        </fieldset>
+                    </FormField>
                     <div class="flex flex-wrap items-center gap-4">
                         <PrimaryButton :disabled="prefs.processing" data-testid="pref-save"
                             >Guardar preferencias</PrimaryButton

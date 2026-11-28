@@ -19,8 +19,11 @@ Google no admite máscara: la edición con zona solo funciona con OpenAI. La zon
 
 ## Cuotas y límites
 
+Las peticiones de este panel comparten el saldo diario con el compositor. El saldo de un proveedor respeta tanto su límite propio como el límite compartido. Al encolar una imagen se reserva una unidad por variante. Los trabajos conservan una copia redactada de la voz y la guía de la marca que estaban vigentes al reservar, aunque cambie la ficha mientras esperan ejecución. Un trabajo ya encolado con la versión anterior sigue usando su prompt original.
+
 | Límite | Valor | Dónde |
 |---|---|---|
+| Texto e imágenes al día por usuario | 20 si se conserva el valor por defecto del asistente de texto | `AI_SHARED_DAILY_LIMIT` |
 | Imágenes al día por usuario y proveedor | 20 | `STUDIO_AI_OPENAI_DAILY_LIMIT`, `STUDIO_AI_GOOGLE_DAILY_LIMIT` |
 | Ajuste por usuario | JSON `{"12":{"openai":5}}` | `STUDIO_AI_USER_LIMITS` |
 | Trabajos activos por usuario | 5 | `studio.ai.max_active_jobs` |

@@ -307,3 +307,26 @@ test('reopening retries a failed GIF catalog without submitting later draft text
         panel.close();
     }
 });
+test('profile destructive forms describe the consequence and keep the dialog open during submission', () => {
+    for (const [file, form] of [
+        ['DeleteUserForm', 'form'],
+        ['PasskeysForm', 'deleteForm'],
+        ['LinkedAccountsForm', 'unlinkForm'],
+        ['TwoFactorForm', 'disableForm'],
+    ]) {
+        const source = readFileSync(new URL(`../../resources/js/Pages/Profile/Partials/${file}.vue`, import.meta.url), 'utf8');
+        const dialog = source.match(/<BaseDialog\b[^]*?<\/BaseDialog>/g).at(-1);
+        assert.match(dialog, /role="alertdialog"/, file);
+        const description = dialog.match(/aria-describedby="([^"]+)"/)?.[1];
+        assert.ok(description && dialog.includes(`id="${description}"`), file);
+        assert.ok(dialog.includes(`:closeable="!${form}.processing"`), file);
+    }
+});
+
+test('search, help and onboarding are regular dialogs', () => {
+    for (const file of ['CommandPalette', 'GlobalActions', 'Onboarding']) {
+        const source = readFileSync(new URL(`../../resources/js/Components/${file}.vue`, import.meta.url), 'utf8');
+        assert.match(source, /<BaseDialog\b[^]*?role="dialog"/, file);
+        assert.doesNotMatch(source, /role="alertdialog"/, file);
+    }
+});

@@ -38,7 +38,7 @@ function seedPalette(brandId: number, other: string, word: string) {
 }
 
 const openWithShortcut = (page: Page) => page.keyboard.press('ControlOrMeta+K');
-const paletteDialog = (page: Page) => page.getByRole('alertdialog', { name: 'Buscar', exact: true });
+const paletteDialog = (page: Page) => page.getByRole('dialog', { name: 'Buscar', exact: true });
 
 test.describe('Paleta de comandos', { tag: '@responsive' }, () => {
     test.beforeEach(async ({ page }, info) => {

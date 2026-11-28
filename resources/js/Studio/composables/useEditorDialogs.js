@@ -1,4 +1,4 @@
-import { defineAsyncComponent, getCurrentInstance, onErrorCaptured, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, getCurrentInstance, onErrorCaptured, ref, watch } from 'vue';
 
 const loadExportDialog = () => import('@/Components/Studio/ExportDialog.vue');
 const ExportDialog = defineAsyncComponent(loadExportDialog);
@@ -56,8 +56,55 @@ export function useEditorDialogs({ error, isDisposed, templateSaveOpen, variants
         Promise.all([loadStudioDialog(), loadStudioCollabPanel()]),
     );
 
+    const relatedDialogLoading = ref(false);
+    const relatedDialogError = ref('');
+    const relatedDialogs = {
+        charts: { from: datasetsOpen, mounted: chartsMounted, load: loadStudioChartsDialog },
+        datasets: { from: chartsOpen, mounted: datasetsMounted, load: loadStudioDatasetsDialog },
+    };
+    let switchVersion = 0;
+    watch([datasetsOpen, chartsOpen], () => {
+        switchVersion++;
+        relatedDialogLoading.value = false;
+        relatedDialogError.value = '';
+    }, { flush: 'sync' });
+
+    /** @param {'charts' | 'datasets'} target @param {() => void} open */
+    async function prepareRelatedDialog(target, open) {
+        const { from, mounted, load } = relatedDialogs[target];
+        if (!from.value || isDisposed()) return;
+        if (mounted.value) return open();
+
+        const version = ++switchVersion;
+        relatedDialogLoading.value = true;
+        relatedDialogError.value = '';
+        try {
+            await load();
+            if (version !== switchVersion || isDisposed()) return;
+            mounted.value = true;
+        } catch {
+            if (version === switchVersion && !isDisposed()) {
+                relatedDialogError.value = 'No se pudo cargar el diálogo. Recarga la página.';
+            }
+            return;
+        } finally {
+            if (version === switchVersion) relatedDialogLoading.value = false;
+        }
+        open();
+    }
+
     const exportLoading = ref(false);
     const publishPending = ref(false);
+    const dialogLoading = computed(() => ({
+        export: exportOpen.value && !exportMounted.value,
+        batch: batchOpen.value && !batchMounted.value,
+        template: templateSaveOpen.value && !templateSaveMounted.value,
+        fonts: fontsOpen.value && !fontsMounted.value,
+        datasets: datasetsOpen.value && !datasetsMounted.value,
+        charts: chartsOpen.value && !chartsMounted.value,
+        variants: variantsOpen.value && !variantsMounted.value,
+        collab: collabOpen.value && !collabMounted.value,
+    }));
     const editor = getCurrentInstance()?.proxy;
     if (editor) {
         onErrorCaptured((_, source) => {
@@ -136,6 +183,10 @@ export function useEditorDialogs({ error, isDisposed, templateSaveOpen, variants
         fontsOpen,
         collabOpen,
         exportLoading,
+        dialogLoading,
+        relatedDialogLoading,
+        relatedDialogError,
+        prepareRelatedDialog,
         publishPending,
         publishFromEditor,
         closeEditorDialogs,

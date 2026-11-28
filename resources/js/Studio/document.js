@@ -4,6 +4,26 @@ import { normalizeChartSpec } from './chart-spec.js';
 /** The persisted document is application data, never executable Fabric JSON. */
 export const ELEMENT_TYPES = Object.freeze(['text', 'rect', 'ellipse', 'triangle', 'line', 'path', 'image', 'video', 'group', 'chart', 'table', 'connector']);
 export const DOCUMENT_LIMITS = Object.freeze({ bytes: 2 * 1024 * 1024, pages: 100, elements: 500, depth: 8, minSize: 40, maxSize: 8000 });
+// Colors persisted in Studio designs are independent of the interface theme.
+export const STUDIO_DOCUMENT_COLORS = Object.freeze({
+    element: '#7c3aed',
+    text: '#111827',
+    white: '#ffffff',
+    black: '#000000',
+    transparent: '#00000000',
+    shadow: '#00000066',
+    tableBorder: '#cbd5e1',
+});
+export const DEFAULT_BRAND_PALETTE = Object.freeze([
+    STUDIO_DOCUMENT_COLORS.element,
+    STUDIO_DOCUMENT_COLORS.text,
+    STUDIO_DOCUMENT_COLORS.white,
+]);
+export const STUDIO_CHART_COLOR_EXAMPLES = Object.freeze({
+    palette: `${STUDIO_DOCUMENT_COLORS.element}, #10b98188`,
+    background: '#11223388',
+});
+
 const copy = value => JSON.parse(JSON.stringify(value));
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 const colorPattern = /^#(?:[a-f\d]{3}|[a-f\d]{4}|[a-f\d]{6}|[a-f\d]{8})$/i;
@@ -34,27 +54,27 @@ export function newElement(type = 'rect', patch = {}) {
         id: newId(type), type, name: type === 'text' ? 'Texto' : type === 'image' ? 'Imagen' : type === 'video' ? 'Vídeo' : 'Elemento',
         x: 80, y: 80, width: type === 'text' ? 600 : 260, height: type === 'text' ? 100 : 180,
         scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, opacity: 1, locked: false, visible: true,
-        fill: '#7c3aed', stroke: '', strokeWidth: 0, flipX: false, flipY: false,
+        fill: STUDIO_DOCUMENT_COLORS.element, stroke: '', strokeWidth: 0, flipX: false, flipY: false,
     };
-    if (type === 'text') Object.assign(element, { text: 'Escribe tu texto', fontFamily: 'Arial', fontSize: 64, fontWeight: 'normal', fontStyle: 'normal', textAlign: 'left', underline: false, lineHeight: 1.2, charSpacing: 0, fill: '#111827' });
+    if (type === 'text') Object.assign(element, { text: 'Escribe tu texto', fontFamily: 'Arial', fontSize: 64, fontWeight: 'normal', fontStyle: 'normal', textAlign: 'left', underline: false, lineHeight: 1.2, charSpacing: 0, fill: STUDIO_DOCUMENT_COLORS.text });
     if (type === 'rect') element.radius = 0;
-    if (type === 'line' || type === 'path') Object.assign(element, { fill: '#00000000', stroke: '#7c3aed', strokeWidth: 4 });
+    if (type === 'line' || type === 'path') Object.assign(element, { fill: STUDIO_DOCUMENT_COLORS.transparent, stroke: STUDIO_DOCUMENT_COLORS.element, strokeWidth: 4 });
     if (type === 'group') element.elements = [];
     if (type === 'path') element.path = [['M', 0, 0], ['L', 260, 180]];
     if (type === 'image' || type === 'video') Object.assign(element, { asset_id: null, cropX: 0, cropY: 0, filters: {} });
     if (type === 'video') Object.assign(element, { trimStart: 0, trimEnd: null, volume: 1, muted: false });
     if (type === 'chart') Object.assign(element, { name: 'Gráfico', width: 800, height: 500 });
     if (type === 'table') Object.assign(element, { name: 'Tabla', width: 900, height: 240, table: defaultTable() });
-    if (type === 'connector') Object.assign(element, { name: 'Conector', width: 300, height: 0, from: null, to: null, route: 'straight', arrow: 'end', points: [[0, 0], [300, 0]], fill: '#00000000', stroke: '#7c3aed', strokeWidth: 4 });
+    if (type === 'connector') Object.assign(element, { name: 'Conector', width: 300, height: 0, from: null, to: null, route: 'straight', arrow: 'end', points: [[0, 0], [300, 0]], fill: STUDIO_DOCUMENT_COLORS.transparent, stroke: STUDIO_DOCUMENT_COLORS.element, strokeWidth: 4 });
     return Object.assign(element, patch);
 }
 
 export function defaultTable() {
-    return { rows: [['Concepto', 'Enero', 'Febrero'], ['Ventas', '120', '140'], ['Visitas', '900', '1050']], header: true, fontSize: 28, textColor: '#111827', headerFill: '#7c3aed', headerColor: '#ffffff', cellFill: '#ffffff', borderColor: '#cbd5e1', align: 'left' };
+    return { rows: [['Concepto', 'Enero', 'Febrero'], ['Ventas', '120', '140'], ['Visitas', '900', '1050']], header: true, fontSize: 28, textColor: STUDIO_DOCUMENT_COLORS.text, headerFill: STUDIO_DOCUMENT_COLORS.element, headerColor: STUDIO_DOCUMENT_COLORS.white, cellFill: STUDIO_DOCUMENT_COLORS.white, borderColor: STUDIO_DOCUMENT_COLORS.tableBorder, align: 'left' };
 }
 
 export function blankDocument(width = 1080, height = 1080) {
-    return validateDocument({ schema_version: 1, width, height, pages: [{ id: newId('page'), name: 'Página 1', background: '#ffffff', duration: 5, elements: [] }] });
+    return validateDocument({ schema_version: 1, width, height, pages: [{ id: newId('page'), name: 'Página 1', background: STUDIO_DOCUMENT_COLORS.white, duration: 5, elements: [] }] });
 }
 
 /** Give copies fresh ids and keep connectors attached to the copies that live beside them. */
@@ -297,7 +317,7 @@ export function validateDocument(document) {
         const id = identity(page.id, `${path}.id`, ids);
         if (!Array.isArray(page.elements)) fail(`${path}.elements`, 'debe ser una lista.');
         const count = { value: 0 };
-        const result = { id, name: text(page.name, 255, `${path}.name`, `Página ${i + 1}`), background: normalizeFill(page.background ?? '#ffffff', `${path}.background`), duration: number(page.duration, 0.1, 3600, `${path}.duration`, 5), elements: linkConnectors(page.elements.map((element, j) => normalizeElement(element, `${path}.elements.${j}`, ids, count, 1))) };
+        const result = { id, name: text(page.name, 255, `${path}.name`, `Página ${i + 1}`), background: normalizeFill(page.background ?? STUDIO_DOCUMENT_COLORS.white, `${path}.background`), duration: number(page.duration, 0.1, 3600, `${path}.duration`, 5), elements: linkConnectors(page.elements.map((element, j) => normalizeElement(element, `${path}.elements.${j}`, ids, count, 1))) };
         if (tableCells(result.elements) > MAX_TABLE_CELLS) fail(`${path}.elements`, `las tablas de la página superan las ${MAX_TABLE_CELLS} celdas. Reduce filas o columnas.`);
         if (Object.hasOwn(page, 'notes')) {
             if (typeof page.notes !== 'string') fail(`${path}.notes`, 'debe ser texto de hasta 20000 caracteres.');

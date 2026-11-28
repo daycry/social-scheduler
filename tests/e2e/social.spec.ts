@@ -211,7 +211,7 @@ test.describe('Cuentas vinculadas · perfil', () => {
         await expect(page.getByTestId('linked-google')).toContainText('Vinculada');
 
         await page.getByRole('button', { name: 'Desvincular Google' }).click();
-        const dialog = page.getByRole('dialog');
+        const dialog = page.getByRole('alertdialog', { name: 'Desvincular Google' });
         await expect(dialog).toBeVisible();
         await shot(page, info, 'desvincular-confirmacion');
         await dialog.getByRole('button', { name: 'Desvincular', exact: true }).click();

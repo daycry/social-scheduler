@@ -5,6 +5,12 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Sin publicar]
 
+### Changed — integración del Estudio y Planificación (`2026-11-11-audit-hardening`)
+
+- Estudio aparece después de Planificación en la navegación, incluye Canva e indica la vista activa. Al abrir un diseño propio, el selector cambia a su marca (T-103).
+- Edita colores, tipografías, logotipos, marca de agua, voz y guía de estilo en la pestaña Identidad de la marca. El compositor y el Estudio usan esa guía y comparten el cupo diario de IA para texto e imágenes (T-104).
+- Estudio y Planificación comparten el acento, los controles y los estados vacíos. Al cerrar un desplegable con Escape, el foco vuelve al botón que lo abrió (T-102, T-107).
+
 ### Changed — modo oscuro en las páginas y el Estudio (audit-hardening, T-98)
 
 - El tema elegido se aplica a las páginas sociales, los gráficos de analítica y los controles del Estudio. Los diseños conservan sus colores en el lienzo, las vistas previas y las exportaciones.

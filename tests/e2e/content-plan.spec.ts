@@ -80,7 +80,9 @@ test.describe('Plan de contenido', { tag: '@responsive' }, () => {
         await open(page);
 
         await page.getByLabel('Briefing').fill('La semana que viene, 3 posts sobre el lanzamiento de la nueva hogaza');
-        await page.getByRole('button', { name: 'Proponer plan' }).click();
+        const propose = page.getByRole('button', { name: 'Proponer plan' });
+        await expect(propose).toHaveAccessibleDescription(/se envían.*la voz y la guía de estilo/);
+        await propose.click();
 
         // Tres publicaciones propuestas, con fecha, cuentas y texto, y NADA creado todavía.
         const review = page.getByTestId('plan-review');

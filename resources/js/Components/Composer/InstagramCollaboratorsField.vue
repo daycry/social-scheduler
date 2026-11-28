@@ -31,14 +31,14 @@ function remove(name) {
             <li
                 v-for="name in names"
                 :key="name"
-                class="inline-flex max-w-full items-center gap-1 rounded-lg border border-accent-secondary-border bg-accent-secondary-soft px-2 py-1 text-sm text-accent-secondary-ink"
+                class="inline-flex max-w-full items-center gap-1 rounded-lg border border-accent-border bg-accent-soft px-2 py-1 text-sm text-accent-strong"
             >
                 <span class="min-w-0 break-all">@{{ name }}</span>
                 <button
                     type="button"
                     :disabled="!editable"
                     :aria-label="`Quitar colaborador ${name}`"
-                    class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded hover:bg-accent-secondary-marker disabled:opacity-50"
+                    class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded hover:bg-accent-marker disabled:opacity-50"
                     @click="remove(name)"
                 >
                     <svg

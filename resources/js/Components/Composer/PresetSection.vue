@@ -41,7 +41,7 @@ defineProps({
                 </span>
                 <span
                     v-if="badge"
-                    class="max-w-[30%] truncate rounded-md bg-accent-secondary-soft px-2 py-1 text-[11px] font-medium text-accent-secondary-ink"
+                    class="max-w-[30%] truncate rounded-md bg-accent-soft px-2 py-1 text-[11px] font-medium text-accent-strong"
                     >{{ badge }}</span
                 >
                 <svg

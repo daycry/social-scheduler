@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { NodeTypes } from '@vue/compiler-dom';
+import { parse } from '@vue/compiler-sfc';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
@@ -74,29 +76,17 @@ function declaredColors(source) {
 
 // Match the specific brand artwork or content line, including when it lives in scoped CSS.
 const contentColors = {
-    // Provider marks and their prescribed sign-in buttons, and application/network logos.
-    'Pages/Auth/Login.vue': [
-        /^\s*@apply border-slate-300 bg-white text-slate-800 hover:bg-slate-50;/,
-        /^\s*@apply border-transparent bg-\[#0866ff\] text-white hover:bg-\[#0657db\];/,
-    ],
+    // Application and network logos use their prescribed brand colors.
     'Components/ApplicationLogo.vue': [/stop-color=|(?:fill|stroke)="#fff"/],
     'Components/SocialProviderIcon.vue': [/\bfill=/],
     'Components/NetworkIcon.vue': [
         /^\s*:class="\[dim, brandColor \? 'text-white' : 'bg-accent-fill text-on-accent'\]"$/,
     ],
-    // The authentication QR requires a white quiet zone.
-    'Pages/Profile/Partials/TwoFactorForm.vue': [/^\s*background: white;/],
     // User-owned design defaults, swatches, canvas and output previews.
     'Pages/Campaigns/Index.vue': [/color: '#4f46e5'/],
     'Composables/composer/useComposerCampaigns.js': [/^const DEFAULT_CAMPAIGN_COLOR = '#4f46e5';$/],
-    'Pages/Studio/Index.vue': [/const paletteText =|placeholder="#7c3aed, #111827, #ffffff"/],
     'Pages/Studio/Editor.vue': [/class="m-auto shrink-0 bg-white shadow/],
     'Pages/Studio/Review.vue': [/class="mx-auto h-auto max-w-full bg-white shadow-lg"/],
-    'Components/Studio/CaptionsPanel.vue': [/:value="style\.(fill|stroke|background) \?\?/],
-    'Components/Studio/Inspector.vue': [
-        /const (solid|existing|shadow) =|:value="(?:\(item\.stroke|item\.stroke)|@change="patch\('(fill|shadow)'/,
-    ],
-    'Components/Studio/StudioChartsDialog.vue': [/placeholder="#/],
     'Components/Studio/PresentationDialog.vue': [/state\.value\.blackout|(?:aspect-video).*\bbg-black\b/],
     'Components/Sites/SiteSavedPreview.vue': [/class="mx-auto block h-\[28rem\] max-w-full border-0 bg-white"/],
     'Components/Composer/PreviewPanel.vue': [/class="max-h-72 w-full rounded bg-black object-contain"/],
@@ -156,7 +146,7 @@ for (const [source, color] of [
 
 test('allows semantic colors and non-color arbitrary values', () => {
     for (const source of [
-        'class="text-accent-secondary-ink bg-transparent border-current fill-inherit"',
+        'class="text-accent-strong bg-transparent border-current fill-inherit"',
         'class="text-[11px] border-[3px] bg-[length:100%]"',
         'class="text-[color:var(--brand-red)] bg-[currentColor] from-[transparent] to-[inherit]"',
         'class="text-[var(--brand_red)] bg-[url(/img/red.svg)]"',
@@ -208,4 +198,83 @@ test('application UI uses semantic colors', () => {
     const files = new Set(findings.map(({ file }) => file));
     const sample = findings.slice(0, 20).map(({ file, line, color }) => `${file}:${line} ${color}`);
     assert.equal(findings.length, 0, `${findings.length} fixed colors in ${files.size} files\n${sample.join('\n')}`);
+});
+test('native backdrops fall back to the overlay channels of each theme', () => {
+    const css = readFileSync(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
+    const [light, dark] = [...css.matchAll(/--color-overlay: ([\d ]+);/g)].map(match => match[1]);
+    assert.ok(css.match(/\.base-dialog::backdrop\s*\{([^}]*)\}/)?.[1].includes(`var(--color-overlay, ${light}) / 0.75`));
+    assert.ok(css.match(/:root\.dark[^{}]*\.base-dialog::backdrop\s*\{([^}]*)\}/)?.[1].includes(`var(--color-overlay, ${dark}) / 0.75`));
+});
+
+test('the app shares a single accent family', () => {
+    const css = readFileSync(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
+    const config = readFileSync(new URL('../../tailwind.config.js', import.meta.url), 'utf8');
+    const legacyAccent = /\b(?:accent-secondary|on-accent-secondary|btn-secondary-accent|(?:indigo|violet)-\d+)\b/;
+    const findings = uiFiles().filter((file) => legacyAccent.test(readFileSync(new URL(file, js), 'utf8')));
+    assert.deepEqual(findings, [], 'UI files with a separate accent palette');
+    assert.doesNotMatch(css, legacyAccent);
+    assert.doesNotMatch(config, legacyAccent);
+    assert.match(config, /'accent'/);
+});
+
+test('the studio stage is the only scoped stylesheet', () => {
+    const styles = uiFiles().filter((file) => file.endsWith('.vue')).flatMap((file) => {
+        const source = readFileSync(new URL(file, js), 'utf8');
+        return [...source.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)].map(([, css]) => ({ file, css }));
+    });
+    assert.deepEqual(styles.map(({ file }) => file), ['Pages/Studio/Editor.vue']);
+    assert.match(styles[0].css.trim(), /^\.studio-stage\s*\{[^{}]+\}$/);
+    const css = readFileSync(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
+    assert.match(css, /\.btn-tool\s*\{/);
+    assert.match(css, /\.btn-toggle\s*\{/);
+});
+
+const appCss = readFileSync(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
+const semanticColors = new Set([...appCss.matchAll(/--color-([\w-]+):/g)].map(([, name]) => name));
+
+function templateClasses(node) {
+    if (!node.props) return [];
+    return node.props.flatMap((prop) => {
+        if (prop.type === NodeTypes.ATTRIBUTE && prop.name === 'class') return (prop.value?.content ?? '').split(/\s+/);
+        if (prop.type !== NodeTypes.DIRECTIVE || prop.name !== 'bind' || prop.arg?.content !== 'class') return [];
+        return [...(prop.exp?.content ?? '').matchAll(new RegExp(quoted, 'g'))]
+            .flatMap(([literal]) => literal.slice(1, -1).split(/\s+/));
+    });
+}
+
+function* classLists(node) {
+    yield templateClasses(node);
+    for (const child of node.children ?? []) yield* classLists(child);
+}
+
+function isButtonColor(token) {
+    const utility = token.replace(/^(?:[\w-]+:)+/, '').split('/')[0];
+    const color = utility.match(/^(?:bg|text|border|ring(?:-offset)?|fill|stroke)-(.+)$/)?.[1];
+    return Boolean(color && (semanticColors.has(color) || fixedColors(utility).length));
+}
+
+test('button variants own their colors', () => {
+    const violations = uiFiles().filter((file) => file.endsWith('.vue')).flatMap((file) => {
+        const source = readFileSync(new URL(file, js), 'utf8');
+        const ast = parse(source).descriptor.template?.ast;
+        if (!ast) return [];
+        return [...classLists(ast)]
+            .filter((tokens) => tokens.some((token) => /^btn-[\w-]+$/.test(token)))
+            .flatMap((tokens) => tokens.filter(isButtonColor).map((color) => `${file}: ${color}`));
+    });
+    assert.deepEqual(violations, []);
+});
+
+test('studio controls reuse document colors instead of storing fallback hex values', () => {
+    const files = [
+        'Pages/Studio/Index.vue',
+        'Components/Studio/CaptionsPanel.vue',
+        'Components/Studio/Inspector.vue',
+        'Components/Studio/StudioChartsDialog.vue',
+    ];
+    const findings = files.flatMap((file) => {
+        const source = readFileSync(new URL(file, js), 'utf8');
+        return [...source.matchAll(/#[\da-f]{6}(?:[\da-f]{2})?\b/gi)].map(([color]) => `${file}: ${color}`);
+    });
+    assert.deepEqual(findings, []);
 });

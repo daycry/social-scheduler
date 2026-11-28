@@ -68,7 +68,7 @@ test.describe('axe · autenticadas', { tag: '@responsive' }, () => {
  * A11Y-01 — Login, reto 2FA y Perfil → Seguridad en sus estados (CA-23, CA-24). Usuario E2E propio por proyecto
  * (nunca el demo): cada test parte de «sin 2FA ni passkeys» y lo deja igual.
  */
-test.describe('axe · seguridad de cuenta', () => {
+test.describe('axe · seguridad de cuenta', { tag: '@responsive' }, () => {
     let user: E2eUser;
 
     test.beforeEach(async ({}, info) => {
@@ -77,13 +77,13 @@ test.describe('axe · seguridad de cuenta', () => {
     });
     test.afterEach(() => resetSecurity(user.email));
 
-    test('login con el botón de passkey', { tag: '@responsive' }, async ({ page }) => {
+    test('login con el botón de passkey', async ({ page }) => {
         await page.goto('/login');
         await expect(page.getByRole('button', { name: 'Entrar con passkey' })).toBeVisible();
         await axeYSinDesbordamiento(page, '/login (con passkey)');
     });
 
-    test('reto 2FA: código y código de recuperación', { tag: '@responsive' }, async ({ page }) => {
+    test('reto 2FA: código y código de recuperación', async ({ page }) => {
         enableTwoFactorDirect(user.email);
         await loginUntilChallenge(page, user);
         await axeYSinDesbordamiento(page, '/two-factor-challenge (código)');
@@ -97,7 +97,7 @@ test.describe('axe · seguridad de cuenta', () => {
         await axeYSinDesbordamiento(page, '/two-factor-challenge (con error)');
     });
 
-    test('Perfil → Seguridad: sin 2FA, QR, códigos, 2FA activo, diálogo y passkeys', { tag: '@responsive' }, async ({ page, context }) => {
+    test('Perfil → Seguridad: sin 2FA, QR, códigos, 2FA activo, diálogo y passkeys', async ({ page, context }) => {
         const autenticador = await virtualAuthenticator(context, page);
         await loginAs(page, user);
         await confirmPassword(page, user.password);
@@ -147,7 +147,7 @@ test.describe('axe · seguridad de cuenta', () => {
  * `serious`/`critical` y 0 px de desbordamiento horizontal (375 y 360 px en los proyectos móviles). Proveedor social FALSO
  * (APP_ENV=e2e) y usuario `e2e-sec-*` propio: nunca el demo ni el id 28.
  */
-test.describe('axe · login social, cuentas vinculadas y consentimiento', () => {
+test.describe('axe · login social, cuentas vinculadas y consentimiento', { tag: '@responsive' }, () => {
     let user: E2eUser;
 
     test.beforeEach(async ({}, info) => {
@@ -164,7 +164,7 @@ test.describe('axe · login social, cuentas vinculadas y consentimiento', () => 
         deleteE2eOAuthClients();
     });
 
-    test('login con «Continuar con Google» y «Continuar con Facebook», y con un rechazo en pantalla', { tag: '@responsive' }, async ({ page }) => {
+    test('login con «Continuar con Google» y «Continuar con Facebook», y con un rechazo en pantalla', async ({ page }) => {
         await page.goto('/login');
         await expect(page.getByRole('link', { name: 'Continuar con Google' })).toBeVisible();
         await expect(page.getByRole('link', { name: 'Continuar con Facebook' })).toBeVisible();
@@ -177,7 +177,7 @@ test.describe('axe · login social, cuentas vinculadas y consentimiento', () => 
         await axeYSinDesbordamiento(page, '/login (rechazo del proveedor)');
     });
 
-    test('Perfil → Cuentas vinculadas: sin vincular, vinculada y diálogo de desvincular', { tag: '@responsive' }, async ({ page }) => {
+    test('Perfil → Cuentas vinculadas: sin vincular, vinculada y diálogo de desvincular', async ({ page }) => {
         await loginAs(page, user);
         await confirmPassword(page, user.password);
 
@@ -191,16 +191,16 @@ test.describe('axe · login social, cuentas vinculadas y consentimiento', () => 
         await axeYSinDesbordamiento(page, '/profile (cuenta vinculada)');
 
         await page.getByRole('button', { name: 'Desvincular Google' }).click();
-        await expect(page.getByRole('dialog')).toBeVisible();
+        await expect(page.getByRole('alertdialog', { name: 'Desvincular Google' })).toBeVisible();
         await axeYSinDesbordamiento(page, '/profile (diálogo de desvincular)');
     });
 
-    test('Perfil conserva identificadores únicos al confirmar la eliminación de cuenta', { tag: '@responsive' }, async ({ page }) => {
+    test('Perfil conserva identificadores únicos al confirmar la eliminación de cuenta', async ({ page }) => {
         await loginAs(page, user);
         await confirmPassword(page, user.password);
         await page.goto('/profile');
         await page.getByRole('button', { name: 'Eliminar cuenta', exact: true }).click();
-        const dialog = page.getByRole('dialog', { name: '¿Seguro que quieres eliminar tu cuenta?' });
+        const dialog = page.getByRole('alertdialog', { name: '¿Seguro que quieres eliminar tu cuenta?' });
         const password = dialog.getByLabel('Contraseña', { exact: true });
         await expect(password).toBeFocused();
         const id = await password.getAttribute('id');
@@ -209,7 +209,7 @@ test.describe('axe · login social, cuentas vinculadas y consentimiento', () => 
         await expect(page.locator(`[id="${id}-error"]`)).toHaveCount(1);
     });
 
-    test('consentimiento OAuth: pantalla de autorización y pantalla de error', { tag: '@responsive' }, async ({ page, request, baseURL }) => {
+    test('consentimiento OAuth: pantalla de autorización y pantalla de error', async ({ page, request, baseURL }) => {
         const registered = await request.post('/oauth/register', { data: { client_name: `e2e-a11y-${stamp()}`, redirect_uris: [OAUTH_REDIRECT] } });
         expect(registered.status()).toBe(201);
         const client = await registered.json();
@@ -250,24 +250,26 @@ test.describe('axe · login social, cuentas vinculadas y consentimiento', () => 
     });
 });
 
-test('E2E-12 · el error de acceso queda asociado al campo de correo @responsive', async ({ page }, info) => {
-    await page.goto('/login');
-    const email = page.getByLabel('Correo electrónico');
-    await email.fill(`e2e-invalid-${stamp()}-${info.project.name}@example.test`);
-    await page.getByLabel('Contraseña', { exact: true }).fill('Fixture-invalid-Aa1!');
-    await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+test.describe('E2E-12 · acceso', { tag: '@responsive' }, () => {
+    test('E2E-12 · el error de acceso queda asociado al campo de correo', async ({ page }, info) => {
+        await page.goto('/login');
+        const email = page.getByLabel('Correo electrónico');
+        await email.fill(`e2e-invalid-${stamp()}-${info.project.name}@example.test`);
+        await page.getByLabel('Contraseña', { exact: true }).fill('Fixture-invalid-Aa1!');
+        await page.getByRole('button', { name: 'Entrar', exact: true }).click();
 
-    const error = page.getByRole('alert').filter({ hasText: 'Estas credenciales no coinciden con nuestros registros.' });
-    await expect(error).toBeVisible();
-    await expect(email).toHaveAttribute('aria-invalid', 'true');
-    await expect(email).toHaveAccessibleDescription(await error.innerText());
-    await axeYSinDesbordamiento(page, 'Inicio de sesión con error asociado');
+        const error = page.getByRole('alert').filter({ hasText: 'Estas credenciales no coinciden con nuestros registros.' });
+        await expect(error).toBeVisible();
+        await expect(email).toHaveAttribute('aria-invalid', 'true');
+        await expect(email).toHaveAccessibleDescription(await error.innerText());
+        await axeYSinDesbordamiento(page, 'Inicio de sesión con error asociado');
+    });
 });
 
-test.describe('E2E-12 · pestañas del área autenticada', () => {
+test.describe('E2E-12 · pestañas del área autenticada', { tag: '@responsive' }, () => {
     test.use({ storageState: AUTH_FILE });
 
-    test('Calendario navega con flechas y anuncia el panel activo @responsive', async ({ page }) => {
+    test('Calendario navega con flechas y anuncia el panel activo', async ({ page }) => {
         await page.goto('/calendar?view=week');
         const tabs = page.getByRole('tablist', { name: 'Vista del calendario' });
         const week = tabs.getByRole('tab', { name: 'Semana', exact: true });
@@ -293,7 +295,7 @@ test.describe('E2E-12 · pestañas del área autenticada', () => {
         await axeYSinDesbordamiento(page, 'Calendario con navegación por pestañas');
     });
 
-    test('las pestañas de instalación de MCP conservan foco y panel @responsive', async ({ page }) => {
+    test('las pestañas de instalación de MCP conservan foco y panel', async ({ page }) => {
         await page.goto('/api-keys');
         const tabs = page.getByRole('tablist', { name: 'Cliente' });
         const first = tabs.getByRole('tab', { name: 'Claude Code', exact: true });
@@ -311,7 +313,7 @@ test.describe('E2E-12 · pestañas del área autenticada', () => {
         await expect(page.getByRole('tabpanel', { name: 'Claude Code' })).toBeFocused();
     });
 
-    test('API keys enfoca el grupo de permisos rechazado por el servidor @responsive', async ({ page }) => {
+    test('API keys enfoca el grupo de permisos rechazado por el servidor', async ({ page }) => {
         await page.goto('/api-keys');
         await page.getByLabel('Nombre (p. ej. Claude Desktop)').fill('Permisos no válidos');
         await page.route('**/api-keys', async route => {

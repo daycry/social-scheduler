@@ -42,7 +42,11 @@ Página **Plan de contenido** (`GET content-plan`, `Pages/Posts/Plan.vue`; entra
 - **MCP**: no se expone. El cliente MCP ya es un LLM que redacta el plan y crea las publicaciones con `CreatePost`/`BatchPosts` (cada una explícita); un plan «propuesto» por el servidor duplicaría el gasto de IA sin aportar nada.
 - **Pruebas**: `tests/Feature/Ai/ContentPlanTest.php` (Pest, `Http::fake`) y `tests/e2e/content-plan.spec.ts` (E2E-32, con la IA falsa del servidor desechable); probar con la clave real es la prueba manual M-05.
 
-## Política de cuota (única)
+## Política de cuota compartida
+
+La [Identidad de marca](estudio.md) aporta guía de estilo y voz al generar texto para esa marca. El asistente redacta correos, teléfonos y enlaces de esos datos antes de enviarlos. Las indicaciones de estilo viajan delimitadas del encargo.
+
+Desde T-104 se comparte un límite diario por usuario entre compositor, texto de Studio e imágenes de Studio. Cada petición de texto y cada imagen reservada cuentan como una unidad. El día empieza a las 00:00 UTC. `AI_SHARED_DAILY_LIMIT` hereda `AI_ASSISTANT_DAILY_LIMIT` si queda sin configurar. Siguen aplicándose el límite de texto, el de cada proveedor de imagen y el global de texto. La respuesta de estado muestra el saldo efectivo.
 
 Vale para `suggest`, «Escribe cuándo», «Adaptar a cada red», el plan de contenido, el texto alternativo y las automatizaciones del estudio (`complete`, con y sin `$usable`):
 

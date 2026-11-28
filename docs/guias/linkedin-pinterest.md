@@ -1,6 +1,6 @@
 # LinkedIn y Pinterest: apps, permisos y tablero
 
-LinkedIn y Pinterest se conectan por OAuth como las demás redes y publican por la cola `publish`. Cada red solo se ofrece si su app está configurada (`LINKEDIN_CLIENT_ID` o `PINTEREST_APP_ID` no vacíos y `*_ENABLED` distinto de `false`). Están probadas con simulaciones; los smokes reales son CS-M-02 y CS-M-03 en [pendientes manuales](../referencia/pendientes-manuales.md). La analítica de ambas no tiene lector: las métricas salen como «no disponible», nunca como cero.
+LinkedIn y Pinterest se conectan por OAuth como las demás redes y publican por la cola `publish`. Cada red solo se ofrece si su app está configurada (`LINKEDIN_CLIENT_ID` o `PINTEREST_APP_ID` no vacíos y `*_ENABLED` distinto de `false`). Las pruebas locales usan simulaciones. Los smokes reales de publicación son CS-M-02 y CS-M-03. Pinterest ofrece analítica con acceso estándar de producción. Las métricas de LinkedIn figuran como «no disponible». [Pendientes manuales](../referencia/pendientes-manuales.md)
 
 ## LinkedIn
 

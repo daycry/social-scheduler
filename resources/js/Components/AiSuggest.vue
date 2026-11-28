@@ -6,7 +6,7 @@ import { ref } from 'vue';
 /**
  * Botón «Sugerir texto» del asistente IA opcional (T-14). Comparte el estado y la cuota con el resto del compositor. Uso en el compositor:
  *   <AiSuggest :brand-id="brand.id" network="instagram" @use="(t) => (form.text = t)" />
- * Solo se envía la idea escrita aquí (sin emails, teléfonos ni enlaces), el nombre de la marca y la red.
+ * La petición usa la idea, la red y la identidad de marca redactada cuando se ha configurado.
  */
 const props = defineProps({
     brandId: { type: Number, default: null },
@@ -66,6 +66,9 @@ const use = () => {
                 >
                 <textarea v-model="brief" rows="2" maxlength="500" class="field"></textarea>
             </label>
+            <p v-if="brandId" class="text-xs text-foreground-subtle">
+                La IA usa la voz y la guía de estilo guardadas en la ficha de esta marca.
+            </p>
             <div class="flex items-center gap-3">
                 <button
                     type="button"

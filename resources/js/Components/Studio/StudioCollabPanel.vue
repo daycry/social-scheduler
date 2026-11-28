@@ -226,7 +226,7 @@ const restore = version => run(async () => {
                 >
                     <div class="flex flex-wrap items-center gap-2 text-[11px] text-foreground-subtle"
                         ><span
-                            class="rounded-full bg-accent-secondary-soft px-2 py-0.5 font-medium text-accent-secondary-ink"
+                            class="rounded-full bg-accent-soft px-2 py-0.5 font-medium text-accent-strong"
                             >{{ anchorLabel(thread.root) }}</span
                         ><span
                             v-if="thread.root.resolved"
@@ -253,7 +253,7 @@ const restore = version => run(async () => {
                         <button
                             v-if="access.can_comment"
                             type="button"
-                            class="text-accent-secondary-ink hover:underline"
+                            class="text-accent-strong hover:underline"
                             @click="replyTo = replyTo === thread.root.id ? null : thread.root.id"
                             >Responder</button
                         >

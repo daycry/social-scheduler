@@ -182,9 +182,3 @@ const hoverRows = computed(() => {
         </div>
     </div>
 </template>
-
-<style scoped>
-.chart-series {
-    --chart-series: color-mix(in srgb, var(--series-color) var(--chart-brand-share), rgb(var(--color-foreground-strong)));
-}
-</style>

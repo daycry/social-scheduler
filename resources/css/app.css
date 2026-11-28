@@ -24,17 +24,11 @@
         --color-accent-strong: 67 56 202;
         --color-accent-soft: 238 242 255;
         --color-accent-marker: 224 231 255;
+        --color-accent-border: 165 180 252;
         --color-accent-fill: 79 70 229;
         --color-accent-hover: 96 98 237;
         --color-accent-active: 67 56 202;
         --color-on-accent: 255 255 255;
-        --color-accent-secondary-ink: 109 40 217;
-        --color-accent-secondary-soft: 245 243 255;
-        --color-accent-secondary-marker: 237 233 254;
-        --color-accent-secondary-border: 196 181 253;
-        --color-accent-secondary-fill: 109 40 217;
-        --color-accent-secondary-hover: 91 33 182;
-        --color-on-accent-secondary: 255 255 255;
         --color-check: 79 70 229;
         --color-danger: 209 33 33;
         --color-danger-fill: 220 38 38;
@@ -103,17 +97,11 @@
         --color-accent-strong: 199 210 254;
         --color-accent-soft: 40 45 80;
         --color-accent-marker: 48 58 102;
+        --color-accent-border: 99 102 177;
         --color-accent-fill: 165 180 252;
         --color-accent-hover: 199 210 254;
         --color-accent-active: 129 140 248;
         --color-on-accent: 15 23 42;
-        --color-accent-secondary-ink: 221 214 254;
-        --color-accent-secondary-soft: 44 34 73;
-        --color-accent-secondary-marker: 55 42 92;
-        --color-accent-secondary-border: 116 96 163;
-        --color-accent-secondary-fill: 196 181 253;
-        --color-accent-secondary-hover: 221 214 254;
-        --color-on-accent-secondary: 27 19 52;
         --color-check: 99 102 241;
         --color-danger: 252 165 165;
         --color-danger-fill: 248 113 113;
@@ -217,8 +205,13 @@
         @apply bg-surface-raised text-foreground;
     }
 
+    /* Algunos navegadores no heredan las propiedades personalizadas en ::backdrop. */
     .base-dialog::backdrop {
-        @apply bg-overlay/75;
+        background-color: rgb(var(--color-overlay, 107 114 128) / 0.75);
+    }
+
+    :root.dark .base-dialog::backdrop {
+        background-color: rgb(var(--color-overlay, 2 6 23) / 0.75);
     }
 
     .dialog-panel {
@@ -270,7 +263,7 @@
     }
 
     .composer-preset-toggle {
-        @apply relative h-5 w-9 shrink-0 cursor-pointer appearance-none rounded-full border-0 bg-control-border shadow-inner transition-colors checked:bg-accent-secondary-fill focus:ring-focus disabled:cursor-not-allowed disabled:opacity-50;
+        @apply relative h-5 w-9 shrink-0 cursor-pointer appearance-none rounded-full border-0 bg-control-border shadow-inner transition-colors checked:bg-accent-fill focus:ring-focus disabled:cursor-not-allowed disabled:opacity-50;
         background-image: none !important;
     }
 
@@ -280,7 +273,7 @@
     }
 
     .composer-preset-toggle:checked::after {
-        @apply bg-on-accent-secondary;
+        @apply bg-on-accent;
         transform: translateX(1rem);
     }
 
@@ -302,16 +295,68 @@
         @apply btn bg-accent-fill text-on-accent shadow-sm hover:bg-accent-hover active:bg-accent-active;
     }
 
-    .btn-secondary-accent {
-        @apply btn bg-accent-secondary-fill text-on-accent-secondary shadow-sm hover:bg-accent-secondary-hover;
-    }
-
     .btn-secondary {
         @apply btn border border-control-border bg-surface text-foreground-secondary shadow-sm hover:bg-canvas;
     }
 
+    .btn-tool {
+        @apply btn-secondary min-h-[30px] px-2.5 py-1.5 text-xs font-medium;
+    }
+
+    .btn-tool-danger {
+        @apply btn-tool text-danger;
+    }
+
+    .btn-toggle {
+        @apply btn-tool aria-pressed:border-focus aria-pressed:bg-accent-marker aria-pressed:text-accent-strong aria-selected:border-focus aria-selected:bg-accent-marker aria-selected:text-accent-strong;
+    }
+
+    .btn-danger-outline {
+        @apply btn-secondary text-danger;
+    }
+
+    .btn-primary-split {
+        @apply btn-primary border-l border-focus;
+    }
+
+    .btn-icon-close {
+        @apply flex h-9 w-9 items-center justify-center rounded-lg text-2xl text-foreground-subtle hover:bg-surface-hover;
+    }
+
     .btn-danger {
         @apply btn bg-danger-fill text-on-danger shadow-sm hover:bg-danger-hover active:bg-danger-active;
+    }
+
+    /* Cada proveedor conserva los colores de su botón de marca en ambos temas. */
+    .google-sign-in {
+        @apply border-slate-300 bg-white text-slate-800 hover:bg-slate-50;
+    }
+
+    .facebook-sign-in {
+        @apply border-transparent bg-[#0866ff] text-white hover:bg-[#0657db];
+    }
+
+    /* El margen blanco prolonga la zona de silencio del QR. */
+    .totp-qr {
+        background: white;
+    }
+
+    .chart-series {
+        --chart-series: color-mix(in srgb, var(--series-color) var(--chart-brand-share), rgb(var(--color-foreground-strong)));
+    }
+
+    .datasets-dialog select.field {
+        appearance: auto;
+        background-image: none;
+    }
+
+    .datasets-dialog .field:disabled {
+        @apply bg-canvas text-foreground-subtle;
+    }
+
+    .datasets-dialog :is(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+        outline: 3px solid rgb(var(--color-focus));
+        outline-offset: 2px;
     }
 
     .link {

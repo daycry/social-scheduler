@@ -1,4 +1,5 @@
 <script setup>
+import ClientPagination from '@/Components/ClientPagination.vue';
 import { requestJson } from '@/lib/http';
 import { onBeforeUnmount, ref, watch } from 'vue';
 import StudioDialog from './StudioDialog.vue';
@@ -116,10 +117,10 @@ onBeforeUnmount(() => { disposed = true; generation++; requests.forEach(controll
                 diseños conservan la referencia al archivo original.</p
             >
             <fieldset
-                class="space-y-3 rounded-2xl border border-dashed border-accent-secondary-border bg-accent-secondary-soft/50 p-4"
+                class="space-y-3 rounded-2xl border border-dashed border-accent-border bg-accent-soft/50 p-4"
                 :disabled="busy"
             >
-                <legend class="px-1 text-sm font-semibold text-accent-secondary-ink">Añadir una tipografía</legend>
+                <legend class="px-1 text-sm font-semibold text-accent-strong">Añadir una tipografía</legend>
                 <label class="block text-sm font-medium"
                     >Nombre de la tipografía <span class="font-normal text-foreground-subtle">(opcional)</span
                     ><input
@@ -133,7 +134,7 @@ onBeforeUnmount(() => { disposed = true; generation++; requests.forEach(controll
                     type="file"
                     accept=".ttf,.otf,.woff,.woff2"
                     aria-label="Subir tipografía"
-                    class="block w-full min-w-0 text-xs text-foreground-muted file:mr-3 file:rounded-lg file:border-0 file:bg-accent-secondary-fill file:px-3 file:py-2 file:font-semibold file:text-on-accent-secondary"
+                    class="block w-full min-w-0 text-xs text-foreground-muted file:mr-3 file:rounded-lg file:border-0 file:bg-accent-fill file:px-3 file:py-2 file:font-semibold file:text-on-accent"
                     @change="upload"
                 />
                 <p class="text-xs leading-relaxed text-foreground-subtle"
@@ -164,7 +165,7 @@ onBeforeUnmount(() => { disposed = true; generation++; requests.forEach(controll
             <p
                 v-if="status"
                 role="status"
-                class="rounded-xl bg-accent-secondary-soft p-3 text-sm text-accent-secondary-ink"
+                class="rounded-xl bg-accent-soft p-3 text-sm text-accent-strong"
                 >{{ status }}</p
             >
             <p v-if="busy" role="status" class="text-sm text-foreground-subtle">Preparando tipografías…</p>
@@ -223,28 +224,15 @@ onBeforeUnmount(() => { disposed = true; generation++; requests.forEach(controll
                 class="rounded-xl border border-dashed border-border p-6 text-center text-sm text-foreground-subtle"
                 >{{ query ? 'No hay tipografías con esa búsqueda.' : archived ? 'No hay tipografías archivadas.' : 'Sube tu primera tipografía para empezar.' }}</p
             >
-            <nav
+            <ClientPagination
                 v-if="pagination.last_page > 1"
-                class="flex flex-wrap items-center justify-between gap-3 text-xs"
-                aria-label="Paginación de tipografías"
-                ><button
-                    type="button"
-                    class="btn-secondary text-xs"
-                    aria-label="Página anterior de tipografías"
-                    :disabled="busy || pagination.current_page <= 1"
-                    @click="load(pagination.current_page - 1)"
-                    >Anterior</button
-                ><span
-                    >{{ pagination.current_page }} / {{ pagination.last_page }} ·
-                    {{ pagination.total }} tipografías</span
-                ><button
-                    type="button"
-                    class="btn-secondary text-xs"
-                    aria-label="Página siguiente de tipografías"
-                    :disabled="busy || pagination.current_page >= pagination.last_page"
-                    @click="load(pagination.current_page + 1)"
-                    >Siguiente</button
-                ></nav
+                label="Paginación de tipografías"
+                :page="pagination.current_page"
+                :last-page="pagination.last_page"
+                :busy="busy"
+                @change="load"
+            >
+                · {{ pagination.total }} tipografías</ClientPagination
             >
             <p class="border-t border-border-subtle pt-4 text-xs leading-relaxed text-foreground-subtle"
                 >Archivar oculta una fuente del selector sin alterar los diseños existentes. Para eliminar sus bytes,

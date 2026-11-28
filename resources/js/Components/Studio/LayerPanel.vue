@@ -20,7 +20,7 @@ const names = { text: 'Texto', rect: 'Rectángulo', ellipse: 'Elipse', triangle:
                 :key="layer.id"
                 data-testid="studio-layer"
                 class="flex min-w-0 items-center gap-1 rounded-xl border p-1.5"
-                :class="selectedIds.has(layer.id) ? 'border-accent-secondary-border bg-accent-secondary-soft' : 'border-border bg-surface'"
+                :class="selectedIds.has(layer.id) ? 'border-accent-border bg-accent-soft' : 'border-border bg-surface'"
             >
                 <button
                     type="button"

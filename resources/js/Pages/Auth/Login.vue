@@ -206,14 +206,3 @@ const submit = () => {
         >
     </GuestLayout>
 </template>
-
-<style scoped>
-/* Cada proveedor conserva los colores de su botón de marca en ambas paletas. */
-.google-sign-in {
-    @apply border-slate-300 bg-white text-slate-800 hover:bg-slate-50;
-}
-
-.facebook-sign-in {
-    @apply border-transparent bg-[#0866ff] text-white hover:bg-[#0657db];
-}
-</style>

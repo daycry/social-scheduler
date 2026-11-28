@@ -175,3 +175,62 @@ test('T-18 · compositor: LinkedIn y Pinterest se ofrecen con su contador de car
         expect(w.errors, w.errors.join('\n')).toEqual([]);
     },
 );
+
+test('E2E-05 · Pinterest carga todos los tableros y actualiza los de la segunda página', { tag: '@responsive' },
+    async ({ page }, info) => {
+        const secondPage = path.join(runRoot, 'pinterest-boards-page-two.json');
+        const initialBoard = { id: '101', name: 'Tablero de temporada' };
+        const renamedBoard = { ...initialBoard, name: 'Tablero de invierno' };
+        const newBoard = { id: '102', name: 'Próxima temporada' };
+        const persistedBoards = () => {
+            const out = artisan(
+                String.raw`$account = App\Models\SocialAccount::withoutUserScope()->where('brand_id', ${brand.id})->where('network', 'pinterest')->sole(); ` +
+                    String.raw`echo 'BOARDS:' . json_encode($account->meta, JSON_THROW_ON_ERROR);`,
+            );
+
+            return JSON.parse(out.match(/^BOARDS:(\{.*\})$/m)![1]) as {
+                boards: { id: string; name: string }[];
+                boards_partial: boolean;
+                boards_refreshed_at?: string;
+            };
+        };
+        fs.writeFileSync(secondPage, JSON.stringify([initialBoard]));
+
+        try {
+            await page.goto(`/brands/${brand.id}/connections`);
+            await settle(page);
+            const pinterest = page.locator('section[data-network="pinterest"]');
+            const boards = pinterest.getByTestId(/^pinterest-boards-\d+$/);
+            await pinterest.getByRole('button', { name: '+ Conectar', exact: true }).click();
+            await expect(boards).toContainText('101 tableros disponibles');
+            const initial = persistedBoards();
+            expect(initial.boards_partial).toBe(false);
+            expect(initial.boards).toHaveLength(101);
+            expect(initial.boards[0]).toEqual({ id: '1', name: 'Tablero 1' });
+            expect(initial.boards.at(-1)).toEqual(initialBoard);
+            await page.screenshot({ path: info.outputPath('pinterest-tableros-iniciales.png'), fullPage: true });
+
+            fs.writeFileSync(secondPage, JSON.stringify([renamedBoard, newBoard]));
+            await boards.getByRole('button', { name: 'Actualizar tableros', exact: true }).click();
+            await expect(boards).toContainText('102 tableros disponibles');
+            const refreshed = persistedBoards();
+            expect(refreshed.boards_partial).toBe(false);
+            expect(refreshed.boards_refreshed_at).toBeTruthy();
+            expect(refreshed.boards).toEqual([...initial.boards.slice(0, 100), renamedBoard, newBoard]);
+            await expectNoOverflow(page);
+            await page.screenshot({ path: info.outputPath('pinterest-tableros-actualizados.png'), fullPage: true });
+
+            await page.goto(`/brands/${brand.id}/posts/create`);
+            await settle(page);
+            await page.getByRole('button', { name: 'Pinterest: pinterest-boards-e2e', exact: true }).click();
+            const picker = region(page, 'Opciones de Pinterest (pinterest-boards-e2e)').getByLabel('Tablero (obligatorio)');
+            await expect(picker.locator('option:not([value=""])')).toHaveCount(102);
+            for (const board of [renamedBoard, newBoard]) {
+                await picker.selectOption({ label: board.name });
+                await expect(picker).toHaveValue(board.id);
+            }
+        } finally {
+            fs.rmSync(secondPage, { force: true });
+        }
+    },
+);

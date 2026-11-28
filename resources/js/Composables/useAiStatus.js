@@ -24,12 +24,18 @@ export function createAiStatus({ transport = requestJson, resolveRoute = name =>
         if (data?.remaining != null) remaining.value = data.remaining;
     }
 
+    /** @param {AiStatusPayload | null} data */
+    function syncStatus(data) {
+        enabled.value = Boolean(data?.enabled);
+        vision.value = Boolean(data?.vision);
+        syncRemaining(data);
+        loaded.value = true;
+    }
+
     async function fetchStatus() {
         try {
             const data = /** @type {AiStatusPayload | null} */ (await transport('GET', resolveRoute('ai.status'), { signal: lifecycle.signal }));
-            enabled.value = Boolean(data?.enabled);
-            vision.value = Boolean(data?.vision);
-            syncRemaining(data);
+            syncStatus(data);
         } catch {
             enabled.value = false;
             vision.value = false;
@@ -61,13 +67,14 @@ export function createAiStatus({ transport = requestJson, resolveRoute = name =>
         remaining: readonly(remaining),
         load: () => (statusRequest ??= fetchStatus()),
         call,
+        syncStatus,
         cancel: () => lifecycle.abort(),
     };
 }
 
-function localStatus() {
+function localStatus(lazy = false) {
     const status = createAiStatus();
-    onMounted(status.load);
+    if (!lazy) onMounted(status.load);
     onScopeDispose(status.cancel);
     return status;
 }
@@ -76,6 +83,6 @@ export function provideAiStatus() {
     provide(aiStatusKey, localStatus());
 }
 
-export function useAiStatus() {
-    return inject(aiStatusKey, null) ?? localStatus();
+export function useAiStatus({ lazy = false } = {}) {
+    return inject(aiStatusKey, null) ?? localStatus(lazy);
 }

@@ -1,6 +1,6 @@
 import { ref } from 'vue';
 import { validateDocument, findPage } from '../document.js';
-import { downloadStudioBlob } from '../api.js';
+import { downloadBlob } from '../download.js';
 
 export function useEditorDesignOperations({
     request,
@@ -102,7 +102,7 @@ export function useEditorDesignOperations({
     }
 
     function downloadLocal() {
-        downloadStudioBlob(
+        downloadBlob(
             new Blob([JSON.stringify(snapshot(), null, 2)], { type: 'application/json' }),
             `${name.value}-copia-local.json`,
         );

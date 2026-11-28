@@ -97,6 +97,10 @@ function generalBootstrap(): Application
         throw new RuntimeException('T43 resolved an unexpected database.');
     }
     Http::preventStrayRequests();
+    $pinterestBoards = $root.'/pinterest-boards-page-two.json';
+    if (is_file($pinterestBoards)) {
+        generalFakePinterestBoards($pinterestBoards);
+    }
     if (is_file($root.'/studio-ai-on')) {
         generalFakeAi();
     }
@@ -125,6 +129,7 @@ function generalBootstrap(): Application
     $registry = new ConnectorRegistry;
     foreach (['meta' => [Network::Instagram, Network::Facebook], 'google' => [Network::YouTube], 'tiktok' => [Network::TikTok], 'bluesky' => [Network::Bluesky], 'threads' => [Network::Threads], 'linkedin' => [Network::LinkedIn], 'pinterest' => [Network::Pinterest], 'mastodon' => [Network::Mastodon], 'telegram' => [Network::Telegram]] as $provider => $networks) {
         $registry->register(match ($provider) {
+            'pinterest' => is_file($pinterestBoards) ? $app->make(GeneralPinterestBoardsConnector::class) : new T43Connector($provider, $networks),
             'bluesky' => $app->make(GeneralBlueskyConnector::class),
             'mastodon' => $app->make(GeneralMastodonConnector::class),
             'telegram' => $app->make(GeneralTelegramConnector::class),

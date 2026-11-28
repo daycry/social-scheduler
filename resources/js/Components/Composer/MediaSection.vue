@@ -229,7 +229,7 @@ onBeforeUnmount(() => {
                         :href="mediaById(id).origin.url"
                         target="_blank"
                         rel="noopener noreferrer"
-                        class="ml-1 text-xs text-accent-secondary-ink underline"
+                        class="ml-1 text-xs text-accent-strong underline"
                         data-testid="media-origin"
                         >Origen: {{ mediaById(id).origin.label }}</a
                     >

@@ -1,6 +1,6 @@
 # Índice para IA / RAG
 
-Última actualización: 2026-11-10. Cada fila: documento, qué responde y palabras clave.
+Última actualización: 2026-11-28. Cada fila indica el documento, qué responde y sus palabras clave.
 
 | Documento | Responde a | Palabras clave |
 |---|---|---|
@@ -8,6 +8,8 @@
 | [guias/estudio-creativo.md](guias/estudio-creativo.md) | Diseños editables por marca, guardado, exportación y borrador | Studio, Fabric, páginas, revisión, kit, PNG, SVG, PDF |
 | [guias/estudio-api-mcp.md](guias/estudio-api-mcp.md) | API v1, herramientas Studio, permisos (incluidos `canva:*` y `designs:ai`) y renderer | designs:read, designs:write, paginación, Chromium, media, jobs |
 | [Auditoría de métricas](roadmap/2026-11-03-creative-social-suite/testing/metrics/audit-2026-11-03.md) | Exactitud, cobertura, frescura y contraste Meta local | MetricCoverage, ComparisonQuality, YouTube, snapshots, pares cuenta/día |
+| [Ledger de audit-hardening](roadmap/2026-11-11-audit-hardening/tasks.md) | Estado por tarea, trazabilidad y evidencia de revisión y pruebas | QA, hardening, auditoría, unificación, T-99 |
+| [Decisiones de audit-hardening](roadmap/2026-11-11-audit-hardening/DECISIONES.md) | Opciones de producto, integraciones aplazadas y pruebas que requieren cuentas o dispositivos reales | F-21, F-26, F-27, M-01–M-12, VPS |
 | [Inventario suite](roadmap/2026-11-03-creative-social-suite/reference-inventory.md) | Qué está implementado y qué falta para la paridad solicitada | Canva, Metricool, REA, premium, matriz, límites externos |
 | [guias/audio-instagram.md](guias/audio-instagram.md) | Añadir, preescuchar y quitar audio de catálogo en Reels desde web y MCP | `instagram_audio`, `search_instagram_audio`, `get_instagram_audio`, volúmenes, Meta |
 | [modulos/estudio.md](modulos/estudio.md) | Mapa del Studio: editor, colaboración, tipografías, audio, datasets, exportaciones | Studio, roles, `studio`, MP4, GIF, datasets |

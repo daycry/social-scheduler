@@ -5,7 +5,8 @@ import { router } from '@inertiajs/vue3';
 import StudioDialog from './StudioDialog.vue';
 import NativeExportJobs from './NativeExportJobs.vue';
 import { EXPORT_FORMATS, exportDesign } from '@/Studio/exports';
-import { studioRequest, uploadStudioFile, downloadStudioBlob } from '@/Studio/api';
+import { studioRequest, uploadStudioFile } from '@/Studio/api';
+import { downloadBlob } from '@/Studio/download';
 import { compileTimeline } from '@/Studio/timeline';
 import { createStudioExportClient } from '@/Studio/export-jobs';
 
@@ -102,7 +103,7 @@ async function run(mode) {
         status.value = 'Preparando fuentes, recursos y páginas…';
         const files = await exportDesign(snapshot.document, { format: format.value, pageIds, assets: props.assets, fonts: props.fonts, chartResources: props.chartResources, scale: Number(scale.value), quality: Number(quality.value), transparent: transparent.value && format.value !== 'jpeg', title: snapshot.name, ...temporal, onProgress: ({ completed, total }) => { status.value = `Renderizadas ${completed} de ${total} páginas.`; } });
         if (mode === 'download') {
-            files.forEach((output, i) => downloadStudioBlob(output.blob, `${snapshot.name}${files.length > 1 ? `-${i + 1}` : ''}.${output.extension}`));
+            files.forEach((output, i) => downloadBlob(output.blob, `${snapshot.name}${files.length > 1 ? `-${i + 1}` : ''}.${output.extension}`));
             status.value = `${files.length} ${files.length === 1 ? 'archivo preparado' : 'archivos preparados'}.`;
             return;
         }
@@ -270,7 +271,7 @@ defineExpose({ publish });
             <p
                 v-if="status"
                 role="status"
-                class="rounded-xl bg-accent-secondary-soft p-3 text-sm text-accent-secondary-ink"
+                class="rounded-xl bg-accent-soft p-3 text-sm text-accent-strong"
                 >{{ status }}</p
             >
             <p v-if="error" role="alert" class="rounded-xl bg-danger-soft p-3 text-sm text-danger-ink">{{ error }}</p>
@@ -287,7 +288,7 @@ defineExpose({ publish });
                 ><button
                     v-if="raster && !native && sourcePostId && !savedExportId"
                     type="button"
-                    class="btn-secondary-accent"
+                    class="btn-primary"
                     data-dialog-initial-focus
                     :disabled="busy"
                     @click="run('update')"
@@ -296,14 +297,14 @@ defineExpose({ publish });
                     v-if="raster && !native && sourcePostId"
                     ref="draftAction"
                     type="button"
-                    :class="savedExportId ? 'btn-secondary-accent' : 'btn-secondary'"
+                    :class="savedExportId ? 'btn-primary' : 'btn-secondary'"
                     :disabled="busy"
                     @click="run('draft')"
                     >{{ savedExportId ? 'Crear borrador con esta exportación' : 'Crear borrador nuevo' }}</button
                 ><button
                     v-if="!native"
                     type="button"
-                    class="btn-secondary-accent"
+                    class="btn-primary"
                     :disabled="busy"
                     @click="run('download')"
                     >{{ busy ? 'Preparando…' : 'Descargar' }}</button

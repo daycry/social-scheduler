@@ -76,7 +76,7 @@ const roleText = computed(() => props.access.role_label.toLowerCase());
                             :key="item.id"
                             type="button"
                             class="rounded-lg border px-3 py-2 text-xs font-medium"
-                            :class="item.id === pageId ? 'border-accent-secondary-fill bg-accent-secondary-soft text-accent-secondary-ink' : 'border-border bg-surface text-foreground-secondary'"
+                            :class="item.id === pageId ? 'border-accent-fill bg-accent-soft text-accent-strong' : 'border-border bg-surface text-foreground-secondary'"
                             :aria-pressed="item.id === pageId"
                             @click="pageId = item.id"
                             >{{ item.name }}</button

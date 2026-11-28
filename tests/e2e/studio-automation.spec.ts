@@ -41,7 +41,7 @@ test('Studio automation: own template substitutes literal fields in an independe
         await createDesign(page, brand.id, 'Original de campaña');
         const originalId = Number(page.url().match(/designs\/(\d+)/)![1]);
         await page.getByRole('button', { name: 'Añadir texto', exact: true }).click();
-        await page.getByRole('button', { name: 'Propiedades', exact: true }).click();
+        await page.getByRole('tab', { name: 'Propiedades', exact: true }).click();
         await page.getByLabel('Contenido del texto', { exact: true }).fill('Hola, {{nombre}}');
         await page.getByRole('button', { name: 'Guardar ahora', exact: true }).click();
         await expect(page.getByTestId('studio-save-status')).toHaveText('Guardado');
@@ -70,8 +70,8 @@ test('Studio automation: own template substitutes literal fields in an independe
         expect(instanceId).not.toBe(originalId);
         expect(instanceId).not.toBe(ownTemplate.id);
         expect((await readDesign(page, instanceId)).document.pages[0].elements[0].text).toBe(`Hola, ${literal}`);
-        await page.getByTestId('studio-layer').first().getByRole('button').first().click();
-        await page.getByRole('button', { name: 'Propiedades', exact: true }).click();
+        await page.getByTestId('studio-layer').nth(0).locator('button[aria-pressed]').click();
+        await page.getByRole('tab', { name: 'Propiedades', exact: true }).click();
         await page.getByLabel('Contenido del texto', { exact: true }).fill('Solo cambia esta copia');
         await page.getByRole('button', { name: 'Guardar ahora', exact: true }).click();
         await expect(page.getByTestId('studio-save-status')).toHaveText('Guardado');
@@ -106,7 +106,7 @@ test('Studio automation: brand styles, proportional resize and independent varia
         await expect(page.getByTestId('studio-save-status')).toHaveText('Guardado');
         const unbranded = await readDesign(page, originalId);
         expect(unbranded.document.pages[0].elements[0].fontFamily).toBe('Arial');
-        await page.getByRole('button', { name: 'Recursos', exact: true }).click();
+        await page.getByRole('tab', { name: 'Recursos', exact: true }).click();
         const logoBytes = await page.evaluate(() => {
             const canvas = document.createElement('canvas');
             canvas.width = 48; canvas.height = 48;
@@ -122,8 +122,8 @@ test('Studio automation: brand styles, proportional resize and independent varia
         const logo = (await registered.json()).asset;
         await expect(page.getByText('Recursos añadidos a esta marca.', { exact: true })).toBeVisible();
         await page.goto(`/studio?brand_id=${brand.id}`);
-        await page.getByRole('button', { name: 'Identidad de marca' }).click();
-        const kit = page.getByRole('dialog', { name: 'Identidad de marca', exact: true });
+        await page.getByRole('main').getByRole('link', { name: 'Identidad de marca', exact: true }).click();
+        const kit = page.getByRole('region', { name: 'Identidad de marca', exact: true });
         await expect(kit.getByRole('group', { name: 'Logotipos de marca', exact: true })).toBeVisible();
         await kit.getByLabel('Paleta de colores').fill('#224466, #cc5500, #fff8ed');
         await kit.getByLabel('Tipografías').fill('Georgia');
@@ -133,7 +133,7 @@ test('Studio automation: brand styles, proportional resize and independent varia
         const kitResponse = await updatedKit;
         expect(kitResponse.status()).toBe(200);
         expect((await kitResponse.json()).kit.logos).toEqual([logo.id]);
-        await expect(kit).not.toBeVisible();
+        await expect(kit.getByText('Identidad guardada.', { exact: true })).toBeVisible();
         await page.goto(`/studio/designs/${originalId}/edit`);
         const apply = page.waitForResponse(response => /\/studio\/designs\/\d+\/apply-kit$/.test(new URL(response.url()).pathname) && response.request().method() === 'POST');
         await page.getByRole('button', { name: 'Aplicar identidad de marca', exact: true }).click();
@@ -158,7 +158,7 @@ test('Studio automation: brand styles, proportional resize and independent varia
         await expect(page.getByTestId('studio-save-status')).toHaveText('Guardado');
         await expect.poll(async () => (await readDesign(page, originalId)).document.pages[0].elements[0].fontFamily).toBe('Georgia');
 
-        await page.getByRole('button', { name: 'Página', exact: true }).click();
+        await page.getByRole('tab', { name: 'Página', exact: true }).click();
         await page.getByLabel('Ancho del diseño', { exact: true }).fill('540');
         await page.getByLabel('Alto del diseño', { exact: true }).fill('1080');
         await page.getByLabel('Adaptación al redimensionar', { exact: true }).selectOption('contain');

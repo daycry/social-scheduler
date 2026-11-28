@@ -32,14 +32,12 @@ const phaseShare = (clip, phase) => {
             >
             <button
                 type="button"
-                class="timeline-button"
+                class="btn-tool"
                 :disabled="busy"
                 @click="emit('play')"
                 >{{ playing ? 'Pausar' : 'Reproducir' }}</button
             >
-            <button type="button" class="timeline-button" :disabled="busy" @click="emit('edit')"
-                >Volver a editar</button
-            >
+            <button type="button" class="btn-tool" :disabled="busy" @click="emit('edit')">Volver a editar</button>
             <label class="flex items-center gap-2 text-xs"
                 >FPS<select
                     :value="document.timeline.fps"
@@ -69,7 +67,7 @@ const phaseShare = (clip, phase) => {
                 :max="duration"
                 :step="1 / document.timeline.fps"
                 :value="time"
-                class="min-w-0 flex-1 accent-accent-secondary-fill"
+                class="min-w-0 flex-1 accent-accent-fill"
                 :disabled="busy"
                 @input="emit('seek', Number($event.target.value))"
             />
@@ -89,7 +87,7 @@ const phaseShare = (clip, phase) => {
                     :aria-pressed="selectedId === clip.id"
                     :disabled="busy || playing"
                     class="absolute top-0 flex h-9 min-w-[3px] items-center overflow-hidden rounded-md border px-2 text-left text-[11px] font-medium"
-                    :class="selectedId === clip.id ? 'border-accent-secondary-fill bg-accent-secondary-fill text-on-accent-secondary' : 'border-accent-secondary-border bg-accent-secondary-marker text-accent-secondary-ink'"
+                    :class="selectedId === clip.id ? 'border-accent-fill bg-accent-fill text-on-accent' : 'border-accent-border bg-accent-marker text-accent-strong'"
                     :style="{ left: `${(clip.timing?.start ?? 0) / page.duration * 100}%`, width: `${(clip.timing?.duration ?? page.duration) / page.duration * 100}%` }"
                     @click="emit('select', clip.id)"
                 >
@@ -140,11 +138,7 @@ const phaseShare = (clip, phase) => {
                         class="w-28 rounded-lg border-border text-xs"
                         @change="emit('window', { duration: Number($event.target.value) })"
                 /></label>
-                <button
-                    type="button"
-                    class="timeline-button"
-                    :disabled="busy || playing || !canSplit"
-                    @click="emit('split')"
+                <button type="button" class="btn-tool" :disabled="busy || playing || !canSplit" @click="emit('split')"
                     >Dividir clip</button
                 >
             </div>
@@ -187,9 +181,3 @@ const phaseShare = (clip, phase) => {
         >
     </section>
 </template>
-
-<style scoped>
-.timeline-button {
-    @apply rounded-lg border border-accent-secondary-border bg-accent-secondary-soft px-2.5 py-[7px] text-xs font-medium text-accent-secondary-ink hover:bg-accent-secondary-marker disabled:cursor-not-allowed disabled:opacity-40;
-}
-</style>

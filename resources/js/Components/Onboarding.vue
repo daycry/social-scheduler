@@ -95,7 +95,7 @@ function goToStep() {
         v-if="open"
         open
         :return-focus-to="returnFocusTo"
-        role="alertdialog"
+        role="dialog"
         aria-labelledby="onboarding-title"
         aria-describedby="onboarding-description"
         class="dialog-panel max-w-lg space-y-4 p-4 sm:p-6"

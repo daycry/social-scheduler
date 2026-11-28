@@ -538,6 +538,8 @@ return [
         'adapt_max_timeout' => min(55, (int) env('AI_ASSISTANT_ADAPT_MAX_TIMEOUT', 50)),
         /* Limite por usuario: peticiones al dia. */
         'daily_limit' => (int) env('AI_ASSISTANT_DAILY_LIMIT', 20),
+        /* Cuota UTC compartida por usuario: una unidad por petición de texto o variante de imagen. */
+        'shared_daily_limit' => (int) env('AI_SHARED_DAILY_LIMIT', env('AI_ASSISTANT_DAILY_LIMIT', 20)),
         /* Tope diario GLOBAL (todos los usuarios) de sugerencias; 0 = sin tope. Protege el gasto de la clave compartida. */
         'global_daily_limit' => (int) env('AI_ASSISTANT_GLOBAL_DAILY_LIMIT', 200),
         /* «Escribe cuando» (C-04c): la fecha propuesta no puede quedar a mas de estos dias. */

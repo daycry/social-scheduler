@@ -287,6 +287,8 @@ Detalle en [`deploy/hestia/README.md`](../../deploy/hestia/README.md#6-despliegu
 
 Para volver a una revisión anterior a T-108, pon primero la aplicación en mantenimiento y revierte `database/migrations/2026_11_17_185100_separate_media_and_design_ai_abilities.php` con `php artisan migrate:rollback --path=database/migrations/2026_11_17_185100_separate_media_and_design_ai_abilities.php --force` mientras el archivo todavía esté disponible y pertenezca al último lote. Comprueba que salió del historial del lote antes de revertir el código. Consulta la [migración de permisos](mcp.md#actualizar-permisos-de-claves-y-oauth-t-108).
 
+T-104 añade la tabla `studio_ai_deleted_brand_usage`. Ejecuta las migraciones antes de abrir el servicio para que la cuota diaria compartida siga registrando las unidades de imagen de las marcas borradas ese día UTC. Si hay enlaces guardados a `/studio?tab=brand`, actualízalos a `/brands/{brand}?tab=identity`. `AI_SHARED_DAILY_LIMIT` permite fijar el cupo combinado por usuario y, si se omite, toma el valor de `AI_ASSISTANT_DAILY_LIMIT`.
+
 ## Protección de `main` y CI
 
 La CI estuvo 6 días en rojo en `main` sin verse (A-02). Guía: [`deploy/github/README.md`](../../deploy/github/README.md).

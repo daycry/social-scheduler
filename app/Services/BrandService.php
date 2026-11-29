@@ -4,7 +4,9 @@ namespace App\Services;
 
 use App\Models\Brand;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Capa unica para web y MCP: exige siempre el usuario explicito, de modo que
@@ -12,15 +14,17 @@ use Illuminate\Database\Eloquent\Collection;
  */
 class BrandService
 {
+    public function __construct(private readonly AiDailyQuota $aiQuota) {}
+
     /** @return Collection<int, Brand> */
     public function list(User $user): Collection
     {
-        return Brand::withoutUserScope()->where('user_id', $user->id)->orderBy('name')->get();
+        return Brand::ownedBy($user->id)->orderBy('name')->get();
     }
 
     public function find(User $user, int|string $id): ?Brand
     {
-        return Brand::withoutUserScope()->where('user_id', $user->id)->find($id);
+        return Brand::ownedBy($user->id)->find($id);
     }
 
     /** @param array{name: string, description?: ?string, timezone?: string} $data */
@@ -43,6 +47,15 @@ class BrandService
 
     public function delete(Brand $brand): void
     {
-        $brand->delete();
+        DB::transaction(function () use ($brand): void {
+            // Comparte el orden de bloqueo con la admisión de texto e imágenes.
+            $user = User::query()->whereKey($brand->user_id)->lockForUpdate()->firstOrFail();
+            $at = CarbonImmutable::now('UTC');
+            $usage = $this->aiQuota->brandImageUsage($user, $brand, $at);
+
+            if ($brand->delete()) {
+                $this->aiQuota->preserveDeletedBrandUsage($user, $at, $usage);
+            }
+        });
     }
 }

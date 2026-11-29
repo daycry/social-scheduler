@@ -35,14 +35,14 @@
 - **Cubre tareas**: T-04
 
 ### E2E-03 — Notificaciones de caducidad y de jobs (B-03, B-13)
-- **Objetivo**: Caducidad próxima y fin de jobs generan avisos
+- **Objetivo**: Comprobar avisos de caducidad, de fallo de un informe y de finalización de una exportación larga
 - **Precondiciones**: app levantada en la URL local con la base SQLite de pruebas y datos de fábrica; proveedores simulados
 - **Pasos**:
-  1. Preparar una cuenta con token que caduca en N días y un informe programado
-  2. Abrir Notificaciones
+  1. Preparar una cuenta que caduca dentro del umbral y ejecutar dos veces el comando de avisos de caducidad
+  2. Abrir Notificaciones con los avisos simulados de un informe fallido y de una exportación MP4 terminada
 - **Aserciones**:
   - [ ] Aparece el aviso de caducidad una sola vez
-  - [ ] Aparece la notificación del informe terminado
+  - [ ] Aparecen el aviso de fallo del informe y el aviso de descarga del MP4. Un informe enviado correctamente se entrega por correo, como define T-23.
 - **Capturas esperadas**: estado inicial y resultado final de la acción principal
 - **Cubre tareas**: T-23
 
@@ -62,8 +62,8 @@
 - **Objetivo**: Se cargan todos los tableros y se pueden refrescar
 - **Precondiciones**: app levantada en la URL local con la base SQLite de pruebas y datos de fábrica; proveedores simulados
 - **Pasos**:
-  1. Conectar una cuenta Pinterest simulada con más de 25 tableros
-  2. Pulsar «Refrescar tableros»
+  1. Conectar una cuenta de Pinterest simulada cuya lista de tableros devuelve un cursor y una segunda página
+  2. Pulsar «Actualizar tableros» tras cambiar la segunda página del proveedor simulado
 - **Aserciones**:
   - [ ] Se listan todos los tableros
   - [ ] El refresco actualiza la lista
@@ -79,7 +79,7 @@
   3. Borrar la carpeta
 - **Aserciones**:
   - [ ] El diseño se ve en la nueva carpeta
-  - [ ] Al borrar se pide destino y no se pierde el diseño
+  - [ ] Antes de borrar se confirma el traslado a «Sin carpeta» y el diseño sigue disponible después
 - **Capturas esperadas**: estado inicial y resultado final de la acción principal
 - **Cubre tareas**: T-33
 
@@ -388,10 +388,12 @@
 - **Objetivo**: Atajos y onboarding no estorban
 - **Precondiciones**: app levantada en la URL local con la base SQLite de pruebas y datos de fábrica; proveedores simulados
 - **Pasos**:
-  1. Usar un atajo
-  2. Completar y repetir el onboarding
+  1. Abrir la ayuda con `?` y navegar con `P`.
+  2. Saltar, continuar tras recargar, completar y repetir la guía.
+  3. Escribir en un campo, cambiar el canal push de un tipo de aviso y recargar.
 - **Aserciones**:
-  - [ ] Los atajos no actúan al escribir en un campo
+  - [ ] Los atajos no actúan al escribir en un campo.
+  - [ ] La guía y la preferencia se conservan al recargar. Los diálogos reciben el foco.
 - **Capturas esperadas**: estado inicial y resultado final de la acción principal
 - **Cubre tareas**: T-96
 
@@ -460,34 +462,125 @@
 - **Capturas esperadas**: estado inicial y resultado final de la acción principal
 - **Cubre tareas**: T-25
 
+### E2E-41 — Publicación → estudio → nueva exportación (U-15, U-16)
+- **Objetivo**: Un post conserva el vínculo con su diseño y se actualiza al volver a exportarlo
+- **Precondiciones**: app levantada en la URL local con la base SQLite de pruebas y datos de fábrica; proveedores simulados
+- **Pasos**:
+  1. Crear un diseño, exportarlo a una publicación y abrir el post
+  2. Pulsar «Editar en el Estudio», cambiar el diseño y exportar de nuevo
+  3. Volver al post
+  4. En el compositor abrir «Desde la biblioteca» y elegir una exportación del estudio
+- **Aserciones**:
+  - [ ] El post guarda su `design_export_id` y muestra «Editar en el Estudio»
+  - [ ] La publicación muestra la media de la nueva exportación
+  - [ ] El selector «Desde la biblioteca» lista las exportaciones del estudio
+- **Capturas esperadas**: estado inicial y resultado final de la acción principal
+- **Cubre tareas**: T-101, T-106
+
+### E2E-42 — Lo importado de Canva aparece en Recursos (U-17, U-18)
+- **Objetivo**: Lo importado de Canva y lo subido desde el compositor llegan a Recursos del estudio
+- **Precondiciones**: app levantada en la URL local con la base SQLite de pruebas y datos de fábrica; proveedores simulados
+- **Pasos**:
+  1. Importar un diseño de Canva (con fakes) y subir una imagen desde el compositor
+  2. Abrir un diseño del estudio y su panel de Recursos
+- **Aserciones**:
+  - [ ] Ambos archivos aparecen en Recursos sin duplicados
+  - [ ] Reimportar lo mismo no crea una segunda copia
+- **Capturas esperadas**: estado inicial y resultado final de la acción principal
+- **Cubre tareas**: T-101, T-106
+
+### E2E-43 — Sistema de diseño único (U-07..U-12)
+- **Objetivo**: Estudio y parte social comparten acento, botones y diálogos
+- **Precondiciones**: app levantada en la URL local con la base SQLite de pruebas y datos de fábrica; proveedores simulados
+- **Pasos**:
+  1. Abrir el estudio y la Planificación y comparar el color de acento de `btn-primary`
+  2. Abrir un diálogo del estudio y uno del compositor
+  3. Cerrarlos con Escape y comprobar el foco
+- **Aserciones**:
+  - [ ] El acento computado es el mismo en ambas partes
+  - [ ] Ambos diálogos son `<dialog>` del mismo componente y devuelven el foco
+  - [ ] No hay `violet-*` en el DOM renderizado
+- **Capturas esperadas**: estado inicial y resultado final de la acción principal
+- **Cubre tareas**: T-102, T-107
+
+### E2E-44 — Navegación: las tres entradas del estudio se marcan activas (U-01..U-03)
+- **Objetivo**: El lateral marca como activa la entrada correcta
+- **Precondiciones**: app levantada en la URL local con la base SQLite de pruebas y datos de fábrica; proveedores simulados
+- **Pasos**:
+  1. Abrir «Plantillas», «Identidad» y «Papelera de diseños» del estudio
+  2. Abrir «Canva»
+- **Aserciones**:
+  - [ ] Cada una de las tres entradas se marca activa (`aria-current`) al estar en su pantalla
+  - [ ] «Estudio» aparece después de Planificación
+  - [ ] «Canva» existe en el lateral y no deja «Cuenta» marcada
+- **Capturas esperadas**: estado inicial y resultado final de la acción principal
+- **Cubre tareas**: T-103
+
+### E2E-45 — La marca del selector coincide con la del diseño (U-04..U-06)
+- **Objetivo**: Abrir un diseño de otra marca alinea el selector
+- **Precondiciones**: app levantada en la URL local con la base SQLite de pruebas y datos de fábrica; proveedores simulados
+- **Pasos**:
+  1. Con la marca A activa, abrir `studio/designs/{design}/edit` de un diseño de la marca B
+  2. Mirar el selector de marca y la cabecera
+- **Aserciones**:
+  - [ ] El selector muestra la marca B
+  - [ ] El editor usa `#header` común y ocupa el ancho completo sin desbordar
+- **Capturas esperadas**: estado inicial y resultado final de la acción principal
+- **Cubre tareas**: T-103
+
+### E2E-46 — Identidad de marca y voz de la IA (U-19, U-20)
+- **Objetivo**: La identidad vive en la ficha de la marca y la voz llega a ambas IA
+- **Precondiciones**: app levantada en la URL local con la base SQLite de pruebas y datos de fábrica; proveedores simulados
+- **Pasos**:
+  1. Abrir la ficha de la marca y su pestaña «Identidad»
+  2. Pedir texto a la IA del compositor y a la del estudio (fake)
+- **Aserciones**:
+  - [ ] La pestaña «Identidad» edita el kit de marca
+  - [ ] Los dos prompts incluyen `guidelines` y `voice`
+- **Capturas esperadas**: estado inicial y resultado final de la acción principal
+- **Cubre tareas**: T-104
+
+### E2E-47 — Colaborador de la marca en el estudio (U-22)
+- **Objetivo**: El colaborador ve y trabaja los diseños según su rol
+- **Precondiciones**: app levantada en la URL local con la base SQLite de pruebas y datos de fábrica; proveedores simulados
+- **Pasos**:
+  1. Invitar a un colaborador a la marca y entrar como él
+  2. Abrir el estudio
+- **Aserciones**:
+  - [ ] Ve los diseños de esa marca con el alcance de su rol
+  - [ ] No ve los de otras marcas
+- **Capturas esperadas**: estado inicial y resultado final de la acción principal
+- **Cubre tareas**: T-105
+
 ## API (smoke de endpoints, los ejecuta `qa` con curl)
 
 ### API-01 — API v1 posts
-- **Método y ruta**: GET /api/v1/posts (relativa a la URL local, con API key de prueba)
+- **Método y ruta**: `GET /api/v1/brands/{brand}/posts` en la URL local, con una API key de prueba que tenga `posts:read`
 - **Status esperado**: 200
 - **Aserción sobre el body**: lista solo posts del usuario de la API key
 - **Cubre tareas**: T-28
 
 ### API-02 — API v1 recursos
-- **Método y ruta**: GET /api/v1/brands (relativa a la URL local, con API key de prueba)
+- **Método y ruta**: `GET /api/v1/brands` en la URL local, con una API key de prueba que tenga `brands:read`
 - **Status esperado**: 200
-- **Aserción sobre el body**: marcas del usuario; `GET` de otro usuario devuelve 404/403
-- **Cubre tareas**: T-29
+- **Aserción sobre el body**: marcas del usuario; `GET /api/v1/brands/{brand}` con una marca ajena devuelve 404
+- **Cubre tareas**: T-29, T-108
 
 ### API-03 — Salud estricta
-- **Método y ruta**: GET /health?strict=1 (relativa a la URL local, con API key de prueba)
-- **Status esperado**: 200 sano / 503 con checks en rojo
+- **Método y ruta**: `GET /health?strict=1` en la URL local, con `X-Health-Token` configurado para la prueba
+- **Status esperado**: 200 sano / 503 con avisos o fallos en modo estricto
 - **Aserción sobre el body**: cuerpo con el detalle de checks
 - **Cubre tareas**: T-05
 
 ## Manuales (M — los realiza una persona)
 
-### M-01 — Smoke Pinterest sandbox (A-05, B-01)
-- **Qué revisar**: Publicar vídeo e imagen y leer analítica en el entorno sandbox
-- **Por qué no se automatiza**: Requiere credenciales reales y `PINTEREST_API_HOST` de sandbox
+### M-01 — Smoke Pinterest en sandbox y producción (A-05, B-01)
+- **Qué revisar**: Publicar vídeo e imagen en un tablero de sandbox. Comprobar que se ve el perfil y aparece el aviso de que el sandbox carece de analítica. Cuando se conceda el acceso estándar a producción, consultar la analítica con una cuenta y un pin autorizados que ya tengan datos.
+- **Por qué no se automatiza**: Requiere credenciales de sandbox para publicación y acceso estándar de producción para la analítica. Usa el `PINTEREST_API_HOST` correspondiente en cada comprobación.
 - **Criterio de aceptación**:
-  - [ ] Vídeo publicado sin errores de memoria
-  - [ ] Analítica visible
+  - [ ] Vídeo e imagen publicados en el tablero de sandbox sin errores de memoria
+  - [ ] Perfil visible y aviso de analítica no disponible en sandbox
+  - [ ] Analítica de la cuenta y del pin visible con el acceso aprobado de producción
 - **Cubre tareas**: T-07, T-21
 
 ### M-02 — Smoke LinkedIn (A-04)
@@ -515,6 +608,7 @@
 ### M-05 — Restauración de copia (A-03)
 - **Qué revisar**: Restaurar un respaldo en un entorno limpio
 - **Por qué no se automatiza**: Requiere destino externo y servidor
+- **Evidencia local**: Copia cifrada de MySQL y medios, recuperación en una base vacía y arranque de Laravel por HTTP. Falta repetir con una copia recuperada del destino externo. [Ensayo local](testing/local-followup/report.md)
 - **Criterio de aceptación**:
   - [ ] La aplicación arranca con los datos restaurados
 - **Cubre tareas**: T-09
@@ -522,6 +616,7 @@
 ### M-06 — Despliegue en el VPS (A-06, A-10, E-05, E-18)
 - **Qué revisar**: Desplegar con el script nuevo, comprobar workers y cabeceras
 - **Por qué no se automatiza**: Requiere el VPS
+- **Evidencia local**: Sintaxis y `--dry-run` del despliegue, migraciones en MySQL, salud después de restaurar y exportación ZIP consumida por el worker en el entorno E2E. [Ensayo local](testing/local-followup/report.md)
 - **Criterio de aceptación**:
   - [ ] Mantenimiento corto
   - [ ] Colas consumidas
@@ -532,12 +627,13 @@
 - **Qué revisar**: Instalar la PWA y recibir un push
 - **Por qué no se automatiza**: Requiere VAPID, HTTPS y dispositivos reales
 - **Criterio de aceptación**:
-  - [ ] Push recibido y revocable
+  - [x] Push recibido y revocable (2026-11-20, el usuario en su dispositivo vía HTTPS/ngrok con claves VAPID de desarrollo: instalación, permiso, recepción, apertura de Avisos, revocación manual y revocación al cerrar sesión)
 - **Cubre tareas**: T-81
 
 ### M-08 — Revisión visual del modo oscuro (F-25)
 - **Qué revisar**: Recorrer toda la UI en oscuro
 - **Por qué no se automatiza**: Juicio visual
+- **Evidencia local**: 21 vistas y estados en tres tamaños de pantalla. La revisión completa incluye los demás estados y vistas de la aplicación. [Ensayo local](testing/local-followup/report.md)
 - **Criterio de aceptación**:
   - [ ] Sin texto ilegible ni iconos perdidos
 - **Cubre tareas**: T-97, T-98
@@ -545,6 +641,7 @@
 ### M-09 — Protección de `main` (A-02)
 - **Qué revisar**: Ejecutar `protect-main.sh` y comprobar que no se fusiona con CI roja
 - **Por qué no se automatiza**: Requiere permisos de administrador del repo
+- **Estado verificado el 2026-11-28**: Protección activa. La API de GitHub confirma que `main` exige una PR actualizada y el check `tests` de GitHub Actions, también a los administradores. [Evidencia](testing/local-followup/report.md)
 - **Criterio de aceptación**:
   - [ ] Fusión bloqueada con `CI / tests` en rojo
 - **Cubre tareas**: T-10
@@ -560,14 +657,19 @@
 - **Qué revisar**: Abrir el PPTX exportado en PowerPoint/LibreOffice
 - **Por qué no se automatiza**: Juicio visual en software externo
 - **Criterio de aceptación**:
-  - [ ] Se abre sin reparar y respeta el diseño
+  - [x] Se abre sin reparar y respeta el diseño de la muestra de dos páginas en PowerPoint y LibreOffice (2026-11-28). [Ensayo local](testing/local-followup/report.md)
 - **Cubre tareas**: T-35
 
 ### M-12 — Accesibilidad con lector de pantalla (D-05, D-10, D-17)
-- **Qué revisar**: Recorrer diálogos, formularios y pestañas con un lector
-- **Por qué no se automatiza**: Juicio humano
+- **Entorno**: Navegador de escritorio, lector de pantalla activo y una cuenta de pruebas en la aplicación. Anotar navegador, lector y versiones.
+- **Evidencia local**: El foco, el teclado y la semántica del navegador se verifican por separado de los anuncios del lector de pantalla. [Ensayo local](testing/local-followup/report.md)
+- **Pasos**:
+  1. En el compositor, abrir «Enlace con UTM» con Enter. Escuchar el título del diálogo y el nombre del primer campo. Recorrerlo con Tab y Mayús+Tab. Pulsar Escape y confirmar que se anuncia el botón que lo abrió.
+  2. Abrir la confirmación de eliminar cuenta desde el perfil, escuchar su consecuencia y cerrarla con Escape sin enviar el formulario.
+  3. En el acceso, enviar un correo de prueba con contraseña incorrecta. Volver al campo de correo y escuchar su etiqueta y su error asociado.
+  4. Abrir un diseño de prueba. Recorrer «Elementos», «Recursos» e «IA» con flechas, Inicio y Fin. Repetir con «Capas», «Propiedades» y «Página». Escuchar el nombre y estado seleccionado de cada pestaña y comprobar el panel anunciado.
 - **Criterio de aceptación**:
-  - [ ] Todo se anuncia correctamente
+  - [ ] El lector anuncia los nombres, consecuencias, errores y estados seleccionados. El foco entra, queda dentro del diálogo y vuelve al disparador cuando se cierra.
 - **Cubre tareas**: T-56, T-60
 
 ## Cobertura (tarea → escenarios)
@@ -660,3 +762,11 @@
 | T-97 | E2E-35, M-08 |
 | T-98 | E2E-35, M-08 |
 | T-99 | E2E-39 |
+| T-101 | E2E-41, E2E-42 |
+| T-102 | E2E-43 |
+| T-103 | E2E-44, E2E-45 |
+| T-104 | E2E-46 |
+| T-105 | E2E-47 |
+| T-106 | E2E-41, E2E-42 |
+| T-107 | E2E-43 |
+| T-108 | API-02 |

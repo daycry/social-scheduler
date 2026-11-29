@@ -6,6 +6,7 @@ use App\Http\Requests\BrandRequest;
 use App\Models\Brand;
 use App\Models\MediaAsset;
 use App\Services\BrandService;
+use App\Services\Studio\StudioEditor;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,7 +25,6 @@ class BrandController extends Controller
 
         return Inertia::render('Brands/Index', [
             'brands' => $this->brands->list($request->user())->map(fn (Brand $b) => [...$b->toArray(), 'avatar_url' => $this->avatarUrl($b)])->values(),
-            'flash' => ['success' => $request->session()->get('success'), 'error' => $request->session()->get('error')],
         ]);
     }
 
@@ -43,11 +43,16 @@ class BrandController extends Controller
         return redirect()->route('brands.index');
     }
 
-    public function show(Brand $brand): Response
+    public function show(Request $request, Brand $brand, StudioEditor $editor): Response
     {
         $this->authorize('view', $brand);
+        $identity = $request->query('tab') === 'identity';
 
-        return Inertia::render('Brands/Show', ['brand' => $brand]);
+        return Inertia::render('Brands/Show', [
+            'brand' => $brand,
+            'activeTab' => $identity ? 'identity' : 'overview',
+            'identity' => $identity ? $editor->identityProps($request->user(), $brand) : null,
+        ]);
     }
 
     public function edit(Request $request, Brand $brand): Response

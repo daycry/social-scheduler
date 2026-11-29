@@ -8,12 +8,15 @@ use App\Models\MediaAsset;
 use App\Models\Studio\StudioAiJob;
 use App\Models\Studio\StudioAsset;
 use App\Models\User;
+use App\Services\AiAssistant;
+use App\Services\JobFailureNotifier;
 use App\Services\MediaUploadService;
 use App\Services\Studio\Ai\AiImageRequest;
 use App\Services\Studio\Ai\AiProviderException;
 use App\Services\Studio\Ai\AiProviders;
 use App\Services\Studio\Ai\ImageCanvas;
 use App\Services\Studio\Ai\ImageProvider;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -39,20 +42,32 @@ class StudioAi
         'watercolor' => 'Acuarela con texturas de papel.',
     ];
 
-    public function __construct(private readonly StudioAssets $assets, private readonly AiProviders $providers) {}
+    public function __construct(
+        private readonly StudioAssets $assets,
+        private readonly AiProviders $providers,
+        private readonly JobFailureNotifier $notifier,
+        private readonly MediaUploadService $media,
+        private readonly AiAssistant $assistant,
+    ) {}
 
     /** Estado de la funcion para la UI y la API: nunca incluye claves. */
     public function status(User $user): array
     {
+        $usage = $this->providers->usage($user);
         $providers = [];
         foreach ($this->providers->all() as $id => $provider) {
             $limit = $this->providers->limit($user, $id);
-            $used = $this->providers->used($user, $id);
-            $providers[] = ['id' => $id, 'label' => $provider->label(), 'model' => $provider->model(), 'configured' => $provider->configured(),
-                'capabilities' => $provider->configured() ? $provider->capabilities() : [], 'daily_limit' => $limit, 'used' => $used, 'remaining' => max(0, $limit - $used)];
+            $used = $usage['images'][$id] ?? 0;
+            $configured = $provider->configured();
+            $providers[] = ['id' => $id, 'label' => $provider->label(), 'model' => $provider->model(), 'configured' => $configured,
+                'capabilities' => $configured ? $provider->capabilities() : [], 'daily_limit' => $limit, 'used' => $used,
+                'remaining' => $configured ? max(0, min($limit - $used, $usage['remaining'])) : 0];
         }
 
-        return ['configured' => $this->providers->anyConfigured(), 'providers' => $providers, 'aspects' => self::ASPECTS, 'styles' => array_keys(self::STYLES),
+        return ['configured' => in_array(true, array_column($providers, 'configured'), true), 'providers' => $providers,
+            'quota' => ['daily_limit' => $usage['daily_limit'], 'used' => $usage['used'], 'remaining' => $usage['remaining']],
+            'text' => $this->assistant->status($user, $usage),
+            'aspects' => self::ASPECTS, 'styles' => array_keys(self::STYLES),
             'max_variants' => (int) config('studio.ai.max_variants', 4), 'max_prompt' => (int) config('studio.ai.max_prompt', 1000)];
     }
 
@@ -129,30 +144,40 @@ class StudioAi
         $key = $data['idempotency_key'] ?? null;
 
         return DB::transaction(function () use ($user, $brand, $provider, $payload, $fingerprint, $key, $source, $inputSha, $kind, $prompt): StudioAiJob {
-            // La cuota es por usuario y proveedor: el candado es por usuario (no por marca) para que dos marcas no la superen a la vez.
+            // El alta de imágenes y la reserva de texto usan el mismo candado por usuario.
             User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
-            if ($key !== null && ($existing = StudioAiJob::withoutUserScope()->where('user_id', $user->id)->where('idempotency_key', $key)->first())) {
+            if ($key !== null && ($existing = StudioAiJob::ownedBy($user->id)->where('idempotency_key', $key)->first())) {
                 if ($existing->fingerprint !== $fingerprint || (int) $existing->brand_id !== (int) $brand->id) {
                     throw ValidationException::withMessages(['idempotency_key' => ['Esa clave de idempotencia ya se usó con otra petición.']]);
                 }
 
                 return $existing;
             }
-            $active = StudioAiJob::withoutUserScope()->where('user_id', $user->id)->whereIn('status', ['queued', 'processing']);
+            $active = StudioAiJob::ownedBy($user->id)->whereIn('status', ['queued', 'processing']);
             if ($existing = (clone $active)->where('brand_id', $brand->id)->where('fingerprint', $fingerprint)->first()) {
                 return $existing;
             }
             if ((clone $active)->count() >= (int) config('studio.ai.max_active_jobs', 5)) {
                 throw ValidationException::withMessages(['prompt' => ['Ya hay varias imágenes de IA pendientes. Espera a que terminen antes de pedir otra.']]);
             }
+            $at = CarbonImmutable::now('UTC');
+            $usage = $this->providers->usage($user, $at);
             $limit = $this->providers->limit($user, $provider->id());
-            if ($this->providers->used($user, $provider->id()) + $payload['count'] > $limit) {
+            if (($usage['images'][$provider->id()] ?? 0) + $payload['count'] > $limit) {
                 throw ValidationException::withMessages(['count' => ['Has alcanzado tu cuota diaria de imágenes con '.$provider->label().' ('.$limit.'). Se renueva mañana.']]);
             }
+            if ($payload['count'] > $usage['remaining']) {
+                throw ValidationException::withMessages(['count' => ['Has alcanzado tu cuota diaria de IA compartida entre texto e imágenes.']]);
+            }
+            // Conserva la identidad que ya está autorizada al reservar. La clave de idempotencia
+            // sigue identificando la petición original aunque se edite el kit posteriormente.
+            $params = ['aspect' => $payload['aspect'], 'style' => $payload['style'], 'mask' => $payload['mask']]
+                + $this->assistant->brandContext($user, $brand);
             $job = new StudioAiJob(['brand_id' => $brand->id, 'source_media_id' => $source?->id, 'kind' => $kind, 'provider' => $provider->id(), 'model' => $provider->model(),
-                'prompt' => $prompt, 'params' => ['aspect' => $payload['aspect'], 'style' => $payload['style'], 'mask' => $payload['mask']], 'count' => $payload['count'],
+                'prompt' => $prompt, 'params' => $params, 'count' => $payload['count'],
                 'status' => 'queued', 'input_sha256' => $inputSha, 'fingerprint' => $fingerprint, 'idempotency_key' => $key]);
             $job->user_id = $user->id;
+            $job->setCreatedAt($at);
             $job->save();
             RunStudioAiJob::dispatch($job->id)->afterCommit();
 
@@ -164,7 +189,7 @@ class StudioAi
     {
         $this->assets->assertBrand($user, $brand);
 
-        return StudioAiJob::withoutUserScope()->where('user_id', $user->id)->where('brand_id', $brand->id)->findOrFail($id);
+        return StudioAiJob::ownedBy($user->id)->where('brand_id', $brand->id)->findOrFail($id);
     }
 
     public function present(User $user, Brand $brand, StudioAiJob $job, bool $api = false): array
@@ -203,7 +228,7 @@ class StudioAi
         $created = [];
         try {
             $user = User::findOrFail($job->user_id);
-            $brand = Brand::withoutUserScope()->where('user_id', $user->id)->findOrFail($job->brand_id);
+            $brand = Brand::ownedBy($user->id)->findOrFail($job->brand_id);
             $provider = $this->providers->get($job->provider);
             if (! $provider?->configured()) {
                 throw new AiProviderException('not_configured');
@@ -216,6 +241,9 @@ class StudioAi
             }
             $done = StudioAiJob::withoutUserScope()->whereKey($id)->where('status', 'processing')
                 ->update(['status' => 'ready', 'output_media_ids' => json_encode(array_map(fn (MediaAsset $m) => $m->id, $created)), 'error_code' => null, 'error' => null]);
+            if ($done === 1) {
+                $this->notifier->aiDone(StudioAiJob::withoutUserScope()->findOrFail($id));
+            }
             if ($done !== 1) {
                 // Otro proceso (failed() del worker) ya cerro el trabajo como error: no dejar recursos huerfanos.
                 $this->discard($created);
@@ -226,8 +254,11 @@ class StudioAi
             if (! $e instanceof AiProviderException) {
                 Log::warning('studio.ai_job_failed', ['job' => $id, 'exception' => $e::class]);
             }
-            StudioAiJob::withoutUserScope()->whereKey($id)->where('status', 'processing')
+            $closed = StudioAiJob::withoutUserScope()->whereKey($id)->where('status', 'processing')
                 ->update(['status' => 'failed', 'error_code' => $code, 'error' => $e instanceof AiProviderException ? $e->getMessage() : self::errorMessage($code)]);
+            if ($closed === 1) {
+                $this->notifier->ai(StudioAiJob::withoutUserScope()->findOrFail($id));
+            }
         }
     }
 
@@ -237,7 +268,7 @@ class StudioAi
         foreach ($media as $item) {
             try {
                 StudioAsset::withoutUserScope()->where('media_asset_id', $item->id)->delete();
-                app(MediaUploadService::class)->delete($item);
+                $this->media->delete($item);
             } catch (\Throwable) { // Conserva lo que ya use una publicacion.
             }
         }
@@ -256,7 +287,16 @@ class StudioAi
     {
         $params = (array) $job->params;
         $style = self::STYLES[$params['style'] ?? 'natural'] ?? '';
-        $prompt = trim($job->prompt.' '.$style);
+        $instruction = match ($job->kind) {
+            'outpaint' => 'Amplía la escena de forma natural rellenando las zonas transparentes, manteniendo el estilo, la iluminación y la parte existente sin cambios.',
+            'variation' => 'Crea una variación de esta imagen conservando su composición y su tema.',
+            default => '',
+        };
+        $prompt = trim($instruction.' '.$job->prompt.' '.$style);
+        if (isset($params['identidad_marca'])) {
+            $prompt = 'Genera o edita la imagen indicada en "solicitud". '.AiAssistant::BRAND_IDENTITY_RULE.' '
+                .json_encode(['solicitud' => $prompt, 'identidad_marca' => $params['identidad_marca']], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        }
         $aspect = (string) ($params['aspect'] ?? '1:1');
         if ($job->kind === 'generate') {
             return new AiImageRequest('generate', $prompt, $aspect, $job->count, deadline: $deadline);
@@ -274,12 +314,11 @@ class StudioAi
         }
         if ($job->kind === 'outpaint') {
             [$canvas, $mask, $cw, $ch] = ImageCanvas::outpaint($png, $aspect, $side);
-            $prompt = trim('Amplía la escena de forma natural rellenando las zonas transparentes, manteniendo el estilo, la iluminación y la parte existente sin cambios. '.$prompt);
 
             return new AiImageRequest('outpaint', $prompt, $aspect, $job->count, $canvas, $mask, $deadline);
         }
 
-        return new AiImageRequest('variation', trim('Crea una variación de esta imagen conservando su composición y su tema. '.$prompt), self::nearest($w, $h), $job->count, $png, deadline: $deadline);
+        return new AiImageRequest('variation', $prompt, self::nearest($w, $h), $job->count, $png, deadline: $deadline);
     }
 
     private static function nearest(int $w, int $h): string
@@ -331,14 +370,14 @@ class StudioAi
             if (! Storage::disk($media->disk)->put($media->path, $bytes)) {
                 throw new \RuntimeException('No se pudo guardar la imagen.');
             }
-            $media = app(MediaUploadService::class)->finalize($media);
+            $media = $this->media->finalize($media);
             if (! $media->isReady()) {
                 throw new \RuntimeException('La imagen no superó la validación.');
             }
             $this->assets->attach($user, $brand, $media->id);
         } catch (\Throwable $e) {
             try {
-                app(MediaUploadService::class)->delete($media);
+                $this->media->delete($media);
             } catch (\Throwable) {
             }
 

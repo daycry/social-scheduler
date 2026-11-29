@@ -19,8 +19,11 @@ Google no admite máscara: la edición con zona solo funciona con OpenAI. La zon
 
 ## Cuotas y límites
 
+Las peticiones de este panel comparten el saldo diario con el compositor. El saldo de un proveedor respeta tanto su límite propio como el límite compartido. Al encolar una imagen se reserva una unidad por variante. Los trabajos conservan una copia redactada de la voz y la guía de la marca que estaban vigentes al reservar, aunque cambie la ficha mientras esperan ejecución. Un trabajo ya encolado con la versión anterior sigue usando su prompt original.
+
 | Límite | Valor | Dónde |
 |---|---|---|
+| Texto e imágenes al día por usuario | 20 si se conserva el valor por defecto del asistente de texto | `AI_SHARED_DAILY_LIMIT` |
 | Imágenes al día por usuario y proveedor | 20 | `STUDIO_AI_OPENAI_DAILY_LIMIT`, `STUDIO_AI_GOOGLE_DAILY_LIMIT` |
 | Ajuste por usuario | JSON `{"12":{"openai":5}}` | `STUDIO_AI_USER_LIMITS` |
 | Trabajos activos por usuario | 5 | `studio.ai.max_active_jobs` |
@@ -31,7 +34,7 @@ Un 429 transitorio o un 5xx se reintenta (hasta 3 intentos con esperas de 2 y 6 
 
 ## Cola y plazos
 
-Los trabajos (`RunStudioAiJob`) van en la cola **`media`**, por lo que necesitan su worker. Plazos encadenados: `$timeout` del job 110 s < `--timeout` del worker 120 s < `retry_after` 180 s. Dentro del job, el presupuesto de llamadas al proveedor es `STUDIO_AI_BUDGET` (100 s) y una llamada dura como máximo `STUDIO_AI_TIMEOUT` (90 s). Estados: en cola, en curso, listo y error.
+Los trabajos (`RunStudioAiJob`) van en la cola **`studio-render`**, por lo que necesitan su worker. Plazos encadenados: `$timeout` del job 110 s < `--timeout` del worker 120 s < `retry_after` 180 s. Dentro del job, el presupuesto de llamadas al proveedor es `STUDIO_AI_BUDGET` (100 s) y una llamada dura como máximo `STUDIO_AI_TIMEOUT` (90 s). Estados: en cola, en curso, listo y error.
 
 ## Texto con Claude
 
@@ -39,7 +42,7 @@ Aparte de los proveedores de imagen, el asistente de texto (`AI_ASSISTANT_ENABLE
 
 ## API y MCP
 
-La ability **`studio:ai`** es independiente (`designs:write` no basta): `GET /api/v1/brands/{brand}/ai`, `POST/GET .../ai-image-jobs` y `POST .../ai-text`; en MCP, `generate_studio_image` (`status`, `start`, `get`). Contrato en el [OpenAPI](../api/creative-suite.openapi.yaml).
+La ability **`designs:ai`** es independiente (`designs:write` no basta): `GET /api/v1/brands/{brand}/ai`, `POST/GET .../ai-image-jobs` y `POST .../ai-text`; en MCP, `generate_studio_image` (`status`, `start`, `get`). Contrato en el [OpenAPI](../api/openapi.yaml).
 
 ## Seguridad
 

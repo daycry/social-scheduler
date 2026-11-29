@@ -1,0 +1,147 @@
+{
+  "method": "Static Vite import closure, excluding the application entry closure. Minified file bytes and individual gzip sizes.",
+  "editor": {
+    "baselineBytes": 1131218,
+    "bytes": 627289,
+    "reductionPercent": 44.55,
+    "staticChunks": [
+      {
+        "key": "_AuthenticatedLayout-Bh9yw8lW.js",
+        "file": "assets/AuthenticatedLayout-Bh9yw8lW.js",
+        "bytes": 15398,
+        "gzipBytes": 5046
+      },
+      {
+        "key": "_BrandLogo-CPjg6Hy4.js",
+        "file": "assets/BrandLogo-CPjg6Hy4.js",
+        "bytes": 1250,
+        "gzipBytes": 743
+      },
+      {
+        "key": "_Checkbox-CywYfEHq.js",
+        "file": "assets/Checkbox-CywYfEHq.js",
+        "bytes": 551,
+        "gzipBytes": 377
+      },
+      {
+        "key": "_ClientPagination-CieIb6f0.js",
+        "file": "assets/ClientPagination-CieIb6f0.js",
+        "bytes": 1025,
+        "gzipBytes": 547
+      },
+      {
+        "key": "_EmptyState-BvYW-w1G.js",
+        "file": "assets/EmptyState-BvYW-w1G.js",
+        "bytes": 777,
+        "gzipBytes": 460
+      },
+      {
+        "key": "_FlashBanner-CUJjKMVh.js",
+        "file": "assets/FlashBanner-CUJjKMVh.js",
+        "bytes": 5709,
+        "gzipBytes": 2691
+      },
+      {
+        "key": "_FormField-yLlR3E0T.js",
+        "file": "assets/FormField-yLlR3E0T.js",
+        "bytes": 970,
+        "gzipBytes": 547
+      },
+      {
+        "key": "_GlobalActions-CYknH8OE.js",
+        "file": "assets/GlobalActions-CYknH8OE.js",
+        "bytes": 28858,
+        "gzipBytes": 9882
+      },
+      {
+        "key": "_Icon-C9sf4aVI.js",
+        "file": "assets/Icon-C9sf4aVI.js",
+        "bytes": 2120,
+        "gzipBytes": 1156
+      },
+      {
+        "key": "_NetworkIcon-hJfYkwdq.js",
+        "file": "assets/NetworkIcon-hJfYkwdq.js",
+        "bytes": 3319,
+        "gzipBytes": 1668
+      },
+      {
+        "key": "_PrimaryButton-CVTohVOD.js",
+        "file": "assets/PrimaryButton-CVTohVOD.js",
+        "bytes": 251,
+        "gzipBytes": 218
+      },
+      {
+        "key": "__plugin-vue_export-helper-BDNMzG2s.js",
+        "file": "assets/_plugin-vue_export-helper-BDNMzG2s.js",
+        "bytes": 84,
+        "gzipBytes": 100
+      },
+      {
+        "key": "_animation-scene-BhfNXdyD.js",
+        "file": "assets/animation-scene-BhfNXdyD.js",
+        "bytes": 3022,
+        "gzipBytes": 1493
+      },
+      {
+        "key": "_api-B2na-Ybk.js",
+        "file": "assets/api-B2na-Ybk.js",
+        "bytes": 614,
+        "gzipBytes": 385
+      },
+      {
+        "key": "_canvas-B1zWoR6b.js",
+        "file": "assets/canvas-B1zWoR6b.js",
+        "bytes": 327604,
+        "gzipBytes": 101827
+      },
+      {
+        "key": "_download-ChjMoOIv.js",
+        "file": "assets/download-ChjMoOIv.js",
+        "bytes": 831,
+        "gzipBytes": 483
+      },
+      {
+        "key": "_fonts-DhgX6QrL.js",
+        "file": "assets/fonts-DhgX6QrL.js",
+        "bytes": 69467,
+        "gzipBytes": 24129
+      },
+      {
+        "key": "_useAiStatus-H9v13ftb.js",
+        "file": "assets/useAiStatus-H9v13ftb.js",
+        "bytes": 1353,
+        "gzipBytes": 789
+      },
+      {
+        "key": "_useTabs-CLVhnJMZ.js",
+        "file": "assets/useTabs-CLVhnJMZ.js",
+        "bytes": 958,
+        "gzipBytes": 552
+      },
+      {
+        "key": "resources/js/Pages/Studio/Editor.vue",
+        "file": "assets/Editor-gfuRmkRg.js",
+        "bytes": 163128,
+        "gzipBytes": 48898
+      }
+    ],
+    "lazyKeys": [
+      "resources/js/Components/Studio/ExportDialog.vue",
+      "resources/js/Components/Studio/BatchExportDialog.vue",
+      "resources/js/Components/Studio/PresentationDialog.vue",
+      "_StudioDialog-D6o3Um1R.js",
+      "resources/js/Components/Studio/StudioCollabPanel.vue",
+      "resources/js/Components/Studio/VariantsDialog.vue",
+      "resources/js/Components/Studio/StudioFontsDialog.vue",
+      "resources/js/Components/Studio/StudioChartsDialog.vue",
+      "resources/js/Components/Studio/StudioDatasetsDialog.vue",
+      "node_modules/pdf-lib/es/index.js"
+    ]
+  },
+  "brandOverview": {
+    "bytes": 60667,
+    "gzipBytes": 23201,
+    "lazyEntry": "resources/js/Pages/Brands/BrandIdentityPanel.vue"
+  }
+}

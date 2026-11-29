@@ -2,12 +2,16 @@
 
 namespace App\Services\Studio\Ai;
 
-use App\Models\Studio\StudioAiJob;
 use App\Models\User;
+use App\Services\AiDailyQuota;
+use App\Services\Media\UrlGuard;
+use Carbon\CarbonImmutable;
 
 /** Proveedores de imagen configurados (OpenAI, Google) y su cuota diaria por usuario. Una clave vacia deja el proveedor «no configurado». */
 class AiProviders
 {
+    public function __construct(private readonly UrlGuard $guard, private readonly AiDailyQuota $quota) {}
+
     /** @var array<string, class-string<AbstractImageProvider>> */
     private const CLASSES = ['openai' => OpenAiImages::class, 'google' => GoogleImages::class];
 
@@ -17,7 +21,7 @@ class AiProviders
         $providers = [];
         foreach (self::CLASSES as $id => $class) {
             $config = (array) config('studio.ai.providers.'.$id, []);
-            $providers[$id] = new $class((string) ($config['key'] ?? ''), $config);
+            $providers[$id] = new $class((string) ($config['key'] ?? ''), $config, $this->guard);
         }
 
         return $providers;
@@ -40,12 +44,15 @@ class AiProviders
         return max(0, (int) ($override ?? config('studio.ai.providers.'.$provider.'.daily_limit', 20)));
     }
 
-    /** Imagenes pedidas hoy a ese proveedor (los trabajos fallidos no consumen cuota). */
+    /** @return array{text: int, images: array<string, int>, daily_limit: int, used: int, remaining: int} */
+    public function usage(User $user, ?CarbonImmutable $at = null): array
+    {
+        return $this->quota->snapshot($user, $at);
+    }
+
+    /** Imágenes reservadas hoy con ese proveedor, incluidos los timeouts ambiguos. */
     public function used(User $user, string $provider): int
     {
-        return (int) StudioAiJob::withoutUserScope()->where('user_id', $user->id)->where('provider', $provider)
-            // Un fallo ambiguo (timeout tras enviar) puede haberse cobrado: no devuelve cuota. El resto de fallos si.
-            ->where(fn ($q) => $q->where('status', '!=', 'failed')->orWhere('error_code', 'timeout_ambiguous'))
-            ->where('created_at', '>=', now()->startOfDay())->sum('count');
+        return $this->usage($user)['images'][$provider] ?? 0;
     }
 }

@@ -1,0 +1,143 @@
+{
+  "date": "2026-11-28",
+  "baseCommit": "8164f187",
+  "manifest": "public/build/manifest.json",
+  "method": "Recorrido transitivo de imports estáticos desde Editor.vue, descontando los imports estáticos de app.js, y suma de los tamaños minificados de los archivos JS resultantes.",
+  "baselineBytes": 1131218,
+  "currentBytes": 623478,
+  "reductionPercent": 44.88,
+  "staticChunks": [
+    {
+      "key": "__plugin-vue_export-helper-BDNMzG2s.js",
+      "file": "assets/_plugin-vue_export-helper-BDNMzG2s.js",
+      "bytes": 84
+    },
+    {
+      "key": "_AiNotConfigured-DMkX00lQ.js",
+      "file": "assets/AiNotConfigured-DMkX00lQ.js",
+      "bytes": 432
+    },
+    {
+      "key": "_animation-scene-2--55bPv.js",
+      "file": "assets/animation-scene-2--55bPv.js",
+      "bytes": 3020
+    },
+    {
+      "key": "_api-DDGkssDS.js",
+      "file": "assets/api-DDGkssDS.js",
+      "bytes": 621
+    },
+    {
+      "key": "_AuthenticatedLayout-Xi75s8JU.js",
+      "file": "assets/AuthenticatedLayout-Xi75s8JU.js",
+      "bytes": 14277
+    },
+    {
+      "key": "_BrandLogo-DfBfitLU.js",
+      "file": "assets/BrandLogo-DfBfitLU.js",
+      "bytes": 1250
+    },
+    {
+      "key": "_canvas-BYGcOCuF.js",
+      "file": "assets/canvas-BYGcOCuF.js",
+      "bytes": 327604
+    },
+    {
+      "key": "_Checkbox-2IHcNB-v.js",
+      "file": "assets/Checkbox-2IHcNB-v.js",
+      "bytes": 551
+    },
+    {
+      "key": "_download-9lmKMsBu.js",
+      "file": "assets/download-9lmKMsBu.js",
+      "bytes": 1844
+    },
+    {
+      "key": "_fonts-DrN_C5Mf.js",
+      "file": "assets/fonts-DrN_C5Mf.js",
+      "bytes": 68744
+    },
+    {
+      "key": "_FormField-GG2aaHm3.js",
+      "file": "assets/FormField-GG2aaHm3.js",
+      "bytes": 970
+    },
+    {
+      "key": "_GlobalActions-CJbEWjon.js",
+      "file": "assets/GlobalActions-CJbEWjon.js",
+      "bytes": 33719
+    },
+    {
+      "key": "_Icon-D171MwKm.js",
+      "file": "assets/Icon-D171MwKm.js",
+      "bytes": 2120
+    },
+    {
+      "key": "_NetworkIcon-BG-6Ctn0.js",
+      "file": "assets/NetworkIcon-BG-6Ctn0.js",
+      "bytes": 3319
+    },
+    {
+      "key": "_useTabs-DsjwNEKH.js",
+      "file": "assets/useTabs-DsjwNEKH.js",
+      "bytes": 958
+    },
+    {
+      "key": "resources/js/Pages/Studio/Editor.vue",
+      "file": "assets/Editor-DV3LBfzx.js",
+      "bytes": 163965
+    }
+  ],
+  "lazyChunks": [
+    {
+      "key": "resources/js/Components/Studio/ExportDialog.vue",
+      "file": "assets/ExportDialog-XnPN4LeS.js",
+      "inStaticGraph": false
+    },
+    {
+      "key": "resources/js/Components/Studio/BatchExportDialog.vue",
+      "file": "assets/BatchExportDialog-DiQSc70q.js",
+      "inStaticGraph": false
+    },
+    {
+      "key": "resources/js/Components/Studio/PresentationDialog.vue",
+      "file": "assets/PresentationDialog-DEsFiNLr.js",
+      "inStaticGraph": false
+    },
+    {
+      "key": "resources/js/Components/Studio/StudioDialog.vue",
+      "file": "assets/StudioDialog-BFHfitNL.js",
+      "inStaticGraph": false
+    },
+    {
+      "key": "resources/js/Components/Studio/StudioCollabPanel.vue",
+      "file": "assets/StudioCollabPanel-B5wEz_se.js",
+      "inStaticGraph": false
+    },
+    {
+      "key": "resources/js/Components/Studio/VariantsDialog.vue",
+      "file": "assets/VariantsDialog-BoaeUK5C.js",
+      "inStaticGraph": false
+    },
+    {
+      "key": "resources/js/Components/Studio/StudioFontsDialog.vue",
+      "file": "assets/StudioFontsDialog-DH3UE29q.js",
+      "inStaticGraph": false
+    },
+    {
+      "key": "resources/js/Components/Studio/StudioChartsDialog.vue",
+      "file": "assets/StudioChartsDialog-bNO2VAh5.js",
+      "inStaticGraph": false
+    },
+    {
+      "key": "resources/js/Components/Studio/StudioDatasetsDialog.vue",
+      "file": "assets/StudioDatasetsDialog-BS96nm-1.js",
+      "inStaticGraph": false
+    },
+    {
+      "key": "node_modules/pdf-lib/es/index.js",
+      "file": "assets/es-CnxvWIiL.js",
+      "inStaticGraph": false
+    }
+  ]
+}

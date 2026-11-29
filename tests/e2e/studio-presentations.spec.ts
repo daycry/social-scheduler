@@ -41,7 +41,7 @@ async function pixel(page: Page) {
 test('E2E-29 notes preserve immediate save, page ownership, Unicode, history and reopen', async ({ page }, info) => {
     const { user, id } = await setup(page, info);
     try {
-        await page.getByRole('button', { name: 'Página', exact: true }).click();
+        await page.getByRole('tab', { name: 'Página', exact: true }).click();
         const notes = page.getByLabel('Notas del presentador', { exact: true });
         await notes.fill('Primera 🎵\n <b>texto plano</b>  ');
         // Click immediately: no blur/debounce is needed to commit notes.
@@ -53,21 +53,21 @@ test('E2E-29 notes preserve immediate save, page ownership, Unicode, history and
         await page.getByRole('button', { name: 'Rehacer', exact: true }).click(); await expect(notes).toHaveValue('Segunda Ω');
         await notes.fill('🎵'.repeat(20000)); await expect(notes).toHaveAttribute('aria-invalid', 'false');
         await notes.fill('🎵'.repeat(20001)); await expect(notes).toHaveAttribute('aria-invalid', 'true');
-        await page.getByRole('button', { name: 'Guardar ahora', exact: true }).click(); await expect(page.getByText(/Las notas admiten hasta/).first()).toBeVisible();
+        await page.getByRole('button', { name: 'Guardar ahora', exact: true }).click(); await expect(notes).toHaveAccessibleDescription(/Las notas admiten hasta/);
         await notes.fill('Última edición antes de presentar');
         await page.getByRole('button', { name: 'Presentar', exact: true }).click();
         await expect(presentation(page).getByRole('button', { name: 'Reproducir presentación', exact: true })).toBeEnabled();
         await presentation(page).getByRole('button', { name: 'Última diapositiva', exact: true }).click();
         await expect(presentation(page).getByTestId('presentation-notes')).toHaveText('Última edición antes de presentar');
         await presentation(page).getByRole('button', { name: 'Cerrar presentación', exact: true }).click();
-        await page.reload(); await page.getByRole('button', { name: 'Página', exact: true }).click();
+        await page.reload(); await page.getByRole('tab', { name: 'Página', exact: true }).click();
         stored = (await web(page, 'GET', `/studio/designs/${id}`)).data.design.document;
         expect(stored.schema_version).toBe(1); expect(stored.pages[1].notes).toBe('Última edición antes de presentar');
         await page.screenshot({ path: info.outputPath('presentation-notes-reopened.png'), fullPage: true });
     } finally { cleanComposerBrands(user.email); }
 });
 
-test('E2E-29 presenter uses real pixels, manual fade destination, keys, autoplay, loop, blackout and popup cleanup', async ({ page }, info) => {
+test('E2E-29 presenter uses real pixels, manual fade destination, keys, autoplay, loop, blackout and popup cleanup', { tag: '@responsive' }, async ({ page }, info) => {
     const { user, id } = await setup(page, info);
     try {
         const before = await installDeck(page, id);

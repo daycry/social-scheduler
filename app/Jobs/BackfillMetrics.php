@@ -8,6 +8,7 @@ use App\Analytics\SnapshotCollector;
 use App\Jobs\Concerns\GuardsInsightsErrors;
 use App\Models\SocialAccount;
 use App\Services\SocialAccountService;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -43,8 +44,12 @@ class BackfillMetrics implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
     public int $uniqueFor = 3600;
 
-    public function __construct(public readonly int $accountId, public readonly int $offset = 0)
-    {
+    public function __construct(
+        public readonly int $accountId,
+        public readonly int $offset = 0,
+        /** Closed-day label fixed by the first batch; offsets must not move when the queue crosses midnight. */
+        public readonly ?string $throughDate = null,
+    ) {
         $this->onQueue((string) config('social.analytics.queue', 'metrics'));
     }
 
@@ -64,20 +69,23 @@ class BackfillMetrics implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
         $total = min(Period::MAX_DAYS, max(0, (int) config('social.analytics.backfill_days.'.$account->network->value, 0)));
         $budget = max(1, (int) config('social.analytics.backfill_budget_seconds', 80));
-        $started = microtime(true);
+        $started = $this->clock();
         $slowest = 0.0;
-        $newest = Days::closed($account->network);
+        // The null-coalescing read also supports payloads queued before this property existed.
+        $newest = ($this->throughDate ?? null) === null
+            ? Days::closed($account->network)
+            : CarbonImmutable::createFromFormat('!Y-m-d', $this->throughDate, 'UTC');
         $range = $collector->rangeReader($account);
         $next = $this->offset;
 
         $ok = $this->guarded($account, $accounts, function () use ($collector, $account, $total, $budget, $started, &$slowest, $newest, $range, &$next): void {
             while ($next < $total) {
                 // Sin presupuesto para otra unidad (contando la mas lenta ya vista): continua otra pasada.
-                if ($next > $this->offset && (microtime(true) - $started) + $slowest > $budget) {
+                if ($next > $this->offset && ($this->clock() - $started) + $slowest > $budget) {
                     return;
                 }
 
-                $t0 = microtime(true);
+                $t0 = $this->clock();
                 $day = $newest->subDays($next);
                 $span = $range !== null && $next >= self::RECENT_DAYS ? min($range->maxRangeDays($account), $total - $next) : 1;
 
@@ -88,12 +96,18 @@ class BackfillMetrics implements ShouldBeUniqueUntilProcessing, ShouldQueue
                 }
 
                 $next += max(1, $span);
-                $slowest = max($slowest, microtime(true) - $t0);
+                $slowest = max($slowest, $this->clock() - $t0);
             }
         });
 
         if ($ok && $next < $total) {
-            self::dispatch($this->accountId, $next);
+            self::dispatch($this->accountId, $next, $newest->format('Y-m-d'));
         }
+    }
+
+    /** Reloj del presupuesto (segundos con fraccion). Pasa por `now()` para que los tests lo avancen con `Carbon::setTestNow` en vez de dormir. */
+    private function clock(): float
+    {
+        return (float) now()->format('U.u');
     }
 }

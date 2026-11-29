@@ -3,34 +3,95 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 
 const props = defineProps({
     align: {
-        type: String,
+        type: /** @type {import('vue').PropType<'left' | 'right' | 'center'>} */ (String),
         default: 'right',
     },
     width: {
-        type: String,
+        type: /** @type {import('vue').PropType<'48' | '64' | '72'>} */ (String),
         default: '48',
     },
     contentClasses: {
         type: String,
-        default: 'py-1 bg-white',
+        default: 'py-1 bg-surface-raised',
     },
 });
 
-const closeOnEscape = (e) => {
-    if (open.value && e.key === 'Escape') {
-        open.value = false;
-    }
-};
+const root = ref(/** @type {HTMLElement | null} */ (null));
+const trigger = ref(/** @type {HTMLElement | null} */ (null));
+const open = ref(false);
 
-onMounted(() => document.addEventListener('keydown', closeOnEscape));
-onUnmounted(() => document.removeEventListener('keydown', closeOnEscape));
+/** @param {boolean} restoreFocus */
+function close(restoreFocus = false) {
+    open.value = false;
+    if (restoreFocus) {
+        const target = trigger.value?.querySelector('button, a[href], [tabindex]');
+        if (target instanceof HTMLElement) target.focus({ preventScroll: true });
+    }
+}
+
+/** @param {Event} event */
+function isOutside(event) {
+    return open.value && root.value !== null && !event.composedPath().includes(root.value);
+}
+
+/** @param {PointerEvent} event */
+function stopOutsidePointer(event) {
+    if (!isOutside(event)) return;
+
+    // El primer clic exterior solo cierra el menú. No cambia el foco ni activa otro control.
+    event.preventDefault();
+    event.stopPropagation();
+}
+
+/** @param {MouseEvent} event */
+function closeOnOutsideClick(event) {
+    if (!isOutside(event)) return;
+
+    if (event.detail > 0 || (event.type === 'auxclick' && event.button === 1)) {
+        event.preventDefault();
+        event.stopPropagation();
+        close(true);
+    } else {
+        close();
+    }
+}
+
+/** @param {KeyboardEvent} event */
+function closeOnEscape(event) {
+    if (!open.value || event.defaultPrevented || event.key !== 'Escape') return;
+    event.preventDefault();
+    close(true);
+}
+
+/** @param {FocusEvent} event */
+function closeOnFocusOut(event) {
+    if (open.value && event.relatedTarget instanceof Node && !root.value?.contains(event.relatedTarget)) {
+        close();
+    }
+}
+
+/** @type {Document | undefined} */
+let ownerDocument;
+onMounted(() => {
+    ownerDocument = root.value?.ownerDocument;
+    ownerDocument?.addEventListener('pointerdown', stopOutsidePointer, true);
+    ownerDocument?.addEventListener('click', closeOnOutsideClick, true);
+    ownerDocument?.addEventListener('auxclick', closeOnOutsideClick, true);
+    ownerDocument?.addEventListener('keydown', closeOnEscape);
+});
+onUnmounted(() => {
+    ownerDocument?.removeEventListener('pointerdown', stopOutsidePointer, true);
+    ownerDocument?.removeEventListener('click', closeOnOutsideClick, true);
+    ownerDocument?.removeEventListener('auxclick', closeOnOutsideClick, true);
+    ownerDocument?.removeEventListener('keydown', closeOnEscape);
+});
 
 const widthClass = computed(() => {
     return {
         48: 'w-48',
         64: 'w-64',
         72: 'w-72',
-    }[props.width.toString()];
+    }[props.width];
 });
 
 const alignmentClasses = computed(() => {
@@ -42,22 +103,13 @@ const alignmentClasses = computed(() => {
         return 'origin-top';
     }
 });
-
-const open = ref(false);
 </script>
 
 <template>
-    <div class="relative">
-        <div @click="open = !open">
-            <slot name="trigger" />
+    <div ref="root" class="relative" @focusout="closeOnFocusOut">
+        <div ref="trigger" @click="open = !open">
+            <slot name="trigger" :open="open" />
         </div>
-
-        <!-- Full Screen Dropdown Overlay -->
-        <div
-            v-show="open"
-            class="fixed inset-0 z-40"
-            @click="open = false"
-        ></div>
 
         <Transition
             enter-active-class="transition ease-out duration-200"
@@ -72,12 +124,10 @@ const open = ref(false);
                 class="absolute z-50 mt-2 rounded-lg shadow-lg"
                 :class="[widthClass, alignmentClasses]"
                 style="display: none"
-                @click="open = false"
+                :inert="!open || undefined"
+                @click="close()"
             >
-                <div
-                    class="rounded-lg ring-1 ring-slate-900/10"
-                    :class="contentClasses"
-                >
+                <div class="rounded-lg ring-1 ring-border" :class="contentClasses">
                     <slot name="content" />
                 </div>
             </div>

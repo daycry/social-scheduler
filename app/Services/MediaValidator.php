@@ -2,8 +2,14 @@
 
 namespace App\Services;
 
+use App\Connectors\Mastodon\MastodonLimits;
+use App\Connectors\Network;
 use App\Enums\ContentType;
+use App\Exceptions\PostValidationException;
 use App\Models\MediaAsset;
+use App\Models\SocialAccount;
+use App\Services\Media\ImageDownscaler;
+use App\Support\TextLength;
 use InvalidArgumentException;
 
 /**
@@ -14,19 +20,20 @@ class MediaValidator
 {
     /**
      * @param  iterable<MediaAsset>  $media  En el orden de publicacion.
+     * @param  ?SocialAccount  $account  La cuenta de destino: en las redes con limites propios de cada cuenta (Mastodon) mandan los suyos.
      * @return list<string> Vacia si todo es valido.
      */
-    public function validate(ContentType $type, iterable $media, ?string $text = null): array
+    public function validate(ContentType $type, iterable $media, ?string $text = null, ?SocialAccount $account = null): array
     {
         $media = is_array($media) ? array_values($media) : iterator_to_array($media, false);
         $firstKind = ($media[0] ?? null)?->kind;
-        $spec = $this->spec($type, $firstKind);
+        $spec = $this->spec($type, $firstKind, $account);
         $label = $spec['label'];
         $errors = [];
 
-        $errors = array_merge($errors, $this->validateText($spec, $label, $text));
-
         $count = count($media);
+        $errors = array_merge($errors, $this->validateText($spec, $label, $text, $count));
+
         $min = $spec['media']['min'];
         $max = $spec['media']['max'];
 
@@ -45,6 +52,12 @@ class MediaValidator
 
             if (! $asset->isReady()) {
                 $errors[] = $prefix.'el archivo aun no esta subido o no es valido.';
+
+                continue;
+            }
+
+            if ($asset->isPdf()) {
+                $errors[] = $prefix.$this->pdfNotice($asset);
 
                 continue;
             }
@@ -80,6 +93,13 @@ class MediaValidator
             $rules = $spec['recommended'][$asset->kind] ?? [];
             $noun = $asset->isVideo() ? 'El video' : 'La imagen';
 
+            // Imagen por encima del tope de la red: se publica una copia recomprimida (aviso, no error).
+            $capKey = $spec[$asset->kind]['recompress_to_config'] ?? null;
+            $size = (int) ($asset->size ?? $asset->declared_size);
+            if ($capKey !== null && ! $asset->isVideo() && $size > (int) config($capKey)) {
+                $out[] = 'La imagen pesa '.$this->mb($size).' y '.$spec['label'].' admite '.$this->mb((int) config($capKey)).': se publicara una copia recomprimida (la original no se modifica).';
+            }
+
             foreach ([['width', 'ancho'], ['height', 'alto']] as [$field, $word]) {
                 $min = $rules["min_$field"] ?? null;
                 if ($min !== null && $asset->{$field} !== null && $asset->{$field} < $min) {
@@ -101,8 +121,24 @@ class MediaValidator
         }
     }
 
+    /** Aviso comun de «un PDF no es media publicable»: lo usan el validador, las autolistas y las plantillas de la biblioteca. */
+    public function pdfNotice(MediaAsset $asset): string
+    {
+        return 'Los PDF no se pueden publicar en redes: "'.$asset->original_name.'" se guarda en la biblioteca para verlo y descargarlo, no para adjuntarlo a una publicación.';
+    }
+
+    /** @param  iterable<MediaAsset>  $media @throws PostValidationException si alguno es un PDF. */
+    public function assertPublishable(iterable $media): void
+    {
+        foreach ($media as $asset) {
+            if ($asset->isPdf()) {
+                throw new PostValidationException(['media' => [$this->pdfNotice($asset)]]);
+            }
+        }
+    }
+
     /** @return array<string, mixed> */
-    public function spec(ContentType $type, ?string $firstMediaKind = null): array
+    public function spec(ContentType $type, ?string $firstMediaKind = null, ?SocialAccount $account = null): array
     {
         $key = $type->specKey($firstMediaKind);
         $spec = config("media_specs.types.$key");
@@ -111,20 +147,44 @@ class MediaValidator
             throw new InvalidArgumentException("No hay reglas de media para $key.");
         }
 
-        return $spec;
+        // Mastodon: los limites son los de la instancia de esa cuenta (texto, imagenes, formatos y peso), no un valor fijo.
+        return $account?->network === Network::Mastodon ? MastodonLimits::specFor($spec, $account) : $spec;
+    }
+
+    /**
+     * Solo la regla de texto del tipo (longitud segun su modo de conteo, bytes y hashtags), sin media: la usa el asistente IA para
+     * comprobar cada version adaptada contra la regla de su red.
+     *
+     * @return list<string>
+     */
+    public function textErrors(ContentType $type, string $text, ?SocialAccount $account = null): array
+    {
+        $spec = $this->spec($type, null, $account);
+
+        return $this->validateText($spec, $spec['label'], $text);
     }
 
     /** @return list<string> */
-    private function validateText(array $spec, string $label, ?string $text): array
+    private function validateText(array $spec, string $label, ?string $text, int $mediaCount = 0): array
     {
-        $length = mb_strlen(trim((string) $text));
+        // El modo de conteo es de la red: caracteres (por defecto), grafemas (Bluesky) o la regla de Threads.
+        $length = TextLength::count($text, $spec['text']['count'] ?? TextLength::CHARS, $spec['text']['url_length'] ?? null);
 
         if (($spec['text']['required'] ?? false) && $length === 0) {
             return [ucfirst($label).' necesita texto.'];
         }
 
+        if (($spec['text']['required_without_media'] ?? false) && $length === 0 && $mediaCount === 0) {
+            return [ucfirst($label).' necesita texto o al menos una imagen.'];
+        }
+
         if ($length > $spec['text']['max']) {
             return ["El texto tiene $length caracteres y $label admite como maximo ".$spec['text']['max'].'.'];
+        }
+
+        $maxBytes = $spec['text']['max_bytes'] ?? null;
+        if ($maxBytes !== null && strlen(trim((string) $text)) > $maxBytes) {
+            return ['El texto pesa '.strlen(trim((string) $text))." bytes y $label admite como maximo $maxBytes bytes."];
         }
 
         $maxHashtags = $spec['text']['max_hashtags'] ?? null;
@@ -142,7 +202,7 @@ class MediaValidator
      */
     public static function countHashtags(string $text): int
     {
-        return (int) preg_match_all('/(?<![\p{L}\p{N}_\/])#[\p{L}\p{N}_]+/u', $text);
+        return (int) preg_match_all('/(?<![\p{L}\p{M}\p{N}_\/])#[\p{L}\p{N}_][\p{L}\p{M}\p{N}_]*/u', $text);
     }
 
     /** @return list<string> */
@@ -156,8 +216,23 @@ class MediaValidator
             $e[] = "$noun es ".$this->formatName($asset->mime).' y '.$label.' solo admite '.implode(', ', array_map($this->formatName(...), $rules['mimes'])).'.';
         }
 
-        if (isset($rules['max_bytes']) && ($asset->size ?? $asset->declared_size) > $rules['max_bytes']) {
-            $e[] = "$noun pesa ".$this->mb($asset->size ?? $asset->declared_size)." y $label admite como maximo ".$this->mb($rules['max_bytes']).'.';
+        // Tope fijo (`max_bytes`) o de esta instalacion (`max_bytes_config`, p. ej. el video de Bluesky), con mensaje propio opcional.
+        $maxBytes = isset($rules['max_bytes_config']) ? (int) config($rules['max_bytes_config']) : ($rules['max_bytes'] ?? null);
+        if ($maxBytes !== null && ($asset->size ?? $asset->declared_size) > $maxBytes) {
+            $e[] = isset($rules['too_big_message'])
+                ? strtr($rules['too_big_message'], [':max' => $this->mb($maxBytes), ':size' => $this->mb($asset->size ?? $asset->declared_size)])
+                : "$noun pesa ".$this->mb($asset->size ?? $asset->declared_size)." y $label admite como maximo ".$this->mb($maxBytes).'.';
+        }
+
+        // Imagen por encima del tope de la red: se publica una copia recomprimida (la hace la cola al publicar, NUNCA esta peticion).
+        // Aqui solo se mira el tamano y el tope de pixeles (no la memoria de esta peticion: la memoria se mira en el worker). Que
+        // baje del tope se comprueba al publicar.
+        if (isset($rules['recompress_to_config']) && ! $asset->isVideo()) {
+            $cap = (int) config($rules['recompress_to_config']);
+            $size = (int) ($asset->size ?? $asset->declared_size);
+            if ($size > $cap && ImageDownscaler::exceedsPixelCap($asset->width, $asset->height)) {
+                $e[] = "$noun pesa ".$this->mb($size)." y mide {$asset->width} x {$asset->height} px: es demasiado grande para reducirla hasta los ".$this->mb($cap)." que admite $label. Usa una imagen mas pequena.";
+            }
         }
 
         if (isset($rules['min_duration']) || isset($rules['max_duration'])) {

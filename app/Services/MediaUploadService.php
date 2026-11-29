@@ -2,10 +2,21 @@
 
 namespace App\Services;
 
+use App\Jobs\ImportRemoteMedia;
 use App\Models\MediaAsset;
 use App\Models\User;
+use App\Services\Media\DriveFileSource;
+use App\Services\Media\GiphySource;
+use App\Services\Media\UnsafeUrlException;
+use App\Services\Media\UrlGuard;
+use App\Services\Media\UrlSource;
+use App\Services\Studio\StudioAudioFiles;
+use App\Services\Studio\StudioAudioProbe;
+use App\Services\Studio\StudioAudioProbeUnavailable;
+use Aws\Exception\AwsException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use RuntimeException;
@@ -20,6 +31,8 @@ class MediaUploadService
     public function __construct(
         private readonly MediaStorage $storage,
         private readonly MediaProbe $probe,
+        private readonly UrlGuard $urlGuard,
+        private readonly StudioAudioFiles $audioFiles,
     ) {}
 
     /**
@@ -27,9 +40,9 @@ class MediaUploadService
      *
      * @return array{asset: MediaAsset, upload: array<string, mixed>}
      */
-    public function initiate(User $user, string $name, string $mime, int $size): array
+    public function initiate(User $user, string $name, string $mime, int $size, bool $allowAudio = false): array
     {
-        $kind = $this->kindFor($mime);
+        $kind = $this->kindFor($mime, $allowAudio);
 
         if ($size < 1 || $size > (int) config("media.max_bytes.$kind")) {
             throw new InvalidArgumentException('El fichero supera el tamano maximo permitido para '.($kind === 'video' ? 'videos' : 'imagenes').'.');
@@ -87,29 +100,203 @@ class MediaUploadService
         ]];
     }
 
+    /** Reglas del cuerpo de `complete` (partes de un multipart), compartidas por la web y la API v1. */
+    public const COMPLETE_RULES = [
+        'parts' => ['sometimes', 'array', 'max:10000'],
+        'parts.*.number' => ['required_with:parts', 'integer', 'min:1', 'max:10000'],
+        'parts.*.etag' => ['required_with:parts', 'string', 'max:200'],
+    ];
+
+    /** Importaciones remotas vivas (pendientes y recientes) que un usuario puede tener a la vez. */
+    public const MAX_LIVE_IMPORTS = 3;
+
+    /**
+     * Importa media desde una URL publica: valida la URL con `UrlGuard` (sin ninguna peticion a destinos internos), aplica el
+     * limite de importaciones vivas por usuario, registra el asset `pendiente` y encola la descarga en la cola `media`.
+     * Lo comparten el endpoint web y la herramienta MCP.
+     *
+     * @throws UnsafeUrlException si la URL no es segura.
+     * @throws InvalidArgumentException si hay demasiadas importaciones en curso o el almacenamiento no es local.
+     */
+    public function importFromUrl(User $user, string $url): MediaAsset
+    {
+        $this->urlGuard->validate($url);
+
+        $source = new UrlSource($this->urlGuard, $url);
+
+        $asset = $this->beginLimited($user, MediaAsset::SOURCE_URL, $source->reference(), $source->name());
+
+        ImportRemoteMedia::dispatch($asset->id, $url);
+
+        return $asset;
+    }
+
+    /**
+     * Importa el MP4 de un GIF de Giphy (C-04b, D4): solo hosts de Giphy (lista cerrada, antes de cualquier peticion), `UrlGuard` en cada salto
+     * y el mismo limite de importaciones vivas que la URL. `source = giphy`.
+     *
+     * @throws InvalidArgumentException si la URL no es de Giphy o hay demasiadas importaciones en curso.
+     * @throws UnsafeUrlException si la URL no es segura.
+     */
+    public function importFromGiphy(User $user, string $url): MediaAsset
+    {
+        $source = new GiphySource($this->urlGuard, $url); // lanza InvalidArgumentException fuera de la lista
+        $this->urlGuard->validate($url);
+
+        $asset = $this->beginLimited($user, MediaAsset::SOURCE_GIPHY, $source->reference(), $source->name());
+
+        ImportRemoteMedia::dispatch($asset->id, $url);
+
+        return $asset;
+    }
+
+    /**
+     * Importa un fichero de Google Drive (C-04b). El token se verifica (`tokeninfo`: `aud` y `drive.file`), se piden los metadatos y
+     * se validan tipo y tamano ANTES de crear el asset. El token solo viaja cifrado en el job: no se guarda ni se registra.
+     *
+     * @throws InvalidArgumentException si el fileId, el token, el tipo, el tamano o el limite de importaciones no valen.
+     */
+    public function importFromDrive(User $user, string $fileId, #[\SensitiveParameter] string $token): MediaAsset
+    {
+        $source = new DriveFileSource($this->urlGuard, $fileId, $token);
+        $meta = $source->inspect();
+
+        $kind = $this->kindFor($meta['mime']);
+
+        if ($meta['size'] !== null && $meta['size'] > (int) config("media.max_bytes.$kind")) {
+            throw new InvalidArgumentException('El fichero supera el tamaño máximo permitido para '.($kind === 'video' ? 'vídeos' : 'imágenes').'.');
+        }
+
+        $asset = $this->beginLimited($user, MediaAsset::SOURCE_DRIVE, $source->reference(), $meta['name']);
+
+        // `dispatch(new ...)` y no `::dispatch($id, $ref, $token)`: los argumentos variadicos de `dispatch` irian en claro en la traza de una excepcion (CWE-532).
+        dispatch(new ImportRemoteMedia($asset->id, $fileId, $token));
+
+        return $asset;
+    }
+
+    /**
+     * El recuento y el alta van en UNA transaccion con la fila del usuario bloqueada: dos peticiones simultaneas se serializan
+     * en vez de pasar las dos el limite (comprobar y crear por separado dejaba una carrera).
+     */
+    private function beginLimited(User $user, string $source, string $reference, string $name): MediaAsset
+    {
+        return DB::transaction(function () use ($user, $source, $reference, $name) {
+            User::query()->whereKey($user->id)->lockForUpdate()->value('id');
+
+            $live = MediaAsset::ownedBy($user->id)
+                ->where('status', MediaAsset::STATUS_PENDING)->whereIn('source', [MediaAsset::SOURCE_URL, MediaAsset::SOURCE_DRIVE, MediaAsset::SOURCE_GIPHY])
+                ->where('created_at', '>', now()->subHours(6))->count();
+
+            if ($live >= self::MAX_LIVE_IMPORTS) {
+                throw new InvalidArgumentException('Ya tienes '.self::MAX_LIVE_IMPORTS.' importaciones en curso; espera a que terminen.');
+            }
+
+            return $this->beginImport($user, $source, $reference, $name);
+        });
+    }
+
+    /**
+     * Registra un asset `pendiente` que `ImportRemoteMedia` rellenara descargando de una URL o de Drive. El parcial vive en
+     * `media/{user}/{ulid}.part` (el tipo real aun no se conoce) y el importador lo renombra al terminar. Necesita disco local.
+     *
+     * @param  'url'|'drive'|'giphy'  $source
+     */
+    public function beginImport(User $user, string $source, string $reference, string $name): MediaAsset
+    {
+        if ($this->storage->isS3()) {
+            throw new InvalidArgumentException('La importacion remota necesita el almacenamiento local (MEDIA_DISK=local).');
+        }
+
+        $asset = new MediaAsset([
+            'disk' => $this->storage->diskName(),
+            'path' => sprintf('media/%d/%s.part', $user->id, Str::lower((string) Str::ulid())),
+            'original_name' => Str::limit(basename($name) ?: 'importado', 200, ''),
+            'mime' => 'application/octet-stream',
+            'kind' => MediaAsset::KIND_IMAGE,
+            'declared_size' => 0,
+            'status' => MediaAsset::STATUS_PENDING,
+            'source' => $source,
+            'source_ref' => Str::limit($reference, 500, ''),
+            'import_state' => ['bytes' => 0, 'total' => null, 'passes' => 0],
+        ]);
+        $asset->user_id = $user->id;
+        $asset->save();
+
+        return $asset;
+    }
+
+    /**
+     * Recibe el binario de una subida local (disco local, solo mientras el asset esta pendiente) y lo finaliza. Lo comparten la web y la API v1.
+     *
+     * @param  resource  $stream
+     */
+    public function receiveLocal(MediaAsset $asset, $stream): MediaAsset
+    {
+        $this->assertGenericUpload($asset);
+        abort_if($this->storage->isS3() || $asset->status !== MediaAsset::STATUS_PENDING, 409, 'La subida local no esta disponible.');
+
+        $this->storage->disk()->writeStream($asset->path, $stream);
+
+        return $this->finalize($asset);
+    }
+
+    /**
+     * Cierra una subida desde un cliente (multipart o ya completa) comprobando que es media generica y no un audio o un render del Estudio.
+     *
+     * @param  list<array{number: int, etag: string}>  $parts
+     */
+    public function completeClientUpload(MediaAsset $asset, array $parts = []): MediaAsset
+    {
+        $this->assertGenericUpload($asset);
+
+        return $this->complete($asset, $parts);
+    }
+
+    private function assertGenericUpload(MediaAsset $asset): void
+    {
+        abort_if($asset->kind === MediaAsset::KIND_AUDIO, 404);
+        abort_if(isset($asset->import_state['studio_av']), 409, 'Este archivo pertenece a una exportación de Studio.');
+    }
+
     /**
      * Finaliza la subida (cierra el multipart si lo hay), comprueba el objeto y extrae los metadatos.
      *
      * @param  list<array{number: int, etag: string}>  $parts
      */
-    public function complete(MediaAsset $asset, array $parts = []): MediaAsset
+    public function complete(MediaAsset $asset, array $parts = [], ?float $timeout = null): MediaAsset
     {
+        $this->guardStudioRender($asset);
         if ($asset->status !== MediaAsset::STATUS_PENDING) {
             return $asset;
         }
 
         if ($asset->upload_id) {
             if ($parts === []) {
+                if ($asset->kind === MediaAsset::KIND_AUDIO && $this->audioFiles->hasCompleteObject($asset)) {
+                    $asset->forceFill(['upload_id' => null])->save();
+
+                    return $this->finalize($asset);
+                }
                 throw new InvalidArgumentException('Faltan las partes subidas del multipart.');
             }
 
             usort($parts, fn ($a, $b) => $a['number'] <=> $b['number']);
-            $this->storage->client()->completeMultipartUpload([
-                'Bucket' => $this->storage->bucket(),
-                'Key' => $asset->path,
-                'UploadId' => $asset->upload_id,
-                'MultipartUpload' => ['Parts' => array_map(fn ($p) => ['PartNumber' => $p['number'], 'ETag' => $p['etag']], $parts)],
-            ]);
+            try {
+                $this->storage->client()->completeMultipartUpload([
+                    'Bucket' => $this->storage->bucket(), 'Key' => $asset->path, 'UploadId' => $asset->upload_id,
+                    'MultipartUpload' => ['Parts' => array_map(fn ($p) => ['PartNumber' => $p['number'], 'ETag' => $p['etag']], $parts)],
+                ] + ($timeout === null ? [] : ['@retries' => 0, '@http' => ['timeout' => $timeout, 'connect_timeout' => min(5, $timeout)]]));
+            } catch (AwsException $e) {
+                if ($asset->kind !== MediaAsset::KIND_AUDIO || $e->getAwsErrorCode() !== 'NoSuchUpload'
+                    || ! $this->audioFiles->hasCompleteObject($asset)) {
+                    throw $e;
+                }
+            }
+            if ($asset->kind === MediaAsset::KIND_AUDIO) {
+                // Storage completion and native validation are separate recoverable checkpoints.
+                $asset->forceFill(['upload_id' => null])->save();
+            }
         }
 
         return $this->finalize($asset);
@@ -118,10 +305,29 @@ class MediaUploadService
     /** Lee el objeto ya subido y rellena tamano y metadatos; deja `invalido` si no es lo declarado. */
     public function finalize(MediaAsset $asset): MediaAsset
     {
+        if ($asset->kind === MediaAsset::KIND_AUDIO) {
+            $this->guardStudioRender($asset);
+
+            return $this->audioFiles->finalize($asset);
+        }
+        $asset->forceFill($this->inspectUploadedObject($asset))->save();
+
+        return $asset;
+    }
+
+    /** Devuelve los atributos de imagen, vídeo o PDF sin guardar el modelo. Elimina los objetos inválidos. */
+    public function inspectUploadedObject(MediaAsset $asset): array
+    {
+        if ($asset->kind === MediaAsset::KIND_AUDIO) {
+            throw new InvalidArgumentException('El audio se finaliza con su servicio específico.');
+        }
+        if ($asset->getKey() !== null) {
+            $this->guardStudioRender($asset);
+        }
         $disk = $this->storage->disk();
 
         if (! $disk->exists($asset->path)) {
-            return $this->invalidate($asset, 'El fichero no llego al almacenamiento.');
+            return $this->invalidUploadAttributes('El fichero no llego al almacenamiento.');
         }
 
         $size = (int) $disk->size($asset->path);
@@ -129,7 +335,7 @@ class MediaUploadService
         if ($size > (int) config("media.max_bytes.{$asset->kind}")) {
             $disk->delete($asset->path);
 
-            return $this->invalidate($asset, 'El fichero supera el tamano maximo permitido.');
+            return $this->invalidUploadAttributes('El fichero supera el tamano maximo permitido.');
         }
 
         // La URL prefirmada no puede limitar el tamano del PUT: se comprueba aqui el objeto REAL contra lo declarado
@@ -137,15 +343,17 @@ class MediaUploadService
         if ($size > $asset->declared_size) {
             $disk->delete($asset->path);
 
-            return $this->invalidate($asset, 'El fichero pesa mas de lo declarado al iniciar la subida.');
+            return $this->invalidUploadAttributes('El fichero pesa mas de lo declarado al iniciar la subida.');
         }
 
         try {
             $meta = $this->probe->inspect($asset);
+        } catch (StudioAudioProbeUnavailable $e) {
+            throw $e;
         } catch (RuntimeException $e) {
             $disk->delete($asset->path);
 
-            return $this->invalidate($asset, $e->getMessage());
+            return $this->invalidUploadAttributes($e->getMessage());
         }
 
         $realMime = $meta['mime'];
@@ -154,12 +362,10 @@ class MediaUploadService
         if ($realMime !== null && $realMime !== $asset->mime) {
             $disk->delete($asset->path);
 
-            return $this->invalidate($asset, 'El contenido no coincide con el tipo de fichero declarado.');
+            return $this->invalidUploadAttributes('El contenido no coincide con el tipo de fichero declarado.');
         }
 
-        $asset->forceFill($meta + ['size' => $size, 'status' => MediaAsset::STATUS_READY, 'upload_id' => null, 'error' => null])->save();
-
-        return $asset;
+        return $meta + ['size' => $size, 'status' => MediaAsset::STATUS_READY, 'upload_id' => null, 'error' => null];
     }
 
     /**
@@ -172,6 +378,12 @@ class MediaUploadService
      */
     public function delete(MediaAsset $asset): void
     {
+        $this->guardStudioRender($asset, pendingOnly: true);
+        if ($asset->kind === MediaAsset::KIND_AUDIO && ! $asset->isReady()) {
+            $this->audioFiles->deletePending($asset);
+
+            return;
+        }
         try {
             DB::transaction(function () use ($asset) {
                 $locked = MediaAsset::withoutUserScope()->lockForUpdate()->find($asset->id);
@@ -180,10 +392,11 @@ class MediaUploadService
                     return; // ya borrada por otra peticion
                 }
 
-                if ($locked->posts()->exists()) {
-                    throw new \DomainException('El archivo se usa en una publicacion; quitalo de ella antes de borrarlo.');
+                if (($reason = $locked->usageReason()) !== null) {
+                    throw new \DomainException($reason);
                 }
 
+                $locked->releasePublishedTargetMedia();
                 $locked->delete();
             });
         } catch (QueryException) {
@@ -201,6 +414,8 @@ class MediaUploadService
      */
     public function pruneAbandoned(int $hours): int
     {
+        StudioAudioProbe::pruneTemporaries();
+        $this->audioFiles->pruneStaging();
         $n = 0;
 
         MediaAsset::withoutUserScope()
@@ -214,6 +429,8 @@ class MediaUploadService
                         $n++;
                     } catch (\DomainException) {
                         // se adjunto a una publicacion en el ultimo instante: se conserva
+                    } catch (StudioAudioProbeUnavailable) {
+                        Log::warning('studio.audio_abandoned_cleanup_deferred', ['media_id' => $asset->id]);
                     }
                 }
             });
@@ -221,9 +438,55 @@ class MediaUploadService
         return $n;
     }
 
+    /** Studio owns its pending allocation through cancellation/retry; only its registrar may publish it. */
+    private function guardStudioRender(MediaAsset $asset, bool $pendingOnly = false): void
+    {
+        $current = MediaAsset::withoutUserScope()->select(['id', 'status', 'import_state'])->find($asset->id);
+        if (isset($current?->import_state['studio_av']) && (! $pendingOnly || ! $current->isReady())) {
+            throw new \DomainException('Este archivo pertenece a una exportación de Studio; gestiona el trabajo desde su diseño.');
+        }
+    }
+
+    /**
+     * Borra los parciales de importacion (`media/{user}/*.part`) abandonados: de mas de `$hours` horas y sin un asset
+     * `pendiente` que los siga usando. Solo disco local (en S3/R2 no hay parciales).
+     *
+     * @return int Ficheros eliminados.
+     */
+    public function pruneOrphanParts(int $hours): int
+    {
+        if ($this->storage->isS3()) {
+            return 0;
+        }
+
+        $disk = $this->storage->disk();
+        $limit = now()->subHours($hours)->getTimestamp();
+        $n = 0;
+
+        foreach ($disk->allFiles('media') as $file) {
+            if (! str_ends_with($file, '.part') || $disk->lastModified($file) >= $limit) {
+                continue;
+            }
+
+            $active = MediaAsset::withoutUserScope()->where('path', $file)->where('status', MediaAsset::STATUS_PENDING)->exists();
+
+            if (! $active) {
+                $disk->delete($file);
+                $n++;
+            }
+        }
+
+        return $n;
+    }
+
     /** Aborta el multipart abierto (si lo hay) y borra el objeto; ambos pasos tolerantes a «ya no existe». */
     private function removeObject(MediaAsset $asset): void
     {
+        if ($asset->kind === MediaAsset::KIND_AUDIO) {
+            $files = $this->audioFiles;
+            $files->discardSnapshot($asset);
+            $files->deleteStaging($asset);
+        }
         if ($asset->upload_id && $this->storage->isS3()) {
             try {
                 $this->storage->client()->abortMultipartUpload(['Bucket' => $this->storage->bucket(), 'Key' => $asset->path, 'UploadId' => $asset->upload_id]);
@@ -235,15 +498,44 @@ class MediaUploadService
         $this->storage->disk()->delete($asset->path);
     }
 
-    private function invalidate(MediaAsset $asset, string $reason): MediaAsset
+    public function invalidate(MediaAsset $asset, string $reason): MediaAsset
     {
-        $asset->forceFill(['status' => MediaAsset::STATUS_INVALID, 'error' => $reason, 'upload_id' => null])->save();
+        $asset->forceFill($this->invalidUploadAttributes($reason))->save();
 
         return $asset;
     }
 
-    private function kindFor(string $mime): string
+    private function invalidUploadAttributes(string $reason): array
     {
+        return ['status' => MediaAsset::STATUS_INVALID, 'error' => $reason, 'upload_id' => null];
+    }
+
+    /** Lo que el usuario ve en «el fichero supera el maximo para {tipo}». */
+    public function kindNoun(string $kind): string
+    {
+        return match ($kind) {
+            MediaAsset::KIND_VIDEO => 'vídeos',
+            MediaAsset::KIND_PDF => 'PDF',
+            default => 'imágenes',
+        };
+    }
+
+    /**
+     * Tipo de media de un MIME. El audio y el PDF solo se admiten por su cauce propio (`$allowAudio` para Studio, `$allowDocument` para el
+     * export de Canva): por cualquier otro, un PDF se rechaza explicando que no es media publicable.
+     */
+    public function kindFor(string $mime, bool $allowAudio = false, bool $allowDocument = false): string
+    {
+        if ($allowAudio && in_array($mime, (array) config('media.allowed_audio_mimes'), true)) {
+            return MediaAsset::KIND_AUDIO;
+        }
+        if (in_array($mime, (array) config('media.allowed_pdf_mimes'), true)) {
+            if ($allowDocument) {
+                return MediaAsset::KIND_PDF;
+            }
+
+            throw new InvalidArgumentException('Los PDF no se pueden publicar en redes. Los exportados desde Canva se guardan en la página de Canva de la marca, donde puedes verlos y descargarlos.');
+        }
         foreach ((array) config('media.allowed_mimes') as $kind => $mimes) {
             if (in_array($mime, $mimes, true)) {
                 return $kind;
@@ -253,13 +545,19 @@ class MediaUploadService
         throw new InvalidArgumentException('Tipo de fichero no admitido. Usa JPG, PNG, WebP, MP4 o MOV.');
     }
 
-    private function extensionFor(string $mime): string
+    public function extensionFor(string $mime): string
     {
         return match ($mime) {
             'image/jpeg' => 'jpg',
             'image/png' => 'png',
             'image/webp' => 'webp',
             'video/quicktime' => 'mov',
+            'audio/mpeg' => 'mp3',
+            'audio/wav' => 'wav',
+            'audio/mp4' => 'm4a',
+            'audio/aac' => 'aac',
+            'audio/ogg' => 'ogg',
+            'application/pdf' => 'pdf',
             default => 'mp4',
         };
     }

@@ -20,6 +20,7 @@
     <php>
         <env name="APP_ENV" value="testing"/>
         <env name="SOCIAL_BEST_TIMES_CACHE_MINUTES" value="0"/>
+        <env name="SOCIAL_ALL_BRANDS_CACHE_MINUTES" value="0"/>
         <env name="APP_LOCALE" value="es"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
@@ -29,7 +30,9 @@
         <env name="DB_DATABASE" value=":memory:"/>
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
+        <env name="MEDIA_IMPORT_MIN_PASS_SECONDS" value="0"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
+        <env name="STUDIO_THUMBNAILS" value="false"/>
         <env name="SOCIAL_BACKFILL_ON_CONNECT" value="false"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>

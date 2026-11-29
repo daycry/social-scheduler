@@ -2,11 +2,10 @@
 
 namespace App\Mcp\Tools;
 
-use App\Connectors\Network;
-use App\Enums\ContentType;
 use App\Mcp\Abilities;
 use App\Models\SocialAccount;
 use App\Models\User;
+use App\Services\AccountPresenter;
 use App\Services\SocialAccountService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
@@ -39,16 +38,6 @@ class ListAccounts extends SchedulerTool
         $brand = $this->brandFrom($request, $user);
 
         return ['brand_id' => $brand->id, 'brand_name' => $brand->name, 'accounts' => app(SocialAccountService::class)->listForBrand($user, $brand)
-            ->map(fn (SocialAccount $a) => [
-                'id' => $a->id,
-                'network' => $a->network->value,
-                'name' => $a->name,
-                'username' => $a->username,
-                'status' => $a->status,
-                'content_types' => array_values(array_map(
-                    fn (ContentType $t) => $t->value,
-                    array_filter(ContentType::forNetwork($a->network instanceof Network ? $a->network : Network::from($a->network)), fn (ContentType $t) => $t->isOffered()),
-                )),
-            ])->values()->all()];
+            ->map(fn (SocialAccount $a) => app(AccountPresenter::class)->present($a))->values()->all()];
     }
 }

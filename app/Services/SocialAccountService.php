@@ -9,6 +9,7 @@ use App\Models\Brand;
 use App\Models\SocialAccount;
 use App\Models\User;
 use App\Notifications\ReconnectRequired;
+use App\Support\Ownership;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -31,8 +32,7 @@ class SocialAccountService
     {
         $this->assertOwns($user, $brand);
 
-        return SocialAccount::withoutUserScope()
-            ->where('user_id', $user->id)
+        return SocialAccount::ownedBy($user->id)
             ->where('brand_id', $brand->id)
             ->where('status', '!=', SocialAccount::STATUS_DISCONNECTED)
             ->orderBy('network')->orderBy('name')
@@ -41,7 +41,7 @@ class SocialAccountService
 
     public function find(User $user, int|string $id): ?SocialAccount
     {
-        return SocialAccount::withoutUserScope()->where('user_id', $user->id)->find($id);
+        return SocialAccount::ownedBy($user->id)->find($id);
     }
 
     /** Crea o actualiza (por marca+red+id externo) y deja la cuenta `activa`. */
@@ -63,6 +63,7 @@ class SocialAccountService
             'status' => SocialAccount::STATUS_ACTIVE,
             'access_token' => $candidate->accessToken,
             'refresh_token' => $candidate->refreshToken,
+            'credential_secret' => $candidate->secret,
             'token_expires_at' => $candidate->tokenExpiresAt,
             'refresh_expires_at' => $candidate->refreshExpiresAt,
             'data_access_expires_at' => $candidate->dataAccessExpiresAt,
@@ -95,6 +96,7 @@ class SocialAccountService
             'status' => SocialAccount::STATUS_DISCONNECTED,
             'access_token' => null,
             'refresh_token' => null,
+            'credential_secret' => null,
             'token_expires_at' => null,
             'refresh_expires_at' => null,
             'data_access_expires_at' => null,
@@ -152,10 +154,13 @@ class SocialAccountService
      */
     public function flagReconnection(SocialAccount $account, string $reason): void
     {
-        $changed = DB::transaction(function () use ($account, $reason): bool {
+        $observedVersion = $account->credentialVersion();
+        $changed = DB::transaction(function () use ($account, $reason, $observedVersion): bool {
             $fresh = SocialAccount::withoutUserScope()->lockForUpdate()->find($account->id);
 
-            return $fresh && $fresh->isActive() && $this->markRequiresReconnection($fresh, $reason);
+            return $fresh && $fresh->isActive()
+                && hash_equals($observedVersion, $fresh->credentialVersion())
+                && $this->markRequiresReconnection($fresh, $reason);
         });
 
         if ($changed) {
@@ -169,7 +174,7 @@ class SocialAccountService
 
     private function assertOwns(User $user, Brand $brand): void
     {
-        if ($brand->user_id !== $user->id) {
+        if (! Ownership::matches($brand, $user)) {
             throw new InvalidArgumentException('La marca no pertenece al usuario.');
         }
     }

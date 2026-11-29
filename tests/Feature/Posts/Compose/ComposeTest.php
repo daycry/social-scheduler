@@ -1,6 +1,8 @@
 <?php
 
 use App\Connectors\Network;
+use App\Enums\ContentType;
+use App\Enums\FirstCommentStatus;
 use App\Enums\PostStatus;
 use App\Models\Brand;
 use App\Models\MediaAsset;
@@ -41,7 +43,7 @@ test('Compose: la pantalla ofrece cuentas, tipos por red y las limitaciones de l
             ->where('brand.timezone', 'Europe/Madrid')
             ->has('accounts', 2)
             ->has('contentTypes.instagram', 4)
-            ->has('contentTypes.facebook', 4)
+            ->has('contentTypes.facebook', 6)
             ->where('contentTypes.instagram.3.value', 'instagram_story')
             ->where('contentTypes.instagram.3.limitations.0', fn ($v) => str_contains($v, 'no admiten texto'))
             ->where('post', null));
@@ -56,6 +58,18 @@ test('Compose: todos los tipos ofrecidos llegan con una descripcion no vacia (T-
                 expect(trim($t['description'] ?? ''))->not->toBe('', $t['value']);
             }
         });
+});
+
+test('Compose: las definiciones de contenido están disponibles sin cuentas conectadas', function () {
+    $emptyBrand = Brand::factory()->for($this->user)->create();
+    $expectedLabels = collect(ContentType::cases())->map(fn (ContentType $type) => $type->value)->sort()->values()->all();
+
+    $this->actingAs($this->user)->get(route('brands.posts.create', $emptyBrand))->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->component('Posts/Compose')
+            ->has('accounts', 0)->has('contentTypes.instagram')->has('contentTypes.youtube')
+            ->where('presets', [])->where('firstCommentMax.instagram_image', (int) config('media_specs.types.instagram_image.first_comment.max'))
+            ->hasAll(['limits.instagram_image', 'mediaMeta.instagram_image', 'limits.youtube_video', 'mediaMeta.youtube_video'])
+            ->where('typeLabels', fn ($labels) => $labels->keys()->sort()->values()->all() === $expectedLabels));
 });
 
 test('Compose: programar guarda la publicacion con la hora de la marca en UTC y es visible al editar', function () {
@@ -195,6 +209,14 @@ test('Compose: 31 hashtags en Instagram se rechazan al programar y en la validac
         ->assertOk()->assertExactJson(['errors' => ['targets.0' => [$mensaje]]]);
 });
 
+test('Compose: Bluesky llega con su modo de conteo (grafemas) y los demas tipos no lo traen', function () {
+    $this->actingAs($this->user)->get(route('brands.posts.create', $this->brand))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('limits.bluesky_post', ['max_chars' => 300, 'max_hashtags' => null, 'count' => 'graphemes'])
+            ->where('limits.bluesky_video.count', 'graphemes')
+            ->missing('limits.instagram_reel.count'));
+});
+
 test('Compose: el compositor recibe los maximos de texto y hashtags por tipo', function () {
     $this->actingAs($this->user)->get(route('brands.posts.create', $this->brand))
         ->assertInertia(fn (Assert $page) => $page
@@ -205,4 +227,50 @@ test('Compose: el compositor recibe los maximos de texto y hashtags por tipo', f
     $post = app(PostService::class)->create($this->user, $this->brand, composeBody());
     $this->actingAs($this->user)->get(route('posts.edit', $post))
         ->assertInertia(fn (Assert $page) => $page->where('limits.instagram_image.max_hashtags', 30));
+});
+
+test('Compose: el compositor recibe el maximo del primer comentario por tipo y no lo ofrece en Stories ni TikTok (C-01b)', function () {
+    $this->actingAs($this->user)->get(route('brands.posts.create', $this->brand))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('firstCommentMax.instagram_image', 2200)
+            ->where('firstCommentMax.facebook_photo', 8000)
+            ->where('firstCommentMax.youtube_video', 10000)
+            ->missing('firstCommentMax.instagram_story')
+            ->missing('firstCommentMax.tiktok_video')
+            ->where('accounts.0.can_comment', true));
+});
+
+test('Compose: YouTube sin el permiso de comentarios llega con can_comment a falso para pedir la reconexion (C-01b)', function () {
+    $old = SocialAccount::factory()->for($this->user)->create(['brand_id' => $this->brand->id, 'network' => Network::YouTube, 'scopes' => ['https://www.googleapis.com/auth/youtube']]);
+    $new = SocialAccount::factory()->for($this->user)->create(['brand_id' => $this->brand->id, 'network' => Network::YouTube, 'scopes' => ['https://www.googleapis.com/auth/youtube', 'https://www.googleapis.com/auth/youtube.force-ssl']]);
+
+    $this->actingAs($this->user)->get(route('brands.posts.create', $this->brand))
+        ->assertInertia(function (Assert $page) use ($old, $new) {
+            $yt = collect($page->toArray()['props']['accounts'])->where('network', 'youtube')->keyBy('id');
+            expect($yt[$old->id]['can_comment'])->toBeFalse()->and($yt[$new->id]['can_comment'])->toBeTrue();
+        });
+});
+
+test('Compose: el destino editado lleva su primer comentario, su estado y el motivo del fallo (C-01b)', function () {
+    $post = app(PostService::class)->create($this->user, $this->brand, composeBody([
+        'targets' => [['account_id' => $this->ig->id, 'content_type' => 'instagram_image', 'first_comment' => 'Mas info en el enlace']],
+    ]));
+    $target = $post->targets()->first();
+    $target->forceFill(['first_comment_status' => FirstCommentStatus::Failed, 'first_comment_error' => 'Comentarios cerrados'])->save();
+
+    $this->actingAs($this->user)->get(route('posts.edit', $post))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('post.targets.0.id', $target->id)
+            ->where('post.targets.0.first_comment', 'Mas info en el enlace')
+            ->where('post.targets.0.first_comment_status', 'fallido')
+            ->where('post.targets.0.first_comment_status_label', 'Fallido')
+            ->where('post.targets.0.first_comment_error', 'Comentarios cerrados'));
+});
+
+test('Compose: guardar con un primer comentario por encima del maximo se rechaza en el destino (C-01b)', function () {
+    $body = composeBody(['targets' => [['account_id' => $this->ig->id, 'content_type' => 'instagram_image', 'first_comment' => str_repeat('a', 2201)]]]);
+
+    $this->actingAs($this->user)->from(route('brands.posts.create', $this->brand))->post(route('brands.posts.store', $this->brand), $body)
+        ->assertSessionHasErrors('targets.0');
+    expect(Post::withoutUserScope()->count())->toBe(0);
 });

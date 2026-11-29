@@ -11,7 +11,9 @@ use App\Connectors\Exceptions\PermanentPublishException;
 use App\Connectors\Exceptions\QuotaExceededException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Exceptions\TransientPublishException;
+use App\Connectors\Network;
 use App\Connectors\Support\MediaChunkReader;
+use App\Connectors\Support\UploadPassBudget;
 use App\Enums\ContentType;
 use App\Models\SocialAccount;
 use Illuminate\Filesystem\AwsS3V3Adapter;
@@ -55,9 +57,6 @@ use Illuminate\Support\Facades\Storage;
  */
 class TikTokPublisher implements Publisher, StatusPoller
 {
-    /** Inicio de la pasada de subida en curso (acota el timeout HTTP a la marca dura). */
-    private ?float $passStartedAt = null;
-
     public const INBOX_NOTE = 'Enviado a la bandeja de TikTok: abre la app y termina de publicarlo desde tus borradores.';
 
     public const INBOX_UNCONFIRMED_NOTE = 'Enviado a la bandeja (TikTok no confirmo el estado); revisa tus borradores.';
@@ -90,8 +89,21 @@ class TikTokPublisher implements Publisher, StatusPoller
         'internal_error' => ['transient', 'TikTok tuvo un error interno.'],
     ];
 
+    /** Reloj de la pasada de subida en curso (presupuesto blando y marca dura del timeout HTTP). */
+    private readonly UploadPassBudget $pass;
+
+    public function __construct()
+    {
+        $this->pass = new UploadPassBudget(Network::TikTok, minSliceDefault: 15);
+    }
+
     public function publish(SocialAccount $account, PublishRequest $request): PublishResult
     {
+        if (filter_var($request->options['auto_add_music'] ?? false, FILTER_VALIDATE_BOOLEAN)
+            && ($request->type !== ContentType::TikTokPhoto || ! self::directPost($account))) {
+            throw new PermanentPublishException('La música recomendada de TikTok requiere fotos o carruseles con publicación directa.', 'audio_no_admitido');
+        }
+
         return match ($request->type) {
             ContentType::TikTokVideo => $this->publishVideo($account, $request),
             ContentType::TikTokPhoto => $this->publishPhotos($account, $request),
@@ -171,7 +183,7 @@ class TikTokPublisher implements Publisher, StatusPoller
         }
 
         $reader = MediaChunkReader::for($media);
-        $this->passStartedAt = microtime(true);
+        $this->pass->begin();
 
         try {
             if ($reader->size <= 0) {
@@ -182,8 +194,7 @@ class TikTokPublisher implements Publisher, StatusPoller
 
             return $this->uploadChunks($account, $request, $publishId, $progress, $media, $reader);
         } finally {
-            $reader->close();
-            $this->passStartedAt = null;
+            $this->pass->end();
         }
     }
 
@@ -261,7 +272,7 @@ class TikTokPublisher implements Publisher, StatusPoller
         }
 
         $reader = MediaChunkReader::for($media);
-        $this->passStartedAt = microtime(true);
+        $this->pass->begin();
 
         try {
             if ($reader->size !== (int) ($progress['size'] ?? -1)) {
@@ -272,8 +283,7 @@ class TikTokPublisher implements Publisher, StatusPoller
 
             return $this->uploadChunks($account, $request, (string) $request->reference, $progress, $media, $reader);
         } finally {
-            $reader->close();
-            $this->passStartedAt = null;
+            $this->pass->end();
         }
     }
 
@@ -310,14 +320,14 @@ class TikTokPublisher implements Publisher, StatusPoller
             }
 
             // Presupuesto comprobado ANTES de cada PUT (el primero de la pasada siempre se intenta: garantiza avance).
-            if (! $first && $this->budgetLeft() < (float) config('social.tiktok.upload_min_slice_seconds', 15)) {
+            if (! $first && ! $this->pass->canStartChunk()) {
                 return PublishResult::processing($publishId, [], $progress);
             }
             $first = false;
 
             $offset = $i * $chunk;
             $length = $i === $count - 1 ? $size - $offset : $chunk;
-            $body = $reader->stream($offset, $length, $this->callTimeout((float) config('social.tiktok.upload_timeout', 100)));
+            $body = $reader->stream($offset, $length, $this->pass->callTimeout((float) config('social.tiktok.upload_timeout', 100)));
 
             if ($body->getSize() !== $length) {
                 $body->close();
@@ -326,7 +336,7 @@ class TikTokPublisher implements Publisher, StatusPoller
             }
 
             try {
-                $response = Http::timeout($this->callTimeout((float) config('social.tiktok.upload_timeout', 100)))
+                $response = Http::timeout($this->pass->callTimeout((float) config('social.tiktok.upload_timeout', 100)))
                     ->withHeaders(['Content-Range' => 'bytes '.$offset.'-'.($offset + $length - 1).'/'.$size])
                     ->withBody($body, $media->mime)
                     ->put($url);
@@ -358,27 +368,6 @@ class TikTokPublisher implements Publisher, StatusPoller
 
         // Subida completa: empieza el procesado (y su plazo).
         return PublishResult::processing($publishId, [], ['phase' => 'processing', 'uploaded_at' => now()->timestamp]);
-    }
-
-    /** Segundos que quedan del presupuesto blando de subida de la pasada. */
-    private function budgetLeft(): float
-    {
-        return (float) config('social.tiktok.upload_budget_seconds', 80) - $this->elapsed();
-    }
-
-    private function elapsed(): float
-    {
-        return $this->passStartedAt === null ? 0.0 : microtime(true) - $this->passStartedAt;
-    }
-
-    /** Timeout HTTP acotado a lo que queda hasta la marca dura de la pasada (`pass_seconds` < `$timeout` 110 s del job). */
-    private function callTimeout(float $cap): float
-    {
-        if ($this->passStartedAt === null) {
-            return $cap;
-        }
-
-        return max(1.0, min($cap, (float) config('social.tiktok.pass_seconds', 100) - $this->elapsed()));
     }
 
     private function assertUploadHost(string $url): void
@@ -540,6 +529,9 @@ class TikTokPublisher implements Publisher, StatusPoller
         // Opciones de C-04 (solo publicacion directa: `postInfo` no se usa con la cuenta en modo borrador). Solo se envian las
         // que el usuario fijo. Duet y Stitch existen solo para video (la referencia de fotos no las lista).
         $flags = ['brand_organic_toggle', 'brand_content_toggle'];
+        if ($request->type === ContentType::TikTokPhoto) {
+            $flags[] = 'auto_add_music';
+        }
         if ($request->type === ContentType::TikTokVideo) {
             array_push($flags, 'disable_duet', 'disable_stitch', 'is_aigc'); // `is_aigc` va dentro de `post_info` solo en video
         }
@@ -563,7 +555,7 @@ class TikTokPublisher implements Publisher, StatusPoller
     private function api(SocialAccount $account, string $path, ?array $body): array
     {
         try {
-            $response = Http::timeout($this->callTimeout((float) config('social.http_timeout', 15)))->acceptJson()
+            $response = Http::timeout($this->pass->callTimeout((float) config('social.http_timeout', 15)))->acceptJson()
                 ->withToken((string) $account->access_token)
                 ->withBody($body === null || $body === [] ? '{}' : json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'application/json; charset=UTF-8')
                 ->post(self::API.$path);

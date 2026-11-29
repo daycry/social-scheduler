@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/daycry/social-scheduler/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/daycry/social-scheduler/actions/workflows/ci.yml)
 [![Code Style](https://img.shields.io/badge/code%20style-Laravel%20Pint-f05340.svg)](https://laravel.com/docs/pint)
-[![Tests](https://img.shields.io/badge/tests-Pest%201423-22c55e.svg)](tests)
+[![Tests](https://img.shields.io/badge/tests-Pest%202585-22c55e.svg)](tests)
 [![E2E](https://img.shields.io/badge/E2E-Playwright%20·%203%20viewports-2ead33.svg)](tests/e2e)
 [![Accesibilidad](https://img.shields.io/badge/a11y-axe%20WCAG%202.1%20AA-7c3aed.svg)](tests/e2e/a11y.spec.ts)
 
@@ -23,9 +23,9 @@
 [![GitHub issues](https://img.shields.io/github/issues/daycry/social-scheduler)](https://github.com/daycry/social-scheduler/issues)
 [![Last commit](https://img.shields.io/github/last-commit/daycry/social-scheduler)](https://github.com/daycry/social-scheduler/commits)
 
-Programación y analítica de redes sociales para uso personal, con identidad propia: planifica publicaciones en Instagram, Facebook, YouTube y TikTok, mide su rendimiento, genera informes y se maneja también desde agentes de IA por MCP.
+Programación, diseño y analítica de redes sociales por marca: crea diseños editables, prepara publicaciones en Instagram, Facebook, YouTube, TikTok, Bluesky, Threads, LinkedIn y Pinterest, mide su rendimiento, genera informes y automatiza desde API/MCP.
 
-Laravel 13 + Inertia (Vue 3), cola `database`, workers systemd y media en Cloudflare R2, desplegado en HestiaCP.
+Laravel 13 + Inertia (Vue 3), cola `database`, workers systemd y media en Cloudflare R2, preparado para el despliegue en HestiaCP.
 
 ---
 
@@ -33,19 +33,24 @@ Laravel 13 + Inertia (Vue 3), cola `database`, workers systemd y media en Cloudf
 
 | | |
 |---|---|
-| Código de aplicación | 229 ficheros PHP · ~21.600 líneas en `app/` |
-| Interfaz | 89 componentes Vue (Inertia) |
-| Base de datos | 37 migraciones |
-| Tests unitarios y de integración | **1.423 tests Pest** en 140 ficheros (SQLite en memoria) |
-| Tests E2E | **345 tests Playwright** en 7 specs × 3 tamaños (escritorio, móvil 375 px y 360 px), con axe |
-| Servidor MCP | 19 herramientas (marcas, cuentas, calendario, publicaciones —con «publicar ahora» y notas—, estadísticas, informes, comentarios) |
-| Documentación | 68 documentos en `docs/` · 5 ADR · 6 iniciativas en el roadmap |
+| Código de aplicación | 344 ficheros PHP en `app/` |
+| Interfaz | 113 componentes Vue (Inertia) |
+| Base de datos | 48 migraciones |
+| Tests unitarios y de integración | **3.566 tests Pest pasados y 9 omitidos** (SQLite en memoria y almacenamiento aislado; ejecución del 2026-11-10) |
+| Tests E2E | T-43: **57 tests pasados**; batería general: **502 pasados y 2 omitidos previstos** de 504, en 3 tamaños con SQLite aislada (2026-10-31). Ver [QA de T-43](docs/roadmap/2026-10-19-social-scheduler/testing/report.md), [evidencia general](docs/roadmap/2026-10-26-metricool-parity-3/testing/attempt-2/raw/results.json) y [guía](docs/guias/pruebas-t43.md). |
+| Servidor MCP | **57 herramientas** registradas (social, flujo de trabajo, estudio, Canva, sitios e IA); `tools/list` pagina de 30 en 30. [API v1/MCP](docs/guias/estudio-api-mcp.md) · [Servidor MCP](docs/modulos/mcp.md) |
+| Estudio y métricas: verificaciones por bloque | Fundamentos: [18/18 E2E y 29 frontend](docs/roadmap/2026-11-03-creative-social-suite/testing/qa-final/report.md), snapshot anterior. T-07/T-11: [QA3 local 72/72 y 66 comprobaciones independientes](docs/roadmap/2026-11-03-creative-social-suite/testing/t11/final-qa3/report.md), con legibilidad de subtítulos y PDF inspeccionados en tres viewports. La [corrección SQLite tiene revisión y focal público correctos](docs/roadmap/2026-11-03-creative-social-suite/testing/t11/sqlite-concurrency/review.md). T-12: [API/MCP de datos 13/13](docs/roadmap/2026-11-03-creative-social-suite/testing/t12/dataset-api-qa2/report.md) y [editor de tablas 15/15 con tres axe limpios](docs/roadmap/2026-11-03-creative-social-suite/testing/t12/dataset-editor-qa3/report.md), aceptaciones locales separadas. Gráficos y resto de T-12 pendientes. T-07/T-11 cerradas localmente; despliegue y smokes externos siguen pendientes. Suite 8/23 cerradas; no hay paridad completa acreditada. |
+| Documentación | [Índice general](docs/README.md) y [RAG](docs/RAG-INDEX.md) · 5 ADR · 10 iniciativas en el roadmap |
 
 ## Funcionalidades
 
-- **Publicación** en Instagram (post, carrusel, reel, story), páginas de Facebook, YouTube (vídeo y short) y TikTok, con cola con reintentos y calendario.
+- **Estudio por marca**: lienzo, texto, formas, capas, grupos, páginas, filtros, recursos, kit, carpetas, 14 plantillas, autosave y revisiones. PNG/JPEG/WebP/SVG/PDF y también vídeo MP4 y GIF (cola `studio`), colaboración, tipografías propias, audio, datasets, IA de imagen y borrador adjunto desde el diseño. [Guía](docs/guias/estudio-creativo.md) · [módulo](docs/modulos/estudio.md) · [Canva](docs/modulos/canva.md) · [Sitios](docs/modulos/sitios.md).
+- **Calidad de métricas**: cobertura y fechas visibles, engagement con observaciones compatibles y comparaciones sin porcentajes engañosos cuando faltan muestras. La [matriz de paridad](docs/roadmap/2026-11-03-creative-social-suite/reference-inventory.md) mantiene abiertas las funciones avanzadas restantes.
+- **Publicación** en Instagram (post, carrusel, reel, story), páginas de Facebook, YouTube (vídeo y short), TikTok, Bluesky (app password; texto, imágenes y vídeo), Threads (texto, imagen, vídeo y carrusel), LinkedIn (perfil y páginas) y Pinterest (pines en un tablero), con cola con reintentos y calendario. [Aprobaciones, series, lotes y publicación manual](docs/modulos/workflow-publicaciones.md) · [media por destino](docs/modulos/media-por-destino.md) · [LinkedIn y Pinterest](docs/guias/linkedin-pinterest.md).
 - **Compositor a pantalla completa**: texto común o propio por red, tipo de publicación junto a cada red, contadores y errores en vivo, opciones por red recordadas por marca, notas internas, generador de enlaces con UTM, «Publicar ahora» y guardado en biblioteca.
 - **Analítica e informes**: dashboards por marca, mejores horas para publicar, informes PDF y comparativa con competidores.
+- **Primer comentario** automático al publicar (Instagram, Facebook y YouTube), textos guardados reutilizables, **campañas** con su panel de analítica y **cuadrícula de Instagram** con las programadas.
+- **Importar media** desde una URL pública o desde Google Drive (Picker): descarga en segundo plano por tramos, con progreso y cancelación ([guía de Google Cloud](docs/guias/google-cloud-picker-drive.md)).
 - **Bandeja de comentarios**, biblioteca de media, enlaces inteligentes y asistente de IA.
 - **Seguridad de cuenta**:
   - doble factor con app de autenticación (TOTP) y códigos de recuperación;
@@ -78,10 +83,15 @@ El host virtual de Laragon debe apuntar a `public/`. Para OAuth de las redes y p
 composer test            # Pest (SQLite en memoria)
 vendor/bin/pint --test   # estilo
 npx tsc --noEmit -p .    # tipos de los tests E2E
-npm run test:e2e         # Playwright: levanta su propio servidor en localhost:8080
+npm run test:unit        # tests de Node sin navegador (tests/frontend)
+npm run test:browser     # tests de Node con Chromium
+node scripts/test/purge-testing.mjs --dry-run # limpieza de storage/framework/testing (ver docs/guias/testing.md)
+npm run test:e2e:roadmap # T-43: SQLite desechable en localhost:8081 (E2E_ROADMAP_PORT)
 ```
 
 CI (`.github/workflows/ci.yml`) ejecuta Pint y la suite Pest en cada push y PR.
+
+La batería general (`npm run test:e2e`) usa, por worker de Playwright (`E2E_WORKERS`, 2 por defecto), un servidor propio en un puerto libre elegido por el SO (`E2E_PORT` fija el del primero), SQLite y almacenamiento desechables y cuatro usuarios de prueba; los proyectos móviles solo ejecutan los tests `@responsive` y `--shard` la reparte en CI ([guía](docs/guias/testing.md#e2e-en-paralelo-workers-shard-y-responsive)). La QA de T-77 del 2026-10-31 pasa 502 casos y omite los dos previstos del shell de escritorio en móvil, sin fallos ni flaky. La [guía de T-43](docs/guias/pruebas-t43.md) explica qué configuración elegir y dónde quedan las evidencias.
 
 ## Documentación
 
@@ -94,6 +104,7 @@ CI (`.github/workflows/ci.yml`) ejecuta Pint y la suite Pest en cada push y PR.
 | Conectar agentes de IA (MCP) | [`docs/modulos/mcp.md`](docs/modulos/mcp.md) |
 | Login con Google y Facebook | [`docs/guias/login-social-google-meta.md`](docs/guias/login-social-google-meta.md) |
 | Variables de entorno | [`docs/referencia/configuracion.md`](docs/referencia/configuracion.md) |
+| Pruebas aisladas del roadmap | [`docs/guias/pruebas-t43.md`](docs/guias/pruebas-t43.md) |
 | Decisiones de arquitectura (ADR) | [`docs/knowledge/adr/`](docs/knowledge/adr) |
 | Roadmap y ledgers | [`docs/roadmap/`](docs/roadmap/README.md) |
 | Cambios | [`CHANGELOG.md`](CHANGELOG.md) · [`CHANGELOG.es.md`](CHANGELOG.es.md) |

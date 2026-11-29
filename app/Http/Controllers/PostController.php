@@ -2,18 +2,37 @@
 
 namespace App\Http\Controllers;
 
+use App\Connectors\Google\YouTubeComments;
+use App\Connectors\LinkedIn\LinkedInPostOptions;
+use App\Connectors\LinkedIn\LinkedInPublisher;
+use App\Connectors\Mastodon\MastodonLimits;
+use App\Connectors\Mastodon\MastodonPostOptions;
+use App\Connectors\Meta\Instagram\InstagramAudio;
+use App\Connectors\Meta\Instagram\InstagramPostOptions;
 use App\Connectors\Network;
+use App\Connectors\Pinterest\PinterestPostOptions;
 use App\Enums\ContentType;
 use App\Exceptions\PostValidationException;
 use App\Http\Requests\PostRequest;
 use App\Models\Brand;
+use App\Models\Campaign;
+use App\Models\MediaAsset;
 use App\Models\Post;
 use App\Models\PostTarget;
 use App\Models\SocialAccount;
+use App\Services\AudioCapabilities;
+use App\Services\CampaignService;
 use App\Services\ComposerPresetService;
+use App\Services\Media\DriveFileSource;
+use App\Services\Media\GiphyClient;
 use App\Services\MediaValidator;
+use App\Services\Posts\PostDuplicator;
 use App\Services\PostService;
+use App\Services\SavedTextService;
 use App\Services\SocialAccountService;
+use App\Support\LocalDateTime;
+use App\Support\TargetMedia;
+use App\Support\TextLength;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -35,6 +54,8 @@ class PostController extends Controller
         private readonly SocialAccountService $accounts,
         private readonly MediaValidator $validator,
         private readonly ComposerPresetService $presets,
+        private readonly SavedTextService $savedTexts,
+        private readonly CampaignService $campaigns,
     ) {}
 
     public function create(Request $request, Brand $brand): Response
@@ -65,6 +86,30 @@ class PostController extends Controller
         $this->authorize('update', $post);
 
         return $this->compose($request, Brand::withoutUserScope()->findOrFail($post->brand_id), $post);
+    }
+
+    public function duplicate(Request $request, Post $post, PostDuplicator $duplicator): RedirectResponse
+    {
+        $this->authorize('update', $post);
+        $data = $request->validateWithBag('duplicate', ['brand_id' => ['sometimes', 'required', 'integer', 'min:1']]);
+        $brand = Brand::ownedBy($request->user()->id)->findOrFail($data['brand_id'] ?? $post->brand_id);
+        $this->authorize('update', $brand);
+
+        try {
+            $result = $duplicator->duplicate($request->user(), $post, $brand);
+        } catch (PostValidationException $e) {
+            return back()->withErrors($e->errors(), 'duplicate');
+        }
+        $message = 'Publicación duplicada como borrador.';
+        if ($result->omitted > 0) {
+            $message .= ' '.$result->omitted.' destino'.($result->omitted === 1 ? '' : 's').' sin copiar: sin una cuenta compatible inequívoca o con contenido u opciones que ya no se admiten. Revisa las cuentas del borrador.';
+        }
+        $labels = ['instagram_audio' => 'el audio de Instagram', 'privacy_level' => 'la visibilidad de TikTok'];
+        foreach ($result->resetOptions as $option) {
+            $message .= ' Elige de nuevo '.($labels[$option] ?? 'las opciones de la cuenta').'.';
+        }
+
+        return redirect()->route('posts.edit', $result->post)->with('success', $message);
     }
 
     public function update(PostRequest $request, Post $post): RedirectResponse
@@ -126,6 +171,25 @@ class PostController extends Controller
         return back()->with('success', 'Notas guardadas.');
     }
 
+    /**
+     * Campaña del post (C-03): metadato como las notas, asignable o quitable aunque el post ya tenga destinos publicados o en
+     * vuelo. Misma marca, campaña no archivada; la carrera con un borrado de la campaña vuelve como error de validacion.
+     */
+    public function updateCampaign(Request $request, Post $post): RedirectResponse
+    {
+        $this->authorize('update', $post);
+
+        $data = $request->validate(['campaign_id' => ['present', 'nullable', 'integer']]);
+
+        try {
+            $this->posts->updateCampaign($request->user(), $post, $data['campaign_id'] === null ? null : (int) $data['campaign_id']);
+        } catch (PostValidationException $e) {
+            return back()->withErrors($e->errors());
+        }
+
+        return back()->with('success', 'Campaña actualizada.');
+    }
+
     /** Mensaje honesto: si algun destino sigue en pausa por cuota, no se promete «unos segundos». */
     private function publishingMessage(Post $post): string
     {
@@ -136,6 +200,9 @@ class PostController extends Controller
     public function validatePost(PostRequest $request, Brand $brand): JsonResponse
     {
         $this->authorize('update', $brand);
+        // Es una consulta en segundo plano: no debe gastar el aviso flash (p. ej. «Plantilla guardada.») que una
+        // redirección acaba de dejar para la siguiente página, o el aviso se pierde si esta petición se cuela entre ambas.
+        $request->session()->reflash();
 
         return response()->json(['errors' => $this->posts->validate($request->user(), $brand, $request->validated())]);
     }
@@ -159,9 +226,22 @@ class PostController extends Controller
     private function compose(Request $request, Brand $brand, ?Post $post): Response
     {
         $user = $request->user();
+        $initialScheduledAt = null;
+        $bestTimeNotice = null;
+        if ($post === null && $request->query->has('best_time')) {
+            $suggested = $request->query('best_time');
+            $at = is_string($suggested) ? LocalDateTime::parseUnique($suggested, $brand->timezone ?: 'UTC') : null;
+            if ($at !== null && $at->gt(now())) {
+                $initialScheduledAt = $suggested;
+            } else {
+                $bestTimeNotice = 'La fecha sugerida del enlace no es válida. Elige otra fecha o consulta Mejor hora.';
+            }
+        }
 
         return Inertia::render('Posts/Compose', [
             'brand' => $brand->only(['id', 'name', 'timezone']),
+            'initialScheduledAt' => $initialScheduledAt,
+            'bestTimeNotice' => $bestTimeNotice,
             'accounts' => $this->accounts->listForBrand($user, $brand)->map(fn (SocialAccount $a) => [
                 'id' => $a->id,
                 'network' => $a->network->value,
@@ -169,7 +249,28 @@ class PostController extends Controller
                 'name' => $a->name,
                 'username' => $a->username,
                 'status' => $a->status,
+                'audio' => AudioCapabilities::forAccount($a),
+                'instagram_presets' => $a->network === Network::Instagram ? InstagramPostOptions::capabilities() : null,
+                'linkedin' => $a->network === Network::LinkedIn ? LinkedInPostOptions::capabilities($a) : null,
+                'pinterest' => $a->network === Network::Pinterest ? PinterestPostOptions::capabilities($a) : null,
+                'visibilities' => $a->network === Network::Mastodon ? MastodonPostOptions::capabilities() : null,
+                // Limites propios de la cuenta (Mastodon: los de su instancia): mandan sobre `limits` del tipo en contadores y avisos.
+                'limits' => $a->network === Network::Mastodon ? MastodonLimits::forComposer($a) : null,
+                'instagram_audio' => $a->network === Network::Instagram ? [
+                    'available' => InstagramAudio::unavailableReason($a) === null,
+                    'reason' => InstagramAudio::unavailableReason($a),
+                ] : null,
                 'direct_post' => $a->network === Network::TikTok && ($a->meta['direct_post'] ?? false) === true,
+                // Primer comentario (C-01b): YouTube lo necesita el permiso `youtube.force-ssl`; sin el, el canal debe reconectarse.
+                'can_comment' => match ($a->network) {
+                    Network::YouTube => YouTubeComments::canComment($a),
+                    Network::LinkedIn => LinkedInPublisher::canComment($a),
+                    default => true,
+                },
+                // Motivo visible cuando el primer comentario esta desactivado en esta cuenta (LinkedIn perfil sin r_member_social).
+                'comment_note' => $a->network === Network::LinkedIn ? LinkedInPublisher::commentNote($a) : null,
+                // Red apagada en esta instalacion (p. ej. BLUESKY_ENABLED=false): la cuenta sigue conectada pero no se puede elegir.
+                'available' => $a->network->isAvailable(),
             ])->values(),
             // Tipos por red con sus limitaciones (T-21): el formulario las avisa al elegir el tipo.
             'contentTypes' => collect(Network::cases())->mapWithKeys(fn (Network $n) => [
@@ -186,11 +287,53 @@ class PostController extends Controller
             'limits' => collect(ContentType::cases())->filter->isOffered()->mapWithKeys(function (ContentType $t) {
                 $text = $this->validator->spec($t)['text'];
 
-                return [$t->value => ['max_chars' => $text['max'], 'max_hashtags' => $text['max_hashtags'] ?? null]];
+                // `count` solo viaja si no es el modo por defecto (chars): el cliente cuenta grafemas (Bluesky) o la regla de Threads.
+                $mode = $text['count'] ?? TextLength::CHARS;
+
+                return [$t->value => ['max_chars' => $text['max'], 'max_hashtags' => $text['max_hashtags'] ?? null]
+                    + ($mode !== TextLength::CHARS ? ['count' => $mode] : [])
+                    + (isset($text['advise_hashtags']) ? ['advise_hashtags' => $text['advise_hashtags']] : [])];
             }),
+            // Que metadatos de media admite cada tipo (T-17): el panel «Personalizar media» solo ofrece alt y portada donde la red los publica.
+            'mediaMeta' => collect(ContentType::cases())->filter->isOffered()->mapWithKeys(fn (ContentType $t) => [$t->value => ['alt' => TargetMedia::supportsAlt($t), 'cover' => TargetMedia::supportsCover($t)]]),
+            'altMax' => TargetMedia::ALT_MAX,
+            // Maximo del primer comentario por tipo (`media_specs`); los tipos que no lo admiten (TikTok, Stories) no aparecen (C-01b).
+            'firstCommentMax' => collect(ContentType::cases())->filter->isOffered()
+                ->mapWithKeys(fn (ContentType $t) => [$t->value => config("media_specs.types.{$t->value}.first_comment.max")])->filter(),
+            // Google Picker (C-04b): sin `GOOGLE_PICKER_API_KEY`, `GOOGLE_PICKER_APP_ID` (con `drive.file` el Picker necesita `setAppId`; sin el el
+            // fichero elegido da 404) o client id no se expone nada y la UI no muestra el boton. La clave del Picker es publica por diseno
+            // (se restringe por dominio en Google Cloud); el token de Drive nunca pasa por aqui.
+            'drivePicker' => DriveFileSource::pickerConfigured() ? [
+                'api_key' => config('services.google.picker_api_key'),
+                'app_id' => config('services.google.picker_app_id'),
+                'client_id' => config('services.google.client_id'),
+            ] : null,
+            // Giphy (C-04b): solo un booleano. Sin `GIPHY_API_KEY` el boton «GIF» no aparece; la clave nunca llega a la pagina.
+            'giphy' => ['enabled' => GiphyClient::configured()],
             'presets' => $this->presets->forBrand($user, $brand), // interruptores recordados por red: valores iniciales al activar una red
+            'savedTexts' => $this->savedTexts->forBrand($user, $brand->id), // textos guardados de la marca + «Todas las marcas» (C-01a)
+            // Campañas de la marca para el selector (C-03): las activas y, al editar, la del post aunque esté archivada.
+            'campaigns' => $this->campaigns->listForBrand($user, $brand->id)
+                ->filter(fn (Campaign $c) => ! $c->isArchived() || ($post && $c->id === $post->campaign_id))
+                ->map(fn (Campaign $c) => ['id' => $c->id, 'name' => $c->name, 'color' => $c->color, 'archived' => $c->isArchived()])->values(),
             'post' => $post ? $this->postProps($post) : null,
-            'flash' => ['success' => $request->session()->get('success')],
+            'csrfToken' => fn () => $request->session()->token(),
+        ]);
+    }
+
+    private function studioOriginUrl(Post $post): ?string
+    {
+        if ($post->design_export_id === null) {
+            return null;
+        }
+
+        $designId = $post->designExport()->where('user_id', $post->user_id)->where('brand_id', $post->brand_id)
+            ->whereHas('design', fn ($design) => $design->where('user_id', $post->user_id)
+                ->where('brand_id', $post->brand_id)->whereNull('deleted_at'))
+            ->value('design_id');
+
+        return $designId === null ? null : route('studio.designs.edit', [
+            'design' => $designId, 'brand_id' => $post->brand_id, 'post_id' => $post->id,
         ]);
     }
 
@@ -204,22 +347,40 @@ class PostController extends Controller
             'id' => $post->id,
             'text' => $post->text,
             'notes' => $post->notes,
+            'campaign_id' => $post->campaign_id,
+            'approval_status' => $post->approval_status,
+            'approval_comment' => $post->approval_comment,
+            'series_id' => $post->series_id,
+            'studio_origin_url' => $this->studioOriginUrl($post),
             'status' => $post->status->value,
             'status_label' => $post->status->label(),
             // Valor de <input type="datetime-local"> en la zona de la marca.
             'scheduled_at' => $post->scheduled_at?->copy()->setTimezone($brand->timezone ?: 'UTC')->format('Y-m-d\TH:i'),
             'editable' => ! $targets->contains(fn (PostTarget $t) => $t->status->isInFlight() || $t->status->isFinal()),
             'media' => $post->media()->get()->map->toPublicArray()->values(),
+            // Archivos que usa la media propia de algun destino (y sus portadas): el cliente los resuelve por id para mostrarlos (T-17).
+            'target_media_assets' => MediaAsset::ownedBy($post->user_id)
+                ->whereIn('id', $targets->flatMap(fn (PostTarget $t) => collect($t->media ?? [])->flatMap(fn ($m) => [$m['id'] ?? null, $m['cover_id'] ?? null]))->filter()->unique()->all())
+                ->get()->map->toPublicArray()->values(),
             'targets' => $targets->map(fn (PostTarget $t) => [
+                'id' => $t->id,
                 'account_id' => $t->social_account_id,
                 'content_type' => $t->content_type->value,
                 'text' => $t->text, // texto propio del destino (null = vinculado a la plantilla)
+                'manual' => (bool) $t->manual, // publicacion manual (T-19): no se envia a la red
+                'media' => $t->media, // media propia del destino: null = hereda la comun; lista {id, alt, cover_id} (T-17)
                 'options' => $t->options ?? new \stdClass,
                 'status' => $t->status->value,
                 'status_label' => $t->status->label(),
                 'error_message' => $t->error_message,
                 'status_note' => $t->status_note,
                 'external_url' => $t->external_url,
+                // Primer comentario (C-01b) y su estado, independiente del estado de publicacion.
+                'first_comment' => $t->first_comment,
+                'first_comment_status' => $t->first_comment_status?->value,
+                'first_comment_status_label' => $t->first_comment_status?->label(),
+                'first_comment_error' => $t->first_comment_error,
+                'first_comment_may_exist' => $t->first_comment_sent_at !== null,
             ])->values(),
         ];
     }

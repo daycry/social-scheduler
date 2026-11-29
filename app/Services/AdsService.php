@@ -8,15 +8,18 @@ use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Exceptions\TransientPublishException;
 use App\Connectors\Meta\Ads;
 use App\Connectors\Network;
+use App\Models\Brand;
 use App\Models\SocialAccount;
 use App\Models\User;
+use App\Support\Ownership;
+use App\Support\PermissionHelp;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Meta Ads solo lectura (PA-11). Resuelve la cuenta de Meta del usuario con `ads_read`, lista sus cuentas publicitarias y
+ * Meta Ads solo lectura (PA-11). Resuelve la conexión Meta de la marca con `ads_read`, lista sus cuentas publicitarias y
  * devuelve campanas con insights del periodo. Si no hay permiso/cuenta, el estado es «no disponible» con la instruccion de
- * activarlo (nunca un error). Respuestas cacheadas unos minutos POR USUARIO (limites de Graph).
+ * activarlo (nunca un error). Caché por propietario, marca y conexión, invalidada al cambiar credenciales.
  */
 class AdsService
 {
@@ -24,29 +27,35 @@ class AdsService
 
     public function __construct(private readonly Ads $ads, private readonly SocialAccountService $accounts) {}
 
-    /** Instruccion que acompana a todo estado «no disponible». */
-    public const HOWTO = 'Activa el permiso ads_read en los casos de uso de la app de Meta (Marketing API) y vuelve a conectar tu cuenta de Meta.';
+    /** Instruccion (la misma que el inbox, `PermissionHelp`) que acompana a todo estado «no disponible» por permisos. */
+    public static function help(): string
+    {
+        return PermissionHelp::meta('Meta Ads', 'ads_read');
+    }
 
     /**
-     * @return array{available: bool, reason: ?string, message: ?string, ad_accounts: list<array<string, mixed>>, selected: ?array<string, mixed>, period: int, totals: ?array<string, mixed>, campaigns: list<array<string, mixed>>}
+     * @return array{available: bool, reason: ?string, message: ?string, help: ?string, ad_accounts: list<array<string, mixed>>, selected: ?array<string, mixed>, period: int, totals: ?array<string, mixed>, campaigns: list<array<string, mixed>>}
      */
-    public function overview(User $user, ?string $adAccountId = null, int $days = 30): array
+    public function overview(User $user, ?Brand $brand, ?string $adAccountId = null, int $days = 30, ?array $range = null): array
     {
         $days = in_array($days, self::PERIODS, true) ? $days : 30;
-        $base = ['available' => false, 'reason' => null, 'message' => null, 'ad_accounts' => [], 'selected' => null, 'period' => $days, 'totals' => null, 'campaigns' => []];
+        $base = ['available' => false, 'reason' => null, 'message' => null, 'help' => null, 'ad_accounts' => [], 'selected' => null, 'period' => $days, 'totals' => null, 'campaigns' => []];
 
-        $source = $this->source($user);
+        if ($brand === null) {
+            return ['reason' => 'sin_marca', 'message' => 'Crea una marca y conecta su cuenta de Meta para consultar los anuncios.'] + $base;
+        }
+        $source = $this->source($user, $brand);
         if ($source === null) {
-            return ['reason' => 'sin_permiso', 'message' => 'Meta Ads no está disponible. '.self::HOWTO] + $base;
+            return ['reason' => 'sin_permiso', 'message' => 'Meta Ads no está disponible. '.self::help(), 'help' => self::help()] + $base;
         }
         if (! $source->isActive()) {
-            return ['reason' => 'reconectar', 'message' => 'La cuenta de Meta necesita reconectarse. '.self::HOWTO] + $base;
+            return ['reason' => 'reconectar', 'message' => 'La cuenta de Meta necesita reconectarse. '.self::help(), 'help' => self::help()] + $base;
         }
 
         $token = (string) $source->refresh_token;
 
         try {
-            $adAccounts = $this->cached($user, 'accounts', fn () => $this->ads->adAccounts($token));
+            $adAccounts = $this->cached($source, 'accounts', fn () => $this->ads->adAccounts($token));
             $base['ad_accounts'] = $adAccounts;
             $base['available'] = true;
 
@@ -58,11 +67,11 @@ class AdsService
             $selected = collect($adAccounts)->firstWhere('id', $adAccountId) ?? $adAccounts[0];
             $base['selected'] = $selected;
 
-            $until = CarbonImmutable::now('UTC')->toDateString();
-            $since = CarbonImmutable::now('UTC')->subDays($days - 1)->toDateString();
-            $campaigns = $this->cached($user, "campaigns:{$selected['id']}", fn () => $this->ads->campaigns($token, $selected['id']));
-            $totals = $this->cached($user, "totals:{$selected['id']}:$since:$until", fn () => $this->ads->insights($token, $selected['id'], $since, $until, false));
-            $perCampaign = $this->cached($user, "by-campaign:{$selected['id']}:$since:$until", fn () => $this->ads->insights($token, $selected['id'], $since, $until, true));
+            // Con `$range` [desde, hasta] (informes) se consulta ese periodo exacto; sin el, los ultimos `$days` hasta hoy.
+            [$since, $until] = $range ?? [CarbonImmutable::now('UTC')->subDays($days - 1)->toDateString(), CarbonImmutable::now('UTC')->toDateString()];
+            $campaigns = $this->cached($source, "campaigns:{$selected['id']}", fn () => $this->ads->campaigns($token, $selected['id']));
+            $totals = $this->cached($source, "totals:{$selected['id']}:$since:$until", fn () => $this->ads->insights($token, $selected['id'], $since, $until, false));
+            $perCampaign = $this->cached($source, "by-campaign:{$selected['id']}:$since:$until", fn () => $this->ads->insights($token, $selected['id'], $since, $until, true));
 
             $base['totals'] = $totals[''] ?? null;
             $base['campaigns'] = collect($campaigns)->map(fn (array $c) => $c + ['insights' => $perCampaign[$c['id']] ?? null])->values()->all();
@@ -71,12 +80,12 @@ class AdsService
         } catch (ReconnectRequiredException $e) {
             $this->accounts->flagReconnection($source, $e->getMessage());
 
-            return ['available' => false, 'reason' => 'reconectar', 'message' => 'La cuenta de Meta necesita reconectarse. '.self::HOWTO] + $base;
+            return ['available' => false, 'reason' => 'reconectar', 'message' => 'La cuenta de Meta necesita reconectarse. '.self::help(), 'help' => self::help()] + $base;
         } catch (TransientPublishException) {
             return ['available' => false, 'reason' => 'transitorio', 'message' => 'Meta no responde ahora mismo. Inténtalo de nuevo en unos minutos.'] + $base;
         } catch (PermanentPublishException $e) {
             if ($e->errorCode === 'permisos') {
-                return ['available' => false, 'reason' => 'sin_permiso', 'message' => 'Meta rechazó la lectura de anuncios. '.self::HOWTO] + $base;
+                return ['available' => false, 'reason' => 'sin_permiso', 'message' => 'Meta rechazó la lectura de anuncios. '.self::help(), 'help' => self::help()] + $base;
             }
 
             return ['available' => false, 'reason' => 'error', 'message' => 'Meta rechazó la consulta de anuncios.'] + $base;
@@ -85,10 +94,13 @@ class AdsService
         }
     }
 
-    /** Cuenta de Meta del usuario que concedio `ads_read` y conserva el token de usuario (la mas reciente). */
-    public function source(User $user): ?SocialAccount
+    /** Conexión Meta propia de esta marca con `ads_read` y token de usuario (la más reciente). */
+    public function source(User $user, Brand $brand): ?SocialAccount
     {
-        return SocialAccount::withoutUserScope()->where('user_id', $user->id)
+        Ownership::assert($brand, $user);
+
+        return SocialAccount::ownedBy($user->id)
+            ->where('brand_id', $brand->id)
             ->whereIn('network', [Network::Facebook->value, Network::Instagram->value])
             ->where('status', '!=', SocialAccount::STATUS_DISCONNECTED)
             ->orderByDesc('id')->get()
@@ -96,10 +108,11 @@ class AdsService
     }
 
     /** @template T @param \Closure(): T $load @return T */
-    private function cached(User $user, string $key, \Closure $load): mixed
+    private function cached(SocialAccount $source, string $key, \Closure $load): mixed
     {
         $ttl = max(0, (int) config('social.ads.cache_minutes', 10));
+        $credentialVersion = hash('sha256', (string) $source->refresh_token);
 
-        return $ttl === 0 ? $load() : Cache::remember("ads:{$user->id}:$key", now()->addMinutes($ttl), $load);
+        return $ttl === 0 ? $load() : Cache::remember("ads:v2:{$source->user_id}:{$source->brand_id}:{$source->id}:$credentialVersion:$key", now()->addMinutes($ttl), $load);
     }
 }

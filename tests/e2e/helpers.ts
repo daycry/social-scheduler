@@ -5,12 +5,13 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const DEMO = {
-    email: process.env.DEMO_USER_EMAIL || 'demo@social-scheduler.test',
-    password: process.env.DEMO_USER_PASSWORD || '',
-};
+import { authFile, usersFile, startFile, fakeSocialFile, environment, slots, slotIndex, type Slot } from './isolated/runtime';
 
-export const AUTH_FILE = 'tests/e2e/.auth/demo.json';
+/** Slot (servidor + SQLite + runRoot) de ESTE proceso: el de su worker, o el 0 en el proceso principal. */
+const currentSlot: Slot = slots[slotIndex];
+
+export const READONLY = { email: 'e2e-sec-readonly@example.test', password: 'E2e-Readonly-Disposable-Aa1!' };
+export const AUTH_FILE = authFile;
 
 /** Páginas públicas (sin sesión). */
 export const PUBLIC_PAGES: Array<[string, string]> = [
@@ -37,11 +38,14 @@ export const AUTH_PAGES: Array<[string, string]> = [
     ['informes', '/reports'],
     ['api-keys', '/api-keys'],
     ['avisos', '/notifications'],
+    ['actividad', '/activity'],
     ['perfil', '/profile'],
     ['confirmar contraseña', '/confirm-password'],
     ['mejores horas', '/best-times'],
     ['biblioteca', '/library'],
     ['papelera', '/trash'],
+    ['aprobaciones', '/approvals'],
+    ['series', '/series'],
     ['smartlinks', '/smartlinks'],
     ['competidores', '/competitors'],
     ['autolistas', '/autolists'],
@@ -61,16 +65,19 @@ export function watch(page: Page): Watch {
     return w;
 }
 
-/** Desbordamiento horizontal: el documento no debe ser más ancho que la ventana. */
+/**
+ * Desbordamiento horizontal: el documento no debe ser más ancho que la ventana. Se mide contra `clientWidth` y no contra
+ * `innerWidth`: en emulación móvil, un desbordamiento ensancha el viewport de diseño y `innerWidth` crece con él (medía siempre 0).
+ */
 export async function overflowX(page: Page): Promise<number> {
-    return page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth);
+    return page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - document.documentElement.clientWidth);
 }
 
 export async function expectNoOverflow(page: Page) {
     expect(await overflowX(page), 'desbordamiento horizontal (px)').toBeLessThanOrEqual(0);
 }
 
-export async function login(page: Page, email = DEMO.email, password = DEMO.password) {
+export async function login(page: Page, email = READONLY.email, password = READONLY.password) {
     await page.goto('/login');
     await page.getByLabel('Correo electrónico').fill(email);
     await page.getByLabel('Contraseña').fill(password);
@@ -82,6 +89,36 @@ export async function login(page: Page, email = DEMO.email, password = DEMO.pass
 export async function settle(page: Page) {
     await page.waitForLoadState('networkidle');
 }
+
+/**
+ * Espera a que terminen las animaciones y transiciones CSS en curso (por ejemplo la de un diálogo o el color de un botón tras mover el ratón),
+ * en vez de dormir un tiempo fijo. Se resuelve por el evento `finished` de cada animación; una animación cancelada cuenta como terminada.
+ */
+export async function animationsDone(page: Page) {
+    await page.evaluate(async () => {
+        // Dos fotogramas: una transición de Vue/CSS empieza en el siguiente repintado y aún no aparece en getAnimations().
+        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        for (let round = 0; round < 5; round++) {
+            // Las animaciones infinitas (spinners) nunca terminan: no son una transición que esperar.
+            const running = document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity);
+            if (running.length === 0) return;
+            await Promise.all(running.map((a) => a.finished.catch(() => undefined)));
+        }
+    });
+}
+
+/**
+ * Única excepción a "sin waitForTimeout" (la salvaguarda de tests/frontend/test-tooling.test.mjs solo admite este fichero).
+ * Para aserciones NEGATIVAS en el tiempo ("no se vuelve a enviar", "el vídeo sigue en pausa", "el sondeo se detiene"): no hay evento al que
+ * esperar porque lo que se comprueba es que NO ocurre nada durante una ventana. Dar `ms` mayor que el plazo máximo del comportamiento vigilado
+ * y decir en el sitio de la llamada cuál es.
+ */
+export async function quietFor(page: Page, ms: number) {
+    await page.waitForTimeout(ms);
+}
+
+/** Sección «Imágenes y vídeos» del compositor: la lista de media de la publicación, sin la previsualización por red que repite los nombres. */
+export const postMediaSection = (page: Page) => page.locator('section').filter({ has: page.getByRole('heading', { name: 'Imágenes y vídeos' }) });
 
 export const stamp = () => Date.now().toString(36);
 
@@ -102,8 +139,8 @@ export async function borrarMarcasE2e(page: Page, prefix = 'e2e-') {
 // proyectos. Se crean en global-setup y se borran en global-teardown; todos llevan el prefijo `e2e-`.
 // ---------------------------------------------------------------------------------------------------------------
 
-export const E2E_USERS_FILE = 'tests/e2e/.auth/e2e-users.json';
-export const E2E_START_FILE = 'tests/e2e/.auth/e2e-start.txt';
+export const E2E_USERS_FILE = usersFile;
+export const E2E_START_FILE = startFile;
 export const E2E_PROJECTS = ['desktop', 'mobile', 'mobile-360'] as const;
 
 export type E2eUser = { email: string; password: string; name: string };
@@ -111,8 +148,14 @@ export type E2eUser = { email: string; password: string; name: string };
 export const e2eEmail = (project: string) => `e2e-sec-${project}@example.test`;
 
 /** Ejecuta PHP en el contexto de la app (tinker) y devuelve su salida. Solo para preparar/limpiar datos `e2e-`. */
-export function artisan(code: string): string {
-    const out = execFileSync('php', ['artisan', 'tinker', '--execute', code], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+export function artisan(code: string, env: Record<string, string> = environment): string {
+    let out: string;
+    try {
+        out = execFileSync('php', ['tests/e2e/isolated/cli.php', 'tinker', code], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+    } catch (error) {
+        const failure = error as { stdout?: string; stderr?: string };
+        throw new Error(`Disposable E2E PHP failed: ${failure.stdout ?? ''}\n${failure.stderr ?? ''}`);
+    }
     // tinker devuelve exit 0 aunque el código falle: se detecta por el nombre de la excepción en la salida.
     if (/^([A-Za-z]+[\\])*[A-Za-z]*(Error|Exception)\b/m.test(out)) throw new Error(`artisan tinker falló: ${out.slice(0, 300)}`);
     return out;
@@ -129,34 +172,36 @@ const cleanUserPhp = (email: string) =>
     `$u->socialIdentities()->delete(); $u->tokens()->delete(); ` +
     `foreach (['127.0.0.1', '::1'] as $ip) { Illuminate\\Support\\Facades\\RateLimiter::clear(Illuminate\\Support\\Str::lower(${q(email)}) . '|' . $ip); }`;
 
-/** Crea (o deja limpios) los usuarios E2E y guarda sus credenciales en `.auth` (ignorado por git). */
-export function createE2eUsers(): Record<string, E2eUser> {
+/** Crea los usuarios de seguridad y guarda sus credenciales en el directorio auth del run desechable. */
+export function createE2eUsers(slot: Slot = currentSlot): Record<string, E2eUser> {
     const users: Record<string, E2eUser> = {};
     for (const project of E2E_PROJECTS) {
         const user = { email: e2eEmail(project), name: `e2e Seguridad ${project}`, password: `E2e-${crypto.randomBytes(9).toString('hex')}-Aa1!` };
         artisan(
             `$u = App\\Models\\User::firstOrNew(['email' => ${q(user.email)}]); ` +
                 `$u->forceFill(['name' => ${q(user.name)}, 'password' => Illuminate\\Support\\Facades\\Hash::make(${q(user.password)}), 'email_verified_at' => now()])->save();`,
+            slot.environment,
         );
-        resetSecurity(user.email);
+        resetSecurity(user.email, slot.environment);
         users[project] = user;
     }
-    fs.mkdirSync(path.dirname(E2E_USERS_FILE), { recursive: true });
-    fs.writeFileSync(E2E_USERS_FILE, JSON.stringify(users));
-    fs.writeFileSync(E2E_START_FILE, new Date().toISOString().slice(0, 19).replace('T', ' '));
-    clearFakeSocial();
+    fs.mkdirSync(path.dirname(slot.usersFile), { recursive: true });
+    fs.writeFileSync(slot.usersFile, JSON.stringify(users));
+    fs.writeFileSync(slot.startFile, new Date().toISOString().slice(0, 19).replace('T', ' '));
+    clearFakeSocial(slot);
     return users;
 }
 
 /** Borra los usuarios E2E (con ellos se van sus passkeys, marcas y sesiones asociadas por cascada). */
-export function deleteE2eUsers() {
+export function deleteE2eUsers(slot: Slot = currentSlot) {
     // La auditoria pone user_id a NULL al borrar el usuario: sus filas se borran antes para no dejar huerfanas.
     artisan(
-        `$ids = App\\Models\\User::where('email', 'like', 'e2e-sec-%@example.test')->pluck('id'); ` +
+        `$ids = App\\Models\\User::whereIn('email', [${[...E2E_PROJECTS.map(e2eEmail), READONLY.email].map(q).join(', ')}])->pluck('id'); ` +
             `Illuminate\\Support\\Facades\\DB::table('audit_logs')->whereIn('user_id', $ids)->delete(); ` +
             // Los tokens de Sanctum no tienen FK al usuario: se borran a mano (keys manuales y tokens OAuth de los tests).
             `Illuminate\\Support\\Facades\\DB::table('personal_access_tokens')->where('tokenable_type', App\\Models\\User::class)->whereIn('tokenable_id', $ids)->delete(); ` +
             `App\\Models\\User::whereIn('id', $ids)->get()->each->delete();`,
+        slot.environment,
     );
     // Auditoría sin usuario (user_id NULL): SOLO se borra la identificable como e2e, a partir de los ids de los clientes `e2e-%`
     // (registros DCR: `detail` = `client_id=<id>`), y se hace ANTES de borrar los clientes. Los rechazos del login social
@@ -165,11 +210,12 @@ export function deleteE2eUsers() {
     artisan(
         `$cid = App\\Models\\OAuthClient::where('name', 'like', 'e2e-%')->pluck('id'); ` +
             `Illuminate\\Support\\Facades\\DB::table('audit_logs')->whereNull('user_id')->where('action', 'like', 'oauth.%')->where(fn ($w) => $cid->each(fn ($id) => $w->orWhere('detail', 'like', 'client_id=' . $id . '%')))->whereIn('ip', ['127.0.0.1', '::1'])->when($cid->isEmpty(), fn ($q) => $q->whereRaw('1 = 0'))->delete();`,
+        slot.environment,
     );
-    deleteE2eOAuthClients();
-    fs.rmSync(E2E_START_FILE, { force: true });
-    clearFakeSocial();
-    fs.rmSync(E2E_USERS_FILE, { force: true });
+    deleteE2eOAuthClients(slot.environment);
+    fs.rmSync(slot.startFile, { force: true });
+    clearFakeSocial(slot);
+    fs.rmSync(slot.usersFile, { force: true });
 }
 
 export function e2eUser(project: string): E2eUser {
@@ -177,8 +223,17 @@ export function e2eUser(project: string): E2eUser {
 }
 
 /** Deja al usuario sin 2FA ni passkeys y sin bloqueos del reto (estado inicial de cada test). */
-export function resetSecurity(email: string) {
-    artisan(cleanUserPhp(email));
+export function resetSecurity(email: string, env: Record<string, string> = environment) {
+    artisan(cleanUserPhp(email), env);
+}
+
+/**
+ * Vacia los contadores de ritmo por ruta del usuario (`config/rate_limits.php`: uno por ruta y usuario). Cada worker tiene su propio limitador
+ * (cache de archivos del slot) pero sus tests reutilizan al mismo usuario E2E: sin esto, los de unos specs gastan el cupo de otros y
+ * aparece un 429 ajeno al test. Solo toca el servidor aislado; el limite de produccion no cambia.
+ */
+export function clearUserThrottle(email: string) {
+    artisan(String.raw`$u = App\Models\User::where('email', ${q(email)})->first(); if ($u) { App\Support\RouteLimits::forget($u->id); }`);
 }
 
 /** Libera el antirreplay del TOTP (`two_factor_last_used_at`) y el bloqueo del reto: para flujos que no prueban eso. */
@@ -244,13 +299,14 @@ export type VirtualAuthenticator = {
     remove: () => Promise<void>;
 };
 
-export async function virtualAuthenticator(context: BrowserContext, page: Page): Promise<VirtualAuthenticator> {
+/** Chromium admite UN solo autenticador `internal` por entorno: un segundo dispositivo se simula como llave `usb`. */
+export async function virtualAuthenticator(context: BrowserContext, page: Page, transport: 'internal' | 'usb' = 'internal'): Promise<VirtualAuthenticator> {
     const cdp = await context.newCDPSession(page);
     await cdp.send('WebAuthn.enable', { enableUI: false });
     const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
         options: {
             protocol: 'ctap2',
-            transport: 'internal',
+            transport,
             hasResidentKey: true,
             hasUserVerification: true,
             isUserVerified: true,
@@ -317,7 +373,7 @@ export async function loginUntilChallenge(page: Page, user: E2eUser, remember = 
 // fichero; el driver real de Google/Facebook nunca se invoca. Solo existe con APP_ENV=e2e (FakeSocialiteProvider).
 // ---------------------------------------------------------------------------------------------------------------
 
-export const FAKE_SOCIAL_FILE = 'storage/framework/cache/e2e-social.json';
+export const FAKE_SOCIAL_FILE = fakeSocialFile;
 
 export type FakeIdentity = {
     id: string;
@@ -337,8 +393,8 @@ export function setFakeSocial(provider: 'google' | 'facebook', identity: FakeIde
     fs.writeFileSync(FAKE_SOCIAL_FILE, JSON.stringify(all));
 }
 
-export function clearFakeSocial() {
-    fs.rmSync(FAKE_SOCIAL_FILE, { force: true });
+export function clearFakeSocial(slot: Slot = currentSlot) {
+    fs.rmSync(slot.fakeSocialFile, { force: true });
 }
 
 /** El callback social va limitado a 20/min por IP: se libera para que la batería no dependa del ritmo (la clave es el md5 del limitador). */
@@ -367,7 +423,7 @@ export function socialRows(email: string): SocialRow[] {
     return JSON.parse(out.slice(out.indexOf('[')));
 }
 
-/** Crea un usuario E2E extra (para identidades "ajenas"); `deleteE2eUsers` lo borra por su patrón `e2e-sec-%@example.test`. */
+/** Usuario extra para identidades ajenas; queda sólo en la SQLite desechable para inspección al cerrar el run. */
 export function createExtraE2eUser(label: string): string {
     const email = `e2e-sec-${label}@example.test`;
     artisan(
@@ -384,15 +440,14 @@ export function createExtraE2eUser(label: string): string {
 export const OAUTH_REDIRECT = 'http://127.0.0.1:53111/callback';
 
 /** Borra los clientes OAuth `e2e-*` (con ellos se van sus códigos; los tokens quedan sin cliente y se borran con el usuario). */
-export function deleteE2eOAuthClients() {
-    artisan(`App\\Models\\OAuthClient::where('name', 'like', 'e2e-%')->get()->each->delete();`);
+export function deleteE2eOAuthClients(env: Record<string, string> = environment) {
+    artisan(`App\\Models\\OAuthClient::where('name', 'like', 'e2e-%')->get()->each->delete();`, env);
 }
 
 /**
  * DCR (10/h por IP) y los límites de /oauth/*: se liberan SOLO las claves de 127.0.0.1 y ::1 (claves hash de los limitadores).
  * El tope GLOBAL de DCR no se reinicia: el servidor E2E lo sube con MCP_OAUTH_REGISTER_GLOBAL_PER_HOUR (playwright.config.ts).
- * Reiniciar las claves de loopback también afecta a tráfico real por ngrok que entre desde ahí: no corras la batería mientras
- * pruebas a mano (docs/guias/desarrollo-local.md).
+ * La caché del run es privada: estos reinicios no afectan al servidor normal ni a otras ejecuciones.
  */
 export function clearOAuthThrottle() {
     artisan(
@@ -452,12 +507,49 @@ export function seedExtraFacebook(brandId: number, name: string) {
 }
 
 /** Cuenta extra en la marca E2E (YouTube o TikTok); `directPost` activa la publicación directa de TikTok. */
-export function seedExtraAccount(brandId: number, network: 'youtube' | 'tiktok', name: string, directPost = false) {
-    const meta = directPost ? "['direct_post' => true]" : 'null';
+export function seedExtraAccount(brandId: number, network: 'youtube' | 'tiktok' | 'bluesky' | 'threads' | 'linkedin' | 'pinterest' | 'mastodon' | 'telegram', name: string, directPost = false) {
+    // Bluesky (C-01): cuenta sembrada con credenciales falsas y un PDS inexistente; la API real nunca se llama.
+    const meta = network === 'bluesky'
+        ? "['did' => 'did:plc:e2ebluesky00000000000000', 'pds' => 'https://pds.e2e.invalid', 'handle' => 'e2e.bsky.invalid', 'email_confirmed' => true]"
+        : network === 'linkedin' ? "['kind' => 'profile', 'author_urn' => 'urn:li:person:e2elinkedin']"
+        : network === 'mastodon' ? "['instance' => 'https://mastodon.e2e.invalid', 'account_id' => '1', 'acct' => 'e2e']"
+        : network === 'telegram' ? "['bot_id' => '777', 'chat_type' => 'channel', 'chat_username' => 'e2ecanal']"
+        : network === 'pinterest' ? "['boards' => [['id' => '549755885175', 'name' => 'Recetas e2e'], ['id' => '549755885176', 'name' => 'Viajes e2e']]]"
+        : directPost ? "['direct_post' => true]" : 'null';
     artisan(
         String.raw`$b = App\Models\Brand::withoutUserScope()->findOrFail(${brandId}); ` +
             String.raw`App\Models\SocialAccount::factory()->create(['user_id' => $b->user_id, 'brand_id' => $b->id, 'network' => App\Connectors\Network::from(${q(network)}), 'name' => ${q(name)}, 'meta' => ${meta}]);`,
     );
+}
+
+/**
+ * Escenario de Threads y Bluesky (C-02, E2E-08) en la marca E2E: una cuenta de cada red, una publicación programada por red (a 2 días
+ * vista, en el calendario), una de Threads ya publicada con sus métricas y snapshots de cuenta. Todo sembrado con factorías/servicios:
+ * nada llega a Threads ni a Bluesky. Requiere `THREADS_APP_ID` en el entorno del servidor (la red solo se ofrece con ella).
+ * Devuelve la fecha local de las programadas.
+ */
+export function seedThreadsScenario(email: string, brandId: number): string {
+    seedExtraAccount(brandId, 'threads', 'e2e Threads');
+    seedExtraAccount(brandId, 'bluesky', 'e2e Bluesky');
+    const out = artisan(
+        String.raw`$u = App\Models\User::where('email', ${q(email)})->firstOrFail(); ` +
+            String.raw`$b = App\Models\Brand::withoutUserScope()->findOrFail(${brandId}); ` +
+            String.raw`$th = App\Models\SocialAccount::withoutUserScope()->where('brand_id', $b->id)->where('network', 'threads')->firstOrFail(); ` +
+            String.raw`$bs = App\Models\SocialAccount::withoutUserScope()->where('brand_id', $b->id)->where('network', 'bluesky')->firstOrFail(); ` +
+            String.raw`$svc = app(App\Services\PostService::class); ` +
+            String.raw`$when = now()->addDays(2)->setTimezone('Europe/Madrid'); ` +
+            String.raw`$mk = fn ($text, $acc, $type, $h) => $svc->create($u, $b, ['text' => $text, 'schedule' => true, 'scheduled_at' => $when->copy()->setTime($h, 0)->format('Y-m-d H:i'), 'media' => [], 'targets' => [['account_id' => $acc->id, 'content_type' => $type]]]); ` +
+            String.raw`$mk('e2e programada en Threads', $th, 'threads_text', 10); ` +
+            String.raw`$mk('e2e programada en Bluesky', $bs, 'bluesky_post', 11); ` +
+            String.raw`$pub = $svc->create($u, $b, ['text' => 'e2e publicada en Threads', 'schedule' => false, 'media' => [], 'targets' => [['account_id' => $th->id, 'content_type' => 'threads_text']]]); ` +
+            String.raw`$t = $pub->targets->first(); $t->forceFill(['status' => 'publicada', 'published_at' => now()->subDays(3), 'external_id' => 'e2e-threads-1'])->save(); $pub->syncStatus(); ` +
+            String.raw`App\Models\PostMetricSnapshot::withoutUserScope()->create(['user_id' => $u->id, 'post_target_id' => $t->id, 'social_account_id' => $th->id, 'network' => 'threads', 'date' => now('UTC')->subDays(2)->format('Y-m-d'), 'metrics' => array_merge(App\Analytics\Metric::blankPost(), ['views' => 100, 'likes' => 10, 'comments' => 4, 'shares' => 6, 'interactions' => 20])]); ` +
+            String.raw`for ($i = 2; $i < 5; $i++) { $d = now('UTC')->subDays($i)->format('Y-m-d'); ` +
+            String.raw`App\Models\AccountSnapshot::withoutUserScope()->create(['user_id' => $u->id, 'brand_id' => $b->id, 'social_account_id' => $th->id, 'network' => 'threads', 'date' => $d, 'metrics' => array_merge(App\Analytics\Metric::blankAccount(), ['profile_views' => 40, 'likes' => 12, 'comments' => 3, 'shares' => 3, 'clicks' => 11, 'interactions' => 18, 'followers' => 321])]); ` +
+            String.raw`App\Models\AccountSnapshot::withoutUserScope()->create(['user_id' => $u->id, 'brand_id' => $b->id, 'social_account_id' => $bs->id, 'network' => 'bluesky', 'date' => $d, 'metrics' => array_merge(App\Analytics\Metric::blankAccount(), ['followers' => 55, 'post_count' => 9])]); } ` +
+            String.raw`echo 'DATE:' . $when->format('Y-m-d');`,
+    );
+    return out.match(/DATE:([\d-]+)/)![1];
 }
 
 /** Borrador de YouTube con un vídeo de prueba (factoría) en la marca E2E: evita subir un vídeo real por la interfaz. */
@@ -495,6 +587,23 @@ export function setBrandTimezone(brandId: number, timezone: string) {
     artisan(String.raw`App\Models\Brand::withoutUserScope()->findOrFail(${brandId})->forceFill(['timezone' => ${q(timezone)}])->save();`);
 }
 
+/** Retira los recursos y archivos de las importaciones de Canva del usuario de prueba. */
+export function cleanCanvaMedia(email: string) {
+    artisan(String.raw`$user = App\Models\User::where('email', ${q(email)})->first();
+        if ($user) {
+            try {
+                App\Models\Studio\StudioAsset::ownedBy($user->id)
+                    ->whereHas('media', fn ($query) => $query->where('source', 'canva'))->delete();
+                App\Models\MediaAsset::ownedBy($user->id)->where('source', 'canva')->lazyById()
+                    ->each(fn ($asset) => app(App\Services\MediaUploadService::class)->delete($asset));
+            } finally {
+                foreach (['canva', 'canva-connect'] as $limiter) {
+                    Illuminate\Support\Facades\RateLimiter::clear(md5($limiter . $limiter . ':' . $user->id));
+                }
+            }
+        }`);
+}
+
 /**
  * Borra las marcas `e2e-composer-*` del usuario E2E (con ellas se van sus cuentas y publicaciones). Antes retira de la cola
  * `jobs` los `PublishPostTarget` de ESOS destinos y solo esos (coincidencia exacta de `targetId`): «Publicar ahora» encola de
@@ -507,6 +616,7 @@ export function cleanComposerBrands(email: string) {
             String.raw`$brands = App\Models\Brand::withoutUserScope()->where('user_id', $u->id)->where('name', 'like', 'e2e-composer-%')->get(); ` +
             String.raw`$ids = App\Models\PostTarget::withoutUserScope()->whereIn('post_id', App\Models\Post::withoutUserScope()->withTrashed()->whereIn('brand_id', $brands->pluck('id'))->select('id'))->pluck('id'); ` +
             String.raw`foreach ($ids as $id) { Illuminate\Support\Facades\DB::table('jobs')->where('payload', 'like', '%PublishPostTarget%')->whereRaw("payload like ? escape '|'", ['%targetId\";i:' . $id . ';%'])->delete(); } ` +
+            String.raw`foreach ($ids as $id) { Illuminate\Support\Facades\DB::table('jobs')->where('payload', 'like', '%PostFirstComment%')->whereRaw("payload like ? escape '|'", ['%targetId\";i:' . $id . ';%'])->delete(); } ` +
             String.raw`$brands->each->delete(); ` +
             String.raw`App\Models\MediaAsset::withoutUserScope()->where('user_id', $u->id)->get()->each->delete(); }`,
     );
@@ -538,7 +648,7 @@ export async function axeSeriousCritical(page: Page, label: string) {
     await settle(page);
     await expect(page.locator('#nprogress')).toHaveCount(0); // barra transitoria de Inertia
     await page.mouse.move(0, 0);
-    await page.waitForTimeout(400); // fin de las transiciones de color
+    await animationsDone(page); // fin de las transiciones de color
     const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
     const bad = results.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious');
     const detail = bad.map((v) => `${v.id} [${v.impact}] ${v.help}: ${v.nodes.slice(0, 3).map((n) => `${n.target.join(' ')} ${n.html.slice(0, 200)}`).join(' | ')}`).join(' // ');
@@ -552,4 +662,266 @@ export async function chooseContentType(page: Page, account: number | RegExp, la
     await button.click();
     await page.getByRole('option', { name: new RegExp(`^${label}`) }).click();
     await expect(button).toContainText(label);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Textos guardados (C-01a): datos `e2e-` del usuario E2E. Los de una marca se van con ella (cascade); los de «Todas las marcas» se borran aparte.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Borra los textos guardados con título `e2e-…` del usuario E2E (los de marca ya se fueron con `cleanComposerBrands`). */
+export function cleanSavedTexts(email: string) {
+    artisan(
+        `$u = App\\Models\\User::where('email', ${q(email)})->first(); ` +
+            `if ($u) { App\\Models\\SavedText::withoutUserScope()->where('user_id', $u->id)->where('title', 'like', 'e2e-%')->delete(); }`,
+    );
+}
+
+/**
+ * Siembra tres textos: uno de «Todas las marcas» (hashtags), uno de la marca y uno de otra marca `e2e-composer-otra-…`.
+ * El de la otra marca NO debe aparecer en el compositor de `brandId`.
+ */
+export function seedSavedTexts(email: string, brandId: number, label: string) {
+    artisan(
+        `$u = App\\Models\\User::where('email', ${q(email)})->firstOrFail(); ` +
+            `$other = App\\Models\\Brand::factory()->for($u)->create(['name' => ${q(`e2e-composer-otra-${label}`)}]); ` +
+            `$mk = fn ($brand, $kind, $title, $body) => App\\Models\\SavedText::factory()->create(['user_id' => $u->id, 'brand_id' => $brand, 'kind' => $kind, 'title' => $title, 'body' => $body]); ` +
+            `$mk(null, 'hashtags', 'e2e-hashtags-globales', '#uno #dos'); ` +
+            `$mk(${brandId}, 'fragmento', 'e2e-firma-marca', 'Un saludo de la marca'); ` +
+            `$mk($other->id, 'fragmento', 'e2e-texto-otra-marca', 'No debe verse');`,
+    );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Primer comentario (C-01b): destino publicado sembrado. Nunca se publica ni se comenta en una red real.
+// ---------------------------------------------------------------------------------------------------------------
+
+export type PublishedComment = { postId: number; targetId: number };
+
+/**
+ * Publicación de Instagram ya `publicada` (sembrada, sin pasar por la red) cuyo primer comentario está en `status`
+ * (`fallido` por defecto, con el motivo). Reintentar solo encola un `PostFirstComment` en la cola `database`: sin worker no llega a ninguna red.
+ */
+export function seedPublishedWithComment(email: string, brandId: number, status = 'fallido', error = 'Instagram no admite comentarios en esta publicacion.', sentAt = false): PublishedComment {
+    const out = artisan(
+        String.raw`$u = App\Models\User::where('email', ${q(email)})->firstOrFail(); ` +
+            String.raw`$b = App\Models\Brand::withoutUserScope()->findOrFail(${brandId}); ` +
+            String.raw`$ig = App\Models\SocialAccount::withoutUserScope()->where('brand_id', $b->id)->where('network', 'instagram')->firstOrFail(); ` +
+            String.raw`$m = App\Models\MediaAsset::factory()->for($u)->create(); ` +
+            String.raw`$p = app(App\Services\PostService::class)->create($u, $b, ['text' => 'e2e publicada con comentario', 'schedule' => false, 'media' => [$m->id], 'targets' => [['account_id' => $ig->id, 'content_type' => 'instagram_image', 'first_comment' => 'e2e Mas info en el enlace']]]); ` +
+            String.raw`$p->targets->each(fn ($t) => $t->forceFill(['status' => 'publicada', 'published_at' => now(), 'external_id' => 'e2e-ext-1', 'external_url' => 'https://example.test/e2e', 'first_comment_status' => ${q(status)}, 'first_comment_attempts' => 3, 'first_comment_error' => ${q(error)}, 'first_comment_sent_at' => ${sentAt ? 'now()' : 'null'}])->save()); $p->syncStatus(); ` +
+            String.raw`echo 'IDS:' . $p->id . ',' . $p->targets()->first()->id;`,
+    );
+    const [postId, targetId] = out.match(/IDS:([\d,]+)/)![1].split(',');
+    return { postId: Number(postId), targetId: Number(targetId) };
+}
+
+/** Estado del primer comentario de un destino (columna), para comprobar el efecto de Editar y Reintentar. */
+export function firstCommentOf(targetId: number): { status: string; text: string; postStatus: string } {
+    const out = artisan(
+        String.raw`$t = App\Models\PostTarget::withoutUserScope()->findOrFail(${targetId}); ` +
+            String.raw`echo 'FC:' . json_encode(['status' => $t->first_comment_status?->value, 'text' => $t->first_comment, 'postStatus' => $t->status->value]);`,
+    );
+    return JSON.parse(out.match(/FC:(\{.*\})/)![1]);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Cuadrícula de Instagram (C-02): lo publicado se siembra en la caché de 10 min (nunca se llama a Graph) y lo programado en la BD.
+// ---------------------------------------------------------------------------------------------------------------
+
+export type GridSeed = { accountId: number; later: number; earlier: number; story: number };
+
+/**
+ * Cuenta de Instagram de la marca E2E con tres publicadas «leídas» (caché `ig-grid:{cuenta}`, 10 min), dos posts programados
+ * (`later` es el más tardío) y una Story programada que NO debe aparecer. Miniaturas como `data:` URI: sin red.
+ */
+export function seedInstagramGrid(email: string, brandId: number): GridSeed {
+    const out = artisan(
+        String.raw`$u = App\Models\User::where('email', ${q(email)})->firstOrFail(); ` +
+            String.raw`$b = App\Models\Brand::withoutUserScope()->findOrFail(${brandId}); ` +
+            String.raw`$ig = App\Models\SocialAccount::withoutUserScope()->where('brand_id', $b->id)->where('network', 'instagram')->firstOrFail(); ` +
+            String.raw`$svc = app(App\Services\PostService::class); ` +
+            String.raw`$mk = fn ($type, $text, $at) => $svc->create($u, $b, ['text' => $text, 'schedule' => true, 'scheduled_at' => $at, 'media' => [App\Models\MediaAsset::factory()->for($u)->create()->id], 'targets' => [['account_id' => $ig->id, 'content_type' => $type]]]); ` +
+            String.raw`$when = now()->addDays(3)->setTimezone($b->timezone); ` +
+            String.raw`$earlier = $mk('instagram_image', 'e2e grid programada 1', $when->copy()->setTime(10, 0)->format('Y-m-d H:i')); ` +
+            String.raw`$later = $mk('instagram_image', 'e2e grid programada 2', $when->copy()->addDay()->setTime(10, 0)->format('Y-m-d H:i')); ` +
+            String.raw`$story = $mk('instagram_story', 'e2e grid story', $when->copy()->addDays(2)->setTime(10, 0)->format('Y-m-d H:i')); ` +
+            String.raw`$svg = fn ($c) => 'data:image/svg+xml,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="' . $c . '"/></svg>'); ` +
+            String.raw`$pub = fn ($id, $type, $c, $day) => ['kind' => 'published', 'id' => $id, 'target_id' => null, 'post_id' => null, 'type' => $type, 'image_url' => $svg($c), 'video_url' => null, 'permalink' => 'https://www.instagram.com/p/' . $id . '/', 'timestamp' => now()->subDays($day)->toIso8601String()]; ` +
+            String.raw`Illuminate\Support\Facades\Cache::put('ig-grid:' . $ig->id, [$pub('e2eP1', 'IMAGE', '#4f46e5', 1), $pub('e2eP2', 'VIDEO', '#0d9488', 2), $pub('e2eP3', 'CAROUSEL_ALBUM', '#be123c', 3)], now()->addMinutes(10)); ` +
+            String.raw`echo 'GRID:' . $ig->id . ',' . $later->id . ',' . $earlier->id . ',' . $story->id;`,
+    );
+    const [accountId, later, earlier, story] = out.match(/GRID:([\d,]+)/)![1].split(',');
+    return { accountId: Number(accountId), later: Number(later), earlier: Number(earlier), story: Number(story) };
+}
+
+/** Vacía la caché de la cuadrícula de las cuentas de Instagram del usuario E2E. */
+export function cleanInstagramGridCache(email: string) {
+    artisan(
+        String.raw`$u = App\Models\User::where('email', ${q(email)})->first(); ` +
+            String.raw`if ($u) { App\Models\SocialAccount::withoutUserScope()->where('user_id', $u->id)->where('network', 'instagram')->pluck('id')->each(fn ($id) => Illuminate\Support\Facades\Cache::forget('ig-grid:' . $id)); }`,
+    );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Campañas (C-03): datos `e2e-` en marcas `e2e-composer-*` (se van con la marca por cascade). Nada se publica en una red.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Otra marca `e2e-composer-otra-…` con una campaña: NO debe ofrecerse en el compositor de la marca principal. */
+export function seedOtherBrandCampaign(email: string, label: string) {
+    artisan(
+        String.raw`$u = App\Models\User::where('email', ${q(email)})->firstOrFail(); ` +
+            String.raw`$o = App\Models\Brand::factory()->for($u)->create(['name' => ${q(`e2e-composer-otra-${label}`)}]); ` +
+            String.raw`App\Models\Campaign::factory()->create(['user_id' => $u->id, 'brand_id' => $o->id, 'name' => 'e2e-camp-otra-marca']);`,
+    );
+}
+
+export type CampaignSeed = { campaignId: number };
+
+/**
+ * Campaña `e2e-camp-panel` con un post de dos destinos `publicada` (Instagram y Facebook) y snapshots sembrados: Instagram con
+ * 100 visualizaciones, 80 de alcance y 20 interacciones; Facebook con 50 y 40 y las interacciones en `null` (sin datos).
+ */
+export function seedCampaignPanel(email: string, brandId: number): CampaignSeed {
+    const out = artisan(
+        String.raw`$u = App\Models\User::where('email', ${q(email)})->firstOrFail(); ` +
+            String.raw`$b = App\Models\Brand::withoutUserScope()->findOrFail(${brandId}); ` +
+            String.raw`$c = App\Models\Campaign::factory()->create(['user_id' => $u->id, 'brand_id' => $b->id, 'name' => 'e2e-camp-panel', 'color' => '#0f766e']); ` +
+            String.raw`$ig = App\Models\SocialAccount::withoutUserScope()->where('brand_id', $b->id)->where('network', 'instagram')->firstOrFail(); ` +
+            String.raw`$fb = App\Models\SocialAccount::withoutUserScope()->where('brand_id', $b->id)->where('network', 'facebook')->firstOrFail(); ` +
+            String.raw`$m = App\Models\MediaAsset::factory()->for($u)->create(); ` +
+            String.raw`$p = app(App\Services\PostService::class)->create($u, $b, ['text' => 'e2e post de campaña', 'schedule' => false, 'campaign_id' => $c->id, 'media' => [$m->id], 'targets' => [['account_id' => $ig->id, 'content_type' => 'instagram_image'], ['account_id' => $fb->id, 'content_type' => 'facebook_photo']]]); ` +
+            String.raw`$metrics = ['instagram' => ['views' => 100, 'reach' => 80, 'interactions' => 20], 'facebook' => ['views' => 50, 'reach' => 40, 'interactions' => null]]; ` +
+            String.raw`foreach ($p->targets as $t) { $t->forceFill(['status' => 'publicada', 'published_at' => now()->subDays(2), 'external_id' => 'e2e-camp-' . $t->id, 'external_url' => 'https://example.test/e2e-' . $t->id])->save(); ` +
+            String.raw`App\Models\PostMetricSnapshot::withoutUserScope()->create(['user_id' => $u->id, 'post_target_id' => $t->id, 'social_account_id' => $t->social_account_id, 'network' => $t->network->value, 'date' => now()->subDay()->toDateString(), 'metrics' => $metrics[$t->network->value]]); } ` +
+            String.raw`$p->syncStatus(); echo 'CAMP:' . $c->id;`,
+    );
+    return { campaignId: Number(out.match(/CAMP:(\d+)/)![1]) };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Notas internas del inbox (C-04d): comentarios sembrados en la marca `e2e-composer-*` (se van con ella, cascade). Nada llega a una red.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Siembra comentarios de terceros en la cuenta de Instagram de la marca E2E (con permiso de lectura, sin banner de «no disponible»). */
+export function seedInboxComment(brandId: number, ...texts: string[]) {
+    artisan(
+        String.raw`$b = App\Models\Brand::withoutUserScope()->findOrFail(${brandId}); ` +
+            String.raw`$ig = App\Models\SocialAccount::withoutUserScope()->where('brand_id', $b->id)->where('network', 'instagram')->firstOrFail(); ` +
+            String.raw`$ig->forceFill(['scopes' => ['instagram_manage_comments']])->save(); ` +
+            String.raw`foreach ([${texts.map(q).join(', ')}] as $i => $t) { App\Models\InboxComment::factory()->create(['user_id' => $b->user_id, 'brand_id' => $b->id, 'social_account_id' => $ig->id, 'text' => $t, 'author_name' => 'e2e-autor-' . $i, 'commented_at' => now()->subMinutes($i + 1)]); }`,
+    );
+}
+
+/** Un comentario por red (Threads, Bluesky y YouTube) con cuenta sembrada con los permisos de lectura (T-20); nada toca la red. */
+export function seedInboxProviders(brandId: number) {
+    artisan(
+        String.raw`$b = App\Models\Brand::withoutUserScope()->findOrFail(${brandId}); ` +
+            String.raw`foreach (['threads' => 'e2e hilo threads', 'bluesky' => 'e2e respuesta bluesky', 'youtube' => 'e2e comentario youtube'] as $n => $t) { ` +
+            String.raw`$a = App\Models\SocialAccount::factory()->create(['user_id' => $b->user_id, 'brand_id' => $b->id, 'network' => App\Connectors\Network::from($n), 'name' => 'e2e ' . $n, 'scopes' => ['threads_basic', 'threads_read_replies', 'threads_manage_replies', 'https://www.googleapis.com/auth/youtube.force-ssl']]); ` +
+            String.raw`App\Models\InboxComment::factory()->create(['user_id' => $b->user_id, 'brand_id' => $b->id, 'social_account_id' => $a->id, 'network' => $n, 'text' => $t, 'author_name' => 'e2e-' . $n, 'commented_at' => now()->subMinutes(3)]); }`,
+    );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Vistas guardadas del calendario (C-03a): se borran las del usuario E2E (no cuelgan de la marca).
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Borra todas las vistas guardadas del calendario del usuario `e2e-sec-*`. */
+export function cleanCalendarViews(email: string) {
+    artisan(
+        String.raw`$u = App\Models\User::where('email', ${q(email)})->first(); ` +
+            String.raw`if ($u) { App\Models\CalendarView::withoutUserScope()->where('user_id', $u->id)->delete(); }`,
+    );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Analítica entre marcas (C-03b): snapshots de cuenta sembrados en marcas `e2e-composer-*` (se van con la marca).
+// ---------------------------------------------------------------------------------------------------------------
+
+export type AnalyticsSeed = { from: string; to: string; days: number };
+
+/**
+ * Siembra `days` snapshots diarios (los días 3..days+2 anteriores a hoy, UTC) de la cuenta de Instagram de la marca con
+ * `views` visualizaciones y `followers` seguidores por día. Facebook no recibe ninguno: sus métricas son «no disponible».
+ * Devuelve diez días terminados hace dos días UTC (cerrados también en el Pacífico), dejando un día final sin datos.
+ * El mismo ancla PHP determina snapshots y rango: cruzar medianoche entre PHP y Node no cambia el fixture.
+ */
+export function seedAnalyticsSnapshots(brandId: number, views: number, followers: number, days = 3): AnalyticsSeed {
+    const output = artisan(
+        String.raw`$b = App\Models\Brand::withoutUserScope()->findOrFail(${brandId}); ` +
+            String.raw`$ig = App\Models\SocialAccount::withoutUserScope()->where('brand_id', $b->id)->where('network', 'instagram')->firstOrFail(); ` +
+            String.raw`$end = Carbon\CarbonImmutable::now('UTC')->startOfDay()->subDays(2); ` +
+            String.raw`for ($i = 1; $i <= ${days}; $i++) { App\Models\AccountSnapshot::withoutUserScope()->create(['user_id' => $b->user_id, 'brand_id' => $b->id, 'social_account_id' => $ig->id, 'network' => 'instagram', 'date' => $end->subDays($i)->format('Y-m-d'), 'metrics' => array_merge(App\Analytics\Metric::blankAccount(), ['views' => ${views}, 'followers' => ${followers}])]); } ` +
+            String.raw`echo 'ANALYTICS_SEED:'.json_encode(['from' => $end->subDays(9)->format('Y-m-d'), 'to' => $end->format('Y-m-d'), 'days' => ${days}]);`,
+    );
+    const seed = output.match(/ANALYTICS_SEED:(\{[^\r\n]*\})/);
+    if (!seed) throw new Error('The disposable analytics fixture did not return its date range.');
+    return JSON.parse(seed[1]) as AnalyticsSeed;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Exportar CSV (C-03c): publicaciones de Facebook con texto de fórmula en la marca E2E.
+// ---------------------------------------------------------------------------------------------------------------
+
+export const CSV_FORMULA = '=HYPERLINK("http://e2e.invalid";"x")';
+
+/** Dos publicaciones programadas de Facebook (texto de fórmula y texto normal) a 2 días vista en la marca E2E; devuelve su fecha local. */
+export function seedCsvPosts(email: string, brandId: number): string {
+    const out = artisan(
+        String.raw`$u = App\Models\User::where('email', ${q(email)})->firstOrFail(); ` +
+            String.raw`$b = App\Models\Brand::withoutUserScope()->findOrFail(${brandId}); ` +
+            String.raw`$fb = App\Models\SocialAccount::withoutUserScope()->where('brand_id', $b->id)->where('network', 'facebook')->firstOrFail(); ` +
+            String.raw`$svc = app(App\Services\PostService::class); ` +
+            String.raw`$when = now()->addDays(2)->setTimezone('Europe/Madrid'); ` +
+            String.raw`foreach ([[${q(CSV_FORMULA)}, 10], ['e2e csv texto normal', 11]] as [$text, $hour]) { ` +
+            String.raw`$svc->create($u, $b, ['text' => $text, 'schedule' => true, 'scheduled_at' => $when->copy()->setTime($hour, 0)->format('Y-m-d H:i'), 'media' => [], 'targets' => [['account_id' => $fb->id, 'content_type' => 'facebook_text']]]); } ` +
+            String.raw`echo 'DATE:' . $when->format('Y-m-d');`,
+    );
+    return out.match(/DATE:([\d-]+)/)![1];
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Hashtags sugeridos (C-04a, E2E-06): histórico publicado con métricas en la marca E2E.
+// ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * Cinco publicaciones de Instagram YA publicadas con su lectura de métricas: #verano (3 usos) y #oferta (2 usos) salen; #nuevo (1 uso)
+ * no. Es solo histórico sembrado: no se publica nada ni se llama a ninguna red.
+ */
+export function seedHashtagHistory(brandId: number) {
+    artisan(
+        String.raw`$b = App\Models\Brand::withoutUserScope()->findOrFail(${brandId}); ` +
+            String.raw`$ig = App\Models\SocialAccount::withoutUserScope()->where('brand_id', $b->id)->where('network', 'instagram')->firstOrFail(); ` +
+            String.raw`foreach ([['Sol #verano #oferta', 120], ['Playa #verano', 90], ['Rebajas #verano #oferta', 150], ['Sin etiquetas', 10], ['Otro #nuevo', 400]] as $i => [$text, $n]) { ` +
+            String.raw`$p = App\Models\Post::factory()->create(['brand_id' => $b->id, 'status' => App\Enums\PostStatus::Published, 'text' => 'e2e ' . $text]); ` +
+            String.raw`$t = App\Models\PostTarget::factory()->create(['post_id' => $p->id, 'social_account_id' => $ig->id, 'network' => App\Connectors\Network::Instagram, 'status' => App\Enums\PostStatus::Published, 'published_at' => now()->subDays(5 + $i)]); ` +
+            String.raw`App\Models\PostMetricSnapshot::withoutUserScope()->create(['user_id' => $b->user_id, 'post_target_id' => $t->id, 'social_account_id' => $ig->id, 'network' => 'instagram', 'date' => now()->subDay()->toDateString(), 'metrics' => array_merge(App\Analytics\Metric::blankPost(), [App\Analytics\Metric::INTERACTIONS => $n])]); } ` +
+            String.raw`Illuminate\Support\Facades\Cache::flush();`,
+    );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Competidores (T-20): dos competidores con snapshots y publicaciones recogidas; ninguna llamada a Instagram.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Dos competidores con snapshots de los últimos 20 días y publicaciones; uno con un usuario que parece una fórmula. */
+export function seedCompetitors(brandId: number) {
+    artisan(
+        String.raw`$b = App\Models\Brand::withoutUserScope()->findOrFail(${brandId}); ` +
+            String.raw`$rows = ['rival_grande' => [1000, 1100, [120, 10], 'e2e post grande'], 'rival_rapido' => [100, 160, [30, 5], 'e2e post rapido']]; ` +
+            String.raw`foreach ($rows as $u => [$a, $z, [$likes, $comments], $caption]) { ` +
+            String.raw`$c = new App\Models\Competitor(['username' => $u, 'name' => 'E2E ' . $u]); $c->user_id = $b->user_id; $c->brand_id = $b->id; $c->save(); ` +
+            String.raw`foreach ([[20, $a], [1, $z]] as [$ago, $f]) { App\Models\CompetitorSnapshot::withoutUserScope()->create(['user_id' => $b->user_id, 'competitor_id' => $c->id, 'date' => now('UTC')->subDays($ago)->toDateString(), 'followers_count' => $f, 'media_count' => 10]); } ` +
+            String.raw`$p = new App\Models\CompetitorPost(['competitor_id' => $c->id, 'external_id' => $u . '-1', 'caption' => $caption, 'likes_count' => $likes, 'comments_count' => $comments, 'posted_at' => now()->subDays(3), 'permalink' => 'https://www.instagram.com/p/' . $u . '/']); $p->user_id = $b->user_id; $p->save(); }`,
+    );
+}
+
+/** T-25 · un competidor de Bluesky ya «recogido» (snapshots y una publicación), sin llamar a la red. */
+export function seedBlueskyCompetitor(brandId: number) {
+    artisan(
+        String.raw`$b = App\Models\Brand::withoutUserScope()->findOrFail(${brandId}); ` +
+            String.raw`$c = new App\Models\Competitor(['network' => 'bluesky', 'username' => 'rival_bsky.bsky.social', 'external_id' => 'did:plc:e2erivalbsky', 'name' => 'E2E Rival Bluesky']); $c->user_id = $b->user_id; $c->brand_id = $b->id; $c->save(); ` +
+            String.raw`foreach ([[20, 400], [1, 520]] as [$ago, $f]) { App\Models\CompetitorSnapshot::withoutUserScope()->create(['user_id' => $b->user_id, 'competitor_id' => $c->id, 'date' => now('UTC')->subDays($ago)->toDateString(), 'followers_count' => $f, 'media_count' => 12]); } ` +
+            String.raw`$p = new App\Models\CompetitorPost(['competitor_id' => $c->id, 'external_id' => '3ke2epost', 'caption' => 'e2e post bluesky', 'likes_count' => 9, 'comments_count' => 2, 'posted_at' => now()->subDays(2), 'permalink' => 'https://bsky.app/profile/rival_bsky.bsky.social/post/3ke2epost']); $p->user_id = $b->user_id; $p->save();`,
+    );
 }

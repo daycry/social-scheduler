@@ -3,12 +3,15 @@
 namespace App\Http\Controllers\OAuth;
 
 use App\Connectors\ConnectorRegistry;
+use App\Connectors\Contracts\OAuthConnector;
 use App\Connectors\Data\ConnectionCandidate;
 use App\Connectors\Exceptions\ConnectorException;
+use App\Connectors\Threads\ThreadsClient;
 use App\Http\Controllers\Controller;
 use App\Models\Brand;
 use App\Services\BrandService;
 use App\Services\SocialAccountService;
+use App\Support\OAuthStateStore;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -30,21 +33,28 @@ class OAuthController extends Controller
 
     public const PENDING_KEY = 'oauth.pending';
 
+    private const FLOW_TTL_SECONDS = 1800;
+
     public function __construct(
         private readonly ConnectorRegistry $connectors,
         private readonly BrandService $brands,
         private readonly SocialAccountService $accounts,
+        private readonly OAuthStateStore $states,
     ) {}
 
     public function redirect(Request $request, Brand $brand, string $provider): Response
     {
         $this->authorize('update', $brand);
-        abort_unless($this->connectors->has($provider), 404);
+        $connector = $this->oauthConnector($provider);
 
         $state = Str::random(40);
-        $request->session()->put("oauth.$provider", ['state' => $state, 'brand_id' => $brand->id]);
+        $flow = ['state' => $state, 'brand_id' => $brand->id, 'user_id' => $request->user()->id, 'issued_at' => now()->timestamp];
+        $key = $this->flowKey($request, $provider);
+        $this->states->remember($key, $state, $flow, self::FLOW_TTL_SECONDS, 10);
+        // Convenience pointer only: ordinary session writes cannot create or revive authoritative flows.
+        $request->session()->put("oauth.$provider", $flow);
 
-        $url = $this->connectors->forProvider($provider)->authorizationUrl(
+        $url = $connector->authorizationUrl(
             $state,
             route('connections.callback', $provider),
             $request->boolean('rerequest'),
@@ -57,12 +67,12 @@ class OAuthController extends Controller
 
     public function callback(Request $request, string $provider): RedirectResponse
     {
-        abort_unless($this->connectors->has($provider), 404);
+        $connector = $this->oauthConnector($provider);
 
-        $stored = $request->session()->pull("oauth.$provider");
-        $state = (string) $request->query('state', '');
+        $state = $request->query('state', '');
+        $stored = is_string($state) ? $this->takeFlow($request, $provider, $state) : null;
 
-        if (! is_array($stored) || $state === '' || ! hash_equals($stored['state'], $state)) {
+        if ($stored === null) {
             Log::warning('oauth.invalid_state', ['user_id' => $request->user()->id, 'provider' => $provider]);
 
             return redirect()->route('brands.index')->with('error', 'La sesion de conexion ha caducado o no es valida. Vuelve a intentarlo.');
@@ -79,6 +89,10 @@ class OAuthController extends Controller
         if ($request->query('error')) {
             Log::info('oauth.denied', ['provider' => $provider, 'error' => $request->query('error')]);
 
+            if ($provider === 'threads' && ThreadsClient::looksLikeNotTester($request->query('error_description').' '.$request->query('error_reason'))) {
+                return $back('error', ThreadsClient::NOT_TESTER_MESSAGE);
+            }
+
             return $back('error', 'La autorizacion fue cancelada o rechazada en la red social. No se ha conectado nada.');
         }
 
@@ -88,7 +102,7 @@ class OAuthController extends Controller
         }
 
         try {
-            $candidates = $this->connectors->forProvider($provider)->exchangeCode($code, route('connections.callback', $provider));
+            $candidates = $connector->exchangeCode($code, route('connections.callback', $provider));
         } catch (ConnectorException $e) {
             return $back('error', $e->getMessage());
         }
@@ -109,6 +123,39 @@ class OAuthController extends Controller
 
         // Sin aviso verde: aun no se ha conectado nada. La tarjeta de eleccion (y el aviso global) piden el paso que falta.
         return redirect()->route('brands.connections.index', $brand);
+    }
+
+    /** Consume one matching authorization without invalidating another tab or brand. */
+    private function takeFlow(Request $request, string $provider, string $state): ?array
+    {
+        $stored = $this->states->consume(
+            $this->flowKey($request, $provider), $state, $request->user()->id, self::FLOW_TTL_SECONDS, verifyStoredState: true,
+        );
+        if ($stored === null) {
+            return null;
+        }
+        $latest = $request->session()->get("oauth.$provider");
+        if (is_array($latest) && is_string($latest['state'] ?? null) && hash_equals($latest['state'], $state)) {
+            $request->session()->forget("oauth.$provider");
+        }
+
+        return $stored;
+    }
+
+    private function flowKey(Request $request, string $provider): string
+    {
+        // The CSRF secret identifies the browser session without depending on a rotated session ID.
+        return 'social.oauth.flows.'.hash('sha256', $request->user()->id.'|'.$request->session()->token().'|'.$provider);
+    }
+
+    /** Solo los proveedores OAuth tienen redireccion y callback; los de credenciales (Bluesky) responden 404. */
+    private function oauthConnector(string $provider): OAuthConnector
+    {
+        abort_unless($this->connectors->has($provider), 404);
+        $connector = $this->connectors->forProvider($provider);
+        abort_unless($connector instanceof OAuthConnector, 404);
+
+        return $connector;
     }
 
     /**

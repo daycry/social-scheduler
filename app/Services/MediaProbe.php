@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Connectors\Data\PublishMedia;
 use App\Connectors\Support\MediaChunkReader;
 use App\Models\MediaAsset;
+use App\Services\Studio\StudioAudioProbe;
 use RuntimeException;
 use Symfony\Component\Process\Process;
 
@@ -16,7 +17,10 @@ class MediaProbe
 {
     private const FRAGMENTED_TOO_BIG = 1001;
 
-    public function __construct(private readonly MediaStorage $storage) {}
+    public function __construct(
+        private readonly MediaStorage $storage,
+        private readonly StudioAudioProbe $audio,
+    ) {}
 
     /**
      * @return array{width: ?int, height: ?int, duration: ?float, fps: ?float, codec: ?string, audio_codec: ?string, mime: ?string}
@@ -25,7 +29,29 @@ class MediaProbe
      */
     public function inspect(MediaAsset $asset): array
     {
+        if ($asset->kind === MediaAsset::KIND_AUDIO) {
+            return $this->audio->inspect($asset);
+        }
+
+        if ($asset->isPdf()) {
+            return $this->pdf($asset);
+        }
+
         return $asset->isVideo() ? $this->video($asset) : $this->image($asset);
+    }
+
+    /** Un PDF se reconoce por sus bytes (`%PDF-` al principio), no por la extension ni por lo que declare quien lo sirve. */
+    private function pdf(MediaAsset $asset): array
+    {
+        $stream = $this->storage->disk()->readStream($asset->path);
+        $head = is_resource($stream) ? (string) fread($stream, 5) : '';
+        is_resource($stream) && fclose($stream);
+
+        if ($head !== '%PDF-') {
+            throw new RuntimeException('El fichero no es un PDF válido.');
+        }
+
+        return ['width' => null, 'height' => null, 'duration' => null, 'fps' => null, 'codec' => null, 'audio_codec' => null, 'mime' => 'application/pdf'];
     }
 
     private function image(MediaAsset $asset): array

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\PostStatus;
 use App\Models\Concerns\BelongsToUser;
+use App\Models\Studio\DesignExport;
 use App\Scopes\UserScope;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -12,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use InvalidArgumentException;
 
 /**
  * Publicacion (texto + media + fecha) que se envia a una o varias cuentas mediante sus `PostTarget`.
@@ -30,11 +32,45 @@ class Post extends Model
 
     protected $fillable = ['text', 'notes', 'scheduled_at', 'status'];
 
+    /** Aprobacion (T-19): `approval_status` nulo = el post no requiere aprobacion. */
+    public const APPROVAL_PENDING = 'pendiente';
+
+    public const APPROVAL_APPROVED = 'aprobado';
+
+    public const APPROVAL_REJECTED = 'rechazado';
+
+    /** ¿Puede publicarse? Sin aprobacion requerida o aprobado. */
+    public function isPublishable(): bool
+    {
+        return $this->approval_status === null || $this->approval_status === self::APPROVAL_APPROVED;
+    }
+
+    /** Regla de C-03 (CA-12): un post solo admite una campaña de su propia marca. */
+    protected static function booted(): void
+    {
+        static::saving(function (Post $post): void {
+            if ($post->campaign_id === null || ! $post->isDirty('campaign_id')) {
+                return;
+            }
+
+            $campaignBrand = Campaign::withoutUserScope()->whereKey($post->campaign_id)->value('brand_id');
+
+            if ($campaignBrand === null || (int) $campaignBrand !== (int) $post->brand_id) {
+                throw new InvalidArgumentException('La campaña debe ser de la misma marca que el post.');
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return [
             'scheduled_at' => 'datetime',
             'status' => PostStatus::class,
+            'approval_requested_at' => 'datetime',
+            'approval_decided_at' => 'datetime',
+            'series_exception' => 'boolean',
+            'recycle_family_id' => 'integer',
+            'recycle_dismissed_at' => 'datetime',
         ];
     }
 
@@ -43,9 +79,19 @@ class Post extends Model
         return $this->belongsTo(Brand::class)->withoutGlobalScope(UserScope::class);
     }
 
+    public function campaign(): BelongsTo
+    {
+        return $this->belongsTo(Campaign::class)->withoutGlobalScope(UserScope::class);
+    }
+
     public function targets(): HasMany
     {
         return $this->hasMany(PostTarget::class)->withoutGlobalScope(UserScope::class);
+    }
+
+    public function designExport(): BelongsTo
+    {
+        return $this->belongsTo(DesignExport::class);
     }
 
     public function media(): BelongsToMany

@@ -54,6 +54,71 @@ return [
     'google' => [
         'client_id' => env('GOOGLE_CLIENT_ID'),
         'client_secret' => env('GOOGLE_CLIENT_SECRET'),
+        // Google Picker (C-04b, media desde Drive). Sin la clave, el boton «Google Drive» no se muestra. El `aud` del token debe ser `client_id`.
+        'picker_api_key' => env('GOOGLE_PICKER_API_KEY'),
+        'picker_app_id' => env('GOOGLE_PICKER_APP_ID'),
+    ],
+
+    /*
+    | Giphy (C-04b, D4): buscador de GIFs del compositor. La clave NUNCA va al navegador (la usa el proxy del servidor). Sin `GIPHY_API_KEY`
+    | el boton «GIF» no aparece. La clave beta da 100 llamadas por hora (`social.giphy.hourly_limit`).
+    */
+    'giphy' => [
+        'api_key' => env('GIPHY_API_KEY'),
+    ],
+
+    /*
+    | Canva Connect API (T-16): integracion oficial por marca (OAuth 2.0 con PKCE). Sin `CANVA_CLIENT_ID` y `CANVA_CLIENT_SECRET` la funcion
+    | aparece como «no configurada». El secreto NUNCA va al navegador. Redirect URL a registrar en Canva Developers:
+    | ${APP_URL}/canva/callback; Return URL (navegacion de retorno): ${APP_URL}/canva/return. Exportar solo lee del diseno; nada se compra ni se publica.
+    */
+    'canva' => [
+        'client_id' => env('CANVA_CLIENT_ID'),
+        'client_secret' => env('CANVA_CLIENT_SECRET'),
+        'api_base' => 'https://api.canva.com/rest/v1',
+        'authorize_url' => 'https://www.canva.com/api/oauth/authorize',
+        /* Plantillas de marca y Autofill (T-27): sus permisos solo se piden con CANVA_BRAND_TEMPLATES=true, y la app de Canva Developers debe tenerlos activados. */
+        'scopes' => [
+            'profile:read', 'design:meta:read', 'design:content:read', 'design:content:write', 'asset:read', 'asset:write',
+            ...(env('CANVA_BRAND_TEMPLATES', false) ? ['brandtemplate:meta:read', 'brandtemplate:content:read'] : []),
+        ],
+        /* Hosts desde los que se descargan los ficheros exportados (cada salto de redireccion debe cumplirlo, ademas de UrlGuard). */
+        'download_host_pattern' => '/^(?:[a-z0-9-]+\.)*canva\.com$/',
+        /* Sondeo acotado de los trabajos de Canva: como mucho `max_polls` consultas, esperando `poll_delay` segundos entre ellas. */
+        'max_polls' => 40,
+        'poll_delay' => 3,
+        'max_active_jobs' => 3,
+        'max_pages' => 10,
+        'timeout' => 20,
+        /* Margen de reloj (s) al verificar el `correlation_jwt` de retorno (iat, nbf, exp). */
+        'jwt_leeway' => 60,
+    ],
+
+    /*
+    | Threads (C-02, D2): la app de Meta tiene DOS pares de ID y secreto; aqui van los de Threads (Configuracion > Basica > «Threads App ID»).
+    | Sin `THREADS_APP_ID` la red no se ofrece. Redirect URI: ${APP_URL}/connections/threads/callback.
+    */
+    'threads' => [
+        'client_id' => env('THREADS_APP_ID'),
+        'client_secret' => env('THREADS_APP_SECRET'),
+    ],
+
+    /*
+    | LinkedIn (T-18): app de LinkedIn Developers con «Share on LinkedIn» (perfil, w_member_social) y, para paginas, «Community Management API»
+    | (aprobacion de LinkedIn). Sin LINKEDIN_CLIENT_ID la red no se ofrece. Redirect URI: ${APP_URL}/connections/linkedin/callback.
+    */
+    'linkedin' => [
+        'client_id' => env('LINKEDIN_CLIENT_ID'),
+        'client_secret' => env('LINKEDIN_CLIENT_SECRET'),
+    ],
+
+    /*
+    | Pinterest (T-18): app de Pinterest Developers (API v5). Las apps nuevas empiezan en acceso de prueba (sandbox) hasta que Pinterest las
+    | aprueba. Sin PINTEREST_APP_ID la red no se ofrece. Redirect URI: ${APP_URL}/connections/pinterest/callback.
+    */
+    'pinterest' => [
+        'client_id' => env('PINTEREST_APP_ID'),
+        'client_secret' => env('PINTEREST_APP_SECRET'),
     ],
 
     'tiktok' => [

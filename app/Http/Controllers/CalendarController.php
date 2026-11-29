@@ -3,12 +3,17 @@
 namespace App\Http\Controllers;
 
 use App\Exceptions\PostValidationException;
+use App\Models\CalendarView;
 use App\Models\Post;
 use App\Services\CalendarService;
+use App\Services\CalendarViewService;
 use App\Services\PostService;
+use App\Support\EncryptedHistory;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
 use Inertia\Inertia;
 use Inertia\Response;
 use InvalidArgumentException;
@@ -21,6 +26,7 @@ class CalendarController extends Controller
     public function __construct(
         private readonly CalendarService $calendar,
         private readonly PostService $posts,
+        private readonly CalendarViewService $views,
     ) {}
 
     public function index(Request $request): Response
@@ -32,23 +38,80 @@ class CalendarController extends Controller
             'network' => ['nullable', 'string', 'max:20'],
             'status' => ['nullable', 'string', 'max:20'],
             'q' => ['nullable', 'string', 'max:100'],
+            'saved_view' => ['nullable', 'integer'],
         ]);
 
+        // Vista guardada (C-03a): `saved_view=<id>` aplica sus filtros (mandan sobre los de la URL; la fecha se conserva). La vista
+        // por defecto se abre cuando el usuario no ha elegido nada: `brand_id` y `view` NO cuentan (los enlaces del menú los llevan
+        // siempre); sí cuentan red, estado, búsqueda y fecha (los pone quien filtra o navega por el calendario). La de otro usuario da 404.
+        $user = $request->user();
+        $active = null;
+        $isDefault = false;
+        if (! empty($filters['saved_view'])) {
+            $active = CalendarView::query()->findOrFail((int) $filters['saved_view']);
+        } elseif (! $request->hasAny(['date', 'network', 'status', 'q', 'saved_view'])) {
+            $active = $this->views->default($user);
+            $isDefault = $active !== null;
+        }
+        if ($active) {
+            $applied = $this->views->filtersFor($user, $active);
+            if ($isDefault) {
+                // Entrando desde el menú, la marca actual y la vista (semana/lista) que pide el enlace mandan sobre las de la vista por defecto.
+                $applied = array_diff_key($applied, array_filter(['brand_id' => ! empty($filters['brand_id']), 'view' => ! empty($filters['view'])]));
+                $filters = array_merge(array_diff_key($filters, array_flip(['network', 'status'])), $applied);
+            } else {
+                $filters = array_merge(array_diff_key($filters, array_flip(['brand_id', 'network', 'status', 'view'])), $applied);
+            }
+        }
+
         try {
-            $data = $this->calendar->build($request->user(), $filters);
+            $data = $this->calendar->build($user, $filters);
         } catch (InvalidArgumentException $e) {
             abort(404, $e->getMessage());
         }
 
-        return Inertia::render('Calendar/Index', $data + [
+        // La URL secreta del feed solo viaja en este render: se cifra el historial para que «Atrás» no la muestre tras cerrar sesion (CWE-525).
+        $feed = $this->feedState($request);
+        if ($feed['url'] !== null) {
+            EncryptedHistory::enable($request);
+        }
+
+        // Exportar CSV (C-03c): solo la vista Lista; el aviso del tope llega antes de descargar.
+        $export = $data['view'] === 'list' ? $this->calendar->exportSummary($user, $filters) : null;
+
+        return Inertia::render('Calendar/Index', $data + ['export' => $export] + [
             'filters' => [
                 'brand_id' => $filters['brand_id'] ?? null,
                 'network' => $filters['network'] ?? null,
                 'status' => $filters['status'] ?? null,
                 'q' => $filters['q'] ?? null,
             ],
-            'flash' => ['success' => $request->session()->get('success'), 'error' => $request->session()->get('error'), 'publishing_post_id' => $request->session()->get('publishing_post_id')],
+            'views' => $this->views->list($user)->map(fn (CalendarView $v) => $this->views->toArray($v))->values(),
+            'active_view' => $active?->id,
+            'feed' => $feed,
         ]);
+    }
+
+    /**
+     * Estado del feed .ics (T-90): si hay uno activo y, solo justo despues de generarlo, su URL con el token (la base de datos guarda unicamente el hash).
+     *
+     * @return array{active: bool, url: ?string, generated_at: ?string}
+     */
+    private function feedState(Request $request): array
+    {
+        $user = $request->user();
+        $flashed = $request->session()->get('calendar_feed_url');
+        try {
+            $url = is_string($flashed) ? Crypt::decryptString($flashed) : null;
+        } catch (DecryptException) {
+            $url = null;
+        }
+
+        return [
+            'active' => $user->calendar_feed_token_hash !== null,
+            'url' => $user->calendar_feed_token_hash !== null ? $url : null,
+            'generated_at' => $user->calendar_feed_token_at?->toIso8601String(),
+        ];
     }
 
     /** Reprograma una publicacion pendiente (arrastrar en el calendario o editar la fecha en la lista). */

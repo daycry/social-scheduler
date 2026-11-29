@@ -3,12 +3,15 @@
 namespace App\Services;
 
 use App\Connectors\Data\PublishResult;
+use App\Enums\FirstCommentStatus;
 use App\Enums\PostStatus;
+use App\Jobs\PostFirstComment;
 use App\Models\PostTarget;
 use App\Models\PublishAttempt;
 use App\Models\User;
 use App\Notifications\PublishFailed;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -18,6 +21,9 @@ use Throwable;
  */
 class PublishOutcomes
 {
+    /** Claves de `progress` con URLs firmadas de subida (Pinterest `pinterest_upload`, TikTok `upload_url`). */
+    private const SENSITIVE_PROGRESS_KEYS = ['pinterest_upload', 'upload_url'];
+
     public function __construct(private readonly PostService $posts) {}
 
     /** Abre el intento n-esimo (historial). */
@@ -39,12 +45,23 @@ class PublishOutcomes
     {
         $this->close($attempt, PublishAttempt::OUTCOME_PUBLISHED);
 
-        return $this->posts->transition($target, PostStatus::Published, [
+        // Primer comentario (C-01b): unico punto de entrada, asi que cubre los tres caminos a `publicada`. Queda `pendiente`
+        // en la misma transaccion que la publicacion y el job se encola al confirmarla; su fallo nunca degrada el destino.
+        $wantsComment = trim((string) $target->first_comment) !== '' && $target->first_comment_external_id === null;
+
+        $published = $this->posts->transition($target, PostStatus::Published, [
             'external_id' => $result->externalId,
             'external_url' => $result->url,
             'external_reference' => $result->reference ?? $target->external_reference,
             'status_note' => $result->note !== null ? mb_substr($result->note, 0, 300) : null,
-        ] + ($result->progress !== null ? ['progress' => $result->progress] : []));
+        ] + ($result->progress !== null ? ['progress' => $result->progress] : [])
+          + ($wantsComment ? ['first_comment_status' => FirstCommentStatus::Pending, 'first_comment_attempts' => 0, 'first_comment_error' => null, 'first_comment_at' => null] : []));
+
+        if ($wantsComment) {
+            DB::afterCommit(fn () => PostFirstComment::dispatch($published->id));
+        }
+
+        return $published;
     }
 
     /** Publicacion asincrona en la red: se sondea hasta que termine. */
@@ -125,11 +142,28 @@ class PublishOutcomes
             'error_code' => $code,
             'error_message' => mb_substr($message, 0, 500),
             'next_attempt_at' => null,
-        ]);
+        ] + $this->scrubbedProgress($target));
 
         $this->notifyFailure($failed, $message);
 
         return $failed;
+    }
+
+    /**
+     * Un destino en `fallida` no necesita las URLs prefirmadas de subida (credenciales temporales, CWE-312): se quitan de su `progress`
+     * por cualquier camino de fallo (permanente, reintentos agotados, colgado). El resto del progreso se conserva.
+     *
+     * @return array{progress?: array<string, mixed>}
+     */
+    private function scrubbedProgress(PostTarget $target): array
+    {
+        $progress = $target->progress;
+        if (! is_array($progress)) {
+            return [];
+        }
+        $clean = array_diff_key($progress, array_flip(self::SENSITIVE_PROGRESS_KEYS));
+
+        return $clean === $progress ? [] : ['progress' => $clean];
     }
 
     /** Avisa al usuario (in-app + email) UNA vez: solo se llega aqui en la transicion a `fallida`. */

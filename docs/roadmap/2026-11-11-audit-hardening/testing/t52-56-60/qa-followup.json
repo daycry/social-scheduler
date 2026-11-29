@@ -1,0 +1,46 @@
+{
+  "date": "2026-11-28",
+  "baseCommit": "8164f187",
+  "workers": 1,
+  "projects": [
+    "desktop",
+    "mobile",
+    "mobile-360"
+  ],
+  "initial": {
+    "specs": 15,
+    "passed": 354,
+    "skipped": 4,
+    "failed": 6,
+    "log": "storage/logs/t5x-e2e.log"
+  },
+  "followup": {
+    "passed": 36,
+    "skipped": 0,
+    "failed": 0,
+    "flaky": 0,
+    "interrupted": 0,
+    "qaGate": "VERDE",
+    "log": "storage/logs/t5x-followup-e2e.log",
+    "report": "storage/framework/testing/t43/run-general-5d60366a-d1bc-45be-8778-8eba411b53f2/results.json"
+  },
+  "pestInitial": {
+    "passed": 5005,
+    "skipped": 9,
+    "assertions": 38873,
+    "log": "storage/logs/t5x-pest.log"
+  },
+  "nodeFollowup": {
+    "passed": 910,
+    "failed": 0,
+    "log": "storage/logs/t5x-followup-node.log"
+  },
+  "typecheck": "passed",
+  "lint": "passed",
+  "format": "passed",
+  "build": "passed",
+  "pending": [
+    "Revisión de Claude Code Opus 5.5",
+    "M-12 con lector de pantalla"
+  ]
+}

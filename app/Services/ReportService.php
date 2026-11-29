@@ -11,13 +11,18 @@ use App\Jobs\GenerateReport;
 use App\Models\Brand;
 use App\Models\PostTarget;
 use App\Models\Report;
+use App\Models\ReportTemplate;
 use App\Models\SocialAccount;
 use App\Models\User;
 use App\Services\Reports\PdfRenderer;
+use App\Services\Reports\ReportBlocks;
 use App\Services\Reports\TooManyActiveReports;
+use App\Support\CsvWriter;
+use App\Support\Ownership;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use RuntimeException;
 
@@ -35,32 +40,98 @@ class ReportService
 
     public const STUCK_ERROR = 'El informe no se completó a tiempo. Genera uno nuevo.';
 
-    public function __construct(private readonly AnalyticsService $analytics, private readonly PdfRenderer $pdf) {}
+    public function __construct(
+        private readonly AnalyticsService $analytics,
+        private readonly PdfRenderer $pdf,
+        private readonly CompetitorService $competitors,
+        private readonly AdsService $ads,
+    ) {}
+
+    /**
+     * Pide un informe (API v1 y MCP): valida el rango, la comparacion y los bloques (directos o los de una plantilla ya resuelta por el llamante,
+     * que decide como responde un recurso ajeno) y lo encola. Devuelve su estado inicial, como `status()`.
+     *
+     * @param  array{format?: mixed, from?: mixed, to?: mixed, compare?: mixed, blocks?: mixed}  $input
+     * @return array<string, mixed>
+     *
+     * @throws ValidationException periodo no válido
+     * @throws InvalidArgumentException comparacion, formato o bloques no validos
+     * @throws TooManyActiveReports
+     */
+    public function request(User $user, Brand $brand, array $input, ?ReportTemplate $template = null, ?Period $period = null): array
+    {
+        $period ??= Period::fromInput($input, $brand->timezone);
+        $compare = (string) (($input['compare'] ?? null) ?: 'none');
+        $period->inputComparison($compare); // Valida el rango antes de encolar el informe.
+
+        if ($template !== null && ($input['blocks'] ?? null) !== null) {
+            throw new InvalidArgumentException('Usa template_id o blocks, no ambos.');
+        }
+        if ($template !== null && (int) $template->brand_id !== (int) $brand->id) {
+            throw new InvalidArgumentException('La plantilla no es de esta marca.');
+        }
+        $blocks = $template !== null ? ReportBlocks::normalize($template->blocks) : (($input['blocks'] ?? null) !== null ? ReportBlocks::normalize($input['blocks']) : null);
+
+        // Limite de informes en curso atomico (transaccion + bloqueo del usuario) dentro de `enqueue()`.
+        [$report] = $this->enqueue($user, $brand, [(string) ($input['format'] ?? '')], $period, $compare, $blocks);
+
+        return [
+            'id' => $report->id, 'status' => $report->status, 'brand_id' => $brand->id, 'brand_name' => $brand->name, 'format' => $report->format,
+            'from' => $period->toArray()['from'], 'to' => $period->toArray()['to'],
+            'blocks' => $report->blocks === null ? null : array_column($report->blocks, 'type'),
+        ];
+    }
+
+    /**
+     * Estado de un informe y, si esta listo, su URL firmada de descarga (no exige sesion y caduca en unos minutos).
+     *
+     * @return array<string, mixed>
+     */
+    public function status(Report $report, ?string $brandName): array
+    {
+        $minutes = (int) config('reports.download_minutes', 5);
+
+        return [
+            'id' => $report->id,
+            'brand_id' => $report->brand_id,
+            'brand_name' => $brandName,
+            'format' => $report->format,
+            'status' => $report->status,
+            'from' => $report->from->format('Y-m-d'),
+            'to' => $report->to->format('Y-m-d'),
+            'blocks' => $report->blocks === null ? null : array_column($report->blocks, 'type'),
+            'size' => $report->size,
+            'error' => $report->error,
+            'download_url' => $report->isReady() ? $report->signedDownloadUrl() : null,
+            'download_expires_in_minutes' => $report->isReady() ? $minutes : null,
+        ];
+    }
 
     /**
      * Crea los informes pendientes de los formatos pedidos respetando el limite de informes en curso de forma atomica
      * (transaccion + bloqueo de la fila del usuario) y encola su generacion en la cola `reports`.
      *
      * @param  list<string>  $formats
+     * @param  ?list<array{type: string, title: ?string, text: ?string}>  $blocks  bloques del PDF ya normalizados (null = informe clasico)
      * @return list<Report>
      *
      * @throws TooManyActiveReports
      */
-    public function enqueue(User $user, Brand $brand, array $formats, Period $period, string $compare = 'none'): array
+    public function enqueue(User $user, Brand $brand, array $formats, Period $period, string $compare = 'none', ?array $blocks = null, ?int $scheduleId = null): array
     {
         $formats = array_values(array_unique($formats));
         $max = (int) config('reports.max_active', 5);
 
-        $reports = DB::transaction(function () use ($user, $brand, $formats, $period, $compare, $max) {
+        $reports = DB::transaction(function () use ($user, $brand, $formats, $period, $compare, $max, $blocks, $scheduleId) {
             User::query()->whereKey($user->id)->lockForUpdate()->first(); // serializa las altas del mismo usuario
 
-            $active = Report::withoutUserScope()->where('user_id', $user->id)->active()->count();
+            $active = Report::ownedBy($user->id)->active()->count();
 
             if ($active + count($formats) > $max) {
                 throw new TooManyActiveReports;
             }
 
-            return array_map(fn (string $format) => $this->create($user, $brand, $format, $period, $compare), $formats);
+            return array_map(fn (string $format) => $this->create($user, $brand, $format, $period, $compare, $blocks, $scheduleId), $formats);
         });
 
         foreach ($reports as $report) {
@@ -71,9 +142,9 @@ class ReportService
     }
 
     /** Crea el registro pendiente (la generacion la hace el job `GenerateReport` en la cola `reports`). */
-    public function create(User $user, Brand $brand, string $format, Period $period, string $compare = 'none'): Report
+    public function create(User $user, Brand $brand, string $format, Period $period, string $compare = 'none', ?array $blocks = null, ?int $scheduleId = null): Report
     {
-        if ($brand->user_id !== $user->id) {
+        if (! Ownership::matches($brand, $user)) {
             throw new InvalidArgumentException('La marca no pertenece al usuario.');
         }
 
@@ -91,6 +162,7 @@ class ReportService
             'user_id' => $user->id, 'brand_id' => $brand->id, 'format' => $format,
             'from' => $period->from->format('Y-m-d'), 'to' => $period->to->format('Y-m-d'),
             'compare' => $compare, 'status' => Report::STATUS_PENDING,
+            'blocks' => $format === 'pdf' ? $blocks : null, 'schedule_id' => $scheduleId,
         ]);
     }
 
@@ -101,9 +173,9 @@ class ReportService
 
         try {
             $user = User::findOrFail($report->user_id);
-            $brand = Brand::withoutUserScope()->where('user_id', $user->id)->findOrFail($report->brand_id);
+            $brand = Brand::ownedBy($user->id)->findOrFail($report->brand_id);
             $period = Period::make($report->from->format('Y-m-d'), $report->to->format('Y-m-d'));
-            $data = $this->dataset($user, $brand, $period, $period->comparison($report->compare));
+            $data = $this->dataset($user, $brand, $period, $period->comparison($report->compare), $report->format === 'pdf' ? $report->blocks : null);
 
             $content = $report->format === 'pdf' ? $this->pdf->render($data) : $this->csv($data);
             $path = sprintf('reports/%d/%d.%s', $user->id, $report->id, $report->format);
@@ -130,7 +202,7 @@ class ReportService
      *
      * @return array<string, mixed>
      */
-    public function dataset(User $user, Brand $brand, Period $period, ?Period $compare = null): array
+    public function dataset(User $user, Brand $brand, Period $period, ?Period $compare = null, ?array $blocks = null): array
     {
         $summary = $this->analytics->summary($user, $brand, $period, $compare);
         $top = $this->topPosts($user, $brand, $period, max(1, (int) config('reports.top_posts', 5)));
@@ -154,7 +226,7 @@ class ReportService
             ];
         }
 
-        return [
+        $data = [
             'brand' => ['id' => $brand->id, 'name' => $brand->name],
             'period' => $summary['period'],
             'comparison' => $summary['comparison'],
@@ -163,6 +235,58 @@ class ReportService
             'timeline' => $this->timeline($summary['cards']),
             'networks' => $networks,
             'notes' => $notes,
+        ];
+
+        if ($blocks !== null) {
+            $data['blocks'] = $this->resolveBlocks($user, $brand, $period, $blocks, $data);
+        }
+
+        return $data;
+    }
+
+    /**
+     * Datos de cada bloque, en el orden elegido. Competidores y Ads se piden SOLO si el bloque esta presente y siempre
+     * con la marca del informe (nunca otra del usuario); los estados «no disponible» se muestran, no se rellenan.
+     *
+     * @param  list<array{type: string, title: ?string, text: ?string}>  $blocks
+     * @param  array<string, mixed>  $data
+     * @return list<array<string, mixed>>
+     */
+    private function resolveBlocks(User $user, Brand $brand, Period $period, array $blocks, array $data): array
+    {
+        $memo = []; // un bloque repetido no vuelve a pedir competidores ni Ads en el mismo informe
+
+        return array_map(function (array $b) use ($user, $brand, $period, &$memo) {
+            $payload = match ($b['type']) {
+                ReportBlocks::COMPETITORS => $memo['c'] ??= $this->competitorsBlock($user, $brand, $period),
+                ReportBlocks::ADS => $memo['a'] ??= $this->adsBlock($user, $brand, $period),
+                default => [],
+            };
+
+            return $b + ['data' => $payload];
+        }, $blocks);
+    }
+
+    /** @return array<string, mixed> */
+    private function competitorsBlock(User $user, Brand $brand, Period $period): array
+    {
+        $cmp = $this->competitors->comparison($user, $brand, $period->from->format('Y-m-d'), $period->to->format('Y-m-d'));
+        $pick = fn (array $r) => ['username' => $r['username'], 'followers_end' => $r['followers_end'], 'growth' => $r['growth'], 'growth_pct' => $r['growth_pct'], 'avg_interactions' => $r['avg_interactions'], 'rank' => $r['rank'] ?? null];
+
+        return ['own' => $cmp['own'] ? $pick($cmp['own']) : null, 'competitors' => array_map($pick, $cmp['competitors'])];
+    }
+
+    /** @return array<string, mixed> */
+    private function adsBlock(User $user, Brand $brand, Period $period): array
+    {
+        $days = $period->from->diffInDays($period->to) + 1;
+        $window = $days;
+        $o = $this->ads->overview($user, $brand, null, 30, [$period->from->format('Y-m-d'), $period->to->format('Y-m-d')]);
+
+        return [
+            'available' => $o['available'], 'message' => $o['message'], 'window_days' => $window,
+            'account' => $o['selected']['name'] ?? null, 'currency' => $o['selected']['currency'] ?? null, 'totals' => $o['totals'],
+            'campaigns' => array_map(fn (array $c) => ['name' => $c['name'], 'status' => $c['status'], 'insights' => $c['insights']], array_slice($o['campaigns'], 0, 10)),
         ];
     }
 
@@ -176,8 +300,7 @@ class ReportService
      */
     public function topPosts(User $user, Brand $brand, Period $period, int $limit): array
     {
-        $networkByAccount = SocialAccount::withoutUserScope()
-            ->where('user_id', $user->id)->where('brand_id', $brand->id)
+        $networkByAccount = SocialAccount::ownedBy($user->id)->where('brand_id', $brand->id)
             ->where('status', '!=', SocialAccount::STATUS_DISCONNECTED)
             ->get(['id', 'network'])->mapWithKeys(fn (SocialAccount $a) => [$a->id => $a->network->value])->all();
 
@@ -296,7 +419,7 @@ class ReportService
      */
     public function csv(array $data): string
     {
-        [$delimiter, $decimal] = $this->csvFormat();
+        $writer = CsvWriter::forConfiguredLocale();
         $cmp = $data['comparison'] !== null;
         $prev = fn (int|float|null $v) => $cmp ? $this->num($v) : '';
 
@@ -337,51 +460,19 @@ class ReportService
             $rows[] = ['nota', $note['network'], 'La API de la red no ofrece esta metrica', $note['metric'], '', self::UNAVAILABLE, '', ''];
         }
 
-        $csv = "\xEF\xBB\xBF";
+        $csv = CsvWriter::BOM;
 
         foreach ($rows as $row) {
-            $csv .= implode($delimiter, array_map(fn ($v) => $this->field($v, $decimal), $row))."\n";
+            $csv .= $writer->line($row);
         }
 
         return $csv;
     }
 
-    /**
-     * Neutraliza celdas que Excel/Sheets interpretarian como formula: un `'` delante si el texto (o cualquier tramo
-     * tras `;`, `,`, TAB o salto de linea, por si el programa abre el CSV con otro separador) empieza por = + - @ TAB CR.
-     * Los numeros no se tocan.
-     */
+    /** Neutraliza una celda contra inyeccion de formulas (CWE-1236); ver `CsvWriter::cell()`. */
     public static function cell(mixed $value): int|float|string
     {
-        if (is_int($value) || is_float($value)) {
-            return $value;
-        }
-
-        return (string) preg_replace('/(^|[;,\t\r\n])( *)(?=[=+\-@\t\r])/', "$1$2'", (string) $value);
-    }
-
-    /** @return array{0: string, 1: string} [separador, decimal] */
-    private function csvFormat(): array
-    {
-        return config('reports.csv_locale', 'es') === 'en' ? [',', '.'] : [';', ','];
-    }
-
-    /** Numeros sin comillas (decimal del locale); todo lo demas es texto: siempre entre comillas, con `"` duplicadas y sin saltos de linea. */
-    private function field(mixed $value, string $decimal): string
-    {
-        if (is_int($value)) {
-            return (string) $value;
-        }
-
-        if (is_float($value)) {
-            $text = rtrim(rtrim(number_format($value, 4, $decimal, ''), '0'), $decimal);
-
-            return $text === '' || $text === '-' ? '0' : $text;
-        }
-
-        $text = (string) preg_replace('/\R/u', ' ', (string) self::cell($value));
-
-        return '"'.str_replace('"', '""', $text).'"';
+        return CsvWriter::cell($value);
     }
 
     private function num(int|float|null $value): int|float|string

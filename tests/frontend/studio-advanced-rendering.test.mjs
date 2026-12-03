@@ -51,6 +51,116 @@ async function render(document, options = {}) {
 }
 const pixel = (image, x, y) => image.pixels.slice((y * image.width + x) * 4, (y * image.width + x) * 4 + 4);
 
+async function editorPixels(design, edits = []) {
+    return page.evaluate(async ({ design, edits }) => {
+        const element = document.createElement('canvas');
+        document.body.append(element);
+        const assets = [{ id: 1, width: 64, height: 64, status: 'listo', kind: 'image', studio_url: `${location.origin}/assets/1` }];
+        const editor = await StudioCanvas.createStudioCanvas(element, { document: design, assets });
+        try {
+            for (const [id, patch] of edits) {
+                editor.select(id);
+                await editor.updateSelection(patch);
+            }
+            editor.canvas.discardActiveObject();
+            editor.canvas.renderAll();
+            const { width, height } = editor.canvas.getElement();
+            const pixels = Array.from(editor.canvas.getElement().getContext('2d').getImageData(0, 0, width, height).data);
+            return { width, height, pixels, elements: editor.serializePage() };
+        } finally {
+            await editor.destroy();
+            element.remove();
+        }
+    }, { design, edits });
+}
+
+test('group and nested group top-left align in the editor, static export and the AV frame renderer', async () => {
+    const design = blankDocument(240, 100);
+    design.schema_version = 2;
+    design.timeline = { fps: 30, audio_tracks: [] };
+    const red = newElement('rect', { x: 0, y: 0, width: 20, height: 20, fill: '#ff0000' });
+    const inner = newElement('group', { x: 10, y: 5, width: 20, height: 20, elements: [red] });
+    design.pages[0].elements = [newElement('group', { x: 80, y: 20, width: 100, height: 60, elements: [inner] })];
+    const editor = await editorPixels(design);
+    assert.deepEqual(editor.elements[0].elements[0].elements[0].x, 0);
+    const exported = await render(design, { transparent: false });
+
+    await page.addScriptTag({ path: path.resolve('public/build/studio-project-renderer.js') });
+    const audiovisual = await page.evaluate(async documentData => {
+        try {
+            await globalThis.prepareStudioProject({ document: documentData });
+            await globalThis.paintStudioProjectFrame(10);
+            const output = document.querySelector('#studio-project-output');
+            return { width: output.width, pixels: Array.from(output.getContext('2d').getImageData(0, 0, output.width, output.height).data) };
+        } finally {
+            await globalThis.disposeStudioProject();
+        }
+    }, design);
+    for (const output of [editor, exported, audiovisual]) {
+        assert.deepEqual(pixel(output, 90, 25), [255, 0, 0, 255]);
+        assert.deepEqual(pixel(output, 89, 25), [255, 255, 255, 255]);
+        assert.deepEqual(pixel(output, 110, 25), [255, 255, 255, 255]);
+        assert.deepEqual(pixel(output, 140, 50), [255, 255, 255, 255]);
+    }
+});
+
+test('local path masks clip image and shape pixels, and the presets cut the corners', async () => {
+    const design = blankDocument(192, 128);
+    const mask = { type: 'path', d: 'M6 4 H30 L6 24 Z' };
+    design.pages[0].elements = [
+        newElement('image', { id: 'photo', asset_id: 1, x: 0, y: 0, width: 64, height: 64, mask }),
+        newElement('rect', { id: 'rect', x: 64, y: 0, width: 64, height: 64, fill: '#ff0000', mask }),
+        ...[{ type: 'star', points: 5, innerRadius: 0.4 }, { type: 'polygon', sides: 6 }, { type: 'heart' }].map(
+            (preset, index) => newElement('rect', { x: 64 * index, y: 64, width: 64, height: 64, fill: '#ff0000', mask: preset }),
+        ),
+    ];
+    const editor = await editorPixels(design);
+    const exported = await render(design, { transparent: false });
+    for (const output of [editor, exported]) {
+        assert.deepEqual(pixel(output, 10, 8), [200, 80, 40, 255]);
+        assert.deepEqual(pixel(output, 74, 8), [255, 0, 0, 255]);
+        for (const [x, y] of [[3, 10], [38, 32], [102, 32], [1, 65], [65, 65], [129, 65]]) {
+            assert.deepEqual(pixel(output, x, y), [255, 255, 255, 255]);
+        }
+        for (const x of [32, 96, 160]) assert.deepEqual(pixel(output, x, 96), [255, 0, 0, 255]);
+    }
+    const cleared = await editorPixels(design, [['photo', { mask: null }]]);
+    assert.deepEqual(pixel(cleared, 1, 1), [200, 80, 40, 255]);
+    assert.equal(Object.hasOwn(cleared.elements[0], 'mask'), false);
+});
+
+test('perspective deforms images, editable text and rectangles with matching editor and export pixels', async () => {
+    const design = blankDocument(240, 180);
+    const perspective = { rotateX: 18, rotateY: 45 };
+    design.pages[0].elements = [
+        newElement('image', { id: 'photo', asset_id: 1, x: 12, y: 6, width: 64, height: 64, scaleX: 1.2, skewX: 8, mask: { type: 'ellipse' } }),
+        newElement('text', { id: 'text', x: 94, y: 6, width: 130, fontSize: 28, text: 'Misma luz', fill: '#000000', skewY: 7 }),
+        newElement('rect', { id: 'rect', x: 10, y: 80, width: 120, height: 80, fill: '#ff0000' }),
+    ];
+    const flat = await render(design, { transparent: false });
+    const editor = await editorPixels(design, design.pages[0].elements.map(layer => [layer.id, { perspective }]));
+    for (const layer of design.pages[0].elements) layer.perspective = perspective;
+    const output = await render(design, { transparent: false });
+    const regionDiff = (a, b, x, y, width, height, channelDelta) => {
+        let changed = 0;
+        for (let row = y; row < y + height; row++) {
+            for (let col = x; col < x + width; col++) {
+                if (pixel(a, col, row).some((value, channel) => Math.abs(value - pixel(b, col, row)[channel]) > channelDelta)) changed++;
+            }
+        }
+        return changed;
+    };
+    for (const region of [[0, 0, 94, 80], [95, 0, 145, 80], [0, 80, 145, 100]]) {
+        assert.ok(regionDiff(flat, output, ...region, 12) > 40, 'projection must change the visible geometry');
+    }
+    assert.ok(regionDiff(editor, output, 0, 0, design.width, design.height, 12) < design.width * design.height * 0.01);
+    assert.deepEqual(editor.elements.map(layer => layer.perspective), [perspective, perspective, perspective]);
+    assert.equal(editor.elements[0].skewX, 8);
+    assert.equal(editor.elements[1].skewY, 7);
+    const svg = await render(design, { format: 'svg', transparent: false });
+    assert.equal(svg.match(/data:image\/png;base64,/g)?.length, 3);
+});
+
 test('editor switches private family weights and keeps the requested weight in the document', async () => {
     const light = { ...font, weight: 300 };
     const heavy = { ...font, id: 18, weight: 800, file_url: `${origin}/fonts/18` };

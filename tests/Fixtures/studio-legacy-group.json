@@ -1,0 +1,36 @@
+{
+    "schema_version": 1,
+    "width": 1080,
+    "height": 1080,
+    "pages": [
+        {
+            "id": "page_1",
+            "name": "Página 1",
+            "background": "#ffffff",
+            "duration": 5,
+            "elements": [
+                {
+                    "id": "outer",
+                    "type": "group",
+                    "x": 80,
+                    "y": 10,
+                    "width": 32000,
+                    "height": 61,
+                    "strokeWidth": 1000,
+                    "rotation": 30,
+                    "elements": [
+                        {
+                            "id": "inner",
+                            "type": "group",
+                            "x": 32000,
+                            "y": -5,
+                            "width": 20,
+                            "height": 10,
+                            "elements": [{ "id": "shape", "type": "rect", "x": -9, "y": -4, "width": 3, "height": 4 }]
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

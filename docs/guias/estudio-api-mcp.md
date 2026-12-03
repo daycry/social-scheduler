@@ -182,12 +182,54 @@ Reglas principales del documento:
 
 - JSON hasta 2 MiB, entre 1 y 100 páginas; dimensiones enteras de diseño entre 40 y 8000 px.
 - Hasta 500 elementos por página contando descendientes; profundidad máxima 8. IDs únicos en todo el documento, 1–64 caracteres ASCII alfanuméricos, `-` o `_`.
-- Coordenadas finitas entre −32000 y 32000; dimensiones de elemento entre 0 y 32000; escalas positivas entre 0.01 y 100; rotación entre −360 y 360; `skewX`/`skewY` entre −89 y 89; opacidad entre 0 y 1.
+- Coordenadas finitas entre −32000 y 32000 en la página y entre −32000 y 48500 dentro de grupos. Dimensiones de elemento entre 0 y 32000, escalas positivas entre 0.01 y 100, rotación entre −360 y 360, `skewX`/`skewY` entre −89 y 89 y opacidad entre 0 y 1.
 - Texto plano hasta 10000 caracteres por elemento. La cadena vacía y los espacios iniciales/finales del texto se conservan. `stroke: ""` expresa ausencia de trazo; no lo sustituyas por `null`.
 - Relleno/fondo hexadecimal, gradiente lineal (`{type: "linear", angle, stops}`) o radial (`{type: "radial", cx, cy, r, stops}`: centro de 0 a 1 respecto a la caja del elemento o de la página y radio de 0.01 a 2 respecto a su lado mayor), con 2–12 paradas ordenadas. Ejemplo de fondo oscuro con resplandor central: `{"type": "radial", "cx": 0.5, "cy": 0.5, "r": 0.6, "stops": [{"offset": 0, "color": "#00c9a755"}, {"offset": 1, "color": "#04060f"}]}`.
 - `shadow` es una sombra `{color, blur, offsetX, offsetY}` o una lista de 1 a 4 sombras apiladas; la primera queda encima. El color admite `#rrggbbaa` para la transparencia. Un resplandor neón son dos sombras sin desplazamiento: `[{"color": "#00ff88cc", "blur": 24}, {"color": "#00ff8866", "blur": 80}]`. Las esquinas redondeadas de `rect` van en `radius` (no `rx`, `cornerRadius` ni `borderRadius`).
 - Las rutas vectoriales contienen comandos numéricos `M`, `L`, `C`, `Q`, `Z`, sin XML/SVG libre.
 - No se admiten `src`, URLs arbitrarias, callbacks o propiedades de clases del motor. Las opciones y límites completos están en el [contrato v1](../roadmap/2026-11-03-creative-social-suite/document-contract.md).
+
+### Grupos, máscaras y perspectiva
+
+En un `group`, el `x` y el `y` de cada hijo se miden desde la esquina superior izquierda de la caja de su grupo inmediato. Desde el centro local de Fabric, esa esquina está a `-(width + strokeWidth) / 2` en X y a `-(height + strokeWidth) / 2` en Y. El grosor añade medio `strokeWidth` por lado al calcular el origen y el grupo no pinta borde. Se recomienda `strokeWidth: 0` en grupos.
+
+En este ejemplo de 200 × 120, con `strokeWidth: 4`, la esquina local queda en `(-102, -62)` respecto al centro. El hijo en `(0, 0)` empieza en `(80, 40)` en el lienzo porque el grupo no tiene rotación, escala ni sesgo. Cada grupo anidado aplica la misma regla en su propio plano y la transformación del grupo se aplica al conjunto.
+
+```json
+{
+  "id": "grupo",
+  "type": "group",
+  "x": 80,
+  "y": 40,
+  "width": 200,
+  "height": 120,
+  "strokeWidth": 4,
+  "elements": [
+    { "id": "capa", "type": "rect", "x": 0, "y": 0, "width": 100, "height": 60, "fill": "#7c3aed" }
+  ]
+}
+```
+
+La migración conserva la posición visual de los grupos de diseños y plantillas guardadas. Reescribe las revisiones históricas y registra una revisión nueva para cada documento actual modificado. Un guardado con la revisión anterior devuelve `409`. Vuelve a leer el documento con `get_design` antes de editar sus coordenadas.
+
+`mask` es opcional en `image`, `video`, `rect`, `ellipse`, `triangle` y `path`. Elige una de estas formas.
+
+| Tipo | Ejemplo | Parámetros |
+|---|---|---|
+| Elipse | `{"type":"ellipse"}` | Usa el ancho y alto del elemento |
+| Rectángulo redondeado | `{"type":"rounded_rect","radius":24}` | Radio de 0 a 16000, ajustado a la mitad del largo del lado menor |
+| Trazado | `{"type":"path","d":"M0 0 H200 L0 120 Z"}` | Datos de un trazado SVG en píxeles locales de la caja |
+| Estrella | `{"type":"star","points":5,"innerRadius":0.5}` | Puntas enteras de 3 a 12 y radio interior relativo de 0.2 a 0.9 |
+| Polígono | `{"type":"polygon","sides":6}` | Lados enteros de 3 a 12 |
+| Corazón | `{"type":"heart"}` | Se adapta a la caja del elemento |
+
+El origen de `mask.d` es la esquina superior izquierda del elemento. La caja va de `0` a `width` en X y de `0` a `height` en Y, antes de escalar o rotar la capa. Envía hasta 20 000 caracteres de datos `d`, con comandos `M L H V C S Q T A Z` en mayúsculas o minúsculas. Empieza por `M` o `m`. Cada operando debe estar entre −32000 y 32000, los radios de arco entre 0 y 32000 y los indicadores de arco deben ser `0` o `1`. Usa `mask: null` para quitar el recorte.
+
+En una imagen, texto o rectángulo, `"perspective": {"rotateX": 18, "rotateY": -30}` inclina la capa alrededor de su centro. Envía ambos ángulos en grados de −60 a 60. La proyección aplica X y luego Y, con una distancia focal de dos veces la diagonal. El cuadrilátero se ajusta dentro de la caja original antes de aplicar la escala, rotación y sesgo habituales. Con `perspective: null` o ambos ángulos a cero, la capa se ve plana. Los SVG exportados incorporan los píxeles de las capas en perspectiva y conservan la representación habitual del resto.
+
+Los motores de exportación estática y AV limitan cada caché de Fabric a 9 437 184 píxeles y 4096 píxeles por lado. Una capa a sangre de 1080 × 1920 se proyecta a resolución completa a escala 1 y a escala 2 (2160 × 3840), incluido el margen de suavizado de Fabric. Fabric reduce la caché cuando se superan esos límites.
+
+### Tipografías
 
 `fontFamily` y las fuentes del kit contienen nombres de familias. Para registrar una familia privada con varios pesos, importa cada archivo con `manage_studio_font` y consulta `list` para obtener su `id`, `family` y `weight` numérico. `fontWeight` es un entero de 100 a 900 en pasos de 100 y por defecto vale 400. Para usar dos pesos de Atlas, envía `fontFamily: "Atlas", fontWeight: 300` en un texto y `fontFamily: "Atlas", fontWeight: 800` en el otro.
 
@@ -553,7 +595,7 @@ En el editor, **Tipografías de marca** permite subir, buscar, previsualizar, ar
 
 Para quitar fondo con `process_studio_image`, registra primero el `media_id` como recurso de la marca. `start` devuelve `{job}` y `get` devuelve `queued`, `processing`, `ready` o `failed`. `ready` incluye una nueva `output_asset`, que se puede añadir con su ID al diseño. El recurso original se conserva. Errores de instalación o procesamiento incluyen `error_code` y mensaje, sin rutas privadas. La interfaz consulta periódicamente hasta cinco minutos y permite volver a consultar después. Ocultar el panel no cancela el worker.
 
-Las imágenes admiten `mask: {type: "ellipse"}` o `mask: {type: "rounded_rect", radius: 24}` además de los filtros y el recorte tipados del documento. La máscara y el archivo de fuente se conservan al guardar/reabrir y al exportar PNG/JPEG/WebP/SVG/PDF.
+Los filtros y el recorte del recurso pueden combinarse con las [máscaras del elemento](#grupos-máscaras-y-perspectiva). La máscara y el archivo de fuente se conservan al guardar y volver a abrir el diseño.
 
 ### Node y Chromium
 

@@ -5,16 +5,22 @@ import { build } from 'vite';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { newElement, validateDocument } from '../../resources/js/Studio/document.js';
 
 let browser, page;
 const videoRequests = [];
 before(async () => {
-    const fixture = path.resolve(`storage/framework/testing/t11-video-${crypto.randomUUID()}.mp4`);
-    execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-n', '-f', 'lavfi', '-i', 'testsrc2=size=64x64:rate=10:duration=3',
-        '-c:v', 'libx264', '-threads', '1', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', fixture], { timeout: 20_000 });
-    const video = await fs.readFile(fixture);
+    const fixture = path.join(os.tmpdir(), `studio-video-${crypto.randomUUID()}.mp4`);
+    let video;
+    try {
+        execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-n', '-f', 'lavfi', '-i', 'testsrc2=size=64x64:rate=10:duration=3',
+            '-c:v', 'libx264', '-threads', '1', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', fixture], { timeout: 20_000 });
+        video = await fs.readFile(fixture);
+    } finally {
+        await fs.rm(fixture, { force: true });
+    }
     const bundle = await build({ configFile: false, publicDir: false, logLevel: 'silent', build: { write: false,
         lib: { entry: 'resources/js/Studio/canvas.js', name: 'StudioTemporalCanvas', formats: ['iife'] } } });
     browser = await chromium.launch({ headless: true });
@@ -63,6 +69,37 @@ test('real video retains source phase, playback rate, loop and gain metadata acr
     assert.equal(result.loaded.rate, 1.5);
 });
 after(async () => { await browser?.close(); });
+
+test('a path mask clips successive decoded video frames inside a group', async () => {
+    const mask = { type: 'path', d: 'M0 0 H32 V64 H0 Z' };
+    const clip = newElement('video', { id: 'clip', asset_id: 1, muted: true, x: 0, y: 0, width: 64, height: 64, mask });
+    const group = newElement('group', { x: 80, y: 0, width: 64, height: 64, elements: [clip] });
+    const design = validateDocument({ schema_version: 2, width: 160, height: 80, timeline: { fps: 30, audio_tracks: [] },
+        pages: [{ id: 'one', background: '#ffffff', duration: 3, elements: [group] }] });
+    const result = await page.evaluate(async doc => {
+        const element = document.createElement('canvas');
+        document.body.append(element);
+        const editor = await StudioTemporalCanvas.createStudioCanvas(element, { document: doc,
+            assets: [{ id: 1, kind: 'video', width: 64, height: 64, status: 'listo', studio_url: 'http://timeline-testing.invalid/clip.mp4' }] });
+        try {
+            const scene = editor.canvas.getElement().getContext('2d');
+            const outside = () => [...scene.getImageData(120, 32, 1, 1).data];
+            const inside = () => [...scene.getImageData(82, 2, 28, 60).data];
+            await editor.seek(0.1);
+            const before = inside(), outsideBefore = outside();
+            await editor.seek(1.7);
+            return { before, after: inside(), outsideBefore, outsideAfter: outside(), mask: editor.serializePage()[0].elements[0].mask };
+        } finally {
+            await editor.destroy();
+            element.remove();
+        }
+    }, design);
+    assert.ok(result.before.some(value => value < 128), 'the first frame must have visible video pixels');
+    assert.notDeepEqual(result.before, result.after);
+    assert.deepEqual(result.outsideBefore, [255, 255, 255, 255]);
+    assert.deepEqual(result.outsideAfter, [255, 255, 255, 255]);
+    assert.deepEqual(result.mask, mask);
+});
 
 test('preview loads only resources in the effective window and releases inactive decoders', async () => {
     videoRequests.length = 0;

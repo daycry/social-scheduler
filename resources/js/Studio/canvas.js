@@ -10,11 +10,33 @@ import { assertChartDocumentBudget } from './chart-scene.js';
 import { createConnectorFabric, createTableFabric } from './board-objects.js';
 import { anchorPoints, normalizeConnector, rerouteConnector, routePoints } from './board.js';
 import { shortcutAction } from '../lib/shortcuts.js';
+import { createStudioMask } from './masks.js';
+import { withStudioPerspective } from './perspective.js';
+
+const StudioRect = withStudioPerspective(Rect);
+const StudioText = withStudioPerspective(Textbox);
+const StudioImage = withStudioPerspective(FabricImage);
 
 const clone = value => JSON.parse(JSON.stringify(value));
 const round = value => Math.round((Number(value) || 0) * 1e6) / 1e6;
 const activeGroup = object => object.group instanceof ActiveSelection;
 const assetMap = assets => assets instanceof Map ? assets : new Map((Array.isArray(assets) ? assets : Object.values(assets ?? {})).map(asset => [Number(asset.id), asset]));
+const groupFrameCenter = ({ width, height, strokeWidth = 0 }) => ({ x: (width + strokeWidth) / 2, y: (height + strokeWidth) / 2 });
+const groupFrameChanged = (before, after) => ['width', 'height', 'strokeWidth'].some(key => before[key] !== after[key]);
+
+function resizeGroupChildren(before, after) {
+    // Measure both frame centers with the requested affine transform, then express the
+    // old center in the resized frame's plane (including the group's skew and flips).
+    const frame = new Rect(commonOptions(after));
+    const resizedMatrix = frame.calcOwnMatrix();
+    frame.set({ width: before.width, height: before.height, strokeWidth: before.strokeWidth });
+    const shift = util.sendPointToPlane(frame.getRelativeCenterPoint(), undefined, resizedMatrix);
+    const oldOrigin = groupFrameCenter(before);
+    const newOrigin = groupFrameCenter(after);
+    const dx = shift.x + newOrigin.x - oldOrigin.x;
+    const dy = shift.y + newOrigin.y - oldOrigin.y;
+    return after.elements.map(child => ({ ...child, x: round(child.x + dx), y: round(child.y + dy) }));
+}
 
 export function videoPlaybackRange(video, options = {}) {
     const duration = Number.isFinite(video.duration) ? Math.max(0, video.duration) : 86400;
@@ -217,6 +239,11 @@ function setIdentity(object, element) {
     object.studioFontWeight = element.fontWeight;
     object.studioFontStyle = element.fontStyle;
     object.studioMask = element.mask == null ? null : clone(element.mask);
+    const perspective = element.perspective;
+    if (object.studioPerspective?.rotateX !== perspective?.rotateX || object.studioPerspective?.rotateY !== perspective?.rotateY) {
+        object.studioPerspective = perspective == null ? null : clone(perspective);
+        object.set('dirty', true);
+    }
     object.studioFilters = clone(element.filters ?? {});
     object.studioLocked = Boolean(element.locked);
     object.studioVideoOptions = element.type === 'video' ? { trimStart: element.trimStart ?? 0, trimEnd: element.trimEnd ?? null, volume: element.volume ?? 1, muted: Boolean(element.muted) } : null;
@@ -250,6 +277,11 @@ function absoluteTransform(object) {
 export function studioObjectToElement(object, { absolute = false } = {}) {
     const type = object.studioType ?? (object instanceof Textbox ? 'text' : object instanceof Group ? 'group' : object instanceof Ellipse ? 'ellipse' : object instanceof Triangle ? 'triangle' : object instanceof Line ? 'line' : object instanceof Path ? 'path' : object instanceof FabricImage ? 'image' : 'rect');
     const transform = absolute && object.group ? absoluteTransform(object) : { x: object.left, y: object.top, rotation: object.angle, scaleX: object.scaleX, scaleY: object.scaleY, skewX: object.skewX, skewY: object.skewY, flipX: object.flipX, flipY: object.flipY };
+    if (!absolute && object.group?.studioType === 'group') {
+        const center = groupFrameCenter(object.group);
+        transform.x += center.x;
+        transform.y += center.y;
+    }
     const element = newElement(type, {
         id: object.studioId ?? newId(type), name: object.studioName || (type === 'text' ? object.text.slice(0, 40) || 'Texto' : 'Elemento'),
         ...Object.fromEntries(Object.entries(transform).map(([key, value]) => [key, typeof value === 'number' ? round(value) : value])),
@@ -265,7 +297,8 @@ export function studioObjectToElement(object, { absolute = false } = {}) {
     if (type === 'line') Object.assign(element, { x1: object.x1, y1: object.y1, x2: object.x2, y2: object.y2 });
     if (type === 'path') element.path = clone(object.path);
     if (type === 'image' || type === 'video') Object.assign(element, { asset_id: object.studioAssetId, cropX: object.cropX ?? 0, cropY: object.cropY ?? 0, filters: clone(object.studioFilters ?? {}) });
-    if (type === 'image' && object.studioMask != null) element.mask = clone(object.studioMask);
+    if (object.studioMask != null) element.mask = clone(object.studioMask);
+    if (object.studioPerspective != null) element.perspective = clone(object.studioPerspective);
     if (type === 'video') Object.assign(element, object.studioVideoOptions);
     if (type === 'chart') element.chart = clone(object.studioChart);
     if (type === 'table') element.table = clone(object.studioTable);
@@ -296,14 +329,6 @@ function filterObjects(values = {}) {
     if (values.sepia) output.push(new filters.Sepia());
     if (values.invert) output.push(new filters.Invert());
     return output;
-}
-
-function imageMask(element) {
-    if (!element.mask) return undefined;
-    const options = { originX: 'center', originY: 'center', left: 0, top: 0, width: element.width, height: element.height, fill: '#000000', strokeWidth: 0 };
-    if (element.mask.type === 'ellipse') return new Ellipse({ ...options, rx: element.width / 2, ry: element.height / 2 });
-    const radius = Math.min(element.mask.radius ?? 0, element.width / 2, element.height / 2);
-    return new Rect({ ...options, rx: radius, ry: radius });
 }
 
 function checkMediaCrop(element, source) {
@@ -355,14 +380,14 @@ export async function elementToFabric(element, { assets = new Map(), signal, vid
         case 'chart': object = await createChartFabric(element, { chartResources, fontRegistry, signal, options }); break;
         case 'table': object = createTableFabric(element, options); break;
         case 'connector': object = createConnectorFabric(element, options); break;
-        case 'rect': object = new Rect({ ...options, rx: element.radius ?? 0, ry: element.radius ?? 0 }); break;
+        case 'rect': object = new StudioRect({ ...options, rx: element.radius ?? 0, ry: element.radius ?? 0 }); break;
         case 'ellipse': object = new Ellipse({ ...options, rx: element.width / 2, ry: element.height / 2 }); break;
         case 'triangle': object = new Triangle(options); break;
         case 'line': object = new Line([element.x1 ?? 0, element.y1 ?? 0, element.x2 ?? element.width, element.y2 ?? element.height], options); break;
         case 'path': object = new Path(element.path, { ...options, strokeLineCap: 'round', strokeLineJoin: 'round' }); break;
         case 'text': {
             if (element.font_id != null && !fontRegistry) throw new StudioDocumentError(`Prepara la fuente privada ${element.font_id} antes de dibujar el texto.`);
-            object = new Textbox(element.text ?? '', { ...options, fontFamily: element.fontFamily ?? 'Arial', fontWeight: element.fontWeight ?? 400, fontStyle: element.fontStyle ?? 'normal', ...fontRegistry?.style(element), fontSize: element.fontSize ?? 64, textAlign: element.textAlign ?? 'left', underline: Boolean(element.underline), lineHeight: element.lineHeight ?? 1.2, charSpacing: element.charSpacing ?? 0, splitByGrapheme: false }); break;
+            object = new StudioText(element.text ?? '', { ...options, fontFamily: element.fontFamily ?? 'Arial', fontWeight: element.fontWeight ?? 400, fontStyle: element.fontStyle ?? 'normal', ...fontRegistry?.style(element), fontSize: element.fontSize ?? 64, textAlign: element.textAlign ?? 'left', underline: Boolean(element.underline), lineHeight: element.lineHeight ?? 1.2, charSpacing: element.charSpacing ?? 0, splitByGrapheme: false }); break;
         }
         case 'image':
         case 'video': {
@@ -378,14 +403,13 @@ export async function elementToFabric(element, { assets = new Map(), signal, vid
                 const timer = setTimeout(() => timeout.abort(), 20000);
                 const cancel = () => timeout.abort();
                 signal?.addEventListener('abort', cancel, { once: true });
-                try { object = await FabricImage.fromURL(sourceForAsset(asset), { signal: timeout.signal }, options); }
+                try { object = await StudioImage.fromURL(sourceForAsset(asset), { signal: timeout.signal }, options); }
                 catch (error) { if (signal?.aborted) throw error; throw new StudioDocumentError(`No se pudo cargar la imagen ${asset.name ?? asset.id}.`); }
                 finally { clearTimeout(timer); signal?.removeEventListener('abort', cancel); }
             }
             try { checkMediaCrop(element, object.getElement()); }
             catch (error) { object.dispose(); throw error; }
             object.set({ width: element.width, height: element.height, cropX: element.cropX ?? 0, cropY: element.cropY ?? 0 });
-            if (element.type === 'image') object.set({ clipPath: imageMask(element) });
             object.filters = filterObjects(element.filters);
             if (object.filters.length) object.applyFilters();
             break;
@@ -393,15 +417,17 @@ export async function elementToFabric(element, { assets = new Map(), signal, vid
         case 'group': {
             const children = [];
             for (const child of element.elements) children.push(await elementToFabric(child, { assets, signal, videos, fontRegistry, chartResources }));
-            const positions = children.map(child => ({ left: child.left, top: child.top }));
+            const center = groupFrameCenter(element);
+            const positions = children.map(child => ({ left: child.left - center.x, top: child.top - center.y }));
             object = new Group(children, { ...options, layoutManager: new LayoutManager(new FixedLayout()), subTargetCheck: false, interactive: false });
-            // Persisted children are already in the group's local coordinate plane. Initial Fabric
-            // layout recenters a partial temporal set; restore its declared positions after grouping.
+            // Fabric stores child positions relative to the group center and recenters partial
+            // sets during initial layout. Use the same fixed origin at every frame.
             children.forEach((child, index) => { child.set(positions[index]); child.setCoords(); });
             break;
         }
         default: throw new StudioDocumentError(`El tipo ${element.type} no está admitido.`);
     }
+    if (element.mask) object.set('clipPath', createStudioMask(element, object));
     object.setCoords();
     return setIdentity(object, element);
 }
@@ -483,6 +509,14 @@ export async function createStudioCanvas(canvasElement, { document: initialDocum
     canvas.upperCanvasEl.setAttribute('aria-label', 'Lienzo de diseño. Usa el panel Capas para seleccionar y editar con teclado.');
 
     const objects = () => canvas.getObjects();
+    function renderMedia() {
+        const update = items => items.forEach(object => {
+            if (object.studioVideo) object.set('dirty', true);
+            if (object.studioType === 'group') update(object.getObjects());
+        });
+        update(objects());
+        canvas.renderAll();
+    }
     const pruneVideos = () => {
         const retained = new Set();
         const collect = items => items.forEach(object => { if (object.studioVideo) retained.add(object.studioVideo); if (object instanceof Group) collect(object.getObjects()); });
@@ -564,10 +598,20 @@ export async function createStudioCanvas(canvasElement, { document: initialDocum
         if (candidate.type === 'rect') Object.assign(options, { rx: candidate.radius ?? 0, ry: candidate.radius ?? 0 });
         if (object instanceof FabricImage) {
             Object.assign(options, { cropX: candidate.cropX, cropY: candidate.cropY });
-            if (candidate.type === 'image') options.clipPath = imageMask(candidate);
             object.filters = filterObjects(candidate.filters); object.applyFilters();
         }
-        object.set(options); setIdentity(object, candidate); object.setCoords();
+        const resizedGroup = candidate.type === 'group' && groupFrameChanged(object, candidate);
+        object.set(options);
+        if (resizedGroup) {
+            const center = groupFrameCenter(object);
+            object.getObjects().forEach((child, index) => {
+                const { x, y } = candidate.elements[index];
+                child.set({ left: x - center.x, top: y - center.y });
+                child.setCoords();
+            });
+        }
+        if (candidate.mask || object.studioMask) object.set('clipPath', createStudioMask(candidate, object));
+        setIdentity(object, candidate); object.setCoords();
     }
 
     async function loadPage(pageOrId) {
@@ -705,7 +749,14 @@ export async function createStudioCanvas(canvasElement, { document: initialDocum
             const epochs = selected.map(object => { const epoch = (editEpochs.get(object) ?? 0) + 1; editEpochs.set(object, epoch); return epoch; });
             const editable = object => selected.includes(object) && (!object.studioLocked || patch.locked === false);
             const live = () => selected.every((object, index) => objects().includes(object) && editEpochs.get(object) === epochs[index]);
-            const candidateFor = object => checked({ ...studioObjectToElement(object, { absolute: true }), ...patch });
+            const candidateFor = object => {
+                const before = studioObjectToElement(object, { absolute: true });
+                const candidate = { ...before, ...patch };
+                if (before.type === 'group' && groupFrameChanged(before, candidate)) {
+                    candidate.elements = resizeGroupChildren(before, candidate);
+                }
+                return checked(candidate);
+            };
             const candidates = selected.map(candidateFor);
             selected.forEach((object, index) => { if (object instanceof FabricImage) checkMediaCrop(candidates[index], object.getElement()); });
             const replacements = new Map();
@@ -815,7 +866,10 @@ export async function createStudioCanvas(canvasElement, { document: initialDocum
                                 const end = bounded.trimEnd ?? child.studioVideo.duration;
                                 const poster = Math.min(source.sourceTime, Math.max(bounded.trimStart ?? 0, end - 0.01));
                                 if (Math.abs(child.studioVideo.currentTime - poster) > 1e-6) {
-                                    child.studioVideo.addEventListener('seeked', () => child.canvas?.requestRenderAll(), { once: true });
+                                    child.studioVideo.addEventListener('seeked', () => {
+                                        child.set('dirty', true);
+                                        child.canvas?.requestRenderAll();
+                                    }, { once: true });
                                     child.studioVideo.currentTime = poster;
                                 }
                             } catch (error) { canvas.fire('studio:error', { error }); }
@@ -881,7 +935,7 @@ export async function createStudioCanvas(canvasElement, { document: initialDocum
                     const { end } = videoPlaybackRange(video, video.studioVideoOptions);
                     if (video.currentTime >= end) video.pause();
                 }
-                canvas.renderAll();
+                renderMedia();
                 playback = videos.some(video => !video.paused && !video.ended) ? requestAnimationFrame(loop) : null;
             };
             adapter.pause();
@@ -898,7 +952,7 @@ export async function createStudioCanvas(canvasElement, { document: initialDocum
         async seek(seconds) {
             ready();
             await Promise.all(videos.map(video => seekVideoFrame(video, seconds, { signal: controller?.signal })));
-            canvas.renderAll();
+            renderMedia();
         },
         exportCanvas() { return canvas; },
         async destroy() { destroyed = true; ++generation; controller?.abort(); adapter.pause(); cleanVideos(videos); canvas.upperCanvasEl.removeEventListener('keydown', onKey); canvas.off(); await canvas.dispose(); fontRegistry.dispose(); },

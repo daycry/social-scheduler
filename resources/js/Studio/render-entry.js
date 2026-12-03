@@ -1,7 +1,9 @@
 import { exportDesign } from './exports.js';
 import { createChartResources } from './chart-resources.js';
 import { setStudioFontLibraryUrls } from './font-library.js';
+import { configureStudioRenderCache } from './render-cache.js';
 
+configureStudioRenderCache();
 globalThis.configureStudioRendererFonts = setStudioFontLibraryUrls;
 
 // Executed in an isolated browser with network blocked. Input is our validated document, never code or HTML.

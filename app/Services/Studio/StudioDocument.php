@@ -118,12 +118,13 @@ class StudioDocument
             $this->ensure(is_string($type) && in_array($type, self::TYPES, true), $p.'.type', 'Tipo de elemento no compatible.');
             $common = ['id', 'type', 'name', 'x', 'y', 'width', 'height', 'scaleX', 'scaleY', 'rotation', 'skewX', 'skewY', 'opacity', 'locked', 'visible', 'fill', 'stroke', 'strokeWidth', 'flipX', 'flipY', 'shadow'];
             $extra = match ($type) {
-                'text' => ['text', 'fontFamily', 'font_id', 'fontSize', 'fontWeight', 'fontStyle', 'textAlign', 'underline', 'lineHeight', 'charSpacing'],
-                'rect' => ['radius'],
+                'text' => ['text', 'fontFamily', 'font_id', 'fontSize', 'fontWeight', 'fontStyle', 'textAlign', 'underline', 'lineHeight', 'charSpacing', 'perspective'],
+                'rect' => ['radius', 'mask', 'perspective'],
+                'ellipse', 'triangle' => ['mask'],
                 'line' => ['x1', 'y1', 'x2', 'y2'],
-                'path' => ['path'],
-                'image' => ['asset_id', 'cropX', 'cropY', 'filters', 'mask'],
-                'video' => ['asset_id', 'cropX', 'cropY', 'filters', 'trimStart', 'trimEnd', 'volume', 'muted'],
+                'path' => ['path', 'mask'],
+                'image' => ['asset_id', 'cropX', 'cropY', 'filters', 'mask', 'perspective'],
+                'video' => ['asset_id', 'cropX', 'cropY', 'filters', 'trimStart', 'trimEnd', 'volume', 'muted', 'mask'],
                 'group' => ['elements'],
                 'chart' => ['chart'],
                 'table' => ['table'],
@@ -134,7 +135,7 @@ class StudioDocument
             $this->identifier($element['id'] ?? null, $p.'.id', $seen);
             $this->optionalString($element, 'name', 255, $p);
             foreach (['x', 'y'] as $key) {
-                $this->number($element[$key] ?? null, -32000, 32000, $p.'.'.$key);
+                $this->number($element[$key] ?? null, -32000, $depth > 1 ? 48500 : 32000, $p.'.'.$key);
             }
             foreach (['width', 'height'] as $key) {
                 $this->number($element[$key] ?? null, $type === 'chart' ? 160 : 0, $type === 'chart' ? 8000 : 32000, $p.'.'.$key);
@@ -236,13 +237,11 @@ class StudioDocument
                     }
                 }
             }
-            if ($type === 'image' && isset($element['mask'])) {
-                $mask = $element['mask'];
-                $this->ensure(is_array($mask) && in_array($mask['type'] ?? null, ['ellipse', 'rounded_rect'], true), $p.'.mask', 'La máscara debe ser ellipse o rounded_rect.');
-                $this->keys($mask, $mask['type'] === 'ellipse' ? ['type'] : ['type', 'radius'], $p.'.mask');
-                if ($mask['type'] === 'rounded_rect') {
-                    $this->optionalNumber($mask, 'radius', 0, 16000, $p.'.mask');
-                }
+            if (isset($element['mask'])) {
+                $this->mask($element['mask'], $p.'.mask');
+            }
+            if (isset($element['perspective'])) {
+                $this->perspective($element['perspective'], $p.'.perspective');
             }
             if ($type === 'video') {
                 $this->optionalNumber($element, 'trimStart', 0, 86400, $p);
@@ -255,6 +254,49 @@ class StudioDocument
             if ($type === 'group') {
                 $this->ensure(! empty($element['elements']), $p.'.elements', 'El grupo debe contener elementos.');
                 $this->elements($element['elements'] ?? null, $p.'.elements', $depth + 1, $count, $seen, $needed);
+            }
+        }
+    }
+
+    private function perspective(mixed $perspective, string $path): void
+    {
+        $this->ensure(is_array($perspective) && ($perspective === [] || ! array_is_list($perspective)), $path, 'debe ser un objeto.');
+        foreach (array_diff(array_keys($perspective), ['rotateX', 'rotateY']) as $key) {
+            $this->ensure(false, $path.'.'.$key, 'propiedad no admitida.');
+        }
+        foreach (['rotateX', 'rotateY'] as $axis) {
+            $this->number($perspective[$axis] ?? null, -60, 60, $path.'.'.$axis);
+        }
+    }
+
+    private function mask(mixed $mask, string $path): void
+    {
+        $this->ensure(is_array($mask) && ($mask === [] || ! array_is_list($mask)), $path, 'La máscara debe ser un objeto.');
+        $type = $mask['type'] ?? null;
+        $extra = match ($type) {
+            'ellipse', 'heart' => [],
+            'rounded_rect' => ['radius'],
+            'path' => ['d'],
+            'star' => ['points', 'innerRadius'],
+            'polygon' => ['sides'],
+            default => null,
+        };
+        $this->ensure($extra !== null, $path.'.type', 'La máscara debe ser ellipse, rounded_rect, path, star, polygon o heart.');
+        foreach (array_diff(array_keys($mask), ['type', ...$extra]) as $key) {
+            $this->ensure(false, $path.'.'.$key, 'propiedad no admitida.');
+        }
+        if ($type === 'path') {
+            $error = StudioMaskPath::error($mask['d'] ?? null);
+            $this->ensure($error === null, $path.'.d', $error ?? '');
+        } elseif ($type === 'rounded_rect') {
+            $this->optionalNumber($mask, 'radius', 0, 16000, $path);
+        } elseif ($type === 'star' || $type === 'polygon') {
+            $key = $type === 'star' ? 'points' : 'sides';
+            $count = $mask[$key] ?? null;
+            $this->ensure((is_int($count) || is_float($count)) && $count >= 3 && $count <= 12
+                && floor($count) === (float) $count, $path.'.'.$key, 'Indica un entero entre 3 y 12.');
+            if ($type === 'star') {
+                $this->number($mask['innerRadius'] ?? null, 0.2, 0.9, $path.'.innerRadius');
             }
         }
     }

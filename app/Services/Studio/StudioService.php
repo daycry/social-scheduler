@@ -112,18 +112,17 @@ class StudioService
             unset($data['is_template']); // la condición de plantilla es decisión del propietario: un editor invitado no la cambia
         }
         $brand = Brand::ownedBy($user->id)->findOrFail($current->brand_id);
-        $document = $this->documents->validate($user, $brand, $data['document']);
-
         // Autoguardado del editor: llega con `kit_revision` en cada PATCH, asi que ese campo no impide fundirlo (A-07).
         $autosave = ($data['autosave'] ?? false) === true && $kitReference === null;
 
-        return DB::transaction(function () use ($user, $actor, $current, $data, $document, $kitReference, $autosave): Design {
+        return DB::transaction(function () use ($user, $actor, $current, $data, $brand, $kitReference, $autosave): Design {
             $locked = Design::ownedBy($user->id)->lockForUpdate()->findOrFail($current->id);
             if ($locked->revision !== (int) $data['revision']) {
                 $last = DesignRevision::withoutUserScope()->where('design_id', $locked->id)->where('revision', $locked->revision)->first();
                 $by = $last?->author_id !== null ? User::query()->whereKey($last->author_id)->value('name') : null;
                 throw new StudioDesignConflict($locked->revision, $by);
             }
+            $document = $this->documents->validate($user, $brand, $data['document']);
             if ($kitReference !== null) {
                 $locked->kit_reference = self::reference($kitReference);
             } elseif (isset($data['kit_revision'])) {
@@ -136,13 +135,20 @@ class StudioService
                 }
                 // Un autoguardado con una revisión de kit ya podada conserva el kit actual en lugar de fallar.
             }
-            $locked->fill(['name' => trim($data['name']), 'document' => $document, 'revision' => $locked->revision + 1,
-                'width' => $document['width'], 'height' => $document['height'], 'page_count' => count($document['pages']),
-                'is_template' => $data['is_template'] ?? $locked->is_template])->save();
-            $this->snapshot($locked, $actor->id, $autosave, isset($data['kit_revision']) ? (int) $data['kit_revision'] : null);
 
-            return $locked;
+            return $this->saveRevision($locked, ['name' => trim($data['name']), 'document' => $document,
+                'width' => $document['width'], 'height' => $document['height'], 'page_count' => count($document['pages']),
+                'is_template' => $data['is_template'] ?? $locked->is_template], $actor->id, $autosave, isset($data['kit_revision']) ? (int) $data['kit_revision'] : null);
         });
+    }
+
+    /** Persist an edit or a document migration. The caller must lock the design inside its transaction. */
+    public function saveRevision(Design $design, array $changes, ?int $authorId = null, bool $autosave = false, ?int $kitRevision = null): Design
+    {
+        $design->fill(['revision' => $design->revision + 1] + $changes)->save();
+        $this->snapshot($design, $authorId, $autosave, $kitRevision);
+
+        return $design;
     }
 
     public function duplicate(User $user, Design $design, ?string $name = null): Design
@@ -443,7 +449,8 @@ class StudioService
             }
         }
         $revision = DesignRevision::create(['user_id' => $design->user_id, 'author_id' => $author, 'design_id' => $design->id, 'revision' => $design->revision, 'name' => $design->name,
-            'document' => $design->document, 'kit_reference' => $design->kit_reference, 'autosave' => $autosave] + ($replace !== null ? ['created_at' => $replace->created_at] : []));
+            'document' => $design->document, 'kit_reference' => $design->kit_reference]
+            + ($autosave ? ['autosave' => true] : []) + ($replace !== null ? ['created_at' => $replace->created_at] : []));
         if ($replace !== null) {
             $replace->forceFill(['superseded_at' => now()])->save();
             // Tope: una sola sustituida por diseño y autor. La anterior (si no la fija una exportación) se borra con sus usos de tipografía.

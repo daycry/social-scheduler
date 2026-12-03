@@ -50,7 +50,7 @@ export function exportSvg(canvas, { width, height, fontFaces = [] } = {}) {
     const restorations = [];
     const inlineImages = objects => objects.forEach(object => {
         if (object instanceof Group) inlineImages(object.getObjects());
-        if (!(object instanceof FabricImage)) return;
+        if (!(object instanceof FabricImage) || object.hasStudioPerspective?.()) return;
         const source = object.getElement();
         const pixels = document.createElement('canvas');
         pixels.width = source.naturalWidth || source.videoWidth || source.width;

@@ -1,7 +1,9 @@
 import { compileTimeline } from './timeline.js';
 import { createTimelinePreview } from './timeline-preview.js';
 import { setStudioFontLibraryUrls } from './font-library.js';
+import { configureStudioRenderCache } from './render-cache.js';
 
+configureStudioRenderCache();
 globalThis.configureStudioRendererFonts = setStudioFontLibraryUrls;
 
 let renderer = null, plan = null, output = null;

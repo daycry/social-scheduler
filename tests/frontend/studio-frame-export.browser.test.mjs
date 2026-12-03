@@ -83,7 +83,7 @@ test('inactive grouped media are not loaded and selected frames apply to every s
         const pdf = await FrameExports.exportDesign(doc, { pageIds: ['one'], format: 'pdf', frame_times: [{ page_id: 'one', time: 1.25 }] });
         return { samples, pdf: await pdf[0].blob.slice(0, 5).text() };
     }, document([element('group', { id: 'group', width: 100, height: 100, timing: { start: 1, duration: 2 }, elements: [
-        element('rect', { id: 'red', x: -50, y: -50, width: 60, height: 60, fill: '#ff0000', timing: { start: 1, duration: 1 } }),
+        element('rect', { id: 'red', x: 0, y: 0, width: 60, height: 60, fill: '#ff0000', timing: { start: 1, duration: 1 } }),
         element('video', { id: 'future', x: 0, y: 0, asset_id: 999, width: 60, height: 60, timing: { start: 2, duration: 1 } }),
     ] })]));
     assert.ok(result.samples.every(pixel => pixel[0] > 230 && pixel[1] < 25 && pixel[2] < 25), JSON.stringify(result));

@@ -19,7 +19,7 @@ class UpdateDesign extends SchedulerTool
 
     public function description(): string
     {
-        return parent::description().app(StudioFontLibrary::class)->description();
+        return parent::description().$this->studioGeometryDescription().app(StudioFontLibrary::class)->description();
     }
 
     protected function ability(): string

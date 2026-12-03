@@ -26,7 +26,7 @@ class CreateDesign extends SchedulerTool
         $formats = array_map(fn (array $preset) => "{$preset['key']} ({$preset['w']}×{$preset['h']})", app(StudioPresets::class)->all());
         $templates = array_map(fn (array $template) => "{$template['key']} ({$template['name']})", app(StudioTemplates::class)->all());
 
-        return parent::description().' Usa template con name para crear desde una plantilla de sistema con el kit de la marca. Las claves disponibles son '.implode(', ', $templates).'. Al enviar document, elige preset o indica document.width y document.height. Con preset puedes omitir ambas dimensiones; las dimensiones explícitas deben coincidir. Formatos: '.implode(', ', $formats).'.'.app(StudioFontLibrary::class)->description();
+        return parent::description().$this->studioGeometryDescription().' Usa template con name para crear desde una plantilla de sistema con el kit de la marca. Las claves disponibles son '.implode(', ', $templates).'. Al enviar document, elige preset o indica document.width y document.height. Con preset puedes omitir ambas dimensiones; las dimensiones explícitas deben coincidir. Formatos: '.implode(', ', $formats).'.'.app(StudioFontLibrary::class)->description();
     }
 
     protected function ability(): string

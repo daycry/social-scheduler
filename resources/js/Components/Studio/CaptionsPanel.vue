@@ -1,6 +1,5 @@
 <script setup>
-import { STUDIO_FONT_WEIGHTS } from '@/Studio/font-weights';
-import { studioFontWeightStyle } from '@/Studio/fonts';
+import { studioFontGroups, studioFontWeightChoices, studioFontWeightStyle } from '@/Studio/fonts';
 import ClientPagination from '@/Components/ClientPagination.vue';
 import { ref, computed, watch, onBeforeUnmount } from 'vue';
 import { CAPTION_LIMITS, compileCaptions, parseCaptionFile, encodeCaptionFile } from '@/Studio/captions';
@@ -8,7 +7,7 @@ import { downloadBlob } from '@/Studio/download';
 import { STUDIO_DOCUMENT_COLORS } from '@/Studio/document';
 import { studioRequest } from '@/Studio/api';
 import AiNotConfigured from '@/Components/AiNotConfigured.vue';
-const props = defineProps({ document: Object, time: Number, duration: Number, apply: Function, disabled: Boolean, fonts: Array, kitFonts: Array, brandId: Number });
+const props = defineProps({ document: Object, time: Number, duration: Number, apply: Function, disabled: Boolean, fonts: Array, brandId: Number });
 const emit = defineEmits(['seek']);
 const error = ref(''), warnings = ref([]), saving = ref(false), selectedId = ref(''), query = ref(''), page = ref(1), mode = ref('append'), offset = ref(0);
 const captions = computed(() => props.document.timeline.captions);
@@ -21,7 +20,9 @@ const lastPage = computed(() => Math.max(1, Math.ceil(filtered.value.length / 50
 const rows = computed(() => filtered.value.slice((page.value - 1) * 50, page.value * 50));
 const selected = computed(() => cues.value.find(cue => cue.id === selectedId.value));
 const blocked = computed(() => props.disabled || saving.value);
-const families = computed(() => [...new Set(['Arial', 'Georgia', 'Verdana', ...(props.kitFonts ?? []), style.value.fontFamily].filter(Boolean))]);
+const fontChoices = computed(() => (props.fonts ?? []).filter(font => font.status === 'ready' && (!font.archived_at || font.id === style.value.font_id)));
+const fontGroups = computed(() => studioFontGroups(fontChoices.value.filter(font => !font.archived_at).map(font => font.family), style.value.fontFamily));
+const weightChoices = computed(() => studioFontWeightChoices(style.value.fontFamily, style.value.fontWeight));
 let generation = 0;
 watch(query, () => { page.value = 1; });
 watch(() => props.document, () => { generation++; page.value = Math.min(page.value, lastPage.value); });
@@ -338,10 +339,18 @@ function exportFile(format) {
                         :value="style.font_id ? `id:${style.font_id}` : style.fontFamily ?? 'Arial'"
                         :disabled="blocked"
                         @change="chooseFont($event.target.value)"
-                        ><option v-for="family in families" :key="family" :value="family">{{ family }}</option
-                        ><option v-for="font in fonts" :key="font.id" :value="`id:${font.id}`"
-                            >{{ font.name }} · {{ font.family }}</option
-                        ></select
+                        ><optgroup v-for="group in fontGroups" :key="group.label" :label="group.label">
+                            <option
+                                v-for="family in group.families"
+                                :key="family"
+                                :value="family"
+                                >{{ family }}</option
+                            > </optgroup
+                        ><optgroup v-if="fontChoices.length" label="Archivos de esta marca">
+                            <option v-for="font in fontChoices" :key="font.id" :value="`id:${font.id}`"
+                                >{{ font.name }} ? {{ font.family }}</option
+                            >
+                        </optgroup></select
                     ></label
                 >
                 <label class="flex min-w-0 flex-col gap-1 text-xs text-foreground-muted"
@@ -429,7 +438,7 @@ function exportFile(format) {
                         :disabled="blocked"
                         @change="patchStyle('fontWeight', Number($event.target.value))"
                         ><option
-                            v-for="weight in STUDIO_FONT_WEIGHTS"
+                            v-for="weight in weightChoices"
                             :key="weight"
                             :value="weight"
                             >{{ weight }}</option

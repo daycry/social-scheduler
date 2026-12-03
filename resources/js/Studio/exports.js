@@ -71,7 +71,9 @@ export function exportSvg(canvas, { width, height, fontFaces = [] } = {}) {
         const svg = canvas.toSVG({ width: `${logicalWidth}px`, height: `${logicalHeight}px`, viewBox: { x: 0, y: 0, width: logicalWidth, height: logicalHeight } });
         if (!fontFaces.length) return svg;
         const css = fontFaces.map(face => {
-            if (!/^StudioFont_\d+_[a-f0-9]{16}$/.test(face.family) || !['normal', 'italic'].includes(face.style) || !Number.isInteger(face.weight) || face.weight < 100 || face.weight > 900 || !(face.bytes instanceof ArrayBuffer) || face.bytes.byteLength > 8 * 1024 * 1024) throw new StudioDocumentError('La fuente no se puede incluir en el SVG.');
+            const privateFace = /^StudioFont_\d+_[a-f0-9]{16}$/.test(face.family) && Number.isInteger(face.weight) && face.weight >= 100 && face.weight <= 900;
+            const libraryFace = /^StudioFont_OFL_[a-z0-9-]+$/.test(face.family) && /^(?:[1-9]\d{2}|1000)(?: (?:[1-9]\d{2}|1000))?$/.test(face.weight);
+            if ((!privateFace && !libraryFace) || !['normal', 'italic'].includes(face.style) || !(face.bytes instanceof ArrayBuffer) || face.bytes.byteLength > 8 * 1024 * 1024) throw new StudioDocumentError('La fuente no se puede incluir en el SVG.');
             const bytes = new Uint8Array(face.bytes);
             let binary = '';
             for (let offset = 0; offset < bytes.length; offset += 32768) binary += String.fromCharCode(...bytes.subarray(offset, offset + 32768));

@@ -26,6 +26,7 @@ export async function renderVisualSegment({ directory, plan, assets = [], fonts 
         const page = await context.newPage(); page.setDefaultTimeout(20000);
         await page.goto(server.url);
         await page.addScriptTag({ path: path.join(project, 'public/build/studio-project-renderer.js') });
+        await page.evaluate(urls => globalThis.configureStudioRendererFonts(urls), server.fontUrls);
         const prepared = await page.evaluate(input => globalThis.prepareStudioProject(input), { document: plan.document, assets: server.assets, fonts: server.fonts, renderScale: render.scale });
         if (prepared.frameCount !== plan.frameCount || prepared.fps !== plan.fps || prepared.width !== width || prepared.height !== height) throw new Error('El navegador y el servidor no comparten el reloj o tamaño de render.');
         async function* frames() {

@@ -53,7 +53,7 @@ import { createBarChartGeometry } from '../../resources/js/Studio/bar-geometry.j
 import { CHART_TEXT_LIMIT, normalizeChartSpec } from '../../resources/js/Studio/chart-spec.js';
 import { blankDocument, newElement, STUDIO_CHART_COLOR_EXAMPLES } from '../../resources/js/Studio/document.js';
 import { STUDIO_FONT_WEIGHTS } from '../../resources/js/Studio/font-weights.js';
-import { studioFontWeightStyle } from '../../resources/js/Studio/fonts.js';
+import { studioFontGroups, studioFontWeightChoices, studioFontWeightStyle } from '../../resources/js/Studio/fonts.js';
 const formFieldStub = { name: 'FormField' };
 function chartMount(renderStudioPage, initial={}) {
  const path=new URL('../../resources/js/Components/Studio/StudioChartsDialog.vue',import.meta.url);
@@ -61,8 +61,8 @@ function chartMount(renderStudioPage, initial={}) {
  const {descriptor}=parse(source); const compiled=compileScript(descriptor,{id:'charts-regression'}).content.replace(/^import .*?;\r?$/gm,'').replace('export default','return');
  const props=reactive({modelValue:true,brandId:3,chartResources:{},fonts:[],kit:{palette:['#11223388'],fonts:['Georgia']},chart:null,source:{dataset:{id:7,revision:2,sha256:'a'.repeat(64)},columns:[{id:'cat',label:'Categoría',numeric:false},{id:'val',label:'Valor',numeric:true}]},...initial});
  const hooks=[],emitted=[];
- const factory=new Function('computed','nextTick','onBeforeUnmount','ref','shallowRef','watch','CHART_TEXT_LIMIT','normalizeChartSpec','blankDocument','newElement','STUDIO_CHART_COLOR_EXAMPLES','STUDIO_FONT_WEIGHTS','studioFontWeightStyle','renderStudioPage','StudioDialog','tableCore','useTabs','onTabsKeydown','ClientPagination','FormField',compiled);
- const component=factory(computed,nextTick,fn=>hooks.push(fn),ref,shallowRef,watch,CHART_TEXT_LIMIT,normalizeChartSpec,blankDocument,newElement,STUDIO_CHART_COLOR_EXAMPLES,STUDIO_FONT_WEIGHTS,studioFontWeightStyle,renderStudioPage,{},realCore,() => ({ tabProps: () => ({}), panelProps: () => ({}) }),() => {},{},formFieldStub);
+ const factory=new Function('computed','nextTick','onBeforeUnmount','ref','shallowRef','watch','CHART_TEXT_LIMIT','normalizeChartSpec','blankDocument','newElement','STUDIO_CHART_COLOR_EXAMPLES','STUDIO_FONT_WEIGHTS','studioFontGroups','studioFontWeightChoices','studioFontWeightStyle','renderStudioPage','StudioDialog','tableCore','useTabs','onTabsKeydown','ClientPagination','FormField',compiled);
+ const component=factory(computed,nextTick,fn=>hooks.push(fn),ref,shallowRef,watch,CHART_TEXT_LIMIT,normalizeChartSpec,blankDocument,newElement,STUDIO_CHART_COLOR_EXAMPLES,STUDIO_FONT_WEIGHTS,studioFontGroups,studioFontWeightChoices,studioFontWeightStyle,renderStudioPage,{},realCore,() => ({ tabProps: () => ({}), panelProps: () => ({}) }),() => {},{},formFieldStub);
  const scope=effectScope();const state=scope.run(()=>component.setup(props,{expose(){},emit:(...args)=>emitted.push(args)}));
  return {state,props,emitted,close(){hooks.forEach(h=>h());scope.stop();}};
 }

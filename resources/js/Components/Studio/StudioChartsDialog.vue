@@ -1,6 +1,5 @@
 <script setup>
-import { STUDIO_FONT_WEIGHTS } from '@/Studio/font-weights';
-import { studioFontWeightStyle } from '@/Studio/fonts';
+import { studioFontGroups, studioFontWeightChoices, studioFontWeightStyle } from '@/Studio/fonts';
 import ClientPagination from '@/Components/ClientPagination.vue';
 import FormField from '@/Components/FormField.vue';
 import { onTabsKeydown, useTabs } from '@/Composables/useTabs';
@@ -68,7 +67,9 @@ async function focusFieldError() {
 const key = computed(() => configuration.value.spec ? JSON.stringify(configuration.value.spec) : '');
 const canApply = computed(() => !!key.value && key.value === resolvedKey.value && !previewBusy.value && !error.value && !previewFieldError.value);
 const fontValue = computed(() => draft.value?.style.font_id ? `font:${draft.value.style.font_id}` : `local:${draft.value?.style.fontFamily}`);
-const families = computed(() => [...new Set(['Arial','Georgia','Verdana','Times New Roman',...(props.kit?.fonts ?? []),draft.value?.style.fontFamily].filter(f=> f && !/^StudioFont_/i.test(f)))]);
+const fontChoices = computed(() => props.fonts.filter(font => font.status === 'ready' && (!font.archived_at || font.id === draft.value?.style.font_id)));
+const fontGroups = computed(() => studioFontGroups(fontChoices.value.filter(font => !font.archived_at).map(font => font.family), draft.value?.style.fontFamily));
+const weightChoices = computed(() => studioFontWeightChoices(draft.value?.style.fontFamily, draft.value?.style.fontWeight));
 const paletteText = computed({get:()=>draft.value?.options.palette.join(', ') ?? '',set:value=>{draft.value.options.palette=value.split(',').map(c=>c.trim());}});
 function warningLabel(warning) {
  const labels = {
@@ -299,18 +300,15 @@ onBeforeUnmount(()=>{disposed=true;invalidate();invalidateData();disposeScene();
                                     :value="fontValue"
                                     class="field appearance-auto bg-none mt-1.5 block"
                                     @change="chooseFont($event.target.value)"
-                                    ><optgroup label="Locales y kit"
+                                    ><optgroup v-for="group in fontGroups" :key="group.label" :label="group.label"
                                         ><option
-                                            v-for="family in families"
+                                            v-for="family in group.families"
                                             :key="family"
                                             :value="`local:${family}`"
                                             >{{family}}</option
                                         ></optgroup
-                                    ><optgroup label="Archivos de marca"
-                                        ><option
-                                            v-for="font in fonts.filter(f=>f.status==='ready'&&(!f.archived_at||f.id===draft.style.font_id))"
-                                            :key="font.id"
-                                            :value="`font:${font.id}`"
+                                    ><optgroup v-if="fontChoices.length" label="Archivos de esta marca"
+                                        ><option v-for="font in fontChoices" :key="font.id" :value="`font:${font.id}`"
                                             >{{font.name}} · {{font.family}}</option
                                         ></optgroup
                                     ></select
@@ -338,7 +336,7 @@ onBeforeUnmount(()=>{disposed=true;invalidate();invalidateData();disposeScene();
                                     @change="chooseWeight($event.target.value)"
                                     class="field appearance-auto bg-none mt-1.5 block"
                                     ><option
-                                        v-for="weight in STUDIO_FONT_WEIGHTS"
+                                        v-for="weight in weightChoices"
                                         :key="weight"
                                         :value="weight"
                                         >{{ weight }}</option

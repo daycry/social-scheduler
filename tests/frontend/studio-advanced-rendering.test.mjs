@@ -14,7 +14,7 @@ const origin = 'http://studio-testing.invalid';
 const resources = new Map();
 before(async () => {
     const bytes = await fs.readFile('tests/Fixtures/fonts/SpaceGrotesk-Variable.woff2');
-    font = { id: 17, brand_id: 1, name: 'Space Grotesk', family: 'Space Grotesk', weight: 400, style: 'normal', format: 'woff2', mime: 'font/woff2', size: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex'), status: 'ready', file_url: `${origin}/fonts/17` };
+    font = { id: 17, brand_id: 1, name: 'Marca Privada', family: 'Marca Privada', weight: 400, style: 'normal', format: 'woff2', mime: 'font/woff2', size: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex'), status: 'ready', file_url: `${origin}/fonts/17` };
     resources.set(font.file_url, { mime: font.mime, bytes });
     browser = await chromium.launch({ headless: true });
     const context = await browser.newContext({ serviceWorkers: 'block' });
@@ -84,7 +84,7 @@ test('editor switches private family weights and keeps the requested weight in t
 
 test('real private WOFF2 changes raster glyphs and portable SVG embeds the exact font bytes', async () => {
     const document = blankDocument(400, 160);
-    document.pages[0].elements = [newElement('text', { x: 10, y: 10, width: 380, height: 120, text: 'Marca 123 MmW', fontFamily: 'Space Grotesk', fontSize: 48, fill: '#111111' })];
+    document.pages[0].elements = [newElement('text', { x: 10, y: 10, width: 380, height: 120, text: 'Marca 123 MmW', fontFamily: 'Marca Privada', fontSize: 48, fill: '#111111' })];
     const fallback = await render(document);
     document.pages[0].elements[0].font_id = font.id;
     const explicit = await render(document, { fonts: [font] });

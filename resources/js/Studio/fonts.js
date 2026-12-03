@@ -1,7 +1,11 @@
 import { StudioDocumentError } from './document.js';
+import { libraryFontFace, studioFontLibraryUrl } from './font-library.js';
+
+export { studioFontGroups, studioFontWeightChoices } from './font-library.js';
 
 export const STUDIO_FONT_LIMITS = Object.freeze({ fileBytes: 8 * 1024 * 1024, documentBytes: 32 * 1024 * 1024, cacheBytes: 64 * 1024 * 1024, faces: 64 });
 const stores = new WeakMap();
+const libraryStores = new WeakMap();
 const list = fonts => fonts instanceof Map ? fonts : new Map((Array.isArray(fonts) ? fonts : Object.values(fonts ?? {})).map(font => [Number(font.id), font]));
 const elementStyle = element => element.type === 'chart' ? element.chart?.style ?? {} : element;
 let clock = 0;
@@ -136,13 +140,19 @@ export async function loadStudioFont(font, options = {}) {
     return (await abortable(recordFor(font, options), options.signal)).family;
 }
 
-export function usedStudioFonts(elements, fonts = []) {
+function fontResources(elements, fonts) {
     const resources = list(fonts);
     const needed = new Set();
+    const library = new Map();
     const collect = items => items.forEach(element => {
         if (element.type === 'text' || element.type === 'chart') {
-            const font = resolveStudioFont(elementStyle(element), resources);
+            const style = elementStyle(element);
+            const font = resolveStudioFont(style, resources);
             if (font) needed.add(font);
+            else {
+                const face = libraryFontFace(style);
+                if (face) library.set(face.file, face);
+            }
         }
         if (element.type === 'group') collect(element.elements);
     });
@@ -153,12 +163,48 @@ export function usedStudioFonts(elements, fonts = []) {
         bytes += font.size;
         if (bytes > STUDIO_FONT_LIMITS.documentBytes) throw new StudioDocumentError('Las fuentes del diseño superan 32 MiB. Reduce las familias utilizadas.');
     }
-    return [...needed];
+    return { privateFonts: [...needed], library };
+}
+
+export function usedStudioFonts(elements, fonts = []) {
+    return fontResources(elements, fonts).privateFonts;
+}
+
+async function libraryRecord({ file, family, style, weights }, { timeout = 20000 } = {}) {
+    const set = globalThis.document?.fonts;
+    const url = studioFontLibraryUrl(file);
+    if (!set || typeof globalThis.FontFace !== 'function' || !url) {
+        throw new StudioDocumentError(`No se pudo preparar la fuente del Estudio ${file}.`);
+    }
+    if (!libraryStores.has(set)) libraryStores.set(set, new Map());
+    const store = libraryStores.get(set);
+    if (!store.has(file)) {
+        const weight = weights.join(' ');
+        store.set(file, (async () => {
+            const signal = AbortSignal.timeout(timeout);
+            const response = await fetch(url, { signal, redirect: 'error' });
+            if (!response.ok) throw new Error('WOFF2 no disponible');
+            const bytes = await response.arrayBuffer();
+            if (String.fromCharCode(...new Uint8Array(bytes, 0, Math.min(4, bytes.byteLength))) !== 'wOF2'
+                || bytes.byteLength > STUDIO_FONT_LIMITS.fileBytes) throw new Error('WOFF2 inválido');
+            const face = new FontFace(family, bytes, { weight, style });
+            await abortable(face.load(), signal);
+            set.add(face);
+            return { file, family, style, weight, bytes };
+        })().catch(error => {
+            store.delete(file);
+            throw new StudioDocumentError(`No se pudo cargar la fuente del Estudio ${file}.`, { cause: error });
+        }));
+    }
+    return store.get(file);
+}
+
+function requestedRecords({ privateFonts, library }, options) {
+    return Promise.all([...privateFonts.map(font => recordFor(font, options)), ...Array.from(library.values(), font => libraryRecord(font, options))]);
 }
 
 export async function ensureStudioFonts(elements, fonts = [], options = {}) {
-    const resources = usedStudioFonts(elements, fonts);
-    await Promise.all(resources.map(font => loadStudioFont(font, options)));
+    await abortable(requestedRecords(fontResources(elements, fonts), options), options.signal);
 }
 
 /** Each canvas holds its own references; disposing one never unloads another editor's font. */
@@ -172,21 +218,33 @@ export function createStudioFontRegistry(initial = []) {
         style(element) {
             const style = elementStyle(element);
             const font = resolveStudioFont(style, resources);
-            if (!font) return { fontFamily: style.fontFamily ?? 'Arial', fontWeight: style.fontWeight ?? 400, fontStyle: style.fontStyle ?? 'normal' };
-            const { family } = checked(font);
-            return { fontFamily: family, fontWeight: Math.max(style.fontWeight ?? font.weight, font.weight), fontStyle: font.style };
+            if (font) {
+                const { family } = checked(font);
+                return { fontFamily: family, fontWeight: Math.max(style.fontWeight ?? font.weight, font.weight), fontStyle: font.style };
+            }
+            const { fontFamily = 'Arial', fontWeight = 400, fontStyle = 'normal' } = style;
+            const face = libraryFontFace(style);
+            if (!face) return { fontFamily, fontWeight, fontStyle };
+            const [min, max] = face.weights;
+            const weight = max === undefined ? Math.max(min, fontWeight) : Math.max(min, Math.min(max, fontWeight));
+            return { fontFamily: face.family, fontWeight: weight, fontStyle };
         },
         async ensure(elements, options = {}) {
             if (disposed) throw new StudioDocumentError('El diseño ya está cerrado.');
-            const needed = usedStudioFonts(elements, resources);
-            const records = await abortable(Promise.all(needed.map(font => recordFor(font, options))), options.signal);
+            const records = await abortable(requestedRecords(fontResources(elements, resources), options), options.signal);
             if (disposed) throw new DOMException('Carga cancelada', 'AbortError');
-            for (const record of records) if (!held.has(record)) { record.refs++; held.add(record); }
+            for (const record of records) if (!held.has(record)) {
+                if (!record.file) record.refs++;
+                held.add(record);
+            }
         },
         releaseUnused(elements) {
-            const ids = new Set(usedStudioFonts(elements, resources).map(font => Number(font.id)));
-            for (const record of held) if (!ids.has(record.id)) {
-                record.refs--; held.delete(record);
+            const { privateFonts, library } = fontResources(elements, resources);
+            const ids = new Set(privateFonts.map(font => Number(font.id)));
+            for (const record of held) if (record.file ? !library.has(record.file) : !ids.has(record.id)) {
+                held.delete(record);
+                if (record.file) continue;
+                record.refs--;
                 const set = globalThis.document?.fonts;
                 if (record.refs === 0 && set) remove(set, storeFor(set), record);
             }
@@ -198,6 +256,7 @@ export function createStudioFontRegistry(initial = []) {
             if (disposed) return;
             disposed = true;
             for (const record of held) {
+                if (record.file) continue;
                 record.refs--;
                 if (record.refs === 0) {
                     const set = globalThis.document?.fonts;

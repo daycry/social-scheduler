@@ -106,9 +106,9 @@ test('isolated server browser renders packaged private WOFF2 and embeds its exac
     const bytes = await fs.readFile('tests/Fixtures/fonts/SpaceGrotesk-Variable.woff2');
     const font = { id: 17, brand_id: 1, name: 'Space Grotesk', family: 'Space Grotesk', weight: 400, style: 'normal', format: 'woff2', mime: 'font/woff2', size: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex'), status: 'ready', file_url: `data:font/woff2;base64,${bytes.toString('base64')}` };
     const document = blankDocument(400, 160);
-    document.pages[0].elements = [newElement('text', { x: 10, y: 10, width: 380, height: 120, text: 'Marca 123 MmW', fontFamily: font.family, fontSize: 48, fill: '#111111' })];
+    document.pages[0].elements = [newElement('text', { x: 10, y: 10, width: 380, height: 120, text: 'Marca 123 MmW', fontFamily: 'Arial', fontSize: 48, fill: '#111111' })];
     const [fallback] = await render(document, 'png', [document.pages[0].id]);
-    document.pages[0].elements[0].font_id = font.id;
+    Object.assign(document.pages[0].elements[0], { font_id: font.id, fontFamily: font.family });
     const [explicit] = await render(document, 'png', [document.pages[0].id], [], [font]);
     assert.notDeepEqual(explicit.bytes, fallback.bytes);
     const [svg] = await render(document, 'svg', [document.pages[0].id], [], [font]);

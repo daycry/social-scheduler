@@ -61,7 +61,7 @@ export async function attachFrameCaptions(scene, document, globalTime, fonts = [
     try {
         const objects = await objectsFor(document, cues, registry);
         scene.canvas.add(...objects); scene.canvas.renderAll();
-        return { ...scene, fontFaces: () => [...new Map([...scene.fontFaces(), ...registry.svgFaces()].map(face => [face.family, face])).values()],
+        return { ...scene, fontFaces: () => [...new Map([...scene.fontFaces(), ...registry.svgFaces()].map(face => [`${face.family}:${face.style}`, face])).values()],
             dispose: async () => { try { await scene.dispose(); } finally { registry.dispose(); } } };
     } catch (error) { registry.dispose(); throw error; }
 }

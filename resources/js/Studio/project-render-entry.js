@@ -1,5 +1,8 @@
 import { compileTimeline } from './timeline.js';
 import { createTimelinePreview } from './timeline-preview.js';
+import { setStudioFontLibraryUrls } from './font-library.js';
+
+globalThis.configureStudioRendererFonts = setStudioFontLibraryUrls;
 
 let renderer = null, plan = null, output = null;
 globalThis.prepareStudioProject = async ({ document, assets = [], fonts = [], renderScale = 1 }) => {

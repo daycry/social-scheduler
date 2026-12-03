@@ -32,12 +32,13 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 |------|------------|-------|----------|------------------|-------------|--------------|
 | Fase 1 — Vista previa por MCP (brecha 2) | 3 | 3 | 100% | 9h | 1.22h | 364k |
 | Fase 2 — Importación de audio y fuentes desde URL (brecha 1) | 4 | 4 | 100% | 17h | 2.29h | 688k |
-| Fase 3 — Pesos tipográficos 100-900 (brecha 4) | 3 | 4 | 75% | 14h | 1.89h | 567k |
-| Fase 4 — Presets de formato por red (brecha 5) | 0 | 3 | 0% | 8h | 1.08h | 324k |
-| Fase 5 — Dirección de entrada en animaciones slide (brecha 6) | 0 | 2 | 0% | 5h | 0.68h | 202k |
+| Fase 3 — Pesos tipográficos 100-900 (brecha 4) | 4 | 4 | 100% | 14h | 1.89h | 567k |
+| Fase 4 — Presets de formato por red (brecha 5) | 3 | 3 | 100% | 8h | 1.08h | 324k |
+| Fase 5 — Dirección de entrada en animaciones slide (brecha 6) | 2 | 2 | 100% | 5h | 0.68h | 202k |
+| Fase 8 — Plantillas de sistema de calidad (ampliación) | 2 | 4 | 50% | 22h | 2.98h | 890k |
 | Fase 6 — Lienzo: perspectiva, máscaras de trazado y grupos (brecha 3) | 0 | 4 | 0% | 18h | 2.43h | 729k |
 | Fase 7 — Cierre transversal | 0 | 2 | 0% | 5h | 0.68h | 202k |
-| **TOTAL** | **10** | **22** | **45%** | **76h** | **10.26h** | **3078k** |
+| **TOTAL** | **18** | **26** | **69%** | **98h** | **13.24h** | **3968k** |
 
 ## Fase 1 — Vista previa por MCP (brecha 2)
 
@@ -275,7 +276,7 @@ Producción (2026-12-03, deploy a701791d): manage_studio_font import_url creó l
 
 ## Fase 3 — Pesos tipográficos 100-900 (brecha 4)
 
-**Estado**: en-progreso · **Estimado**: 14h · **Real**: — · **Tokens est.**: 567k
+**Estado**: completada · **Estimado**: 14h · **Real**: — · **Tokens est.**: 567k
 
 **Correcciones de revisión (2026-12-03).** El inspector conserva el peso al cambiar de familia del sistema y parte del peso actual para buscar la cara de marca más cercana. El selector de peso de gráficos y subtítulos vuelve a resolver por familia. Fabric registra la cara con su peso real y solicita el peso superior cuando procede, también en el render estático y AV. Las plantillas y la aplicación del kit conservan la familia y el peso del texto. El historial registra los usos implícitos y protege también los archivos incorporados después de guardar. La versión del catálogo invalida las vistas previas y miniaturas de la marca. PHP y JS comparten el fixture de resolución. El test de navegador usa dos WOFF2 estáticos, comprueba los píxeles y vuelve a la ruta de exportación de producción.
 
@@ -370,7 +371,7 @@ Producción (2026-12-03, deploy a701791d): manage_studio_font import_url creó l
 ### T-11 — Documentar y probar en producción los pesos
 
 - **Descripción**: Guía actualizada; en producción, un diseño de aipocalipsis con una familia en dos pesos (p. ej. 300 y 800) previsualizado con `preview_design`.
-- **Estado**: en-progreso
+- **Estado**: completada
 - **Clase**: documentación y prueba de aceptación en producción
 - **Tiempo humano**: est. 2h · real —
 - **Tiempo IA (ejec.)**: est. 0.27h · real —
@@ -384,11 +385,13 @@ Producción (2026-12-03, deploy a701791d): manage_studio_font import_url creó l
 
 **Criterios de aceptación**
 - [x] La guía y el contrato documentan pesos numéricos, resolución de familia y prioridad de `font_id`.
-- [ ] Producción: diseño de prueba con dos pesos visibles, id comunicado al usuario.
+- [x] Producción: diseño de prueba con dos pesos visibles, id comunicado al usuario.
+
+- Producción (2026-12-03, deploy e8071474): fuentes 7 (Space Grotesk 300) y 8 (700) importadas por URL; el diseño 8 usa 300, 700 y 900 sin `font_id` y `preview_design` muestra los tres pesos (900 con el fichero 700 y negrita sintética).
 
 **Subtareas**
 - [x] Actualizar guía
-- [ ] Prueba en producción
+- [x] Prueba en producción
 
 **Notas**. TDD n/a para documentación. Pendiente el ID de la prueba de aipocalipsis en producción.
 
@@ -406,7 +409,7 @@ Producción (2026-12-03, deploy a701791d): manage_studio_font import_url creó l
 
 ## Fase 4 — Presets de formato por red (brecha 5)
 
-**Estado**: en-progreso · **Estimado**: 8h · **Real**: — · **Tokens est.**: 324k
+**Estado**: completada · **Estimado**: 8h · **Real**: — · **Tokens est.**: 324k
 
 ### T-12 — Fuente única de presets compartida web ↔ MCP
 
@@ -467,7 +470,7 @@ Producción (2026-12-03, deploy a701791d): manage_studio_font import_url creó l
 ### T-14 — Documentar y probar en producción los presets
 
 - **Descripción**: Guía, descripción e instrucciones MCP. La prueba en producción consiste en crear una pieza de 1080 × 1920 con `instagram_reel`.
-- **Estado**: en-progreso
+- **Estado**: completada
 - **Clase**: documentación y prueba de aceptación en producción
 - **Tiempo humano**: est. 2h · real —
 - **Tiempo IA (ejec.)**: est. 0.27h · real —
@@ -481,18 +484,20 @@ Producción (2026-12-03, deploy a701791d): manage_studio_font import_url creó l
 
 **Criterios de aceptación**
 - [x] Guía, descripciones MCP, instrucciones del servidor y notas de cambios actualizadas.
-- [ ] Producción: diseño creado por preset con id comunicado al usuario.
+- [x] Producción: diseño creado por preset con id comunicado al usuario.
+
+- Producción (2026-12-03, deploy d519eecc): `create_design` con `preset: instagram_reel` y sin dimensiones creó el diseño 9 a 1080×1920.
 
 **Subtareas**
 - [x] Actualizar guía
-- [ ] Prueba en producción
+- [x] Prueba en producción
 
 - RED: `StudioApiMcpTest.php` detectó que `initialize` no explicaba cómo elegir `preset` o las dimensiones del documento · 2026-12-03.
 - TDD n/a para la prosa de la guía y los changelogs. El usuario realiza la prueba en producción.
 
 ## Fase 5 — Dirección de entrada en animaciones slide (brecha 6)
 
-**Estado**: en-progreso · **Estimado**: 5h · **Real**: — · **Tokens est.**: 202k
+**Estado**: completada · **Estimado**: 5h · **Real**: — · **Tokens est.**: 202k
 
 ### T-15 — Corregir la semántica de `slide_*` en la fase `in`
 
@@ -525,7 +530,7 @@ Producción (2026-12-03, deploy a701791d): manage_studio_font import_url creó l
 ### T-16 — Etiquetas del editor y prueba en producción
 
 - **Descripción**: Revisar `ObjectAnimationFields.vue` para que las etiquetas describan el movimiento real, documentar y volver a exportar un MP4 de prueba.
-- **Estado**: en-progreso
+- **Estado**: completada
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Tiempo humano**: est. 2h · real —
 - **Tiempo IA (ejec.)**: est. 0.27h · real —
@@ -539,12 +544,14 @@ Producción (2026-12-03, deploy a701791d): manage_studio_font import_url creó l
 
 **Criterios de aceptación**
 - [x] Las etiquetas y la guía describen la dirección de entrada y salida sin ambigüedad.
-- [ ] Producción: export MP4 con `slide_up` donde el texto entra desde abajo; id comunicado al usuario.
+- [x] Producción: export MP4 con `slide_up` donde el texto entra desde abajo; id comunicado al usuario.
+
+- Producción (2026-12-03, deploy d519eecc): export 12 (MP4 del diseño 9): `preview_design` a 0,4 s muestra el texto por debajo de la guía y a 2 s centrado en ella.
 
 **Subtareas**
 - [x] Ajustar etiquetas
 - [x] Documentar
-- [ ] Exportar y comprobar con `preview_design`
+- [x] Exportar y comprobar con `preview_design`
 
 - RED: `studio-common-controls.test.mjs` encontró «Deslizar desde/hacia arriba» en la entrada donde debía mostrar «Deslizar hacia arriba (entra desde abajo)» · 2026-12-03.
 - TDD n/a para la prosa de la guía y los changelogs. El usuario realiza la exportación MP4 en producción.
@@ -561,6 +568,132 @@ Producción (2026-12-03, deploy a701791d): manage_studio_font import_url creó l
 | `npm run format:check` | Correcto. |
 | `npm run typecheck` | Correcto, incluidos los tres E2E actualizados. |
 | `npx eslint --max-warnings 0` | Correcto sobre los `.vue`, `.js` y `.mjs` modificados. |
+
+## Fase 8 — Plantillas de sistema de calidad (ampliación del usuario, se ejecuta tras la Fase 5)
+
+**Estado**: en-progreso · **Estimado**: 22h · **Real**: — · **Tokens est.**: 890k
+
+> Pedido por el usuario el 2026-12-03 («buenas plantillas y de calidad»). Dirección de arte en [`templates-art-direction.md`](./templates-art-direction.md). No se copian plantillas ni recursos de Canva: el conector de Canva no da acceso a su biblioteca y su licencia no permite redistribuirlas.
+
+### T-23 — Biblioteca tipográfica del Estudio (OFL) idéntica en editor y render
+
+- **Descripción**: Empaquetar las familias OFL de la dirección de arte desde paquetes `@fontsource`/`@fontsource-variable` y cargarlas desde los mismos ficheros en el editor (FontFace), el render estático, el AV, las miniaturas y `preview_design`. El selector de familias muestra la biblioteca y las fuentes de la marca. Georgia, Verdana, Trebuchet MS y Times New Roman salen del selector y una migración las sustituye en los documentos por su equivalente (serif → Lora, sans → Inter).
+- **Estado**: completada
+- **Clase**: capacidad nueva (test RED escrito antes del código)
+- **Tiempo humano**: est. 6h · real —
+- **Tiempo IA (ejec.)**: est. 0.81h · real —
+- **Supervisión**: est. 0.2h (≈25 % IA) · real —
+- **Previsión IA**: 243k tok · ⚠️ verificar €
+- **Dependencias**: T-08, T-09
+- **Tipo**: fullstack
+- **Archivos**: `resources/js/Studio/font-library.json`, módulos de fuentes y selectores del Estudio, render estático y AV, `StudioFontLibrary.php`, `StudioTypographyMigration.php`, migración `2026_12_03_180200_replace_studio_legacy_font_families.php`, herramientas y guía MCP.
+- **Cubre (tests)**: `studio-font-library.test.mjs`, `studio-font-library.browser.test.mjs`, `StudioFontLibraryTest.php` y pruebas existentes de pesos y selectores.
+- **Verificación**: Vite emitió 21 WOFF2 latinos idénticos byte a byte a los instalados y compiló los dos renderers. Pest verificó la validación sin subidas, la migración recursiva de diseños y revisiones, las huellas AV y el rollback. Chromium devolvió `spawn EPERM` antes de comparar glifos y verificar el SVG.
+
+**Criterios de aceptación**
+- [x] Las familias de la biblioteca están disponibles en todas las marcas sin subirlas, con sus pesos reales.
+- [x] El render del servidor no depende de fuentes instaladas en el sistema para esas familias.
+- [x] Ningún documento guardado conserva Georgia, Verdana, Trebuchet MS ni Times New Roman tras la migración.
+- [x] MCP documenta las familias disponibles.
+
+**Subtareas**
+- [x] Ejecutar el test de navegador que compara los glifos con Arial y verifica los bytes WOFF2 embebidos en SVG.
+- [x] Empaquetar y servir la biblioteca
+- [x] Selector y migración
+
+- RED: `studio-font-library.test.mjs` detectó que faltaba el catálogo, obtuvo la familia del sistema `Inter` y registró cero caras al solicitar los dos estilos · 2026-12-03.
+- RED: `StudioFontLibraryTest.php` detectó que MCP omitía los rangos y que faltaba la migración de familias · 2026-12-03.
+- Los selectores agrupan las familias por categoría y por marca. Una cara privada activa de la misma familia tiene prioridad. El render estático, el AV, las miniaturas y la vista previa sirven únicamente los WOFF2 de la lista del catálogo. Las plantillas actuales usan Arial como familia de sistema predeterminada.
+
+### T-24 — Arnés de calidad de plantillas
+
+- **Descripción**: Script de hoja de contactos con el render real y test automático por plantilla: se crea, valida y renderiza; ningún texto desborda su caja ni la zona segura del preset; contraste mínimo de cada texto sobre su fondo real con el kit por defecto y con un kit oscuro.
+- **Estado**: completada
+- **Clase**: capacidad nueva (test RED escrito antes del código)
+- **Tiempo humano**: est. 4h · real —
+- **Tiempo IA (ejec.)**: est. 0.54h · real —
+- **Supervisión**: est. 0.14h (≈25 % IA) · real —
+- **Previsión IA**: 162k tok · ⚠️ verificar €
+- **Dependencias**: T-12
+- **Tipo**: testing
+- **Archivos**: `scripts/studio/template-sheet.mjs`, `tests/frontend/studio-template-quality.browser.test.mjs`
+- **Cubre (tests)**: `studio-template-sheet.test.mjs` y `studio-template-quality.browser.test.mjs`.
+- **Verificación**: Node validó la selección por clave, todas las páginas y la aplicación del kit. Vite compiló el módulo de medición. La ejecución en Chromium quedó bloqueada con `spawn EPERM`.
+
+**Criterios de aceptación**
+- [x] El script genera una hoja de contactos de todo el catálogo.
+- [x] El test falla si un texto desborda, invade la zona segura o no llega al contraste mínimo.
+
+**Subtareas**
+- [x] Script de hoja de contactos
+- [x] Test de calidad
+
+- RED: `studio-template-sheet.test.mjs` detectó que faltaba el generador de hojas de contactos · 2026-12-03.
+- El script genera `template-sheet.png` desde el render real y admite `--key` y `--kit`. El test mide las cajas con Fabric y usa la máscara de los glifos para la zona segura y para comparar el PNG con el fondo efectivo. La lista de excepciones del catálogo actual se estimó con las cajas, la reserva Arial y la composición de colores. Queda por confirmarla en Chromium y generar el PNG.
+
+**Verificación del orquestador (2026-12-03)**: `npm run build` y `npm run test:browser` en Chromium real: 68/68 tras renombrar en `studio-advanced-rendering.test.mjs` la familia privada de prueba (Space Grotesk pasó a ser de la biblioteca); `studio-font-library.browser.test.mjs` y `studio-template-quality.browser.test.mjs` en verde. Se restauró la migración de pesos ya ejecutada en producción a su versión desplegada (no se modifican migraciones ejecutadas).
+
+**Verificación local de T-23 y T-24 (2026-12-03)**
+
+| Comando | Resultado |
+|---|---|
+| `php vendor/bin/pint --dirty --test` | Correcto. Los nuevos archivos PHP también pasaron Pint dirigido. |
+| `php vendor/bin/pest tests/Feature/Studio tests/Feature/Mcp --compact` | 1.296 aprobadas, 9 omitidas, 13.585 aserciones. |
+| Node unitario por archivo | 108 archivos, 946 pruebas aprobadas y 31 fallos en pruebas que lanzan subprocesos. El diagnóstico directo devolvió `EPERM` con Node, npx, Python y FFmpeg. Los nuevos unitarios de biblioteca y hoja de contactos pasaron. |
+| `npm run format:check` | Correcto. |
+| `npm run typecheck` | Correcto. |
+| `npx eslint` sobre el JavaScript, MJS y Vue tocados | Correcto. |
+| Tests de navegador | Ambos se iniciaron por archivo y Chromium devolvió `spawn EPERM`. Quedan pendientes el SVG y los píxeles de la biblioteca, la hoja de contactos de 64 plantillas y 78 páginas y la comprobación de sus excepciones. |
+
+### T-25 — Catálogo nuevo de plantillas de sistema
+
+- **Descripción**: Sustituir el catálogo actual por las 12 familias de la dirección de arte en cuadrado, feed y story/reel (carrusel: 3 páginas en feed) y las plantillas de presentación y vídeo, con campos editables, ranuras de kit, zona segura y animación de entrada en stories y reels. Se borra el generador anterior sin compatibilidad.
+- **Estado**: pendiente
+- **Clase**: cambio de comportamiento (test RED escrito antes del código)
+- **Tiempo humano**: est. 9h · real —
+- **Tiempo IA (ejec.)**: est. 1.22h · real —
+- **Supervisión**: est. 0.3h (≈25 % IA) · real —
+- **Previsión IA**: 365k tok · ⚠️ verificar €
+- **Dependencias**: T-23, T-24
+- **Tipo**: frontend
+- **Archivos**: `resources/js/Studio/templates.js`, `resources/js/Studio/templates-social.js`, `tests/frontend/studio-templates.test.mjs`
+- **Cubre (tests)**: —
+- **Verificación**: `npm run test:browser` y `npm run test:unit` en verde; hoja de contactos revisada por el orquestador
+
+**Criterios de aceptación**
+- [ ] Las 12 familias existen en los formatos indicados y pasan el arnés de calidad.
+- [ ] Cada plantilla declara sus campos editables y adopta el kit de la marca.
+- [ ] Stories y reels llevan entrada escalonada; feed es estático.
+- [ ] La revisión visual de la hoja de contactos no deja defectos abiertos.
+
+**Subtareas**
+- [ ] Tests RED del catálogo
+- [ ] Familias 1-6
+- [ ] Familias 7-12 y presentación/vídeo
+- [ ] Revisión visual e iteración
+
+### T-26 — Plantillas de marca recreadas y prueba en producción
+
+- **Descripción**: Recrear por MCP los dos diseños propios del usuario en Canva como plantillas de su marca: «LIBRE Instagram post» en aipocalipsis (marca 1) y «Tu historia - WHICH COLOR WINS?» en Marble party race (marca 2), y previsualizar en producción una plantilla de sistema por familia aplicada con el kit de aipocalipsis.
+- **Estado**: pendiente
+- **Clase**: capacidad nueva (test RED escrito antes del código)
+- **Tiempo humano**: est. 3h · real —
+- **Tiempo IA (ejec.)**: est. 0.41h · real —
+- **Supervisión**: est. 0.1h (≈25 % IA) · real —
+- **Previsión IA**: 120k tok · ⚠️ verificar €
+- **Dependencias**: T-25
+- **Tipo**: docs
+- **Archivos**: —
+- **Cubre (tests)**: —
+- **Verificación**: `preview_design` en producción de cada plantilla; ids comunicados al usuario
+
+**Criterios de aceptación**
+- [ ] «LIBRE» existe como plantilla de aipocalipsis (marca 1) y «WHICH COLOR WINS?» como plantilla de Marble party race (marca 2), y ambas se previsualizan bien.
+- [ ] Una plantilla por familia se aplica con el kit de aipocalipsis y se previsualiza sin defectos.
+
+**Subtareas**
+- [ ] Recrear las dos plantillas de marca
+- [ ] Prueba en producción
 
 ## Fase 6 — Lienzo: perspectiva, máscaras de trazado y grupos (brecha 3)
 
@@ -689,6 +822,10 @@ Producción (2026-12-03, deploy a701791d): manage_studio_font import_url creó l
 - **Archivos**: `docs/guias/estudio-api-mcp.md`, `app/Mcp/Servers/SchedulerServer.php`, `tests/Feature/Mcp/McpNewToolsTest.php`
 - **Cubre (tests)**: —
 - **Verificación**: `php artisan test --compact tests/Feature/Mcp` → todos en verde
+
+**Hallazgos de producción a cubrir aquí**
+- La guía no dice que `angle` de los degradados lineales está en grados matemáticos (0 = izquierda→derecha, 90 = arriba→abajo), distinto de CSS; un agente que siga la convención CSS obtiene un degradado horizontal (diseño 9).
+- `import_url` de fuentes estáticas de @fontsource leyó la familia como «Space Grotesk Light» en los pesos 300 y 700 (nombre de la instancia por defecto): el sondeo debe preferir la familia tipográfica (nameID 16) y no usar el nombre de subfamilia; se esquivó con `family` explícito (fuentes 7 y 8).
 
 **Criterios de aceptación**
 - [ ] Ninguna descripción contradice el comportamiento nuevo (grep de `base64` y `normal|bold`).

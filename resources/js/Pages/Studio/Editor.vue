@@ -1046,7 +1046,6 @@ const {
                         :page-start="timelinePageStart ?? 0"
                         :assets="localAssets"
                         :fonts="localFonts"
-                        :kit-fonts="kit.fonts"
                         :brand-id="initialContext.brandId"
                         :apply-captions="applyCaptions"
                         :selected-audio-id="selectedAudioId"

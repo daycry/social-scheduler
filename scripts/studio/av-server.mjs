@@ -4,6 +4,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
 import { sourceFile } from './av-files.mjs';
+import { libraryFontFiles } from './library-font-files.mjs';
 
 /** A token-scoped loopback origin streams private files with Range/backpressure; no giant JSON assets. */
 export async function openResourceServer(directory, assets = [], fonts = []) {
@@ -33,6 +34,8 @@ export async function openResourceServer(directory, assets = [], fonts = []) {
         resources.set(`/${token}/fonts/${font.id}`, { file, size: stat.size, mime: 'font/woff2' });
         fontData.push({ ...font, file: undefined, file_url: `/${token}/fonts/${font.id}` });
     }
+    const fontLibrary = await libraryFontFiles();
+    for (const font of fontLibrary) resources.set(`/${token}/font-library/${font.name}`, font);
     const home = `/${token}/`, html = '<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;overflow:hidden}canvas{display:block}</style></head><body></body></html>';
     const server = http.createServer(async (request, response) => {
         response.setHeader('Cache-Control', 'no-store'); response.setHeader('X-Content-Type-Options', 'nosniff');
@@ -63,6 +66,7 @@ export async function openResourceServer(directory, assets = [], fonts = []) {
     const origin = `http://127.0.0.1:${server.address().port}`;
     return { url: origin + home, assets: media.map(asset => ({ ...asset, studio_url: origin + asset.studio_url, preview_url: origin + asset.preview_url })),
         fonts: fontData.map(font => ({ ...font, file_url: origin + font.file_url })),
+        fontUrls: Object.fromEntries(fontLibrary.map(({ name }) => [name, `${origin}/${token}/font-library/${name}`])),
         allows: url => url === origin + home || url.startsWith(origin) && resources.has(url.slice(origin.length)),
         async close() { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); } };
 }

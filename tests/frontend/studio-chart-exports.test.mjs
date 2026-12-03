@@ -2,13 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import os from 'node:os';
 import { createHash } from 'node:crypto';
-const project=fileURLToPath(new URL('../../',import.meta.url));
-const source=await fs.readFile(new URL('../../scripts/studio/render.mjs',import.meta.url),'utf8');
+import { prepareStudioRenderInput } from '../../scripts/studio/render-input.mjs';
 const digest=data=>createHash('sha256').update(data).digest('hex');
 async function fixture() {
- const root=path.join(project,'storage/framework/testing/t12-chart-static-exports/node-'+Math.random().toString(16).slice(2));
+ const root=await fs.mkdtemp(path.join(os.tmpdir(), 'studio-chart-static-exports-'));
  const output=path.join(root,'studio-exports/1/7/11111111-1111-4111-8111-111111111111');
  await fs.mkdir(path.join(output,'datasets'),{recursive:true});
  const bytes=Buffer.from('{"columns":[],"rows":[]}');const sha256=digest(bytes);
@@ -17,9 +16,7 @@ async function fixture() {
  return {output,descriptor};
 }
 async function prepare(output,descriptors, fileSystem = fs) {
- const body=source.slice(source.indexOf('const project ='),source.indexOf('const html =')).replaceAll('import.meta.url',JSON.stringify(pathToFileURL(path.join(project,'scripts/studio/render.mjs')).href));
- const run=new (Object.getPrototypeOf(async function(){}).constructor)('fs','path','fileURLToPath','createHash','process',body+';return {input,resources};');
- return run(fileSystem,path,fileURLToPath,createHash,{argv:['node','render.mjs',output],stdin:(async function*(){yield Buffer.from(JSON.stringify({chartFiles:descriptors,brandId:1}));})()});
+ return prepareStudioRenderInput({chartFiles:descriptors,brandId:1},output,fileSystem);
 }
 test('server maps verified canonical chart files to closed synthetic URLs and removes private names',async()=>{
  const {output,descriptor}=await fixture();const {input,resources}=await prepare(output,[descriptor]);
@@ -57,8 +54,8 @@ test('frame rendering forwards chart resources in old and timeline schemas',asyn
 test('isolated render creates an explicitly offline registry and disposes only its own on failure',async()=>{
  const body=await loadBody('resources/js/Studio/render-entry.js');let opts,passed,disposed=0;
  const own={dispose(){disposed++;}};
- const run=new AsyncFunction('exportDesign','createChartResources',body);
- await run(async(_doc,options)=>{passed=options;throw new Error('export failed');},options=>{opts=options;return own;});
+ const run=new AsyncFunction('exportDesign','createChartResources','setStudioFontLibraryUrls',body);
+ await run(async(_doc,options)=>{passed=options;throw new Error('export failed');},options=>{opts=options;return own;},()=>{});
  await assert.rejects(globalThis.renderStudioFiles({document:{pages:[{elements:[{type:'chart'}]}]},assets:[],brandId:7,chartDescriptors:[]}),/export failed/);
  assert.equal(opts.offline,true);assert.deepEqual(opts.descriptors,[]);assert.equal(passed.chartResources,own);assert.equal(disposed,1);
 });

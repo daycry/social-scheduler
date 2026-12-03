@@ -44,7 +44,7 @@ Hestia resuelve `../app/public` desde `public_html` del mismo dominio y reconstr
 
 - `nginx-overrides.conf`: `client_max_body_size`, cabeceras de seguridad, bloqueo de ficheros ocultos y `/up` sin logs. Las instrucciones de copia estan en la cabecera del fichero. `nginx-http-map.conf` va aparte, a `/etc/nginx/conf.d/` (nivel http): evita que Nginx duplique la `Referrer-Policy` que ya envia PHP en `/oauth/authorize`.
 - PHP-FPM (pool del dominio, `/etc/php/8.4/fpm/pool.d/<DOMINIO>.conf`): `upload_max_filesize = 512M`, `post_max_size = 512M`, `memory_limit = 256M`, `max_execution_time = 300` (con media local los vídeos pasan por PHP; con R2 bastan 64M y 120). Hestia permite fijarlos desde el panel (Editar dominio -> PHP) o con `v-change-web-domain-backend-tpl`.
-- Tras cambiar: `systemctl reload nginx php8.4-fpm`.
+- Tras cambiar: `systemctl reload nginx php8.5-fpm`.
 
 ## 4. Primera instalacion [VPS]
 
@@ -159,11 +159,11 @@ Requiere root y sustituye a las tareas 2 a 5. Mantén el scheduler y la unidad `
 Como el usuario del dominio, en la carpeta de la app, un par de minutos después de crear las tareas:
 
 ```bash
-php8.4 artisan schedule:list               # tareas programadas y su próxima ejecución
-php8.4 artisan app:health                  # «scheduler» OK (el cron corre) y la cola sin atrasos
-php8.4 artisan app:queue-probe --wait=360  # encola un job en cada cola y espera a que se procese (metrics tarda hasta 5 min con cron)
-php8.4 artisan queue:failed | head         # sin fallos
-php8.4 artisan tinker --execute='echo DB::table("jobs")->selectRaw("queue, count(*) n")->groupBy("queue")->get();'   # pendientes por cola
+php8.5 artisan schedule:list               # tareas programadas y su próxima ejecución
+php8.5 artisan app:health                  # «scheduler» OK (el cron corre) y la cola sin atrasos
+php8.5 artisan app:queue-probe --wait=360  # encola un job en cada cola y espera a que se procese (metrics tarda hasta 5 min con cron)
+php8.5 artisan queue:failed | head         # sin fallos
+php8.5 artisan tinker --execute='echo DB::table("jobs")->selectRaw("queue, count(*) n")->groupBy("queue")->get();'   # pendientes por cola
 ```
 
 Pendientes que no bajan en una cola = su worker no está corriendo (revisa la tarea de cron o la unidad systemd).
@@ -191,9 +191,9 @@ El registro público está cerrado (`REGISTRATION_ENABLED=false`): las cuentas s
 ```bash
 # Como el usuario de Hestia, en la carpeta de la app. La contraseña se pide por teclado:
 # no se ve ni queda en el historial de la shell.
-php8.4 artisan migrate:status | tail -3        # todas en «Ran»
+php8.5 artisan migrate:status | tail -3        # todas en «Ran»
 read -s -p 'Contraseña: ' SS_PASS; echo
-SS_PASS="$SS_PASS" php8.4 artisan tinker --execute='
+SS_PASS="$SS_PASS" php8.5 artisan tinker --execute='
 $u = new App\Models\User();
 $u->name = "daycry";
 $u->email = "daycry9@gmail.com";
@@ -204,7 +204,7 @@ echo "Usuario creado con id {$u->id}\n";'
 unset SS_PASS
 
 # Comprobación
-php8.4 artisan tinker --execute='echo App\Models\User::where("email","daycry9@gmail.com")->value("id");'
+php8.5 artisan tinker --execute='echo App\Models\User::where("email","daycry9@gmail.com")->value("id");'
 ```
 
 Después de entrar por primera vez:
@@ -214,7 +214,7 @@ Después de entrar por primera vez:
 - «Continuar con Google» entra en esta cuenta si el email de Google coincide y está verificado (se vincula solo la primera vez).
 - Las API keys del MCP de otro entorno no valen: conecta los clientes por OAuth contra `https://<DOMINIO>/mcp` o crea una key nueva en **API keys**.
 
-Para cambiar la contraseña más tarde, desde **Perfil**. Si se pierde, repite el bloque anterior con `$u = App\Models\User::where("email", "...")->firstOrFail();` en lugar de `new App\Models\User()` (y sin `name`/`email`). Para desactivar el doble factor de un usuario que perdió el móvil: `php8.4 artisan user:two-factor-reset <email>`.
+Para cambiar la contraseña más tarde, desde **Perfil**. Si se pierde, repite el bloque anterior con `$u = App\Models\User::where("email", "...")->firstOrFail();` en lugar de `new App\Models\User()` (y sin `name`/`email`). Para desactivar el doble factor de un usuario que perdió el móvil: `php8.5 artisan user:two-factor-reset <email>`.
 
 ## 6. Despliegue repetible (un comando)
 
@@ -239,7 +239,7 @@ Orden (la app solo esta en mantenimiento entre `down` y `up`):
 - **`bootstrap/cache`:** el build usa `composer --no-scripts` (se salta `clearCompiled`), asi que antes de `package:discover` (en el despliegue y en el rollback) se borra `bootstrap/cache/*.php`; si no, un provider quitado o anadido haria reventar el descubrimiento.
 - Alternativa si el modo in situ resulta insuficiente: releases con symlink atomico (`releases/<sha>` + `current`), no implementada.
 - Un job fallido historico **no** rompe el despliegue: `app:health` solo falla si algo esta caido (BD, cola, disco); los fallidos recientes salen como AVISO.
-- `PHP_BIN` (p. ej. `PHP_BIN=php8.4`) fija el PHP CLI y debe coincidir con `Environment=PHP_BIN=` de la unidad systemd.
+- `PHP_BIN` (por defecto `php8.5`, el PHP-FPM del dominio) fija el PHP CLI y debe coincidir con `Environment=PHP_BIN=` de la unidad systemd.
 
 ## 7. Verificacion manual (M-04) [VPS]
 

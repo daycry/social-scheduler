@@ -9,7 +9,7 @@
 # Variables (todas opcionales):
 #   APP_DIR          raiz de la app (por defecto: dos niveles por encima de este script)
 #   BRANCH           rama a desplegar (por defecto: main)
-#   PHP_BIN          binario PHP CLI (por defecto: php; p. ej. php8.4). Debe coincidir con PHP_BIN de la unidad systemd
+#   PHP_BIN          binario PHP CLI (por defecto: php8.5, el del PHP-FPM del dominio). Debe coincidir con PHP_BIN de la unidad systemd
 #   COMPOSER / NPM   comandos composer y npm (por defecto: composer, npm)
 #   CI_CHECK         check de GitHub que debe estar en verde (por defecto: tests, el job de .github/workflows/ci.yml)
 #   BACKUP_PASSFILE  frase de cifrado del volcado previo a migrate (obligatoria salvo SKIP_BACKUP=1; ver deploy/backup/README.md)
@@ -39,7 +39,7 @@ done
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_DIR="${APP_DIR:-$(cd "$SCRIPT_DIR/../.." && pwd)}"
 BRANCH="${BRANCH:-main}"
-PHP_BIN="${PHP_BIN:-php}"
+PHP_BIN="${PHP_BIN:-php8.5}"
 COMPOSER="${COMPOSER:-composer}"
 NPM="${NPM:-npm}"
 CI_CHECK="${CI_CHECK:-tests}"

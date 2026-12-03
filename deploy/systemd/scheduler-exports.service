@@ -2,7 +2,7 @@
 # Usa la conexion de cola propia `exports` (config/queue.php, retry_after 3700 s > --timeout): NO hay que tocar DB_QUEUE_RETRY_AFTER, que sigue en 180 s para
 # publish/poll. --timeout (3600) debe ser >= EXPORTS_TIMEOUT del job (ver docs/modulos/despliegue.md).
 # deploy.sh lo reinicia con --no-block: el reinicio espera a que termine la exportacion en curso (TimeoutStopSec) sin bloquear el despliegue.
-# Instalacion igual que scheduler-worker@: copiar, sustituir USUARIO/DOMINIO/PHP_BIN, `systemctl daemon-reload` y `enable --now scheduler-exports`.
+# Instalacion igual que scheduler-worker@: copiar, sustituir USUARIO/DOMINIO (y PHP_BIN si no es php8.5), `systemctl daemon-reload` y `enable --now scheduler-exports`.
 [Unit]
 Description=Social Scheduler exports queue worker
 After=network.target mysql.service mariadb.service
@@ -13,7 +13,7 @@ Type=simple
 User=USUARIO
 Group=USUARIO
 WorkingDirectory=/home/USUARIO/web/DOMINIO/app
-Environment=PHP_BIN=php
+Environment=PHP_BIN=php8.5
 # Un solo job a la vez (los ZIP grandes saturan disco y CPU). --tries=1: un fallo deja la exportacion en error y el usuario la repite.
 ExecStart=/usr/bin/env ${PHP_BIN} artisan queue:work exports --queue=exports --sleep=3 --tries=1 --timeout=3600 --max-time=7200 --max-jobs=20
 Restart=always

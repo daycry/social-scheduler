@@ -89,7 +89,7 @@ it('el rollback se puede ensayar en seco y no hace nada', function () {
 });
 
 /**
- * Ensayo completo con php, composer, npm y gh falsos y un origin git local: sin VPS, sin servicios reales.
+ * Ensayo completo con php8.5, composer, npm y gh falsos y un origin git local: sin VPS, sin servicios reales.
  *
  * @return array{root: string, app: string, env: array<string, string>}
  */
@@ -124,9 +124,9 @@ function deploySandbox(): array
     $git("$root/other", ['commit', '-q', '-am', 'dos']);
     $git("$root/other", ['push', '-q', 'origin', 'main']);
 
-    // php falso: composer instala un vendor con la marca FAKE_VENDOR; con `broken` ninguna orden artisan arranca;
+    // php8.5 falso (el PHP_BIN por defecto de deploy.sh): composer instala un vendor con la marca FAKE_VENDOR; con `broken` ninguna orden artisan arranca;
     // package:discover falla si queda un bootstrap/cache/packages.php obsoleto; migrate falla con FAIL_MIGRATE=1.
-    file_put_contents("$root/bin/php", <<<'SH'
+    file_put_contents("$root/bin/php8.5", <<<'SH'
 #!/bin/sh
 echo "php $*" >> "$LOG"
 case "$*" in
@@ -146,7 +146,7 @@ SH);
 exit 0
 SH);
     file_put_contents("$root/bin/gh", "#!/bin/sh\necho \"\${GH_STATE:-success}\"\n");
-    foreach (['php', 'composer', 'npm', 'gh'] as $bin) {
+    foreach (['php8.5', 'composer', 'npm', 'gh'] as $bin) {
         chmod("$root/bin/$bin", 0755);
     }
 

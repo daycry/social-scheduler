@@ -12,8 +12,8 @@ solo para evitar fugas de memoria), `Restart=always`, `RestartSec=5`. La unidad 
 
 ```bash
 sudo cp deploy/systemd/scheduler-worker@.service /etc/systemd/system/
-# Ajustar User=, Group=, WorkingDirectory=, ReadWritePaths= y PHP_BIN (p. ej. php8.4) a los reales del dominio en Hestia
-sudo sed -i 's#USUARIO#<usuario hestia>#g; s#DOMINIO#<dominio>#g; s#PHP_BIN=php#PHP_BIN=<php8.4>#' /etc/systemd/system/scheduler-worker@.service
+# Ajustar User=, Group=, WorkingDirectory=, ReadWritePaths= a los reales del dominio en Hestia; PHP_BIN vale php8.5 por defecto (cámbialo si el PHP del dominio es otro)
+sudo sed -i 's#USUARIO#<usuario hestia>#g; s#DOMINIO#<dominio>#g' /etc/systemd/system/scheduler-worker@.service
 sudo systemctl edit --full scheduler-worker@.service   # revisar
 systemd-analyze verify /etc/systemd/system/scheduler-worker@.service   # sin errores
 sudo systemctl daemon-reload

@@ -375,9 +375,11 @@ function chooseMask(type) {
                                 class="field mt-1 text-xs"
                                 :value="item.fill.type"
                                 @change="patch('fill', withGradientType(item.fill, $event.target.value))"
-                                ><option value="linear">Lineal</option><option value="radial">Radial</option></select
+                                ><option value="linear">Lineal</option
+                                ><option value="radial">Radial</option></select
                             ></label
-                    ></div>
+                        ></div
+                    >
                     <div class="grid grid-cols-2 gap-2"
                         ><label
                             >Color del borde<input
@@ -521,12 +523,12 @@ function chooseMask(type) {
                             :checked="!!item.shadow"
                             @change="patch('shadow',$event.target.checked ? {color:STUDIO_DOCUMENT_COLORS.shadow,blur:12,offsetX:0,offsetY:4} : null)"
                         />Sombra</label
-                    ><fieldset
-                        v-for="(layer, index) in layers"
-                        :key="index"
-                        class="mt-3 grid grid-cols-2 gap-2"
-                        ><legend v-if="layers.length > 1" class="col-span-2 flex items-center justify-between text-xs font-medium"
-                            >Sombra {{ index + 1
+                    ><fieldset v-for="(layer, index) in layers" :key="index" class="mt-3 grid grid-cols-2 gap-2"
+                        ><legend
+                            v-if="layers.length > 1"
+                            class="col-span-2 flex items-center justify-between text-xs font-medium"
+                            >Sombra
+                            {{ index + 1
                             }}<button
                                 type="button"
                                 class="btn-tool"
@@ -555,7 +557,8 @@ function chooseMask(type) {
                         class="btn-tool mt-3"
                         @click="patch('shadow', addShadowLayer(item.shadow))"
                         >Añadir sombra</button
-                    ></div>
+                    ></div
+                >
                 <div class="flex gap-2"
                     ><button type="button" class="btn-tool" @click="emit('action','flip','x')"
                         >Voltear horizontal</button

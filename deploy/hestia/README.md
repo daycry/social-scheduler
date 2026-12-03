@@ -10,6 +10,20 @@ Los pasos marcados **[VPS]** requieren acceso SSH/root y se ejecutan a mano una 
 - Extensiones PHP: `mbstring intl pdo_mysql bcmath gd curl xml zip`, y en el PHP de consola `pcntl` fuera de `disable_functions` (lo necesita `queue:work`; ver 5.1).
 - Composer 2 y Node 22: `deploy.sh` compila los assets (`npm ci && npm run build`) y no da el deploy por bueno sin `public/build/manifest.json` (sin el, todas las paginas Inertia darian 500). Con `SKIP_BUILD=1` se omite la compilacion si el build llega por otro medio, pero el manifest sigue siendo obligatorio.
 - Git y acceso de lectura al repositorio (deploy key).
+- **Node instalado con nvm** (habitual en Hestia, sin Node del sistema): el cron y systemd no cargan el `PATH` de nvm, así que fija en `.env` la ruta completa, `STUDIO_NODE_BINARY=/home/<USUARIO>/.nvm/versions/node/<VERSIÓN>/bin/node` (la da `command -v node` en una sesión con nvm cargado), y despliega con `source ~/.nvm/nvm.sh` antes de `deploy.sh`. Tras actualizar Node con nvm, actualiza también esa ruta.
+- **Runtime del Estudio** (render, quitar fondo, MP4/GIF), una vez como root y después como el usuario del dominio:
+
+  ```bash
+  # root: entorno virtual de Python y librerías de sistema de Chromium
+  apt-get install -y python3.12-venv
+  cd /home/<USUARIO>/web/<DOMINIO>/app
+  PATH=/home/<USUARIO>/.nvm/versions/node/<VERSIÓN>/bin:$PATH npx playwright install-deps chromium
+  # usuario del dominio: modelo de quitar fondos (~170 MiB, verificado por SHA-256)
+  python3 scripts/studio/setup-runtime.py --download-model
+  python3 scripts/studio/setup-runtime.py --check     # {"runtime_ready": true, "background_model_ready": true}
+  ```
+
+  Si `--download-model` falla con `ensurepip is not available`, falta `python3.12-venv`: instálalo y borra `storage/framework/studio-python` antes de repetir. `app:health` muestra `native OK … modelo` cuando todo está listo.
 - `ffprobe` (paquete `ffmpeg`) en el PATH del usuario de PHP-FPM y de los workers: se usa para leer duracion, fps y codec de los videos subidos (`FFPROBE_BINARY` si esta en otra ruta). Sin el, los videos se rechazan al subirlos.
 - `ffmpeg` (el mismo paquete) en el PATH de los workers (`FFMPEG_BINARY` si esta en otra ruta): reduce las fotos de movil para Bluesky (2 MB) con poca memoria (~30 MB de PHP para 24 MP). Sin el se usa GD, que con `memory_limit=256M` no puede con fotos de mas de ~14 MP y la publicacion falla con un mensaje claro. No hace falta `ext-exif`.
 - Media: **disco local** (`MEDIA_DISK=local`, por defecto en `.env.production.example`; ver `docs/modulos/despliegue.md` → Almacenamiento de media) o R2. Solo con R2: CORS del bucket (subida directa del navegador, T-17): permitir `PUT` desde el dominio de la app, cabeceras `Content-Type` y exponer `ETag` (lo necesita el multipart). Sin esto la subida falla en el navegador aunque las URLs prefirmadas sean correctas.
@@ -66,6 +80,8 @@ El scheduler (`schedule:run`, cada minuto) solo **encola** el trabajo; los **wor
 ### 5.1 Opción A: desde el panel de Hestia (cron), la de este despliegue
 
 En **Hestia → usuario → CRON → Añadir tarea**, configura cinco tareas e instala la unidad systemd de `studio` (ver 5.1-bis). `<USUARIO>` y `<DOMINIO>` son los del dominio y los cron se ejecutan desde `app/`. Usa la ruta completa de PHP que te dé `which php` en tu sesión.
+
+**Crea las tareas siempre desde el panel (o con `v-add-cron-job` como root), nunca con `crontab -e`.** Hestia guarda su propia lista y regenera el crontab del usuario cada vez que se añade o edita una tarea (o con `v-rebuild-cron-jobs`): lo añadido a mano desaparece sin aviso. Tras crearlas, `crontab -l | grep -c queue:work` debe dar el número de workers esperado, sin duplicados.
 
 **Antes de crear los workers: `pcntl` en el PHP de consola.** `queue:work` usa `pcntl_signal` para cortar un job colgado (`--timeout`) y pararse limpio. Hestia lo deja en `disable_functions`, y el worker falla con `Call to undefined function Illuminate\Queue\pcntl_signal()`. Se habilita **solo en el PHP de consola** (`cli`), no en el de la web (PHP-FPM), como root:
 
@@ -195,8 +211,8 @@ php8.5 artisan migrate:status | tail -3        # todas en «Ran»
 read -s -p 'Contraseña: ' SS_PASS; echo
 SS_PASS="$SS_PASS" php8.5 artisan tinker --execute='
 $u = new App\Models\User();
-$u->name = "daycry";
-$u->email = "daycry9@gmail.com";
+$u->name = "<NOMBRE>";
+$u->email = "<EMAIL>";
 $u->password = getenv("SS_PASS");        // el modelo la guarda con hash (cast `hashed`)
 $u->email_verified_at = now();           // sin esto la app pide verificar el email antes de entrar
 $u->save();
@@ -204,7 +220,7 @@ echo "Usuario creado con id {$u->id}\n";'
 unset SS_PASS
 
 # Comprobación
-php8.5 artisan tinker --execute='echo App\Models\User::where("email","daycry9@gmail.com")->value("id");'
+php8.5 artisan tinker --execute='echo App\Models\User::where("email","<EMAIL>")->value("id");'
 ```
 
 Después de entrar por primera vez:
@@ -215,6 +231,67 @@ Después de entrar por primera vez:
 - Las API keys del MCP de otro entorno no valen: conecta los clientes por OAuth contra `https://<DOMINIO>/mcp` o crea una key nueva en **API keys**.
 
 Para cambiar la contraseña más tarde, desde **Perfil**. Si se pierde, repite el bloque anterior con `$u = App\Models\User::where("email", "...")->firstOrFail();` en lugar de `new App\Models\User()` (y sin `name`/`email`). Para desactivar el doble factor de un usuario que perdió el móvil: `php8.5 artisan user:two-factor-reset <email>`.
+
+## 5 ter. Correo saliente [VPS]
+
+La app entrega el correo (avisos de reconexión, fallos de publicación, verificación de email, resúmenes) al Exim local de Hestia, y Exim lo reenvía por un **relay SMTP** de un proveedor transaccional (Brevo, Mailgun, SES…). Sin relay, muchos VPS no pueden entregar: el proveedor de red bloquea la salida a los puertos de correo.
+
+### 1. La app → Exim
+
+```dotenv
+MAIL_MAILER=smtp
+MAIL_HOST=<HOSTNAME_DEL_SERVIDOR>     # el nombre del certificado de Exim, NO localhost
+MAIL_PORT=25
+MAIL_USERNAME=…                       # usuario SMTP de Hestia, si Exim exige autenticación
+MAIL_PASSWORD=…
+MAIL_FROM_ADDRESS="no-reply@<DOMINIO_REMITENTE>"
+```
+
+- Exim ofrece STARTTLS con el certificado del **hostname del servidor**, no de `localhost`. Con `MAIL_HOST=localhost` todo envío falla con `Peer certificate subjectAltName did not match expected name 'localhost'`. Comprueba el nombre con `openssl s_client -connect 127.0.0.1:25 -starttls smtp </dev/null 2>/dev/null | openssl x509 -noout -subject` y que resuelve a `127.0.0.1` dentro del propio servidor (`getent hosts <HOSTNAME_DEL_SERVIDOR>`; Hestia lo añade a `/etc/hosts`).
+- `MAIL_FROM_ADDRESS` debe usar un dominio autenticado en el proveedor (paso 3).
+- Tras cambiar el `.env`: `php8.5 artisan config:cache && php8.5 artisan queue:restart`.
+
+### 2. Puertos de salida
+
+Antes de elegir puerto, comprueba cuáles salen del servidor:
+
+```bash
+for p in 25 465 587 2525; do printf "%s: " $p; curl -4 -s -o /dev/null --max-time 6 -w "ok\n" telnet://<HOST_DEL_RELAY>:$p </dev/null || echo bloqueado; done
+```
+
+Es habitual que 25, 465 y 587 estén bloqueados en la red del proveedor (no en el firewall del VPS: `iptables -S OUTPUT` acepta todo y el firewall de red del panel del proveedor está vacío). Brevo, Mailgun y otros admiten el **2525** precisamente para este caso.
+
+### 3. Dominio remitente en el proveedor
+
+- Autentica en el proveedor el dominio de `MAIL_FROM_ADDRESS` y crea los registros que indique: TXT de verificación, **DKIM** (en Cloudflare, los CNAME de DKIM van **sin proxy**, nube gris) y **DMARC**. Empieza con `p=none` (solo informes): si el dominio también envía desde otro servicio (buzones del registrador, por ejemplo) aún sin DKIM propio, una política estricta rechazaría ese correo.
+- Los registros del proveedor no tocan los `MX`: el correo entrante del dominio sigue donde estaba.
+- Si el proveedor tiene **lista de IP autorizadas** activada para SMTP (Brevo: Ajustes → Seguridad → IP autorizadas), añade la **IPv4 pública del servidor** (`curl -4 -s https://api.ipify.org`). El relay suele resolver solo a IPv4, así que autorizar la IPv6 no basta.
+- Usa una **clave SMTP** (Brevo: `xsmtpsib-…`, en SMTP y API → SMTP), no una clave de API (`xkeysib-…`) ni la contraseña de la cuenta. El usuario es el *login SMTP* que muestra esa página, no el email de la cuenta.
+
+### 4. Relay global en Hestia
+
+En el panel, como administrador: **Configuración del servidor → Configurar → Mail Server → Global SMTP Relay**, con host, puerto (el que salga en el paso 2), usuario y clave SMTP. Hestia lo escribe en `/etc/exim4/smtp_relay.conf` y lo aplica a todo el correo del servidor.
+
+- Al abrir el formulario, el campo **Password aparece vacío** aunque haya una clave guardada: si cambias otro campo, vuelve a pegar la clave antes de guardar.
+- Entra al panel por su portada y navega por los menús: un enlace directo a `/edit/server/` responde «Potential CSRF use detected».
+
+### 5. Verificación (root)
+
+```bash
+exim -qff; sleep 20                                   # reintenta ya la cola
+grep -E "<DESTINATARIO>|smtp_relay" /var/log/exim4/mainlog | tail -n 8
+exim -bpc                                             # mensajes que siguen en cola
+```
+
+| En el log | Significa | Qué hacer |
+|---|---|---|
+| `=> … R=send_via_smtp_relay … C="250 … queued"` | Entregado al relay | Nada; si no llega, mira spam y los registros del proveedor |
+| `SMTP timeout after initial connection` / `Connection timed out` | Puerto bloqueado en la red | Cambia al puerto que salga (paso 2) |
+| `535 5.7.8 Authentication failed` | Usuario o clave SMTP incorrectos, o IP no autorizada | Revisa el paso 3 y vuelve a pegar la clave en Hestia |
+| `retry time not reached for any host` | Exim espera tras varios fallos | `exim -qff` fuerza el reintento al corregir la causa |
+| `Message is frozen` | Mensaje antiguo que Exim dejó de intentar | `exim -M <id>` lo fuerza; `exim -Mrm <id>` lo borra |
+
+Los avisos que fallaron en la app mientras el correo no salía quedan en `failed_jobs`: reintenta los recientes con `php8.5 artisan queue:retry <id>` y descarta los viejos con `queue:forget <id>` (o `queue:flush` para todos). Desde la app, `Mail::mailer()->getSymfonyTransport()->start()` en un `tinker` comprueba la conexión, STARTTLS y el login con Exim sin enviar nada.
 
 ## 6. Despliegue repetible (un comando)
 
@@ -241,6 +318,24 @@ Orden (la app solo esta en mantenimiento entre `down` y `up`):
 - Un job fallido historico **no** rompe el despliegue: `app:health` solo falla si algo esta caido (BD, cola, disco); los fallidos recientes salen como AVISO.
 - `PHP_BIN` (por defecto `php8.5`, el PHP-FPM del dominio) fija el PHP CLI y debe coincidir con `Environment=PHP_BIN=` de la unidad systemd.
 
+### 6.1 Notas de operación
+
+- **Sin `gh` en el servidor:** comprueba la CI desde tu equipo (`gh pr checks <PR>` o `gh api repos/<OWNER>/<REPO>/commits/<SHA>/check-runs`) y despliega con `--force-unverified`. El check obligatorio es `tests`; los jobs E2E pueden fallar sin bloquear el despliegue.
+- **Sin `sudo` para el usuario del dominio:** `WORKER_UNITS` ejecuta `sudo systemctl restart` y fallaría. No hace falta: `queue:restart` hace que cada worker termine tras su job actual y las unidades con `Restart=always` (como `scheduler-studio`) vuelven a arrancar solas con el código nuevo. Compruébalo con `systemctl show scheduler-studio -p ActiveEnterTimestamp -p NRestarts`.
+- **Node con nvm:** carga nvm en la misma orden, `source ~/.nvm/nvm.sh; PHP_BIN=php8.5 BACKUP_PASSFILE=$HOME/.backup-passphrase bash deploy/hestia/deploy.sh`.
+- **Frase de cifrado del volcado:** la primera vez, `umask 077; openssl rand -base64 48 > ~/.backup-passphrase` y guárdala en un gestor de secretos. Sin ella el volcado previo no se puede abrir.
+- **Salto grande desde un checkout antiguo:** `deploy.sh` se ejecuta desde el checkout **actual**, y una versión vieja puede no tener el script nuevo ni `deploy/backup/`. Extrae las herramientas de la revisión objetivo y lánzalas desde fuera:
+
+  ```bash
+  git fetch --prune origin
+  mkdir -p ~/tmp/ss-deploy && git archive origin/main deploy | tar -x -C ~/tmp/ss-deploy
+  APP_DIR=$PWD BACKUP_PASSFILE=$HOME/.backup-passphrase bash ~/tmp/ss-deploy/deploy/backup/backup.sh --db-only
+  source ~/.nvm/nvm.sh; APP_DIR=$PWD PHP_BIN=php8.5 SKIP_BACKUP=1 bash ~/tmp/ss-deploy/deploy/hestia/deploy.sh --force-unverified
+  ```
+
+  Revisa después el `.env` contra el `.env.production.example` nuevo (claves que faltan: `comm -23 <(git show origin/main:.env.production.example | grep -oE '^[A-Z0-9_]+=' | sort -u) <(grep -oE '^[A-Z0-9_]+=' .env | sort -u)`), amplía `QUEUE_NAMES` con las colas nuevas y crea sus workers (sección 5) antes de dar el despliegue por terminado.
+- **Comprobación final:** `php8.5 artisan app:queue-probe --wait=360` (todas las colas «procesado»; `exports` puede tardar hasta 5 min con cron) y `php8.5 artisan app:health` sin avisos.
+
 ## 7. Verificacion manual (M-04) [VPS]
 
 ```bash
@@ -259,5 +354,7 @@ php artisan app:health                         # BD, cola, disco
 
 | Elemento | Estado |
 |---|---|
-| `deploy.sh --dry-run`, orden de pasos y rollback en seco | verificado en local (`DeployScriptTest`); despliegue y rollback reales, pendientes en el VPS |
-| Dominio/TLS/BD/cron/Nginx en Hestia | pendiente: requiere el VPS (M-04) |
+| `deploy.sh --dry-run`, orden de pasos y rollback en seco | verificado en local (`DeployScriptTest`); despliegue real verificado en el VPS (2026-12-03), rollback real pendiente |
+| Dominio/TLS/BD/cron/Nginx en Hestia | verificado en el VPS (2026-12-03): cron de Hestia con los workers de la sección 5 y `scheduler-studio` en systemd |
+| Runtime del Estudio (Chromium, modelo de quitar fondos) | verificado en el VPS (2026-12-03): `app:health` → `native OK` |
+| Correo saliente por relay (sección 5 ter) | verificado en el VPS (2026-12-03): entrega al relay con `250 queued` |

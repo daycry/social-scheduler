@@ -73,6 +73,7 @@ export interface StudioIndexPageProps {
     // Sin marca, designs.designs está vacío y los metadatos de paginación conservan su forma.
     designs: CursorPage & { total: number; designs: DesignListRow[] };
     kit: StudioKit | null;
+    templateKit?: Partial<Pick<StudioKit, 'palette' | 'fonts'>>;
     assets: (PublicMediaAsset & { preview_url: string })[];
     folders: { id: number; name: string; designs_count: number }[];
     filters: StudioIndexFilters | [];

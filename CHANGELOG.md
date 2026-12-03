@@ -5,6 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed — Studio system templates
+
+- Studio has 40 system templates across 12 editorial families, with layouts composed for each format, editable fields, and staggered entrances in stories. `create_design` can start from a catalog key and use the brand kit.
+
 ### Added — Social formats in Studio
 
 - The editor and `create_design` share 16 formats with canvas sizes and recommended safe-area margins. `tools/list` shows the supported `preset` keys and dimensions.

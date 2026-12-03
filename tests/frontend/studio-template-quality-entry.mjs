@@ -1,5 +1,6 @@
 import { renderStudioFrame } from '../../resources/js/Studio/frame-renderer.js';
 import { setStudioFontLibraryUrls } from '../../resources/js/Studio/font-library.js';
+import { textBoxBounds, textOverlaps } from './studio-template-text-geometry.mjs';
 
 const tolerance = 1; // One pixel for subpixel raster rounding.
 const channels = [0.2126, 0.7152, 0.0722];
@@ -23,6 +24,19 @@ function textLayers(objects, elements, ancestors = [], path = []) {
             return textLayers(object.getObjects(), layer.elements, [...ancestors, object], position);
         if (layer.type === 'text' && layer.text.trim()) return [{ layer, object, ancestors, key: position.join('.') }];
         return [];
+    });
+}
+
+function renderedTextBoxes(object) {
+    const matrix = object.calcTransformMatrix();
+    let top = object._getTopOffset();
+    return object.textLines.flatMap((line, index) => {
+        const left = object._getLeftOffset() + object._getLineLeftOffset(index);
+        const advance = object.getHeightOfLine(index);
+        const width = object.textAlign === 'justify' && /[ \t]/.test(line) ? object.width : object.getLineWidth(index);
+        const box = textBoxBounds(left, top, width, advance / object.lineHeight, matrix);
+        top += advance;
+        return line.trim() ? [box] : [];
     });
 }
 
@@ -86,15 +100,23 @@ function inspectText(canvas, raster, { width, height, safeZone }, { layer, objec
         object.set('visible', true);
     }
     const foreground = raster.getImageData(...area).data;
+    // Measure the visible ink around the intentionally overprinted strip of the old price.
+    const strike =
+        layer.name === 'Precio anterior'
+            ? canvas
+                  .getObjects()
+                  .find((candidate) => candidate.visible && candidate.studioName === 'Tachado')
+                  ?.getBoundingRect()
+            : null;
     const margin = safeZone ?? { left: 0, right: 0, top: 0, bottom: 0 };
     const minimum = object.fontSize * object.getObjectScaling().y < 48 ? 4.5 : 3;
     let outside = false,
         contrast = Infinity;
     for (let offset = 0; offset < mask.length; offset += 4) {
         const alpha = mask[offset + 3];
+        const px = x + ((offset / 4) % w);
+        const py = y + Math.floor(offset / 4 / w);
         if (alpha >= 128) {
-            const px = x + ((offset / 4) % w),
-                py = y + Math.floor(offset / 4 / w);
             outside ||=
                 px < margin.left - tolerance ||
                 px >= width - margin.right + tolerance ||
@@ -103,6 +125,14 @@ function inspectText(canvas, raster, { width, height, safeZone }, { layer, objec
         }
         // Full-coverage glyph pixels avoid marking antialiased edges as low contrast.
         if (alpha !== 255) continue;
+        if (
+            strike &&
+            px >= Math.floor(strike.left) &&
+            px < Math.ceil(strike.left + strike.width) &&
+            py >= Math.floor(strike.top) &&
+            py < Math.ceil(strike.top + strike.height)
+        )
+            continue;
         const a = luminance(foreground, offset) + 0.05,
             b = luminance(backdrop, offset) + 0.05;
         contrast = Math.min(contrast, Math.max(a, b) / Math.min(a, b));
@@ -113,7 +143,7 @@ function inspectText(canvas, raster, { width, height, safeZone }, { layer, objec
     return failures;
 }
 
-export async function inspect({ document, pageId, safeZone, fontUrls, png }) {
+export async function inspect({ document, pageId, safeZone, fontUrls, png, allowedTextOverlaps }) {
     setStudioFontLibraryUrls(fontUrls);
     const source = document.pages.find((page) => page.id === pageId);
     const scene = await renderStudioFrame(document, pageId, 0, [], [], { settled: true });
@@ -127,9 +157,23 @@ export async function inspect({ document, pageId, safeZone, fontUrls, png }) {
         } finally {
             image.close();
         }
-        return textLayers(scene.canvas.getObjects(), source.elements).flatMap((layer) =>
+        const texts = textLayers(scene.canvas.getObjects(), source.elements);
+        const measured = texts.map(({ key, layer, object }) => ({
+            key,
+            name: layer.name,
+            boxes: renderedTextBoxes(object),
+        }));
+        const failures = texts.flatMap((layer) =>
             inspectText(scene.canvas, raster, { width, height, safeZone }, layer),
         );
+        for (const [first, second] of textOverlaps(measured, allowedTextOverlaps)) {
+            failures.push({
+                layer: `${first.key} + ${second.key}`,
+                check: 'overlap',
+                detail: `«${first.name}» se solapa con «${second.name}»`,
+            });
+        }
+        return { failures, measured };
     } finally {
         await scene.dispose();
     }

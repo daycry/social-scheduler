@@ -59,7 +59,12 @@ class StudioController extends Controller
         $filters = $request->validated();
         $designs = $this->studio->designs($request->user(), $brand, $filters, withTotal: ! $request->expectsJson());
         $designs['designs'] = $thumbnails->decorate($request->user(), $designs['designs']);
-        $props = $this->editor->brandProps($request->user(), $brand) + ['designs' => $designs, 'filters' => $filters, 'shared' => $this->collab->sharedWith($request->user())];
+        $props = $this->editor->brandProps($request->user(), $brand) + [
+            'designs' => $designs,
+            'filters' => $filters,
+            'shared' => $this->collab->sharedWith($request->user()),
+            'templateKit' => (object) $this->studio->systemTemplateKit($request->user(), $brand),
+        ];
 
         return $request->expectsJson() ? response()->json($props) : Inertia::render('Studio/Index', $props);
     }

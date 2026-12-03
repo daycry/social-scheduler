@@ -1,0 +1,38 @@
+{
+    "defaults": ["#252017", "#8e431d", "#faf1dd", "#bd5b30"],
+    "cases": {
+        "aipocalipsis": {
+            "palette": ["#04060f", "#00ff88", "#ff2d9b", "#00d4ff", "#ff6b35", "#7b5ea7", "#ffffff"],
+            "expected": { "ink": "#ffffff", "accent": "#00ff88", "paper": "#04060f", "pop": "#00d4ff" }
+        },
+        "marca clara": {
+            "palette": ["#eeeeee", "#222222", "#e4e4e4", "#ffa500", "#0066cc", "#a00040"],
+            "expected": { "ink": "#222222", "accent": "#a00040", "paper": "#eeeeee", "pop": "#0066cc" }
+        },
+        "marca clara en Neón": {
+            "palette": ["#eeeeee", "#222222", "#e4e4e4", "#ffa500", "#0066cc", "#a00040"],
+            "darkPaper": "#28213a",
+            "expected": { "ink": "#eeeeee", "accent": "#ffa500", "paper": "#28213a", "pop": "#ffa500" }
+        },
+        "solo vivos": {
+            "palette": ["#ff2d9b", "#bf0050"],
+            "expected": { "ink": "#252017", "accent": "#bf0050", "paper": "#faf1dd", "pop": "#ff2d9b" }
+        },
+        "sin neutro claro": {
+            "palette": ["#ff2d9b", "#232323", "#0f0f0f"],
+            "expected": { "ink": "#0f0f0f", "accent": "#ff2d9b", "paper": "#faf1dd", "pop": "#ff2d9b" }
+        },
+        "sin vivo con contraste": {
+            "palette": ["#fff", "#000", "#FFCD00", "#f80", "#eeeeee"],
+            "expected": { "ink": "#000", "accent": "#8e431d", "paper": "#fff", "pop": "#8e431d" }
+        },
+        "equivalencias hexadecimales": {
+            "palette": ["#000f", "#FFF", "#0f8", "#00FF88", "#00ff88ff", "#ff2d9b"],
+            "expected": { "ink": "#FFF", "accent": "#0f8", "paper": "#000000", "pop": "#ff2d9b" }
+        },
+        "sin paleta": {
+            "palette": [],
+            "expected": { "ink": "#252017", "accent": "#8e431d", "paper": "#faf1dd", "pop": "#bd5b30" }
+        }
+    }
+}

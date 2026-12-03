@@ -105,6 +105,52 @@ test('Studio MCP: native tools are discoverable across tools list pagination', f
     expect($instructions)->toContain('fontWeight', '100-900');
 });
 
+test('Studio MCP: create_design creates a three-page system template at revision one', function () {
+    [$error, $design] = $this->callTool($this->key, 'create_design', [
+        'brand_id' => $this->brand->id, 'name' => 'Ideas de publicación', 'template' => 'educativo-carrusel',
+    ]);
+
+    expect($error)->toBeFalse(is_string($design) ? $design : '')
+        ->and($design['revision'])->toBe(1)
+        ->and($design['document']['width'])->toBe(1080)
+        ->and($design['document']['height'])->toBe(1350)
+        ->and($design['document']['pages'])->toHaveCount(3)
+        ->and(array_column($design['document']['pages'][0]['elements'], 'name'))->toContain('Titular', 'Apoyo');
+});
+
+test('Studio MCP: create_design applies the stored brand kit to a system template', function () {
+    app(StudioService::class)->updateKit($this->user, $this->brand, [
+        'palette' => ['#04060f', '#00ff88', '#ff2d9b', '#00d4ff', '#ff6b35', '#7b5ea7', '#ffffff'],
+        'fonts' => ['Space Grotesk', 'DM Sans'],
+    ]);
+    [$error, $design] = $this->callTool($this->key, 'create_design', [
+        'brand_id' => $this->brand->id, 'name' => 'Edición oscura', 'template' => 'editorial-cuadrado',
+    ]);
+
+    expect($error)->toBeFalse(is_string($design) ? $design : '');
+    $page = $design['document']['pages'][0];
+    $fields = array_column($page['elements'], null, 'name');
+    expect($page['background'])->toBe('#04060f')
+        ->and($fields['Titular']['fill'])->toBe('#ffffff')
+        ->and($fields['Titular']['fontFamily'])->toBe('Space Grotesk')
+        ->and($fields['Apoyo']['fontFamily'])->toBe('DM Sans');
+});
+
+test('Studio MCP: create_design rejects ambiguous or unknown template requests', function (array $input) {
+    [$error, $message] = $this->callTool($this->key, 'create_design', [
+        'brand_id' => $this->brand->id, 'name' => 'Selección inválida',
+    ] + $input);
+
+    expect($error)->toBeTrue()->and($message)->toContain('template');
+    if ($input === ['template' => 'plantilla-inexistente']) {
+        expect($message)->toContain('educativo-carrusel');
+    }
+})->with([
+    'unknown' => [['template' => 'plantilla-inexistente']],
+    'document' => [['template' => 'educativo-carrusel', 'document' => StudioDocument::blank()]],
+    'preset' => [['template' => 'educativo-carrusel', 'preset' => 'instagram_feed']],
+]);
+
 test('Studio MCP: create_design resolves dimensions from a preset and preserves content', function () {
     $document = StudioDocument::blank();
     unset($document['width'], $document['height']);
@@ -179,7 +225,11 @@ test('Studio MCP: create_design advertises preset keys and sizes without relaxin
 
     $create = $tools['create_design'];
     $properties = $create['inputSchema']['properties'];
-    expect($properties)->toHaveKey('preset');
+    expect($properties)->toHaveKeys(['preset', 'template'])
+        ->and($properties['template']['enum'])->toContain('educativo-carrusel')
+        ->and($create['description'])->toContain('educativo-carrusel (Carrusel educativo')
+        ->and($create['inputSchema']['required'])->not->toContain('document')
+        ->and($tools)->toHaveCount(65);
     $presets = app(StudioPresets::class)->all();
     expect($properties['preset']['enum'])->toBe(array_column($presets, 'key'))
         ->and($properties['document']['required'])->not->toContain('width', 'height')
@@ -191,7 +241,7 @@ test('Studio MCP: create_design advertises preset keys and sizes without relaxin
 
 test('Studio MCP: server instructions explain how to choose preset dimensions', function () {
     $instructions = $this->rpc($this->key, 'initialize', ['protocolVersion' => '2025-06-18', 'capabilities' => (object) [], 'clientInfo' => ['name' => 'test', 'version' => '1']])->assertOk()->json('result.instructions');
-    expect($instructions)->toContain('create_design acepta preset', 'document.width', 'document.height');
+    expect($instructions)->toContain('create_design acepta template', 'create_design acepta preset', 'document.width', 'document.height');
 });
 
 test('Studio MCP: a brand approver reads its design without owner resources', function () {

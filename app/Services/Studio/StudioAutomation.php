@@ -243,8 +243,12 @@ class StudioAutomation
         return $document;
     }
 
-    private function applyKit(User $user, Brand $brand, array $document, array $reference, array $kit): array
+    public function applyKit(User $user, Brand $brand, array $document, array $reference, array $kit): array
     {
+        if (isset($reference['bindings'])) {
+            return (new StudioTemplateTheme)->apply($document, $reference, $kit);
+        }
+
         $colors = $reference['palette'] ?? [];
         $fonts = $reference['fonts'] ?? [];
         if ($colors === []) {

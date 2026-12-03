@@ -5,6 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — Studio audio and fonts from URLs
+
+- `manage_studio_audio` and `manage_studio_font` support `import_url` to download and validate public files without passing the binary through MCP. Downloads reuse the protections of media imports.
+
 ### Added — Studio previews over MCP
 
 - `preview_design` returns an image of a saved page, a ready image export, or an MP4/GIF frame, with a configurable size limit.

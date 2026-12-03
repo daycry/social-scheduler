@@ -20,6 +20,11 @@ class StudioAudioProbe
 {
     public function __construct(private readonly MediaStorage $storage) {}
 
+    public static function maxBytes(): int
+    {
+        return min(100 * 1024 * 1024, (int) config('media.max_bytes.audio'));
+    }
+
     public function inspect(MediaAsset $asset): array
     {
         $format = match ($asset->mime) {
@@ -68,7 +73,7 @@ class StudioAudioProbe
         $out = null;
         try {
             $reader = MediaChunkReader::for(new PublishMedia(id: $asset->id, kind: 'audio', mime: $asset->mime, url: '', disk: $asset->disk, path: $asset->path), timeout: $deadline - microtime(true));
-            $max = min(100 * 1024 * 1024, (int) config('media.max_bytes.audio'));
+            $max = self::maxBytes();
             if ($reader->size < 1 || $reader->size > $max || $reader->size > $asset->declared_size) {
                 throw new RuntimeException('El audio supera el tamaño declarado o permitido.');
             }

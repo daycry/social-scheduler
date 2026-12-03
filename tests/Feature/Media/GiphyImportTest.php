@@ -7,6 +7,7 @@ use App\Services\Media\GiphyClient;
 use App\Services\Media\GiphySource;
 use App\Services\Media\UrlGuard;
 use App\Services\MediaUploadService;
+use App\Services\SafeRemoteFetcher;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -151,8 +152,8 @@ test('un MP4 valido de Giphy descargado con ImportRemoteMedia acaba «listo» co
 });
 
 test('el importador usa GiphySource para source=giphy y rechaza construirlo con una URL de otro host', function () {
-    expect(fn () => new GiphySource(app(UrlGuard::class), 'https://evil.example.com/x.mp4'))->toThrow(InvalidArgumentException::class);
-    expect((new GiphySource(app(UrlGuard::class), GIPHY_MP4))->name())->toBe('giphy-abc123.mp4');
+    expect(fn () => new GiphySource(app(SafeRemoteFetcher::class), 'https://evil.example.com/x.mp4'))->toThrow(InvalidArgumentException::class);
+    expect((new GiphySource(app(SafeRemoteFetcher::class), GIPHY_MP4))->name())->toBe('giphy-abc123.mp4');
 });
 
 test('cuenta para el limite de 3 importaciones vivas y exige sesion y clave', function () {

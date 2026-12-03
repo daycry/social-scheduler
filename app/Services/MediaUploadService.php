@@ -8,7 +8,6 @@ use App\Models\User;
 use App\Services\Media\DriveFileSource;
 use App\Services\Media\GiphySource;
 use App\Services\Media\UnsafeUrlException;
-use App\Services\Media\UrlGuard;
 use App\Services\Media\UrlSource;
 use App\Services\Studio\StudioAudioFiles;
 use App\Services\Studio\StudioAudioProbe;
@@ -31,7 +30,7 @@ class MediaUploadService
     public function __construct(
         private readonly MediaStorage $storage,
         private readonly MediaProbe $probe,
-        private readonly UrlGuard $urlGuard,
+        private readonly SafeRemoteFetcher $fetcher,
         private readonly StudioAudioFiles $audioFiles,
     ) {}
 
@@ -42,22 +41,7 @@ class MediaUploadService
      */
     public function initiate(User $user, string $name, string $mime, int $size, bool $allowAudio = false): array
     {
-        $kind = $this->kindFor($mime, $allowAudio);
-
-        if ($size < 1 || $size > (int) config("media.max_bytes.$kind")) {
-            throw new InvalidArgumentException('El fichero supera el tamano maximo permitido para '.($kind === 'video' ? 'videos' : 'imagenes').'.');
-        }
-
-        $asset = new MediaAsset([
-            'disk' => $this->storage->diskName(),
-            'path' => sprintf('media/%d/%s.%s', $user->id, Str::lower((string) Str::ulid()), $this->extensionFor($mime)),
-            'original_name' => Str::limit(basename($name), 200, ''),
-            'mime' => $mime,
-            'kind' => $kind,
-            'declared_size' => $size,
-            'status' => MediaAsset::STATUS_PENDING,
-        ]);
-        $asset->user_id = $user->id;
+        $asset = $this->prepareUpload($user, $name, $mime, $size, $allowAudio);
 
         if (! $this->storage->isS3()) {
             $asset->save();
@@ -100,6 +84,29 @@ class MediaUploadService
         ]];
     }
 
+    /** Prepara el mismo registro pendiente para subidas de cliente y transferencias desde el servidor. */
+    public function prepareUpload(User $user, string $name, string $mime, int $size, bool $allowAudio = false): MediaAsset
+    {
+        $kind = $this->kindFor($mime, $allowAudio);
+
+        if ($size < 1 || $size > (int) config("media.max_bytes.$kind")) {
+            throw new InvalidArgumentException('El fichero supera el tamano maximo permitido para '.($kind === 'video' ? 'videos' : 'imagenes').'.');
+        }
+
+        $asset = new MediaAsset([
+            'disk' => $this->storage->diskName(),
+            'path' => sprintf('media/%d/%s.%s', $user->id, Str::lower((string) Str::ulid()), $this->extensionFor($mime)),
+            'original_name' => Str::limit(basename($name), 200, ''),
+            'mime' => $mime,
+            'kind' => $kind,
+            'declared_size' => $size,
+            'status' => MediaAsset::STATUS_PENDING,
+        ]);
+        $asset->user_id = $user->id;
+
+        return $asset;
+    }
+
     /** Reglas del cuerpo de `complete` (partes de un multipart), compartidas por la web y la API v1. */
     public const COMPLETE_RULES = [
         'parts' => ['sometimes', 'array', 'max:10000'],
@@ -120,9 +127,9 @@ class MediaUploadService
      */
     public function importFromUrl(User $user, string $url): MediaAsset
     {
-        $this->urlGuard->validate($url);
+        $this->fetcher->validate($url);
 
-        $source = new UrlSource($this->urlGuard, $url);
+        $source = new UrlSource($this->fetcher, $url);
 
         $asset = $this->beginLimited($user, MediaAsset::SOURCE_URL, $source->reference(), $source->name());
 
@@ -140,8 +147,8 @@ class MediaUploadService
      */
     public function importFromGiphy(User $user, string $url): MediaAsset
     {
-        $source = new GiphySource($this->urlGuard, $url); // lanza InvalidArgumentException fuera de la lista
-        $this->urlGuard->validate($url);
+        $source = new GiphySource($this->fetcher, $url); // lanza InvalidArgumentException fuera de la lista
+        $this->fetcher->validate($url);
 
         $asset = $this->beginLimited($user, MediaAsset::SOURCE_GIPHY, $source->reference(), $source->name());
 
@@ -158,7 +165,7 @@ class MediaUploadService
      */
     public function importFromDrive(User $user, string $fileId, #[\SensitiveParameter] string $token): MediaAsset
     {
-        $source = new DriveFileSource($this->urlGuard, $fileId, $token);
+        $source = new DriveFileSource($this->fetcher, $fileId, $token);
         $meta = $source->inspect();
 
         $kind = $this->kindFor($meta['mime']);

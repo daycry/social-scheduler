@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use League\Flysystem\UnableToWriteFile;
 use RuntimeException;
 use Throwable;
 
@@ -23,6 +24,29 @@ use Throwable;
 class StudioAudioFiles
 {
     public function __construct(private readonly MediaProbe $probe) {}
+
+    /** @param resource $stream */
+    public function stageImported(MediaAsset $asset, $stream): void
+    {
+        $disk = Storage::disk($asset->disk);
+        $message = 'No se pudo guardar el audio descargado; inténtalo de nuevo.';
+        try {
+            if ($disk instanceof AwsS3V3Adapter) {
+                // El audio cabe en un PUT. Evita abrir un multipart que pueda quedar huérfano.
+                $config = $disk->getConfig();
+                $root = trim((string) ($config['root'] ?? ''), '/');
+                $key = $root === '' ? $asset->path : $root.'/'.$asset->path;
+                $disk->getClient()->putObject([
+                    'Bucket' => $config['bucket'], 'Key' => $key, 'Body' => $stream, 'ContentType' => $asset->mime,
+                    'ContentLength' => (int) $asset->declared_size, '@retries' => 0, '@http' => ['timeout' => 20, 'connect_timeout' => 5],
+                ]);
+            } elseif (! $disk->writeStream($asset->path, $stream)) {
+                throw new StudioAudioProbeUnavailable($message);
+            }
+        } catch (AwsException|UnableToWriteFile) {
+            throw new StudioAudioProbeUnavailable($message);
+        }
+    }
 
     public function finalize(MediaAsset $asset): MediaAsset
     {
@@ -108,7 +132,7 @@ class StudioAudioFiles
 
     private function sizeValid(MediaAsset $asset, int $size): bool
     {
-        return $size > 0 && $size === (int) $asset->declared_size && $size <= min(100 * 1024 * 1024, (int) config('media.max_bytes.audio'));
+        return $size > 0 && $size === (int) $asset->declared_size && $size <= StudioAudioProbe::maxBytes();
     }
 
     public function hasCompleteObject(MediaAsset $asset): bool

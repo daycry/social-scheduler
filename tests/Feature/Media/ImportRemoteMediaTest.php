@@ -13,6 +13,7 @@ use App\Services\Media\UrlSource;
 use App\Services\Media\ValidatedUrl;
 use App\Services\MediaStorage;
 use App\Services\MediaUploadService;
+use App\Services\SafeRemoteFetcher;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Http\Client\PendingRequest;
@@ -48,7 +49,7 @@ function importJpeg(int $w = 64, int $h = 48): string
 function startImport(string $url, ?User $user = null): MediaAsset
 {
     $user ??= test()->user;
-    $source = new UrlSource(app(UrlGuard::class), $url);
+    $source = new UrlSource(app(SafeRemoteFetcher::class), $url);
     $asset = app(MediaUploadService::class)->beginImport($user, MediaAsset::SOURCE_URL, $source->reference(), $source->name());
     ImportRemoteMedia::dispatchSync($asset->id, $url);
 
@@ -179,7 +180,7 @@ test('ImportRemoteMedia: el progreso (bytes y total) queda en el estado entre pa
     ])]);
 
     // Se llama al importador directamente: una sola pasada, sin reencolar.
-    $source = new UrlSource(app(UrlGuard::class), 'https://cdn.example.com/largo.jpg');
+    $source = new UrlSource(app(SafeRemoteFetcher::class), 'https://cdn.example.com/largo.jpg');
     $asset = app(MediaUploadService::class)->beginImport($this->user, 'url', $source->reference(), $source->name());
 
     $done = app(RemoteMediaImporter::class)->run($asset, $source);
@@ -323,7 +324,7 @@ test('ImportRemoteMedia: con almacenamiento S3/R2 falla con un error claro', fun
 
     // Si el asset ya existia (configuracion cambiada con jobs en cola), el importador lo invalida con el mismo motivo.
     $asset = MediaAsset::factory()->create(['status' => 'pendiente', 'path' => 'media/1/x.part', 'source' => 'url', 'user_id' => $this->user->id]);
-    $done = app(RemoteMediaImporter::class)->run($asset, new UrlSource(app(UrlGuard::class), 'https://cdn.example.com/a.jpg'));
+    $done = app(RemoteMediaImporter::class)->run($asset, new UrlSource(app(SafeRemoteFetcher::class), 'https://cdn.example.com/a.jpg'));
 
     expect($done)->toBeTrue()->and($asset->fresh()->status)->toBe(MediaAsset::STATUS_INVALID)->and($asset->fresh()->error)->toContain('almacenamiento local');
     Http::assertNothingSent();
@@ -331,11 +332,11 @@ test('ImportRemoteMedia: con almacenamiento S3/R2 falla con un error claro', fun
 
 test('ImportRemoteMedia: un fallo transitorio (503) reintenta y, agotados los intentos, deja el asset invalido', function () {
     Http::fake(['cdn.example.com/*' => Http::response('ocupado', 503)]);
-    $source = new UrlSource(app(UrlGuard::class), 'https://cdn.example.com/a.jpg');
+    $source = new UrlSource(app(SafeRemoteFetcher::class), 'https://cdn.example.com/a.jpg');
     $asset = app(MediaUploadService::class)->beginImport($this->user, 'url', $source->reference(), $source->name());
     $job = new ImportRemoteMedia($asset->id, 'https://cdn.example.com/a.jpg');
 
-    expect(fn () => $job->handle(app(RemoteMediaImporter::class), app(UrlGuard::class)))->toThrow(RuntimeException::class, '503');
+    expect(fn () => $job->handle(app(RemoteMediaImporter::class), app(SafeRemoteFetcher::class)))->toThrow(RuntimeException::class, '503');
     expect($asset->fresh()->status)->toBe(MediaAsset::STATUS_PENDING); // aun puede reintentarse
 
     $job->failed(new RuntimeException('x'));
@@ -358,15 +359,15 @@ test('ImportRemoteMedia: un asset que ya no esta pendiente o no existe no se toc
     Http::fake();
     $ready = MediaAsset::factory()->create(['user_id' => $this->user->id, 'source' => 'url']);
 
-    (new ImportRemoteMedia($ready->id, 'https://cdn.example.com/a.jpg'))->handle(app(RemoteMediaImporter::class), app(UrlGuard::class));
-    (new ImportRemoteMedia(999999, 'https://cdn.example.com/a.jpg'))->handle(app(RemoteMediaImporter::class), app(UrlGuard::class));
+    (new ImportRemoteMedia($ready->id, 'https://cdn.example.com/a.jpg'))->handle(app(RemoteMediaImporter::class), app(SafeRemoteFetcher::class));
+    (new ImportRemoteMedia(999999, 'https://cdn.example.com/a.jpg'))->handle(app(RemoteMediaImporter::class), app(SafeRemoteFetcher::class));
 
     Http::assertNothingSent();
     expect($ready->fresh()->status)->toBe(MediaAsset::STATUS_READY);
 });
 
 test('ImportRemoteMedia: pruneAbandoned borra el parcial de un asset pendiente antiguo', function () {
-    $source = new UrlSource(app(UrlGuard::class), 'https://cdn.example.com/a.jpg');
+    $source = new UrlSource(app(SafeRemoteFetcher::class), 'https://cdn.example.com/a.jpg');
     $asset = app(MediaUploadService::class)->beginImport($this->user, 'url', $source->reference(), $source->name());
     Storage::disk('local')->put($asset->path, 'parcial');
     MediaAsset::withoutUserScope()->whereKey($asset->id)->update(['created_at' => now()->subHours(30)]);
@@ -377,11 +378,11 @@ test('ImportRemoteMedia: pruneAbandoned borra el parcial de un asset pendiente a
 
 test('ImportRemoteMedia (revision): un fallo de red no filtra la URL con su token a la excepcion ni al log', function () {
     Http::fake(['cdn.example.com/*' => Http::failedConnection('cURL error 7: Failed to connect to https://cdn.example.com/a.jpg?token=SECRETO')]);
-    $source = new UrlSource(app(UrlGuard::class), 'https://cdn.example.com/a.jpg?token=SECRETO');
+    $source = new UrlSource(app(SafeRemoteFetcher::class), 'https://cdn.example.com/a.jpg?token=SECRETO');
     $asset = app(MediaUploadService::class)->beginImport($this->user, 'url', $source->reference(), $source->name());
 
     try {
-        (new ImportRemoteMedia($asset->id, 'https://cdn.example.com/a.jpg?token=SECRETO'))->handle(app(RemoteMediaImporter::class), app(UrlGuard::class));
+        (new ImportRemoteMedia($asset->id, 'https://cdn.example.com/a.jpg?token=SECRETO'))->handle(app(RemoteMediaImporter::class), app(SafeRemoteFetcher::class));
         $this->fail('Debia lanzar');
     } catch (Throwable $e) {
         expect($e->getMessage())->not->toContain('SECRETO')->and($e->getPrevious())->toBeNull();
@@ -461,7 +462,7 @@ test('ImportRemoteMedia (revision): la reanudacion de un asset ya renombrado no 
     Storage::disk('local')->put($asset->path, $body);
     Http::fake(['cdn.example.com/*' => Http::response('', 416, ['Content-Range' => "bytes */$n"])]);
 
-    (new ImportRemoteMedia($asset->id, 'https://cdn.example.com/a.jpg'))->handle(app(RemoteMediaImporter::class), app(UrlGuard::class));
+    (new ImportRemoteMedia($asset->id, 'https://cdn.example.com/a.jpg'))->handle(app(RemoteMediaImporter::class), app(SafeRemoteFetcher::class));
 
     $fresh = $asset->fresh();
     expect($fresh->status)->toBe(MediaAsset::STATUS_READY)->and($fresh->path)->toBe('media/'.$this->user->id.'/ya.jpg');
@@ -479,7 +480,7 @@ test('ImportRemoteMedia (revision): si finalize() revienta, el fichero vuelve a 
         app(JobFailureNotifier::class),
         app(CanvaStudioResources::class),
     );
-    $source = new UrlSource(app(UrlGuard::class), 'https://cdn.example.com/a.jpg');
+    $source = new UrlSource(app(SafeRemoteFetcher::class), 'https://cdn.example.com/a.jpg');
     $asset = app(MediaUploadService::class)->beginImport($this->user, 'url', $source->reference(), $source->name());
     $partial = $asset->path;
 
@@ -530,10 +531,10 @@ test('ImportRemoteMedia (revision): el job se reencola sin espera', function () 
     $body = importJpeg(120, 90);
     $half = intdiv(strlen($body), 2);
     Http::fake(['cdn.example.com/*' => Http::response(substr($body, 0, $half), 206, ['Content-Type' => 'image/jpeg', 'Content-Range' => 'bytes 0-'.($half - 1).'/'.strlen($body), 'ETag' => '"v1"'])]);
-    $source = new UrlSource(app(UrlGuard::class), 'https://cdn.example.com/a.jpg');
+    $source = new UrlSource(app(SafeRemoteFetcher::class), 'https://cdn.example.com/a.jpg');
     $asset = app(MediaUploadService::class)->beginImport($this->user, 'url', $source->reference(), $source->name());
 
-    (new ImportRemoteMedia($asset->id, 'https://cdn.example.com/a.jpg'))->handle(app(RemoteMediaImporter::class), app(UrlGuard::class));
+    (new ImportRemoteMedia($asset->id, 'https://cdn.example.com/a.jpg'))->handle(app(RemoteMediaImporter::class), app(SafeRemoteFetcher::class));
 
     Queue::assertPushed(ImportRemoteMedia::class, fn ($job) => $job->delay === null);
 });

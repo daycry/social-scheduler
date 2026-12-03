@@ -2,6 +2,7 @@
 
 namespace App\Services\Media;
 
+use App\Services\SafeRemoteFetcher;
 use Closure;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
@@ -35,7 +36,7 @@ class DriveFileSource extends UrlSource
     /** Ultimo 4xx permanente que fabrico `statusMessage()` en una descarga: permite distinguir un 403 de cuota de uno de permisos. */
     private ?int $failedStatus = null;
 
-    public function __construct(UrlGuard $guard, private readonly string $fileId, #[\SensitiveParameter] private readonly string $token)
+    public function __construct(SafeRemoteFetcher $fetcher, private readonly string $fileId, #[\SensitiveParameter] private readonly string $token)
     {
         if (! self::validFileId($fileId)) {
             throw new InvalidArgumentException('El identificador del fichero de Drive no es válido.');
@@ -45,7 +46,7 @@ class DriveFileSource extends UrlSource
             throw new InvalidArgumentException(self::EXPIRED);
         }
 
-        parent::__construct($guard, 'https://'.self::HOST.'/drive/v3/files/'.$fileId.'?alt=media');
+        parent::__construct($fetcher, 'https://'.self::HOST.'/drive/v3/files/'.$fileId.'?alt=media');
     }
 
     /** El Picker solo cuenta como disponible con clave, app id (con `drive.file` lo exige `setAppId`) y client id (el `aud` del token). */
@@ -196,10 +197,10 @@ class DriveFileSource extends UrlSource
         }
     }
 
-    protected function statusMessage(int $status): string
+    protected function statusMessage(int $status): ?string
     {
         $this->failedStatus = $status;
 
-        return in_array($status, [401, 403, 404], true) ? self::EXPIRED : parent::statusMessage($status);
+        return in_array($status, [401, 403, 404], true) ? self::EXPIRED : null;
     }
 }

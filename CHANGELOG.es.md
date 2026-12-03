@@ -5,6 +5,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Sin publicar]
 
+### Added — audio y tipografías desde URL en el Estudio
+
+- `manage_studio_audio` y `manage_studio_font` admiten `import_url` para descargar y validar archivos desde URLs públicas sin pasar el binario por MCP. La descarga comparte las protecciones de la importación de media.
+
 ### Added — vista previa del Estudio por MCP
 
 - `preview_design` devuelve una imagen de una página guardada, de una exportación lista o de un fotograma de MP4/GIF, con lado máximo configurable.

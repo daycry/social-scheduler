@@ -1,6 +1,6 @@
 # Estudio nativo: API, MCP y render en servidor
 
-Actualizado: 2026-11-10. Esta guía describe el código del árbol de trabajo; no acredita su despliegue. El editor, la API y MCP utilizan los mismos servicios de diseños, recursos y exportaciones por marca. Las pistas de audio se editan y mezclan durante el preview. La exportación estática permite elegir fotogramas por página; La interfaz, API y MCP incorporan MP4/GIF; la [QA integral local de T-07/T-11](../roadmap/2026-11-03-creative-social-suite/testing/t11/final-qa3/report.md) está aceptada. Las pruebas locales no acreditan el despliegue en el VPS.
+Actualizado: 2026-12-03. Esta guía describe el código del árbol de trabajo; no acredita su despliegue. El editor, la API y MCP utilizan los mismos servicios de diseños, recursos y exportaciones por marca. Las pistas de audio se editan y mezclan durante el preview. La exportación estática permite elegir fotogramas por página; La interfaz, API y MCP incorporan MP4/GIF; la [QA integral local de T-07/T-11](../roadmap/2026-11-03-creative-social-suite/testing/t11/final-qa3/report.md) está aceptada. Las pruebas locales no acreditan el despliegue en el VPS.
 
 Referencias: [OpenAPI](../api/openapi.yaml), [contrato completo del documento v1](../roadmap/2026-11-03-creative-social-suite/document-contract.md), [módulo MCP](../modulos/mcp.md), [despliegue general](../modulos/despliegue.md) y [desarrollo local](desarrollo-local.md).
 
@@ -61,7 +61,23 @@ Estos son fotogramas locales de páginas. Las transiciones entre páginas y la m
 
 ## API: rutas y respuestas
 
-El audio del estudio utiliza tickets por marca (`design-audio` en API, `studio/audio` en web y `manage_studio_audio` en MCP). El ticket devuelve el modo de transferencia y `complete_url`; el archivo viaja por PUT binario local o por URLs de almacenamiento prefirmadas. Las URLs externas no reciben la sesión, el token Bearer ni el CSRF de la aplicación. Tras completar la transferencia, un503 de validación permite repetir complete conservando el ticket y las partes confirmadas, sin volver a subir bytes. El recurso solo aparece listo tras comprobar tamaño, contenido y duración; el catálogo social sigue excluyendo audio como adjunto aislado. Catálogo MCP del servidor: 57 herramientas (paginadas de 30 en 30).
+Para un archivo local, el audio del estudio utiliza tickets por marca (`design-audio` en API, `studio/audio` en web y `manage_studio_audio` en MCP). El ticket devuelve el modo de transferencia y `complete_url`. Transfiere el archivo por PUT binario local o por URLs de almacenamiento prefirmadas. Las URLs externas no reciben la sesión, el token Bearer ni el CSRF de la aplicación. Tras completar la transferencia, un 503 de validación permite repetir `complete` conservando el ticket y las partes confirmadas. El recurso solo aparece listo tras comprobar tamaño, contenido y duración. El catálogo social excluye el audio como adjunto aislado.
+
+### Importar audio y fuentes por URL en MCP
+
+Usa `import_url` cuando tengas una URL pública directa al archivo. Es la vía recomendada frente a copiar base64. El servidor descarga y valida los bytes sin que pasen por el modelo. Ambas herramientas requieren `designs:write` y una marca propia, indicada por `brand_id` o por nombre en `brand`.
+
+| Herramienta | Argumentos y resultado | Formatos y límites |
+|---|---|---|
+| `manage_studio_audio` | `action: "import_url"`, `url` y `name` opcional. Si omites `name`, se usa el nombre de la URL. Devuelve `asset.id`, `asset.duration` en segundos y `asset.audio_codec` del audio listo. | MP3, WAV (PCM), M4A (AAC), AAC u Ogg (Opus/Vorbis). Hasta 100 MiB y 3600 s, o el límite inferior configurado. Frecuencia de 8 a 192 kHz y de 1 a 8 canales. |
+| `manage_studio_font` | `action: "import_url"`, `url`, `family` y `weight` opcionales. Si los omites, se usa el sondeo. Devuelve `font.id` para usarlo como `font_id`, junto con `font.family` y `font.weight`. | TTF, OTF, WOFF o WOFF2. Hasta 8 MiB de entrada y 32 MiB de datos descomprimidos. Se guarda como WOFF2. Los pesos explícitos son enteros de 100 a 900. |
+
+```text
+manage_studio_audio({"action":"import_url","brand_id":12,"url":"https://cdn.example.com/pista.mp3","name":"Pista de marca"})
+manage_studio_font({"action":"import_url","brand_id":12,"url":"https://cdn.jsdelivr.net/npm/@fontsource/space-grotesk/files/space-grotesk-latin-400-normal.woff2"})
+```
+
+La URL admite hasta 2048 bytes y debe usar HTTP o HTTPS, en puerto 80 o 443, sin usuario ni contraseña. El servidor valida todos los destinos de la cadena y admite hasta cinco redirecciones. Si la URL se rechaza o el servidor responde con un error HTTP, comprueba que el enlace apunta al archivo y que se puede descargar desde Internet. Si la descarga se corta o agota su tiempo, usa una URL directa de un servidor que entregue el archivo completo. Si se rechazan el tamaño, la duración, el códec o la estructura de la fuente, convierte o sustituye el archivo antes de volver a importarlo. Si el motor de validación está temporalmente indisponible, vuelve a intentar la importación.
 
 Las respuestas de crear/leer/actualizar un diseño son el objeto de diseño en el nivel superior: `.id`, `.document`, `.revision`. El listado devuelve `.designs` y el contrato de cursor común (`.has_more`, `.next_cursor`; ver la [guía de la API v1](api-v1.md)). Los listados de recursos y exportaciones usan `.assets` y `.exports` respectivamente.
 
@@ -173,7 +189,7 @@ Reglas principales del documento:
 - Las rutas vectoriales contienen comandos numéricos `M`, `L`, `C`, `Q`, `Z`, sin XML/SVG libre.
 - No se admiten `src`, URLs arbitrarias, callbacks o propiedades de clases del motor. Las opciones y límites completos están en el [contrato v1](../roadmap/2026-11-03-creative-social-suite/document-contract.md).
 
-`fontFamily` y las fuentes del kit son nombres de familias, sin CSS ni URLs. El render usa las fuentes disponibles para Chromium en el servidor. Escribir «Arial» u otra familia no instala ni descarga esa fuente; si no existe, el sistema puede usar una sustitución. Para una tipografía propia (por ejemplo Orbitron o Inter), súbela a la marca con `manage_studio_font` (`upload`, TTF/OTF/WOFF/WOFF2 en base64) y usa su `font_id` en el elemento de texto: el editor y el render del servidor cargan esos bytes exactos.
+`fontFamily` y las fuentes del kit son nombres de familias, sin CSS ni URLs. El render usa las fuentes disponibles para Chromium en el servidor. Escribir «Arial» u otra familia no instala ni descarga esa fuente; si no existe, el sistema puede usar una sustitución. Para una tipografía propia, usa `manage_studio_font` con `import_url` y referencia el `font.id` devuelto como `font_id` en el texto. El editor y el render cargan la misma fuente WOFF2 validada.
 
 ## Actualización y conflictos de revisión
 
@@ -222,7 +238,7 @@ Envía ese cuerpo a `POST /api/v1/designs/{template}/instantiate`. Los envoltori
 
 Para redimensionar, envía `revision`, `width`, `height` y `mode` (`canvas`, `contain` o `cover`). Para variantes, envía `revision` y `variants: [{name,width,height,mode}]`; añade `fields` si la fuente contiene campos y `apply_brand_kit` si corresponde. Se permiten hasta doce variantes, con un máximo acumulado de 8 MiB de documentos y 20000 elementos. Si falla una variante no se crea ninguna.
 
-MCP reutiliza `manage_design` con acciones `template`, `instantiate`, `resize`, `variants` y `apply-kit`, además de las anteriores. El resto de argumentos son los del servicio compartido, junto a `design_id`; se requiere `designs:write`. El catálogo del servidor contiene 57 herramientas, incluidas las ampliaciones de fuentes, imagen, audio, subtítulos y datasets. El [contrato de automatización](../roadmap/2026-11-03-creative-social-suite/t09-automation.md) detalla estilos, copias, modos y conflictos.
+MCP reutiliza `manage_design` con acciones `template`, `instantiate`, `resize`, `variants` y `apply-kit`, además de las anteriores. El resto de argumentos son los del servicio compartido, junto a `design_id`; se requiere `designs:write`. El catálogo del servidor incluye fuentes, imagen, audio, subtítulos y datasets. Sigue el cursor nextCursor de tools/list hasta la última página. El [contrato de automatización](../roadmap/2026-11-03-creative-social-suite/t09-automation.md) detalla estilos, copias, modos y conflictos.
 
 Al restaurar desde el historial un documento anterior a un cambio de kit, `PATCH /designs/{design}` y MCP `update_design` admiten `kit_revision`: número de una revisión guardada del mismo diseño. El servidor recupera de ella la referencia del kit; no acepta referencias de otro diseño o usuario. El editor conserva ese dato en undo/redo, guardado y recuperación para que las aplicaciones posteriores del kit reconozcan los estilos restaurados. Sin ese argumento, una actualización conserva la referencia actual.
 
@@ -408,7 +424,9 @@ El modelo se instala en `storage/app/private/studio-models/isnet-general-use.onn
 
 En el editor, **Tipografías de marca** permite subir, buscar, previsualizar, archivar/restaurar y eliminar fuentes sin referencias. El selector de texto y la identidad de marca utilizan los archivos de esa marca. `font_id` positivo en texto identifica el archivo, mientras `fontFamily` conserva su familia; `font_ids` en el kit se alinea con `fonts`. No inventes IDs ni uses una URL externa: `get_design` devuelve la metadata necesaria y el renderer recibe los bytes verificados. Una fuente archivada usada por un diseño continúa cargándose. Un archivo ausente o corrupto produce un error explícito.
 
-MCP incorpora `manage_studio_font` (`list/get/upload/archive/restore/delete`; upload `file_base64` y `name` opcional) y `process_studio_image` (`start/get`). El catálogo total del servidor son 57 herramientas: sigue `nextCursor` (`tools/list` pagina de 30 en 30). Para quitar fondo, registra primero el `media_id` como recurso de la marca; `start` devuelve `{job}` y `get` devuelve `queued`, `processing`, `ready` o `failed`. `ready` incluye una nueva `output_asset`, que se puede añadir con su ID al diseño; conserva el original. Errores de instalación o procesamiento incluyen `error_code` y mensaje, sin rutas privadas. La interfaz consulta periódicamente hasta cinco minutos y permite volver a consultar después. Ocultar el panel no cancela el worker.
+`manage_studio_font` ofrece `list`, `get`, `import_url`, `upload`, `archive`, `restore` y `delete`. Cuando el cliente ya dispone del binario local puede usar `upload` con `file_base64` y `name` opcional. Para descargar desde Internet, usa [`import_url`](#importar-audio-y-fuentes-por-url-en-mcp).
+
+Para quitar fondo con `process_studio_image`, registra primero el `media_id` como recurso de la marca. `start` devuelve `{job}` y `get` devuelve `queued`, `processing`, `ready` o `failed`. `ready` incluye una nueva `output_asset`, que se puede añadir con su ID al diseño. El recurso original se conserva. Errores de instalación o procesamiento incluyen `error_code` y mensaje, sin rutas privadas. La interfaz consulta periódicamente hasta cinco minutos y permite volver a consultar después. Ocultar el panel no cancela el worker.
 
 Las imágenes admiten `mask: {type: "ellipse"}` o `mask: {type: "rounded_rect", radius: 24}` además de los filtros y el recorte tipados del documento. La máscara y el archivo de fuente se conservan al guardar/reabrir y al exportar PNG/JPEG/WebP/SVG/PDF.
 
@@ -488,7 +506,7 @@ El estilo común admite familia del sistema o `font_id` de la misma marca, tama�
 
 Los separadores de cues SRT/WebVTT admiten dos o más saltos de línea consecutivos, incluidos archivos CRLF. En el documento se conservan los saltos y el texto original. Si un cue contiene líneas vacías iniciales, finales o internas, la descarga SRT/VTT pide editarlas: el formato no puede conservarlas sin ambigüedad, y el exportador no las recorta ni modifica la pista o su render. Los espacios, tabuladores, Unicode y los saltos entre líneas no vacías sí se conservan.
 
-La herramienta MCP dedicada `manage_design_captions` utiliza estas mismas operaciones con `design_id`. `action:get` y `action:export` requieren `designs:read`; las mutaciones requieren `designs:write`. `export` devuelve `{revision,format,filename,mime,text}` sin rutas privadas. SRT/VTT no se añaden a los siete formatos de `export_design`; este último sigue gestionando las salidas visuales y audiovisuales. El catálogo del servidor contiene 57 herramientas y mantiene paginación de 30.
+La herramienta MCP dedicada `manage_design_captions` utiliza estas mismas operaciones con `design_id`. `action:get` y `action:export` requieren `designs:read`; las mutaciones requieren `designs:write`. `export` devuelve `{revision,format,filename,mime,text}` sin rutas privadas. SRT/VTT no se añaden a los siete formatos de `export_design`; este último sigue gestionando las salidas visuales y audiovisuales. El catálogo del servidor mantiene la paginación de 30 herramientas.
 
 Al exportar páginas, los runs contiguos conservan un único reloj fuente. Una página A de2s exportada sola conserva un cue1,8–1,95s entero aunque tuviera una transición original. En transiciones del resultado entre runs disjuntos, la fuente visual de subtítulos cambia en el punto medio del solapamiento para evitar duplicación o atenuación; el documento original permanece intacto.
 

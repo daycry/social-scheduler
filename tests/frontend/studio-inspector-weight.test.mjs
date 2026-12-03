@@ -34,10 +34,10 @@ test('inspector chooses a private family without pinning a file and starts at it
 test('inspector retains the current system weight and uses it to choose the nearest brand weight', () => {
     const { props, patches, state } = inspector();
     props.selection[0] = { type: 'text', fontFamily: 'Arial', fontWeight: 700 };
-    state.chooseFont('local:Georgia');
+    state.chooseFont('local:Inter');
     state.chooseFont('family:Atlas');
     assert.deepEqual(patches, [
-        ['patch', { font_id: null, fontFamily: 'Georgia', fontWeight: 700 }],
+        ['patch', { font_id: null, fontFamily: 'Inter', fontWeight: 700 }],
         ['patch', { font_id: null, fontFamily: 'Atlas', fontWeight: 800 }],
     ]);
 });

@@ -191,6 +191,22 @@ Reglas principales del documento:
 
 `fontFamily` y las fuentes del kit contienen nombres de familias. Para registrar una familia privada con varios pesos, importa cada archivo con `manage_studio_font` y consulta `list` para obtener su `id`, `family` y `weight` numérico. `fontWeight` es un entero de 100 a 900 en pasos de 100 y por defecto vale 400. Para usar dos pesos de Atlas, envía `fontFamily: "Atlas", fontWeight: 300` en un texto y `fontFamily: "Atlas", fontWeight: 800` en el otro.
 
+Estas familias están disponibles en todas las marcas sin subir archivos. La tabla muestra los pesos nativos que se pueden solicitar en el documento.
+
+| Categoría | Familias y pesos |
+|---|---|
+| Sans | Inter 100–900, DM Sans 100–900 |
+| Display | Space Grotesk 300–700, Montserrat 100–900, Unbounded 200–900 |
+| Condensadas | Anton 400, Bebas Neue 400 |
+| Serif | Fraunces 100–900, DM Serif Display 400, Playfair Display 400–900, Lora 400–700 |
+| Manuscrita | Caveat 400–700 |
+| Mono | JetBrains Mono 100–800 |
+| Reserva del sistema | Arial |
+
+El archivo de DM Sans llega a 1000 y el documento admite hasta 900. Anton, Bebas Neue, Space Grotesk, Unbounded y Caveat tienen una sola variante de estilo. Chromium puede sintetizar su cursiva. Para pesos fuera del rango variable se utiliza el extremo más cercano. Las caras estáticas permiten negrita sintética cuando se solicita un peso superior al nativo.
+
+Un `font_id` explícito fija el archivo privado. Por nombre, una cara privada activa de la familia tiene prioridad sobre la biblioteca y se elige con la regla de peso más cercano descrita abajo. El editor, las vistas previas y las exportaciones usan los mismos WOFF2 latinos para la biblioteca. Los diseños y las revisiones anteriores migran de Georgia y Times New Roman a Lora y de Verdana y Trebuchet MS a Inter. Al revertir la migración, Lora e Inter pasan a Georgia y Verdana respectivamente. El origen anterior de cada familia se pierde.
+
 Sin `font_id`, se elige el archivo activo de esa familia de marca con el peso más cercano. A igual distancia se elige el más pesado. Si coincide el peso de varios archivos, se prefiere el estilo solicitado y luego el ID más bajo. `font_id` fija el archivo. Chromium registra el peso del archivo y usa el peso solicitado cuando es mayor, de modo que puede sintetizar negrita con una fuente que solo tiene el peso regular. Si la marca no tiene la familia, Chromium usa las fuentes del sistema. El editor, la exportación, las miniaturas y `preview_design` usan la misma resolución.
 
 ## Actualización y conflictos de revisión

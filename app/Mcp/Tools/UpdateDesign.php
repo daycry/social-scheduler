@@ -4,6 +4,7 @@ namespace App\Mcp\Tools;
 
 use App\Mcp\Abilities;
 use App\Models\User;
+use App\Services\Studio\StudioFontLibrary;
 use App\Services\Studio\StudioService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
@@ -15,6 +16,11 @@ use Laravel\Mcp\Server\Attributes\Name;
 class UpdateDesign extends SchedulerTool
 {
     use SharedDesign, StudioPayload;
+
+    public function description(): string
+    {
+        return parent::description().app(StudioFontLibrary::class)->description();
+    }
 
     protected function ability(): string
     {

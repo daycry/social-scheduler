@@ -1,0 +1,102 @@
+[
+    {
+        "family": "Inter",
+        "category": "sans",
+        "weights": [100, 900],
+        "package": "@fontsource-variable/inter",
+        "files": { "normal": "inter-latin-wght-normal.woff2", "italic": "inter-latin-wght-italic.woff2" }
+    },
+    {
+        "family": "DM Sans",
+        "category": "sans",
+        "weights": [100, 1000],
+        "package": "@fontsource-variable/dm-sans",
+        "files": { "normal": "dm-sans-latin-wght-normal.woff2", "italic": "dm-sans-latin-wght-italic.woff2" }
+    },
+    {
+        "family": "Space Grotesk",
+        "category": "display",
+        "weights": [300, 700],
+        "package": "@fontsource-variable/space-grotesk",
+        "files": { "normal": "space-grotesk-latin-wght-normal.woff2" }
+    },
+    {
+        "family": "Montserrat",
+        "category": "display",
+        "weights": [100, 900],
+        "package": "@fontsource-variable/montserrat",
+        "files": { "normal": "montserrat-latin-wght-normal.woff2", "italic": "montserrat-latin-wght-italic.woff2" }
+    },
+    {
+        "family": "Unbounded",
+        "category": "display",
+        "weights": [200, 900],
+        "package": "@fontsource-variable/unbounded",
+        "files": { "normal": "unbounded-latin-wght-normal.woff2" }
+    },
+    {
+        "family": "Anton",
+        "category": "condensada",
+        "weights": [400],
+        "package": "@fontsource/anton",
+        "files": { "normal": "anton-latin-400-normal.woff2" }
+    },
+    {
+        "family": "Bebas Neue",
+        "category": "condensada",
+        "weights": [400],
+        "package": "@fontsource/bebas-neue",
+        "files": { "normal": "bebas-neue-latin-400-normal.woff2" }
+    },
+    {
+        "family": "Fraunces",
+        "category": "serif",
+        "weights": [100, 900],
+        "package": "@fontsource-variable/fraunces",
+        "files": { "normal": "fraunces-latin-wght-normal.woff2", "italic": "fraunces-latin-wght-italic.woff2" }
+    },
+    {
+        "family": "DM Serif Display",
+        "category": "serif",
+        "weights": [400],
+        "package": "@fontsource/dm-serif-display",
+        "files": {
+            "normal": "dm-serif-display-latin-400-normal.woff2",
+            "italic": "dm-serif-display-latin-400-italic.woff2"
+        }
+    },
+    {
+        "family": "Playfair Display",
+        "category": "serif",
+        "weights": [400, 900],
+        "package": "@fontsource-variable/playfair-display",
+        "files": {
+            "normal": "playfair-display-latin-wght-normal.woff2",
+            "italic": "playfair-display-latin-wght-italic.woff2"
+        }
+    },
+    {
+        "family": "Lora",
+        "category": "serif",
+        "weights": [400, 700],
+        "package": "@fontsource-variable/lora",
+        "files": { "normal": "lora-latin-wght-normal.woff2", "italic": "lora-latin-wght-italic.woff2" }
+    },
+    {
+        "family": "Caveat",
+        "category": "manuscrita",
+        "weights": [400, 700],
+        "package": "@fontsource-variable/caveat",
+        "files": { "normal": "caveat-latin-wght-normal.woff2" }
+    },
+    {
+        "family": "JetBrains Mono",
+        "category": "mono",
+        "weights": [100, 800],
+        "package": "@fontsource-variable/jetbrains-mono",
+        "files": {
+            "normal": "jetbrains-mono-latin-wght-normal.woff2",
+            "italic": "jetbrains-mono-latin-wght-italic.woff2"
+        }
+    }
+]

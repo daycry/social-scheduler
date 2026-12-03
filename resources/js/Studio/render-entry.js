@@ -1,5 +1,8 @@
 import { exportDesign } from './exports.js';
 import { createChartResources } from './chart-resources.js';
+import { setStudioFontLibraryUrls } from './font-library.js';
+
+globalThis.configureStudioRendererFonts = setStudioFontLibraryUrls;
 
 // Executed in an isolated browser with network blocked. Input is our validated document, never code or HTML.
 globalThis.renderStudioFiles = async ({ document, assets, brandId, chartDescriptors, ...options }) => {

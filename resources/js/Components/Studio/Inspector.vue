@@ -1,8 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { MAX_SHADOWS, STUDIO_DOCUMENT_COLORS, addShadowLayer, removeShadowLayer, shadowLayers, withGradientType, withShadowLayer } from '@/Studio/document';
-import { STUDIO_FONT_WEIGHTS } from '@/Studio/font-weights';
-import { resolveStudioFont } from '@/Studio/fonts';
+import { resolveStudioFont, studioFontGroups, studioFontWeightChoices } from '@/Studio/fonts';
 const props = defineProps({ selection: { type: Array, default: () => [] }, kit: Object, fonts: { type: Array, default: () => [] }, imageBusy: Boolean, chartLoading: Boolean });
 const emit = defineEmits(['patch', 'action', 'remove-background', 'edit-chart']);
 const item = computed(() => props.selection[0]);
@@ -33,13 +32,13 @@ const brandFamilies = computed(() => [...new Set(activeFonts.value.map(font => f
 const fontChoices = computed(() => props.fonts.filter(font => font.status === 'ready' && (!font.archived_at || font.id === item.value?.font_id)));
 const pinnedFont = computed(() => fontChoices.value.find(font => font.id === item.value?.font_id));
 const family = computed(() => pinnedFont.value?.family ?? item.value?.fontFamily ?? 'Arial');
-const localFamilies = computed(() => [...new Set(['Arial', 'Georgia', 'Verdana', 'Trebuchet MS', 'Times New Roman', ...(props.kit?.fonts ?? []), family.value])].filter(name => !brandFamilies.value.includes(name)));
+const fontGroups = computed(() => studioFontGroups(brandFamilies.value, family.value));
 const fontValue = computed(() => pinnedFont.value ? `font:${pinnedFont.value.id}` : `${brandFamilies.value.includes(family.value) ? 'family' : 'local'}:${family.value}`);
 const documentWeight = weight => Math.round(weight / 100) * 100;
 const weightValue = computed(() => item.value?.fontWeight ?? (pinnedFont.value ? documentWeight(pinnedFont.value.weight) : 400));
 const weightChoices = computed(() => {
     const weights = fontChoices.value.filter(font => font.family === family.value).map(font => documentWeight(font.weight));
-    return weights.length ? [...new Set([...weights, weightValue.value])].sort((a, b) => a - b) : STUDIO_FONT_WEIGHTS;
+    return weights.length ? [...new Set([...weights, weightValue.value])].sort((a, b) => a - b) : studioFontWeightChoices(family.value, weightValue.value);
 });
 function chooseFont(value) {
     if (value.startsWith('font:')) {
@@ -100,20 +99,13 @@ function chooseMask(type) {
                             aria-label="Tipografía del texto"
                             :value="fontValue"
                             @change="chooseFont($event.target.value)"
-                            ><optgroup label="Fuentes locales"
-                                ><option
-                                    v-for="family in localFamilies"
-                                    :key="family"
-                                    :value="`local:${family}`"
-                                    >{{ family }}</option
-                                ></optgroup
-                            ><optgroup v-if="brandFamilies.length" label="Familias de esta marca"
-                                ><option
-                                    v-for="name in brandFamilies"
+                            ><optgroup v-for="group in fontGroups" :key="group.label" :label="group.label">
+                                <option
+                                    v-for="name in group.families"
                                     :key="name"
-                                    :value="`family:${name}`"
+                                    :value="`${brandFamilies.includes(name) ? 'family' : 'local'}:${name}`"
                                     >{{ name }}</option
-                                ></optgroup
+                                > </optgroup
                             ><optgroup v-if="fontChoices.length" label="Archivos de esta marca"
                                 ><option v-for="font in fontChoices" :key="font.id" :value="`font:${font.id}`"
                                     >{{ font.name }} · {{ font.style }}

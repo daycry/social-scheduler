@@ -4,6 +4,7 @@ namespace App\Mcp\Tools;
 
 use App\Mcp\Abilities;
 use App\Models\User;
+use App\Services\Studio\StudioFontLibrary;
 use App\Services\Studio\StudioPresets;
 use App\Services\Studio\StudioService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -23,7 +24,7 @@ class CreateDesign extends SchedulerTool
     {
         $formats = array_map(fn (array $preset) => "{$preset['key']} ({$preset['w']}×{$preset['h']})", app(StudioPresets::class)->all());
 
-        return parent::description().' Elige preset o indica document.width y document.height. Con preset puedes omitir ambas dimensiones; las dimensiones explícitas deben coincidir. Formatos: '.implode(', ', $formats).'.';
+        return parent::description().' Elige preset o indica document.width y document.height. Con preset puedes omitir ambas dimensiones; las dimensiones explícitas deben coincidir. Formatos: '.implode(', ', $formats).'.'.app(StudioFontLibrary::class)->description();
     }
 
     protected function ability(): string

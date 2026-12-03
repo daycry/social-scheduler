@@ -13,7 +13,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('manage_design_folder')]
-#[Description('Carpetas de una marca: list requiere designs:read; create(name), rename(folder_id, name), move(design_id, folder_id; sin folder_id pasa a «Sin carpeta») y delete(folder_id) requieren designs:write. Eliminar carpeta conserva los diseños activos/archivados y sus revisiones: pasan a «Sin carpeta». Usa su id como folder_id en create_design/update_design o list_designs.')]
+#[Description('Agrupa diseños de una marca. Usa folder_id al crear, filtrar o mover un diseño. Al eliminar una carpeta, sus diseños activos y archivados pasan a «Sin carpeta» y conservan sus revisiones. list requiere designs:read y los cambios designs:write.')]
 class ManageDesignFolder extends SchedulerTool
 {
     protected function ability(): string

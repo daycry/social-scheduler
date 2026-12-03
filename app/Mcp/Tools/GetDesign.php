@@ -17,7 +17,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('get_design')]
-#[Description('Lee documento nativo completo, revision, recursos, kit y exportaciones con estado real. exports contiene 50 por página; exports_page opcional (desde 1), exports_pagination indica total/last_page. Para polling de export_design vuelve a consultar aquí. Recursos file_url requieren Bearer; download_url de artefactos es temporal. Requiere designs:read.')]
+#[Description('Devuelve el documento v1/v2 completo con su revisión, kit, recursos e historial de exportaciones. Usa la revisión al editar. file_url de recursos requiere Bearer. download_url de una exportación lista caduca. Requiere designs:read.')]
 #[IsReadOnly]
 class GetDesign extends SchedulerTool
 {

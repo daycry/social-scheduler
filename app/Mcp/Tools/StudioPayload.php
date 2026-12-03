@@ -2,13 +2,14 @@
 
 namespace App\Mcp\Tools;
 
+use App\Services\Studio\StudioDocument;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 
 trait StudioPayload
 {
-    protected function studioGeometryDescription(): string
+    protected function studioDocumentDescription(): string
     {
-        return ' Los x/y de cada hijo de group son relativos a la esquina superior izquierda de la caja de su grupo inmediato, que incluye strokeWidth. Se recomienda strokeWidth: 0 en grupos, que no pintan borde. mask en image/video/rect/ellipse/triangle/path admite ellipse, rounded_rect (radius), path (d SVG local, hasta 20000 caracteres, comandos M L H V C S Q T A Z, operandos de -32000 a 32000 y radios de arco de 0 a 32000), star (points 3–12, innerRadius 0.2–0.9), polygon (sides 3–12) y heart. perspective en image/text/rect es {rotateX, rotateY} en grados, ambos entre -60 y 60.';
+        return ' El ángulo (angle) del degradado lineal usa grados matemáticos en el lienzo: 0 = izquierda a derecha, 90 = arriba abajo, 180 = derecha a izquierda, 270 = abajo arriba. En CSS, 180deg va de arriba abajo. En un group, x/y de cada hijo parten de la esquina superior izquierda de la caja del grupo inmediato, incluido strokeWidth (se recomienda 0). mask en image/video/rect/ellipse/triangle/path admite ellipse, rounded_rect (radius), path (d SVG local), star (points, innerRadius), polygon (sides) y heart. perspective en image/text/rect usa {rotateX, rotateY} de −60 a 60 grados. fontWeight es entero de 100-900 en pasos de 100 (400 por defecto). font_id fija la cara privada.';
     }
 
     protected function designPayloadSchema(JsonSchema $schema, bool $dimensionsRequired = true, bool $documentRequired = true): array
@@ -16,16 +17,22 @@ trait StudioPayload
         return [
             'name' => $schema->string()->description('Nombre del diseño, hasta 255 caracteres')->required(),
             'document' => $schema->object([
-                'schema_version' => $schema->integer()->enum([1])->required(),
+                'schema_version' => $schema->integer()->enum([1, 2])->required(),
                 'width' => $schema->integer()->min(40)->max(8000)->required($dimensionsRequired),
                 'height' => $schema->integer()->min(40)->max(8000)->required($dimensionsRequired),
+                'timeline' => $schema->object([
+                    'fps' => $schema->integer()->required(),
+                    'audio_tracks' => $schema->array()->items($schema->object())->required(),
+                    'captions' => $schema->object(),
+                ])->description('Obligatoria en v2. Conserva las pistas y los subtítulos existentes al editar.'),
                 'pages' => $schema->array()->items($schema->object([
                     'id' => $schema->string()->required(), 'name' => $schema->string(),
                     'background' => $schema->anyOf([$schema->string(), $schema->object()])->required(),
                     'duration' => $schema->number(),
+                    'transition' => $schema->object()->description('Solo v2. Transición {type, duration} a la página siguiente.'),
                     'elements' => $schema->array()->items($schema->object())->required(),
                 ]))->required(),
-            ])->description('Documento nativo v1, nunca JSON Fabric. 1–100 páginas, 500 elementos/página, 2 MiB. Elementos text/rect/ellipse/triangle/line/path/image/video/group con id único, x,y,width,height; grupos elements con x/y relativos a su esquina superior izquierda; imágenes/vídeos asset_id registrado de la misma marca, nunca URL/src. Texto plano; fill/background hexadecimal o gradiente linear o radial; shadow objeto o lista de hasta 4. get_design devuelve documento y recursos para editar conservando sus propiedades.')->required($documentRequired),
+            ])->description('JSON nativo. Hasta 2 MiB, 100 páginas y 500 elementos por página. Elementos con id único, x, y, width y height. Tipos: '.implode(', ', StudioDocument::TYPES).'. group contiene elements. Imagen y vídeo usan asset_id registrado en la marca. rect redondea con radius. fill/background admiten hex o {type: linear, angle, stops} / {type: radial, cx, cy, r, stops}. stops contiene {offset, color}. shadow es {color, blur, offsetX, offsetY} o una lista de hasta 4.')->required($documentRequired),
             'folder_id' => $schema->integer()->nullable()->description('Solo al crear: carpeta de la misma marca. Actualizar ignora este campo; para cambiar la carpeta usa manage_design_folder (move)'),
             'is_template' => $schema->boolean()->description('Guardar como plantilla reutilizable'),
         ];

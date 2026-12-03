@@ -13,7 +13,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('list_designs')]
-#[Description('Lista diseños nativos de una marca, 24 por página, paginado por cursor (limit y cursor = el next_cursor de la página anterior; has_more/next_cursor). Devuelve resúmenes sin documento; usa get_design para editar. query es búsqueda literal; templates/archived/folder_id filtran. Requiere designs:read.')]
+#[Description('Lista resúmenes de diseños de una marca. Usa get_design para obtener el documento. query hace búsqueda literal. Envía next_cursor como cursor para continuar. Requiere designs:read.')]
 #[IsReadOnly]
 class ListDesigns extends SchedulerTool
 {

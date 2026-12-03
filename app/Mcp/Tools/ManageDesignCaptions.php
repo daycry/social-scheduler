@@ -13,7 +13,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('manage_design_captions')]
-#[Description('Subtítulos propios del diseño: get paginado50/máximo100, export SRT/VTT texto por revisión, import texto UTF-8 hasta512KiB; sin mode añade a la pista, mode:replace reemplaza solo de forma explícita. replace/upsert/delete/offset/style/clear con revision optimista. get/export requieren designs:read, cambios designs:write. v1 requiere activate_temporal:true explícito. Máximo5000cues,8simultáneos,500caracteres/cue. No URLs/rutas/base64/HTML, no ASR/traducción ni publicación. font_id debe pertenecer a su marca. Sigue next_page usando la revision devuelta; no se trunca silenciosamente.')]
+#[Description('Consulta o edita subtítulos de un diseño. get pagina con next_page y la revisión devuelta. export genera texto SRT/VTT de la revisión. Para cambios usa la revisión actual. En v1 activa la línea de tiempo con activate_temporal:true. import recibe texto UTF-8 de hasta 512 KiB. get/export requieren designs:read y los cambios designs:write.')]
 class ManageDesignCaptions extends SchedulerTool
 {
     protected function ability(): string

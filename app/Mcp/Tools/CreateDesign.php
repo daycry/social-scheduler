@@ -16,17 +16,14 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('create_design')]
-#[Description('Crea diseño nativo en una marca y snapshot revisión 1. Mismas validaciones del editor; no publica. Para recursos usa IDs propios list_media, registrados en la marca mediante API design-assets. Formato: rect usa radius (no rx, cornerRadius ni borderRadius); shadow es {color, blur, offsetX, offsetY} o lista de 1-4 apiladas (color #rrggbbaa; resplandor neón = varias sin desplazamiento); fill y background: hex, {type: linear, angle, stops} o {type: radial, cx, cy 0-1 de la caja, r 0.01-2 del lado mayor, stops}, stops [{offset 0-1, color}]; Texto con fontWeight entero de 100-900, en pasos de 100 (400 por defecto). font_id de manage_studio_font fija el archivo. Requiere designs:write.')]
+#[Description('Crea un diseño en revisión 1. Usa attach_design_asset para registrar recursos y preview_design para revisar la composición. Requiere designs:write.')]
 class CreateDesign extends SchedulerTool
 {
     use StudioPayload;
 
     public function description(): string
     {
-        $formats = array_map(fn (array $preset) => "{$preset['key']} ({$preset['w']}×{$preset['h']})", app(StudioPresets::class)->all());
-        $templates = array_map(fn (array $template) => "{$template['key']} ({$template['name']})", app(StudioTemplates::class)->all());
-
-        return parent::description().$this->studioGeometryDescription().' Usa template con name para crear desde una plantilla de sistema con el kit de la marca. Las claves disponibles son '.implode(', ', $templates).'. Al enviar document, elige preset o indica document.width y document.height. Con preset puedes omitir ambas dimensiones; las dimensiones explícitas deben coincidir. Formatos: '.implode(', ', $formats).'.'.app(StudioFontLibrary::class)->description();
+        return parent::description().$this->studioDocumentDescription().app(StudioFontLibrary::class)->description();
     }
 
     protected function ability(): string
@@ -41,11 +38,16 @@ class CreateDesign extends SchedulerTool
 
     public function schema(JsonSchema $schema): array
     {
+        $presets = app(StudioPresets::class)->all();
+        $templates = app(StudioTemplates::class)->all();
+        $formats = array_map(fn (array $preset) => "{$preset['key']} ({$preset['w']}×{$preset['h']})", $presets);
+        $names = array_map(fn (array $template) => "{$template['key']} ({$template['name']})", $templates);
+
         return $this->brandSchema($schema) + [
-            'preset' => $schema->string()->enum(array_column(app(StudioPresets::class)->all(), 'key'))
-                ->description('Formato del lienzo. Completa las dimensiones omitidas del documento; las dimensiones explícitas deben coincidir.'),
-            'template' => $schema->string()->enum(app(StudioTemplates::class)->keys())
-                ->description('Clave de plantilla de sistema. Se utiliza sin document ni preset.'),
+            'preset' => $schema->string()->enum(array_column($presets, 'key'))
+                ->description('Completa las dimensiones omitidas de document. Las explícitas deben coincidir. Sin preset, document requiere ambas. '.implode(', ', $formats).'.'),
+            'template' => $schema->string()->enum(array_column($templates, 'key'))
+                ->description('Crea desde una plantilla de sistema con el kit de marca. Usa template sin document ni preset. '.implode(', ', $names).'.'),
         ] + $this->designPayloadSchema($schema, dimensionsRequired: false, documentRequired: false);
     }
 

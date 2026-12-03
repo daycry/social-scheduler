@@ -1,7 +1,7 @@
 ---
 spec: studio-canva-parity
 descripcion: Que el Estudio haga lo mismo que Canva para piezas de redes y que Claude lo opere entero por MCP.
-estado: borrador
+estado: implementada
 creado: 2026-12-03
 plan: improvement-plan.md
 ---

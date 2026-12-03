@@ -12,6 +12,7 @@ use App\Models\SavedText;
 use App\Models\SmartLink;
 use App\Models\SocialAccount;
 use App\Models\User;
+use App\Services\Studio\StudioDocument;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -403,6 +404,46 @@ function mcpCatalog()
 
     return $tools;
 }
+
+test('tools/list limits an oversized page to 50 tools', function () {
+    $result = $this->rpc($this->key, 'tools/list', ['per_page' => 1000])->assertOk()->json('result');
+    $last = $this->rpc($this->key, 'tools/list', ['per_page' => 1000, 'cursor' => $result['nextCursor']])->assertOk()->json('result');
+
+    expect($result['tools'])->toHaveCount(50)
+        ->and($last['tools'])->toHaveCount(15)
+        ->and($last)->not->toHaveKey('nextCursor');
+});
+
+test('Studio MCP advertises document versions 1 and 2 for creation and updates', function () {
+    $catalog = mcpCatalog();
+    foreach (['create_design', 'update_design'] as $name) {
+        $document = $catalog[$name]['inputSchema']['properties']['document'];
+        expect($document['properties']['schema_version']['enum'])->toBe([1, 2])
+            ->and($document['properties']['timeline']['type'])->toBe('object')
+            ->and($document['required'])->not->toContain('timeline');
+    }
+});
+
+test('Studio MCP creates and updates a v2 document using the temporal fields', function () {
+    $document = StudioDocument::blank();
+    $document['schema_version'] = 2;
+    $document['timeline'] = ['fps' => 30, 'audio_tracks' => []];
+    [$error, $created] = $this->callTool($this->key, 'create_design', [
+        'name' => 'Temporal', 'brand_id' => $this->brand->id, 'document' => $document,
+    ]);
+
+    expect($error)->toBeFalse(is_string($created) ? $created : '')
+        ->and($created['document'])->toBe($document);
+
+    $document['timeline']['fps'] = 60;
+    [$error, $updated] = $this->callTool($this->key, 'update_design', [
+        'name' => 'Temporal', 'design_id' => $created['id'], 'revision' => $created['revision'], 'document' => $document,
+    ]);
+
+    expect($error)->toBeFalse(is_string($updated) ? $updated : '')
+        ->and($updated['revision'])->toBe(2)
+        ->and($updated['document'])->toBe($document);
+});
 
 test('manage_smartlink: la descripcion de published dice lo que hace (sin publicar por defecto; uno existente conserva su estado)', function () {
     $tool = mcpCatalog()->get('manage_smartlink');

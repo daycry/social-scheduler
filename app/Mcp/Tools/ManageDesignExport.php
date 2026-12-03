@@ -13,7 +13,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('manage_design_export')]
-#[Description('Consulta una exportación propia con get; cancela/reintenta trabajos MP4/GIF con cancel/retry, manteniendo revisión y opciones. post crea solo un borrador con sus medios listos en su marca. get requiere designs:read; cancel/retry designs:write; post exige designs:write y posts:write. Consulta progress y download_url reales; no inventa archivos ni publica. Una exportación ready se conserva y no admite cancel/retry.')]
+#[Description('Gestiona una exportación propia. get devuelve estado, progreso y enlace temporal cuando está lista. cancel y retry operan sobre MP4/GIF y conservan revisión y opciones. retry admite failed/cancelled. post crea un borrador con los medios listos. get requiere designs:read. Los cambios requieren designs:write y post también posts:write.')]
 class ManageDesignExport extends SchedulerTool
 {
     protected function ability(): string

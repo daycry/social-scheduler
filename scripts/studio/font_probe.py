@@ -9,6 +9,32 @@ import struct
 import sys
 
 
+# A separator or a camel-case boundary keeps names such as Daylight intact.
+STYLE_SEPARATOR = r"(?:^|(?<![\s_-])[\s_-]+|(?<=[a-z0-9])(?=[A-Z]))"
+WEIGHT_SUFFIXES = {"thin": 100, "extralight": 200, "light": 300, "regular": 400, "medium": 500,
+                   "semibold": 600, "bold": 700, "extrabold": 800, "black": 900}
+WEIGHT_SUFFIX = re.compile(
+    STYLE_SEPARATOR + r"(?i:(thin|extra[\s_-]*light|light|regular|medium|semi[\s_-]*bold|extra[\s_-]*bold|bold|black))$"
+)
+ITALIC_SUFFIX = re.compile(STYLE_SEPARATOR + r"(?i:italic)$")
+
+
+def font_family(names, weight, italic):
+    family = (names.getDebugName(16) or "").strip()
+    if not family:
+        family = (names.getDebugName(1) or "").strip()
+        if italic:
+            family = ITALIC_SUFFIX.sub("", family) or family
+        suffix = WEIGHT_SUFFIX.search(family)
+        if suffix and suffix.start() > 0:
+            style = re.sub(r"[\s_-]+", "", suffix[1]).lower()
+            if WEIGHT_SUFFIXES[style] == weight:
+                family = family[:suffix.start()]
+
+    family = re.sub(r"[^\w .,_-]", " ", family).strip(" .,_-")[:100]
+    return family if family and not family.lower().startswith("studiofont_") else "Fuente privada"
+
+
 def limit_memory(limit=512 * 1024 * 1024, cpu_seconds=18, resident=False):
     """Bound this process. On POSIX the default is RLIMIT_AS (virtual address space), right for the small font parser.
 
@@ -138,15 +164,11 @@ def main():
             decoded_total += (len(font.getTableData(tag)) + 3) & ~3
             if decoded_total > maximum_decoded:
                 raise ValueError("Decoded font too large")
-        family = font["name"].getDebugName(16) or font["name"].getDebugName(1) or "Fuente privada"
-        family = re.sub(r"[^\w .,_-]", " ", family, flags=re.UNICODE).strip(" .,_-")[:100]
-        if not family or family.lower().startswith("studiofont_"):
-            family = "Fuente privada"
-        weight = getattr(font.get("OS/2"), "usWeightClass", 400)
-        if "fvar" in font:
-            weight = next((axis.defaultValue for axis in font["fvar"].axes if axis.axisTag == "wght"), weight)
-        weight = max(100, min(900, int(weight)))
-        italic = bool(getattr(font.get("OS/2"), "fsSelection", 0) & 1) or bool(getattr(font.get("post"), "italicAngle", 0))
+        os2 = font.get("OS/2")
+        weight_class = getattr(os2, "usWeightClass", None)
+        weight = max(100, min(900, weight_class if weight_class is not None else 400))
+        italic = bool(getattr(os2, "fsSelection", 0) & 1) or bool(getattr(font.get("post"), "italicAngle", 0))
+        family = font_family(font["name"], weight_class, italic)
         font.flavor = "woff2"
         output = io.BytesIO()
         font.save(output, reorderTables=True)

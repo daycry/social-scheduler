@@ -11,7 +11,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('generate_studio_image')]
-#[Description('IA creativa del estudio (T-14). Requiere la ability designs:ai y consume la cuota diaria del proveedor. action=status lista los proveedores configurados (OpenAI Images, Google), sus operaciones y la cuota restante; si ninguno esta configurado no hay funcion de IA. action=start encola un trabajo asincrono: kind generate (prompt, aspect, style, count 1-3), edit (media_id propio + prompt + mask {x,y,width,height} en fracciones 0-1; solo proveedores con mascara), outpaint (media_id + aspect de destino) o variation (media_id). Admite idempotency_key. action=get consulta el trabajo por job_id: queued, processing, ready o failed con error_code y mensaje en español; en ready, output_assets son recursos nuevos de la marca (con proveedor, modelo y prompt). El original no se modifica. Nunca recibe claves ni URLs.')]
+#[Description('Genera, edita, amplía o varía imágenes de marca. status indica operaciones y cuota de los proveedores configurados. start encola un trabajo que consume cuota. Consulta get hasta ready y usa los IDs de output_assets. Requiere designs:ai.')]
 class GenerateStudioImage extends SchedulerTool
 {
     protected function ability(): string

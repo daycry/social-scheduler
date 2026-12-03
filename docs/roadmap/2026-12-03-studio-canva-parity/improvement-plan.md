@@ -18,7 +18,7 @@ generacion:
 | | |
 |---|---|
 | **Fecha** | 2026-12-03 |
-| **Estado** | borrador |
+| **Estado** | completado |
 | **Tipo** | Nueva Funcionalidad |
 | **Prioridad** | Alta |
 | **Responsable** | daycry |

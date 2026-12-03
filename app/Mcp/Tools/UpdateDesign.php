@@ -12,14 +12,14 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('update_design')]
-#[Description('Guarda nueva revisión del diseño. revision debe coincidir con la versión actual de get_design; 409 exige recargar y resolver cambios antes de reintentar. Conserva propiedades del documento. No publica. Formato: rect usa radius (no rx, cornerRadius ni borderRadius); shadow es {color, blur, offsetX, offsetY} o lista de 1-4 apiladas (color #rrggbbaa; resplandor neón = varias sin desplazamiento); fill y background: hex, {type: linear, angle, stops} o {type: radial, cx, cy 0-1 de la caja, r 0.01-2 del lado mayor, stops}, stops [{offset 0-1, color}]; Texto con fontWeight entero de 100-900, en pasos de 100 (400 por defecto). font_id de manage_studio_font fija el archivo. Requiere designs:write.')]
+#[Description('Guarda el documento completo con la revisión de get_design. Ante un 409, recarga y concilia los cambios. En v2 conserva timeline, transiciones y propiedades de clips. Revisa la página con preview_design. Requiere designs:write.')]
 class UpdateDesign extends SchedulerTool
 {
     use SharedDesign, StudioPayload;
 
     public function description(): string
     {
-        return parent::description().$this->studioGeometryDescription().app(StudioFontLibrary::class)->description();
+        return parent::description().$this->studioDocumentDescription().app(StudioFontLibrary::class)->description();
     }
 
     protected function ability(): string

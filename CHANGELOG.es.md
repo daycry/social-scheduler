@@ -5,6 +5,11 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Sin publicar]
 
+### Fixed — MP4, GIF y vistas previas de plantillas del Estudio
+
+- Las exportaciones MP4 y GIF funcionan en Linux: el worker rechazaba la prueba de memoria del cgroup v2 que emite el supervisor (`cgroup-v2`) y toda fase audiovisual terminaba en «El entorno audiovisual no está disponible».
+- Las vistas previas de las plantillas del sistema vuelven a cargar cuando el kit usa tipografías propias de la marca.
+
 ### Added — degradado radial y sombras apiladas en el Estudio
 
 - Los rellenos y fondos aceptan degradado radial (`{type: "radial", cx, cy, r, stops}`) y cada elemento admite hasta 4 sombras apiladas para resplandores neón, en el editor, el MCP y todas las exportaciones. El inspector permite elegir el tipo de degradado y añadir o quitar sombras.

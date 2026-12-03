@@ -78,7 +78,7 @@ class StudioAvProcess
         $memory = $output['memory'] ?? [];
         if (($output['namespace'] ?? null) !== $lease->id || ($output['phase'] ?? null) !== $lease->phase || ($output['index'] ?? null) !== $lease->item
             || ! is_array($output['result'] ?? null) || ! is_int($memory['limit'] ?? null) || $memory['limit'] < 1 || $memory['limit'] > 3 * 1024 ** 3
-            || ! in_array($memory['scope'] ?? null, ['job', 'cgroup'], true)
+            || ! in_array($memory['scope'] ?? null, ['job', 'cgroup-v2'], true)
             || ($memory['scope'] === 'job' && (($memory['kill_on_close'] ?? null) !== true || ($memory['breakaway'] ?? null) !== false))) {
             throw new StudioAvProcessFailed('runtime_unavailable');
         }

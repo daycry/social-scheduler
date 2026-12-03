@@ -3,7 +3,8 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "build": "vite build && node scripts/studio/build.mjs",
+        "build": "npm run studio:templates && vite build && node scripts/studio/build.mjs",
+        "studio:templates": "node scripts/studio/build-templates.mjs",
         "dev": "vite",
         "test:e2e": "playwright test",
         "test:e2e:roadmap": "playwright test -c playwright.roadmap.config.ts",

@@ -40,7 +40,7 @@ const {
     async save({ brandId, template, name, width: documentWidth, height: documentHeight }) {
         const { design, message } = await studioRequest('POST', route('studio.designs.store', brandId), {
             name,
-            document: template ? createFromTemplate(template.key, props.kit) : blankDocument(documentWidth, documentHeight),
+            document: template ? createFromTemplate(template.key, props.templateKit) : blankDocument(documentWidth, documentHeight),
             folder_id: selectedFolder.value ? Number(selectedFolder.value) : null,
             is_template: false,
         });
@@ -82,16 +82,12 @@ onBeforeUnmount(() => clearTimeout(thumbnailTimer));
 const templatesOnly = computed(() => !!props.filters?.templates);
 const catalogFormat = ref('');
 const catalogSearch = ref('');
-const catalogFormats = presets.filter(({ w, h }, index) =>
-    presets.findIndex(preset => preset.w === w && preset.h === h) === index
-    && STUDIO_TEMPLATES.some(template => template.width === w && template.height === h),
-);
+const catalogFormats = presets.filter(({ key }) => STUDIO_TEMPLATES.some(template => template.format === key));
 const searchText = value => value.trim().normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 const catalogResults = computed(() => {
-    const format = catalogFormats.find(preset => preset.key === catalogFormat.value);
     const term = searchText(catalogSearch.value);
     return STUDIO_TEMPLATES.filter(template =>
-        (!format || (template.width === format.w && template.height === format.h))
+        (!catalogFormat.value || template.format === catalogFormat.value)
         && searchText(`${template.name} ${template.category}`).includes(term),
     );
 });
@@ -542,7 +538,7 @@ const sharedDate = createZonedDateFormatter(designDateOptions);
                             class="min-w-0 break-words rounded-xl text-left transition hover:-translate-y-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                             :disabled="busy || !!createdDesign"
                             @click="create(template)"
-                            ><TemplatePreview :template="template" :kit="kit" :fonts="fonts" /><span
+                            ><TemplatePreview :template-key="template.key" :kit="templateKit" :fonts="fonts" /><span
                                 class="mt-2 block text-sm font-semibold"
                                 >{{ template.name }}</span
                             ><span class="mt-1 block text-xs text-foreground-subtle"

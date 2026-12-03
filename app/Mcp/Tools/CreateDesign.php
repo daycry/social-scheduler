@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\Studio\StudioFontLibrary;
 use App\Services\Studio\StudioPresets;
 use App\Services\Studio\StudioService;
+use App\Services\Studio\StudioTemplates;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
@@ -23,8 +24,9 @@ class CreateDesign extends SchedulerTool
     public function description(): string
     {
         $formats = array_map(fn (array $preset) => "{$preset['key']} ({$preset['w']}×{$preset['h']})", app(StudioPresets::class)->all());
+        $templates = array_map(fn (array $template) => "{$template['key']} ({$template['name']})", app(StudioTemplates::class)->all());
 
-        return parent::description().' Elige preset o indica document.width y document.height. Con preset puedes omitir ambas dimensiones; las dimensiones explícitas deben coincidir. Formatos: '.implode(', ', $formats).'.'.app(StudioFontLibrary::class)->description();
+        return parent::description().' Usa template con name para crear desde una plantilla de sistema con el kit de la marca. Las claves disponibles son '.implode(', ', $templates).'. Al enviar document, elige preset o indica document.width y document.height. Con preset puedes omitir ambas dimensiones; las dimensiones explícitas deben coincidir. Formatos: '.implode(', ', $formats).'.'.app(StudioFontLibrary::class)->description();
     }
 
     protected function ability(): string
@@ -42,7 +44,9 @@ class CreateDesign extends SchedulerTool
         return $this->brandSchema($schema) + [
             'preset' => $schema->string()->enum(array_column(app(StudioPresets::class)->all(), 'key'))
                 ->description('Formato del lienzo. Completa las dimensiones omitidas del documento; las dimensiones explícitas deben coincidir.'),
-        ] + $this->designPayloadSchema($schema, dimensionsRequired: false);
+            'template' => $schema->string()->enum(app(StudioTemplates::class)->keys())
+                ->description('Clave de plantilla de sistema. Se utiliza sin document ni preset.'),
+        ] + $this->designPayloadSchema($schema, dimensionsRequired: false, documentRequired: false);
     }
 
     protected function run(Request $request, User $user): array
@@ -50,7 +54,12 @@ class CreateDesign extends SchedulerTool
         $studio = app(StudioService::class);
         $brand = $this->brandFrom($request, $user);
         $data = $request->all();
-        if (array_key_exists('preset', $data)) {
+        if (array_key_exists('template', $data)) {
+            if (array_key_exists('document', $data) || array_key_exists('preset', $data)) {
+                throw ValidationException::withMessages(['template' => 'Envía template sin document ni preset.']);
+            }
+            $data['document'] = app(StudioTemplates::class)->document($user, $brand, $data['template']);
+        } elseif (array_key_exists('preset', $data)) {
             $formats = app(StudioPresets::class)->all();
             $preset = Arr::first($formats, fn (array $format) => $format['key'] === $data['preset']);
             if ($preset === null) {

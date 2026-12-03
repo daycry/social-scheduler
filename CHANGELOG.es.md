@@ -5,6 +5,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Sin publicar]
 
+### Changed — plantillas de sistema del Estudio
+
+- El Estudio reúne 40 plantillas en 12 familias editoriales con composiciones por formato, campos editables y entradas escalonadas en historias. `create_design` admite una clave del catálogo y aplica el kit de marca.
+
 ### Added — formatos por red en el Estudio
 
 - El editor y `create_design` comparten 16 formatos con tamaños y márgenes de zona segura. `tools/list` muestra las claves y las medidas admitidas por `preset`.

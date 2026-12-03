@@ -366,7 +366,7 @@ La siguiente llamada tiene la forma `{"jsonrpc":"2.0","id":2,"method":"tools/lis
 |---|---|
 | `list_designs` | `brand` o `brand_id`; opcionales `query`, `folder_id`, `templates`, `archived`, `limit`, `cursor`. Resúmenes paginados por cursor (24 por defecto; `has_more` y `next_cursor`). `designs:read`. |
 | `get_design` | `design_id`, `exports_page` opcional. Documento completo, revisión, kit, recursos con `file_url` e historial `exports` de 50 por página con `exports_pagination`. `designs:read`. |
-| `create_design` | Marca, `name`, `document`, opcionales `preset`, `folder_id` e `is_template`. El tamaño se elige con `preset` o con ambas dimensiones del documento. Devuelve el diseño con revisión 1. `designs:write`. |
+| `create_design` | Marca y `name`. Envía `template` o un `document` con dimensiones explícitas o `preset`. Admite `folder_id` e `is_template`. Devuelve el diseño con revisión 1. `designs:write`. |
 | `update_design` | `design_id`, `name`, `document`, `revision`, opcional `is_template` (la carpeta no se cambia al actualizar). Nueva revisión o conflicto 409. `designs:write`. |
 | `preview_design` | Exactamente uno de `design_id` o `export_id`. Devuelve una imagen dentro de la respuesta MCP. `designs:read`. |
 | `export_design` | `design_id`, `revision`, `format`, `pages`, opcionales `scale`/`quality`/`transparent`. MP4/GIF requieren transparencia false. `designs:write`. |
@@ -401,6 +401,48 @@ Flujo reproducible de las herramientas de diseño, adaptando los IDs a cada resp
 10. `manage_design({"design_id":42,"action":"duplicate","name":"Variante"})` devuelve una copia con ID nuevo y revisión 1. `manage_design({"design_id":42,"action":"archive"})` archiva el original; `manage_design({"design_id":42,"action":"restore"})` lo restaura conservando sus revisiones y exportaciones. La restauración solo admite recursos del usuario, aunque estén archivados. Para volver a verlos antes de restaurar, usa `list_designs({"brand_id":12,"archived":true})`.
 
 Para continuar hacia publicación, PNG/JPEG/WebP aportan `exports[].media_ids`. La herramienta existente `create_post` consume esos IDs y valida los destinos; `schedule:false` crea un borrador. Los servicios de diseño/exportación no programan ni publican por sí solos.
+
+### Plantillas de sistema
+
+Llama a `create_design` con `brand_id`, `name` y la clave `template`. La plantilla fija el tamaño, las páginas y los elementos editables. `tools/list` muestra las claves y los nombres en la descripción de la herramienta y las claves en `inputSchema.properties.template.enum`.
+
+```json
+{
+  "brand_id": 12,
+  "name": "Guía de luz para fotos",
+  "template": "educativo-carrusel"
+}
+```
+
+Busca capas por su `name` en la respuesta, por ejemplo `Titular`, `Apoyo` o `Llamada a la acción`. Cambia el valor `text`, conserva los IDs de las capas y envía el documento completo a `update_design` con la revisión devuelta. Usa `preview_design` con el ID de la página para revisar el resultado. La variante de historia también sirve para Reel y conserva el movimiento al exportar en vídeo.
+
+El Estudio parte de la paleta y las fuentes de cada familia. El primer color del kit indica si la marca es oscura. El fondo (`paper`) y la tinta (`ink`) se eligen entre los neutros. Los colores vivos se reservan para los acentos (`accent` y `pop`), ordenados por contraste con el fondo con un mínimo de 3:1. Si faltan colores aptos, se usan los valores de la plantilla según el rol. Neón conserva su degradado oscuro.
+
+Las dos primeras fuentes se destinan al titular y al resto del texto. Una sola fuente puede cubrir ambos roles. La composición conserva una tinta legible y mantiene el tipo original cuando la sustitución compromete el estilo o el espacio del campo.
+
+| Familia | Cuadrado · 1080 × 1080 | Feed · 1080 × 1350 | Historia · 1080 × 1920 |
+|---|---|---|---|
+| Portada editorial | `editorial-cuadrado` | `editorial-feed` | `editorial-historia` |
+| Neón | `neon-cuadrado` | `neon-feed` | `neon-historia` |
+| Cita | `cita-cuadrado` | `cita-feed` | `cita-historia` |
+| El dato | `dato-cuadrado` | `dato-feed` | `dato-historia` |
+| Lista con ritmo | `lista-cuadrado` | `lista-feed` | `lista-historia` |
+| ¿Cuál gana? | `versus-cuadrado` | `versus-feed` | `versus-historia` |
+| Antes y después | `antes-despues-cuadrado` | `antes-despues-feed` | `antes-despues-historia` |
+| Cartel de evento | `evento-cuadrado` | `evento-feed` | `evento-historia` |
+| Oferta | `oferta-cuadrado` | `oferta-feed` | `oferta-historia` |
+| Reseña | `resena-cuadrado` | `resena-feed` | `resena-historia` |
+| Carrusel educativo | `educativo-cuadrado` | `educativo-feed` | `educativo-historia` (3 páginas) |
+| Suizo | `suizo-cuadrado` | `suizo-feed` | `suizo-historia` |
+
+Las variantes de la tabla tienen una página salvo la historia educativa.
+
+| Clave | Familia | Formato | Páginas |
+|---|---|---|---:|
+| `educativo-carrusel` | Carrusel educativo | `instagram_carousel` · 1080 × 1350 | 3 |
+| `suizo-portada` | Suizo | `landscape` · 1920 × 1080 | 1 |
+| `suizo-agenda` | Suizo | `landscape` · 1920 × 1080 | 3 |
+| `neon-titulo` | Neón | `landscape` · 1920 × 1080 | 1 |
 
 ### Presets de formato por red
 

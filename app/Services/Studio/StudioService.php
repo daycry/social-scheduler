@@ -290,6 +290,14 @@ class StudioService
         return $data + ['watermark' => StudioWatermark::resolve($kit?->watermark)];
     }
 
+    public function systemTemplateKit(User $user, Brand $brand): array
+    {
+        $this->assets->assertBrand($user, $brand);
+        $kit = BrandKit::ownedBy($user->id)->where('brand_id', $brand->id)->first(['palette', 'fonts']);
+
+        return $kit?->only(['palette', 'fonts']) ?? [];
+    }
+
     public function updateKit(User $user, Brand $brand, array $data): array
     {
         $this->assets->assertBrand($user, $brand);

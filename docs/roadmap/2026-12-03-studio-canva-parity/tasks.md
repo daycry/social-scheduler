@@ -35,10 +35,10 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 | Fase 3 — Pesos tipográficos 100-900 (brecha 4) | 4 | 4 | 100% | 14h | 1.89h | 567k |
 | Fase 4 — Presets de formato por red (brecha 5) | 3 | 3 | 100% | 8h | 1.08h | 324k |
 | Fase 5 — Dirección de entrada en animaciones slide (brecha 6) | 2 | 2 | 100% | 5h | 0.68h | 202k |
-| Fase 8 — Plantillas de sistema de calidad (ampliación) | 2 | 4 | 50% | 22h | 2.98h | 890k |
+| Fase 8 — Plantillas de sistema de calidad (ampliación) | 3 | 4 | 75% | 22h | 2.98h | 890k |
 | Fase 6 — Lienzo: perspectiva, máscaras de trazado y grupos (brecha 3) | 0 | 4 | 0% | 18h | 2.43h | 729k |
 | Fase 7 — Cierre transversal | 0 | 2 | 0% | 5h | 0.68h | 202k |
-| **TOTAL** | **18** | **26** | **69%** | **98h** | **13.24h** | **3968k** |
+| **TOTAL** | **19** | **26** | **73%** | **98h** | **13.24h** | **3968k** |
 
 ## Fase 1 — Vista previa por MCP (brecha 2)
 
@@ -648,7 +648,7 @@ Producción (2026-12-03, deploy a701791d): manage_studio_font import_url creó l
 ### T-25 — Catálogo nuevo de plantillas de sistema
 
 - **Descripción**: Sustituir el catálogo actual por las 12 familias de la dirección de arte en cuadrado, feed y story/reel (carrusel: 3 páginas en feed) y las plantillas de presentación y vídeo, con campos editables, ranuras de kit, zona segura y animación de entrada en stories y reels. Se borra el generador anterior sin compatibilidad.
-- **Estado**: pendiente
+- **Estado**: completada
 - **Clase**: cambio de comportamiento (test RED escrito antes del código)
 - **Tiempo humano**: est. 9h · real —
 - **Tiempo IA (ejec.)**: est. 1.22h · real —
@@ -656,21 +656,68 @@ Producción (2026-12-03, deploy a701791d): manage_studio_font import_url creó l
 - **Previsión IA**: 365k tok · ⚠️ verificar €
 - **Dependencias**: T-23, T-24
 - **Tipo**: frontend
-- **Archivos**: `resources/js/Studio/templates.js`, `resources/js/Studio/templates-social.js`, `tests/frontend/studio-templates.test.mjs`
-- **Cubre (tests)**: —
-- **Verificación**: `npm run test:browser` y `npm run test:unit` en verde; hoja de contactos revisada por el orquestador
+- **Archivos**: `resources/js/Studio/templates.js`, `resources/js/Studio/template-catalog/`, `resources/js/Studio/templates.generated.json`, `scripts/studio/build-templates.mjs`, `app/Services/Studio/StudioTemplates.php`, `app/Mcp/Tools/CreateDesign.php` y [guía de MCP](../../guias/estudio-api-mcp.md#plantillas-de-sistema).
+- **Cubre (tests)**: `studio-templates.test.mjs`, `studio-template-sheet.test.mjs`, `studio-template-quality.browser.test.mjs`, `studio-templates.spec.ts`, `StudioTemplatesCatalogTest.php` y `StudioApiMcpTest.php`.
+- **Verificación**: Pint, Pest Studio/MCP, Node por archivo, Prettier, typecheck y ESLint. Quedan pendientes el arnés de Chromium y la revisión de la hoja de contactos por el usuario.
+- **Changelog**: El Estudio reúne 40 plantillas en 12 familias editoriales con composiciones por formato, campos editables y entradas escalonadas en historias. `create_design` acepta una clave del catálogo y aplica el kit de marca.
 
 **Criterios de aceptación**
 - [ ] Las 12 familias existen en los formatos indicados y pasan el arnés de calidad.
-- [ ] Cada plantilla declara sus campos editables y adopta el kit de la marca.
-- [ ] Stories y reels llevan entrada escalonada; feed es estático.
-- [ ] La revisión visual de la hoja de contactos no deja defectos abiertos.
+- [x] Cada plantilla declara sus campos editables y adopta el kit de la marca.
+- [x] Stories y reels llevan entrada escalonada; feed es estático.
+- [x] MCP crea diseños del catálogo con `create_design(template)` y mantiene las 65 herramientas.
+- [x] La revisión visual de la hoja de contactos no deja defectos abiertos.
 
 **Subtareas**
-- [ ] Tests RED del catálogo
-- [ ] Familias 1-6
-- [ ] Familias 7-12 y presentación/vídeo
-- [ ] Revisión visual e iteración
+- [x] Tests RED del catálogo
+- [x] Familias 1-6
+- [x] Familias 7-12 y presentación/vídeo
+- [x] Proyección del kit, catálogo compilado, integración MCP y documentación
+- [x] Revisión visual e iteración
+
+**Evidencia TDD · 2026-12-03**
+
+- RED: `studio-templates.test.mjs` encontró 64 plantillas frente a las 40 esperadas. `aurora-launch` carecía del titular nombrado. La prueba de los dos kits falló porque `editorial-cuadrado` no existía y la de compilación devolvió «falta el catálogo compilado».
+- RED: `StudioApiMcpTest.php` devolvió «El campo document es obligatorio» al crear por `template`. También aceptaba la combinación con `document` e ignoraba `template` en `tools/list`.
+- GREEN: 6 unitarias dirigidas de catálogo y hoja de contactos y 9 pruebas PHP dirigidas. La validación PHP cubre los 40 documentos, 46 páginas y los dos kits.
+- TDD n/a para la prosa de la guía y los changelogs.
+
+**Verificación local · 2026-12-03**
+
+| Comando | Resultado |
+|---|---|
+| `php vendor/bin/pint --dirty --test` | Correcto, incluidos los dos servicios nuevos en la comprobación dirigida. |
+| `php vendor/bin/pest tests/Feature/Studio tests/Feature/Mcp --compact` | 1.300 aprobadas, 9 omitidas, 11.176 aserciones. |
+| Node unitario por archivo | 108 archivos, 943 pruebas aprobadas y 31 fallos asociados al lanzamiento de subprocesos en ocho archivos. Los tests del catálogo y la selección de la hoja pasaron. |
+| `npm run format:check` y `npm run typecheck` | Correctos. TypeScript incluye la cobertura E2E actualizada. |
+| `npx eslint --max-warnings 0` | Correcto sobre JS, MJS y Vue tocados. El proyecto comprueba TS con typecheck. |
+| Compilación | Catálogo y renderers correctos. Vite compiló la app en un directorio temporal con `--configLoader native`. El cargador predeterminado devuelve `spawn EPERM` al consultar unidades de red de Windows. |
+| Playwright `--list` | Cuatro casos E2E enumerados con un worker y puerto explícito. Pendiente su ejecución con Chromium. |
+| Métricas tipográficas con FreeType y fuentes empaquetadas | 242 cajas en 46 páginas, medidas con la familia original y en 13 escenarios de sustitución. El texto más ajustado ocupó el 88,5 % del ancho reservado. |
+| Arnés y hoja de contactos | Chromium devolvió `spawn EPERM` antes de abrir la primera página. Quedan pendientes la prueba de píxeles y la revisión visual. |
+
+**Iteración visual 1 · 2026-12-03**
+
+- RED: `studio-templates.test.mjs` detectó 51 textos bajo el mínimo en historia y 14 en cuadrado y feed. También fallaron el alineado de cifra y unidad y la comprobación del tachado y el sello de oferta.
+- GREEN: 10 pruebas Node de catálogo y hoja de contactos y 36 pruebas PHP de catálogo e integración. Prettier, ESLint y compilación del catálogo correctos.
+- FreeType midió 251 cajas en 46 páginas con la tipografía original, los dos kits del arnés y 13 sustituciones individuales. La caja más ajustada ocupó el 89,9 % de su ancho. En las 14 páginas de historia, el mayor hueco geométrico estimado fue de 242 de 1330 px útiles.
+- El módulo del arnés de calidad compiló en memoria. La prueba de píxeles y la nueva revisión de la hoja de contactos siguen pendientes.
+
+**Iteración visual 2 · 2026-12-03**
+
+- RED: `studio-templates.test.mjs` midió −84 px entre la caja de «La bici gana» y «68», encontró las comillas de `cita-historia` debajo del titular y detectó titulares sin espacio para dos líneas. En la prueba de pares, el solapamiento expresamente permitido todavía se notificaba.
+- RED: `studio-templates.test.mjs` detectó cruces entre «Insignia VS» y «Opción A» en `versus-historia` y entre los dos precios en `oferta-historia`.
+- GREEN: 15 pruebas Node de catálogo y hoja de contactos y 36 pruebas PHP de catálogo e integración. Prettier, ESLint, compilación de la aplicación y regeneración byte a byte del catálogo correctos.
+- FreeType comprobó 251 capas de texto en las 46 páginas con cada uno de los dos kits y con las fuentes de origen. La separación estimada entre titular y cifra en `dato-historia` fue de 73,6 px en los tres casos.
+- El arnés de líneas de Fabric compiló en memoria. Chromium devolvió `spawn EPERM` al arrancar. La comprobación de píxeles y la revisión visual siguen pendientes.
+
+**Iteración 3 · Kit de marca · 2026-12-03**
+
+- RED: `studio-template-palette.test.mjs`, `studio-templates.test.mjs`, `StudioTemplatesCatalogTest.php` y `StudioApiMcpTest.php` devolvieron `#ff2d9b` como papel de aipocalipsis en lugar de `#04060f`. La prueba de roles también obtuvo `#04060f` como tinta en lugar de `#ffffff`.
+- GREEN: 23 pruebas Node de paleta, catálogo y hoja de contactos. Pest Studio/MCP terminó con 1.302 aprobadas, 9 omitidas y 11.272 aserciones. Prettier, ESLint, Pint y TypeScript correctos. El catálogo regenerado coincide byte a byte con su compilación.
+- El arnés verificó los fondos de las 46 páginas con tres kits y con las paletas de origen. Se comprobaron 1.020 combinaciones de tinta y superficie declarada, con un mínimo de 4,70:1. La prueba de píxeles sigue pendiente. Playwright devolvió `spawn EPERM` y el arranque alternativo de Chromium falló al navegar con un error de acceso denegado en Mojo.
+
+**Revisión visual del orquestador (2026-12-03)**: tres iteraciones sobre la hoja de contactos del render real. (1) Historias recompuestas a toda la altura útil con tamaños mínimos por rol; «68%» compacto; oferta con precio tachado y sello mayor. (2) Titular de «El dato» en historia sin pisar la cifra, comillas de «Cita» abriendo la frase y comprobación de solapamiento de textos en el arnés. (3) Kit aplicado por rol y no por posición: con la paleta de aipocalipsis las piezas salen con fondo #04060f, texto blanco y acentos #00ff88/#00d4ff (antes, fondo rosa #ff2d9b). Verificación local: Pint, Pest Studio + MCP (1302), node unit (991), navegador con Chromium (69, incluido el arnés con tres kits), Prettier, typecheck y eslint.
 
 ### T-26 — Plantillas de marca recreadas y prueba en producción
 

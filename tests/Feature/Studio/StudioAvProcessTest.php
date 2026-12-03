@@ -64,6 +64,22 @@ test('AV native bridge accepts the cgroup v2 proof that the Linux supervisor emi
         ->and($result['runtime_memory'])->toBe(['scope' => 'cgroup-v2', 'limit' => 3 * 1024 ** 3]);
 });
 
+test('AV native bridge only passes the FFmpeg binary configured in media', function (?string $binary) {
+    config(['media.ffmpeg' => $binary]);
+    Process::fake(function ($process) use ($binary) {
+        if ($binary === null || $binary === '') {
+            expect($process->environment)->not->toHaveKey('STUDIO_FFMPEG_BINARY');
+        } else {
+            expect($process->environment)->toHaveKey('STUDIO_FFMPEG_BINARY', $binary);
+        }
+
+        return Process::result(output: json_encode(['ok' => true, 'namespace' => $this->lease->id, 'phase' => 'plan', 'index' => 0,
+            'result' => studioProcessPlan(), 'memory' => ['scope' => 'cgroup-v2', 'limit' => 3 * 1024 ** 3]]));
+    });
+
+    expect(app(StudioAvProcess::class)->execute($this->lease)['frameCount'])->toBe(12);
+})->with(['ffmpeg-configurado', '', null]);
+
 test('AV native bridge rejects forged phase or OS proof and cleans its private manifest on every failure', function (string $fault) {
     Process::fake(function ($process) use ($fault) {
         $output = ['ok' => true, 'namespace' => $this->lease->id, 'phase' => 'plan', 'index' => 0, 'result' => studioProcessPlan(),

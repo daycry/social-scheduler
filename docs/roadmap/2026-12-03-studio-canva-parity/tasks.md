@@ -30,23 +30,25 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 
 | Fase | Completadas | Total | Progreso | H. humanas (est) | H. IA (est) | Tokens (est) |
 |------|------------|-------|----------|------------------|-------------|--------------|
-| Fase 1 — Vista previa por MCP (brecha 2) | 0 | 3 | 0% | 9h | 1.22h | 364k |
+| Fase 1 — Vista previa por MCP (brecha 2) | 2 | 3 | 67% | 9h | 1.22h | 364k |
 | Fase 2 — Importación de audio y fuentes desde URL (brecha 1) | 0 | 4 | 0% | 17h | 2.29h | 688k |
 | Fase 3 — Pesos tipográficos 100-900 (brecha 4) | 0 | 4 | 0% | 14h | 1.89h | 567k |
 | Fase 4 — Presets de formato por red (brecha 5) | 0 | 3 | 0% | 8h | 1.08h | 324k |
 | Fase 5 — Dirección de entrada en animaciones slide (brecha 6) | 0 | 2 | 0% | 5h | 0.68h | 202k |
 | Fase 6 — Lienzo: perspectiva, máscaras de trazado y grupos (brecha 3) | 0 | 4 | 0% | 18h | 2.43h | 729k |
 | Fase 7 — Cierre transversal | 0 | 2 | 0% | 5h | 0.68h | 202k |
-| **TOTAL** | **0** | **22** | **0%** | **76h** | **10.26h** | **3078k** |
+| **TOTAL** | **2** | **22** | **9%** | **76h** | **10.26h** | **3078k** |
 
 ## Fase 1 — Vista previa por MCP (brecha 2)
 
-**Estado**: borrador · **Estimado**: 9h · **Real**: — · **Tokens est.**: 364k
+**Estado**: en-progreso · **Estimado**: 9h · **Real**: — · **Tokens est.**: 364k
+
+**Verificación local tras la revisión (2026-12-03)**. `php vendor/bin/pint` y luego `php vendor/bin/pest tests/Feature/Studio tests/Feature/Mcp`, en serie, terminaron con código 0. Pest registró 1233 pruebas aprobadas, 9 omitidas y 12 802 aserciones. Los casos con FFmpeg real verificaron el PNG de 8200 × 8000 y el fotograma visible de MP4 y GIF. `node --check scripts/studio/render.mjs` pasó. La prueba directa de Chromium quedó bloqueada por `spawn EPERM` en el entorno local.
 
 ### T-01 — Servicio de vista previa acotada y herramienta `preview_design`
 
-- **Descripción**: Nueva herramienta MCP que devuelve una página de un diseño (revisión actual o indicada) como `Response::image` con lado máximo acotado (p. ej. 1024 px) y JPEG/WebP ligero. Reutiliza `StudioThumbnails`/`RenderStudioThumbnail`; no persiste nada nuevo salvo la caché de miniatura existente.
-- **Estado**: borrador
+- **Descripción**: Herramienta MCP que devuelve una página de un diseño (revisión actual o indicada) como `Response::image` en JPEG. Encola el render con `RenderStudioPreview` en `studio` y espera hasta 25 s por el resultado.
+- **Estado**: completada
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Tiempo humano**: est. 3h · real —
 - **Tiempo IA (ejec.)**: est. 0.41h · real —
@@ -54,27 +56,33 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 - **Previsión IA**: 122k tok · ⚠️ verificar €
 - **Dependencias**: ninguna
 - **Tipo**: backend
-- **Archivos**: `app/Mcp/Tools/PreviewDesign.php`, `app/Mcp/Servers/SchedulerServer.php`, `app/Services/Studio/StudioThumbnails.php`, `tests/Feature/Studio/StudioPreviewMcpTest.php`
-- **Cubre (tests)**: —
-- **Verificación**: `php artisan test --compact tests/Feature/Studio/StudioPreviewMcpTest.php` → todos en verde
+- **Archivos**: `app/Mcp/Tools/PreviewDesign.php`, `app/Mcp/Servers/SchedulerServer.php`, `app/Jobs/Studio/RenderStudioPreview.php`, `app/Services/Studio/StudioPreview.php`, `app/Services/Studio/StudioPreviewRenderer.php`, `tests/Feature/Studio/StudioPreviewMcpTest.php`
+- **Cubre (tests)**: `StudioPreviewMcpTest.php` y catálogo completo en `McpNewToolsTest.php`.
+- **Verificación**: suite Studio y MCP de esta fase, incluida la prueba de entrega mediante la cola y la caché de base de datos.
 
 **Criterios de aceptación**
-- [ ] `preview_design` exige `designs:read` y solo ve diseños del usuario dueño de la API key (otro usuario → no encontrado).
-- [ ] Acepta `design_id`, `page` (por defecto 1), `revision` opcional y `max_side` (tope duro; un valor mayor se recorta o se rechaza con mensaje claro).
-- [ ] La respuesta es contenido de imagen (`image/jpeg` o `image/webp`) con bytes válidos y dimensiones ≤ `max_side`.
-- [ ] La herramienta queda registrada en `SchedulerServer` y `tools/list` sigue paginando completo (30 por página).
+- [x] `preview_design` exige `designs:read` y admite los mismos diseños propios o compartidos que `get_design` (sin acceso → no encontrado).
+- [x] Acepta `design_id`, `page_id` (primera página por defecto), `revision` opcional y `max_side` (1024 por defecto, rechaza valores superiores a 2048).
+- [x] La respuesta es contenido de imagen (`image/jpeg`) con bytes válidos y dimensiones ≤ `max_side`.
+- [x] La herramienta queda registrada en `SchedulerServer` y `tools/list` pagina el catálogo completo (30 + 30 + 5).
 
 **Subtareas**
-- [ ] Test RED: pide una página y comprueba MIME, cabecera de imagen y tamaño
-- [ ] Implementar la herramienta sobre el servicio de miniaturas
-- [ ] Registrar y revisar la paginación de `tools/list`
+- [x] Test RED que pide una página y comprueba MIME, cabecera de imagen y tamaño
+- [x] Implementar la herramienta sobre el render de página que usan las miniaturas
+- [x] Registrar y revisar la paginación de `tools/list`
 
-**Notas**: Patrón: `app/Mcp/Tools/GetDesign.php` (permisos y resolución de marca) y `app/Services/Studio/StudioThumbnails.php`. Verificar en `vendor/laravel/mcp` la firma de `Response::image($data, $mime)`.
+**Notas de revisión**. El worker de `database/studio` ejecuta Chromium con un solo intento y un timeout de 110 s. La petición sondea la caché cada 250 ms y puede pedir un reintento con los mismos parámetros. El candado de admisión garantiza una vista previa pendiente por usuario y el resultado se conserva diez minutos. Las revisiones podadas devuelven un error de validación. El tope de bytes del JPEG crece con `max_side` y conserva los 2 MB para miniaturas. El job borra sus temporales en `finally` y retira directorios de trabajo huérfanos de más de una hora al arrancar.
+
+- RED: `StudioPreviewMcpTest.php` falló al llamar a `preview_design` porque la herramienta no estaba registrada (HTTP 400) · 2026-12-03.
+- RED: `McpNewToolsTest.php` obtuvo 64 herramientas y esperaba 65 al recorrer el catálogo · 2026-12-03.
+- RED: `StudioPreviewMcpTest.php` generó la imagen en la petición en vez de pedir reintento cuando se simuló la cola · 2026-12-03.
+- RED: `StudioPreviewMcpTest.php` rechazó el diseño compartido que `get_design` permitía consultar y devolvió 409 para una revisión podada · 2026-12-03.
+- RED: `StudioPreviewMcpTest.php` rechazó el JPEG de 2048 px por superar el tope de miniaturas y conservó el directorio huérfano · 2026-12-03.
 
 ### T-02 — Vista previa de un export listo (imagen o fotograma de MP4/GIF)
 
 - **Descripción**: Extiende `preview_design` para devolver un export `ready` como imagen: PNG/JPEG/WebP reescalados y, para MP4/GIF, un fotograma en `at_ms` (0 por defecto). Una sola vía (se decide en el RED; no se duplica en `manage_design_export`).
-- **Estado**: borrador
+- **Estado**: completada
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Tiempo humano**: est. 4h · real —
 - **Tiempo IA (ejec.)**: est. 0.54h · real —
@@ -82,47 +90,51 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 - **Previsión IA**: 162k tok · ⚠️ verificar €
 - **Dependencias**: T-01
 - **Tipo**: backend
-- **Archivos**: `app/Mcp/Tools/PreviewDesign.php`, `app/Services/Studio/StudioExports.php`, `app/Services/Studio/StudioExportFiles.php`, `tests/Feature/Studio/StudioPreviewExportTest.php`
-- **Cubre (tests)**: —
-- **Verificación**: `php artisan test --compact tests/Feature/Studio/StudioPreviewExportTest.php` → todos en verde
+- **Archivos**: `app/Mcp/Tools/PreviewDesign.php`, `app/Services/Studio/StudioPreview.php`, `app/Services/Studio/StudioPreviewRenderer.php`, `app/Services/Studio/StudioAvProcess.php`, `config/studio.php`, `tests/Feature/Studio/StudioPreviewExportTest.php`, `tests/Feature/Studio/StudioAvProcessTest.php`
+- **Cubre (tests)**: PNG/JPEG/WebP, imagen de más de 64 MP, fotogramas MP4/GIF con FFmpeg real, propiedad, caducidad, limpieza, duración, ausencia de fotograma y entorno del runtime AV.
+- **Verificación**: suite Studio y MCP de esta fase, con FFmpeg real para imagen grande y para MP4/GIF con cambios de color y muestreo entre fotogramas.
 
 **Criterios de aceptación**
-- [ ] Un export `ready` de imagen devuelve imagen reescalada ≤ `max_side`.
-- [ ] Un export MP4/GIF devuelve el fotograma de `at_ms` (extraído con el runtime AV existente) o error claro si el runtime no está disponible.
-- [ ] Export no `ready`, ajeno o expirado → error explícito, nunca imagen vacía.
-- [ ] No se escribe ningún fichero permanente nuevo; los temporales se borran.
+- [x] Un export `ready` de imagen devuelve imagen reescalada ≤ `max_side`.
+- [x] Un export MP4/GIF devuelve el fotograma de `at_ms` con el FFmpeg configurado en `media.ffmpeg` o un error claro si el runtime no está disponible.
+- [x] Export fuera de `ready`, ajeno o con archivo caducado → error explícito.
+- [x] El render y la extracción usan archivos temporales, que se borran al terminar.
 
 **Subtareas**
-- [ ] Test RED con export PNG y con export MP4 simulado
-- [ ] Extracción de fotograma con ffmpeg del runtime AV
-- [ ] Limpieza de temporales
+- [x] Test RED con export PNG y con export MP4 simulado
+- [x] Extracción de fotograma con FFmpeg del runtime AV
+- [x] Limpieza de temporales
 
-**Notas**: Patrón de acceso a ficheros de export: `app/Services/Studio/StudioExportFiles.php`; runtime AV: `scripts/studio/render-av.mjs`.
+**Notas de revisión**. Solo se previsualizan exportaciones propias. FFmpeg reescala las imágenes fuera de PHP y extrae los fotogramas con búsqueda de entrada (`-ss` antes de `-i`) y un hilo. Usa la ruta original en los discos locales y copia por streaming desde otros discos. La vista previa y el runtime AV usan `media.ffmpeg` (`FFMPEG_BINARY`).
+
+- RED: `StudioPreviewExportTest.php` falló al solicitar vistas de PNG y MP4 porque `preview_design` no estaba registrada (HTTP 400) · 2026-12-03.
+- RED: `StudioPreviewExportTest.php` rechazó el PNG de 8200 × 8000, usó una copia de un archivo local y lanzó FFmpeg con los argumentos y el binario anteriores · 2026-12-03.
+- RED: `StudioAvProcessTest.php` recibió el binario de Studio en lugar del de Media y recibió la variable incluso con el ajuste de Media vacío · 2026-12-03.
 
 ### T-03 — Documentar y probar en producción la vista previa
 
 - **Descripción**: Descripciones de herramienta, `SchedulerServer::$instructions` y `docs/guias/estudio-api-mcp.md` describen el flujo «crear → previsualizar → ajustar». Prueba real en producción con un diseño de aipocalipsis (brand 1).
-- **Estado**: borrador
-- **Clase**: capacidad nueva (test RED escrito antes del código)
+- **Estado**: en-progreso
+- **Clase**: documentación y prueba de aceptación en producción
 - **Tiempo humano**: est. 2h · real —
 - **Tiempo IA (ejec.)**: est. 0.27h · real —
 - **Supervisión**: est. 0.07h (≈25 % IA) · real —
 - **Previsión IA**: 81k tok · ⚠️ verificar €
 - **Dependencias**: T-02
 - **Tipo**: docs
-- **Archivos**: `docs/guias/estudio-api-mcp.md`, `app/Mcp/Servers/SchedulerServer.php`, `app/Mcp/Tools/PreviewDesign.php`
+- **Archivos**: `docs/guias/estudio-api-mcp.md`, `app/Mcp/Servers/SchedulerServer.php`, `app/Mcp/Tools/PreviewDesign.php`, `CHANGELOG.es.md`, `CHANGELOG.md`
 - **Cubre (tests)**: —
-- **Verificación**: `grep -n "preview_design" docs/guias/estudio-api-mcp.md app/Mcp/Servers/SchedulerServer.php` → ≥ 1 coincidencia en cada fichero
+- **Verificación**: `rg -l 'preview_design' docs/guias/estudio-api-mcp.md app/Mcp/Servers/SchedulerServer.php CHANGELOG.es.md CHANGELOG.md` → coincidencia en los cuatro archivos.
 
 **Criterios de aceptación**
-- [ ] La guía explica parámetros, límites de tamaño y cuándo usar export frente a vista previa.
+- [x] La guía explica parámetros, límites de tamaño y cuándo usar export frente a vista previa.
 - [ ] Producción: desde Claude se previsualiza un diseño real y el id del diseño de prueba se comunica al usuario.
 
 **Subtareas**
-- [ ] Actualizar guía e instrucciones
+- [x] Actualizar guía, instrucciones y changelogs
 - [ ] Desplegar y probar por MCP en producción (el despliegue sigue el flujo habitual)
 
-**Notas**: Criterio de cierre del usuario: id del diseño de prueba en producción.
+**Notas**: TDD n/a para los cambios de documentación. Pendiente la prueba del usuario con un diseño de aipocalipsis y el ID del diseño en producción. La prueba local con Chromium real quedó bloqueada por `spawn EPERM` en Playwright.
 
 ## Fase 2 — Importación de audio y fuentes desde URL (brecha 1)
 

@@ -15,7 +15,8 @@ final class StudioChartFiles
     public function materialize(User $user, Brand $brand, array $document, string $directory): array
     {
         Ownership::ensure(Brand::ownedBy($user->id)->whereKey($brand->id)->exists());
-        abort_unless(preg_match('~^studio-exports/'.(int) $user->id.'/[1-9][0-9]*/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$~D', $directory), 422);
+        $userId = (int) $user->id;
+        abort_unless(preg_match('~^studio-(?:exports/'.$userId.'/[1-9][0-9]*|previews/'.$userId.')/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$~D', $directory), 422);
         $refs = [];
         $walk = function (array $elements) use (&$walk, &$refs): void {
             foreach ($elements as $element) {

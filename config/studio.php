@@ -8,6 +8,7 @@ return [
     // Ruta de Chromium para el renderizado (la leen los scripts Node por STUDIO_CHROMIUM_PATH); vacia = el de Playwright.
     'chromium_path' => env('STUDIO_CHROMIUM_PATH'),
     'thumbnail_queue' => 'studio',
+    'preview_wait_ms' => 25_000,
     'av' => [
         'queue' => 'studio',
         'lease_seconds' => 180,

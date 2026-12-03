@@ -7,6 +7,7 @@ use App\Services\Canva\CanvaStudioResources;
 use App\Services\JobFailureNotifier;
 use App\Services\MediaStorage;
 use App\Services\MediaUploadService;
+use App\Services\SafeRemoteFetcher;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use RuntimeException;
@@ -121,7 +122,7 @@ class RemoteMediaImporter
     private function fetchPass(RemoteSource $source, $sink, int $offset, \Closure $policy, array $state): RemotePass|\Throwable
     {
         // Reserva tiempo para que finalize() compruebe el tipo real, el tamaño y los metadatos con ffprobe.
-        $deadline = $this->now() + max(1, (int) config('media.import_budget_seconds', 80) - (int) config('media.import_finalize_reserve_seconds', 10));
+        $deadline = $this->now() + SafeRemoteFetcher::passSeconds();
 
         try {
             return $source->fetch($sink, $offset, $state['validator'] ?? null, $policy, (int) max((array) config('media.max_bytes')), $deadline, $state['total'] ?? null);
@@ -260,8 +261,7 @@ class RemoteMediaImporter
 
         $total = (int) $total;
         $chunk = max(1, (int) config('media.import_expected_chunk_bytes', 8 * 1024 * 1024));
-        $passSeconds = max(1, (int) config('media.import_budget_seconds', 80) - (int) config('media.import_finalize_reserve_seconds', 10));
-        $perPass = max(1, (int) config('media.import_min_rate_bytes', 16 * 1024) * $passSeconds);
+        $perPass = max(1, (int) config('media.import_min_rate_bytes', 16 * 1024) * SafeRemoteFetcher::passSeconds());
 
         $byChunk = (int) ceil(ceil($total / $chunk) * 1.25) + 10;
         $byRate = (int) ceil(ceil($total / $perPass) * 1.25) + 10;

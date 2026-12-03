@@ -3,9 +3,9 @@
 namespace App\Services\Canva;
 
 use App\Services\Media\UnsafeUrlException;
-use App\Services\Media\UrlGuard;
 use App\Services\Media\UrlSource;
 use App\Services\Media\ValidatedUrl;
+use App\Services\SafeRemoteFetcher;
 use InvalidArgumentException;
 
 /**
@@ -15,13 +15,13 @@ use InvalidArgumentException;
  */
 class CanvaSource extends UrlSource
 {
-    public function __construct(UrlGuard $guard, string $url, private readonly string $label = 'canva')
+    public function __construct(SafeRemoteFetcher $fetcher, string $url, private readonly string $label = 'canva')
     {
         if (! self::allowedUrl($url)) {
             throw new InvalidArgumentException('Solo se pueden importar ficheros exportados por Canva.');
         }
 
-        parent::__construct($guard, $url);
+        parent::__construct($fetcher, $url);
     }
 
     public static function allowedUrl(string $url): bool

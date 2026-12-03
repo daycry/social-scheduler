@@ -15,7 +15,7 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 
 | | |
 |---|---|
-| **Estado** | borrador |
+| **Estado** | en-progreso |
 | **Fecha** | 2026-12-03 |
 | **Plan** | [`improvement-plan.md`](./improvement-plan.md) |
 | **Spec** | [`spec.md`](./spec.md) |
@@ -30,25 +30,25 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 
 | Fase | Completadas | Total | Progreso | H. humanas (est) | H. IA (est) | Tokens (est) |
 |------|------------|-------|----------|------------------|-------------|--------------|
-| Fase 1 — Vista previa por MCP (brecha 2) | 2 | 3 | 67% | 9h | 1.22h | 364k |
-| Fase 2 — Importación de audio y fuentes desde URL (brecha 1) | 0 | 4 | 0% | 17h | 2.29h | 688k |
+| Fase 1 — Vista previa por MCP (brecha 2) | 3 | 3 | 100% | 9h | 1.22h | 364k |
+| Fase 2 — Importación de audio y fuentes desde URL (brecha 1) | 3 | 4 | 75% | 17h | 2.29h | 688k |
 | Fase 3 — Pesos tipográficos 100-900 (brecha 4) | 0 | 4 | 0% | 14h | 1.89h | 567k |
 | Fase 4 — Presets de formato por red (brecha 5) | 0 | 3 | 0% | 8h | 1.08h | 324k |
 | Fase 5 — Dirección de entrada en animaciones slide (brecha 6) | 0 | 2 | 0% | 5h | 0.68h | 202k |
 | Fase 6 — Lienzo: perspectiva, máscaras de trazado y grupos (brecha 3) | 0 | 4 | 0% | 18h | 2.43h | 729k |
 | Fase 7 — Cierre transversal | 0 | 2 | 0% | 5h | 0.68h | 202k |
-| **TOTAL** | **2** | **22** | **9%** | **76h** | **10.26h** | **3078k** |
+| **TOTAL** | **6** | **22** | **27%** | **76h** | **10.26h** | **3078k** |
 
 ## Fase 1 — Vista previa por MCP (brecha 2)
 
-**Estado**: en-progreso · **Estimado**: 9h · **Real**: — · **Tokens est.**: 364k
+**Estado**: completada · **Estimado**: 9h · **Real**: — · **Tokens est.**: 364k
 
 **Verificación local tras la revisión (2026-12-03)**. `php vendor/bin/pint` y luego `php vendor/bin/pest tests/Feature/Studio tests/Feature/Mcp`, en serie, terminaron con código 0. Pest registró 1233 pruebas aprobadas, 9 omitidas y 12 802 aserciones. Los casos con FFmpeg real verificaron el PNG de 8200 × 8000 y el fotograma visible de MP4 y GIF. `node --check scripts/studio/render.mjs` pasó. La prueba directa de Chromium quedó bloqueada por `spawn EPERM` en el entorno local.
 
 ### T-01 — Servicio de vista previa acotada y herramienta `preview_design`
 
 - **Descripción**: Herramienta MCP que devuelve una página de un diseño (revisión actual o indicada) como `Response::image` en JPEG. Encola el render con `RenderStudioPreview` en `studio` y espera hasta 25 s por el resultado.
-- **Estado**: completada
+- **Estado**: completado
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Tiempo humano**: est. 3h · real —
 - **Tiempo IA (ejec.)**: est. 0.41h · real —
@@ -82,7 +82,7 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 ### T-02 — Vista previa de un export listo (imagen o fotograma de MP4/GIF)
 
 - **Descripción**: Extiende `preview_design` para devolver un export `ready` como imagen: PNG/JPEG/WebP reescalados y, para MP4/GIF, un fotograma en `at_ms` (0 por defecto). Una sola vía (se decide en el RED; no se duplica en `manage_design_export`).
-- **Estado**: completada
+- **Estado**: completado
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Tiempo humano**: est. 4h · real —
 - **Tiempo IA (ejec.)**: est. 0.54h · real —
@@ -114,7 +114,7 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 ### T-03 — Documentar y probar en producción la vista previa
 
 - **Descripción**: Descripciones de herramienta, `SchedulerServer::$instructions` y `docs/guias/estudio-api-mcp.md` describen el flujo «crear → previsualizar → ajustar». Prueba real en producción con un diseño de aipocalipsis (brand 1).
-- **Estado**: en-progreso
+- **Estado**: completado
 - **Clase**: documentación y prueba de aceptación en producción
 - **Tiempo humano**: est. 2h · real —
 - **Tiempo IA (ejec.)**: est. 0.27h · real —
@@ -128,50 +128,63 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 
 **Criterios de aceptación**
 - [x] La guía explica parámetros, límites de tamaño y cuándo usar export frente a vista previa.
-- [ ] Producción: desde Claude se previsualiza un diseño real y el id del diseño de prueba se comunica al usuario.
+- [x] Producción: desde Claude se previsualiza un diseño real y el id del diseño de prueba se comunica al usuario.
 
 **Subtareas**
 - [x] Actualizar guía, instrucciones y changelogs
-- [ ] Desplegar y probar por MCP en producción (el despliegue sigue el flujo habitual)
+- [x] Desplegar y probar por MCP en producción (el despliegue sigue el flujo habitual)
 
-**Notas**: TDD n/a para los cambios de documentación. Pendiente la prueba del usuario con un diseño de aipocalipsis y el ID del diseño en producción. La prueba local con Chromium real quedó bloqueada por `spawn EPERM` en Playwright.
+**Notas**. TDD n/a para los cambios de documentación. Producción (2026-12-03, deploy 17157188): preview_design por MCP devolvió la página 1 del diseño 4 (640 px) y del diseño 6 (768 px) y el fotograma at_ms=1500 de la exportación 8 (MP4); IDs comunicados al usuario.
 
 ## Fase 2 — Importación de audio y fuentes desde URL (brecha 1)
 
-**Estado**: borrador · **Estimado**: 17h · **Real**: — · **Tokens est.**: 688k
+**Estado**: en-progreso · **Estimado**: 17h · **Real**: — · **Tokens est.**: 688k
+
+**Verificación PHP (2026-12-03)**. Pint pasó con `--dirty` y `--dirty --test`. Studio y MCP registraron 1256 pruebas aprobadas, 9 omitidas y 13 078 aserciones. La regresión de media, incluido el cliente cURL real, registró 308 pruebas aprobadas y 1466 aserciones.
+
+**Verificación Python (2026-12-03)**. Los 2 casos de `test_font_probe.py` pasaron con el runtime de Estudio. El comando de CI de `unittest discover` encontró `WinError 5` en los temporales de Windows. Al repetir la suite con los temporales bajo `C:/Users/daycr/AppData/Local/Temp`, pasaron 19 casos, se omitieron 9 y falló el test existente del supervisor audiovisual de Windows. La sonda devolvió un límite de memoria de 0 en vez de 3 GiB.
+
+**Correcciones de revisión (2026-12-03)**. Audio y fuentes comparten dos slots atómicos de `import_url` por usuario. El límite devuelve un 429 antes de hacer HTTP. La descarga síncrona usa un plazo de 30 s que se comparte entre redirecciones. La cola de media conserva su presupuesto por pasada y usa la fórmula de `SafeRemoteFetcher::passSeconds()`. Los temporales de descarga y de salida del sondeo tipográfico se crean con prefijo completo, UUID y apertura exclusiva. El test de fuentes comprueba las rutas de entrada y salida que recibió el sondeo. Los fallos de limpieza se reportan y la importación conserva su error original. `fetch()` devuelve ruta, nombre, MIME y tamaño. Audio rechaza `mime` y `size` en `import_url`. Las instrucciones MCP vuelven a enumerar las operaciones y referencias de fuentes privadas, incluida la importación por URL.
+
+**Control de regresión de limpieza**. En Windows, al omitir el borrado se detectaron los seis archivos residuales de descarga fallida, la salida del sondeo y la entrada descargada de una fuente. Se restauraron los tres `unlink`. Las pruebas focalizadas registraron 77 aprobadas y 585 aserciones.
+
+**Verificación tras las correcciones**. En serie, `php vendor/bin/pint --dirty --test` pasó y `php vendor/bin/pest tests/Feature/Studio tests/Feature/Mcp tests/Feature/Media tests/Feature/Ui/MediaImportUiTest.php --compact` registró 1561 pruebas aprobadas, 9 omitidas y 14 501 aserciones. La rotación de `MediaProbeSecurityTest.php` con FFmpeg real pasó también de forma aislada, con 7 aserciones.
 
 ### T-04 — Extraer el cliente de descarga segura de `MediaUploadService::importFromUrl`
 
 - **Descripción**: Mover la descarga con protecciones SSRF (resolución, IP privadas, redirecciones, tope de tamaño y tiempo) a un colaborador reutilizable `SafeRemoteFetcher`; la importación de media lo usa. Se borra el código duplicado, sin shims.
-- **Estado**: borrador
-- **Clase**: cambio de comportamiento (caracterización en verde antes de tocar)
+- **Estado**: completado
+- **Clase**: refactor (caracterización en verde antes y después)
 - **Tiempo humano**: est. 4h · real —
 - **Tiempo IA (ejec.)**: est. 0.54h · real —
 - **Supervisión**: est. 0.14h (≈25 % IA) · real —
 - **Previsión IA**: 162k tok · ⚠️ verificar €
 - **Dependencias**: ninguna
 - **Tipo**: refactor
-- **Archivos**: `app/Services/MediaUploadService.php`, `app/Services/SafeRemoteFetcher.php`, `tests/Feature/SafeRemoteFetcherTest.php`
-- **Cubre (tests)**: —
-- **Verificación**: `php artisan test --compact --filter="MediaImport|SafeRemoteFetcher"` → todos en verde, incluidos los existentes de importación de media
+- **Archivos**: `app/Services/MediaUploadService.php`, `app/Services/SafeRemoteFetcher.php`, fuentes de `app/Services/Media/`, `app/Services/Canva/CanvaSource.php`, `app/Jobs/ImportRemoteMedia.php`, pruebas de `tests/Feature/Media/`.
+- **Cubre (tests)**: `MediaImportCharacterizationTest.php`, `SafeRemoteFetcherTest.php` y regresión de las importaciones web, MCP y por cola.
+- **Verificación**: `php vendor/bin/pest tests/Feature/Media tests/Feature/Ui/MediaImportUiTest.php tests/Feature/Mcp/Tools/McpImportMediaTest.php --compact` → 308 pruebas aprobadas.
 
 **Criterios de aceptación**
-- [ ] Caracterización en verde de la importación de media actual antes de mover código.
-- [ ] El fetcher rechaza IP privadas/loopback, esquemas no http(s), redirecciones a destinos privados y descargas por encima del tope.
-- [ ] `MediaUploadService::importFromUrl` delega en el fetcher sin cambio de comportamiento observable.
-- [ ] No queda lógica SSRF duplicada en el servicio (grep).
+- [x] Caracterización en verde de la importación de media actual antes de mover código.
+- [x] El fetcher rechaza IP privadas/loopback, esquemas no http(s), redirecciones a destinos privados y descargas por encima del tope.
+- [x] `MediaUploadService::importFromUrl` delega en el fetcher sin cambio de comportamiento observable.
+- [x] No queda lógica SSRF duplicada en el servicio (grep).
 
 **Subtareas**
-- [ ] Escribir tests de caracterización
-- [ ] Extraer y reutilizar
-- [ ] Borrar el código antiguo
+- [x] Escribir tests de caracterización
+- [x] Extraer y reutilizar
+- [x] Borrar el código antiguo
 
-**Notas**: Localizar el punto con `grep -n importFromUrl app/Services/MediaUploadService.php`. Clase: cambio de comportamiento.
+**Notas**. TDD n/a por refactor. La caracterización inicial pasó con 6 pruebas y 22 aserciones antes de mover el código. Después del cambio, los 19 casos de caracterización y del fetcher pasaron. El transporte conserva la reanudación por rangos y la validación por salto. La búsqueda de DNS, rangos y fijación de IP en `MediaUploadService.php` no encontró coincidencias.
+
+- RED: `SafeRemoteFetcherTest.php` falló al resolver el nuevo servicio antes de extraerlo · 2026-12-03.
+- RED: `SafeRemoteFetcherTest.php` devolvió `headers`, no encontró el temporal por el prefijo truncado de Windows y continuó con HTTP pese a agotar el plazo durante la resolución · 2026-12-03.
 
 ### T-05 — Audio desde URL pública en `manage_studio_audio`
 
 - **Descripción**: Acción `import_url` que descarga con `SafeRemoteFetcher`, valida contenido/duración/codec con `StudioAudioProbe` y registra el audio privado de la marca, sin ticket HTTP.
-- **Estado**: borrador
+- **Estado**: completado
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Tiempo humano**: est. 5h · real —
 - **Tiempo IA (ejec.)**: est. 0.68h · real —
@@ -179,27 +192,32 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 - **Previsión IA**: 202k tok · ⚠️ verificar €
 - **Dependencias**: T-04
 - **Tipo**: backend
-- **Archivos**: `app/Mcp/Tools/ManageStudioAudio.php`, `app/Services/Studio/StudioAudio.php`, `app/Services/Studio/StudioAudioFiles.php`, `app/Services/Studio/StudioAudioProbe.php`, `tests/Feature/Studio/StudioAudioImportUrlTest.php`
-- **Cubre (tests)**: —
-- **Verificación**: `php artisan test --compact tests/Feature/Studio/StudioAudioImportUrlTest.php` → todos en verde
+- **Archivos**: `app/Mcp/Tools/ManageStudioAudio.php`, `app/Services/Studio/StudioAudio.php`, `app/Services/Studio/StudioAudioFiles.php`, `app/Services/Studio/StudioAudioProbe.php`, `tests/Feature/Studio/StudioAudioImportUrlTest.php`, `tests/Support/StudioAudioR2.php`, `tests/Fixtures/audio/`.
+- **Cubre (tests)**: `StudioAudioImportUrlTest.php`, con sondeo real, limpieza y un doble del protocolo R2.
+- **Verificación**: `php vendor/bin/pest tests/Feature/Studio tests/Feature/Mcp`. Incluye los 13 casos de `StudioAudioImportUrlTest.php` y la regresión del flujo de ticket.
 
 **Criterios de aceptación**
-- [ ] `import_url` con un MP3/WAV/M4A público crea el recurso de audio y devuelve su id y duración.
-- [ ] URL privada, tipo no audio, códec o duración no admitidos y tamaño excedido → error accionable y sin fichero residual.
-- [ ] Respeta cuotas y permisos de marca igual que el flujo de ticket.
-- [ ] El flujo con ticket HTTP sigue siendo la vía del editor web (no se toca).
+- [x] `import_url` con un MP3/WAV/M4A público crea el recurso de audio y devuelve su id y duración.
+- [x] URL privada, tipo no audio, códec o duración no admitidos y tamaño excedido → error accionable y sin fichero residual.
+- [x] Respeta cuotas y permisos de marca igual que el flujo de ticket.
+- [x] El flujo con ticket HTTP sigue siendo la vía del editor web (no se toca).
 
 **Subtareas**
-- [ ] Test RED con `Http::fake` y fixture de audio
-- [ ] Implementar la acción
-- [ ] Revisar limpieza ante fallo
+- [x] Test RED con `Http::fake` y fixture de audio
+- [x] Implementar la acción
+- [x] Revisar limpieza ante fallo
 
-**Notas**: Patrón de registro: `StudioAudio` (complete) y el sondeo de `StudioAudioProbe`.
+**Notas**. URL y ticket comparten el alta de marca, los límites y la finalización con FFprobe. El importador escribe en R2 mediante un PUT con timeout y sin multipart. Los casos con R2 verifican publicación privada y limpieza tras un error de escritura.
+
+- RED: `StudioAudioImportUrlTest.php` rechazó el parámetro `url` antes de existir la acción · 2026-12-03.
+- RED: El caso de R2 comprobó que la escritura inicial no fijaba timeout ni reintentos por petición · 2026-12-03.
+- RED: El caso AAC en un contenedor MP4 genérico se rechazó antes de llegar al sondeo · 2026-12-03.
+- RED: `StudioAudioImportUrlTest.php` inició HTTP con los dos slots ocupados, configuró un timeout de 74,99 s, admitió metadatos de subida y sustituyó el error de guardado por el de limpieza · 2026-12-03.
 
 ### T-06 — Fuentes desde URL (TTF/OTF/WOFF/WOFF2) en `manage_studio_font`
 
-- **Descripción**: Acción `import_url` que descarga con `SafeRemoteFetcher`, sondea con `scripts/studio/font_probe.py` mediante `StudioFonts::upload` (mismo camino que base64) y registra familia/peso. El binario no pasa por el modelo.
-- **Estado**: borrador
+- **Descripción**: Acción `import_url` que descarga con `SafeRemoteFetcher` y usa el mismo registro y sondeo de `StudioFonts` que la subida base64. Devuelve la familia y el peso. El binario no pasa por el modelo.
+- **Estado**: completado
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Tiempo humano**: est. 5h · real —
 - **Tiempo IA (ejec.)**: est. 0.68h · real —
@@ -207,47 +225,51 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 - **Previsión IA**: 202k tok · ⚠️ verificar €
 - **Dependencias**: T-04
 - **Tipo**: backend
-- **Archivos**: `app/Mcp/Tools/ManageStudioFont.php`, `app/Services/Studio/StudioFonts.php`, `scripts/studio/font_probe.py`, `tests/Feature/Studio/StudioFontImportUrlTest.php`
-- **Cubre (tests)**: —
-- **Verificación**: `php artisan test --compact tests/Feature/Studio/StudioFontImportUrlTest.php` → todos en verde
+- **Archivos**: `app/Mcp/Tools/ManageStudioFont.php`, `app/Services/Studio/StudioFonts.php`, `tests/Feature/Studio/StudioFontImportUrlTest.php`, `tests/Fixtures/fonts/StudioFixture.otf`, `tests/Fixtures/fonts/StudioFixture.woff`.
+- **Cubre (tests)**: `StudioFontImportUrlTest.php`, con TTF/OTF/WOFF/WOFF2, metadatos, paridad con base64 y limpieza.
+- **Verificación**: `php vendor/bin/pest tests/Feature/Studio tests/Feature/Mcp`. Incluye los 10 casos de `StudioFontImportUrlTest.php` con el sondeo Python real.
 
 **Criterios de aceptación**
-- [ ] Una URL de jsDelivr/@fontsource con WOFF2 válido crea la fuente y devuelve `font_id`, familia y peso.
-- [ ] Un fichero que no es fuente o falla el sondeo → error sin registro residual.
-- [ ] Acepta `family` y `weight` opcionales; si faltan se leen del sondeo.
-- [ ] Los caminos base64 y URL comparten una sola función de registro (sin duplicar).
+- [x] Una URL de jsDelivr/@fontsource con WOFF2 válido crea la fuente y devuelve `font_id`, familia y peso.
+- [x] Un fichero que no es fuente o falla el sondeo → error sin registro residual.
+- [x] Acepta `family` y `weight` opcionales; si faltan se leen del sondeo.
+- [x] Los caminos base64 y URL comparten una sola función de registro (sin duplicar).
 
 **Subtareas**
-- [ ] Test RED con `Http::fake` y fuente de prueba de `tests/Fixtures`
-- [ ] Implementar acción compartiendo `StudioFonts::upload`
-- [ ] Cubrir WOFF/WOFF2/OTF/TTF
+- [x] Test RED con `Http::fake` y fuente de prueba de `tests/Fixtures`
+- [x] Implementar acción compartiendo el registro de `StudioFonts`
+- [x] Cubrir WOFF/WOFF2/OTF/TTF
 
-**Notas**: Ya hubo corrupción por base64 copiado por el modelo (fuente 1 archivada): esta vía lo evita.
+**Notas**. El sondeo Python existente normaliza los cuatro formatos. Los casos MCP lo ejecutan con fuentes de prueba locales. El mismo registro atiende URL, web y base64, y la respuesta incluye `font.id` para usar como `font_id`.
+
+- RED: `StudioFontImportUrlTest.php` recibió «El valor seleccionado en action no es válido» y la exigencia de `font_id` antes de existir la acción · 2026-12-03.
+- RED: `StudioFontImportUrlTest.php` inició HTTP con los dos slots ocupados y configuró un timeout de 74,99 s · 2026-12-03.
+- RED: `StudioFontsTest.php` observó un nombre de salida `stu*.tmp` en el sondeo y el error de limpieza sustituyó al de guardado · 2026-12-03.
 
 ### T-07 — Documentar y probar en producción las subidas por URL
 
 - **Descripción**: Descripciones de herramienta, instrucciones del servidor y guía; prueba real: importar una fuente @fontsource y un audio desde URL en la marca 1.
-- **Estado**: borrador
-- **Clase**: capacidad nueva (test RED escrito antes del código)
+- **Estado**: en-progreso
+- **Clase**: documentación y prueba de aceptación en producción
 - **Tiempo humano**: est. 3h · real —
 - **Tiempo IA (ejec.)**: est. 0.41h · real —
 - **Supervisión**: est. 0.1h (≈25 % IA) · real —
 - **Previsión IA**: 122k tok · ⚠️ verificar €
 - **Dependencias**: T-05, T-06
 - **Tipo**: docs
-- **Archivos**: `docs/guias/estudio-api-mcp.md`, `app/Mcp/Servers/SchedulerServer.php`, `app/Mcp/Tools/ManageStudioAudio.php`, `app/Mcp/Tools/ManageStudioFont.php`
-- **Cubre (tests)**: —
-- **Verificación**: `grep -n "import_url" docs/guias/estudio-api-mcp.md app/Mcp/Tools/ManageStudioAudio.php app/Mcp/Tools/ManageStudioFont.php` → coincidencias en los tres ficheros
+- **Archivos**: `docs/guias/estudio-api-mcp.md`, `app/Mcp/Servers/SchedulerServer.php`, `app/Mcp/Tools/ManageStudioAudio.php`, `app/Mcp/Tools/ManageStudioFont.php`, `CHANGELOG.es.md`, `CHANGELOG.md`
+- **Cubre (tests)**: comprobación de la guía, el catálogo existente y los changelogs.
+- **Verificación**: `rg -l 'import_url' docs/guias/estudio-api-mcp.md app/Mcp/Servers/SchedulerServer.php app/Mcp/Tools/ManageStudioAudio.php app/Mcp/Tools/ManageStudioFont.php CHANGELOG.es.md CHANGELOG.md` → coincidencias en los seis archivos.
 
 **Criterios de aceptación**
-- [ ] La guía recoge formatos admitidos, límites y errores.
+- [x] La guía recoge formatos admitidos, límites y errores.
 - [ ] Producción: fuente y audio importados por URL y usados en un diseño de prueba cuyo id se comunica al usuario.
 
 **Subtareas**
-- [ ] Actualizar documentación
+- [x] Actualizar documentación, instrucciones de MCP y changelogs
 - [ ] Prueba en producción
 
-**Notas**: Sustituye la advertencia de base64 de la guía por la vía de URL.
+**Notas**. TDD n/a para documentación. Pendiente la prueba del usuario con audio y fuente en un diseño de aipocalipsis y el ID del diseño en producción.
 
 ## Fase 3 — Pesos tipográficos 100-900 (brecha 4)
 

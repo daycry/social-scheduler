@@ -22,5 +22,8 @@ final class RemotePass
         public readonly int $written,
         /** Si `restart`: por que (`RangeIgnored::IGNORED` el remoto no admite `Range`, `CHANGED` el fichero cambio, `null` no se sabe). */
         public readonly ?string $restartReason = null,
+        /** @var array<string, list<string>> Cabeceras del servidor que entregó el fichero. */
+        public readonly array $headers = [],
+        public readonly ?int $status = null,
     ) {}
 }

@@ -2,6 +2,7 @@
 
 namespace App\Services\Media;
 
+use App\Services\SafeRemoteFetcher;
 use InvalidArgumentException;
 
 /**
@@ -11,13 +12,13 @@ use InvalidArgumentException;
  */
 class GiphySource extends UrlSource
 {
-    public function __construct(UrlGuard $guard, string $url)
+    public function __construct(SafeRemoteFetcher $fetcher, string $url)
     {
         if (! GiphyClient::allowedMediaUrl($url)) {
             throw new InvalidArgumentException('Solo se pueden importar GIFs de Giphy.');
         }
 
-        parent::__construct($guard, $url);
+        parent::__construct($fetcher, $url);
     }
 
     protected function assertAllowed(ValidatedUrl $v): void

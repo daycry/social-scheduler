@@ -7,8 +7,11 @@ use App\Models\Studio\StudioFont;
 use App\Models\User;
 use App\Services\Studio\StudioDocument;
 use App\Services\Studio\StudioFonts;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\McpClient;
@@ -211,9 +214,50 @@ test('Studio fonts: MCP discovers and lists private fonts with exact read and wr
 });
 
 test('Studio fonts: unavailable parser returns an explicit retryable error and cleans probe bytes', function () {
+    $pattern = sys_get_temp_dir().DIRECTORY_SEPARATOR.'studio-font-*';
+    $before = glob($pattern);
     config(['studio.python' => base_path('missing-python-executable')]);
     $this->post($this->fontsUrl, ['file' => studioFontUpload()], ['Accept' => 'application/json'])->assertStatus(503);
-    expect(Storage::disk('local')->allFiles('studio-font-probe'))->toBe([]);
+    expect(glob($pattern))->toBe($before);
+});
+
+test('Studio fonts: MCP removes the actual probe input and output after a parser failure', function () {
+    $paths = [];
+    Process::fake(function ($process) use (&$paths) {
+        $paths = array_slice($process->command, 3, 2);
+        expect($paths)->toHaveCount(2)
+            ->and(is_file($paths[0]))->toBeTrue()
+            ->and(is_file($paths[1]))->toBeTrue();
+
+        return Process::result(output: '{"error":"runtime_unavailable"}', exitCode: 2);
+    });
+    $writer = $this->mcpKey($this->user, ['designs:write']);
+    [$error, $data] = $this->callTool($writer, 'manage_studio_font', [
+        'action' => 'upload', 'brand_id' => $this->brand->id,
+        'file_base64' => base64_encode(file_get_contents(base_path('tests/Fixtures/fonts/SpaceGrotesk-Variable.ttf'))),
+    ]);
+
+    expect($error)->toBeTrue()->and($data)->toContain('No se pudo completar la operación')
+        ->and($paths)->toHaveCount(2)
+        ->and(is_file($paths[0]))->toBeFalse()
+        ->and(is_file($paths[1]))->toBeFalse()
+        ->and(dirname($paths[1]))->toBe(sys_get_temp_dir())
+        ->and(basename($paths[1]))->toStartWith('studio-font-');
+});
+
+test('Studio fonts preserve a storage failure when deleting the failed write also throws', function () {
+    Exceptions::fake();
+    $original = new RuntimeException('Falló el guardado de la fuente.');
+    $cleanup = new RuntimeException('Falló la limpieza de la fuente.');
+    $disk = Mockery::mock(FilesystemAdapter::class);
+    $disk->shouldReceive('put')->once()->andThrow($original);
+    $disk->shouldReceive('delete')->once()->andThrow($cleanup);
+    Storage::set('local', $disk);
+    config(['studio.fonts.disk' => 'local']);
+
+    expect(fn () => app(StudioFonts::class)->upload($this->user, $this->brand, studioFontUpload()))
+        ->toThrow(RuntimeException::class, $original->getMessage());
+    Exceptions::assertReported(fn (RuntimeException $exception) => $exception === $cleanup);
 });
 
 test('Studio fonts: source WOFF2, literal search, kit retention and deletion use real bytes', function () {

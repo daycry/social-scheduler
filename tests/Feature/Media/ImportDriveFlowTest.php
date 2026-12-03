@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Services\Media\DriveFileSource;
 use App\Services\Media\UrlGuard;
 use App\Services\MediaUploadService;
+use App\Services\SafeRemoteFetcher;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
@@ -174,12 +175,12 @@ test('el job va cifrado: el token no aparece en claro en la tabla jobs', functio
 });
 
 test('el fileId y el token se validan en la fuente', function () {
-    $guard = new UrlGuard(fn () => ['142.250.200.74']);
+    $fetcher = app(SafeRemoteFetcher::class);
 
-    expect(fn () => new DriveFileSource($guard, '../x', 'tok'))->toThrow(InvalidArgumentException::class)
-        ->and(fn () => new DriveFileSource($guard, 'a?alt=media&b=1', 'tok'))->toThrow(InvalidArgumentException::class)
-        ->and(fn () => new DriveFileSource($guard, FLOW_FILE, "tok\r\nX-Evil: 1"))->toThrow(InvalidArgumentException::class)
-        ->and((new DriveFileSource($guard, FLOW_FILE, 'tok'))->reference())->toBe(FLOW_FILE);
+    expect(fn () => new DriveFileSource($fetcher, '../x', 'tok'))->toThrow(InvalidArgumentException::class)
+        ->and(fn () => new DriveFileSource($fetcher, 'a?alt=media&b=1', 'tok'))->toThrow(InvalidArgumentException::class)
+        ->and(fn () => new DriveFileSource($fetcher, FLOW_FILE, "tok\r\nX-Evil: 1"))->toThrow(InvalidArgumentException::class)
+        ->and((new DriveFileSource($fetcher, FLOW_FILE, 'tok'))->reference())->toBe(FLOW_FILE);
 });
 
 test('un Drive que gotea 1 B por pasada acaba «invalido» en pocas pasadas (gap F5-2 #1)', function () {

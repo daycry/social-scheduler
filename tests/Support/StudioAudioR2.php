@@ -59,6 +59,11 @@ class StudioAudioR2
 
                 return new Result(['CopyObjectResult' => ['ETag' => 'fake-copy-etag']]);
             }
+            if ($name === 'PutObject') {
+                $this->objects[$key] = is_resource($args['Body']) ? stream_get_contents($args['Body']) : (string) $args['Body'];
+
+                return new Result(['ETag' => 'fake-put-etag']);
+            }
             if ($name === 'DeleteObject') {
                 unset($this->objects[$key]);
 

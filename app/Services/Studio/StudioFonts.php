@@ -19,9 +19,12 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\Process\Exception\ProcessStartFailedException;
+use Throwable;
 
 class StudioFonts
 {
+    public function __construct(private readonly StudioUrlImport $urlImport) {}
+
     public function listing(User $user, Brand $brand, array $filters = [], bool $api = false): array
     {
         $this->assertBrand($user, $brand);
@@ -41,24 +44,46 @@ class StudioFonts
                 'total' => $page->total(), 'next_page' => $page->hasMorePages() ? $page->currentPage() + 1 : null]];
     }
 
+    public function importFromUrl(User $user, Brand $brand, string $url, ?string $family = null, ?int $weight = null): StudioFont
+    {
+        $this->assertBrand($user, $brand);
+        $family = $family === null ? null : trim($family);
+        if ($family !== null && ! StudioDocument::validFont($family)) {
+            throw ValidationException::withMessages(['family' => ['Indica una familia tipográfica válida de hasta 100 caracteres.']]);
+        }
+        if ($weight !== null && ($weight < 100 || $weight > 900)) {
+            throw ValidationException::withMessages(['weight' => ['Indica un peso tipográfico entero entre 100 y 900.']]);
+        }
+
+        return $this->urlImport->run($user, $url, $this->maxBytes(),
+            fn (array $file): StudioFont => $this->register($user, $brand, new UploadedFile($file['path'], $file['name'], test: true), family: $family, weight: $weight));
+    }
+
     public function upload(User $user, Brand $brand, UploadedFile $file, ?string $name = null): StudioFont
     {
         $this->assertBrand($user, $brand);
-        $max = (int) config('studio.fonts.max_bytes', 8 * 1024 * 1024);
+
+        return $this->register($user, $brand, $file, $name);
+    }
+
+    private function register(User $user, Brand $brand, UploadedFile $file, ?string $name = null, ?string $family = null, ?int $weight = null): StudioFont
+    {
+        $max = $this->maxBytes();
         Validator::make(['file' => $file, 'name' => $name], ['file' => ['required', 'file', 'max:'.(int) ceil($max / 1024)], 'name' => ['nullable', 'string', 'max:255']])->validate();
         $input = file_get_contents($file->getRealPath());
         if (! is_string($input) || strlen($input) < 12 || strlen($input) > $max
             || ! in_array(substr($input, 0, 4), ["\x00\x01\x00\x00", 'OTTO', 'true', 'wOFF', 'wOF2'], true)) {
             throw ValidationException::withMessages(['file' => ['El archivo no contiene una fuente TTF, OTF, WOFF o WOFF2 válida.']]);
         }
-        $work = 'studio-font-probe/'.$user->id.'/'.Str::uuid();
-        $local = Storage::disk('local');
-        abort_unless($local->put($work.'/input.bin', $input), 503, 'No se pudo guardar temporalmente la tipografía.');
+        $output = sys_get_temp_dir().DIRECTORY_SEPARATOR.'studio-font-'.Str::uuid();
+        $handle = @fopen($output, 'x+b');
+        abort_if($handle === false, 503, 'No se pudo preparar el sondeo de la tipografía.');
+        fclose($handle);
         try {
             try {
                 $result = Process::timeout((int) config('studio.fonts.probe_timeout', 20))->path(base_path())->run([
                     (string) config('studio.python', 'python3'), '-I', base_path('scripts/studio/font_probe.py'),
-                    $local->path($work.'/input.bin'), $local->path($work.'/font.woff2'),
+                    $file->getRealPath(), $output,
                     (string) $max, (string) config('studio.fonts.max_decoded_bytes', 32 * 1024 * 1024),
                 ]);
             } catch (ProcessTimedOutException|ProcessStartFailedException $e) {
@@ -69,25 +94,39 @@ class StudioFonts
                 abort_if(! is_array($info) || ($info['error'] ?? null) === 'runtime_unavailable' || $result->exitCode() === 2, 503, 'El motor tipográfico no está disponible.');
                 throw ValidationException::withMessages(['file' => ['La estructura tipográfica no es válida o supera sus límites.']]);
             }
-            $bytes = $local->get($work.'/font.woff2');
-            if (strlen($bytes) < 48 || strlen($bytes) > $max || substr($bytes, 0, 4) !== 'wOF2' || ! StudioDocument::validFont($info['family'] ?? null)
+            $bytes = @file_get_contents($output);
+            if ($bytes === false || strlen($bytes) < 48 || strlen($bytes) > $max || substr($bytes, 0, 4) !== 'wOF2' || ! StudioDocument::validFont($info['family'] ?? null)
                 || ! in_array($info['style'] ?? null, ['normal', 'italic'], true) || ! is_int($info['weight'] ?? null) || $info['weight'] < 100 || $info['weight'] > 900) {
                 throw ValidationException::withMessages(['file' => ['El resultado tipográfico no es válido.']]);
             }
             $disk = (string) config('studio.fonts.disk', 'local');
             $path = 'studio-fonts/'.$user->id.'/'.$brand->id.'/'.Str::uuid().'.woff2';
-            abort_unless(Storage::disk($disk)->put($path, $bytes), 503, 'No se pudo guardar la tipografía.');
             try {
+                abort_unless(Storage::disk($disk)->put($path, $bytes), 503, 'No se pudo guardar la tipografía.');
+
                 return StudioFont::create(['user_id' => $user->id, 'brand_id' => $brand->id, 'name' => filled($name) ? trim($name) : mb_substr($file->getClientOriginalName(), 0, 255),
-                    'family' => $info['family'], 'style' => $info['style'], 'weight' => $info['weight'], 'format' => 'woff2', 'mime' => 'font/woff2',
+                    'family' => $family ?? $info['family'], 'style' => $info['style'], 'weight' => $weight ?? $info['weight'], 'format' => 'woff2', 'mime' => 'font/woff2',
                     'size' => strlen($bytes), 'sha256' => hash('sha256', $bytes), 'source_sha256' => hash('sha256', $input), 'disk' => $disk, 'path' => $path, 'status' => 'ready']);
-            } catch (\Throwable $e) {
-                Storage::disk($disk)->delete($path);
+            } catch (Throwable $e) {
+                try {
+                    Storage::disk($disk)->delete($path);
+                } catch (Throwable $cleanup) {
+                    report($cleanup);
+                }
                 throw $e;
             }
         } finally {
-            $local->delete([$work.'/input.bin', $work.'/font.woff2']);
+            try {
+                unlink($output);
+            } catch (Throwable $cleanup) {
+                report($cleanup);
+            }
         }
+    }
+
+    private function maxBytes(): int
+    {
+        return (int) config('studio.fonts.max_bytes', 8 * 1024 * 1024);
     }
 
     public function owned(User $user, Brand $brand, int $id): StudioFont
@@ -147,7 +186,7 @@ class StudioFonts
     {
         $disk = Storage::disk($font->disk);
         abort_unless($font->status === 'ready' && str_starts_with($font->path, 'studio-fonts/'.$font->user_id.'/'.$font->brand_id.'/')
-            && $disk->exists($font->path) && $disk->size($font->path) === $font->size && $font->size <= (int) config('studio.fonts.max_bytes', 8 * 1024 * 1024), 404);
+            && $disk->exists($font->path) && $disk->size($font->path) === $font->size && $font->size <= $this->maxBytes(), 404);
         $bytes = $disk->get($font->path);
         abort_unless(hash_equals($font->sha256, hash('sha256', $bytes)), 404);
 
@@ -196,11 +235,11 @@ class StudioFonts
         $cleanup = new DeleteStudioFontFile($font->disk, $font->path);
         try {
             $cleanup->handle();
-        } catch (\Throwable $error) {
+        } catch (Throwable $error) {
             report($error);
             try {
                 Bus::dispatch($cleanup);
-            } catch (\Throwable $queueError) {
+            } catch (Throwable $queueError) {
                 report($queueError);
             }
         }

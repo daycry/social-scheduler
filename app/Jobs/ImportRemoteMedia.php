@@ -9,10 +9,10 @@ use App\Services\Media\DriveFileSource;
 use App\Services\Media\GiphySource;
 use App\Services\Media\RemoteMediaImporter;
 use App\Services\Media\RemoteSource;
-use App\Services\Media\UrlGuard;
 use App\Services\Media\UrlSource;
 use App\Services\MediaStorage;
 use App\Services\MediaUploadService;
+use App\Services\SafeRemoteFetcher;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -53,7 +53,7 @@ class ImportRemoteMedia implements ShouldBeEncrypted, ShouldBeUniqueUntilProcess
         return [30, 120];
     }
 
-    public function handle(RemoteMediaImporter $importer, UrlGuard $guard): void
+    public function handle(RemoteMediaImporter $importer, SafeRemoteFetcher $fetcher): void
     {
         $asset = MediaAsset::withoutUserScope()->find($this->assetId);
 
@@ -61,7 +61,7 @@ class ImportRemoteMedia implements ShouldBeEncrypted, ShouldBeUniqueUntilProcess
             return;
         }
 
-        if (! $importer->run($asset, $this->sourceFor($asset, $guard))) {
+        if (! $importer->run($asset, $this->sourceFor($asset, $fetcher))) {
             dispatch(new static($this->assetId, $this->reference, $this->token)); // sin argumentos variadicos: el token no iria en claro en una traza
         }
     }
@@ -80,13 +80,13 @@ class ImportRemoteMedia implements ShouldBeEncrypted, ShouldBeUniqueUntilProcess
         app(JobFailureNotifier::class)->import($asset);
     }
 
-    private function sourceFor(MediaAsset $asset, UrlGuard $guard): RemoteSource
+    private function sourceFor(MediaAsset $asset, SafeRemoteFetcher $fetcher): RemoteSource
     {
         return match ($asset->source) {
-            MediaAsset::SOURCE_URL => new UrlSource($guard, $this->reference),
-            MediaAsset::SOURCE_GIPHY => new GiphySource($guard, $this->reference),
-            MediaAsset::SOURCE_CANVA => new CanvaSource($guard, $this->reference),
-            MediaAsset::SOURCE_DRIVE => new DriveFileSource($guard, $this->reference, (string) $this->token),
+            MediaAsset::SOURCE_URL => new UrlSource($fetcher, $this->reference),
+            MediaAsset::SOURCE_GIPHY => new GiphySource($fetcher, $this->reference),
+            MediaAsset::SOURCE_CANVA => new CanvaSource($fetcher, $this->reference),
+            MediaAsset::SOURCE_DRIVE => new DriveFileSource($fetcher, $this->reference, (string) $this->token),
             default => throw new \LogicException("Origen de importacion desconocido: {$asset->source}"),
         };
     }

@@ -9,6 +9,7 @@ use App\Services\Media\UrlGuard;
 use App\Services\Media\UrlSource;
 use App\Services\Media\ValidatedUrl;
 use App\Services\MediaUploadService;
+use App\Services\SafeRemoteFetcher;
 use GuzzleHttp\Exception\InvalidArgumentException;
 use GuzzleHttp\Handler\CurlFactory;
 use GuzzleHttp\Handler\EasyHandle;
@@ -170,7 +171,7 @@ class SteppedClockImporter extends RemoteMediaImporter
 function loopbackImport(string $path): MediaAsset
 {
     $url = "http://cdn.example.com$path";
-    $source = new UrlSource(app(UrlGuard::class), $url);
+    $source = new UrlSource(app(SafeRemoteFetcher::class), $url);
     $asset = app(MediaUploadService::class)->beginImport(test()->user, MediaAsset::SOURCE_URL, $source->reference(), $source->name());
     ImportRemoteMedia::dispatchSync($asset->id, $url);
 
@@ -247,7 +248,7 @@ test('manejador real: el tope de bytes corta la descarga', function () {
 });
 
 test('manejador real: el plazo de la pasada corta la descarga y conserva el parcial', function () {
-    $source = new UrlSource(app(UrlGuard::class), 'http://cdn.example.com/slow.jpg');
+    $source = new UrlSource(app(SafeRemoteFetcher::class), 'http://cdn.example.com/slow.jpg');
     $sink = fopen('php://temp', 'w+b');
     $policy = fn (?string $mime, ?int $total) => 10_000_000;
 
@@ -262,7 +263,7 @@ test('manejador real: el plazo de la pasada corta la descarga y conserva el parc
 test('manejador real: reanuda con Range y completa en dos pasadas', function () {
     $bytes = $GLOBALS['loopback']['bytes'];
     $half = intdiv(strlen($bytes), 2);
-    $source = new UrlSource(app(UrlGuard::class), 'http://cdn.example.com/ok.jpg');
+    $source = new UrlSource(app(SafeRemoteFetcher::class), 'http://cdn.example.com/ok.jpg');
     $policy = fn (?string $mime, ?int $total) => 10_000_000;
     $sink = fopen('php://temp', 'w+b');
     fwrite($sink, substr($bytes, 0, $half));
@@ -276,7 +277,7 @@ test('manejador real: reanuda con Range y completa en dos pasadas', function () 
 test('manejador real: si el total declarado cambia entre pasadas, se reinicia en vez de empalmar (gap 9)', function () {
     $bytes = $GLOBALS['loopback']['bytes'];
     $half = intdiv(strlen($bytes), 2);
-    $source = new UrlSource(app(UrlGuard::class), 'http://cdn.example.com/ok.jpg');
+    $source = new UrlSource(app(SafeRemoteFetcher::class), 'http://cdn.example.com/ok.jpg');
     $policy = fn (?string $mime, ?int $total) => 10_000_000;
     $sink = fopen('php://temp', 'w+b');
     fwrite($sink, substr($bytes, 0, $half));
@@ -287,14 +288,14 @@ test('manejador real: si el total declarado cambia entre pasadas, se reinicia en
 });
 
 test('ImportFailedException llega intacta desde on_headers con el manejador real', function () {
-    $source = new UrlSource(app(UrlGuard::class), 'http://cdn.example.com/missing.jpg');
+    $source = new UrlSource(app(SafeRemoteFetcher::class), 'http://cdn.example.com/missing.jpg');
 
     expect(fn () => $source->fetch(fopen('php://temp', 'w+b'), 0, null, fn () => 1000, 1000, microtime(true) + 10))
         ->toThrow(ImportFailedException::class, 'El servidor remoto respondió 404');
 });
 
 test('manejador real: el tope se aplica DURANTE el streaming de una respuesta chunked sin Content-Length (gap F5-2 #2)', function () {
-    $source = new UrlSource(app(UrlGuard::class), 'http://cdn.example.com/chunked.jpg');
+    $source = new UrlSource(app(SafeRemoteFetcher::class), 'http://cdn.example.com/chunked.jpg');
     $sink = fopen('php://temp', 'w+b');
     $started = microtime(true);
 
@@ -310,7 +311,7 @@ test('manejador real: el tope se aplica DURANTE el streaming de una respuesta ch
 });
 
 test('manejador real: un remoto que gotea 1 B por pasada acaba «invalido» en pocas pasadas, no en un bucle caliente (gap F5-2 #1)', function () {
-    $source = new UrlSource(app(UrlGuard::class), 'http://cdn.example.com/drip.jpg');
+    $source = new UrlSource(app(SafeRemoteFetcher::class), 'http://cdn.example.com/drip.jpg');
     $asset = app(MediaUploadService::class)->beginImport($this->user, MediaAsset::SOURCE_URL, $source->reference(), $source->name());
     $importer = app(RemoteMediaImporter::class);
 
@@ -328,7 +329,7 @@ test('manejador real: un remoto que gotea 1 B por pasada acaba «invalido» en p
 test('N1: un remoto sano que sirve tramos pequenos completa aunque la espera en cola sea de horas (sin tope por created_at)', function () {
     // Tramos de 700 B: el fichero necesita varias pasadas; cada una aporta poco, asi que el umbral de «pobre» se baja a escala.
     config(['media.import_min_pass_bytes' => 1, 'media.import_min_pass_seconds' => 0, 'media.import_expected_chunk_bytes' => 700]);
-    $source = new UrlSource(app(UrlGuard::class), 'http://cdn.example.com/chunk.jpg');
+    $source = new UrlSource(app(SafeRemoteFetcher::class), 'http://cdn.example.com/chunk.jpg');
     $asset = app(MediaUploadService::class)->beginImport($this->user, MediaAsset::SOURCE_URL, $source->reference(), $source->name());
     // Espera en cola simulada: la importacion «nacio» hace 5 horas (el tope anterior de 2 h la habria matado a la primera pasada).
     $asset->forceFill(['created_at' => now()->subHours(5)])->save();
@@ -347,7 +348,7 @@ test('N1: un remoto sano que sirve tramos pequenos completa aunque la espera en 
 
 test('N1: el ritmo medio se mide sobre el tiempo de descarga efectivo, no sobre el reloj de pared', function () {
     $mk = fn (array $state) => tap(app(MediaUploadService::class)->beginImport($this->user, MediaAsset::SOURCE_URL, 'https://cdn.example.com/'.uniqid().'.jpg', 'a.jpg'), fn ($a) => $a->forceFill(['created_at' => now()->subDay(), 'import_state' => $state])->save());
-    $source = new UrlSource(app(UrlGuard::class), 'http://cdn.example.com/chunk.jpg');
+    $source = new UrlSource(app(SafeRemoteFetcher::class), 'http://cdn.example.com/chunk.jpg');
     $importer = app(RemoteMediaImporter::class);
 
     // 1000 B en 400 s de descarga efectiva = 2,5 B/s < 16 KB/s: se corta.
@@ -388,14 +389,14 @@ test('G1: una descarga sana por encima del ritmo minimo (1 GiB a 50 KiB/s, 4 GiB
     $asset = app(MediaUploadService::class)->beginImport($this->user, MediaAsset::SOURCE_URL, 'https://cdn.example.com/g1.jpg', 'g1.jpg');
     $passes = (int) ceil($gib / $perPass(50 * 1024)) - 1;
     $asset->forceFill(['import_state' => ['bytes' => $passes * $perPass(50 * 1024), 'total' => $gib, 'passes' => $passes, 'download_seconds' => $passes * 70.0, 'ranges' => true]])->save();
-    $source = new UrlSource(app(UrlGuard::class), 'http://cdn.example.com/chunk.jpg');
+    $source = new UrlSource(app(SafeRemoteFetcher::class), 'http://cdn.example.com/chunk.jpg');
 
     expect($passes)->toBeGreaterThan(170)
         ->and(app(RemoteMediaImporter::class)->run($asset->fresh(), $source))->toBeFalse()->and($asset->fresh()->status)->toBe(MediaAsset::STATUS_PENDING);
 });
 
 test('G2: una pasada que acaba en 503 suma su tiempo y su pasada; un 503 suelto no mata una descarga sana', function () {
-    $source = new UrlSource(app(UrlGuard::class), 'http://cdn.example.com/flaky.jpg');
+    $source = new UrlSource(app(SafeRemoteFetcher::class), 'http://cdn.example.com/flaky.jpg');
     $asset = app(MediaUploadService::class)->beginImport($this->user, MediaAsset::SOURCE_URL, $source->reference(), $source->name());
     $importer = app(RemoteMediaImporter::class);
     config(['media.import_min_pass_bytes' => 1, 'media.import_min_pass_seconds' => 0]);
@@ -424,7 +425,7 @@ test('G2: un remoto que intercala 503 lentos acaba cortado por ritmo, con el tie
     // de lo que tardase la maquina (la primera peticion lenta bastaba para cortar tras un solo 503).
     app()->bind(RemoteMediaImporter::class, SteppedClockImporter::class);
     config(['media.import_min_pass_bytes' => 1, 'media.import_min_pass_seconds' => 0, 'media.import_rate_grace_seconds' => 1, 'media.import_min_rate_bytes' => 2_500]);
-    $source = new UrlSource(app(UrlGuard::class), 'http://cdn.example.com/flaky-slow.jpg');
+    $source = new UrlSource(app(SafeRemoteFetcher::class), 'http://cdn.example.com/flaky-slow.jpg');
     $asset = app(MediaUploadService::class)->beginImport($this->user, MediaAsset::SOURCE_URL, $source->reference(), $source->name());
     $importer = app(RemoteMediaImporter::class);
 
@@ -447,7 +448,7 @@ test('G2: un remoto que intercala 503 lentos acaba cortado por ritmo, con el tie
 
 test('N2: una pasada incompleta mas corta que el minimo espera el resto dentro del job (ritmo maximo de reencolado)', function () {
     config(['media.import_min_pass_bytes' => 1, 'media.import_min_pass_seconds' => 0.5]);
-    $source = new UrlSource(app(UrlGuard::class), 'http://cdn.example.com/chunk.jpg');
+    $source = new UrlSource(app(SafeRemoteFetcher::class), 'http://cdn.example.com/chunk.jpg');
     $asset = app(MediaUploadService::class)->beginImport($this->user, MediaAsset::SOURCE_URL, $source->reference(), $source->name());
 
     $t = microtime(true);

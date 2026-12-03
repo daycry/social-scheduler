@@ -13,7 +13,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('manage_studio_audio')]
-#[Description('Audio privado por marca. start recibe nombre/MIME/tamaño (hasta100MiB) y devuelve ticket binario local o prefirmado single/multipart; nunca base64 ni URL de origen. Transfiere los bytes por HTTP, luego complete con partes si aplica; get/list consultan estado/biblioteca. Solo listo con duración/códec sondeados puede usarse en timeline.audio_tracks. URLs API locales requieren Bearer designs:write/read; no envíes ese Bearer a URLs de almacenamiento. No publica. get/list requieren designs:read; start/complete designs:write.')]
+#[Description('Audio privado por marca. import_url descarga una URL pública directa de MP3, WAV, M4A, AAC u Ogg, valida el audio y devuelve el recurso listo. name es opcional. Para archivos locales, start devuelve el ticket binario a partir del nombre, MIME y tamaño. Transfiere los bytes por HTTP y usa complete con partes si aplica. Límite de 100 MiB y 3600 s. Solo el audio listo se usa en timeline.audio_tracks. No envíes el Bearer a URLs de almacenamiento. get/list requieren designs:read. import_url/start/complete requieren designs:write.')]
 class ManageStudioAudio extends SchedulerTool
 {
     protected function ability(): string
@@ -34,9 +34,11 @@ class ManageStudioAudio extends SchedulerTool
     public function schema(JsonSchema $schema): array
     {
         return $this->brandSchema($schema) + [
-            'action' => $schema->string()->enum(['start', 'complete', 'list', 'get'])->required(),
+            'action' => $schema->string()->enum(['start', 'complete', 'list', 'get', 'import_url'])->required(),
+            'url' => $schema->string()->description('URL pública HTTP(S) de descarga directa para import_url.'),
             'media_id' => $schema->integer()->min(1), 'name' => $schema->string(),
-            'mime' => $schema->string()->enum(StudioAudio::MIMES), 'size' => $schema->integer()->min(1)->max(104857600),
+            'mime' => $schema->string()->enum(StudioAudio::MIMES)->description('MIME para la acción start.'),
+            'size' => $schema->integer()->min(1)->max(104857600)->description('Tamaño en bytes para la acción start.'),
             'parts' => $schema->array()->items($schema->object(['number' => $schema->integer()->min(1)->max(10000)->required(), 'etag' => $schema->string()->required()])),
             'query' => $schema->string(), 'page' => $schema->integer()->min(1), 'per_page' => $schema->integer()->min(1)->max(100),
         ];
@@ -44,10 +46,14 @@ class ManageStudioAudio extends SchedulerTool
 
     protected function run(Request $request, User $user): array
     {
-        if (array_diff(array_keys($request->all()), ['brand', 'brand_id', 'action', 'media_id', 'name', 'mime', 'size', 'parts', 'query', 'page', 'per_page'])) {
-            throw ValidationException::withMessages(['audio' => ['No se admiten rutas, URLs de origen ni contenido base64.']]);
+        if (array_diff(array_keys($request->all()), ['brand', 'brand_id', 'action', 'media_id', 'name', 'mime', 'size', 'parts', 'query', 'page', 'per_page', 'url'])) {
+            throw ValidationException::withMessages(['audio' => ['No se admiten rutas ni contenido base64. Para una URL pública, usa import_url.']]);
         }
-        $data = $request->validate(['action' => ['required', 'in:start,complete,list,get'],
+        if ($request->get('action') === 'import_url' && array_intersect_key($request->all(), ['mime' => true, 'size' => true])) {
+            throw ValidationException::withMessages(['audio' => ['import_url no admite mime ni size. Usa esos campos con start.']]);
+        }
+        $data = $request->validate(['action' => ['required', 'in:start,complete,list,get,import_url'],
+            'url' => ['required_if:action,import_url', 'prohibited_unless:action,import_url', 'string', 'max:2048'],
             'media_id' => ['required_if:action,get,complete', 'integer', 'min:1'],
             'name' => ['required_if:action,start', 'string', 'max:255'], 'mime' => ['required_if:action,start', 'string'],
             'size' => ['required_if:action,start', 'integer', 'min:1'], 'parts' => ['sometimes', 'array'],
@@ -59,6 +65,11 @@ class ManageStudioAudio extends SchedulerTool
         }
         if ($data['action'] === 'list') {
             return $audio->listing($user, $brand, array_intersect_key($data, array_flip(['query', 'page', 'per_page'])), true);
+        }
+        if ($data['action'] === 'import_url') {
+            $asset = $audio->importFromUrl($user, $brand, $data['url'], $data['name'] ?? null);
+
+            return ['asset' => $audio->present($brand, $asset, true)];
         }
         try {
             $asset = $data['action'] === 'get' ? $audio->owned($user, $brand, $data['media_id'])

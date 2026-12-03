@@ -13,9 +13,10 @@ use Illuminate\Validation\ValidationException;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 #[Name('manage_studio_font')]
-#[Description('Gestiona tipografías privadas de la marca. list/get requieren designs:read; upload/delete/archive/restore designs:write. upload recibe file_base64 TTF/OTF/WOFF/WOFF2 hasta 8 MiB; no acepta URLs. DELETE rechaza referencias históricas con 409. file_url requiere Bearer designs:read.')]
+#[Description('Tipografías privadas de la marca. Usa import_url con una URL pública directa TTF, OTF, WOFF o WOFF2 de hasta 8 MiB. family y weight (100–900) son opcionales y se obtienen del archivo por defecto. La respuesta incluye font.id para usar como font_id. upload admite file_base64. list/get requieren designs:read. import_url/upload/delete/archive/restore requieren designs:write. delete rechaza referencias históricas con 409. file_url requiere Bearer designs:read.')]
 class ManageStudioFont extends SchedulerTool
 {
     protected function ability(): string
@@ -36,7 +37,10 @@ class ManageStudioFont extends SchedulerTool
     public function schema(JsonSchema $schema): array
     {
         return $this->brandSchema($schema) + [
-            'action' => $schema->string()->enum(['list', 'get', 'upload', 'delete', 'archive', 'restore'])->required(),
+            'action' => $schema->string()->enum(['list', 'get', 'upload', 'delete', 'archive', 'restore', 'import_url'])->required(),
+            'url' => $schema->string()->description('URL pública HTTP(S) de descarga directa para import_url.'),
+            'family' => $schema->string()->description('Familia opcional para import_url. Por defecto se lee del archivo.'),
+            'weight' => $schema->integer()->min(100)->max(900)->description('Peso opcional para import_url. Por defecto se lee del archivo.'),
             'font_id' => $schema->integer()->min(1), 'name' => $schema->string(), 'file_base64' => $schema->string(),
             'query' => $schema->string(), 'page' => $schema->integer()->min(1), 'per_page' => $schema->integer()->min(1)->max(100), 'archived' => $schema->boolean(),
         ];
@@ -44,14 +48,28 @@ class ManageStudioFont extends SchedulerTool
 
     protected function run(Request $request, User $user): array
     {
-        $data = $request->validate(['action' => ['required', 'in:list,get,upload,delete,archive,restore'],
-            'font_id' => ['required_unless:action,list,upload', 'integer', 'min:1'], 'name' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'file_base64' => ['required_if:action,upload', 'string', 'max:11184812'],
+        $data = $request->validate(['action' => ['required', 'in:list,get,upload,delete,archive,restore,import_url'],
+            'url' => ['required_if:action,import_url', 'prohibited_unless:action,import_url', 'string', 'max:2048'],
+            'family' => ['sometimes', 'string'], 'weight' => ['sometimes', 'integer'],
+            'font_id' => ['required_unless:action,list,upload,import_url', 'integer', 'min:1'], 'name' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'file_base64' => ['required_if:action,upload', 'prohibited_if:action,import_url', 'string', 'max:11184812'],
             'query' => ['sometimes', 'string'], 'page' => ['sometimes', 'integer'], 'per_page' => ['sometimes', 'integer'], 'archived' => ['sometimes', 'boolean']]);
         $brand = $this->brandFrom($request, $user);
         $fonts = app(StudioFonts::class);
         if ($data['action'] === 'list') {
             return $fonts->listing($user, $brand, array_intersect_key($data, array_flip(['query', 'page', 'per_page', 'archived'])), true);
+        }
+        if ($data['action'] === 'import_url') {
+            try {
+                $font = $fonts->importFromUrl($user, $brand, $data['url'], $data['family'] ?? null, $data['weight'] ?? null);
+            } catch (HttpExceptionInterface $e) {
+                if ($e->getStatusCode() !== 503) {
+                    throw $e;
+                }
+                throw ValidationException::withMessages(['font' => [$e->getMessage().' Inténtalo de nuevo.']]);
+            }
+
+            return ['font' => $fonts->present($font, true)];
         }
         if ($data['action'] === 'upload') {
             $bytes = base64_decode($data['file_base64'], true);

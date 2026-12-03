@@ -5,6 +5,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Studio MP4, GIF and template previews
+
+- MP4 and GIF exports work on Linux: the worker rejected the cgroup v2 memory proof the supervisor emits (`cgroup-v2`), so every audiovisual phase ended with "audiovisual runtime unavailable".
+- System template previews load again when the brand kit uses the brand's own fonts.
+
 ### Added — radial gradients and stacked shadows in Studio
 
 - Fills and backgrounds accept a radial gradient (`{type: "radial", cx, cy, r, stops}`) and each element accepts up to 4 stacked shadows for neon glows, in the editor, the MCP and every export. The inspector lets you pick the gradient type and add or remove shadows.

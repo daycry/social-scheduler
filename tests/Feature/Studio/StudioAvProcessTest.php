@@ -55,6 +55,15 @@ test('AV native bridge writes a private generated manifest invokes the managed s
     expect(app(StudioAvAcceptance::class)->accept($this->lease, $result))->toBeTrue();
 });
 
+test('AV native bridge accepts the cgroup v2 proof that the Linux supervisor emits', function () {
+    // scripts/studio/av-runtime.py cgroup_bounds(): the shape tests/studio_runtime/test_av_limits.py pins for Linux workers.
+    Process::fake(fn () => Process::result(output: json_encode(['ok' => true, 'namespace' => $this->lease->id, 'phase' => 'plan', 'index' => 0,
+        'result' => studioProcessPlan(), 'memory' => ['scope' => 'cgroup-v2', 'limit' => 3 * 1024 ** 3]])));
+    $result = app(StudioAvProcess::class)->execute($this->lease);
+    expect($result['frameCount'] ?? null)->toBe(12)
+        ->and($result['runtime_memory'])->toBe(['scope' => 'cgroup-v2', 'limit' => 3 * 1024 ** 3]);
+});
+
 test('AV native bridge rejects forged phase or OS proof and cleans its private manifest on every failure', function (string $fault) {
     Process::fake(function ($process) use ($fault) {
         $output = ['ok' => true, 'namespace' => $this->lease->id, 'phase' => 'plan', 'index' => 0, 'result' => studioProcessPlan(),

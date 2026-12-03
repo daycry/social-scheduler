@@ -539,7 +539,7 @@ const sharedDate = createZonedDateFormatter(designDateOptions);
                             class="min-w-0 break-words rounded-xl text-left transition hover:-translate-y-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                             :disabled="busy || !!createdDesign"
                             @click="create(template)"
-                            ><TemplatePreview :template="template" :kit="kit" :fonts="localFonts" /><span
+                            ><TemplatePreview :template="template" :kit="kit" :fonts="fonts" /><span
                                 class="mt-2 block text-sm font-semibold"
                                 >{{ template.name }}</span
                             ><span class="mt-1 block text-xs text-foreground-subtle"

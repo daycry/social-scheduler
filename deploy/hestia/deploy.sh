@@ -18,7 +18,7 @@
 #   WORKER_UNITS     unidades systemd a reiniciar tras queue:restart (p. ej. scheduler-worker@media scheduler-studio)
 #
 # Orden: fetch -> comprobar CI -> COMPILAR en una carpeta aparte (la app sigue sirviendo el codigo actual) ->
-# artisan down -> volcado de la BD -> codigo nuevo y cambio de vendor/build (mv, segundos) -> migrate -> caches -> up.
+# artisan down -> volcado de la BD -> codigo nuevo y cambio de vendor/build/node_modules (mv, segundos) -> migrate -> caches -> up.
 # Solo la ventana down -> up es mantenimiento. Si algo falla antes de cambiar el codigo se vuelve a levantar;
 # si falla despues se queda en mantenimiento y se indica `deploy.sh rollback`.
 set -eEuo pipefail
@@ -187,9 +187,9 @@ mark_deploy() {
     mv "$tmp" "$STATE_FILE"
 }
 
-# Guarda de donde venimos (para `rollback`) una vez que el codigo ya cambio, y aparta el vendor y el build actuales.
+# Guarda de donde venimos (para `rollback`) una vez que el codigo ya cambio, y aparta el vendor, el build y node_modules actuales.
 # Si el despliegue anterior quedo INCOMPLETO (fallo y reintento), el punto de vuelta original se conserva tal cual:
-# el vendor y el build que hay ahora son los del intento fallido y no deben sobrescribirlo.
+# el vendor, el build y node_modules que hay ahora son los del intento fallido y no deben sobrescribirlo.
 record_deploy() {
     mkdir -p "$STATE_DIR"
     if [ "$(state_get status)" = "incomplete" ] && [ -d "$PREV_DIR" ]; then
@@ -200,6 +200,7 @@ record_deploy() {
         mkdir -p "$PREV_DIR"
         [ ! -d vendor ] || mv vendor "$PREV_DIR/vendor"
         if [ "$SKIP_BUILD" != "1" ] && [ -d public/build ]; then mv public/build "$PREV_DIR/build"; fi
+        if [ "$SKIP_BUILD" != "1" ] && [ -d node_modules ]; then mv node_modules "$PREV_DIR/node_modules"; fi
     fi
     {
         echo "prev_rev=$PREV_REV"
@@ -211,18 +212,22 @@ record_deploy() {
     CODE_CHANGED=1
 }
 
-# Pone el vendor y el build compilados (el anterior ya esta apartado en $PREV_DIR por record_deploy).
+# Pone el vendor, el build y node_modules compilados (los anteriores ya estan apartados en $PREV_DIR por record_deploy).
 swap_build() {
     rm -rf vendor
     mv "$STAGE_DIR/tree/vendor" vendor
     if [ "$SKIP_BUILD" != "1" ]; then
         rm -rf public/build
         mv "$STAGE_DIR/tree/public/build" public/build
+        # El render del Estudio (scripts/studio/*.mjs) carga playwright y fabric de aqui en tiempo de ejecucion:
+        # sin cambiarlo, el Playwright del lock no casa con el Chromium instalado y todo export estatico falla.
+        rm -rf node_modules
+        mv "$STAGE_DIR/tree/node_modules" node_modules
     fi
     rm -rf "$STAGE_DIR"
 }
 
-# Vuelve a la revision anterior y recupera el vendor y el build que acabamos de retirar.
+# Vuelve a la revision anterior y recupera el vendor, el build y node_modules que acabamos de retirar.
 rollback_code() {
     local prev_rev
     [ -r "$STATE_FILE" ] || { echo "!! No hay $STATE_FILE: no hay despliegue previo que deshacer." >&2; return 1; }
@@ -232,6 +237,7 @@ rollback_code() {
     git reset --keep "$prev_rev"
     if [ -d "$PREV_DIR/vendor" ]; then rm -rf vendor; mv "$PREV_DIR/vendor" vendor; fi
     if [ -d "$PREV_DIR/build" ]; then rm -rf public/build; mv "$PREV_DIR/build" public/build; fi
+    if [ -d "$PREV_DIR/node_modules" ]; then rm -rf node_modules; mv "$PREV_DIR/node_modules" node_modules; fi
     mark_deploy rolledback
     echo "   La BD NO se revierte sola. Si el despliegue anadio migraciones incompatibles, restaura el volcado previo:" >&2
     echo "   Volcado previo: $(state_get dump) (en la carpeta de respaldos; restore.sh sobre BD vacia o con --force; pierde lo escrito desde el despliegue)." >&2

@@ -94,6 +94,18 @@ test('Studio automation: brand kit remaps gradient and text slots from saved ref
     $this->postJson($this->url.'/apply-kit', ['revision' => 2])->assertConflict();
 });
 
+test('Studio automation: brand kit remaps radial stops and every stacked shadow', function () {
+    $document = automationDocument('Marca');
+    $document['pages'][0]['background'] = ['type' => 'radial', 'cx' => 0.5, 'cy' => 0.5, 'r' => 0.6, 'stops' => [['offset' => 0, 'color' => '#111827'], ['offset' => 1, 'color' => '#ffffff']]];
+    $document['pages'][0]['elements'][0]['shadow'] = [['color' => '#7c3aed', 'blur' => 10, 'offsetX' => 0, 'offsetY' => 0], ['color' => '#111827', 'blur' => 40, 'offsetX' => 0, 'offsetY' => 0]];
+    app(StudioService::class)->update($this->user, $this->source, ['revision' => 1, 'name' => 'Kit', 'document' => $document]);
+    app(StudioService::class)->updateKit($this->user, $this->brand, ['palette' => ['#ff0000', '#00ff00', '#0000ff'], 'fonts' => ['Georgia']]);
+    $result = $this->postJson($this->url.'/apply-kit', ['revision' => 2])->assertOk()->json('design.document');
+    expect($result['pages'][0]['background'])->toMatchArray(['type' => 'radial', 'cx' => 0.5, 'cy' => 0.5, 'r' => 0.6])
+        ->and(array_column($result['pages'][0]['background']['stops'], 'color'))->toBe(['#00ff00', '#0000ff'])
+        ->and(array_column($result['pages'][0]['elements'][0]['shadow'], 'color'))->toBe(['#ff0000', '#00ff00']);
+});
+
 test('Studio automation: variants are independent validated copies and invalid batches do not write', function () {
     $response = $this->postJson($this->url.'/variants', ['revision' => 1, 'fields' => ['nombre' => 'Árbol'], 'variants' => [
         ['name' => 'Cuadrada', 'width' => 800, 'height' => 800], ['name' => 'Vertical', 'width' => 600, 'height' => 1200, 'mode' => 'cover'],

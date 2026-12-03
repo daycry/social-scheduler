@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { blankDocument, cloneDocument, duplicatePage, findPage, newElement, selectPages, validateDocument, StudioDocumentError } from '../../resources/js/Studio/document.js';
+import { blankDocument, cloneDocument, duplicatePage, findPage, newElement, selectPages, validateDocument, StudioDocumentError, shadowLayers, withShadowLayer, addShadowLayer, removeShadowLayer, withGradientType } from '../../resources/js/Studio/document.js';
 
 test('line and path defaults are visible strokes while explicit styles remain unchanged', () => {
     for (const type of ['line', 'path']) {
@@ -85,6 +85,58 @@ test('server-valid shadow offsets and ten thousand vector commands can reopen in
     document.pages[0].elements.push(newElement('path', { path: Array.from({ length: 10000 }, (_, i) => ['L', i, i]) }));
     assert.equal(validateDocument(document).pages[0].elements[0].shadow.offsetX, 2000);
     assert.equal(validateDocument(document).pages[0].elements[1].path.length, 10000);
+});
+
+test('radial gradients default their geometry and reject values outside the server contract', () => {
+    const stops = [{ offset: 0, color: '#00c9a755' }, { offset: 1, color: '#04060f' }];
+    const document = blankDocument();
+    document.pages[0].background = { type: 'radial', stops };
+    document.pages[0].elements = [newElement('rect', { fill: { type: 'radial', cx: 0.25, cy: 1, r: 2, stops } })];
+    const result = validateDocument(document);
+    assert.deepEqual(result.pages[0].background, { type: 'radial', cx: 0.5, cy: 0.5, r: 0.5, stops });
+    assert.deepEqual(result.pages[0].elements[0].fill, { type: 'radial', cx: 0.25, cy: 1, r: 2, stops });
+    for (const fill of [{ type: 'radial', cx: 1.5, stops }, { type: 'radial', r: 0, stops }, { type: 'radial', angle: 45, stops }, { type: 'linear', r: 0.5, stops }, { type: 'conic', stops }]) {
+        document.pages[0].elements[0].fill = fill;
+        assert.throws(() => validateDocument(document), StudioDocumentError, JSON.stringify(fill));
+    }
+});
+
+test('a shadow is one object or a list of up to four stacked shadows', () => {
+    const glow = { color: '#00ff88cc', blur: 24, offsetX: 0, offsetY: 0 };
+    const document = blankDocument();
+    document.pages[0].elements = [newElement('rect', { shadow: [glow, { color: '#00ff8866', blur: 80 }] }), newElement('rect', { shadow: glow })];
+    const [stacked, single] = validateDocument(document).pages[0].elements;
+    assert.deepEqual(stacked.shadow, [glow, { color: '#00ff8866', blur: 80, offsetX: 0, offsetY: 0 }]);
+    assert.deepEqual(single.shadow, glow);
+    for (const shadow of [[], Array(5).fill(glow), [glow, { color: 'red' }]]) {
+        document.pages[0].elements[0].shadow = shadow;
+        assert.throws(() => validateDocument(document), StudioDocumentError);
+    }
+});
+
+test('inspector shadow edits keep the stored shape and the four-layer limit', () => {
+    const one = { color: '#00ff88', blur: 20, offsetX: 0, offsetY: 0 };
+    assert.deepEqual(shadowLayers(null), []);
+    assert.deepEqual(shadowLayers(one), [one]);
+    assert.deepEqual(withShadowLayer(one, 0, { blur: 30 }), { ...one, blur: 30 });
+    const two = addShadowLayer(one);
+    assert.equal(two.length, 2);
+    assert.deepEqual(two[0], one);
+    assert.deepEqual(withShadowLayer(two, 1, { color: '#ff2d9b' })[1].color, '#ff2d9b');
+    assert.deepEqual(withShadowLayer(two, 1, { color: '#ff2d9b' })[0], one);
+    let four = two;
+    for (let i = 0; i < 5; i++) four = addShadowLayer(four);
+    assert.equal(four.length, 4);
+    assert.deepEqual(removeShadowLayer(two, 1), one);
+    assert.equal(removeShadowLayer(four, 0).length, 3);
+});
+
+test('switching gradient type keeps the colour stops', () => {
+    const stops = [{ offset: 0, color: '#00c9a7' }, { offset: 1, color: '#04060f' }];
+    assert.deepEqual(withGradientType({ type: 'linear', angle: 90, stops }, 'radial'), { type: 'radial', cx: 0.5, cy: 0.5, r: 0.5, stops });
+    assert.deepEqual(withGradientType({ type: 'radial', cx: 0.2, cy: 0.2, r: 1, stops }, 'linear'), { type: 'linear', angle: 45, stops });
+    const same = { type: 'radial', cx: 0.2, cy: 0.2, r: 1, stops };
+    assert.deepEqual(withGradientType(same, 'radial'), same);
 });
 
 test('a minimally trimmed short video shares the server end validation', () => {

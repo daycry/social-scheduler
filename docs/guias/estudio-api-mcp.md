@@ -168,10 +168,12 @@ Reglas principales del documento:
 - Hasta 500 elementos por página contando descendientes; profundidad máxima 8. IDs únicos en todo el documento, 1–64 caracteres ASCII alfanuméricos, `-` o `_`.
 - Coordenadas finitas entre −32000 y 32000; dimensiones de elemento entre 0 y 32000; escalas positivas entre 0.01 y 100; rotación entre −360 y 360; `skewX`/`skewY` entre −89 y 89; opacidad entre 0 y 1.
 - Texto plano hasta 10000 caracteres por elemento. La cadena vacía y los espacios iniciales/finales del texto se conservan. `stroke: ""` expresa ausencia de trazo; no lo sustituyas por `null`.
-- Relleno/fondo hexadecimal o gradiente lineal con 2–12 paradas ordenadas. Las rutas vectoriales contienen comandos numéricos `M`, `L`, `C`, `Q`, `Z`, sin XML/SVG libre.
+- Relleno/fondo hexadecimal, gradiente lineal (`{type: "linear", angle, stops}`) o radial (`{type: "radial", cx, cy, r, stops}`: centro de 0 a 1 respecto a la caja del elemento o de la página y radio de 0.01 a 2 respecto a su lado mayor), con 2–12 paradas ordenadas. Ejemplo de fondo oscuro con resplandor central: `{"type": "radial", "cx": 0.5, "cy": 0.5, "r": 0.6, "stops": [{"offset": 0, "color": "#00c9a755"}, {"offset": 1, "color": "#04060f"}]}`.
+- `shadow` es una sombra `{color, blur, offsetX, offsetY}` o una lista de 1 a 4 sombras apiladas; la primera queda encima. El color admite `#rrggbbaa` para la transparencia. Un resplandor neón son dos sombras sin desplazamiento: `[{"color": "#00ff88cc", "blur": 24}, {"color": "#00ff8866", "blur": 80}]`. Las esquinas redondeadas de `rect` van en `radius` (no `rx`, `cornerRadius` ni `borderRadius`).
+- Las rutas vectoriales contienen comandos numéricos `M`, `L`, `C`, `Q`, `Z`, sin XML/SVG libre.
 - No se admiten `src`, URLs arbitrarias, callbacks o propiedades de clases del motor. Las opciones y límites completos están en el [contrato v1](../roadmap/2026-11-03-creative-social-suite/document-contract.md).
 
-`fontFamily` y las fuentes del kit son nombres de familias, sin CSS ni URLs. El render usa las fuentes disponibles para Chromium en el servidor. Escribir «Arial» u otra familia no instala ni descarga esa fuente; si no existe, el sistema puede usar una sustitución. Esta entrega no incorpora un cargador de tipografías personalizadas. Comprueba las fuentes instaladas cuando necesites igualdad tipográfica entre el navegador y el servidor.
+`fontFamily` y las fuentes del kit son nombres de familias, sin CSS ni URLs. El render usa las fuentes disponibles para Chromium en el servidor. Escribir «Arial» u otra familia no instala ni descarga esa fuente; si no existe, el sistema puede usar una sustitución. Para una tipografía propia (por ejemplo Orbitron o Inter), súbela a la marca con `manage_studio_font` (`upload`, TTF/OTF/WOFF/WOFF2 en base64) y usa su `font_id` en el elemento de texto: el editor y el render del servidor cargan esos bytes exactos.
 
 ## Actualización y conflictos de revisión
 

@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue';
-import { STUDIO_DOCUMENT_COLORS } from '@/Studio/document';
+import { MAX_SHADOWS, STUDIO_DOCUMENT_COLORS, addShadowLayer, removeShadowLayer, shadowLayers, withGradientType, withShadowLayer } from '@/Studio/document';
 const props = defineProps({ selection: { type: Array, default: () => [] }, kit: Object, fonts: { type: Array, default: () => [] }, imageBusy: Boolean, chartLoading: Boolean });
 const emit = defineEmits(['patch', 'action', 'remove-background', 'edit-chart']);
 const item = computed(() => props.selection[0]);
@@ -9,11 +9,12 @@ const numeric = (key, event) => { const value = Number(event.target.value); if (
 const solid = computed(() => typeof item.value?.fill === 'string' ? item.value.fill : item.value?.fill?.stops?.[0]?.color ?? STUDIO_DOCUMENT_COLORS.element);
 const gradient = (field, value) => {
     const existing = typeof item.value.fill === 'object' ? JSON.parse(JSON.stringify(item.value.fill)) : { type: 'linear', angle: 45, stops: [{ offset: 0, color: solid.value }, { offset: 1, color: STUDIO_DOCUMENT_COLORS.white }] };
-    if (field === 'angle') existing.angle = Number(value);
+    if (field === 'angle' || field === 'r') existing[field] = Number(value);
     else existing.stops[field === 'start' ? 0 : existing.stops.length - 1].color = value;
     patch('fill', existing);
 };
-const shadow = (key, value) => patch('shadow', { color: STUDIO_DOCUMENT_COLORS.shadow, blur: 12, offsetX: 0, offsetY: 4, ...item.value.shadow, [key]: value });
+const layers = computed(() => shadowLayers(item.value?.shadow));
+const shadow = (index, key, value) => patch('shadow', withShadowLayer(item.value.shadow, index, { [key]: value }));
 const filter = (key, value) => patch('filters', { ...item.value.filters, [key]: value });
 const table = computed(() => item.value?.type === 'table' ? item.value.table : null);
 const tableRows = computed(() => table.value?.rows.length ?? 0);
@@ -352,7 +353,7 @@ function chooseMask(type) {
                                 class="mt-1 h-8 w-full"
                                 :value="item.fill.stops.at(-1).color.slice(0,7)"
                                 @input="gradient('end',$event.target.value)" /></label
-                        ><label
+                        ><label v-if="item.fill.type === 'linear'"
                             >Ángulo<input
                                 type="number"
                                 class="field mt-1 text-xs"
@@ -360,6 +361,22 @@ function chooseMask(type) {
                                 max="360"
                                 :value="item.fill.angle"
                                 @change="gradient('angle',$event.target.value)" /></label
+                        ><label v-else
+                            >Radio<input
+                                type="number"
+                                class="field mt-1 text-xs"
+                                min="0.01"
+                                max="2"
+                                step="0.05"
+                                :value="item.fill.r"
+                                @change="gradient('r',$event.target.value)" /></label
+                        ><label class="col-span-3"
+                            >Tipo de degradado<select
+                                class="field mt-1 text-xs"
+                                :value="item.fill.type"
+                                @change="patch('fill', withGradientType(item.fill, $event.target.value))"
+                                ><option value="linear">Lineal</option><option value="radial">Radial</option></select
+                            ></label
                     ></div>
                     <div class="grid grid-cols-2 gap-2"
                         ><label
@@ -504,13 +521,25 @@ function chooseMask(type) {
                             :checked="!!item.shadow"
                             @change="patch('shadow',$event.target.checked ? {color:STUDIO_DOCUMENT_COLORS.shadow,blur:12,offsetX:0,offsetY:4} : null)"
                         />Sombra</label
-                    ><div v-if="item.shadow" class="mt-3 grid grid-cols-2 gap-2"
+                    ><fieldset
+                        v-for="(layer, index) in layers"
+                        :key="index"
+                        class="mt-3 grid grid-cols-2 gap-2"
+                        ><legend v-if="layers.length > 1" class="col-span-2 flex items-center justify-between text-xs font-medium"
+                            >Sombra {{ index + 1
+                            }}<button
+                                type="button"
+                                class="btn-tool"
+                                :aria-label="`Quitar sombra ${index + 1}`"
+                                @click="patch('shadow', removeShadowLayer(item.shadow, index))"
+                                >Quitar</button
+                            ></legend
                         ><label
                             >Color de sombra<input
                                 type="color"
                                 class="mt-1 h-8 w-full"
-                                :value="item.shadow.color.slice(0,7)"
-                                @input="shadow('color',$event.target.value)" /></label
+                                :value="layer.color.slice(0,7)"
+                                @input="shadow(index,'color',$event.target.value + layer.color.slice(7))" /></label
                         ><label
                             v-for="field in [{key:'blur',label:'Difusión'},{key:'offsetX',label:'Desplazamiento X'},{key:'offsetY',label:'Desplazamiento Y'}]"
                             :key="field.key"
@@ -518,9 +547,15 @@ function chooseMask(type) {
                             }}<input
                                 class="field mt-1 text-xs"
                                 type="number"
-                                :value="item.shadow[field.key]"
-                                @change="shadow(field.key,Number($event.target.value))" /></label></div
-                ></div>
+                                :value="layer[field.key]"
+                                @change="shadow(index,field.key,Number($event.target.value))" /></label></fieldset
+                    ><button
+                        v-if="layers.length && layers.length < MAX_SHADOWS"
+                        type="button"
+                        class="btn-tool mt-3"
+                        @click="patch('shadow', addShadowLayer(item.shadow))"
+                        >Añadir sombra</button
+                    ></div>
                 <div class="flex gap-2"
                     ><button type="button" class="btn-tool" @click="emit('action','flip','x')"
                         >Voltear horizontal</button

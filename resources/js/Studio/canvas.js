@@ -1,6 +1,6 @@
 import {
     Canvas, StaticCanvas, Rect, Ellipse, Triangle, Line, Path, Textbox, Group, ActiveSelection,
-    FabricImage, Gradient, Shadow, PencilBrush, Point, LayoutManager, FixedLayout, util, filters,
+    FabricImage, FabricObject, Gradient, Shadow, Color, PencilBrush, Point, LayoutManager, FixedLayout, util, filters,
 } from 'fabric';
 import { blankDocument, cloneDocument, findPage, newElement, newId, normalizeFill, renameElements, validateDocument, StudioDocumentError } from './document.js';
 import { createStudioFontRegistry, ensureStudioFonts, studioFontFamily } from './fonts.js';
@@ -84,20 +84,112 @@ export async function videoFrameReady(video, { timeout = 10000, signal } = {}) {
 function toFabricFill(fill, width, height) {
     if (typeof fill === 'string') return fill;
     const value = normalizeFill(fill);
+    const colorStops = value.stops.map(stop => ({ offset: stop.offset, color: stop.color }));
+    if (value.type === 'radial') {
+        const x = value.cx * width, y = value.cy * height;
+        return new Gradient({ type: 'radial', gradientUnits: 'pixels', coords: { x1: x, y1: y, r1: 0, x2: x, y2: y, r2: value.r * Math.max(width, height) }, colorStops });
+    }
     const radians = value.angle * Math.PI / 180;
     const extent = (Math.abs(Math.cos(radians)) * width + Math.abs(Math.sin(radians)) * height) / 2;
     const dx = Math.cos(radians) * extent;
     const dy = Math.sin(radians) * extent;
-    return new Gradient({ type: 'linear', gradientUnits: 'pixels', coords: { x1: width / 2 - dx, y1: height / 2 - dy, x2: width / 2 + dx, y2: height / 2 + dy }, colorStops: value.stops.map(stop => ({ offset: stop.offset, color: stop.color })) });
+    return new Gradient({ type: 'linear', gradientUnits: 'pixels', coords: { x1: width / 2 - dx, y1: height / 2 - dy, x2: width / 2 + dx, y2: height / 2 + dy }, colorStops });
 }
 
 function objectFill(object) {
     if (typeof object.fill === 'string' && object.fill.startsWith('#')) return object.fill;
     if (object.fill instanceof Gradient) {
         const c = object.fill.coords;
-        return { type: 'linear', angle: round(Math.atan2(c.y2 - c.y1, c.x2 - c.x1) * 180 / Math.PI), stops: object.fill.colorStops.map(stop => ({ offset: stop.offset, color: stop.color })) };
+        const stops = object.fill.colorStops.map(stop => ({ offset: stop.offset, color: stop.color }));
+        if (object.fill.type === 'radial') {
+            return { type: 'radial', cx: round(c.x2 / Math.max(object.width, 1)), cy: round(c.y2 / Math.max(object.height, 1)), r: round(c.r2 / Math.max(object.width, object.height, 1)), stops };
+        }
+        return { type: 'linear', angle: round(Math.atan2(c.y2 - c.y1, c.x2 - c.x1) * 180 / Math.PI), stops };
     }
     return '#00000000';
+}
+
+/**
+ * Varias sombras sobre un objeto (resplandor neón). Fabric pinta una sola: la primera capa es la sombra "propia" del objeto y las demás
+ * se pintan antes, desplazando el objeto fuera del lienzo en espacio de dispositivo y devolviendo su sombra a su sitio con
+ * shadowOffsetX (que el estándar no transforma). Así el relleno se compone una sola vez aunque sea translúcido. En SVG, un único
+ * <filter> funde todas las capas.
+ */
+export class StackedShadow extends Shadow {
+    constructor(layers) {
+        super(layers[0]);
+        this.layers = layers.map(layer => new Shadow(layer));
+    }
+
+    toSVG(object) {
+        const digits = 4, fixed = value => util.toFixed(value, digits);
+        let boxX = 40, boxY = 40;
+        const chains = this.layers.map((layer, i) => {
+            const offset = util.rotateVector(new Point(layer.offsetX, layer.offsetY), util.degreesToRadians(-object.angle));
+            if (object.width && object.height) {
+                boxX = Math.max(boxX, fixed((Math.abs(offset.x) + layer.blur) / object.width) * 100 + 20);
+                boxY = Math.max(boxY, fixed((Math.abs(offset.y) + layer.blur) / object.height) * 100 + 20);
+            }
+            if (object.flipX) offset.x *= -1;
+            if (object.flipY) offset.y *= -1;
+            const color = new Color(layer.color);
+            return `	<feGaussianBlur in="SourceAlpha" stdDeviation="${fixed(layer.blur / 2)}" result="blur${i}"></feGaussianBlur>
+`
+                + `	<feOffset in="blur${i}" dx="${fixed(offset.x)}" dy="${fixed(offset.y)}" result="offset${i}"></feOffset>
+`
+                + `	<feFlood flood-color="${color.toRgb()}" flood-opacity="${color.getAlpha()}" result="flood${i}"/>
+`
+                + `	<feComposite in="flood${i}" in2="offset${i}" operator="in" result="shadow${i}"/>
+`;
+        });
+        const merge = this.layers.map((_, i) => `		<feMergeNode in="shadow${this.layers.length - 1 - i}"></feMergeNode>
+`).join('');
+        return `<filter id="SVGID_${this.id}" y="-${boxY}%" height="${100 + 2 * boxY}%" x="-${boxX}%" width="${100 + 2 * boxX}%" >
+${chains.join('')}`
+            + `	<feMerge>
+${merge}		<feMergeNode in="SourceGraphic"></feMergeNode>
+	</feMerge>
+</filter>
+`;
+    }
+}
+
+const SHADOW_SHIFT = 100000;
+if (!FabricObject.prototype.studioStackedShadows) {
+    const render = FabricObject.prototype.render;
+    const setShadow = FabricObject.prototype._setShadow;
+    FabricObject.prototype.studioStackedShadows = true;
+    FabricObject.prototype._setShadow = function (ctx) {
+        setShadow.call(this, ctx);
+        if (this.studioShadowShift) ctx.shadowOffsetX += this.studioShadowShift;
+    };
+    FabricObject.prototype.render = function (ctx) {
+        const stacked = this.shadow instanceof StackedShadow ? this.shadow : null;
+        if (!stacked || stacked.layers.length < 2 || this.isNotVisible()) return render.call(this, ctx);
+        try {
+            for (const layer of stacked.layers.slice(1).reverse()) {
+                this.shadow = layer;
+                this.studioShadowShift = SHADOW_SHIFT;
+                ctx.save();
+                ctx.setTransform(new DOMMatrix([1, 0, 0, 1, -SHADOW_SHIFT, 0]).multiply(ctx.getTransform()));
+                render.call(this, ctx);
+                ctx.restore();
+            }
+        } finally {
+            this.shadow = stacked;
+            this.studioShadowShift = 0;
+        }
+        render.call(this, ctx);
+    };
+}
+
+function toFabricShadow(shadow) {
+    if (shadow == null) return null;
+    return Array.isArray(shadow) ? new StackedShadow(shadow) : new Shadow(shadow);
+}
+
+function shadowLayer(shadow) {
+    return { color: shadow.color, blur: shadow.blur, offsetX: shadow.offsetX, offsetY: shadow.offsetY };
 }
 
 function commonOptions(element) {
@@ -107,7 +199,7 @@ function commonOptions(element) {
         skewX: element.skewX ?? 0, skewY: element.skewY ?? 0, flipX: element.flipX ?? false, flipY: element.flipY ?? false,
         opacity: element.opacity ?? 1, visible: element.visible !== false, fill: toFabricFill(element.fill ?? '#111827', element.width, element.height),
         stroke: element.stroke || null, strokeWidth: element.strokeWidth ?? 0,
-        shadow: element.shadow ? new Shadow(element.shadow) : null,
+        shadow: toFabricShadow(element.shadow),
         cornerColor: '#ffffff', cornerStrokeColor: '#7c3aed', borderColor: '#7c3aed', cornerStyle: 'circle', transparentCorners: false, cornerSize: 10,
         objectCaching: element.type !== 'video',
     };
@@ -162,7 +254,7 @@ export function studioObjectToElement(object, { absolute = false } = {}) {
         width: round(object.width), height: round(object.height), opacity: object.opacity ?? 1, visible: object.visible !== false,
         fill: objectFill(object), stroke: object.stroke || '', strokeWidth: round(object.strokeWidth), locked: Boolean(object.studioLocked),
     });
-    if (object.shadow) element.shadow = { color: object.shadow.color, blur: object.shadow.blur, offsetX: object.shadow.offsetX, offsetY: object.shadow.offsetY };
+    if (object.shadow) element.shadow = object.shadow instanceof StackedShadow ? object.shadow.layers.map(shadowLayer) : shadowLayer(object.shadow);
     if (object.studioTiming != null) element.timing = clone(object.studioTiming);
     if (object.studioAnimation != null) element.animation = clone(object.studioAnimation);
     if (type === 'text') Object.assign(element, { text: object.text, fontFamily: object.fontFamily, fontSize: object.fontSize, fontWeight: String(object.fontWeight) === 'bold' || Number(object.fontWeight) >= 600 ? 'bold' : 'normal', fontStyle: object.fontStyle === 'italic' ? 'italic' : 'normal', textAlign: object.textAlign, underline: Boolean(object.underline), lineHeight: object.lineHeight, charSpacing: object.charSpacing });

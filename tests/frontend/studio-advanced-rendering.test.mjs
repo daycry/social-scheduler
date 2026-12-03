@@ -42,12 +42,12 @@ after(async () => { await browser?.close(); });
 
 async function render(document, options = {}) {
     return page.evaluate(async input => {
-        const [file] = await globalThis.renderStudioFiles({ document: input.document, assets: [{ id: 1, width: 64, height: 64, status: 'listo', kind: 'image', studio_url: `${location.origin}/assets/1` }], fonts: input.fonts, format: input.format ?? 'png', transparent: true });
+        const [file] = await globalThis.renderStudioFiles({ document: input.document, assets: [{ id: 1, width: 64, height: 64, status: 'listo', kind: 'image', studio_url: `${location.origin}/assets/1` }], fonts: input.fonts, format: input.format ?? 'png', transparent: input.transparent ?? true });
         if (file.mime === 'image/svg+xml') return atob(file.data);
         const bitmap = await createImageBitmap(await fetch(`data:${file.mime};base64,${file.data}`).then(response => response.blob()));
         const canvas = new OffscreenCanvas(bitmap.width, bitmap.height); const context = canvas.getContext('2d'); context.drawImage(bitmap, 0, 0);
         return { width: bitmap.width, height: bitmap.height, pixels: [...context.getImageData(0, 0, bitmap.width, bitmap.height).data] };
-    }, { document, fonts: options.fonts ?? [], format: options.format });
+    }, { document, fonts: options.fonts ?? [], format: options.format, transparent: options.transparent });
 }
 const pixel = (image, x, y) => image.pixels.slice((y * image.width + x) * 4, (y * image.width + x) * 4 + 4);
 
@@ -78,6 +78,60 @@ test('ellipse and rounded rectangle masks remove corner pixels while retaining c
         assert.equal(pixel(output, 32, 32)[3], 255, mask.type);
         assert.deepEqual(pixel(output, 24, 32), pixel(full, 24, 32), mask.type);
     }
+});
+
+test('a radial background is bright at its centre and fades towards the corners', async () => {
+    const document = blankDocument(100, 100);
+    document.pages[0].background = { type: 'radial', cx: 0.5, cy: 0.5, r: 0.5, stops: [{ offset: 0, color: '#00c9a7' }, { offset: 1, color: '#04060f' }] };
+    const output = await render(document, { transparent: false });
+    assert.ok(pixel(output, 50, 50)[1] > 180, 'centre is teal');
+    assert.ok(pixel(output, 1, 1)[1] < 20, 'corner is the dark stop');
+    assert.ok(pixel(output, 50, 75)[1] < pixel(output, 50, 60)[1], 'colour fades with distance');
+    document.pages[0].background.cx = 0;
+    const moved = await render(document, { transparent: false });
+    assert.ok(pixel(moved, 1, 50)[1] > 180, 'the centre follows cx');
+    const svg = await render(document, { format: 'svg', transparent: false });
+    assert.match(svg, /<radialGradient/);
+});
+
+test('stacked shadows reach further than one, keep their order and never draw the object twice', async () => {
+    const document = blankDocument(200, 200);
+    document.pages[0].background = '#000000';
+    const frame = newElement('rect', { x: 70, y: 70, width: 60, height: 60, fill: '#00000000', stroke: '#00ff88', strokeWidth: 4, radius: 0,
+        shadow: { color: '#00ff88', blur: 8, offsetX: 0, offsetY: 0 } });
+    document.pages[0].elements = [frame];
+    const single = await render(document);
+    frame.shadow = [{ color: '#00ff88', blur: 8, offsetX: 0, offsetY: 0 }, { color: '#00ff88', blur: 60, offsetX: 0, offsetY: 0 }];
+    const stacked = await render(document);
+    assert.ok(pixel(stacked, 40, 100)[1] > pixel(single, 40, 100)[1] + 10, 'the wide glow reaches 30px outside the frame');
+
+    const translucent = newElement('rect', { x: 20, y: 20, width: 40, height: 40, fill: '#ffffff80', strokeWidth: 0,
+        shadow: { color: '#ff0000', blur: 0, offsetX: 100, offsetY: 0 } });
+    document.pages[0].elements = [translucent];
+    const once = await render(document);
+    translucent.shadow = [{ color: '#ff0000', blur: 0, offsetX: 100, offsetY: 0 }, { color: '#0000ff', blur: 0, offsetX: 0, offsetY: 100 }];
+    const twice = await render(document);
+    assert.deepEqual(pixel(twice, 40, 40), pixel(once, 40, 40), 'the translucent fill is composited exactly once');
+    assert.ok(pixel(twice, 140, 40)[0] > 200 && pixel(twice, 40, 140)[2] > 200, 'each layer lands at its own offset');
+
+    const svg = await render(document, { format: 'svg' });
+    const filter = svg.match(/<filter[\s\S]*?<\/filter>/)[0];
+    assert.equal(filter.match(/<feGaussianBlur/g).length, 2);
+    assert.equal(filter.match(/<feMergeNode/g).length, 3);
+});
+
+test('editor round-trips radial fills and stacked shadows without losing precision', async () => {
+    const element = { id: 'neon', type: 'rect', name: 'Neón', x: 10, y: 20, width: 300, height: 120, radius: 12, stroke: '#00c9a7', strokeWidth: 4,
+        fill: { type: 'radial', cx: 0.3, cy: 0.6, r: 1.2, stops: [{ offset: 0, color: '#00d4ff' }, { offset: 1, color: '#7b5ea7' }] },
+        shadow: [{ color: '#00ff88cc', blur: 24, offsetX: 0, offsetY: 0 }, { color: '#00ff8866', blur: 80, offsetX: 0, offsetY: 0 }] };
+    const output = await page.evaluate(async input => {
+        const stacked = StudioCanvas.studioObjectToElement(await StudioCanvas.elementToFabric(input));
+        const single = StudioCanvas.studioObjectToElement(await StudioCanvas.elementToFabric({ ...input, shadow: input.shadow[0] }));
+        return { stacked, single };
+    }, element);
+    assert.deepEqual(output.stacked.fill, element.fill);
+    assert.deepEqual(output.stacked.shadow, element.shadow);
+    assert.deepEqual(output.single.shadow, element.shadow[0]);
 });
 
 test('crop origins outside the actual raster reject while legacy oversized frames still render', async () => {

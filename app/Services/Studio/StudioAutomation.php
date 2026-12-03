@@ -303,8 +303,10 @@ class StudioAutomation
                     $element[$key] = $this->mapPaint($element[$key], $colorMap);
                 }
             }
-            if (isset($element['shadow']['color'])) {
-                $element['shadow']['color'] = $this->mapPaint($element['shadow']['color'], $colorMap);
+            if (isset($element['shadow'])) {
+                $element['shadow'] = array_is_list($element['shadow'])
+                    ? array_map(fn (array $layer): array => ['color' => $this->mapPaint($layer['color'], $colorMap)] + $layer, $element['shadow'])
+                    : ['color' => $this->mapPaint($element['shadow']['color'], $colorMap)] + $element['shadow'];
             }
             if ($element['type'] === 'text' && isset($fontMap[$element['fontFamily'] ?? 'Arial'])) {
                 $target = $fontMap[$element['fontFamily'] ?? 'Arial'];

@@ -5,6 +5,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Sin publicar]
 
+### Added — degradado radial y sombras apiladas en el Estudio
+
+- Los rellenos y fondos aceptan degradado radial (`{type: "radial", cx, cy, r, stops}`) y cada elemento admite hasta 4 sombras apiladas para resplandores neón, en el editor, el MCP y todas las exportaciones. El inspector permite elegir el tipo de degradado y añadir o quitar sombras.
+
+### Fixed — exportaciones del Estudio en producción
+
+- El despliegue sustituye también `node_modules`: antes el render del Estudio seguía con el Playwright anterior y todas las exportaciones de imagen y miniaturas fallaban. El log del servidor registra ahora el detalle del fallo del renderizador (`studio.render_failed`).
+
 ### Changed — integración del Estudio y Planificación (`2026-11-11-audit-hardening`)
 
 - Estudio aparece después de Planificación en la navegación, incluye Canva e indica la vista activa. Al abrir un diseño propio, el selector cambia a su marca (T-103).

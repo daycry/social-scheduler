@@ -19,6 +19,9 @@ class StudioDocument
 
     public const MAX_TABLE_CELLS = 2000;
 
+    /** Sombras apiladas por elemento (resplandor neón); el editor y el render del servidor comparten este límite. */
+    public const MAX_SHADOWS = 4;
+
     public const TYPES = ['text', 'rect', 'ellipse', 'triangle', 'line', 'path', 'image', 'video', 'group', 'chart', 'table', 'connector'];
 
     public function __construct(private readonly StudioTimeline $timeline, private readonly StudioCharts $charts) {}
@@ -157,12 +160,15 @@ class StudioDocument
             }
             if (array_key_exists('shadow', $element)) {
                 $shadow = $element['shadow'];
-                $this->ensure(is_array($shadow), $p.'.shadow', 'La sombra debe ser un objeto.');
-                $this->keys($shadow, ['color', 'blur', 'offsetX', 'offsetY'], $p.'.shadow');
-                $this->ensure($this->isColor($shadow['color'] ?? null), $p.'.shadow.color', 'Color de sombra no válido.');
-                $this->optionalNumber($shadow, 'blur', 0, 500, $p.'.shadow');
-                $this->optionalNumber($shadow, 'offsetX', -32000, 32000, $p.'.shadow');
-                $this->optionalNumber($shadow, 'offsetY', -32000, 32000, $p.'.shadow');
+                $this->ensure(is_array($shadow), $p.'.shadow', 'La sombra debe ser un objeto o una lista de sombras.');
+                if (array_is_list($shadow)) {
+                    $this->ensure(count($shadow) >= 1 && count($shadow) <= self::MAX_SHADOWS, $p.'.shadow', 'Indica entre 1 y '.self::MAX_SHADOWS.' sombras.');
+                    foreach ($shadow as $i => $layer) {
+                        $this->shadow($layer, $p.'.shadow.'.$i);
+                    }
+                } else {
+                    $this->shadow($shadow, $p.'.shadow');
+                }
             }
             if ($type === 'text') {
                 $this->ensure(is_string($element['text'] ?? null) && mb_strlen($element['text']) <= 10000, $p.'.text', 'El texto debe tener hasta 10000 caracteres.');
@@ -369,10 +375,19 @@ class StudioDocument
         if (self::color($paint)) {
             return;
         }
-        $this->ensure(is_array($paint), $path, 'El relleno debe ser hexadecimal o un gradiente lineal.');
-        $this->keys($paint, ['type', 'angle', 'stops'], $path);
-        $this->ensure(($paint['type'] ?? null) === 'linear', $path.'.type', 'Solo se admite gradiente lineal.');
-        $this->optionalNumber($paint, 'angle', -360, 360, $path);
+        $this->ensure(is_array($paint), $path, 'El relleno debe ser hexadecimal o un gradiente lineal o radial.');
+        $type = $paint['type'] ?? null;
+        $this->ensure(in_array($type, ['linear', 'radial'], true), $path.'.type', 'El gradiente debe ser linear o radial.');
+        if ($type === 'linear') {
+            $this->keys($paint, ['type', 'angle', 'stops'], $path);
+            $this->optionalNumber($paint, 'angle', -360, 360, $path);
+        } else {
+            // Centro relativo a la caja (0-1) y radio relativo a su lado mayor.
+            $this->keys($paint, ['type', 'cx', 'cy', 'r', 'stops'], $path);
+            $this->optionalNumber($paint, 'cx', 0, 1, $path);
+            $this->optionalNumber($paint, 'cy', 0, 1, $path);
+            $this->optionalNumber($paint, 'r', 0.01, 2, $path);
+        }
         $stops = $paint['stops'] ?? null;
         $this->ensure(is_array($stops) && array_is_list($stops) && count($stops) >= 2 && count($stops) <= 12, $path.'.stops', 'Indica entre 2 y 12 colores ordenados.');
         $last = -1;
@@ -383,6 +398,16 @@ class StudioDocument
             $this->ensure($stop['offset'] >= $last && self::color($stop['color'] ?? null), $path.'.stops.'.$i, 'Las paradas deben estar ordenadas y contener un color hexadecimal.');
             $last = $stop['offset'];
         }
+    }
+
+    private function shadow(mixed $shadow, string $path): void
+    {
+        $this->ensure(is_array($shadow) && ! array_is_list($shadow), $path, 'La sombra debe ser un objeto.');
+        $this->keys($shadow, ['color', 'blur', 'offsetX', 'offsetY'], $path);
+        $this->ensure($this->isColor($shadow['color'] ?? null), $path.'.color', 'Color de sombra no válido.');
+        $this->optionalNumber($shadow, 'blur', 0, 500, $path);
+        $this->optionalNumber($shadow, 'offsetX', -32000, 32000, $path);
+        $this->optionalNumber($shadow, 'offsetY', -32000, 32000, $path);
     }
 
     private function identifier(mixed $id, string $path, array &$seen): void

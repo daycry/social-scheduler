@@ -187,25 +187,30 @@ test('renderStudioFrame applies animations at its instant, none when settled, an
     assert.equal(Object.hasOwn(received[4], 'settled'), false);
 });
 
-test('the offline project render (MP4/GIF) applies the animation of each object at every sampled instant', async () => {
+test('editor and offline project render sample the same upward entrance and exit', async () => {
     const source = await readFile(new URL('../../resources/js/Studio/timeline-preview.js', import.meta.url), 'utf8');
     const factory = parse(source, { sourceType: 'module' }).program.body.find(node => node.type === 'ExportNamedDeclaration' && node.declaration?.id?.name === 'createTimelinePreview').declaration;
     const instantiate = Function('validateDocument', 'renderStudioPage', 'seekVideoFrame', 'videoFrameReady', 'clipMediaState', 'compileTimeline', 'sampleTimeline',
         'createTimelineAudio', 'createCaptionLayer', 'assertChartDocumentBudget', 'applyElementAnimation', `return (${source.slice(factory.start, factory.end)});`);
-    const doc = scene({ in: { type: 'fade', duration: 1, easing: 'linear' } });
-    const object = fakeObject();
-    const seen = [];
-    const create = instantiate(validateDocument, async () => ({ canvas: { getObjects: () => [object], renderAll() {}, lowerCanvasEl: {} }, async dispose() {} }),
-        async () => {}, async () => {}, clipMediaState, compileTimeline, sampleTimeline,
-        () => ({ prepare: async () => ({ bufferingMs: 0 }), pause() {}, pauseMedia() {}, play: async () => {}, state: () => [], dispose: async () => {} }),
-        async () => null, async () => {},
-        (target, element, time, options) => { const result = applyElementAnimation(target, element, time, options); seen.push([time, target.opacity]); return result; });
-    const context = { clearRect() {}, save() {}, restore() {}, drawImage() {}, fillRect() {} };
-    const preview = await create({ getContext: () => context }, { document: doc, offline: true });
-    await preview.seek(1.5);
-    await preview.seek(3);
-    await preview.dispose();
-    assert.equal(seen.length, 2);
-    near(seen[0][0], 1.5); near(seen[0][1], 0.8 * 0.5, 'a mitad de la entrada');
-    near(seen[1][0], 3); near(seen[1][1], 0.8, 'tras la entrada');
+    const phase = { type: 'slide_up', duration: 1, easing: 'linear' };
+    const doc = scene({ in: phase, out: phase });
+    const samples = [];
+    for (const offline of [false, true]) {
+        const object = fakeObject();
+        const create = instantiate(validateDocument, async () => ({ canvas: { getObjects: () => [object], renderAll() {}, lowerCanvasEl: {} }, async dispose() {} }),
+            async () => {}, async () => {}, clipMediaState, compileTimeline, sampleTimeline,
+            () => ({ prepare: async () => ({ bufferingMs: 0 }), pause() {}, pauseMedia() {}, play: async () => {}, state: () => [], dispose: async () => {} }),
+            async () => null, async () => {}, applyElementAnimation);
+        const context = { clearRect() {}, save() {}, restore() {}, drawImage() {}, fillRect() {} };
+        const preview = await create({ getContext: () => context }, { document: doc, offline });
+        const positions = [];
+        for (const time of [1, 1.5, 2, 4, 4.5]) {
+            await preview.seek(time);
+            positions.push([object.left, object.top, object.opacity]);
+        }
+        await preview.dispose();
+        samples.push(positions);
+    }
+    assert.deepEqual(samples[0], [[10, 65, 0], [10, 42.5, 0.4], [10, 20, 0.8], [10, 20, 0.8], [10, -2.5, 0.4]]);
+    assert.deepEqual(samples[1], samples[0]);
 });

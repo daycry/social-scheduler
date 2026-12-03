@@ -4,7 +4,8 @@ import StudioDialog from './StudioDialog.vue';
 import { studioRequest } from '@/Studio/api';
 import { exportFailure } from '@/Studio/export-conflict';
 import { createExportMonitor, createStudioExportClient } from '@/Studio/export-jobs';
-import { STUDIO_FORMAT_PRESETS, STUDIO_RESIZE_MODES } from '@/Studio/format-presets';
+import presets from '@/Studio/format-presets.json';
+import { STUDIO_RESIZE_MODES } from '@/Studio/resize-modes';
 
 defineOptions({ name: 'StudioBatchExportDialog' });
 const props = defineProps({ modelValue: Boolean, document: Object, designId: Number, watermark: { type: Object, default: null }, prepare: Function });
@@ -12,7 +13,7 @@ const emit = defineEmits(['update:modelValue', 'busy', 'conflict']);
 const client = createStudioExportClient();
 const labels = { pending: 'En cola', processing: 'Procesando', ready: 'Lista', failed: 'Error', cancelled: 'Cancelada' };
 const MAX_FORMATS = 8;
-const selected = ref(['square', 'portrait', 'story']);
+const selected = ref(['instagram_square', 'instagram_feed', 'instagram_story']);
 const selectedPages = ref(props.document.pages.map(page => page.id));
 const mode = ref('contain');
 const imageFormat = ref('png');
@@ -37,6 +38,8 @@ const monitor = createExportMonitor({
     onState: state => { tracking.value = state; },
 });
 const sizeLabel = preset => `${preset.w} × ${preset.h} px`;
+const chosenPresets = computed(() => presets.filter(preset => selected.value.includes(preset.key)));
+const selectedSizes = computed(() => new Set(chosenPresets.value.map(sizeLabel)));
 
 watch(() => props.document.pages.map(page => page.id).join(','), () => { selectedPages.value = props.document.pages.map(page => page.id); });
 watch(() => props.modelValue, open => {
@@ -53,7 +56,7 @@ async function start() {
     try {
         const snapshot = await props.prepare();
         const pages = snapshot.document.pages.filter(page => selectedPages.value.includes(page.id)).map(page => page.id);
-        const chosen = STUDIO_FORMAT_PRESETS.filter(preset => selected.value.includes(preset.key));
+        const chosen = chosenPresets.value;
         const result = await studioRequest('POST', route('studio.exports.batch', props.designId), {
             revision: snapshot.revision, pages, format: imageFormat.value, mode: mode.value,
             watermark: applyWatermark.value && watermarkAvailable.value,
@@ -84,15 +87,14 @@ onBeforeUnmount(() => { disposed = true; monitor.stop(); emit('busy', false); })
         <form class="space-y-5" @submit.prevent="start">
             <p class="text-sm leading-relaxed text-foreground-subtle"
                 >Genera de una vez un archivo por formato a partir de este diseño. Cada archivo se prepara en segundo
-                plano y se guarda en la biblioteca de esta marca. Repetir el lote no duplica los archivos que ya
-                están.</p
+                plano y se guarda en la biblioteca de esta marca. Puedes elegir un formato por tamaño.</p
             >
             <fieldset class="min-w-0 space-y-5" :disabled="busy">
                 <fieldset class="space-y-2"
                     ><legend class="mb-2 text-sm font-medium">Formatos</legend
                     ><div class="grid grid-cols-1 gap-3 sm:grid-cols-2"
                         ><label
-                            v-for="preset in STUDIO_FORMAT_PRESETS"
+                            v-for="preset in presets"
                             :key="preset.key"
                             class="flex min-w-0 cursor-pointer items-center gap-3 rounded-xl border p-3 transition"
                             :class="selected.includes(preset.key) ? 'border-accent-border bg-accent-soft' : 'border-border hover:border-accent-border'"
@@ -101,7 +103,7 @@ onBeforeUnmount(() => { disposed = true; monitor.stop(); emit('busy', false); })
                                 type="checkbox"
                                 :value="preset.key"
                                 :aria-label="`Formato ${preset.label}`"
-                                :disabled="!selected.includes(preset.key) && selected.length >= MAX_FORMATS"
+                                :disabled="!selected.includes(preset.key) && (selected.length >= MAX_FORMATS || selectedSizes.has(sizeLabel(preset)))"
                             /><span class="min-w-0"
                                 ><span class="block text-sm font-medium">{{ preset.label }}</span
                                 ><span

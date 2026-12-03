@@ -6,14 +6,14 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 
 trait StudioPayload
 {
-    protected function designPayloadSchema(JsonSchema $schema): array
+    protected function designPayloadSchema(JsonSchema $schema, bool $dimensionsRequired = true): array
     {
         return [
             'name' => $schema->string()->description('Nombre del diseño, hasta 255 caracteres')->required(),
             'document' => $schema->object([
                 'schema_version' => $schema->integer()->enum([1])->required(),
-                'width' => $schema->integer()->min(40)->max(8000)->required(),
-                'height' => $schema->integer()->min(40)->max(8000)->required(),
+                'width' => $schema->integer()->min(40)->max(8000)->required($dimensionsRequired),
+                'height' => $schema->integer()->min(40)->max(8000)->required($dimensionsRequired),
                 'pages' => $schema->array()->items($schema->object([
                     'id' => $schema->string()->required(), 'name' => $schema->string(),
                     'background' => $schema->anyOf([$schema->string(), $schema->object()])->required(),

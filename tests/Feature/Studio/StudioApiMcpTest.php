@@ -8,6 +8,7 @@ use App\Models\MediaAsset;
 use App\Models\Studio\DesignExport;
 use App\Models\User;
 use App\Services\Studio\StudioDocument;
+use App\Services\Studio\StudioPresets;
 use App\Services\Studio\StudioService;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
@@ -102,6 +103,95 @@ test('Studio MCP: native tools are discoverable across tools list pagination', f
         expect($descriptions[$tool])->toContain('fontWeight', '100-900', 'font_id');
     }
     expect($instructions)->toContain('fontWeight', '100-900');
+});
+
+test('Studio MCP: create_design resolves dimensions from a preset and preserves content', function () {
+    $document = StudioDocument::blank();
+    unset($document['width'], $document['height']);
+    $document['pages'][0]['background'] = '#ff0000';
+
+    [$error, $design] = $this->callTool($this->key, 'create_design', [
+        'brand_id' => $this->brand->id, 'name' => 'Preset de feed', 'preset' => 'instagram_feed', 'document' => $document,
+    ]);
+
+    expect($error)->toBeFalse(is_string($design) ? $design : '')
+        ->and($design['revision'])->toBe(1)
+        ->and($design['document']['width'])->toBe(1080)
+        ->and($design['document']['height'])->toBe(1350)
+        ->and($design['document']['pages'])->toBe($document['pages']);
+});
+
+test('Studio MCP: create_design accepts matching or partially specified preset dimensions', function (array $dimensions) {
+    $document = $dimensions + array_diff_key(StudioDocument::blank(), array_flip(['width', 'height']));
+
+    [$error, $design] = $this->callTool($this->key, 'create_design', [
+        'brand_id' => $this->brand->id, 'name' => 'Preset de reel', 'preset' => 'instagram_reel', 'document' => $document,
+    ]);
+
+    expect($error)->toBeFalse(is_string($design) ? $design : '')
+        ->and($design['document']['width'])->toBe(1080)
+        ->and($design['document']['height'])->toBe(1920);
+})->with([[['width' => 1080, 'height' => 1920]], [['height' => 1920]]]);
+
+test('Studio MCP: create_design rejects a preset dimension conflict', function (array $dimensions, string $field) {
+    [$error, $message] = $this->callTool($this->key, 'create_design', [
+        'brand_id' => $this->brand->id, 'name' => 'Conflicto', 'preset' => 'instagram_story',
+        'document' => $dimensions + StudioDocument::blank(1080, 1920),
+    ]);
+
+    expect($error)->toBeTrue()->and($message)->toContain("document.$field", 'instagram_story');
+})->with([
+    'width' => [['width' => 1000], 'width'],
+    'height' => [['height' => 1080], 'height'],
+    'null' => [['width' => null], 'width'],
+]);
+
+test('Studio MCP: create_design reports the supported keys for an invalid preset', function (mixed $preset) {
+    [$error, $message] = $this->callTool($this->key, 'create_design', [
+        'brand_id' => $this->brand->id, 'name' => 'Formato inválido', 'preset' => $preset, 'document' => StudioDocument::blank(),
+    ]);
+
+    expect($error)->toBeTrue()->and($message)->toContain('preset', 'instagram_feed', 'instagram_reel', 'youtube_thumbnail');
+    foreach (app(StudioPresets::class)->all() as $valid) {
+        expect($message)->toContain($valid['key']);
+    }
+})->with(['unknown' => 'not_a_format', 'null' => [null], 'array' => [['instagram_feed']]]);
+
+test('Studio MCP: create_design still requires explicit dimensions without a preset', function () {
+    $document = StudioDocument::blank();
+    unset($document['width'], $document['height']);
+
+    [$error, $message] = $this->callTool($this->key, 'create_design', [
+        'brand_id' => $this->brand->id, 'name' => 'Sin formato', 'document' => $document,
+    ]);
+
+    expect($error)->toBeTrue()->and($message)->toContain('document.width');
+});
+
+test('Studio MCP: create_design advertises preset keys and sizes without relaxing update_design', function () {
+    $tools = [];
+    $cursor = null;
+    do {
+        $page = $this->rpc($this->key, 'tools/list', $cursor ? ['cursor' => $cursor] : [])->assertOk()->json('result');
+        $tools += array_column($page['tools'], null, 'name');
+        $cursor = $page['nextCursor'] ?? null;
+    } while ($cursor !== null);
+
+    $create = $tools['create_design'];
+    $properties = $create['inputSchema']['properties'];
+    expect($properties)->toHaveKey('preset');
+    $presets = app(StudioPresets::class)->all();
+    expect($properties['preset']['enum'])->toBe(array_column($presets, 'key'))
+        ->and($properties['document']['required'])->not->toContain('width', 'height')
+        ->and($tools['update_design']['inputSchema']['properties']['document']['required'])->toContain('width', 'height');
+    foreach ($presets as ['key' => $key, 'w' => $width, 'h' => $height]) {
+        expect($create['description'])->toContain("$key ({$width}×$height)");
+    }
+});
+
+test('Studio MCP: server instructions explain how to choose preset dimensions', function () {
+    $instructions = $this->rpc($this->key, 'initialize', ['protocolVersion' => '2025-06-18', 'capabilities' => (object) [], 'clientInfo' => ['name' => 'test', 'version' => '1']])->assertOk()->json('result.instructions');
+    expect($instructions)->toContain('create_design acepta preset', 'document.width', 'document.height');
 });
 
 test('Studio MCP: a brand approver reads its design without owner resources', function () {

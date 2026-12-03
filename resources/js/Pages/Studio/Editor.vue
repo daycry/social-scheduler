@@ -14,7 +14,8 @@ import TimelinePanel from '@/Components/Studio/TimelinePanel.vue';
 import { blankDocument, cloneDocument, duplicatePage, findPage, validateDocument } from '@/Studio/document';
 import { useStudioHistory } from '@/Studio/composables/useStudioHistory';
 import { studioRequest } from '@/Studio/api';
-import { STUDIO_RESIZE_MODES } from '@/Studio/format-presets';
+import { STUDIO_RESIZE_MODES } from '@/Studio/resize-modes';
+import FormatPresetSelect from '@/Components/Studio/FormatPresetSelect.vue';
 import { useTimelineEditing } from '@/Studio/composables/useTimelineEditing';
 import { useTimelinePlayback } from '@/Studio/composables/useTimelinePlayback';
 import { useStudioSave } from '@/Studio/composables/useStudioSave';
@@ -1252,6 +1253,7 @@ const {
                         >
                         <div class="space-y-3 border-t border-border-subtle pt-4">
                             <h3 class="font-semibold">Tamaño de todo el diseño</h3>
+                            <FormatPresetSelect v-model:width="designWidth" v-model:height="designHeight" />
                             <div class="grid grid-cols-2 gap-2"
                                 ><label
                                     >Ancho del diseño<input

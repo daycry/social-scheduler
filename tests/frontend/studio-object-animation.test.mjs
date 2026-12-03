@@ -47,21 +47,32 @@ test('fade out ends at the end of the window minus the delay and stays hidden af
     near(animationState(animation, 4.9, window).opacity, 0, 'retardo final');
 });
 
-test('slides move from and towards their side by a quarter of the page, zoom scales from half', () => {
-    const slide = (type) => animationState({ in: { type, duration: 1, easing: 'linear' } }, 1, window);
-    assert.deepEqual([slide('slide_left').offsetX, slide('slide_left').offsetY], [-0.25, 0]);
-    assert.deepEqual([slide('slide_right').offsetX, slide('slide_right').offsetY], [0.25, 0]);
-    assert.deepEqual([slide('slide_up').offsetX, slide('slide_up').offsetY], [0, -0.25]);
-    assert.deepEqual([slide('slide_down').offsetX, slide('slide_down').offsetY], [0, 0.25]);
+for (const [type, x, y] of [
+    ['slide_up', 0, -0.25], ['slide_down', 0, 0.25], ['slide_left', -0.25, 0], ['slide_right', 0.25, 0],
+]) {
+    for (const [phase, length, offsets] of [
+        ['in', 2, [[-x, -y], [-x / 2, -y / 2], [0, 0]]],
+        ['out', 1, [[0, 0], [x / 2, y / 2], [x, y]]],
+    ]) {
+        test(`${type} moves in the named direction throughout ${phase}`, () => {
+            const animation = { [phase]: { type, duration: 1, easing: 'linear' } };
+            for (const [index, time] of [0, 0.5, 1].entries()) {
+                const state = animationState(animation, time, { start: 0, duration: length });
+                near(state.offsetX, offsets[index][0], `x at ${time}s`);
+                near(state.offsetY, offsets[index][1], `y at ${time}s`);
+                near(state.opacity, phase === 'in' ? time : 1 - time, `opacity at ${time}s`);
+            }
+        });
+    }
+}
+
+test('zoom scales from half', () => {
     near(animationState({ in: { type: 'zoom', duration: 1, easing: 'linear' } }, 1, window).scale, 0.5, 'zoom inicial');
     near(
         animationState({ in: { type: 'zoom', duration: 1, easing: 'linear' } }, 1.5, window).scale,
         0.75,
         'zoom a mitad',
     );
-    const out = animationState({ out: { type: 'slide_left', duration: 1, easing: 'linear' } }, 5, window);
-    near(out.offsetX, -0.25, 'la salida se va hacia su lado');
-    near(out.opacity, 0, 'la salida termina transparente');
 });
 
 test('easing curves keep the endpoints and differ in the middle', () => {
@@ -164,11 +175,11 @@ test('applying the state starts from the stored base and does not accumulate whe
     const object = fakeObject();
     applyElementAnimation(object, element, 1, size);
     near(object.opacity, 0);
-    near(object.left, 10 + 0.25 * 320);
+    near(object.left, 10 - 0.25 * 320);
     applyElementAnimation(object, element, 1.5, size);
     applyElementAnimation(object, element, 1.5, size);
     near(object.opacity, 0.4);
-    near(object.left, 10 + 0.125 * 320);
+    near(object.left, 10 - 0.125 * 320);
     applyElementAnimation(object, element, 3, size);
     near(object.opacity, 0.8);
     near(object.left, 10);

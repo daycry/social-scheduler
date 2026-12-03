@@ -171,7 +171,7 @@ test('Studio automation: brand styles, proportional resize and independent varia
 
         await page.getByRole('button', { name: 'Crear variantes', exact: true }).click();
         const variants = page.getByRole('dialog', { name: 'Crear variantes', exact: true });
-        await variants.getByLabel('Historia / Reel', { exact: true }).check();
+        await variants.getByLabel('Historia de Instagram', { exact: true }).check();
         await variants.getByLabel('Presentación / vídeo', { exact: true }).check();
         await variants.getByLabel('Adaptación del contenido', { exact: true }).selectOption('contain');
         const created = page.waitForResponse(response => /\/studio\/designs\/\d+\/variants$/.test(new URL(response.url()).pathname) && response.request().method() === 'POST');

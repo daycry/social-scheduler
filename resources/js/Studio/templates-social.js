@@ -1,5 +1,4 @@
 import { duplicatePage } from './document.js';
-import { STUDIO_FORMAT_PRESETS } from './format-presets.js';
 
 const card = (key, name, title, detail, action) => ({ key, name, title, detail, action });
 
@@ -7,110 +6,109 @@ const concepts = [
     {
         layout: 'bulletin', category: 'Noticias', accent: '#d3613d', background: '#fff3e7', motion: 'fade',
         cards: {
-            square: card('bulletin-hours', 'Nuevo horario', 'Abrimos más tarde', 'De lunes a viernes, hasta las 20 h.', 'Consulta el horario completo'),
-            portrait: card('bulletin-pickup', 'Recogida en tienda', 'Tu pedido te espera', 'Recoge tu compra en nuestro mostrador.', 'Ver puntos de recogida'),
+            instagram_square: card('bulletin-hours', 'Nuevo horario', 'Abrimos más tarde', 'De lunes a viernes, hasta las 20 h.', 'Consulta el horario completo'),
+            instagram_feed: card('bulletin-pickup', 'Recogida en tienda', 'Tu pedido te espera', 'Recoge tu compra en nuestro mostrador.', 'Ver puntos de recogida'),
             'portrait-three-four': card('bulletin-team', 'Nuevas incorporaciones', 'El equipo crece', 'Damos la bienvenida a quienes se suman.', 'Conoce al equipo'),
-            story: card('bulletin-schedule', 'Agenda de la semana', 'Esta semana', 'Taller, directo y novedades en la tienda.', 'Guarda la agenda'),
+            instagram_story: card('bulletin-schedule', 'Agenda de la semana', 'Esta semana', 'Taller, directo y novedades en la tienda.', 'Guarda la agenda'),
             landscape: card('bulletin-space', 'Estrenamos espacio', 'Nos mudamos', 'Muy pronto te recibimos en otra dirección.', 'Consulta cómo llegar'),
         },
     },
     {
         layout: 'quote', category: 'Citas', accent: '#708c62', background: '#f2f5e7',
         cards: {
-            square: card('quote-small-steps', 'Pequeños pasos', 'Un paso pequeño también cuenta.', 'Una idea para hoy'),
-            portrait: card('quote-listening', 'El valor de escuchar', 'Escuchar también es una forma de cuidar.', 'Nota del equipo'),
+            instagram_square: card('quote-small-steps', 'Pequeños pasos', 'Un paso pequeño también cuenta.', 'Una idea para hoy'),
+            instagram_feed: card('quote-listening', 'El valor de escuchar', 'Escuchar también es una forma de cuidar.', 'Nota del equipo'),
             'portrait-three-four': card('quote-questions', 'Buenas preguntas', 'Una buena pregunta abre camino.', 'Idea de la semana'),
-            story: card('quote-quiet', 'Tiempo para parar', 'Haz sitio para lo que importa.', 'Pausa del día'),
+            instagram_story: card('quote-quiet', 'Tiempo para parar', 'Haz sitio para lo que importa.', 'Pausa del día'),
             landscape: card('quote-sharing', 'Ideas que se comparten', 'Las ideas crecen al compartirlas.', 'Reflexión de apertura'),
         },
     },
     {
         layout: 'offer', category: 'Promociones', accent: '#efb836', background: '#fff7d7', motion: 'zoom',
         cards: {
-            square: card('offer-weekend', 'Oferta de fin de semana', '−20 %', 'En productos seleccionados.', 'Ver la selección'),
-            portrait: card('offer-set', 'Lote especial', 'Lote dúo', 'Dos favoritos en un solo pedido.', 'Descubre el lote'),
+            instagram_square: card('offer-weekend', 'Oferta de fin de semana', '−20 %', 'En productos seleccionados.', 'Ver la selección'),
+            instagram_feed: card('offer-set', 'Lote especial', 'Lote dúo', 'Dos favoritos en un solo pedido.', 'Descubre el lote'),
             'portrait-three-four': card('offer-delivery', 'Envío de regalo', 'Envío gratis', 'Disponible durante la promoción.', 'Consulta las condiciones'),
-            story: card('offer-hours', 'Últimas horas', 'Hasta hoy', 'Todavía estás a tiempo de aprovecharlo.', 'Ver la oferta'),
+            instagram_story: card('offer-hours', 'Últimas horas', 'Hasta hoy', 'Todavía estás a tiempo de aprovecharlo.', 'Ver la oferta'),
             landscape: card('offer-members', 'Ventaja para socios', 'Precio especial', 'Para miembros de nuestra comunidad.', 'Consulta la promoción'),
         },
     },
     {
-        layout: 'event', category: 'Eventos', accent: '#508f9d', background: '#eaf6f5', motion: 'slide_up',
+        layout: 'event', category: 'Eventos', accent: '#508f9d', background: '#eaf6f5', motion: 'slide_down',
         cards: {
-            square: card('event-open-doors', 'Puertas abiertas', 'Ven a vernos', 'Sábado · 11 h\nEn nuestro espacio', 'Reserva tu plaza'),
-            portrait: card('event-workshop', 'Taller creativo', 'Crea con papel', 'Jueves · 18 h\nMaterial incluido', 'Inscríbete al taller'),
+            instagram_square: card('event-open-doors', 'Puertas abiertas', 'Ven a vernos', 'Sábado · 11 h\nEn nuestro espacio', 'Reserva tu plaza'),
+            instagram_feed: card('event-workshop', 'Taller creativo', 'Crea con papel', 'Jueves · 18 h\nMaterial incluido', 'Inscríbete al taller'),
             'portrait-three-four': card('event-meetup', 'Encuentro local', 'Conoce a tu comunidad', 'Viernes · 19 h\nPunto de encuentro en la plaza', 'Apúntate al encuentro'),
-            story: card('event-live', 'Directo de preguntas', 'Hoy en directo', 'A las 19 h\nTrae tus preguntas', 'Activa el recordatorio'),
+            instagram_story: card('event-live', 'Directo de preguntas', 'Hoy en directo', 'A las 19 h\nTrae tus preguntas', 'Activa el recordatorio'),
             landscape: card('event-conference', 'Jornada de charlas', 'Compartir para aprender', 'Martes · 10 h\nAuditorio principal', 'Consulta el programa'),
         },
     },
     {
-        layout: 'launch', category: 'Lanzamientos', accent: '#a895ec', background: '#f1ecff', motion: 'slide_right',
+        layout: 'launch', category: 'Lanzamientos', accent: '#a895ec', background: '#f1ecff', motion: 'slide_left',
         cards: {
-            square: card('launch-season', 'Nueva temporada', 'Empieza la temporada', 'Ideas nuevas para tus días de siempre.', 'Explora la colección'),
-            portrait: card('launch-guide', 'Presentación de una guía', 'Ya está aquí la guía', 'Un punto de partida para tu próximo proyecto.', 'Descarga la guía'),
+            instagram_square: card('launch-season', 'Nueva temporada', 'Empieza la temporada', 'Ideas nuevas para tus días de siempre.', 'Explora la colección'),
+            instagram_feed: card('launch-guide', 'Presentación de una guía', 'Ya está aquí la guía', 'Un punto de partida para tu próximo proyecto.', 'Descarga la guía'),
             'portrait-three-four': card('launch-service', 'Nuevo servicio', 'Ahora te acompañamos', 'Agenda una sesión con nuestro equipo.', 'Conoce el servicio'),
-            story: card('launch-first-look', 'Primer vistazo', 'Mira lo que llega', 'Un adelanto de nuestra próxima colección.', 'Descubre la novedad'),
+            instagram_story: card('launch-first-look', 'Primer vistazo', 'Mira lo que llega', 'Un adelanto de nuestra próxima colección.', 'Descubre la novedad'),
             landscape: card('launch-series', 'Estreno de una serie', 'Comienza una nueva serie', 'El primer episodio ya está disponible.', 'Ver el estreno'),
         },
     },
     {
         layout: 'testimonial', category: 'Testimonios', accent: '#bc6d83', background: '#fceef1',
         cards: {
-            square: card('testimonial-client', 'Voz de un cliente', '«Me explicaron cada paso con claridad.»', 'Nombre del cliente', 'Añade aquí el servicio'),
-            portrait: card('testimonial-project', 'Reseña de un proyecto', '«Entendieron lo que necesitábamos desde el inicio.»', 'Nombre del equipo', 'Añade aquí el proyecto'),
+            instagram_square: card('testimonial-client', 'Voz de un cliente', '«Me explicaron cada paso con claridad.»', 'Nombre del cliente', 'Añade aquí el servicio'),
+            instagram_feed: card('testimonial-project', 'Reseña de un proyecto', '«Entendieron lo que necesitábamos desde el inicio.»', 'Nombre del equipo', 'Añade aquí el proyecto'),
             'portrait-three-four': card('testimonial-store', 'Reseña de tienda', '«Encontré justo lo que buscaba.»', 'Nombre del cliente', 'Añade aquí el producto'),
-            story: card('testimonial-experience', 'Una buena experiencia', '«Me sentí en buenas manos.»', 'Nombre del cliente', 'Añade aquí su experiencia'),
+            instagram_story: card('testimonial-experience', 'Una buena experiencia', '«Me sentí en buenas manos.»', 'Nombre del cliente', 'Añade aquí su experiencia'),
             landscape: card('testimonial-case', 'El cliente cuenta', '«Ahora sabemos cómo dar el siguiente paso.»', 'Nombre de la organización', 'Añade aquí el caso'),
         },
     },
     {
         layout: 'list', category: 'Listas', accent: '#3879a2', background: '#edf5fc',
         cards: {
-            square: card('list-plan', 'Tres ideas para empezar', 'Empieza por aquí', ['Define tu objetivo', 'Elige un primer paso', 'Ponle fecha'], 'Guárdalo para después'),
-            portrait: card('list-bag', 'Lista de imprescindibles', 'Prepara tu mochila', ['Agua para el camino', 'Una capa de abrigo', 'Mapa o ruta sin conexión'], 'Revísala antes de salir'),
+            instagram_square: card('list-plan', 'Tres ideas para empezar', 'Empieza por aquí', ['Define tu objetivo', 'Elige un primer paso', 'Ponle fecha'], 'Guárdalo para después'),
+            instagram_feed: card('list-bag', 'Lista de imprescindibles', 'Prepara tu mochila', ['Agua para el camino', 'Una capa de abrigo', 'Mapa o ruta sin conexión'], 'Revísala antes de salir'),
             'portrait-three-four': card('list-week', 'Plan semanal', 'Organiza la semana', ['Revisa los pendientes', 'Elige tres prioridades', 'Reserva tiempo de descanso'], 'Adáptala a tu ritmo'),
-            story: card('list-content', 'Ideas para publicar', '¿Qué publico hoy?', ['Un truco de tu oficio', 'Una duda frecuente', 'Un vistazo al proceso'], 'Guarda estas ideas'),
+            instagram_story: card('list-content', 'Ideas para publicar', '¿Qué publico hoy?', ['Un truco de tu oficio', 'Una duda frecuente', 'Un vistazo al proceso'], 'Guarda estas ideas'),
             landscape: card('list-brief', 'Lista para una reunión', 'Antes de reunirnos', ['Comparte el objetivo', 'Envía el material', 'Acuerda quién toma notas'], 'Comparte la lista'),
         },
     },
     {
         layout: 'comparison', category: 'Antes y después', accent: '#558a79', background: '#edf7ed',
         cards: {
-            square: card('comparison-desk', 'Cambio de escritorio', 'Un lugar para cada cosa', ['Material repartido por toda la mesa', 'Superficie libre y lo esencial a mano'], 'Comparte tu cambio'),
-            portrait: card('comparison-routine', 'Cambio de rutina', 'Una mañana con calma', ['Decisiones de última hora', 'Lista breve y tiempo reservado'], 'Cuenta qué te ayudó'),
+            instagram_square: card('comparison-desk', 'Cambio de escritorio', 'Un lugar para cada cosa', ['Material repartido por toda la mesa', 'Superficie libre y lo esencial a mano'], 'Comparte tu cambio'),
+            instagram_feed: card('comparison-routine', 'Cambio de rutina', 'Una mañana con calma', ['Decisiones de última hora', 'Lista breve y tiempo reservado'], 'Cuenta qué te ayudó'),
             'portrait-three-four': card('comparison-brief', 'Cambio de presentación', 'Menos texto, más claridad', ['Todas las ideas en una diapositiva', 'Una idea clara en cada pantalla'], 'Muestra tu proceso'),
-            story: card('comparison-studio', 'Cambio en el taller', 'El taller en dos momentos', ['Herramientas difíciles de encontrar', 'Utensilios ordenados por uso'], 'Desliza para ver el cambio'),
+            instagram_story: card('comparison-studio', 'Cambio en el taller', 'El taller en dos momentos', ['Herramientas difíciles de encontrar', 'Utensilios ordenados por uso'], 'Desliza para ver el cambio'),
             landscape: card('comparison-process', 'Evolución de un proyecto', 'Del borrador al plan', ['Ideas sueltas sin fecha', 'Tareas asignadas y plazos claros'], 'Resume lo que cambió'),
         },
     },
     {
         layout: 'carousel', category: 'Carruseles', accent: '#6e68ba', background: '#f3effc', motion: 'fade',
         cards: {
-            square: card('carousel-project', 'Cuenta un proyecto', 'Así nació el proyecto', ['Qué queríamos resolver', 'Qué probamos primero', 'Qué aprendimos'], 'Cuéntanos tu idea'),
-            portrait: card('carousel-reuse', 'Guía para reutilizar', 'Dale otro uso', ['Elige lo que ya tienes', 'Piensa en otra función', 'Prueba una mejora pequeña'], 'Comparte tu resultado'),
+            instagram_square: card('carousel-project', 'Cuenta un proyecto', 'Así nació el proyecto', ['Qué queríamos resolver', 'Qué probamos primero', 'Qué aprendimos'], 'Cuéntanos tu idea'),
+            instagram_feed: card('carousel-reuse', 'Guía para reutilizar', 'Dale otro uso', ['Elige lo que ya tienes', 'Piensa en otra función', 'Prueba una mejora pequeña'], 'Comparte tu resultado'),
             'portrait-three-four': card('carousel-about', 'Presenta tu marca', 'Hola, somos tu equipo', ['Qué nos mueve', 'Cómo trabajamos', 'Dónde puedes encontrarnos'], 'Ponte en contacto'),
-            story: card('carousel-questions', 'Serie de preguntas', 'Nos preguntáis mucho', ['Cómo reservar', 'Qué necesitas traer', 'Cuándo respondemos'], 'Envíanos otra pregunta'),
+            instagram_story: card('carousel-questions', 'Serie de preguntas', 'Nos preguntáis mucho', ['Cómo reservar', 'Qué necesitas traer', 'Cuándo respondemos'], 'Envíanos otra pregunta'),
             landscape: card('carousel-guide', 'Guía en tres pantallas', 'Prepara tu primer directo', ['Elige un tema concreto', 'Prueba cámara y sonido', 'Anuncia la hora'], 'Comparte la guía'),
         },
     },
     {
         layout: 'tip', category: 'Redes sociales', accent: '#cf8f47', background: '#fbf0e4',
         cards: {
-            square: card('tip-break', 'Consejo de descanso', 'Haz una pausa', 'Un descanso breve ayuda a retomar con atención.', 'Pon un recordatorio'),
-            portrait: card('tip-notes', 'Consejo para tus notas', 'Anota la idea', 'Guarda una frase y añade una acción concreta.', 'Pruébalo con tu próxima idea'),
+            instagram_square: card('tip-break', 'Consejo de descanso', 'Haz una pausa', 'Un descanso breve ayuda a retomar con atención.', 'Pon un recordatorio'),
+            instagram_feed: card('tip-notes', 'Consejo para tus notas', 'Anota la idea', 'Guarda una frase y añade una acción concreta.', 'Pruébalo con tu próxima idea'),
             'portrait-three-four': card('tip-edit', 'Consejo de edición', 'Lee en voz alta', 'Si te falta aire, divide la frase en dos.', 'Revisa tu próximo texto'),
-            story: card('tip-light', 'Consejo para grabar', 'Busca la luz', 'Colócate de frente a una ventana para grabar.', 'Prueba antes de empezar'),
+            instagram_story: card('tip-light', 'Consejo para grabar', 'Busca la luz', 'Colócate de frente a una ventana para grabar.', 'Prueba antes de empezar'),
             landscape: card('tip-feedback', 'Consejo de equipo', 'Pide una opinión', 'Pregunta qué se entiende y qué falta por explicar.', 'Elige una pregunta concreta'),
         },
     },
 ];
 
 export const SOCIAL_TEMPLATES = concepts.flatMap(({ cards, ...style }) =>
-    Object.entries(cards).map(([format, content]) => {
-        const { w, h } = STUDIO_FORMAT_PRESETS.find(preset => preset.key === format);
-        return { ...style, ...content, width: w, height: h, pages: style.layout === 'carousel' ? 3 : 1 };
-    }),
+    Object.entries(cards).map(([format, content]) => ({
+        ...style, ...content, format, pages: style.layout === 'carousel' ? 3 : 1,
+    })),
 );
 
 // Conserva el color de marca si tiene contraste suficiente para texto normal.

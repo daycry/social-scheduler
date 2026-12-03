@@ -12,6 +12,7 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import FlashBanner from '@/Components/FlashBanner.vue';
 import TemplatePreview from '@/Components/Studio/TemplatePreview.vue';
 import StudioDialog from '@/Components/Studio/StudioDialog.vue';
+import FormatPresetSelect from '@/Components/Studio/FormatPresetSelect.vue';
 import TemplateInstanceDialog from '@/Components/Studio/TemplateInstanceDialog.vue';
 import StudioFontsDialog from '@/Components/Studio/StudioFontsDialog.vue';
 import StudioDatasetsDialog from '@/Components/Studio/StudioDatasetsDialog.vue';
@@ -19,7 +20,7 @@ import { blankDocument } from '@/Studio/document';
 import { STUDIO_TEMPLATES, createFromTemplate } from '@/Studio/templates';
 import { studioRequest } from '@/Studio/api';
 import { workflowError, workflowRequest } from '@/Composables/useWorkflow';
-import { STUDIO_FORMAT_PRESETS } from '@/Studio/format-presets';
+import presets from '@/Studio/format-presets.json';
 
 import { useConfirm } from '@/Composables/useConfirm';
 
@@ -79,10 +80,12 @@ watch([folderOpen, foldersOpen, moveOpen], (open, previous) => {
 watch(missingThumbnails, missing => { clearTimeout(thumbnailTimer); thumbnailTries = 0; if (missing) pollThumbnails(); }, { immediate: true });
 onBeforeUnmount(() => clearTimeout(thumbnailTimer));
 const templatesOnly = computed(() => !!props.filters?.templates);
-const presets = STUDIO_FORMAT_PRESETS;
 const catalogFormat = ref('');
 const catalogSearch = ref('');
-const catalogFormats = presets.filter(({ w, h }) => STUDIO_TEMPLATES.some(template => template.width === w && template.height === h));
+const catalogFormats = presets.filter(({ w, h }, index) =>
+    presets.findIndex(preset => preset.w === w && preset.h === h) === index
+    && STUDIO_TEMPLATES.some(template => template.width === w && template.height === h),
+);
 const searchText = value => value.trim().normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 const catalogResults = computed(() => {
     const format = catalogFormats.find(preset => preset.key === catalogFormat.value);
@@ -287,7 +290,7 @@ const sharedDate = createZonedDateFormatter(designDateOptions);
                     <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
                         <button
                             v-for="preset in presets"
-                            :key="preset.label"
+                            :key="preset.key"
                             type="button"
                             class="group flex items-center gap-3 rounded-2xl border border-border bg-surface p-4 text-left transition hover:-translate-y-0.5 hover:border-accent-border hover:shadow-sm"
                             :disabled="busy || !!createdDesign"
@@ -566,7 +569,8 @@ const sharedDate = createZonedDateFormatter(designDateOptions);
                             maxlength="255"
                             autofocus
                             required /></div
-                    ><div class="grid grid-cols-2 gap-4"
+                    ><FormatPresetSelect v-model:width="width" v-model:height="height" class="text-sm font-medium" />
+                    <div class="grid grid-cols-2 gap-4"
                         ><label class="space-y-1 text-sm font-medium"
                             >Ancho<input
                                 v-model.number="width"

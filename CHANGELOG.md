@@ -5,6 +5,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — Social formats in Studio
+
+- The editor and `create_design` share 16 formats with canvas sizes and recommended safe-area margins. `tools/list` shows the supported `preset` keys and dimensions.
+
+### Fixed — Object entrance directions
+
+- A `slide_*` key names the movement direction in the editor, previews, and exports. With `slide_up`, the object enters from below and exits upwards. The editor labels show where each entrance starts.
+
 ### Added — Studio font weights
 
 - The inspector supports weights from 100 to 900. The editor, previews, and exports choose brand font files by family and weight. Use `font_id` to pin a specific file.

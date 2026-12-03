@@ -2,23 +2,16 @@
 
 namespace App\Services\Studio;
 
-use Illuminate\Support\Facades\File;
-
 /** Evaluates only the bindings emitted with the Studio catalog. */
 final class StudioTemplateTheme
 {
-    public function apply(array $document, array $reference, array $kit): array
+    public function apply(array $document, array $reference, array $kit, array $activeFamilies = []): array
     {
-        $fonts = array_column(
-            File::json(resource_path('js/Studio/font-library.json'), flags: JSON_THROW_ON_ERROR),
-            null,
-            'family',
-        );
         $theme = [
             'palette' => StudioTemplatePalette::resolve($reference['palette'], $kit['palette'] ?? [], $reference['darkPaper'] ?? null),
             'fonts' => $reference['fonts'],
             'brandFonts' => $kit['fonts'] ?? [],
-            'library' => $fonts,
+            'activeFamilies' => array_fill_keys($activeFamilies, true),
         ];
         foreach ($reference['bindings'] as ['path' => $path, 'expression' => $expression]) {
             data_set($document, $path, $this->resolve($expression, $theme));
@@ -45,20 +38,28 @@ final class StudioTemplateTheme
         }
 
         $role = $expression['font'];
+        $fallback = $theme['fonts'][$expression['fallbackRole'] ?? $role];
         $candidate = $theme['brandFonts'][$role === 'display' ? 0 : 1] ?? $theme['brandFonts'][0] ?? null;
         if (! StudioDocument::validFont($candidate) || str_contains($candidate, ',')) {
-            return $theme['fonts'][$role];
+            return $fallback;
         }
-        $bundled = $theme['library'][$candidate] ?? null;
+        $bundled = StudioFontLibrary::find($candidate);
+        $category = $bundled['category'] ?? null;
+        if (($expression['requireDisplay'] ?? false) && $bundled !== null && ! in_array($category, ['display', 'condensada'], true)) {
+            return $fallback;
+        }
         $profile = match (true) {
-            $candidate === 'Unbounded' => 'wide',
-            $bundled === null => 'private',
-            $bundled['category'] === 'mono' => 'mono',
+            ($bundled['family'] ?? null) === 'Unbounded' => 'wide',
+            $category === 'condensada' => 'condensed',
+            $category === 'mono' => 'mono',
             default => 'regular',
         };
 
-        return $expression['room'][$profile] && ($bundled === null || isset($bundled['files'][$expression['style']]))
-            ? $candidate : $theme['fonts'][$role];
+        if (isset($bundled['files'][$expression['style']]) && $expression['room'][$profile]) {
+            return $bundled['family'];
+        }
+
+        return isset($theme['activeFamilies'][$candidate]) && $expression['room']['private'] ? $candidate : $fallback;
     }
 
     private function readableInk(string $surface, string $preferred): string

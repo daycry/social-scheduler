@@ -24,7 +24,7 @@ const entrances = {
     'Llamada a la acción': ['fade', 0.3],
 };
 
-function fontRoom(value, width, fontSize, charSpacing) {
+export function fontRoom(value, width, fontSize, charSpacing = 0) {
     const lines = value.split('\n').map((line) => [...line.normalize('NFD').replace(/\p{Mark}/gu, '')]);
     const room = (advance) =>
         lines.every(
@@ -45,7 +45,8 @@ function fontRoom(value, width, fontSize, charSpacing) {
         regular: room(regular),
         wide: room((char) => regular(char) * 1.18),
         mono: room(() => 0.63),
-        private: room((char) => (char === ' ' ? 0.6 : 1.17)),
+        condensed: room((char) => regular(char) * 0.72),
+        private: room((char) => regular(char) * 1.25),
     };
 }
 
@@ -67,7 +68,9 @@ export function composition(document, family, motion, nextId) {
                     surface = background,
                     color = ink,
                     lineHeight = 1.02,
-                    brand = true,
+                    fallbackRole = role,
+                    requireDisplay = false,
+                    room = fontRoom(value, width, fontSize, options.charSpacing),
                     fontWeight = role === 'display' ? family.weight : 400,
                     ...props
                 } = options;
@@ -83,13 +86,13 @@ export function composition(document, family, motion, nextId) {
                     {
                         text: value,
                         fontSize,
-                        fontFamily: brand
-                            ? {
-                                  font: role,
-                                  style: props.fontStyle ?? 'normal',
-                                  room: fontRoom(value, width, fontSize, props.charSpacing ?? 0),
-                              }
-                            : family.fonts[role],
+                        fontFamily: {
+                            font: role,
+                            style: props.fontStyle ?? 'normal',
+                            room,
+                            ...(fallbackRole !== role && { fallbackRole }),
+                            ...(requireDisplay && { requireDisplay }),
+                        },
                         fontWeight,
                         lineHeight,
                         ...props,

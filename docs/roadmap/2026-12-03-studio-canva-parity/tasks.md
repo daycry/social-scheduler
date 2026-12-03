@@ -742,6 +742,17 @@ Producción (2026-12-03, deploy a701791d): manage_studio_font import_url creó l
 - [ ] Recrear las dos plantillas de marca
 - [ ] Prueba en producción
 
+**Correcciones tras probar el catálogo con aipocalipsis (2026-12-03)**
+
+- **Peso de una familia compartida.** Inter 400 en «Una señal en la noche.» y «Elige tu pausa ideal.» tomaba la cara privada Inter 700. PHP y JS eligen cara privada de peso exacto, biblioteca si cubre el peso y, por último, la privada más cercana. Un `font_id` explícito fija el archivo. La migración invalida las miniaturas y vistas previas cacheadas de las marcas con familias activas en común con la biblioteca.
+- **Roles del kit.** `create_design(template)`, la creación en el editor y las miniaturas de plantillas aplican display y texto con las mismas reglas de disponibilidad y espacio. En `neon-feed`, Titular usa Orbitron 700 y Apoyo usa Inter 400 de la biblioteca. Las cifras condensadas conservan su fuente cuando el kit solo aporta tipografía de texto.
+- **Bloque inferior de `dato-historia`.** Las cajas dejan 40 px después de la barra y 20 px entre textos. La llamada termina en y=1579. Se regeneró el catálogo publicado.
+- RED: `StudioRenderWeightTest.php` registró la cara privada de Inter para peso 400 y `studio-font-weights.test.mjs` devolvió el ID 9 en vez de seleccionar la biblioteca · 2026-12-03.
+- RED: `StudioApiMcpTest.php` y `studio-templates.test.mjs` obtuvieron Unbounded 700 para Titular en vez de Orbitron 700 · 2026-12-03.
+- RED: `studio-templates.test.mjs` midió 9 px entre barra y Apoyo en vez de al menos 40 px · 2026-12-03.
+
+**Verificación local en serie (2026-12-04).** Pint pasó. Pest Studio/MCP registró 1354 aprobadas, 9 omitidas y 11 472 aserciones. Node por archivo registró 1032 aprobadas de 1063 en 111 archivos. Los 31 fallos dependen de procesos hijos bloqueados por el sandbox. Prettier, typecheck y ESLint de los archivos tocados pasaron. `npm run build` regeneró el catálogo y se detuvo al cargar la configuración de Vite con `spawn EPERM`. El script de Studio compiló los bundles estático y AV antes de ejecutar Playwright, que se detuvo al lanzar Chromium con `spawn EPERM`. Queda pendiente la comprobación visual en navegador.
+
 ## Fase 6 — Lienzo: perspectiva, máscaras de trazado y grupos (brecha 3)
 
 **Estado**: en-progreso · **Estimado**: 18h · **Real**: — · **Tokens est.**: 729k

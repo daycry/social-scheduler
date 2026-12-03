@@ -1,4 +1,4 @@
-import { accent, caps, display, ink, linear, paper, pop, shadow, white } from './composition.js';
+import { accent, caps, display, fontRoom, ink, linear, paper, pop, shadow, white } from './composition.js';
 
 const editorialLayouts = {
     square: {
@@ -234,12 +234,12 @@ const stats = {
     },
     story: {
         title: [90, 323, 900, 180],
-        number: [90, 777, 520],
+        number: [90, 773, 520],
         unit: 160,
-        track: [90, 1373, 900, 20],
-        support: [90, 1402, 900, 58],
-        source: [90, 1476, 900, 40],
-        action: [90, 1528, 900, 40],
+        track: [90, 1302, 900, 20],
+        support: [90, 1362, 900, 58],
+        source: [90, 1455, 900, 40],
+        action: [90, 1527, 900, 40],
     },
 };
 
@@ -252,26 +252,29 @@ function statistic(page, format) {
     const unitX = numberRight + numberSize * 0.04;
     // Fabric coloca la línea base de un Textbox a 1.13 × (1 − 0.222) em desde el borde superior.
     const unitY = numberY + (numberSize - layout.unit) * 1.13 * (1 - 0.222);
+    const numberRoom = fontRoom('68', numberRight - numberX, numberSize, -32);
+    const unitRoom = fontRoom('%', 990 - unitX, layout.unit);
+    const room = Object.fromEntries(
+        Object.entries(numberRoom).map(([profile, fits]) => [profile, fits && unitRoom[profile]]),
+    );
+    const figure = { ...display, requireDisplay: true, room, color: accent };
     draw.rect('Fondo del indicador', layout.track, ink, { opacity: 0.25 });
     draw.rect('Avance del 68 %', [x, y, width * 0.68, height], linear(accent, pop, 0));
     if (format === 'story') draw.text('Antetítulo', 'MOVILIDAD COTIDIANA', [90, 254, 900, 40], caps);
     draw.text('Titular', format === 'story' ? 'La bici\ngana' : 'La bici gana', layout.title, {
-        role: 'text',
+        ...display,
+        fallbackRole: 'text',
         fontWeight: 800,
         lineHeight: 0.87,
         charSpacing: -30,
     });
     draw.text('Cifra', '68', [numberX, numberY, numberRight - numberX, numberSize], {
-        ...display,
-        brand: false,
-        color: accent,
+        ...figure,
         charSpacing: -32,
         textAlign: 'right',
     });
     draw.text('Unidad', '%', [unitX, unitY, 990 - unitX, layout.unit], {
-        ...display,
-        brand: false,
-        color: accent,
+        ...figure,
         textAlign: 'left',
     });
     draw.text('Apoyo', 'Elige pedalear al trabajo.', layout.support);

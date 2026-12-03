@@ -6,10 +6,13 @@ use App\Models\Brand;
 use App\Models\BrandCollaborator;
 use App\Models\MediaAsset;
 use App\Models\Studio\DesignExport;
+use App\Models\Studio\DesignRevision;
+use App\Models\Studio\StudioFont;
 use App\Models\User;
 use App\Services\Studio\StudioDocument;
 use App\Services\Studio\StudioPresets;
 use App\Services\Studio\StudioService;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
@@ -134,6 +137,45 @@ test('Studio MCP: create_design applies the stored brand kit to a system templat
         ->and($fields['Titular']['fill'])->toBe('#ffffff')
         ->and($fields['Titular']['fontFamily'])->toBe('Space Grotesk')
         ->and($fields['Apoyo']['fontFamily'])->toBe('DM Sans');
+});
+
+test('Studio MCP: create_design matches the shared template font roles', function () {
+    $fixture = json_decode(file_get_contents(base_path('tests/Fixtures/studio/template-font-roles.json')), true, flags: JSON_THROW_ON_ERROR);
+    $ids = [];
+    foreach ($fixture['privateFonts'] as $entry) {
+        $id = $entry['id'];
+        unset($entry['id']);
+        $ids[$id] = StudioFont::create($entry + ['brand_id' => $this->brand->id, 'user_id' => $this->user->id, 'name' => "Fixture $id",
+            'mime' => 'font/woff2', 'format' => 'woff2', 'size' => 20, 'sha256' => str_repeat('a', 64),
+            'source_sha256' => str_repeat('a', 64), 'disk' => 'local', 'path' => "fixture-$id.woff2"])->id;
+    }
+
+    foreach ($fixture['cases'] as $case) {
+        $kit = $fixture['kit'];
+        $kit['fonts'] = $case['fonts'] ?? $kit['fonts'];
+        $kit['font_ids'] = isset($case['fonts']) ? array_fill(0, count($kit['fonts']), null) : array_map(fn ($id) => $ids[$id], $kit['font_ids']);
+        app(StudioService::class)->updateKit($this->user, $this->brand, $kit);
+        [$error, $design] = $this->callTool($this->key, 'create_design', [
+            'brand_id' => $this->brand->id, 'name' => $case['name'], 'template' => $case['template'],
+        ]);
+
+        expect($error)->toBeFalse(is_string($design) ? $design : '');
+        $layers = array_column($design['document']['pages'][0]['elements'], null, 'name');
+        foreach ($case['expected'] as $name => $style) {
+            expect([$layers[$name]['fontFamily'], $layers[$name]['fontWeight']])->toBe($style, $case['name'].' '.$name);
+            expect($layers[$name])->not->toHaveKey('font_id');
+        }
+        if ($case['name'] === 'aipocalipsis') {
+            // Isolate the document's implicit selections from explicit kit references stored by snapshots.
+            app(StudioService::class)->updateKit($this->user, $this->brand, ['font_ids' => [null, null]]);
+            $document = StudioDocument::blank();
+            $document['pages'][0]['elements'] = [$layers['Titular'], $layers['Apoyo']];
+            $copy = app(StudioService::class)->create($this->user, $this->brand, ['name' => 'Title and support', 'document' => $document]);
+            $revision = DesignRevision::where('design_id', $copy->id)->sole();
+            $usages = DB::table('studio_font_usages')->where('revision_id', $revision->id)->pluck('font_id');
+            expect($usages->all())->toBe([$ids[2]]);
+        }
+    }
 });
 
 test('Studio MCP: create_design rejects ambiguous or unknown template requests', function (array $input) {

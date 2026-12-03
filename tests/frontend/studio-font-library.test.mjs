@@ -21,6 +21,8 @@ test('family groups include brand overrides only once and omit retired system fa
     assert.ok(!names.includes('Georgia'));
     assert.deepEqual(studioFontWeightChoices('Lora', 300), [300, 400, 500, 600, 700]);
     assert.deepEqual(studioFontWeightChoices('Anton'), [400, 700]);
+    assert.deepEqual(studioFontWeightChoices('Anton', 400, [500]), [400, 500, 700]);
+    assert.deepEqual(studioFontWeightChoices('Inter', 400, [700]), [100, 200, 300, 400, 500, 600, 700, 800, 900]);
 });
 
 test('the Studio font library describes every bundled Latin WOFF2 and its real weight range', () => {
@@ -67,7 +69,7 @@ test('the Studio font library describes every bundled Latin WOFF2 and its real w
     }
 });
 
-test('Fabric resolves the library with exact variable weights, nearest static face and private precedence', () => {
+test('Fabric preserves library weights and prefers the private face at an exact weight', () => {
     const inter = { type: 'text', fontFamily: 'Inter', fontStyle: 'italic', fontWeight: 200 };
     const registry = createStudioFontRegistry();
     assert.deepEqual(registry.style(inter), {
@@ -90,7 +92,9 @@ test('Fabric resolves the library with exact variable weights, nearest static fa
         size: 20,
         file_url: '/fonts/8',
     };
-    assert.deepEqual(createStudioFontRegistry([privateFont]).style(inter), {
+    const brandRegistry = createStudioFontRegistry([privateFont]);
+    assert.deepEqual(brandRegistry.style(inter), registry.style(inter));
+    assert.deepEqual(brandRegistry.style({ ...inter, fontWeight: 400 }), {
         fontFamily: 'StudioFont_8_aaaaaaaaaaaaaaaa',
         fontStyle: 'normal',
         fontWeight: 400,

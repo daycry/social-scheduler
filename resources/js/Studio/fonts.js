@@ -1,5 +1,5 @@
 import { StudioDocumentError } from './document.js';
-import { libraryFontFace, studioFontLibraryUrl } from './font-library.js';
+import { libraryFontFace, studioFontLibraryFamily, studioFontLibraryUrl } from './font-library.js';
 
 export { studioFontGroups, studioFontWeightChoices } from './font-library.js';
 
@@ -9,6 +9,8 @@ const libraryStores = new WeakMap();
 const list = fonts => fonts instanceof Map ? fonts : new Map((Array.isArray(fonts) ? fonts : Object.values(fonts ?? {})).map(font => [Number(font.id), font]));
 const elementStyle = element => element.type === 'chart' ? element.chart?.style ?? {} : element;
 let clock = 0;
+
+export const isActiveStudioFont = font => font.status === 'ready' && !font.archived_at;
 
 export function studioFontFamily(font) {
     if (!Number.isSafeInteger(Number(font?.id)) || Number(font.id) < 1 || !/^[a-f0-9]{64}$/i.test(font?.sha256 ?? '')) throw new StudioDocumentError('La fuente privada no tiene una identidad válida.');
@@ -25,9 +27,14 @@ export function resolveStudioFont(style, fonts) {
     const family = style.fontFamily ?? 'Arial';
     const weight = style.fontWeight ?? 400;
     const fontStyle = style.fontStyle ?? 'normal';
-    return [...resources.values()].filter(font => font.status === 'ready' && !font.archived_at && font.family === family)
+    const closest = [...resources.values()].filter(font => isActiveStudioFont(font) && font.family === family)
         .sort((a, b) => Math.abs(a.weight - weight) - Math.abs(b.weight - weight)
             || b.weight - a.weight || Number(b.style === fontStyle) - Number(a.style === fontStyle) || a.id - b.id)[0];
+    if (!closest || closest.weight === weight) return closest;
+
+    const weights = studioFontLibraryFamily(family)?.weights;
+    if (weights && weight >= weights[0] && weight <= weights.at(-1)) return;
+    return closest;
 }
 
 export function studioFontWeightStyle(style, fonts, fontWeight) {

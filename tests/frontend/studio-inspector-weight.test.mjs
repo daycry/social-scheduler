@@ -52,6 +52,15 @@ test('inspector offers all system weights and only active weights of the selecte
     assert.deepEqual(patches, [['patch', { font_id: null, fontWeight: 800 }]]);
 });
 
+test('inspector keeps library weights available for a family shared with the brand', () => {
+    const { props, patches, state } = inspector();
+    props.fonts.push({ id: 5, family: 'Inter', status: 'ready', style: 'normal', weight: 700 });
+    state.chooseFont('family:Inter');
+    assert.deepEqual(patches, [['patch', { font_id: null, fontFamily: 'Inter', fontWeight: 400 }]]);
+    props.selection[0] = { type: 'text', fontFamily: 'Inter', fontWeight: 400 };
+    assert.deepEqual(state.weightChoices.value, [100, 200, 300, 400, 500, 600, 700, 800, 900]);
+});
+
 test('inspector can set and clear the original image masks', () => {
     const { props, patches, state } = inspector();
     props.selection[0] = { type: 'image', width: 64, height: 40 };

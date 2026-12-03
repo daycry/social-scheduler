@@ -16,7 +16,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 #[Name('manage_studio_font')]
-#[Description('Tipografías privadas de la marca. Usa import_url con una URL pública directa TTF, OTF, WOFF o WOFF2 de hasta 8 MiB. family y weight (100–900) son opcionales y se obtienen del archivo por defecto. list devuelve family y weight por archivo. En texto, font_id fija el archivo; sin ID, fontFamily y fontWeight entero de 100-900 en pasos de 100 eligen el peso privado más cercano. upload admite file_base64. list/get requieren designs:read. import_url/upload/delete/archive/restore requieren designs:write. delete rechaza referencias históricas con 409. file_url requiere Bearer designs:read.')]
+#[Description('Tipografías privadas de la marca. Usa import_url con una URL pública directa TTF, OTF, WOFF o WOFF2 de hasta 8 MiB. family y weight (100–900) son opcionales y se obtienen del archivo por defecto. list devuelve family y weight por archivo. En texto, font_id fija el archivo; sin ID, fontFamily y fontWeight entero de 100-900 en pasos de 100 eligen la cara privada exacta, la biblioteca si cubre el peso o la cara privada más cercana, en ese orden. upload admite file_base64. list/get requieren designs:read. import_url/upload/delete/archive/restore requieren designs:write. delete rechaza referencias históricas con 409. file_url requiere Bearer designs:read.')]
 class ManageStudioFont extends SchedulerTool
 {
     protected function ability(): string

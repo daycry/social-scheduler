@@ -180,7 +180,7 @@ test('Studio images: crop origin cannot point outside the natural resource', fun
 test('Studio fonts: applying a kit resolves bold text by family and weight instead of pinning the kit face', function () {
     $first = uploadedStudioFont($this);
     $second = uploadedStudioFont($this);
-    $heavy = StudioFont::findOrFail($second['id'])->replicate()->fill(['weight' => 800]);
+    $heavy = StudioFont::findOrFail($second['id'])->replicate()->fill(['weight' => 700]);
     $heavy->save();
     $kitUrl = '/brands/'.$this->brand->id.'/studio/brand-kit';
     $this->putJson($kitUrl, ['fonts' => [$first['family']], 'font_ids' => [$first['id']]])->assertOk()->assertJsonPath('kit.font_ids.0', $first['id']);
@@ -198,20 +198,25 @@ test('Studio fonts: applying a kit resolves bold text by family and weight inste
 test('Studio fonts: a revision records implicitly resolved files and prevents their deletion', function () {
     $font = uploadedStudioFont($this);
     $document = studioFontScene(null, $font['family']);
-    $document['pages'][0]['elements'][0]['fontWeight'] = 700;
+    $document['pages'][0]['elements'][0]['fontWeight'] = $font['weight'];
     $this->postJson('/brands/'.$this->brand->id.'/studio/designs', ['name' => 'Fuente implícita', 'document' => $document])->assertCreated();
 
     expect(DB::table('studio_font_usages')->where('font_id', $font['id'])->exists())->toBeTrue();
     $this->deleteJson($this->fontsUrl.'/'.$font['id'])->assertStatus(409);
 });
 
-test('Studio fonts: a face added after a design was saved cannot be deleted while history resolves to it', function () {
+test('Studio fonts: a face added later blocks deletion only if history resolves to it', function (int $weight, int $status) {
     $document = studioFontScene(null, 'Space Grotesk');
+    $document['pages'][0]['elements'][0]['fontWeight'] = 700;
     $this->postJson('/brands/'.$this->brand->id.'/studio/designs', ['name' => 'Fuente posterior', 'document' => $document])->assertCreated();
     $font = uploadedStudioFont($this);
+    StudioFont::findOrFail($font['id'])->update(['weight' => $weight]);
 
-    $this->deleteJson($this->fontsUrl.'/'.$font['id'])->assertStatus(409);
-});
+    $this->deleteJson($this->fontsUrl.'/'.$font['id'])->assertStatus($status);
+})->with([
+    'exact private weight' => [700, 409],
+    'requested weight covered by library' => [800, 204],
+]);
 
 test('Studio fonts: API requires abilities and returns bearer-readable font resources', function () {
     $font = uploadedStudioFont($this);

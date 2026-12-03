@@ -247,9 +247,15 @@ Estas familias están disponibles en todas las marcas sin subir archivos. La tab
 
 El archivo de DM Sans llega a 1000 y el documento admite hasta 900. Anton, Bebas Neue, Space Grotesk, Unbounded y Caveat tienen una sola variante de estilo. Chromium puede sintetizar su cursiva. Para pesos fuera del rango variable se utiliza el extremo más cercano. Las caras estáticas permiten negrita sintética cuando se solicita un peso superior al nativo.
 
-Un `font_id` explícito fija el archivo privado. Por nombre, una cara privada activa de la familia tiene prioridad sobre la biblioteca y se elige con la regla de peso más cercano descrita abajo. El editor, las vistas previas y las exportaciones usan los mismos WOFF2 latinos para la biblioteca. Los diseños y las revisiones anteriores migran de Georgia y Times New Roman a Lora y de Verdana y Trebuchet MS a Inter. Al revertir la migración, Lora e Inter pasan a Georgia y Verdana respectivamente. El origen anterior de cada familia se pierde.
+Un `font_id` explícito fija el archivo privado, incluso si está archivado. Sin `font_id`, se resuelve `fontFamily` y `fontWeight` en este orden.
 
-Sin `font_id`, se elige el archivo activo de esa familia de marca con el peso más cercano. A igual distancia se elige el más pesado. Si coincide el peso de varios archivos, se prefiere el estilo solicitado y luego el ID más bajo. `font_id` fija el archivo. Chromium registra el peso del archivo y usa el peso solicitado cuando es mayor, de modo que puede sintetizar negrita con una fuente que solo tiene el peso regular. Si la marca no tiene la familia, Chromium usa las fuentes del sistema. El editor, la exportación, las miniaturas y `preview_design` usan la misma resolución.
+1. Cara privada activa de la marca con el peso exacto.
+2. Cara de la biblioteca cuyo peso estático coincide o cuyo rango variable incluye el peso solicitado.
+3. Cara privada activa de peso más cercano. A igual distancia se elige el peso más alto.
+
+Entre archivos privados del mismo peso se prefiere el estilo solicitado y luego el ID más bajo. Chromium puede sintetizar negrita al dibujar un peso mayor que el del archivo privado. Si no hay cara privada, se usa la biblioteca cuando contiene esa familia y, en último término, las fuentes del sistema. El editor, las exportaciones estáticas y AV, las miniaturas y `preview_design` comparten la regla con el registro de usos. Por ejemplo, con una cara privada Inter 700, Inter 400 usa el WOFF2 variable de la biblioteca.
+
+Los diseños y las revisiones anteriores migran de Georgia y Times New Roman a Lora y de Verdana y Trebuchet MS a Inter. Al revertir la migración, Lora e Inter pasan a Georgia y Verdana respectivamente. El origen anterior de cada familia se pierde.
 
 ## Actualización y conflictos de revisión
 
@@ -460,7 +466,7 @@ Busca capas por su `name` en la respuesta, por ejemplo `Titular`, `Apoyo` o `Lla
 
 El Estudio parte de la paleta y las fuentes de cada familia. El primer color del kit indica si la marca es oscura. El fondo (`paper`) y la tinta (`ink`) se eligen entre los neutros. Los colores vivos se reservan para los acentos (`accent` y `pop`), ordenados por contraste con el fondo con un mínimo de 3:1. Si faltan colores aptos, se usan los valores de la plantilla según el rol. Neón conserva su degradado oscuro.
 
-Las dos primeras fuentes se destinan al titular y al resto del texto. Una sola fuente puede cubrir ambos roles. La composición conserva una tinta legible y mantiene el tipo original cuando la sustitución compromete el estilo o el espacio del campo.
+`kit.fonts[0]` se destina a titulares, cifras y otros textos de display. `kit.fonts[1] ?? kit.fonts[0]` se destina al resto. El editor y MCP conservan el peso de la capa y aplican la familia si está en la biblioteca o tiene una cara privada activa en la marca. Se mantiene la familia de la plantilla cuando el espacio o el estilo lo requieren, por ejemplo, en una cifra condensada con un kit de tipografía de texto. Una familia de peso regular puede dibujar titulares en negrita sintética. Las plantillas guardan la familia y el peso, de modo que el archivo se resuelve al dibujar.
 
 | Familia | Cuadrado · 1080 × 1080 | Feed · 1080 × 1350 | Historia · 1080 × 1920 |
 |---|---|---|---|

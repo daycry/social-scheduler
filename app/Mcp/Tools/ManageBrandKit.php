@@ -11,7 +11,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('manage_brand_kit')]
-#[Description('Consulta o actualiza kit de una marca: palette hexadecimal, fonts familias sin CSS/URL, font_ids alineados con fonts, logos IDs propios registrados, guidelines, voice y watermark (marca de agua: enabled, logo_id de uno de los logos, position, opacity 5-100, size 5-50 % del ancho, margin 0-20 %). En texto, font_id fija el archivo. Sin ID, fontFamily y fontWeight entero de 100-900 en pasos de 100 eligen el peso privado más cercano. kit omitido consulta; campos omitidos se conservan. Requiere designs:write; get_design también incluye el kit con designs:read.')]
+#[Description('Consulta o actualiza kit de una marca: palette hexadecimal, fonts familias sin CSS/URL, font_ids alineados con fonts, logos IDs propios registrados, guidelines, voice y watermark (marca de agua: enabled, logo_id de uno de los logos, position, opacity 5-100, size 5-50 % del ancho, margin 0-20 %). En texto, font_id fija el archivo. Sin ID, fontFamily y fontWeight entero de 100-900 en pasos de 100 eligen la cara privada exacta, la biblioteca si cubre el peso o la cara privada más cercana, en ese orden. kit omitido consulta; campos omitidos se conservan. Requiere designs:write; get_design también incluye el kit con designs:read.')]
 class ManageBrandKit extends SchedulerTool
 {
     protected function ability(): string

@@ -15,7 +15,7 @@ class StudioAutomation
 {
     private const FIELD = '/\{\{([A-Za-z_][A-Za-z0-9_]{0,63})\}\}/u';
 
-    public function __construct(private readonly StudioService $studio, private readonly StudioDocument $documents, private readonly StudioAssets $assets) {}
+    public function __construct(private readonly StudioService $studio, private readonly StudioDocument $documents, private readonly StudioAssets $assets, private readonly StudioFonts $fonts) {}
 
     public static function fields(array $document): array
     {
@@ -246,7 +246,9 @@ class StudioAutomation
     public function applyKit(User $user, Brand $brand, array $document, array $reference, array $kit): array
     {
         if (isset($reference['bindings'])) {
-            return (new StudioTemplateTheme)->apply($document, $reference, $kit);
+            $families = $this->fonts->activeFamilies($user, $brand, array_slice($kit['fonts'] ?? [], 0, 2));
+
+            return (new StudioTemplateTheme)->apply($document, $reference, $kit, $families);
         }
 
         $colors = $reference['palette'] ?? [];

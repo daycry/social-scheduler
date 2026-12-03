@@ -77,7 +77,7 @@ function metadata({
 export const STUDIO_TEMPLATES = Object.freeze(entries.map(metadata));
 const catalog = new Map(entries.map((entry, index) => [entry.key, { ...entry, metadata: STUDIO_TEMPLATES[index] }]));
 
-function instantiate(key, kit, nextId, record) {
+function instantiate(key, kit, privateFonts, nextId, record) {
     const entry = catalog.get(key);
     if (!entry) throw new Error('La plantilla seleccionada no está disponible.');
     const { width, height, motion } = entry.metadata;
@@ -88,11 +88,11 @@ function instantiate(key, kit, nextId, record) {
     }
     const compose = entry.compose ?? entry.family.compose;
     compose(composition(document, entry.family, motion, nextId), entry.layout);
-    return validateDocument(materialize(document, templateTheme(entry.family, kit), record));
+    return validateDocument(materialize(document, templateTheme(entry.family, kit, privateFonts), record));
 }
 
-export function createFromTemplate(key, kit = {}) {
-    return instantiate(key, kit, newId);
+export function createFromTemplate(key, kit = {}, privateFonts = []) {
+    return instantiate(key, kit, privateFonts, newId);
 }
 
 export function compileStudioTemplate(key) {
@@ -101,6 +101,7 @@ export function compileStudioTemplate(key) {
     const document = instantiate(
         key,
         {},
+        [],
         (type) => `tpl_${key}_${type}_${++sequence}`,
         (path, expression) => bindings.push({ path, expression }),
     );

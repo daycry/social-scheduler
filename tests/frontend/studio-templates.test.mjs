@@ -358,6 +358,36 @@ test('el kit adopta fuentes con holgura y conserva la fuente de origen cuando ha
     assert.equal(stats.find(({ name }) => name === 'Apoyo').fontFamily, 'Inter');
 });
 
+const fontRoles = JSON.parse(
+    readFileSync(new URL('../Fixtures/studio/template-font-roles.json', import.meta.url), 'utf8'),
+);
+for (const { name, template, fonts, expected } of fontRoles.cases) {
+    test(`template font roles: ${name}`, () => {
+        const kit = fonts ? { palette: fontRoles.kit.palette, fonts } : fontRoles.kit;
+        const [{ elements }] = createFromTemplate(template, kit, fontRoles.privateFonts).pages;
+        for (const [layer, style] of Object.entries(expected)) {
+            const { fontFamily, fontWeight, font_id } = elements.find(({ name }) => name === layer);
+            assert.deepEqual([fontFamily, fontWeight], style, layer);
+            assert.equal(font_id, undefined, layer);
+        }
+    });
+}
+
+test('dato-historia reserva espacio entre la barra y los tres textos inferiores', () => {
+    const [{ elements }] = createFromTemplate('dato-historia').pages;
+    const [bar, support, source, action] = [
+        'Fondo del indicador',
+        'Apoyo',
+        'Fuente del dato',
+        'Llamada a la acción',
+    ].map((layer) => elements.find(({ name }) => name === layer));
+    const gap = (upper, lower) => lower.y - upper.y - upper.height;
+    assert.ok(gap(bar, support) >= 40, `Barra → Apoyo: ${gap(bar, support)} px`);
+    assert.ok(gap(support, source) >= 20, `Apoyo → Fuente: ${gap(support, source)} px`);
+    assert.ok(gap(source, action) >= 20, `Fuente → Llamada: ${gap(source, action)} px`);
+    assert.ok(action.y + action.height <= 1580);
+});
+
 test('el JSON publicado coincide byte a byte con la compilación del catálogo', async () => {
     const output = new URL('../../resources/js/Studio/templates.generated.json', import.meta.url);
     // A missing artifact and a stale artifact both fail the same published contract.

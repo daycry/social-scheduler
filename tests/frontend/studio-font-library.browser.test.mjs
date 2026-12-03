@@ -1,10 +1,56 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { chromium } from 'playwright';
 import catalog from '../../resources/js/Studio/font-library.json' with { type: 'json' };
 import { blankDocument, newElement } from '../../resources/js/Studio/document.js';
+import { studioFontFamily } from '../../resources/js/Studio/fonts.js';
+import { createFromTemplate } from '../../resources/js/Studio/templates.js';
+import fontRoles from '../Fixtures/studio/template-font-roles.json' with { type: 'json' };
+import { STUDIO_RENDER_ORIGIN } from '../../scripts/studio/render-input.mjs';
 import { openStudioRenderer } from '../../scripts/studio/static-renderer.mjs';
+
+test('the renderer uses the library at Inter 400 and the brand file for an exact or explicit Inter 700', async () => {
+    // A distinguishable private fixture exercises the actual WOFF2 loading and rendered font alias.
+    const body = await readFile(new URL('../Fixtures/fonts/SpaceGrotesk-700.woff2', import.meta.url));
+    const font = {
+        ...fontRoles.privateFonts.find(({ family }) => family === 'Inter'),
+        file_url: `${STUDIO_RENDER_ORIGIN}/fonts/3`,
+        size: body.length,
+        mime: 'font/woff2',
+        format: 'woff2',
+        sha256: createHash('sha256').update(body).digest('hex'),
+    };
+    const renderer = await openStudioRenderer(new Map([[font.file_url, { body, mime: font.mime }]]));
+    try {
+        for (const key of ['neon-feed', 'versus-feed']) {
+            const document = createFromTemplate(key, fontRoles.kit, [font]);
+            const [page] = document.pages;
+            const support = page.elements.find(({ name }) => name === 'Apoyo');
+            page.elements = [support];
+            const input = { document, pageIds: [page.id], format: 'png' };
+            const [bundled] = await renderer.render(input);
+            const [regular] = await renderer.render({ ...input, fonts: [font] });
+            assert.equal(regular.data, bundled.data, key);
+
+            page.elements = [
+                { ...support, id: `${support.id}_bold`, fontWeight: 700 },
+                { ...support, id: `${support.id}_explicit`, y: support.y + 100, font_id: font.id },
+                support,
+            ];
+            const [svg] = await renderer.render({ ...input, fonts: [font], format: 'svg' });
+            const markup = Buffer.from(svg.data, 'base64').toString();
+            assert.equal(markup.split(`font-family="${studioFontFamily(font)}"`).length - 1, 2, key);
+            assert.match(
+                markup,
+                /font-family="StudioFont_OFL_inter" font-size="[^"]+" font-style="normal" font-weight="400"/,
+            );
+        }
+    } finally {
+        await renderer.close();
+    }
+});
 
 test(
     'every bundled Latin face changes the raster glyphs and embeds its exact WOFF2 in server SVG',

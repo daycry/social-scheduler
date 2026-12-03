@@ -14,7 +14,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('export_design')]
-#[Description('Renderiza en servidor una revisión existente y páginas elegidas en orden. Devuelve trabajo con estado real; consulta get_design para polling y descarga temporal cuando esté ready. En png, jpeg y webp aplica la marca de agua del kit si está activa; watermark false la omite y true la fuerza. No inventa archivos ni publica. Requiere designs:write.')]
+#[Description('Renderiza en servidor una revisión existente y páginas elegidas en orden. Devuelve trabajo con estado real; consulta get_design para polling y descarga temporal cuando esté ready. En png, jpeg y webp aplica la marca de agua del kit si está activa; watermark false la omite y true la fuerza. Para publicar imagen en Instagram usa jpeg: rechaza png. No inventa archivos ni publica. Requiere designs:write.')]
 class ExportDesign extends SchedulerTool
 {
     protected function ability(): string

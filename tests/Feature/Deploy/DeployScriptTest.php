@@ -116,6 +116,8 @@ function deploySandbox(): array
     File::makeDirectory("$app/public/build", 0777, true);
     File::makeDirectory("$app/bootstrap/cache", 0777, true);
     file_put_contents("$app/vendor/marker", 'v1');
+    File::makeDirectory("$app/node_modules");
+    file_put_contents("$app/node_modules/marker", 'v1');
     file_put_contents("$app/public/build/manifest.json", '{}');
     file_put_contents("$app/public/build/old.txt", 'old');
 
@@ -142,6 +144,7 @@ SH);
     file_put_contents("$root/bin/composer", "#!/bin/sh\nexit 0\n");
     file_put_contents("$root/bin/npm", <<<'SH'
 #!/bin/sh
+[ "$1" = ci ] && { mkdir -p node_modules; printf v2 > node_modules/marker; }
 [ "$1" = run ] && { mkdir -p public/build; echo '{}' > public/build/manifest.json; echo new > public/build/new.txt; }
 exit 0
 SH);
@@ -182,6 +185,8 @@ it('un despliegue correcto limpia bootstrap/cache antes de package:discover y se
     expect($ok->successful())->toBeTrue($ok->errorOutput())
         ->and(appHead($sb))->toBe('dos')
         ->and(file_get_contents("{$sb['app']}/vendor/marker"))->toBe('v2')
+        // El render del Estudio carga playwright de node_modules en tiempo de ejecucion: debe llegar el del commit desplegado.
+        ->and(file_get_contents("{$sb['app']}/node_modules/marker"))->toBe('v2')
         ->and(file_exists("{$sb['app']}/public/build/new.txt"))->toBeTrue()
         ->and(file_exists("{$sb['app']}/storage/framework/down"))->toBeFalse();
 
@@ -205,6 +210,7 @@ it('el rollback pone el modo mantenimiento sin arrancar Laravel y funciona con u
     expect($rollback->successful())->toBeTrue($rollback->errorOutput())
         ->and(appHead($sb))->toBe('uno')
         ->and(file_get_contents("{$sb['app']}/vendor/marker"))->toBe('v1')
+        ->and(file_get_contents("{$sb['app']}/node_modules/marker"))->toBe('v1')
         ->and(file_exists("{$sb['app']}/public/build/old.txt"))->toBeTrue()
         ->and(file_exists("{$sb['app']}/storage/framework/down"))->toBeFalse()
         // Ni down ni up pasan por php en el rollback: no dependen de que la version rota arranque.
@@ -231,6 +237,7 @@ it('reejecutar el despliegue tras un fallo conserva el punto de vuelta original'
     expect($rollback->successful())->toBeTrue($rollback->errorOutput())
         ->and(appHead($sb))->toBe('uno')
         ->and(file_get_contents("{$sb['app']}/vendor/marker"))->toBe('v1')
+        ->and(file_get_contents("{$sb['app']}/node_modules/marker"))->toBe('v1')
         ->and(file_exists("{$sb['app']}/public/build/old.txt"))->toBeTrue()
         ->and(file_exists("{$sb['app']}/public/build/new.txt"))->toBeFalse();
 

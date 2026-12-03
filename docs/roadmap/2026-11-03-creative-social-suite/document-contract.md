@@ -16,7 +16,7 @@ Las posiciones de hijos de grupo pertenecen a su plano local, con origen en el c
 
 `skewX` y `skewY` opcionales, -89–89 grados, preservan la transformación de una selección múltiple rotada y escalada no uniformemente. No se descartan al guardar o reabrir.
 
-`fill`/`background`: color hexadecimal o gradiente `{type:"linear",angle:0,stops:[{offset:0,color:"#ffffff"},{offset:1,color:"#7c3aed"}]}` (2–12 paradas ordenadas). `shadow`: `{color:"#000000",blur:10,offsetX:0,offsetY:4}`. `radius` opcional en rectángulos. `stroke` hexadecimal, o cadena vacía para ausencia.
+`fill`/`background`: color hexadecimal, gradiente lineal `{type:"linear",angle:0,stops:[{offset:0,color:"#ffffff"},{offset:1,color:"#7c3aed"}]}` o radial `{type:"radial",cx:0.5,cy:0.5,r:0.5,stops:[...]}` (`cx`/`cy` de 0 a 1 respecto a la caja del elemento o de la página, `r` de 0.01 a 2 respecto a su lado mayor; 2–12 paradas ordenadas). `shadow`: `{color:"#000000",blur:10,offsetX:0,offsetY:4}` o una lista de 1 a 4 sombras apiladas (la primera queda encima; útil para resplandores). `radius` opcional en rectángulos. `stroke` hexadecimal, o cadena vacía para ausencia.
 
 Texto: hasta 10000 caracteres; fuente hasta 100 caracteres (familia, sin CSS/URL), tamaño 1–1000, peso `normal|bold`, estilo `normal|italic`, alineación `left|center|right|justify`, subrayado, interlineado 0.5–5 y espaciado -200–2000. Las tipografías externas se registran como recursos; escribir un nombre no garantiza su disponibilidad.
 

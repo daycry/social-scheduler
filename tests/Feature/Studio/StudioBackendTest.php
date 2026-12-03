@@ -156,6 +156,38 @@ test('Studio: shadow maximum shared with editor accepts blur 500', function () {
     $this->postJson($this->createUrl, ['name' => 'Sombra', 'document' => studioDocument([$element])])->assertCreated();
 });
 
+test('Studio: radial gradients and stacked shadows round-trip on backgrounds and elements', function () {
+    $glow = ['id' => 'frame', 'type' => 'rect', 'x' => 40, 'y' => 40, 'width' => 1000, 'height' => 1000, 'fill' => '#00000000', 'stroke' => '#00c9a7', 'strokeWidth' => 6,
+        'shadow' => [['color' => '#00ff88cc', 'blur' => 24, 'offsetX' => 0, 'offsetY' => 0], ['color' => '#00ff8866', 'blur' => 80, 'offsetX' => 0, 'offsetY' => 0]],
+        'radius' => 32];
+    $text = studioText('title');
+    $text['fill'] = ['type' => 'radial', 'cx' => 0.25, 'cy' => 0.75, 'r' => 1.5, 'stops' => [['offset' => 0, 'color' => '#00d4ff'], ['offset' => 1, 'color' => '#7b5ea7']]];
+    $document = studioDocument([$glow, $text]);
+    $document['pages'][0]['background'] = ['type' => 'radial', 'cx' => 0.5, 'cy' => 0.5, 'r' => 0.6, 'stops' => [['offset' => 0, 'color' => '#00c9a755'], ['offset' => 1, 'color' => '#04060f']]];
+    $id = $this->postJson($this->createUrl, ['name' => 'Neón', 'document' => $document])->assertCreated()->json('design.id');
+    $this->getJson('/studio/designs/'.$id)->assertOk()->assertJsonPath('design.document', $document);
+});
+
+test('Studio: radial gradients and stacked shadows reject out-of-contract values', function (string $case) {
+    $element = studioText();
+    $radial = ['type' => 'radial', 'cx' => 0.5, 'cy' => 0.5, 'r' => 0.5, 'stops' => [['offset' => 0, 'color' => '#ffffff'], ['offset' => 1, 'color' => '#000000']]];
+    $shadow = ['color' => '#00ff88', 'blur' => 20, 'offsetX' => 0, 'offsetY' => 0];
+    match ($case) {
+        'radial center outside box' => $element['fill'] = ['cx' => 1.5] + $radial,
+        'radial zero radius' => $element['fill'] = ['r' => 0] + $radial,
+        'radial huge radius' => $element['fill'] = ['r' => 3] + $radial,
+        'radial with angle' => $element['fill'] = $radial + ['angle' => 45],
+        'linear with radius' => $element['fill'] = ['type' => 'linear', 'angle' => 0, 'r' => 0.5, 'stops' => $radial['stops']],
+        'unknown gradient' => $element['fill'] = ['type' => 'conic'] + $radial,
+        'empty shadow list' => $element['shadow'] = [],
+        'five shadows' => $element['shadow'] = array_fill(0, 5, $shadow),
+        'invalid stacked shadow' => $element['shadow'] = [$shadow, ['color' => 'red'] + $shadow],
+    };
+    $this->postJson($this->createUrl, ['name' => 'Inválido', 'document' => studioDocument([$element])])->assertUnprocessable();
+    expect(Design::withoutUserScope()->count())->toBe(0);
+})->with(['radial center outside box', 'radial zero radius', 'radial huge radius', 'radial with angle', 'linear with radius', 'unknown gradient',
+    'empty shadow list', 'five shadows', 'invalid stacked shadow']);
+
 test('Studio: document size uses canonical UTF-8 bytes like the browser', function (string $character) {
     $elements = [];
     for ($i = 0; $i < 40; $i++) {

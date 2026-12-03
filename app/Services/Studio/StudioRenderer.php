@@ -10,6 +10,7 @@ use App\Models\Studio\DesignExport;
 use App\Models\User;
 use App\Services\JobFailureNotifier;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
@@ -195,6 +196,9 @@ class StudioRenderer
             config('studio.node', 'node'), base_path('scripts/studio/render.mjs'), $disk->path($directory),
         ]);
         if (! $result->successful()) {
+            // El detalle (rutas, versiones de Playwright/Chromium) va solo al log del servidor; al usuario, el mensaje genérico.
+            Log::warning('studio.render_failed', ['brand' => (int) $brand->id, 'exit_code' => $result->exitCode(),
+                'stderr' => Str::substr(trim($result->errorOutput()), -2000)]);
             throw new StudioRenderFailure('El renderizador no pudo completar el archivo. Comprueba Node, Chromium y npm run build en el servidor.');
         }
 

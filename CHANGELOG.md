@@ -5,6 +5,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — radial gradients and stacked shadows in Studio
+
+- Fills and backgrounds accept a radial gradient (`{type: "radial", cx, cy, r, stops}`) and each element accepts up to 4 stacked shadows for neon glows, in the editor, the MCP and every export. The inspector lets you pick the gradient type and add or remove shadows.
+
+### Fixed — Studio exports in production
+
+- Deployment now swaps `node_modules` too: the Studio renderer kept the previous Playwright and every image export and thumbnail failed. The server log now records the renderer failure detail (`studio.render_failed`).
+
 ### Changed — Studio and planning integration (`2026-11-11-audit-hardening`)
 
 - Studio follows Planning in navigation, includes Canva and marks the active view. Opening a design you own selects its brand (T-103).

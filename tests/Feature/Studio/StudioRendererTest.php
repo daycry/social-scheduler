@@ -59,6 +59,15 @@ test('failed renderer never exposes a ready download and stores a useful error',
     expect(app(StudioExports::class)->present($this->user, $export)['download_url'])->toBeNull();
 });
 
+test('failed renderer logs the tail of its stderr for the operator', function () {
+    Log::spy();
+    $export = app(StudioRenderer::class)->export($this->user, $this->design, ['revision' => 1, 'format' => 'pdf', 'pages' => ['page_one']]);
+    Process::fake(['*' => Process::result(exitCode: 1, errorOutput: str_repeat('x', 5000)."browserType.launch: Executable doesn't exist")]);
+    app(StudioRenderer::class)->render($export->id);
+    Log::shouldHaveReceived('warning')->withArgs(fn ($message, $context) => $message === 'studio.render_failed'
+        && $context['exit_code'] === 1 && str_ends_with($context['stderr'], "Executable doesn't exist") && strlen($context['stderr']) <= 2000)->once();
+});
+
 test('renderer rejects an image with unexpected output dimensions', function () {
     config(['filesystems.media' => 'local']);
     $export = app(StudioRenderer::class)->export($this->user, $this->design, ['revision' => 1, 'format' => 'png', 'pages' => ['page_one']]);

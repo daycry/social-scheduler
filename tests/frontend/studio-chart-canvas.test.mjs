@@ -22,7 +22,7 @@ class Canvas extends ObjectSurface {
     discardActiveObject() { this.selected = []; this.active = null; } setActiveObject(o) { this.active = o; this.selected = o instanceof fabric.ActiveSelection ? o.getObjects() : [o]; }
     requestRenderAll() {} renderAll() {} setDimensions() {} setViewportTransform() {} on() {} off() {}
 }
-const names = ['Rect', 'Ellipse', 'Triangle', 'Line', 'Path', 'FabricImage', 'Gradient', 'Shadow', 'PencilBrush', 'Point', 'LayoutManager', 'FixedLayout'];
+const names = ['Rect', 'Ellipse', 'Triangle', 'Line', 'Path', 'FabricImage', 'Gradient', 'Shadow', 'Color', 'FabricObject', 'PencilBrush', 'Point', 'LayoutManager', 'FixedLayout'];
 const fabric = { Canvas, StaticCanvas: Canvas, Group, Textbox, FabricText: Textbox, ActiveSelection: class extends Group {}, util: {}, filters: {} };
 for (const name of names) fabric[name] = class extends ObjectSurface {};
 fabric.FabricImage = class extends ObjectSurface { constructor(element, options) { super(options); this.element = element; this.filters = []; } getElement() { return this.element; } applyFilters() {} };

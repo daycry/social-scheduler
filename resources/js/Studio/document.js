@@ -156,18 +156,78 @@ function color(value, path, empty = false) {
     return value;
 }
 
-export function normalizeFill(value, path = 'color') {
-    if (typeof value === 'string') return color(value, path);
-    keys(value, ['type', 'angle', 'stops'], path);
-    if (value.type !== 'linear' || !Array.isArray(value.stops) || value.stops.length < 2 || value.stops.length > 12) fail(path, 'gradiente lineal inválido.');
+export const MAX_SHADOWS = 4;
+
+function normalizeStops(value, path) {
+    if (!Array.isArray(value.stops) || value.stops.length < 2 || value.stops.length > 12) fail(`${path}.stops`, 'indica entre 2 y 12 colores ordenados.');
     let previous = -1;
-    return { type: 'linear', angle: number(value.angle, -360, 360, `${path}.angle`, 0), stops: value.stops.map((stop, i) => {
+    return value.stops.map((stop, i) => {
         keys(stop, ['offset', 'color'], `${path}.stops.${i}`);
         const offset = number(stop.offset, 0, 1, `${path}.stops.${i}.offset`);
         if (offset < previous) fail(path, 'las paradas deben estar ordenadas.');
         previous = offset;
         return { offset, color: color(stop.color, `${path}.stops.${i}.color`) };
-    }) };
+    });
+}
+
+/** Color hexadecimal, gradiente lineal ({angle}) o radial ({cx, cy} relativos a la caja 0-1 y r relativo a su lado mayor). */
+export function normalizeFill(value, path = 'color') {
+    if (typeof value === 'string') return color(value, path);
+    if (value?.type === 'linear') {
+        keys(value, ['type', 'angle', 'stops'], path);
+        return { type: 'linear', angle: number(value.angle, -360, 360, `${path}.angle`, 0), stops: normalizeStops(value, path) };
+    }
+    if (value?.type === 'radial') {
+        keys(value, ['type', 'cx', 'cy', 'r', 'stops'], path);
+        return { type: 'radial', cx: number(value.cx, 0, 1, `${path}.cx`, 0.5), cy: number(value.cy, 0, 1, `${path}.cy`, 0.5), r: number(value.r, 0.01, 2, `${path}.r`, 0.5), stops: normalizeStops(value, path) };
+    }
+    fail(`${path}.type`, 'el gradiente debe ser linear o radial.');
+}
+
+function normalizeShadowLayer(value, path) {
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) fail(path, 'la sombra debe ser un objeto.');
+    keys(value, ['color', 'blur', 'offsetX', 'offsetY'], path);
+    return { color: color(value.color, `${path}.color`), blur: number(value.blur, 0, 500, `${path}.blur`, 0), offsetX: number(value.offsetX, -32000, 32000, `${path}.offsetX`, 0), offsetY: number(value.offsetY, -32000, 32000, `${path}.offsetY`, 0) };
+}
+
+/** Una sombra (objeto) o varias apiladas (lista de 1 a MAX_SHADOWS; la primera queda encima). Conserva la forma recibida. */
+export function normalizeShadow(value, path = 'shadow') {
+    if (!Array.isArray(value)) return normalizeShadowLayer(value, path);
+    if (value.length < 1 || value.length > MAX_SHADOWS) fail(path, `indica entre 1 y ${MAX_SHADOWS} sombras.`);
+    return value.map((layer, i) => normalizeShadowLayer(layer, `${path}.${i}`));
+}
+
+/** Capas de sombra de un elemento: ninguna, una (objeto) o varias (lista). */
+export function shadowLayers(shadow) {
+    if (shadow == null) return [];
+    return Array.isArray(shadow) ? shadow : [shadow];
+}
+
+const packShadow = layers => layers.length === 0 ? null : layers.length === 1 ? layers[0] : layers;
+
+/** Cambia una capa conservando la forma guardada: una sombra sigue siendo objeto. */
+export function withShadowLayer(shadow, index, patch) {
+    const layers = shadowLayers(shadow).map((layer, i) => i === index ? { ...layer, ...patch } : layer);
+    return Array.isArray(shadow) ? layers : layers[0];
+}
+
+/** Añade un resplandor más amplio bajo las capas existentes, hasta MAX_SHADOWS. */
+export function addShadowLayer(shadow) {
+    const layers = shadowLayers(shadow);
+    if (layers.length >= MAX_SHADOWS) return Array.isArray(shadow) ? shadow : [...layers];
+    const last = layers.at(-1) ?? { color: STUDIO_DOCUMENT_COLORS.shadow, blur: 12, offsetX: 0, offsetY: 4 };
+    return [...layers, { ...last, blur: Math.min(500, Math.max(1, last.blur) * 2) }];
+}
+
+/** Quita una capa; con una sola restante vuelve a guardarse como objeto. */
+export function removeShadowLayer(shadow, index) {
+    return packShadow(shadowLayers(shadow).filter((_, i) => i !== index));
+}
+
+/** Cambia entre degradado lineal y radial conservando las paradas de color. */
+export function withGradientType(fill, type) {
+    if (fill.type === type) return fill;
+    return type === 'radial' ? { type: 'radial', cx: 0.5, cy: 0.5, r: 0.5, stops: fill.stops } : { type: 'linear', angle: 45, stops: fill.stops };
 }
 
 function normalizeTable(value, path) {
@@ -210,10 +270,7 @@ function normalizeElement(value, path, ids, count, depth) {
         fill: normalizeFill(value.fill ?? defaults.fill, `${path}.fill`), stroke: color(value.stroke ?? defaults.stroke, `${path}.stroke`, true), strokeWidth: number(value.strokeWidth, 0, 1000, `${path}.strokeWidth`, defaults.strokeWidth),
         flipX: bool(value.flipX, `${path}.flipX`), flipY: bool(value.flipY, `${path}.flipY`),
     };
-    if (value.shadow != null) {
-        keys(value.shadow, ['color', 'blur', 'offsetX', 'offsetY'], `${path}.shadow`);
-        result.shadow = { color: color(value.shadow.color, `${path}.shadow.color`), blur: number(value.shadow.blur, 0, 500, `${path}.shadow.blur`, 0), offsetX: number(value.shadow.offsetX, -32000, 32000, `${path}.shadow.offsetX`, 0), offsetY: number(value.shadow.offsetY, -32000, 32000, `${path}.shadow.offsetY`, 0) };
-    }
+    if (value.shadow != null) result.shadow = normalizeShadow(value.shadow, `${path}.shadow`);
     if (type === 'text') {
         const family = text(value.fontFamily, 100, `${path}.fontFamily`, 'Arial');
         if (!/^[\p{L}\p{N}][\p{L}\p{N} .,_-]{0,99}$/u.test(family) || /[\r\n]/.test(family)) fail(`${path}.fontFamily`, 'familia tipográfica inválida.');

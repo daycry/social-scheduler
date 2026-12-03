@@ -1,6 +1,6 @@
 <?php
 
-use App\Services\Studio\StudioTypographyMigration;
+use App\Services\Studio\StudioDocumentMigration;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
@@ -19,7 +19,7 @@ return new class extends Migration
 
     private function rewriteFamilies(array $replacement): void
     {
-        app(StudioTypographyMigration::class)->rewrite('fontFamily', function (stdClass $node) use ($replacement): void {
+        app(StudioDocumentMigration::class)->rewrite(['fontFamily'], function (stdClass $node) use ($replacement): void {
             if (! is_string($node->fontFamily ?? null)) {
                 return;
             }
@@ -29,7 +29,7 @@ return new class extends Migration
 
                 return $name === null ? $token[0] : str_replace($family, $name, $token[0]);
             }, $node->fontFamily);
-        });
+        }, 'Se actualizó el motor tipográfico; reintenta la exportación', restartAll: true);
         // MCP preview keys include the catalog version, even for revisions whose JSON did not change.
         DB::table('brands')->increment('studio_font_catalog_version');
     }

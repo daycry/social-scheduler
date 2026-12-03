@@ -5,6 +5,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Sin publicar]
 
+### Added — máscaras y perspectiva en el Estudio
+
+- Las imágenes, vídeos y formas admiten máscaras de trazado SVG, estrella, polígono y corazón. Las imágenes, textos y rectángulos admiten perspectiva en los ejes X e Y desde **Propiedades** y MCP.
+
+### Fixed — posición de capas en grupos del Estudio
+
+- Las coordenadas de cada hijo se miden desde la esquina superior izquierda de su grupo. Una migración conserva la posición visual de los diseños y revisiones guardados.
+
 ### Changed — plantillas de sistema del Estudio
 
 - El Estudio reúne 40 plantillas en 12 familias editoriales con composiciones por formato, campos editables y entradas escalonadas en historias. `create_design` admite una clave del catálogo y aplica el kit de marca.

@@ -5,6 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { createHash } from 'node:crypto';
 import { prepareStudioRenderInput } from '../../scripts/studio/render-input.mjs';
+import { configureStudioRenderCache } from '../../resources/js/Studio/render-cache.js';
 const digest=data=>createHash('sha256').update(data).digest('hex');
 async function fixture() {
  const root=await fs.mkdtemp(path.join(os.tmpdir(), 'studio-chart-static-exports-'));
@@ -54,8 +55,8 @@ test('frame rendering forwards chart resources in old and timeline schemas',asyn
 test('isolated render creates an explicitly offline registry and disposes only its own on failure',async()=>{
  const body=await loadBody('resources/js/Studio/render-entry.js');let opts,passed,disposed=0;
  const own={dispose(){disposed++;}};
- const run=new AsyncFunction('exportDesign','createChartResources','setStudioFontLibraryUrls',body);
- await run(async(_doc,options)=>{passed=options;throw new Error('export failed');},options=>{opts=options;return own;},()=>{});
+ const run=new AsyncFunction('exportDesign','createChartResources','setStudioFontLibraryUrls','configureStudioRenderCache',body);
+ await run(async(_doc,options)=>{passed=options;throw new Error('export failed');},options=>{opts=options;return own;},()=>{},configureStudioRenderCache);
  await assert.rejects(globalThis.renderStudioFiles({document:{pages:[{elements:[{type:'chart'}]}]},assets:[],brandId:7,chartDescriptors:[]}),/export failed/);
  assert.equal(opts.offline,true);assert.deepEqual(opts.descriptors,[]);assert.equal(passed.chartResources,own);assert.equal(disposed,1);
 });

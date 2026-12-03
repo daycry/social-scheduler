@@ -1,0 +1,183 @@
+{
+    "mask": [
+        { "case": "image ellipse", "type": "image", "value": { "type": "ellipse" } },
+        { "case": "image rounded rectangle", "type": "image", "value": { "type": "rounded_rect", "radius": 20 } },
+        { "case": "video SVG path", "type": "video", "value": { "type": "path", "d": "M0 0h12v8L0 8z" } },
+        {
+            "case": "image compact arcs and repeated coordinates",
+            "type": "image",
+            "value": { "type": "path", "d": "M2,2 4,4 a5 5 0 0110 0 5 5 0 01-10 0 z" }
+        },
+        {
+            "case": "curve commands and exponents",
+            "type": "rect",
+            "value": { "type": "path", "d": "M1e1 0 C12 0 12 4 14 4 s1 2 3 2 Q20 9 22 8 t2-4 Z" }
+        },
+        { "case": "ellipse star", "type": "ellipse", "value": { "type": "star", "points": 5, "innerRadius": 0.4 } },
+        { "case": "triangle polygon", "type": "triangle", "value": { "type": "polygon", "sides": 12 } },
+        { "case": "line mask unsupported", "type": "line", "value": { "type": "heart" }, "error": ["mask"] },
+        { "case": "empty mask", "type": "rect", "value": {}, "error": ["mask.type", "ellipse"] },
+        {
+            "case": "path data must be text",
+            "type": "rect",
+            "value": { "type": "path", "d": 42 },
+            "error": ["mask.d", "El trazado debe ser texto"]
+        },
+        {
+            "case": "path operand and arc radius endpoints",
+            "type": "rect",
+            "value": { "type": "path", "d": "M-32000 32000 a0 32000 32000 0 1 32e3 -32e3" }
+        },
+        {
+            "case": "positive control point out of range",
+            "type": "rect",
+            "value": { "type": "path", "d": "M0 0 C32000.01 0 0 0 0 0" },
+            "error": ["mask.d", "Los operandos deben estar entre -32000 y 32000 y los radios de arco entre 0 y 32000."]
+        },
+        {
+            "case": "negative relative coordinate out of range",
+            "type": "rect",
+            "value": { "type": "path", "d": "M0 0 h-3.2001e4" },
+            "error": ["mask.d", "Los operandos deben estar entre -32000 y 32000 y los radios de arco entre 0 y 32000."]
+        },
+        {
+            "case": "arc radius above limit",
+            "type": "rect",
+            "value": { "type": "path", "d": "M0 0 A1 32001 0 0 1 10 10" },
+            "error": ["mask.d", "Los operandos deben estar entre -32000 y 32000 y los radios de arco entre 0 y 32000."]
+        },
+        {
+            "case": "negative arc radius",
+            "type": "rect",
+            "value": { "type": "path", "d": "M0 0 A-1 1 0 0 1 10 10" },
+            "error": ["mask.d", "Los operandos deben estar entre -32000 y 32000 y los radios de arco entre 0 y 32000."]
+        },
+        { "case": "vector mask", "type": "path", "value": { "type": "path", "d": "M0 0L64 0 0 64Z" } },
+        { "case": "mask removal", "type": "rect", "value": null },
+        {
+            "case": "maximum path length",
+            "type": "rect",
+            "value": { "type": "path", "d": "M0 0L64 0 0 64Z" },
+            "padTo": 20000
+        },
+        {
+            "case": "oversized path",
+            "type": "rect",
+            "value": { "type": "path", "d": "M0 0L64 0 0 64Z" },
+            "padTo": 20001,
+            "error": ["mask.d", "20000"]
+        },
+        {
+            "case": "unknown command",
+            "type": "image",
+            "value": { "type": "path", "d": "M0 0 R10 10 Z" },
+            "error": ["mask.d", "M L H V C S Q T A Z"]
+        },
+        {
+            "case": "missing coordinates",
+            "type": "image",
+            "value": { "type": "path", "d": "M0 0 L12 Z" },
+            "error": ["mask.d", "SVG"]
+        },
+        {
+            "case": "non-finite operand",
+            "type": "image",
+            "value": { "type": "path", "d": "M0 0 H1e309 Z" },
+            "error": ["mask.d", "finitos"]
+        },
+        {
+            "case": "invalid arc flag",
+            "type": "image",
+            "value": { "type": "path", "d": "M0 0 A8 8 0 2 1 4 4 Z" },
+            "error": ["mask.d", "SVG"]
+        },
+        {
+            "case": "multiple commas",
+            "type": "image",
+            "value": { "type": "path", "d": "M0,,0 L12 12" },
+            "error": ["mask.d", "SVG"]
+        },
+        {
+            "case": "must start with moveto",
+            "type": "image",
+            "value": { "type": "path", "d": "L0 0 L12 12" },
+            "error": ["mask.d", "SVG"]
+        },
+        {
+            "case": "whitespace outside SVG grammar",
+            "type": "image",
+            "value": { "type": "path", "d": "M0\u00a00 L12 12" },
+            "error": ["mask.d", "SVG"]
+        },
+        {
+            "case": "SVG markup is not path data",
+            "type": "image",
+            "value": { "type": "path", "d": "<path d='M0 0'/>" },
+            "error": ["mask.d", "SVG"]
+        },
+        { "case": "unknown shape", "type": "image", "value": { "type": "blob" }, "error": ["mask.type", "ellipse"] },
+        {
+            "case": "star needs an integer point count",
+            "type": "image",
+            "value": { "type": "star", "points": 4.5, "innerRadius": 0.4 },
+            "error": ["mask.points", "3", "12"]
+        },
+        {
+            "case": "star inner radius too short",
+            "type": "image",
+            "value": { "type": "star", "points": 3, "innerRadius": 0.19 },
+            "error": ["mask.innerRadius", "0.2", "0.9"]
+        },
+        {
+            "case": "polygon too many sides",
+            "type": "image",
+            "value": { "type": "polygon", "sides": 13 },
+            "error": ["mask.sides", "3", "12"]
+        },
+        {
+            "case": "unexpected shape property",
+            "type": "image",
+            "value": { "type": "heart", "radius": 12 },
+            "error": ["mask.radius", "propiedad"]
+        },
+        { "case": "text mask unsupported", "type": "text", "value": { "type": "ellipse" }, "error": ["mask"] }
+    ],
+    "perspective": [
+        { "case": "photo two axes", "type": "image", "value": { "rotateX": 25, "rotateY": -40 } },
+        { "case": "text numeric endpoints", "type": "text", "value": { "rotateX": 60, "rotateY": -60 } },
+        { "case": "rectangle fractional degrees", "type": "rect", "value": { "rotateX": 0, "rotateY": 18.5 } },
+        { "case": "empty perspective", "type": "rect", "value": {}, "error": ["perspective.rotateX", "-60", "60"] },
+        { "case": "perspective removal", "type": "text", "value": null },
+        { "case": "zero rotations", "type": "rect", "value": { "rotateX": 0, "rotateY": 0 } },
+        {
+            "case": "angle out of range",
+            "type": "text",
+            "value": { "rotateX": 60.1, "rotateY": 0 },
+            "error": ["perspective.rotateX", "-60", "60"]
+        },
+        {
+            "case": "numeric string",
+            "type": "rect",
+            "value": { "rotateX": 0, "rotateY": "-15" },
+            "error": ["perspective.rotateY", "-60", "60"]
+        },
+        {
+            "case": "missing axis",
+            "type": "text",
+            "value": { "rotateX": 12 },
+            "error": ["perspective.rotateY", "-60", "60"]
+        },
+        {
+            "case": "extra key",
+            "type": "text",
+            "value": { "rotateX": 0, "rotateY": 0, "focal": 10 },
+            "error": ["perspective.focal", "propiedad"]
+        },
+        {
+            "case": "video perspective unsupported",
+            "type": "video",
+            "value": { "rotateX": 0, "rotateY": 0 },
+            "error": ["perspective"]
+        }
+    ]
+}

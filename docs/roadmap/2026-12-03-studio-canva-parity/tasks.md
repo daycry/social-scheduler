@@ -36,9 +36,9 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 | Fase 4 — Presets de formato por red (brecha 5) | 3 | 3 | 100% | 8h | 1.08h | 324k |
 | Fase 5 — Dirección de entrada en animaciones slide (brecha 6) | 2 | 2 | 100% | 5h | 0.68h | 202k |
 | Fase 8 — Plantillas de sistema de calidad (ampliación) | 3 | 4 | 75% | 22h | 2.98h | 890k |
-| Fase 6 — Lienzo: perspectiva, máscaras de trazado y grupos (brecha 3) | 0 | 4 | 0% | 18h | 2.43h | 729k |
+| Fase 6 — Lienzo: perspectiva, máscaras de trazado y grupos (brecha 3) | 3 | 4 | 75% | 18h | 2.43h | 729k |
 | Fase 7 — Cierre transversal | 0 | 2 | 0% | 5h | 0.68h | 202k |
-| **TOTAL** | **19** | **26** | **73%** | **98h** | **13.24h** | **3968k** |
+| **TOTAL** | **22** | **26** | **85%** | **98h** | **13.24h** | **3968k** |
 
 ## Fase 1 — Vista previa por MCP (brecha 2)
 
@@ -744,12 +744,20 @@ Producción (2026-12-03, deploy a701791d): manage_studio_font import_url creó l
 
 ## Fase 6 — Lienzo: perspectiva, máscaras de trazado y grupos (brecha 3)
 
-**Estado**: borrador · **Estimado**: 18h · **Real**: — · **Tokens est.**: 729k
+**Estado**: en-progreso · **Estimado**: 18h · **Real**: — · **Tokens est.**: 729k
+
+**Verificación local (2026-12-03)**. Pint `--dirty --test` pasó. Pest Studio/MCP registró 1339 pruebas aprobadas, 9 omitidas y 11 363 aserciones. Node, ejecutado por archivo, registró 1006 aprobadas de 1037 en 111 archivos. Los 31 fallos de ocho archivos dependen de procesos hijos bloqueados por el sandbox. Se comprobó `EPERM` al lanzar Node, PHP, Python y FFmpeg desde Node. Los casos unitarios nuevos y la regresión del lienzo de gráficos pasaron. También pasaron Prettier, `npm run typecheck`, ESLint de los archivos tocados y la compilación en memoria de los bundles estático y AV. `ledger-lint` devolvió las mismas 11 incoherencias preexistentes que en `HEAD`, fuera de la Fase 6.
+
+**Aceptación visual verificada (2026-12-03)**: el orquestador reconstruyó los bundles y ejecutó `npm run test:browser` con Chromium real (73/73), que compara posiciones en editor, exportación estática y AV, recorte de formas y fotogramas y píxeles de la perspectiva. T-17 a T-19 completadas; T-20 sigue en progreso hasta la prueba en producción.
+
+**Correcciones de la revisión (2026-12-03)**. La migración de grupos guarda un punto de control con la misma operación de persistencia que una edición. API y MCP devuelven 409 si reciben la revisión anterior, incluso si el contenido obsoleto incluye una máscara de línea. El historial y las huellas AV se actualizan en su sitio. El rollback registra otro punto de control al invertir las coordenadas. El procedimiento Hestia indica cómo revertir la migración antes del código. La migración tipográfica llama directamente al servicio común con `restartAll: true`. TDD n/a para el refactor tipográfico y la documentación. Las dos pruebas de tipografía pasaron antes y después del refactor.
+
+**Verificación tras la revisión (2026-12-03)**. Pasaron en serie `pint --dirty --test` y Pest Studio, MCP y Database con 1352 pruebas aprobadas, 9 omitidas y 11 421 aserciones. Node por archivo registró 1019 pruebas aprobadas de 1050 en 111 archivos. Los 31 fallos de ocho archivos dependen del lanzamiento de procesos hijos, con `EPERM` confirmado al intentar lanzar Node, PHP, FFmpeg y `cmd.exe`. Pasaron los 106 casos dirigidos de geometría, corpus de validación, perspectiva, Inspector y regresiones de gráficos. Cerraron la serie `npm run format:check`, `npm run typecheck` y ESLint de los archivos tocados, todos con código 0.
 
 ### T-17 — Semántica de coordenadas de hijos de grupo
 
-- **Descripción**: Reproducir con test el caso (grupo x=80, hijos x=0 dibujado centrado) y decidir en el RED: documentar la semántica actual o corregirla para que los hijos sean relativos a la esquina superior izquierda del grupo. Aplicar en PHP, Fabric y render, sin compatibilidad.
-- **Estado**: borrador
+- **Descripción**: Medir el `x` y el `y` de cada hijo desde la esquina superior izquierda de su grupo inmediato en editor, render y serialización.
+- **Estado**: completada
 - **Clase**: cambio de comportamiento (caracterización en verde antes de tocar)
 - **Tiempo humano**: est. 4h · real —
 - **Tiempo IA (ejec.)**: est. 0.54h · real —
@@ -757,26 +765,37 @@ Producción (2026-12-03, deploy a701791d): manage_studio_font import_url creó l
 - **Previsión IA**: 162k tok · ⚠️ verificar €
 - **Dependencias**: ninguna
 - **Tipo**: fullstack
-- **Archivos**: `resources/js/Studio/canvas.js`, `resources/js/Studio/document.js`, `scripts/studio/render.mjs`, `app/Services/Studio/StudioDocument.php`, `tests/frontend/studio-group-coordinates.test.mjs`
-- **Cubre (tests)**: —
-- **Verificación**: `npm run test:unit` → todos en verde
+- **Archivos**: `canvas.js`, los validadores `document.js` y `StudioDocument.php`, `2026_12_03_180300_rebase_studio_group_coordinates.php` y `StudioDocumentMigration.php`.
+- **Cubre (tests)**: `studio-geometry.test.mjs`, `StudioGroupCoordinatesTest.php` y el caso de grupos anidados de `studio-advanced-rendering.test.mjs`.
+- **Verificación**: cálculo con Fabric real y migración recursiva en SQLite. Pendiente comprobar posición de píxeles en editor, exportación estática y fotograma AV.
 
 **Criterios de aceptación**
-- [ ] Un grupo en x=80 con un hijo en x=0 se dibuja con el hijo en x=80 en editor y export.
-- [ ] Una sola semántica documentada; editor y render coinciden.
-- [ ] Los diseños existentes con grupos se revisan y, si cambia su posición, se migran.
+- [x] Un grupo en x=80 con un hijo en x=0 se dibuja con el hijo en x=80 en editor y export.
+- [x] Una sola semántica documentada; editor y render coinciden.
+- [x] Los diseños, plantillas guardadas y revisiones con grupos se migran conservando la posición.
 
 **Subtareas**
-- [ ] Test RED reproduciendo el export 10
-- [ ] Corregir o documentar
-- [ ] Revisar diseños existentes
+- [x] Test RED reproduciendo la geometría del export 10.
+- [x] Aplicar y documentar el origen en la esquina superior izquierda.
+- [x] Escribir y probar la migración de ambas tablas y el recálculo de huellas AV.
 
-**Notas**: Referencia: diseño 6, export 10. Clase: cambio de comportamiento.
+**Notas**. Referencia de producción: diseño 6, export 10. Fabric mantiene sus coordenadas internas centradas. Al cargar se resta la mitad de la caja del grupo, incluido su grosor de marco. Al guardar se suma el mismo desplazamiento. La migración suma ese desplazamiento en cada nivel y reescribe los hashes de revisión y las huellas AV vinculadas. Invalida miniaturas afectadas y reinicia el trabajo AV afectado cuando ya había iniciado fases. Los dos bundles de servidor importan el mismo `canvas.js` que usa el editor.
+
+- Caracterización verde: `studio-geometry.test.mjs` y `studio-advanced-document.test.mjs` pasaron sus 10 casos antes de cambiar Fabric. El grupo fijo conservó su plano centrado anterior.
+- RED: `studio-geometry.test.mjs::a child at zero starts at the top-left` obtuvo el centro del hijo en `[140,70]` y esperaba `[90,40]` · 2026-12-03.
+- RED: `StudioGroupCoordinatesTest.php` obtuvo `[32000,-5]` en la revisión histórica en vez de `[48000,25.5]` para el grupo del caso sin borde · 2026-12-03.
+- RED: `studio-geometry.test.mjs::a Fabric group frame stroke` obtuvo `[92,42]` y esperaba `[90,40]` al incluir un grosor de 4 px · 2026-12-03.
+- RED: `StudioGroupCoordinatesTest.php::group coordinate migration records a checkpoint` obtuvo revisión 2 y esperaba 3. `group coordinate migration rejects stale writes` obtuvo HTTP 200 en API y éxito en MCP · 2026-12-03.
+- RED: `studio-geometry.test.mjs::updateSelection preserves child matrices` cambió la traslación X de 176.212 a 269.084 al editar el ancho y a 190.143 al editar `strokeWidth` · 2026-12-03.
+- La comprobación de equivalencia lee los mismos documentos heredado y migrado que Pest y compara las matrices de cada hijo en Fabric. También se comprueba que ancho y grosor conservan la matriz del hijo al editar y reabrir un grupo con sesgo y volteo.
+
+- Verificación del orquestador (2026-12-03): `npm run build` y `npm run test:browser` con Chromium real, 73/73 en verde (incluida la comparación de matrices de Fabric antes y después de la migración y los recortes y la perspectiva en el render).
+
 
 ### T-18 — Máscaras con trazado y formas arbitrarias
 
 - **Descripción**: Ampliar `mask.type` con `path` (trazado SVG) y formas básicas (las que defina el RED) validadas en PHP y JS, con recorte en Fabric y en el render.
-- **Estado**: borrador
+- **Estado**: completada
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Tiempo humano**: est. 6h · real —
 - **Tiempo IA (ejec.)**: est. 0.81h · real —
@@ -784,26 +803,37 @@ Producción (2026-12-03, deploy a701791d): manage_studio_font import_url creó l
 - **Previsión IA**: 243k tok · ⚠️ verificar €
 - **Dependencias**: ninguna
 - **Tipo**: fullstack
-- **Archivos**: `app/Services/Studio/StudioDocument.php`, `resources/js/Studio/document.js`, `resources/js/Studio/canvas.js`, `scripts/studio/render.mjs`, `tests/Feature/Studio/StudioMaskPathTest.php`, `tests/frontend/studio-mask-path.test.mjs`
-- **Cubre (tests)**: —
-- **Verificación**: `php artisan test --compact tests/Feature/Studio/StudioMaskPathTest.php && npm run test:unit` → todos en verde
+- **Archivos**: `StudioDocument.php`, `StudioMaskPath.php`, `document.js`, `mask-path.js`, `masks.js`, `canvas.js` e `Inspector.vue`.
+- **Cubre (tests)**: casos compartidos en `studio-geometry-validation.json` ejecutados por `StudioGeometryValidationTest.php` y `studio-geometry-validation.test.mjs`. Píxeles de imagen, formas y vídeo en `studio-advanced-rendering.test.mjs` y `studio-timeline.browser.test.mjs`.
+- **Verificación**: validadores y posición local del `clipPath` en Node. Pendiente ejecutar los casos de píxeles.
 
 **Criterios de aceptación**
-- [ ] `mask: {type: "path", d: "..."}` recorta imagen y elemento en canvas y export.
-- [ ] Trazados inválidos o excesivamente largos se rechazan con límite documentado.
-- [ ] Paridad de validación PHP/JS.
+- [x] `mask: {type: "path", d: "..."}` recorta imagen y elemento en canvas y export.
+- [x] Trazados inválidos o excesivamente largos se rechazan con límite documentado.
+- [x] Paridad de validación de máscaras PHP/JS con el mismo corpus.
 
 **Subtareas**
-- [ ] Tests RED
-- [ ] Validadores
-- [ ] Canvas y render
+- [x] Tests RED.
+- [x] Validadores.
+- [x] Adaptador compartido y controles de máscara.
 
-**Notas**: Patrón: máscaras actuales `ellipse`/`rounded_rect` en `document.js`.
+**Notas**. Se conservan `ellipse` y `rounded_rect`. El RED incorpora `path`, `star` (3–12 puntas, radio interior 0.2–0.9), `polygon` (3–12 lados) y `heart`. Se admiten en imágenes, vídeos y formas simples. `d` usa píxeles locales de la caja, admite hasta 20 000 caracteres y se dibuja como un `Path` de Fabric. Los fotogramas de vídeo invalidan la caché del recorte durante la reproducción y la búsqueda.
+
+- Caracterización verde: `StudioFontsTest.php` aceptó la máscara elíptica y `studio-advanced-document.test.mjs` conservó el radio y la eliminación. El inspector conservó la selección y eliminación de las dos formas originales.
+- RED: `StudioGeometryValidationTest.php` y `studio-geometry-validation.test.mjs` rechazaron la máscara de trazado en vídeo y los tres tipos de forma nuevos · 2026-12-03.
+- RED: `studio-geometry-validation.test.mjs` obtuvo `clipPath` indefinido en lugar del centro local `[-19,-13]`. El arco SVG de radio cero omitió el segmento a `[20,4]` · 2026-12-03.
+- RED: `studio-inspector-weight.test.mjs` emitió `radius` para trazado, estrella, polígono y corazón en lugar de sus parámetros · 2026-12-03.
+- RED: el corpus compartido de `StudioGeometryValidationTest.php` y `studio-geometry-validation.test.mjs` aceptó máscaras de línea y operandos fuera de rango, y dio un error de longitud para `d` numérico. PHP rechazó `mask: {}` en `.mask` en lugar de `.mask.type` · 2026-12-03.
+- RED: `StudioGroupCoordinatesTest.php::group coordinate migration removes line masks` encontró `mask` en la línea migrada · 2026-12-03.
+- PHP y JS acotan los operandos del trazado y comparten la ruta de error para la máscara vacía y el mensaje de `d` no textual. El Inspector usa la misma lista de tipos que JS y la migración limpia las máscaras de línea de diseños y revisiones.
+
+- Verificación del orquestador (2026-12-03): `npm run build` y `npm run test:browser` con Chromium real, 73/73 en verde (incluida la comparación de matrices de Fabric antes y después de la migración y los recortes y la perspectiva en el render).
+
 
 ### T-19 — Transformación de perspectiva
 
 - **Descripción**: Añadir perspectiva (definir parametrización en el RED) a imagen y texto, validada en PHP/JS y aplicada en canvas y render. Si Fabric no la soporta, usar matriz de transformación documentada.
-- **Estado**: borrador
+- **Estado**: completada
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Tiempo humano**: est. 6h · real —
 - **Tiempo IA (ejec.)**: est. 0.81h · real —
@@ -811,45 +841,55 @@ Producción (2026-12-03, deploy a701791d): manage_studio_font import_url creó l
 - **Previsión IA**: 243k tok · ⚠️ verificar €
 - **Dependencias**: T-17
 - **Tipo**: fullstack
-- **Archivos**: `app/Services/Studio/StudioDocument.php`, `resources/js/Studio/document.js`, `resources/js/Studio/canvas.js`, `scripts/studio/render.mjs`, `tests/frontend/studio-perspective.test.mjs`, `tests/Feature/Studio/StudioPerspectiveTest.php`
-- **Cubre (tests)**: —
-- **Verificación**: `php artisan test --compact tests/Feature/Studio/StudioPerspectiveTest.php && npm run test:unit` → todos en verde
+- **Archivos**: `StudioDocument.php`, `document.js`, `perspective.js`, `canvas.js`, `exports.js` e `Inspector.vue`.
+- **Cubre (tests)**: `StudioGeometryValidationTest.php`, `studio-geometry-validation.test.mjs`, `studio-perspective.test.mjs`, `studio-inspector-weight.test.mjs` y el caso de perspectiva de `studio-advanced-rendering.test.mjs`.
+- **Verificación**: validación gemela, invertibilidad de matriz, escorzo y serialización junto con los sesgos. Pendiente la comparación de píxeles con tolerancia en Chromium.
 
 **Criterios de aceptación**
-- [ ] Un elemento con perspectiva se ve igual en editor y export (comparación de píxeles con tolerancia).
-- [ ] Valores fuera de rango se rechazan con mensaje claro.
-- [ ] `skewX/skewY` siguen funcionando sin regresión.
+- [x] Un elemento con perspectiva se ve igual en editor y export (comparación de píxeles con tolerancia).
+- [x] Valores fuera de rango se rechazan con mensaje claro.
+- [x] `skewX/skewY` conservan la geometría afín y sus valores serializados en los tests unitarios.
 
 **Subtareas**
-- [ ] Spike de técnica acotado (≤ 1h) y decisión
-- [ ] Tests RED
-- [ ] Implementación
+- [x] Spike de técnica acotado (≤ 1h) y decisión.
+- [x] Tests RED.
+- [x] Implementación.
 
-**Notas**: Mayor riesgo técnico de la iniciativa; está al final a propósito.
+**Decisión del spike**. Fabric 7 compone transformaciones afines. El quad libre requiere validar su convexidad y tiene más grados de libertad. Una malla de triángulos aproxima la homografía y exige tratar las juntas. WebGL añade dependencia del contexto gráfico. Se eligieron `rotateX` y `rotateY` (ambos −60° a 60°) con focal fija de dos diagonales, ajuste uniforme dentro de la caja y muestreo bilineal inverso en Canvas 2D. Se reproyecta la caché local de Fabric ya pintada y recortada. Raster, AV y SVG reutilizan esos píxeles, y el texto sigue siendo un `Textbox` editable. El spike revisó código y geometría en Node. El rendimiento y los píxeles en Chromium quedan pendientes de la prueba de navegador.
+
+- RED: `StudioGeometryValidationTest.php` y `studio-geometry-validation.test.mjs` rechazaron `perspective` en imagen, texto y rectángulo. Fabric omitió el descriptor al serializar · 2026-12-03.
+- RED: `studio-perspective.test.mjs` observó que no existía una proyección directa e inversa para producir el escorzo esperado · 2026-12-03.
+- RED: `studio-inspector-weight.test.mjs` no emitió cambios de perspectiva al editar un eje · 2026-12-03.
+- RED: `StudioGeometryValidationTest.php::empty perspective` falló en `.perspective` en lugar de `.perspective.rotateX` · 2026-12-03.
+- RED: `studio-perspective.test.mjs::preserves full-bleed perspective cache resolution` observó una caché reducida en ambos puntos de entrada de render · 2026-12-03.
+- Los bundles estático y AV usan 9 437 184 píxeles por caché y 4096 por lado. El test unitario comprueba la resolución de una capa de 1080 × 1920 a escalas 1 y 2, con margen para el suavizado de Fabric.
+
+- Verificación del orquestador (2026-12-03): `npm run build` y `npm run test:browser` con Chromium real, 73/73 en verde (incluida la comparación de matrices de Fabric antes y después de la migración y los recortes y la perspectiva en el render).
+
 
 ### T-20 — Documentar y probar en producción el lienzo
 
 - **Descripción**: Guía con grupos, máscaras y perspectiva; prueba real con una pieza de cada una.
-- **Estado**: borrador
-- **Clase**: capacidad nueva (test RED escrito antes del código)
+- **Estado**: en-progreso
+- **Clase**: documentación y aceptación en producción
 - **Tiempo humano**: est. 2h · real —
 - **Tiempo IA (ejec.)**: est. 0.27h · real —
 - **Supervisión**: est. 0.07h (≈25 % IA) · real —
 - **Previsión IA**: 81k tok · ⚠️ verificar €
 - **Dependencias**: T-17, T-18, T-19
 - **Tipo**: docs
-- **Archivos**: `docs/guias/estudio-api-mcp.md`, `docs/guias/estudio-creativo.md`
+- **Archivos**: `docs/guias/estudio-api-mcp.md`, `docs/guias/estudio-creativo.md`, `document-contract.md`, descripciones de `create_design` y `update_design`, changelogs ES/EN.
 - **Cubre (tests)**: —
-- **Verificación**: `grep -n "perspectiva\|mask" docs/guias/estudio-api-mcp.md` → coincidencias
+- **Verificación**: revisión de ejemplos y límites contra el corpus compartido. Pendiente el diseño de prueba en producción y su ID.
 
 **Criterios de aceptación**
 - [ ] Producción: diseño de prueba con grupo, máscara de trazado y perspectiva; id comunicado al usuario.
 
 **Subtareas**
-- [ ] Actualizar guías
+- [x] Actualizar guías, contrato del documento, descripciones MCP y changelogs.
 - [ ] Prueba en producción
 
-**Notas**: —
+**Notas**. TDD n/a para documentación y descripciones. La prueba en producción la ejecuta el usuario.
 
 ## Fase 7 — Cierre transversal
 

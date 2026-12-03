@@ -1,6 +1,7 @@
 import { normalizeTimelineDocument } from './timeline.js';
 import { normalizeChartSpec } from './chart-spec.js';
 import { FONT_WEIGHT_MESSAGE, STUDIO_FONT_WEIGHTS } from './font-weights.js';
+import { maskPathError } from './mask-path.js';
 
 /** The persisted document is application data, never executable Fabric JSON. */
 export const ELEMENT_TYPES = Object.freeze(['text', 'rect', 'ellipse', 'triangle', 'line', 'path', 'image', 'video', 'group', 'chart', 'table', 'connector']);
@@ -251,19 +252,52 @@ function normalizeTable(value, path) {
 
 const commonKeys = ['id', 'type', 'name', 'x', 'y', 'width', 'height', 'scaleX', 'scaleY', 'rotation', 'skewX', 'skewY', 'opacity', 'locked', 'visible', 'fill', 'stroke', 'strokeWidth', 'flipX', 'flipY', 'shadow'];
 const typeKeys = {
-    text: ['text', 'fontFamily', 'font_id', 'fontSize', 'fontWeight', 'fontStyle', 'textAlign', 'underline', 'lineHeight', 'charSpacing'],
-    rect: ['radius'], ellipse: [], triangle: [], line: ['x1', 'y1', 'x2', 'y2'], path: ['path'], chart: ['chart'], table: ['table'], connector: ['from', 'to', 'route', 'arrow', 'points'],
-    image: ['asset_id', 'cropX', 'cropY', 'filters', 'mask'], video: ['asset_id', 'cropX', 'cropY', 'filters', 'trimStart', 'trimEnd', 'volume', 'muted'], group: ['elements'],
+    text: ['text', 'fontFamily', 'font_id', 'fontSize', 'fontWeight', 'fontStyle', 'textAlign', 'underline', 'lineHeight', 'charSpacing', 'perspective'],
+    rect: ['radius', 'mask', 'perspective'], ellipse: ['mask'], triangle: ['mask'], line: ['x1', 'y1', 'x2', 'y2'], path: ['path', 'mask'], chart: ['chart'], table: ['table'], connector: ['from', 'to', 'route', 'arrow', 'points'],
+    image: ['asset_id', 'cropX', 'cropY', 'filters', 'mask', 'perspective'], video: ['asset_id', 'cropX', 'cropY', 'filters', 'trimStart', 'trimEnd', 'volume', 'muted', 'mask'], group: ['elements'],
 };
+export const STUDIO_MASK_ELEMENT_TYPES = Object.freeze(ELEMENT_TYPES.filter(type => typeKeys[type].includes('mask')));
+export const STUDIO_PERSPECTIVE_ELEMENT_TYPES = Object.freeze(ELEMENT_TYPES.filter(type => typeKeys[type].includes('perspective')));
+
+const maskKeys = {
+    ellipse: [], rounded_rect: ['radius'], path: ['d'], star: ['points', 'innerRadius'], polygon: ['sides'], heart: [],
+};
+
+function normalizeMask(mask, path) {
+    if (!plain(mask)) fail(path, 'La máscara debe ser un objeto.');
+    const { type } = mask;
+    if (typeof type !== 'string' || !Object.hasOwn(maskKeys, type)) {
+        fail(`${path}.type`, 'La máscara debe ser ellipse, rounded_rect, path, star, polygon o heart.');
+    }
+    keys(mask, ['type', ...maskKeys[type]], path);
+    const count = key => {
+        if (!Number.isInteger(mask[key]) || mask[key] < 3 || mask[key] > 12) {
+            fail(`${path}.${key}`, 'Indica un entero entre 3 y 12.');
+        }
+        return mask[key];
+    };
+    switch (type) {
+        case 'path': {
+            const error = maskPathError(mask.d);
+            if (error) fail(`${path}.d`, error);
+            return { type, d: mask.d };
+        }
+        case 'rounded_rect': return { type, radius: number(mask.radius, 0, 16000, `${path}.radius`, 0) };
+        case 'star': return { type, points: count('points'), innerRadius: number(mask.innerRadius, 0.2, 0.9, `${path}.innerRadius`) };
+        case 'polygon': return { type, sides: count('sides') };
+        default: return { type };
+    }
+}
 
 function normalizeElement(value, path, ids, count, depth) {
     if (++count.value > DOCUMENT_LIMITS.elements || depth > DOCUMENT_LIMITS.depth) fail(path, 'se supera el límite de capas o grupos.');
     const type = oneOf(value?.type, ELEMENT_TYPES, `${path}.type`);
     keys(value, [...commonKeys, ...typeKeys[type]], path);
     const defaults = newElement(type);
+    const coordinateMax = depth > 1 ? 48500 : 32000;
     const result = {
         id: identity(value.id, `${path}.id`, ids), type, name: text(value.name, 255, `${path}.name`, defaults.name),
-        x: number(value.x, -32000, 32000, `${path}.x`, defaults.x), y: number(value.y, -32000, 32000, `${path}.y`, defaults.y),
+        x: number(value.x, -32000, coordinateMax, `${path}.x`, defaults.x), y: number(value.y, -32000, coordinateMax, `${path}.y`, defaults.y),
         width: number(value.width, type === 'chart' ? 160 : 0, type === 'chart' ? 8000 : 32000, `${path}.width`, defaults.width), height: number(value.height, type === 'chart' ? 160 : 0, type === 'chart' ? 8000 : 32000, `${path}.height`, defaults.height),
         scaleX: number(value.scaleX, 0.01, 100, `${path}.scaleX`, 1), scaleY: number(value.scaleY, 0.01, 100, `${path}.scaleY`, 1),
         rotation: number(value.rotation, -360, 360, `${path}.rotation`, 0), skewX: number(value.skewX, -89, 89, `${path}.skewX`, 0), skewY: number(value.skewY, -89, 89, `${path}.skewY`, 0),
@@ -327,11 +361,14 @@ function normalizeElement(value, path, ids, count, depth) {
         result.volume = number(value.volume, 0, 1, `${path}.volume`, 1);
         result.muted = bool(value.muted, `${path}.muted`);
     }
-    if (type === 'image' && value.mask != null) {
-        keys(value.mask, ['type', 'radius'], `${path}.mask`);
-        const shape = oneOf(value.mask.type, ['ellipse', 'rounded_rect'], `${path}.mask.type`);
-        if (shape === 'ellipse' && Object.hasOwn(value.mask, 'radius')) fail(`${path}.mask.radius`, 'solo se admite en la máscara rectangular.');
-        result.mask = shape === 'ellipse' ? { type: shape } : { type: shape, radius: number(value.mask.radius, 0, 16000, `${path}.mask.radius`, 0) };
+    if (value.mask != null) result.mask = normalizeMask(value.mask, `${path}.mask`);
+    if (value.perspective != null) {
+        const perspective = value.perspective;
+        keys(perspective, ['rotateX', 'rotateY'], `${path}.perspective`);
+        result.perspective = {
+            rotateX: number(perspective.rotateX, -60, 60, `${path}.perspective.rotateX`),
+            rotateY: number(perspective.rotateY, -60, 60, `${path}.perspective.rotateY`),
+        };
     }
     if (type === 'group') {
         if (!Array.isArray(value.elements) || value.elements.length === 0) fail(`${path}.elements`, 'el grupo debe contener elementos.');

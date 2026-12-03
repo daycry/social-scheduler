@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue';
-import { MAX_SHADOWS, STUDIO_DOCUMENT_COLORS, addShadowLayer, removeShadowLayer, shadowLayers, withGradientType, withShadowLayer } from '@/Studio/document';
+import { MAX_SHADOWS, STUDIO_DOCUMENT_COLORS, STUDIO_MASK_ELEMENT_TYPES, STUDIO_PERSPECTIVE_ELEMENT_TYPES, addShadowLayer, removeShadowLayer, shadowLayers, withGradientType, withShadowLayer } from '@/Studio/document';
 import { resolveStudioFont, studioFontGroups, studioFontWeightChoices } from '@/Studio/fonts';
 const props = defineProps({ selection: { type: Array, default: () => [] }, kit: Object, fonts: { type: Array, default: () => [] }, imageBusy: Boolean, chartLoading: Boolean });
 const emit = defineEmits(['patch', 'action', 'remove-background', 'edit-chart']);
@@ -56,7 +56,26 @@ function chooseWeight(value) {
     emit('patch', { fontWeight, font_id: null, ...(family.value === item.value?.fontFamily ? {} : { fontFamily: family.value }) });
 }
 function chooseMask(type) {
-    patch('mask', type === 'none' ? null : type === 'ellipse' ? { type } : { type, radius: Math.min(24, item.value.width / 2, item.value.height / 2) });
+    const { width, height } = item.value;
+    switch (type) {
+        case 'none': patch('mask', null); break;
+        case 'rounded_rect': patch('mask', { type, radius: Math.min(24, width / 2, height / 2) }); break;
+        case 'path': patch('mask', { type, d: `M0 0 H${width} V${height} H0 Z` }); break;
+        case 'star': patch('mask', { type, points: 5, innerRadius: 0.5 }); break;
+        case 'polygon': patch('mask', { type, sides: 6 }); break;
+        default: patch('mask', { type });
+    }
+}
+const maskNumber = (key, event) => {
+    if (event.target.value !== '' && event.target.validity.valid) {
+        patch('mask', { ...item.value.mask, [key]: Number(event.target.value) });
+    }
+};
+function patchPerspective(axis, value) {
+    const angle = Number(value);
+    if (value === '' || !Number.isFinite(angle) || angle < -60 || angle > 60) return;
+    const perspective = { rotateX: 0, rotateY: 0, ...item.value.perspective, [axis]: angle };
+    patch('perspective', perspective.rotateX || perspective.rotateY ? perspective : null);
 }
 </script>
 <template>
@@ -469,18 +488,23 @@ function chooseMask(type) {
                         ></div
                     >
                 </template>
-                <template v-if="item.type === 'image'">
+                <template v-if="selection.every(layer => STUDIO_MASK_ELEMENT_TYPES.includes(layer.type))">
                     <div class="space-y-3 border-t border-border-subtle pt-4"
-                        ><h3 class="font-semibold">Máscara y fondo</h3
+                        ><h3 class="font-semibold">Recorte con máscara</h3
                         ><label class="block space-y-1"
-                            >Máscara de imagen<select
+                            >{{ item.type === 'image' ? 'Máscara de imagen' : 'Máscara'
+                            }}<select
                                 class="field text-xs"
-                                aria-label="Máscara de imagen"
+                                :aria-label="item.type === 'image' ? 'Máscara de imagen' : 'Máscara'"
                                 :value="item.mask?.type ?? 'none'"
                                 @change="chooseMask($event.target.value)"
                                 ><option value="none">Sin máscara</option
                                 ><option value="ellipse">Elipse</option
-                                ><option value="rounded_rect">Rectángulo redondeado</option></select
+                                ><option value="rounded_rect">Rectángulo redondeado</option
+                                ><option value="path">Trazado SVG</option
+                                ><option value="star">Estrella</option
+                                ><option value="polygon">Polígono</option
+                                ><option value="heart">Corazón</option></select
                             ></label
                         ><label v-if="item.mask?.type === 'rounded_rect'" class="block space-y-1"
                             >Radio de la máscara<input
@@ -489,18 +513,68 @@ function chooseMask(type) {
                                 aria-label="Radio de la máscara"
                                 min="0"
                                 max="16000"
-                                step="1"
+                                step="any"
                                 :value="item.mask.radius"
-                                @change="patch('mask',{ type:'rounded_rect', radius:Number($event.target.value) })" /></label
-                        ><button
-                            type="button"
-                            class="w-full rounded-lg border border-accent-border bg-accent-soft px-3 py-2 text-xs font-medium text-accent-strong hover:bg-accent-marker disabled:opacity-50"
-                            :disabled="imageBusy"
-                            @click="emit('remove-background',item.asset_id)"
-                            >Quitar fondo de imagen seleccionada</button
-                        ><p class="text-[10px] leading-relaxed text-foreground-subtle"
-                            >Genera otra imagen para conservar el original y sus ajustes.</p
-                        ></div
+                                @change="maskNumber('radius', $event)" /></label
+                        ><label v-if="item.mask?.type === 'path'" class="block space-y-1"
+                            >Datos del trazado SVG<textarea
+                                class="field text-xs"
+                                rows="3"
+                                maxlength="20000"
+                                :value="item.mask.d"
+                                @change="patch('mask', { type: 'path', d: $event.target.value })"
+                            /></label
+                        ><label
+                            v-if="item.mask?.type === 'star' || item.mask?.type === 'polygon'"
+                            class="block space-y-1"
+                            >{{ item.mask.type === 'star' ? 'Puntas' : 'Lados'
+                            }}<input
+                                type="number"
+                                class="field text-xs"
+                                min="3"
+                                max="12"
+                                :value="item.mask.points ?? item.mask.sides"
+                                @change="maskNumber(item.mask.type === 'star' ? 'points' : 'sides', $event)" /></label
+                        ><label v-if="item.mask?.type === 'star'" class="block space-y-1"
+                            >Radio interior de la estrella<input
+                                type="number"
+                                class="field text-xs"
+                                min="0.2"
+                                max="0.9"
+                                step="any"
+                                :value="item.mask.innerRadius"
+                                @change="maskNumber('innerRadius', $event)" /></label
+                    ></div>
+                </template>
+                <div
+                    v-if="selection.length === 1 && STUDIO_PERSPECTIVE_ELEMENT_TYPES.includes(item.type)"
+                    class="space-y-2 border-t border-border-subtle pt-4"
+                >
+                    <h3 class="font-semibold">Perspectiva</h3>
+                    <div class="grid grid-cols-2 gap-2">
+                        <label v-for="axis in ['rotateX', 'rotateY']" :key="axis" class="space-y-1">
+                            {{ axis === 'rotateX' ? 'Eje X (°)' : 'Eje Y (°)' }}
+                            <input
+                                type="number"
+                                class="field text-xs"
+                                min="-60"
+                                max="60"
+                                step="any"
+                                :value="item.perspective?.[axis] ?? 0"
+                                @change="patchPerspective(axis, $event.target.value)"
+                            />
+                        </label>
+                    </div>
+                </div>
+                <template v-if="item.type === 'image'">
+                    <button
+                        type="button"
+                        class="w-full rounded-lg border border-accent-border bg-accent-soft px-3 py-2 text-xs font-medium text-accent-strong hover:bg-accent-marker disabled:opacity-50"
+                        :disabled="imageBusy"
+                        @click="emit('remove-background', item.asset_id)"
+                        >Quitar fondo de imagen seleccionada</button
+                    ><p class="text-[10px] leading-relaxed text-foreground-subtle"
+                        >Genera otra imagen para conservar el original y sus ajustes.</p
                     >
                 </template>
                 <template v-if="item.type === 'video'"

@@ -5,6 +5,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — Studio masks and perspective
+
+- Images, videos, and shapes support SVG path, star, polygon, and heart masks. Images, text, and rectangles support X and Y perspective through **Properties** and MCP.
+
+### Fixed — Studio group positioning
+
+- Child coordinates start at the top-left of their immediate group. A migration preserves the visual positions in saved designs and revisions.
+
 ### Changed — Studio system templates
 
 - Studio has 40 system templates across 12 editorial families, with layouts composed for each format, editable fields, and staggered entrances in stories. `create_design` can start from a catalog key and use the brand kit.

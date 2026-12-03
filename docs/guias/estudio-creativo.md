@@ -10,6 +10,14 @@ Abre **Estudio** y selecciona la marca en la cabecera. Cada marca conserva sus d
 
 En **Identidad de marca** guarda paleta, familias tipográficas, guía y voz. Las familias deben estar disponibles en el equipo o servidor que renderiza; escribir el nombre de una fuente no la instala. Las plantillas usan los estilos de la marca y crean copias independientes.
 
+## Grupos, máscaras y perspectiva
+
+- **Grupos.** Cada capa hija se sitúa desde la esquina superior izquierda de su grupo. Si el grupo está en `x=80` y el hijo en `x=0`, el hijo empieza en `x=80` antes de aplicar otras transformaciones del grupo. Mover el grupo mueve todas sus capas. Los diseños guardados conservan su posición al actualizarse.
+- **Máscaras.** Selecciona una imagen, un vídeo o una forma y abre **Propiedades → Recorte con máscara**. Puedes elegir elipse, rectángulo redondeado, estrella, polígono o corazón. **Trazado SVG** acepta los datos `d` de un trazado de hasta 20 000 caracteres. Por ejemplo, `M0 0 H200 L0 120 Z` recorta un triángulo en una capa de 200 × 120 px. **Sin máscara** vuelve a mostrar la capa completa.
+- **Perspectiva.** Selecciona una imagen, un texto o un rectángulo y ajusta **Eje X** y **Eje Y** en **Perspectiva**, de −60° a 60°. Vuelve a 0° en ambos ejes para recuperar la vista plana. El texto sigue editable. En una exportación SVG, las capas con perspectiva se incrustan como imágenes.
+
+El editor, las vistas previas y las exportaciones utilizan la misma geometría. Si trabajas con un agente, consulta los [campos del documento](estudio-api-mcp.md#grupos-máscaras-y-perspectiva).
+
 ## Reutilizar plantillas, identidad y tamaños
 
 Desde el editor, **Guardar como plantilla** crea una copia en la biblioteca de la marca. Puedes incluir campos de texto como `{{nombre}}` o `{{fecha}}`, también dentro de grupos. En el catálogo, filtra **Plantillas** y pulsa **Usar plantilla**: rellena los campos y el nombre del nuevo diseño. Los valores se insertan como texto literal; puedes dejarlos vacíos o conservar espacios. Cambiar la copia no cambia la plantilla.

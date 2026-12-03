@@ -51,3 +51,37 @@ test('inspector offers all system weights and only active weights of the selecte
     state.chooseWeight('800');
     assert.deepEqual(patches, [['patch', { font_id: null, fontWeight: 800 }]]);
 });
+
+test('inspector can set and clear the original image masks', () => {
+    const { props, patches, state } = inspector();
+    props.selection[0] = { type: 'image', width: 64, height: 40 };
+    for (const type of ['ellipse', 'rounded_rect', 'none']) state.chooseMask(type);
+    assert.deepEqual(patches, [
+        ['patch', { mask: { type: 'ellipse' } }],
+        ['patch', { mask: { type: 'rounded_rect', radius: 20 } }],
+        ['patch', { mask: null }],
+    ]);
+});
+
+test('inspector emits valid default masks for a video layer', () => {
+    const { props, patches, state } = inspector();
+    props.selection[0] = { type: 'video', width: 64, height: 40 };
+    for (const type of ['path', 'star', 'polygon', 'heart']) state.chooseMask(type);
+    assert.deepEqual(patches, [
+        ['patch', { mask: { type: 'path', d: 'M0 0 H64 V40 H0 Z' } }],
+        ['patch', { mask: { type: 'star', points: 5, innerRadius: 0.5 } }],
+        ['patch', { mask: { type: 'polygon', sides: 6 } }],
+        ['patch', { mask: { type: 'heart' } }],
+    ]);
+});
+
+test('inspector changes one perspective axis and can return a layer to flat', () => {
+    const { props, patches, state } = inspector();
+    props.selection[0] = { type: 'text', perspective: { rotateX: 0, rotateY: -30 } };
+    state.patchPerspective('rotateX', '12.5');
+    state.patchPerspective('rotateY', '0');
+    assert.deepEqual(patches, [
+        ['patch', { perspective: { rotateX: 12.5, rotateY: -30 } }],
+        ['patch', { perspective: null }],
+    ]);
+});

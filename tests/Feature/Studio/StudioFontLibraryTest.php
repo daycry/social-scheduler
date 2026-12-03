@@ -76,7 +76,9 @@ test('Studio FontLibrary migration rewrites nested designs and revisions, rehash
     $expected['pages'][0]['elements'][0]['elements'][2]['fontFamily'] = 'Lora';
     $expected['timeline']['captions']['style']['fontFamily'] = 'Inter';
     $assertStored($expected);
-    expect($rows[0]->value('thumbnail_revision'))->toBeNull();
+    expect($rows[0]->value('thumbnail_revision'))->toBeNull()
+        ->and($design->refresh()->revision)->toBe(1)
+        ->and($design->revisions()->count())->toBe(1);
     expect($workspace->value('source_metadata'))->toBeNull();
 
     $migration->down();

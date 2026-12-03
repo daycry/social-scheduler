@@ -107,6 +107,25 @@ test('Studio font MCP applies optional metadata and normalizes bytes the same wa
     expect($sources)->toBe(array_fill(0, 2, hash('sha256', $bytes)));
 });
 
+test('Studio font MCP lists numeric weights for two files in one family', function () {
+    $url = 'https://cdn.jsdelivr.net/fixture.woff';
+    $bytes = file_get_contents(base_path('tests/Fixtures/fonts/StudioFixture.woff'));
+    Http::fake(fn () => Http::response($bytes));
+    foreach ([300, 800] as $weight) {
+        [$error, $data] = $this->callTool($this->key, 'manage_studio_font', [
+            'action' => 'import_url', 'brand_id' => $this->brand->id, 'url' => $url, 'family' => 'Atlas', 'weight' => $weight,
+        ]);
+        expect($error)->toBeFalse(is_string($data) ? $data : '');
+        expect(StudioFont::withoutUserScope()->findOrFail($data['font']['id'])->weight)->toBe($weight);
+    }
+
+    $reader = $this->mcpKey($this->user, ['designs:read']);
+    [$error, $data] = $this->callTool($reader, 'manage_studio_font', ['action' => 'list', 'brand_id' => $this->brand->id]);
+    expect($error)->toBeFalse()
+        ->and(array_column($data['fonts'], 'family'))->toBe(['Atlas', 'Atlas'])
+        ->and(array_column($data['fonts'], 'weight'))->toBe([800, 300]);
+});
+
 test('Studio font MCP rejects an invalid or inaccessible source without storing the font', function (string $url, string $bytes, array $limits, string $message) {
     config($limits);
     Http::fake(['cdn.jsdelivr.net/*' => Http::response($bytes, 200, ['Content-Type' => 'font/woff2'])]);

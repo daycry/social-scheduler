@@ -1,6 +1,8 @@
 <script setup>
 import { computed } from 'vue';
 import { MAX_SHADOWS, STUDIO_DOCUMENT_COLORS, addShadowLayer, removeShadowLayer, shadowLayers, withGradientType, withShadowLayer } from '@/Studio/document';
+import { STUDIO_FONT_WEIGHTS } from '@/Studio/font-weights';
+import { resolveStudioFont } from '@/Studio/fonts';
 const props = defineProps({ selection: { type: Array, default: () => [] }, kit: Object, fonts: { type: Array, default: () => [] }, imageBusy: Boolean, chartLoading: Boolean });
 const emit = defineEmits(['patch', 'action', 'remove-background', 'edit-chart']);
 const item = computed(() => props.selection[0]);
@@ -26,14 +28,33 @@ const removeRow = () => tableRows.value > 1 && patchTable({ rows: item.value.tab
 const addColumn = () => tableCols.value < 12 && patchTable({ rows: item.value.table.rows.map(row => [...row, '']) });
 const removeColumn = () => tableCols.value > 1 && patchTable({ rows: item.value.table.rows.map(row => row.slice(0, -1)) });
 const colors = computed(() => props.kit?.palette ?? []);
-const localFamilies = computed(() => [...new Set(['Arial', 'Georgia', 'Verdana', 'Trebuchet MS', 'Times New Roman', ...(props.kit?.fonts ?? []), ...(item.value?.font_id ? [] : [item.value?.fontFamily])].filter(Boolean))]);
-const fontChoices = computed(() => props.fonts.filter(font => !font.archived_at || font.id === item.value?.font_id));
-const fontValue = computed(() => item.value?.font_id ? `font:${item.value.font_id}` : `local:${item.value?.fontFamily ?? 'Arial'}`);
+const activeFonts = computed(() => props.fonts.filter(font => font.status === 'ready' && !font.archived_at));
+const brandFamilies = computed(() => [...new Set(activeFonts.value.map(font => font.family))].sort());
+const fontChoices = computed(() => props.fonts.filter(font => font.status === 'ready' && (!font.archived_at || font.id === item.value?.font_id)));
+const pinnedFont = computed(() => fontChoices.value.find(font => font.id === item.value?.font_id));
+const family = computed(() => pinnedFont.value?.family ?? item.value?.fontFamily ?? 'Arial');
+const localFamilies = computed(() => [...new Set(['Arial', 'Georgia', 'Verdana', 'Trebuchet MS', 'Times New Roman', ...(props.kit?.fonts ?? []), family.value])].filter(name => !brandFamilies.value.includes(name)));
+const fontValue = computed(() => pinnedFont.value ? `font:${pinnedFont.value.id}` : `${brandFamilies.value.includes(family.value) ? 'family' : 'local'}:${family.value}`);
+const documentWeight = weight => Math.round(weight / 100) * 100;
+const weightValue = computed(() => item.value?.fontWeight ?? (pinnedFont.value ? documentWeight(pinnedFont.value.weight) : 400));
+const weightChoices = computed(() => {
+    const weights = fontChoices.value.filter(font => font.family === family.value).map(font => documentWeight(font.weight));
+    return weights.length ? [...new Set([...weights, weightValue.value])].sort((a, b) => a - b) : STUDIO_FONT_WEIGHTS;
+});
 function chooseFont(value) {
     if (value.startsWith('font:')) {
-        const font = props.fonts.find(entry => entry.id === Number(value.slice(5)));
-        if (font) emit('patch', { font_id: font.id, fontFamily: font.family, fontStyle: font.style === 'italic' ? 'italic' : 'normal', fontWeight: font.weight >= 600 ? 'bold' : 'normal' });
-    } else emit('patch', { font_id: null, fontFamily: value.slice(6) });
+        const font = fontChoices.value.find(entry => entry.id === Number(value.slice(5)));
+        if (font) emit('patch', { font_id: font.id, fontFamily: font.family, fontStyle: font.style, fontWeight: documentWeight(font.weight) });
+        return;
+    }
+    const fontFamily = value.slice(value.indexOf(':') + 1);
+    const font = resolveStudioFont({ fontFamily, fontWeight: weightValue.value, fontStyle: item.value?.fontStyle }, activeFonts.value);
+    emit('patch', { font_id: null, fontFamily, fontWeight: font ? documentWeight(font.weight) : weightValue.value });
+}
+function chooseWeight(value) {
+    const fontWeight = Number(value);
+    if (!weightChoices.value.includes(fontWeight)) return;
+    emit('patch', { fontWeight, font_id: null, ...(family.value === item.value?.fontFamily ? {} : { fontFamily: family.value }) });
 }
 function chooseMask(type) {
     patch('mask', type === 'none' ? null : type === 'ellipse' ? { type } : { type, radius: Math.min(24, item.value.width / 2, item.value.height / 2) });
@@ -86,6 +107,13 @@ function chooseMask(type) {
                                     :value="`local:${family}`"
                                     >{{ family }}</option
                                 ></optgroup
+                            ><optgroup v-if="brandFamilies.length" label="Familias de esta marca"
+                                ><option
+                                    v-for="name in brandFamilies"
+                                    :key="name"
+                                    :value="`family:${name}`"
+                                    >{{ name }}</option
+                                ></optgroup
                             ><optgroup v-if="fontChoices.length" label="Archivos de esta marca"
                                 ><option v-for="font in fontChoices" :key="font.id" :value="`font:${font.id}`"
                                     >{{ font.name }} · {{ font.style }}
@@ -95,7 +123,7 @@ function chooseMask(type) {
                             ></select
                         ></label
                     >
-                    <p v-if="item.font_id" class="text-[10px] leading-relaxed text-accent-strong"
+                    <p v-if="matchedFont" class="text-[10px] leading-relaxed text-accent-strong"
                         >Este texto utiliza un archivo tipográfico de la marca, también en sus exportaciones.</p
                     >
                     <div class="grid grid-cols-2 gap-2"
@@ -119,13 +147,16 @@ function chooseMask(type) {
                             ></label
                         ></div
                     >
+                    <label class="block space-y-1 font-medium"
+                        >Peso tipográfico<select
+                            class="field text-xs"
+                            :value="weightValue"
+                            @change="chooseWeight($event.target.value)"
+                        >
+                            <option v-for="weight in weightChoices" :key="weight" :value="weight">{{ weight }}</option>
+                        </select></label
+                    >
                     <div class="flex gap-2"
-                        ><button
-                            type="button"
-                            class="btn-toggle font-bold"
-                            :aria-pressed="item.fontWeight === 'bold'"
-                            @click="patch('fontWeight', item.fontWeight === 'bold' ? 'normal' : 'bold')"
-                            >Negrita</button
                         ><button
                             type="button"
                             class="btn-toggle italic"

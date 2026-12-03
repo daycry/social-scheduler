@@ -4,9 +4,12 @@ namespace App\Services\Studio;
 
 use App\Jobs\Studio\DeleteStudioFontFile;
 use App\Models\Brand;
+use App\Models\Studio\Design;
+use App\Models\Studio\DesignRevision;
 use App\Models\Studio\StudioFont;
 use App\Models\User;
 use App\Support\Ownership;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Collection;
@@ -104,9 +107,9 @@ class StudioFonts
             try {
                 abort_unless(Storage::disk($disk)->put($path, $bytes), 503, 'No se pudo guardar la tipografía.');
 
-                return StudioFont::create(['user_id' => $user->id, 'brand_id' => $brand->id, 'name' => filled($name) ? trim($name) : mb_substr($file->getClientOriginalName(), 0, 255),
+                return DB::transaction(fn () => StudioFont::create(['user_id' => $user->id, 'brand_id' => $brand->id, 'name' => filled($name) ? trim($name) : mb_substr($file->getClientOriginalName(), 0, 255),
                     'family' => $family ?? $info['family'], 'style' => $info['style'], 'weight' => $weight ?? $info['weight'], 'format' => 'woff2', 'mime' => 'font/woff2',
-                    'size' => strlen($bytes), 'sha256' => hash('sha256', $bytes), 'source_sha256' => hash('sha256', $input), 'disk' => $disk, 'path' => $path, 'status' => 'ready']);
+                    'size' => strlen($bytes), 'sha256' => hash('sha256', $bytes), 'source_sha256' => hash('sha256', $input), 'disk' => $disk, 'path' => $path, 'status' => 'ready']));
             } catch (Throwable $e) {
                 try {
                     Storage::disk($disk)->delete($path);
@@ -151,20 +154,24 @@ class StudioFonts
 
     public static function idsFromDocument(array $document): array
     {
-        $ids = [];
-        if (isset($document['timeline']['captions']['style']['font_id'])) {
-            $ids[(int) $document['timeline']['captions']['style']['font_id']] = true;
+        return array_values(array_unique(array_map('intval', array_filter(array_column(self::documentStyles($document), 'font_id')))));
+    }
+
+    private static function documentStyles(array $document): array
+    {
+        $styles = [];
+        if (isset($document['timeline']['captions']['style'])) {
+            $styles[] = $document['timeline']['captions']['style'];
         }
-        $walk = function (array $elements) use (&$walk, &$ids): void {
+        $walk = function (array $elements) use (&$walk, &$styles): void {
             foreach ($elements as $element) {
-                if (($element['type'] ?? null) === 'text' && isset($element['font_id'])) {
-                    $ids[(int) $element['font_id']] = true;
-                }
-                if (($element['type'] ?? null) === 'chart' && isset($element['chart']['style']['font_id'])) {
-                    $ids[(int) $element['chart']['style']['font_id']] = true;
-                }
-                if (($element['type'] ?? null) === 'group' && is_array($element['elements'] ?? null)) {
-                    $walk($element['elements']);
+                switch ($element['type'] ?? null) {
+                    case 'text': $styles[] = $element;
+                        break;
+                    case 'chart': $styles[] = $element['chart']['style'] ?? [];
+                        break;
+                    case 'group': $walk($element['elements'] ?? []);
+                        break;
                 }
             }
         };
@@ -172,7 +179,74 @@ class StudioFonts
             $walk($page['elements'] ?? []);
         }
 
+        return $styles;
+    }
+
+    public function activeCatalog(User $user, Brand $brand): array
+    {
+        $this->assertBrand($user, $brand);
+
+        return $this->activeFonts($user->id, $brand->id)->latest('id')->get()->map(fn ($font) => $this->present($font))->all();
+    }
+
+    public function resolvedIdsFromDocument(int $ownerId, int $brandId, array $document): array
+    {
+        $styles = self::documentStyles($document);
+        $ids = array_fill_keys(array_map('intval', array_filter(array_column($styles, 'font_id'))), true);
+        $implicit = array_filter($styles, fn ($style) => ! isset($style['font_id']));
+        if ($implicit === []) {
+            return array_keys($ids);
+        }
+
+        $families = array_unique(array_map(fn ($style) => $style['fontFamily'] ?? 'Arial', $implicit));
+        $catalog = $this->activeFonts($ownerId, $brandId)->whereIn('family', $families)
+            ->get(['id', 'family', 'weight', 'style'])->groupBy('family');
+        foreach ($implicit as $style) {
+            $fonts = $catalog->get($style['fontFamily'] ?? 'Arial');
+            if ($fonts === null) {
+                continue;
+            }
+            $font = $this->closestFace($fonts, $style);
+            $ids[$font->id] = true;
+        }
+
         return array_keys($ids);
+    }
+
+    private function closestFace(Collection $fonts, array $style): StudioFont
+    {
+        $weight = $style['fontWeight'] ?? 400;
+        $fontStyle = $style['fontStyle'] ?? 'normal';
+
+        // Same ordering as resolveStudioFont in the browser.
+        return $fonts->sortBy(fn (StudioFont $font) => [abs($font->weight - $weight), -$font->weight, $font->style !== $fontStyle, $font->id])->first();
+    }
+
+    private function resolvesInHistory(StudioFont $font): bool
+    {
+        if ($font->archived_at !== null || $font->status !== 'ready') {
+            return false;
+        }
+
+        $faces = $this->activeFonts($font->user_id, $font->brand_id)->where('family', $font->family)
+            ->get(['id', 'family', 'weight', 'style'])->whereStrict('family', $font->family);
+        $designs = Design::ownedBy($font->user_id)->withTrashed()->where('brand_id', $font->brand_id)->select('id');
+        $revisions = DesignRevision::ownedBy($font->user_id)->whereIn('design_id', $designs)->select('id', 'document')->lazyById(100);
+        foreach ($revisions as $revision) {
+            foreach (self::documentStyles($revision->document) as $style) {
+                if (! isset($style['font_id']) && ($style['fontFamily'] ?? 'Arial') === $font->family
+                    && $this->closestFace($faces, $style)->id === $font->id) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private function activeFonts(int $ownerId, int $brandId): Builder
+    {
+        return StudioFont::ownedBy($ownerId)->where('brand_id', $brandId)->where('status', 'ready')->whereNull('archived_at');
     }
 
     public function present(StudioFont $font, bool $api = false): array
@@ -206,15 +280,18 @@ class StudioFonts
 
     public function neededFor(User $user, Brand $brand, array $document, bool $api = false): array
     {
-        return $this->many($user, $brand, self::idsFromDocument($document))->map(fn ($font) => $this->present($font, $api))->values()->all();
+        return $this->many($user, $brand, $this->resolvedIdsFromDocument($user->id, $brand->id, $document))
+            ->map(fn ($font) => $this->present($font, $api))->values()->all();
     }
 
     public function archive(User $user, Brand $brand, int $id, bool $archived): StudioFont
     {
-        $font = $this->owned($user, $brand, $id);
-        $font->forceFill(['archived_at' => $archived ? now() : null])->save();
+        return DB::transaction(function () use ($user, $brand, $id, $archived) {
+            $font = $this->owned($user, $brand, $id);
+            $font->forceFill(['archived_at' => $archived ? now() : null])->save();
 
-        return $font;
+            return $font;
+        });
     }
 
     public function delete(User $user, Brand $brand, int $id): void
@@ -223,7 +300,8 @@ class StudioFonts
         DB::transaction(function () use ($user, $brand, $id): void {
             $font = StudioFont::ownedBy($user->id)->where('brand_id', $brand->id)->lockForUpdate()->findOrFail($id);
             abort_if(DB::table('studio_font_usages')->where('font_id', $id)->exists()
-                || DB::table('studio_brand_kit_fonts')->where('font_id', $id)->exists(), 409, 'Esta tipografía está en uso en un kit o en el historial de un diseño.');
+                || DB::table('studio_brand_kit_fonts')->where('font_id', $id)->exists()
+                || $this->resolvesInHistory($font), 409, 'Esta tipografía está en uso en un kit o en el historial de un diseño.');
             if ($font->delete()) {
                 DB::afterCommit(fn () => $this->deleteFile($font));
             }

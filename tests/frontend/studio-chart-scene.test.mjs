@@ -44,16 +44,16 @@ test('vertical y-title retains rotated placement against the reserved value-labe
     // pre-layout goldens and exact deltas remain in t12-chart-value-labels1.
     // Full none scenes and original tables/bar semantics are checked separately.
     const baseline = {
-        bar: '0078ce98e72eb6d03ce27b72f4d4dfe41f405a9686841cffdeb197cf8754491a',
-        column: '30c536cbbdf9886495ce518604abda187fa90f4118e61aa2e36a42c689b70cbb',
-        'bar-grouped': '79f795bc64708f156be8661972320a3d754120b9c9089eaacfee09a40fe09ec5',
-        'column-grouped': '3a5c13c459f26a92997f989f9ad7d2bce70493e9e3c09fbfa3637d537ded1734',
-        'bar-stacked': '61bddcb03486703d523f73198522b6638efe4ed39fca0278f1734a6c2470efb2',
-        'column-stacked': '0c34139b3e3a12e25b57af05380f726f64af441f25bb8af4abb9e213ee9ae7bb',
-        'bar-proportional': '3efe7f98bd4ebc3772f69afde0030c44574a6f270b6dfa361b6e33b41c8bf34c',
-        'column-proportional': 'a8233498e2cc03d6242c578547480248c6b63441f3485053dd9e6ebda21ecad2',
-        'bar-multicolor': '98ba951fe2758b1dfd0c335ca5c44dd811ad1d5b9adba1978e0482913eb86101',
-        'column-multicolor': '3698d943a443bfc5882f1b492c4641e8960e4c136be150382f047f0f0b53d871',
+        bar: '8422aa9f2357e3b56f663b2d0ea269fb1b70e4c8c97e5b60075440ebf4db2e86',
+        column: '76eb937763eb3e715396f78102e05fe40a12cd90696a3681c2f09ac748115cce',
+        'bar-grouped': 'e77b9352bd461d4a0163ed4c371b35f2715cca57d36d0a6113cea9ad0d153484',
+        'column-grouped': '27eedf3883224adc909689614f399b4e6c6d3bcb0f74718e4e8dbea7ff14b930',
+        'bar-stacked': 'e1dece72132431dc32bde240a56bbaf062d19b2c5f445ec014c687f447114c8f',
+        'column-stacked': 'b5a380420a4fde11e5b17ec0fcfe2ae05593a59ed4010b0f136cad0889390f8f',
+        'bar-proportional': '4ce3b8e56cdf93f68123f050e093b4d3cde652be70abb28cb864a3e2d957b1f2',
+        'column-proportional': '1dbf90cea9189f1d2c145f2afd8c22a91b14308f0741bed2353ed434e3ee2227',
+        'bar-multicolor': '01905c22afb2c972a1339642346400781dabd548f7639ee7551f7d87453a34fc',
+        'column-multicolor': 'e8788c0fc8d8cd664053eb122ae581c73d6d6699683833b9e0872f880bd8e30d',
     };
     for (const kind of Object.keys(baseline)) {
         const single = !/grouped|stacked|proportional/.test(kind), proportional = kind.endsWith('proportional');

@@ -11,6 +11,28 @@ export function studioFontFamily(font) {
     return `StudioFont_${Number(font.id)}_${font.sha256.toLowerCase().slice(0, 16)}`;
 }
 
+export function resolveStudioFont(style, fonts) {
+    const resources = list(fonts);
+    if (style.font_id != null) {
+        const font = resources.get(Number(style.font_id));
+        if (!font) throw new StudioDocumentError(`La fuente privada ${style.font_id} ya no está disponible en esta marca.`);
+        return font;
+    }
+    const family = style.fontFamily ?? 'Arial';
+    const weight = style.fontWeight ?? 400;
+    const fontStyle = style.fontStyle ?? 'normal';
+    return [...resources.values()].filter(font => font.status === 'ready' && !font.archived_at && font.family === family)
+        .sort((a, b) => Math.abs(a.weight - weight) - Math.abs(b.weight - weight)
+            || b.weight - a.weight || Number(b.style === fontStyle) - Number(a.style === fontStyle) || a.id - b.id)[0];
+}
+
+export function studioFontWeightStyle(style, fonts, fontWeight) {
+    const { font_id, ...next } = style;
+    // Keep the family of an explicitly selected file when switching back to family resolution.
+    const previous = list(fonts).get(Number(font_id));
+    return { ...next, fontFamily: previous?.family ?? style.fontFamily ?? 'Arial', fontWeight };
+}
+
 function checked(font) {
     const family = studioFontFamily(font);
     if (font.status !== 'ready' || font.mime !== 'font/woff2' || font.format !== 'woff2' || !Number.isSafeInteger(font.size) || font.size < 1 || font.size > STUDIO_FONT_LIMITS.fileBytes) throw new StudioDocumentError(`La fuente ${font.id} no está disponible o supera 8 MiB.`);
@@ -116,18 +138,22 @@ export async function loadStudioFont(font, options = {}) {
 
 export function usedStudioFonts(elements, fonts = []) {
     const resources = list(fonts);
-    const ids = new Set();
-    const collect = items => items.forEach(element => { const style = elementStyle(element); if (['text', 'chart'].includes(element.type) && style.font_id != null) ids.add(Number(style.font_id)); if (element.type === 'group') collect(element.elements); });
+    const needed = new Set();
+    const collect = items => items.forEach(element => {
+        if (element.type === 'text' || element.type === 'chart') {
+            const font = resolveStudioFont(elementStyle(element), resources);
+            if (font) needed.add(font);
+        }
+        if (element.type === 'group') collect(element.elements);
+    });
     collect(elements);
     let bytes = 0;
-    return [...ids].map(id => {
-        const font = resources.get(id);
-        if (!font) throw new StudioDocumentError(`La fuente privada ${id} ya no está disponible en esta marca.`);
+    for (const font of needed) {
         checked(font);
         bytes += font.size;
         if (bytes > STUDIO_FONT_LIMITS.documentBytes) throw new StudioDocumentError('Las fuentes del diseño superan 32 MiB. Reduce las familias utilizadas.');
-        return font;
-    });
+    }
+    return [...needed];
 }
 
 export async function ensureStudioFonts(elements, fonts = [], options = {}) {
@@ -142,13 +168,13 @@ export function createStudioFontRegistry(initial = []) {
     const held = new Set();
     return {
         setFonts(next) { resources = list(next); },
-        family(element) { const style = elementStyle(element); return style.font_id == null ? style.fontFamily ?? 'Arial' : studioFontFamily(resources.get(Number(style.font_id))); },
+        family(element) { return this.style(element).fontFamily; },
         style(element) {
             const style = elementStyle(element);
-            if (style.font_id == null) return { fontFamily: style.fontFamily ?? 'Arial', fontWeight: style.fontWeight ?? 'normal', fontStyle: style.fontStyle ?? 'normal' };
-            const font = resources.get(Number(style.font_id));
+            const font = resolveStudioFont(style, resources);
+            if (!font) return { fontFamily: style.fontFamily ?? 'Arial', fontWeight: style.fontWeight ?? 400, fontStyle: style.fontStyle ?? 'normal' };
             const { family } = checked(font);
-            return { fontFamily: family, fontWeight: font.weight, fontStyle: font.style };
+            return { fontFamily: family, fontWeight: Math.max(style.fontWeight ?? font.weight, font.weight), fontStyle: font.style };
         },
         async ensure(elements, options = {}) {
             if (disposed) throw new StudioDocumentError('El diseño ya está cerrado.');

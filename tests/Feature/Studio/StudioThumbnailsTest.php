@@ -3,7 +3,9 @@
 use App\Jobs\Studio\RenderStudioThumbnail;
 use App\Models\Brand;
 use App\Models\Studio\Design;
+use App\Models\Studio\StudioFont;
 use App\Models\User;
+use App\Services\Studio\StudioFonts;
 use App\Services\Studio\StudioService;
 use App\Services\Studio\StudioThumbnails;
 use Illuminate\Support\Facades\Cache;
@@ -98,6 +100,29 @@ test('Miniaturas: editar el diseno invalida la miniatura, se vuelve a encolar y 
     $design = Design::withoutUserScope()->findOrFail($edited->id);
     expect($design->thumbnail_revision)->toBe(2)->and($design->thumbnail_path)->toEndWith('-r2.jpg');
     expect(Storage::disk('local')->exists($first))->toBeFalse()->and(Storage::disk('local')->exists($design->thumbnail_path))->toBeTrue();
+});
+
+test('Miniaturas: los cambios del catálogo invalidan la imagen y la URL de la misma revisión', function () {
+    thumbRender();
+    $thumbnails = app(StudioThumbnails::class);
+    $url = fn () => $thumbnails->decorate($this->user, [['id' => $this->design->id, 'revision' => 1]])[0]['thumbnail_url'];
+    $thumbnails->generate($this->design->id);
+    $first = $url();
+    expect($first)->not->toBeNull();
+
+    $font = StudioFont::create(['brand_id' => $this->brand->id, 'user_id' => $this->user->id, 'family' => 'Atlas', 'name' => 'Atlas',
+        'weight' => 400, 'style' => 'normal', 'mime' => 'font/woff2', 'format' => 'woff2', 'size' => 20,
+        'sha256' => str_repeat('a', 64), 'source_sha256' => str_repeat('a', 64), 'disk' => 'local', 'path' => 'fixture.woff2']);
+    expect($url())->toBeNull();
+    $thumbnails->generate($this->design->id);
+    $second = $url();
+    expect($second)->not->toBeNull()->not->toBe($first);
+
+    app(StudioFonts::class)->archive($this->user, $this->brand, $font->id, true);
+    expect($url())->toBeNull();
+    $thumbnails->generate($this->design->id);
+    expect($url())->not->toBeNull()->not->toBe($second);
+    expect($this->design->refresh()->revision)->toBe(1);
 });
 
 test('Miniaturas: un render que falla no deja miniatura, no rompe el listado y no se reintenta de inmediato', function () {

@@ -1,0 +1,22 @@
+{
+  "fonts": [
+    { "id": 6, "family": "Atlas", "weight": 300, "style": "normal", "status": "ready" },
+    { "id": 1, "family": "Atlas", "weight": 300, "style": "normal", "status": "ready" },
+    { "id": 2, "family": "Atlas", "weight": 700, "style": "normal", "status": "ready" },
+    { "id": 3, "family": "Atlas", "weight": 700, "style": "italic", "status": "ready" },
+    { "id": 4, "family": "Atlas", "weight": 500, "style": "normal", "status": "ready", "archived_at": "2026-12-03" },
+    { "id": 5, "family": "Atlas", "weight": 800, "style": "normal", "status": "ready" },
+    { "id": 7, "family": "Atlas", "weight": 500, "style": "normal", "status": "failed" },
+    { "id": 8, "family": "Unavailable", "weight": 700, "style": "normal", "status": "failed" }
+  ],
+  "cases": [
+    { "name": "stable ID", "style": { "fontFamily": "Atlas", "fontWeight": 300 }, "id": 1 },
+    { "name": "distance", "style": { "fontFamily": "Atlas", "fontWeight": 400 }, "id": 1 },
+    { "name": "heavier tie ignores archived and failed faces", "style": { "fontFamily": "Atlas", "fontWeight": 500 }, "id": 2 },
+    { "name": "italic breaks a weight tie", "style": { "fontFamily": "Atlas", "fontWeight": 700, "fontStyle": "italic" }, "id": 3 },
+    { "name": "exact weight", "style": { "fontFamily": "Atlas", "fontWeight": 800 }, "id": 5 },
+    { "name": "explicit archived face wins", "style": { "fontFamily": "Atlas", "fontWeight": 800, "font_id": 4 }, "id": 4 },
+    { "name": "failed family falls back", "style": { "fontFamily": "Unavailable", "fontWeight": 700 }, "id": null },
+    { "name": "system fallback", "style": { "fontFamily": "Georgia", "fontWeight": 700 }, "id": null }
+  ]
+}

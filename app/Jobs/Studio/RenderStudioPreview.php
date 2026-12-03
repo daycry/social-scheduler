@@ -28,7 +28,7 @@ class RenderStudioPreview implements ShouldQueue
 
     public bool $failOnTimeout = true;
 
-    /** @param  array{design_id: int, revision: int, page_id: string, max_side: int}|array{export_id: int, at_ms: ?int, max_side: int}  $source */
+    /** @param  array{design_id: int, revision: int, page_id: string, max_side: int, font_catalog_version: int}|array{export_id: int, at_ms: ?int, max_side: int}  $source */
     public function __construct(
         public readonly int $userId,
         public readonly array $source,

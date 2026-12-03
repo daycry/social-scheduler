@@ -284,7 +284,7 @@ class StudioAutomation
         }
         foreach ($fonts as $index => $font) {
             if (isset($kit['fonts'][$index])) {
-                $fontMap[$font] = ['family' => $kit['fonts'][$index], 'id' => $kit['font_ids'][$index] ?? null];
+                $fontMap[$font] = $kit['fonts'][$index];
             }
         }
         foreach ($reference['logos'] ?? [] as $index => $id) {
@@ -309,12 +309,8 @@ class StudioAutomation
                     : ['color' => $this->mapPaint($element['shadow']['color'], $colorMap)] + $element['shadow'];
             }
             if ($element['type'] === 'text' && isset($fontMap[$element['fontFamily'] ?? 'Arial'])) {
-                $target = $fontMap[$element['fontFamily'] ?? 'Arial'];
-                $element['fontFamily'] = $target['family'];
+                $element['fontFamily'] = $fontMap[$element['fontFamily'] ?? 'Arial'];
                 unset($element['font_id']);
-                if ($target['id'] !== null) {
-                    $element['font_id'] = $target['id'];
-                }
             }
             if ($element['type'] === 'image' && isset($logoMap[$element['asset_id']])) {
                 $asset = $logoMap[$element['asset_id']];

@@ -31,13 +31,13 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 | Fase | Completadas | Total | Progreso | H. humanas (est) | H. IA (est) | Tokens (est) |
 |------|------------|-------|----------|------------------|-------------|--------------|
 | Fase 1 — Vista previa por MCP (brecha 2) | 3 | 3 | 100% | 9h | 1.22h | 364k |
-| Fase 2 — Importación de audio y fuentes desde URL (brecha 1) | 3 | 4 | 75% | 17h | 2.29h | 688k |
-| Fase 3 — Pesos tipográficos 100-900 (brecha 4) | 0 | 4 | 0% | 14h | 1.89h | 567k |
+| Fase 2 — Importación de audio y fuentes desde URL (brecha 1) | 4 | 4 | 100% | 17h | 2.29h | 688k |
+| Fase 3 — Pesos tipográficos 100-900 (brecha 4) | 3 | 4 | 75% | 14h | 1.89h | 567k |
 | Fase 4 — Presets de formato por red (brecha 5) | 0 | 3 | 0% | 8h | 1.08h | 324k |
 | Fase 5 — Dirección de entrada en animaciones slide (brecha 6) | 0 | 2 | 0% | 5h | 0.68h | 202k |
 | Fase 6 — Lienzo: perspectiva, máscaras de trazado y grupos (brecha 3) | 0 | 4 | 0% | 18h | 2.43h | 729k |
 | Fase 7 — Cierre transversal | 0 | 2 | 0% | 5h | 0.68h | 202k |
-| **TOTAL** | **6** | **22** | **27%** | **76h** | **10.26h** | **3078k** |
+| **TOTAL** | **10** | **22** | **45%** | **76h** | **10.26h** | **3078k** |
 
 ## Fase 1 — Vista previa por MCP (brecha 2)
 
@@ -138,7 +138,7 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 
 ## Fase 2 — Importación de audio y fuentes desde URL (brecha 1)
 
-**Estado**: en-progreso · **Estimado**: 17h · **Real**: — · **Tokens est.**: 688k
+**Estado**: completada · **Estimado**: 17h · **Real**: — · **Tokens est.**: 688k
 
 **Verificación PHP (2026-12-03)**. Pint pasó con `--dirty` y `--dirty --test`. Studio y MCP registraron 1256 pruebas aprobadas, 9 omitidas y 13 078 aserciones. La regresión de media, incluido el cliente cURL real, registró 308 pruebas aprobadas y 1466 aserciones.
 
@@ -249,7 +249,7 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 ### T-07 — Documentar y probar en producción las subidas por URL
 
 - **Descripción**: Descripciones de herramienta, instrucciones del servidor y guía; prueba real: importar una fuente @fontsource y un audio desde URL en la marca 1.
-- **Estado**: en-progreso
+- **Estado**: completado
 - **Clase**: documentación y prueba de aceptación en producción
 - **Tiempo humano**: est. 3h · real —
 - **Tiempo IA (ejec.)**: est. 0.41h · real —
@@ -263,22 +263,28 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 
 **Criterios de aceptación**
 - [x] La guía recoge formatos admitidos, límites y errores.
-- [ ] Producción: fuente y audio importados por URL y usados en un diseño de prueba cuyo id se comunica al usuario.
+- [x] Producción: fuente y audio importados por URL y usados en un diseño de prueba cuyo id se comunica al usuario.
 
 **Subtareas**
 - [x] Actualizar documentación, instrucciones de MCP y changelogs
-- [ ] Prueba en producción
+- [x] Prueba en producción
 
-**Notas**. TDD n/a para documentación. Pendiente la prueba del usuario con audio y fuente en un diseño de aipocalipsis y el ID del diseño en producción.
+**Notas**. TDD n/a para documentación.
+
+Producción (2026-12-03, deploy a701791d): manage_studio_font import_url creó la fuente 4 (Orbitron 400, @fontsource vía jsDelivr) y manage_studio_audio import_url el audio 69 (MP3 6,2 s, Wikimedia, dominio público); diseño de prueba 7 (reel con ambos), preview_design correcto y export 11 MP4 con h264 + aac de 5 s.
 
 ## Fase 3 — Pesos tipográficos 100-900 (brecha 4)
 
-**Estado**: borrador · **Estimado**: 14h · **Real**: — · **Tokens est.**: 567k
+**Estado**: en-progreso · **Estimado**: 14h · **Real**: — · **Tokens est.**: 567k
+
+**Correcciones de revisión (2026-12-03).** El inspector conserva el peso al cambiar de familia del sistema y parte del peso actual para buscar la cara de marca más cercana. El selector de peso de gráficos y subtítulos vuelve a resolver por familia. Fabric registra la cara con su peso real y solicita el peso superior cuando procede, también en el render estático y AV. Las plantillas y la aplicación del kit conservan la familia y el peso del texto. El historial registra los usos implícitos y protege también los archivos incorporados después de guardar. La versión del catálogo invalida las vistas previas y miniaturas de la marca. PHP y JS comparten el fixture de resolución. El test de navegador usa dos WOFF2 estáticos, comprueba los píxeles y vuelve a la ruta de exportación de producción.
+
+**Verificación de la revisión.** Pint, Prettier, typecheck y ESLint pasaron. Pest Studio/Mcp dio 1281 aprobados y 9 omitidos. El runner de Node encontró `EPERM` al abrir subprocesos. La ejecución por archivo dio 925 aprobados, incluidos los 126 unitarios de los archivos modificados, y 31 fallos en pruebas que requieren lanzar subprocesos. La aplicación y los dos renderers se recompilaron con la API de Vite, carga nativa y `preserveSymlinks`. Tanto la suite de navegador como el arranque directo de Chromium quedaron bloqueados con `spawn EPERM`. La comprobación de píxeles y la aceptación en producción de T-11 siguen pendientes.
 
 ### T-08 — Esquema de documento: `fontWeight` numérico en PHP y JS
 
 - **Descripción**: Admitir `fontWeight` 100-900 (múltiplos de 100); `normal`/`bold` se normalizan a 400/700 y se borra el modelo de solo dos valores. Validadores PHP y JS comparten la misma regla.
-- **Estado**: borrador
+- **Estado**: completado
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Tiempo humano**: est. 3h · real —
 - **Tiempo IA (ejec.)**: est. 0.41h · real —
@@ -286,26 +292,30 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 - **Previsión IA**: 122k tok · ⚠️ verificar €
 - **Dependencias**: ninguna
 - **Tipo**: backend
-- **Archivos**: `app/Services/Studio/StudioDocument.php`, `resources/js/Studio/document.js`, `tests/Feature/Studio/StudioDocumentWeightTest.php`, `tests/frontend/studio-document-weight.test.mjs`
-- **Cubre (tests)**: —
-- **Verificación**: `php artisan test --compact tests/Feature/Studio/StudioDocumentWeightTest.php && npm run test:unit` → todos en verde
+- **Archivos**: `app/Services/Studio/StudioDocument.php`, `resources/js/Studio/document.js`, `resources/js/Studio/font-weights.js`, `database/migrations/2026_12_03_180000_normalize_studio_font_weights.php`, validadores de gráficos y subtítulos, plantillas y fixtures.
+- **Cubre (tests)**: `StudioDocumentWeightTest.php`, `studio-document-weight.test.mjs`, `StudioChartSpecTest.php` y `studio-chart-spec.test.mjs`.
+- **Verificación**: Pest comprueba los nueve pesos, los rechazos, la conversión de diseños y revisiones, las huellas AV y la caducidad de miniaturas. Node comprueba los mismos valores, los defaults y los estilos de gráfico y subtítulos.
 
 **Criterios de aceptación**
-- [ ] `fontWeight` acepta 100…900; valores fuera de rango o no múltiplos de 100 se rechazan con mensaje claro.
-- [ ] `normal` y `bold` se normalizan a 400 y 700 y se actualizan usos, fixtures y documentos existentes sin rama de compatibilidad.
-- [ ] Paridad PHP/JS comprobada con el mismo conjunto de casos.
+- [x] `fontWeight` acepta 100…900 y rechaza valores fuera de rango o ajenos a los múltiplos de 100.
+- [x] La migración convierte `normal` y `bold` en 400 y 700. Las plantillas del sistema y los fixtures activos ya usan pesos numéricos.
+- [x] Paridad PHP/JS comprobada con el mismo conjunto de casos.
 
 **Subtareas**
-- [ ] Tests RED en PHP y Node
-- [ ] Cambiar validadores
-- [ ] Actualizar usos y fixtures (y migración de datos si hay `bold` persistido)
+- [x] Tests RED en PHP y Node
+- [x] Cambiar validadores
+- [x] Actualizar usos y fixtures y migrar datos
 
-**Notas**: Localizar con `grep -n fontWeight app/Services/Studio/StudioDocument.php resources/js/Studio/document.js`.
+- RED: `StudioDocumentWeightTest.php` y `studio-document-weight.test.mjs` rechazaron 100 y los subtítulos rechazaron 800 · 2026-12-03.
+- RED: `studio-chart-spec.test.mjs` devolvió `normal` en vez de 400. `studio-advanced-document.test.mjs` serializó 800 como `bold` · 2026-12-03.
+- RED: `StudioDocumentWeightTest.php` observó cadenas en diseños y revisiones y una miniatura histórica que seguía vigente · 2026-12-03.
+- RED: `StudioDocumentWeightTest.php` encontró pesos numéricos tras `down()`, un error JSON sin tabla ni ID y exportaciones AV cacheadas que seguían activas · 2026-12-03.
+- Revisión: el rollback convierte los pesos menores de 600 a `normal` y los demás a `bold`, con pérdida de los pesos intermedios. Ambas direcciones recalculan las huellas y retiran los checkpoints AV antiguos para que el reintento planifique de nuevo.
 
 ### T-09 — Resolución familia + peso → `font_id` en canvas y render
 
 - **Descripción**: El texto elige la fuente de marca cuya familia y peso coinciden (peso más cercano si no hay exacto, regla documentada); Fabric y el render (`scripts/studio/render.mjs`) cargan el fichero correcto.
-- **Estado**: borrador
+- **Estado**: completado
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Tiempo humano**: est. 5h · real —
 - **Tiempo IA (ejec.)**: est. 0.68h · real —
@@ -313,26 +323,27 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 - **Previsión IA**: 202k tok · ⚠️ verificar €
 - **Dependencias**: T-08
 - **Tipo**: fullstack
-- **Archivos**: `resources/js/Studio/fonts.js`, `resources/js/Studio/canvas.js`, `scripts/studio/render.mjs`, `app/Services/Studio/StudioRenderResources.php`, `tests/frontend/studio-font-weights.test.mjs`, `tests/Feature/Studio/StudioRenderWeightTest.php`
-- **Cubre (tests)**: —
-- **Verificación**: `npm run test:unit && php artisan test --compact tests/Feature/Studio/StudioRenderWeightTest.php` → todos en verde
+- **Archivos**: `resources/js/Studio/{fonts,canvas,previews}.js`, `app/Services/Studio/{StudioFonts,StudioEditor,StudioSharedFiles,StudioRenderResources,StudioAvProcess}.php`, `scripts/studio/render-av.mjs`. `render.mjs` usa el mismo adaptador de Fabric a través del bundle del renderer.
+- **Cubre (tests)**: `studio-font-weights.test.mjs`, `StudioRenderWeightTest.php`, `StudioFontImportUrlTest.php`, `studio-advanced-rendering.test.mjs` y `studio-renderer.browser.test.mjs`.
+- **Verificación**: Pest verifica los recursos de ambos pesos, el aislamiento de marca, el catálogo del editor y el listado MCP. Node verifica la selección exacta, el desempate y `font_id`. Los dos casos Chromium quedan escritos. Su ejecución local se bloqueó con `spawn EPERM`.
 
 **Criterios de aceptación**
-- [ ] Dos fuentes de la misma familia con pesos 300 y 800 se renderizan con el fichero correspondiente en canvas y export.
-- [ ] Sin coincidencia exacta se aplica la regla del peso más cercano de CSS, documentada.
-- [ ] Los recursos de render incluyen todos los pesos usados por el documento, no solo el primero.
+- [x] Canvas y export reciben el archivo correspondiente para los pesos 300 y 800 de una misma familia. Validación visual con Chromium pendiente.
+- [x] Sin peso exacto, se elige el más cercano por distancia absoluta y, en empate, el más pesado. Regla documentada.
+- [x] Los recursos de render incluyen todos los pesos seleccionados por el documento.
 
 **Subtareas**
-- [ ] Tests RED de resolución
-- [ ] Canvas (Fabric)
-- [ ] Render y recursos
+- [x] Tests RED de resolución
+- [x] Canvas (Fabric)
+- [x] Render, miniaturas, vista previa y recursos
 
-**Notas**: Patrón: `resources/js/Studio/fonts.js` y `StudioRenderResources`.
+- RED: `studio-font-weights.test.mjs` obtuvo solo el ID explícito. `StudioRenderWeightTest.php` omitió los pesos seleccionados por familia y no encontró un peso fuera de la primera página del catálogo. Los metadatos AV también omitían los pesos implícitos · 2026-12-03.
+- RED: `studio-font-weights.test.mjs` emitió 400 para un texto que pedía 700. Las pruebas PHP y JS del kit y las plantillas conservaron el ID del archivo regular. `StudioFontsTest.php` encontró ausente el uso implícito y permitió con 204 eliminar un peso añadido después. `StudioPreviewMcpTest.php` reutilizó un render cacheado y `StudioThumbnailsTest.php` mantuvo vigente la URL de la miniatura tras agregar una fuente · 2026-12-03.
 
 ### T-10 — Selector de peso en el inspector y en MCP
 
 - **Descripción**: El inspector ofrece los pesos disponibles de la familia elegida; `create_design`/`update_design` y `manage_brand_kit` documentan `fontWeight` numérico y su relación con `font_id`.
-- **Estado**: borrador
+- **Estado**: completado
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Tiempo humano**: est. 4h · real —
 - **Tiempo IA (ejec.)**: est. 0.54h · real —
@@ -340,44 +351,58 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 - **Previsión IA**: 162k tok · ⚠️ verificar €
 - **Dependencias**: T-09
 - **Tipo**: fullstack
-- **Archivos**: `resources/js/Studio/inspector/`, `app/Mcp/Tools/CreateDesign.php`, `app/Mcp/Tools/UpdateDesign.php`, `tests/frontend/studio-inspector-weight.test.mjs`
-- **Cubre (tests)**: —
-- **Verificación**: `npm run test:unit && npm run lint && npm run format:check` → sin errores
+- **Archivos**: `resources/js/Components/Studio/Inspector.vue`, `app/Mcp/Tools/{CreateDesign,UpdateDesign,ManageBrandKit,ManageStudioFont}.php`, `app/Mcp/Servers/SchedulerServer.php`
+- **Cubre (tests)**: `studio-inspector-weight.test.mjs` y el recorrido paginado de `StudioApiMcpTest.php`.
+- **Verificación**: los dos casos de Node comprueban opciones, default y cambio de peso. Pest comprueba las cuatro descripciones, las instrucciones y el número de herramientas.
 
 **Criterios de aceptación**
-- [ ] El selector lista solo pesos existentes de la familia y por defecto el 400.
-- [ ] Las descripciones de herramientas mencionan pesos 100-900.
+- [x] El selector muestra los pesos de la familia privada y los nueve del sistema. Empieza en 400 o en el peso disponible más cercano.
+- [x] Las descripciones de herramientas mencionan pesos 100-900 y la precedencia de `font_id`.
 
 **Subtareas**
-- [ ] Test RED del selector
-- [ ] Implementar
-- [ ] Actualizar descripciones
+- [x] Test RED del selector
+- [x] Implementar
+- [x] Actualizar descripciones
 
-**Notas**: Localizar el inspector con `grep -rn fontWeight resources/js/Studio`.
+- RED: `studio-inspector-weight.test.mjs` convirtió `family:Atlas` en `:Atlas` y carecía de opciones de peso. `StudioApiMcpTest.php` encontró una descripción sin `fontWeight` · 2026-12-03.
+- RED: `studio-inspector-weight.test.mjs` cambió 700 a 400 (Georgia) y a 300 (Atlas). `studio-captions-panel.test.mjs` y `studio-charts-dialog.test.mjs` mantuvieron el archivo 400 al seleccionar 800 · 2026-12-03.
 
 ### T-11 — Documentar y probar en producción los pesos
 
 - **Descripción**: Guía actualizada; en producción, un diseño de aipocalipsis con una familia en dos pesos (p. ej. 300 y 800) previsualizado con `preview_design`.
-- **Estado**: borrador
-- **Clase**: capacidad nueva (test RED escrito antes del código)
+- **Estado**: en-progreso
+- **Clase**: documentación y prueba de aceptación en producción
 - **Tiempo humano**: est. 2h · real —
 - **Tiempo IA (ejec.)**: est. 0.27h · real —
 - **Supervisión**: est. 0.07h (≈25 % IA) · real —
 - **Previsión IA**: 81k tok · ⚠️ verificar €
 - **Dependencias**: T-10, T-03
 - **Tipo**: docs
-- **Archivos**: `docs/guias/estudio-api-mcp.md`
-- **Cubre (tests)**: —
-- **Verificación**: `grep -n "fontWeight" docs/guias/estudio-api-mcp.md` → ≥ 1 coincidencia con pesos numéricos
+- **Archivos**: `docs/guias/estudio-api-mcp.md`, `docs/roadmap/2026-11-03-creative-social-suite/document-contract.md`, `docs/api/openapi.yaml`, `CHANGELOG.es.md`, `CHANGELOG.md`
+- **Cubre (tests)**: contrato, ejemplos MCP y notas sin publicar en ambos idiomas.
+- **Verificación**: `rg -n 'fontWeight' docs/guias/estudio-api-mcp.md` localiza los ejemplos numéricos y la regla de selección. El usuario realiza la prueba en producción.
 
 **Criterios de aceptación**
+- [x] La guía y el contrato documentan pesos numéricos, resolución de familia y prioridad de `font_id`.
 - [ ] Producción: diseño de prueba con dos pesos visibles, id comunicado al usuario.
 
 **Subtareas**
-- [ ] Actualizar guía
+- [x] Actualizar guía
 - [ ] Prueba en producción
 
-**Notas**: Depende de T-03 para verificar visualmente.
+**Notas**. TDD n/a para documentación. Pendiente el ID de la prueba de aipocalipsis en producción.
+
+**Verificación local de la fase (2026-12-03)**
+
+| Comando | Resultado |
+|---|---|
+| `php vendor/bin/pint --dirty --test` | Correcto. Los tres archivos PHP nuevos también pasan Pint dirigido. |
+| `php vendor/bin/pest tests/Feature/Studio tests/Feature/Mcp --compact` | 1272 pasaron, 9 omitidos, 13 214 aserciones. |
+| `npm run test:unit` | El runner no pudo crear los subprocesos de test (`spawn EPERM`). Lanzamiento directo por archivo con `--experimental-test-isolation=none`: 913 pasaron y 31 quedaron bloqueados al intentar lanzar otros procesos. Pasaron los tests nuevos de pesos. |
+| `npm run format:check` | Correcto. Se aplicó `npx prettier --write` a los tres `.vue` modificados. |
+| `npx eslint` sobre los archivos modificados `.vue`, `.js` y `.mjs` | Correcto. El repo no tiene configuración ESLint para los fixtures `.ts` de Playwright. |
+| `npm run typecheck` | Correcto. |
+| Chromium en los dos tests nuevos | Bloqueado con `spawn EPERM`. Los casos quedan en `studio-advanced-rendering.test.mjs` y `studio-renderer.browser.test.mjs`. |
 
 ## Fase 4 — Presets de formato por red (brecha 5)
 

@@ -23,7 +23,12 @@ final class StudioRenderResources
      */
     public function prepare(User $user, Brand $brand, array $document, array $pageIds, array $times, string $directory): array
     {
-        [$sampledPages, $assetIds, $fontIds] = $this->sampleReferences($document, $pageIds, $times);
+        [$sampledPages, $assetIds] = $this->sampleReferences($document, $pageIds, $times);
+        $sampled = ['pages' => $sampledPages];
+        if (! empty($document['timeline']['captions']['cues'])) {
+            $sampled['timeline']['captions'] = $document['timeline']['captions'];
+        }
+        $fontIds = $this->fonts->resolvedIdsFromDocument($user->id, $brand->id, $sampled);
         $chartFiles = $this->charts->materialize($user, $brand, ['pages' => $sampledPages], $directory);
         $bytes = 0;
         $assets = $this->inlineAssets($user, $brand, $assetIds, $bytes);
@@ -33,25 +38,15 @@ final class StudioRenderResources
     }
 
     /**
-     * Elementos de las paginas pedidas (muestreados en su instante si el documento es animado) y los ids de recursos y fuentes que citan.
+     * Elementos de las páginas pedidas (muestreados en su instante si el documento es animado) y los ids de sus recursos.
      *
-     * @return array{0: list<array{elements: array<int, mixed>}>, 1: array<int, true>, 2: array<int, true>} paginas muestreadas, ids de recursos e ids de fuentes
+     * @return array{0: list<array{elements: array<int, mixed>}>, 1: array<int, true>}
      */
     private function sampleReferences(array $document, array $pageIds, array $times): array
     {
         $assetIds = [];
-        $fontIds = [];
-        if (! empty($document['timeline']['captions']['cues']) && isset($document['timeline']['captions']['style']['font_id'])) {
-            $fontIds[(int) $document['timeline']['captions']['style']['font_id']] = true;
-        }
-        $walk = function (array $elements) use (&$walk, &$assetIds, &$fontIds): void {
+        $walk = function (array $elements) use (&$walk, &$assetIds): void {
             foreach ($elements as $element) {
-                if ($element['type'] === 'text' && isset($element['font_id'])) {
-                    $fontIds[(int) $element['font_id']] = true;
-                }
-                if ($element['type'] === 'chart' && isset($element['chart']['style']['font_id'])) {
-                    $fontIds[(int) $element['chart']['style']['font_id']] = true;
-                }
                 if (isset($element['asset_id'])) {
                     $assetIds[(int) $element['asset_id']] = true;
                 }
@@ -71,7 +66,7 @@ final class StudioRenderResources
             }
         }
 
-        return [$sampledPages, $assetIds, $fontIds];
+        return [$sampledPages, $assetIds];
     }
 
     /**
@@ -103,13 +98,13 @@ final class StudioRenderResources
     /**
      * Fuentes privadas del diseno verificadas (tamano, firma WOFF2 y hash) e incrustadas; comparten el tope de bytes con los recursos.
      *
-     * @param  array<int, true>  $fontIds
+     * @param  list<int>  $fontIds
      * @return list<array<string, mixed>>
      */
     private function inlineFonts(User $user, Brand $brand, array $fontIds, int &$bytes): array
     {
         $fonts = [];
-        foreach ($this->fonts->many($user, $brand, array_keys($fontIds)) as $font) {
+        foreach ($this->fonts->many($user, $brand, $fontIds) as $font) {
             $source = Storage::disk($font->disk);
             $size = $source->size($font->path);
             $bytes += $size;

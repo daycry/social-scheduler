@@ -1,10 +1,11 @@
 import { normalizeChartBinding } from './chart-binding.js';
 import { normalizeBarChartOptions } from './bar-geometry.js';
+import { FONT_WEIGHT_MESSAGE, STUDIO_FONT_WEIGHTS } from './font-weights.js';
 
 export const CHART_TEXT_LIMIT = 256;
 const OPTION_FIELDS = ['kind', 'band_gap', 'series_gap', 'palette', 'domain_min', 'domain_max', 'tick_count'];
 const STYLE_DEFAULTS = Object.freeze({ title: '', subtitle: '', source: '', x_title: '', y_title: '',
-    fontFamily: 'Arial', fontSize: 16, fontWeight: 'normal', fontStyle: 'normal', text_color: '#111827',
+    fontFamily: 'Arial', fontSize: 16, fontWeight: 400, fontStyle: 'normal', text_color: '#111827',
     axis_color: '#64748b', grid_color: '#e2e8f0', background: '#ffffff', legend: true, show_grid: true,
     show_axis: true, category_labels: true, legend_position: 'bottom', value_labels: 'none', label_position: 'outside', category_label_limit: 24 });
 const fail = (path, message, field = path) => { throw Object.assign(new TypeError(`${path}: ${message}`), { field }); };
@@ -76,7 +77,8 @@ export function normalizeChartSpec(value) {
     numeric(style.category_label_limit, 1, 80, 'chart.style.category_label_limit', true);
     for (const key of ['text_color', 'axis_color', 'grid_color', 'background']) hex(style[key], `chart.style.${key}`);
     for (const key of ['legend', 'show_grid', 'show_axis', 'category_labels']) if (typeof style[key] !== 'boolean') fail(`chart.style.${key}`, 'booleano requerido.');
-    for (const [key, allowed] of Object.entries({ fontWeight: ['normal', 'bold'], fontStyle: ['normal', 'italic'], legend_position: ['bottom', 'right'], value_labels: ['none', 'raw', 'percentage'], label_position: ['inside', 'outside'] })) choice(style[key], allowed, `chart.style.${key}`);
+    if (!STUDIO_FONT_WEIGHTS.includes(style.fontWeight)) fail('chart.style.fontWeight', FONT_WEIGHT_MESSAGE);
+    for (const [key, allowed] of Object.entries({ fontStyle: ['normal', 'italic'], legend_position: ['bottom', 'right'], value_labels: ['none', 'raw', 'percentage'], label_position: ['inside', 'outside'] })) choice(style[key], allowed, `chart.style.${key}`);
     if (style.value_labels === 'percentage' && !proportional) fail('chart.style.value_labels', 'porcentajes sólo para variantes proporcionales.');
     return Object.freeze({ binding, options: Object.freeze(options), style: Object.freeze(style) });
 }

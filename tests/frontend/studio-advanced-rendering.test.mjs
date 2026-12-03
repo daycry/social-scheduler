@@ -51,6 +51,37 @@ async function render(document, options = {}) {
 }
 const pixel = (image, x, y) => image.pixels.slice((y * image.width + x) * 4, (y * image.width + x) * 4 + 4);
 
+test('editor switches private family weights and keeps the requested weight in the document', async () => {
+    const light = { ...font, weight: 300 };
+    const heavy = { ...font, id: 18, weight: 800, file_url: `${origin}/fonts/18` };
+    resources.set(heavy.file_url, resources.get(light.file_url));
+    const design = blankDocument(400, 200);
+    design.pages[0].elements = [newElement('text', { fontFamily: font.family, fontWeight: 300 })];
+    const result = await page.evaluate(async ({ design, fonts }) => {
+        const element = document.createElement('canvas'); document.body.append(element);
+        const editor = await StudioCanvas.createStudioCanvas(element, { document: design, fonts });
+        const renderWeight = () => {
+            const object = editor.canvas.getObjects()[0];
+            const face = [...document.fonts].find(face => face.family === object.fontFamily);
+            return { family: object.fontFamily, weight: object.fontWeight, descriptor: face?.weight };
+        };
+        try {
+            const first = renderWeight();
+            editor.select(design.pages[0].elements[0].id);
+            await editor.updateSelection({ fontWeight: 800 });
+            const second = renderWeight();
+            await editor.updateSelection({ fontWeight: 700 });
+            return { first, second, nearest: renderWeight(), saved: editor.selection()[0] };
+        } finally { await editor.destroy(); element.remove(); }
+    }, { design, fonts: [light, heavy] });
+    assert.deepEqual(result.first, { family: `StudioFont_17_${font.sha256.slice(0, 16)}`, weight: 300, descriptor: '300' });
+    assert.deepEqual(result.second, { family: `StudioFont_18_${font.sha256.slice(0, 16)}`, weight: 800, descriptor: '800' });
+    assert.deepEqual(result.nearest, result.second);
+    assert.equal(result.saved.fontWeight, 700);
+    assert.equal(result.saved.fontFamily, font.family);
+    assert.equal(Object.hasOwn(result.saved, 'font_id'), false);
+});
+
 test('real private WOFF2 changes raster glyphs and portable SVG embeds the exact font bytes', async () => {
     const document = blankDocument(400, 160);
     document.pages[0].elements = [newElement('text', { x: 10, y: 10, width: 380, height: 120, text: 'Marca 123 MmW', fontFamily: 'Space Grotesk', fontSize: 48, fill: '#111111' })];

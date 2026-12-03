@@ -4,8 +4,10 @@ use App\Jobs\Studio\RenderStudioPreview;
 use App\Models\Brand;
 use App\Models\Studio\DesignExport;
 use App\Models\Studio\DesignRevision;
+use App\Models\Studio\StudioFont;
 use App\Models\User;
 use App\Services\Studio\StudioCollab;
+use App\Services\Studio\StudioFonts;
 use App\Services\Studio\StudioService;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
@@ -137,6 +139,33 @@ test('preview_design espera la cola, reutiliza el trabajo pendiente y entrega el
     [$expired, $retryExpired] = $this->callTool($this->key, 'preview_design', $args);
     expect($expired)->toBeTrue()->and($retryExpired)->toContain('sigue en cola');
     Queue::assertPushed(RenderStudioPreview::class, 2);
+});
+
+test('preview_design descarta la caché tras cambios del catálogo de la marca', function () {
+    fakeDesignPreviewRender('cover', '#ffffff');
+    $args = ['design_id' => $this->design->id];
+    $preview = function () use ($args): void {
+        [$error, $message] = $this->callTool($this->key, 'preview_design', $args);
+        expect($error)->toBeFalse((string) $message);
+    };
+    $preview();
+    $preview();
+    Process::assertRanTimes(fn () => true, 1);
+
+    $font = StudioFont::create(['brand_id' => $this->brand->id, 'user_id' => $this->user->id, 'family' => 'Atlas', 'name' => 'Atlas',
+        'weight' => 400, 'style' => 'normal', 'mime' => 'font/woff2', 'format' => 'woff2', 'size' => 20,
+        'sha256' => str_repeat('a', 64), 'source_sha256' => str_repeat('a', 64), 'disk' => 'local', 'path' => 'fixture.woff2']);
+    $preview();
+    Process::assertRanTimes(fn () => true, 2);
+
+    $fonts = app(StudioFonts::class);
+    $fonts->archive($this->user, $this->brand, $font->id, true);
+    $preview();
+    $fonts->archive($this->user, $this->brand, $font->id, false);
+    $preview();
+    $fonts->delete($this->user, $this->brand, $font->id);
+    $preview();
+    Process::assertRanTimes(fn () => true, 5);
 });
 
 test('preview_design usa una cola asíncrona fuera de los tests aunque la conexión por defecto sea sync', function () {

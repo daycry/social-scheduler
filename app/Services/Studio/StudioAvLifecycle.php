@@ -15,7 +15,7 @@ use Illuminate\Validation\ValidationException;
 /** Ciclo de vida del trabajo audiovisual: inicializar, cancelar, reintentar y marcar como fallido (por arrendamiento o por posicion). */
 class StudioAvLifecycle
 {
-    public function __construct(private readonly StudioAvStore $store) {}
+    public function __construct(private readonly StudioAvStore $store, private readonly StudioAvRegistrationCleanup $registrationCleanup) {}
 
     public function initialize(User $user, DesignExport $export): DesignExport
     {
@@ -80,6 +80,14 @@ class StudioAvLifecycle
 
     public function retry(User $user, DesignExport $export): DesignExport
     {
+        $restart = DesignExport::ownedBy($user->id)->whereKey($export->id)->firstOrFail();
+        if ($restart->render_state['restart_render'] ?? false) {
+            $workspace = StudioAvWorkspace::ownedBy($user->id)->where('export_id', $restart->id)->firstOrFail();
+            if ($workspace->media_id !== null && ! $this->registrationCleanup->run($workspace->id)) {
+                abort(409, 'La exportación está liberando su resultado anterior. Reinténtala en unos instantes.');
+            }
+        }
+
         return DB::transaction(function () use ($user, $export) {
             $this->store->reserveSqliteWriter('studio_design_exports', $export->id);
             $current = $this->store->ownedLocked($user, $export);
@@ -92,7 +100,12 @@ class StudioAvLifecycle
                 throw ValidationException::withMessages(['export' => ['El documento de la revisión cambió; inicia una exportación nueva.']]);
             }
             $state = $current->render_state;
-            if (StudioAvStep::where('workspace_id', $workspace->id)->where('generation', $state['generation'])->where('position', '>', 0)->exists()) {
+            if ($state['restart_render'] ?? false) {
+                $hasCheckpoints = StudioAvLease::where('workspace_id', $workspace->id)->whereIn('status', ['invalid', 'abandoned', 'failed'])
+                    ->where('category', '!=', 'none')->exists();
+                abort_if($workspace->media_id !== null || $hasCheckpoints, 409, 'La exportación está liberando sus archivos anteriores. Reinténtala en unos instantes.');
+                unset($state['restart_render']);
+            } elseif (StudioAvStep::where('workspace_id', $workspace->id)->where('generation', $state['generation'])->where('position', '>', 0)->exists()) {
                 $state['reuse_generation'] = $state['generation'];
             }
             $state['generation'] = (string) Str::uuid();

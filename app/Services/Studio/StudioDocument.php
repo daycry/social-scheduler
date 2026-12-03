@@ -19,6 +19,8 @@ class StudioDocument
 
     public const MAX_TABLE_CELLS = 2000;
 
+    public const FONT_WEIGHT_MESSAGE = 'Indica un fontWeight entero de 100 a 900 en múltiplos de 100.';
+
     /** Sombras apiladas por elemento (resplandor neón); el editor y el render del servidor comparten este límite. */
     public const MAX_SHADOWS = 4;
 
@@ -181,7 +183,9 @@ class StudioDocument
                 $this->optionalNumber($element, 'fontSize', 1, 1000, $p);
                 $this->optionalNumber($element, 'lineHeight', 0.5, 5, $p);
                 $this->optionalNumber($element, 'charSpacing', -200, 2000, $p);
-                $this->optionalEnum($element, 'fontWeight', ['normal', 'bold'], $p);
+                if (array_key_exists('fontWeight', $element)) {
+                    $this->ensure(self::validFontWeight($element['fontWeight']), $p.'.fontWeight', self::FONT_WEIGHT_MESSAGE);
+                }
                 $this->optionalEnum($element, 'fontStyle', ['normal', 'italic'], $p);
                 $this->optionalEnum($element, 'textAlign', ['left', 'center', 'right', 'justify'], $p);
                 $this->optionalBool($element, 'underline', $p);
@@ -353,6 +357,12 @@ class StudioDocument
                 $this->number($number, -32000, 32000, $path.'.points.'.$i);
             }
         }
+    }
+
+    public static function validFontWeight(mixed $value): bool
+    {
+        return (is_int($value) || is_float($value)) && $value >= 100 && $value <= 900
+            && (float) (int) $value === (float) $value && (int) $value % 100 === 0;
     }
 
     public static function validFont(mixed $value): bool

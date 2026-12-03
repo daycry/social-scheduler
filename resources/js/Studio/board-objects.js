@@ -16,7 +16,7 @@ export function createTableFabric(element, options) {
         const header = table.header && r === 0;
         return new Textbox(cell, {
             originX: 'left', originY: 'top', left: c * columnWidth + padding, top: 0, width: Math.max(1, columnWidth - padding * 2),
-            fontFamily: 'Arial', fontSize: table.fontSize, fontWeight: header ? 'bold' : 'normal', textAlign: table.align,
+            fontFamily: 'Arial', fontSize: table.fontSize, fontWeight: header ? 700 : 400, textAlign: table.align,
             fill: header ? table.headerColor : table.textColor, lineHeight: 1.2, splitByGrapheme: true,
         });
     }));

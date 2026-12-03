@@ -148,7 +148,7 @@ export function buildSocialTemplate(document, template, { dark, accent, paper },
     const inverse = readableInk(dark, '#ffffff');
     const accentInk = readableInk(accent, dark);
     const { wide, box, circle, copy } = layoutTools(page, document, draw);
-    const bold = { fontWeight: 'bold' };
+    const bold = { fontWeight: 700 };
     const animation = motion ? { animation: {
         in: { type: motion, duration: 0.65, easing: 'ease_out' },
         out: { type: 'fade', duration: 0.45, easing: 'ease_in' },

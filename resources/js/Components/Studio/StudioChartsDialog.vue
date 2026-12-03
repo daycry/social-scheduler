@@ -1,4 +1,6 @@
 <script setup>
+import { STUDIO_FONT_WEIGHTS } from '@/Studio/font-weights';
+import { studioFontWeightStyle } from '@/Studio/fonts';
 import ClientPagination from '@/Components/ClientPagination.vue';
 import FormField from '@/Components/FormField.vue';
 import { onTabsKeydown, useTabs } from '@/Composables/useTabs';
@@ -85,8 +87,11 @@ function warningLabel(warning) {
 }
 function chooseFont(value) {
  if (value.startsWith('font:')) { const font=props.fonts.find(f=>f.id===Number(value.slice(5))); if (!font) return;
- Object.assign(draft.value.style,{font_id:font.id,fontFamily:font.family,fontStyle:font.style==='italic'?'italic':'normal',fontWeight:font.weight>=600?'bold':'normal'});
+ Object.assign(draft.value.style,{font_id:font.id,fontFamily:font.family,fontStyle:font.style==='italic'?'italic':'normal',fontWeight:Math.round(font.weight/100)*100});
  } else {delete draft.value.style.font_id;draft.value.style.fontFamily=value.slice(6);}
+}
+function chooseWeight(value) {
+    draft.value.style = studioFontWeightStyle(draft.value.style, props.fonts, Number(value));
 }
 function invalidate() {sequence++;controller?.abort();clearTimeout(timer);resolvedKey.value='';previewBusy.value=false;previewFieldError.value=null;}
 function invalidateData() {dataSequence++;dataController?.abort();dataController=null;dataBusy.value=false;}
@@ -329,10 +334,15 @@ onBeforeUnmount(()=>{disposed=true;invalidate();invalidateData();disposeScene();
                             ><label class="block text-sm font-medium"
                                 >Peso<select
                                     v-bind="control"
-                                    v-model="draft.style.fontWeight"
+                                    :value="draft.style.fontWeight"
+                                    @change="chooseWeight($event.target.value)"
                                     class="field appearance-auto bg-none mt-1.5 block"
-                                    ><option value="normal">Normal</option
-                                    ><option value="bold">Negrita</option></select
+                                    ><option
+                                        v-for="weight in STUDIO_FONT_WEIGHTS"
+                                        :key="weight"
+                                        :value="weight"
+                                        >{{ weight }}</option
+                                    ></select
                                 ></label
                             ></FormField
                         ><FormField v-slot="{ control }" :error="fieldError('fontStyle')"

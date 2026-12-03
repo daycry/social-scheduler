@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { attemptDirectory, checkedNamespace } from './av-files.mjs';
 import { compileAudiovisual } from '../../resources/js/Studio/audiovisual-plan.js';
+import { resolveStudioFont } from '../../resources/js/Studio/fonts.js';
 import { prepareAudioSource } from './av-pcm.mjs';
 import { mixAudioSegment } from './av-audio.mjs';
 import { renderVisualSegment } from './av-video.mjs';
@@ -41,6 +42,11 @@ try {
     if (plan.segments.length > 4096) throw new Error('plan_budget');
     const audioIds = new Set(input.format === 'mp4' ? plan.audio.map(input => input.assetId) : []);
     const assetIds = new Set(audioIds), visualIds = new Set(), fontIds = new Set();
+    const fontCatalog = new Map(input.fonts.map(font => [font.id, font]));
+    function collectFont(style) {
+        const id = style.font_id ?? resolveStudioFont(style, fontCatalog)?.id;
+        if (id != null) fontIds.add(id);
+    }
     function collect(elements, start, end, duration) {
         for (const element of elements) {
             if (element.visible === false) continue;
@@ -49,11 +55,12 @@ try {
             if (from >= to) continue;
             if (element.type === 'group') collect(element.elements, from, to, duration);
             else if (['image', 'video'].includes(element.type)) { assetIds.add(element.asset_id); visualIds.add(element.asset_id); }
-            else if (element.type === 'text' && element.font_id != null) fontIds.add(element.font_id);
+            else if (element.type === 'text') collectFont(element);
+            else if (element.type === 'chart') collectFont(element.chart.style);
         }
     }
     for (const page of plan.timeline.pages) collect(page.source.elements, 0, Math.min(page.source.duration, page.end - page.start), page.source.duration);
-    if (plan.document.timeline.captions?.cues.length && plan.document.timeline.captions.style.font_id != null) fontIds.add(plan.document.timeline.captions.style.font_id);
+    if (plan.document.timeline.captions?.cues.length) collectFont(plan.document.timeline.captions.style);
     const assets = input.assets.filter(asset => assetIds.has(asset.id)), fonts = input.fonts.filter(font => fontIds.has(font.id));
     if (assets.length !== assetIds.size || fonts.length !== fontIds.size || assets.some(asset => asset.status !== 'listo')) throw new Error('missing_resource');
     const common = { directory, namespace, plan, signal };

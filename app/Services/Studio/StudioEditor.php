@@ -46,7 +46,7 @@ class StudioEditor
 
         return ['kit' => $kit,
             'assets' => $this->assets->list($user, $brand)->map(fn ($asset) => $this->assets->present($brand, $asset))->all(),
-            'fonts' => collect(array_merge($this->fonts->listing($user, $brand)['fonts'], $kitFonts))->unique('id')->values()->all()];
+            'fonts' => collect(array_merge($this->fonts->activeCatalog($user, $brand), $kitFonts))->unique('id')->values()->all()];
     }
 
     /**
@@ -84,8 +84,8 @@ class StudioEditor
             $routes = ['asset' => fn (int $id) => route('studio.shared.asset', ['design' => $design->id, 'media' => $id], false), 'font' => fn (int $id) => route('studio.shared.font', ['design' => $design->id, 'font' => $id], false)];
             $rewritten = $this->shared->rewrite($design, $role, $props['assets'], $props['fonts'], $routes);
             $props['assets'] = $rewritten['assets'];
-            $props['fonts'] = $role === 'editor' ? $rewritten['fonts'] : array_values(array_filter($rewritten['fonts'], fn (array $font) => in_array($font['id'], StudioFonts::idsFromDocument($design->document), true)));
             $presented['fonts'] = $this->shared->rewrite($design, $role, [], $presented['fonts'], $routes)['fonts'];
+            $props['fonts'] = $role === 'editor' ? $rewritten['fonts'] : $presented['fonts'];
             $props['folders'] = [];
             // Lectores y comentaristas no necesitan la paleta ni las tipografías del kit para ver el diseño.
             $props['kit'] = ['palette' => $role === 'editor' ? $props['kit']['palette'] : [], 'fonts' => $role === 'editor' ? $props['kit']['fonts'] : [], 'font_ids' => $role === 'editor' ? ($props['kit']['font_ids'] ?? []) : [], 'logos' => [], 'guidelines' => '', 'voice' => '', 'watermark' => StudioWatermark::defaults()];

@@ -35,10 +35,11 @@ test('image masks use known shapes only, roundtrip radius and support explicit r
 
 test('canvas serialization preserves the private font identity and mask descriptor instead of engine internals', () => {
     const base = { left: 0, top: 0, width: 64, height: 64, angle: 0, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, opacity: 1, visible: true, fill: '#112233', stroke: '', strokeWidth: 0 };
-    const text = { ...base, studioType: 'text', studioId: 'title', text: 'Marca', fontFamily: 'StudioFont_17_aaaaaaaaaaaaaaaa', studioFontFamily: 'Space Grotesk', studioFontId: 17, fontSize: 32, fontWeight: 'normal', fontStyle: 'normal', textAlign: 'left', underline: false, lineHeight: 1.2, charSpacing: 0 };
+    const text = { ...base, studioType: 'text', studioId: 'title', text: 'Marca', fontFamily: 'StudioFont_17_aaaaaaaaaaaaaaaa', studioFontFamily: 'Space Grotesk', studioFontId: 17, fontSize: 32, fontWeight: 400, fontStyle: 'normal', textAlign: 'left', underline: false, lineHeight: 1.2, charSpacing: 0 };
     const savedText = studioObjectToElement(text);
     assert.equal(savedText.font_id, 17);
     assert.equal(savedText.fontFamily, 'Space Grotesk');
+    assert.equal(studioObjectToElement({ ...text, fontWeight: 800 }).fontWeight, 800);
     const image = { ...base, studioType: 'image', studioId: 'picture', studioAssetId: 1, studioMask: { type: 'ellipse' }, studioFilters: {} };
     assert.deepEqual(studioObjectToElement(image).mask, { type: 'ellipse' });
 });

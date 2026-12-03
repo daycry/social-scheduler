@@ -64,7 +64,7 @@ final class StudioChartSpecTest extends TestCase
         $input = $this->fixtures()['valid'][0]['input'];
         $result = StudioChartSpec::normalize($input);
         $this->assertSame(['kind' => 'column', 'band_gap' => 0.2, 'series_gap' => 0.1, 'palette' => ['#7c3aed', '#0284c7', '#059669', '#d97706', '#dc2626', '#db2777', '#4f46e5', '#0891b2', '#65a30d', '#ea580c', '#9333ea', '#475569'], 'domain_min' => null, 'domain_max' => null, 'tick_count' => 5], $result['options']);
-        $this->assertSame(['title' => '', 'subtitle' => '', 'source' => '', 'x_title' => '', 'y_title' => '', 'fontFamily' => 'Arial', 'fontSize' => 16, 'fontWeight' => 'normal', 'fontStyle' => 'normal', 'text_color' => '#111827', 'axis_color' => '#64748b', 'grid_color' => '#e2e8f0', 'background' => '#ffffff', 'legend' => true, 'show_grid' => true, 'show_axis' => true, 'category_labels' => true, 'legend_position' => 'bottom', 'value_labels' => 'none', 'label_position' => 'outside', 'category_label_limit' => 24], $result['style']);
+        $this->assertSame(['title' => '', 'subtitle' => '', 'source' => '', 'x_title' => '', 'y_title' => '', 'fontFamily' => 'Arial', 'fontSize' => 16, 'fontWeight' => 400, 'fontStyle' => 'normal', 'text_color' => '#111827', 'axis_color' => '#64748b', 'grid_color' => '#e2e8f0', 'background' => '#ffffff', 'legend' => true, 'show_grid' => true, 'show_axis' => true, 'category_labels' => true, 'legend_position' => 'bottom', 'value_labels' => 'none', 'label_position' => 'outside', 'category_label_limit' => 24], $result['style']);
         $title = str_repeat("\u{1F600}", 254)."\n\t";
         $input['style'] = ['title' => $title];
         $this->assertSame($title, StudioChartSpec::normalize($input)['style']['title']);

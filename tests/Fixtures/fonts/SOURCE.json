@@ -4,5 +4,10 @@
   "license": "SIL OFL 1.1",
   "ttf_sha256": "acad6de1fc93436f5c0f1f4137751ef04f1aea3063e7036535970ffcfbd79f72",
   "woff2_sha256": "8e085aa438094f11487a836652edd5c054fa6a96f63fc7c282105ee3a4b08c07",
-  "conversion": "fontTools 4.68.0, recalcTimestamp=False, flavor=woff2"
+  "conversion": "fontTools 4.68.0, recalcTimestamp=False, flavor=woff2",
+  "static_instances": {
+    "conversion": "Same TTF with fontTools.varLib.instancer.instantiateVariableFont at wght 300 and 700",
+    "SpaceGrotesk-300.woff2": "18a699789f56571435cb1ea165b6fd663aaf75a16ed0e971e6398fcd39883ff3",
+    "SpaceGrotesk-700.woff2": "215b117ad6679156bf011cff8c80c9f54ad04afae61d2844906a2517f37a39af"
+  }
 }

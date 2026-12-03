@@ -41,7 +41,7 @@ after(async () => { await browser?.close(); });
 test('Arial22 default caption outline preserves white glyph interiors in preview PNG and SVG without mutating style', async () => {
     const result = await page.evaluate(async () => {
         const source = () => ({ schema_version: 2, width: 320, height: 180, timeline: { fps: 12, audio_tracks: [], captions: {
-            style: { fontFamily: 'Arial', fontSize: 22, fontWeight: 'normal', fontStyle: 'normal', fill: '#ffffff', stroke: '#000000' },
+            style: { fontFamily: 'Arial', fontSize: 22, fontWeight: 400, fontStyle: 'normal', fill: '#ffffff', stroke: '#000000' },
             cues: [{ id: 'contrast', start: 0.25, end: 1.25, text: 'Modificado\nsegunda línea' }],
         } }, pages: [{ id: 'a', duration: 1.5, background: '#000000', elements: [] }] });
         const measure = canvas => {

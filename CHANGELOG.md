@@ -5,6 +5,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — Studio font weights
+
+- The inspector supports weights from 100 to 900. The editor, previews, and exports choose brand font files by family and weight. Use `font_id` to pin a specific file.
+- Studio documents use numeric `fontWeight` values. A migration converts saved `normal` and `bold` values to 400 and 700, respectively.
+
 ### Added — Studio audio and fonts from URLs
 
 - `manage_studio_audio` and `manage_studio_font` support `import_url` to download and validate public files without passing the binary through MCP. Downloads reuse the protections of media imports.

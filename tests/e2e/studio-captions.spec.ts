@@ -184,7 +184,7 @@ test('Studio captions render: private font pinned MP4 GIF and SVG retain opaque 
         const contrastResults: any[] = [];
         for (const outlined of [false, true]) {
             const doc = { schema_version: 2, width: 320, height: 180, timeline: { fps: 12, audio_tracks: [], captions: {
-                style: { fontFamily: 'Arial', fontSize: 22, fontWeight: 'normal', fontStyle: 'normal', fill: '#ffffff', stroke: '#000000', ...(!outlined ? { strokeWidth: 0 } : {}) },
+                style: { fontFamily: 'Arial', fontSize: 22, fontWeight: 400, fontStyle: 'normal', fill: '#ffffff', stroke: '#000000', ...(!outlined ? { strokeWidth: 0 } : {}) },
                 cues: [{ id: 'contrast', start: 0.25, end: 1.25, text: 'Modificado\nsegunda línea' }],
             } }, pages: [{ id: 'contrast_page', name: 'Contraste', duration: 1.5, background: '#000000', elements: [] }] };
             const contrast = (await call(page, 'POST', `/brands/${brand.id}/studio/designs`, { name: `Contraste ${outlined ? 'contorno' : 'control'}`, document: doc })).design;

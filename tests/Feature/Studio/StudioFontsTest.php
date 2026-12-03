@@ -177,15 +177,40 @@ test('Studio images: crop origin cannot point outside the natural resource', fun
     $this->postJson('/brands/'.$this->brand->id.'/studio/designs', ['name' => 'Fuera', 'document' => $document])->assertUnprocessable();
 });
 
-test('Studio fonts: kit font IDs stay aligned and apply together with the family', function () {
+test('Studio fonts: applying a kit resolves bold text by family and weight instead of pinning the kit face', function () {
     $first = uploadedStudioFont($this);
     $second = uploadedStudioFont($this);
+    $heavy = StudioFont::findOrFail($second['id'])->replicate()->fill(['weight' => 800]);
+    $heavy->save();
     $kitUrl = '/brands/'.$this->brand->id.'/studio/brand-kit';
     $this->putJson($kitUrl, ['fonts' => [$first['family']], 'font_ids' => [$first['id']]])->assertOk()->assertJsonPath('kit.font_ids.0', $first['id']);
-    $created = $this->postJson('/brands/'.$this->brand->id.'/studio/designs', ['name' => 'Kit trazable', 'document' => studioFontScene($first['id'], $first['family'])])->assertCreated()->json('design');
+    $document = studioFontScene($first['id'], $first['family']);
+    $document['pages'][0]['elements'][0]['fontWeight'] = 700;
+    $created = $this->postJson('/brands/'.$this->brand->id.'/studio/designs', ['name' => 'Kit trazable', 'document' => $document])->assertCreated()->json('design');
     $this->putJson($kitUrl, ['fonts' => [$second['family']], 'font_ids' => [$second['id']]])->assertOk();
-    $this->postJson('/studio/designs/'.$created['id'].'/apply-kit', ['revision' => 1])->assertOk()
-        ->assertJsonPath('design.document.pages.0.elements.0.font_id', $second['id']);
+    $updated = $this->postJson('/studio/designs/'.$created['id'].'/apply-kit', ['revision' => 1])->assertOk()
+        ->assertJsonMissingPath('design.document.pages.0.elements.0.font_id')
+        ->assertJsonPath('design.document.pages.0.elements.0.fontFamily', $second['family'])
+        ->assertJsonPath('design.document.pages.0.elements.0.fontWeight', 700)->json('design.document');
+    expect(app(StudioFonts::class)->resolvedIdsFromDocument($this->user->id, $this->brand->id, $updated))->toBe([$heavy->id]);
+});
+
+test('Studio fonts: a revision records implicitly resolved files and prevents their deletion', function () {
+    $font = uploadedStudioFont($this);
+    $document = studioFontScene(null, $font['family']);
+    $document['pages'][0]['elements'][0]['fontWeight'] = 700;
+    $this->postJson('/brands/'.$this->brand->id.'/studio/designs', ['name' => 'Fuente implícita', 'document' => $document])->assertCreated();
+
+    expect(DB::table('studio_font_usages')->where('font_id', $font['id'])->exists())->toBeTrue();
+    $this->deleteJson($this->fontsUrl.'/'.$font['id'])->assertStatus(409);
+});
+
+test('Studio fonts: a face added after a design was saved cannot be deleted while history resolves to it', function () {
+    $document = studioFontScene(null, 'Space Grotesk');
+    $this->postJson('/brands/'.$this->brand->id.'/studio/designs', ['name' => 'Fuente posterior', 'document' => $document])->assertCreated();
+    $font = uploadedStudioFont($this);
+
+    $this->deleteJson($this->fontsUrl.'/'.$font['id'])->assertStatus(409);
 });
 
 test('Studio fonts: API requires abilities and returns bearer-readable font resources', function () {

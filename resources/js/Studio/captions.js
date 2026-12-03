@@ -1,4 +1,5 @@
 import { validateDocument } from './document.js';
+import { FONT_WEIGHT_MESSAGE, STUDIO_FONT_WEIGHTS } from './font-weights.js';
 /** Plain caption data. No DOM or font fetches are persisted. */
 export const CAPTION_LIMITS = Object.freeze({ cues: 5000, overlap: 8, text: 500, importBytes: 512 * 1024 });
 const plain = value => value && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
@@ -15,7 +16,8 @@ export function validateCaptionStyle(style) {
     if (Object.hasOwn(style, 'fontFamily') && (typeof style.fontFamily !== 'string' || !/^[\p{L}\p{N}][\p{L}\p{N} .,_-]{0,99}$/u.test(style.fontFamily) || /(?:^|,)\s*StudioFont_/i.test(style.fontFamily))) fail('familia tipográfica inválida.');
     if (Object.hasOwn(style, 'font_id') && (!Number.isSafeInteger(style.font_id) || style.font_id < 1)) fail('font_id inválido.');
     for (const [key, range] of Object.entries({ fontSize: [1, 1000], strokeWidth: [0, 20], lineHeight: [0.5, 5], margin: [0, 0.25] })) if (Object.hasOwn(style, key)) captionNumber(style[key], ...range, key);
-    for (const [key, values] of Object.entries({ fontWeight: ['normal', 'bold'], fontStyle: ['normal', 'italic'], textAlign: ['left', 'center', 'right'], position: ['top', 'center', 'bottom'] })) if (Object.hasOwn(style, key) && !values.includes(style[key])) fail(`${key} inválido.`);
+    if (Object.hasOwn(style, 'fontWeight') && !STUDIO_FONT_WEIGHTS.includes(style.fontWeight)) fail(FONT_WEIGHT_MESSAGE);
+    for (const [key, values] of Object.entries({ fontStyle: ['normal', 'italic'], textAlign: ['left', 'center', 'right'], position: ['top', 'center', 'bottom'] })) if (Object.hasOwn(style, key) && !values.includes(style[key])) fail(`${key} inválido.`);
     for (const key of ['fill', 'background', 'stroke']) if (Object.hasOwn(style, key) && (typeof style[key] !== 'string' || !/^#[\da-f]{6}$/i.test(style[key]))) fail(`${key} debe ser hexadecimal.`);
     return Object.keys(style).length ? { ...style } : { fontFamily: 'Arial' };
 }

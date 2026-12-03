@@ -18,7 +18,7 @@ Nuevo tipo `chart` con las propiedades comunes existentes y una propiedad propia
 | fontFamily | Misma familia segura que texto de documento, sin familia interna StudioFont_; Arial |
 | font_id | IDpositivo seguro de fuente ready propia de marca; omitido si local, null no permitido |
 | fontSize | Finito8–72;16 |
-| fontWeight / fontStyle | normal o bold / normal o italic; normal |
+| fontWeight / fontStyle | Entero de 100 a 900 en pasos de 100 / `normal` o `italic`. Por defecto, 400 y `normal`. |
 | text_color / axis_color / grid_color / background | Hex3/4/6/8 completo; #111827/#64748b/#e2e8f0/#ffffff |
 | legend / show_grid / show_axis / category_labels | Booleano; true |
 | legend_position | bottom o right; bottom |

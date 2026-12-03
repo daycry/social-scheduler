@@ -43,14 +43,14 @@ test('C1 temporal chart keeps timing, transition and captions through the existi
 });
 test('C1 fonts walker collects nested chart identities and registry resolves actual family, weight and style', () => {
     const font = { id: 7, sha256: 'a'.repeat(64), status: 'ready', mime: 'font/woff2', format: 'woff2', size: 32, weight: 600, style: 'italic', file_url: '/fonts/7' };
-    const element = newElement('chart', { chart: { ...chart(), style: { font_id: 7, fontFamily: 'Arial', fontWeight: 'normal', fontStyle: 'normal' } } });
+    const element = newElement('chart', { chart: { ...chart(), style: { font_id: 7, fontFamily: 'Arial', fontWeight: 400, fontStyle: 'normal' } } });
     const elements = [newElement('group', { elements: [element, newElement('text', { font_id: 7 })] })];
     assert.deepEqual(usedStudioFonts(elements, [font]), [font]);
     assert.throws(() => usedStudioFonts(elements, []), StudioDocumentError);
     const registry = createStudioFontRegistry([font]);
     assert.equal(registry.family(element), 'StudioFont_7_aaaaaaaaaaaaaaaa');
     assert.deepEqual(registry.style(element), { fontFamily: 'StudioFont_7_aaaaaaaaaaaaaaaa', fontWeight: 600, fontStyle: 'italic' });
-    assert.deepEqual(registry.style(newElement('chart', { chart: chart() })), { fontFamily: 'Arial', fontWeight: 'normal', fontStyle: 'normal' });
+    assert.deepEqual(registry.style(newElement('chart', { chart: chart() })), { fontFamily: 'Arial', fontWeight: 400, fontStyle: 'normal' });
     registry.dispose();
 });
 

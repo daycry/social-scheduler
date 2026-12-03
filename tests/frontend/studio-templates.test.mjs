@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { STUDIO_TEMPLATES, createFromTemplate } from '../../resources/js/Studio/templates.js';
 import { validateDocument } from '../../resources/js/Studio/document.js';
 import { renderStudioFrame } from '../../resources/js/Studio/frame-renderer.js';
+import { resolveStudioFont } from '../../resources/js/Studio/fonts.js';
 import { setEnv } from 'fabric';
 import { getEnv } from 'fabric/node';
 
@@ -27,12 +28,14 @@ test('templates use supplied brand colors/fonts without mutating the kit', () =>
     assert.throws(() => createFromTemplate('missing-template'), /plantilla/i);
 });
 
-test('brand templates preserve the first uploaded font identity on every generated page', () => {
+test('brand templates resolve each text by family and weight on every generated page', () => {
     const kit = { palette: ['#102030', '#dca123', '#fafafa'], fonts: ['Space Grotesk'], font_ids: [17] };
+    const catalog = [400, 800].map((weight, i) => ({ id: 17 + i, family: kit.fonts[0], weight, status: 'ready' }));
     for (const key of ['aurora-launch', 'carousel-story', 'deck-agenda', 'carousel-guide']) {
         const document = createFromTemplate(key, kit);
         for (const page of document.pages) for (const element of page.elements.filter(item => item.type === 'text')) {
-            assert.equal(element.font_id, 17, `${key}/${page.name}/${element.text}`);
+            assert.equal(resolveStudioFont(element, catalog)?.id, element.fontWeight === 700 ? 18 : 17, `${key}/${page.name}/${element.text}`);
+            assert.equal(element.font_id, undefined);
         }
     }
 });
@@ -56,7 +59,7 @@ test('las 50 plantillas nuevas conservan colores hexadecimales y la fuente propi
                 assert.ok(text.length, `${context}: falta el texto`);
                 for (const element of text) {
                     assert.equal(element.fontFamily, kit.fonts[0], context);
-                    assert.equal(element.font_id, kit.font_ids[0], context);
+                    assert.equal(element.font_id, undefined, context);
                 }
             }
         }

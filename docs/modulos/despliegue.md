@@ -96,9 +96,9 @@ Con `REGISTRATION_ENABLED=false` no hay registro público: el primer usuario (y 
 ```bash
 # Como el usuario de Hestia, en la carpeta de la app. La contraseña se pide por teclado:
 # no se ve ni queda en el historial de la shell.
-php8.4 artisan migrate:status | tail -3        # todas en «Ran»
+php8.5 artisan migrate:status | tail -3        # todas en «Ran»
 read -s -p 'Contraseña: ' SS_PASS; echo
-SS_PASS="$SS_PASS" php8.4 artisan tinker --execute='
+SS_PASS="$SS_PASS" php8.5 artisan tinker --execute='
 $u = new App\Models\User();
 $u->name = "daycry";
 $u->email = "daycry9@gmail.com";
@@ -109,7 +109,7 @@ echo "Usuario creado con id {$u->id}\n";'
 unset SS_PASS
 
 # Comprobación
-php8.4 artisan tinker --execute='echo App\Models\User::where("email","daycry9@gmail.com")->value("id");'
+php8.5 artisan tinker --execute='echo App\Models\User::where("email","daycry9@gmail.com")->value("id");'
 ```
 
 Después de entrar por primera vez:
@@ -119,7 +119,7 @@ Después de entrar por primera vez:
 - «Continuar con Google» entra en esta cuenta si el email de Google coincide y está verificado (se vincula solo la primera vez).
 - Las API keys del MCP de otro entorno no valen: conecta los clientes por OAuth contra `https://social-scheduler.daycry.ovh/mcp` o crea una key nueva en **API keys**.
 
-Para cambiar la contraseña más tarde, desde **Perfil**. Si se pierde, repite el bloque anterior con `$u = App\Models\User::where("email", "...")->firstOrFail();` en lugar de `new App\Models\User()` (y sin `name`/`email`). Para desactivar el doble factor de un usuario que perdió el móvil: `php8.4 artisan user:two-factor-reset <email>`.
+Para cambiar la contraseña más tarde, desde **Perfil**. Si se pierde, repite el bloque anterior con `$u = App\Models\User::where("email", "...")->firstOrFail();` en lugar de `new App\Models\User()` (y sin `name`/`email`). Para desactivar el doble factor de un usuario que perdió el móvil: `php8.5 artisan user:two-factor-reset <email>`.
 
 ## Cron y workers
 
@@ -220,11 +220,11 @@ Si omites la unidad, quita `studio` de `QUEUE_NAMES` y fija `STUDIO_THUMBNAILS=f
 Como el usuario del dominio, en la carpeta de la app, un par de minutos después de crear las tareas:
 
 ```bash
-php8.4 artisan schedule:list               # tareas programadas y su próxima ejecución
-php8.4 artisan app:health                  # «scheduler» OK (el cron corre) y la cola sin atrasos
-php8.4 artisan app:queue-probe --wait=360  # encola un job en cada cola y espera a que se procese (metrics tarda hasta 5 min con cron)
-php8.4 artisan queue:failed | head         # sin fallos
-php8.4 artisan tinker --execute='echo DB::table("jobs")->selectRaw("queue, count(*) n")->groupBy("queue")->get();'   # pendientes por cola
+php8.5 artisan schedule:list               # tareas programadas y su próxima ejecución
+php8.5 artisan app:health                  # «scheduler» OK (el cron corre) y la cola sin atrasos
+php8.5 artisan app:queue-probe --wait=360  # encola un job en cada cola y espera a que se procese (metrics tarda hasta 5 min con cron)
+php8.5 artisan queue:failed | head         # sin fallos
+php8.5 artisan tinker --execute='echo DB::table("jobs")->selectRaw("queue, count(*) n")->groupBy("queue")->get();'   # pendientes por cola
 ```
 
 Pendientes que no bajan en una cola = su worker no está corriendo (revisa la tarea de cron o la unidad systemd).
@@ -259,10 +259,10 @@ Si sigue en «no disponible», en este orden:
 1. **¿Corre el worker de `metrics`?** Es la causa más común: el cron del scheduler solo encola, quien ejecuta es el worker (tarea 3 de cron o `scheduler-worker@metrics`). Comprueba con [Comprobar que los workers procesan](#comprobar-que-los-workers-procesan).
 2. **Forzarlo a mano**, sin esperar al cron (procesa lo pendiente y termina):
    ```bash
-   php8.4 artisan queue:work database --queue=metrics --stop-when-empty --tries=3 --timeout=120
+   php8.5 artisan queue:work database --queue=metrics --stop-when-empty --tries=3 --timeout=120
    ```
    Si después aparecen los datos, el problema era el worker.
-3. **¿Ha fallado?** `php8.4 artisan queue:failed` muestra el error (reintentar con `queue:retry all`).
+3. **¿Ha fallado?** `php8.5 artisan queue:failed` muestra el error (reintentar con `queue:retry all`).
 4. **Log de la app**:
    ```bash
    grep -iE "analytics|backfill|metrics|graph" storage/logs/laravel-$(date +%F).log | tail -20
@@ -505,7 +505,7 @@ php -m | grep -i sodium        # debe imprimir: sodium
 php -r "var_dump(extension_loaded('sodium'));"
 ```
 
-Si falta y no puedes activarla (paquete `php8.4-sodium` o equivalente), la alternativa es `composer require paragonie/sodium_compat` y volver a desplegar. En el PHP local (8.3.33) está presente. La comprobación en el servidor es manual y sigue pendiente (M-04 del plan de seguridad de cuenta).
+Si falta y no puedes activarla (paquete `php8.5-sodium` o equivalente), la alternativa es `composer require paragonie/sodium_compat` y volver a desplegar. En el PHP local (8.3.33) está presente. La comprobación en el servidor es manual y sigue pendiente (M-04 del plan de seguridad de cuenta).
 
 ### Variables de entorno
 

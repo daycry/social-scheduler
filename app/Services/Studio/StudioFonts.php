@@ -189,6 +189,13 @@ class StudioFonts
         return $this->activeFonts($user->id, $brand->id)->latest('id')->get()->map(fn ($font) => $this->present($font))->all();
     }
 
+    public function activeFamilies(User $user, Brand $brand, array $families): array
+    {
+        $this->assertBrand($user, $brand);
+
+        return $this->activeFonts($user->id, $brand->id)->whereIn('family', $families)->pluck('family')->all();
+    }
+
     public function resolvedIdsFromDocument(int $ownerId, int $brandId, array $document): array
     {
         $styles = self::documentStyles($document);
@@ -206,20 +213,28 @@ class StudioFonts
             if ($fonts === null) {
                 continue;
             }
-            $font = $this->closestFace($fonts, $style);
-            $ids[$font->id] = true;
+            $font = $this->resolveFamilyFace($fonts, $style);
+            if ($font !== null) {
+                $ids[$font->id] = true;
+            }
         }
 
         return array_keys($ids);
     }
 
-    private function closestFace(Collection $fonts, array $style): StudioFont
+    private function resolveFamilyFace(Collection $fonts, array $style): ?StudioFont
     {
         $weight = $style['fontWeight'] ?? 400;
         $fontStyle = $style['fontStyle'] ?? 'normal';
 
         // Same ordering as resolveStudioFont in the browser.
-        return $fonts->sortBy(fn (StudioFont $font) => [abs($font->weight - $weight), -$font->weight, $font->style !== $fontStyle, $font->id])->first();
+        $closest = $fonts->sortBy(fn (StudioFont $font) => [abs($font->weight - $weight), -$font->weight, $font->style !== $fontStyle, $font->id])->first();
+
+        if ($closest === null || $closest->weight === $weight) {
+            return $closest;
+        }
+
+        return StudioFontLibrary::supportsWeight($closest->family, $weight) ? null : $closest;
     }
 
     private function resolvesInHistory(StudioFont $font): bool
@@ -235,7 +250,7 @@ class StudioFonts
         foreach ($revisions as $revision) {
             foreach (self::documentStyles($revision->document) as $style) {
                 if (! isset($style['font_id']) && ($style['fontFamily'] ?? 'Arial') === $font->family
-                    && $this->closestFace($faces, $style)->id === $font->id) {
+                    && $this->resolveFamilyFace($faces, $style)?->id === $font->id) {
                     return true;
                 }
             }

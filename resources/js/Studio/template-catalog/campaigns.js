@@ -67,15 +67,15 @@ function offer(page, format) {
     });
     draw.text('Apoyo', 'Láminas de edición corta.', layout.support);
     const [oldX, oldY, , oldSize] = layout.old;
-    draw.text('Precio anterior', '24 €', layout.old, { ...display, brand: false });
+    draw.text('Precio anterior', '24 €', layout.old, { ...display, requireDisplay: true });
     draw.rect('Tachado', [oldX - 3, oldY + oldSize * 0.51, oldSize * 1.8 + 4, 5], accent);
-    draw.text('Precio', '18 €', layout.price, { ...display, brand: false, charSpacing: -36 });
+    draw.text('Precio', '18 €', layout.price, { ...display, requireDisplay: true, charSpacing: -36 });
     draw.text('Descuento', '−25 %', [...rotatedPoint(38 - center, -discountSize * 0.52), size - 76, discountSize], {
         ...display,
         ...centered,
         surface: accent,
         rotation,
-        brand: false,
+        requireDisplay: true,
     });
     draw.text('Llamada a la acción', 'ELIGE TU LÁMINA', layout.action, { ...caps, color: accent });
 }

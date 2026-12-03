@@ -4,6 +4,7 @@ use App\Mcp\Tools\CreateDesign;
 use App\Mcp\Tools\UpdateDesign;
 use App\Models\Brand;
 use App\Models\Studio\DesignExport;
+use App\Models\Studio\StudioFont;
 use App\Models\User;
 use App\Services\Studio\StudioAvLifecycle;
 use App\Services\Studio\StudioAvStore;
@@ -30,6 +31,26 @@ test('Studio FontLibrary families validate without uploads and are advertised by
     foreach ([CreateDesign::class, UpdateDesign::class] as $tool) {
         expect(app($tool)->description())->toContain('Inter (100–900)', 'Lora (400–700)', 'DM Serif Display (400)');
     }
+});
+
+test('the font precedence migration invalidates existing renders for brands with overlapping active families', function () {
+    $user = User::factory()->create();
+    $affected = Brand::factory()->for($user)->create();
+    $untouched = Brand::factory()->for($user)->create();
+    foreach ([[$affected, 'Inter', null], [$untouched, 'Inter', now()], [$untouched, 'Orbitron', null]] as [$brand, $family, $archived]) {
+        StudioFont::create(['user_id' => $user->id, 'brand_id' => $brand->id, 'name' => "$family 700", 'family' => $family,
+            'weight' => 700, 'style' => 'normal', 'status' => 'ready', 'archived_at' => $archived, 'format' => 'woff2',
+            'mime' => 'font/woff2', 'size' => 20, 'sha256' => str_repeat('a', 64), 'source_sha256' => str_repeat('a', 64),
+            'disk' => 'local', 'path' => "fixture-$family.woff2"]);
+    }
+    $before = [$affected->refresh()->studio_font_catalog_version, $untouched->refresh()->studio_font_catalog_version];
+    $migration = require database_path('migrations/2026_12_03_180400_invalidate_studio_font_resolution_caches.php');
+    $migration->up();
+    expect($affected->refresh()->studio_font_catalog_version)->toEqual($before[0] + 1)
+        ->and($untouched->refresh()->studio_font_catalog_version)->toEqual($before[1]);
+    $migration->down();
+    expect($affected->refresh()->studio_font_catalog_version)->toEqual($before[0] + 2)
+        ->and($untouched->refresh()->studio_font_catalog_version)->toEqual($before[1]);
 });
 
 test('Studio FontLibrary migration rewrites nested designs and revisions, rehashes and rolls back lossily', function () {

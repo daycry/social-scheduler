@@ -53,7 +53,7 @@ function list(page, format) {
                 ...display,
                 surface: white,
                 color: accent,
-                brand: false,
+                requireDisplay: true,
                 charSpacing: -42,
             },
         );
@@ -130,15 +130,15 @@ function poll(page, format) {
         ...display,
         ...centered,
         surface: accent,
-        brand: false,
+        requireDisplay: true,
     });
     if (story) draw.text('Antetítulo', 'MAR O MONTAÑA', [90, 254, 900, 40], caps);
     draw.text('Titular', '¿Cuál gana?', layout.title, { ...display, charSpacing: -35 });
     draw.text('Apoyo', 'Elige tu pausa ideal.', layout.support, story ? { surface: ink, color: white } : {});
-    draw.text('Opción A', 'MAR', layout.first, { ...display, brand: false, color: accent });
+    draw.text('Opción A', 'MAR', layout.first, { ...display, requireDisplay: true, color: accent });
     draw.text('Opción B', 'MONTE', layout.second, {
         ...display,
-        brand: false,
+        requireDisplay: true,
         surface: ink,
         color: pop,
         textAlign: 'right',
@@ -280,7 +280,7 @@ function event(page, format) {
     draw.text('Día', '24', [x + 55, y + 31, story ? 345 : 280, story ? 290 : 206], {
         ...display,
         ...onTicket,
-        brand: false,
+        requireDisplay: true,
     });
     draw.text('Fecha', 'OCTUBRE', [x + 63, y + h - 97, 260, 39], { ...caps, ...onTicket });
     draw.text('Hora', '18:30 H', [detailsX, y + 70, story ? 378 : 418, 42], { ...caps, ...onTicket });

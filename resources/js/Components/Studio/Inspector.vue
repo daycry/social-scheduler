@@ -38,7 +38,7 @@ const documentWeight = weight => Math.round(weight / 100) * 100;
 const weightValue = computed(() => item.value?.fontWeight ?? (pinnedFont.value ? documentWeight(pinnedFont.value.weight) : 400));
 const weightChoices = computed(() => {
     const weights = fontChoices.value.filter(font => font.family === family.value).map(font => documentWeight(font.weight));
-    return weights.length ? [...new Set([...weights, weightValue.value])].sort((a, b) => a - b) : studioFontWeightChoices(family.value, weightValue.value);
+    return studioFontWeightChoices(family.value, weightValue.value, weights);
 });
 function chooseFont(value) {
     if (value.startsWith('font:')) {

@@ -40,7 +40,7 @@ const {
     async save({ brandId, template, name, width: documentWidth, height: documentHeight }) {
         const { design, message } = await studioRequest('POST', route('studio.designs.store', brandId), {
             name,
-            document: template ? createFromTemplate(template.key, props.templateKit) : blankDocument(documentWidth, documentHeight),
+            document: template ? createFromTemplate(template.key, props.templateKit, props.fonts) : blankDocument(documentWidth, documentHeight),
             folder_id: selectedFolder.value ? Number(selectedFolder.value) : null,
             is_template: false,
         });

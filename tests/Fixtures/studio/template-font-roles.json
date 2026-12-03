@@ -1,0 +1,57 @@
+{
+    "kit": {
+        "palette": ["#04060f", "#00ff88", "#ff2d9b", "#00d4ff", "#ff6b35", "#7b5ea7", "#ffffff"],
+        "fonts": ["Orbitron", "Inter"],
+        "font_ids": [2, 3]
+    },
+    "privateFonts": [
+        { "id": 2, "family": "Orbitron", "weight": 700, "style": "normal", "status": "ready" },
+        { "id": 3, "family": "Inter", "weight": 700, "style": "normal", "status": "ready" },
+        {
+            "id": 4,
+            "family": "Archivada",
+            "weight": 700,
+            "style": "normal",
+            "status": "ready",
+            "archived_at": "2026-12-03"
+        },
+        { "id": 5, "family": "Fallida", "weight": 700, "style": "normal", "status": "failed" }
+    ],
+    "cases": [
+        {
+            "name": "aipocalipsis",
+            "template": "neon-feed",
+            "expected": { "Titular": ["Orbitron", 700], "Apoyo": ["Inter", 400] }
+        },
+        {
+            "name": "single family and synthetic bold",
+            "template": "neon-feed",
+            "fonts": ["Anton"],
+            "expected": { "Titular": ["Anton", 700], "Apoyo": ["Anton", 400] }
+        },
+        {
+            "name": "unknown display",
+            "template": "neon-feed",
+            "fonts": ["Desconocida", "Inter"],
+            "expected": { "Titular": ["Unbounded", 700], "Apoyo": ["Inter", 400] }
+        },
+        {
+            "name": "archived and failed faces",
+            "template": "neon-feed",
+            "fonts": ["Archivada", "Fallida"],
+            "expected": { "Titular": ["Unbounded", 700], "Apoyo": ["Inter", 400] }
+        },
+        {
+            "name": "condensed figure with a display face",
+            "template": "dato-feed",
+            "fonts": ["Bebas Neue", "Inter"],
+            "expected": { "Cifra": ["Bebas Neue", 400], "Unidad": ["Bebas Neue", 400], "Apoyo": ["Inter", 400] }
+        },
+        {
+            "name": "condensed figure with a text-only kit",
+            "template": "dato-feed",
+            "fonts": ["Inter"],
+            "expected": { "Cifra": ["Anton", 400], "Unidad": ["Anton", 400], "Apoyo": ["Inter", 400] }
+        }
+    ]
+}

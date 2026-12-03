@@ -22,7 +22,9 @@ Al reconstruir un fotograma parcial, el origen se conserva aunque solo se dibuje
 
 El texto admite hasta 10000 caracteres, una familia de hasta 100 caracteres sin CSS ni URL, tamaño 1–1000, estilo `normal|italic`, alineación `left|center|right|justify`, subrayado, interlineado 0.5–5 y espaciado -200–2000. `fontWeight` es un entero de 100 a 900 en múltiplos de 100. Si se omite, se usa 400. La regla se aplica en v1 y v2, también al estilo de gráficos y subtítulos.
 
-`font_id` fija el archivo y usa el peso y estilo registrados, incluso si el archivo está archivado. Si se omite el ID, se busca la coincidencia exacta de `fontFamily` entre los archivos activos de la marca. Se elige el peso más cercano por distancia absoluta y, si hay empate, el más pesado. Entre archivos del mismo peso se prioriza el estilo solicitado y después el ID más bajo. Cuando la marca carece de esa familia, se usa la fuente del sistema. El editor, Chromium, las miniaturas y las vistas previas aplican esta misma regla. La resolución automática conserva la familia y el peso solicitados en el documento.
+`font_id` fija el archivo privado, incluso si está archivado. Sin ID, se busca primero una cara privada activa de la familia y peso exactos. Después se usa la biblioteca si la familia ofrece ese peso estático o lo incluye en su rango variable. Si no lo cubre y hay caras privadas activas de la familia, se elige el peso más cercano por distancia absoluta. A igual distancia gana el peso más alto. Entre archivos privados del mismo peso se prioriza el estilo solicitado y después el ID más bajo. Si solo existe la familia en la biblioteca, se usa su cara disponible. La última reserva son las fuentes del sistema.
+
+Chromium puede sintetizar negrita al solicitar un peso superior al de la cara privada o estática. La resolución automática conserva la familia y el peso del documento. El editor, el render estático y AV, las miniaturas, las vistas previas y el registro de usos privados aplican la misma resolución.
 
 La migración convierte los pesos históricos `normal` a 400 y `bold` a 700 en diseños, plantillas guardadas y revisiones. Los documentos nuevos o actualizados envían pesos numéricos.
 
@@ -34,7 +36,9 @@ Imágenes/vídeos: `asset_id` entero positivo, registrado en la misma marca; no 
 
 Actualización: `{name,document,revision,is_template?,folder_id?}`. `revision` esperado obligatorio para modificar. El servicio guarda snapshot y aumenta revisión; versión incompatible responde 409. Exportación registra revisión existente, páginas elegidas en orden y archivos validados. Nunca se sobrescriben bytes de una exportación anterior.
 
-Kit por marca: `{palette:["#..."],fonts:["Arial"],logos:[media_id],guidelines:"...",voice:"..."}`. Los logos deben estar registrados en esa marca. Una plantilla es un diseño marcado `is_template`; instanciar o duplicar crea un documento y revisiones independientes.
+El kit de marca admite `{palette:["#..."],fonts:["Arial"],logos:[media_id],guidelines:"...",voice:"..."}`. Los logos deben estar registrados en esa marca. Una plantilla de marca es un diseño marcado `is_template`. Instanciar o duplicar crea un documento y revisiones independientes.
+
+Al instanciar una plantilla de sistema, el editor y MCP aplican `kit.fonts[0]` al rol de display y `kit.fonts[1] ?? kit.fonts[0]` al rol de texto. La familia debe estar disponible en la biblioteca o como fuente privada activa de la marca. Se conserva la fuente de origen si aplicar el kit compromete el espacio o el rol de la capa. Se mantienen los pesos de la composición y el documento deja que el render resuelva el archivo por familia y peso.
 
 ## Ampliación tipada de gráficos T12
 

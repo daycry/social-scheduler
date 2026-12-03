@@ -60,7 +60,7 @@
           "fontFamily": "Space Grotesk",
           "font_id": 7,
           "fontSize": 18,
-          "fontWeight": "bold",
+          "fontWeight": 700,
           "fontStyle": "italic",
           "text_color": "#123456",
           "axis_color": "#234",

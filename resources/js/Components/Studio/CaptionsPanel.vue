@@ -1,4 +1,6 @@
 <script setup>
+import { STUDIO_FONT_WEIGHTS } from '@/Studio/font-weights';
+import { studioFontWeightStyle } from '@/Studio/fonts';
 import ClientPagination from '@/Components/ClientPagination.vue';
 import { ref, computed, watch, onBeforeUnmount } from 'vue';
 import { CAPTION_LIMITS, compileCaptions, parseCaptionFile, encodeCaptionFile } from '@/Studio/captions';
@@ -19,7 +21,7 @@ const lastPage = computed(() => Math.max(1, Math.ceil(filtered.value.length / 50
 const rows = computed(() => filtered.value.slice((page.value - 1) * 50, page.value * 50));
 const selected = computed(() => cues.value.find(cue => cue.id === selectedId.value));
 const blocked = computed(() => props.disabled || saving.value);
-const families = computed(() => [...new Set(['Arial', 'Georgia', 'Verdana', ...(props.kitFonts ?? [])])]);
+const families = computed(() => [...new Set(['Arial', 'Georgia', 'Verdana', ...(props.kitFonts ?? []), style.value.fontFamily].filter(Boolean))]);
 let generation = 0;
 watch(query, () => { page.value = 1; });
 watch(() => props.document, () => { generation++; page.value = Math.min(page.value, lastPage.value); });
@@ -55,7 +57,10 @@ async function importFile(event) {
     finally { event.target.value = ''; }
 }
 function patchCue(patch) { if (selected.value) return apply({ action: 'upsert', cue: { ...selected.value, ...patch } }); }
-function patchStyle(key, value) { return apply({ action: 'style', style: { ...style.value, [key]: value } }); }
+function patchStyle(key, value) {
+    const next = key === 'fontWeight' ? studioFontWeightStyle(style.value, props.fonts, value) : { ...style.value, [key]: value };
+    return apply({ action: 'style', style: next });
+}
 function chooseFont(value) {
     const next = { ...style.value };
     if (value.startsWith('id:')) {
@@ -420,11 +425,15 @@ function exportFile(format) {
                 <label class="flex min-w-0 flex-col gap-1 text-xs text-foreground-muted"
                     >Peso<select
                         class="field min-w-0"
-                        :value="style.fontWeight ?? 'normal'"
+                        :value="style.fontWeight ?? 400"
                         :disabled="blocked"
-                        @change="patchStyle('fontWeight', $event.target.value)"
-                        ><option value="normal">Normal</option
-                        ><option value="bold">Negrita</option></select
+                        @change="patchStyle('fontWeight', Number($event.target.value))"
+                        ><option
+                            v-for="weight in STUDIO_FONT_WEIGHTS"
+                            :key="weight"
+                            :value="weight"
+                            >{{ weight }}</option
+                        ></select
                     ></label
                 >
                 <label class="flex min-w-0 flex-col gap-1 text-xs text-foreground-muted"

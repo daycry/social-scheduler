@@ -162,7 +162,7 @@ cat > design-request.json <<'JSON'
         "text": "Hola, marca",
         "fontFamily": "Arial",
         "fontSize": 64,
-        "fontWeight": "bold",
+        "fontWeight": 700,
         "fill": "#111827",
         "stroke": ""
       }]
@@ -189,7 +189,9 @@ Reglas principales del documento:
 - Las rutas vectoriales contienen comandos numéricos `M`, `L`, `C`, `Q`, `Z`, sin XML/SVG libre.
 - No se admiten `src`, URLs arbitrarias, callbacks o propiedades de clases del motor. Las opciones y límites completos están en el [contrato v1](../roadmap/2026-11-03-creative-social-suite/document-contract.md).
 
-`fontFamily` y las fuentes del kit son nombres de familias, sin CSS ni URLs. El render usa las fuentes disponibles para Chromium en el servidor. Escribir «Arial» u otra familia no instala ni descarga esa fuente; si no existe, el sistema puede usar una sustitución. Para una tipografía propia, usa `manage_studio_font` con `import_url` y referencia el `font.id` devuelto como `font_id` en el texto. El editor y el render cargan la misma fuente WOFF2 validada.
+`fontFamily` y las fuentes del kit contienen nombres de familias. Para registrar una familia privada con varios pesos, importa cada archivo con `manage_studio_font` y consulta `list` para obtener su `id`, `family` y `weight` numérico. `fontWeight` es un entero de 100 a 900 en pasos de 100 y por defecto vale 400. Para usar dos pesos de Atlas, envía `fontFamily: "Atlas", fontWeight: 300` en un texto y `fontFamily: "Atlas", fontWeight: 800` en el otro.
+
+Sin `font_id`, se elige el archivo activo de esa familia de marca con el peso más cercano. A igual distancia se elige el más pesado. Si coincide el peso de varios archivos, se prefiere el estilo solicitado y luego el ID más bajo. `font_id` fija el archivo. Chromium registra el peso del archivo y usa el peso solicitado cuando es mayor, de modo que puede sintetizar negrita con una fuente que solo tiene el peso regular. Si la marca no tiene la familia, Chromium usa las fuentes del sistema. El editor, la exportación, las miniaturas y `preview_design` usan la misma resolución.
 
 ## Actualización y conflictos de revisión
 
@@ -422,7 +424,7 @@ El primer comando crea `storage/framework/studio-python`, instala las ocho versi
 
 El modelo se instala en `storage/app/private/studio-models/isnet-general-use.onnx`. `STUDIO_PYTHON_BINARY`, `STUDIO_BACKGROUND_MODEL_PATH` y `STUDIO_BACKGROUND_MODEL_SHA256` permiten configurar explícitamente otra ubicación; la comprobación del instalador corresponde a las rutas predeterminadas. Los procesos web y worker deben acceder al mismo entorno y los mismos archivos privados. No se descarga código ni pesos durante una petición. Fuentes: máximo 8 MiB por archivo y 32 MiB decodificados; normalización TTF/OTF/WOFF/WOFF2 mediante fontTools. Imágenes: PNG/JPEG/WebP estáticos, máximo 30 MiB y 16 millones de píxeles; inferencia CPU con cuatro hilos y timeout del proceso de 85 segundos. El proceso tiene un techo de memoria de 1,25 GiB, aplicado mediante Job Object en Windows o RLIMIT_DATA en Linux, y CPU de 80 s en Linux; no se reserva al iniciar. La [prueba focal real del entrypoint con ese límite](../roadmap/2026-11-03-creative-social-suite/testing/t10/native-budget-resume/report.md) pasó en Windows (4/4 comprobaciones); la QA integrada posterior, Linux y el VPS siguen pendientes en T-10. Las pruebas anteriores sin límite no acreditan ese requisito. El servidor necesita capacidad suficiente por worker activo. El job usa `media`, timeout 110 s, inferior al worker 120 s y `retry_after` 180 s.
 
-En el editor, **Tipografías de marca** permite subir, buscar, previsualizar, archivar/restaurar y eliminar fuentes sin referencias. El selector de texto y la identidad de marca utilizan los archivos de esa marca. `font_id` positivo en texto identifica el archivo, mientras `fontFamily` conserva su familia; `font_ids` en el kit se alinea con `fonts`. No inventes IDs ni uses una URL externa: `get_design` devuelve la metadata necesaria y el renderer recibe los bytes verificados. Una fuente archivada usada por un diseño continúa cargándose. Un archivo ausente o corrupto produce un error explícito.
+En el editor, **Tipografías de marca** permite subir, buscar, previsualizar, archivar, restaurar y eliminar fuentes sin referencias. El inspector ofrece los pesos disponibles de la familia privada y los nueve valores de 100 a 900 para familias del sistema. Un peso de archivo intermedio se muestra en el múltiplo de 100 más próximo y se conserva al fijar ese archivo. `font_ids` en el kit se alinea con `fonts`. Usa los IDs y familias devueltos por las herramientas. `get_design` devuelve los metadatos de los archivos usados y el renderer recibe los bytes verificados. Un diseño con `font_id` puede seguir usando su archivo archivado. Un archivo fijado ausente o corrupto produce un error explícito.
 
 `manage_studio_font` ofrece `list`, `get`, `import_url`, `upload`, `archive`, `restore` y `delete`. Cuando el cliente ya dispone del binario local puede usar `upload` con `file_base64` y `name` opcional. Para descargar desde Internet, usa [`import_url`](#importar-audio-y-fuentes-por-url-en-mcp).
 

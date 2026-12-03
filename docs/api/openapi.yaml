@@ -2139,7 +2139,7 @@ components:
         fontFamily: { type: string, maxLength: 100 }
         font_id: { type: integer, minimum: 1 }
         fontSize: { type: number, minimum: 1, maximum: 1000 }
-        fontWeight: { type: string, enum: [normal, bold] }
+        fontWeight: { type: integer, minimum: 100, maximum: 900, multipleOf: 100, default: 400 }
         fontStyle: { type: string, enum: [normal, italic] }
         fill: { type: string, pattern: '^#[a-fA-F0-9]{6}$' }
         background: { type: string, pattern: '^#[a-fA-F0-9]{6}$' }
@@ -2499,7 +2499,7 @@ components:
         fontFamily: { type: string, minLength: 1, maxLength: 100, default: Arial }
         font_id: { type: integer, minimum: 1, maximum: 9007199254740991 }
         fontSize: { type: number, minimum: 8, maximum: 72, default: 16 }
-        fontWeight: { type: string, enum: [normal, bold], default: normal }
+        fontWeight: { type: integer, minimum: 100, maximum: 900, multipleOf: 100, default: 400 }
         fontStyle: { type: string, enum: [normal, italic], default: normal }
         text_color: { type: string, pattern: '^#(?:[a-fA-F0-9]{3}|[a-fA-F0-9]{4}|[a-fA-F0-9]{6}|[a-fA-F0-9]{8})(?![\s\S])', default: '#111827' }
         axis_color: { type: string, pattern: '^#(?:[a-fA-F0-9]{3}|[a-fA-F0-9]{4}|[a-fA-F0-9]{6}|[a-fA-F0-9]{8})(?![\s\S])', default: '#64748b' }

@@ -4,6 +4,7 @@ namespace App\Models\Studio;
 
 use App\Models\Concerns\BelongsToUser;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 class StudioFont extends Model
 {
@@ -14,6 +15,21 @@ class StudioFont extends Model
     protected $guarded = ['id'];
 
     protected $hidden = ['user_id', 'disk', 'path', 'source_sha256'];
+
+    protected static function booted(): void
+    {
+        static::saved(function (self $font): void {
+            if ($font->wasRecentlyCreated || $font->wasChanged(['family', 'weight', 'style', 'status', 'archived_at', 'sha256'])) {
+                $font->advanceCatalogVersion();
+            }
+        });
+        static::deleted(fn (self $font) => $font->advanceCatalogVersion());
+    }
+
+    private function advanceCatalogVersion(): void
+    {
+        DB::table('brands')->where('id', $this->brand_id)->where('user_id', $this->user_id)->increment('studio_font_catalog_version');
+    }
 
     protected function casts(): array
     {

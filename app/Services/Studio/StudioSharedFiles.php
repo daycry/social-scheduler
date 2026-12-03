@@ -25,7 +25,7 @@ class StudioSharedFiles
     public function font(User $owner, Design $design, string $role, int $font): StreamedResponse
     {
         $brand = $this->brand($owner, $design);
-        abort_unless($role === 'editor' || in_array($font, StudioFonts::idsFromDocument($design->document), true), 404);
+        abort_unless($role === 'editor' || in_array($font, $this->fonts->resolvedIdsFromDocument($owner->id, $brand->id, $design->document), true), 404);
 
         return $this->fonts->file($owner, $brand, $font);
     }

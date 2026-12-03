@@ -15,8 +15,8 @@ use Illuminate\Support\Str;
 
 /**
  * Miniaturas del listado del estudio (T-35). La miniatura es la primera pagina del diseno reducida a `MAX_SIDE` px, en JPEG, guardada en el
- * disco `local` y cacheada por revision: `studio_designs.thumbnail_revision` dice que revision se renderizo y, si no coincide con la actual
- * (el diseno se edito), esta caducada. Editar o autoguardar NO renderiza nada (no bloquea el guardado): el listado, al verla caducada, encola
+ * disco `local` y cacheada por revision y version del catalogo de fuentes de la marca. Editar o autoguardar NO renderiza nada
+ * (no bloquea el guardado): el listado, al verla caducada, encola
  * `RenderStudioThumbnail` en la cola `studio` (bajo demanda, unico por diseno) y muestra el hueco hasta que esta lista. Un render fallido aplaza
  * esa revision unos minutos para no insistir en cada visita. El render reutiliza el mismo Chromium de las exportaciones.
  */
@@ -47,18 +47,22 @@ class StudioThumbnails
         if ($rows === []) {
             return $rows;
         }
-        $stored = DB::table('studio_designs')->where('user_id', $user->id)->whereIn('id', array_column($rows, 'id'))->get(['id', 'thumbnail_path', 'thumbnail_revision'])->keyBy('id');
+        $stored = DB::table('studio_designs')->join('brands', 'brands.id', '=', 'studio_designs.brand_id')
+            ->where('studio_designs.user_id', $user->id)->whereIn('studio_designs.id', array_column($rows, 'id'))
+            ->get(['studio_designs.id', 'thumbnail_path', 'thumbnail_revision', 'thumbnail_font_catalog_version', 'studio_font_catalog_version'])->keyBy('id');
         $queued = 0;
         $expires = now()->startOfHour()->addHours(2); // misma URL durante la hora: el navegador la reutiliza
         foreach ($rows as $i => $row) {
             $current = $stored->get($row['id']);
-            $fresh = $current !== null && $current->thumbnail_path !== null && (int) $current->thumbnail_revision === (int) $row['revision'];
+            $catalogVersion = (int) ($current->studio_font_catalog_version ?? 0);
+            $fresh = $current !== null && $current->thumbnail_path !== null && (int) $current->thumbnail_revision === (int) $row['revision']
+                && (int) $current->thumbnail_font_catalog_version === $catalogVersion;
             $rows[$i]['thumbnail_url'] = $fresh
-                ? URL::temporarySignedRoute('studio.designs.thumbnail', $expires, ['design' => $row['id'], 'owner' => $user->id, 'v' => $row['revision']]) : null;
+                ? URL::temporarySignedRoute('studio.designs.thumbnail', $expires, ['design' => $row['id'], 'owner' => $user->id, 'v' => $row['revision'], 'fonts' => $catalogVersion]) : null;
             // ready | pending (en cola o por encolar: merece sondear) | failed (aplazada) | off (apagadas o en la papelera: no se sondea).
             $status = 'ready';
             if (! $fresh) {
-                $status = ! self::enabled() || ($row['deleted_at'] ?? null) !== null ? 'off' : (Cache::has($this->failedKey((int) $row['id'], (int) $row['revision'])) ? 'failed' : 'pending');
+                $status = ! self::enabled() || ($row['deleted_at'] ?? null) !== null ? 'off' : (Cache::has($this->failedKey((int) $row['id'], (int) $row['revision'], $catalogVersion)) ? 'failed' : 'pending');
             }
             if ($status === 'pending' && $queued < self::QUEUE_PER_LISTING) {
                 RenderStudioThumbnail::dispatch((int) $row['id']);
@@ -78,7 +82,14 @@ class StudioThumbnails
             return;
         }
         $revision = (int) $design->revision;
-        if ($design->thumbnail_path !== null && (int) $design->thumbnail_revision === $revision || Cache::has($this->failedKey($designId, $revision))) {
+        $brand = Brand::ownedBy($design->user_id)->find($design->brand_id);
+        if ($brand === null) {
+            return;
+        }
+        $catalogVersion = (int) $brand->studio_font_catalog_version;
+        $fresh = $design->thumbnail_path !== null && (int) $design->thumbnail_revision === $revision
+            && (int) $design->thumbnail_font_catalog_version === $catalogVersion;
+        if ($fresh || Cache::has($this->failedKey($designId, $revision, $catalogVersion))) {
             return;
         }
         $disk = Storage::disk('local');
@@ -86,7 +97,6 @@ class StudioThumbnails
         // Carpeta de trabajo con la forma que exige `StudioChartFiles` (`studio-exports/{usuario}/{n}/{uuid}`): aqui `{n}` es el diseno y la carpeta se borra al acabar.
         $work = 'studio-exports/'.$design->user_id.'/'.$design->id.'/'.Str::uuid();
         try {
-            $brand = Brand::ownedBy($design->user_id)->findOrFail($design->brand_id);
             $user = User::findOrFail($design->user_id);
             $document = $design->document;
             $rendered = $this->renderer->previewPage($user, $brand, $document, (string) $document['pages'][0]['id'], self::MAX_SIDE, $work);
@@ -97,12 +107,14 @@ class StudioThumbnails
             }
             $previous = $design->thumbnail_path;
             // Query builder: no toca `updated_at` (la fecha del listado es la de la ultima edicion) ni `revision`.
-            DB::table('studio_designs')->where('id', $design->id)->update(['thumbnail_path' => $path, 'thumbnail_revision' => $revision]);
+            DB::table('studio_designs')->where('id', $design->id)->update([
+                'thumbnail_path' => $path, 'thumbnail_revision' => $revision, 'thumbnail_font_catalog_version' => $catalogVersion,
+            ]);
             if ($previous !== null && $previous !== $path) {
                 $disk->delete($previous);
             }
         } catch (\Throwable $e) {
-            $this->markFailed($designId);
+            $this->rememberFailure($designId, $revision, $catalogVersion);
             Log::warning('studio.thumbnail_failed', ['design' => $designId, 'error' => $e instanceof StudioRenderFailure ? $e->getMessage() : $e::class]);
         } finally {
             $disk->deleteDirectory($work);
@@ -112,14 +124,20 @@ class StudioThumbnails
     /** Aplaza la revision actual del diseno unos minutos tras un fallo (render, timeout o kill del worker). */
     public function markFailed(int $designId): void
     {
-        $revision = DB::table('studio_designs')->where('id', $designId)->value('revision');
-        if ($revision !== null) {
-            Cache::put($this->failedKey($designId, (int) $revision), true, now()->addMinutes(self::RETRY_AFTER_FAILURE_MINUTES));
+        $design = DB::table('studio_designs')->join('brands', 'brands.id', '=', 'studio_designs.brand_id')
+            ->where('studio_designs.id', $designId)->first(['revision', 'studio_font_catalog_version']);
+        if ($design !== null) {
+            $this->rememberFailure($designId, (int) $design->revision, (int) $design->studio_font_catalog_version);
         }
     }
 
-    private function failedKey(int $designId, int $revision): string
+    private function rememberFailure(int $designId, int $revision, int $catalogVersion): void
     {
-        return 'studio:thumbnail:failed:'.$designId.':'.$revision;
+        Cache::put($this->failedKey($designId, $revision, $catalogVersion), true, now()->addMinutes(self::RETRY_AFTER_FAILURE_MINUTES));
+    }
+
+    private function failedKey(int $designId, int $revision, int $catalogVersion): string
+    {
+        return 'studio:thumbnail:failed:'.$designId.':'.$revision.':'.$catalogVersion;
     }
 }

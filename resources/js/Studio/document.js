@@ -1,5 +1,6 @@
 import { normalizeTimelineDocument } from './timeline.js';
 import { normalizeChartSpec } from './chart-spec.js';
+import { FONT_WEIGHT_MESSAGE, STUDIO_FONT_WEIGHTS } from './font-weights.js';
 
 /** The persisted document is application data, never executable Fabric JSON. */
 export const ELEMENT_TYPES = Object.freeze(['text', 'rect', 'ellipse', 'triangle', 'line', 'path', 'image', 'video', 'group', 'chart', 'table', 'connector']);
@@ -56,7 +57,7 @@ export function newElement(type = 'rect', patch = {}) {
         scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, opacity: 1, locked: false, visible: true,
         fill: STUDIO_DOCUMENT_COLORS.element, stroke: '', strokeWidth: 0, flipX: false, flipY: false,
     };
-    if (type === 'text') Object.assign(element, { text: 'Escribe tu texto', fontFamily: 'Arial', fontSize: 64, fontWeight: 'normal', fontStyle: 'normal', textAlign: 'left', underline: false, lineHeight: 1.2, charSpacing: 0, fill: STUDIO_DOCUMENT_COLORS.text });
+    if (type === 'text') Object.assign(element, { text: 'Escribe tu texto', fontFamily: 'Arial', fontSize: 64, fontWeight: 400, fontStyle: 'normal', textAlign: 'left', underline: false, lineHeight: 1.2, charSpacing: 0, fill: STUDIO_DOCUMENT_COLORS.text });
     if (type === 'rect') element.radius = 0;
     if (type === 'line' || type === 'path') Object.assign(element, { fill: STUDIO_DOCUMENT_COLORS.transparent, stroke: STUDIO_DOCUMENT_COLORS.element, strokeWidth: 4 });
     if (type === 'group') element.elements = [];
@@ -275,7 +276,8 @@ function normalizeElement(value, path, ids, count, depth) {
         const family = text(value.fontFamily, 100, `${path}.fontFamily`, 'Arial');
         if (!/^[\p{L}\p{N}][\p{L}\p{N} .,_-]{0,99}$/u.test(family) || /[\r\n]/.test(family)) fail(`${path}.fontFamily`, 'familia tipográfica inválida.');
         if (/(?:^|,)\s*StudioFont_/i.test(family)) fail(`${path}.fontFamily`, 'la familia privada interna está reservada.');
-        Object.assign(result, { text: text(value.text, 10000, `${path}.text`, ''), fontFamily: family, fontSize: number(value.fontSize, 1, 1000, `${path}.fontSize`, 64), fontWeight: oneOf(value.fontWeight, ['normal', 'bold'], `${path}.fontWeight`, 'normal'), fontStyle: oneOf(value.fontStyle, ['normal', 'italic'], `${path}.fontStyle`, 'normal'), textAlign: oneOf(value.textAlign, ['left', 'center', 'right', 'justify'], `${path}.textAlign`, 'left'), underline: bool(value.underline, `${path}.underline`), lineHeight: number(value.lineHeight, 0.5, 5, `${path}.lineHeight`, 1.2), charSpacing: number(value.charSpacing, -200, 2000, `${path}.charSpacing`, 0) });
+        Object.assign(result, { text: text(value.text, 10000, `${path}.text`, ''), fontFamily: family, fontSize: number(value.fontSize, 1, 1000, `${path}.fontSize`, 64), fontWeight: value.fontWeight === undefined ? 400 : value.fontWeight, fontStyle: oneOf(value.fontStyle, ['normal', 'italic'], `${path}.fontStyle`, 'normal'), textAlign: oneOf(value.textAlign, ['left', 'center', 'right', 'justify'], `${path}.textAlign`, 'left'), underline: bool(value.underline, `${path}.underline`), lineHeight: number(value.lineHeight, 0.5, 5, `${path}.lineHeight`, 1.2), charSpacing: number(value.charSpacing, -200, 2000, `${path}.charSpacing`, 0) });
+        if (!STUDIO_FONT_WEIGHTS.includes(result.fontWeight)) fail(`${path}.fontWeight`, FONT_WEIGHT_MESSAGE);
         if (value.font_id != null) result.font_id = integer(value.font_id, 1, Number.MAX_SAFE_INTEGER, `${path}.font_id`);
     }
     if (type === 'chart') {

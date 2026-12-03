@@ -70,7 +70,10 @@ class StudioCaptionData
                 self::number($style[$key], $min, $max, $key);
             }
         }
-        foreach (['fontWeight' => ['normal', 'bold'], 'fontStyle' => ['normal', 'italic'], 'textAlign' => ['left', 'center', 'right'], 'position' => ['top', 'center', 'bottom']] as $key => $values) {
+        if (array_key_exists('fontWeight', $style) && ! StudioDocument::validFontWeight($style['fontWeight'])) {
+            self::fail(StudioDocument::FONT_WEIGHT_MESSAGE);
+        }
+        foreach (['fontStyle' => ['normal', 'italic'], 'textAlign' => ['left', 'center', 'right'], 'position' => ['top', 'center', 'bottom']] as $key => $values) {
             if (array_key_exists($key, $style) && ! in_array($style[$key], $values, true)) {
                 self::fail($key.' inválido.');
             }

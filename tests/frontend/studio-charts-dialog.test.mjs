@@ -52,6 +52,8 @@ import { existsSync } from 'node:fs';
 import { createBarChartGeometry } from '../../resources/js/Studio/bar-geometry.js';
 import { CHART_TEXT_LIMIT, normalizeChartSpec } from '../../resources/js/Studio/chart-spec.js';
 import { blankDocument, newElement, STUDIO_CHART_COLOR_EXAMPLES } from '../../resources/js/Studio/document.js';
+import { STUDIO_FONT_WEIGHTS } from '../../resources/js/Studio/font-weights.js';
+import { studioFontWeightStyle } from '../../resources/js/Studio/fonts.js';
 const formFieldStub = { name: 'FormField' };
 function chartMount(renderStudioPage, initial={}) {
  const path=new URL('../../resources/js/Components/Studio/StudioChartsDialog.vue',import.meta.url);
@@ -59,8 +61,8 @@ function chartMount(renderStudioPage, initial={}) {
  const {descriptor}=parse(source); const compiled=compileScript(descriptor,{id:'charts-regression'}).content.replace(/^import .*?;\r?$/gm,'').replace('export default','return');
  const props=reactive({modelValue:true,brandId:3,chartResources:{},fonts:[],kit:{palette:['#11223388'],fonts:['Georgia']},chart:null,source:{dataset:{id:7,revision:2,sha256:'a'.repeat(64)},columns:[{id:'cat',label:'Categoría',numeric:false},{id:'val',label:'Valor',numeric:true}]},...initial});
  const hooks=[],emitted=[];
- const factory=new Function('computed','nextTick','onBeforeUnmount','ref','shallowRef','watch','CHART_TEXT_LIMIT','normalizeChartSpec','blankDocument','newElement','STUDIO_CHART_COLOR_EXAMPLES','renderStudioPage','StudioDialog','tableCore','useTabs','onTabsKeydown','ClientPagination','FormField',compiled);
- const component=factory(computed,nextTick,fn=>hooks.push(fn),ref,shallowRef,watch,CHART_TEXT_LIMIT,normalizeChartSpec,blankDocument,newElement,STUDIO_CHART_COLOR_EXAMPLES,renderStudioPage,{},realCore,() => ({ tabProps: () => ({}), panelProps: () => ({}) }),() => {},{},formFieldStub);
+ const factory=new Function('computed','nextTick','onBeforeUnmount','ref','shallowRef','watch','CHART_TEXT_LIMIT','normalizeChartSpec','blankDocument','newElement','STUDIO_CHART_COLOR_EXAMPLES','STUDIO_FONT_WEIGHTS','studioFontWeightStyle','renderStudioPage','StudioDialog','tableCore','useTabs','onTabsKeydown','ClientPagination','FormField',compiled);
+ const component=factory(computed,nextTick,fn=>hooks.push(fn),ref,shallowRef,watch,CHART_TEXT_LIMIT,normalizeChartSpec,blankDocument,newElement,STUDIO_CHART_COLOR_EXAMPLES,STUDIO_FONT_WEIGHTS,studioFontWeightStyle,renderStudioPage,{},realCore,() => ({ tabProps: () => ({}), panelProps: () => ({}) }),() => {},{},formFieldStub);
  const scope=effectScope();const state=scope.run(()=>component.setup(props,{expose(){},emit:(...args)=>emitted.push(args)}));
  return {state,props,emitted,close(){hooks.forEach(h=>h());scope.stop();}};
 }
@@ -75,6 +77,22 @@ test('chart configuration remains a clone and insertion requires a successful re
   assert.equal(panel.state.canApply.value,true);panel.state.apply();
   assert.equal(panel.emitted.find(e=>e[0]==='apply')[1].binding.dataset.sha256,'a'.repeat(64));
  }finally{panel.close();}
+});
+test('chart weight control releases a pinned file and previews the selected weight in its family', async () => {
+ const panel = chartMount(async () => ({canvas:{toDataURL:()=> 'ok',getObjects:()=>[]},dispose(){}}), {
+  fonts: [400, 800].map((weight, i) => ({ id: i + 1, family: 'Atlas', weight, status: 'ready' })),
+ });
+ try {
+  panel.state.tab.value = 'style';
+  panel.state.chooseFont('font:1');
+  const control = nodes(rendered(panel)).find(node => node.type === 'select' && nodes(node).some(option => option.type === 'option' && option.props?.value === 800));
+  control.props.onChange({ target: { value: '800' } });
+  await nextTick();
+  await panel.state.refreshPreview();
+  panel.state.apply();
+  const {font_id, fontFamily, fontWeight} = panel.emitted.find(([event]) => event === 'apply')[1].style;
+  assert.deepEqual({font_id, fontFamily, fontWeight}, {font_id: undefined, fontFamily: 'Atlas', fontWeight: 800});
+ } finally { panel.close(); }
 });
 test('chart rejects incompatible series and percentages instead of repairing them',async()=>{
  const panel=chartMount(async()=>{throw new Error('must not render invalid');});

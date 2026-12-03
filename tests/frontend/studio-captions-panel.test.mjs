@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { parse, compileScript } from '@vue/compiler-sfc';
 import { computed, ref, watch, reactive, effectScope, nextTick } from 'vue';
 import { blankDocument, STUDIO_DOCUMENT_COLORS } from '../../resources/js/Studio/document.js';
+import { STUDIO_FONT_WEIGHTS } from '../../resources/js/Studio/font-weights.js';
+import { studioFontWeightStyle } from '../../resources/js/Studio/fonts.js';
 import * as captions from '../../resources/js/Studio/captions.js';
 
 function mount() {
@@ -12,7 +14,7 @@ function mount() {
     const doc = blankDocument(320, 180); doc.schema_version = 2; doc.timeline = { fps: 30, audio_tracks: [] };
     const actions = [], downloads = [], hooks = [];
     const props = reactive({ document: doc, time: 0.5, duration: 5, disabled: false, fonts: [], kitFonts: [], apply: async op => { actions.push(op); } });
-    const vars = { ref, computed, watch, onBeforeUnmount: hook => hooks.push(hook), ...captions, STUDIO_DOCUMENT_COLORS, downloadBlob: (...args) => downloads.push(args), studioRequest: async () => ({}), AiNotConfigured: {}, ClientPagination: {} };
+    const vars = { ref, computed, watch, onBeforeUnmount: hook => hooks.push(hook), ...captions, STUDIO_FONT_WEIGHTS, studioFontWeightStyle, STUDIO_DOCUMENT_COLORS, downloadBlob: (...args) => downloads.push(args), studioRequest: async () => ({}), AiNotConfigured: {}, ClientPagination: {} };
     const component = new Function(...Object.keys(vars), compiled)(...Object.values(vars));
     const scope = effectScope(), state = scope.run(() => component.setup(props, { expose() {}, emit() {} }));
     return { actions, downloads, props, state, close: () => { hooks.forEach(hook => hook()); scope.stop(); } };
@@ -58,5 +60,15 @@ test('caption panel chooses a brand font by stable ID and exposes rejected edits
         await panel.state.addCue();
         assert.equal(panel.state.error.value, 'Intervalo inválido');
         assert.equal(panel.props.document.timeline.captions, undefined);
+    } finally { panel.close(); }
+});
+
+test('caption weight changes release a pinned file and use the selected weight in its family', async () => {
+    const panel = mount();
+    try {
+        panel.props.fonts = [400, 800].map((weight, i) => ({ id: i + 1, family: 'Atlas', weight, status: 'ready' }));
+        panel.props.document.timeline.captions = { cues: [], style: { font_id: 1, fontFamily: 'Atlas', fontWeight: 400 } };
+        await panel.state.patchStyle('fontWeight', 800);
+        assert.deepEqual(panel.actions[0].style, { fontFamily: 'Atlas', fontWeight: 800 });
     } finally { panel.close(); }
 });

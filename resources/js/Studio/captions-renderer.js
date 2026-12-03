@@ -3,7 +3,7 @@ import { elementToFabric, waitForStudioFonts } from './canvas.js';
 import { createStudioFontRegistry } from './fonts.js';
 import { compileCaptions } from './captions.js';
 
-const defaults = { fontFamily: 'Arial', fontSize: 32, fontWeight: 'normal', fontStyle: 'normal', fill: '#ffffff', stroke: '#000000', strokeWidth: 2, textAlign: 'center', lineHeight: 1.2, position: 'bottom', margin: 0.05 };
+const defaults = { fontFamily: 'Arial', fontSize: 32, fontWeight: 400, fontStyle: 'normal', fill: '#ffffff', stroke: '#000000', strokeWidth: 2, textAlign: 'center', lineHeight: 1.2, position: 'bottom', margin: 0.05 };
 
 /** Reuse the native Fabric text adapter; these objects belong only to temporary render canvases. */
 async function objectsFor(document, cues, registry) {

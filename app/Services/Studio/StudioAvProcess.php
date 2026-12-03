@@ -10,11 +10,12 @@ use App\Models\Studio\StudioAvLease;
 use App\Models\Studio\StudioAvWorkspace;
 use App\Models\Studio\StudioFont;
 use App\Support\Ownership;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Process;
 
 class StudioAvProcess
 {
-    public function __construct(private readonly StudioAvLeases $leases, private readonly StudioAvStore $store, private readonly StudioAvStorage $storage) {}
+    public function __construct(private readonly StudioAvLeases $leases, private readonly StudioAvStore $store, private readonly StudioAvStorage $storage, private readonly StudioFonts $fonts) {}
 
     public function execute(StudioAvLease $lease, ?float $deadline = null): array
     {
@@ -47,9 +48,14 @@ class StudioAvProcess
             $directory = $this->storage->manifest($workspace, $lease->id, $input);
             try {
                 $result = $this->runRuntimePhase($lease, $directory, $deadline);
-                $this->leases->workingExport($lease);
                 if ($record->source_metadata === null) {
-                    $record->update(['source_metadata' => $metadata]);
+                    DB::transaction(function () use ($lease, $record, $metadata): void {
+                        $this->store->reserveSqliteWriter('studio_av_leases', $lease->id);
+                        $this->leases->workingExport($lease);
+                        $record->update(['source_metadata' => $metadata]);
+                    });
+                } else {
+                    $this->leases->workingExport($lease);
                 }
 
                 return $result;
@@ -114,8 +120,8 @@ class StudioAvProcess
         $assets = $links->map(fn ($link) => $link->media)->filter(fn ($asset) => Ownership::matches($asset, $export->user_id) && $asset->status === MediaAsset::STATUS_READY)
             ->sortBy('id')->map(fn ($asset) => $asset->only(['id', 'kind', 'mime', 'width', 'height', 'duration', 'audio_codec', 'size', 'fps', 'status']) + ['file' => 'assets/'.$asset->id.'.bin'])->values()->all();
         $fonts = StudioFont::ownedBy($export->user_id)->where('brand_id', $export->brand_id)->where('status', 'ready')
-            ->whereIn('id', StudioFonts::idsFromDocument($document))->orderBy('id')->get()
-            ->map(fn ($font) => $font->only(['id', 'family', 'format', 'mime', 'size', 'sha256', 'style', 'weight', 'status'])
+            ->whereIn('id', $this->fonts->resolvedIdsFromDocument($export->user_id, $export->brand_id, $document))->orderBy('id')->get()
+            ->map(fn ($font) => $font->only(['id', 'family', 'format', 'mime', 'size', 'sha256', 'style', 'weight', 'status', 'archived_at'])
                 + ['file' => 'fonts/'.$font->id.'.woff2', 'css_family' => 'StudioFont_'.$font->id.'_'.substr($font->sha256, 0, 16)])->all();
 
         return ['assets' => $assets, 'fonts' => $fonts];

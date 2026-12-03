@@ -417,7 +417,10 @@ class StudioService
      */
     private function snapshot(Design $design, ?int $authorId = null, bool $autosave = false, ?int $kitRevision = null): void
     {
-        $ids = array_values(array_unique(array_merge(StudioFonts::idsFromDocument($design->document), array_filter($design->kit_reference['font_ids'] ?? [], fn ($id) => $id !== null))));
+        $ids = array_unique(array_merge(
+            $this->fonts->resolvedIdsFromDocument($design->user_id, $design->brand_id, $design->document),
+            array_filter($design->kit_reference['font_ids'] ?? [], fn ($id) => $id !== null),
+        ));
         $fonts = StudioFont::ownedBy($design->user_id)->where('brand_id', $design->brand_id)->whereIn('id', $ids)->lockForUpdate()->get();
         abort_unless($fonts->count() === count($ids), 422, 'Las tipografías deben pertenecer a esta marca.');
         $author = $authorId ?? $design->user_id;

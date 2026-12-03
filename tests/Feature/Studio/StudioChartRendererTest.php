@@ -69,6 +69,8 @@ final class StudioChartRendererTest extends TestCase
             $t->string('disk')->nullable();
             $t->string('path')->nullable();
             $t->text('error')->nullable();
+            $t->text('render_state')->nullable();
+            $t->text('render_progress')->nullable();
             $t->timestamps();
         });
         DB::table('studio_designs')->insert(['id' => 1, 'user_id' => 1, 'brand_id' => 1]);
@@ -80,7 +82,7 @@ final class StudioChartRendererTest extends TestCase
         $exports->shouldReceive('revision')->once()->andReturn(new DesignRevision(['document' => $doc, 'name' => 'Pinned']));
         $assets = \Mockery::mock(StudioAssets::class);
         $assets->shouldReceive('many')->once()->andReturn(collect());
-        $fonts = \Mockery::mock(StudioFonts::class);
+        $fonts = \Mockery::mock(StudioFonts::class)->makePartial();
         $fonts->shouldReceive('many')->once()->withArgs(fn ($u, $b, $ids) => $ids === [9])->andReturn(collect());
         $export = DesignExport::create(['user_id' => 1, 'brand_id' => 1, 'design_id' => 1, 'revision' => 1, 'format' => 'svg', 'status' => 'pending', 'pages' => ['p'], 'options' => []]);
         Process::fake(function ($process) use ($rev) {

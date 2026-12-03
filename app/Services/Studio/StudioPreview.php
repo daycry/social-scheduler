@@ -11,6 +11,7 @@ use App\Models\User;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -41,7 +42,10 @@ final class StudioPreview
             throw ValidationException::withMessages(['page_id' => ['La página indicada no existe en la revisión.']]);
         }
 
-        return $this->waitFor($user, ['design_id' => (int) $design->id, 'revision' => $revision, 'page_id' => $pageId, 'max_side' => $maxSide]);
+        $catalogVersion = DB::table('brands')->where('id', $design->brand_id)->value('studio_font_catalog_version');
+
+        return $this->waitFor($user, ['design_id' => (int) $design->id, 'revision' => $revision, 'page_id' => $pageId, 'max_side' => $maxSide,
+            'font_catalog_version' => (int) $catalogVersion]);
     }
 
     /** @return array{data: string, mime: string} */

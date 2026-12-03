@@ -3,7 +3,7 @@ import {
     FabricImage, FabricObject, Gradient, Shadow, Color, PencilBrush, Point, LayoutManager, FixedLayout, util, filters,
 } from 'fabric';
 import { blankDocument, cloneDocument, findPage, newElement, newId, normalizeFill, renameElements, validateDocument, StudioDocumentError } from './document.js';
-import { createStudioFontRegistry, ensureStudioFonts, studioFontFamily } from './fonts.js';
+import { createStudioFontRegistry, ensureStudioFonts } from './fonts.js';
 import { clipMediaState, restrictElementWindow } from './timeline.js';
 import { createChartFabric } from './chart-renderer.js';
 import { assertChartDocumentBudget } from './chart-scene.js';
@@ -214,6 +214,8 @@ function setIdentity(object, element) {
     object.studioAssetId = element.asset_id;
     object.studioFontId = element.font_id;
     object.studioFontFamily = element.fontFamily;
+    object.studioFontWeight = element.fontWeight;
+    object.studioFontStyle = element.fontStyle;
     object.studioMask = element.mask == null ? null : clone(element.mask);
     object.studioFilters = clone(element.filters ?? {});
     object.studioLocked = Boolean(element.locked);
@@ -257,8 +259,8 @@ export function studioObjectToElement(object, { absolute = false } = {}) {
     if (object.shadow) element.shadow = object.shadow instanceof StackedShadow ? object.shadow.layers.map(shadowLayer) : shadowLayer(object.shadow);
     if (object.studioTiming != null) element.timing = clone(object.studioTiming);
     if (object.studioAnimation != null) element.animation = clone(object.studioAnimation);
-    if (type === 'text') Object.assign(element, { text: object.text, fontFamily: object.fontFamily, fontSize: object.fontSize, fontWeight: String(object.fontWeight) === 'bold' || Number(object.fontWeight) >= 600 ? 'bold' : 'normal', fontStyle: object.fontStyle === 'italic' ? 'italic' : 'normal', textAlign: object.textAlign, underline: Boolean(object.underline), lineHeight: object.lineHeight, charSpacing: object.charSpacing });
-    if (type === 'text' && object.studioFontId != null) { element.font_id = object.studioFontId; element.fontFamily = object.studioFontFamily; }
+    if (type === 'text') Object.assign(element, { text: object.text, fontFamily: object.studioFontFamily ?? object.fontFamily, fontSize: object.fontSize, fontWeight: object.studioFontWeight ?? object.fontWeight, fontStyle: object.studioFontStyle ?? object.fontStyle, textAlign: object.textAlign, underline: Boolean(object.underline), lineHeight: object.lineHeight, charSpacing: object.charSpacing });
+    if (type === 'text' && object.studioFontId != null) element.font_id = object.studioFontId;
     if (type === 'rect') element.radius = object.rx ?? 0;
     if (type === 'line') Object.assign(element, { x1: object.x1, y1: object.y1, x2: object.x2, y2: object.y2 });
     if (type === 'path') element.path = clone(object.path);
@@ -360,7 +362,7 @@ export async function elementToFabric(element, { assets = new Map(), signal, vid
         case 'path': object = new Path(element.path, { ...options, strokeLineCap: 'round', strokeLineJoin: 'round' }); break;
         case 'text': {
             if (element.font_id != null && !fontRegistry) throw new StudioDocumentError(`Prepara la fuente privada ${element.font_id} antes de dibujar el texto.`);
-            object = new Textbox(element.text ?? '', { ...options, fontFamily: fontRegistry ? fontRegistry.family(element) : element.fontFamily ?? 'Arial', fontSize: element.fontSize ?? 64, fontWeight: element.fontWeight ?? 'normal', fontStyle: element.fontStyle ?? 'normal', textAlign: element.textAlign ?? 'left', underline: Boolean(element.underline), lineHeight: element.lineHeight ?? 1.2, charSpacing: element.charSpacing ?? 0, splitByGrapheme: false }); break;
+            object = new Textbox(element.text ?? '', { ...options, fontFamily: element.fontFamily ?? 'Arial', fontWeight: element.fontWeight ?? 400, fontStyle: element.fontStyle ?? 'normal', ...fontRegistry?.style(element), fontSize: element.fontSize ?? 64, textAlign: element.textAlign ?? 'left', underline: Boolean(element.underline), lineHeight: element.lineHeight ?? 1.2, charSpacing: element.charSpacing ?? 0, splitByGrapheme: false }); break;
         }
         case 'image':
         case 'video': {
@@ -407,13 +409,13 @@ export async function elementToFabric(element, { assets = new Map(), signal, vid
 export async function waitForStudioFonts(elements, { timeout = 20000, signal, fonts = [], registry } = {}) {
     await (registry ? registry.ensure(elements, { signal, timeout }) : ensureStudioFonts(elements, fonts, { signal, timeout }));
     if (!globalThis.document?.fonts) return;
+    const fontLookup = registry ?? createStudioFontRegistry(fonts);
     const fontDeclarations = new Set();
     const collect = items => items.forEach(element => {
         if (element.type === 'text' || element.type === 'chart') {
             const ownStyle = element.type === 'chart' ? element.chart.style ?? {} : element;
-            const resolved = registry?.style(element) ?? ownStyle;
-            const family = registry ? registry.family(element) : ownStyle.font_id == null ? ownStyle.fontFamily ?? 'Arial' : studioFontFamily(assetMap(fonts).get(Number(ownStyle.font_id)));
-            fontDeclarations.add(`${resolved.fontStyle ?? 'normal'} ${resolved.fontWeight ?? 'normal'} ${ownStyle.fontSize ?? (element.type === 'chart' ? 16 : 64)}px "${family}"`);
+            const { fontFamily, fontStyle, fontWeight } = fontLookup.style(element);
+            fontDeclarations.add(`${fontStyle} ${fontWeight} ${ownStyle.fontSize ?? (element.type === 'chart' ? 16 : 64)}px "${fontFamily ?? fontLookup.family(element)}"`);
         }
         if (element.type === 'group') collect(element.elements);
     });
@@ -557,7 +559,7 @@ export async function createStudioCanvas(canvasElement, { document: initialDocum
         const options = commonOptions(candidate);
         // Tables and connectors lay themselves out (row heights, arrow heads), so their frame is not patched.
         if (candidate.type === 'table' || candidate.type === 'connector') for (const key of ['left', 'top', 'width', 'height']) delete options[key];
-        if (object instanceof Textbox) Object.assign(options, { text: candidate.text, fontFamily: fontRegistry.family(candidate), fontSize: candidate.fontSize, fontWeight: candidate.fontWeight, fontStyle: candidate.fontStyle, textAlign: candidate.textAlign, underline: candidate.underline, lineHeight: candidate.lineHeight, charSpacing: candidate.charSpacing });
+        if (object instanceof Textbox) Object.assign(options, { text: candidate.text, ...fontRegistry.style(candidate), fontSize: candidate.fontSize, textAlign: candidate.textAlign, underline: candidate.underline, lineHeight: candidate.lineHeight, charSpacing: candidate.charSpacing });
         if (object instanceof Ellipse) Object.assign(options, { rx: candidate.width / 2, ry: candidate.height / 2 });
         if (candidate.type === 'rect') Object.assign(options, { rx: candidate.radius ?? 0, ry: candidate.radius ?? 0 });
         if (object instanceof FabricImage) {

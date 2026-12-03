@@ -76,6 +76,7 @@ test('Studio API: analytics shares metrics service and preserves unavailable val
 
 test('Studio MCP: native tools are discoverable across tools list pagination', function () {
     $names = [];
+    $descriptions = [];
     $collaboratorsSchema = null;
     $cursor = null;
     do {
@@ -84,6 +85,7 @@ test('Studio MCP: native tools are discoverable across tools list pagination', f
             expect($page['tools'])->toHaveCount(30)->and($page['nextCursor'])->not->toBeNull();
         }
         $names = [...$names, ...array_column($page['tools'], 'name')];
+        $descriptions += array_column($page['tools'], 'description', 'name');
         $collaborators = collect($page['tools'])->firstWhere('name', 'manage_brand_collaborators');
         if ($collaborators !== null) {
             $collaboratorsSchema = $collaborators['inputSchema']['properties']['role']['enum'];
@@ -96,6 +98,10 @@ test('Studio MCP: native tools are discoverable across tools list pagination', f
         ->and(count($names))->toBe(count(array_unique($names)))->and(array_count_values($names)['get_stats'])->toBe(1);
     $instructions = $this->rpc($this->key, 'initialize', ['protocolVersion' => '2025-06-18', 'capabilities' => (object) [], 'clientInfo' => ['name' => 'test', 'version' => '1']])->assertOk()->json('result.instructions');
     expect($instructions)->toContain('list_designs', 'attach_design_asset', 'nextCursor', 'manage_studio_font', 'process_studio_image', 'font_id');
+    foreach (['create_design', 'update_design', 'manage_brand_kit', 'manage_studio_font'] as $tool) {
+        expect($descriptions[$tool])->toContain('fontWeight', '100-900', 'font_id');
+    }
+    expect($instructions)->toContain('fontWeight', '100-900');
 });
 
 test('Studio MCP: a brand approver reads its design without owner resources', function () {

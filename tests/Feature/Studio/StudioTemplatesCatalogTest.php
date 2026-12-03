@@ -4,6 +4,7 @@ use App\Models\Brand;
 use App\Models\Studio\StudioFont;
 use App\Models\User;
 use App\Services\Studio\StudioDocument;
+use App\Services\Studio\StudioFonts;
 use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
 
@@ -114,6 +115,7 @@ test('las 50 plantillas nuevas validan la paleta y la fuente propia de la marca'
         'status' => 'ready',
     ]);
     $validator = app(StudioDocument::class);
+    $fonts = app(StudioFonts::class);
 
     foreach ([['#124', '#d86e', '#fff7e7'], ['#172238f0', '#e6a040', '#ffe']] as $palette) {
         [$dark, $accent, $paper] = $palette;
@@ -124,6 +126,7 @@ test('las 50 plantillas nuevas validan la paleta y la fuente propia de la marca'
             expect($validator->validate($user, $brand, $document))->toBe($document, $key)
                 ->and($document['pages'])->toHaveCount($pageCount);
 
+            expect($fonts->resolvedIdsFromDocument($user->id, $brand->id, $document))->toBe([$font->id], $key);
             foreach ($document['pages'] as $index => $page) {
                 $context = $key.'/'.$page['name'];
                 $background = $layout === 'launch' || ($layout === 'carousel' && $index === 2) ? $dark : $paper;
@@ -133,7 +136,7 @@ test('las 50 plantillas nuevas validan la paleta y la fuente propia de la marca'
                     ->and($text)->not->toBeEmpty();
                 foreach ($text as $element) {
                     expect($element['fontFamily'])->toBe($font->family, $context)
-                        ->and($element['font_id'])->toBe($font->id, $context);
+                        ->and($element)->not->toHaveKey('font_id');
                 }
             }
         }

@@ -63,7 +63,7 @@ final class StudioChartSpec
         }
         self::check(preg_match('/-(grouped|stacked|proportional)$/D', $options['kind']) === 1 || count($series) === 1, $path.'.binding.series_columns');
 
-        $style = ['title' => '', 'subtitle' => '', 'source' => '', 'x_title' => '', 'y_title' => '', 'fontFamily' => 'Arial', 'fontSize' => 16, 'fontWeight' => 'normal', 'fontStyle' => 'normal', 'text_color' => '#111827', 'axis_color' => '#64748b', 'grid_color' => '#e2e8f0', 'background' => '#ffffff', 'legend' => true, 'show_grid' => true, 'show_axis' => true, 'category_labels' => true, 'legend_position' => 'bottom', 'value_labels' => 'none', 'label_position' => 'outside', 'category_label_limit' => 24];
+        $style = ['title' => '', 'subtitle' => '', 'source' => '', 'x_title' => '', 'y_title' => '', 'fontFamily' => 'Arial', 'fontSize' => 16, 'fontWeight' => 400, 'fontStyle' => 'normal', 'text_color' => '#111827', 'axis_color' => '#64748b', 'grid_color' => '#e2e8f0', 'background' => '#ffffff', 'legend' => true, 'show_grid' => true, 'show_axis' => true, 'category_labels' => true, 'legend_position' => 'bottom', 'value_labels' => 'none', 'label_position' => 'outside', 'category_label_limit' => 24];
         if (array_key_exists('style', $value)) {
             self::object($value['style'], [...array_keys($style), 'font_id'], $path.'.style');
             $style = $value['style'] + $style;
@@ -76,7 +76,8 @@ final class StudioChartSpec
             self::positiveInteger($style['font_id'], $path.'.style.font_id');
         }
         self::number($style['fontSize'], 8, 72, $path.'.style.fontSize');
-        foreach (['fontWeight' => ['normal', 'bold'], 'fontStyle' => ['normal', 'italic'], 'legend_position' => ['bottom', 'right'], 'value_labels' => ['none', 'raw', 'percentage'], 'label_position' => ['inside', 'outside']] as $key => $choices) {
+        self::check(StudioDocument::validFontWeight($style['fontWeight']), $path.'.style.fontWeight');
+        foreach (['fontStyle' => ['normal', 'italic'], 'legend_position' => ['bottom', 'right'], 'value_labels' => ['none', 'raw', 'percentage'], 'label_position' => ['inside', 'outside']] as $key => $choices) {
             self::check(in_array($style[$key], $choices, true), $path.'.style.'.$key);
         }
         self::check($style['value_labels'] !== 'percentage' || $proportional, $path.'.style.value_labels');

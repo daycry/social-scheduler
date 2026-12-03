@@ -117,3 +117,55 @@ test('isolated server browser renders packaged private WOFF2 and embeds its exac
     assert.equal(svg.bytes.toString().includes('studio-renderer.invalid/fonts'), false);
     await assert.rejects(render(document, 'png', [document.pages[0].id], [], [{ ...font, sha256: '0'.repeat(64) }]), /hash|identidad|fuente/i);
 });
+
+test('isolated server renderer uses both private family weights in PNG and SVG', { timeout: 120000 }, async () => {
+    // The catalog can override the native weight on import. Use two static files with visibly different outlines.
+    const fonts = await Promise.all([[300, 300], [800, 700]].map(async ([weight, nativeWeight], index) => {
+        const bytes = await fs.readFile(`tests/Fixtures/fonts/SpaceGrotesk-${nativeWeight}.woff2`);
+        return { id: index + 17, family: 'Atlas', weight, style: 'normal',
+            format: 'woff2', mime: 'font/woff2', size: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex'),
+            status: 'ready', file_url: `data:font/woff2;base64,${bytes.toString('base64')}` };
+    }));
+    assert.notEqual(fonts[0].sha256, fonts[1].sha256);
+    const document = blankDocument(400, 100);
+    const regular = document.pages[0];
+    regular.elements = [newElement('text', { text: 'Marca 123 MmW', x: 10, y: 10, width: 380, height: 70,
+        fontFamily: 'Atlas', fontWeight: 300, fontSize: 48 })];
+    const heavy = duplicatePage(regular);
+    heavy.elements[0].fontWeight = 800;
+    document.pages.push(heavy);
+    const pageIds = document.pages.map(page => page.id);
+    const automatic = await render(document, 'png', pageIds, [], fonts);
+    const svgs = await render(document, 'svg', pageIds, [], fonts);
+    for (const [index, font] of fonts.entries()) {
+        const svg = svgs[index].bytes.toString();
+        assert.ok(svg.includes(`font-family="StudioFont_${font.id}_${font.sha256.slice(0, 16)}"`));
+        assert.ok(svg.includes(font.file_url));
+        document.pages[index].elements[0].font_id = font.id;
+    }
+    const pinned = await render(document, 'png', pageIds, [], fonts);
+    assert.deepEqual(automatic.map(file => file.bytes), pinned.map(file => file.bytes));
+
+    heavy.elements[0].font_id = fonts[0].id;
+    heavy.elements[0].fontWeight = 700;
+    const [synthetic] = await render(document, 'png', [heavy.id], [], [fonts[0]]);
+    const browser = await chromium.launch({ headless: true });
+    try {
+        const page = await browser.newPage();
+        const ink = await page.evaluate(async images => Promise.all(images.map(async data => {
+            const bitmap = await createImageBitmap(await fetch(`data:image/png;base64,${data}`).then(response => response.blob()));
+            try {
+                const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+                const context = canvas.getContext('2d');
+                context.drawImage(bitmap, 0, 0);
+                const pixels = context.getImageData(0, 0, bitmap.width, bitmap.height).data;
+                let darkness = 0;
+                for (let i = 0; i < pixels.length; i += 4) darkness += 255 - pixels[i];
+                return darkness;
+            } finally { bitmap.close(); }
+        })), [...automatic, synthetic].map(file => file.bytes.toString('base64')));
+        assert.ok(ink[0] > 0, 'the light face must be visible');
+        assert.ok(ink[1] > ink[0], 'the two registered faces must produce different pixels');
+        assert.ok(ink[2] > ink[0], 'Chromium must synthesize bold when the requested weight exceeds the face');
+    } finally { await browser.close(); }
+});

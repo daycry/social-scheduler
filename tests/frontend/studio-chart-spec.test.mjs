@@ -11,7 +11,7 @@ test('C1 normalizes omitted options, style and precision into owned frozen defau
         palette: ['#7c3aed', '#0284c7', '#059669', '#d97706', '#dc2626', '#db2777', '#4f46e5', '#0891b2', '#65a30d', '#ea580c', '#9333ea', '#475569'],
         domain_min: null, domain_max: null, tick_count: 5 });
     assert.deepEqual(output.style, { title: '', subtitle: '', source: '', x_title: '', y_title: '', fontFamily: 'Arial', fontSize: 16,
-        fontWeight: 'normal', fontStyle: 'normal', text_color: '#111827', axis_color: '#64748b', grid_color: '#e2e8f0', background: '#ffffff',
+        fontWeight: 400, fontStyle: 'normal', text_color: '#111827', axis_color: '#64748b', grid_color: '#e2e8f0', background: '#ffffff',
         legend: true, show_grid: true, show_axis: true, category_labels: true, legend_position: 'bottom', value_labels: 'none', label_position: 'outside', category_label_limit: 24 });
     assert.equal(output.binding.precision, 'safe');
     for (const value of [output, output.binding, output.binding.dataset, output.binding.series_columns, output.options, output.options.palette, output.style]) assert.ok(Object.isFrozen(value));
@@ -78,7 +78,7 @@ test('C1 style uses codepoints and safe local families, explicit font identity a
     for (const style of [
         { font_id: 0 }, { font_id: Number.MAX_SAFE_INTEGER + 1 }, { font_id: 1.2 }, { fontSize: 7 }, { fontSize: Infinity },
         { fontFamily: 'url(x)' }, { fontFamily: 'Arial\n' }, { fontFamily: 'StudioFont_123' }, { fontFamily: 'Arial, studiofont_123' },
-        { fontWeight: 700 }, { fontStyle: 'oblique' }, { legend: 1 }, { category_labels: null },
+        { fontWeight: 'bold' }, { fontWeight: 750 }, { fontStyle: 'oblique' }, { legend: 1 }, { category_labels: null },
         { category_label_limit: 1.5 }, { title: 'bad\r' }, { title: 'bad\u001f' }, { title: 12 }, { html: '' },
         { background: '#fffff' }, { value_labels: 'percent' }, { legend_position: 'top' }, { label_position: 'center' },
     ]) assert.throws(() => normalizeChartSpec({ ...minimal(), style }), TypeError);

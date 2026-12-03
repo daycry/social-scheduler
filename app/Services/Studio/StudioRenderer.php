@@ -160,17 +160,20 @@ class StudioRenderer
 
     /**
      * Renderiza UNA pagina (la del instante 0) como JPEG reducido a `$maxSide` px en el lado mayor, dentro de `$directory` del disco `local`.
-     * No crea media ni exportaciones: es la miniatura del listado. Devuelve la ruta relativa del fichero.
+     * Sirve para miniaturas y vistas previas sin crear media ni exportaciones. Devuelve la ruta relativa del fichero.
      */
     public function previewPage(User $user, Brand $brand, array $document, string $pageId, int $maxSide, string $directory): string
     {
         $times = array_column($this->frames->validate($document, [$pageId], []), 'time', 'page_id');
         $scale = max(0.1, round(min(1, $maxSide / max((int) $document['width'], (int) $document['height'])), 4));
-        Storage::disk('local')->makeDirectory($directory);
+        $disk = Storage::disk('local');
+        $disk->makeDirectory($directory);
         $manifest = $this->execute($user, $brand, $document, [$pageId], $times, 'jpeg', ['scale' => $scale, 'quality' => 0.82, 'transparent' => false], $directory);
         $path = $directory.'/page-001.jpg';
-        if (count($manifest['files'] ?? []) !== 1 || ! Storage::disk('local')->exists($path) || Storage::disk('local')->size($path) < 1 || Storage::disk('local')->size($path) > 2_000_000) {
-            throw new StudioRenderFailure('El renderizador no devolvió una miniatura válida.');
+        $maxBytes = max(2_000_000, $maxSide * $maxSide);
+        $bytes = $disk->exists($path) ? $disk->size($path) : 0;
+        if (count($manifest['files'] ?? []) !== 1 || $bytes < 1 || $bytes > $maxBytes) {
+            throw new StudioRenderFailure('El renderizador no devolvió una imagen válida dentro del límite de tamaño.');
         }
 
         return $path;

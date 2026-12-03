@@ -5,6 +5,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Sin publicar]
 
+### Added — vista previa del Estudio por MCP
+
+- `preview_design` devuelve una imagen de una página guardada, de una exportación lista o de un fotograma de MP4/GIF, con lado máximo configurable.
+
 ### Fixed — MP4, GIF y vistas previas de plantillas del Estudio
 
 - Las exportaciones MP4 y GIF funcionan en Linux: el worker rechazaba la prueba de memoria del cgroup v2 que emite el supervisor (`cgroup-v2`) y toda fase audiovisual terminaba en «El entorno audiovisual no está disponible».

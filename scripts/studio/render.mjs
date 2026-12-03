@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 const project = fileURLToPath(new URL('../../', import.meta.url));
 const output = path.resolve(process.argv[2] ?? '');
 // Called only by the server with its unique attempt directory. No file URL or user supplied script is loaded.
-if (!path.isAbsolute(process.argv[2] ?? '') || !/[/\\]studio-exports[/\\][1-9]\d*[/\\][1-9]\d*[/\\][a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(output)) throw new Error('Directorio de exportación no válido.');
+if (!path.isAbsolute(process.argv[2] ?? '') || !/[/\\]studio-(?:exports[/\\][1-9]\d*[/\\][1-9]\d*|previews[/\\][1-9]\d*)[/\\][a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(output)) throw new Error('Directorio de render no válido.');
 const chunks = [];
 let size = 0;
 for await (const chunk of process.stdin) {

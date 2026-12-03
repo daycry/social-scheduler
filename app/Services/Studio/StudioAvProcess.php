@@ -66,8 +66,12 @@ class StudioAvProcess
         if ($budget < 100) {
             throw new StudioAvProcessFailed('phase_timeout');
         }
+        $environment = ['STUDIO_NODE_BINARY' => config('studio.node', 'node'), 'STUDIO_AV_BUDGET_MS' => (string) $budget];
+        if (filled($binary = config('media.ffmpeg'))) {
+            $environment['STUDIO_FFMPEG_BINARY'] = $binary;
+        }
         $process = Process::path(base_path())->timeout(min(92, (int) ceil($budget / 1000) + 6))
-            ->env(['STUDIO_NODE_BINARY' => config('studio.node', 'node'), 'STUDIO_AV_BUDGET_MS' => (string) $budget])
+            ->env($environment)
             ->run([config('studio.python'), base_path('scripts/studio/av-runtime.py'), $directory, $lease->id, $lease->phase, (string) $lease->item]);
         $raw = $process->output();
         $output = strlen($raw) <= 8 * 1024 ** 2 ? json_decode($raw, true) : null;

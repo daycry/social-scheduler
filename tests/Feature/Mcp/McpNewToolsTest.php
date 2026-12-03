@@ -373,15 +373,19 @@ test('manage_trash: otro usuario, ability ausente y validacion', function () {
 
 test('tools/list incluye las herramientas nuevas y pagina el catalogo completo', function () {
     $names = collect();
+    $sizes = [];
     $cursor = null;
     do {
         $response = $this->rpc($this->key, 'tools/list', $cursor === null ? [] : ['cursor' => $cursor]);
-        $names = $names->merge(collect($response->json('result.tools'))->pluck('name'));
+        $tools = $response->assertOk()->json('result.tools');
+        $sizes[] = count($tools);
+        $names = $names->merge(array_column($tools, 'name'));
         $cursor = $response->json('result.nextCursor');
     } while ($cursor !== null);
 
-    expect($names)->toHaveCount(64)->and($names->unique())->toHaveCount(64)
-        ->toContain('manage_smartlink', 'get_ads', 'manage_autolist', 'manage_competitor', 'manage_saved_texts', 'get_composer_presets', 'manage_trash', 'triage_comments');
+    expect($sizes)->toBe([30, 30, 5]);
+    expect($names)->toHaveCount(65)->and($names->unique())->toHaveCount(65)
+        ->toContain('manage_smartlink', 'get_ads', 'manage_autolist', 'manage_competitor', 'manage_saved_texts', 'get_composer_presets', 'manage_trash', 'triage_comments', 'preview_design');
 });
 
 // ------------------------------------------------------------------------------------------------- revision 1 (T-30)

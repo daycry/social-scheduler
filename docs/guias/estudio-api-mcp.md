@@ -10,7 +10,7 @@ La API está en `/api/v1`; MCP en `/mcp`. Ambos aceptan una API key personal com
 
 | Ability | Uso |
 |---|---|
-| `designs:read` | Consultar diseños, kits, recursos privados, exportaciones y sus estados. |
+| `designs:read` | Consultar diseños, kits, recursos privados y exportaciones, y previsualizar diseños y exportaciones propias por MCP. |
 | `designs:write` | Crear/editar/archivar/restaurar/duplicar diseños, editar kits, registrar recursos y solicitar render. |
 | `stats:read` | Consultar métricas mediante la API o `get_stats`. |
 | `brands:read` | Consultar marcas con `list_brands`. |
@@ -317,7 +317,7 @@ MP4 y GIF se solicitan por API/MCP y se procesan en la cola database/studio, des
 
 ## MCP: herramientas de diseño y flujo de trabajo
 
-El servidor registra 64 herramientas en total (incluidas las sociales). `tools/list` devuelve 30 en la primera página y un `nextCursor`; envía ese valor como `params.cursor` para obtener la siguiente. Acumula todas las páginas hasta que `nextCursor` no exista. Las herramientas de diseño quedan repartidas entre páginas; `get_stats` sigue siendo la herramienta de métricas existente.
+El servidor registra 65 herramientas en total (incluidas las sociales). `tools/list` devuelve 30 en la primera página y un `nextCursor`; envía ese valor como `params.cursor` para obtener la siguiente. Acumula todas las páginas hasta que `nextCursor` no exista. Las herramientas de diseño quedan repartidas entre páginas; `get_stats` sigue siendo la herramienta de métricas existente.
 
 ```bash
 curl --fail "$BASE/mcp" \
@@ -334,6 +334,7 @@ La siguiente llamada tiene la forma `{"jsonrpc":"2.0","id":2,"method":"tools/lis
 | `get_design` | `design_id`, `exports_page` opcional. Documento completo, revisión, kit, recursos con `file_url` e historial `exports` de 50 por página con `exports_pagination`. `designs:read`. |
 | `create_design` | Marca, `name`, `document`, opcionales `folder_id`/`is_template`. Diseño con revisión 1. `designs:write`. |
 | `update_design` | `design_id`, `name`, `document`, `revision`, opcional `is_template` (la carpeta no se cambia al actualizar). Nueva revisión o conflicto 409. `designs:write`. |
+| `preview_design` | Exactamente uno de `design_id` o `export_id`. Devuelve una imagen dentro de la respuesta MCP. `designs:read`. |
 | `export_design` | `design_id`, `revision`, `format`, `pages`, opcionales `scale`/`quality`/`transparent`. MP4/GIF requieren transparencia false. `designs:write`. |
 | `manage_design_export` | `export_id`, `action`: get (designs:read), cancel/retry (designs:write), post (designs:write y posts:write). Devuelve progreso/descarga o borrador; no publica. |
 | `manage_brand_kit` | Marca; `kit` omitido consulta y, si está presente, actualiza sus campos. Requiere `designs:write` en ambos casos; `get_design` permite leer el kit con `designs:read`. |
@@ -347,25 +348,35 @@ Una llamada a una herramienta usa el mismo transporte JSON-RPC:
 curl --fail "$BASE/mcp" \
   -H "Authorization: Bearer $TOKEN" \
   -H 'Accept: application/json, text/event-stream' -H 'Content-Type: application/json' \
-  --data '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_designs","arguments":{"brand_id":12,"page":1}}}'
+  --data '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_designs","arguments":{"brand_id":12}}}'
 ```
 
-La respuesta de la herramienta está en `result.content[].text` como JSON serializado; revisa también `result.isError`. Un HTTP `200` de MCP puede contener un error de herramienta. No trates ese caso como un guardado correcto.
+Las respuestas de texto llegan como JSON serializado en `result.content[].text`. La vista previa llega como contenido de imagen. Revisa `result.isError` aunque el servidor devuelva HTTP `200`.
 
 Flujo reproducible de las herramientas de diseño, adaptando los IDs a cada respuesta:
 
-1. `list_designs({"brand_id":12,"page":1})` para consultar los diseños existentes; continúa con `page=2` si corresponde.
+1. `list_designs({"brand_id":12})` para consultar los diseños existentes. Usa el `next_cursor` devuelto como `cursor` para continuar.
 2. `manage_brand_kit({"brand_id":12,"kit":{"palette":["#7c3aed","#ffffff"],"fonts":["Arial"],"voice":"Clara"}})` para preparar la marca. Repetir sin `kit` consulta el resultado.
 3. Si necesitas un recurso nuevo, usa la herramienta previa `import_media_from_url({"url":"https://tu-dominio.example/foto.png"})` con una URL pública válida. Consulta `list_media({"status":"pendiente"})` hasta que el archivo pase a `listo`; `list_media({"status":"invalido"})` da el motivo de fallo. La importación requiere `media:write` y la consulta con `list_media` requiere `media:read`.
 4. `attach_design_asset({"brand_id":12,"media_id":701})`. Utiliza el ID real devuelto en un elemento `image`/`video` del documento, no la URL de importación.
 5. `create_design({"brand_id":12,"name":"Campaña","document":DOCUMENTO_V1})` con el objeto completo del ejemplo anterior. Para un logo, registra primero la imagen y actualiza después `kit.logos` con su ID.
-6. `get_design({"design_id":42})`. Conserva el documento y la revisión devueltos; modifica los elementos deseados.
-7. `update_design({"design_id":42,"name":"Campaña revisada","revision":1,"document":DOCUMENTO_EDITADO})`. Si devuelve 409, vuelve al paso 6 y resuelve el conflicto. Usa la nueva revisión devuelta si el guardado pasa.
-8. `export_design({"design_id":42,"revision":2,"format":"png","pages":["page_1"],"scale":1})`. Consulta periódicamente `get_design({"design_id":42})` y localiza el trabajo por su ID en `exports` hasta `ready`/`failed`. Descarga `download_url` únicamente cuando exista; no repitas `export_design` para hacer polling.
+6. `preview_design({"design_id":42,"page_id":"page_1"})` para ver la composición guardada. Consulta `get_design({"design_id":42})` para recuperar el documento y la revisión que vas a ajustar.
+7. `update_design({"design_id":42,"name":"Campaña revisada","revision":1,"document":DOCUMENTO_EDITADO})`. Si devuelve 409, recarga con `get_design` y resuelve el conflicto. Vuelve a previsualizar con la revisión que devuelva el guardado.
+8. `export_design({"design_id":42,"revision":2,"format":"png","pages":["page_1"],"scale":1})` para obtener el archivo final. Consulta `manage_design_export` con `action: "get"` y el ID devuelto hasta `ready` o `failed`. Cuando esté listo, usa `preview_design({"export_id":117})` para inspeccionarlo en el cliente MCP o `download_url` para descargar el archivo completo.
 9. `manage_design_folder({"brand_id":12,"action":"create","name":"Lanzamientos"})` devuelve el objeto de carpeta con su `id`. Consulta con `{"brand_id":12,"action":"list"}` y utiliza ese ID en `folder_id` de `create_design` o con la acción `move`; `list_designs` también puede filtrar por carpeta. `manage_design_folder({"brand_id":12,"action":"delete","folder_id":10})` solo acepta una carpeta de esa misma marca y pasa sus diseños a «Sin carpeta».
 10. `manage_design({"design_id":42,"action":"duplicate","name":"Variante"})` devuelve una copia con ID nuevo y revisión 1. `manage_design({"design_id":42,"action":"archive"})` archiva el original; `manage_design({"design_id":42,"action":"restore"})` lo restaura conservando sus revisiones y exportaciones. La restauración solo admite recursos del usuario, aunque estén archivados. Para volver a verlos antes de restaurar, usa `list_designs({"brand_id":12,"archived":true})`.
 
 Para continuar hacia publicación, PNG/JPEG/WebP aportan `exports[].media_ids`. La herramienta existente `create_post` consume esos IDs y valida los destinos; `schedule:false` crea un borrador. Los servicios de diseño/exportación no programan ni publican por sí solos.
+
+### Vista previa de un diseño o una exportación
+
+- Con `design_id`, puedes previsualizar un diseño propio o compartido que puedas abrir con `get_design`. Indica el `page_id` del documento o deja que se use la primera página. `revision` apunta a una revisión guardada y, si se omite, se usa la actual. La página se renderiza como JPEG en el instante 0.
+- Con `export_id`, la exportación debe ser tuya, estar en estado `ready` y conservar sus archivos. PNG, JPEG y WebP devuelven la primera imagen exportada como WebP. MP4 y GIF devuelven como JPEG el fotograma visible en `at_ms`, un entero en milisegundos desde el inicio del archivo. Por defecto es 0 y debe quedar dentro de la duración. Por ejemplo, `preview_design({"export_id":118,"at_ms":1500,"max_side":768})` muestra el fotograma a los 1,5 segundos.
+- `max_side` acepta enteros de 1 a 2048 y vale 1024 por defecto. Ambos lados de la imagen quedan dentro de ese límite, con la proporción original ajustada a píxeles enteros.
+
+La vista previa se genera en la cola `studio` y puede tardar unos segundos. Si recibes «La vista previa sigue en cola; vuelve a llamar en unos segundos», espera unos segundos y repite la llamada con los mismos parámetros para recuperar el trabajo en curso o el resultado reciente. Solo puede haber una vista previa pendiente por usuario. Si ya hay otra en curso, espera a que termine antes de solicitar una distinta.
+
+El cliente recibe `type: "image"`, `mimeType` y los bytes en base64 en `result.content[0].data`. Usa `design_id` para revisar la composición mientras editas y `export_id` para comprobar el resultado generado con las opciones de exportación. Usa `export_design` para generar archivos en el formato y la resolución de entrega. El worker borra los temporales al terminar y el resultado puede reutilizarse durante diez minutos.
 
 ## Métricas por API
 
@@ -433,6 +444,7 @@ Configura ese proceso en el gestor de servicios del servidor y mantenlo activo. 
 |---|---|
 | `STUDIO_NODE_BINARY` | Ejecutable Node, por defecto `node`; se puede indicar una ruta absoluta. |
 | `STUDIO_CHROMIUM_PATH` | Ruta opcional del ejecutable Chromium; si falta, Playwright usa su navegador instalado. |
+| `STUDIO_FFMPEG_BINARY` | Ejecutable FFmpeg, por defecto `ffmpeg`. Lo usan el worker audiovisual y el proceso web para la vista previa de MP4/GIF. La extracción de un fotograma tiene un límite de 30 s. |
 | `PLAYWRIGHT_BROWSERS_PATH` | Variable de Playwright si compartes una ubicación de navegadores entre instalación y worker. Debe ser coherente en ambos procesos. |
 | Disco Laravel `local` | Guarda los artefactos privados de descarga en `studio-exports/...`; debe ser escribible y accesible por worker y proceso web. |
 | `MEDIA_DISK` | Almacenamiento de la media generada, `local` o R2 según la configuración existente. |

@@ -5,6 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — Studio previews over MCP
+
+- `preview_design` returns an image of a saved page, a ready image export, or an MP4/GIF frame, with a configurable size limit.
+
 ### Fixed — Studio MP4, GIF and template previews
 
 - MP4 and GIF exports work on Linux: the worker rejected the cgroup v2 memory proof the supervisor emits (`cgroup-v2`), so every audiovisual phase ended with "audiovisual runtime unavailable".

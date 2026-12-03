@@ -100,8 +100,8 @@ php8.5 artisan migrate:status | tail -3        # todas en «Ran»
 read -s -p 'Contraseña: ' SS_PASS; echo
 SS_PASS="$SS_PASS" php8.5 artisan tinker --execute='
 $u = new App\Models\User();
-$u->name = "daycry";
-$u->email = "daycry9@gmail.com";
+$u->name = "<NOMBRE>";
+$u->email = "<EMAIL>";
 $u->password = getenv("SS_PASS");        // el modelo la guarda con hash (cast `hashed`)
 $u->email_verified_at = now();           // sin esto la app pide verificar el email antes de entrar
 $u->save();
@@ -109,7 +109,7 @@ echo "Usuario creado con id {$u->id}\n";'
 unset SS_PASS
 
 # Comprobación
-php8.5 artisan tinker --execute='echo App\Models\User::where("email","daycry9@gmail.com")->value("id");'
+php8.5 artisan tinker --execute='echo App\Models\User::where("email","<EMAIL>")->value("id");'
 ```
 
 Después de entrar por primera vez:
@@ -327,6 +327,15 @@ Los usuarios descargan un ZIP con sus datos desde **Perfil → Exportar mis dato
 - **Migración:** `2026_11_26_090100_add_notification_preferences_to_users` añade a `users` cuatro columnas (`notify_weekly_digest`, `weekly_digest_ai`, `notify_manual_reminder` y `weekly_digest_sent_for`) y es reversible: ejecuta `php artisan migrate`. Los usuarios existentes conservan el comportamiento anterior (recordatorio de publicación manual encendido, resumen semanal apagado).
 - **Tarea programada:** `send-weekly-digest` (`SendWeeklyDigest`, cada hora, `withoutOverlapping`) necesita el cron del scheduler y un worker de la cola **`reports`**, que ya existe: no hay colas ni workers nuevos. La tarea solo reparte un job `SendUserWeeklyDigest` por usuario en esa misma cola (timeout de 100 s cada uno). Cada usuario recibe como mucho un resumen por semana (marca de envío con claim atómico, que se devuelve si el job falla sin entregar), de modo que varios servidores o reintentos no duplican. Solo lo reciben los usuarios con el correo verificado. Limitación conocida: con varios workers en la misma cola, el `failed()` de un job duplicado podría liberar la semana de otro que ya la reclamó; el despliegue usa un solo worker con `flock`, así que no se da en la práctica.
 - **Correo e IA:** el correo usa el mailer ya configurado y solo se envía a quien tiene `notify_by_mail`; el párrafo de IA reutiliza `AI_ASSISTANT_ENABLED` y `ANTHROPIC_API_KEY` y el límite diario del asistente.
+
+## Correo saliente
+
+Procedimiento completo en [`deploy/hestia/README.md` → 5 ter. Correo saliente](../../deploy/hestia/README.md#5-ter-correo-saliente-vps). Resumen:
+
+- La app entrega a Exim con `MAIL_HOST=<hostname del servidor>` (el nombre del certificado de Exim; con `localhost` STARTTLS falla) y un `MAIL_FROM_ADDRESS` de un dominio autenticado en el proveedor (TXT de verificación, DKIM sin proxy en Cloudflare, DMARC empezando por `p=none`).
+- Exim reenvía todo por el **Global SMTP Relay** de Hestia (Configuración del servidor → Mail Server) con la clave SMTP del proveedor. Si la red bloquea 25/465/587, usa el **2525**.
+- Si el proveedor filtra por IP, autoriza la **IPv4** pública del servidor.
+- Verificación como root: `exim -qff` y buscar `=> … 250 … queued` en `/var/log/exim4/mainlog`. Los avisos que fallaron mientras el correo no salía se reintentan con `queue:retry` o se descartan con `queue:forget`.
 
 ## Almacenamiento de media
 

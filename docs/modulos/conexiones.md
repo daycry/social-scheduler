@@ -122,5 +122,6 @@ Direct Post de TikTok se activa por cuenta con `PATCH brands/{brand}/connections
 ## Gotchas conocidos
 
 - Meta en apps por casos de uso: cada permiso debe añadirse dentro del caso de uso ("Invalid Scopes" si no). El redirect URI se registra en *Facebook Login for Business → Configurar*; el primer guardado puede no persistir: recargar y comprobar.
+- Meta con **varias marcas y un mismo usuario de Facebook**: la autorización de Meta es una sola por usuario y app, y cada reconexión sustituye a la anterior. Si en el diálogo de Meta solo se marca la Página de una marca, las Páginas de las demás pierden el permiso y sus cuentas pasan a «requiere reconexión» con `(#190) … must be granted before impersonating a user's page`. Al reconectar, marca en el diálogo de Meta **todas** las Páginas y cuentas de Instagram que use cualquier marca; la pantalla de selección de la app (`brands.connections.select`) decide después qué cuentas quedan en la marca actual.
 - Google en "Testing": el refresh token caduca a 7 días. Decisión G1: consentimiento "En producción" sin verificar.
 - Detalle y evidencia: [decisiones por red](../referencia/decisiones-por-red.md).

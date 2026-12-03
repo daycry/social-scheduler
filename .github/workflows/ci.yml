@@ -50,8 +50,16 @@ jobs:
           python-version: '3.13'
           cache: pip
           cache-dependency-path: requirements-studio.txt
+      - name: Cache apt archives (ffmpeg)
+        uses: actions/cache@v4
+        with:
+          path: ~/apt-archives
+          key: apt-ffmpeg-${{ runner.os }}-${{ hashFiles('scripts/ci/apt-install.sh') }}
+          restore-keys: apt-ffmpeg-${{ runner.os }}-
       - name: ffmpeg/ffprobe for Studio audio and video
-        timeout-minutes: 10
+        timeout-minutes: 20
+        env:
+          APT_ARCHIVES: ~/apt-archives
         run: bash scripts/ci/apt-install.sh ffmpeg
       - name: Private Studio font runtime
         run: python scripts/studio/setup-runtime.py
@@ -81,8 +89,16 @@ jobs:
           node-version: 22
           cache: npm
       # Los tests de audio/video de tests/frontend generan y decodifican medios con ffmpeg (libx264).
+      - name: Cache apt archives (ffmpeg)
+        uses: actions/cache@v4
+        with:
+          path: ~/apt-archives
+          key: apt-ffmpeg-${{ runner.os }}-${{ hashFiles('scripts/ci/apt-install.sh') }}
+          restore-keys: apt-ffmpeg-${{ runner.os }}-
       - name: ffmpeg for the Studio audio and video tests
-        timeout-minutes: 10
+        timeout-minutes: 20
+        env:
+          APT_ARCHIVES: ~/apt-archives
         run: bash scripts/ci/apt-install.sh ffmpeg
       # vite importa vendor/tightenco/ziggy: el build necesita las dependencias de Composer.
       - uses: shivammathur/setup-php@v2
@@ -118,8 +134,16 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Cache apt archives (ffmpeg)
+        uses: actions/cache@v4
+        with:
+          path: ~/apt-archives
+          key: apt-ffmpeg-${{ runner.os }}-${{ hashFiles('scripts/ci/apt-install.sh') }}
+          restore-keys: apt-ffmpeg-${{ runner.os }}-
       - name: ffmpeg for the Studio audio and video tests
-        timeout-minutes: 10
+        timeout-minutes: 20
+        env:
+          APT_ARCHIVES: ~/apt-archives
         run: bash scripts/ci/apt-install.sh ffmpeg
       # vite importa vendor/tightenco/ziggy: el build necesita las dependencias de Composer.
       - uses: shivammathur/setup-php@v2

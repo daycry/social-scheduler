@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { compileScript, compileTemplate, parse } from '@vue/compiler-sfc';
 import * as Vue from 'vue';
+import { ANIMATION_DEFAULT_EASING, ANIMATION_LIMITS } from '../../resources/js/Studio/object-animation.js';
+import presets from '../../resources/js/Studio/format-presets.json' with { type: 'json' };
+import { STUDIO_RESIZE_MODES } from '../../resources/js/Studio/resize-modes.js';
 
 function compile(component) {
     const source = readFileSync(new URL(`../../resources/js/Components/${component}.vue`, import.meta.url), 'utf8');
@@ -44,6 +47,10 @@ function mount(t, component, props, slots, imports) {
 
         querySelector() {
             return elements(this).find(child => child.tag === 'button');
+        }
+
+        get options() {
+            return this.children.filter(child => child.tag === 'option');
         }
     }
     const create = (tag, text) => Vue.markRaw(new HostNode(tag, text));
@@ -92,6 +99,68 @@ function elements(node) {
 function textContent(node) {
     return (node.text ?? '') + node.children.map(textContent).join('');
 }
+
+test('object slide labels distinguish the direction of motion from the entrance origin', (t) => {
+    const { find } = mount(t, 'Studio/ObjectAnimationFields', {}, {}, () => ({ ANIMATION_DEFAULT_EASING, ANIMATION_LIMITS }));
+    for (const [direction, movement, origin] of [
+        ['up', 'arriba', 'abajo'], ['down', 'abajo', 'arriba'],
+        ['left', 'la izquierda', 'la derecha'], ['right', 'la derecha', 'la izquierda'],
+    ]) {
+        const option = (phase) => elements(find(node => node.props['data-testid'] === `animation-${phase}-type`))
+            .find(node => node.tag === 'option' && node.props.value === `slide_${direction}`);
+        assert.equal(textContent(option('in')), `Deslizar hacia ${movement} (entra desde ${origin})`);
+        assert.equal(textContent(option('out')), `Deslizar hacia ${movement}`);
+    }
+});
+
+const passthroughDialog = (_, { slots }) => slots.default();
+
+test('batch export keeps the default sizes selected and excludes another preset of the same size', (t) => {
+    const { find } = mount(t, 'Studio/BatchExportDialog', { document: { pages: [{ id: 'one' }] } }, {}, () => ({
+        presets,
+        STUDIO_RESIZE_MODES,
+        StudioDialog: passthroughDialog,
+        createStudioExportClient: () => ({}),
+        createExportMonitor: () => ({ stop() {} }),
+    }));
+    const checkbox = key => find(node => node.props.type === 'checkbox' && node.props.value === key);
+    assert.deepEqual(
+        ['instagram_square', 'instagram_feed', 'instagram_story'].map(key => Boolean(checkbox(key).checked)),
+        [true, true, true],
+    );
+    assert.equal(checkbox('instagram_reel').props.disabled, true);
+    assert.equal(checkbox('instagram_carousel').props.disabled, true);
+    assert.equal(checkbox('x_post').props.disabled, false);
+});
+
+test('variants respect the server limit when there are more than twelve presets', async (t) => {
+    const { find } = mount(t, 'Studio/VariantsDialog', { modelValue: true }, {}, () => ({
+        presets, STUDIO_RESIZE_MODES, StudioDialog: passthroughDialog,
+    }));
+    for (const preset of presets.slice(0, 12)) {
+        const checkbox = find(node => node.tag === 'input' && node.props.value === preset.key);
+        assert.ok(Array.isArray(checkbox._modelValue), `mounted checkbox ${preset.key}`);
+        checkbox.value = preset.key;
+        checkbox.checked = true;
+        checkbox.dispatchEvent(new Event('change'));
+        await Vue.nextTick();
+    }
+    const extra = find(node => node.props.value === presets[12].key);
+    assert.equal(extra.props.disabled, true);
+    assert.equal(find(node => node.props.value === presets[0].key).props.disabled, false);
+});
+
+test('the preset picker writes both dimensions and offers every format key', (t) => {
+    const sizes = [];
+    const { find } = mount(t, 'Studio/FormatPresetSelect', {
+        width: 1100, height: 1900,
+        'onUpdate:width': value => sizes.push(value), 'onUpdate:height': value => sizes.push(value),
+    }, {}, () => ({ presets }));
+    const select = find(node => node.tag === 'select');
+    assert.deepEqual(select.children.filter(node => node.tag === 'option').map(node => node.props.value), ['', ...presets.map(preset => preset.key)]);
+    select.props.onChange({ target: { value: 'instagram_reel' } });
+    assert.deepEqual(sizes, [1080, 1920]);
+});
 
 test('dropdown dismisses an outside pointer click without a viewport overlay or background action', async (t) => {
     const { root, document, find } = mount(t, 'Dropdown', {}, {

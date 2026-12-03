@@ -67,7 +67,7 @@ test.describe('Marca de agua y exportación en lote', { tag: '@responsive' }, ()
             await page.getByRole('button', { name: 'Exportar en lote', exact: true }).click();
             const dialog = page.getByRole('dialog', { name: 'Exportar en lote', exact: true });
             await expect(dialog.getByLabel('Aplicar la marca de agua de la marca', { exact: true })).toBeChecked();
-            await expect(dialog.getByLabel('Formato Publicación cuadrada', { exact: true })).toBeChecked();
+            await expect(dialog.getByLabel('Formato Instagram cuadrado', { exact: true })).toBeChecked();
             await dialog.getByLabel('Ajuste al formato', { exact: true }).selectOption('cover');
             await page.screenshot({ path: info.outputPath('batch-before.png'), fullPage: true });
             const created = page.waitForResponse(

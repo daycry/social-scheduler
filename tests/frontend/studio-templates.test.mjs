@@ -28,6 +28,18 @@ test('templates use supplied brand colors/fonts without mutating the kit', () =>
     assert.throws(() => createFromTemplate('missing-template'), /plantilla/i);
 });
 
+test('social templates expose the safe area of their selected network format', () => {
+    const story = STUDIO_TEMPLATES.find(template => template.key === 'event-live');
+    assert.deepEqual(story.safeZone, { top: 250, bottom: 340, left: 60, right: 60 });
+});
+
+test('social templates keep their intended entrance origin with direction keys', () => {
+    for (const [key, type] of [['event-live', 'slide_down'], ['launch-first-look', 'slide_left']]) {
+        const title = createFromTemplate(key).pages[0].elements.find(element => element.name === 'Titular');
+        assert.equal(title.animation.in.type, type);
+    }
+});
+
 test('brand templates resolve each text by family and weight on every generated page', () => {
     const kit = { palette: ['#102030', '#dca123', '#fafafa'], fonts: ['Space Grotesk'], font_ids: [17] };
     const catalog = [400, 800].map((weight, i) => ({ id: 17 + i, family: kit.fonts[0], weight, status: 'ready' }));

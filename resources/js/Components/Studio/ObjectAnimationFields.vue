@@ -4,8 +4,12 @@ import { ANIMATION_DEFAULT_EASING, ANIMATION_LIMITS } from '@/Studio/object-anim
 defineProps({ animation: Object, disabled: Boolean, step: { type: Number, default: 0.1 } });
 const emit = defineEmits(['change']);
 const TYPES = [
-    ['fade', 'Fundido'], ['slide_left', 'Deslizar desde/hacia la izquierda'], ['slide_right', 'Deslizar desde/hacia la derecha'],
-    ['slide_up', 'Deslizar desde/hacia arriba'], ['slide_down', 'Deslizar desde/hacia abajo'], ['zoom', 'Escalar (zoom)'],
+    ['fade', 'Fundido'],
+    ['slide_left', 'Deslizar hacia la izquierda', 'la derecha'],
+    ['slide_right', 'Deslizar hacia la derecha', 'la izquierda'],
+    ['slide_up', 'Deslizar hacia arriba', 'abajo'],
+    ['slide_down', 'Deslizar hacia abajo', 'arriba'],
+    ['zoom', 'Escalar (zoom)'],
 ];
 const EASINGS = [['linear', 'Lineal'], ['ease_in', 'Acelera'], ['ease_out', 'Frena'], ['ease_in_out', 'Suave']];
 const PHASES = [['in', 'Entrada'], ['out', 'Salida']];
@@ -24,10 +28,15 @@ const change = (phase, patch) => emit('change', { phase, patch });
                     :disabled="disabled"
                     :aria-label="label"
                     :data-testid="`animation-${phase}-type`"
-                    class="w-56 rounded-lg border-border text-xs"
+                    class="max-w-full rounded-lg border-border text-xs"
                     @change="change(phase, $event.target.value ? { type: $event.target.value } : null)"
                     ><option value="">Sin animación</option
-                    ><option v-for="[type, name] in TYPES" :key="type" :value="type">{{ name }}</option></select
+                    ><option
+                        v-for="[type, name, origin] in TYPES"
+                        :key="type"
+                        :value="type"
+                        >{{ phase === 'in' && origin ? `${name} (entra desde ${origin})` : name }}</option
+                    ></select
                 ></label
             >
             <label class="space-y-1 text-xs text-foreground-muted"

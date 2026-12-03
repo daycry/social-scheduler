@@ -406,12 +406,12 @@ Producción (2026-12-03, deploy a701791d): manage_studio_font import_url creó l
 
 ## Fase 4 — Presets de formato por red (brecha 5)
 
-**Estado**: borrador · **Estimado**: 8h · **Real**: — · **Tokens est.**: 324k
+**Estado**: en-progreso · **Estimado**: 8h · **Real**: — · **Tokens est.**: 324k
 
 ### T-12 — Fuente única de presets compartida web ↔ MCP
 
 - **Descripción**: Mover la lista de `resources/js/Studio/format-presets.js` a una definición única (JSON) leída por JS y PHP; se borra la copia antigua. Incluye feed 1080×1350, story/reel 1080×1920, cuadrado 1080×1080 y carrusel.
-- **Estado**: borrador
+- **Estado**: completado
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Tiempo humano**: est. 3h · real —
 - **Tiempo IA (ejec.)**: est. 0.41h · real —
@@ -419,25 +419,27 @@ Producción (2026-12-03, deploy a701791d): manage_studio_font import_url creó l
 - **Previsión IA**: 122k tok · ⚠️ verificar €
 - **Dependencias**: ninguna
 - **Tipo**: fullstack
-- **Archivos**: `resources/js/Studio/format-presets.js`, `config/studio_presets.json`, `app/Services/Studio/StudioPresets.php`, `tests/Feature/Studio/StudioPresetsTest.php`, `tests/frontend/studio-format-presets.test.mjs`
-- **Cubre (tests)**: —
-- **Verificación**: `php artisan test --compact tests/Feature/Studio/StudioPresetsTest.php && npm run test:unit` → todos en verde
+- **Archivos**: `resources/js/Studio/format-presets.json`, `app/Services/Studio/StudioPresets.php`, `resources/js/Components/Studio/FormatPresetSelect.vue`, páginas y diálogos de Studio, catálogo de plantillas.
+- **Cubre (tests)**: `StudioPresetsTest.php` compara el catálogo PHP con el importado por Node. `studio-format-presets.test.mjs`, `studio-common-controls.test.mjs` y `studio-templates.test.mjs` comprueban tamaños, márgenes, selector, lote y plantillas.
+- **Verificación**: Node ejecutó en verde los casos de catálogo, selector y plantillas. El diálogo de lote conserva los tres tamaños seleccionados por defecto y permite elegir un formato por tamaño.
 
 **Criterios de aceptación**
-- [ ] PHP y JS leen el mismo fichero; un test comprueba que devuelven idénticas claves y medidas.
-- [ ] No quedan listas duplicadas (grep de las medidas).
+- [x] PHP y JS leen el mismo fichero. Pest comprueba la igualdad de las claves, medidas, etiquetas y márgenes.
+- [x] El catálogo de Studio tiene una fuente de datos. Se eliminó `format-presets.js` y las plantillas consultan los tamaños por clave.
+- [x] Nuevo diseño y redimensionado usan el mismo selector y conservan la opción de editar las dimensiones.
 
 **Subtareas**
-- [ ] Test RED de paridad
-- [ ] Extraer a fichero único
-- [ ] Actualizar el editor web
+- [x] Test RED de paridad
+- [x] Extraer a fichero único
+- [x] Actualizar el editor web
 
-**Notas**: Ubicación del JSON a confirmar en el RED (el bundler web debe poder importarlo).
+- RED: `StudioPresetsTest.php` y `studio-format-presets.test.mjs` detectaron que faltaba el JSON compartido. Node también comprobó que los dos formularios carecían del selector común y que `event-live` no exponía la zona segura · 2026-12-03.
+- RED: `studio-common-controls.test.mjs` detectó que se perdían los formatos por defecto del lote al sustituir las claves, que se podían seleccionar tamaños duplicados y que variantes dejaba elegir un decimotercer formato · 2026-12-03.
 
 ### T-13 — Parámetro `preset` en `create_design`
 
-- **Descripción**: `create_design` acepta `preset` (clave del catálogo) como alternativa a ancho y alto; ambos a la vez o ninguno → error. El esquema expone las claves válidas.
-- **Estado**: borrador
+- **Descripción**: `create_design` acepta `preset` como alternativa a `document.width` y `document.height`. Las dimensiones explícitas deben coincidir con el preset. Sin preset, se requieren las dos dimensiones.
+- **Estado**: completado
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Tiempo humano**: est. 3h · real —
 - **Tiempo IA (ejec.)**: est. 0.41h · real —
@@ -445,81 +447,85 @@ Producción (2026-12-03, deploy a701791d): manage_studio_font import_url creó l
 - **Previsión IA**: 122k tok · ⚠️ verificar €
 - **Dependencias**: T-12
 - **Tipo**: backend
-- **Archivos**: `app/Mcp/Tools/CreateDesign.php`, `app/Services/Studio/StudioPresets.php`, `tests/Feature/Studio/StudioApiMcpTest.php`
-- **Cubre (tests)**: —
-- **Verificación**: `php artisan test --compact tests/Feature/Studio/StudioApiMcpTest.php` → todos en verde
+- **Archivos**: `app/Mcp/Tools/CreateDesign.php`, `app/Mcp/Tools/StudioPayload.php`, `app/Services/Studio/StudioPresets.php`, `tests/Feature/Studio/StudioApiMcpTest.php`.
+- **Cubre (tests)**: creación por preset, dimensiones coincidentes, parciales, contradictorias y ausentes, errores por clave no válida y descubrimiento de las opciones en `tools/list`.
+- **Verificación**: Pest comprueba la creación con revisión 1, el tamaño resuelto, la conservación de páginas y la publicación de las claves y sus tamaños.
 
 **Criterios de aceptación**
-- [ ] `preset: "feed"` crea un diseño 1080×1350.
-- [ ] Preset desconocido → error que lista las claves válidas.
-- [ ] El esquema de la herramienta expone las claves como enum generado desde el catálogo.
+- [x] `preset: "instagram_feed"` crea un diseño de 1080 × 1350.
+- [x] Un preset desconocido devuelve un error con las claves válidas.
+- [x] El esquema expone un enum generado desde el catálogo y la descripción incluye el tamaño de cada clave.
+- [x] Se aceptan dimensiones explícitas coincidentes y se rechazan los conflictos. Sin preset se exigen ambas dimensiones.
 
 **Subtareas**
-- [ ] Test RED
-- [ ] Implementar
-- [ ] Revisar el esquema
+- [x] Test RED
+- [x] Implementar
+- [x] Revisar el esquema
 
-**Notas**: Patrón: esquema de `CreateDesign`.
+- RED: `StudioApiMcpTest.php` devolvió error en `document.width` al omitir dimensiones con preset, aceptó claves desconocidas y tamaños contradictorios y detectó que el esquema carecía de `preset` · 2026-12-03.
 
 ### T-14 — Documentar y probar en producción los presets
 
-- **Descripción**: Guía y descripción; prueba real creando una pieza `reel` 1080×1920 por preset.
-- **Estado**: borrador
-- **Clase**: capacidad nueva (test RED escrito antes del código)
+- **Descripción**: Guía, descripción e instrucciones MCP. La prueba en producción consiste en crear una pieza de 1080 × 1920 con `instagram_reel`.
+- **Estado**: en-progreso
+- **Clase**: documentación y prueba de aceptación en producción
 - **Tiempo humano**: est. 2h · real —
 - **Tiempo IA (ejec.)**: est. 0.27h · real —
 - **Supervisión**: est. 0.07h (≈25 % IA) · real —
 - **Previsión IA**: 81k tok · ⚠️ verificar €
 - **Dependencias**: T-13
 - **Tipo**: docs
-- **Archivos**: `docs/guias/estudio-api-mcp.md`, `app/Mcp/Tools/CreateDesign.php`
-- **Cubre (tests)**: —
-- **Verificación**: `grep -n "preset" docs/guias/estudio-api-mcp.md` → ≥ 1 coincidencia
+- **Archivos**: `docs/guias/estudio-api-mcp.md`, `app/Mcp/Tools/CreateDesign.php`, `app/Mcp/Servers/SchedulerServer.php`, `CHANGELOG.es.md`, `CHANGELOG.md`.
+- **Cubre (tests)**: `StudioApiMcpTest.php` verifica la descripción de la herramienta y las instrucciones de `initialize`.
+- **Verificación**: la guía recoge 16 claves y tamaños, con los cuatro márgenes en píxeles y una petición de ejemplo para Reel.
 
 **Criterios de aceptación**
+- [x] Guía, descripciones MCP, instrucciones del servidor y notas de cambios actualizadas.
 - [ ] Producción: diseño creado por preset con id comunicado al usuario.
 
 **Subtareas**
-- [ ] Actualizar guía
+- [x] Actualizar guía
 - [ ] Prueba en producción
 
-**Notas**: —
+- RED: `StudioApiMcpTest.php` detectó que `initialize` no explicaba cómo elegir `preset` o las dimensiones del documento · 2026-12-03.
+- TDD n/a para la prosa de la guía y los changelogs. El usuario realiza la prueba en producción.
 
 ## Fase 5 — Dirección de entrada en animaciones slide (brecha 6)
 
-**Estado**: borrador · **Estimado**: 5h · **Real**: — · **Tokens est.**: 202k
+**Estado**: en-progreso · **Estimado**: 5h · **Real**: — · **Tokens est.**: 202k
 
 ### T-15 — Corregir la semántica de `slide_*` en la fase `in`
 
 - **Descripción**: En `resources/js/Studio/object-animation.js` la entrada `slide_up` viene de abajo (como Canva) y la salida `slide_up` se va hacia arriba; igual para las otras direcciones. Editor y render comparten el módulo; se actualizan tests y ejemplos, sin opción de compatibilidad.
-- **Estado**: borrador
-- **Clase**: cambio de comportamiento (caracterización en verde antes de tocar)
+- **Estado**: completado
+- **Clase**: cambio de comportamiento (test RED escrito antes del código)
 - **Tiempo humano**: est. 3h · real —
 - **Tiempo IA (ejec.)**: est. 0.41h · real —
 - **Supervisión**: est. 0.1h (≈25 % IA) · real —
 - **Previsión IA**: 122k tok · ⚠️ verificar €
 - **Dependencias**: ninguna
 - **Tipo**: frontend
-- **Archivos**: `resources/js/Studio/object-animation.js`, `resources/js/Studio/animation-scene.js`, `tests/frontend/studio-object-animation.test.mjs`, `tests/frontend/studio-object-animation-flows.test.mjs`
-- **Cubre (tests)**: —
-- **Verificación**: `npm run test:unit` → todos en verde, con el caso invertido observado en rojo antes del cambio
+- **Archivos**: `resources/js/Studio/object-animation.js`, `resources/js/Studio/templates-social.js`, `tests/frontend/studio-object-animation.test.mjs`, `tests/frontend/studio-object-animation-flows.test.mjs`, `tests/frontend/studio-templates.test.mjs`.
+- **Cubre (tests)**: cuatro direcciones al inicio, mitad y final de cada fase, trayectoria del editor y del render offline, y entradas de plantillas de eventos y lanzamientos.
+- **Verificación**: Node ejecutó en verde las ocho combinaciones de dirección y fase. El test de escena compartida comparó cinco instantes del editor y del render offline.
 
 **Criterios de aceptación**
-- [ ] Con `slide_up` en `in` la posición inicial está por debajo de la final y avanza hacia arriba; `out` se aleja hacia arriba.
-- [ ] Igual para `slide_down`, `slide_left` y `slide_right`.
-- [ ] Editor y render producen la misma trayectoria (test de escena compartida).
+- [x] Con `slide_up`, la entrada parte desde abajo y sube. La salida se aleja hacia arriba.
+- [x] `slide_down`, `slide_left` y `slide_right` también se mueven en la dirección indicada en ambas fases.
+- [x] Editor y render offline producen la misma trayectoria en el test de escena compartida.
 
 **Subtareas**
-- [ ] Test RED de las cuatro direcciones y fases
-- [ ] Corregir el módulo
-- [ ] Actualizar tests que fijaban el comportamiento antiguo
+- [x] Test RED de las cuatro direcciones y fases
+- [x] Corregir el módulo
+- [x] Actualizar tests que fijaban el comportamiento antiguo
 
-**Notas**: Clase: cambio de comportamiento. Patrón: `resources/js/Studio/object-animation.js`.
+- RED: `studio-object-animation.test.mjs` observó que las cuatro entradas arrancaban en el lado contrario al esperado. En `slide_up`, el desplazamiento inicial era −0,25 y se esperaba +0,25. Las cuatro salidas ya pasaban · 2026-12-03.
+- RED: `studio-object-animation-flows.test.mjs` observó `top = -25` al inicio de la escena, frente a los 65 px esperados. `studio-templates.test.mjs` detectó que las claves antiguas cambiarían el origen de las entradas de las plantillas · 2026-12-03.
 
 ### T-16 — Etiquetas del editor y prueba en producción
 
 - **Descripción**: Revisar `ObjectAnimationFields.vue` para que las etiquetas describan el movimiento real, documentar y volver a exportar un MP4 de prueba.
-- **Estado**: borrador
+- **Estado**: en-progreso
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Tiempo humano**: est. 2h · real —
 - **Tiempo IA (ejec.)**: est. 0.27h · real —
@@ -527,20 +533,34 @@ Producción (2026-12-03, deploy a701791d): manage_studio_font import_url creó l
 - **Previsión IA**: 81k tok · ⚠️ verificar €
 - **Dependencias**: T-15, T-03
 - **Tipo**: docs
-- **Archivos**: `resources/js/Studio/components/ObjectAnimationFields.vue`, `docs/guias/estudio-api-mcp.md`
-- **Cubre (tests)**: —
-- **Verificación**: `npm run lint && npm run format:check && npm run typecheck` → sin errores
+- **Archivos**: `resources/js/Components/Studio/ObjectAnimationFields.vue`, `docs/guias/estudio-api-mcp.md`, `CHANGELOG.es.md`, `CHANGELOG.md`.
+- **Cubre (tests)**: `studio-common-controls.test.mjs` monta el componente y comprueba las ocho etiquetas de entrada y salida.
+- **Verificación**: Node ejecutó en verde el test de etiquetas. La guía incluye un ejemplo v2 y una comprobación por fotogramas del MP4.
 
 **Criterios de aceptación**
-- [ ] Las etiquetas y la guía describen la dirección de entrada y salida sin ambigüedad.
+- [x] Las etiquetas y la guía describen la dirección de entrada y salida sin ambigüedad.
 - [ ] Producción: export MP4 con `slide_up` donde el texto entra desde abajo; id comunicado al usuario.
 
 **Subtareas**
-- [ ] Ajustar etiquetas
-- [ ] Documentar
+- [x] Ajustar etiquetas
+- [x] Documentar
 - [ ] Exportar y comprobar con `preview_design`
 
-**Notas**: Localizar el componente con `Glob **/ObjectAnimationFields.vue`.
+- RED: `studio-common-controls.test.mjs` encontró «Deslizar desde/hacia arriba» en la entrada donde debía mostrar «Deslizar hacia arriba (entra desde abajo)» · 2026-12-03.
+- TDD n/a para la prosa de la guía y los changelogs. El usuario realiza la exportación MP4 en producción.
+
+**Verificación local de las fases 4 y 5 (2026-12-03)**
+
+| Comando | Resultado |
+|---|---|
+| `php vendor/bin/pint --dirty --test` | Correcto. Los dos PHP nuevos también pasan Pint dirigido. |
+| `php vendor/bin/pest tests/Feature/Studio tests/Feature/Mcp --compact` | 1294 pasaron, 9 omitidos, 13 561 aserciones. Incluye la paridad PHP/Node y el recuento MCP de 65 herramientas. |
+| `npm run test:unit` | El runner recibió `spawn EPERM`. Con `--experimental-test-isolation=none` y un proceso de Node por fichero, pasaron 941 pruebas, incluidos todos los casos modificados. Los otros 31 casos dependen de lanzar subprocesos. |
+| `npm run build` | Vite recibió `spawn EPERM` en `net use` al empaquetar su configuración. `node node_modules/vite/bin/vite.js build --configLoader native` compiló la app y `node scripts/studio/build.mjs` generó ambos renderers. |
+| `npm run test:browser` | Ejecutado después de compilar ambos renderers. El sandbox impidió iniciar los 13 archivos de test con `spawn EPERM`. El intento directo de `chromium.launch` devolvió el mismo error. |
+| `npm run format:check` | Correcto. |
+| `npm run typecheck` | Correcto, incluidos los tres E2E actualizados. |
+| `npx eslint --max-warnings 0` | Correcto sobre los `.vue`, `.js` y `.mjs` modificados. |
 
 ## Fase 6 — Lienzo: perspectiva, máscaras de trazado y grupos (brecha 3)
 

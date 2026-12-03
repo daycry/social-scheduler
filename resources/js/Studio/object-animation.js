@@ -177,11 +177,11 @@ export function animationState(animation, time, window, { settled = false } = {}
         offsetX = 0,
         offsetY = 0,
         scale = 1;
-    const apply = (phase, away) => {
+    const apply = (phase, away, slideSign) => {
         const [dx, dy] = direction[phase.type] ?? [0, 0];
         opacity *= 1 - away;
-        offsetX += dx * away * ANIMATION_LIMITS.slideDistance;
-        offsetY += dy * away * ANIMATION_LIMITS.slideDistance;
+        offsetX += dx * slideSign * away * ANIMATION_LIMITS.slideDistance;
+        offsetY += dy * slideSign * away * ANIMATION_LIMITS.slideDistance;
         if (phase.type === 'zoom') scale *= 1 - (1 - ANIMATION_LIMITS.zoomFrom) * away;
     };
     const progress = (phase, from) => Math.min(1, Math.max(0, (time - from) / phase.duration));
@@ -190,6 +190,7 @@ export function animationState(animation, time, window, { settled = false } = {}
         apply(
             phase,
             1 - curves[phase.easing ?? ANIMATION_DEFAULT_EASING](progress(phase, window.start + (phase.delay ?? 0))),
+            -1,
         );
     }
     if (animation.out) {
@@ -199,6 +200,7 @@ export function animationState(animation, time, window, { settled = false } = {}
             curves[phase.easing ?? ANIMATION_DEFAULT_EASING](
                 progress(phase, window.start + window.duration - span(phase)),
             ),
+            1,
         );
     }
     return { opacity, offsetX, offsetY, scale };

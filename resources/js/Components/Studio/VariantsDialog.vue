@@ -2,10 +2,12 @@
 import { computed, ref, watch } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import StudioDialog from './StudioDialog.vue';
-import { STUDIO_FORMAT_PRESETS, STUDIO_RESIZE_MODES } from '@/Studio/format-presets';
+import presets from '@/Studio/format-presets.json';
+import { STUDIO_RESIZE_MODES } from '@/Studio/resize-modes';
 
 const props = defineProps({ modelValue: Boolean, designName: String, templateFields: Array, busy: Boolean, error: String, results: Array });
 const emit = defineEmits(['update:modelValue', 'create']);
+const MAX_VARIANTS = 12;
 const selected = ref([]);
 const mode = ref('contain');
 const custom = ref(false);
@@ -23,8 +25,8 @@ watch(() => props.modelValue, value => {
     applyKit.value = false;
 }, { immediate: true });
 function create() {
-    if (props.busy || !count.value) return;
-    const variants = STUDIO_FORMAT_PRESETS.filter(preset => selected.value.includes(preset.key)).map(preset => ({
+    if (props.busy || !count.value || count.value > MAX_VARIANTS) return;
+    const variants = presets.filter(preset => selected.value.includes(preset.key)).map(preset => ({
         name: `${(props.designName ?? '').slice(0, 200)} — ${preset.label}`, width: preset.w, height: preset.h, mode: mode.value,
     }));
     if (custom.value) variants.push({ name: customName.value.trim(), width: Number(customWidth.value), height: Number(customHeight.value), mode: mode.value });
@@ -69,7 +71,7 @@ function create() {
             <fieldset class="min-w-0 space-y-5" :disabled="busy">
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-2"
                     ><label
-                        v-for="preset in STUDIO_FORMAT_PRESETS"
+                        v-for="preset in presets"
                         :key="preset.key"
                         class="flex min-w-0 cursor-pointer items-center gap-3 rounded-xl border p-3 transition"
                         :class="selected.includes(preset.key) ? 'border-accent-border bg-accent-soft' : 'border-border hover:border-accent-border'"
@@ -78,6 +80,7 @@ function create() {
                             type="checkbox"
                             :value="preset.key"
                             :aria-label="preset.label"
+                            :disabled="!selected.includes(preset.key) && count >= MAX_VARIANTS"
                         /><span class="min-w-0"
                             ><span class="block text-sm font-medium">{{ preset.label }}</span
                             ><span class="mt-1 block text-xs text-foreground-subtle"
@@ -88,7 +91,8 @@ function create() {
                 >
                 <div class="space-y-4 rounded-xl border border-border p-4"
                     ><label class="flex items-center gap-2 text-sm font-medium"
-                        ><input v-model="custom" type="checkbox" />Tamaño personalizado</label
+                        ><input v-model="custom" type="checkbox" :disabled="!custom && count >= MAX_VARIANTS" />Tamaño
+                        personalizado</label
                     ><div v-if="custom" class="space-y-3"
                         ><label class="block text-sm"
                             >Nombre de la variante<input
@@ -164,7 +168,7 @@ function create() {
             <p v-if="error" role="alert" class="rounded-xl bg-danger-soft p-3 text-sm text-danger-ink">{{ error }}</p>
             <div class="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-4"
                 ><span class="text-xs text-foreground-subtle"
-                    >{{ count }} {{ count === 1 ? 'formato seleccionado' : 'formatos seleccionados' }}</span
+                    >{{ count }} de {{ MAX_VARIANTS }} formatos seleccionados</span
                 ><button
                     type="submit"
                     class="btn-primary"

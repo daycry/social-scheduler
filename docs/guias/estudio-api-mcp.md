@@ -350,7 +350,7 @@ La siguiente llamada tiene la forma `{"jsonrpc":"2.0","id":2,"method":"tools/lis
 |---|---|
 | `list_designs` | `brand` o `brand_id`; opcionales `query`, `folder_id`, `templates`, `archived`, `limit`, `cursor`. Resúmenes paginados por cursor (24 por defecto; `has_more` y `next_cursor`). `designs:read`. |
 | `get_design` | `design_id`, `exports_page` opcional. Documento completo, revisión, kit, recursos con `file_url` e historial `exports` de 50 por página con `exports_pagination`. `designs:read`. |
-| `create_design` | Marca, `name`, `document`, opcionales `folder_id`/`is_template`. Diseño con revisión 1. `designs:write`. |
+| `create_design` | Marca, `name`, `document`, opcionales `preset`, `folder_id` e `is_template`. El tamaño se elige con `preset` o con ambas dimensiones del documento. Devuelve el diseño con revisión 1. `designs:write`. |
 | `update_design` | `design_id`, `name`, `document`, `revision`, opcional `is_template` (la carpeta no se cambia al actualizar). Nueva revisión o conflicto 409. `designs:write`. |
 | `preview_design` | Exactamente uno de `design_id` o `export_id`. Devuelve una imagen dentro de la respuesta MCP. `designs:read`. |
 | `export_design` | `design_id`, `revision`, `format`, `pages`, opcionales `scale`/`quality`/`transparent`. MP4/GIF requieren transparencia false. `designs:write`. |
@@ -385,6 +385,71 @@ Flujo reproducible de las herramientas de diseño, adaptando los IDs a cada resp
 10. `manage_design({"design_id":42,"action":"duplicate","name":"Variante"})` devuelve una copia con ID nuevo y revisión 1. `manage_design({"design_id":42,"action":"archive"})` archiva el original; `manage_design({"design_id":42,"action":"restore"})` lo restaura conservando sus revisiones y exportaciones. La restauración solo admite recursos del usuario, aunque estén archivados. Para volver a verlos antes de restaurar, usa `list_designs({"brand_id":12,"archived":true})`.
 
 Para continuar hacia publicación, PNG/JPEG/WebP aportan `exports[].media_ids`. La herramienta existente `create_post` consume esos IDs y valida los destinos; `schedule:false` crea un borrador. Los servicios de diseño/exportación no programan ni publican por sí solos.
+
+### Presets de formato por red
+
+En `create_design`, incluye la clave `preset` junto a `name` y `document`. Con un preset puedes omitir `document.width` y `document.height`. Si incluyes alguna dimensión, debe coincidir con el preset. Sin preset, indica ambas dimensiones. `tools/list` expone las claves en `inputSchema.properties.preset.enum` y sus tamaños en la descripción de `create_design`.
+
+Ejemplo de una portada de Reel de 1080 × 1920 px. Usa el ID de la marca devuelto por `list_brands`.
+
+```json
+{
+  "brand_id": 12,
+  "name": "Portada de Reel",
+  "preset": "instagram_reel",
+  "document": {
+    "schema_version": 1,
+    "pages": [{ "id": "page_1", "background": "#182128", "elements": [] }]
+  }
+}
+```
+
+Los mismos formatos aparecen al crear y redimensionar en el editor. Los márgenes orientativos se miden desde cada borde hacia dentro. Coloca el texto, los logotipos y las llamadas a la acción dentro de ese rectángulo. Las superposiciones de cada red pueden variar según el dispositivo y la vista de publicación.
+
+| Clave | Formato | Ancho × alto (px) | Superior | Inferior | Izquierdo | Derecho |
+|---|---|---:|---:|---:|---:|---:|
+| `instagram_square` | Instagram cuadrado | 1080 × 1080 | 60 | 60 | 60 | 60 |
+| `instagram_feed` | Publicación de Instagram (4:5) | 1080 × 1350 | 60 | 60 | 60 | 60 |
+| `portrait-three-four` | Instagram 3:4 | 1080 × 1440 | 60 | 60 | 60 | 60 |
+| `instagram_story` | Historia de Instagram | 1080 × 1920 | 250 | 340 | 60 | 60 |
+| `instagram_reel` | Reel de Instagram | 1080 × 1920 | 250 | 340 | 60 | 60 |
+| `instagram_carousel` | Carrusel de Instagram | 1080 × 1350 | 60 | 60 | 60 | 90 |
+| `tiktok` | Vídeo de TikTok | 1080 × 1920 | 250 | 380 | 60 | 160 |
+| `youtube_short` | Corto de YouTube | 1080 × 1920 | 250 | 340 | 60 | 160 |
+| `youtube_thumbnail` | Miniatura de YouTube | 1280 × 720 | 40 | 90 | 48 | 80 |
+| `facebook_post` | Publicación de Facebook | 1080 × 1350 | 60 | 60 | 60 | 60 |
+| `linkedin_post` | Publicación de LinkedIn | 1200 × 1200 | 60 | 60 | 60 | 60 |
+| `pinterest_pin` | Pin de Pinterest | 1000 × 1500 | 60 | 100 | 60 | 60 |
+| `x_post` | Publicación de X | 1600 × 900 | 48 | 48 | 64 | 64 |
+| `landscape` | Presentación / vídeo | 1920 × 1080 | 54 | 54 | 96 | 96 |
+| `whiteboard` | Pizarra | 3200 × 1800 | 90 | 90 | 160 | 160 |
+| `a4` | Documento A4 | 2480 × 3508 | 118 | 118 | 118 | 118 |
+
+La zona segura de `instagram_reel`, por ejemplo, va de x = 60 a 1020 y de y = 250 a 1580.
+
+### Dirección de las animaciones de objeto
+
+En un documento v2, `slide_*` indica hacia dónde se mueve el objeto. En `animation.in` parte del lado opuesto y llega a su posición de diseño. En `animation.out` parte de esa posición y se aleja en la dirección indicada. La vista del editor, la previsualización por fotograma y las exportaciones usan la misma trayectoria.
+
+| Tipo | Entrada (`in`) | Salida (`out`) |
+|---|---|---|
+| `slide_up` | Desde abajo hacia arriba | Hacia arriba |
+| `slide_down` | Desde arriba hacia abajo | Hacia abajo |
+| `slide_left` | Desde la derecha hacia la izquierda | Hacia la izquierda |
+| `slide_right` | Desde la izquierda hacia la derecha | Hacia la derecha |
+
+Este fragmento del elemento hace que el texto suba al entrar y siga subiendo al salir. En un lienzo de 1920 px de alto, la entrada arranca 480 px por debajo de su posición de diseño. El deslizamiento se combina con un fundido.
+
+```json
+{
+  "animation": {
+    "in": { "type": "slide_up", "duration": 0.8, "easing": "ease_out" },
+    "out": { "type": "slide_up", "duration": 0.5, "easing": "ease_in" }
+  }
+}
+```
+
+Para revisar el movimiento, exporta a MP4 y consulta `preview_design` con el `export_id` listo. Si el clip empieza en t = 0 y no tiene retardo, compara `at_ms: 200` y `at_ms: 800` para ver cómo el texto sube hasta su posición.
 
 ### Vista previa de un diseño o una exportación
 

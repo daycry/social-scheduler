@@ -5,6 +5,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Sin publicar]
 
+### Added — formatos por red en el Estudio
+
+- El editor y `create_design` comparten 16 formatos con tamaños y márgenes de zona segura. `tools/list` muestra las claves y las medidas admitidas por `preset`.
+
+### Fixed — dirección de las animaciones de entrada
+
+- La clave `slide_*` indica la dirección del movimiento en el editor, la vista previa y la exportación. Con `slide_up`, el objeto entra desde abajo y sale hacia arriba. El selector indica el origen de cada entrada.
+
 ### Added — pesos tipográficos en el Estudio
 
 - El inspector admite pesos de 100 a 900. Editor, vistas previas y exportaciones eligen el archivo de marca por familia y peso, y `font_id` permite fijar un archivo concreto.

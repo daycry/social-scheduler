@@ -4,8 +4,11 @@ namespace App\Mcp\Tools;
 
 use App\Mcp\Abilities;
 use App\Models\User;
+use App\Services\Studio\StudioPresets;
 use App\Services\Studio\StudioService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\Arr;
+use Illuminate\Validation\ValidationException;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
@@ -15,6 +18,13 @@ use Laravel\Mcp\Server\Attributes\Name;
 class CreateDesign extends SchedulerTool
 {
     use StudioPayload;
+
+    public function description(): string
+    {
+        $formats = array_map(fn (array $preset) => "{$preset['key']} ({$preset['w']}×{$preset['h']})", app(StudioPresets::class)->all());
+
+        return parent::description().' Elige preset o indica document.width y document.height. Con preset puedes omitir ambas dimensiones; las dimensiones explícitas deben coincidir. Formatos: '.implode(', ', $formats).'.';
+    }
 
     protected function ability(): string
     {
@@ -28,13 +38,33 @@ class CreateDesign extends SchedulerTool
 
     public function schema(JsonSchema $schema): array
     {
-        return $this->brandSchema($schema) + $this->designPayloadSchema($schema);
+        return $this->brandSchema($schema) + [
+            'preset' => $schema->string()->enum(array_column(app(StudioPresets::class)->all(), 'key'))
+                ->description('Formato del lienzo. Completa las dimensiones omitidas del documento; las dimensiones explícitas deben coincidir.'),
+        ] + $this->designPayloadSchema($schema, dimensionsRequired: false);
     }
 
     protected function run(Request $request, User $user): array
     {
         $studio = app(StudioService::class);
+        $brand = $this->brandFrom($request, $user);
+        $data = $request->all();
+        if (array_key_exists('preset', $data)) {
+            $formats = app(StudioPresets::class)->all();
+            $preset = Arr::first($formats, fn (array $format) => $format['key'] === $data['preset']);
+            if ($preset === null) {
+                throw ValidationException::withMessages(['preset' => 'Claves válidas: '.implode(', ', array_column($formats, 'key')).'.']);
+            }
+            if (is_array($data['document'] ?? null)) {
+                foreach (['width' => $preset['w'], 'height' => $preset['h']] as $field => $size) {
+                    if (array_key_exists($field, $data['document']) && $data['document'][$field] !== $size) {
+                        throw ValidationException::withMessages(['document.'.$field => "La dimensión debe ser $size para el preset {$preset['key']}."]);
+                    }
+                    $data['document'][$field] = $size;
+                }
+            }
+        }
 
-        return $studio->present($user, $studio->create($user, $this->brandFrom($request, $user), $request->all()), true);
+        return $studio->present($user, $studio->create($user, $brand, $data), true);
     }
 }

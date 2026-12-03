@@ -1,0 +1,18 @@
+[
+    { "key": "instagram_square", "label": "Instagram cuadrado", "w": 1080, "h": 1080, "safeZone": { "top": 60, "bottom": 60, "left": 60, "right": 60 } },
+    { "key": "instagram_feed", "label": "Publicación de Instagram (4:5)", "w": 1080, "h": 1350, "safeZone": { "top": 60, "bottom": 60, "left": 60, "right": 60 } },
+    { "key": "portrait-three-four", "label": "Instagram 3:4", "w": 1080, "h": 1440, "safeZone": { "top": 60, "bottom": 60, "left": 60, "right": 60 } },
+    { "key": "instagram_story", "label": "Historia de Instagram", "w": 1080, "h": 1920, "safeZone": { "top": 250, "bottom": 340, "left": 60, "right": 60 } },
+    { "key": "instagram_reel", "label": "Reel de Instagram", "w": 1080, "h": 1920, "safeZone": { "top": 250, "bottom": 340, "left": 60, "right": 60 } },
+    { "key": "instagram_carousel", "label": "Carrusel de Instagram", "w": 1080, "h": 1350, "safeZone": { "top": 60, "bottom": 60, "left": 60, "right": 90 } },
+    { "key": "tiktok", "label": "Vídeo de TikTok", "w": 1080, "h": 1920, "safeZone": { "top": 250, "bottom": 380, "left": 60, "right": 160 } },
+    { "key": "youtube_short", "label": "Corto de YouTube", "w": 1080, "h": 1920, "safeZone": { "top": 250, "bottom": 340, "left": 60, "right": 160 } },
+    { "key": "youtube_thumbnail", "label": "Miniatura de YouTube", "w": 1280, "h": 720, "safeZone": { "top": 40, "bottom": 90, "left": 48, "right": 80 } },
+    { "key": "facebook_post", "label": "Publicación de Facebook", "w": 1080, "h": 1350, "safeZone": { "top": 60, "bottom": 60, "left": 60, "right": 60 } },
+    { "key": "linkedin_post", "label": "Publicación de LinkedIn", "w": 1200, "h": 1200, "safeZone": { "top": 60, "bottom": 60, "left": 60, "right": 60 } },
+    { "key": "pinterest_pin", "label": "Pin de Pinterest", "w": 1000, "h": 1500, "safeZone": { "top": 60, "bottom": 100, "left": 60, "right": 60 } },
+    { "key": "x_post", "label": "Publicación de X", "w": 1600, "h": 900, "safeZone": { "top": 48, "bottom": 48, "left": 64, "right": 64 } },
+    { "key": "landscape", "label": "Presentación / vídeo", "w": 1920, "h": 1080, "safeZone": { "top": 54, "bottom": 54, "left": 96, "right": 96 } },
+    { "key": "whiteboard", "label": "Pizarra", "w": 3200, "h": 1800, "safeZone": { "top": 90, "bottom": 90, "left": 160, "right": 160 } },
+    { "key": "a4", "label": "Documento A4", "w": 2480, "h": 3508, "safeZone": { "top": 118, "bottom": 118, "left": 118, "right": 118 } }
+]

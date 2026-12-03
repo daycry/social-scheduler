@@ -14,7 +14,7 @@ test.describe('E2E-33 · Catálogo de plantillas del Estudio', { tag: '@responsi
             await loginAs(page, user);
             await page.goto(`/studio?brand_id=${brand.id}`);
             const catalog = page.getByRole('region', { name: 'Una idea para empezar', exact: true });
-            await catalog.getByLabel('Formato de plantilla').selectOption('story');
+            await catalog.getByLabel('Formato de plantilla').selectOption('instagram_story');
             await catalog.getByLabel('Buscar plantillas').fill('AGENDA');
             await expect(catalog.getByRole('status')).toHaveText('1 plantilla');
             const template = catalog.getByRole('button', { name: /^Agenda de la semana.*1080 × 1920.*Animada$/ });

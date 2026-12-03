@@ -1,24 +1,28 @@
 import { blankDocument, duplicatePage, newElement, validateDocument } from './document.js';
 import { SOCIAL_TEMPLATES, buildSocialTemplate } from './templates-social.js';
+import presets from './format-presets.json' with { type: 'json' };
 
 /** Original layouts. No stock images, proprietary Canva designs or premium assets. */
 export const STUDIO_TEMPLATES = Object.freeze([
-    { key: 'aurora-launch', name: 'Aurora', category: 'Lanzamientos', width: 1080, height: 1080, accent: '#7c3aed', background: '#18132b', description: 'Luz, tipografía grande y una composición con profundidad.', pages: 1 },
-    { key: 'bold-statement', name: 'En voz alta', category: 'Redes sociales', width: 1080, height: 1080, accent: '#e85d3f', background: '#f9f0dd', description: 'Un mensaje rotundo con contraste editorial.', pages: 1 },
-    { key: 'minimal-quote', name: 'Una buena idea', category: 'Citas', width: 1080, height: 1080, accent: '#879e70', background: '#f5f3ed', description: 'Una cita con espacio, ritmo y una firma discreta.', pages: 1 },
-    { key: 'organic-note', name: 'Natural', category: 'Redes sociales', width: 1080, height: 1080, accent: '#e1a66e', background: '#edf1e6', description: 'Formas suaves y una paleta orgánica.', pages: 1 },
-    { key: 'studio-offer', name: 'La oportunidad', category: 'Promociones', width: 1080, height: 1080, accent: '#2563eb', background: '#f1f5fb', description: 'Oferta clara con precio y llamada a la acción.', pages: 1 },
-    { key: 'social-announcement', name: 'Lo nuevo', category: 'Noticias', width: 1080, height: 1080, accent: '#d6487a', background: '#fff4f7', description: 'Una novedad presentada con estructura de revista.', pages: 1 },
-    { key: 'story-editorial', name: 'Entre líneas', category: 'Historias', width: 1080, height: 1920, accent: '#b68858', background: '#ede9e1', description: 'Historia vertical con jerarquía editorial.', pages: 1 },
-    { key: 'story-launch', name: 'Muy pronto', category: 'Historias', width: 1080, height: 1920, accent: '#9e7bff', background: '#151125', description: 'Presentación vertical luminosa para un lanzamiento.', pages: 1 },
-    { key: 'story-event', name: 'Nos vemos', category: 'Eventos', width: 1080, height: 1920, accent: '#ff8a48', background: '#142c32', description: 'Cartel vertical con fecha, programa y lugar.', pages: 1 },
-    { key: 'portrait-spotlight', name: 'En primer plano', category: 'Retratos', width: 1080, height: 1440, accent: '#806659', background: '#f2ece5', description: 'Composición 3:4 para presentar personas o proyectos.', pages: 1 },
-    { key: 'carousel-story', name: 'De principio a fin', category: 'Carruseles', width: 1080, height: 1350, accent: '#4f46e5', background: '#f5f4ff', description: 'Tres páginas para contar una idea con continuidad.', pages: 3 },
-    { key: 'deck-cover', name: 'Una gran presentación', category: 'Presentaciones', width: 1920, height: 1080, accent: '#386f67', background: '#eef4f0', description: 'Portada panorámica con una composición geométrica.', pages: 1 },
-    { key: 'deck-agenda', name: 'El siguiente paso', category: 'Presentaciones', width: 1920, height: 1080, accent: '#b4573c', background: '#f7f0e9', description: 'Tres diapositivas de portada, agenda y cierre.', pages: 3 },
-    { key: 'video-title', name: 'En movimiento', category: 'Vídeo', width: 1920, height: 1080, accent: '#d7ef62', background: '#151b20', description: 'Una tarjeta de apertura para tu próxima pieza.', pages: 1 },
+    { key: 'aurora-launch', name: 'Aurora', category: 'Lanzamientos', format: 'instagram_square', accent: '#7c3aed', background: '#18132b', description: 'Luz, tipografía grande y una composición con profundidad.', pages: 1 },
+    { key: 'bold-statement', name: 'En voz alta', category: 'Redes sociales', format: 'instagram_square', accent: '#e85d3f', background: '#f9f0dd', description: 'Un mensaje rotundo con contraste editorial.', pages: 1 },
+    { key: 'minimal-quote', name: 'Una buena idea', category: 'Citas', format: 'instagram_square', accent: '#879e70', background: '#f5f3ed', description: 'Una cita con espacio, ritmo y una firma discreta.', pages: 1 },
+    { key: 'organic-note', name: 'Natural', category: 'Redes sociales', format: 'instagram_square', accent: '#e1a66e', background: '#edf1e6', description: 'Formas suaves y una paleta orgánica.', pages: 1 },
+    { key: 'studio-offer', name: 'La oportunidad', category: 'Promociones', format: 'instagram_square', accent: '#2563eb', background: '#f1f5fb', description: 'Oferta clara con precio y llamada a la acción.', pages: 1 },
+    { key: 'social-announcement', name: 'Lo nuevo', category: 'Noticias', format: 'instagram_square', accent: '#d6487a', background: '#fff4f7', description: 'Una novedad presentada con estructura de revista.', pages: 1 },
+    { key: 'story-editorial', name: 'Entre líneas', category: 'Historias', format: 'instagram_story', accent: '#b68858', background: '#ede9e1', description: 'Historia vertical con jerarquía editorial.', pages: 1 },
+    { key: 'story-launch', name: 'Muy pronto', category: 'Historias', format: 'instagram_story', accent: '#9e7bff', background: '#151125', description: 'Presentación vertical luminosa para un lanzamiento.', pages: 1 },
+    { key: 'story-event', name: 'Nos vemos', category: 'Eventos', format: 'instagram_story', accent: '#ff8a48', background: '#142c32', description: 'Cartel vertical con fecha, programa y lugar.', pages: 1 },
+    { key: 'portrait-spotlight', name: 'En primer plano', category: 'Retratos', format: 'portrait-three-four', accent: '#806659', background: '#f2ece5', description: 'Composición 3:4 para presentar personas o proyectos.', pages: 1 },
+    { key: 'carousel-story', name: 'De principio a fin', category: 'Carruseles', format: 'instagram_carousel', accent: '#4f46e5', background: '#f5f4ff', description: 'Tres páginas para contar una idea con continuidad.', pages: 3 },
+    { key: 'deck-cover', name: 'Una gran presentación', category: 'Presentaciones', format: 'landscape', accent: '#386f67', background: '#eef4f0', description: 'Portada panorámica con una composición geométrica.', pages: 1 },
+    { key: 'deck-agenda', name: 'El siguiente paso', category: 'Presentaciones', format: 'landscape', accent: '#b4573c', background: '#f7f0e9', description: 'Tres diapositivas de portada, agenda y cierre.', pages: 3 },
+    { key: 'video-title', name: 'En movimiento', category: 'Vídeo', format: 'landscape', accent: '#d7ef62', background: '#151b20', description: 'Una tarjeta de apertura para tu próxima pieza.', pages: 1 },
     ...SOCIAL_TEMPLATES,
-]);
+].map(({ format, ...template }) => {
+    const { w, h, safeZone } = presets.find(preset => preset.key === format);
+    return { ...template, width: w, height: h, safeZone };
+}));
 
 const hex = value => typeof value === 'string' && /^#(?:[a-f\d]{3}|[a-f\d]{4}|[a-f\d]{6}|[a-f\d]{8})$/i.test(value);
 

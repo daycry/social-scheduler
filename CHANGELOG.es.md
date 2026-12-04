@@ -5,6 +5,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Sin publicar]
 
+### Fixed — IA de imágenes con Google
+
+- La generación de imágenes con Google pide JPEG, el único formato de salida que admite la API Interactions. Antes cada petición fallaba con «El proveedor rechazó la petición».
+
 ### Changed — Identificadores públicos de recursos
 
 - **Cambio incompatible.** Las rutas web, la API, MCP, los cuerpos de webhooks y las referencias de los documentos del Estudio usan cadenas UUID v7 como identificadores públicos. Los identificadores enteros dejan de aceptarse. Los enlaces antiguos de correo y los marcadores que contienen un identificador entero dejan de funcionar.

@@ -48,7 +48,8 @@ class GoogleImages extends AbstractImageProvider
         $response = $this->send(fn () => $this->http($request->deadline)->withHeaders(['x-goog-api-key' => $this->secret(), 'Api-Revision' => (string) ($this->config['api_revision'] ?? '2026-05-20')])
             ->post(rtrim((string) $this->config['endpoint'], '/').'/interactions', [
                 'model' => $this->model(), 'input' => $input,
-                'response_format' => ['type' => 'image', 'mime_type' => 'image/png', 'aspect_ratio' => $request->aspect],
+                // La API Interactions solo admite image/jpeg como formato de salida (un PNG responde 400 invalid_request).
+                'response_format' => ['type' => 'image', 'mime_type' => 'image/jpeg', 'aspect_ratio' => $request->aspect],
             ]));
         $json = $response->json();
         $data = $this->find(is_array($json) ? $json : []);

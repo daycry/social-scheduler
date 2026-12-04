@@ -19,9 +19,23 @@ WEIGHT_SUFFIX = re.compile(
 ITALIC_SUFFIX = re.compile(STYLE_SEPARATOR + r"(?i:italic)$")
 
 
-def font_family(names, weight, italic):
+def strip_weight_suffixes(family):
+    while (suffix := WEIGHT_SUFFIX.search(family)) and suffix.start() > 0:
+        family = family[:suffix.start()]
+    return family
+
+
+def font_family(names, weight, italic, instanced=False):
     family = (names.getDebugName(16) or "").strip()
-    if not family:
+    if instanced:
+        # A static instance of a variable font (STAT keeps its wght axis) may still carry the default instance's
+        # name, e.g. @fontsource «Space Grotesk Light» at 300, 500 and 700. The weight comes from OS/2, so every
+        # trailing weight word is stale. Genuine static families such as «Archivo Black» have no wght axis.
+        family = family or (names.getDebugName(1) or "").strip()
+        if italic:
+            family = ITALIC_SUFFIX.sub("", family) or family
+        family = strip_weight_suffixes(family) or family
+    elif not family:
         family = (names.getDebugName(1) or "").strip()
         if italic:
             family = ITALIC_SUFFIX.sub("", family) or family
@@ -168,7 +182,10 @@ def main():
         weight_class = getattr(os2, "usWeightClass", None)
         weight = max(100, min(900, weight_class if weight_class is not None else 400))
         italic = bool(getattr(os2, "fsSelection", 0) & 1) or bool(getattr(font.get("post"), "italicAngle", 0))
-        family = font_family(font["name"], weight_class, italic)
+        stat = font.get("STAT")
+        axes = getattr(getattr(stat, "table", None), "DesignAxisRecord", None)
+        instanced = any(axis.AxisTag == "wght" for axis in getattr(axes, "Axis", None) or []) and "fvar" not in font
+        family = font_family(font["name"], weight_class, italic, instanced)
         font.flavor = "woff2"
         output = io.BytesIO()
         font.save(output, reorderTables=True)

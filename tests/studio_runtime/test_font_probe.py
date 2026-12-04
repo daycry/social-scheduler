@@ -57,6 +57,17 @@ class FontMetadataTests(unittest.TestCase):
                 source = ROOT / f"tests/Fixtures/fonts/SpaceGrotesk-{weight}.woff2"
                 self.assertEqual(self.probe(source), ("Space Grotesk", weight, "normal"))
 
+    def test_fontsource_static_instances_drop_the_stale_variable_default_name(self):
+        # @fontsource instances of a variable font keep «Space Grotesk Light» (the default instance) in nameID 16/1.
+        for weight in (300, 500, 700):
+            with self.subTest(weight=weight):
+                source = ROOT / f"tests/Fixtures/fonts/fontsource-space-grotesk-{weight}.woff2"
+                self.assertEqual(self.probe(source), ("Space Grotesk", weight, "normal"))
+
+    def test_genuine_static_family_keeps_a_weight_word_in_its_name(self):
+        source = ROOT / "tests/Fixtures/fonts/fontsource-archivo-black-400.woff2"
+        self.assertEqual(self.probe(source), ("Archivo Black", 400, "normal"))
+
     def test_legacy_family_drops_only_confirmed_style_suffixes(self):
         for name, weight, italic, expected in (
             ("Space Grotesk Light", 300, False, "Space Grotesk"),
@@ -78,6 +89,8 @@ class FontMetadataTests(unittest.TestCase):
         ):
             with self.subTest(name=name, weight=weight, italic=italic):
                 with TTFont(ROOT / "tests/Fixtures/fonts/SpaceGrotesk-700.woff2") as font:
+                    # A genuine static family: without the STAT wght axis left by instancing a variable font.
+                    del font["STAT"]
                     font["name"].removeNames(nameID=16)
                     font["name"].removeNames(nameID=1)
                     font["name"].setName(name, 1, 3, 1, 0x409)

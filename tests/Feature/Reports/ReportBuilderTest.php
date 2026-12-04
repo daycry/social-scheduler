@@ -26,6 +26,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 beforeEach(function () {
     Carbon::setTestNow('2026-11-04 12:00:00'); // miercoles
@@ -309,7 +310,7 @@ it('Competitors block: dos bloques en el mismo informe calculan la comparacion u
 it('Templates: una carrera con el mismo nombre da error de formulario y no un 500', function () {
     ReportTemplate::creating(function (ReportTemplate $t) {
         if ($t->name === 'Carrera') {
-            DB::table('report_templates')->insert(['user_id' => $t->user_id, 'brand_id' => $t->brand_id, 'name' => 'Carrera', 'blocks' => '[]', 'created_at' => now(), 'updated_at' => now()]);
+            DB::table('report_templates')->insert(['uuid' => (string) Str::uuid7(), 'user_id' => $t->user_id, 'brand_id' => $t->brand_id, 'name' => 'Carrera', 'blocks' => '[]', 'created_at' => now(), 'updated_at' => now()]);
         }
     });
     $this->actingAs($this->user)->post(route('report-templates.store'), ['brand_id' => $this->brand->id, 'name' => 'Carrera', 'blocks' => [['type' => 'kpis']], 'range_days' => 30])->assertSessionHasErrors('name');

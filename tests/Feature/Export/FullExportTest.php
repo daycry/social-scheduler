@@ -39,6 +39,7 @@ use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 
 /**
@@ -106,7 +107,7 @@ function seedExportData(User $user, string $tag, bool $secrets = true): array
 
     Storage::disk('local')->put("reports/$tag/informe.pdf", "$tag-BYTES-DE-INFORME");
     Report::factory()->create(['user_id' => $user->id, 'brand_id' => $brand->id, 'format' => 'pdf', 'status' => Report::STATUS_READY, 'path' => "reports/$tag/informe.pdf", 'size' => 30]);
-    DB::table('report_templates')->insert(['user_id' => $user->id, 'brand_id' => $brand->id, 'name' => "$tag-plantilla-informe", 'blocks' => '[]']);
+    DB::table('report_templates')->insert(['uuid' => (string) Str::uuid7(), 'user_id' => $user->id, 'brand_id' => $brand->id, 'name' => "$tag-plantilla-informe", 'blocks' => '[]']);
 
     $design = Design::unguarded(fn () => Design::create(['user_id' => $user->id, 'brand_id' => $brand->id, 'name' => "$tag-diseno", 'document' => ['pages' => [], 'nota' => "$tag-documento"], 'width' => 10, 'height' => 10, 'page_count' => 1, 'revision' => 1]));
     $designExport = DesignExport::create(['user_id' => $user->id, 'brand_id' => $brand->id, 'design_id' => $design->id, 'revision' => 1, 'format' => 'png', 'pages' => ['p1'], 'media_ids' => [], 'status' => 'ready', 'disk' => 'local', 'path' => "studio-exports/{$user->id}/1/page-001.png"]);
@@ -117,17 +118,17 @@ function seedExportData(User $user, string $tag, bool $secrets = true): array
     $link->save();
     $block = (new SmartLinkBlock)->forceFill(['smart_link_id' => $link->id, 'type' => 'link', 'label' => "$tag-bloque", 'url' => 'https://example.com']);
     $block->save();
-    $template = DB::table('post_templates')->insertGetId(['user_id' => $user->id, 'brand_id' => $brand->id, 'name' => "$tag-plantilla"]);
+    $template = DB::table('post_templates')->insertGetId(['uuid' => (string) Str::uuid7(), 'user_id' => $user->id, 'brand_id' => $brand->id, 'name' => "$tag-plantilla"]);
     DB::table('post_template_media')->insert(['post_template_id' => $template, 'media_asset_id' => $media->id, 'position' => 0]);
     DB::table('smart_link_views')->insert(['smart_link_id' => $link->id, 'date' => '2026-11-01', 'count' => 7]);
     DB::table('smart_link_clicks')->insert(['smart_link_id' => $link->id, 'smart_link_block_id' => $block->id, 'date' => '2026-11-01', 'count' => 3]);
     DB::table('site_visits')->insert(['site_id' => $site->id, 'page_key' => 'home', 'date' => '2026-11-01', 'count' => 5]);
-    DB::table('goals')->insert(['user_id' => $user->id, 'brand_id' => $brand->id, 'name' => "$tag-objetivo", 'kind' => 'milestone', 'threshold' => 10]);
+    DB::table('goals')->insert(['uuid' => (string) Str::uuid7(), 'user_id' => $user->id, 'brand_id' => $brand->id, 'name' => "$tag-objetivo", 'kind' => 'milestone', 'threshold' => 10]);
 
     if ($secrets) {
         (new Webhook)->forceFill(['user_id' => $user->id, 'brand_id' => $brand->id, 'name' => "$tag-webhook", 'url' => 'https://example.com/SECRETO-URL-DE-WEBHOOK', 'events' => ['post.published'], 'secret' => 'SECRETO-DEL-WEBHOOK'])->save();
-        DB::table('passkeys')->insert(['user_id' => $user->id, 'name' => "$tag-passkey", 'credential_id' => "SECRETO-PASSKEY-ID-$tag", 'credential' => 'SECRETO-PASSKEY-CREDENCIAL']);
-        DB::table('push_subscriptions')->insert(['user_id' => $user->id, 'endpoint_hash' => sha1("$tag-endpoint"), 'endpoint' => encrypt('https://push.example.com/SECRETO-ENDPOINT'), 'keys' => encrypt('SECRETO-CLAVES-PUSH'), 'device_name' => "$tag-movil", 'last_seen_at' => now()]);
+        DB::table('passkeys')->insert(['uuid' => (string) Str::uuid7(), 'user_id' => $user->id, 'name' => "$tag-passkey", 'credential_id' => "SECRETO-PASSKEY-ID-$tag", 'credential' => 'SECRETO-PASSKEY-CREDENCIAL']);
+        DB::table('push_subscriptions')->insert(['uuid' => (string) Str::uuid7(), 'user_id' => $user->id, 'endpoint_hash' => sha1("$tag-endpoint"), 'endpoint' => encrypt('https://push.example.com/SECRETO-ENDPOINT'), 'keys' => encrypt('SECRETO-CLAVES-PUSH'), 'device_name' => "$tag-movil", 'last_seen_at' => now()]);
         $user->forceFill(['two_factor_secret' => 'SECRETO-2FA', 'two_factor_recovery_codes' => ['SECRETO-CODIGO-RECUPERACION'], 'two_factor_confirmed_at' => now()])->save();
     }
 
@@ -163,6 +164,8 @@ test('el ZIP contiene los datos propios de cada tipo, la media original y un man
         ->and($export->expires_at->isFuture())->toBeTrue();
     $entries = zipEntries(exportZip($export));
     $text = implode("\n", array_filter($entries, fn ($content, $name) => str_ends_with($name, '.json'), ARRAY_FILTER_USE_BOTH));
+    $brand = json_decode($entries['datos/marcas.json'], true, flags: JSON_THROW_ON_ERROR)[0];
+    expect($brand)->toHaveKey('id')->not->toHaveKey('uuid');
 
     foreach (['marca', 'cuenta', 'publicacion', 'texto-destino', 'campana', 'texto-guardado', 'plantilla-informe', 'diseno', 'documento', 'sitio', 'contenido', 'smartlink', 'bloque', 'plantilla', 'objetivo', 'foto.jpg'] as $marker) {
         expect($text)->toContain("PROPIO-$marker");
@@ -201,7 +204,7 @@ test('no contiene datos de otro usuario ni de una marca donde solo es colaborado
     seedExportData($this->user, 'PROPIO');
     $theirs = seedExportData($this->other, 'AJENO');
     BrandCollaborator::create(['brand_id' => $theirs['brand']->id, 'owner_id' => $this->other->id, 'user_id' => $this->user->id, 'role' => BrandCollaborator::ROLE_APPROVER]);
-    DB::table('inbox_comments')->insert(['user_id' => $this->other->id, 'brand_id' => $theirs['brand']->id, 'social_account_id' => SocialAccount::withoutUserScope()->where('user_id', $this->other->id)->value('id'),
+    DB::table('inbox_comments')->insert(['uuid' => (string) Str::uuid7(), 'user_id' => $this->other->id, 'brand_id' => $theirs['brand']->id, 'social_account_id' => SocialAccount::withoutUserScope()->where('user_id', $this->other->id)->value('id'),
         'network' => 'instagram', 'external_id' => 'c-ajeno', 'author_name' => 'AJENO-autor', 'text' => 'AJENO-comentario']);
 
     $haystack = zipHaystack(exportZip(runExport(requestExport($this->user))));
@@ -230,7 +233,7 @@ test('los comentarios recibidos de terceros no van en el ZIP, sí las respuestas
     $seed = seedExportData($this->user, 'PROPIO');
     $account = SocialAccount::withoutUserScope()->where('user_id', $this->user->id)->value('id');
     foreach ([['c1', 'TERCERO-autor', 'TERCERO-comentario', 0], ['c2', 'PROPIO-autor', 'PROPIO-respuesta', 1]] as [$id, $author, $text, $own]) {
-        DB::table('inbox_comments')->insert(['user_id' => $this->user->id, 'brand_id' => $seed['brand']->id, 'social_account_id' => $account, 'network' => 'instagram', 'external_id' => $id, 'author_name' => $author, 'text' => $text, 'is_own' => $own]);
+        DB::table('inbox_comments')->insert(['uuid' => (string) Str::uuid7(), 'user_id' => $this->user->id, 'brand_id' => $seed['brand']->id, 'social_account_id' => $account, 'network' => 'instagram', 'external_id' => $id, 'author_name' => $author, 'text' => $text, 'is_own' => $own]);
     }
 
     $haystack = zipHaystack(exportZip(runExport(requestExport($this->user))));

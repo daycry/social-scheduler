@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Analytics\Period;
 use App\Models\Concerns\BelongsToUser;
+use App\Models\Concerns\HasPublicUuid;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class ReportSchedule extends Model
 {
     use BelongsToUser;
+    use HasPublicUuid;
 
     public const WEEKLY = 'weekly';
 

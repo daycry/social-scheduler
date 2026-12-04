@@ -340,7 +340,7 @@ final class FullExport
      */
     private function columns(array $entity): array
     {
-        $columns = $entity['only'] ?? array_values(array_diff(Schema::getColumnListing($entity['table']), $entity['except'] ?? []));
+        $columns = $entity['only'] ?? array_values(array_diff(Schema::getColumnListing($entity['table']), ['uuid'], $entity['except'] ?? []));
 
         return array_values(array_filter($columns, fn (string $column) => ! preg_match(ExportInventory::SECRET_COLUMN, $column)));
     }

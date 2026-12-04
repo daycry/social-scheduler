@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
@@ -134,7 +135,7 @@ test('ShortLinkTest: una colision de codigo se resuelve con otro codigo', functi
 test('ShortLinkTest: el codigo es unico a nivel de base de datos', function () {
     $link = makeShort($this->user);
 
-    expect(fn () => DB::table('short_links')->insert(['user_id' => $this->user->id, 'code' => $link->code, 'url' => 'https://example.com/x', 'created_at' => now(), 'updated_at' => now()]))
+    expect(fn () => DB::table('short_links')->insert(['uuid' => (string) Str::uuid7(), 'user_id' => $this->user->id, 'code' => $link->code, 'url' => 'https://example.com/x', 'created_at' => now(), 'updated_at' => now()]))
         ->toThrow(UniqueConstraintViolationException::class);
 });
 

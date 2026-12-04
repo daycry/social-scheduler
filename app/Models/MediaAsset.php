@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\PostStatus;
 use App\Models\Concerns\BelongsToUser;
+use App\Models\Concerns\HasPublicUuid;
 use App\Models\Studio\StudioAsset;
 use App\Scopes\UserScope;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -20,6 +21,7 @@ use Illuminate\Support\Facades\Storage;
 class MediaAsset extends Model
 {
     use BelongsToUser, HasFactory;
+    use HasPublicUuid;
 
     public const STATUS_PENDING = 'pendiente';
 

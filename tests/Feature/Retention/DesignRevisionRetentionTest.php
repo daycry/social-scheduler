@@ -12,6 +12,7 @@ use App\Services\Studio\StudioService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 function retentionDocument(string $text = 'Hola'): array
@@ -119,7 +120,7 @@ test('a font only used by pruned revisions can be deleted afterwards', function 
 
 function pinExport(object $test, Design $design, int $revision, string $status = 'pending'): void
 {
-    DB::table('studio_design_exports')->insert(['user_id' => $test->user->id, 'brand_id' => $test->brand->id, 'design_id' => $design->id, 'revision' => $revision,
+    DB::table('studio_design_exports')->insert(['uuid' => (string) Str::uuid7(), 'user_id' => $test->user->id, 'brand_id' => $test->brand->id, 'design_id' => $design->id, 'revision' => $revision,
         'format' => 'png', 'pages' => '["page_1"]', 'status' => $status, 'created_at' => now(), 'updated_at' => now()]);
 }
 

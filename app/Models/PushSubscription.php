@@ -3,11 +3,13 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToUser;
+use App\Models\Concerns\HasPublicUuid;
 use Illuminate\Database\Eloquent\Model;
 
 class PushSubscription extends Model
 {
     use BelongsToUser;
+    use HasPublicUuid;
 
     protected $hidden = ['endpoint', 'keys', 'endpoint_hash'];
 

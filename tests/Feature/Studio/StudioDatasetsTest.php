@@ -48,6 +48,7 @@ final class StudioDatasetsTest extends TestCase
         $migration = base_path('database/migrations/2026_11_06_010000_create_studio_datasets.php');
         if (is_file($migration)) {
             (require $migration)->up();
+            Schema::table('studio_datasets', fn (Blueprint $table) => $table->char('uuid', 36)->unique());
         }
         $this->datasets = new StudioDatasets;
     }

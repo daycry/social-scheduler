@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\PostStatus;
 use App\Models\Concerns\BelongsToUser;
+use App\Models\Concerns\HasPublicUuid;
 use App\Models\Studio\DesignExport;
 use App\Scopes\UserScope;
 use Carbon\CarbonInterface;
@@ -29,6 +30,7 @@ use InvalidArgumentException;
 class Post extends Model
 {
     use BelongsToUser, HasFactory, SoftDeletes;
+    use HasPublicUuid;
 
     protected $fillable = ['text', 'notes', 'scheduled_at', 'status'];
 

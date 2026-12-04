@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToUser;
+use App\Models\Concerns\HasPublicUuid;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -13,6 +14,7 @@ use Illuminate\Database\Eloquent\Model;
 class CalendarView extends Model
 {
     use BelongsToUser, HasFactory;
+    use HasPublicUuid;
 
     /** Claves de `filters` que una vista puede guardar. */
     public const FILTER_KEYS = ['brand_id', 'network', 'status', 'view'];

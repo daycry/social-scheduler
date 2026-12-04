@@ -50,6 +50,8 @@ final class StudioDatasetContentLengthTest extends TestCase
         DB::table('brands')->insert([['id' => 1, 'user_id' => 1], ['id' => 2, 'user_id' => 2], ['id' => 3, 'user_id' => 1]]);
         (require base_path('database/migrations/2026_10_19_223906_create_personal_access_tokens_table.php'))->up();
         (require base_path('database/migrations/2026_11_06_010000_create_studio_datasets.php'))->up();
+        Schema::table('personal_access_tokens', fn (Blueprint $table) => $table->char('uuid', 36)->unique());
+        Schema::table('studio_datasets', fn (Blueprint $table) => $table->char('uuid', 36)->unique());
     }
 
     private function headers(int $actor = 1): array

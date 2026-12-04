@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Exceptions\PostValidationException;
 use App\Models\Concerns\BelongsToUser;
+use App\Models\Concerns\HasPublicUuid;
 use App\Scopes\UserScope;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 class AutolistItem extends Model
 {
     use BelongsToUser;
+    use HasPublicUuid;
 
     protected $fillable = ['post_template_id', 'text', 'link', 'media', 'position', 'times_used', 'last_used_at'];
 

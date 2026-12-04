@@ -3,12 +3,14 @@
 namespace App\Models\Studio;
 
 use App\Models\Concerns\BelongsToUser;
+use App\Models\Concerns\HasPublicUuid;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
 class StudioFont extends Model
 {
     use BelongsToUser;
+    use HasPublicUuid;
 
     protected $table = 'studio_fonts';
 

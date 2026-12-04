@@ -19,6 +19,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Tests\Support\McpClient;
 
 uses(McpClient::class);
@@ -238,6 +239,7 @@ test('el formulario de contacto guarda, con trampa, marca de tiempo y limite', f
     $this->post($url, $data + ['ts' => $old()])->assertRedirect('/s/mi-sitio?sent=1#contacto');
     $row = DB::table('site_messages')->first();
     expect($row->name)->toBe('Ana <b>')->and($row->message)->toBe('Hola <script>x</script> mundo')->and(DB::table('site_messages')->count())->toBe(1);
+    expect(Str::isUuid($row->uuid, 7))->toBeTrue();
 
     $this->post($url, $data + ['website' => 'http://spam', 'ts' => 'x'])->assertRedirect('/s/mi-sitio?sent=1#contacto'); // trampa
     $this->post($url, ['email' => 'no-es-correo', 'name' => 'a', 'message' => 'm', 'ts' => $old()])->assertRedirect('/s/mi-sitio?sent=0#contacto');
@@ -394,7 +396,7 @@ test('revision: el formulario nunca se bloquea al llegar al tope (FIFO), avisa u
     $site = siteMk($this);
     siteSave($this, $site, sitePages([['type' => 'contact', 'title' => 'C']]));
     $this->svc->publish($this->user, $site->refresh());
-    $rows = collect(range(1, SitePublicInteractions::MAX_MESSAGES))->map(fn ($i) => ['site_id' => $site->id, 'page_key' => 'aaaaaaa1', 'block_key' => 'x', 'name' => "n$i", 'email' => 'a@example.com', 'message' => "m$i", 'created_at' => now()]);
+    $rows = collect(range(1, SitePublicInteractions::MAX_MESSAGES))->map(fn ($i) => ['uuid' => (string) Str::uuid7(), 'site_id' => $site->id, 'page_key' => 'aaaaaaa1', 'block_key' => 'x', 'name' => "n$i", 'email' => 'a@example.com', 'message' => "m$i", 'created_at' => now()]);
     $rows->chunk(100)->each(fn ($c) => DB::table('site_messages')->insert($c->all()));
 
     expect($this->interactions->addMessage($site, 'aaaaaaa1', 'x', 'Nuevo', 'b@example.com', 'ultimo'))->toBeTrue()
@@ -405,6 +407,7 @@ test('revision: el formulario nunca se bloquea al llegar al tope (FIFO), avisa u
 
     $props = $this->actingAs($this->user)->get(route('sites.edit', $site))->assertOk()->viewData('page')['props'];
     expect($props['messages'])->toHaveCount(20)->and($props['messages_meta']['last'])->toBe(25);
+    expect($props['messages'][0])->toHaveKey('id')->not->toHaveKey('uuid');
     $this->actingAs($this->user)->delete(route('sites.messages.clear', $site), ['only_read' => true])->assertRedirect();
     expect(DB::table('site_messages')->count())->toBe(SitePublicInteractions::MAX_MESSAGES - 20);
     $this->actingAs($this->user)->delete(route('sites.messages.clear', $site))->assertRedirect();

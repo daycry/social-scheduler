@@ -10,6 +10,7 @@ use App\Support\DailyCounter;
 use App\Support\Ownership;
 use App\Support\SiteRichText;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Lo que ocurre en un sitio publicado sin sesion (T-15): visitas, formulario de contacto y encuestas, mas las estadisticas
@@ -48,7 +49,16 @@ class SitePublicInteractions
         if ($name === '' || $message === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false || preg_match('/[\r\n]/', $email) === 1) {
             return false;
         }
-        DB::table('site_messages')->insert(['site_id' => $site->id, 'page_key' => $pageKey, 'block_key' => $blockKey, 'name' => $name, 'email' => $email, 'message' => $message, 'created_at' => now()]);
+        DB::table('site_messages')->insert([
+            'uuid' => (string) Str::uuid7(),
+            'site_id' => $site->id,
+            'page_key' => $pageKey,
+            'block_key' => $blockKey,
+            'name' => $name,
+            'email' => $email,
+            'message' => $message,
+            'created_at' => now(),
+        ]);
         $this->trimMessages($site);
 
         return true;

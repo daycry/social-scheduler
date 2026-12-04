@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicUuid;
 use App\Scopes\UserScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -13,6 +14,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class BrandCollaborator extends Model
 {
+    use HasPublicUuid;
+
     public const ROLE_APPROVER = 'approver';
 
     public const MAX_PER_BRAND = 20;

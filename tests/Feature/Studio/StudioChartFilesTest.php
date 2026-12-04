@@ -44,6 +44,7 @@ final class StudioChartFilesTest extends TestCase
         DB::table('users')->insert([['id' => 1], ['id' => 2]]);
         DB::table('brands')->insert([['id' => 1, 'user_id' => 1], ['id' => 2, 'user_id' => 2]]);
         (require base_path('database/migrations/2026_11_06_010000_create_studio_datasets.php'))->up();
+        Schema::table('studio_datasets', fn (Blueprint $table) => $table->char('uuid', 36)->unique());
     }
 
     private function fixture(): array

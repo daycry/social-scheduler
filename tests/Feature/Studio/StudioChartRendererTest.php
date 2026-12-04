@@ -44,6 +44,7 @@ final class StudioChartRendererTest extends TestCase
         DB::table('users')->insert([['id' => 1], ['id' => 2]]);
         DB::table('brands')->insert([['id' => 1, 'user_id' => 1], ['id' => 2, 'user_id' => 2]]);
         (require base_path('database/migrations/2026_11_06_010000_create_studio_datasets.php'))->up();
+        Schema::table('studio_datasets', fn (Blueprint $table) => $table->char('uuid', 36)->unique());
     }
 
     public function test_renderer_materializes_only_selected_pages_and_passes_small_descriptors(): void
@@ -57,6 +58,7 @@ final class StudioChartRendererTest extends TestCase
         });
         Schema::create('studio_design_exports', function (Blueprint $t) {
             $t->id();
+            $t->char('uuid', 36)->unique();
             $t->unsignedBigInteger('user_id');
             $t->unsignedBigInteger('brand_id');
             $t->unsignedBigInteger('design_id');

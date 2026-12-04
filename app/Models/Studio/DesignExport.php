@@ -3,6 +3,7 @@
 namespace App\Models\Studio;
 
 use App\Models\Concerns\BelongsToUser;
+use App\Models\Concerns\HasPublicUuid;
 use App\Models\Concerns\PrunesByAge;
 use App\Scopes\UserScope;
 use Illuminate\Database\Eloquent\Builder;
@@ -12,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class DesignExport extends Model
 {
     use BelongsToUser;
+    use HasPublicUuid;
     use PrunesByAge;
 
     protected static function retentionKey(): string

@@ -12,6 +12,7 @@ use App\Services\AutolistService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 
 beforeEach(function () {
     Http::preventStrayRequests();
@@ -47,12 +48,13 @@ test('N2 migracion correctora: lista reciclada con cursor > count apunta a items
     $user = User::factory()->create();
     $brand = Brand::factory()->for($user)->create();
     $lid = DB::table('autolists')->insertGetId([
+        'uuid' => (string) Str::uuid7(),
         'user_id' => $user->id, 'brand_id' => $brand->id, 'name' => 'L', 'active' => 1, 'recycle' => 1,
         'targets' => '[]', 'slots' => '[]', 'cursor' => 4, 'last_position' => 3, 'last_item_id' => 0, 'created_at' => now(), 'updated_at' => now(),
     ]);
     $ids = [];
     foreach (['A', 'B', 'C'] as $i => $t) {
-        $ids[$t] = DB::table('autolist_items')->insertGetId(['user_id' => $user->id, 'autolist_id' => $lid, 'position' => $i + 1, 'text' => $t, 'times_used' => 0, 'created_at' => now(), 'updated_at' => now()]);
+        $ids[$t] = DB::table('autolist_items')->insertGetId(['uuid' => (string) Str::uuid7(), 'user_id' => $user->id, 'autolist_id' => $lid, 'position' => $i + 1, 'text' => $t, 'times_used' => 0, 'created_at' => now(), 'updated_at' => now()]);
     }
 
     (include database_path('migrations/2026_11_03_090000_fix_autolist_cursor_recycled.php'))->up();

@@ -12,7 +12,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('process_studio_image')]
-#[Description('Elimina el fondo de una imagen privada de una marca conservando el original. start requiere designs:write, media_id y operation=remove_background; devuelve un trabajo asíncrono. get requiere designs:read y job_id; cuando está ready, output_asset contiene un nuevo PNG transparente. Nunca acepta rutas ni modelos del cliente.')]
+#[Description('Encola la eliminación de fondo en una imagen registrada de la marca. get devuelve output_asset con un nuevo PNG transparente cuando el estado es ready. El original se conserva. start requiere designs:write y get designs:read.')]
 class ProcessStudioImage extends SchedulerTool
 {
     protected function ability(): string

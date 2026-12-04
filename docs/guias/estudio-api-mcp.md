@@ -1,6 +1,6 @@
 # Estudio nativo: API, MCP y render en servidor
 
-Actualizado: 2026-12-03. Esta guía describe el código del árbol de trabajo; no acredita su despliegue. El editor, la API y MCP utilizan los mismos servicios de diseños, recursos y exportaciones por marca. Las pistas de audio se editan y mezclan durante el preview. La exportación estática permite elegir fotogramas por página; La interfaz, API y MCP incorporan MP4/GIF; la [QA integral local de T-07/T-11](../roadmap/2026-11-03-creative-social-suite/testing/t11/final-qa3/report.md) está aceptada. Las pruebas locales no acreditan el despliegue en el VPS.
+Actualizado el 2026-12-04. El editor, la API y MCP comparten los servicios de diseños, recursos y exportaciones por marca. El editor mezcla las pistas de audio durante el preview. La exportación estática permite elegir un fotograma por página. La interfaz, la API y MCP también permiten exportar MP4 y GIF. Consulta la [QA integral local de T-07/T-11](../roadmap/2026-11-03-creative-social-suite/testing/t11/final-qa3/report.md).
 
 Referencias: [OpenAPI](../api/openapi.yaml), [contrato completo del documento v1](../roadmap/2026-11-03-creative-social-suite/document-contract.md), [módulo MCP](../modulos/mcp.md), [despliegue general](../modulos/despliegue.md) y [desarrollo local](desarrollo-local.md).
 
@@ -77,6 +77,8 @@ manage_studio_audio({"action":"import_url","brand_id":12,"url":"https://cdn.exam
 manage_studio_font({"action":"import_url","brand_id":12,"url":"https://cdn.jsdelivr.net/npm/@fontsource/space-grotesk/files/space-grotesk-latin-400-normal.woff2"})
 ```
 
+El sondeo toma la familia tipográfica del `nameID 16` y el peso de `OS/2.usWeightClass`. Si falta `nameID 16`, usa `nameID 1` y retira los sufijos de peso o estilo confirmados por los metadatos de la fuente. `family` y `weight` permiten indicar valores explícitos en `import_url`.
+
 La URL admite hasta 2048 bytes y debe usar HTTP o HTTPS, en puerto 80 o 443, sin usuario ni contraseña. El servidor valida todos los destinos de la cadena y admite hasta cinco redirecciones. Si la URL se rechaza o el servidor responde con un error HTTP, comprueba que el enlace apunta al archivo y que se puede descargar desde Internet. Si la descarga se corta o agota su tiempo, usa una URL directa de un servidor que entregue el archivo completo. Si se rechazan el tamaño, la duración, el códec o la estructura de la fuente, convierte o sustituye el archivo antes de volver a importarlo. Si el motor de validación está temporalmente indisponible, vuelve a intentar la importación.
 
 Las respuestas de crear/leer/actualizar un diseño son el objeto de diseño en el nivel superior: `.id`, `.document`, `.revision`. El listado devuelve `.designs` y el contrato de cursor común (`.has_more`, `.next_cursor`; ver la [guía de la API v1](api-v1.md)). Los listados de recursos y exportaciones usan `.assets` y `.exports` respectivamente.
@@ -135,7 +137,9 @@ curl --fail --get "$BASE/api/v1/brands/$BRAND_ID/designs" \
 
 ## Documento tipado y creación
 
-El documento es un formato propio con `schema_version: 1`; los objetos internos de Fabric no son el contrato de persistencia. Los elementos tienen `id`, `type`, `x`, `y`, `width` y `height`. Los tipos disponibles son `text`, `rect`, `ellipse`, `triangle`, `line`, `path`, `image`, `video` y `group`. Un grupo contiene `elements`; las imágenes y vídeos referencian `asset_id` registrado en la misma marca.
+El documento nativo admite `schema_version: 1` para composición y `schema_version: 2` para composición con línea de tiempo. En v2 incluye `timeline` con `fps` y `audio_tracks`, que puede ser una lista vacía. Al guardar conserva la versión, las transiciones y los datos temporales de cada capa. Consulta el [contrato temporal](../roadmap/2026-11-03-creative-social-suite/t11-contract.md).
+
+Los elementos tienen `id`, `type`, `x`, `y`, `width` y `height`. Los tipos disponibles son `text`, `rect`, `ellipse`, `triangle`, `line`, `path`, `image`, `video`, `group`, `chart`, `table` y `connector`. Un grupo contiene `elements`. Las imágenes y vídeos referencian un `asset_id` registrado en la misma marca.
 
 ```bash
 cat > design-request.json <<'JSON'
@@ -188,6 +192,8 @@ Reglas principales del documento:
 - `shadow` es una sombra `{color, blur, offsetX, offsetY}` o una lista de 1 a 4 sombras apiladas; la primera queda encima. El color admite `#rrggbbaa` para la transparencia. Un resplandor neón son dos sombras sin desplazamiento: `[{"color": "#00ff88cc", "blur": 24}, {"color": "#00ff8866", "blur": 80}]`. Las esquinas redondeadas de `rect` van en `radius` (no `rx`, `cornerRadius` ni `borderRadius`).
 - Las rutas vectoriales contienen comandos numéricos `M`, `L`, `C`, `Q`, `Z`, sin XML/SVG libre.
 - No se admiten `src`, URLs arbitrarias, callbacks o propiedades de clases del motor. Las opciones y límites completos están en el [contrato v1](../roadmap/2026-11-03-creative-social-suite/document-contract.md).
+
+En un degradado lineal, `angle` se mide en grados matemáticos sobre el lienzo. De la primera parada a la última, 0° va de izquierda a derecha, 90° de arriba abajo, 180° de derecha a izquierda y 270° de abajo arriba. En CSS, `180deg` va de arriba abajo.
 
 ### Grupos, máscaras y perspectiva
 
@@ -395,11 +401,11 @@ Límites actuales del render en servidor:
 - Recursos de entrada seleccionados: hasta 64000000 bytes en conjunto. Cada archivo de salida también se limita a 64000000 bytes; el proceso Node limita la entrada JSON a 90 MB.
 - El proceso tiene límite PHP de 100 s; el render del navegador, 80 s; el job, 120 s y un intento. Reduce páginas, escala o recursos si falla por capacidad o tiempo.
 
-MP4 y GIF se solicitan por API/MCP y se procesan en la cola database/studio, desde la revisión guardada y con las páginas en el orden indicado. MP4 incluye audio; GIF es silencioso. No aceptan frame_times no vacío ni transparencia. El diálogo del editor ofrece los cinco formatos estáticos y MP4/GIF. Selecciona páginas, ordena la secuencia con las flechas y pulsa Preparar MP4/GIF. Se guarda primero la revisión y el trabajo continúa en el servidor al cerrar el diálogo. El historial paginado muestra estado/progreso y permite cancelar/reintentar; Actualizar exportaciones reanuda la consulta sin crear otro trabajo. Tras cinco minutos o un error se pausa la consulta automática. Al recargar y volver a abrir MP4/GIF se recupera el historial. Descargar y Crear borrador son acciones explícitas cuando existe resultado ready; consultar o completar el render no crea publicaciones. La [revisión y regresión del bloque público](../roadmap/2026-11-03-creative-social-suite/testing/t11/av-public/review.md) documenta su evidencia y límites, sin acreditar despliegue; la revisión/QA de interfaz y T-11 siguen abiertas en el [roadmap](../roadmap/2026-11-03-creative-social-suite/tasks.md).
+MP4 y GIF se solicitan por API/MCP y se procesan en la cola database/studio, desde la revisión guardada y con las páginas en el orden indicado. MP4 incluye audio; GIF es silencioso. No aceptan frame_times no vacío ni transparencia. El diálogo del editor ofrece PNG, JPEG, WebP, SVG, PDF, PPTX, MP4 y GIF. Selecciona páginas, ordena la secuencia con las flechas y pulsa Preparar MP4/GIF. Se guarda primero la revisión y el trabajo continúa en el servidor al cerrar el diálogo. El historial paginado muestra estado/progreso y permite cancelar/reintentar; Actualizar exportaciones reanuda la consulta sin crear otro trabajo. Tras cinco minutos o un error se pausa la consulta automática. Al recargar y volver a abrir MP4/GIF se recupera el historial. Descargar y Crear borrador son acciones explícitas cuando existe resultado ready; consultar o completar el render no crea publicaciones. La [revisión y regresión del bloque público](../roadmap/2026-11-03-creative-social-suite/testing/t11/av-public/review.md) documenta su evidencia y límites, sin acreditar despliegue; la revisión/QA de interfaz y T-11 siguen abiertas en el [roadmap](../roadmap/2026-11-03-creative-social-suite/tasks.md).
 
 ## MCP: herramientas de diseño y flujo de trabajo
 
-El servidor registra 65 herramientas en total (incluidas las sociales). `tools/list` devuelve 30 en la primera página y un `nextCursor`; envía ese valor como `params.cursor` para obtener la siguiente. Acumula todas las páginas hasta que `nextCursor` no exista. Las herramientas de diseño quedan repartidas entre páginas; `get_stats` sigue siendo la herramienta de métricas existente.
+El servidor registra 65 herramientas, incluidas las sociales. `tools/list` devuelve 30 por página por defecto. Si el cliente indica `params.per_page`, el servidor limita la página a 50. Envía cada `nextCursor` como `params.cursor` y acumula las herramientas hasta la respuesta que ya no incluya cursor.
 
 ```bash
 curl --fail "$BASE/mcp" \
@@ -417,12 +423,14 @@ La siguiente llamada tiene la forma `{"jsonrpc":"2.0","id":2,"method":"tools/lis
 | `create_design` | Marca y `name`. Envía `template` o un `document` con dimensiones explícitas o `preset`. Admite `folder_id` e `is_template`. Devuelve el diseño con revisión 1. `designs:write`. |
 | `update_design` | `design_id`, `name`, `document`, `revision`, opcional `is_template` (la carpeta no se cambia al actualizar). Nueva revisión o conflicto 409. `designs:write`. |
 | `preview_design` | Exactamente uno de `design_id` o `export_id`. Devuelve una imagen dentro de la respuesta MCP. `designs:read`. |
-| `export_design` | `design_id`, `revision`, `format`, `pages`, opcionales `scale`/`quality`/`transparent`. MP4/GIF requieren transparencia false. `designs:write`. |
+| `export_design` | `design_id`, `revision`, `format`, `pages`. Admite `scale`, `quality`, `transparent`, `watermark` y `frame_times` según el formato. MP4/GIF requieren transparencia desactivada y `frame_times` vacío u omitido. `designs:write`. |
 | `manage_design_export` | `export_id`, `action`: get (designs:read), cancel/retry (designs:write), post (designs:write y posts:write). Devuelve progreso/descarga o borrador; no publica. |
 | `manage_brand_kit` | Marca; `kit` omitido consulta y, si está presente, actualiza sus campos. Requiere `designs:write` en ambos casos; `get_design` permite leer el kit con `designs:read`. |
 | `attach_design_asset` | Marca y `media_id` propio listo. Registra el recurso y devuelve sus metadatos. `designs:write`. |
-| `manage_design` | `design_id`, `action: duplicate\|archive\|restore`; `name` opcional para duplicar. Copia independiente o archivado/restauración conservando snapshots y exportaciones. `designs:write`. |
+| `manage_design` | `design_id` y una acción. `duplicate` crea una copia independiente. `archive` y `restore` conservan revisiones y exportaciones. `template`, `instantiate`, `resize`, `variants` y `apply-kit` requieren la revisión actual. `designs:write`. |
 | `manage_design_folder` | Marca y `action: list\|create\|rename\|move\|delete`; `name` obligatorio al crear y renombrar, `folder_id` al renombrar y eliminar, `design_id` (y `folder_id`, vacío = «Sin carpeta») al mover. `list` requiere `designs:read`; el resto, `designs:write`. Eliminar pasa los diseños a «Sin carpeta». |
+| `manage_studio_font` | Marca y acción. Para fuentes remotas, prefiere `import_url`. `list` y `get` requieren `designs:read`. Los cambios requieren `designs:write`. |
+| `manage_studio_audio` | Marca y acción. `import_url` devuelve audio listo. Para archivos locales, usa el ticket de `start` y valida con `complete`. `list` y `get` requieren `designs:read`. Los cambios requieren `designs:write`. |
 
 Una llamada a una herramienta usa el mismo transporte JSON-RPC:
 
@@ -452,7 +460,7 @@ Para continuar hacia publicación, PNG/JPEG/WebP aportan `exports[].media_ids`. 
 
 ### Plantillas de sistema
 
-Llama a `create_design` con `brand_id`, `name` y la clave `template`. La plantilla fija el tamaño, las páginas y los elementos editables. `tools/list` muestra las claves y los nombres en la descripción de la herramienta y las claves en `inputSchema.properties.template.enum`.
+Llama a `create_design` con `brand_id`, `name` y la clave `template`. La plantilla fija el tamaño, las páginas y los elementos editables. En `tools/list`, el campo `template` de `inputSchema.properties` enumera las claves y describe sus nombres.
 
 ```json
 {
@@ -494,7 +502,7 @@ Las variantes de la tabla tienen una página salvo la historia educativa.
 
 ### Presets de formato por red
 
-En `create_design`, incluye la clave `preset` junto a `name` y `document`. Con un preset puedes omitir `document.width` y `document.height`. Si incluyes alguna dimensión, debe coincidir con el preset. Sin preset, indica ambas dimensiones. `tools/list` expone las claves en `inputSchema.properties.preset.enum` y sus tamaños en la descripción de `create_design`.
+En `create_design`, incluye la clave `preset` junto a `name` y `document`. Con un preset puedes omitir `document.width` y `document.height`. Si incluyes alguna dimensión, debe coincidir con el preset. Sin preset, indica ambas dimensiones. En `tools/list`, el campo `preset` de `inputSchema.properties` enumera las claves y detalla sus tamaños.
 
 Ejemplo de una portada de Reel de 1080 × 1920 px. Usa el ID de la marca devuelto por `list_brands`.
 
@@ -679,7 +687,7 @@ El estilo común admite familia del sistema o `font_id` de la misma marca, tama�
 
 Los separadores de cues SRT/WebVTT admiten dos o más saltos de línea consecutivos, incluidos archivos CRLF. En el documento se conservan los saltos y el texto original. Si un cue contiene líneas vacías iniciales, finales o internas, la descarga SRT/VTT pide editarlas: el formato no puede conservarlas sin ambigüedad, y el exportador no las recorta ni modifica la pista o su render. Los espacios, tabuladores, Unicode y los saltos entre líneas no vacías sí se conservan.
 
-La herramienta MCP dedicada `manage_design_captions` utiliza estas mismas operaciones con `design_id`. `action:get` y `action:export` requieren `designs:read`; las mutaciones requieren `designs:write`. `export` devuelve `{revision,format,filename,mime,text}` sin rutas privadas. SRT/VTT no se añaden a los siete formatos de `export_design`; este último sigue gestionando las salidas visuales y audiovisuales. El catálogo del servidor mantiene la paginación de 30 herramientas.
+La herramienta MCP dedicada `manage_design_captions` utiliza estas mismas operaciones con `design_id`. `action:get` y `action:export` requieren `designs:read`; las mutaciones requieren `designs:write`. `export` devuelve `{revision,format,filename,mime,text}` sin rutas privadas. `export_design` gestiona las salidas visuales y audiovisuales.
 
 Al exportar páginas, los runs contiguos conservan un único reloj fuente. Una página A de2s exportada sola conserva un cue1,8–1,95s entero aunque tuviera una transición original. En transiciones del resultado entre runs disjuntos, la fuente visual de subtítulos cambia en el punto medio del solapamiento para evitar duplicación o atenuación; el documento original permanece intacto.
 

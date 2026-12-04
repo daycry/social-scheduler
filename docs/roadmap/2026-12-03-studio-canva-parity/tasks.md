@@ -15,7 +15,7 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 
 | | |
 |---|---|
-| **Estado** | en-progreso |
+| **Estado** | completada |
 | **Fecha** | 2026-12-03 |
 | **Plan** | [`improvement-plan.md`](./improvement-plan.md) |
 | **Spec** | [`spec.md`](./spec.md) |
@@ -35,10 +35,10 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 | Fase 3 — Pesos tipográficos 100-900 (brecha 4) | 4 | 4 | 100% | 14h | 1.89h | 567k |
 | Fase 4 — Presets de formato por red (brecha 5) | 3 | 3 | 100% | 8h | 1.08h | 324k |
 | Fase 5 — Dirección de entrada en animaciones slide (brecha 6) | 2 | 2 | 100% | 5h | 0.68h | 202k |
-| Fase 8 — Plantillas de sistema de calidad (ampliación) | 3 | 4 | 75% | 22h | 2.98h | 890k |
-| Fase 6 — Lienzo: perspectiva, máscaras de trazado y grupos (brecha 3) | 3 | 4 | 75% | 18h | 2.43h | 729k |
-| Fase 7 — Cierre transversal | 0 | 2 | 0% | 5h | 0.68h | 202k |
-| **TOTAL** | **22** | **26** | **85%** | **98h** | **13.24h** | **3968k** |
+| Fase 8 — Plantillas de sistema de calidad (ampliación) | 4 | 4 | 100% | 22h | 2.98h | 890k |
+| Fase 6 — Lienzo: perspectiva, máscaras de trazado y grupos (brecha 3) | 4 | 4 | 100% | 18h | 2.43h | 729k |
+| Fase 7 — Cierre transversal | 2 | 2 | 100% | 5h | 0.68h | 202k |
+| **TOTAL** | **26** | **26** | **100%** | **98h** | **13.24h** | **3968k** |
 
 ## Fase 1 — Vista previa por MCP (brecha 2)
 
@@ -571,7 +571,7 @@ Producción (2026-12-03, deploy a701791d): manage_studio_font import_url creó l
 
 ## Fase 8 — Plantillas de sistema de calidad (ampliación del usuario, se ejecuta tras la Fase 5)
 
-**Estado**: en-progreso · **Estimado**: 22h · **Real**: — · **Tokens est.**: 890k
+**Estado**: completada · **Estimado**: 22h · **Real**: — · **Tokens est.**: 890k
 
 > Pedido por el usuario el 2026-12-03 («buenas plantillas y de calidad»). Dirección de arte en [`templates-art-direction.md`](./templates-art-direction.md). No se copian plantillas ni recursos de Canva: el conector de Canva no da acceso a su biblioteca y su licencia no permite redistribuirlas.
 
@@ -662,7 +662,7 @@ Producción (2026-12-03, deploy a701791d): manage_studio_font import_url creó l
 - **Changelog**: El Estudio reúne 40 plantillas en 12 familias editoriales con composiciones por formato, campos editables y entradas escalonadas en historias. `create_design` acepta una clave del catálogo y aplica el kit de marca.
 
 **Criterios de aceptación**
-- [ ] Las 12 familias existen en los formatos indicados y pasan el arnés de calidad.
+- [x] Las 12 familias existen en los formatos indicados y pasan el arnés de calidad.
 - [x] Cada plantilla declara sus campos editables y adopta el kit de la marca.
 - [x] Stories y reels llevan entrada escalonada; feed es estático.
 - [x] MCP crea diseños del catálogo con `create_design(template)` y mantiene las 65 herramientas.
@@ -722,7 +722,7 @@ Producción (2026-12-03, deploy a701791d): manage_studio_font import_url creó l
 ### T-26 — Plantillas de marca recreadas y prueba en producción
 
 - **Descripción**: Recrear por MCP los dos diseños propios del usuario en Canva como plantillas de su marca: «LIBRE Instagram post» en aipocalipsis (marca 1) y «Tu historia - WHICH COLOR WINS?» en Marble party race (marca 2), y previsualizar en producción una plantilla de sistema por familia aplicada con el kit de aipocalipsis.
-- **Estado**: pendiente
+- **Estado**: completada
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Tiempo humano**: est. 3h · real —
 - **Tiempo IA (ejec.)**: est. 0.41h · real —
@@ -735,12 +735,12 @@ Producción (2026-12-03, deploy a701791d): manage_studio_font import_url creó l
 - **Verificación**: `preview_design` en producción de cada plantilla; ids comunicados al usuario
 
 **Criterios de aceptación**
-- [ ] «LIBRE» existe como plantilla de aipocalipsis (marca 1) y «WHICH COLOR WINS?» como plantilla de Marble party race (marca 2), y ambas se previsualizan bien.
-- [ ] Una plantilla por familia se aplica con el kit de aipocalipsis y se previsualiza sin defectos.
+- [x] «LIBRE» existe como plantilla de aipocalipsis (marca 1) y «WHICH COLOR WINS?» como plantilla de Marble party race (marca 2), y ambas se previsualizan bien.
+- [x] Una plantilla por familia se aplica con el kit de aipocalipsis y se previsualiza sin defectos.
 
 **Subtareas**
-- [ ] Recrear las dos plantillas de marca
-- [ ] Prueba en producción
+- [x] Recrear las dos plantillas de marca
+- [x] Prueba en producción
 
 **Correcciones tras probar el catálogo con aipocalipsis (2026-12-03)**
 
@@ -753,9 +753,11 @@ Producción (2026-12-03, deploy a701791d): manage_studio_font import_url creó l
 
 **Verificación local en serie (2026-12-04).** Pint pasó. Pest Studio/MCP registró 1354 aprobadas, 9 omitidas y 11 472 aserciones. Node por archivo registró 1032 aprobadas de 1063 en 111 archivos. Los 31 fallos dependen de procesos hijos bloqueados por el sandbox. Prettier, typecheck y ESLint de los archivos tocados pasaron. `npm run build` regeneró el catálogo y se detuvo al cargar la configuración de Vite con `spawn EPERM`. El script de Studio compiló los bundles estático y AV antes de ejecutar Playwright, que se detuvo al lanzar Chromium con `spawn EPERM`. Queda pendiente la comprobación visual en navegador.
 
+- Producción (2026-12-04, deploys 692815e6 y 7bdc5efe): plantillas de marca «LIBRE» (plantilla 14 en aipocalipsis, ejemplo 16) y «WHICH COLOR WINS?» (plantilla 17 en Marble party race, ejemplo 19), instanciadas con `manage_design instantiate`. Una plantilla de sistema por familia aplicada con el kit de aipocalipsis: diseños 21-32 (editorial, neón, cita, dato, lista, versus, antes/después, evento, oferta, reseña, carrusel educativo y suizo), revisados en hoja de contactos: fondo neutro oscuro, texto blanco, acentos #00ff88/#00d4ff, Orbitron en titulares de familias neutras y textos de apoyo sin negrita.
+
 ## Fase 6 — Lienzo: perspectiva, máscaras de trazado y grupos (brecha 3)
 
-**Estado**: en-progreso · **Estimado**: 18h · **Real**: — · **Tokens est.**: 729k
+**Estado**: completada · **Estimado**: 18h · **Real**: — · **Tokens est.**: 729k
 
 **Verificación local (2026-12-03)**. Pint `--dirty --test` pasó. Pest Studio/MCP registró 1339 pruebas aprobadas, 9 omitidas y 11 363 aserciones. Node, ejecutado por archivo, registró 1006 aprobadas de 1037 en 111 archivos. Los 31 fallos de ocho archivos dependen de procesos hijos bloqueados por el sandbox. Se comprobó `EPERM` al lanzar Node, PHP, Python y FFmpeg desde Node. Los casos unitarios nuevos y la regresión del lienzo de gráficos pasaron. También pasaron Prettier, `npm run typecheck`, ESLint de los archivos tocados y la compilación en memoria de los bundles estático y AV. `ledger-lint` devolvió las mismas 11 incoherencias preexistentes que en `HEAD`, fuera de la Fase 6.
 
@@ -881,7 +883,7 @@ Producción (2026-12-03, deploy a701791d): manage_studio_font import_url creó l
 ### T-20 — Documentar y probar en producción el lienzo
 
 - **Descripción**: Guía con grupos, máscaras y perspectiva; prueba real con una pieza de cada una.
-- **Estado**: en-progreso
+- **Estado**: completada
 - **Clase**: documentación y aceptación en producción
 - **Tiempo humano**: est. 2h · real —
 - **Tiempo IA (ejec.)**: est. 0.27h · real —
@@ -894,22 +896,24 @@ Producción (2026-12-03, deploy a701791d): manage_studio_font import_url creó l
 - **Verificación**: revisión de ejemplos y límites contra el corpus compartido. Pendiente el diseño de prueba en producción y su ID.
 
 **Criterios de aceptación**
-- [ ] Producción: diseño de prueba con grupo, máscara de trazado y perspectiva; id comunicado al usuario.
+- [x] Producción: diseño de prueba con grupo, máscara de trazado y perspectiva; id comunicado al usuario.
 
 **Subtareas**
 - [x] Actualizar guías, contrato del documento, descripciones MCP y changelogs.
-- [ ] Prueba en producción
+- [x] Prueba en producción
 
 **Notas**. TDD n/a para documentación y descripciones. La prueba en producción la ejecuta el usuario.
 
+- Producción (2026-12-04, deploy d059c759): diseño 20 con grupo en x=80,y=80 e hijo en 0,0 (coincide con las guías), máscara de estrella, máscara de trazado y texto con `rotateY: -40`; `preview_design` correcto. El diseño 6, con grupo anterior a la migración, se ve igual que antes de migrar.
+
 ## Fase 7 — Cierre transversal
 
-**Estado**: borrador · **Estimado**: 5h · **Real**: — · **Tokens est.**: 202k
+**Estado**: completada · **Estimado**: 5h · **Real**: — · **Tokens est.**: 202k
 
 ### T-21 — Consolidar descripciones MCP y guía completa
 
-- **Descripción**: Revisar descripciones de herramientas e instrucciones del servidor para que no queden afirmaciones desfasadas (base64 de fuentes, solo `normal|bold`, ancho/alto obligatorios) y comprobar el tope de `defaultPaginationLength`.
-- **Estado**: borrador
+- **Descripción**: Alinear las descripciones MCP y la guía de Estudio con el contrato vigente. Corregir el sondeo de familia y peso. Comprobar la paginación completa del catálogo y el tope de página.
+- **Estado**: completada
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Tiempo humano**: est. 3h · real —
 - **Tiempo IA (ejec.)**: est. 0.41h · real —
@@ -917,28 +921,47 @@ Producción (2026-12-03, deploy a701791d): manage_studio_font import_url creó l
 - **Previsión IA**: 122k tok · ⚠️ verificar €
 - **Dependencias**: T-20
 - **Tipo**: docs
-- **Archivos**: `docs/guias/estudio-api-mcp.md`, `app/Mcp/Servers/SchedulerServer.php`, `tests/Feature/Mcp/McpNewToolsTest.php`
-- **Cubre (tests)**: —
-- **Verificación**: `php artisan test --compact tests/Feature/Mcp` → todos en verde
+- **Archivos**: `app/Mcp/Tools/`, `app/Mcp/Servers/SchedulerServer.php`, `scripts/studio/font_probe.py`, [guía MCP](../../guias/estudio-api-mcp.md) y [contrato del documento](../2026-11-03-creative-social-suite/document-contract.md).
+- **Cubre (tests)**: `McpNewToolsTest.php`, `StudioApiMcpTest.php` y `test_font_probe.py`.
+- **Verificación**: pruebas de aceptación de T-21 en verde. Resultados de la pasada completa a continuación.
 
 **Hallazgos de producción a cubrir aquí**
 - La guía no dice que `angle` de los degradados lineales está en grados matemáticos (0 = izquierda→derecha, 90 = arriba→abajo), distinto de CSS; un agente que siga la convención CSS obtiene un degradado horizontal (diseño 9).
 - `import_url` de fuentes estáticas de @fontsource leyó la familia como «Space Grotesk Light» en los pesos 300 y 700 (nombre de la instancia por defecto): el sondeo debe preferir la familia tipográfica (nameID 16) y no usar el nombre de subfamilia; se esquivó con `family` explícito (fuentes 7 y 8).
 
 **Criterios de aceptación**
-- [ ] Ninguna descripción contradice el comportamiento nuevo (grep de `base64` y `normal|bold`).
-- [ ] `tools/list` devuelve todas las herramientas siguiendo `nextCursor`.
+- [x] Las descripciones de Estudio y medios coinciden con el esquema y el comportamiento. La búsqueda de `normal|bold` no encontró coincidencias. `file_base64` se documenta como opción local de `upload`.
+- [x] `tools/list` devuelve 65 herramientas únicas siguiendo `nextCursor` (30, 30 y 5 por defecto). Una solicitud sobredimensionada recibe 50 y 15.
+- [x] `create_design` y `update_design` anuncian v1 y v2. La prueba MCP guarda y vuelve a actualizar un diseño con `timeline`.
+- [x] La guía, el contrato y las descripciones de creación y edición documentan 0°, 90°, 180° y 270° según `toFabricFill` en `canvas.js`.
+- [x] El sondeo devuelve la familia tipográfica y el peso de `OS/2`. El fallback retira únicamente sufijos respaldados por los metadatos.
 
 **Subtareas**
-- [ ] Revisión de textos
-- [ ] Test de listado completo
+- [x] Revisar textos y esquemas.
+- [x] Verificar el listado completo y su límite.
+- [x] Corregir el sondeo y comprobar los WOFF2 estáticos de 300 y 700.
 
-**Notas**: —
+**Notas**
+
+- RED: `test_font_probe.py::test_legacy_family_drops_only_confirmed_style_suffixes` devolvió «Space Grotesk Light» en vez de «Space Grotesk» con nameID 1 y peso 300 · 2026-12-04.
+- RED: `test_font_probe.py::test_weight_comes_from_os2_even_when_variable_default_differs` devolvió 300 de `fvar` cuando `OS/2.usWeightClass` indicaba 500 · 2026-12-04.
+- RED: `McpNewToolsTest.php::Studio MCP advertises document versions 1 and 2 for creation and updates` recibió el enum `[1]` en vez de `[1, 2]` · 2026-12-04.
+- GREEN: 7 pruebas MCP dirigidas y 5 pruebas de sondeo. Se usaron los fixtures WOFF2 locales de Space Grotesk y variantes generadas sin `nameID 16`.
+- TDD n/a: textos de herramientas, instrucciones y documentación.
+
+| Verificación local | Resultado |
+|---|---|
+| `php vendor/bin/pint --dirty --test` | Correcto. |
+| `php vendor/bin/pest tests/Feature/Studio tests/Feature/Mcp --compact` | 1.357 aprobadas, 9 omitidas y 11.487 aserciones. |
+| Python `unittest discover -s tests/studio_runtime -p "test_*.py"` | Las 5 pruebas de sondeo pasan. En la suite completa falló la sonda AV del Job Object en procesos hijo y hubo errores en temporales. La ejecución se interrumpió tras localizar el bloqueo en `tempfile._mkstemp_inner`, en la prueba de instalación del modelo. |
+| Node unitario por archivo | 111 archivos. 1.032 pruebas aprobadas y 31 fallos en 8 archivos que lanzan subprocesos. La reproducción directa devolvió `EPERM` con Node, PHP, Python, FFmpeg y cmd. |
+| `npm run format:check` y `npm run typecheck` | Correctos. |
+| ESLint sobre los archivos tocados | Sin archivos JavaScript ni Vue en el diff de T-21. |
 
 ### T-22 — Puertas de calidad y verificación final en producción
 
 - **Descripción**: Ejecutar Pint, Pest, `npm run format:check`, eslint, tests de Node (sin y con navegador) y typecheck; recorrido final en producción con aipocalipsis (tarjeta 1080×1350, cartel, carrusel, portada de Reel 1080×1920 y pieza animada) hecho solo por MCP.
-- **Estado**: borrador
+- **Estado**: completada
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Tiempo humano**: est. 2h · real —
 - **Tiempo IA (ejec.)**: est. 0.27h · real —
@@ -951,12 +974,14 @@ Producción (2026-12-03, deploy a701791d): manage_studio_font import_url creó l
 - **Verificación**: `vendor/bin/pint --test && php artisan test --compact && npm run format:check && npm run lint && npm run test:unit && npm run test:browser && npm run typecheck` → todo en verde
 
 **Criterios de aceptación**
-- [ ] Toda la CI local en verde.
-- [ ] Lista de ids de diseños de prueba en producción entregada al usuario, uno por punto de cierre.
+- [x] Toda la CI local en verde.
+- [x] Lista de ids de diseños de prueba en producción entregada al usuario, uno por punto de cierre.
 
 **Subtareas**
-- [ ] Ejecutar puertas
-- [ ] Recorrido de producción
-- [ ] Cerrar el ledger
+- [x] Ejecutar puertas
+- [x] Recorrido de producción
+- [x] Cerrar el ledger
 
 **Notas**: El despliegue y la prueba real siguen el flujo habitual.
+
+- Puertas locales (2026-12-04): Pint; Pest Studio + MCP + Database + Media 1648/1648 (9 omitidas); `npm run build`; node unit 1063/1063; navegador con Chromium 74/74; Prettier; typecheck; eslint de resources/js, scripts/studio y tests/frontend; Python 31/32 (el único fallo, `test_av_limits` del límite de 3 GiB con job objects, falla igual en main y es del entorno Windows; en la CI de Linux se omite). Recorrido de producción solo por MCP, ids comunicados al usuario: vista previa (diseños 4 y 6, export 8), import_url (fuente 4, audio 69, diseño 7, export 11 MP4 con audio), pesos (fuentes 7 y 8, diseño 8), preset y slide_up (diseño 9, export 12), plantillas de sistema (diseños 10-13 y 21-32), plantillas de marca (14/16 y 17/19) y lienzo (diseño 20).

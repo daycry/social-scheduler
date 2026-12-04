@@ -13,7 +13,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('manage_design')]
-#[Description('Gestiona diseño propio. duplicate/archive/restore conservan el contrato previo. template guarda copia plantilla; instantiate crea diseño independiente de plantilla con fields literales {{key}}; resize cambia tamaño; apply-kit aplica identidad de marca; variants crea hasta 12 copias transaccionales. Estas cinco acciones exigen revision actual de get_design y devuelven {design} o {designs}; copia independiente con IDs nuevos y revisión 1. modes canvas/contain/cover (contain por defecto), dimensiones 40–8000. Campos: todas y solo las claves template_fields, valores texto hasta 10000 caracteres, sin interpolación recursiva. apply_brand_kit opcional para instantiate/variants; usa kit de la misma marca. Lotes máximo 8 MiB/20000 elementos. No publica. Requiere designs:write.')]
+#[Description('Gestiona un diseño propio. duplicate crea una copia independiente. archive/restore conservan revisiones y exportaciones. template guarda una copia como plantilla e instantiate rellena sus campos. resize adapta el lienzo y apply-kit aplica la identidad de marca. variants crea hasta 12 copias en una transacción. Las operaciones de plantilla, tamaño, kit y variantes devuelven {design} o {designs}. Requiere designs:write.')]
 class ManageDesign extends SchedulerTool
 {
     protected function ability(): string

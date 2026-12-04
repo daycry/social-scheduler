@@ -13,7 +13,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('manage_studio_audio')]
-#[Description('Audio privado por marca. import_url descarga una URL pública directa de MP3, WAV, M4A, AAC u Ogg, valida el audio y devuelve el recurso listo. name es opcional. Para archivos locales, start devuelve el ticket binario a partir del nombre, MIME y tamaño. Transfiere los bytes por HTTP y usa complete con partes si aplica. Límite de 100 MiB y 3600 s. Solo el audio listo se usa en timeline.audio_tracks. No envíes el Bearer a URLs de almacenamiento. get/list requieren designs:read. import_url/start/complete requieren designs:write.')]
+#[Description('Para audio remoto usa import_url con un archivo MP3, WAV, M4A, AAC u Ogg. Devuelve un recurso listo. Para archivos locales solicita un ticket con start, transfiere los bytes y valida con complete. Límite de 100 MiB y 3600 s. Usa el audio listo en timeline.audio_tracks. Envía las peticiones a URLs de almacenamiento sin Bearer. get/list requieren designs:read y los cambios designs:write.')]
 class ManageStudioAudio extends SchedulerTool
 {
     protected function ability(): string

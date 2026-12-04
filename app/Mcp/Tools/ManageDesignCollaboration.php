@@ -12,7 +12,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('manage_design_collaboration')]
-#[Description('Colaboración en un diseño. Lectura (designs:read): list_shares, list_links, list_comments, list_versions. Escritura (designs:write): share(email, role reader|commenter|editor; solo el propietario), update_share(share_id, role), revoke_share(share_id), create_link(link_role reader|commenter, expires_at opcional; devuelve el token una sola vez), revoke_link(link_id), comment(body, page_id/element_id/parent_id opcionales; exige rol comentarista o superior), resolve_comment/reopen_comment/delete_comment(comment_id), restore_version(version, revision: la revisión actual de get_design; 409 si está obsoleta). Sin acceso 404; con acceso insuficiente 403.')]
+#[Description('Gestiona accesos, enlaces, comentarios y versiones guardadas. Crear un enlace devuelve el token una vez. Comentar requiere rol de comentarista o editor. Al restaurar una versión usa la revisión actual de get_design. Los listados requieren designs:read y los cambios designs:write.')]
 class ManageDesignCollaboration extends SchedulerTool
 {
     use SharedDesign;

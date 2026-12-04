@@ -18,7 +18,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('preview_design')]
-#[Description('Devuelve una imagen MCP de un diseño accesible o una exportación propia. Indica exactamente uno de design_id (page_id opcional, primera página por defecto; revision opcional, actual por defecto) o export_id (exportación ready; primera imagen de PNG/JPEG/WebP o un fotograma de MP4/GIF en at_ms, por defecto 0). max_side limita el lado mayor a 1024 px por defecto, con tope de 2048. Si sigue en cola, repite la llamada con los mismos parámetros. Requiere designs:read.')]
+#[Description('Devuelve una imagen MCP de una página accesible o de una exportación propia lista. Lee la primera imagen de PNG/JPEG/WebP o un fotograma de MP4/GIF. Si está en cola, repite la llamada con los mismos parámetros. Requiere designs:read.')]
 #[IsReadOnly]
 class PreviewDesign extends SchedulerTool
 {

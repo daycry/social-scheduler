@@ -13,7 +13,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('manage_studio_dataset')]
-#[Description('Datasets privados y versionados por brand_id obligatorio. list/get/rows/history/export requieren designs:read; create/replace/import/archive/restore designs:write. replace/import de recurso exigen revision positiva; conflicto409. table conserva IDs/tipos; rows pagina hasta100 registros y6MiB con revision/SHA fijos. import recibe textCSV/TSV hasta25.000.000 bytes oJSON tipado hasta52.000.000 si el transporte permite el envelope; para clientes limitados usa upload multipart autenticado /api/v1/brands/{brand}/datasets/import (o/{dataset}/import). No hay protocolo de chunks ni XLSX. Export devuelve enlace privado API que requiere Bearer designs:read; csv/tsv usan spreadsheet seguro por defecto, mode:text es fiel y permite interpretación externa. JSON no admite header/mode. Nunca rutas, URLs remotas ni perfiles de cliente. No publica.')]
+#[Description('Gestiona datasets privados y versionados. replace/import de un recurso usan la revisión actual. rows pagina hasta 100 registros o 6 MiB con revisión fija. import recibe CSV/TSV hasta 25 MB o JSON tipado hasta 52 MB si cabe en el transporte. Para archivos grandes usa el multipart de la API. export devuelve un enlace privado para Bearer designs:read. list/get/rows/history/export requieren designs:read y los cambios designs:write.')]
 final class ManageStudioDataset extends SchedulerTool
 {
     protected function ability(): string

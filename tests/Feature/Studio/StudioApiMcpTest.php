@@ -102,10 +102,11 @@ test('Studio MCP: native tools are discoverable across tools list pagination', f
         ->and(count($names))->toBe(count(array_unique($names)))->and(array_count_values($names)['get_stats'])->toBe(1);
     $instructions = $this->rpc($this->key, 'initialize', ['protocolVersion' => '2025-06-18', 'capabilities' => (object) [], 'clientInfo' => ['name' => 'test', 'version' => '1']])->assertOk()->json('result.instructions');
     expect($instructions)->toContain('list_designs', 'attach_design_asset', 'nextCursor', 'manage_studio_font', 'process_studio_image', 'font_id');
-    foreach (['create_design', 'update_design', 'manage_brand_kit', 'manage_studio_font'] as $tool) {
+    foreach (['create_design', 'update_design'] as $tool) {
         expect($descriptions[$tool])->toContain('fontWeight', '100-900', 'font_id');
     }
-    expect($instructions)->toContain('fontWeight', '100-900');
+    expect($descriptions['manage_studio_font'])->toContain('Prefiere import_url')
+        ->and($instructions)->toContain('fontWeight', '100-900', 'preview_design', 'import_url');
 });
 
 test('Studio MCP: create_design creates a three-page system template at revision one', function () {
@@ -269,7 +270,7 @@ test('Studio MCP: create_design advertises preset keys and sizes without relaxin
     $properties = $create['inputSchema']['properties'];
     expect($properties)->toHaveKeys(['preset', 'template'])
         ->and($properties['template']['enum'])->toContain('educativo-carrusel')
-        ->and($create['description'])->toContain('educativo-carrusel (Carrusel educativo')
+        ->and($properties['template']['description'])->toContain('educativo-carrusel (Carrusel educativo')
         ->and($create['inputSchema']['required'])->not->toContain('document')
         ->and($tools)->toHaveCount(65);
     $presets = app(StudioPresets::class)->all();
@@ -277,7 +278,7 @@ test('Studio MCP: create_design advertises preset keys and sizes without relaxin
         ->and($properties['document']['required'])->not->toContain('width', 'height')
         ->and($tools['update_design']['inputSchema']['properties']['document']['required'])->toContain('width', 'height');
     foreach ($presets as ['key' => $key, 'w' => $width, 'h' => $height]) {
-        expect($create['description'])->toContain("$key ({$width}×$height)");
+        expect($properties['preset']['description'])->toContain("$key ({$width}×$height)");
     }
 });
 

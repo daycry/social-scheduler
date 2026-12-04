@@ -11,7 +11,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('manage_brand_kit')]
-#[Description('Consulta o actualiza kit de una marca: palette hexadecimal, fonts familias sin CSS/URL, font_ids alineados con fonts, logos IDs propios registrados, guidelines, voice y watermark (marca de agua: enabled, logo_id de uno de los logos, position, opacity 5-100, size 5-50 % del ancho, margin 0-20 %). En texto, font_id fija el archivo. Sin ID, fontFamily y fontWeight entero de 100-900 en pasos de 100 eligen la cara privada exacta, la biblioteca si cubre el peso o la cara privada más cercana, en ese orden. kit omitido consulta; campos omitidos se conservan. Requiere designs:write; get_design también incluye el kit con designs:read.')]
+#[Description('Consulta el kit de la marca omitiendo kit. Envía solo los campos que quieras cambiar. Alinea font_ids con fonts, usando null para familias sin cara privada. logos usa IDs de recursos registrados. Requiere designs:write. get_design incluye el kit con designs:read.')]
 class ManageBrandKit extends SchedulerTool
 {
     protected function ability(): string
@@ -29,8 +29,10 @@ class ManageBrandKit extends SchedulerTool
         return $this->brandSchema($schema) + ['kit' => $schema->object(['palette' => $schema->array()->items($schema->string()),
             'fonts' => $schema->array()->items($schema->string()), 'font_ids' => $schema->array()->items($schema->integer()->nullable()), 'logos' => $schema->array()->items($schema->integer()),
             'guidelines' => $schema->string(), 'voice' => $schema->string(),
-            'watermark' => $schema->object(['enabled' => $schema->boolean(), 'logo_id' => $schema->integer()->nullable(), 'position' => $schema->string(),
-                'opacity' => $schema->integer(), 'size' => $schema->integer(), 'margin' => $schema->integer()])])];
+            'watermark' => $schema->object(['enabled' => $schema->boolean(), 'logo_id' => $schema->integer()->nullable()->description('ID incluido en logos.'),
+                'position' => $schema->string(), 'opacity' => $schema->integer()->description('Porcentaje de 5 a 100.'),
+                'size' => $schema->integer()->description('De 5 a 50 por ciento del ancho.'),
+                'margin' => $schema->integer()->description('De 0 a 20 por ciento.')])])];
     }
 
     protected function run(Request $request, User $user): array

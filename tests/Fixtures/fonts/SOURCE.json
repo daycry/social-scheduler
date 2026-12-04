@@ -9,5 +9,26 @@
     "conversion": "Same TTF with fontTools.varLib.instancer.instantiateVariableFont at wght 300 and 700",
     "SpaceGrotesk-300.woff2": "18a699789f56571435cb1ea165b6fd663aaf75a16ed0e971e6398fcd39883ff3",
     "SpaceGrotesk-700.woff2": "215b117ad6679156bf011cff8c80c9f54ad04afae61d2844906a2517f37a39af"
+  },
+  "fontsource_static": {
+    "source": "https://cdn.jsdelivr.net/npm/@fontsource/{space-grotesk,archivo-black}@5/files/<name>.woff2",
+    "license": "SIL OFL 1.1",
+    "purpose": "Real static WOFF2 published by @fontsource: Space Grotesk instances keep the variable default name (nameID 16/1 «Space Grotesk Light») and a STAT wght axis; Archivo Black is a genuine static family whose name ends with a weight word.",
+    "fontsource-space-grotesk-300.woff2": {
+      "upstream": "space-grotesk-latin-300-normal.woff2",
+      "sha256": "a5de30e3b00eec05d96c3db37b9a90e36c6ed68f1bed5b38eb3e6871ff04a145"
+    },
+    "fontsource-space-grotesk-500.woff2": {
+      "upstream": "space-grotesk-latin-500-normal.woff2",
+      "sha256": "1b1a8131d9edf975d9decee81e2f2bf504812f7a4f498e5500f28a613e22e64c"
+    },
+    "fontsource-space-grotesk-700.woff2": {
+      "upstream": "space-grotesk-latin-700-normal.woff2",
+      "sha256": "35f8aec56cfd5cbfdb03cc68733a54a0b05bb3617ffcd5fd332badc0b045ca55"
+    },
+    "fontsource-archivo-black-400.woff2": {
+      "upstream": "archivo-black-latin-400-normal.woff2",
+      "sha256": "25f33e61cf995abd6be62931cf03bf427286259177b43618cc410ee0157cfd30"
+    }
   }
 }

@@ -8,6 +8,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 ### Changed — Identificadores públicos de recursos
 
 - **Cambio incompatible.** Las rutas web, la API, MCP, los cuerpos de webhooks y las referencias de los documentos del Estudio usan cadenas UUID v7 como identificadores públicos. Los identificadores enteros dejan de aceptarse. Los enlaces antiguos de correo y los marcadores que contienen un identificador entero dejan de funcionar.
+- Las rutas web y API restantes que esperan un UUID devuelven 404 ante identificadores mal formados antes de comprobar la autenticación. La restricción incluye la ruta para marcar una notificación como leída.
 
 ### Added — máscaras y perspectiva en el Estudio
 

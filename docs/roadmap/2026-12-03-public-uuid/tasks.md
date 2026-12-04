@@ -50,13 +50,13 @@ La parte 1 del backend web/API se verificó con `php -d memory_limit=1G vendor/b
 | Fase | Completadas | Total | Progreso | H. humanas (est) | H. IA (est) | Tokens (est) |
 |------|------------|-------|----------|------------------|-------------|--------------|
 | F1 — Fundamentos: convención y columnas | 2 | 2 | 100% | 8h | 1.08h | 324k |
-| F2 — Web: binding, controladores y frontend | 0 | 2 | 0% | 16h | 2.16h | 648k |
-| F3 — Serialización, API y webhooks | 0 | 3 | 0% | 16h | 2.16h | 648k |
-| F4 — MCP | 0 | 2 | 0% | 8h | 1.08h | 324k |
-| F5 — Estudio: documentos y referencias | 0 | 1 | 0% | 8h | 1.08h | 324k |
-| F6 — URL públicas, firmadas y cursores | 0 | 1 | 0% | 4h | 0.54h | 162k |
-| F7 — Cierre: E2E, documentación y producción | 0 | 2 | 0% | 9h | 1.22h | 365k |
-| **TOTAL** | **2** | **13** | **15%** | **69h** | **9.31h** | **2795k** |
+| F2 — Web: binding, controladores y frontend | 2 | 2 | 100% | 16h | 2.16h | 648k |
+| F3 — Serialización, API y webhooks | 3 | 3 | 100% | 16h | 2.16h | 648k |
+| F4 — MCP | 2 | 2 | 100% | 8h | 1.08h | 324k |
+| F5 — Estudio: documentos y referencias | 1 | 1 | 100% | 8h | 1.08h | 324k |
+| F6 — URL públicas, firmadas y cursores | 1 | 1 | 100% | 4h | 0.54h | 162k |
+| F7 — Cierre: E2E, documentación y producción | 3 | 3 | 100% | 9h | 1.22h | 365k |
+| **TOTAL** | **14** | **14** | **100%** | **69h** | **9.31h** | **2795k** |
 
 ## F1 — Fundamentos: convención y columnas
 
@@ -488,3 +488,38 @@ Verificación final en serie del 2026-12-04
 - [x] Revisión adversarial y CI
 
 Test RED n/a (operación). Observación: unas 85 rutas con binding implícito no llevan `whereUuid`; sin sesión un entero llega al login en vez de 404, y con sesión responde 404 (`PublicIdentifiersTest`). El cliente MCP conserva en caché los esquemas antiguos hasta reconectar el conector.
+
+### T-14 — Restricción `whereUuid` en las rutas restantes
+
+- **Descripción**: Completar las restricciones de ruta para que los identificadores públicos mal formados devuelvan 404 antes de autenticar o resolver el modelo. Incluir el UUID que Laravel usa como clave primaria de las notificaciones.
+- **Estado**: completado
+- **Clase**: cambio de comportamiento (test RED escrito antes del código)
+- **Tiempo humano**: est. — · real —
+- **Tiempo IA (ejec.)**: est. — · real —
+- **Supervisión**: est. — · real —
+- **Previsión IA**: —
+- **Dependencias**: T-13
+- **Tipo**: backend
+- **Archivos**: `routes/web.php`, `routes/studio-api.php`, `tests/Feature/PublicUuidRouteConstraintsTest.php`, `CHANGELOG.es.md`, `CHANGELOG.md`
+- **Cubre (tests)**: Inspección de todas las rutas registradas, patrón exacto de Laravel para bindings con `HasPublicUuid` y para notificaciones, y respuestas HTTP sin sesión en web y API.
+- **Verificación**: `php vendor/bin/pint --dirty --test` pasó. `php -d memory_limit=1G vendor/bin/pest --compact` aprobó 5.239 pruebas con 21 omitidas y 39.849 aserciones. La ejecución focalizada de restricciones, identificadores públicos y notificaciones aprobó 41 pruebas. Los 8 casos nuevos también pasaron con la caché de rutas generada en la carpeta temporal.
+
+**Criterios de aceptación**
+- [x] Todos los parámetros de ruta tienen restricción o una excepción documentada. Los bindings con `HasPublicUuid` y el identificador de notificación exigen el patrón de `whereUuid`.
+- [x] Los enteros devuelven 404 sin sesión. Los UUID siguen llegando al login web o al 401 de la API en los métodos registrados.
+- [x] Pint y la suite completa de Pest pasan. Los dos changelogs registran el cambio.
+
+**Subtareas**
+- [x] Test RED
+- [x] Implementación
+- [x] Verificación local
+
+RED: `tests/Feature/PublicUuidRouteConstraintsTest.php::registered route parameters are constrained and public UUID bindings use the Laravel pattern` falló con 77 restricciones UUID ausentes en 71 rutas · 2026-12-04
+
+RED: `tests/Feature/PublicUuidRouteConstraintsTest.php` esperaba 404 sin sesión con identificador entero y observó cinco 302 en web, un 405 en `GET /webhooks/1` y un 401 en la API · 2026-12-04
+
+El inventario final confirma 46 rutas web y 25 API con nuevas restricciones. Canva conserva sus identificadores de diseño y plantilla. El token de recuperación y el hash de verificación se validan en su flujo correspondiente. Audio de Instagram, proveedor de conexión y ruta de descubrimiento OAuth conservan sus filtros existentes.
+
+El webhook individual admite `PUT` y `DELETE`. Con UUID ambos métodos redirigen al login sin sesión y `GET` devuelve 405. Con entero los tres devuelven 404. La prueba existente de avisos genera una notificación mediante Laravel y la marca como leída con el UUID persistido.
+
+Registros de Pest en `C:/Users/daycr/AppData/Local/Temp/metricool-public-uuid-route-red.log` y `C:/Users/daycr/AppData/Local/Temp/metricool-public-uuid-route-pest.log`.

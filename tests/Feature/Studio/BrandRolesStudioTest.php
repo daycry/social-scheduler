@@ -10,6 +10,7 @@ use App\Services\Studio\StudioDocument;
 use App\Services\Studio\StudioService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
@@ -110,6 +111,7 @@ test('un diseño usa la bandeja de aprobaciones y solo se decide en la versión 
 
 test('una instalación nueva guarda approver cuando la inserción omite el rol', function () {
     $id = DB::table('brand_collaborators')->insertGetId([
+        'uuid' => (string) Str::uuid7(),
         'brand_id' => $this->membership->brand_id,
         'owner_id' => $this->membership->owner_id,
         'user_id' => User::factory()->create()->id,

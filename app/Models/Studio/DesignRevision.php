@@ -3,6 +3,7 @@
 namespace App\Models\Studio;
 
 use App\Models\Concerns\BelongsToUser;
+use App\Models\Concerns\HasPublicUuid;
 use App\Scopes\UserScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\MassPrunable;
@@ -14,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 class DesignRevision extends Model
 {
     use BelongsToUser;
+    use HasPublicUuid;
     use MassPrunable;
 
     protected $table = 'studio_design_revisions';

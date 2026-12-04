@@ -12,6 +12,7 @@ use App\Models\Studio\Design;
 use App\Models\Studio\DesignShare;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * T-85 (F-11) · búsqueda global: solo lo que el usuario puede ver, con la misma visibilidad que cada listado, límites,
@@ -38,7 +39,7 @@ function seedSearchable(User $user, string $term, int $count): void
         MediaAsset::factory()->create(['user_id' => $user->id, 'original_name' => "$term-foto-$i.jpg"]);
         searchDesign($user, $brand, "$term diseño $i");
         Campaign::factory()->create(['brand_id' => $brand->id, 'name' => "$term campaña $i"]);
-        DB::table('post_templates')->insert(['user_id' => $user->id, 'brand_id' => $brand->id, 'name' => "$term plantilla $i"]);
+        DB::table('post_templates')->insert(['uuid' => (string) Str::uuid7(), 'user_id' => $user->id, 'brand_id' => $brand->id, 'name' => "$term plantilla $i"]);
         Site::create(['user_id' => $user->id, 'brand_id' => $brand->id, 'slug' => "$slug-sitio-$i-u{$user->id}", 'title' => "$term sitio $i", 'draft' => []]);
         (new SmartLink)->forceFill(['user_id' => $user->id, 'brand_id' => $brand->id, 'slug' => "$slug-link-$i-u{$user->id}", 'title' => "$term enlace $i"])->save();
     }
@@ -56,7 +57,7 @@ it('finds content of every type with its context and a link', function () {
     $media = MediaAsset::factory()->create(['user_id' => $this->user->id, 'original_name' => 'cafetería-fachada.jpg']);
     $design = searchDesign($this->user, $brand, 'Cartel cafetería');
     $campaign = Campaign::factory()->create(['brand_id' => $brand->id, 'name' => 'Campaña cafetería']);
-    DB::table('post_templates')->insert(['user_id' => $this->user->id, 'brand_id' => $brand->id, 'name' => 'Plantilla cafetería']);
+    DB::table('post_templates')->insert(['uuid' => (string) Str::uuid7(), 'user_id' => $this->user->id, 'brand_id' => $brand->id, 'name' => 'Plantilla cafetería']);
     $site = Site::create(['user_id' => $this->user->id, 'brand_id' => $brand->id, 'slug' => 'cafe-sitio', 'title' => 'Sitio cafetería', 'draft' => []]);
     (new SmartLink)->forceFill(['user_id' => $this->user->id, 'brand_id' => $brand->id, 'slug' => 'cafe-link', 'title' => 'Enlaces cafetería'])->save();
 

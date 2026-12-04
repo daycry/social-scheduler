@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToUser;
+use App\Models\Concerns\HasPublicUuid;
 use App\Scopes\UserScope;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -10,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 class Webhook extends Model
 {
     use BelongsToUser;
+    use HasPublicUuid;
 
     public const EVENTS = ['post.published' => 'Publicación completada', 'post.failed' => 'Publicación fallida', 'comment.created' => 'Comentario nuevo'];
 

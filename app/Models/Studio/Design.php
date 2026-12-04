@@ -5,6 +5,7 @@ namespace App\Models\Studio;
 use App\Models\Brand;
 use App\Models\BrandCollaborator;
 use App\Models\Concerns\BelongsToUser;
+use App\Models\Concerns\HasPublicUuid;
 use App\Scopes\UserScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\Auth;
 class Design extends Model
 {
     use BelongsToUser, SoftDeletes;
+    use HasPublicUuid;
 
     protected $table = 'studio_designs';
 

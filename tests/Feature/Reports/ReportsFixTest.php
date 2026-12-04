@@ -20,6 +20,7 @@ use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 beforeEach(function () {
     Carbon::setTestNow('2026-11-01 12:00:00');
@@ -190,7 +191,7 @@ it('ReportFix M-b: reports:prune purga TODOS los caducados aunque superen un blo
     $rows = [];
 
     foreach (range(1, 2100) as $_) {
-        $rows[] = ['user_id' => $this->user->id, 'brand_id' => $this->brand->id, 'format' => 'csv', 'from' => '2026-01-01', 'to' => '2026-01-31',
+        $rows[] = ['uuid' => (string) Str::uuid7(), 'user_id' => $this->user->id, 'brand_id' => $this->brand->id, 'format' => 'csv', 'from' => '2026-01-01', 'to' => '2026-01-31',
             'compare' => 'none', 'status' => 'ready', 'created_at' => now()->subDays(60), 'updated_at' => now()->subDays(60)];
     }
 

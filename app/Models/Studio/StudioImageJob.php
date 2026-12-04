@@ -3,6 +3,7 @@
 namespace App\Models\Studio;
 
 use App\Models\Concerns\BelongsToUser;
+use App\Models\Concerns\HasPublicUuid;
 use App\Models\Concerns\PrunesByAge;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -10,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 class StudioImageJob extends Model
 {
     use BelongsToUser;
+    use HasPublicUuid;
     use PrunesByAge;
 
     protected static function retentionKey(): string

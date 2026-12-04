@@ -40,6 +40,7 @@ use App\Connectors\TikTok\TikTokConnector;
 use App\Connectors\TikTok\TikTokPublisher;
 use App\Listeners\AuditPasskeyEvents;
 use App\Models\Brand;
+use App\Models\Passkey;
 use App\Models\PersonalAccessToken;
 use App\Models\Report;
 use App\Models\User;
@@ -78,6 +79,7 @@ class AppServiceProvider extends ServiceProvider
         // Passkeys (T-08): las rutas del paquete no se cargan; las propias (routes/auth.php) llaman a sus Actions
         // a traves de PasskeyGateway. Hay que ignorarlas antes de que arranque el provider del paquete.
         Passkeys::ignoreRoutes();
+        Passkeys::usePasskeyModel(Passkey::class);
 
         // Fuentes de competidores (T-25), una por red detras del contrato `CompetitorSource`.
         $this->app->singleton(CompetitorSources::class, fn ($app) => new CompetitorSources([

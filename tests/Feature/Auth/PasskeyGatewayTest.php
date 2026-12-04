@@ -165,8 +165,8 @@ test('PasskeyGateway: borrar quita la passkey y audita auth.passkey.deleted', fu
     expect($row->channel)->toBe('web')->and($row->resource_id)->toBe($passkey->id);
 });
 
-test('PasskeyGateway: solo el gateway, el modelo, el provider y el listener importan el paquete en app/', function () {
-    $allowed = ['Services/Passkeys/PasskeyGateway.php', 'Listeners/AuditPasskeyEvents.php', 'Providers/AppServiceProvider.php', 'Models/User.php'];
+test('PasskeyGateway: solo el gateway, los modelos, el provider y el listener importan el paquete en app/', function () {
+    $allowed = ['Services/Passkeys/PasskeyGateway.php', 'Listeners/AuditPasskeyEvents.php', 'Providers/AppServiceProvider.php', 'Models/User.php', 'Models/Passkey.php'];
     $offenders = [];
     foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(app_path())) as $file) {
         if ($file->getExtension() !== 'php') {

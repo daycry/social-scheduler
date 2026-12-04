@@ -12,6 +12,7 @@ use App\Services\Studio\StudioService;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Tests\Support\McpClient;
 
 uses(McpClient::class);
@@ -106,7 +107,7 @@ test('Colaboración: invitar tiene límite por usuario y copiar también', funct
 
 test('Colaboración: tope de comentarios abiertos, lista con los más recientes y avisos agrupados', function () {
     $now = now();
-    $rows = fn (int $count, ?object $resolved) => array_map(fn (int $i) => ['design_id' => $this->design->id, 'author_id' => $this->owner->id, 'author_name' => 'Olga', 'revision' => 1,
+    $rows = fn (int $count, ?object $resolved) => array_map(fn (int $i) => ['uuid' => (string) Str::uuid7(), 'design_id' => $this->design->id, 'author_id' => $this->owner->id, 'author_name' => 'Olga', 'revision' => 1,
         'body' => "c$i", 'resolved_at' => $resolved, 'created_at' => $now, 'updated_at' => $now], range(1, $count));
     DB::table('studio_design_comments')->insert($rows(500, null));
     $this->actingAs($this->owner);

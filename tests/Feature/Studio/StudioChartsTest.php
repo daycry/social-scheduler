@@ -61,6 +61,7 @@ final class StudioChartsTest extends TestCase
         DB::table('users')->insert([['id' => 1], ['id' => 2]]);
         DB::table('brands')->insert([['id' => 1, 'user_id' => 1], ['id' => 2, 'user_id' => 2], ['id' => 3, 'user_id' => 1]]);
         (require base_path('database/migrations/2026_11_06_010000_create_studio_datasets.php'))->up();
+        Schema::table('studio_datasets', fn (Blueprint $table) => $table->char('uuid', 36)->unique());
         $this->datasets = new StudioDatasets;
         $this->user = User::withoutGlobalScopes()->findOrFail(1);
         $this->brand = Brand::withoutGlobalScopes()->findOrFail(1);

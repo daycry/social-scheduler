@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Connectors\Network;
 use App\Models\Concerns\BelongsToUser;
+use App\Models\Concerns\HasPublicUuid;
 use App\Scopes\UserScope;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Competitor extends Model
 {
     use BelongsToUser;
+    use HasPublicUuid;
 
     /** Sin red indicada es Instagram (la unica que habia antes de T-25; coincide con el valor por defecto de la columna). */
     protected $attributes = ['network' => 'instagram'];

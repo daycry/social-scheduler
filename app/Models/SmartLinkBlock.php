@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicUuid;
 use App\Scopes\UserScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -14,6 +15,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class SmartLinkBlock extends Model
 {
+    use HasPublicUuid;
+
     public const TYPE_LINK = 'link';
 
     public const TYPE_HEADER = 'header';

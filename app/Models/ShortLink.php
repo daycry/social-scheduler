@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToUser;
+use App\Models\Concerns\HasPublicUuid;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -12,6 +13,7 @@ use Illuminate\Database\Eloquent\Model;
 class ShortLink extends Model
 {
     use BelongsToUser;
+    use HasPublicUuid;
 
     public const CODE_PATTERN = '[A-Z][A-Z0-9]{7}';
 

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Connectors\Network;
 use App\Models\Concerns\BelongsToUser;
+use App\Models\Concerns\HasPublicUuid;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -22,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class SocialAccount extends Model
 {
     use BelongsToUser, HasFactory;
+    use HasPublicUuid;
 
     public const STATUS_ACTIVE = 'activa';
 

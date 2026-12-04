@@ -7,6 +7,7 @@ use App\Enums\ContentType;
 use App\Enums\FirstCommentStatus;
 use App\Enums\PostStatus;
 use App\Models\Concerns\BelongsToUser;
+use App\Models\Concerns\HasPublicUuid;
 use App\Scopes\UserScope;
 use App\Support\TargetMedia;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -24,6 +25,7 @@ use Illuminate\Support\Facades\DB;
 class PostTarget extends Model
 {
     use BelongsToUser, HasFactory;
+    use HasPublicUuid;
 
     protected $fillable = [
         'social_account_id', 'network', 'content_type', 'status', 'options', 'text', 'external_id', 'external_url',

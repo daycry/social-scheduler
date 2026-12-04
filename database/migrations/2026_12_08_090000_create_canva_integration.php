@@ -30,6 +30,7 @@ return new class extends Migration
         // Trabajos asincronos contra Canva: exportar un diseno a la biblioteca (`export`) o enviar un recurso a Canva (`upload`).
         Schema::create('canva_jobs', function (Blueprint $table) {
             $table->id();
+            $table->char('uuid', 36)->unique();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
             $table->foreignId('brand_id')->constrained()->cascadeOnDelete();
             $table->string('kind', 10);

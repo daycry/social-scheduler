@@ -10,6 +10,7 @@ return new class extends Migration
     {
         Schema::create('studio_ai_jobs', function (Blueprint $table) {
             $table->id();
+            $table->char('uuid', 36)->unique();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
             $table->foreignId('brand_id')->constrained()->cascadeOnDelete();
             $table->unsignedBigInteger('source_media_id')->nullable();

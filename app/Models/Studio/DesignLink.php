@@ -2,11 +2,14 @@
 
 namespace App\Models\Studio;
 
+use App\Models\Concerns\HasPublicUuid;
 use Illuminate\Database\Eloquent\Model;
 
 /** Enlace público de lectura o comentario. Solo se guarda el hash SHA-256 del token. */
 class DesignLink extends Model
 {
+    use HasPublicUuid;
+
     protected $table = 'studio_design_links';
 
     protected $guarded = ['id'];

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Connectors\Network;
 use App\Models\Concerns\BelongsToUser;
+use App\Models\Concerns\HasPublicUuid;
 use App\Scopes\UserScope;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -14,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class InboxComment extends Model
 {
     use BelongsToUser, HasFactory;
+    use HasPublicUuid;
 
     protected $fillable = [
         'network', 'external_id', 'parent_external_id', 'post_external_id', 'author_name', 'text',

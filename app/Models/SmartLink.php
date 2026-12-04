@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToUser;
+use App\Models\Concerns\HasPublicUuid;
 use App\Scopes\UserScope;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -15,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class SmartLink extends Model
 {
     use BelongsToUser;
+    use HasPublicUuid;
 
     public const SLUG_PATTERN = '[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])';
 

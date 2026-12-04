@@ -5,6 +5,16 @@ import { Link } from '@inertiajs/vue3';
 import { useComposerContext } from '@/Composables/useComposer';
 
 const { brand, accounts, editable, targetFor, typesOf, typeLabel, typeInfo, toggleAccount } = useComposerContext();
+
+const noticesFor = (account) => {
+    const target = targetFor(account.id);
+    if (!target) return [];
+
+    const limitations = typeInfo(target, account.network)?.limitations ?? [];
+    return account.publishing_notice && !target.manual
+        ? [...limitations, `${account.name} · ${account.publishing_notice}`]
+        : limitations;
+};
 </script>
 
 <template>
@@ -58,20 +68,13 @@ const { brand, accounts, editable, targetFor, typesOf, typeLabel, typeInfo, togg
             </li>
         </ul>
 
-        <!-- Limitaciones del tipo elegido en cada cuenta activa -->
+        <!-- Avisos del tipo y el modo de publicación de cada destino -->
         <ul class="mt-3 space-y-1">
             <template v-for="account in accounts" :key="`lim-${account.id}`">
-                <li
-                    v-if="targetFor(account.id) && typeInfo(targetFor(account.id), account.network)?.limitations.length"
-                    class="flex items-start gap-2 text-xs text-warning-ink"
-                >
+                <li v-if="noticesFor(account).length" class="flex items-start gap-2 text-xs text-warning-ink">
                     <NetworkIcon :network="account.network" size="sm" />
                     <ul class="list-disc space-y-0.5 pl-4">
-                        <li
-                            v-for="l in typeInfo(targetFor(account.id), account.network).limitations"
-                            :key="l"
-                            >{{ l }}</li
-                        >
+                        <li v-for="notice in noticesFor(account)" :key="notice">{{ notice }}</li>
                     </ul>
                 </li>
             </template>

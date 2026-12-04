@@ -11,6 +11,7 @@ use App\Connectors\Meta\Instagram\InstagramAudio;
 use App\Connectors\Meta\Instagram\InstagramPostOptions;
 use App\Connectors\Network;
 use App\Connectors\Pinterest\PinterestPostOptions;
+use App\Connectors\TikTok\TikTokPublisher;
 use App\Enums\ContentType;
 use App\Exceptions\PostValidationException;
 use App\Http\Requests\PostRequest;
@@ -262,7 +263,12 @@ class PostController extends Controller
                     'available' => InstagramAudio::unavailableReason($a) === null,
                     'reason' => InstagramAudio::unavailableReason($a),
                 ] : null,
-                'direct_post' => $a->network === Network::TikTok && ($a->meta['direct_post'] ?? false) === true,
+                'direct_post' => $a->network === Network::TikTok && TikTokPublisher::directPost($a),
+                'publishing_notice' => match (true) {
+                    $a->network !== Network::TikTok => null,
+                    TikTokPublisher::directPost($a) => 'El contenido se publica directamente en tu perfil de TikTok con la visibilidad que elijas.',
+                    default => 'El contenido se envía como borrador a tu bandeja de TikTok. Termina de publicarlo en la app.',
+                },
                 // Primer comentario (C-01b): YouTube lo necesita el permiso `youtube.force-ssl`; sin el, el canal debe reconectarse.
                 'can_comment' => match ($a->network) {
                     Network::YouTube => YouTubeComments::canComment($a),

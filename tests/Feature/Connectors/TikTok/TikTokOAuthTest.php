@@ -8,7 +8,11 @@ use App\Models\Brand;
 use App\Models\SocialAccount;
 use App\Models\User;
 use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+
+const TIKTOK_REVOKE_URL = 'https://open.tiktokapis.com/v2/oauth/revoke/';
 
 beforeEach(function () {
     config(['services.tiktok.client_key' => 'CK', 'services.tiktok.client_secret' => 'CS']);
@@ -19,6 +23,7 @@ beforeEach(function () {
 function tiktokFake(array $over = []): void
 {
     Http::swap(new Factory);
+    Http::preventStrayRequests();
     Http::fake(array_merge([
         'open.tiktokapis.com/v2/oauth/token/' => Http::response([
             'access_token' => 'T-ACCESS', 'refresh_token' => 'T-REFRESH', 'expires_in' => 86400,
@@ -31,12 +36,14 @@ function tiktokFake(array $over = []): void
     ], $over));
 }
 
-test('TikTokOAuth authorization URL uses the own client key and the three scopes', function () {
+test('TikTokOAuth authorization URL uses the own client key and the three scopes and always prompts for authorization', function () {
     $url = (new TikTokConnector)->authorizationUrl('ST', 'https://app.test/connections/tiktok/callback');
 
     expect($url)->toStartWith('https://www.tiktok.com/v2/auth/authorize/?')
         ->toContain('client_key=CK')->toContain('state=ST')
         ->toContain(urlencode('user.info.basic,video.upload,video.publish'));
+    parse_str(parse_url($url, PHP_URL_QUERY), $query);
+    expect($query)->toHaveKey('disable_auto_auth', '1');
 });
 
 test('TikTokOAuth exchanges the code, reads the profile and stores creator_info options without touching direct_post', function () {
@@ -112,8 +119,13 @@ test('TikTokOAuth refresh requires reconnection when the refresh token is invali
     }
 });
 
-test('TikTokOAuth controller flow connects the account and keeps direct_post across reconnection', function () {
-    tiktokFake();
+test('TikTokOAuth controller flow revokes the access token on disconnect and keeps direct_post across reconnection', function () {
+    $accountAtRevoke = null;
+    tiktokFake([TIKTOK_REVOKE_URL => function () use (&$accountAtRevoke) {
+        $accountAtRevoke = SocialAccount::first();
+
+        return Http::response('', 200);
+    }]);
     $this->actingAs($this->user);
 
     $this->post(route('brands.connections.connect', ['brand' => $this->brand, 'provider' => 'tiktok'], false))
@@ -125,8 +137,64 @@ test('TikTokOAuth controller flow connects the account and keeps direct_post acr
     expect($account->network)->toBe(Network::TikTok)->and($account->status)->toBe('activa')->and($account->meta['direct_post'] ?? false)->toBeFalse();
 
     $account->update(['meta' => array_merge($account->meta, ['direct_post' => true])]);
+    $this->delete(route('brands.connections.destroy', [$this->brand, $account], false))
+        ->assertRedirect(route('brands.connections.index', $this->brand, false));
+
+    Http::assertSent(fn (Request $request) => $request->url() === TIKTOK_REVOKE_URL
+        && $request->method() === 'POST'
+        && $request->hasHeader('Content-Type', 'application/x-www-form-urlencoded')
+        && $request->data() === ['client_key' => 'CK', 'client_secret' => 'CS', 'token' => 'T-ACCESS']);
+    expect($accountAtRevoke->status)->toBe(SocialAccount::STATUS_ACTIVE)
+        ->and($accountAtRevoke->access_token)->toBe('T-ACCESS');
+    $account->refresh();
+    expect($account->status)->toBe(SocialAccount::STATUS_DISCONNECTED)
+        ->and($account->access_token)->toBeNull()
+        ->and($account->refresh_token)->toBeNull();
+
     $this->post(route('brands.connections.connect', ['brand' => $this->brand, 'provider' => 'tiktok'], false));
     $this->get('/connections/tiktok/callback?code=CODE&state='.session('oauth.tiktok.state'));
 
     expect(SocialAccount::count())->toBe(1)->and(SocialAccount::first()->meta['direct_post'])->toBeTrue();
+});
+
+test('TikTokOAuth disconnect clears local credentials and logs a safe warning when revocation is unavailable', function (string $failure) {
+    Log::spy();
+    Http::fake([TIKTOK_REVOKE_URL => match ($failure) {
+        'timeout' => Http::failedConnection('Timed out with T-ACCESS and CS'),
+        'provider error' => Http::response(['error' => 'invalid_request', 'error_description' => 'Rejected T-ACCESS and CS']),
+        default => Http::response(['error' => 'T-ACCESS and CS'], 503),
+    }]);
+    $account = SocialAccount::factory()->for($this->brand)->network(Network::TikTok)->create([
+        'access_token' => $failure === 'missing token' ? null : 'T-ACCESS',
+        'refresh_token' => 'T-REFRESH',
+    ]);
+
+    $this->actingAs($this->user)->delete(route('brands.connections.destroy', [$this->brand, $account], false))
+        ->assertRedirect(route('brands.connections.index', $this->brand, false));
+
+    $account->refresh();
+    expect($account->status)->toBe(SocialAccount::STATUS_DISCONNECTED)
+        ->and($account->access_token)->toBeNull()
+        ->and($account->refresh_token)->toBeNull();
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $event, array $context) => $event === 'connections.revoke_failed'
+        && $context['account_id'] === $account->id
+        && $context['network'] === 'tiktok'
+        && ! str_contains(json_encode($context), 'T-ACCESS')
+        && ! str_contains(json_encode($context), 'CS'))->once();
+
+    if ($failure === 'missing token') {
+        Http::assertNothingSent();
+    }
+})->with(['HTTP error', 'provider error', 'timeout', 'missing token']);
+
+test('TikTokOAuth disconnect treats the v2 success envelope error.code = ok as a successful revocation', function () {
+    Log::spy();
+    Http::fake([TIKTOK_REVOKE_URL => Http::response(['error' => ['code' => 'ok', 'message' => '', 'log_id' => 'L']])]);
+    $account = SocialAccount::factory()->for($this->brand)->network(Network::TikTok)->create(['access_token' => 'T-ACCESS']);
+
+    $this->actingAs($this->user)->delete(route('brands.connections.destroy', [$this->brand, $account], false))
+        ->assertRedirect(route('brands.connections.index', $this->brand, false));
+
+    expect($account->refresh()->status)->toBe(SocialAccount::STATUS_DISCONNECTED);
+    Log::shouldNotHaveReceived('warning');
 });

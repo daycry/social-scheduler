@@ -11,6 +11,7 @@ use App\Notifications\ReconnectRequired;
 use App\Services\SocialAccountService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Tests\Support\FakeConnector;
 
@@ -67,13 +68,15 @@ test('SocialAccount connect is idempotent per brand, network and external id and
         ->and($second->meta)->toBe(['direct_post' => true, 'x' => 1]);
 });
 
-test('SocialAccount disconnect removes the tokens but keeps the row', function () {
+test('SocialAccount disconnect removes the tokens but keeps the row without HTTP for a connector without revocation', function () {
+    Http::fake();
     $account = $this->service->connect($this->user, $this->brand, candidate());
     $this->service->disconnect($account);
 
     $raw = DB::table('social_accounts')->first();
     expect($raw->status)->toBe('desconectada')->and($raw->access_token)->toBeNull()->and($raw->refresh_token)->toBeNull();
     expect($this->service->listForBrand($this->user, $this->brand))->toHaveCount(0);
+    Http::assertNothingSent();
 });
 
 test('SocialAccount is isolated by user through BelongsToUser and the service', function () {

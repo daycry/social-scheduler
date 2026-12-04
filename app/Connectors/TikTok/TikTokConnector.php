@@ -3,6 +3,7 @@
 namespace App\Connectors\TikTok;
 
 use App\Connectors\Contracts\OAuthConnector;
+use App\Connectors\Contracts\RevokesAccessToken;
 use App\Connectors\Data\ConnectionCandidate;
 use App\Connectors\Data\RefreshResult;
 use App\Connectors\Exceptions\ConnectorException;
@@ -26,7 +27,7 @@ use Illuminate\Support\Facades\Log;
  *    (`meta.direct_post`, ausente = false, por cuenta; se activara tras la auditoria, en T-27). El conector
  *    no escribe esa clave para que reconectar nunca pise la eleccion del usuario.
  */
-class TikTokConnector implements OAuthConnector
+class TikTokConnector implements OAuthConnector, RevokesAccessToken
 {
     private const AUTH_URL = 'https://www.tiktok.com/v2/auth/authorize/';
 
@@ -55,7 +56,24 @@ class TikTokConnector implements OAuthConnector
             'response_type' => 'code',
             'redirect_uri' => $redirectUri,
             'state' => $state,
+            'disable_auto_auth' => 1,
         ]);
+    }
+
+    public function revokeAccessToken(string $accessToken): void
+    {
+        $response = Http::timeout($this->timeout())->asForm()->acceptJson()
+            ->post(self::API.'/v2/oauth/revoke/', [
+                'client_key' => config('services.tiktok.client_key'),
+                'client_secret' => config('services.tiktok.client_secret'),
+                'token' => $accessToken,
+            ]);
+
+        // Las API v2 de TikTok devuelven `error.code = ok` cuando todo va bien; el error de OAuth llega como texto en `error`.
+        $error = $response->json('error');
+        if (! $response->successful() || ($error !== null && (is_array($error) ? ($error['code'] ?? null) : $error) !== 'ok')) {
+            throw new ConnectorException('TikTok no pudo revocar el acceso.', $response->status());
+        }
     }
 
     public function exchangeCode(string $code, string $redirectUri): array

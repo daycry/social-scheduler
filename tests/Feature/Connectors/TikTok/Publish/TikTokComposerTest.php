@@ -36,7 +36,9 @@ test('YouTubePublish: el compositor ofrece video y short; TikTok solo video salv
     expect(collect($types()['tiktok'])->pluck('value')->all())->toBe(['tiktok_video']);
 
     config(['social.tiktok.verified_domain' => 'https://media.midominio.test']);
-    expect(collect($types()['tiktok'])->pluck('value')->all())->toBe(['tiktok_video', 'tiktok_photo']);
+    $tiktokTypes = collect($types()['tiktok']);
+    expect($tiktokTypes->pluck('value')->all())->toBe(['tiktok_video', 'tiktok_photo'])
+        ->and($tiktokTypes->pluck('limitations')->all())->toBe([[], []]);
 });
 
 test('T-43: un tipo guardado que ya no se ofrece sigue teniendo su nombre real en typeLabels y no entra en contentTypes', function () {

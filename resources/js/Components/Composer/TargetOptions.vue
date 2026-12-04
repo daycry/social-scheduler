@@ -255,68 +255,67 @@ const hasOptions = (account) => {
                     </select>
                 </div>
             </div>
-            <div v-if="account.network === 'tiktok'" class="space-y-1 text-sm">
-                <p v-if="!account.direct_post" class="text-xs text-foreground-muted"
-                    >Se enviará como borrador a tu bandeja de TikTok; lo terminas de publicar en la app.</p
+            <div
+                v-if="account.network === 'tiktok' && account.direct_post"
+                class="space-y-2 text-sm"
+                data-testid="tiktok-direct"
+            >
+                <p v-if="tiktokCreator(account.id).loading" role="status" class="text-xs text-foreground-muted"
+                    >Consultando tu cuenta de TikTok…</p
                 >
-                <div v-else class="space-y-2" data-testid="tiktok-direct">
-                    <p v-if="tiktokCreator(account.id).loading" role="status" class="text-xs text-foreground-muted"
-                        >Consultando tu cuenta de TikTok…</p
+                <div v-else-if="tiktokCreator(account.id).error" class="space-y-1">
+                    <p role="alert" class="text-xs text-danger">{{ tiktokCreator(account.id).error }}</p>
+                    <button
+                        type="button"
+                        class="text-sm text-accent-strong underline"
+                        @click="loadTiktokCreator(brand.id, account.id, true)"
+                        >Reintentar consulta de TikTok</button
                     >
-                    <div v-else-if="tiktokCreator(account.id).error" class="space-y-1">
-                        <p role="alert" class="text-xs text-danger">{{ tiktokCreator(account.id).error }}</p>
-                        <button
-                            type="button"
-                            class="text-sm text-accent-strong underline"
-                            @click="loadTiktokCreator(brand.id, account.id, true)"
-                            >Reintentar consulta de TikTok</button
-                        >
-                    </div>
-                    <template v-else-if="tiktokCreator(account.id).data">
-                        <p class="flex items-center gap-2 text-sm text-foreground" data-testid="tiktok-creator">
-                            <img
-                                loading="lazy"
-                                v-if="tiktokCreator(account.id).data.avatar_url"
-                                :src="tiktokCreator(account.id).data.avatar_url"
-                                alt=""
-                                class="h-6 w-6 rounded-full"
-                                referrerpolicy="no-referrer"
-                            />
-                            Se publicará en <strong>{{ tiktokCreator(account.id).data.nickname }}</strong>
-                        </p>
-                        <div>
-                            <InputLabel
-                                :for="`tt-privacy-${account.id}`"
-                                value="¿Quién puede ver este vídeo? (obligatorio)"
-                            />
-                            <select
-                                :id="`tt-privacy-${account.id}`"
-                                :value="targetFor(account.id).options.privacy_level ?? ''"
-                                :disabled="!editable"
-                                class="field mt-1 w-auto"
-                                required
-                                @change="setPrivacy(account, $event.target.value)"
-                            >
-                                <option value="" disabled>Elige la visibilidad</option>
-                                <option
-                                    v-for="level in tiktokCreator(account.id).data.privacy_level_options"
-                                    :key="level"
-                                    :value="level"
-                                    :disabled="level === 'SELF_ONLY' && brandedContent(account)"
-                                    >{{ PRIVACY_LABELS[level] ?? level
-                                    }}{{ level === 'SELF_ONLY' && brandedContent(account) ? ' (no admite contenido de marca)' : '' }}</option
-                                >
-                            </select>
-                        </div>
-                        <p
-                            v-if="tiktokCreator(account.id).data.max_video_post_duration_sec"
-                            class="text-xs text-foreground-muted"
-                        >
-                            Duración máxima en esta cuenta:
-                            {{ tiktokCreator(account.id).data.max_video_post_duration_sec }} s.
-                        </p>
-                    </template>
                 </div>
+                <template v-else-if="tiktokCreator(account.id).data">
+                    <p class="flex items-center gap-2 text-sm text-foreground" data-testid="tiktok-creator">
+                        <img
+                            loading="lazy"
+                            v-if="tiktokCreator(account.id).data.avatar_url"
+                            :src="tiktokCreator(account.id).data.avatar_url"
+                            alt=""
+                            class="h-6 w-6 rounded-full"
+                            referrerpolicy="no-referrer"
+                        />
+                        Se publicará en <strong>{{ tiktokCreator(account.id).data.nickname }}</strong>
+                    </p>
+                    <div>
+                        <InputLabel
+                            :for="`tt-privacy-${account.id}`"
+                            value="¿Quién puede ver este vídeo? (obligatorio)"
+                        />
+                        <select
+                            :id="`tt-privacy-${account.id}`"
+                            :value="targetFor(account.id).options.privacy_level ?? ''"
+                            :disabled="!editable"
+                            class="field mt-1 w-auto"
+                            required
+                            @change="setPrivacy(account, $event.target.value)"
+                        >
+                            <option value="" disabled>Elige la visibilidad</option>
+                            <option
+                                v-for="level in tiktokCreator(account.id).data.privacy_level_options"
+                                :key="level"
+                                :value="level"
+                                :disabled="level === 'SELF_ONLY' && brandedContent(account)"
+                                >{{ PRIVACY_LABELS[level] ?? level
+                                }}{{ level === 'SELF_ONLY' && brandedContent(account) ? ' (no admite contenido de marca)' : '' }}</option
+                            >
+                        </select>
+                    </div>
+                    <p
+                        v-if="tiktokCreator(account.id).data.max_video_post_duration_sec"
+                        class="text-xs text-foreground-muted"
+                    >
+                        Duración máxima en esta cuenta:
+                        {{ tiktokCreator(account.id).data.max_video_post_duration_sec }} s.
+                    </p>
+                </template>
             </div>
             <InstagramCollaboratorsField
                 v-if="account.network === 'instagram' && ['instagram_image', 'instagram_reel', 'instagram_carousel'].includes(targetFor(account.id).content_type)"

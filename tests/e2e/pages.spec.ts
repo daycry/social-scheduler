@@ -1,5 +1,20 @@
 import { expect, test, type Page } from '@playwright/test';
-import { artisan, cleanComposerBrands, e2eUser, loginAs, seedComposerBrand, seedInboxComment, stamp, AUTH_FILE, AUTH_PAGES, axeSeriousCritical, expectNoOverflow, PUBLIC_PAGES, settle, watch } from './helpers';
+import {
+    artisan,
+    cleanComposerBrands,
+    e2eUser,
+    loginAs,
+    seedComposerBrand,
+    seedInboxComment,
+    stamp,
+    AUTH_FILE,
+    AUTH_PAGES,
+    axeSeriousCritical,
+    expectNoOverflow,
+    PUBLIC_PAGES,
+    settle,
+    watch,
+} from './helpers';
 
 /** (a) Recorrido (solo lectura: la sesión demo solo hace GET, nunca crea, edita ni borra datos) de todas las páginas: status < 400, sin errores de consola, sin desbordamiento y con un h1. */
 async function check(page: Page, path: string) {
@@ -29,7 +44,7 @@ test.describe('páginas autenticadas', { tag: '@responsive' }, () => {
         await page.goto('/brands');
         const href = await page.locator('a[href*="/connections"]').first().getAttribute('href');
         expect(href).toBeTruthy();
-        const brandId = href!.match(/brands\/(\d+)\/connections/)![1];
+        const brandId = href!.match(/brands\/([a-f0-9-]{36})\/connections/)![1];
         await check(page, `/brands/${brandId}/connections`);
         await check(page, `/brands/${brandId}/posts/create`);
         await axeSeriousCritical(page, 'compositor');
@@ -51,14 +66,32 @@ test.describe('páginas autenticadas', { tag: '@responsive' }, () => {
         test.skip(info.project.name.startsWith('mobile'), 'La barra lateral de escritorio no existe en móvil');
         await page.goto('/calendar');
         const side = page.getByRole('complementary', { name: 'Navegación del módulo' });
-        for (const label of ['Calendario', 'Lista', 'Crear publicación', 'Mejores horas', 'Plantillas de publicación', 'Autolistas', 'Papelera de publicaciones']) {
+        for (const label of [
+            'Calendario',
+            'Lista',
+            'Crear publicación',
+            'Mejores horas',
+            'Plantillas de publicación',
+            'Autolistas',
+            'Papelera de publicaciones',
+        ]) {
             await expect(side.getByRole('link', { name: label, exact: true }), label).toBeVisible();
         }
         await page.goto('/dashboard');
-        await expect(page.getByRole('complementary', { name: 'Navegación del módulo' }).getByRole('link', { name: 'Competidores' })).toBeVisible();
-        await expect(page.getByRole('navigation', { name: 'Módulos' }).getByRole('link', { name: 'SmartLinks' })).toBeVisible();
-        await expect(page.getByRole('navigation', { name: 'Módulos' }).getByRole('link', { name: /^Inbox/ })).toBeVisible();
-        await expect(page.getByRole('complementary', { name: 'Navegación del módulo' }).getByRole('link', { name: 'Meta Ads' })).toBeVisible();
+        await expect(
+            page
+                .getByRole('complementary', { name: 'Navegación del módulo' })
+                .getByRole('link', { name: 'Competidores' }),
+        ).toBeVisible();
+        await expect(
+            page.getByRole('navigation', { name: 'Módulos' }).getByRole('link', { name: 'SmartLinks' }),
+        ).toBeVisible();
+        await expect(
+            page.getByRole('navigation', { name: 'Módulos' }).getByRole('link', { name: /^Inbox/ }),
+        ).toBeVisible();
+        await expect(
+            page.getByRole('complementary', { name: 'Navegación del módulo' }).getByRole('link', { name: 'Meta Ads' }),
+        ).toBeVisible();
     });
 });
 
@@ -71,7 +104,7 @@ test('E2E-11 · hora de la marca en siete pantallas y listados con distintas zon
     try {
         seedInboxComment(brand.id, 'e2e comentario con fecha de marca');
         const seeded = artisan(String.raw`
-            $brand = App\Models\Brand::withoutUserScope()->findOrFail(${brand.id});
+            $brand = App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail();
             $at = Carbon\CarbonImmutable::parse('${instant}');
             App\Models\InboxComment::withoutUserScope()->where('brand_id', $brand->id)->update(['commented_at' => $at]);
             App\Models\Post::factory()->create([
@@ -79,7 +112,7 @@ test('E2E-11 · hora de la marca en siete pantallas y listados con distintas zon
                 'text' => 'e2e publicación en papelera de Auckland',
                 'deleted_at' => $at,
             ]);
-            $madrid = App\Models\Brand::withoutUserScope()->findOrFail(${other.id});
+            $madrid = App\Models\Brand::withoutUserScope()->where('uuid', '${other.id}')->firstOrFail();
             App\Models\Post::factory()->create([
                 'brand_id' => $madrid->id,
                 'text' => 'e2e publicación en papelera de Madrid',
@@ -123,7 +156,7 @@ test('E2E-11 · hora de la marca en siete pantallas y listados con distintas zon
                 'caption' => 'e2e publicación del competidor', 'posted_at' => $at, 'likes_count' => 11,
             ]);
             $item->forceFill(['user_id' => $brand->user_id])->save();
-            echo 'COMPETITOR:' . $competitor->id;
+            echo 'COMPETITOR:' . $competitor->uuid;
             $user = App\Models\User::findOrFail($brand->user_id);
             $user->createToken('e2e clave de zona horaria', [], $at->addDays(2))->accessToken
                 ->forceFill(['last_used_at' => $at])->save();
@@ -138,10 +171,14 @@ test('E2E-11 · hora de la marca en siete pantallas y listados con distintas zon
         await expect(page.getByText(/18 nov 2026, 0?9:30/)).toBeVisible();
 
         await page.goto(`/studio?brand_id=${brand.id}`);
-        const design = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'e2e diseño de zona horaria' }) });
+        const design = page
+            .getByRole('article')
+            .filter({ has: page.getByRole('heading', { name: 'e2e diseño de zona horaria' }) });
         await expect(design).toContainText('18 nov');
         const shared = page.getByRole('region', { name: 'Compartidos conmigo' });
-        await expect(shared.getByRole('listitem').filter({ hasText: 'QA compartido Auckland' })).toContainText('18 nov');
+        await expect(shared.getByRole('listitem').filter({ hasText: 'QA compartido Auckland' })).toContainText(
+            '18 nov',
+        );
         await expect(shared.getByRole('listitem').filter({ hasText: 'QA compartido Madrid' })).toContainText('17 nov');
 
         await page.goto(`/trash?brand_id=${other.id}`);
@@ -155,7 +192,9 @@ test('E2E-11 · hora de la marca en siete pantallas y listados con distintas zon
         await expect(key).toContainText('último uso: 18/11/2026, 09:30:00');
         await key.getByRole('button', { name: 'Revocar e2e clave de zona horaria' }).click();
         const keyConfirmation = page.getByTestId('confirm-dialog');
-        await expect(keyConfirmation).toContainText('¿Revocar la API key «e2e clave de zona horaria»? El agente que la use dejará de funcionar.');
+        await expect(keyConfirmation).toContainText(
+            '¿Revocar la API key «e2e clave de zona horaria»? El agente que la use dejará de funcionar.',
+        );
         await keyConfirmation.getByRole('button', { name: 'Cancelar' }).click();
 
         await page.goto(`/autolists?brand_id=${brand.id}`);
@@ -167,10 +206,12 @@ test('E2E-11 · hora de la marca en siete pantallas y listados con distintas zon
         await page.getByLabel('Plantilla guardada').selectOption({ label: 'e2e plantilla de zona horaria' });
         await page.getByRole('button', { name: 'Eliminar plantilla' }).click();
         const templateConfirmation = page.getByTestId('confirm-dialog');
-        await expect(templateConfirmation).toContainText('¿Eliminar la plantilla «e2e plantilla de zona horaria»? También se borran sus envíos programados.');
+        await expect(templateConfirmation).toContainText(
+            '¿Eliminar la plantilla «e2e plantilla de zona horaria»? También se borran sus envíos programados.',
+        );
         await templateConfirmation.getByRole('button', { name: 'Cancelar' }).click();
 
-        const competitorId = seeded.match(/COMPETITOR:(\d+)/)?.[1];
+        const competitorId = seeded.match(/COMPETITOR:([a-f0-9-]{36})/)?.[1];
         expect(competitorId).toBeTruthy();
         await page.goto(`/competitors?brand_id=${brand.id}&competitor=${competitorId}&from=2026-11-17&to=2026-11-18`);
         await expect(page.getByText('e2e publicación del competidor', { exact: true })).toBeVisible();
@@ -185,7 +226,7 @@ test('E2E-08 · eliminar una marca se confirma por teclado @responsive', async (
     const user = e2eUser(info.project.name);
     const brand = seedComposerBrand(user.email, `e2e-native-confirm-${stamp()}`);
     const nativeDialogs: string[] = [];
-    page.on('dialog', async dialog => {
+    page.on('dialog', async (dialog) => {
         if (dialog.type() === 'confirm') nativeDialogs.push(dialog.message());
         await dialog.dismiss();
     });
@@ -221,22 +262,22 @@ test('E2E-08 · sitio y diseño usan la confirmación compartida @responsive', a
     const brand = seedComposerBrand(user.email, `e2e-confirmation-${stamp()}`);
     const slug = `e2e-prompt-${stamp()}`.toLowerCase();
     const browserConfirms: string[] = [];
-    page.on('dialog', async dialog => {
+    page.on('dialog', async (dialog) => {
         if (dialog.type() === 'confirm') browserConfirms.push(dialog.message());
         await dialog.dismiss();
     });
     try {
         const seeded = artisan(String.raw`
-            $brand = App\Models\Brand::withoutUserScope()->findOrFail(${brand.id});
+            $brand = App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail();
             $user = App\Models\User::findOrFail($brand->user_id);
             $site = app(App\Services\Sites\SiteService::class)->create($user, $brand, 'Sitio de la prueba', '${slug}');
             app(App\Services\Studio\StudioService::class)->create($user, $brand, [
                 'name' => 'Diseño de la prueba',
                 'document' => App\Services\Studio\StudioDocument::blank(1080, 1080),
             ]);
-            echo 'SITE:' . $site->id;
+            echo 'SITE:' . $site->uuid;
         `);
-        const siteId = seeded.match(/SITE:(\d+)/)?.[1];
+        const siteId = seeded.match(/SITE:([a-f0-9-]{36})/)?.[1];
         expect(siteId).toBeTruthy();
         await loginAs(page, user);
 
@@ -250,7 +291,7 @@ test('E2E-08 · sitio y diseño usan la confirmación compartida @responsive', a
         await expect(removeSite).toBeFocused();
         await removeSite.click();
         await dialog.getByRole('button', { name: 'Eliminar sitio' }).press('Enter');
-        await expect(page).toHaveURL(url => url.pathname === '/sites');
+        await expect(page).toHaveURL((url) => url.pathname === '/sites');
 
         await page.goto(`/studio?brand_id=${brand.id}`);
         const options = page.getByLabel('Opciones de Diseño de la prueba');
@@ -303,27 +344,39 @@ test('E2E-09 · Studio anuncia los errores al crear un diseño @responsive', asy
         const live = dialog.locator('[data-flash-kind="error"] [role="alert"]');
         await expect(live).toHaveText('');
         const firstLive = await live.elementHandle();
-        await page.route(`**/brands/${brand.id}/studio/designs`, async route => {
-            const body = route.request().postDataJSON();
-            await route.continue({ postData: { ...body, name: '', document: {} } });
-        }, { times: 1 });
-        const validation = page.waitForResponse(response => response.status() === 422
-            && new URL(response.url()).pathname === `/brands/${brand.id}/studio/designs`);
+        await page.route(
+            `**/brands/${brand.id}/studio/designs`,
+            async (route) => {
+                const body = route.request().postDataJSON();
+                await route.continue({ postData: { ...body, name: '', document: {} } });
+            },
+            { times: 1 },
+        );
+        const validation = page.waitForResponse(
+            (response) =>
+                response.status() === 422 && new URL(response.url()).pathname === `/brands/${brand.id}/studio/designs`,
+        );
         await create.click();
         const { errors } = await (await validation).json();
         expect(Object.keys(errors)).toEqual(expect.arrayContaining(['name', 'document']));
         await expect(live).toBeVisible();
         await expect(live).toHaveText(Object.values(errors).flat().join(' '));
-        expect(await firstLive?.evaluate(element => element.isConnected)).toBe(true);
+        expect(await firstLive?.evaluate((element) => element.isConnected)).toBe(true);
 
-        for (const [status, message] of [[403, 'No tienes acceso a esta marca.'], [500, 'El servicio de diseños no está disponible.']] as const) {
-            await page.route(`**/brands/${brand.id}/studio/designs`, route => route.fulfill({ status, json: { message } }), { times: 1 });
+        for (const [status, message] of [
+            [403, 'No tienes acceso a esta marca.'],
+            [500, 'El servicio de diseños no está disponible.'],
+        ] as const) {
+            await page.route(
+                `**/brands/${brand.id}/studio/designs`,
+                (route) => route.fulfill({ status, json: { message } }),
+                { times: 1 },
+            );
             await create.click();
             await expect(dialog).toBeVisible();
             await expect(live).toHaveText(message);
             await expect(create).toBeEnabled();
         }
-
     } finally {
         cleanComposerBrands(user.email);
     }
@@ -334,7 +387,7 @@ test('E2E-09 · Studio reintenta abrir el diseño sin crearlo de nuevo @responsi
     cleanComposerBrands(user.email);
     const brand = seedComposerBrand(user.email, `studio-retry-${stamp()}-${info.project.name}`);
     const unexpectedErrors: string[] = [];
-    page.on('pageerror', error => unexpectedErrors.push(error.message));
+    page.on('pageerror', (error) => unexpectedErrors.push(error.message));
     try {
         await loginAs(page, user);
         await page.goto(`/studio?brand_id=${brand.id}`);
@@ -342,16 +395,25 @@ test('E2E-09 · Studio reintenta abrir el diseño sin crearlo de nuevo @responsi
         const dialog = page.getByRole('dialog', { name: 'Nuevo diseño' });
         const create = dialog.getByRole('button', { name: 'Crear diseño', exact: true });
         let interruptEditor!: () => void;
-        const pendingEditor = new Promise<void>(resolve => { interruptEditor = resolve; });
-        await page.route('**/studio/designs/*/edit', async route => {
-            await pendingEditor;
-            await route.abort();
-        }, { times: 1 });
-        let creations = 0;
-        page.on('request', request => {
-            if (request.method() === 'POST' && new URL(request.url()).pathname === `/brands/${brand.id}/studio/designs`) creations++;
+        const pendingEditor = new Promise<void>((resolve) => {
+            interruptEditor = resolve;
         });
-        const editorRequest = page.waitForRequest(request => /\/studio\/designs\/\d+\/edit$/.test(new URL(request.url()).pathname));
+        await page.route(
+            '**/studio/designs/*/edit',
+            async (route) => {
+                await pendingEditor;
+                await route.abort();
+            },
+            { times: 1 },
+        );
+        let creations = 0;
+        page.on('request', (request) => {
+            if (request.method() === 'POST' && new URL(request.url()).pathname === `/brands/${brand.id}/studio/designs`)
+                creations++;
+        });
+        const editorRequest = page.waitForRequest((request) =>
+            /\/studio\/designs\/[a-f0-9-]{36}\/edit$/.test(new URL(request.url()).pathname),
+        );
         await create.click();
         await editorRequest;
         const saved = page.getByRole('dialog', { name: 'Diseño creado', exact: true });
@@ -374,8 +436,10 @@ test('E2E-09 · Studio reintenta abrir el diseño sin crearlo de nuevo @responsi
         await expect(saved).toBeVisible();
         await expect(saved.getByRole('button', { name: 'Crear otro diseño', exact: true })).toBeEnabled();
         await openSaved.click();
-        await expect(page).toHaveURL(/\/studio\/designs\/\d+\/edit$/);
-        await expect(page.getByTestId('flash').locator('[data-flash-kind="success"] [role="status"]')).toHaveText('Diseño creado.');
+        await expect(page).toHaveURL(/\/studio\/designs\/[a-f0-9-]{36}\/edit$/);
+        await expect(page.getByTestId('flash').locator('[data-flash-kind="success"] [role="status"]')).toHaveText(
+            'Diseño creado.',
+        );
         expect(creations).toBe(1);
         await expect(saved).toHaveCount(0);
         expect(unexpectedErrors).toEqual([]);
@@ -384,7 +448,9 @@ test('E2E-09 · Studio reintenta abrir el diseño sin crearlo de nuevo @responsi
     }
 });
 
-test('E2E-09 · Studio recupera el foco al fallar la apertura de una plantilla en línea @responsive', async ({ page }, info) => {
+test('E2E-09 · Studio recupera el foco al fallar la apertura de una plantilla en línea @responsive', async ({
+    page,
+}, info) => {
     const user = e2eUser(info.project.name);
     cleanComposerBrands(user.email);
     const brand = seedComposerBrand(user.email, `studio-inline-retry-${stamp()}-${info.project.name}`);
@@ -392,18 +458,30 @@ test('E2E-09 · Studio recupera el foco al fallar la apertura de una plantilla e
         await loginAs(page, user);
         await page.goto(`/studio?brand_id=${brand.id}`);
         let abortEditor!: () => void;
-        const pendingEditor = new Promise<void>(resolve => { abortEditor = resolve; });
-        await page.route('**/studio/designs/*/edit', async route => {
-            await pendingEditor;
-            await route.abort();
-        }, { times: 1 });
-        let creations = 0;
-        page.on('request', request => {
-            if (request.method() === 'POST' && new URL(request.url()).pathname === `/brands/${brand.id}/studio/designs`) creations++;
+        const pendingEditor = new Promise<void>((resolve) => {
+            abortEditor = resolve;
         });
-        const request = page.waitForRequest(request => /\/studio\/designs\/\d+\/edit$/.test(new URL(request.url()).pathname));
+        await page.route(
+            '**/studio/designs/*/edit',
+            async (route) => {
+                await pendingEditor;
+                await route.abort();
+            },
+            { times: 1 },
+        );
+        let creations = 0;
+        page.on('request', (request) => {
+            if (request.method() === 'POST' && new URL(request.url()).pathname === `/brands/${brand.id}/studio/designs`)
+                creations++;
+        });
+        const request = page.waitForRequest((request) =>
+            /\/studio\/designs\/[a-f0-9-]{36}\/edit$/.test(new URL(request.url()).pathname),
+        );
         try {
-            await page.getByRole('region', { name: 'Una idea para empezar' }).getByRole('button', { name: /^Aurora Lanzamientos/ }).click();
+            await page
+                .getByRole('region', { name: 'Una idea para empezar' })
+                .getByRole('button', { name: /^Portada editorial · Cuadrado/ })
+                .click();
             await request;
             await expect(page.getByText('Abriendo el editor…', { exact: true })).toBeVisible();
             await expect(page.getByText('Diseño creado.', { exact: true })).toHaveCount(0);
@@ -416,7 +494,7 @@ test('E2E-09 · Studio recupera el foco al fallar la apertura de una plantilla e
         await expect(page.getByText('El diseño está guardado.', { exact: true })).toBeVisible();
         await expect(open).toBeFocused();
         await open.click();
-        await expect(page).toHaveURL(/\/studio\/designs\/\d+\/edit$/);
+        await expect(page).toHaveURL(/\/studio\/designs\/[a-f0-9-]{36}\/edit$/);
         await expect(page.getByText('Diseño creado.', { exact: true })).toHaveCount(1);
         expect(creations).toBe(1);
     } finally {
@@ -440,13 +518,13 @@ test('E2E-10 · la papelera y las plantillas muestran y recorren 250 elementos @
         foreach (array_chunk(range(1, 250), 100) as $numbers) {
             App\Models\PostTemplate::query()->insert(array_map(fn ($n) => [
                 'user_id' => $u->id, 'brand_id' => $b->id, 'name' => 'Plantilla paginada '.$n,
-                'created_at' => $now, 'updated_at' => $now,
+                'uuid' => (string) Illuminate\Support\Str::uuid7(), 'created_at' => $now, 'updated_at' => $now,
             ], $numbers));
         }
-        echo 'BRAND:'.$b->id;
+        echo 'BRAND:'.$b->uuid;
     `);
-    const brandId = Number(seeded.match(/BRAND:(\d+)/)?.[1]);
-    expect(brandId).toBeGreaterThan(0);
+    const brandId = seeded.match(/BRAND:([a-f0-9-]{36})/)?.[1];
+    expect(brandId).toMatch(/^[a-f0-9-]{36}$/);
 
     try {
         await loginAs(page, user);
@@ -466,29 +544,39 @@ test('E2E-10 · la papelera y las plantillas muestran y recorren 250 elementos @
                 await expect(rows).toHaveCount(50);
                 await expect(page.getByText(`${rowName} ${remaining}`, { exact: true })).toBeVisible();
                 if (remaining === 250) {
-                    await info.attach(`${evidence}-primera-pagina`, { body: await page.screenshot({ animations: 'disabled' }), contentType: 'image/png' });
+                    await info.attach(`${evidence}-primera-pagina`, {
+                        body: await page.screenshot({ animations: 'disabled' }),
+                        contentType: 'image/png',
+                    });
                 }
-                seen.push(...await rows.allTextContents());
+                seen.push(...(await rows.allTextContents()));
                 if (remaining > 50) await next.click();
             }
 
             expect(seen).toEqual(Array.from({ length: 250 }, (_, i) => `${rowName} ${250 - i}`));
             await expect(next).toHaveCount(0);
             await expectNoOverflow(page);
-            await info.attach(`${evidence}-ultima-pagina`, { body: await page.screenshot({ animations: 'disabled' }), contentType: 'image/png' });
+            await info.attach(`${evidence}-ultima-pagina`, {
+                body: await page.screenshot({ animations: 'disabled' }),
+                contentType: 'image/png',
+            });
             const stalePage = page.url();
             await first.click();
             await expect(page.getByText(`${rowName} 250`, { exact: true })).toBeVisible();
             await expect(first).toHaveCount(0);
 
-            const query = evidence === 'papelera'
-                ? String.raw`App\Models\Post::withoutUserScope()->onlyTrashed()->where('brand_id', ${brandId})`
-                : String.raw`App\Models\PostTemplate::withoutUserScope()->where('brand_id', ${brandId})`;
+            const query =
+                evidence === 'papelera'
+                    ? String.raw`App\Models\Post::withoutUserScope()->onlyTrashed()->where('brand_id', App\Models\Brand::withoutUserScope()->where('uuid', '${brandId}')->firstOrFail()->id)`
+                    : String.raw`App\Models\PostTemplate::withoutUserScope()->where('brand_id', App\Models\Brand::withoutUserScope()->where('uuid', '${brandId}')->firstOrFail()->id)`;
             const remove = evidence === 'papelera' ? 'forceDelete' : 'delete';
-            expect(artisan(`$page = ${query}; $ids = (clone $page)->oldest('id')->limit(50)->pluck('id'); echo 'DELETED:' . $page->whereIn('id', $ids)->${remove}();`))
-                .toContain('DELETED:50');
+            expect(
+                artisan(
+                    `$page = ${query}; $ids = (clone $page)->oldest('id')->limit(50)->pluck('id'); echo 'DELETED:' . $page->whereIn('id', $ids)->${remove}();`,
+                ),
+            ).toContain('DELETED:50');
             await page.goto(stalePage);
-            await expect(page).toHaveURL(url => url.searchParams.get('cursor') === null);
+            await expect(page).toHaveURL((url) => url.searchParams.get('cursor') === null);
             await expect(nav).toContainText('200 en total');
             await expect(page.getByText(`${rowName} 250`, { exact: true })).toBeVisible();
         }
@@ -498,7 +586,11 @@ test('E2E-10 · la papelera y las plantillas muestran y recorren 250 elementos @
 });
 
 test('E2E-10 · avisos, informes y Studio enlazan sus páginas con un total exacto @responsive', async ({ page }) => {
-    const user = { email: `e2e-pagination-${stamp()}@example.test`, name: 'QA paginación', password: 'LocalE2E-pagination-fixture-2026!' };
+    const user = {
+        email: `e2e-pagination-${stamp()}@example.test`,
+        name: 'QA paginación',
+        password: 'LocalE2E-pagination-fixture-2026!',
+    };
     try {
         const fixture = artisan(String.raw`
             $user = App\Models\User::factory()->create([
@@ -521,9 +613,9 @@ test('E2E-10 · avisos, informes y Studio enlazan sus páginas con un total exac
                     'width' => 1080, 'height' => 1080, 'page_count' => 1, 'revision' => 1, 'updated_at' => $at,
                 ]);
             }
-            echo 'PAGE_BRAND:' . $brand->id;
+            echo 'PAGE_BRAND:' . $brand->uuid;
         `);
-        const brandId = fixture.match(/PAGE_BRAND:(\d+)/)?.[1];
+        const brandId = fixture.match(/PAGE_BRAND:([a-f0-9-]{36})/)?.[1];
         expect(brandId).toBeTruthy();
         await loginAs(page, user);
 
@@ -546,11 +638,11 @@ test('E2E-10 · avisos, informes y Studio enlazan sus páginas con un total exac
         expect(previousSecond).toBeTruthy();
 
         const added = artisan(String.raw`
-            $brand = App\Models\Brand::withoutUserScope()->findOrFail(${brandId});
+            $brand = App\Models\Brand::withoutUserScope()->where('uuid', '${brandId}')->firstOrFail();
             $user = App\Models\User::findOrFail($brand->user_id);
             $report = App\Models\Report::factory()->for($user)->for($brand)->create(['status' => App\Models\Report::STATUS_FAILED]);
-            echo 'POLL_REPORT:' . $report->id;
-        `).match(/POLL_REPORT:(\d+)/)?.[1];
+            echo 'POLL_REPORT:' . $report->uuid;
+        `).match(/POLL_REPORT:([a-f0-9-]{36})/)?.[1];
         expect(added).toBeTruthy();
         await expect(firstReport).toHaveAttribute('data-report', added!, { timeout: 12_000 });
         await expect(pagination).toContainText('4 en total');
@@ -566,11 +658,14 @@ test('E2E-10 · avisos, informes y Studio enlazan sus páginas con un total exac
         const pageTwo = new URL(page.url());
         const pageTwoCursor = pageTwo.searchParams.get('cursor');
         expect(pageTwoCursor).toBeTruthy();
-        const refreshed = await page.waitForResponse(response => {
+        const refreshed = await page.waitForResponse((response) => {
             const target = new URL(response.url());
             const partial = response.request().headers()['x-inertia-partial-data'];
-            return target.pathname === '/reports' && target.searchParams.get('cursor') === pageTwoCursor
-                && partial?.split(',').sort().join(',') === 'pagination,polling,reports';
+            return (
+                target.pathname === '/reports' &&
+                target.searchParams.get('cursor') === pageTwoCursor &&
+                partial?.split(',').sort().join(',') === 'pagination,polling,reports'
+            );
         });
         expect(refreshed.ok()).toBe(true);
         await expect(page).toHaveURL(pageTwo.href);
@@ -578,9 +673,13 @@ test('E2E-10 · avisos, informes y Studio enlazan sus páginas con un total exac
         await expect(pagination).toContainText('4 en total');
 
         await page.getByRole('button', { name: 'Generar informe', exact: true }).click();
-        await expect(page).toHaveURL(url => url.pathname === '/reports'
-            && url.searchParams.get('cursor') === null && url.searchParams.get('limit') === '2'
-            && url.searchParams.get('brand_id') === brandId);
+        await expect(page).toHaveURL(
+            (url) =>
+                url.pathname === '/reports' &&
+                url.searchParams.get('cursor') === null &&
+                url.searchParams.get('limit') === '2' &&
+                url.searchParams.get('brand_id') === brandId,
+        );
         await expect(reportRows).toHaveCount(2);
         await expect(firstReport).toContainText('En cola');
         await expect(pagination).toContainText('6 en total');
@@ -590,7 +689,9 @@ test('E2E-10 · avisos, informes y Studio enlazan sus páginas con un total exac
         await expect(page.getByRole('heading', { name: 'QA diseño 3', exact: true })).toBeVisible();
         await expect(page.getByRole('heading', { name: 'QA diseño 1', exact: true })).toHaveCount(0);
         await pagination.getByRole('link', { name: 'Siguiente', exact: true }).click();
-        await expect(page).toHaveURL(url => url.searchParams.get('query') === 'QA' && Boolean(url.searchParams.get('cursor')));
+        await expect(page).toHaveURL(
+            (url) => url.searchParams.get('query') === 'QA' && Boolean(url.searchParams.get('cursor')),
+        );
         await expect(page.getByRole('heading', { name: 'QA diseño 1', exact: true })).toBeVisible();
         await expect(page.getByRole('heading', { name: 'QA diseño 3', exact: true })).toHaveCount(0);
         await expect(pagination).toContainText('3 en total');

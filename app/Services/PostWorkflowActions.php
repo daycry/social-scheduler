@@ -55,7 +55,7 @@ class PostWorkflowActions
     {
         $model = $this->owned($user, $post);
 
-        return ['post_id' => $model->id, 'targets' => $this->manual->content($user, $model)];
+        return ['post_id' => $model->uuid, 'targets' => $this->manual->content($user, $model)];
     }
 
     /** @return array<string, mixed> */
@@ -66,7 +66,7 @@ class PostWorkflowActions
         Ownership::ensure($row !== null);
         $done = $this->manual->markPublished($user, $model, $row, $url);
 
-        return ['post' => $this->presenter->present($model->fresh()), 'target' => ['id' => $done->id, 'status' => $done->status->value, 'external_url' => $done->external_url]];
+        return ['post' => $this->presenter->present($model->fresh()), 'target' => ['id' => $done->uuid, 'status' => $done->status->value, 'external_url' => $done->external_url]];
     }
 
     /** @return array<string, mixed> */

@@ -7,6 +7,7 @@ use App\Models\Studio\Design;
 use App\Models\User;
 use App\Services\Studio\StudioAutomation;
 use App\Services\Studio\StudioService;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -29,7 +30,7 @@ class ManageDesign extends SchedulerTool
     public function schema(JsonSchema $schema): array
     {
         return ['action' => $schema->string()->enum(['duplicate', 'archive', 'restore', 'template', 'instantiate', 'resize', 'variants', 'apply-kit'])->required(),
-            'design_id' => $schema->integer()->min(1)->required(), 'name' => $schema->string()->description('Nombre opcional para duplicate/template/instantiate'),
+            'design_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del diseño')->required(), 'name' => $schema->string()->description('Nombre opcional para duplicate/template/instantiate'),
             'revision' => $schema->integer()->min(1)->description('Obligatoria salvo duplicate/archive/restore'),
             'fields' => $schema->object()->description('Valores literales por cada clave de template_fields; valores vacíos/espacios preservados'),
             'apply_brand_kit' => $schema->boolean(), 'width' => $schema->integer()->min(40)->max(8000), 'height' => $schema->integer()->min(40)->max(8000),
@@ -40,10 +41,10 @@ class ManageDesign extends SchedulerTool
 
     protected function run(Request $request, User $user): array
     {
-        $data = $request->validate(['action' => ['required', 'in:duplicate,archive,restore,template,instantiate,resize,variants,apply-kit'], 'design_id' => ['required', 'integer', 'min:1'], 'name' => ['nullable', 'string', 'max:255']]);
+        $data = $request->validate(['action' => ['required', 'in:duplicate,archive,restore,template,instantiate,resize,variants,apply-kit'], 'design_id' => ['required', PublicId::FORMAT], 'name' => ['nullable', 'string', 'max:255']]);
         $design = $data['action'] === 'restore'
-            ? Design::ownedBy($user->id)->withTrashed()->findOrFail($data['design_id'])
-            : $this->owned(Design::class, $user, $data['design_id'], 'Diseño', masculine: true);
+            ? PublicId::query(Design::ownedBy($user->id)->withTrashed(), $data['design_id'], 'design_id')->firstOrFail()
+            : $this->owned(Design::class, $user, $data['design_id'], 'design_id', 'Diseño', masculine: true);
         $studio = app(StudioService::class);
         if (in_array($data['action'], ['template', 'instantiate', 'resize', 'variants', 'apply-kit'], true)) {
             $payload = $request->all();
@@ -54,7 +55,7 @@ class ManageDesign extends SchedulerTool
         if ($data['action'] === 'archive') {
             $studio->archive($user, $design);
 
-            return ['id' => $design->id, 'archived' => true];
+            return ['id' => $design->uuid, 'archived' => true];
         }
 
         return $studio->present($user, $data['action'] === 'restore' ? $studio->restore($user, $design)

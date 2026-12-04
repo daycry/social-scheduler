@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Studio;
 
 use App\Exceptions\PostValidationException;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\PostRequest;
 use App\Http\Requests\Studio\AttachAssetRequest;
 use App\Http\Requests\Studio\DuplicateDesignRequest;
 use App\Http\Requests\Studio\EditorRequest;
@@ -12,6 +13,7 @@ use App\Http\Requests\Studio\ListDesignsRequest;
 use App\Http\Requests\Studio\ListExportsRequest;
 use App\Http\Requests\Studio\MoveDesignRequest;
 use App\Models\Brand;
+use App\Models\MediaAsset;
 use App\Models\Post;
 use App\Models\Studio\Design;
 use App\Models\Studio\DesignExport;
@@ -30,6 +32,7 @@ use App\Services\Studio\StudioService;
 use App\Services\Studio\StudioSharedFiles;
 use App\Services\Studio\StudioThumbnails;
 use App\Support\CurrentBrand;
+use App\Support\PublicId;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -57,7 +60,7 @@ class StudioController extends Controller
     public function indexBrand(ListDesignsRequest $request, Brand $brand, StudioThumbnails $thumbnails): Response|JsonResponse
     {
         $filters = $request->validated();
-        $designs = $this->studio->designs($request->user(), $brand, $filters, withTotal: ! $request->expectsJson());
+        $designs = $this->studio->designs($request->user(), $brand, PublicId::resolveFields($filters, DesignFolder::ownedBy($request->user()->id)->where('brand_id', $brand->id), ['folder_id']), withTotal: ! $request->expectsJson());
         $designs['designs'] = $thumbnails->decorate($request->user(), $designs['designs']);
         $props = $this->editor->brandProps($request->user(), $brand) + [
             'designs' => $designs,
@@ -71,7 +74,7 @@ class StudioController extends Controller
 
     public function store(Request $request, Brand $brand): JsonResponse|RedirectResponse
     {
-        $design = $this->studio->create($request->user(), $brand, $request->all());
+        $design = $this->studio->create($request->user(), $brand, PublicId::resolveFields($request->all(), DesignFolder::ownedBy($request->user()->id)->where('brand_id', $brand->id), ['folder_id']));
         $message = 'Diseño creado.';
 
         return $request->expectsJson()
@@ -84,7 +87,7 @@ class StudioController extends Controller
         try {
             $data = $request->validate(AttachAssetRequest::RULES + ['request_key' => ['nullable', 'string', 'max:120']]);
             $user = $request->user();
-            $mediaId = (int) $data['media_id'];
+            $mediaId = MediaAsset::ownedBy($user->id)->where('uuid', $data['media_id'])->firstOrFail()->id;
             $result = $idempotency->run(
                 $user,
                 'studio.from-image',
@@ -113,7 +116,7 @@ class StudioController extends Controller
             return redirect()->route('studio.designs.index', $brand)->with('error', $message);
         }
 
-        return redirect()->route('studio.designs.edit', $result['result']['design_id']);
+        return redirect()->route('studio.designs.edit', Design::ownedBy($request->user()->id)->findOrFail($result['result']['design_id']));
     }
 
     public function show(EditorRequest $request, Design $design): JsonResponse
@@ -130,11 +133,11 @@ class StudioController extends Controller
             CurrentBrand::align(request(), (int) $design->brand_id);
         }
 
-        $postId = $request->integer('post_id');
-        if ($postId > 0 && $props['access']['is_owner']) {
+        $postId = $request->validate(['post_id' => ['nullable', PublicId::FORMAT]])['post_id'] ?? null;
+        if ($postId !== null && $props['access']['is_owner']) {
             $props['source_post_id'] = Post::ownedBy($request->user()->id)->where('brand_id', $design->brand_id)
                 ->whereHas('designExport', fn ($query) => $query->where('design_id', $design->id)->where('brand_id', $design->brand_id))
-                ->whereKey($postId)->value('id');
+                ->where('uuid', $postId)->value('uuid');
             $props['source_post_unavailable'] = $props['source_post_id'] === null;
         }
 
@@ -142,7 +145,7 @@ class StudioController extends Controller
         return Inertia::render($props['access']['can_edit'] ? 'Studio/Editor' : 'Studio/Review', $props);
     }
 
-    public function sharedAsset(Request $request, Design $design, int $media): StreamedResponse
+    public function sharedAsset(Request $request, Design $design, string $media): StreamedResponse
     {
         $role = $this->collab->role($request->user(), $design);
         $owner = $this->collab->authorize($request->user(), $design, 'view');
@@ -150,7 +153,7 @@ class StudioController extends Controller
         return $this->shared->asset($owner, $design, $role, $media, $request->header('Range'));
     }
 
-    public function sharedFont(Request $request, Design $design, int $font): StreamedResponse
+    public function sharedFont(Request $request, Design $design, string $font): StreamedResponse
     {
         $role = $this->collab->role($request->user(), $design);
         $owner = $this->collab->authorize($request->user(), $design, 'view');
@@ -160,7 +163,8 @@ class StudioController extends Controller
 
     public function update(Request $request, Design $design): JsonResponse|RedirectResponse
     {
-        $design = $this->studio->update($request->user(), $design, $request->all());
+        $request->validate(['folder_id' => ['nullable', PublicId::FORMAT]]);
+        $design = $this->studio->update($request->user(), $design, $request->except('folder_id'));
 
         return $request->expectsJson() ? response()->json(['design' => $this->studio->present($request->user(), $design)])
             : redirect()->route('studio.designs.edit', $design)->with('success', 'Diseño guardado.');
@@ -170,7 +174,7 @@ class StudioController extends Controller
     {
         $this->studio->archive($request->user(), $design);
 
-        return $request->expectsJson() ? response()->json(['archived' => true]) : redirect()->route('studio.index', ['brand_id' => $design->brand_id]);
+        return $request->expectsJson() ? response()->json(['archived' => true]) : redirect()->route('studio.index', ['brand_id' => $design->brand?->uuid]);
     }
 
     public function duplicate(DuplicateDesignRequest $request, Design $design): JsonResponse|RedirectResponse
@@ -186,7 +190,7 @@ class StudioController extends Controller
         $restored = $this->studio->restore($request->user(), $design);
 
         return $request->expectsJson() ? response()->json(['design' => $this->studio->present($request->user(), $restored)])
-            : redirect()->route('studio.index', ['brand_id' => $design->brand_id]);
+            : redirect()->route('studio.index', ['brand_id' => $design->brand?->uuid]);
     }
 
     public function automation(Request $request, Design $design, string $operation, StudioAutomation $automation): JsonResponse
@@ -212,12 +216,12 @@ class StudioController extends Controller
 
     public function attachAsset(AttachAssetRequest $request, Brand $brand): JsonResponse
     {
-        $asset = $this->assets->attach($request->user(), $brand, (int) $request->validated('media_id'));
+        $asset = $this->assets->attach($request->user(), $brand, MediaAsset::ownedBy($request->user()->id)->where('uuid', $request->validated('media_id'))->firstOrFail()->id);
 
         return response()->json(['asset' => $this->assets->present($brand, $asset)], 201);
     }
 
-    public function assetFile(Request $request, Brand $brand, int $media): StreamedResponse
+    public function assetFile(Request $request, Brand $brand, string $media): StreamedResponse
     {
         return $this->assets->file($request->user(), $brand, $media, $request->header('Range'));
     }
@@ -244,9 +248,9 @@ class StudioController extends Controller
 
     public function moveDesign(MoveDesignRequest $request, Design $design): JsonResponse
     {
-        $moved = $this->studio->moveDesign($request->user(), $design, $request->validated('folder_id'));
+        $moved = $this->studio->moveDesign($request->user(), $design, PublicId::resolve(DesignFolder::ownedBy($request->user()->id)->where('brand_id', $design->brand_id), $request->validated('folder_id'), 'folder_id'));
 
-        return response()->json(['design' => ['id' => $moved->id, 'folder_id' => $moved->folder_id]]);
+        return response()->json(['design' => ['id' => $moved->uuid, 'folder_id' => $moved->folder?->uuid]]);
     }
 
     public function exports(ListExportsRequest $request, Design $design): JsonResponse
@@ -299,9 +303,9 @@ class StudioController extends Controller
 
     public function createPost(Request $request, DesignExport $export): JsonResponse|RedirectResponse
     {
-        $post = $this->exports->createPost($request->user(), $export, $request->all());
+        $post = $this->exports->createPost($request->user(), $export, PostRequest::internalPayload($request->user(), PublicId::resolveFields($request->all(), Post::ownedBy($request->user()->id), ['post_id'])));
 
-        return $request->expectsJson() ? response()->json(['post' => ['id' => $post->id, 'status' => $post->status->value, 'edit_url' => route('posts.edit', $post, absolute: false)]], $request->filled('post_id') ? 200 : 201)
+        return $request->expectsJson() ? response()->json(['post' => ['id' => $post->uuid, 'status' => $post->status->value, 'edit_url' => route('posts.edit', $post, absolute: false)]], $request->filled('post_id') ? 200 : 201)
             : redirect()->route('posts.edit', $post);
     }
 }

@@ -68,7 +68,7 @@ class AggregateAnalytics
         foreach ($brands as $brand) {
             $s = $summaries[$brand->id];
             $rows[] = [
-                'id' => $brand->id,
+                'id' => $brand->uuid,
                 'name' => $brand->name,
                 'networks' => count($s['networks']),
                 'values' => collect($s['cards'])->mapWithKeys(fn (array $c) => [$c['key'] => $c['total']])->all(),

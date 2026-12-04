@@ -31,7 +31,7 @@ class StudioEditor
      */
     public function brandProps(User $user, Brand $brand): array
     {
-        return ['brand' => $brand->only(['id', 'name', 'timezone'])]
+        return ['brand' => (['id' => $brand->uuid] + $brand->only(['name', 'timezone']))]
             + $this->identityProps($user, $brand)
             + ['folders' => $this->studio->folders($user, $brand)];
     }
@@ -57,7 +57,7 @@ class StudioEditor
     public function apiAssets(User $user, Brand $brand): array
     {
         return $this->assets->list($user, $brand)->map(fn ($asset) => $this->assets->present($brand, $asset)
-            + ['file_url' => route('api.studio.assets.file', ['brand' => $brand, 'media' => $asset->id], false)])->all();
+            + ['file_url' => route('api.studio.assets.file', ['brand' => $brand, 'media' => $asset->uuid], false)])->all();
     }
 
     /**
@@ -81,7 +81,7 @@ class StudioEditor
         $presented = $this->studio->present($actor, $design);
 
         if ($role !== 'owner') {
-            $routes = ['asset' => fn (int $id) => route('studio.shared.asset', ['design' => $design->id, 'media' => $id], false), 'font' => fn (int $id) => route('studio.shared.font', ['design' => $design->id, 'font' => $id], false)];
+            $routes = ['asset' => fn (string $id) => route('studio.shared.asset', ['design' => $design->uuid, 'media' => $id], false), 'font' => fn (string $id) => route('studio.shared.font', ['design' => $design->uuid, 'font' => $id], false)];
             $rewritten = $this->shared->rewrite($design, $role, $props['assets'], $props['fonts'], $routes);
             $props['assets'] = $rewritten['assets'];
             $presented['fonts'] = $this->shared->rewrite($design, $role, [], $presented['fonts'], $routes)['fonts'];
@@ -115,7 +115,7 @@ class StudioEditor
         $exports = $this->exports->presentMany($owner, $history->getCollection());
         $pagination = $this->exports->pageMetadata($history);
         if ($role !== 'owner') {
-            $routes = ['asset' => fn (int $id) => route('api.studio.shared.asset', ['design' => $design->id, 'media' => $id], false), 'font' => fn (int $id) => route('api.studio.shared.font', ['design' => $design->id, 'font' => $id], false)];
+            $routes = ['asset' => fn (string $id) => route('api.studio.shared.asset', ['design' => $design->uuid, 'media' => $id], false), 'font' => fn (string $id) => route('api.studio.shared.font', ['design' => $design->uuid, 'font' => $id], false)];
             $assets = $this->shared->rewrite($design, $role, $assets, [], $routes, true)['assets'];
             $presented['fonts'] = $this->shared->rewrite($design, $role, [], $presented['fonts'], $routes, true)['fonts'];
             $kit = ['palette' => $role === 'editor' ? $kit['palette'] : [], 'fonts' => $role === 'editor' ? $kit['fonts'] : [], 'logos' => [], 'guidelines' => '', 'voice' => ''];

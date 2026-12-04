@@ -295,7 +295,7 @@ class StudioAutomation
         }
         foreach ($reference['logos'] ?? [] as $index => $id) {
             if (isset($kit['logos'][$index]) && $id !== $kit['logos'][$index]) {
-                $logoMap[$id] = $this->assets->owned($user, $brand, $kit['logos'][$index]);
+                $logoMap[$id] = $this->assets->ownedByUuid($user, $brand, $kit['logos'][$index]);
             }
         }
         foreach ($document['pages'] as &$page) {
@@ -323,7 +323,7 @@ class StudioAutomation
                 if (! $asset->width || ! $asset->height) {
                     throw ValidationException::withMessages(['apply_brand_kit' => ['El logo no tiene dimensiones válidas.']]);
                 }
-                $element['asset_id'] = $asset->id;
+                $element['asset_id'] = $asset->uuid;
                 $element['scaleX'] = ($element['scaleX'] ?? 1) * $element['width'] / $asset->width;
                 $element['scaleY'] = ($element['scaleY'] ?? 1) * $element['height'] / $asset->height;
                 $element['width'] = $asset->width;

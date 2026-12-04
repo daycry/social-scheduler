@@ -4,9 +4,13 @@ namespace App\Mcp\Tools;
 
 use App\Mcp\Abilities;
 use App\Models\Autolist;
+use App\Models\MediaAsset;
+use App\Models\PostTemplate;
+use App\Models\SocialAccount;
 use App\Models\User;
 use App\Services\AutolistService;
 use App\Support\CursorPage;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use InvalidArgumentException;
 use Laravel\Mcp\Request;
@@ -39,17 +43,17 @@ class ManageAutolist extends SchedulerTool
         return [
             'action' => $schema->string()->enum(self::ACTIONS)->required(),
             ...$this->brandSchema($schema, 'Marca (create; filtro en list)'),
-            'autolist_id' => $schema->integer()->description('update, delete, add_item, remove_item, generate'),
+            'autolist_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la autolista. update, delete, add_item, remove_item, generate'),
             'name' => $schema->string()->description('create: nombre (hasta 120 caracteres)'),
             'recycle' => $schema->boolean()->description('create/update: volver a empezar la cola al acabarla'),
             'active' => $schema->boolean()->description('update: activa o pausa la lista'),
             'rss_url' => $schema->string()->description('create/update: URL http(s) de un feed RSS o Atom publico (vacio en update lo quita). list devuelve rss_checked_at y rss_error del ultimo sondeo'),
-            'targets' => $schema->array()->items($schema->object(['account_id' => $schema->integer()->required(), 'content_type' => $schema->string()->required()]))->description('create: destinos; los tipos validos salen de list_accounts'),
+            'targets' => $schema->array()->items($schema->object(['account_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la cuenta')->required(), 'content_type' => $schema->string()->required()]))->description('create: destinos; los tipos validos salen de list_accounts'),
             'slots' => $schema->array()->items($schema->object(['day' => $schema->integer()->min(1)->max(7)->required(), 'time' => $schema->string()->description('HH:MM')->required()]))->description('create: franjas semanales (dia ISO 1=lunes)'),
-            'post_template_id' => $schema->integer()->description('add_item: plantilla de la Biblioteca de la marca'),
+            'post_template_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la plantilla de publicación. add_item: plantilla de la Biblioteca de la marca'),
             'text' => $schema->string()->description('add_item: texto del elemento (si no hay plantilla)'),
-            'media' => $schema->array()->items($schema->integer())->description('add_item: ids de media propia lista'),
-            'item_id' => $schema->integer()->description('remove_item'),
+            'media' => $schema->array()->items($schema->string()->format(PublicId::FORMAT))->description('add_item: UUID de recursos propios listos'),
+            'item_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del elemento de la autolista. remove_item'),
             'limit' => $schema->integer()->description('list: cuantas devolver (1-100, por defecto 50)'),
             'cursor' => $schema->string()->description('list: el next_cursor de la pagina anterior'),
         ];
@@ -69,14 +73,16 @@ class ManageAutolist extends SchedulerTool
         }
 
         if ($action === 'create') {
-            $data = $request->validate(AutolistService::createRules());
-            $list = $lists->create($user, $this->brandFrom($request, $user), $data['name'], $data['targets'], $data['slots'], (bool) ($data['recycle'] ?? false), $data['rss_url'] ?? null);
+            $data = $request->validate(['targets.*.account_id' => ['required', PublicId::FORMAT]] + AutolistService::createRules());
+            $brand = $this->brandFrom($request, $user);
+            $data = PublicId::resolveFields($data, SocialAccount::ownedBy($user->id)->where('brand_id', $brand->id), ['targets.*.account_id']);
+            $list = $lists->create($user, $brand, $data['name'], $data['targets'], $data['slots'], (bool) ($data['recycle'] ?? false), $data['rss_url'] ?? null);
 
-            return $lists->present($list->load('items.template'));
+            return $lists->present($list);
         }
 
         /** @var Autolist $list */
-        $list = $this->owned(Autolist::class, $user, $request->get('autolist_id'), 'Autolista');
+        $list = $this->owned(Autolist::class, $user, $request->get('autolist_id'), 'autolist_id', 'Autolista');
 
         switch ($action) {
             case 'update':
@@ -89,18 +95,20 @@ class ManageAutolist extends SchedulerTool
             case 'delete':
                 $lists->delete($list);
 
-                return ['id' => $list->id, 'deleted' => true];
+                return ['id' => $list->uuid, 'deleted' => true];
             case 'add_item':
-                $data = $request->validate(AutolistService::itemRules());
-                $lists->addItem($user, $list, isset($data['post_template_id']) ? (int) $data['post_template_id'] : null, $data['text'] ?? null, $data['media'] ?? []);
+                $data = $request->validate(['post_template_id' => ['nullable', PublicId::FORMAT], 'media.*' => [PublicId::FORMAT]] + AutolistService::itemRules());
+                $data = PublicId::resolveFields($data, MediaAsset::ownedBy($user->id), ['media.*']);
+                $templateId = PublicId::resolve(PostTemplate::ownedBy($user->id)->where('brand_id', $list->brand_id), $data['post_template_id'] ?? null, 'post_template_id');
+                $lists->addItem($user, $list, $templateId, $data['text'] ?? null, $data['media'] ?? []);
                 break;
             case 'remove_item':
-                $lists->removeItem($list, (int) $request->validate(['item_id' => ['required', 'integer']])['item_id']);
+                $lists->removeItem($list, PublicId::query($list->items()->getQuery(), $request->get('item_id'), 'item_id')->value('id') ?? 0);
                 break;
             case 'generate':
-                return ['id' => $list->id] + $lists->generate($list);
+                return ['id' => $list->uuid] + $lists->generate($list);
         }
 
-        return $lists->present($list->fresh()->load('items.template'));
+        return $lists->present($list->fresh());
     }
 }

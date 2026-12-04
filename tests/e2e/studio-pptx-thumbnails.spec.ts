@@ -85,7 +85,7 @@ const captionsDocument = () => ({ schema_version: 2, width: 320, height: 180, ti
     style: { fontFamily: 'Arial', fontSize: 24, fill: '#ffffff' }, cues: [{ id: 'cue_a', start: 0.25, end: 1.25, text: 'Hola a todos' }, { id: 'cue_b', start: 1.5, end: 2.5, text: 'Hasta pronto' }],
 } }, pages: [{ id: 'one', name: 'Una', duration: 5, background: '#000000', elements: [] }] });
 
-async function openCaptions(page: Page, brandId: number, name: string) {
+async function openCaptions(page: Page, brandId: string, name: string) {
     await page.goto(`/studio?brand_id=${brandId}`);
     const design = (await call(page, 'POST', `/brands/${brandId}/studio/designs`, { name, document: captionsDocument() })).design;
     await page.goto(`/studio/designs/${design.id}/edit`);

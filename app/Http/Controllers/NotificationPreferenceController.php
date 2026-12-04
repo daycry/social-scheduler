@@ -49,14 +49,14 @@ class NotificationPreferenceController extends Controller
         return to_route('profile.notifications');
     }
 
-    public function confirmUnsubscribe(Request $request, int $user): HttpResponse
+    public function confirmUnsubscribe(Request $request, string $user): HttpResponse
     {
         return response()->view('unsubscribe', self::page(false, $request->fullUrl()), 200, ['X-Robots-Tag' => 'noindex']);
     }
 
-    public function unsubscribe(int $user): HttpResponse
+    public function unsubscribe(string $user): HttpResponse
     {
-        User::query()->whereKey($user)->update(['notify_weekly_digest' => false]);
+        User::query()->where('uuid', $user)->update(['notify_weekly_digest' => false]);
 
         return response()->view('unsubscribe', self::page(true), 200, ['X-Robots-Tag' => 'noindex']);
     }

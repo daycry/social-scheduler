@@ -91,7 +91,7 @@ test('TikTokOptions: en fotos no hay Duet ni Stitch y is_aigc va en el nivel sup
 test('TikTokOptions: la validacion del destino rechaza lo que la cuenta no admite y el contenido de marca privado', function () {
     // Sin media el destino siempre trae su error de media: se comprueba solo lo relativo a las opciones.
     $validate = fn (array $options, string $type = 'tiktok_video') => $this->actingAs($this->user)->postJson(route('brands.posts.validate', $this->brand, false), [
-        'schedule' => false, 'targets' => [['account_id' => $this->account->id, 'content_type' => $type, 'options' => $options]],
+        'schedule' => false, 'targets' => [['account_id' => $this->account->uuid, 'content_type' => $type, 'options' => $options]],
     ]);
 
     // Cuenta en modo borrador: la opcion no se acepta.
@@ -110,7 +110,7 @@ test('TikTokOptions: la validacion del destino rechaza lo que la cuenta no admit
 test('TikTokOptions: las opciones de TikTok y de YouTube no se aceptan en otra red', function () {
     $ig = SocialAccount::factory()->for($this->user)->create(['brand_id' => $this->brand->id, 'network' => Network::Instagram]);
     $r = $this->actingAs($this->user)->postJson(route('brands.posts.validate', $this->brand, false), [
-        'schedule' => false, 'targets' => [['account_id' => $ig->id, 'content_type' => 'instagram_image', 'options' => ['is_aigc' => true, 'notify_subscribers' => true]]],
+        'schedule' => false, 'targets' => [['account_id' => $ig->uuid, 'content_type' => 'instagram_image', 'options' => ['is_aigc' => true, 'notify_subscribers' => true]]],
     ]);
 
     expect(json_encode($r->json('errors')))->toContain('is_aigc solo existe en TikTok')->toContain('notify_subscribers solo existe en YouTube');

@@ -46,6 +46,7 @@ use App\Models\Report;
 use App\Models\User;
 use App\Notifications\QueueJobFailedAlert;
 use App\Services\Auth\Social\FakeSocialiteProvider;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder;
@@ -58,6 +59,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Passkeys\Events\PasskeyDeleted;
 use Laravel\Passkeys\Events\PasskeyRegistered;
@@ -155,6 +157,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        VerifyEmail::createUrlUsing(fn (User $user) => URL::temporarySignedRoute(
+            'verification.verify',
+            now()->addMinutes(config('auth.verification.expire', 60)),
+            ['id' => $user->uuid, 'hash' => sha1($user->getEmailForVerification())],
+        ));
+
         Model::preventLazyLoading(! $this->app->isProduction());
 
         Builder::macro('whereLikeEscaped', function (string $column, string $text, string $boolean = 'and'): Builder {

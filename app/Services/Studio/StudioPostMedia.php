@@ -47,8 +47,8 @@ class StudioPostMedia
             throw new PostValidationException(['post' => ['La publicación ya contiene una exportación más reciente de este diseño.']]);
         }
 
-        $previousIds = array_map('intval', $previous->media_ids ?? []);
-        $exportIds = array_map('intval', $export->media_ids);
+        $previousIds = DesignExport::internalMediaIds($user->id, $previous->media_ids ?? []);
+        $exportIds = DesignExport::internalMediaIds($user->id, $export->media_ids);
         $pageFiles = $this->matchingPages($previous, $export, $previousIds, $exportIds);
         $targets = $targets->values()->load('mediaItems');
         $data = $this->planner->dataFromPost($post, [
@@ -87,7 +87,7 @@ class StudioPostMedia
         $newByPage = array_combine($export->pages, $exportIds);
         $matching = [];
         foreach ($previous->pages as $index => $page) {
-            if (isset($newByPage[$page])) {
+            if ($previousIds[$index] !== null && isset($newByPage[$page])) {
                 $matching[$previousIds[$index]] = $newByPage[$page];
             }
         }

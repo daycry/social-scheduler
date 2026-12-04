@@ -4,9 +4,9 @@ import { normalizeChartBinding, projectCategoricalChart } from '../../resources/
 import { datasetNumber } from '../../resources/js/Studio/dataset-table.js';
 
 const sha = 'a'.repeat(64);
-const binding = () => ({ dataset: { id: 7, revision: 3, sha256: sha }, category_column: 'category', series_columns: ['value'] });
+const binding = () => ({ dataset: { id: '01938900-0000-7000-8000-000000000007', revision: 3, sha256: sha }, category_column: 'category', series_columns: ['value'] });
 const table = () => ({ columns: [{ id: 'category', label: 'Categoría' }, { id: 'value', label: 'Valor' }], rows: [{ id: 'r1', values: ['A', datasetNumber('1.0')] }] });
-const snapshot = (data = table()) => ({ id: 7, revision: 3, sha256: sha, table: data });
+const snapshot = (data = table()) => ({ id: '01938900-0000-7000-8000-000000000007', revision: 3, sha256: sha, table: data });
 
 test('binding normalizes a fixed identity and explicit default precision into own immutable data', () => {
     const source = binding();
@@ -14,8 +14,8 @@ test('binding normalizes a fixed identity and explicit default precision into ow
     assert.deepEqual(result, { ...source, precision: 'safe' });
     assert.notEqual(result, source);
     assert.ok(Object.isFrozen(result) && Object.isFrozen(result.dataset) && Object.isFrozen(result.series_columns));
-    source.dataset.id = 9; source.series_columns[0] = 'other';
-    assert.equal(result.dataset.id, 7); assert.deepEqual(result.series_columns, ['value']);
+    source.dataset.id = '01938900-0000-7000-8000-000000000009'; source.series_columns[0] = 'other';
+    assert.equal(result.dataset.id, '01938900-0000-7000-8000-000000000007'); assert.deepEqual(result.series_columns, ['value']);
 });
 
 test('binding rejects invalid reference identity and unknown fields', () => {
@@ -96,12 +96,12 @@ test('projection preserves row identity Unicode labels raw numbers negatives zer
 });
 
 test('projection rejects snapshot identity mismatches and incomplete or ambiguous envelopes before reading cells', () => {
-    for (const change of [{ id: 8 }, { revision: 4 }, { sha256: 'b'.repeat(64) }, { extra: true }, { rows: [] }]) {
+    for (const change of [{ id: '01938900-0000-7000-8000-000000000008' }, { revision: 4 }, { sha256: 'b'.repeat(64) }, { extra: true }, { rows: [] }]) {
         assert.throws(() => projectCategoricalChart(binding(), { ...snapshot(), ...change }), TypeError);
     }
     const missing = snapshot(); delete missing.revision;
     assert.throws(() => projectCategoricalChart(binding(), missing), TypeError);
-    let calls = 0; const bad = { id: 8, revision: 3, sha256: sha };
+    let calls = 0; const bad = { id: '01938900-0000-7000-8000-000000000008', revision: 3, sha256: sha };
     Object.defineProperty(bad, 'table', { enumerable: true, get() { calls++; return table(); } });
     assert.throws(() => projectCategoricalChart(binding(), bad), TypeError); assert.equal(calls, 0);
 });
@@ -166,9 +166,9 @@ test('projection returns deeply immutable own data detached from externally muta
     const result = projectCategoricalChart(input, snapshot(source));
     const assertFrozen = value => { if (value && typeof value === 'object') { assert.ok(Object.isFrozen(value)); for (const child of Object.values(value)) assertFrozen(child); } };
     assertFrozen(result);
-    source.columns[0].label = 'changed'; source.rows[0].id = 'changed'; source.rows[0].values[0] = 'changed'; input.dataset.id = 99;
+    source.columns[0].label = 'changed'; source.rows[0].id = 'changed'; source.rows[0].values[0] = 'changed'; input.dataset.id = '01938900-0000-7000-8000-000000000099';
     assert.equal(result.category_column.label, 'Categoría'); assert.equal(result.categories[0].row_id, 'r1');
-    assert.equal(result.categories[0].label, 'A'); assert.equal(result.dataset.id, 7);
+    assert.equal(result.categories[0].label, 'A'); assert.equal(result.dataset.id, '01938900-0000-7000-8000-000000000007');
     assert.throws(() => { result.series[0].values[0].raw = 'mutated'; }, TypeError);
 });
 

@@ -1,16 +1,25 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { artisan, cleanCanvaMedia, cleanComposerBrands, e2eUser, expectNoOverflow, loginAs, seedComposerBrand, stamp } from './helpers';
+import {
+    artisan,
+    cleanCanvaMedia,
+    cleanComposerBrands,
+    e2eUser,
+    expectNoOverflow,
+    loginAs,
+    seedComposerBrand,
+    stamp,
+} from './helpers';
 import { runRoot } from './isolated/runtime';
 
-async function openNewDesign(page: Page, brandId: number, name: string) {
+async function openNewDesign(page: Page, brandId: string, name: string) {
     await page.goto(`/studio?brand_id=${brandId}`);
     await page.getByRole('button', { name: 'Nuevo diseño', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Nuevo diseño' });
     await dialog.getByLabel('Nombre', { exact: true }).fill(name);
     await dialog.getByRole('button', { name: 'Crear diseño', exact: true }).click();
-    await expect(page).toHaveURL(/\/studio\/designs\/\d+\/edit$/);
+    await expect(page).toHaveURL(/\/studio\/designs\/[a-f0-9-]{36}\/edit$/);
     await expect(page.getByLabel('Nombre del diseño')).toHaveValue(name);
 }
 
@@ -28,7 +37,7 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
             await openNewDesign(page, brand.id, 'Diseño vinculado');
             const designPath = new URL(page.url()).pathname;
             await page.getByRole('button', { name: 'Usar en publicación', exact: true }).click();
-            await expect(page).toHaveURL(/\/posts\/\d+\/edit$/);
+            await expect(page).toHaveURL(/\/posts\/[a-f0-9-]{36}\/edit$/);
             const postPath = new URL(page.url()).pathname;
             const thumbnail = page.locator('aside img');
             await expect(thumbnail).toBeVisible();
@@ -48,36 +57,53 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
             await page.getByLabel('Contenido del texto', { exact: true }).fill('Segunda versión');
             await action.click();
             const exportDialog = page.getByRole('dialog', { name: 'Exportar diseño' });
-            const registration = page.waitForResponse(response => response.request().method() === 'POST'
-                && new URL(response.url()).pathname.endsWith('/exports'));
-            const update = page.waitForResponse(response => response.request().method() === 'POST'
-                && /\/studio\/exports\/\d+\/post$/.test(new URL(response.url()).pathname));
+            const registration = page.waitForResponse(
+                (response) =>
+                    response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/exports'),
+            );
+            const update = page.waitForResponse(
+                (response) =>
+                    response.request().method() === 'POST' &&
+                    /\/studio\/exports\/[a-f0-9-]{36}\/post$/.test(new URL(response.url()).pathname),
+            );
             await exportDialog.getByRole('button', { name: 'Actualizar publicación', exact: true }).click();
             const exported = await (await registration).json();
             const response = await update;
             expect(response.status()).toBe(200);
             expect((await response.json()).post.edit_url).toBe(postPath);
 
-            await expect(page).toHaveURL(url => url.pathname === postPath);
+            await expect(page).toHaveURL((url) => url.pathname === postPath);
             await expect(thumbnail).not.toHaveAttribute('src', firstPreview!);
             await expect(thumbnail).toHaveAttribute('src', new RegExp(`/media/${exported.export.media_ids[0]}(?:/|$)`));
             await expect(page.getByRole('button', { name: 'Quitar', exact: true })).toHaveCount(1);
             await capture(page, info, 'publicación-reexportada');
 
-            const postId = Number(postPath.match(/\/posts\/(\d+)\/edit$/)?.[1]);
-            expect(postId).toBeGreaterThan(0);
-            artisan(String.raw`App\Models\Post::withoutUserScope()->where('brand_id', ${brand.id})->findOrFail(${postId})->forceFill(['status' => 'publicada'])->save();`);
+            const postId = postPath.match(/\/posts\/([a-f0-9-]{36})\/edit$/)?.[1];
+            expect(postId).toMatch(/^[a-f0-9-]{36}$/);
+            artisan(
+                String.raw`App\Models\Post::withoutUserScope()->where('brand_id', App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail()->id)->where('uuid', '${postId}')->firstOrFail()->forceFill(['status' => 'publicada'])->save();`,
+            );
             await page.getByRole('link', { name: 'Editar en el Estudio' }).click();
             await page.getByRole('button', { name: 'Actualizar publicación', exact: true }).click();
-            const publishedAttempt = page.waitForResponse(response => response.request().method() === 'POST'
-                && /\/studio\/exports\/\d+\/post$/.test(new URL(response.url()).pathname));
+            const publishedAttempt = page.waitForResponse(
+                (response) =>
+                    response.request().method() === 'POST' &&
+                    /\/studio\/exports\/[a-f0-9-]{36}\/post$/.test(new URL(response.url()).pathname),
+            );
             await exportDialog.getByRole('button', { name: 'Actualizar publicación', exact: true }).click();
             expect((await publishedAttempt).status()).toBe(422);
-            await expect(exportDialog.getByRole('alert')).toContainText('La publicación ya se ha publicado o se está publicando');
+            await expect(exportDialog.getByRole('alert')).toContainText(
+                'La publicación ya se ha publicado o se está publicando',
+            );
             const failedExportPath = new URL((await publishedAttempt).url()).pathname;
-            const draftAttempt = page.waitForResponse(response => response.request().method() === 'POST'
-                && new URL(response.url()).pathname === failedExportPath);
-            const recovery = exportDialog.getByRole('button', { name: 'Crear borrador con esta exportación', exact: true });
+            const draftAttempt = page.waitForResponse(
+                (response) =>
+                    response.request().method() === 'POST' && new URL(response.url()).pathname === failedExportPath,
+            );
+            const recovery = exportDialog.getByRole('button', {
+                name: 'Crear borrador con esta exportación',
+                exact: true,
+            });
             await expect(recovery).toBeFocused();
             await recovery.click();
             const draft = await draftAttempt;
@@ -85,7 +111,7 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
             expect(draft.request().postDataJSON()).toEqual({});
             const draftPath = (await draft.json()).post.edit_url;
             expect(draftPath).not.toBe(postPath);
-            await expect(page).toHaveURL(url => url.pathname === draftPath);
+            await expect(page).toHaveURL((url) => url.pathname === draftPath);
             await expect(page.getByRole('link', { name: 'Editar en el Estudio' })).toBeVisible();
         } finally {
             cleanComposerBrands(owner.email);
@@ -100,7 +126,7 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
         fs.writeFileSync(canvaFlag, 'Canva falso');
         try {
             await loginAs(page, owner);
-            artisan(String.raw`$brand = App\Models\Brand::withoutUserScope()->findOrFail(${brand.id});
+            artisan(String.raw`$brand = App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail();
                 App\Models\Canva\CanvaConnection::create(['user_id' => $brand->user_id, 'brand_id' => $brand->id,
                     'access_token' => 'e2e-canva-access', 'refresh_token' => 'e2e-canva-refresh', 'expires_at' => now()->addHour(),
                     'scopes' => config('services.canva.scopes'), 'capabilities' => [], 'capabilities_at' => now(), 'status' => 'active']);`);
@@ -113,13 +139,23 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
 
             for (let attempt = 0; attempt < 2; attempt++) {
                 await page.goto(`/brands/${brand.id}/canva`);
-                const start = page.waitForResponse(response => response.request().method() === 'POST'
-                    && new URL(response.url()).pathname.endsWith('/canva/exports'));
-                await page.getByTestId('canva-design-DAFe2eRebaj1').getByRole('button', { name: 'Exportar a la biblioteca' }).click();
+                const start = page.waitForResponse(
+                    (response) =>
+                        response.request().method() === 'POST' &&
+                        new URL(response.url()).pathname.endsWith('/canva/exports'),
+                );
+                await page
+                    .getByTestId('canva-design-DAFe2eRebaj1')
+                    .getByRole('button', { name: 'Exportar a la biblioteca' })
+                    .click();
                 const { job } = await (await start).json();
                 const card = page.getByTestId(`canva-job-${job.id}`);
                 await expect(card.getByRole('status')).toHaveText('En cola');
-                expect(artisan(String.raw`for ($i = 0; $i < 40 && ($job = Illuminate\Support\Facades\Queue::connection('database')->pop('media')); $i++) { $job->fire(); } echo 'QUEUE:done';`)).toContain('QUEUE:done');
+                expect(
+                    artisan(
+                        String.raw`for ($i = 0; $i < 40 && ($job = Illuminate\Support\Facades\Queue::connection('database')->pop('media')); $i++) { $job->fire(); } echo 'QUEUE:done';`,
+                    ),
+                ).toContain('QUEUE:done');
                 await expect(card.getByRole('status')).toHaveText('Listo', { timeout: 20_000 });
                 await page.goto(designPath);
                 await page.getByRole('tab', { name: 'Recursos', exact: true }).click();
@@ -142,31 +178,36 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
             await loginAs(page, owner);
             await openNewDesign(page, brand.id, 'Diseño para una red');
             await page.getByRole('button', { name: 'Usar en publicación', exact: true }).click();
-            await expect(page).toHaveURL(/\/posts\/\d+\/edit$/);
+            await expect(page).toHaveURL(/\/posts\/[a-f0-9-]{36}\/edit$/);
             const postPath = new URL(page.url()).pathname;
-            const postId = Number(postPath.match(/\/posts\/(\d+)\/edit$/)?.[1]);
-            const ids = JSON.parse(artisan(String.raw`
-                $post = App\Models\Post::withoutUserScope()->findOrFail(${postId});
-                $account = App\Models\SocialAccount::withoutUserScope()->where('brand_id', ${brand.id})->where('network', 'facebook')->sole();
+            const postId = postPath.match(/\/posts\/([a-f0-9-]{36})\/edit$/)?.[1];
+            const ids = JSON.parse(
+                artisan(String.raw`
+                $post = App\Models\Post::withoutUserScope()->where('uuid', '${postId}')->firstOrFail();
+                $account = App\Models\SocialAccount::withoutUserScope()->where('brand_id', App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail()->id)->where('network', 'facebook')->sole();
                 app(App\Services\PostService::class)->update($post->user, $post, ['media' => $post->media->modelKeys(), 'targets' => [
                     ['account_id' => $account->id, 'content_type' => 'facebook_photo']
                 ]]);
-                echo json_encode(['account' => $account->id, 'origin' => $post->design_export_id]);
-            `));
+                echo json_encode(['account' => $account->uuid, 'origin' => $post->design_export_id]);
+            `),
+            );
             await page.reload();
             await page.getByRole('button', { name: 'Editar por red', exact: true }).click();
             await page.getByTestId(`tab-${ids.account}`).click();
             await page.getByTestId('target-media-customize').click();
             await page.getByTestId('target-media-reset').click();
             await page.getByTestId('target-media-customize').click();
-            const saved = page.waitForResponse(response => response.request().method() === 'PUT'
-                && new URL(response.url()).pathname === postPath.replace(/\/edit$/, ''));
+            const saved = page.waitForResponse(
+                (response) =>
+                    response.request().method() === 'PUT' &&
+                    new URL(response.url()).pathname === postPath.replace(/\/edit$/, ''),
+            );
             await page.getByRole('button', { name: 'Más acciones de publicación', exact: true }).click();
             await page.getByRole('menuitem', { name: 'Guardar borrador', exact: true }).click();
             expect((await saved).status()).toBe(303);
             await expect(page.getByRole('status').filter({ hasText: 'Borrador guardado.' })).toBeVisible();
             const origin = artisan(String.raw`
-                echo json_encode(App\Models\Post::withoutUserScope()->findOrFail(${postId})->targets()->sole()->mediaItems()->sole()->design_export_id);
+                echo json_encode(App\Models\Post::withoutUserScope()->where('uuid', '${postId}')->firstOrFail()->targets()->sole()->mediaItems()->sole()->design_export_id);
             `);
             expect(JSON.parse(origin)).toBe(ids.origin);
         } finally {
@@ -174,7 +215,10 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
         }
     });
 
-    test('T-106 · biblioteca · subir desde el compositor y elegir el mismo archivo', async ({ page, context }, info) => {
+    test('T-106 · biblioteca · subir desde el compositor y elegir el mismo archivo', async ({
+        page,
+        context,
+    }, info) => {
         const owner = e2eUser(info.project.name);
         cleanComposerBrands(owner.email);
         const brand = seedComposerBrand(owner.email, `shared-upload-${stamp()}-${info.project.name}`);
@@ -184,15 +228,24 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
             const composerFile = page.getByTestId('editor-toolbar').locator('input[type="file"]');
             const assetPath = `/brands/${brand.id}/studio/assets`;
             let failFirstLink!: () => void;
-            const pendingLink = new Promise<void>(resolve => { failFirstLink = resolve; });
-            await page.route(`**${assetPath}`, async route => {
-                await pendingLink;
-                await route.fulfill({ status: 503, json: { message: 'Temporalmente no disponible' } });
-            }, { times: 1 });
-            const firstAttempt = page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname === assetPath);
+            const pendingLink = new Promise<void>((resolve) => {
+                failFirstLink = resolve;
+            });
+            await page.route(
+                `**${assetPath}`,
+                async (route) => {
+                    await pendingLink;
+                    await route.fulfill({ status: 503, json: { message: 'Temporalmente no disponible' } });
+                },
+                { times: 1 },
+            );
+            const firstAttempt = page.waitForRequest(
+                (request) => request.method() === 'POST' && new URL(request.url()).pathname === assetPath,
+            );
             try {
                 await composerFile.setInputFiles({
-                    name: 'imagen-del-compositor.png', mimeType: 'image/png',
+                    name: 'imagen-del-compositor.png',
+                    mimeType: 'image/png',
                     buffer: fs.readFileSync(path.resolve('tests/Fixtures/images/astronaut.png')),
                 });
                 await firstAttempt;
@@ -201,21 +254,36 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
             } finally {
                 failFirstLink();
             }
-            const linked = page.waitForResponse(response => response.request().method() === 'POST'
-                && new URL(response.url()).pathname === assetPath && response.status() === 201);
-            await page.getByRole('button', { name: 'Reintentar vínculo de imagen-del-compositor.png', exact: true }).click();
+            const linked = page.waitForResponse(
+                (response) =>
+                    response.request().method() === 'POST' &&
+                    new URL(response.url()).pathname === assetPath &&
+                    response.status() === 201,
+            );
+            await page
+                .getByRole('button', { name: 'Reintentar vínculo de imagen-del-compositor.png', exact: true })
+                .click();
             const attachment = await linked;
             expect(attachment.status()).toBe(201);
             const { asset } = await attachment.json();
-            const repeated = await page.evaluate(async ({ assetPath, id }) => {
-                const token = decodeURIComponent((document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]+)/) ?? [])[1] ?? '');
-                const response = await fetch(assetPath, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-XSRF-TOKEN': token },
-                    body: JSON.stringify({ media_id: id }),
-                });
-                return { status: response.status, id: (await response.json()).asset?.id };
-            }, { assetPath, id: Number(asset.id) });
+            const repeated = await page.evaluate(
+                async ({ assetPath, id }) => {
+                    const token = decodeURIComponent(
+                        (document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]+)/) ?? [])[1] ?? '',
+                    );
+                    const response = await fetch(assetPath, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            Accept: 'application/json',
+                            'X-XSRF-TOKEN': token,
+                        },
+                        body: JSON.stringify({ media_id: id }),
+                    });
+                    return { status: response.status, id: (await response.json()).asset?.id };
+                },
+                { assetPath, id: asset.id },
+            );
             expect(repeated).toEqual({ status: 201, id: asset.id });
             await expect(page.getByRole('button', { name: 'Quitar', exact: true })).toHaveCount(1);
 
@@ -243,10 +311,15 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
 
             const openImage = async (source: Page) => {
                 const newTab = source.waitForEvent('popup');
-                await source.getByRole('button', { name: 'Abrir en el Estudio, imagen-del-compositor.png, abre en una pestaña nueva', exact: true }).click();
+                await source
+                    .getByRole('button', {
+                        name: 'Abrir en el Estudio, imagen-del-compositor.png, abre en una pestaña nueva',
+                        exact: true,
+                    })
+                    .click();
                 const studio = await newTab;
                 try {
-                    await expect(studio).toHaveURL(/\/studio\/designs\/\d+\/edit$/);
+                    await expect(studio).toHaveURL(/\/studio\/designs\/[a-f0-9-]{36}\/edit$/);
                     await expect(studio.getByLabel('Nombre del diseño')).toHaveValue('imagen-del-compositor.png');
                     await expect(studio.getByTestId('studio-layer')).toHaveCount(1);
                 } finally {
@@ -255,12 +328,19 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
             };
             const text = page.getByLabel('Texto', { exact: true });
             await text.fill('Borrador todavía sin guardar');
-            const openInStudio = page.getByRole('button', { name: 'Abrir en el Estudio, imagen-del-compositor.png, abre en una pestaña nueva', exact: true });
-            await context.route('**/studio/designs/from-image', async route => {
-                const form = new URLSearchParams(route.request().postData() ?? '');
-                form.set('media_id', '2147483647');
-                await route.continue({ postData: form.toString() });
-            }, { times: 1 });
+            const openInStudio = page.getByRole('button', {
+                name: 'Abrir en el Estudio, imagen-del-compositor.png, abre en una pestaña nueva',
+                exact: true,
+            });
+            await context.route(
+                '**/studio/designs/from-image',
+                async (route) => {
+                    const form = new URLSearchParams(route.request().postData() ?? '');
+                    form.set('media_id', '01938900-0000-7000-8000-000000000404');
+                    await route.continue({ postData: form.toString() });
+                },
+                { times: 1 },
+            );
             await openInStudio.focus();
             const popup = page.waitForEvent('popup');
             await openInStudio.click();
@@ -280,8 +360,8 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
             await expect(page).toHaveURL(/\/posts\/create$/);
             await expect(page.getByRole('button', { name: 'Quitar', exact: true })).toHaveCount(1);
 
-            artisan(String.raw`$b = App\Models\Brand::withoutUserScope()->findOrFail(${brand.id});
-                app(App\Services\LibraryService::class)->store($b->user, $b, 'Plantilla con imagen', null, [${Number(asset.id)}]);`);
+            artisan(String.raw`$b = App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail();
+                app(App\Services\LibraryService::class)->store($b->user, $b, 'Plantilla con imagen', null, [App\Models\MediaAsset::withoutUserScope()->where('uuid', '${asset.id}')->firstOrFail()->id]);`);
             const library = await context.newPage();
             try {
                 await library.goto(`/library?brand_id=${brand.id}`);
@@ -303,7 +383,7 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
             await loginAs(page, owner);
             await openNewDesign(page, brand.id, 'Diseño para volver a adjuntar');
             await page.getByRole('button', { name: 'Usar en publicación', exact: true }).click();
-            await expect(page).toHaveURL(/\/posts\/\d+\/edit$/);
+            await expect(page).toHaveURL(/\/posts\/[a-f0-9-]{36}\/edit$/);
             const postPath = new URL(page.url()).pathname;
             const thumbnail = page.locator('aside img');
             await expect(thumbnail).toBeVisible();
@@ -311,12 +391,17 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
             await page.getByRole('button', { name: 'Quitar', exact: true }).click();
             await page.getByRole('button', { name: 'Desde la biblioteca', exact: true }).click();
             const picker = page.getByRole('dialog', { name: 'Desde la biblioteca' });
-            await picker.getByRole('button', { name: 'Añadir Diseño para volver a adjuntar-1.png', exact: true }).click();
+            await picker
+                .getByRole('button', { name: 'Añadir Diseño para volver a adjuntar-1.png', exact: true })
+                .click();
             await expect(picker).toBeHidden();
             await expect(thumbnail).toHaveAttribute('src', preview!);
 
-            const saved = page.waitForResponse(response => response.request().method() === 'PUT'
-                && new URL(response.url()).pathname === postPath.replace(/\/edit$/, ''));
+            const saved = page.waitForResponse(
+                (response) =>
+                    response.request().method() === 'PUT' &&
+                    new URL(response.url()).pathname === postPath.replace(/\/edit$/, ''),
+            );
             await page.getByRole('button', { name: 'Más acciones de publicación', exact: true }).click();
             await page.getByRole('menuitem', { name: 'Guardar borrador', exact: true }).click();
             expect((await saved).status()).toBe(303);
@@ -325,11 +410,14 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
             await page.getByRole('link', { name: 'Editar en el Estudio' }).click();
             await page.getByRole('button', { name: 'Actualizar publicación', exact: true }).click();
             const exportDialog = page.getByRole('dialog', { name: 'Exportar diseño' });
-            const updated = page.waitForResponse(response => response.request().method() === 'POST'
-                && /\/studio\/exports\/\d+\/post$/.test(new URL(response.url()).pathname));
+            const updated = page.waitForResponse(
+                (response) =>
+                    response.request().method() === 'POST' &&
+                    /\/studio\/exports\/[a-f0-9-]{36}\/post$/.test(new URL(response.url()).pathname),
+            );
             await exportDialog.getByRole('button', { name: 'Actualizar publicación', exact: true }).click();
             expect((await updated).status()).toBe(200);
-            await expect(page).toHaveURL(url => url.pathname === postPath);
+            await expect(page).toHaveURL((url) => url.pathname === postPath);
             await expect(thumbnail).toHaveAttribute('src', preview!);
             await expect(page.getByRole('button', { name: 'Quitar', exact: true })).toHaveCount(1);
         } finally {
@@ -345,14 +433,15 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
             await loginAs(page, owner);
             await page.goto(`/brands/${brand.id}/posts/create`);
             let attempts = 0;
-            await page.route(`**/brands/${brand.id}/studio/assets`, async route => {
+            await page.route(`**/brands/${brand.id}/studio/assets`, async (route) => {
                 if (route.request().method() !== 'POST') return route.fallback();
                 attempts++;
                 await route.fulfill({ status: attempts === 1 ? 503 : 419, json: { message: 'Vínculo de prueba' } });
             });
             const uploader = page.getByTestId('editor-toolbar').locator('input[type="file"]');
             await uploader.setInputFiles({
-                name: 'aviso-de-vinculo.png', mimeType: 'image/png',
+                name: 'aviso-de-vinculo.png',
+                mimeType: 'image/png',
                 buffer: fs.readFileSync(path.resolve('tests/Fixtures/images/astronaut.png')),
             });
             const retry = page.getByRole('button', { name: 'Reintentar vínculo de aviso-de-vinculo.png', exact: true });
@@ -361,7 +450,12 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
             const dismiss = page.getByRole('button', { name: 'Descartar aviso de aviso-de-vinculo.png', exact: true });
             await expect(dismiss).toBeFocused();
             await expect(retry).toHaveCount(0);
-            await expect(page.getByTestId('editor-toolbar').getByRole('listitem').getByText(/sesión.*caduc/i)).toBeVisible();
+            await expect(
+                page
+                    .getByTestId('editor-toolbar')
+                    .getByRole('listitem')
+                    .getByText(/sesión.*caduc/i),
+            ).toBeVisible();
             await dismiss.click();
             await expect(uploader).toBeFocused();
             await expect(page.getByRole('button', { name: 'Quitar', exact: true })).toHaveCount(1);
@@ -373,7 +467,9 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
 });
 
 test.describe('Sistema de diseño y navegación del Estudio', { tag: '@responsive' }, () => {
-    test('E2E-43 · Estudio y Planificación comparten acento y sus diálogos devuelven el foco', async ({ page }, info) => {
+    test('E2E-43 · Estudio y Planificación comparten acento y sus diálogos devuelven el foco', async ({
+        page,
+    }, info) => {
         const owner = e2eUser(info.project.name);
         cleanComposerBrands(owner.email);
         const brand = seedComposerBrand(owner.email, `design-system-${stamp()}-${info.project.name}`);
@@ -382,8 +478,10 @@ test.describe('Sistema de diseño y navegación del Estudio', { tag: '@responsiv
         try {
             await loginAs(page, owner);
             await page.goto(`/calendar?brand_id=${brand.id}`);
-            const planningColor = await page.getByRole('tabpanel', { name: 'Semana', exact: true })
-                .getByRole('link', { name: 'Crear publicación', exact: true }).evaluate(primaryColor);
+            const planningColor = await page
+                .getByRole('tabpanel', { name: 'Semana', exact: true })
+                .getByRole('link', { name: 'Crear publicación', exact: true })
+                .evaluate(primaryColor);
 
             await page.goto(`/studio?brand_id=${brand.id}`);
             const create = page.getByRole('button', { name: 'Nuevo diseño', exact: true });
@@ -420,10 +518,11 @@ test.describe('Sistema de diseño y navegación del Estudio', { tag: '@responsiv
         const brand = seedComposerBrand(owner.email, `studio-shell-${stamp()}-${info.project.name}`);
         const openMenu = async () => {
             const toggle = page.getByRole('button', { name: 'Abrir menú', exact: true });
-            if (await toggle.isVisible() && await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+            if ((await toggle.isVisible()) && (await toggle.getAttribute('aria-expanded')) === 'false')
+                await toggle.click();
         };
-        const currentLink = (name: string) => page.getByRole('link', { name, exact: true })
-            .and(page.locator('a[aria-current="page"]'));
+        const currentLink = (name: string) =>
+            page.getByRole('link', { name, exact: true }).and(page.locator('a[aria-current="page"]'));
 
         try {
             await loginAs(page, owner);
@@ -447,7 +546,9 @@ test.describe('Sistema de diseño y navegación del Estudio', { tag: '@responsiv
             const topNav = page.getByRole('navigation', { name: 'Módulos', exact: true });
             if (await topNav.isVisible()) {
                 const labels = await topNav.getByRole('link').allTextContents();
-                expect(labels.map(label => label.trim()).indexOf('Estudio')).toBe(labels.map(label => label.trim()).indexOf('Planificación') + 1);
+                expect(labels.map((label) => label.trim()).indexOf('Estudio')).toBe(
+                    labels.map((label) => label.trim()).indexOf('Planificación') + 1,
+                );
             }
             await page.getByRole('link', { name: 'Canva', exact: true }).click();
             await expect(page).toHaveURL(`/brands/${brand.id}/canva`);
@@ -487,57 +588,76 @@ test.describe('Sistema de diseño y navegación del Estudio', { tag: '@responsiv
     });
 });
 
-test('E2E-46 · identidad editada en la marca llega a las dos IA y comparte su cuota', { tag: '@responsive' }, async ({ page }, info) => {
-    const user = { email: `e2e-identity-${stamp()}-${info.project.name}@example.test`, name: 'Identidad E2E', password: 'Prueba-Identidad-47!' };
-    artisan(String.raw`App\Models\User::factory()->create(['email' => '${user.email}', 'name' => '${user.name}', 'password' => Illuminate\Support\Facades\Hash::make('${user.password}')]);`);
-    const brand = seedComposerBrand(user.email, `identity-${stamp()}-${info.project.name}`);
-    const flag = path.join(runRoot, 'studio-ai-on');
-    const trace = path.join(runRoot, 'ai-identity-capture');
-    fs.writeFileSync(flag, '');
-    fs.writeFileSync(trace, '');
-    try {
-        await loginAs(page, user);
-        await page.goto(`/studio?brand_id=${brand.id}`);
-        await page.getByRole('main').getByRole('link', { name: 'Identidad de marca', exact: true }).click();
-        const kit = page.getByRole('region', { name: 'Identidad de marca', exact: true });
-        const voice = 'Tono sereno con ejemplos breves';
-        const guidelines = 'Describir el origen artesanal';
-        await kit.getByLabel('Guía de estilo').fill(guidelines);
-        await kit.getByLabel('Voz de la marca').fill(voice);
-        await kit.getByRole('button', { name: 'Guardar identidad' }).click();
-        await expect(kit.getByText('Identidad guardada.', { exact: true })).toBeVisible();
-        await capture(page, info, 'identidad-guardada');
+test(
+    'E2E-46 · identidad editada en la marca llega a las dos IA y comparte su cuota',
+    { tag: '@responsive' },
+    async ({ page }, info) => {
+        const user = {
+            email: `e2e-identity-${stamp()}-${info.project.name}@example.test`,
+            name: 'Identidad E2E',
+            password: 'Prueba-Identidad-47!',
+        };
+        artisan(
+            String.raw`App\Models\User::factory()->create(['email' => '${user.email}', 'name' => '${user.name}', 'password' => Illuminate\Support\Facades\Hash::make('${user.password}')]);`,
+        );
+        const brand = seedComposerBrand(user.email, `identity-${stamp()}-${info.project.name}`);
+        const flag = path.join(runRoot, 'studio-ai-on');
+        const trace = path.join(runRoot, 'ai-identity-capture');
+        fs.writeFileSync(flag, '');
+        fs.writeFileSync(trace, '');
+        try {
+            await loginAs(page, user);
+            await page.goto(`/studio?brand_id=${brand.id}`);
+            await page.getByRole('main').getByRole('link', { name: 'Identidad de marca', exact: true }).click();
+            const kit = page.getByRole('region', { name: 'Identidad de marca', exact: true });
+            const voice = 'Tono sereno con ejemplos breves';
+            const guidelines = 'Describir el origen artesanal';
+            await kit.getByLabel('Guía de estilo').fill(guidelines);
+            await kit.getByLabel('Voz de la marca').fill(voice);
+            await kit.getByRole('button', { name: 'Guardar identidad' }).click();
+            await expect(kit.getByText('Identidad guardada.', { exact: true })).toBeVisible();
+            await capture(page, info, 'identidad-guardada');
 
-        await page.goto(`/brands/${brand.id}/posts/create`);
-        const suggest = page.getByTestId('ai-suggest');
-        await suggest.getByRole('button', { name: 'Sugerir texto' }).click();
-        await expect(suggest.getByText('Te quedan 20 hoy')).toBeVisible();
-        await suggest.getByLabel('¿De qué trata la publicación?', { exact: false }).fill('Nacimiento de la colección de cerámica');
-        await suggest.getByRole('button', { name: 'Generar', exact: true }).click();
-        await expect(suggest.getByRole('button', { name: 'Usar este texto' })).toBeVisible();
-        await expect(suggest.getByText('Te quedan 19 hoy')).toBeVisible();
+            await page.goto(`/brands/${brand.id}/posts/create`);
+            const suggest = page.getByTestId('ai-suggest');
+            await suggest.getByRole('button', { name: 'Sugerir texto' }).click();
+            await expect(suggest.getByText('Te quedan 20 hoy')).toBeVisible();
+            await suggest
+                .getByLabel('¿De qué trata la publicación?', { exact: false })
+                .fill('Nacimiento de la colección de cerámica');
+            await suggest.getByRole('button', { name: 'Generar', exact: true }).click();
+            await expect(suggest.getByRole('button', { name: 'Usar este texto' })).toBeVisible();
+            await expect(suggest.getByText('Te quedan 19 hoy')).toBeVisible();
 
-        await openNewDesign(page, brand.id, 'Diseño con identidad');
-        await page.getByRole('tab', { name: 'IA', exact: true }).click();
-        const panel = page.getByRole('tabpanel', { name: 'IA', exact: true });
-        await expect(panel.getByText('Quedan 19 peticiones hoy.')).toBeVisible();
-        await panel.getByLabel('Brief para titulares y copies').fill('Lanzamiento visual de vajilla');
-        await panel.getByRole('button', { name: 'Generar textos' }).click();
-        await expect(panel.getByRole('list', { name: 'Textos propuestos' })).toBeVisible();
-        await expect(panel.getByText('Quedan 18 peticiones hoy.')).toBeVisible();
+            await openNewDesign(page, brand.id, 'Diseño con identidad');
+            await page.getByRole('tab', { name: 'IA', exact: true }).click();
+            const panel = page.getByRole('tabpanel', { name: 'IA', exact: true });
+            await expect(panel.getByText('Quedan 19 peticiones hoy.')).toBeVisible();
+            await panel.getByLabel('Brief para titulares y copies').fill('Lanzamiento visual de vajilla');
+            await panel.getByRole('button', { name: 'Generar textos' }).click();
+            await expect(panel.getByRole('list', { name: 'Textos propuestos' })).toBeVisible();
+            await expect(panel.getByText('Quedan 18 peticiones hoy.')).toBeVisible();
 
-        const calls = fs.readFileSync(trace, 'utf8').trim().split('\n').map(line => JSON.parse(line));
-        expect(calls).toHaveLength(2);
-        for (const [index, brief] of ['Nacimiento de la colección de cerámica', 'Lanzamiento visual de vajilla'].entries()) {
-            const captured = `${calls[index].system}\n${calls[index].content}`;
-            expect(captured).toContain(brief);
-            expect(captured).toContain(voice);
-            expect(captured).toContain(guidelines);
+            const calls = fs
+                .readFileSync(trace, 'utf8')
+                .trim()
+                .split('\n')
+                .map((line) => JSON.parse(line));
+            expect(calls).toHaveLength(2);
+            for (const [index, brief] of [
+                'Nacimiento de la colección de cerámica',
+                'Lanzamiento visual de vajilla',
+            ].entries()) {
+                const captured = `${calls[index].system}\n${calls[index].content}`;
+                expect(captured).toContain(brief);
+                expect(captured).toContain(voice);
+                expect(captured).toContain(guidelines);
+            }
+            await capture(page, info, 'cuota-compartida-en-estudio');
+        } finally {
+            fs.rmSync(flag, { force: true });
+            fs.rmSync(trace, { force: true });
+            cleanComposerBrands(user.email);
         }
-        await capture(page, info, 'cuota-compartida-en-estudio');
-    } finally {
-        fs.rmSync(flag, { force: true });
-        fs.rmSync(trace, { force: true });
-        cleanComposerBrands(user.email);
-    }
-});
+    },
+);

@@ -10,7 +10,7 @@ let browser, page, font, documentData, requests;
 before(async () => {
     const bytes = await fs.readFile('tests/Fixtures/fonts/SpaceGrotesk-Variable.woff2');
     const origin = 'http://t10-font-regression.invalid';
-    font = { id:17, brand_id:1, name:'Space', family:'Space Grotesk', weight:400, style:'normal', format:'woff2', mime:'font/woff2', size:bytes.length, sha256:crypto.createHash('sha256').update(bytes).digest('hex'), status:'ready', file_url:origin+'/fonts/17' };
+    font = { id:'01938900-0000-7000-8000-000000000017', brand_id:'01938900-0000-7000-8000-000000000001', name:'Space', family:'Space Grotesk', weight:400, style:'normal', format:'woff2', mime:'font/woff2', size:bytes.length, sha256:crypto.createHash('sha256').update(bytes).digest('hex'), status:'ready', file_url:origin+'/fonts/17' };
     browser = await chromium.launch({headless:true});
     const context = await browser.newContext({serviceWorkers:'block'});
     await context.route('**/*', async route => {
@@ -24,7 +24,7 @@ before(async () => {
     const bundle = await build({configFile:false,publicDir:false,logLevel:'silent',build:{write:false,lib:{entry:'resources/js/Studio/exports.js',name:'StudioExportsProbe',formats:['iife']}}});
     await page.addScriptTag({content:(Array.isArray(bundle)?bundle[0]:bundle).output[0].code});
     documentData = blankDocument(100,100);
-    documentData.pages[0].elements=[newElement('text',{x:1,y:1,width:90,height:30,text:'Marca',font_id:17,fontFamily:font.family,fontSize:12})];
+    documentData.pages[0].elements=[newElement('text',{x:1,y:1,width:90,height:30,text:'Marca',font_id:'01938900-0000-7000-8000-000000000017',fontFamily:font.family,fontSize:12})];
     for(let i=1;i<20;i++) documentData.pages.push(duplicatePage(documentData.pages[0]));
     delete documentData.pages[0].elements[0].font_id;
     documentData.pages[0].elements[0].fontFamily='Arial';

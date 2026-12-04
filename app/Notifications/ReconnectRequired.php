@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Models\Brand;
 use App\Models\SocialAccount;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -51,22 +52,25 @@ class ReconnectRequired extends Notification implements ShouldQueue
 
     public function toMail(object $notifiable): MailMessage
     {
+        $brandUuid = Brand::withoutUserScope()->whereKey($this->brandId)->value('uuid');
         $label = $this->networkLabel;
 
         return (new MailMessage)
             ->subject("Reconecta tu cuenta de {$label}")
             ->line("La conexion de {$label} «{$this->accountName}» ha dejado de funcionar y hay que volver a autorizarla.")
             ->line('Tus publicaciones programadas se conservan, pero no se enviaran a esta cuenta hasta que la reconectes.')
-            ->action('Reconectar', route('brands.connections.index', $this->brandId));
+            ->action('Reconectar', route($brandUuid === null ? 'dashboard' : 'brands.connections.index', $brandUuid ?? []));
     }
 
     /** @return array<string, mixed> */
     public function toArray(object $notifiable): array
     {
+        $brandUuid = Brand::withoutUserScope()->whereKey($this->brandId)->value('uuid');
+
         return [
             'type' => 'reconnect_required',
-            'social_account_id' => $this->accountId,
-            'brand_id' => $this->brandId,
+            'social_account_id' => SocialAccount::withoutUserScope()->whereKey($this->accountId)->value('uuid'),
+            'brand_id' => $brandUuid,
             'network' => $this->networkValue,
             'account_name' => $this->accountName,
             'message' => $this->reason,

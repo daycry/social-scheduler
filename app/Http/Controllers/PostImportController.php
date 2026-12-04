@@ -33,12 +33,12 @@ class PostImportController extends Controller
         $this->authorize('update', $brand);
 
         return Inertia::render('Posts/Import', [
-            'brand' => $brand->only(['id', 'name', 'timezone']),
+            'brand' => (['id' => $brand->uuid] + $brand->only(['name', 'timezone'])),
             'limits' => ['max_rows' => (int) config('post_import.max_rows'), 'max_kb' => (int) config('post_import.max_kb')],
             'columns' => PostCsvImport::COLUMNS,
             'required' => PostCsvImport::REQUIRED,
             'accounts' => $this->accounts->listForBrand($request->user(), $brand)->map(fn (SocialAccount $a) => [
-                'id' => $a->id,
+                'id' => $a->uuid,
                 'network' => $a->network->value,
                 'network_label' => $a->network->label(),
                 'name' => $a->name,
@@ -137,6 +137,6 @@ class PostImportController extends Controller
 
     private function key(Request $request, Brand $brand, string $token): string
     {
-        return 'post-import:'.$request->user()->id.':'.$brand->id.':'.$token;
+        return 'post-import:uuid:'.$request->user()->id.':'.$brand->id.':'.$token;
     }
 }

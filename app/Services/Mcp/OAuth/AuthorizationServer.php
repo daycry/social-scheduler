@@ -209,7 +209,7 @@ class AuthorizationServer
             $this->audit->record($user, 'oauth.token.issued', AuditLog::OK, 'api_key', $new->accessToken->id, 'client_id='.$client->id, 'oauth');
 
             return [
-                'access_token' => $new->plainTextToken,
+                'access_token' => str($new->plainTextToken)->after('|')->toString(),
                 'token_type' => 'Bearer',
                 'expires_in' => $days * 86400,
                 'scope' => 'mcp:use',

@@ -11,8 +11,8 @@ use Illuminate\Notifications\Notification;
 class SeriesGenerationFailed extends Notification
 {
     public function __construct(
-        public readonly int $seriesId,
-        public readonly ?int $brandId,
+        public readonly string $seriesId,
+        public readonly ?string $brandId,
         public readonly string $brandName,
         public readonly string $reason,
         public readonly string $excerpt = '',

@@ -9,13 +9,13 @@ export interface GoalInput {
     kind: GoalKind;
     metric: GoalMetric | null;
     threshold: number | string;
-    social_account_id: number | null;
+    social_account_id: string | null;
     enabled: boolean;
     mail_enabled: boolean;
 }
 
 export interface GoalView extends Omit<GoalInput, 'threshold'> {
-    id: number;
+    id: string;
     threshold: number;
     account_name: string | null;
     account_requires_reconnection: boolean;
@@ -29,7 +29,7 @@ export interface GoalsPageProps {
     brands: BrandWithTimezone[];
     brand: BrandWithTimezone | null;
     goals: GoalView[];
-    accounts: { id: number; name: string; network_label: string }[];
+    accounts: { id: string; name: string; network_label: string }[];
     kinds: Record<GoalKind, string>;
     metrics: Record<GoalMetric, string>;
     limits: { min_integer: number; min_decimal: number; max: Record<GoalKind, number> };

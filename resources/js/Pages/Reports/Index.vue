@@ -88,15 +88,15 @@ const moveBlock = (i, d) => {
 };
 
 // --- Plantillas de la marca elegida
-const brandTemplates = computed(() => props.templates.filter((t) => t.brand_id === Number(form.brand_id)));
-const brandSchedules = computed(() => props.schedules.filter((s) => s.brand_id === Number(form.brand_id)));
+const brandTemplates = computed(() => props.templates.filter((t) => t.brand_id === form.brand_id));
+const brandSchedules = computed(() => props.schedules.filter((s) => s.brand_id === form.brand_id));
 const templateId = ref('');
 const templateName = ref('');
 const rangeDays = computed(() => Math.max(1, Math.round((new Date(form.to).getTime() - new Date(form.from).getTime()) / 86400000) + 1) || 30);
 const tplForm = useForm({ brand_id: '', name: '', blocks: [], range_days: 30, compare: 'none' });
 
 const loadTemplate = () => {
-    const t = brandTemplates.value.find((x) => x.id === Number(templateId.value));
+    const t = brandTemplates.value.find((x) => x.id === templateId.value);
     if (!t) return;
     blocks.value = t.blocks.map((b) => makeBlock(b.type, b.title, b.text));
     templateName.value = t.name;
@@ -113,7 +113,7 @@ const saveTemplate = () => {
         [existing ? 'put' : 'post'](existing ? route('report-templates.update', existing.id) : route('report-templates.store'), { preserveScroll: true });
 };
 const deleteTemplate = async () => {
-    const t = brandTemplates.value.find((x) => x.id === Number(templateId.value));
+    const t = brandTemplates.value.find((x) => x.id === templateId.value);
     if (t && await ask({ message: `¿Eliminar la plantilla «${t.name}»? También se borran sus envíos programados.`, confirmLabel: 'Eliminar plantilla' })) {
         router.delete(route('report-templates.destroy', t.id), { preserveScroll: true, onSuccess: () => (templateId.value = '') });
     }
@@ -164,7 +164,7 @@ const removeSchedule = async (s) => {
     if (await ask({ message: `¿Eliminar el envío ${s.frequency === 'weekly' ? 'semanal' : 'mensual'} de ${s.brand}?`, confirmLabel: 'Eliminar envío' })) router.delete(route('report-schedules.destroy', s.id), { preserveScroll: true });
 };
 const when = computed(() => {
-    const brand = props.brands.find(item => item.id === Number(form.brand_id));
+    const brand = props.brands.find(item => item.id === form.brand_id);
     return createDateFormatter(brand?.timezone, { dateStyle: 'medium', timeStyle: 'short' }, '—');
 });
 </script>

@@ -39,7 +39,7 @@ beforeEach(function () {
 
         return DesignExport::create([
             'user_id' => $this->user->id, 'brand_id' => $this->brand->id, 'design_id' => $this->design->id,
-            'revision' => 1, 'format' => $format, 'pages' => [$this->design->document['pages'][0]['id']], 'media_ids' => [$asset->id], 'status' => $status,
+            'revision' => 1, 'format' => $format, 'pages' => [$this->design->document['pages'][0]['id']], 'media_ids' => [$asset->uuid], 'status' => $status,
         ]);
     };
 });
@@ -48,7 +48,7 @@ test('preview_design reescala el primer archivo de un export de imagen listo', f
     studioPreviewTestFfmpeg();
     $export = ($this->makeExport)($format);
 
-    [$error, $message, $response] = $this->callTool($this->key, 'preview_design', ['export_id' => $export->id, 'max_side' => 120]);
+    [$error, $message, $response] = $this->callTool($this->key, 'preview_design', ['export_id' => $export->uuid, 'max_side' => 120]);
 
     expect($error)->toBeFalse((string) $message);
     $response->assertJsonPath('result.content.0.type', 'image')->assertJsonPath('result.content.0.mimeType', 'image/webp');
@@ -80,7 +80,7 @@ test('preview_design busca un fotograma antes de abrir la entrada con el ffmpeg 
         return Process::result();
     });
 
-    [$error, $message, $response] = $this->callTool($this->key, 'preview_design', ['export_id' => $export->id, 'max_side' => 120] + $timestamp);
+    [$error, $message, $response] = $this->callTool($this->key, 'preview_design', ['export_id' => $export->uuid, 'max_side' => 120] + $timestamp);
 
     expect($error)->toBeFalse((string) $message);
     $response->assertJsonPath('result.content.0.type', 'image')->assertJsonPath('result.content.0.mimeType', 'image/jpeg');
@@ -92,7 +92,7 @@ test('preview_design busca un fotograma antes de abrir la entrada con el ffmpeg 
 
 test('preview_design usa directamente el archivo de un export en un disco local', function () {
     $export = ($this->makeExport)('mp4');
-    $asset = MediaAsset::ownedBy($this->user)->findOrFail($export->media_ids[0]);
+    $asset = MediaAsset::ownedBy($this->user)->where('uuid', $export->media_ids[0])->firstOrFail();
     $disk = Storage::disk('local');
     $disk->put($asset->path, 'archivo simulado');
     $asset->update(['disk' => 'local']);
@@ -104,7 +104,7 @@ test('preview_design usa directamente el archivo de un export en un disco local'
         return Process::result();
     });
 
-    [$error, $message] = $this->callTool($this->key, 'preview_design', ['export_id' => $export->id, 'max_side' => 120]);
+    [$error, $message] = $this->callTool($this->key, 'preview_design', ['export_id' => $export->uuid, 'max_side' => 120]);
 
     expect($error)->toBeFalse((string) $message)->and($disk->allFiles())->toBe([$asset->path]);
     Process::assertRanTimes(fn () => true, 1);
@@ -114,7 +114,7 @@ test('preview_design rechaza el instante al final o fuera de la duración regist
     $export = ($this->makeExport)('mp4');
     Process::fake();
 
-    [$error, $message] = $this->callTool($this->key, 'preview_design', ['export_id' => $export->id, 'at_ms' => $atMs]);
+    [$error, $message] = $this->callTool($this->key, 'preview_design', ['export_id' => $export->uuid, 'at_ms' => $atMs]);
 
     expect($error)->toBeTrue()->and($message)->toContain('at_ms', 'anterior al final');
     Process::assertNothingRan();
@@ -124,7 +124,7 @@ test('preview_design informa de la ausencia de fotograma aunque FFmpeg termine c
     $export = ($this->makeExport)('gif');
     Process::fake(fn () => Process::result());
 
-    [$error, $message] = $this->callTool($this->key, 'preview_design', ['export_id' => $export->id, 'at_ms' => 500]);
+    [$error, $message] = $this->callTool($this->key, 'preview_design', ['export_id' => $export->uuid, 'at_ms' => 500]);
 
     expect($error)->toBeTrue()->and($message)->toContain('at_ms', 'No hay un fotograma');
     Process::assertRanTimes(fn () => true, 1);
@@ -143,7 +143,7 @@ test('preview_design reduce una imagen de más de 64 megapíxeles con FFmpeg rea
     ]);
     expect($fixture->successful())->toBeTrue($fixture->errorOutput());
 
-    [$error, $message, $response] = $this->callTool($this->key, 'preview_design', ['export_id' => $export->id, 'max_side' => 120]);
+    [$error, $message, $response] = $this->callTool($this->key, 'preview_design', ['export_id' => $export->uuid, 'max_side' => 120]);
 
     expect($error)->toBeFalse((string) $message);
     $response->assertJsonPath('result.content.0.mimeType', 'image/webp');
@@ -164,14 +164,14 @@ test('preview_design devuelve el fotograma visible entre muestras y detecta el f
     expect($fixture->successful())->toBeTrue($fixture->errorOutput());
 
     foreach ([500 => [254, 0, 0], 1500 => [0, 0, 254]] as $atMs => $color) {
-        [$error, $message, $response] = $this->callTool($this->key, 'preview_design', ['export_id' => $export->id, 'at_ms' => $atMs]);
+        [$error, $message, $response] = $this->callTool($this->key, 'preview_design', ['export_id' => $export->uuid, 'at_ms' => $atMs]);
         expect($error)->toBeFalse((string) $message);
         $image = imagecreatefromstring(base64_decode($response->json('result.content.0.data'), true));
         $pixel = imagecolorsforindex($image, imagecolorat($image, 10, 10));
         expect([$pixel['red'], $pixel['green'], $pixel['blue']])->toBeNearColor($color, 12);
     }
 
-    [$error, $message] = $this->callTool($this->key, 'preview_design', ['export_id' => $export->id, 'at_ms' => 2000]);
+    [$error, $message] = $this->callTool($this->key, 'preview_design', ['export_id' => $export->uuid, 'at_ms' => 2000]);
     expect($error)->toBeTrue()->and($message)->toContain('No hay un fotograma');
 })->with(['mp4', 'gif']);
 
@@ -190,10 +190,10 @@ test('preview_design oculta exports ajenos y explica estados o archivos no dispo
     $pending = ($this->makeExport)('png', 'pending', false);
     $expired = ($this->makeExport)('jpeg', 'ready', false);
 
-    [$notReady, $pendingMessage] = $this->callTool($this->key, 'preview_design', ['export_id' => $pending->id]);
-    [$unavailable, $expiredMessage] = $this->callTool($this->key, 'preview_design', ['export_id' => $expired->id]);
-    [$hidden, $foreign] = $this->callTool($this->mcpKey(User::factory()->create(), ['designs:read']), 'preview_design', ['export_id' => $expired->id]);
-    [$missing, $absent] = $this->callTool($this->key, 'preview_design', ['export_id' => $expired->id + 1]);
+    [$notReady, $pendingMessage] = $this->callTool($this->key, 'preview_design', ['export_id' => $pending->uuid]);
+    [$unavailable, $expiredMessage] = $this->callTool($this->key, 'preview_design', ['export_id' => $expired->uuid]);
+    [$hidden, $foreign] = $this->callTool($this->mcpKey(User::factory()->create(), ['designs:read']), 'preview_design', ['export_id' => $expired->uuid]);
+    [$missing, $absent] = $this->callTool($this->key, 'preview_design', ['export_id' => '01938900-0000-7000-8000-000000999999']);
 
     expect($notReady)->toBeTrue()->and($pendingMessage)->toContain('ready')
         ->and($unavailable)->toBeTrue()->and($expiredMessage)->toContain('ya no está disponible')
@@ -210,7 +210,7 @@ test('preview_design informa del fallo de FFmpeg y limpia la copia local', funct
         return Process::result(errorOutput: 'detalle interno', exitCode: 1);
     });
 
-    [$error, $message] = $this->callTool($this->key, 'preview_design', ['export_id' => $export->id]);
+    [$error, $message] = $this->callTool($this->key, 'preview_design', ['export_id' => $export->uuid]);
 
     expect($error)->toBeTrue()->and($message)->toContain('FFmpeg')->not->toContain('detalle interno');
     expect($temporary)->not->toBeNull()->and(is_dir($temporary))->toBeFalse();

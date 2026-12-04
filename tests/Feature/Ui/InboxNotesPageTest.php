@@ -41,10 +41,10 @@ it('mantiene el filtro de comentarios ocultos al cargar una URL con 0 o 1', func
 
     $this->get(route('inbox.index', ['hidden' => 1]))->assertOk()
         ->assertInertia(fn (Assert $p) => $p->where('filters.hidden', true)
-            ->has('comments.data', 1)->where('comments.data.0.id', $this->second->id));
+            ->has('comments.data', 1)->where('comments.data.0.id', $this->second->uuid));
     $this->get(route('inbox.index', ['hidden' => 0]))->assertOk()
         ->assertInertia(fn (Assert $p) => $p->where('filters.hidden', false)
-            ->has('comments.data', 1)->where('comments.data.0.id', $this->first->id));
+            ->has('comments.data', 1)->where('comments.data.0.id', $this->first->uuid));
     $this->get(route('inbox.index'))->assertOk()
         ->assertInertia(fn (Assert $p) => $p->where('filters.hidden', null)->has('comments.data', 2));
 });

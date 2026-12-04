@@ -14,7 +14,9 @@ use App\Models\Studio\Design;
 use App\Models\Studio\DesignExport;
 use App\Models\Studio\StudioAiJob;
 use App\Models\User;
+use App\Notifications\AsyncJobDone;
 use App\Notifications\AsyncJobFailed;
+use App\Notifications\AsyncJobFailureSummary;
 use App\Notifications\StudioDesignActivity;
 use App\Services\Reports\ReportBlocks;
 use App\Services\Studio\StudioAi;
@@ -26,6 +28,21 @@ beforeEach(function () {
     Cache::flush();
     $this->user = User::factory()->create();
     $this->brand = Brand::factory()->for($this->user)->create();
+});
+
+test('async notifications can deliver serialized internal brand ids from before the UUID cut', function () {
+    $url = '/brands/'.$this->brand->id.'/canva';
+    $notifications = [
+        new AsyncJobDone('canva', 'Listo', 'Listo', $url),
+        new AsyncJobFailed('canva', 'Falló', 'Detalle', $url),
+        new AsyncJobFailureSummary('canva', 1, 'Canva', $url),
+    ];
+    foreach ($notifications as $notification) {
+        $legacy = str_replace('s:7:"brandId";N;', 's:7:"brandId";i:'.$this->brand->id.';', serialize($notification));
+        $data = unserialize($legacy)->toArray($this->user);
+        expect($data['brand_id'])->toBe($this->brand->uuid)
+            ->and($data['url'])->toBe(route('canva.index', $this->brand, false));
+    }
 });
 
 function jobNotices(User $user, string $type)
@@ -56,7 +73,7 @@ test('una exportacion MP4/GIF interrumpida avisa con enlace al diseno', function
     (new RenderStudioDesign($x->id))->failed(new RuntimeException('x'));
 
     $n = jobNotices($this->user, 'job_failed_studio_export');
-    expect($n)->toHaveCount(1)->and($n[0]->data['url'])->toBe(route('studio.designs.edit', $design->id, false))->and($n[0]->data['excerpt'])->toBe('Mi diseno');
+    expect($n)->toHaveCount(1)->and($n[0]->data['url'])->toBe(route('studio.designs.edit', $design->uuid, false))->and($n[0]->data['excerpt'])->toBe('Mi diseno');
 });
 
 test('un trabajo de IA que falla avisa una sola vez aunque fallen la cola y el servicio', function () {

@@ -7,6 +7,7 @@ use App\Mcp\Abilities;
 use App\Models\Competitor;
 use App\Models\User;
 use App\Services\CompetitorService;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use InvalidArgumentException;
 use Laravel\Mcp\Request;
@@ -38,7 +39,7 @@ class ManageCompetitor extends SchedulerTool
             ...$this->brandSchema($schema, 'add: marca'),
             'username' => $schema->string()->description('add: @usuario, enlace del perfil o identificador de la cuenta publica'),
             'network' => $schema->string()->enum(array_map(fn ($n) => $n->value, app(CompetitorService::class)->networks()))->description('add: red del competidor (por defecto instagram)'),
-            'competitor_id' => $schema->integer()->description('remove: id del competidor'),
+            'competitor_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del competidor. remove: id del competidor'),
             'confirm' => $schema->boolean()->description('remove: debe ser true; la baja borra el historico del competidor'),
         ];
     }
@@ -56,15 +57,16 @@ class ManageCompetitor extends SchedulerTool
                 throw new InvalidArgumentException('La baja de un competidor borra su historico y no se puede deshacer: confirm debe ser true tras la confirmacion humana. No se ha borrado nada.');
             }
             /** @var Competitor $competitor */
-            $competitor = $this->owned(Competitor::class, $user, $request->get('competitor_id'), 'Competidor', masculine: true);
+            $competitor = $this->owned(Competitor::class, $user, $request->get('competitor_id'), 'competitor_id', 'Competidor', masculine: true);
             $competitors->remove($competitor);
 
-            return ['id' => $competitor->id, 'removed' => true];
+            return ['id' => $competitor->uuid, 'removed' => true];
         }
 
         $username = $request->validate(['username' => ['required', 'string', 'max:300']])['username'];
-        $competitor = $competitors->add($user, $this->brandFrom($request, $user), $username, Network::tryFrom((string) ($data['network'] ?? '')) ?? Network::Instagram);
+        $brand = $this->brandFrom($request, $user);
+        $competitor = $competitors->add($user, $brand, $username, Network::tryFrom((string) ($data['network'] ?? '')) ?? Network::Instagram);
 
-        return ['id' => $competitor->id, 'brand_id' => $competitor->brand_id, 'network' => $competitor->network->value, 'username' => $competitor->username, 'name' => $competitor->name];
+        return ['id' => $competitor->uuid, 'brand_id' => $brand->uuid, 'network' => $competitor->network->value, 'username' => $competitor->username, 'name' => $competitor->name];
     }
 }

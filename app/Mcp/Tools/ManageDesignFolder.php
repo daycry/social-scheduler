@@ -7,6 +7,7 @@ use App\Models\Studio\Design;
 use App\Models\Studio\DesignFolder;
 use App\Models\User;
 use App\Services\Studio\StudioService;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -35,16 +36,16 @@ class ManageDesignFolder extends SchedulerTool
     {
         return $this->brandSchema($schema) + ['action' => $schema->string()->enum(['list', 'create', 'rename', 'move', 'delete'])->required(),
             'name' => $schema->string()->description('Obligatorio para create, hasta 255 caracteres'),
-            'folder_id' => $schema->integer()->min(1)->description('Obligatorio para rename y delete; destino de move (vacio = Sin carpeta); debe pertenecer a esta marca'),
-            'design_id' => $schema->integer()->min(1)->description('Obligatorio para move; debe ser un diseño propio de esta marca')];
+            'folder_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la carpeta. Obligatorio para rename y delete; destino de move (vacio = Sin carpeta); debe pertenecer a esta marca'),
+            'design_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del diseño. Obligatorio para move; debe ser un diseño propio de esta marca')];
     }
 
     protected function run(Request $request, User $user): array
     {
         $data = $request->validate(['action' => ['required', 'in:list,create,rename,move,delete'],
             'name' => ['required_if:action,create,rename', 'nullable', 'string', 'max:255'],
-            'folder_id' => ['required_if:action,rename,delete', 'nullable', 'integer', 'min:1'],
-            'design_id' => ['required_if:action,move', 'nullable', 'integer', 'min:1']]);
+            'folder_id' => ['required_if:action,rename,delete', 'nullable', PublicId::FORMAT],
+            'design_id' => ['required_if:action,move', 'nullable', PublicId::FORMAT]]);
         $brand = $this->brandFrom($request, $user);
         $studio = app(StudioService::class);
         if ($data['action'] === 'list') {
@@ -54,16 +55,17 @@ class ManageDesignFolder extends SchedulerTool
             return $studio->createFolder($user, $brand, $data['name'])->toArray();
         }
         if ($data['action'] === 'move') {
-            $design = Design::ownedBy($user->id)->where('brand_id', $brand->id)->findOrFail($data['design_id']);
-            $moved = $studio->moveDesign($user, $design, $data['folder_id'] ?? null);
+            $design = PublicId::query(Design::ownedBy($user->id)->where('brand_id', $brand->id), $data['design_id'], 'design_id')->firstOrFail();
+            $folderId = PublicId::resolve(DesignFolder::ownedBy($user->id)->where('brand_id', $brand->id), $data['folder_id'] ?? null, 'folder_id');
+            $moved = $studio->moveDesign($user, $design, $folderId);
 
-            return ['design_id' => $moved->id, 'folder_id' => $moved->folder_id];
+            return ['design_id' => $moved->uuid, 'folder_id' => $data['folder_id'] ?? null];
         }
-        $folder = DesignFolder::ownedBy($user->id)->where('brand_id', $brand->id)->findOrFail($data['folder_id']);
+        $folder = PublicId::query(DesignFolder::ownedBy($user->id)->where('brand_id', $brand->id), $data['folder_id'], 'folder_id')->firstOrFail();
         if ($data['action'] === 'rename') {
             return $studio->renameFolder($user, $folder, $data['name'])->toArray();
         }
 
-        return ['id' => $folder->id, 'deleted' => true, 'designs_moved' => $studio->deleteFolder($user, $folder)];
+        return ['id' => $folder->uuid, 'deleted' => true, 'designs_moved' => $studio->deleteFolder($user, $folder)];
     }
 }

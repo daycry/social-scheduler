@@ -46,18 +46,25 @@ class StudioAssets
         return $link->media;
     }
 
-    /** Authorize exactly the requested resource IDs with two queries, regardless of scene size. */
+    public function ownedByUuid(User $user, Brand $brand, string $uuid): MediaAsset
+    {
+        $asset = MediaAsset::ownedBy($user->id)->where('uuid', $uuid)->firstOrFail();
+
+        return $this->owned($user, $brand, $asset->id);
+    }
+
+    /** Authorize exactly the requested resource UUIDs, regardless of scene size. */
     public function many(User $user, Brand $brand, array $ids): Collection
     {
         $this->assertBrand($user, $brand);
-        $ids = array_values(array_unique(array_map('intval', $ids)));
+        $ids = array_values(array_unique($ids));
         if ($ids === []) {
             return collect();
         }
         $links = StudioAsset::ownedBy($user->id)->where('brand_id', $brand->id)
-            ->whereIn('media_asset_id', $ids)->with('media')->get();
+            ->whereHas('media', fn ($query) => $query->whereIn('uuid', $ids))->with('media')->get();
         $media = $links->map(fn (StudioAsset $link) => $link->media)
-            ->filter(fn (?MediaAsset $asset) => Ownership::matches($asset, $user) && $asset->isReady())->keyBy('id');
+            ->filter(fn (?MediaAsset $asset) => Ownership::matches($asset, $user) && $asset->isReady())->keyBy('uuid');
         Ownership::ensure($media->count() === count($ids));
 
         return $media;
@@ -65,7 +72,7 @@ class StudioAssets
 
     public function present(Brand $brand, MediaAsset $asset): array
     {
-        return array_replace($asset->toPublicArray(), ['preview_url' => route('studio.assets.file', ['brand' => $brand->id, 'media' => $asset->id], absolute: false)])
+        return array_replace($asset->toPublicArray(), ['preview_url' => route('studio.assets.file', ['brand' => $brand->uuid, 'media' => $asset->uuid], absolute: false)])
             + ($asset->kind === MediaAsset::KIND_AUDIO ? ['audio_codec' => $asset->audio_codec] : [])
             + ($asset->source === 'ai' ? ['ai' => $this->aiMeta($asset)] : []);
     }
@@ -79,9 +86,9 @@ class StudioAssets
     }
 
     /** Same-origin private proxy works for local and R2 assets without exposing bucket credentials or relying on CORS. */
-    public function file(User $user, Brand $brand, int $mediaId, ?string $range = null): StreamedResponse
+    public function file(User $user, Brand $brand, string $uuid, ?string $range = null): StreamedResponse
     {
-        $asset = $this->owned($user, $brand, $mediaId);
+        $asset = $this->ownedByUuid($user, $brand, $uuid);
         $disk = Storage::disk($asset->disk);
         abort_unless($asset->path !== null && $disk->exists($asset->path), 404);
         $size = (int) $disk->size($asset->path);

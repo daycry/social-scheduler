@@ -3,9 +3,11 @@
 namespace App\Mcp\Tools;
 
 use App\Mcp\Abilities;
+use App\Models\Studio\DesignFolder;
 use App\Models\User;
 use App\Services\Studio\StudioService;
 use App\Support\CursorPage;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -29,16 +31,19 @@ class ListDesigns extends SchedulerTool
 
     public function schema(JsonSchema $schema): array
     {
-        return $this->brandSchema($schema) + ['query' => $schema->string(), 'folder_id' => $schema->integer(), 'templates' => $schema->boolean(),
+        return $this->brandSchema($schema) + ['query' => $schema->string(), 'folder_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la carpeta'), 'templates' => $schema->boolean(),
             'archived' => $schema->boolean(), 'limit' => $schema->integer()->min(1)->max(100)->description('Cuantos devolver (1-100, por defecto 24)'),
             'cursor' => $schema->string()->description('Cursor opaco: el next_cursor de la pagina anterior')];
     }
 
     protected function run(Request $request, User $user): array
     {
-        $filters = $request->validate(['query' => ['nullable', 'string', 'max:120'], 'folder_id' => ['nullable', 'integer', 'min:1'],
+        $filters = $request->validate(['query' => ['nullable', 'string', 'max:120'], 'folder_id' => ['nullable', PublicId::FORMAT],
             'templates' => ['nullable', 'boolean'], 'archived' => ['nullable', 'boolean']] + CursorPage::RULES);
 
-        return app(StudioService::class)->designs($user, $this->brandFrom($request, $user), $filters);
+        $brand = $this->brandFrom($request, $user);
+        $filters = PublicId::resolveFields($filters, DesignFolder::ownedBy($user->id)->where('brand_id', $brand->id), ['folder_id']);
+
+        return app(StudioService::class)->designs($user, $brand, $filters);
     }
 }

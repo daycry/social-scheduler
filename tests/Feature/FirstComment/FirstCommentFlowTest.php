@@ -179,7 +179,7 @@ test('reconexion de YouTube: sin el permiso queda fallido sin llamar a la API y,
 
     // El usuario reconecta (el permiso llega) y reintenta desde la web.
     $this->yt->forceFill(['scopes' => ['https://www.googleapis.com/auth/youtube', 'https://www.googleapis.com/auth/youtube.force-ssl']])->save();
-    $this->actingAs($this->user)->post("/posts/{$t->post_id}/targets/{$t->id}/first-comment/retry")->assertRedirect();
+    $this->actingAs($this->user)->post("/posts/{$t->post->uuid}/targets/{$t->uuid}/first-comment/retry")->assertRedirect();
 
     expect($t->fresh()->first_comment_status)->toBe(FirstCommentStatus::Published)->and($t->fresh()->first_comment_external_id)->toBe('Ugx2');
 });
@@ -205,8 +205,8 @@ test('editar el comentario fallido y reintentar envia el texto nuevo', function 
     flowPublish($t, 'MEDIA1');
     expect($t->fresh()->first_comment_status)->toBe(FirstCommentStatus::Failed);
 
-    $this->actingAs($this->user)->patch("/posts/{$t->post_id}/targets/{$t->id}/first-comment", ['first_comment' => 'Texto nuevo'])->assertSessionHasNoErrors();
-    $this->actingAs($this->user)->post("/posts/{$t->post_id}/targets/{$t->id}/first-comment/retry")->assertSessionHasNoErrors();
+    $this->actingAs($this->user)->patch("/posts/{$t->post->uuid}/targets/{$t->uuid}/first-comment", ['first_comment' => 'Texto nuevo'])->assertSessionHasNoErrors();
+    $this->actingAs($this->user)->post("/posts/{$t->post->uuid}/targets/{$t->uuid}/first-comment/retry")->assertSessionHasNoErrors();
 
     expect($t->fresh()->first_comment_status)->toBe(FirstCommentStatus::Published)
         ->and($graph->callsTo('POST', '#/comments$#')[1]['params']['message'])->toBe('Texto nuevo');
@@ -242,8 +242,8 @@ test('editar el comentario mientras el job comenta no se admite y no se pisa el 
     $t = flowTarget($this->ig, 'instagram_image');
     $t->forceFill(['status' => PostStatus::Published, 'external_id' => 'MEDIA1', 'first_comment_status' => FirstCommentStatus::Commenting, 'first_comment_attempts' => 1, 'first_comment_at' => now()])->save();
 
-    $this->actingAs($this->user)->patch("/posts/{$t->post_id}/targets/{$t->id}/first-comment", ['first_comment' => 'Otro texto'])->assertSessionHasErrors('first_comment');
-    $this->actingAs($this->user)->post("/posts/{$t->post_id}/targets/{$t->id}/first-comment/retry")->assertSessionHasErrors('first_comment');
+    $this->actingAs($this->user)->patch("/posts/{$t->post->uuid}/targets/{$t->uuid}/first-comment", ['first_comment' => 'Otro texto'])->assertSessionHasErrors('first_comment');
+    $this->actingAs($this->user)->post("/posts/{$t->post->uuid}/targets/{$t->uuid}/first-comment/retry")->assertSessionHasErrors('first_comment');
 
     expect($t->fresh()->first_comment)->toBe('Mas info en el enlace')->and($t->fresh()->first_comment_status)->toBe(FirstCommentStatus::Commenting);
 });
@@ -351,7 +351,7 @@ test('«Publicar igualmente» (force) crea el comentario aunque la busqueda siga
     flowBusyPost($graph);
     $t = flowPublishedFb(3, FirstCommentStatus::Failed, ['first_comment_sent_at' => now()->subHour()]);
 
-    $this->actingAs($this->user)->post("/posts/{$t->post_id}/targets/{$t->id}/first-comment/retry", ['force' => true])->assertRedirect()->assertSessionHasNoErrors();
+    $this->actingAs($this->user)->post("/posts/{$t->post->uuid}/targets/{$t->uuid}/first-comment/retry", ['force' => true])->assertRedirect()->assertSessionHasNoErrors();
     Queue::assertPushed(PostFirstComment::class, fn ($j) => $j->targetId === $t->id && $j->force === true);
 
     app()->call([new PostFirstComment($t->id, true), 'handle']);
@@ -365,7 +365,7 @@ test('«Ya esta publicado» cierra como publicado sin llamar a la red', function
     Http::fake();
     $t = flowPublishedFb(3, FirstCommentStatus::Failed, ['first_comment_sent_at' => now()->subHour(), 'first_comment_error' => 'busqueda inconclusa']);
 
-    $this->actingAs($this->user)->post("/posts/{$t->post_id}/targets/{$t->id}/first-comment/published")->assertRedirect()->assertSessionHasNoErrors();
+    $this->actingAs($this->user)->post("/posts/{$t->post->uuid}/targets/{$t->uuid}/first-comment/published")->assertRedirect()->assertSessionHasNoErrors();
 
     $t = $t->fresh();
     expect($t->first_comment_status)->toBe(FirstCommentStatus::Published)->and($t->first_comment_error)->toBeNull()->and($t->status)->toBe(PostStatus::Published);
@@ -373,7 +373,7 @@ test('«Ya esta publicado» cierra como publicado sin llamar a la red', function
     Queue::assertNothingPushed();
 
     // Solo vale sobre un comentario fallido.
-    $this->actingAs($this->user)->post("/posts/{$t->post_id}/targets/{$t->id}/first-comment/published")->assertSessionHasErrors('first_comment');
+    $this->actingAs($this->user)->post("/posts/{$t->post->uuid}/targets/{$t->uuid}/first-comment/published")->assertSessionHasErrors('first_comment');
 });
 
 test('«Publicar igualmente» solo salta la guarda en el primer envio: tras timeout y release vale la regla normal', function () {

@@ -37,7 +37,7 @@ const closePanel = async (page: Page) => {
 };
 const ready = (page: Page) => expect(page.getByRole('button', { name: 'Añadir tabla', exact: true })).toBeEnabled();
 const status = (page: Page) => page.getByTestId('studio-save-status');
-const savedName = (page: Page, id: number) => page.evaluate(async designId => (await (await fetch(`/studio/designs/${designId}`, { headers: { Accept: 'application/json' } })).json()).design.name, id);
+const savedName = (page: Page, id: string) => page.evaluate(async designId => (await (await fetch(`/studio/designs/${designId}`, { headers: { Accept: 'application/json' } })).json()).design.name, id);
 
 test('Studio: dos usuarios comparten, comentan, editan a la vez, ven el 409 y se revoca el acceso', { tag: '@responsive' }, async ({ browser, page }, info) => {
     test.setTimeout(240_000);
@@ -46,8 +46,8 @@ test('Studio: dos usuarios comparten, comentan, editan a la vez, ven el 409 y se
     const brand = seedComposerBrand(owner.email, `studio-collab-${stamp()}-${info.project.name}`);
     const guest = { email: `e2e-collab-${info.project.name}-${stamp()}@example.test`, ...GUEST };
     artisan(String.raw`$u = App\Models\User::firstOrNew(['email' => '${guest.email}']); $u->forceFill(['name' => '${guest.name}', 'password' => Illuminate\Support\Facades\Hash::make('${guest.password}'), 'email_verified_at' => now()])->save();`);
-    const created = artisan(String.raw`$u = App\Models\User::where('email', '${owner.email}')->firstOrFail(); $b = App\Models\Brand::withoutUserScope()->findOrFail(${brand.id}); $doc = App\Services\Studio\StudioDocument::blank(1080, 1080); $doc['pages'][0]['elements'] = [['id' => 'title', 'type' => 'text', 'x' => 40, 'y' => 60, 'width' => 800, 'height' => 120, 'text' => 'Rebajas de verano', 'fill' => '#111827', 'fontFamily' => 'Arial', 'fontSize' => 72]]; $d = app(App\Services\Studio\StudioService::class)->create($u, $b, ['name' => 'Campaña colaborativa', 'document' => $doc]); echo 'DESIGN:' . $d->id;`);
-    const designId = Number(created.match(/DESIGN:(\d+)/)![1]);
+    const created = artisan(String.raw`$u = App\Models\User::where('email', '${owner.email}')->firstOrFail(); $b = App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail(); $doc = App\Services\Studio\StudioDocument::blank(1080, 1080); $doc['pages'][0]['elements'] = [['id' => 'title', 'type' => 'text', 'x' => 40, 'y' => 60, 'width' => 800, 'height' => 120, 'text' => 'Rebajas de verano', 'fill' => '#111827', 'fontFamily' => 'Arial', 'fontSize' => 72]]; $d = app(App\Services\Studio\StudioService::class)->create($u, $b, ['name' => 'Campaña colaborativa', 'document' => $doc]); echo 'DESIGN:' . $d->uuid;`);
+    const designId = created.match(/DESIGN:([a-f0-9-]{36})/)![1];
     const edit = `/studio/designs/${designId}/edit`;
     const clients: BrowserContext[] = [];
     try {
@@ -152,7 +152,7 @@ test('Studio: dos usuarios comparten, comentan, editan a la vez, ven el 409 y se
         await axeClean(page, '[role="alert"]');
         expect(await savedName(page, designId)).toBe('Versión de la invitada');
         await page.getByRole('button', { name: 'Guardar como copia' }).click();
-        await expect(page).toHaveURL(new RegExp(`/studio/designs/(?!${designId}/)\\d+/edit$`));
+        await expect(page).toHaveURL(new RegExp(`/studio/designs/(?!${designId}/)[a-f0-9-]{36}/edit$`));
         await ready(page);
         await expect(page.getByLabel('Nombre del diseño')).toHaveValue('Versión de la propietaria (mi copia)');
         expect(await savedName(page, designId)).toBe('Versión de la invitada');

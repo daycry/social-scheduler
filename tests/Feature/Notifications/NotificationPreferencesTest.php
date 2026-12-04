@@ -237,7 +237,7 @@ test('el informe programado registra que se omitió el correo por preferencias',
     expect(Report::ownedBy($user->id)->where('schedule_id', $schedule->id)->exists())->toBe($disabledDuringGeneration)
         ->and(RateLimiter::attempts('report-mail:'.$user->id))->toBe(0);
     $this->actingAs($user)->get(route('reports.index'))->assertOk()
-        ->assertInertia(fn ($page) => $page->where('schedules.0.id', $schedule->id)
+        ->assertInertia(fn ($page) => $page->where('schedules.0.id', $schedule->uuid)
             ->where('schedules.0.active', true)
             ->where('schedules.0.last_run_at', now()->toIso8601String())
             ->where('schedules.0.last_error', 'Envío omitido por preferencias de notificación.'));
@@ -258,7 +258,7 @@ test('persists onboarding progress, skipping and restarting without affecting an
     $this->actingAs($user)->get('/dashboard')->assertInertia(fn ($page) => $page->where('onboarding', 'welcome'));
 
     foreach (['connection', 'skipped', 'brand', 'post', 'completed'] as $step) {
-        $this->from('/dashboard')->patch('/profile/onboarding', ['step' => $step, 'user_id' => $other->id])
+        $this->from('/dashboard')->patch('/profile/onboarding', ['step' => $step, 'user_id' => $other->uuid])
             ->assertRedirect('/dashboard')->assertSessionHasNoErrors();
         $this->get('/dashboard')->assertInertia(fn ($page) => $page->where('onboarding', $step));
     }

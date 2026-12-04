@@ -107,7 +107,7 @@ class SitePublicInteractions
         }
         DB::table('site_messages')->where('site_id', $site->id)->where('id', '<=', $cut)->delete();
         if (DB::table('sites')->where('id', $site->id)->whereNull('messages_full_notified_at')->update(['messages_full_notified_at' => now()]) > 0) {
-            Site::withoutUserScope()->find($site->id)?->user?->notify(new SiteMessagesFull($site->id, $site->title, self::MAX_MESSAGES));
+            Site::withoutUserScope()->find($site->id)?->user?->notify(new SiteMessagesFull($site->uuid, $site->title, self::MAX_MESSAGES));
         }
     }
 }

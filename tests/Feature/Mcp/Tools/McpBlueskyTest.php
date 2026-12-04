@@ -29,8 +29,8 @@ beforeEach(function () {
 function bskyArgs(string $text): array
 {
     return [
-        'brand_id' => test()->brand->id, 'text' => $text, 'scheduled_at' => '2026-11-02 10:00', 'schedule' => true,
-        'targets' => [['account_id' => test()->bsky->id, 'content_type' => 'bluesky_post']],
+        'brand_id' => test()->brand->uuid, 'text' => $text, 'scheduled_at' => '2026-11-02 10:00', 'schedule' => true,
+        'targets' => [['account_id' => test()->bsky->uuid, 'content_type' => 'bluesky_post']],
     ];
 }
 
@@ -49,7 +49,7 @@ test('A-6: create_post rechaza 301 grafemas en Bluesky y acepta 300 (cuentan gra
 test('B-4: con BLUESKY_ENABLED=false list_accounts marca Bluesky como no disponible y create_post lo rechaza', function () {
     config(['social.bluesky.enabled' => false]);
 
-    [$err, $data] = $this->callTool($this->key, 'list_accounts', ['brand_id' => $this->brand->id]);
+    [$err, $data] = $this->callTool($this->key, 'list_accounts', ['brand_id' => $this->brand->uuid]);
     $byNetwork = collect($data['accounts'])->keyBy('network');
 
     expect($err)->toBeFalse()
@@ -64,7 +64,7 @@ test('B-4: con BLUESKY_ENABLED=false list_accounts marca Bluesky como no disponi
 test('B-4: con Bluesky activo todo sigue igual (disponible, con sus tipos)', function () {
     config(['social.bluesky.enabled' => true]);
 
-    [, $data] = $this->callTool($this->key, 'list_accounts', ['brand_id' => $this->brand->id]);
+    [, $data] = $this->callTool($this->key, 'list_accounts', ['brand_id' => $this->brand->uuid]);
     $bsky = collect($data['accounts'])->firstWhere('network', 'bluesky');
 
     expect($bsky['available'])->toBeTrue()->and($bsky['content_types'])->toBe(['bluesky_post', 'bluesky_video']);
@@ -82,7 +82,7 @@ test('B-4: con BLUESKY_ENABLED=false el compositor no ofrece los tipos de Bluesk
 
     // Y la web tampoco deja guardar un destino de Bluesky.
     $this->actingAs($this->user)->postJson(route('brands.posts.validate', $this->brand), [
-        'text' => 'Hola', 'schedule' => false, 'media' => [], 'targets' => [['account_id' => $this->bsky->id, 'content_type' => 'bluesky_post']],
+        'text' => 'Hola', 'schedule' => false, 'media' => [], 'targets' => [['account_id' => $this->bsky->uuid, 'content_type' => 'bluesky_post']],
     ])->assertOk()->assertExactJson(['errors' => ['targets.0' => ['Bluesky no esta disponible en esta instalacion.']]]);
 });
 

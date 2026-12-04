@@ -9,12 +9,12 @@ async function openPhoto(page: Page, project: string) {
     cleanComposerBrands(user.email);
     const brand = seedComposerBrand(user.email, `tt-audio-${stamp()}-${project}`);
     seedExtraAccount(brand.id, 'tiktok', 'e2e TikTok', true);
-    const out = artisan(String.raw`$b = App\Models\Brand::withoutUserScope()->findOrFail(${brand.id}); $u=App\Models\User::findOrFail($b->user_id); ` +
+    const out = artisan(String.raw`$b = App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail(); $u=App\Models\User::findOrFail($b->user_id); ` +
         String.raw`$a=App\Models\SocialAccount::withoutUserScope()->where('brand_id',$b->id)->where('network','tiktok')->firstOrFail(); ` +
         String.raw`$m=App\Models\MediaAsset::factory()->for($u)->create(); ` +
-        String.raw`$p=app(App\Services\PostService::class)->create($u,$b,['text'=>'Foto con música','schedule'=>false,'media'=>[$m->id],'targets'=>[['account_id'=>$a->id,'content_type'=>'tiktok_photo']]]); echo 'POST:'.$p->id;`);
+        String.raw`$p=app(App\Services\PostService::class)->create($u,$b,['text'=>'Foto con música','schedule'=>false,'media'=>[$m->id],'targets'=>[['account_id'=>$a->id,'content_type'=>'tiktok_photo']]]); echo 'POST:'.$p->uuid;`);
     await loginAs(page, user);
-    await page.goto(`/posts/${out.match(/POST:(\d+)/)![1]}/edit`);
+    await page.goto(`/posts/${out.match(/POST:([a-f0-9-]{36})/)![1]}/edit`);
 }
 
 // Photos/carousels exist only with a verified TikTok domain. The disposable server reads this flag file on every request
@@ -33,7 +33,7 @@ test('TikTok photo music: explicit choice persists and switching to video remove
         await expect(page.getByText('Solo para fotos y carruseles con publicación directa.', { exact: false })).toBeVisible();
         await expectNoOverflow(page);
         await page.screenshot({ path: info.outputPath('tiktok-audio.png'), fullPage: true });
-        const saved = page.waitForResponse(r => r.request().method() === 'PUT' && /\/posts\/\d+$/.test(new URL(r.url()).pathname));
+        const saved = page.waitForResponse(r => r.request().method() === 'PUT' && /\/posts\/[a-f0-9-]{36}$/.test(new URL(r.url()).pathname));
         await page.getByRole('button', { name: 'Más acciones de publicación' }).click();
         await page.getByRole('menuitem', { name: 'Guardar borrador', exact: true }).click();
         await saved;

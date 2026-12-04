@@ -358,7 +358,7 @@ test('RSS: se limita el numero de entradas por sondeo', function () {
 });
 
 test('RSS web: crear, cambiar y quitar el feed; una URL privada o no http se rechaza', function () {
-    $base = ['brand_id' => $this->brand->id, 'name' => 'Web', 'targets' => [['account_id' => $this->mastodon->id, 'content_type' => 'mastodon_post']], 'slots' => [['day' => 1, 'time' => '09:00']]];
+    $base = ['brand_id' => $this->brand->uuid, 'name' => 'Web', 'targets' => [['account_id' => $this->mastodon->uuid, 'content_type' => 'mastodon_post']], 'slots' => [['day' => 1, 'time' => '09:00']]];
 
     $this->actingAs($this->user)->post(route('autolists.store'), $base + ['rss_url' => 'http://127.0.0.1/feed'])->assertSessionHasErrors('rss_url');
     $this->actingAs($this->user)->post(route('autolists.store'), $base + ['rss_url' => 'ftp://feeds.example.test/x'])->assertSessionHasErrors('rss_url');
@@ -378,7 +378,7 @@ test('RSS web: la pagina expone el estado del ultimo sondeo y el error', functio
     $list = rssList();
     $this->svc->generate($list);
 
-    $this->actingAs($this->user)->get(route('autolists.index', ['brand_id' => $this->brand->id]))->assertInertia(fn ($page) => $page
+    $this->actingAs($this->user)->get(route('autolists.index', ['brand_id' => $this->brand->uuid]))->assertInertia(fn ($page) => $page
         ->where('autolists.0.rss_url', RSS_URL)->where('autolists.0.rss_error', fn ($e) => str_contains($e, '503'))->has('autolists.0.rss_checked_at'));
 });
 
@@ -402,7 +402,7 @@ test('RSS: aislamiento por usuario: nadie mas toca el feed ni ve sus entradas', 
     expect($list->fresh()->rss_url)->toBe(RSS_URL);
 
     $otherBrand = Brand::factory()->for($other)->create();
-    $this->actingAs($other)->get(route('autolists.index', ['brand_id' => $otherBrand->id]))->assertInertia(fn ($page) => $page->has('autolists', 0));
+    $this->actingAs($other)->get(route('autolists.index', ['brand_id' => $otherBrand->uuid]))->assertInertia(fn ($page) => $page->has('autolists', 0));
     expect(fn () => $this->svc->create($other, $this->brand, 'Ajena', [], [], false, RSS_URL))->toThrow(PostValidationException::class);
 });
 

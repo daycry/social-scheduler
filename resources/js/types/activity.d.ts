@@ -9,14 +9,14 @@ export interface ActivityEntry {
 }
 
 export interface ActivityFilters {
-    brand_id: number | null;
-    user_id: number | null;
+    brand_id: string | null;
+    user_id: string | null;
     action: string | null;
     from: string | null;
     to: string | null;
 }
 
 export interface ActivityActor {
-    id: number;
+    id: string;
     name: string;
 }

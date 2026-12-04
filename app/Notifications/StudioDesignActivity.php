@@ -7,7 +7,7 @@ use Illuminate\Notifications\Notification;
 /** Aviso in-app (sin correo) de colaboración en un diseño: invitación, cambio de rol o comentario nuevo. */
 class StudioDesignActivity extends Notification
 {
-    public function __construct(public readonly string $kind, public readonly int $designId, public readonly string $designName, public readonly string $message) {}
+    public function __construct(public readonly string $kind, public readonly string $designId, public readonly string $designName, public readonly string $message) {}
 
     /** @return list<string> */
     public function via(object $notifiable): array

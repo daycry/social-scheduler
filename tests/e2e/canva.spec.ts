@@ -54,7 +54,7 @@ const axeClean = async (page: Page) =>
     ).toEqual([]);
 
 /** Conecta con el OAuth simulado: intercepta la ida a canva.com, comprueba PKCE/state y vuelve al callback con un codigo falso. */
-async function connectCanva(page: Page, brandId: number) {
+async function connectCanva(page: Page, brandId: string) {
     let authorize = '';
     await page.route('https://www.canva.com/api/oauth/authorize**', async (route) => {
         authorize = route.request().url();
@@ -209,7 +209,7 @@ test('Canva: conectar (OAuth simulado), plan, listar y buscar, crear, retorno fi
         // 7. En la biblioteca: PNG real, origen Canva con el id del diseño y ninguna publicación creada.
         const meta = JSON.parse(
             artisan(
-                String.raw`$u = App\Models\Brand::withoutUserScope()->findOrFail(${brand.id})->user_id; $m = App\Models\MediaAsset::withoutUserScope()->where('user_id', $u)->where('source', 'canva')->latest('id')->firstOrFail(); $d = Illuminate\Support\Facades\Storage::disk($m->disk); echo json_encode(['status' => $m->status, 'mime' => $m->mime, 'png' => str_starts_with($d->get($m->path), "\x89PNG"), 'design' => $m->origin['design_id'], 'posts' => App\Models\Post::withoutUserScope()->where('brand_id', ${brand.id})->count()]);`,
+                String.raw`$u = App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail()->user_id; $m = App\Models\MediaAsset::withoutUserScope()->where('user_id', $u)->where('source', 'canva')->latest('id')->firstOrFail(); $d = Illuminate\Support\Facades\Storage::disk($m->disk); echo json_encode(['status' => $m->status, 'mime' => $m->mime, 'png' => str_starts_with($d->get($m->path), "\x89PNG"), 'design' => $m->origin['design_id'], 'posts' => App\Models\Post::withoutUserScope()->where('brand_id', App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail()->id)->count()]);`,
             ),
         );
         expect(meta).toEqual({ status: 'listo', mime: 'image/png', png: true, design: 'DAFe2eRebaj1', posts: 0 });
@@ -246,7 +246,7 @@ test('Canva: conectar (OAuth simulado), plan, listar y buscar, crear, retorno fi
         expect((await pdf.body()).subarray(0, 5).toString()).toBe('%PDF-');
         const pdfMeta = JSON.parse(
             artisan(
-                String.raw`$u = App\Models\Brand::withoutUserScope()->findOrFail(${brand.id})->user_id; $m = App\Models\MediaAsset::withoutUserScope()->where('user_id', $u)->where('kind', 'pdf')->latest('id')->firstOrFail(); echo json_encode(['status' => $m->status, 'mime' => $m->mime, 'design' => $m->origin['design_id']]);`,
+                String.raw`$u = App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail()->user_id; $m = App\Models\MediaAsset::withoutUserScope()->where('user_id', $u)->where('kind', 'pdf')->latest('id')->firstOrFail(); echo json_encode(['status' => $m->status, 'mime' => $m->mime, 'design' => $m->origin['design_id']]);`,
             ),
         );
         expect(pdfMeta).toEqual({ status: 'listo', mime: 'application/pdf', design: 'DAFe2eRebaj1' });
@@ -265,7 +265,7 @@ test('Canva: conectar (OAuth simulado), plan, listar y buscar, crear, retorno fi
         await expect(page.getByTestId('canva-disconnected')).toBeVisible();
         expect(
             artisan(
-                String.raw`echo 'CONN:' . App\Models\Canva\CanvaConnection::withoutUserScope()->where('brand_id', ${brand.id})->count();`,
+                String.raw`echo 'CONN:' . App\Models\Canva\CanvaConnection::withoutUserScope()->where('brand_id', App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail()->id)->count();`,
             ),
         ).toContain('CONN:0');
         await axeClean(page);
@@ -292,7 +292,7 @@ test('Canva: con un plan de pago el PNG transparente se activa y la exportación
         .click();
     await expect(page.locator('[data-testid^="canva-job-"]').first()).toBeVisible();
     const options = artisan(
-        String.raw`echo json_encode(App\Models\Canva\CanvaJob::withoutUserScope()->where('brand_id', ${brand.id})->latest('id')->firstOrFail()->options);`,
+        String.raw`echo json_encode(App\Models\Canva\CanvaJob::withoutUserScope()->where('brand_id', App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail()->id)->latest('id')->firstOrFail()->options);`,
     );
     expect(JSON.parse(options)).toEqual({ transparent: true });
 });
@@ -337,7 +337,7 @@ test('Canva: Brand Templates y Autofill solo con la capacidad del plan; rellena 
         );
         const sent = JSON.parse(
             artisan(
-                String.raw`echo json_encode(App\Models\Canva\CanvaJob::withoutUserScope()->where('brand_id', ${brand.id})->where('kind', 'autofill')->latest('id')->firstOrFail()->options);`,
+                String.raw`echo json_encode(App\Models\Canva\CanvaJob::withoutUserScope()->where('brand_id', App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail()->id)->where('kind', 'autofill')->latest('id')->firstOrFail()->options);`,
             ),
         );
         expect(sent).toEqual({ template_id: 'BTe2eCiudad1', fields: { CITY: 'Sídney' } });

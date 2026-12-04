@@ -64,7 +64,7 @@ class SendUserWeeklyDigest implements ShouldQueue
         try {
             Mail::to($user)->send(new WeeklyDigestMail(
                 $data,
-                URL::signedRoute('digest.unsubscribe', ['user' => $user->id]),
+                URL::signedRoute('digest.unsubscribe', ['user' => $user->uuid]),
                 route('profile.notifications'),
                 route('dashboard'),
             ));

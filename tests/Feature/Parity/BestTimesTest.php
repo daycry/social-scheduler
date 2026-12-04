@@ -65,6 +65,7 @@ test('BestTimes: con menos publicaciones que el minimo devuelve no disponible, n
 });
 
 test('BestTimes: no cuenta otras redes, publicaciones sin metricas, fuera de ventana ni datos de otro usuario', function () {
+    $this->brand->forceFill(['uuid' => '01999999-5000-7000-8000-000000000001'])->save();
     foreach (['2026-10-05', '2026-10-06', '2026-10-07'] as $d) {
         bestTimesPost($this->brand, "$d 08:30:00", [Metric::INTERACTIONS => 10]);
     }
@@ -80,7 +81,10 @@ test('BestTimes: no cuenta otras redes, publicaciones sin metricas, fuera de ven
 
     $r = app(BestTimesService::class)->heatmap($this->user, $this->brand, Network::Instagram);
 
-    expect($r['posts'])->toBe(3)->and(json_encode($r))->not->toContain('5000')->not->toContain('99');
+    $averages = array_values(array_filter(array_merge(...$r['matrix']), fn ($value) => $value !== null));
+    expect($r['brand_id'])->toBe($this->brand->uuid)
+        ->and($r['posts'])->toBe(3)
+        ->and($averages)->toBe([10.0, 10.0, 10.0]);
     // Un usuario no puede pedir el mapa de la marca de otro: el servicio solo ve los datos del usuario indicado.
     expect(app(BestTimesService::class)->heatmap($this->user, $otherBrand, Network::Instagram)['posts'])->toBe(0);
 });
@@ -91,11 +95,11 @@ test('BestTimes: la pagina responde con el mapa y una marca ajena es 404', funct
     }
     $other = Brand::factory()->for(User::factory()->create())->create();
 
-    $this->actingAs($this->user)->get(route('best-times.index', ['brand_id' => $this->brand->id, 'network' => 'instagram']))
+    $this->actingAs($this->user)->get(route('best-times.index', ['brand_id' => $this->brand->uuid, 'network' => 'instagram']))
         ->assertOk()
         ->assertInertia(fn (Assert $p) => $p->component('BestTimes/Index')->where('result.available', true)->where('result.posts', 3));
 
-    $this->actingAs($this->user)->get(route('best-times.index', ['brand_id' => $other->id]))->assertNotFound();
+    $this->actingAs($this->user)->get(route('best-times.index', ['brand_id' => $other->uuid]))->assertNotFound();
     $this->actingAs($this->user)->get(route('best-times.index', ['network' => 'myspace']))->assertSessionHasErrors('network');
     auth()->logout();
     $this->get(route('best-times.index'))->assertRedirect(route('login'));
@@ -106,17 +110,17 @@ test('BestTimes: la herramienta MCP get_best_times respeta la ability y el aisla
         bestTimesPost($this->brand, "$d 08:30:00", [Metric::INTERACTIONS => 10]);
     }
     $key = $this->mcpKey($this->user);
-    [$err, $d] = $this->callTool($key, 'get_best_times', ['brand_id' => $this->brand->id, 'network' => 'instagram']);
+    [$err, $d] = $this->callTool($key, 'get_best_times', ['brand_id' => $this->brand->uuid, 'network' => 'instagram']);
     expect($err)->toBeFalse()->and($d['available'])->toBeTrue()->and($d['posts'])->toBe(3);
 
     $otherBrand = Brand::factory()->for(User::factory()->create())->create(['name' => 'Marca secreta']);
-    [$err, $msg] = $this->callTool($key, 'get_best_times', ['brand_id' => $otherBrand->id, 'network' => 'instagram']);
+    [$err, $msg] = $this->callTool($key, 'get_best_times', ['brand_id' => $otherBrand->uuid, 'network' => 'instagram']);
     expect($err)->toBeTrue()->and(json_encode($msg))->not->toContain('secreta');
 
-    [$err] = $this->callTool($this->mcpKey($this->user, ['posts:read']), 'get_best_times', ['brand_id' => $this->brand->id, 'network' => 'instagram']);
+    [$err] = $this->callTool($this->mcpKey($this->user, ['posts:read']), 'get_best_times', ['brand_id' => $this->brand->uuid, 'network' => 'instagram']);
     expect($err)->toBeTrue();
 
-    [$err] = $this->callTool($key, 'get_best_times', ['brand_id' => $this->brand->id, 'network' => 'myspace']);
+    [$err] = $this->callTool($key, 'get_best_times', ['brand_id' => $this->brand->uuid, 'network' => 'myspace']);
     expect($err)->toBeTrue();
 });
 

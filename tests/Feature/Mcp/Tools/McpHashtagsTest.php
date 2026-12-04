@@ -41,7 +41,7 @@ test('suggest_hashtags devuelve los hashtags del histórico de la marca (por id 
     mcpTagged($this->brand, 'b #pan', 60);
     mcpTagged($this->brand, 'c #cafe', 10);
 
-    [$err, $d] = $this->callTool($this->key, 'suggest_hashtags', ['brand_id' => $this->brand->id]);
+    [$err, $d] = $this->callTool($this->key, 'suggest_hashtags', ['brand_id' => $this->brand->uuid]);
     expect($err)->toBeFalse()->and($d['available'])->toBeTrue()->and($d['brand_name'])->toBe('Panadería Sol')
         ->and(array_column($d['tags'], 'tag'))->toBe(['pan', 'cafe'])->and($d['tags'][0]['uses'])->toBe(2);
 
@@ -54,23 +54,23 @@ test('una marca ajena responde como inexistente y no filtra sus hashtags', funct
     mcpTagged($other, '#secreto', 10);
     mcpTagged($other, '#secreto', 20);
 
-    [$err, $msg] = $this->callTool($this->key, 'suggest_hashtags', ['brand_id' => $other->id]);
+    [$err, $msg] = $this->callTool($this->key, 'suggest_hashtags', ['brand_id' => $other->uuid]);
     expect($err)->toBeTrue()->and(json_encode($msg))->not->toContain('secret');
 
-    [$err] = $this->callTool($this->key, 'suggest_hashtags', ['brand_id' => 999999]);
+    [$err] = $this->callTool($this->key, 'suggest_hashtags', ['brand_id' => '01938900-0000-7000-8000-000000999999']);
     expect($err)->toBeTrue();
 });
 
 test('exige la ability stats:read y una red válida', function () {
-    [$err] = $this->callTool($this->mcpKey($this->user, ['posts:read']), 'suggest_hashtags', ['brand_id' => $this->brand->id]);
+    [$err] = $this->callTool($this->mcpKey($this->user, ['posts:read']), 'suggest_hashtags', ['brand_id' => $this->brand->uuid]);
     expect($err)->toBeTrue();
 
-    [$err] = $this->callTool($this->key, 'suggest_hashtags', ['brand_id' => $this->brand->id, 'network' => 'myspace']);
+    [$err] = $this->callTool($this->key, 'suggest_hashtags', ['brand_id' => $this->brand->uuid, 'network' => 'myspace']);
     expect($err)->toBeTrue();
 });
 
 test('sin histórico devuelve el estado vacío explícito y no llama a la IA', function () {
-    [$err, $d] = $this->callTool($this->key, 'suggest_hashtags', ['brand_id' => $this->brand->id]);
+    [$err, $d] = $this->callTool($this->key, 'suggest_hashtags', ['brand_id' => $this->brand->uuid]);
 
     expect($err)->toBeFalse()->and($d['available'])->toBeFalse()->and($d['tags'])->toBe([])->and($d['reason'])->toContain('Aún no hay datos suficientes');
     Http::assertNothingSent();

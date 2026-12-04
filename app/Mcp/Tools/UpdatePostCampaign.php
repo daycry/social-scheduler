@@ -3,9 +3,11 @@
 namespace App\Mcp\Tools;
 
 use App\Mcp\Abilities;
+use App\Models\Campaign;
 use App\Models\Post;
 use App\Models\User;
 use App\Services\PostService;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -28,19 +30,19 @@ class UpdatePostCampaign extends SchedulerTool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'post_id' => $schema->integer()->description('ID de la publicacion')->required(),
-            'campaign_id' => $schema->integer()->nullable()->description('ID de la campana (list_campaigns); null = quitar la campana')->required(),
+            'post_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la publicación')->required(),
+            'campaign_id' => $schema->string()->format(PublicId::FORMAT)->nullable()->description('UUID de la campaña (list_campaigns); null = quitar la campana')->required(),
         ];
     }
 
     protected function run(Request $request, User $user): array
     {
         $data = $request->validate([
-            'post_id' => ['required', 'integer'],
-            'campaign_id' => ['present', 'nullable', 'integer'],
+            'post_id' => ['required', PublicId::FORMAT],
+            'campaign_id' => ['present', 'nullable', PublicId::FORMAT],
         ]);
-        $post = $this->owned(Post::class, $user, $data['post_id'], 'Publicacion');
+        $post = $this->owned(Post::class, $user, $data['post_id'], 'post_id', 'Publicacion');
 
-        return $this->presentPost(app(PostService::class)->updateCampaign($user, $post, $data['campaign_id'] === null ? null : (int) $data['campaign_id']));
+        return $this->presentPost(app(PostService::class)->updateCampaign($user, $post, PublicId::resolve(Campaign::ownedBy($user->id)->where('brand_id', $post->brand_id), $data['campaign_id'], 'campaign_id')));
     }
 }

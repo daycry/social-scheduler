@@ -18,7 +18,7 @@ const paletteText = ref((props.kit?.palette ?? DEFAULT_BRAND_PALETTE).join(', ')
 const fontsText = ref((props.kit?.fonts ?? ['Arial']).join(', '));
 const fontsOpen = ref(false);
 const localFonts = ref([...props.fonts]);
-const selectedKitFonts = ref((props.kit?.font_ids ?? []).filter(id => Number.isInteger(id) && id > 0));
+const selectedKitFonts = ref((props.kit?.font_ids ?? []).filter((id) => id !== null));
 const kitFontChoices = computed(() => localFonts.value.filter(font => !font.archived_at || selectedKitFonts.value.includes(font.id)));
 const selectedLogos = ref([...(props.kit?.logos ?? [])]);
 const logoAssets = computed(() => (props.assets ?? []).filter(asset => asset.kind === 'image'));
@@ -178,7 +178,7 @@ function toggleKitFont(font, checked) {
                     <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <label class="block min-w-0 text-sm font-medium"
                             >Logotipo<select
-                                v-model.number="watermark.logo_id"
+                                v-model="watermark.logo_id"
                                 aria-label="Logotipo de la marca de agua"
                                 class="field mt-1"
                                 ><option :value="null">Elige un logotipo</option

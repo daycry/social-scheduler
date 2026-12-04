@@ -37,16 +37,16 @@ test('reintentar un destino con media inexistente se rechaza por web, API y MCP;
     $api = ($this->broken)();
     $mcp = ($this->broken)();
 
-    $this->actingAs($this->user)->postJson(route('workflow.retry', $web->id))->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'media'));
+    $this->actingAs($this->user)->postJson(route('workflow.retry', $web->uuid))->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'media'));
     app('auth')->forgetGuards();
-    $this->withToken($this->key)->postJson("/api/v1/posts/{$api->id}/retry")->assertStatus(422);
-    [$err] = $this->callTool($this->key, 'retry_post', ['post_id' => $mcp->id]);
+    $this->withToken($this->key)->postJson("/api/v1/posts/{$api->uuid}/retry")->assertStatus(422);
+    [$err] = $this->callTool($this->key, 'retry_post', ['post_id' => $mcp->uuid]);
     expect($err)->toBeTrue();
     Queue::assertNothingPushed();
     expect($web->targets()->first()->status->value)->toBe('fallida');
 
     $other = ($this->broken)('reintentos_agotados');
-    $this->actingAs($this->user)->postJson(route('workflow.retry', $other->id))->assertOk()->assertJsonPath('retried', 1);
+    $this->actingAs($this->user)->postJson(route('workflow.retry', $other->uuid))->assertOk()->assertJsonPath('retried', 1);
 });
 
 test('can_retry es falso para un destino con media inexistente y explica el motivo', function () {

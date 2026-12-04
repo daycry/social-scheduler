@@ -110,8 +110,8 @@ class ApprovalService
         $tz = $post->brand?->timezone ?: 'UTC';
 
         return [
-            'id' => $post->id,
-            'brand_id' => $post->brand_id,
+            'id' => $post->uuid,
+            'brand_id' => $post->brand?->uuid,
             'brand_name' => $post->brand?->name,
             'text' => $post->text,
             'approval_status' => $post->approval_status,
@@ -143,7 +143,7 @@ class ApprovalService
             return [$locked, true];
         });
         if ($changed) {
-            $notice = new StudioDesignActivity('approval_requested', $pending->id, $pending->name, $actor->name.' pide tu aprobación para «'.$pending->name.'».');
+            $notice = new StudioDesignActivity('approval_requested', $pending->uuid, $pending->name, $actor->name.' pide tu aprobación para «'.$pending->name.'».');
             foreach ($this->collab->approvers((int) $pending->brand_id, (int) $pending->user_id) as $approver) {
                 $approver->notify($notice);
             }
@@ -174,7 +174,7 @@ class ApprovalService
             $approved = $status === Post::APPROVAL_APPROVED;
             User::query()->find($decided->user_id)?->notify(new StudioDesignActivity(
                 $approved ? 'approval_approved' : 'approval_rejected',
-                $decided->id,
+                $decided->uuid,
                 $decided->name,
                 $actor->name.($approved ? ' ha aprobado «'.$decided->name.'».' : ' ha rechazado «'.$decided->name.'»: '.mb_substr($decided->approval_comment, 0, 240)),
             ));
@@ -187,9 +187,9 @@ class ApprovalService
     public function inbox(User $user): array
     {
         $designs = Design::withoutUserScope()->select([
-            'id', 'user_id', 'brand_id', 'name', 'revision', 'approval_status', 'approval_revision',
+            'id', 'uuid', 'user_id', 'brand_id', 'name', 'revision', 'approval_status', 'approval_revision',
             'approval_requested_at', 'approval_decided_at', 'approval_comment', 'approval_signature',
-        ])->with(['brand:id,name', 'user:id,name']);
+        ])->with(['brand:id,uuid,name', 'user:id,name']);
         $pendingDesigns = (clone $designs)
             ->where(fn (Builder $query) => $query->where('user_id', $user->id)->orWhereExists(Design::brandApproverGrant($user->id)->selectRaw('1')))
             ->where('approval_status', Post::APPROVAL_PENDING)->whereColumn('approval_revision', 'revision')
@@ -221,12 +221,12 @@ class ApprovalService
     /** @return array<string, mixed> */
     public function presentDesign(Design $design): array
     {
-        $design->loadMissing(['brand:id,name', 'user:id,name']);
+        $design->loadMissing(['brand:id,uuid,name', 'user:id,name']);
 
         return [
             'kind' => 'design',
-            'id' => $design->id,
-            'brand_id' => $design->brand_id,
+            'id' => $design->uuid,
+            'brand_id' => $design->brand?->uuid,
             'brand_name' => $design->brand?->name,
             'text' => $design->name,
             'approval_revision' => $design->approval_revision,
@@ -306,7 +306,7 @@ class ApprovalService
 
     private function notice(string $kind, Post $post, string $message): PostWorkflowActivity
     {
-        return new PostWorkflowActivity($kind, $post->id, $post->brand_id, $this->brandName($post), $message, (string) $post->text);
+        return new PostWorkflowActivity($kind, $post->uuid, $post->brand?->uuid, $this->brandName($post), $message, (string) $post->text);
     }
 
     private function brandName(Post $post): string

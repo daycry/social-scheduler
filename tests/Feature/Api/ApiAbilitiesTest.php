@@ -4,6 +4,7 @@ use App\Models\PersonalAccessToken;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\Support\McpClient;
 
 require_once __DIR__.'/../Mcp/OAuth/Helpers.php';
@@ -29,7 +30,7 @@ test('media read and write are independent from brand and post permissions on RE
     $request($old, 'POST', 'media/import-url')->assertForbidden();
     $request($write, 'POST', 'media/import-url')->assertUnprocessable()->assertJsonValidationErrors('url');
 
-    foreach ([['POST', 'media'], ['POST', 'media/import-url'], ['PUT', 'media/1/upload'], ['POST', 'media/1/complete'], ['DELETE', 'media/1']] as [$method, $uri]) {
+    foreach ([['POST', 'media'], ['POST', 'media/import-url'], ['PUT', 'media/'.Str::uuid().'/upload'], ['POST', 'media/'.Str::uuid().'/complete'], ['DELETE', 'media/'.Str::uuid()]] as [$method, $uri]) {
         $request($read, $method, $uri)->assertForbidden();
     }
 

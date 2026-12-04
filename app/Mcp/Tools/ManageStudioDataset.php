@@ -3,9 +3,12 @@
 namespace App\Mcp\Tools;
 
 use App\Mcp\Abilities;
+use App\Models\Brand;
+use App\Models\Studio\StudioDataset;
 use App\Models\User;
 use App\Services\Studio\StudioDatasetActions;
 use App\Services\Studio\StudioDatasetInput;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
@@ -50,7 +53,7 @@ final class ManageStudioDataset extends SchedulerTool
 
         return [
             'action' => $schema->string()->enum(['list', 'get', 'create', 'replace', 'rows', 'history', 'import', 'export', 'archive', 'restore'])->required(),
-            'brand_id' => $schema->integer()->min(1)->required(), 'dataset_id' => $schema->integer()->min(1),
+            'brand_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la marca')->required(), 'dataset_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del dataset'),
             'name' => $schema->string()->min(1)->max(255), 'revision' => $schema->integer()->min(1),
             'query' => $schema->string()->max(120), 'page' => $schema->integer()->min(1), 'per_page' => $schema->integer()->min(1)->max(100),
             'offset' => $schema->integer()->min(0)->max(1000), 'limit' => $schema->integer()->min(1)->max(100),
@@ -79,8 +82,8 @@ final class ManageStudioDataset extends SchedulerTool
         if (! in_array($action, ['list', 'get', 'create', 'replace', 'rows', 'history', 'import', 'export', 'archive', 'restore'], true)) {
             StudioDatasetInput::fail('action', 'Unsupported dataset action.');
         }
-        $brandId = StudioDatasetInput::integer($input, 'brand_id');
-        $datasetId = in_array($action, ['list', 'create'], true) || ($action === 'import' && ! array_key_exists('dataset_id', $input)) ? null : StudioDatasetInput::integer($input, 'dataset_id');
+        $brandId = PublicId::query(Brand::ownedBy($user->id), $input['brand_id'] ?? null, 'brand_id')->firstOrFail()->id;
+        $datasetId = in_array($action, ['list', 'create'], true) || ($action === 'import' && ! array_key_exists('dataset_id', $input)) ? null : PublicId::query(StudioDataset::ownedBy($user->id)->where('brand_id', $brandId), $input['dataset_id'] ?? null, 'dataset_id')->firstOrFail()->id;
         if ($datasetId === null && array_key_exists('dataset_id', $input)) {
             StudioDatasetInput::fail('dataset_id', 'Not accepted for this action.');
         }

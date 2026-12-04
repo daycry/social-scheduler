@@ -63,7 +63,7 @@ async function mountPendingEditor({ compile = compileTimeline, request, player, 
     const component = new Function(...compiled.names, 'window', 'route', compiled.code.replace('export default', 'return'))(...values, window, (name, id) => `/fixture/${name}/${id}`);
     const document = documentCore.blankDocument(1080, 1080);
     document.pages[0].elements = [documentCore.newElement('chart', { id: 'historic_chart', chart: {
-        binding: { dataset: { id: 4, revision: 1, sha256: 'a'.repeat(64) }, category_column: 'category', series_columns: ['s0'] }, options: { kind: 'column-grouped' },
+        binding: { dataset: { id: '01938900-0000-7000-8000-000000000004', revision: 1, sha256: 'a'.repeat(64) }, category_column: 'category', series_columns: ['s0'] }, options: { kind: 'column-grouped' },
     } })];
     const props = vue.reactive({ design: { id: 1, name: 'Readiness fixture', document, revision: 4, is_template: false }, brand: { id: 1, name: 'Fictitious brand' }, kit: { palette: [], fonts: [] }, assets: [], fonts: [], folders: [], exports: [],
         access: { role: 'owner', role_label: 'Propietario', is_owner: true, can_edit: true, can_comment: true, owner_name: '' } });

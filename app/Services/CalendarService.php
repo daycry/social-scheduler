@@ -40,7 +40,7 @@ class CalendarService
             ->when($network, fn ($q) => $q->whereHas('targets', fn ($t) => $t->withoutGlobalScopes()->where('network', $network->value)))
             ->when($status, fn ($q) => $q->whereHas('targets', fn ($t) => $t->withoutGlobalScopes()->where('status', $status->value)))
             ->when($view === 'list' && ! empty($filters['q']), fn ($q) => $q->where('text', 'like', '%'.addcslashes((string) $filters['q'], '%_\\').'%'))
-            ->with(['targets' => fn ($t) => $t->withoutGlobalScopes()->with(['account' => fn ($a) => $a->withoutGlobalScopes()]), 'brand' => fn ($b) => $b->withoutGlobalScopes()])
+            ->with(['series', 'targets' => fn ($t) => $t->withoutGlobalScopes()->with(['account' => fn ($a) => $a->withoutGlobalScopes()]), 'brand' => fn ($b) => $b->withoutGlobalScopes()])
             ->orderBy('scheduled_at')->orderBy('id')
             ->limit(self::MAX_ITEMS);
 
@@ -50,7 +50,7 @@ class CalendarService
         $undated = $view === 'list'
             ? Post::ownedBy($user->id)->whereNull('scheduled_at')
                 ->when($brand, fn ($q) => $q->where('brand_id', $brand->id))
-                ->with(['targets' => fn ($t) => $t->withoutGlobalScopes()->with(['account' => fn ($a) => $a->withoutGlobalScopes()]), 'brand' => fn ($b) => $b->withoutGlobalScopes()])
+                ->with(['series', 'targets' => fn ($t) => $t->withoutGlobalScopes()->with(['account' => fn ($a) => $a->withoutGlobalScopes()]), 'brand' => fn ($b) => $b->withoutGlobalScopes()])
                 ->latest('id')->limit(100)->get()->map(fn (Post $p) => $this->item($p, $tz, $network))->values()
             : collect();
 
@@ -63,7 +63,7 @@ class CalendarService
             'prev' => $this->shift($view, $anchor, -1)->format('Y-m-d'),
             'next' => $this->shift($view, $anchor, 1)->format('Y-m-d'),
             'today' => CarbonImmutable::now($tz)->format('Y-m-d'),
-            'brands' => $brands->map(fn (Brand $b) => ['id' => $b->id, 'name' => $b->name, 'timezone' => $b->timezone])->values()->all(),
+            'brands' => $brands->map(fn (Brand $b) => ['id' => $b->uuid, 'name' => $b->name, 'timezone' => $b->timezone])->values()->all(),
             'networks' => collect(Network::offered())->map(fn (Network $n) => $n->toArray())->values()->all(),
             'items' => $items->all(),
             'undated' => $undated->all(),
@@ -218,8 +218,8 @@ class CalendarService
         $local = $post->scheduled_at?->copy()->setTimezone($tz);
 
         return [
-            'id' => $post->id,
-            'brand_id' => $post->brand_id,
+            'id' => $post->uuid,
+            'brand_id' => $post->brand?->uuid,
             'brand_name' => $post->brand?->name,
             'text' => mb_substr($this->displayText($post), 0, 140),
             'has_notes' => trim((string) $post->notes) !== '',
@@ -235,7 +235,7 @@ class CalendarService
             // T-19: aprobacion, serie, reintento y publicacion manual.
             'approval_status' => $post->approval_status,
             'approval_signature' => $post->approval_signature,
-            'series_id' => $post->series_id,
+            'series_id' => $post->series?->uuid,
             'can_retry' => $post->isPublishable() && $post->targets->contains(fn (PostTarget $t) => $t->status === PostStatus::Failed && $t->error_code !== PostService::MEDIA_MISSING),
             // Motivo por el que no se puede reintentar (falta un archivo de la media de un destino): la UI lo explica en vez de ocultar el boton.
             'retry_blocked' => $post->targets->contains(fn (PostTarget $t) => $t->status === PostStatus::Failed && $t->error_code === PostService::MEDIA_MISSING) ? PostService::MEDIA_MISSING_RETRY : null,

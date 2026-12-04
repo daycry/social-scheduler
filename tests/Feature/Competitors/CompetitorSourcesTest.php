@@ -82,8 +82,8 @@ test('hay una fuente por red detras del contrato CompetitorSource y solo se ofre
 test('Bluesky: anadir un competidor lee getProfile publico, sin cuenta ni token, y guarda el snapshot', function () {
     Http::fake([BS_PROFILE => Http::response(bsProfile())]);
 
-    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->id, 'network' => 'bluesky', 'username' => '@Rival.Bsky.Social'])
-        ->assertRedirect(route('competitors.index', ['brand_id' => $this->brand->id, 'network' => 'bluesky']))->assertSessionHasNoErrors();
+    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->uuid, 'network' => 'bluesky', 'username' => '@Rival.Bsky.Social'])
+        ->assertRedirect(route('competitors.index', ['brand_id' => $this->brand->uuid, 'network' => 'bluesky']))->assertSessionHasNoErrors();
 
     Http::assertSent(fn ($r) => str_contains($r->url(), 'getProfile') && str_contains($r->url(), 'actor=rival.bsky.social') && ! $r->hasHeader('Authorization'));
     $c = Competitor::query()->firstOrFail();
@@ -96,13 +96,13 @@ test('Bluesky: anadir un competidor lee getProfile publico, sin cuenta ni token,
 test('Bluesky: perfil inexistente, handle invalido y propia cuenta se rechazan con un mensaje', function () {
     Http::fake([BS_PROFILE => Http::response(['error' => 'InvalidRequest', 'message' => 'Profile not found'], 400)]);
 
-    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->id, 'network' => 'bluesky', 'username' => 'nadie.bsky.social'])
+    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->uuid, 'network' => 'bluesky', 'username' => 'nadie.bsky.social'])
         ->assertSessionHasErrors(['username' => 'No encontramos esa cuenta de Bluesky o esta suspendida o desactivada.']);
-    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->id, 'network' => 'bluesky', 'username' => 'sin punto'])
+    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->uuid, 'network' => 'bluesky', 'username' => 'sin punto'])
         ->assertSessionHasErrors('username');
 
     BlueskyFake::account(['username' => 'yo.bsky.social', 'brand_id' => $this->brand->id], $this->user);
-    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->id, 'network' => 'bluesky', 'username' => 'yo.bsky.social'])
+    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->uuid, 'network' => 'bluesky', 'username' => 'yo.bsky.social'])
         ->assertSessionHasErrors(['username' => 'Esa es tu propia cuenta.']);
     expect(Competitor::query()->count())->toBe(0);
 });
@@ -116,7 +116,7 @@ test('Bluesky: las publicaciones se leen de getAuthorFeed (sin reposts), con me 
             ['post' => ['uri' => 'at://did:plc:rival1234567890abcdefgh/app.bsky.feed.post/3kccc', 'author' => ['handle' => 'rival.bsky.social'], 'record' => ['text' => 'Sin metricas', 'createdAt' => '2026-10-29T10:00:00.000Z']]],
         ]]),
     ]);
-    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->id, 'network' => 'bluesky', 'username' => 'rival.bsky.social']);
+    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->uuid, 'network' => 'bluesky', 'username' => 'rival.bsky.social']);
     $c = Competitor::query()->firstOrFail();
 
     $n = app(CompetitorService::class)->refreshPosts($c);
@@ -130,7 +130,7 @@ test('Bluesky: las publicaciones se leen de getAuthorFeed (sin reposts), con me 
 
 test('Bluesky: el limite de ritmo (429) del job de snapshot se reintenta con el mecanismo comun', function () {
     Http::fake([BS_PROFILE => Http::sequence()->push(bsProfile())->push(['error' => 'RateLimitExceeded', 'message' => 'Rate Limit Exceeded'], 429)]);
-    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->id, 'network' => 'bluesky', 'username' => 'rival.bsky.social']);
+    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->uuid, 'network' => 'bluesky', 'username' => 'rival.bsky.social']);
     $c = Competitor::query()->firstOrFail();
 
     $job = (new CollectCompetitorSnapshot($c->id, '2026-11-02'))->withFakeQueueInteractions();
@@ -145,7 +145,7 @@ test('YouTube: anadir un canal usa channels.list con forHandle y el token propio
     ytAccount();
     Http::fake(['*googleapis.com/youtube/v3/channels*' => Http::response(ytChannel())]);
 
-    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->id, 'network' => 'youtube', 'username' => 'https://www.youtube.com/@CanalRival'])
+    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->uuid, 'network' => 'youtube', 'username' => 'https://www.youtube.com/@CanalRival'])
         ->assertSessionHasNoErrors();
 
     Http::assertSent(fn ($r) => str_contains($r->url(), '/youtube/v3/channels') && $r['forHandle'] === '@canalrival' && $r['part'] === 'snippet,statistics' && $r->header('Authorization')[0] === 'Bearer TOKEN-YT');
@@ -157,12 +157,12 @@ test('YouTube: anadir un canal usa channels.list con forHandle y el token propio
 });
 
 test('YouTube: sin canal propio conectado se pide conectarlo y un canal con suscriptores ocultos guarda null', function () {
-    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->id, 'network' => 'youtube', 'username' => '@canalrival'])
+    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->uuid, 'network' => 'youtube', 'username' => '@canalrival'])
         ->assertSessionHasErrors(['username' => 'Conecta una cuenta de YouTube activa en esta marca para comparar.']);
 
     ytAccount();
     Http::fake(['*googleapis.com/youtube/v3/channels*' => Http::response(ytChannel(['statistics' => ['hiddenSubscriberCount' => true]]))]);
-    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->id, 'network' => 'youtube', 'username' => 'UCrival00000000000000000'])->assertSessionHasNoErrors();
+    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->uuid, 'network' => 'youtube', 'username' => 'UCrival00000000000000000'])->assertSessionHasNoErrors();
 
     Http::assertSent(fn ($r) => ($r['id'] ?? null) === 'UCrival00000000000000000');
     expect(CompetitorSnapshot::query()->firstOrFail()->followers_count)->toBeNull();
@@ -181,7 +181,7 @@ test('YouTube: las publicaciones salen de playlistItems + videos (2 ud) y lo que
             ['id' => 'vid00000002', 'statistics' => ['viewCount' => '50']],
         ]]),
     ]);
-    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->id, 'network' => 'youtube', 'username' => '@canalrival']);
+    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->uuid, 'network' => 'youtube', 'username' => '@canalrival']);
     $c = Competitor::query()->firstOrFail();
 
     expect(app(CompetitorService::class)->refreshPosts($c))->toBe(2);
@@ -199,7 +199,7 @@ test('YouTube: sin presupuesto diario no se llama a la API y el alta explica la 
     config(['social.competitors.youtube_daily_units' => 0]);
     Http::fake();
 
-    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->id, 'network' => 'youtube', 'username' => '@canalrival'])
+    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->uuid, 'network' => 'youtube', 'username' => '@canalrival'])
         ->assertSessionHasErrors(['username' => 'La cuota diaria de YouTube para competidores esta agotada. Se libera pronto; intentalo mas tarde.']);
 
     Http::assertNothingSent();
@@ -210,7 +210,7 @@ test('YouTube: 403 quotaExceeded marca el dia agotado y el job de snapshot se re
     ytAccount();
     Http::fake(['*youtube/v3/channels*' => Http::sequence()->push(ytChannel())
         ->push(['error' => ['code' => 403, 'message' => 'quota', 'errors' => [['reason' => 'quotaExceeded']]]], 403)]);
-    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->id, 'network' => 'youtube', 'username' => '@canalrival']);
+    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->uuid, 'network' => 'youtube', 'username' => '@canalrival']);
     $c = Competitor::query()->firstOrFail();
 
     $job = (new CollectCompetitorSnapshot($c->id, '2026-11-02'))->withFakeQueueInteractions();
@@ -228,7 +228,7 @@ test('YouTube: un 429 de ritmo respeta Retry-After y se reintenta; un 401 es tra
     Http::fake(['*youtube/v3/channels*' => Http::sequence()->push(ytChannel())
         ->push(['error' => ['code' => 429, 'message' => 'slow down']], 429, ['Retry-After' => '45'])
         ->push(['error' => ['code' => 401, 'message' => 'bad token', 'errors' => [['reason' => 'authError']]]], 401)]);
-    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->id, 'network' => 'youtube', 'username' => '@canalrival']);
+    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->uuid, 'network' => 'youtube', 'username' => '@canalrival']);
     $c = Competitor::query()->firstOrFail();
 
     $job = (new CollectCompetitorSnapshot($c->id, '2026-11-02'))->withFakeQueueInteractions();
@@ -248,19 +248,19 @@ test('YouTube: un 429 de ritmo respeta Retry-After y se reintenta; un 401 es tra
 test('la comparativa y la pagina se filtran por red y ofrecen la eleccion de red', function () {
     ytAccount();
     Http::fake([BS_PROFILE => Http::response(bsProfile()), '*youtube/v3/channels*' => Http::response(ytChannel())]);
-    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->id, 'network' => 'bluesky', 'username' => 'rival.bsky.social']);
-    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->id, 'network' => 'youtube', 'username' => '@canalrival']);
+    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->uuid, 'network' => 'bluesky', 'username' => 'rival.bsky.social']);
+    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->uuid, 'network' => 'youtube', 'username' => '@canalrival']);
 
-    $this->actingAs($this->user)->get(route('competitors.index', ['brand_id' => $this->brand->id, 'network' => 'bluesky']))->assertInertia(fn ($page) => $page
+    $this->actingAs($this->user)->get(route('competitors.index', ['brand_id' => $this->brand->uuid, 'network' => 'bluesky']))->assertInertia(fn ($page) => $page
         ->component('Competitors/Index')->where('network', 'bluesky')->where('has_account', true)
         ->has('comparison.competitors', 1)->where('comparison.competitors.0.username', 'rival.bsky.social')
         ->where('networks.0.value', 'instagram')->where('networks.0.has_account', false)->where('networks.2.value', 'bluesky')->where('networks.2.needs_account', false));
 
-    $this->actingAs($this->user)->get(route('competitors.index', ['brand_id' => $this->brand->id]))->assertInertia(fn ($page) => $page
+    $this->actingAs($this->user)->get(route('competitors.index', ['brand_id' => $this->brand->uuid]))->assertInertia(fn ($page) => $page
         ->where('network', 'instagram')->where('has_account', false)->has('comparison.competitors', 0));
 
     // Una red sin fuente no se admite.
-    $this->actingAs($this->user)->get(route('competitors.index', ['brand_id' => $this->brand->id, 'network' => 'tiktok']))->assertSessionHasErrors('network');
+    $this->actingAs($this->user)->get(route('competitors.index', ['brand_id' => $this->brand->uuid, 'network' => 'tiktok']))->assertSessionHasErrors('network');
 });
 
 // ------------------------------------------------------------------ revision intento 1: reparto del presupuesto de YouTube
@@ -307,25 +307,25 @@ test('el despachador procesa primero a los competidores sin datos y a los que ll
 
 test('MCP compare_competitors valida la red contra las que tienen fuente y devuelve la de Bluesky', function () {
     Http::fake([BS_PROFILE => Http::response(bsProfile())]);
-    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->id, 'network' => 'bluesky', 'username' => 'rival.bsky.social']);
+    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->uuid, 'network' => 'bluesky', 'username' => 'rival.bsky.social']);
     $key = $this->mcpKey($this->user, ['stats:read']);
 
-    [$err, $res] = $this->callTool($key, 'compare_competitors', ['brand_id' => $this->brand->id, 'network' => 'bluesky']);
+    [$err, $res] = $this->callTool($key, 'compare_competitors', ['brand_id' => $this->brand->uuid, 'network' => 'bluesky']);
     expect($err)->toBeFalse()->and($res['network'])->toBe('bluesky')->and($res['competitors'])->toHaveCount(1);
 
     foreach (['tiktok', 'nope'] as $bad) {
-        [$err] = $this->callTool($key, 'compare_competitors', ['brand_id' => $this->brand->id, 'network' => $bad]);
+        [$err] = $this->callTool($key, 'compare_competitors', ['brand_id' => $this->brand->uuid, 'network' => $bad]);
         expect($err)->toBeTrue();
     }
 
     config(['social.bluesky.enabled' => false]);
-    [$err] = $this->callTool($key, 'compare_competitors', ['brand_id' => $this->brand->id, 'network' => 'bluesky']);
+    [$err] = $this->callTool($key, 'compare_competitors', ['brand_id' => $this->brand->uuid, 'network' => 'bluesky']);
     expect($err)->toBeTrue();
 });
 
 test('con una red deshabilitada la fuente no se consulta (ni en jobs ni en el servicio)', function () {
     Http::fake([BS_PROFILE => Http::response(bsProfile())]);
-    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->id, 'network' => 'bluesky', 'username' => 'rival.bsky.social']);
+    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->uuid, 'network' => 'bluesky', 'username' => 'rival.bsky.social']);
     $c = Competitor::query()->firstOrFail();
     config(['social.bluesky.enabled' => false]);
     Http::fake();

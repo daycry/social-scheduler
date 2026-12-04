@@ -7,7 +7,7 @@ import { useConfirm } from '@/Composables/useConfirm';
 const ask = useConfirm();
 
 const props = defineProps({
-    designId: { type: Number, default: null },
+    designId: { type: String, default: null },
     link: { type: Object, default: null },
     access: { type: Object, required: true },
     pages: { type: Array, default: () => [] },
@@ -167,7 +167,7 @@ async function copyLink() {
     catch { notice.value = 'Selecciona el enlace y cópialo manualmente.'; }
 }
 const restore = version => run(async () => {
-    const result = await studioRequest('POST', url('versions.restore', { version: version.revision }), { revision: props.revision });
+    const result = await studioRequest('POST', url('versions.restore', { version: version.id }), { revision: props.revision });
     notice.value = `Versión ${version.revision} restaurada como una versión nueva.`;
     emit('restored', result.design);
     await loadVersions();

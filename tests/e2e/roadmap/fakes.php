@@ -8,6 +8,8 @@ use App\Connectors\Data\PublishResult;
 use App\Connectors\Data\RefreshResult;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Exceptions\TransientPublishException;
+use App\Models\MediaAsset;
+use App\Models\PostTarget;
 use App\Models\SocialAccount;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\FakeConnector;
@@ -64,16 +66,19 @@ class T43Publisher implements Publisher
 
     public function publish(SocialAccount $account, PublishRequest $request): PublishResult
     {
-        $outcome = $this->mutate(function (array &$state) use ($request): string {
-            $id = (string) $request->targetId;
+        $id = PostTarget::withoutUserScope()->findOrFail($request->targetId)->uuid;
+        $assetUuids = MediaAsset::withoutUserScope()
+            ->whereIn('id', array_merge(...array_map(fn ($media) => array_filter([$media->id, $media->cover?->id]), $request->media)))
+            ->pluck('uuid', 'id');
+        $outcome = $this->mutate(function (array &$state) use ($request, $id, $assetUuids): string {
             $state['calls'][$id] = ($state['calls'][$id] ?? 0) + 1;
             if (str_contains((string) $request->text, 't43-transient') && $state['calls'][$id] === 1) {
                 return 'transient';
             }
-            $state['records'][$id] ??= ['id' => 't43-external-'.$id, 'created_at' => now()->toIso8601String()];
+            $state['records'][$id] ??= ['id' => 't43-external-'.$request->targetId, 'created_at' => now()->toIso8601String()];
             // T-17: lo que la red recibe de media (ids, orden, alt, portada y huella de los bytes) para comprobar la media efectiva del destino.
             $state['records'][$id]['media'] = array_map(fn ($m) => [
-                'id' => $m->id, 'alt' => $m->alt, 'cover_id' => $m->cover?->id,
+                'id' => $assetUuids[$m->id], 'alt' => $m->alt, 'cover_id' => $m->cover ? $assetUuids[$m->cover->id] : null,
                 'sha1' => $m->disk !== null && $m->path !== null ? sha1((string) Storage::disk($m->disk)->get($m->path)) : null,
             ], $request->media);
             // T-18: opciones y texto que recibe la red simulada, para comprobar el contrato por destino.
@@ -95,7 +100,8 @@ class T43Publisher implements Publisher
 
     public function findPublished(SocialAccount $account, PublishRequest $request): ?PublishResult
     {
-        $found = $this->mutate(fn (array &$state) => $state['records'][(string) $request->targetId] ?? null);
+        $id = PostTarget::withoutUserScope()->findOrFail($request->targetId)->uuid;
+        $found = $this->mutate(fn (array &$state) => $state['records'][$id] ?? null);
 
         return $found ? PublishResult::published($found['id'], 'https://example.test/t43/'.$request->targetId) : null;
     }

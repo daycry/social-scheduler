@@ -3,11 +3,13 @@
 namespace App\Mcp\Tools;
 
 use App\Mcp\Abilities;
+use App\Models\Studio\DesignFolder;
 use App\Models\User;
 use App\Services\Studio\StudioFontLibrary;
 use App\Services\Studio\StudioPresets;
 use App\Services\Studio\StudioService;
 use App\Services\Studio\StudioTemplates;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
@@ -55,7 +57,7 @@ class CreateDesign extends SchedulerTool
     {
         $studio = app(StudioService::class);
         $brand = $this->brandFrom($request, $user);
-        $data = $request->all();
+        $data = PublicId::resolveFields($request->all(), DesignFolder::ownedBy($user->id)->where('brand_id', $brand->id), ['folder_id']);
         if (array_key_exists('template', $data)) {
             if (array_key_exists('document', $data) || array_key_exists('preset', $data)) {
                 throw ValidationException::withMessages(['template' => 'Envía template sin document ni preset.']);

@@ -62,8 +62,8 @@ test('Studio audio resources API: private binary upload, byte ranges and native 
             audio: await (await fetch(`/brands/${brandId}/studio/audio`)).json(),
             social: await (await fetch('/media', { headers: { Accept: 'application/json' } })).json(),
         }), brand.id);
-        expect(catalogs.audio.assets.map((asset: { id: number }) => asset.id)).toContain(resource.asset.id);
-        expect(catalogs.social.media.map((asset: { id: number }) => asset.id)).not.toContain(resource.asset.id);
+        expect(catalogs.audio.assets.map((asset: { id: string }) => asset.id)).toContain(resource.asset.id);
+        expect(catalogs.social.media.map((asset: { id: string }) => asset.id)).not.toContain(resource.asset.id);
         await expectNoOverflow(page); expect(errors).toEqual([]);
     } finally {
         await page.locator('#native-resource-probe').evaluateAll(elements => elements.forEach(element => {

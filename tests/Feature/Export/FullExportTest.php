@@ -17,6 +17,9 @@ use App\Models\SmartLinkBlock;
 use App\Models\SocialAccount;
 use App\Models\Studio\Design;
 use App\Models\Studio\DesignExport;
+use App\Models\Studio\StudioDataset;
+use App\Models\Studio\StudioDatasetRevision;
+use App\Models\Studio\StudioFont;
 use App\Models\User;
 use App\Models\Webhook;
 use App\Notifications\AsyncJobDone;
@@ -157,7 +160,7 @@ function exportZip(DataExport $export): string
 }
 
 test('el ZIP contiene los datos propios de cada tipo, la media original y un manifiesto con SHA-256', function () {
-    seedExportData($this->user, 'PROPIO');
+    $seed = seedExportData($this->user, 'PROPIO');
     $export = runExport(requestExport($this->user));
 
     expect($export->status)->toBe(DataExport::STATUS_READY)->and($export->path)->toStartWith('full-exports/'.$this->user->id.'/')->and($export->size)->toBeGreaterThan(0)
@@ -165,7 +168,12 @@ test('el ZIP contiene los datos propios de cada tipo, la media original y un man
     $entries = zipEntries(exportZip($export));
     $text = implode("\n", array_filter($entries, fn ($content, $name) => str_ends_with($name, '.json'), ARRAY_FILTER_USE_BOTH));
     $brand = json_decode($entries['datos/marcas.json'], true, flags: JSON_THROW_ON_ERROR)[0];
-    expect($brand)->toHaveKey('id')->not->toHaveKey('uuid');
+    expect($brand)->toHaveKey('id', $seed['brand']->uuid)
+        ->toHaveKey('user_id', $this->user->uuid)->not->toHaveKey('uuid');
+    $media = json_decode($entries['datos/biblioteca-de-media.json'], true, flags: JSON_THROW_ON_ERROR)[0];
+    expect($media['id'])->toBe($seed['media']->uuid)
+        ->and($entries)->toHaveKey('medios/'.$media['id'].'-PROPIO-foto.jpg')
+        ->toHaveKey('estudio/disenos/'.$seed['design']->uuid.'.json');
 
     foreach (['marca', 'cuenta', 'publicacion', 'texto-destino', 'campana', 'texto-guardado', 'plantilla-informe', 'diseno', 'documento', 'sitio', 'contenido', 'smartlink', 'bloque', 'plantilla', 'objetivo', 'foto.jpg'] as $marker) {
         expect($text)->toContain("PROPIO-$marker");
@@ -198,6 +206,45 @@ test('el ZIP incluye las preferencias de avisos, atajos y primeros pasos de la c
         ->and($account['notification_channels'])->toBe($channels)
         ->and((bool) $account['single_key_shortcuts'])->toBeFalse()
         ->and($account['onboarding_step'])->toBe('skipped');
+});
+
+test('el ZIP cruza las referencias del documento con medios, tipografias y tablas de datos', function () {
+    $seed = seedExportData($this->user, 'PROPIO');
+    $scope = ['user_id' => $this->user->id, 'brand_id' => $seed['brand']->id];
+    $font = StudioFont::create($scope + [
+        'family' => 'Fixture', 'name' => 'fixture.woff2', 'style' => 'normal', 'weight' => 400,
+        'disk' => 'local', 'path' => 'fixture.woff2', 'format' => 'woff2', 'mime' => 'font/woff2',
+        'size' => 7, 'sha256' => str_repeat('a', 64), 'source_sha256' => str_repeat('a', 64),
+    ]);
+    Storage::disk('local')->put($font->path, 'fixture');
+    $dataset = StudioDataset::create($scope + ['name' => 'Tabla', 'revision' => 1, 'column_count' => 1, 'row_count' => 1]);
+    $table = '{"columns":[{"id":"c"}],"rows":[{"id":"r","values":[5]}]}';
+    Storage::disk('local')->put('fixture-table.json', $table);
+    StudioDatasetRevision::create($scope + [
+        'dataset_id' => $dataset->id, 'revision' => 1, 'name' => $dataset->name, 'column_count' => 1, 'row_count' => 1,
+        'path' => 'fixture-table.json', 'sha256' => hash('sha256', $table), 'json_bytes' => strlen($table),
+    ]);
+    $seed['design']->forceFill(['document' => ['pages' => [['elements' => [
+        ['type' => 'image', 'asset_id' => $seed['media']->uuid],
+        ['type' => 'text', 'font_id' => $font->uuid],
+        ['type' => 'chart', 'chart' => ['binding' => ['dataset' => ['id' => $dataset->uuid]]]],
+    ]]]]])->save();
+    $target = PostTarget::ownedBy($this->user->id)->firstOrFail();
+    DB::table('post_templates')->update(['targets' => json_encode([['account_id' => $target->social_account_id]], JSON_THROW_ON_ERROR)]);
+
+    $entries = zipEntries(exportZip(runExport(requestExport($this->user))));
+    $json = fn (string $file) => json_decode($entries[$file], true, flags: JSON_THROW_ON_ERROR);
+    $elements = $json('estudio/disenos/'.$seed['design']->uuid.'.json')['pages'][0]['elements'];
+    $media = $json('datos/biblioteca-de-media.json')[0];
+    $fontData = $json('datos/tipografias.json')[0];
+    $datasetData = $json('datos/tablas-de-datos.json')[0];
+    $account = $json('datos/cuentas-conectadas.json')[0];
+
+    expect($elements[0]['asset_id'])->toBe($media['id'])
+        ->and($elements[1]['font_id'])->toBe($fontData['id'])
+        ->and($elements[2]['chart']['binding']['dataset']['id'])->toBe($datasetData['id'])
+        ->and($json('datos/plantillas-de-publicacion.json')[0]['targets'][0]['account_id'])->toBe($account['id'])
+        ->and($entries['estudio/tablas-de-datos/'.$datasetData['id'].'.json'])->toBe($table);
 });
 
 test('no contiene datos de otro usuario ni de una marca donde solo es colaborador', function () {
@@ -312,7 +359,7 @@ test('el enlace de otro usuario no sirve, ni su botón, ni un enlace manipulado'
     auth()->logout();
     $this->get($signed)->assertRedirect(route('login'));
 
-    $tampered = str_replace('/download/'.$this->user->id, '/download/'.$this->other->id, $signed);
+    $tampered = str_replace('/download/'.$this->user->uuid, '/download/'.$this->other->uuid, $signed);
     expect($tampered)->not->toBe($signed);
     $this->actingAs($this->other)->get($tampered)->assertForbidden();
     $this->actingAs($this->user)->get($signed.'0')->assertForbidden();

@@ -8,19 +8,19 @@ async function openReel(page: Page, project: string) {
     const user = e2eUser(project);
     cleanComposerBrands(user.email);
     const brand = seedComposerBrand(user.email, `audio-${stamp()}-${project}`);
-    const out = artisan(String.raw`$b = App\Models\Brand::withoutUserScope()->findOrFail(${brand.id}); ` +
+    const out = artisan(String.raw`$b = App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail(); ` +
         String.raw`$u = App\Models\User::findOrFail($b->user_id); $a = App\Models\SocialAccount::withoutUserScope()->where('brand_id',$b->id)->where('network','instagram')->firstOrFail(); ` +
         String.raw`$m = App\Models\MediaAsset::factory()->video(duration:30)->for($u)->create(); ` +
-        String.raw`$p = app(App\Services\PostService::class)->create($u,$b,['text'=>'Reel con música','schedule'=>false,'media'=>[$m->id],'targets'=>[['account_id'=>$a->id,'content_type'=>'instagram_reel']]]); echo 'POST:'.$p->id;`);
+        String.raw`$p = app(App\Services\PostService::class)->create($u,$b,['text'=>'Reel con música','schedule'=>false,'media'=>[$m->id],'targets'=>[['account_id'=>$a->id,'content_type'=>'instagram_reel']]]); echo 'POST:'.$p->uuid;`);
     await loginAs(page, user);
-    await page.goto(`/posts/${out.match(/POST:(\d+)/)![1]}/edit`);
+    await page.goto(`/posts/${out.match(/POST:([a-f0-9-]{36})/)![1]}/edit`);
     await settle(page);
 }
 
 test.afterEach(async ({}, info) => cleanComposerBrands(e2eUser(info.project.name).email));
 
 async function saveDraft(page: Page) {
-    const saved = page.waitForResponse(r => r.request().method() === 'PUT' && /\/posts\/\d+$/.test(new URL(r.url()).pathname));
+    const saved = page.waitForResponse(r => r.request().method() === 'PUT' && /\/posts\/[a-f0-9-]{36}$/.test(new URL(r.url()).pathname));
     await page.getByRole('button', { name: 'Más acciones de publicación' }).click();
     await page.getByRole('menuitem', { name: 'Guardar borrador', exact: true }).click();
     await saved;
@@ -167,8 +167,8 @@ test('Audio Reel: preview never autoplays defaults are visible and format change
         track: { audio_id: '11', title: 'Tono de prueba', artist: 'Fixture', preview_url: 'https://audio.fbcdn.net/fixture.wav' },
     } }));
     await openReel(page, info.project.name);
-    const postId = Number(page.url().match(/\/posts\/(\d+)/)![1]);
-    artisan(String.raw`$t = App\Models\PostTarget::withoutUserScope()->where('post_id',${postId})->firstOrFail(); $t->forceFill(['options'=>['instagram_audio'=>['audio_id'=>'11']]])->save();`);
+    const postId = page.url().match(/\/posts\/([a-f0-9-]{36})/)![1];
+    artisan(String.raw`$t = App\Models\PostTarget::withoutUserScope()->where('post_id',App\Models\Post::withoutUserScope()->where('uuid', '${postId}')->firstOrFail()->id)->firstOrFail(); $t->forceFill(['options'=>['instagram_audio'=>['audio_id'=>'11']]])->save();`);
     await page.reload();
     await expect(page.getByLabel('Volumen de la canción')).toHaveValue('100');
     await expect(page.getByLabel('Volumen del vídeo original')).toHaveValue('100');

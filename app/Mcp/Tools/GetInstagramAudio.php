@@ -6,6 +6,7 @@ use App\Connectors\Meta\Instagram\InstagramAudio;
 use App\Mcp\Abilities;
 use App\Models\SocialAccount;
 use App\Models\User;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -25,16 +26,16 @@ class GetInstagramAudio extends SchedulerTool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'account_id' => $schema->integer()->description('ID de cuenta Instagram de list_accounts')->required(),
+            'account_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la cuenta')->required(),
             'audio_id' => $schema->string()->description('Identificador de pista obtenido de search_instagram_audio; no una URL')->required(),
         ];
     }
 
     protected function run(Request $request, User $user): array
     {
-        $data = $request->validate(['account_id' => ['required', 'integer'], 'audio_id' => ['required', 'string', 'regex:/^[0-9]{1,40}$/D']]);
-        $account = $this->owned(SocialAccount::class, $user, $data['account_id'], 'Cuenta');
+        $data = $request->validate(['account_id' => ['required', PublicId::FORMAT], 'audio_id' => ['required', 'string', 'regex:/^[0-9]{1,40}$/D']]);
+        $account = $this->owned(SocialAccount::class, $user, $data['account_id'], 'account_id', 'Cuenta');
 
-        return ['account_id' => $account->id, 'track' => app(InstagramAudio::class)->get($account, $data['audio_id'])];
+        return ['account_id' => $account->uuid, 'track' => app(InstagramAudio::class)->get($account, $data['audio_id'])];
     }
 }

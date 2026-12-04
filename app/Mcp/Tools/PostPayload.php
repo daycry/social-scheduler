@@ -3,6 +3,7 @@
 namespace App\Mcp\Tools;
 
 use App\Http\Requests\PostRequest;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 
@@ -15,20 +16,20 @@ trait PostPayload
         return [
             'text' => $schema->string()->description('Texto de la publicacion (la plantilla: lo publican los destinos que no tienen texto propio)'),
             'notes' => $schema->string()->description('Notas internas (texto plano, hasta 5000 caracteres). No se publican. Omitidas = no se tocan; vacias = se borran. Para un post ya publicado usa update_post_notes'),
-            'campaign_id' => $schema->integer()->nullable()->description('ID de la campana de la publicacion entera (list_campaigns); debe ser de la misma marca y no estar archivada. Omitido = no se toca; null = se quita la campana. Para un post ya publicado usa update_post_campaign'),
+            'campaign_id' => $schema->string()->format(PublicId::FORMAT)->nullable()->description('UUID de la campaña (list_campaigns); debe ser de la misma marca y no estar archivada. Omitido = no se toca; null = se quita la campana. Para un post ya publicado usa update_post_campaign'),
             'scheduled_at' => $schema->string()->description('Fecha/hora YYYY-MM-DD HH:MM; sin zona = zona horaria de la marca. Debe ser futura si schedule=true'),
             'schedule' => $schema->boolean()->description('true = programar; false = guardar como borrador')->required(),
             'publish_now' => $schema->boolean()->description('true = publicar ahora (sin fecha: la pone el servidor; no se puede combinar con scheduled_at). Equivale a programar y encolar de inmediato'),
             'requires_approval' => $schema->boolean()->description('true = el post nace como borrador pendiente de aprobacion y no se programa ni publica hasta que lo apruebe el propietario o un aprobador de la marca (approve_post / reject_post)'),
-            'media_ids' => $schema->array()->items($schema->integer())->description('IDs de media (list_media), en orden de publicacion'),
+            'media_ids' => $schema->array()->items($schema->string()->format(PublicId::FORMAT))->description('UUID de media (list_media), en orden de publicacion'),
             'targets' => $schema->array()->items($schema->object([
-                'account_id' => $schema->integer()->description('ID de cuenta (list_accounts)')->required(),
+                'account_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la cuenta (list_accounts)')->required(),
                 'content_type' => $schema->string()->description('Uno de content_types de la cuenta')->required(),
                 'text' => $schema->string()->description('Texto PROPIO de este destino. Omitido o null = vinculado a la plantilla (text de la publicacion); una cadena con contenido = ese texto se publica solo en este destino (vacia o solo espacios = vinculado). Se valida con los limites de su red'),
                 'media' => $schema->array()->items($schema->object([
-                    'id' => $schema->integer()->description('ID de media (list_media)')->required(),
+                    'id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del recurso multimedia (list_media)')->required(),
                     'alt' => $schema->string()->description('Texto alternativo propio de este destino (hasta 1000 caracteres; solo imagenes de Instagram imagen/carrusel, Facebook foto, Threads imagen/carrusel, LinkedIn imagen/varias imagenes, Pinterest pin de imagen y Bluesky)'),
-                    'cover_id' => $schema->integer()->nullable()->description('ID de una imagen de media que sirve de portada de este video (solo Instagram Reel, YouTube video y Short, LinkedIn video y Pinterest video)'),
+                    'cover_id' => $schema->string()->format(PublicId::FORMAT)->nullable()->description('UUID de la portada (solo Instagram Reel, YouTube video y Short, LinkedIn video y Pinterest video)'),
                 ]))->description('Media PROPIA de este destino, en orden de publicacion, con su alt y portada. Omitido o null = el destino publica la media comun (media_ids); una lista = solo esos archivos, en ese orden ([] = sin media). Se valida con las reglas de su red y get_post devuelve media (la propia) y effective_media (lo que se publica)'),
                 'manual' => $schema->boolean()->description('true = publicacion manual: el destino NO se envia a la red; a la hora programada se avisa y se marca como publicado con mark_post_published'),
                 'first_comment' => $schema->string()->description('Primer comentario de este destino (Instagram, Facebook y YouTube; no TikTok ni Stories): se publica como comentario de la cuenta justo despues de publicar. Omitido o vacio = sin comentario. Maximo por red: Instagram 2200, Facebook 8000, YouTube 10000 (en YouTube la cuenta debe haberse reconectado con el permiso de comentarios; si no, el comentario queda fallido con el motivo). Su estado sale en get_post. Una vez publicado el destino no se edita por MCP'),
@@ -52,6 +53,6 @@ trait PostPayload
         $data['media'] = $data['media_ids'] ?? [];
         unset($data['media_ids']);
 
-        return $data;
+        return PostRequest::internalPayload($request->user(), $data);
     }
 }

@@ -34,12 +34,12 @@ beforeEach(function () {
     File::ensureDirectoryExists(dirname($model));
     file_put_contents($model, 'process-boundary-test-model');
     config(['studio.images.model_path' => $model, 'studio.images.model_sha256' => hash_file('sha256', $model)]);
-    $this->url = '/brands/'.$this->brand->id.'/studio/image-jobs';
+    $this->url = '/brands/'.$this->brand->uuid.'/studio/image-jobs';
 });
 
 test('Studio image jobs create one queued job for duplicate active requests without altering input', function () {
     $before = hash('sha256', Storage::disk('local')->get($this->image->path));
-    $payload = ['media_id' => $this->image->id, 'operation' => 'remove_background'];
+    $payload = ['media_id' => $this->image->uuid, 'operation' => 'remove_background'];
     $first = $this->actingAs($this->user)->postJson($this->url, $payload)
         ->assertAccepted()->assertJsonPath('job.status', 'queued')->assertJsonPath('job.output_asset', null)->json('job');
     $this->postJson($this->url, $payload)->assertAccepted()->assertJsonPath('job.id', $first['id']);
@@ -48,18 +48,18 @@ test('Studio image jobs create one queued job for duplicate active requests with
 });
 
 test('Studio image jobs status is private to its user and brand and cannot process another brand resource', function () {
-    $created = $this->actingAs($this->user)->postJson($this->url, ['media_id' => $this->image->id, 'operation' => 'remove_background'])
+    $created = $this->actingAs($this->user)->postJson($this->url, ['media_id' => $this->image->uuid, 'operation' => 'remove_background'])
         ->assertAccepted()->json('job.id');
-    $this->getJson($this->url.'/'.$created)->assertOk()->assertJsonPath('job.source_media_id', $this->image->id);
+    $this->getJson($this->url.'/'.$created)->assertOk()->assertJsonPath('job.source_media_id', $this->image->uuid);
     $otherBrand = Brand::factory()->for($this->user)->create();
-    $otherUrl = '/brands/'.$otherBrand->id.'/studio/image-jobs';
+    $otherUrl = '/brands/'.$otherBrand->uuid.'/studio/image-jobs';
     $this->getJson($otherUrl.'/'.$created)->assertNotFound();
-    $this->postJson($otherUrl, ['media_id' => $this->image->id, 'operation' => 'remove_background'])->assertNotFound();
+    $this->postJson($otherUrl, ['media_id' => $this->image->uuid, 'operation' => 'remove_background'])->assertNotFound();
     $this->actingAs(User::factory()->create())->getJson($this->url.'/'.$created)->assertNotFound();
 });
 
 test('Studio image jobs validate generated PNG and register an independent private output only once', function () {
-    $created = $this->actingAs($this->user)->postJson($this->url, ['media_id' => $this->image->id, 'operation' => 'remove_background'])
+    $created = $this->actingAs($this->user)->postJson($this->url, ['media_id' => $this->image->uuid, 'operation' => 'remove_background'])
         ->assertAccepted()->json('job.id');
     $before = hash('sha256', Storage::disk('local')->get($this->image->path));
     Process::fake(function ($process) {
@@ -85,7 +85,7 @@ test('Studio image jobs validate generated PNG and register an independent priva
         });
     }
     Storage::set('local', $observed);
-    app(StudioImages::class)->process($created);
+    app(StudioImages::class)->process(StudioImageJob::withoutUserScope()->where('uuid', $created)->value('id'));
     expect($ioLevels)->toHaveKeys(['readStream', 'put', 'exists', 'size', 'get'])
         ->and($ioLevels['put'])->toBe([$level])
         ->and(array_unique(array_merge(...array_values($ioLevels))))->toBe([$level]);
@@ -95,16 +95,16 @@ test('Studio image jobs validate generated PNG and register an independent priva
     expect($result['mime'])->toBe('image/png');
     expect([$result['width'], $result['height']])->toBe([512, 512]);
     expect(hash('sha256', Storage::disk('local')->get($this->image->path)))->toBe($before);
-    app(StudioImages::class)->process($created);
+    app(StudioImages::class)->process(StudioImageJob::withoutUserScope()->where('uuid', $created)->value('id'));
     Process::assertRanTimes(fn () => true, 1);
 });
 
 test('Studio image jobs expose a bounded error and never forward private process details', function () {
-    $created = $this->actingAs($this->user)->postJson($this->url, ['media_id' => $this->image->id, 'operation' => 'remove_background'])
+    $created = $this->actingAs($this->user)->postJson($this->url, ['media_id' => $this->image->uuid, 'operation' => 'remove_background'])
         ->assertAccepted()->json('job.id');
     Process::fake(['*' => Process::result(exitCode: 1, output: '{"ok":false,"error_code":"model_checksum"}', errorOutput: 'private server path and credentials must not be exposed')]);
 
-    app(StudioImages::class)->process($created);
+    app(StudioImages::class)->process(StudioImageJob::withoutUserScope()->where('uuid', $created)->value('id'));
 
     $this->getJson($this->url.'/'.$created)->assertOk()->assertJsonPath('job.status', 'failed')
         ->assertJsonPath('job.output_asset', null)->assertJsonPath('job.error_code', 'model_checksum')
@@ -170,7 +170,7 @@ test('Studio image jobs wait for the caller transaction before starting storage 
 });
 
 test('Studio image jobs reject forged output bytes without leaving a ready media row', function () {
-    $created = $this->actingAs($this->user)->postJson($this->url, ['media_id' => $this->image->id, 'operation' => 'remove_background'])
+    $created = $this->actingAs($this->user)->postJson($this->url, ['media_id' => $this->image->uuid, 'operation' => 'remove_background'])
         ->assertAccepted()->json('job.id');
     Process::fake(function ($process) {
         $payload = json_decode($process->input, true);
@@ -179,7 +179,7 @@ test('Studio image jobs reject forged output bytes without leaving a ready media
         return Process::result(output: json_encode(['ok' => true, 'width' => 512, 'height' => 512, 'format' => 'png', 'model_sha256' => $payload['model_sha256']]));
     });
 
-    app(StudioImages::class)->process($created);
+    app(StudioImages::class)->process(StudioImageJob::withoutUserScope()->where('uuid', $created)->value('id'));
 
     $this->getJson($this->url.'/'.$created)->assertOk()->assertJsonPath('job.status', 'failed')->assertJsonPath('job.output_asset', null);
     expect(MediaAsset::withoutUserScope()->where('user_id', $this->user->id)->count())->toBe(1);
@@ -191,7 +191,7 @@ test('Studio image jobs report unavailable output without mutating the saved job
         $this->image->update(['status' => MediaAsset::STATUS_PENDING]);
     }
     $job->forceFill(['status' => 'ready', 'output_media_id' => $hasPendingMedia ? $this->image->id : null])->save();
-    $this->actingAs($this->user)->getJson($this->url.'/'.$job->id)->assertOk()
+    $this->actingAs($this->user)->getJson($this->url.'/'.$job->uuid)->assertOk()
         ->assertJsonPath('job.status', 'failed')->assertJsonPath('job.error_code', 'output_removed')->assertJsonPath('job.output_asset', null);
     expect($job->fresh()->status)->toBe('ready');
 })->with(['removed' => false, 'linked but pending' => true]);
@@ -252,10 +252,10 @@ test('Studio image jobs reject source metadata changed after the output is stage
 });
 
 test('Studio image jobs API separates read and write abilities and brand ownership', function () {
-    $url = '/api/v1/brands/'.$this->brand->id.'/image-jobs';
+    $url = '/api/v1/brands/'.$this->brand->uuid.'/image-jobs';
     $read = $this->mcpKey($this->user, ['designs:read']);
     $write = $this->mcpKey($this->user, ['designs:write']);
-    $payload = ['media_id' => $this->image->id, 'operation' => 'remove_background'];
+    $payload = ['media_id' => $this->image->uuid, 'operation' => 'remove_background'];
     $this->withToken($read)->postJson($url, $payload)->assertForbidden();
     app('auth')->forgetGuards();
     $job = $this->withToken($write)->postJson($url, $payload)->assertAccepted()->json('job.id');
@@ -271,16 +271,16 @@ test('Studio image jobs API separates read and write abilities and brand ownersh
 test('Studio image jobs MCP starts and reads a private branded job with action abilities', function () {
     $write = $this->mcpKey($this->user, ['designs:write']);
     $read = $this->mcpKey($this->user, ['designs:read']);
-    $args = ['brand_id' => $this->brand->id, 'action' => 'start', 'media_id' => $this->image->id, 'operation' => 'remove_background'];
+    $args = ['brand_id' => $this->brand->uuid, 'action' => 'start', 'media_id' => $this->image->uuid, 'operation' => 'remove_background'];
     [$error, $result] = $this->callTool($write, 'process_studio_image', $args);
     expect($error)->toBeFalse()->and($result['job']['status'])->toBe('queued');
-    $get = ['brand_id' => $this->brand->id, 'action' => 'get', 'job_id' => $result['job']['id']];
+    $get = ['brand_id' => $this->brand->uuid, 'action' => 'get', 'job_id' => $result['job']['id']];
     [$readError, $status] = $this->callTool($read, 'process_studio_image', $get);
     expect($readError)->toBeFalse()->and($status['job']['id'])->toBe($result['job']['id']);
     [$writeDenied] = $this->callTool($read, 'process_studio_image', $args);
     [$readDenied] = $this->callTool($write, 'process_studio_image', $get);
     expect($writeDenied)->toBeTrue()->and($readDenied)->toBeTrue();
-    $get['brand_id'] = Brand::factory()->for($this->user)->create()->id;
+    $get['brand_id'] = Brand::factory()->for($this->user)->create()->uuid;
     [$brandDenied] = $this->callTool($read, 'process_studio_image', $get);
     expect($brandDenied)->toBeTrue();
 });
@@ -332,10 +332,10 @@ test('Studio image jobs queue failure marks only inflight jobs with a safe error
 });
 
 test('Studio image jobs queued before a model change run with the current model, not the saved one', function () {
-    $created = $this->actingAs($this->user)->postJson($this->url, ['media_id' => $this->image->id, 'operation' => 'remove_background'])
+    $created = $this->actingAs($this->user)->postJson($this->url, ['media_id' => $this->image->uuid, 'operation' => 'remove_background'])
         ->assertAccepted()->json('job.id');
     // El despliegue cambia de modelo con el trabajo ya encolado: el guardado apunta a un fichero que ya no existe.
-    StudioImageJob::withoutUserScope()->whereKey($created)->update(['model_path' => storage_path('framework/testing/modelo-anterior.onnx'), 'model_sha256' => str_repeat('a', 64)]);
+    StudioImageJob::withoutUserScope()->where('uuid', $created)->update(['model_path' => storage_path('framework/testing/modelo-anterior.onnx'), 'model_sha256' => str_repeat('a', 64)]);
     $new = storage_path('framework/testing/image-job-test-nuevo.onnx');
     file_put_contents($new, 'modelo-vigente');
     config(['studio.images.model_path' => $new, 'studio.images.model_sha256' => hash_file('sha256', $new)]);
@@ -352,7 +352,7 @@ test('Studio image jobs queued before a model change run with the current model,
 
         return Process::result(output: json_encode(['ok' => true, 'width' => 512, 'height' => 512, 'format' => 'png', 'model_sha256' => $payload['model_sha256']]));
     });
-    app(StudioImages::class)->process($created);
+    app(StudioImages::class)->process(StudioImageJob::withoutUserScope()->where('uuid', $created)->value('id'));
 
     expect($seen)->toBe([$new, hash_file('sha256', $new)]);
     $this->actingAs($this->user)->getJson($this->url.'/'.$created)->assertOk()->assertJsonPath('job.status', 'ready')->assertJsonPath('job.model_sha256', hash_file('sha256', $new));
@@ -360,11 +360,11 @@ test('Studio image jobs queued before a model change run with the current model,
 });
 
 test('Studio image jobs fail with a clear error when the current model is not installed', function () {
-    $created = $this->actingAs($this->user)->postJson($this->url, ['media_id' => $this->image->id, 'operation' => 'remove_background'])
+    $created = $this->actingAs($this->user)->postJson($this->url, ['media_id' => $this->image->uuid, 'operation' => 'remove_background'])
         ->assertAccepted()->json('job.id');
     config(['studio.images.model_path' => storage_path('framework/testing/no-existe.onnx')]);
     Process::fake();
-    app(StudioImages::class)->process($created);
+    app(StudioImages::class)->process(StudioImageJob::withoutUserScope()->where('uuid', $created)->value('id'));
 
     Process::assertNothingRan();
     $this->actingAs($this->user)->getJson($this->url.'/'.$created)->assertOk()->assertJsonPath('job.status', 'failed')->assertJsonPath('job.error_code', 'model_unavailable');

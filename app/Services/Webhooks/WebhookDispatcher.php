@@ -21,7 +21,8 @@ final class WebhookDispatcher
         if (! array_key_exists($event->name, Webhook::EVENTS)) {
             throw new InvalidArgumentException('Unsupported outbound event.');
         }
-        if (! Brand::ownedBy($event->ownerId)->whereKey($event->brandId)->exists()) {
+        $brandUuid = Brand::ownedBy($event->ownerId)->whereKey($event->brandId)->value('uuid');
+        if ($brandUuid === null) {
             return;
         }
         $hooks = Webhook::ownedBy($event->ownerId)->where('brand_id', $event->brandId)->where('enabled', true)
@@ -29,7 +30,7 @@ final class WebhookDispatcher
         if ($hooks->isEmpty()) {
             return;
         }
-        DB::transaction(function () use ($event, $hooks): void {
+        DB::transaction(function () use ($event, $hooks, $brandUuid): void {
             $stored = WebhookEvent::ownedBy($event->ownerId)->find($event->id);
             if ($stored === null) {
                 $stored = new WebhookEvent;
@@ -37,7 +38,7 @@ final class WebhookDispatcher
                     'id' => $event->id, 'user_id' => $event->ownerId, 'brand_id' => $event->brandId,
                     'event' => $event->name, 'body' => json_encode([
                         'id' => $event->id, 'event' => $event->name, 'occurred_at' => $event->occurredAt,
-                        'brand_id' => $event->brandId, 'data' => $event->data,
+                        'brand_id' => $brandUuid, 'data' => $event->data,
                     ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
                 ])->save();
             }

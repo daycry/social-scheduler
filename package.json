@@ -35,7 +35,8 @@
         "vite": "^8.0.0",
         "vue": "^3.4.0",
         "vue-eslint-parser": "10.4.2",
-        "vue-tsc": "3.3.14"
+        "vue-tsc": "3.3.14",
+        "yaml": "2.9.1"
     },
     "optionalDependencies": {
         "@laravel/multiplex": "^0.4.1"

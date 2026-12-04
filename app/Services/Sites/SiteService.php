@@ -100,8 +100,10 @@ class SiteService
      */
     public function present(Site $s): array
     {
+        $s->loadMissing('brand:id,uuid');
+
         return [
-            'id' => $s->id, 'brand_id' => $s->brand_id, 'slug' => $s->slug, 'title' => $s->title, 'published' => $s->is_published,
+            'id' => $s->uuid, 'brand_id' => $s->brand?->uuid, 'slug' => $s->slug, 'title' => $s->title, 'published' => $s->is_published,
             'access_mode' => $s->access_mode, 'noindex' => $s->noindex, 'url' => $s->url(),
             'accessible' => $s->is_published && $s->access_mode === Site::ACCESS_PUBLIC,
             'published_at' => $s->published_at?->toIso8601String(), 'has_unpublished_changes' => $s->is_published && $s->published_revision !== $s->revision,
@@ -121,7 +123,7 @@ class SiteService
         }
         $ids = $this->mediaIds($pages);
         $ready = $ids === [] ? [] : MediaAsset::ownedBy($user->id)->where('kind', MediaAsset::KIND_IMAGE)
-            ->where('status', MediaAsset::STATUS_READY)->whereIn('id', $ids)->pluck('id')->all();
+            ->where('status', MediaAsset::STATUS_READY)->whereIn('uuid', $ids)->pluck('uuid')->all();
         if (array_diff($ids, $ready) !== []) {
             throw new PostValidationException(['pages' => ['Alguna imagen del sitio ya no está disponible. Revisa las imágenes antes de publicar.']]);
         }
@@ -212,8 +214,8 @@ class SiteService
         foreach ($pages as $page) {
             foreach ($page['blocks'] ?? [] as $b) {
                 match ($b['type'] ?? null) {
-                    'image', 'design' => $ids[] = (int) $b['media_id'],
-                    'gallery' => array_push($ids, ...array_map(fn ($i) => (int) $i['media_id'], $b['items'] ?? [])),
+                    'image', 'design' => $ids[] = $b['media_id'],
+                    'gallery' => array_push($ids, ...array_map(fn ($i) => $i['media_id'], $b['items'] ?? [])),
                     default => null,
                 };
             }

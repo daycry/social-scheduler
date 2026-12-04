@@ -15,6 +15,7 @@ use App\Notifications\SmartLinkSubscribersFull;
 use App\Scopes\UserScope;
 use App\Support\DailyCounter;
 use App\Support\Ownership;
+use App\Support\PublicId;
 use App\Support\SafeUrl;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -46,16 +47,16 @@ class SmartLinkService
             'slug' => ['required', 'string', 'regex:/^'.SmartLink::SLUG_PATTERN.'$/', Rule::unique('smart_links', 'slug')->ignore($ignoreId)],
             'title' => ['required', 'string', 'max:100'],
             'bio' => ['nullable', 'string', 'max:300'],
-            'avatar_media_id' => ['nullable', 'integer'],
+            'avatar_media_id' => ['nullable', PublicId::FORMAT],
             'theme_color' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'theme_mode' => ['nullable', 'in:light,dark'],
             'published' => ['nullable', 'boolean'],
             'blocks' => ['nullable', 'array', 'max:'.self::MAX_BLOCKS],
-            'blocks.*.id' => ['nullable', 'integer'],
+            'blocks.*.id' => ['nullable', PublicId::FORMAT],
             'blocks.*.type' => ['required', 'in:'.implode(',', SmartLinkBlock::TYPES)],
             'blocks.*.label' => ['nullable', 'string', 'max:100'],
             'blocks.*.url' => ['nullable', 'string', 'max:2000'],
-            'blocks.*.media_id' => ['nullable', 'integer'],
+            'blocks.*.media_id' => ['nullable', PublicId::FORMAT],
             'blocks.*.data' => ['nullable', 'array'],
             'blocks.*.data.items' => ['nullable', 'array', 'max:8'],
             'blocks.*.data.items.*.network' => ['nullable', 'string', 'max:20'],
@@ -73,22 +74,30 @@ class SmartLinkService
      *
      * @return array<string, mixed>
      */
+    public static function internalPayload(User $user, ?SmartLink $link, array $data): array
+    {
+        $data = PublicId::resolveFields($data, MediaAsset::ownedBy($user->id), ['avatar_media_id', 'blocks.*.media_id']);
+
+        return PublicId::resolveFields($data, SmartLinkBlock::query()->where('smart_link_id', $link?->id), ['blocks.*.id']);
+    }
+
     public function present(SmartLink $link, Brand $brand): array
     {
         $tz = $brand->timezone ?: 'UTC';
+        $link->loadMissing(['blocks.media:id,uuid', 'avatar:id,uuid']);
 
         return [
-            'id' => $link->id,
+            'id' => $link->uuid,
             'slug' => $link->slug,
             'title' => $link->title,
             'bio' => $link->bio,
-            'avatar_media_id' => $link->avatar_media_id,
+            'avatar_media_id' => $link->avatar?->uuid,
             'theme_color' => $link->theme_color,
             'theme_mode' => $link->theme_mode,
             'published' => $link->published,
             'public_url' => $link->url(),
             'blocks' => $link->blocks->map(fn ($b) => [
-                'id' => $b->id, 'type' => $b->type, 'label' => $b->label, 'url' => $b->url, 'media_id' => $b->media_id, 'data' => $b->data,
+                'id' => $b->uuid, 'type' => $b->type, 'label' => $b->label, 'url' => $b->url, 'media_id' => $b->media?->uuid, 'data' => $b->data,
                 'visible_from' => $b->visible_from?->setTimezone($tz)->format('Y-m-d\TH:i'),
                 'visible_until' => $b->visible_until?->setTimezone($tz)->format('Y-m-d\TH:i'),
                 'visibility' => $b->visible_from && $b->visible_from > now() ? 'scheduled' : ($b->visible_until && $b->visible_until <= now() ? 'expired' : 'visible'),
@@ -421,7 +430,7 @@ class SmartLinkService
                 ->update(['subscriber_limit_notified_at' => now()]);
 
             if ($claimed === 1) {
-                User::find($link->user_id)?->notify(new SmartLinkSubscribersFull($link->id, $block->id, $link->slug, $max));
+                User::find($link->user_id)?->notify(new SmartLinkSubscribersFull($link->uuid, $block->uuid, $link->slug, $max));
             }
         }, 3);
     }
@@ -439,7 +448,7 @@ class SmartLinkService
     /**
      * Estadisticas de los ultimos `$days` dias.
      *
-     * @return array{views: int, clicks: int, by_block: array<int, int>, by_block_7d: array<int, int>, subscribers: int, daily: list<array{date: string, views: int, clicks: int}>}
+     * @return array{views: int, clicks: int, by_block: array<string, int>, by_block_7d: array<string, int>, subscribers: int, daily: list<array{date: string, views: int, clicks: int}>}
      */
     public function stats(SmartLink $link, int $days = 30): array
     {
@@ -453,11 +462,14 @@ class SmartLinkService
             $daily[] = ['date' => $d, 'views' => (int) ($views[$d] ?? 0), 'clicks' => (int) $clicks->where('date', $d)->sum('count')];
         }
 
+        $blockUuids = $link->blocks()->pluck('uuid', 'id');
+        $clicks = $clicks->filter(fn ($row) => isset($blockUuids[$row->smart_link_block_id]));
+
         return [
             'views' => (int) $views->sum(),
             'clicks' => (int) $clicks->sum('count'),
-            'by_block' => $clicks->groupBy('smart_link_block_id')->map(fn ($rows) => (int) $rows->sum('count'))->all(),
-            'by_block_7d' => $clicks->where('date', '>=', now('UTC')->subDays(6)->toDateString())->groupBy('smart_link_block_id')->map(fn ($rows) => (int) $rows->sum('count'))->all(),
+            'by_block' => $clicks->groupBy(fn ($row) => $blockUuids[$row->smart_link_block_id])->map(fn ($rows) => (int) $rows->sum('count'))->all(),
+            'by_block_7d' => $clicks->where('date', '>=', now('UTC')->subDays(6)->toDateString())->groupBy(fn ($row) => $blockUuids[$row->smart_link_block_id])->map(fn ($rows) => (int) $rows->sum('count'))->all(),
             'subscribers' => DB::table('smart_link_subscribers')->where('smart_link_id', $link->id)->count(),
             'daily' => $daily,
         ];

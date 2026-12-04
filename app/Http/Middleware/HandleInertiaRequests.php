@@ -100,7 +100,7 @@ class HandleInertiaRequests extends Middleware
 
         return CurrentBrand::brands($request)
             ->filter(fn ($b) => array_key_exists($b->id, $pending))
-            ->map(fn ($b) => ['brand_id' => $b->id, 'brand_name' => $b->name])
+            ->map(fn ($b) => ['brand_id' => $b->uuid, 'brand_name' => $b->name])
             ->values()
             ->all();
     }
@@ -115,7 +115,7 @@ class HandleInertiaRequests extends Middleware
         $avatars = [];
         foreach ($brands as $b) {
             if ($b->avatar_media_id) {
-                $avatars[$b->id] = route('brands.avatar', $b, false).'?v='.$b->avatar_media_id;
+                $avatars[$b->id] = route('brands.avatar', $b, false);
             }
         }
 
@@ -126,17 +126,17 @@ class HandleInertiaRequests extends Middleware
                 ->where('brand_id', $current->id)
                 ->where('status', '!=', SocialAccount::STATUS_DISCONNECTED)
                 ->orderBy('id')
-                ->get(['id', 'brand_id', 'network', 'name', 'username', 'status'])
+                ->get(['uuid', 'brand_id', 'network', 'name', 'username', 'status'])
                 ->each(function (SocialAccount $a) use (&$accounts): void {
                     $accounts[$a->network->value][] = [
-                        'id' => $a->id, 'name' => $a->name, 'username' => $a->username, 'status' => $a->status,
+                        'id' => $a->uuid, 'name' => $a->name, 'username' => $a->username, 'status' => $a->status,
                     ];
                 });
         }
 
         return [
-            'brands' => $brands->map(fn ($b) => ['id' => $b->id, 'name' => $b->name, 'avatar_url' => $avatars[$b->id] ?? null])->values()->all(),
-            'currentBrand' => $current ? ['id' => $current->id, 'name' => $current->name, 'timezone' => $current->timezone, 'avatar_url' => $avatars[$current->id] ?? null] : null,
+            'brands' => $brands->map(fn ($b) => ['id' => $b->uuid, 'name' => $b->name, 'avatar_url' => $avatars[$b->id] ?? null])->values()->all(),
+            'currentBrand' => $current ? ['id' => $current->uuid, 'name' => $current->name, 'timezone' => $current->timezone, 'avatar_url' => $avatars[$current->id] ?? null] : null,
             'accounts' => (object) $accounts,
             'networks' => collect(Network::offered())->map(fn (Network $n) => $n->toArray())->values()->all(),
         ];

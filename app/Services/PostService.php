@@ -125,7 +125,7 @@ class PostService
             }
             $this->saveOrFailCampaign($post);
 
-            $provenance = $sourceExport === null ? null : new PostMediaProvenance($sourceExport, array_map('intval', $sourceExport->media_ids ?? []));
+            $provenance = $sourceExport === null ? null : new PostMediaProvenance($sourceExport, DesignExport::internalMediaIds($user->id, $sourceExport->media_ids ?? []));
             $this->planner->fill($post, $plan, provenance: $provenance);
             if ($requiresApproval) {
                 $this->approval->markPending($post);

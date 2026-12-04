@@ -14,7 +14,7 @@ const origin = 'http://studio-testing.invalid';
 const resources = new Map();
 before(async () => {
     const bytes = await fs.readFile('tests/Fixtures/fonts/SpaceGrotesk-Variable.woff2');
-    font = { id: 17, brand_id: 1, name: 'Marca Privada', family: 'Marca Privada', weight: 400, style: 'normal', format: 'woff2', mime: 'font/woff2', size: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex'), status: 'ready', file_url: `${origin}/fonts/17` };
+    font = { id: '01938900-0000-7000-8000-000000000017', brand_id: '01938900-0000-7000-8000-000000000001', name: 'Marca Privada', family: 'Marca Privada', weight: 400, style: 'normal', format: 'woff2', mime: 'font/woff2', size: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex'), status: 'ready', file_url: `${origin}/fonts/17` };
     resources.set(font.file_url, { mime: font.mime, bytes });
     browser = await chromium.launch({ headless: true });
     const context = await browser.newContext({ serviceWorkers: 'block' });
@@ -42,7 +42,7 @@ after(async () => { await browser?.close(); });
 
 async function render(document, options = {}) {
     return page.evaluate(async input => {
-        const [file] = await globalThis.renderStudioFiles({ document: input.document, assets: [{ id: 1, width: 64, height: 64, status: 'listo', kind: 'image', studio_url: `${location.origin}/assets/1` }], fonts: input.fonts, format: input.format ?? 'png', transparent: input.transparent ?? true });
+        const [file] = await globalThis.renderStudioFiles({ document: input.document, assets: [{ id: '01938900-0000-7000-8000-000000000001', width: 64, height: 64, status: 'listo', kind: 'image', studio_url: `${location.origin}/assets/1` }], fonts: input.fonts, format: input.format ?? 'png', transparent: input.transparent ?? true });
         if (file.mime === 'image/svg+xml') return atob(file.data);
         const bitmap = await createImageBitmap(await fetch(`data:${file.mime};base64,${file.data}`).then(response => response.blob()));
         const canvas = new OffscreenCanvas(bitmap.width, bitmap.height); const context = canvas.getContext('2d'); context.drawImage(bitmap, 0, 0);
@@ -55,7 +55,7 @@ async function editorPixels(design, edits = []) {
     return page.evaluate(async ({ design, edits }) => {
         const element = document.createElement('canvas');
         document.body.append(element);
-        const assets = [{ id: 1, width: 64, height: 64, status: 'listo', kind: 'image', studio_url: `${location.origin}/assets/1` }];
+        const assets = [{ id: '01938900-0000-7000-8000-000000000001', width: 64, height: 64, status: 'listo', kind: 'image', studio_url: `${location.origin}/assets/1` }];
         const editor = await StudioCanvas.createStudioCanvas(element, { document: design, assets });
         try {
             for (const [id, patch] of edits) {
@@ -108,7 +108,7 @@ test('local path masks clip image and shape pixels, and the presets cut the corn
     const design = blankDocument(192, 128);
     const mask = { type: 'path', d: 'M6 4 H30 L6 24 Z' };
     design.pages[0].elements = [
-        newElement('image', { id: 'photo', asset_id: 1, x: 0, y: 0, width: 64, height: 64, mask }),
+        newElement('image', { id: 'photo', asset_id: '01938900-0000-7000-8000-000000000001', x: 0, y: 0, width: 64, height: 64, mask }),
         newElement('rect', { id: 'rect', x: 64, y: 0, width: 64, height: 64, fill: '#ff0000', mask }),
         ...[{ type: 'star', points: 5, innerRadius: 0.4 }, { type: 'polygon', sides: 6 }, { type: 'heart' }].map(
             (preset, index) => newElement('rect', { x: 64 * index, y: 64, width: 64, height: 64, fill: '#ff0000', mask: preset }),
@@ -133,7 +133,7 @@ test('perspective deforms images, editable text and rectangles with matching edi
     const design = blankDocument(240, 180);
     const perspective = { rotateX: 18, rotateY: 45 };
     design.pages[0].elements = [
-        newElement('image', { id: 'photo', asset_id: 1, x: 12, y: 6, width: 64, height: 64, scaleX: 1.2, skewX: 8, mask: { type: 'ellipse' } }),
+        newElement('image', { id: 'photo', asset_id: '01938900-0000-7000-8000-000000000001', x: 12, y: 6, width: 64, height: 64, scaleX: 1.2, skewX: 8, mask: { type: 'ellipse' } }),
         newElement('text', { id: 'text', x: 94, y: 6, width: 130, fontSize: 28, text: 'Misma luz', fill: '#000000', skewY: 7 }),
         newElement('rect', { id: 'rect', x: 10, y: 80, width: 120, height: 80, fill: '#ff0000' }),
     ];
@@ -163,7 +163,7 @@ test('perspective deforms images, editable text and rectangles with matching edi
 
 test('editor switches private family weights and keeps the requested weight in the document', async () => {
     const light = { ...font, weight: 300 };
-    const heavy = { ...font, id: 18, weight: 800, file_url: `${origin}/fonts/18` };
+    const heavy = { ...font, id: '01938900-0000-7000-8000-000000000018', weight: 800, file_url: `${origin}/fonts/18` };
     resources.set(heavy.file_url, resources.get(light.file_url));
     const design = blankDocument(400, 200);
     design.pages[0].elements = [newElement('text', { fontFamily: font.family, fontWeight: 300 })];
@@ -184,8 +184,8 @@ test('editor switches private family weights and keeps the requested weight in t
             return { first, second, nearest: renderWeight(), saved: editor.selection()[0] };
         } finally { await editor.destroy(); element.remove(); }
     }, { design, fonts: [light, heavy] });
-    assert.deepEqual(result.first, { family: `StudioFont_17_${font.sha256.slice(0, 16)}`, weight: 300, descriptor: '300' });
-    assert.deepEqual(result.second, { family: `StudioFont_18_${font.sha256.slice(0, 16)}`, weight: 800, descriptor: '800' });
+    assert.deepEqual(result.first, { family: `StudioFont_01938900000070008000000000000017_${font.sha256.slice(0, 16)}`, weight: 300, descriptor: '300' });
+    assert.deepEqual(result.second, { family: `StudioFont_01938900000070008000000000000018_${font.sha256.slice(0, 16)}`, weight: 800, descriptor: '800' });
     assert.deepEqual(result.nearest, result.second);
     assert.equal(result.saved.fontWeight, 700);
     assert.equal(result.saved.fontFamily, font.family);
@@ -201,14 +201,14 @@ test('real private WOFF2 changes raster glyphs and portable SVG embeds the exact
     assert.notDeepEqual(explicit.pixels, fallback.pixels, 'explicit bytes must replace the system fallback, not merely register an unused face');
     const svg = await render(document, { fonts: [font], format: 'svg' });
     assert.match(svg, /@font-face/);
-    assert.ok(svg.includes(`StudioFont_${font.id}_${font.sha256.slice(0, 16)}`));
+    assert.ok(svg.includes(`StudioFont_${font.id.replaceAll('-', '')}_${font.sha256.slice(0, 16)}`));
     assert.ok(svg.includes('data:font/woff2;base64,'));
     assert.equal(svg.includes('/fonts/17'), false);
 });
 
 test('ellipse and rounded rectangle masks remove corner pixels while retaining central subject pixels', async () => {
     const document = blankDocument(64, 64);
-    const layer = newElement('image', { asset_id: 1, x: 0, y: 0, width: 64, height: 64 });
+    const layer = newElement('image', { asset_id: '01938900-0000-7000-8000-000000000001', x: 0, y: 0, width: 64, height: 64 });
     document.pages[0].elements = [layer];
     const full = await render(document);
     assert.equal(pixel(full, 1, 1)[3], 255);
@@ -277,7 +277,7 @@ test('editor round-trips radial fills and stacked shadows without losing precisi
 
 test('crop origins outside the actual raster reject while legacy oversized frames still render', async () => {
     const document = blankDocument(64, 64);
-    document.pages[0].elements = [newElement('image', { asset_id: 1, x: 0, y: 0, width: 120, height: 120, cropX: 64 })];
+    document.pages[0].elements = [newElement('image', { asset_id: '01938900-0000-7000-8000-000000000001', x: 0, y: 0, width: 120, height: 120, cropX: 64 })];
     await assert.rejects(render(document), /recorte|crop/i);
     document.pages[0].elements[0].cropX = 0;
     const legacy = await render(document);
@@ -288,15 +288,15 @@ test('editor awaits real fonts, preserves masked transforms through copy and rel
     const output = await page.evaluate(async font => {
         const element = document.createElement('canvas'); document.body.append(element);
         const documentData = { schema_version: 1, width: 300, height: 200, pages: [{ id: 'one', name: 'One', background: '#ffffff', duration: 5, elements: [] }] };
-        const editor = await StudioCanvas.createStudioCanvas(element, { document: documentData, fonts: [font], assets: [{ id: 1, width: 64, height: 64, status: 'listo', kind: 'image', studio_url: `${location.origin}/assets/1` }] });
+        const editor = await StudioCanvas.createStudioCanvas(element, { document: documentData, fonts: [font], assets: [{ id: '01938900-0000-7000-8000-000000000001', width: 64, height: 64, status: 'listo', kind: 'image', studio_url: `${location.origin}/assets/1` }] });
         try {
             await editor.addText('Private', { fontFamily: font.family, font_id: font.id });
             const privateSelection = editor.selection()[0];
             let rejected = false;
-            try { await editor.updateSelection({ font_id: 999 }); } catch { rejected = true; }
+            try { await editor.updateSelection({ font_id: '01938900-0000-7000-8000-000000000999' }); } catch { rejected = true; }
             await editor.updateSelection({ font_id: null, fontFamily: 'Arial' });
             const localSelection = editor.selection()[0];
-            await editor.addAsset({ id: 1, kind: 'image', width: 64, height: 64, studio_url: `${location.origin}/assets/1` }, { x: 5, y: 7, width: 64, height: 64, rotation: 20, scaleX: 1.2, mask: { type: 'ellipse' } });
+            await editor.addAsset({ id: '01938900-0000-7000-8000-000000000001', kind: 'image', width: 64, height: 64, studio_url: `${location.origin}/assets/1` }, { x: 5, y: 7, width: 64, height: 64, rotation: 20, scaleX: 1.2, mask: { type: 'ellipse' } });
             const copied = editor.copy();
             await editor.paste();
             const pasted = editor.selection()[0];
@@ -316,7 +316,7 @@ test('editor awaits real fonts, preserves masked transforms through copy and rel
 
 test('crop and every supported filter change decoded output pixels rather than only document metadata', async () => {
     const document = blankDocument(64, 64);
-    const layer = newElement('image', { asset_id: 1, x: 0, y: 0, width: 64, height: 64 });
+    const layer = newElement('image', { asset_id: '01938900-0000-7000-8000-000000000001', x: 0, y: 0, width: 64, height: 64 });
     document.pages[0].elements = [layer];
     const original = await render(document);
     for (const filters of [{ brightness: 0.2 }, { contrast: 0.4 }, { saturation: -0.7 }, { blur: 0.2 }, { grayscale: true }, { sepia: true }, { invert: true }]) {

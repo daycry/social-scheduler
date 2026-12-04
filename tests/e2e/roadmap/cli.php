@@ -47,7 +47,7 @@ $email = 'e2e-sec-roadmap-'.$project.'@example.test';
 $otherEmail = 'e2e-sec-roadmap-other-'.$project.'@example.test';
 $password = 'T43-Disposable-Password1!';
 $owner = fn () => User::where('email', $email)->firstOrFail();
-$brand = fn () => Brand::withoutUserScope()->where('user_id', $owner()->id)->findOrFail($args['brandId'] ?? 0);
+$brand = fn () => Brand::withoutUserScope()->where('user_id', $owner()->id)->where('uuid', $args['brandId'] ?? '')->firstOrFail();
 $worker = function () use ($kernel): void {
     $exit = $kernel->call('queue:work', ['--queue' => 'publish,poll,metrics,reports,default', '--stop-when-empty' => true, '--sleep' => 0, '--tries' => 1, '--timeout' => 60, '--max-jobs' => 100]);
     if ($exit !== 0) {
@@ -90,7 +90,7 @@ $result = match ($action) {
         $user = User::factory()->create(['name' => 'T43 Owner', 'email' => $email, 'password' => Hash::make($password)]);
         $other = User::factory()->create(['name' => 'T43 Other', 'email' => $otherEmail, 'password' => Hash::make($password)]);
 
-        return ['user' => ['id' => $user->id, 'email' => $email, 'password' => $password], 'other' => ['id' => $other->id, 'email' => $otherEmail, 'password' => $password]];
+        return ['user' => ['id' => $user->uuid, 'email' => $email, 'password' => $password], 'other' => ['id' => $other->uuid, 'email' => $otherEmail, 'password' => $password]];
     })(),
     'seed' => (function () use ($owner, $args): array {
         $user = $owner();
@@ -98,7 +98,7 @@ $result = match ($action) {
         $accounts = [];
         foreach ($args['networks'] ?? ['instagram', 'facebook', 'youtube', 'tiktok'] as $network) {
             $account = SocialAccount::factory()->for($user)->for($brand)->create(['network' => $network, 'external_id' => 't43-'.$network, 'name' => 'T43 '.ucfirst($network), 'status' => 'activa', 'access_token' => 't43-access', 'refresh_token' => 't43-refresh', 'token_expires_at' => now()->addDays(60)]);
-            $accounts[$network] = $account->id;
+            $accounts[$network] = $account->uuid;
         }
         $canvas = imagecreatetruecolor(1080, 1080);
         imagefill($canvas, 0, 0, imagecolorallocate($canvas, 79, 70, 229));
@@ -109,7 +109,7 @@ $result = match ($action) {
         $image = MediaAsset::factory()->for($user)->create(['disk' => 'local', 'path' => 't43/'.$brand->id.'/image.jpg', 'original_name' => 't43-image.jpg', 'mime' => 'image/jpeg', 'kind' => 'image', 'declared_size' => strlen($bytes), 'size' => strlen($bytes), 'width' => 1080, 'height' => 1080, 'status' => 'listo']);
         Storage::disk('local')->put($image->path, $bytes);
 
-        return ['brandId' => $brand->id, 'brandName' => $brand->name, 'accounts' => $accounts, 'imageId' => $image->id];
+        return ['brandId' => $brand->uuid, 'brandName' => $brand->name, 'accounts' => $accounts, 'imageId' => $image->uuid];
     })(),
     'verify' => (function () use ($args, $email): array {
         $address = $args['email'] ?? $email;
@@ -121,10 +121,10 @@ $result = match ($action) {
         return ['verified' => true];
     })(),
     'upload-meta' => (function () use ($owner, $args): array {
-        return MediaAsset::withoutUserScope()->where('user_id', $owner()->id)->findOrFail($args['assetId'])->toPublicArray();
+        return MediaAsset::withoutUserScope()->where('user_id', $owner()->id)->where('uuid', $args['assetId'])->firstOrFail()->toPublicArray();
     })(),
     'image-file' => (function () use ($owner, $args): array {
-        $asset = MediaAsset::withoutUserScope()->where('user_id', $owner()->id)->findOrFail($args['assetId']);
+        $asset = MediaAsset::withoutUserScope()->where('user_id', $owner()->id)->where('uuid', $args['assetId'])->firstOrFail();
         if ($asset->disk !== 'local' || $asset->kind !== 'image') {
             throw new RuntimeException('Only a disposable local image may be uploaded.');
         }
@@ -151,10 +151,10 @@ $result = match ($action) {
     })(),
     'post' => (function () use ($owner, $brand, $args): array {
         $user = $owner();
-        $account = SocialAccount::withoutUserScope()->where('user_id', $user->id)->findOrFail($args['accountId']);
-        $post = app(PostService::class)->create($user, $brand(), ['text' => $args['text'] ?? 'e2e t43 publication', 'schedule' => $args['schedule'] ?? true, 'scheduled_at' => now()->addMinute()->toIso8601String(), 'media' => $args['media'] ?? [], 'targets' => [['account_id' => $account->id, 'content_type' => $args['contentType'] ?? 'facebook_text']]]);
+        $account = SocialAccount::withoutUserScope()->where('user_id', $user->id)->where('uuid', $args['accountId'])->firstOrFail();
+        $post = app(PostService::class)->create($user, $brand(), ['text' => $args['text'] ?? 'e2e t43 publication', 'schedule' => $args['schedule'] ?? true, 'scheduled_at' => now()->addMinute()->toIso8601String(), 'media' => MediaAsset::ownedBy($user->id)->whereIn('uuid', $args['media'] ?? [])->pluck('id')->all(), 'targets' => [['account_id' => $account->id, 'content_type' => $args['contentType'] ?? 'facebook_text']]]);
 
-        return ['postId' => $post->id, 'targetId' => $post->targets->first()->id];
+        return ['postId' => $post->uuid, 'targetId' => $post->targets->first()->uuid];
     })(),
     'due' => (function () use ($args, $worker): array {
         $minutes = (int) ($args['minutes'] ?? 2);
@@ -172,7 +172,7 @@ $result = match ($action) {
         return ['processed' => true];
     })(),
     'refresh' => (function () use ($owner, $args, $app): array {
-        $account = SocialAccount::withoutUserScope()->where('user_id', $owner()->id)->findOrFail($args['accountId']);
+        $account = SocialAccount::withoutUserScope()->where('user_id', $owner()->id)->where('uuid', $args['accountId'])->firstOrFail();
         $account->forceFill(['token_expires_at' => now()->addMinute(), 'meta' => ['t43_refresh_fail' => $args['fail'] ?? false]])->save();
         $app->call([new RefreshSocialAccount($account->id), 'handle']);
 
@@ -215,7 +215,7 @@ $result = match ($action) {
         $targets = PostTarget::withoutUserScope()->whereIn('post_id', $posts->modelKeys())->get();
         $fake = is_file(t43Root().'/externals.json') ? json_decode(file_get_contents(t43Root().'/externals.json'), true) : [];
 
-        return ['accounts' => $accounts->map(fn ($a) => ['id' => $a->id, 'network' => $a->network->value, 'status' => $a->status, 'hasToken' => $a->access_token !== null])->all(), 'posts' => $posts->map(fn ($p) => ['id' => $p->id, 'text' => $p->text, 'status' => $p->status->value, 'scheduledAt' => $p->scheduled_at?->toIso8601String()])->all(), 'targets' => $targets->map(fn ($t) => ['id' => $t->id, 'postId' => $t->post_id, 'status' => $t->status->value, 'attempts' => $t->attempts, 'externalId' => $t->external_id, 'externalUrl' => $t->external_url])->all(), 'accountSnapshots' => AccountSnapshot::withoutUserScope()->whereIn('social_account_id', $accounts->modelKeys())->get()->toArray(), 'postSnapshots' => PostMetricSnapshot::withoutUserScope()->whereIn('post_target_id', $targets->modelKeys())->get()->toArray(), 'reports' => Report::withoutUserScope()->where('user_id', $user->id)->get()->toArray(), 'externals' => $fake, 'mail' => is_file(t43Root().'/mailbox.jsonl') ? array_map(fn ($line) => json_decode($line, true), file(t43Root().'/mailbox.jsonl', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES)) : []];
+        return ['accounts' => $accounts->map(fn ($a) => ['id' => $a->uuid, 'network' => $a->network->value, 'status' => $a->status, 'hasToken' => $a->access_token !== null])->all(), 'posts' => $posts->map(fn ($p) => ['id' => $p->uuid, 'text' => $p->text, 'status' => $p->status->value, 'scheduledAt' => $p->scheduled_at?->toIso8601String()])->all(), 'targets' => $targets->map(fn ($t) => ['id' => $t->uuid, 'postId' => $posts->find($t->post_id)->uuid, 'status' => $t->status->value, 'attempts' => $t->attempts, 'externalId' => $t->external_id, 'externalUrl' => $t->external_url])->all(), 'accountSnapshots' => AccountSnapshot::withoutUserScope()->whereIn('social_account_id', $accounts->modelKeys())->get()->toArray(), 'postSnapshots' => PostMetricSnapshot::withoutUserScope()->whereIn('post_target_id', $targets->modelKeys())->get()->toArray(), 'reports' => Report::withoutUserScope()->where('user_id', $user->id)->get()->map(fn ($report) => ['id' => $report->uuid, ...$report->only(['status', 'format'])])->all(), 'externals' => $fake, 'mail' => is_file(t43Root().'/mailbox.jsonl') ? array_map(fn ($line) => json_decode($line, true), file(t43Root().'/mailbox.jsonl', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES)) : []];
     })(),
     default => throw new RuntimeException('Unknown disposable T43 action.'),
 };

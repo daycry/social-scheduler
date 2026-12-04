@@ -1,3 +1,4 @@
+import { isPublicId } from './public-id.js';
 import { normalizeTimelineDocument } from './timeline.js';
 import { normalizeChartSpec } from './chart-spec.js';
 import { FONT_WEIGHT_MESSAGE, STUDIO_FONT_WEIGHTS } from './font-weights.js';
@@ -312,7 +313,10 @@ function normalizeElement(value, path, ids, count, depth) {
         if (/(?:^|,)\s*StudioFont_/i.test(family)) fail(`${path}.fontFamily`, 'la familia privada interna está reservada.');
         Object.assign(result, { text: text(value.text, 10000, `${path}.text`, ''), fontFamily: family, fontSize: number(value.fontSize, 1, 1000, `${path}.fontSize`, 64), fontWeight: value.fontWeight === undefined ? 400 : value.fontWeight, fontStyle: oneOf(value.fontStyle, ['normal', 'italic'], `${path}.fontStyle`, 'normal'), textAlign: oneOf(value.textAlign, ['left', 'center', 'right', 'justify'], `${path}.textAlign`, 'left'), underline: bool(value.underline, `${path}.underline`), lineHeight: number(value.lineHeight, 0.5, 5, `${path}.lineHeight`, 1.2), charSpacing: number(value.charSpacing, -200, 2000, `${path}.charSpacing`, 0) });
         if (!STUDIO_FONT_WEIGHTS.includes(result.fontWeight)) fail(`${path}.fontWeight`, FONT_WEIGHT_MESSAGE);
-        if (value.font_id != null) result.font_id = integer(value.font_id, 1, Number.MAX_SAFE_INTEGER, `${path}.font_id`);
+        if (value.font_id != null) {
+            if (!isPublicId(value.font_id)) fail(`${path}.font_id`, 'debe ser un UUID.');
+            result.font_id = value.font_id;
+        }
     }
     if (type === 'chart') {
         const descriptor = Object.getOwnPropertyDescriptor(value, 'chart');
@@ -345,7 +349,8 @@ function normalizeElement(value, path, ids, count, depth) {
         });
     }
     if (type === 'image' || type === 'video') {
-        result.asset_id = integer(value.asset_id, 1, Number.MAX_SAFE_INTEGER, `${path}.asset_id`);
+        if (!isPublicId(value.asset_id)) fail(`${path}.asset_id`, 'debe ser un UUID.');
+        result.asset_id = value.asset_id;
         result.cropX = number(value.cropX, 0, 32000, `${path}.cropX`, 0);
         result.cropY = number(value.cropY, 0, 32000, `${path}.cropY`, 0);
         // PHP's associative JSON roundtrip represents an empty filter object as an empty list.

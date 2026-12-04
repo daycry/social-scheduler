@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 beforeEach(function () {
@@ -43,7 +44,7 @@ test('renderer pins old content, validates generated pixels and is idempotent on
     });
     app(StudioRenderer::class)->render($export->id);
     expect($export->refresh()->status)->toBe('ready', $export->error ?? '')->and($export->media_ids)->toHaveCount(1);
-    $media = MediaAsset::withoutUserScope()->findOrFail($export->media_ids[0]);
+    $media = MediaAsset::withoutUserScope()->where('uuid', $export->media_ids[0])->firstOrFail();
     expect($media->isReady())->toBeTrue()->and($media->width)->toBe(100)->and($media->height)->toBe(80);
     app(StudioRenderer::class)->render($export->id);
     Process::assertRanTimes(fn () => true, 1);
@@ -94,7 +95,7 @@ test('signed downloads expire and bind both export and owner without leaking sto
     Storage::disk('local')->put($export->path, '%PDF-1.7 test');
     $url = app(StudioExports::class)->present($this->user, $export)['download_url'];
     $this->get($url)->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
-    $this->get(str_replace('/'.$export->id.'/'.$this->user->id.'?', '/'.$export->id.'/99999?', $url))->assertForbidden();
+    $this->get(str_replace('/'.$export->uuid.'/'.$this->user->uuid.'?', '/'.$export->uuid.'/'.(string) Str::uuid7().'?', $url))->assertForbidden();
     $this->travel(11)->minutes();
     $this->get($url)->assertForbidden();
 });
@@ -107,7 +108,7 @@ test('API export history does not requery every export while presenting the coll
     $token = $this->user->createToken('test-history', ['designs:read'])->plainTextToken;
     DB::flushQueryLog();
     DB::enableQueryLog();
-    $response = $this->withToken($token)->getJson('/api/v1/designs/'.$this->design->id);
+    $response = $this->withToken($token)->getJson('/api/v1/designs/'.$this->design->uuid);
     $queries = collect(DB::getQueryLog())->filter(fn ($query) => str_contains(strtolower($query['query']), 'select') && str_contains($query['query'], 'studio_design_exports'));
     DB::disableQueryLog();
     $response->assertOk()->assertJsonCount(50, 'exports');
@@ -125,7 +126,7 @@ test('render preparation batches private resource authorization rather than quer
         $media = MediaAsset::factory()->for($this->user)->create(['mime' => 'image/png']);
         Storage::disk($media->disk)->put($media->path, $bytes);
         StudioAsset::create(['user_id' => $this->user->id, 'brand_id' => $this->brand->id, 'media_asset_id' => $media->id]);
-        $elements[] = ['id' => 'image_'.$i, 'type' => 'image', 'asset_id' => $media->id, 'x' => 0, 'y' => 0, 'width' => 10, 'height' => 10];
+        $elements[] = ['id' => 'image_'.$i, 'type' => 'image', 'asset_id' => $media->uuid, 'x' => 0, 'y' => 0, 'width' => 10, 'height' => 10];
     }
     $document = $this->document;
     $document['pages'][0]['elements'] = $elements;
@@ -179,7 +180,7 @@ test('renderer packages only referenced private fonts with verified bytes and no
     Storage::disk('local')->put($font->path, $bytes);
     $document = $this->document;
     $document['pages'][0]['elements'] = [['id' => 'caption', 'type' => 'text', 'x' => 0, 'y' => 0, 'width' => 100, 'height' => 30,
-        'text' => 'Marca', 'fontFamily' => $font->family, 'font_id' => $font->id]];
+        'text' => 'Marca', 'fontFamily' => $font->family, 'font_id' => $font->uuid]];
     $design = app(StudioService::class)->create($this->user, $this->brand, ['name' => 'Font render', 'document' => $document]);
     $export = app(StudioRenderer::class)->export($this->user, $design, ['revision' => 1, 'format' => 'svg', 'pages' => ['page_one']]);
     $packet = null;

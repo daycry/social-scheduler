@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Brand;
 use App\Models\ReportSchedule;
 use App\Models\ReportTemplate;
+use App\Support\PublicId;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -18,14 +19,14 @@ class ReportScheduleController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'brand_id' => ['required', 'integer'],
-            'report_template_id' => ['required', 'integer'],
+            'brand_id' => ['required', PublicId::FORMAT],
+            'report_template_id' => ['required', PublicId::FORMAT],
             'frequency' => ['required', 'in:'.implode(',', ReportSchedule::FREQUENCIES)],
             'recipients' => ['required', 'array', 'min:1', 'max:'.(int) config('reports.max_recipients', 5)],
             'recipients.*' => ['required', 'string', 'max:190', 'email:rfc,strict'],
         ]);
-        $brand = Brand::query()->findOrFail($data['brand_id']);
-        $template = ReportTemplate::query()->where('brand_id', $brand->id)->findOrFail($data['report_template_id']); // plantilla ajena o de otra marca = 404
+        $brand = Brand::query()->where('uuid', $data['brand_id'])->firstOrFail();
+        $template = ReportTemplate::query()->where('brand_id', $brand->id)->where('uuid', $data['report_template_id'])->firstOrFail(); // plantilla ajena o de otra marca = 404
 
         if (ReportSchedule::query()->count() >= self::MAX_PER_USER) {
             return back()->withErrors(['recipients' => 'Has llegado al maximo de '.self::MAX_PER_USER.' programaciones.']);
@@ -37,7 +38,7 @@ class ReportScheduleController extends Controller
             'next_run_at' => ReportSchedule::nextRun($data['frequency'], $brand->timezone),
         ]);
 
-        return to_route('reports.index', ['brand_id' => $brand->id])->with('success', 'Informe programado.');
+        return to_route('reports.index', ['brand_id' => $brand->uuid])->with('success', 'Informe programado.');
     }
 
     public function update(Request $request, ReportSchedule $schedule): RedirectResponse
@@ -71,19 +72,19 @@ class ReportScheduleController extends Controller
 
         $schedule->update($changes);
 
-        return to_route('reports.index', ['brand_id' => $schedule->brand_id])->with('success', 'Programacion actualizada.');
+        return to_route('reports.index', ['brand_id' => $brand?->uuid])->with('success', 'Programacion actualizada.');
     }
 
     public function destroy(ReportSchedule $schedule): RedirectResponse
     {
-        $brandId = $schedule->brand_id;
+        $brandId = Brand::query()->whereKey($schedule->brand_id)->value('uuid');
         $schedule->delete();
 
         return to_route('reports.index', ['brand_id' => $brandId])->with('success', 'Programacion eliminada.');
     }
 
     /** Pagina de confirmacion de la baja (GET firmado): sin efectos secundarios, para que escaneres y prefetchers de correo no den de baja a nadie. */
-    public function confirmUnsubscribe(Request $request, int $schedule): HttpResponse
+    public function confirmUnsubscribe(Request $request, string $schedule): HttpResponse
     {
         $email = mb_strtolower(trim((string) $request->query('email')));
 
@@ -91,10 +92,10 @@ class ReportScheduleController extends Controller
     }
 
     /** Baja con enlace firmado (POST, sin sesion ni CSRF: RFC 8058 one-click; la firma protege): quita a ESE destinatario de ESA programacion; si no queda ninguno, la pausa. Idempotente. */
-    public function unsubscribe(Request $request, int $schedule): HttpResponse
+    public function unsubscribe(Request $request, string $schedule): HttpResponse
     {
         $email = mb_strtolower(trim((string) $request->query('email')));
-        $model = ReportSchedule::withoutUserScope()->find($schedule);
+        $model = ReportSchedule::withoutUserScope()->where('uuid', $schedule)->first();
 
         if ($model) {
             $left = array_values(array_filter((array) $model->recipients, fn ($r) => $r !== $email));

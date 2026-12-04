@@ -13,7 +13,7 @@ for (const [field, cases] of Object.entries(fixtures)) {
         test(`${field}: ${label}`, () => {
             const document = blankDocument(64, 64);
             const element = newElement(type, { x: 0, y: 0, width: 64, height: 64 });
-            if (type === 'image' || type === 'video') element.asset_id = 1;
+            if (type === 'image' || type === 'video') element.asset_id = '01938900-0000-7000-8000-000000000001';
             if (type === 'path') element.path = [['M', 0, 0], ['L', 64, 0], ['L', 0, 64], ['Z']];
             element[field] = padTo ? { ...value, d: value.d.padEnd(padTo) } : value;
             document.pages[0].elements = [element];

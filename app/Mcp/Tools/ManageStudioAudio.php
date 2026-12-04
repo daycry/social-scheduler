@@ -3,9 +3,11 @@
 namespace App\Mcp\Tools;
 
 use App\Mcp\Abilities;
+use App\Models\MediaAsset;
 use App\Models\User;
 use App\Services\Studio\StudioAudio;
 use App\Services\Studio\StudioAudioProbeUnavailable;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Validation\ValidationException;
 use Laravel\Mcp\Request;
@@ -36,7 +38,7 @@ class ManageStudioAudio extends SchedulerTool
         return $this->brandSchema($schema) + [
             'action' => $schema->string()->enum(['start', 'complete', 'list', 'get', 'import_url'])->required(),
             'url' => $schema->string()->description('URL pública HTTP(S) de descarga directa para import_url.'),
-            'media_id' => $schema->integer()->min(1), 'name' => $schema->string(),
+            'media_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del recurso multimedia'), 'name' => $schema->string(),
             'mime' => $schema->string()->enum(StudioAudio::MIMES)->description('MIME para la acción start.'),
             'size' => $schema->integer()->min(1)->max(104857600)->description('Tamaño en bytes para la acción start.'),
             'parts' => $schema->array()->items($schema->object(['number' => $schema->integer()->min(1)->max(10000)->required(), 'etag' => $schema->string()->required()])),
@@ -54,7 +56,7 @@ class ManageStudioAudio extends SchedulerTool
         }
         $data = $request->validate(['action' => ['required', 'in:start,complete,list,get,import_url'],
             'url' => ['required_if:action,import_url', 'prohibited_unless:action,import_url', 'string', 'max:2048'],
-            'media_id' => ['required_if:action,get,complete', 'integer', 'min:1'],
+            'media_id' => ['required_if:action,get,complete', PublicId::FORMAT],
             'name' => ['required_if:action,start', 'string', 'max:255'], 'mime' => ['required_if:action,start', 'string'],
             'size' => ['required_if:action,start', 'integer', 'min:1'], 'parts' => ['sometimes', 'array'],
             'query' => ['sometimes', 'nullable', 'string'], 'page' => ['sometimes', 'integer'], 'per_page' => ['sometimes', 'integer']]);
@@ -71,9 +73,10 @@ class ManageStudioAudio extends SchedulerTool
 
             return ['asset' => $audio->present($brand, $asset, true)];
         }
+        $mediaId = $this->owned(MediaAsset::class, $user, $data['media_id'], 'media_id', 'Recurso', masculine: true)->id;
         try {
-            $asset = $data['action'] === 'get' ? $audio->owned($user, $brand, $data['media_id'])
-                : $audio->complete($user, $brand, $data['media_id'], array_intersect_key($data, ['parts' => true]));
+            $asset = $data['action'] === 'get' ? $audio->owned($user, $brand, $mediaId)
+                : $audio->complete($user, $brand, $mediaId, array_intersect_key($data, ['parts' => true]));
         } catch (StudioAudioProbeUnavailable $e) {
             abort(503, $e->getMessage());
         }

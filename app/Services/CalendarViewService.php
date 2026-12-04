@@ -78,10 +78,12 @@ class CalendarViewService
      *
      * @return array{brand_id?: int, network?: string, status?: string, view?: string}
      */
-    public function filtersFor(User $user, CalendarView $view): array
+    public function filtersFor(User|int $user, CalendarView $view, ?Collection $brandUuids = null): array
     {
         $f = $this->clean($view->filters ?? []);
-        if (isset($f['brand_id']) && ! Brand::ownedBy($user->id)->whereKey($f['brand_id'])->exists()) {
+        if (isset($f['brand_id']) && ! ($brandUuids === null
+            ? Brand::ownedBy($user)->whereKey($f['brand_id'])->exists()
+            : $brandUuids->has($f['brand_id']))) {
             unset($f['brand_id']);
         }
         if (isset($f['network']) && Network::tryFrom($f['network']) === null) {
@@ -97,10 +99,16 @@ class CalendarViewService
         return $f;
     }
 
-    /** @return array{id: int, name: string, filters: array<string, mixed>, is_default: bool} */
-    public function toArray(CalendarView $view): array
+    /** @return array{id: string, name: string, filters: array<string, mixed>, is_default: bool} */
+    public function toArray(CalendarView $view, ?Collection $brandUuids = null): array
     {
-        return ['id' => $view->id, 'name' => $view->name, 'filters' => $this->clean($view->filters ?? []), 'is_default' => $view->is_default];
+        $brandUuids ??= Brand::ownedBy($view->user_id)->whereKey($view->filters['brand_id'] ?? null)->pluck('uuid', 'id');
+        $filters = $this->filtersFor($view->user_id, $view, $brandUuids);
+        if (isset($filters['brand_id'])) {
+            $filters['brand_id'] = $brandUuids->get($filters['brand_id']);
+        }
+
+        return ['id' => $view->uuid, 'name' => $view->name, 'filters' => $filters, 'is_default' => $view->is_default];
     }
 
     /**

@@ -9,6 +9,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
@@ -31,8 +32,8 @@ it('Reports: genera en cola reports con timeout < 120 (PDF y CSV)', function () 
     Bus::fake();
 
     $this->actingAs($this->user)->post(route('reports.store'), [
-        'brand_id' => $this->brand->id, 'from' => '2026-10-01', 'to' => '2026-10-31', 'compare' => 'previous', 'formats' => ['pdf', 'csv'],
-    ])->assertRedirect(route('reports.index', ['brand_id' => $this->brand->id]));
+        'brand_id' => $this->brand->uuid, 'from' => '2026-10-01', 'to' => '2026-10-31', 'compare' => 'previous', 'formats' => ['pdf', 'csv'],
+    ])->assertRedirect(route('reports.index', ['brand_id' => $this->brand->uuid]));
 
     Bus::assertDispatched(GenerateReport::class, 2);
     expect(Report::count())->toBe(2)->and((new GenerateReport(1))->queue)->toBe('reports')->and((new GenerateReport(1))->timeout)->toBeLessThan(120);
@@ -40,7 +41,7 @@ it('Reports: genera en cola reports con timeout < 120 (PDF y CSV)', function () 
 
 it('Reports: el job genera el fichero (sync) y la lista ofrece descarga firmada', function () {
     $this->actingAs($this->user)->post(route('reports.store'), [
-        'brand_id' => $this->brand->id, 'from' => '2026-10-01', 'to' => '2026-10-31', 'formats' => ['csv'],
+        'brand_id' => $this->brand->uuid, 'from' => '2026-10-01', 'to' => '2026-10-31', 'formats' => ['csv'],
     ]);
 
     $this->actingAs($this->user)->get(route('reports.index'))->assertOk()
@@ -54,22 +55,22 @@ it('Reports: el job genera el fichero (sync) y la lista ofrece descarga firmada'
 });
 
 it('Reports: valida rango y formatos', function () {
-    $this->actingAs($this->user)->post(route('reports.store'), ['brand_id' => $this->brand->id, 'from' => '2026-10-31', 'to' => '2026-10-01', 'formats' => ['csv']])->assertSessionHasErrors('from');
-    $this->actingAs($this->user)->post(route('reports.store'), ['brand_id' => $this->brand->id, 'from' => '2026-10-01', 'to' => '2026-10-31', 'formats' => ['exe']])->assertSessionHasErrors('formats.0');
+    $this->actingAs($this->user)->post(route('reports.store'), ['brand_id' => $this->brand->uuid, 'from' => '2026-10-31', 'to' => '2026-10-01', 'formats' => ['csv']])->assertSessionHasErrors('from');
+    $this->actingAs($this->user)->post(route('reports.store'), ['brand_id' => $this->brand->uuid, 'from' => '2026-10-01', 'to' => '2026-10-31', 'formats' => ['exe']])->assertSessionHasErrors('formats.0');
 });
 
 it('Reports: descarga solo con firma valida (sin sesion); caducada o alterada = 403', function () {
     $report = readyReport($this->user, $this->brand, 'pdf');
 
-    $this->get("/reports/{$report->id}/download/{$this->user->id}")->assertForbidden(); // sin firma
+    $this->get("/reports/{$report->uuid}/download/{$this->user->uuid}")->assertForbidden(); // sin firma
 
     $url = $report->signedDownloadUrl();
-    expect($url)->toContain('signature=')->toContain("reports/{$report->id}/download/{$this->user->id}");
+    expect($url)->toContain('signature=')->toContain("reports/{$report->uuid}/download/{$this->user->uuid}");
     $this->get($url)->assertOk()->assertHeader('content-type', 'application/pdf')
         ->assertDownload('informe-marca-a-2026-10-01_2026-10-30.pdf'); // anonimo: no hace falta sesion
 
-    $this->get(str_replace("/{$this->user->id}?", '/'.($this->user->id + 1).'?', $url))->assertForbidden(); // dueno alterado
-    $this->get(str_replace("reports/{$report->id}/", 'reports/'.($report->id + 1).'/', $url))->assertForbidden(); // id alterado
+    $this->get(str_replace("/{$this->user->uuid}?", '/'.Str::uuid7().'?', $url))->assertForbidden(); // dueno alterado
+    $this->get(str_replace("reports/{$report->uuid}/", 'reports/'.Str::uuid7().'/', $url))->assertForbidden(); // id alterado
 
     $this->travel(6)->minutes();
     $this->get($url)->assertForbidden(); // caducado (TTL 5 min)
@@ -81,7 +82,7 @@ it('Reports: la descarga solo sirve informes ready y del dueno firmado, y queda 
     $other = User::factory()->create();
 
     // Firma valida pero atada a OTRO usuario: no sirve el informe ajeno.
-    $forged = URL::temporarySignedRoute('reports.download', now()->addMinutes(5), ['report' => $report->id, 'owner' => $other->id]);
+    $forged = URL::temporarySignedRoute('reports.download', now()->addMinutes(5), ['report' => $report->uuid, 'owner' => $other->uuid]);
     $this->get($forged)->assertNotFound();
     expect(AuditLog::where('action', 'report_download')->count())->toBe(0);
 
@@ -98,7 +99,7 @@ it('Reports: Descargar genera un enlace firmado nuevo (el de pantalla no caduca)
 
     $res = $this->actingAs($this->user)->get(route('reports.link', $report));
     $res->assertRedirect();
-    expect($res->headers->get('Location'))->toContain('signature=')->toContain("reports/{$report->id}/download/{$this->user->id}");
+    expect($res->headers->get('Location'))->toContain('signature=')->toContain("reports/{$report->uuid}/download/{$this->user->uuid}");
 
     $other = User::factory()->create();
     $this->actingAs($other)->get(route('reports.link', $report))->assertNotFound();
@@ -120,7 +121,7 @@ it('Reports: aislamiento, otro usuario no ve ni borra un informe ajeno ni genera
     expect(Report::withoutUserScope()->count())->toBe(1);
 
     Bus::fake();
-    $this->actingAs($other)->post(route('reports.store'), ['brand_id' => $this->brand->id, 'from' => '2026-10-01', 'to' => '2026-10-31', 'formats' => ['csv']])->assertNotFound();
+    $this->actingAs($other)->post(route('reports.store'), ['brand_id' => $this->brand->uuid, 'from' => '2026-10-01', 'to' => '2026-10-31', 'formats' => ['csv']])->assertNotFound();
     Bus::assertNotDispatched(GenerateReport::class);
 });
 
@@ -128,6 +129,6 @@ it('Reports: limita los informes en curso', function () {
     Bus::fake();
     Report::factory()->count(5)->create(['user_id' => $this->user->id, 'brand_id' => $this->brand->id, 'status' => 'pending']);
 
-    $this->actingAs($this->user)->post(route('reports.store'), ['brand_id' => $this->brand->id, 'from' => '2026-10-01', 'to' => '2026-10-31', 'formats' => ['csv']])
+    $this->actingAs($this->user)->post(route('reports.store'), ['brand_id' => $this->brand->uuid, 'from' => '2026-10-01', 'to' => '2026-10-31', 'formats' => ['csv']])
         ->assertSessionHasErrors('formats');
 });

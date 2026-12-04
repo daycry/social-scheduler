@@ -12,7 +12,7 @@ use Illuminate\Validation\Rule;
 /** Mejores horas y competidores de la API v1 (los mismos servicios que `get_best_times` y `compare_competitors` del MCP). */
 class InsightsApiController extends ApiController
 {
-    public function bestTimes(Request $request, int $brand, BestTimesService $bestTimes): JsonResponse
+    public function bestTimes(Request $request, string $brand, BestTimesService $bestTimes): JsonResponse
     {
         $brand = $this->ownedBrand($request, $brand);
         $data = $request->validate(['network' => ['required', Rule::in(Network::availableValues())], 'days' => ['nullable', 'integer', 'min:7', 'max:365']]);
@@ -20,7 +20,7 @@ class InsightsApiController extends ApiController
         return $this->respond($request, 'get_best_times', 'brand', $brand->id, fn () => $bestTimes->heatmap($request->user(), $brand, Network::from($data['network']), $data['days'] ?? null));
     }
 
-    public function competitors(Request $request, int $brand, CompetitorService $competitors): JsonResponse
+    public function competitors(Request $request, string $brand, CompetitorService $competitors): JsonResponse
     {
         $brand = $this->ownedBrand($request, $brand);
         $data = $request->validate([

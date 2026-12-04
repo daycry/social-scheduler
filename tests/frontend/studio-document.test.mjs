@@ -2,6 +2,44 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blankDocument, cloneDocument, duplicatePage, findPage, newElement, selectPages, validateDocument, StudioDocumentError, shadowLayers, withShadowLayer, addShadowLayer, removeShadowLayer, withGradientType } from '../../resources/js/Studio/document.js';
 
+test('document model references require UUID strings in visual media, fonts, charts and audio', () => {
+    const document = blankDocument();
+    const uuid = '01938900-0000-7000-8000-000000000001';
+    document.schema_version = 2;
+    document.timeline = {
+        fps: 30,
+        audio_tracks: [{ id: 'music', asset_id: uuid, start: 0, duration: 1 }],
+        captions: { style: { font_id: uuid }, cues: [] },
+    };
+    document.pages[0].elements = [
+        newElement('image', { asset_id: uuid }),
+        newElement('text', { font_id: uuid }),
+        newElement('chart', {
+            chart: {
+                binding: { dataset: { id: uuid, revision: 1, sha256: 'a'.repeat(64) }, category_column: 'category', series_columns: ['value'] },
+                style: { font_id: uuid },
+            },
+        }),
+    ];
+    const paths = [
+        'pages.0.elements.0.asset_id',
+        'pages.0.elements.1.font_id',
+        'pages.0.elements.2.chart.binding.dataset.id',
+        'pages.0.elements.2.chart.style.font_id',
+        'timeline.audio_tracks.0.asset_id',
+        'timeline.captions.style.font_id',
+    ];
+    const validated = validateDocument(document);
+    for (const path of paths) {
+        const keys = path.split('.');
+        assert.equal(keys.reduce((value, key) => value[key], validated), uuid);
+        const invalid = structuredClone(document);
+        const field = keys.pop();
+        keys.reduce((value, key) => value[key], invalid)[field] = 123;
+        assert.throws(() => validateDocument(invalid), /UUID/);
+    }
+});
+
 test('line and path defaults are visible strokes while explicit styles remain unchanged', () => {
     for (const type of ['line', 'path']) {
         const element = newElement(type);
@@ -59,7 +97,7 @@ test('validator rejects nonfinite geometry, duplicate ids, external image URLs a
         d => { d.width = 9000; },
         d => { d.pages[0].elements = [newElement('rect', { x: Infinity })]; },
         d => { const e = newElement('rect'); d.pages[0].elements = [e, structuredClone(e)]; },
-        d => { d.pages[0].elements = [newElement('image', { asset_id: 1, src: 'https://untrusted.invalid/image.png' })]; },
+        d => { d.pages[0].elements = [newElement('image', { asset_id: '01938900-0000-7000-8000-000000000001', src: 'https://untrusted.invalid/image.png' })]; },
         d => { let e = newElement('rect'); for (let i = 0; i < 10; i++) e = newElement('group', { elements: [e] }); d.pages[0].elements = [e]; },
     ]) {
         const doc = blankDocument();
@@ -71,7 +109,7 @@ test('validator rejects nonfinite geometry, duplicate ids, external image URLs a
 test('validation preserves gradients, filters, affine transforms and vector paths', () => {
     const doc = blankDocument();
     doc.pages[0].background = { type: 'linear', angle: 45, stops: [{ offset: 0, color: '#ffffff' }, { offset: 1, color: '#7c3aed' }] };
-    doc.pages[0].elements = [newElement('image', { asset_id: 19, skewX: 12, filters: { brightness: 0.2, saturation: -0.4, grayscale: true } }), newElement('path', { path: [['M', 0, 0], ['Q', 25, 10, 50, 50], ['Z']] })];
+    doc.pages[0].elements = [newElement('image', { asset_id: '01938900-0000-7000-8000-000000000019', skewX: 12, filters: { brightness: 0.2, saturation: -0.4, grayscale: true } }), newElement('path', { path: [['M', 0, 0], ['Q', 25, 10, 50, 50], ['Z']] })];
     const result = validateDocument(doc);
     assert.deepEqual(result.pages[0].background, doc.pages[0].background);
     assert.equal(result.pages[0].elements[0].filters.saturation, -0.4);
@@ -141,7 +179,7 @@ test('switching gradient type keeps the colour stops', () => {
 
 test('a minimally trimmed short video shares the server end validation', () => {
     const document = blankDocument();
-    document.pages[0].elements.push(newElement('video', { asset_id: 1, trimStart: 2, trimEnd: 2.0001 }));
+    document.pages[0].elements.push(newElement('video', { asset_id: '01938900-0000-7000-8000-000000000001', trimStart: 2, trimEnd: 2.0001 }));
     assert.equal(validateDocument(document).pages[0].elements[0].trimEnd, 2.0001);
 });
 

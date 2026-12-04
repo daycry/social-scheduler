@@ -9,7 +9,7 @@ import { computed, ref } from 'vue';
  * conector. Los secretos (campos `password`) solo viajan en el POST: tras un error se vacían y el servidor nunca los devuelve.
  */
 const props = defineProps({
-    brandId: { type: Number, required: true },
+    brandId: { type: String, required: true },
     provider: { type: String, required: true },
     label: { type: String, required: true },
     fields: { type: Array, required: true },

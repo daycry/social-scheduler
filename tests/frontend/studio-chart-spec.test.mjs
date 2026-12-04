@@ -16,7 +16,7 @@ test('C1 normalizes omitted options, style and precision into owned frozen defau
     assert.equal(output.binding.precision, 'safe');
     for (const value of [output, output.binding, output.binding.dataset, output.binding.series_columns, output.options, output.options.palette, output.style]) assert.ok(Object.isFrozen(value));
     assert.notEqual(output.binding, input.binding);
-    input.binding.dataset.id = 9; assert.equal(output.binding.dataset.id, 1);
+    input.binding.dataset.id = '01938900-0000-7000-8000-000000000009'; assert.equal(output.binding.dataset.id, '01938900-0000-7000-8000-000000000001');
 });
 
 for (const entry of fixture.valid) test(`shared valid fixture: ${entry.name}`, () => {
@@ -52,7 +52,7 @@ test('C1 captures only own enumerable data without invoking hostile getters', ()
     ]) assert.throws(() => normalizeChartSpec(make()), TypeError);
     assert.equal(calls, 0);
     const input = minimal(); Object.setPrototypeOf(input, null);
-    assert.equal(normalizeChartSpec(input).binding.dataset.id, 1);
+    assert.equal(normalizeChartSpec(input).binding.dataset.id, '01938900-0000-7000-8000-000000000001');
 });
 
 test('C1 option semantics restrict series, zero-inclusive domains and percentages', () => {

@@ -21,7 +21,7 @@ const change = (phase, patch) => emit('change', { phase, patch });
     <fieldset class="min-w-0 space-y-2 border-t border-border-subtle pt-3" data-testid="object-animation">
         <legend class="text-xs font-semibold text-foreground-secondary">Animación del objeto</legend>
         <div v-for="[phase, label] in PHASES" :key="phase" class="flex flex-wrap items-end gap-3">
-            <label class="space-y-1 text-xs text-foreground-muted"
+            <label class="min-w-0 max-w-full space-y-1 text-xs text-foreground-muted"
                 ><span class="block">{{ label }}</span
                 ><select
                     :value="animation?.[phase]?.type ?? ''"

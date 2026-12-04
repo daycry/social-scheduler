@@ -13,7 +13,7 @@ const factory = ast.program.body.find(node => node.type === 'ExportNamedDeclarat
 const instantiate = Function('validateDocument', 'renderStudioPage', 'seekVideoFrame', 'clipMediaState', 'compileTimeline', 'sampleTimeline',
     'createTimelineAudio', 'createCaptionLayer', 'assertChartDocumentBudget', 'videoFrameReady', 'applyElementAnimation', `return (${source.slice(factory.start, factory.end)});`);
 const document = () => ({ schema_version: 2, width: 320, height: 180, timeline: { fps: 30, audio_tracks: [] }, pages: [
-    { id: 'a', duration: 1, background: '#ff0000', elements: [newElement('video', { id: 'clip', asset_id: 1 })] },
+    { id: 'a', duration: 1, background: '#ff0000', elements: [newElement('video', { id: 'clip', asset_id: '01938900-0000-7000-8000-000000000001' })] },
 ] });
 
 test('disposing an offline preview aborts a video frame wait that would never present', async () => {

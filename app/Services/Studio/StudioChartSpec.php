@@ -2,6 +2,7 @@
 
 namespace App\Services\Studio;
 
+use App\Support\PublicId;
 use Illuminate\Validation\ValidationException;
 
 final class StudioChartSpec
@@ -17,9 +18,8 @@ final class StudioChartSpec
         self::object($binding, ['dataset', 'category_column', 'series_columns', 'precision'], $path.'.binding');
         $dataset = $binding['dataset'] ?? null;
         self::object($dataset, ['id', 'revision', 'sha256'], $path.'.binding.dataset');
-        foreach (['id', 'revision'] as $key) {
-            self::positiveInteger($dataset[$key] ?? null, $path.'.binding.dataset.'.$key);
-        }
+        PublicId::requireUuid($dataset['id'] ?? null, $path.'.binding.dataset.id');
+        self::positiveInteger($dataset['revision'] ?? null, $path.'.binding.dataset.revision');
         self::check(is_string($dataset['sha256'] ?? null) && preg_match('/^[a-f0-9]{64}$/D', $dataset['sha256']) === 1, $path.'.binding.dataset.sha256');
         self::identifier($binding['category_column'] ?? null, $path.'.binding.category_column');
         $series = $binding['series_columns'] ?? null;
@@ -73,7 +73,7 @@ final class StudioChartSpec
         }
         self::check(StudioDocument::validFont($style['fontFamily']), $path.'.style.fontFamily');
         if (array_key_exists('font_id', $style)) {
-            self::positiveInteger($style['font_id'], $path.'.style.font_id');
+            PublicId::requireUuid($style['font_id'], $path.'.style.font_id');
         }
         self::number($style['fontSize'], 8, 72, $path.'.style.fontSize');
         self::check(StudioDocument::validFontWeight($style['fontWeight']), $path.'.style.fontWeight');

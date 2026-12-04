@@ -7,6 +7,7 @@ use App\Models\Webhook;
 use App\Models\WebhookDelivery;
 use App\Services\Webhooks\WebhookSubscriptions;
 use App\Support\CursorPage;
+use App\Support\PublicId;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -18,10 +19,10 @@ final class WebhookController extends Controller
 
     public function index(Request $request): Response
     {
-        $filters = $request->validate(['brand_id' => ['nullable', 'integer', 'min:1']] + CursorPage::RULES);
+        $filters = $request->validate(['brand_id' => ['nullable', PublicId::FORMAT]] + CursorPage::RULES);
         $user = $request->user();
-        $brands = Brand::ownedBy($user->id)->orderBy('name')->orderBy('id')->get(['id', 'name']);
-        $brand = isset($filters['brand_id']) ? $brands->firstWhere('id', (int) $filters['brand_id']) : $brands->first();
+        $brands = Brand::ownedBy($user->id)->orderBy('name')->orderBy('id')->get(['id', 'uuid', 'name']);
+        $brand = isset($filters['brand_id']) ? $brands->firstWhere('uuid', $filters['brand_id']) : $brands->first();
         abort_if(isset($filters['brand_id']) && $brand === null, 404);
         $query = Webhook::ownedBy($user->id)->where('brand_id', $brand?->id)
             ->with(['latestDelivery' => fn ($query) => $query->where('webhook_deliveries.user_id', $user->id)])
@@ -35,7 +36,7 @@ final class WebhookController extends Controller
                 $last = $hook->latestDelivery;
 
                 return [
-                    'id' => $hook->id, 'name' => $hook->name, 'url' => $hook->url,
+                    'id' => $hook->uuid, 'name' => $hook->name, 'url' => $hook->url,
                     'events' => $hook->events, 'enabled' => $hook->enabled,
                     'last_delivery' => $last === null ? null : [
                         'status' => $last->status, 'attempts' => $last->attempts, 'http_status' => $last->last_http_status,
@@ -55,21 +56,21 @@ final class WebhookController extends Controller
     {
         $this->subscriptions->create($request->user(), $brand, $this->inputWithoutSecretFlash($request));
 
-        return redirect()->route('webhooks.index', ['brand_id' => $brand->id])->with('success', 'Webhook creado.');
+        return redirect()->route('webhooks.index', ['brand_id' => $brand->uuid])->with('success', 'Webhook creado.');
     }
 
     public function update(Request $request, Webhook $webhook): RedirectResponse
     {
         $this->subscriptions->update($request->user(), $webhook, $this->inputWithoutSecretFlash($request));
 
-        return redirect()->route('webhooks.index', ['brand_id' => $webhook->brand_id])->with('success', 'Webhook actualizado.');
+        return redirect()->route('webhooks.index', ['brand_id' => Brand::query()->whereKey($webhook->brand_id)->value('uuid')])->with('success', 'Webhook actualizado.');
     }
 
     public function destroy(Request $request, Webhook $webhook): RedirectResponse
     {
         $this->subscriptions->delete($request->user(), $webhook);
 
-        return redirect()->route('webhooks.index', ['brand_id' => $webhook->brand_id])->with('success', 'Webhook eliminado.');
+        return redirect()->route('webhooks.index', ['brand_id' => Brand::query()->whereKey($webhook->brand_id)->value('uuid')])->with('success', 'Webhook eliminado.');
     }
 
     /** El validador recibe el secreto; una excepción no debe copiarlo a _old_input en la sesión. */

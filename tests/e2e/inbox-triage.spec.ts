@@ -28,7 +28,7 @@ const rows = (page: import('@playwright/test').Page) => page.getByTestId('select
 test('E2E-20a · cobertura por red, filtro por red y por estado · E2E-04', { tag: '@responsive' }, async ({ page }, info) => {
     const w = watch(page);
     // Facebook sigue conectado para publicar, pero la Página de prueba no permite leer comentarios.
-    artisan(String.raw`App\Models\SocialAccount::withoutUserScope()->where('brand_id', ${brand.id})->where('network', 'facebook')->sole()->forceFill(['scopes' => ['pages_manage_posts']])->save();`);
+    artisan(String.raw`App\Models\SocialAccount::withoutUserScope()->where('brand_id', App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail()->id)->where('network', 'facebook')->sole()->forceFill(['scopes' => ['pages_manage_posts']])->save();`);
     await page.goto(`/inbox?brand_id=${brand.id}`);
     await settle(page);
     await expect(rows(page)).toHaveCount(4);

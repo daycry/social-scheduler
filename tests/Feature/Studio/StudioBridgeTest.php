@@ -12,8 +12,10 @@ use App\Models\User;
 use App\Services\ApprovalService;
 use App\Services\PostService;
 use App\Services\Studio\StudioDocument;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia;
+use Tests\Support\PostInputFixture;
 
 beforeEach(function () {
     Storage::fake('local');
@@ -21,10 +23,10 @@ beforeEach(function () {
     $this->actingAs($user);
     $this->brand = Brand::factory()->for($user)->create();
     $this->asset = MediaAsset::factory()->for($user)->create(['mime' => 'image/jpeg']);
-    $this->design = $this->postJson("/brands/{$this->brand->id}/studio/designs", ['name' => 'Origen de la publicación', 'document' => StudioDocument::blank()])
+    $this->design = $this->postJson("/brands/{$this->brand->uuid}/studio/designs", ['name' => 'Origen de la publicación', 'document' => StudioDocument::blank()])
         ->assertCreated()->json('design.id');
     $this->export = $this->postJson("/studio/designs/{$this->design}/exports", [
-        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_1'], 'media_ids' => [$this->asset->id],
+        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_1'], 'media_ids' => [$this->asset->uuid],
     ])->assertCreated()->json('export.id');
 });
 
@@ -32,9 +34,9 @@ test('StudioBridge guarda la exportación en el borrador aunque se cree sin dest
     $post = $this->postJson("/studio/exports/{$this->export}/post", ['text' => 'Prueba'])
         ->assertCreated()->assertJsonPath('post.status', 'borrador')->json('post.id');
 
-    $this->assertDatabaseHas('posts', ['id' => $post, 'design_export_id' => $this->export]);
-    $this->assertDatabaseHas('post_media', ['post_id' => $post, 'media_asset_id' => $this->asset->id, 'design_export_id' => $this->export]);
-    $draft = Post::findOrFail($post);
+    $this->assertDatabaseHas('posts', ['uuid' => $post, 'design_export_id' => DB::table('studio_design_exports')->where('uuid', $this->export)->value('id')]);
+    $this->assertDatabaseHas('post_media', ['post_id' => DB::table('posts')->where('uuid', $post)->value('id'), 'media_asset_id' => $this->asset->id, 'design_export_id' => DB::table('studio_design_exports')->where('uuid', $this->export)->value('id')]);
+    $draft = Post::query()->where('uuid', $post)->firstOrFail();
     expect($draft->targets)->toBeEmpty();
 });
 
@@ -42,16 +44,16 @@ test('StudioBridge conserva la procedencia solo para el archivo exportado al edi
     $account = SocialAccount::factory()->for($this->brand)->create();
     $other = MediaAsset::factory()->for($this->brand->user)->create(['mime' => 'image/jpeg']);
     $target = [
-        'account_id' => $account->id,
+        'account_id' => $account->uuid,
         'content_type' => ContentType::InstagramImage->value,
-        'media' => [['id' => $this->asset->id]],
+        'media' => [['id' => $this->asset->uuid]],
     ];
     $postId = $this->postJson("/studio/exports/{$this->export}/post", ['targets' => [$target]])
         ->assertCreated()->json('post.id');
-    $post = Post::findOrFail($postId);
+    $post = Post::query()->where('uuid', $postId)->firstOrFail();
     $targetId = $post->targets()->sole()->id;
     $this->assertDatabaseHas('post_target_media', [
-        'post_target_id' => $targetId, 'media_asset_id' => $this->asset->id, 'design_export_id' => $this->export,
+        'post_target_id' => $targetId, 'media_asset_id' => $this->asset->id, 'design_export_id' => DB::table('studio_design_exports')->where('uuid', $this->export)->value('id'),
     ]);
 
     // El usuario puede pasar el mismo archivo de la lista común a la lista propia y editar su texto alternativo.
@@ -59,7 +61,7 @@ test('StudioBridge conserva la procedencia solo para el archivo exportado al edi
     app(PostService::class)->update($this->brand->user, $post, ['media' => [], 'targets' => [$target]]);
     $this->assertDatabaseHas('post_target_media', [
         'post_target_id' => $targetId, 'media_asset_id' => $this->asset->id,
-        'design_export_id' => $this->export, 'alt' => 'Descripción nueva',
+        'design_export_id' => DB::table('studio_design_exports')->where('uuid', $this->export)->value('id'), 'alt' => 'Descripción nueva',
     ]);
 
     $target['media'] = [['id' => $other->id, 'design_export_id' => $this->export]];
@@ -72,19 +74,19 @@ test('StudioBridge conserva la procedencia solo para el archivo exportado al edi
 test('StudioBridge deja los archivos adjuntos intactos al eliminar la exportación', function () {
     $account = SocialAccount::factory()->for($this->brand)->create();
     $postId = $this->postJson("/studio/exports/{$this->export}/post", ['targets' => [[
-        'account_id' => $account->id,
+        'account_id' => $account->uuid,
         'content_type' => ContentType::InstagramImage->value,
-        'media' => [['id' => $this->asset->id]],
+        'media' => [['id' => $this->asset->uuid]],
     ]]])->assertCreated()->json('post.id');
-    $target = Post::findOrFail($postId)->targets()->sole();
+    $target = Post::query()->where('uuid', $postId)->firstOrFail()->targets()->sole();
     $this->assertDatabaseHas('post_target_media', [
-        'post_target_id' => $target->id, 'media_asset_id' => $this->asset->id, 'design_export_id' => $this->export,
+        'post_target_id' => $target->id, 'media_asset_id' => $this->asset->id, 'design_export_id' => DB::table('studio_design_exports')->where('uuid', $this->export)->value('id'),
     ]);
 
-    DesignExport::findOrFail($this->export)->delete();
+    DesignExport::query()->where('uuid', $this->export)->firstOrFail()->delete();
 
-    $this->assertDatabaseHas('post_media', ['post_id' => $postId, 'media_asset_id' => $this->asset->id]);
-    $this->assertDatabaseHas('posts', ['id' => $postId, 'design_export_id' => null]);
+    $this->assertDatabaseHas('post_media', ['post_id' => DB::table('posts')->where('uuid', $postId)->value('id'), 'media_asset_id' => $this->asset->id]);
+    $this->assertDatabaseHas('posts', ['uuid' => $postId, 'design_export_id' => null]);
     $this->assertDatabaseHas('post_target_media', ['post_target_id' => $target->id, 'media_asset_id' => $this->asset->id, 'design_export_id' => null]);
 });
 
@@ -92,18 +94,18 @@ test('StudioBridge enlaza a la edición del diseño en la marca del borrador', f
     $postId = $this->postJson("/studio/exports/{$this->export}/post")->assertCreated()->json('post.id');
     $this->get(route('posts.edit', $postId))->assertInertia(fn (AssertableInertia $page) => $page
         ->component('Posts/Compose')->where('post.studio_origin_url', route('studio.designs.edit', [
-            'design' => $this->design, 'brand_id' => $this->brand->id, 'post_id' => $postId,
+            'design' => $this->design, 'brand_id' => $this->brand->uuid, 'post_id' => $postId,
         ])));
 
     $otherBrand = Brand::factory()->for($this->brand->user)->create();
-    Post::findOrFail($postId)->forceFill(['brand_id' => $otherBrand->id])->save();
+    Post::query()->where('uuid', $postId)->firstOrFail()->forceFill(['brand_id' => $otherBrand->id])->save();
     $this->get(route('posts.edit', $postId))->assertInertia(fn (AssertableInertia $page) => $page
         ->where('post.studio_origin_url', null));
 });
 
 test('StudioBridge omite enlaces a diseños archivados', function () {
     $postId = $this->postJson("/studio/exports/{$this->export}/post")->assertCreated()->json('post.id');
-    Design::findOrFail($this->design)->delete();
+    Design::query()->where('uuid', $this->design)->firstOrFail()->delete();
 
     $this->get(route('posts.edit', $postId))->assertInertia(fn (AssertableInertia $page) => $page
         ->where('post.studio_origin_url', null));
@@ -112,7 +114,7 @@ test('StudioBridge omite enlaces a diseños archivados', function () {
 test('StudioBridge no atribuye al destino la exportación de otra marca', function () {
     $postId = $this->postJson("/studio/exports/{$this->export}/post")->assertCreated()->json('post.id');
     $otherBrand = Brand::factory()->for($this->brand->user)->create();
-    $post = Post::findOrFail($postId);
+    $post = Post::query()->where('uuid', $postId)->firstOrFail();
     $post->forceFill(['brand_id' => $otherBrand->id])->save();
     $account = SocialAccount::factory()->for($otherBrand)->create();
 
@@ -131,11 +133,11 @@ test('StudioBridge actualiza el borrador de origen al reexportar y conserva la m
     $replacement = MediaAsset::factory()->for($user)->create(['mime' => 'image/jpeg']);
     $postId = $this->postJson("/studio/exports/{$this->export}/post", ['text' => 'Texto original'])
         ->assertCreated()->json('post.id');
-    $draft = Post::findOrFail($postId);
+    $draft = Post::query()->where('uuid', $postId)->firstOrFail();
     $draft->media()->attach($extra->id, ['position' => 1]);
 
     $export = $this->postJson("/studio/designs/{$this->design}/exports", [
-        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_1'], 'media_ids' => [$replacement->id],
+        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_1'], 'media_ids' => [$replacement->uuid],
     ])->assertCreated()->json('export.id');
 
     $this->postJson("/studio/exports/{$export}/post", ['post_id' => $postId])
@@ -143,7 +145,7 @@ test('StudioBridge actualiza el borrador de origen al reexportar y conserva la m
 
     expect(Post::ownedBy($user->id)->count())->toBe(1);
     $draft->refresh();
-    expect($draft->design_export_id)->toBe($export)->and($draft->text)->toBe('Texto original')
+    expect($draft->design_export_id)->toBe(DesignExport::query()->where('uuid', $export)->value('id'))->and($draft->text)->toBe('Texto original')
         ->and($draft->media->pluck('id')->all())->toBe([$replacement->id, $extra->id]);
 });
 
@@ -151,24 +153,24 @@ test('StudioBridge reemplaza un adjunto propio conservando su texto alternativo 
     $user = $this->brand->user;
     $account = SocialAccount::factory()->for($this->brand)->create();
     $replacement = MediaAsset::factory()->for($user)->create(['mime' => 'image/jpeg']);
-    $target = ['account_id' => $account->id, 'content_type' => ContentType::InstagramImage->value,
-        'media' => [['id' => $this->asset->id, 'alt' => 'Descripción que se conserva']]];
+    $target = ['account_id' => $account->uuid, 'content_type' => ContentType::InstagramImage->value,
+        'media' => [['id' => $this->asset->uuid, 'alt' => 'Descripción que se conserva']]];
     $postId = $this->postJson("/studio/exports/{$this->export}/post", ['targets' => [$target]])
         ->assertCreated()->json('post.id');
-    $draft = Post::findOrFail($postId);
+    $draft = Post::query()->where('uuid', $postId)->firstOrFail();
     $when = now()->addDay()->startOfMinute();
     $scheduled = app(PostService::class)->update($user, $draft, ['targets' => [$target], 'schedule' => true, 'scheduled_at' => $when]);
     $targetId = $scheduled->targets->sole()->id;
 
     $export = $this->postJson("/studio/designs/{$this->design}/exports", [
-        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_1'], 'media_ids' => [$replacement->id],
+        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_1'], 'media_ids' => [$replacement->uuid],
     ])->assertCreated()->json('export.id');
     $this->postJson("/studio/exports/{$export}/post", ['post_id' => $postId])
         ->assertOk()->assertJsonPath('post.id', $postId)->assertJsonPath('post.status', 'programada');
 
     expect($draft->fresh()->scheduled_at->equalTo($when))->toBeTrue();
     $this->assertDatabaseHas('post_target_media', [
-        'post_target_id' => $targetId, 'media_asset_id' => $replacement->id, 'design_export_id' => $export, 'alt' => 'Descripción que se conserva',
+        'post_target_id' => $targetId, 'media_asset_id' => $replacement->id, 'design_export_id' => DB::table('studio_design_exports')->where('uuid', $export)->value('id'), 'alt' => 'Descripción que se conserva',
     ]);
 });
 
@@ -179,20 +181,20 @@ test('StudioBridge reemplaza solo adjuntos propios con procedencia de la exporta
     $replacement = MediaAsset::factory()->for($user)->create(['mime' => 'image/jpeg']);
     $postId = $this->postJson("/studio/exports/{$this->export}/post", ['targets' => [
         [
-            'account_id' => $account->id, 'content_type' => ContentType::InstagramImage->value,
-            'media' => [['id' => $this->asset->id, 'alt' => 'Descripción de la página']],
+            'account_id' => $account->uuid, 'content_type' => ContentType::InstagramImage->value,
+            'media' => [['id' => $this->asset->uuid, 'alt' => 'Descripción de la página']],
         ],
         [
-            'account_id' => $otherAccount->id, 'content_type' => ContentType::InstagramImage->value,
-            'media' => [['id' => $this->asset->id, 'alt' => 'Descripción independiente']],
+            'account_id' => $otherAccount->uuid, 'content_type' => ContentType::InstagramImage->value,
+            'media' => [['id' => $this->asset->uuid, 'alt' => 'Descripción independiente']],
         ],
     ]])->assertCreated()->json('post.id');
-    $post = Post::findOrFail($postId);
+    $post = Post::query()->where('uuid', $postId)->firstOrFail();
     $independent = $post->targets()->where('social_account_id', $otherAccount->id)->sole();
     $independent->mediaItems()->sole()->update(['design_export_id' => null]);
 
     $export = $this->postJson("/studio/designs/{$this->design}/exports", [
-        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_1'], 'media_ids' => [$replacement->id],
+        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_1'], 'media_ids' => [$replacement->uuid],
     ])->assertCreated()->json('export.id');
     $this->postJson("/studio/exports/{$export}/post", ['post_id' => $postId])->assertOk();
 
@@ -202,7 +204,7 @@ test('StudioBridge reemplaza solo adjuntos propios con procedencia de la exporta
     ]);
     $this->assertDatabaseHas('post_target_media', [
         'post_target_id' => $post->targets()->where('social_account_id', $account->id)->sole()->id,
-        'media_asset_id' => $replacement->id, 'design_export_id' => $export, 'alt' => 'Descripción de la página',
+        'media_asset_id' => $replacement->id, 'design_export_id' => DB::table('studio_design_exports')->where('uuid', $export)->value('id'), 'alt' => 'Descripción de la página',
     ]);
 });
 
@@ -212,20 +214,20 @@ test('StudioBridge conserva la descripción y la procedencia si la nueva exporta
     $independent = MediaAsset::factory()->for($user)->create(['mime' => 'image/jpeg']);
     $extra = MediaAsset::factory()->for($user)->create(['mime' => 'image/jpeg']);
     $postId = $this->postJson("/studio/exports/{$this->export}/post", ['targets' => [[
-        'account_id' => $account->id, 'content_type' => ContentType::InstagramCarousel->value,
+        'account_id' => $account->uuid, 'content_type' => ContentType::InstagramCarousel->value,
         'media' => [
-            ['id' => $independent->id, 'alt' => 'Descripción independiente'],
-            ['id' => $this->asset->id, 'alt' => 'Descripción de la página anterior'],
-            ['id' => $extra->id],
+            ['id' => $independent->uuid, 'alt' => 'Descripción independiente'],
+            ['id' => $this->asset->uuid, 'alt' => 'Descripción de la página anterior'],
+            ['id' => $extra->uuid],
         ],
     ]]])->assertCreated()->json('post.id');
 
     $export = $this->postJson("/studio/designs/{$this->design}/exports", [
-        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_1'], 'media_ids' => [$independent->id],
+        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_1'], 'media_ids' => [$independent->uuid],
     ])->assertCreated()->json('export.id');
     $this->postJson("/studio/exports/{$export}/post", ['post_id' => $postId])->assertOk();
 
-    $target = Post::findOrFail($postId)->targets()->sole();
+    $target = Post::query()->where('uuid', $postId)->firstOrFail()->targets()->sole();
     expect($target->mediaItems()->pluck('media_asset_id')->all())->toBe([$independent->id, $extra->id]);
     $this->assertDatabaseHas('post_target_media', [
         'post_target_id' => $target->id, 'media_asset_id' => $independent->id,
@@ -238,13 +240,13 @@ test('StudioBridge conserva en la lista común un archivo retirado y vuelto a ad
     $replacement = MediaAsset::factory()->for($user)->create(['mime' => 'image/jpeg']);
     $postId = $this->postJson("/studio/exports/{$this->export}/post", ['text' => 'Original'])
         ->assertCreated()->json('post.id');
-    $draft = Post::findOrFail($postId);
+    $draft = Post::query()->where('uuid', $postId)->firstOrFail();
     $posts = app(PostService::class);
     $posts->update($user, $draft, ['text' => 'Sin adjuntos', 'media' => []]);
     $posts->update($user, $draft->fresh(), ['text' => 'Archivo independiente', 'media' => [$this->asset->id]]);
 
     $export = $this->postJson("/studio/designs/{$this->design}/exports", [
-        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_1'], 'media_ids' => [$replacement->id],
+        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_1'], 'media_ids' => [$replacement->uuid],
     ])->assertCreated()->json('export.id');
     $this->postJson("/studio/exports/{$export}/post", ['post_id' => $postId])->assertOk();
 
@@ -255,35 +257,35 @@ test('StudioBridge conserva el origen cuando un destino personaliza los adjuntos
     $user = $this->brand->user;
     $account = SocialAccount::factory()->for($this->brand)->create();
     $replacement = MediaAsset::factory()->for($user)->create(['mime' => 'image/jpeg']);
-    $target = ['account_id' => $account->id, 'content_type' => ContentType::InstagramImage->value];
+    $target = ['account_id' => $account->uuid, 'content_type' => ContentType::InstagramImage->value];
     $postId = $this->postJson("/studio/exports/{$this->export}/post", ['targets' => [$target]])
         ->assertCreated()->json('post.id');
 
-    app(PostService::class)->update($user, Post::findOrFail($postId), [
+    app(PostService::class)->update($user, Post::query()->where('uuid', $postId)->firstOrFail(), [
         'media' => [$this->asset->id],
         'targets' => [[...$target, 'media' => [['id' => $this->asset->id, 'alt' => 'Texto del destino']]]],
     ]);
 
     $export = $this->postJson("/studio/designs/{$this->design}/exports", [
-        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_1'], 'media_ids' => [$replacement->id],
+        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_1'], 'media_ids' => [$replacement->uuid],
     ])->assertCreated()->json('export.id');
     $this->postJson("/studio/exports/{$export}/post", ['post_id' => $postId])->assertOk();
 
-    $item = Post::findOrFail($postId)->targets()->sole()->mediaItems()->sole();
+    $item = Post::query()->where('uuid', $postId)->firstOrFail()->targets()->sole()->mediaItems()->sole();
     expect($item->media_asset_id)->toBe($replacement->id)
         ->and($item->alt)->toBe('Texto del destino')
-        ->and($item->design_export_id)->toBe($export);
+        ->and($item->design_export_id)->toBe(DesignExport::query()->where('uuid', $export)->value('id'));
 });
 
 test('StudioBridge conserva la fecha del borrador y pide aprobación para el contenido nuevo', function (bool $approved, bool $scheduled) {
     $user = $this->brand->user;
     $account = SocialAccount::factory()->for($this->brand)->create();
     $replacement = MediaAsset::factory()->for($user)->create(['mime' => 'image/jpeg']);
-    $target = ['account_id' => $account->id, 'content_type' => ContentType::InstagramImage->value];
+    $target = ['account_id' => $account->uuid, 'content_type' => ContentType::InstagramImage->value];
     $postId = $this->postJson("/studio/exports/{$this->export}/post", ['targets' => [$target]])
         ->assertCreated()->json('post.id');
     $when = now()->addDay()->startOfMinute();
-    $post = app(PostService::class)->update($user, Post::findOrFail($postId), [
+    $post = app(PostService::class)->update($user, Post::query()->where('uuid', $postId)->firstOrFail(), [
         'media' => [$this->asset->id], 'targets' => [$target], 'schedule' => false, 'scheduled_at' => $when,
     ]);
     $approval = app(ApprovalService::class);
@@ -302,7 +304,7 @@ test('StudioBridge conserva la fecha del borrador y pide aprobación para el con
     $previousSignature = $post->approval_signature;
 
     $export = $this->postJson("/studio/designs/{$this->design}/exports", [
-        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_1'], 'media_ids' => [$replacement->id],
+        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_1'], 'media_ids' => [$replacement->uuid],
     ])->assertCreated()->json('export.id');
     $this->postJson("/studio/exports/{$export}/post", ['post_id' => $postId])
         ->assertOk()->assertJsonPath('post.status', 'borrador');
@@ -320,7 +322,7 @@ test('StudioBridge no marca como exportado un archivo añadido después a un des
     $replacement = MediaAsset::factory()->for($user)->create(['mime' => 'image/jpeg']);
     $postId = $this->postJson("/studio/exports/{$this->export}/post", ['text' => 'Original'])
         ->assertCreated()->json('post.id');
-    $draft = Post::findOrFail($postId);
+    $draft = Post::query()->where('uuid', $postId)->firstOrFail();
     app(PostService::class)->update($user, $draft, [
         'text' => $draft->text, 'media' => [$this->asset->id], 'targets' => [[
             'account_id' => $account->id, 'content_type' => ContentType::InstagramImage->value,
@@ -329,7 +331,7 @@ test('StudioBridge no marca como exportado un archivo añadido después a un des
     ]);
 
     $export = $this->postJson("/studio/designs/{$this->design}/exports", [
-        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_1'], 'media_ids' => [$replacement->id],
+        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_1'], 'media_ids' => [$replacement->uuid],
     ])->assertCreated()->json('export.id');
     $this->postJson("/studio/exports/{$export}/post", ['post_id' => $postId])->assertOk();
 
@@ -345,21 +347,21 @@ test('StudioBridge desvincula un adjunto retirado y readjuntado antes de guardar
     $user = $this->brand->user;
     $account = SocialAccount::factory()->for($this->brand)->create();
     $target = [
-        'account_id' => $account->id, 'content_type' => ContentType::InstagramImage->value,
-        'media' => [['id' => $this->asset->id]],
+        'account_id' => $account->uuid, 'content_type' => ContentType::InstagramImage->value,
+        'media' => [['id' => $this->asset->uuid]],
     ];
     $postId = $this->postJson("/studio/exports/{$this->export}/post", ['targets' => [$target]])->assertCreated()->json('post.id');
     $payload = [
         'schedule' => false,
-        'media' => [$this->asset->id], 'detached_media' => [$this->asset->id],
-        'targets' => [[...$target, 'detached_media' => [$this->asset->id]]],
+        'media' => [$this->asset->uuid], 'detached_media' => [$this->asset->uuid],
+        'targets' => [[...$target, 'detached_media' => [$this->asset->uuid]]],
     ];
 
     $this->put(route('posts.update', $postId), $payload)->assertRedirect()->assertSessionHasNoErrors();
 
-    $this->assertDatabaseHas('post_media', ['post_id' => $postId, 'media_asset_id' => $this->asset->id, 'design_export_id' => null]);
+    $this->assertDatabaseHas('post_media', ['post_id' => DB::table('posts')->where('uuid', $postId)->value('id'), 'media_asset_id' => $this->asset->id, 'design_export_id' => null]);
     $this->assertDatabaseHas('post_target_media', [
-        'post_target_id' => Post::findOrFail($postId)->targets()->sole()->id,
+        'post_target_id' => Post::query()->where('uuid', $postId)->firstOrFail()->targets()->sole()->id,
         'media_asset_id' => $this->asset->id, 'design_export_id' => null,
     ]);
 });
@@ -372,7 +374,7 @@ test('StudioBridge rechaza texto y destinos nuevos al actualizar una publicació
         'post_id' => $postId, 'text' => 'Otro texto', 'targets' => [],
     ])->assertUnprocessable()->assertJsonValidationErrors(['text', 'targets']);
 
-    expect(Post::findOrFail($postId)->text)->toBe('Original');
+    expect(Post::query()->where('uuid', $postId)->firstOrFail()->text)->toBe('Original');
 });
 
 test('StudioBridge informa si la publicación ya salió o está en vuelo y conserva su exportación', function (string $state) {
@@ -380,20 +382,20 @@ test('StudioBridge informa si la publicación ya salió o está en vuelo y conse
     $account = SocialAccount::factory()->for($this->brand)->create();
     $replacement = MediaAsset::factory()->for($user)->create(['mime' => 'image/jpeg']);
     $postId = $this->postJson("/studio/exports/{$this->export}/post", ['targets' => [[
-        'account_id' => $account->id, 'content_type' => ContentType::InstagramImage->value,
+        'account_id' => $account->uuid, 'content_type' => ContentType::InstagramImage->value,
     ]]])->assertCreated()->json('post.id');
-    $draft = Post::findOrFail($postId);
+    $draft = Post::query()->where('uuid', $postId)->firstOrFail();
     $draft->targets()->sole()->forceFill(['status' => $state])->save();
     $draft->syncStatus();
 
     $export = $this->postJson("/studio/designs/{$this->design}/exports", [
-        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_1'], 'media_ids' => [$replacement->id],
+        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_1'], 'media_ids' => [$replacement->uuid],
     ])->assertCreated()->json('export.id');
     $this->postJson("/studio/exports/{$export}/post", ['post_id' => $postId])
         ->assertUnprocessable()->assertJsonValidationErrors('post');
 
     expect(Post::ownedBy($user->id)->count())->toBe(1);
-    expect($draft->fresh()->design_export_id)->toBe($this->export)
+    expect($draft->fresh()->design_export_id)->toBe(DesignExport::query()->where('uuid', $this->export)->value('id'))
         ->and($draft->fresh()->media->pluck('id')->all())->toBe([$this->asset->id]);
 })->with(['publicada', 'publicando', 'procesando']);
 
@@ -404,9 +406,9 @@ test('StudioBridge conserva los estados de cada destino cuando conviven programa
     $targets = $accounts->map(fn (SocialAccount $account) => [
         'account_id' => $account->id, 'content_type' => ContentType::InstagramImage->value,
     ])->all();
-    $postId = $this->postJson("/studio/exports/{$this->export}/post", ['targets' => $targets])
+    $postId = $this->postJson("/studio/exports/{$this->export}/post", PostInputFixture::forHttp(['targets' => $targets]))
         ->assertCreated()->json('post.id');
-    $post = app(PostService::class)->update($user, Post::findOrFail($postId), [
+    $post = app(PostService::class)->update($user, Post::query()->where('uuid', $postId)->firstOrFail(), [
         'media' => [$this->asset->id], 'targets' => $targets, 'schedule' => true, 'scheduled_at' => now()->addDay(),
     ]);
     $failed = $post->targets->first();
@@ -414,7 +416,7 @@ test('StudioBridge conserva los estados de cada destino cuando conviven programa
     $failed->forceFill(['status' => 'fallida'])->save();
 
     $export = $this->postJson("/studio/designs/{$this->design}/exports", [
-        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_1'], 'media_ids' => [$replacement->id],
+        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_1'], 'media_ids' => [$replacement->uuid],
     ])->assertCreated()->json('export.id');
     $this->postJson("/studio/exports/{$export}/post", ['post_id' => $postId])
         ->assertOk()->assertJsonPath('post.status', 'programada');
@@ -426,7 +428,7 @@ test('StudioBridge conserva los estados de cada destino cuando conviven programa
 
 test('StudioBridge abre el diseño si el enlace de la publicación de origen ha caducado', function () {
     $postId = $this->postJson("/studio/exports/{$this->export}/post")->assertCreated()->json('post.id');
-    Post::findOrFail($postId)->delete();
+    Post::query()->where('uuid', $postId)->firstOrFail()->delete();
 
     $this->get(route('studio.designs.edit', ['design' => $this->design, 'post_id' => $postId]))
         ->assertInertia(fn (AssertableInertia $page) => $page
@@ -441,21 +443,21 @@ test('StudioBridge preserva los originales si un destino ya se publicó y otro s
         'account_id' => $account->id, 'content_type' => ContentType::InstagramImage->value,
         'media' => [['id' => $this->asset->id]],
     ])->all();
-    $postId = $this->postJson("/studio/exports/{$this->export}/post", ['targets' => $targets])
+    $postId = $this->postJson("/studio/exports/{$this->export}/post", PostInputFixture::forHttp(['targets' => $targets]))
         ->assertCreated()->json('post.id');
-    $post = Post::findOrFail($postId);
+    $post = Post::query()->where('uuid', $postId)->firstOrFail();
     [$published, $scheduled] = $post->targets()->orderBy('id')->get();
     $published->forceFill(['status' => 'publicada'])->save();
     $scheduled->forceFill(['status' => 'programada'])->save();
     $post->syncStatus();
 
     $export = $this->postJson("/studio/designs/{$this->design}/exports", [
-        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_1'], 'media_ids' => [$replacement->id],
+        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_1'], 'media_ids' => [$replacement->uuid],
     ])->assertCreated()->json('export.id');
     $this->postJson("/studio/exports/{$export}/post", ['post_id' => $postId])
         ->assertUnprocessable()->assertJsonValidationErrors('post');
 
-    expect($post->fresh()->design_export_id)->toBe($this->export);
+    expect($post->fresh()->design_export_id)->toBe(DesignExport::query()->where('uuid', $this->export)->value('id'));
     foreach ([$published, $scheduled] as $target) {
         $this->assertDatabaseHas('post_target_media', ['post_target_id' => $target->id, 'media_asset_id' => $this->asset->id]);
     }
@@ -465,17 +467,17 @@ test('StudioBridge permite actualizar los adjuntos de una publicación vencida q
     $user = $this->brand->user;
     $account = SocialAccount::factory()->for($this->brand)->create();
     $replacement = MediaAsset::factory()->for($user)->create(['mime' => 'image/jpeg']);
-    $target = ['account_id' => $account->id, 'content_type' => ContentType::InstagramImage->value];
+    $target = ['account_id' => $account->uuid, 'content_type' => ContentType::InstagramImage->value];
     $postId = $this->postJson("/studio/exports/{$this->export}/post", ['targets' => [$target]])
         ->assertCreated()->json('post.id');
-    $post = app(PostService::class)->update($user, Post::findOrFail($postId), [
+    $post = app(PostService::class)->update($user, Post::query()->where('uuid', $postId)->firstOrFail(), [
         'media' => [$this->asset->id], 'targets' => [$target], 'schedule' => true, 'scheduled_at' => now()->addDay(),
     ]);
     $due = now()->subMinutes(5)->startOfMinute();
     $post->forceFill(['scheduled_at' => $due])->save();
 
     $export = $this->postJson("/studio/designs/{$this->design}/exports", [
-        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_1'], 'media_ids' => [$replacement->id],
+        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_1'], 'media_ids' => [$replacement->uuid],
     ])->assertCreated()->json('export.id');
     $this->postJson("/studio/exports/{$export}/post", ['post_id' => $postId])
         ->assertOk()->assertJsonPath('post.status', 'programada');
@@ -494,22 +496,22 @@ test('StudioBridge conserva el texto alternativo de cada página al reducir y re
         $document['pages'][] = ['id' => $id] + $document['pages'][0];
     }
 
-    $design = $this->postJson("/brands/{$this->brand->id}/studio/designs", ['name' => 'Carrusel', 'document' => $document])
+    $design = $this->postJson("/brands/{$this->brand->uuid}/studio/designs", ['name' => 'Carrusel', 'document' => $document])
         ->assertCreated()->json('design.id');
     $before = $this->postJson("/studio/designs/{$design}/exports", [
-        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_1', 'page_2', 'page_3'], 'media_ids' => $original->modelKeys(),
+        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_1', 'page_2', 'page_3'], 'media_ids' => $original->pluck('uuid')->all(),
     ])->assertCreated()->json('export.id');
     $postId = $this->postJson("/studio/exports/{$before}/post", ['targets' => [[
-        'account_id' => $account->id, 'content_type' => ContentType::InstagramCarousel->value,
-        'media' => $original->map(fn (MediaAsset $asset, int $index) => ['id' => $asset->id, 'alt' => 'Página '.($index + 1)])->all(),
+        'account_id' => $account->uuid, 'content_type' => ContentType::InstagramCarousel->value,
+        'media' => $original->map(fn (MediaAsset $asset, int $index) => ['id' => $asset->uuid, 'alt' => 'Página '.($index + 1)])->all(),
     ]]])->assertCreated()->json('post.id');
 
     $after = $this->postJson("/studio/designs/{$design}/exports", [
-        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_3', 'page_1'], 'media_ids' => $replacement->modelKeys(),
+        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_3', 'page_1'], 'media_ids' => $replacement->pluck('uuid')->all(),
     ])->assertCreated()->json('export.id');
     $this->postJson("/studio/exports/{$after}/post", ['post_id' => $postId])->assertOk();
 
-    $items = Post::findOrFail($postId)->targets()->sole()->mediaItems()->get();
+    $items = Post::query()->where('uuid', $postId)->firstOrFail()->targets()->sole()->mediaItems()->get();
     expect($items->pluck('media_asset_id')->all())->toBe($replacement->modelKeys())
         ->and($items->pluck('alt')->all())->toBe(['Página 3', 'Página 1']);
 });
@@ -523,31 +525,36 @@ test('StudioBridge mantiene los adjuntos independientes intercalados en ambas li
     foreach (['page_2', 'page_3'] as $page) {
         $document['pages'][] = ['id' => $page] + $document['pages'][0];
     }
-    $design = $this->postJson("/brands/{$this->brand->id}/studio/designs", ['name' => 'Carrusel mixto', 'document' => $document])
+    $design = $this->postJson("/brands/{$this->brand->uuid}/studio/designs", ['name' => 'Carrusel mixto', 'document' => $document])
         ->assertCreated()->json('design.id');
     $export = fn (array $pages, array $media) => $this->postJson("/studio/designs/{$design}/exports", [
-        'revision' => 1, 'format' => 'jpeg', 'pages' => $pages, 'media_ids' => $media,
+        'revision' => 1, 'format' => 'jpeg', 'pages' => $pages, 'media_ids' => array_map(fn ($id) => MediaAsset::query()->findOrFail($id)->uuid, $media),
     ])->assertCreated()->json('export.id');
     $before = $export(['page_1', 'page_2'], [$first, $second]);
     $target = ['account_id' => $account->id, 'content_type' => ContentType::InstagramCarousel->value];
-    $postId = $this->postJson("/studio/exports/{$before}/post", ['targets' => [[...$target, 'media' => [$first, $second]]]])
+    $webTarget = ['account_id' => $account->uuid] + $target;
+    $this->postJson("/studio/exports/{$before}/post", ['targets' => [$webTarget + ['media' => [$first, $second]]]])
+        ->assertUnprocessable()->assertJsonValidationErrors('targets.0.media.0');
+    $media = array_map(fn (int $id) => ['id' => MediaAsset::query()->findOrFail($id)->uuid], [$first, $second]);
+    $postId = $this->postJson("/studio/exports/{$before}/post", ['targets' => [$webTarget + ['media' => $media]]])
         ->assertCreated()->json('post.id');
     $ordered = [$first, $middle, $second, $tail];
-    app(PostService::class)->update($user, Post::findOrFail($postId), [
+    app(PostService::class)->update($user, Post::query()->where('uuid', $postId)->firstOrFail(), [
         'media' => $ordered,
         'targets' => [[...$target, 'media' => array_map(fn (int $id) => ['id' => $id, 'alt' => "Adjunto {$id}"], $ordered)]],
     ]);
 
     $after = $export(['page_1', 'page_2', 'page_3'], [$newFirst, $newSecond, $newThird]);
+    $afterId = DesignExport::query()->where('uuid', $after)->sole()->id;
     $this->postJson("/studio/exports/{$after}/post", ['post_id' => $postId])->assertOk();
 
-    $post = Post::findOrFail($postId);
+    $post = Post::query()->where('uuid', $postId)->firstOrFail();
     $items = $post->targets()->sole()->mediaItems()->get();
     $expected = [$newFirst, $middle, $newSecond, $newThird, $tail];
     expect($post->media->modelKeys())->toBe($expected)
         ->and($items->pluck('media_asset_id')->all())->toBe($expected)
         ->and($items->pluck('alt')->all())->toBe(["Adjunto {$first}", "Adjunto {$middle}", "Adjunto {$second}", null, "Adjunto {$tail}"])
-        ->and($items->pluck('design_export_id')->all())->toBe([$after, null, $after, $after, null]);
+        ->and($items->pluck('design_export_id')->all())->toBe([$afterId, null, $afterId, $afterId, null]);
 });
 
 test('StudioBridge conserva la selección parcial al reordenar las páginas del diseño', function () {
@@ -557,27 +564,27 @@ test('StudioBridge conserva la selección parcial al reordenar las páginas del 
     [$first, $second, $newSecond, $newFirst] = $files;
     $document = StudioDocument::blank();
     $document['pages'][] = ['id' => 'page_2'] + $document['pages'][0];
-    $design = $this->postJson("/brands/{$this->brand->id}/studio/designs", ['name' => 'Selección parcial', 'document' => $document])
+    $design = $this->postJson("/brands/{$this->brand->uuid}/studio/designs", ['name' => 'Selección parcial', 'document' => $document])
         ->assertCreated()->json('design.id');
     $export = fn (array $pages, array $media) => $this->postJson("/studio/designs/{$design}/exports", [
-        'revision' => 1, 'format' => 'jpeg', 'pages' => $pages, 'media_ids' => $media,
+        'revision' => 1, 'format' => 'jpeg', 'pages' => $pages, 'media_ids' => array_map(fn ($id) => MediaAsset::query()->findOrFail($id)->uuid, $media),
     ])->assertCreated()->json('export.id');
     $before = $export(['page_1', 'page_2'], [$first, $second]);
     $postId = $this->postJson("/studio/exports/{$before}/post", ['targets' => [[
-        'account_id' => $account->id,
+        'account_id' => $account->uuid,
         'content_type' => ContentType::InstagramImage->value,
-        'media' => [['id' => $second, 'alt' => 'Solo la segunda página']],
+        'media' => [['id' => MediaAsset::query()->findOrFail($second)->uuid, 'alt' => 'Solo la segunda página']],
     ]]])->assertCreated()->json('post.id');
 
     $after = $export(['page_2', 'page_1'], [$newSecond, $newFirst]);
     $this->postJson("/studio/exports/{$after}/post", ['post_id' => $postId])->assertOk();
 
-    $post = Post::findOrFail($postId);
+    $post = Post::query()->where('uuid', $postId)->firstOrFail();
     $item = $post->targets()->sole()->mediaItems()->sole();
     expect($post->media->modelKeys())->toBe([$newSecond, $newFirst])
         ->and($item->media_asset_id)->toBe($newSecond)
         ->and($item->alt)->toBe('Solo la segunda página')
-        ->and($item->design_export_id)->toBe($after);
+        ->and($item->design_export_id)->toBe(DesignExport::query()->where('uuid', $after)->sole()->id);
 });
 
 test('StudioBridge no reutiliza el texto alternativo de una página sustituida por otra', function () {
@@ -586,22 +593,22 @@ test('StudioBridge no reutiliza el texto alternativo de una página sustituida p
     $replacement = MediaAsset::factory()->for($user)->create(['mime' => 'image/jpeg']);
     $document = StudioDocument::blank();
     $document['pages'][] = ['id' => 'page_2'] + $document['pages'][0];
-    $design = $this->postJson("/brands/{$this->brand->id}/studio/designs", ['name' => 'Dos páginas', 'document' => $document])
+    $design = $this->postJson("/brands/{$this->brand->uuid}/studio/designs", ['name' => 'Dos páginas', 'document' => $document])
         ->assertCreated()->json('design.id');
     $before = $this->postJson("/studio/designs/{$design}/exports", [
-        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_1'], 'media_ids' => [$this->asset->id],
+        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_1'], 'media_ids' => [$this->asset->uuid],
     ])->assertCreated()->json('export.id');
     $postId = $this->postJson("/studio/exports/{$before}/post", ['targets' => [[
-        'account_id' => $account->id, 'content_type' => ContentType::InstagramImage->value,
-        'media' => [['id' => $this->asset->id, 'alt' => 'Descripción de la primera página']],
+        'account_id' => $account->uuid, 'content_type' => ContentType::InstagramImage->value,
+        'media' => [['id' => $this->asset->uuid, 'alt' => 'Descripción de la primera página']],
     ]]])->assertCreated()->json('post.id');
 
     $after = $this->postJson("/studio/designs/{$design}/exports", [
-        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_2'], 'media_ids' => [$replacement->id],
+        'revision' => 1, 'format' => 'jpeg', 'pages' => ['page_2'], 'media_ids' => [$replacement->uuid],
     ])->assertCreated()->json('export.id');
     $this->postJson("/studio/exports/{$after}/post", ['post_id' => $postId])->assertOk();
 
-    $item = Post::findOrFail($postId)->targets()->sole()->mediaItems()->sole();
+    $item = Post::query()->where('uuid', $postId)->firstOrFail()->targets()->sole()->mediaItems()->sole();
     expect($item->media_asset_id)->toBe($replacement->id)->and($item->alt)->toBeNull();
 });
 
@@ -618,22 +625,23 @@ test('StudioBridge conserva la portada al rechazar un vídeo combinado que cambi
     $cover = MediaAsset::factory()->for($user)->create(['mime' => 'image/jpeg', 'width' => 1080, 'height' => 1920]);
     $document = StudioDocument::blank();
     $document['pages'][] = ['id' => 'page_2'] + $document['pages'][0];
-    $design = $this->postJson("/brands/{$this->brand->id}/studio/designs", ['name' => 'Vídeo combinado', 'document' => $document])
+    $design = $this->postJson("/brands/{$this->brand->uuid}/studio/designs", ['name' => 'Vídeo combinado', 'document' => $document])
         ->assertCreated()->json('design.id');
+    $designId = Design::query()->where('uuid', $design)->sole()->id;
     $export = fn (MediaAsset $video, array $pages) => DesignExport::create([
-        'user_id' => $user->id, 'brand_id' => $this->brand->id, 'design_id' => $design,
-        'revision' => 1, 'format' => 'mp4', 'pages' => $pages, 'options' => [], 'status' => 'ready', 'media_ids' => [$video->id],
+        'user_id' => $user->id, 'brand_id' => $this->brand->id, 'design_id' => $designId,
+        'revision' => 1, 'format' => 'mp4', 'pages' => $pages, 'options' => [], 'status' => 'ready', 'media_ids' => [$video->uuid],
     ]);
     $before = $export($videos[0], ['page_1', 'page_2']);
-    $postId = $this->postJson("/studio/exports/{$before->id}/post", ['targets' => [[
-        'account_id' => $account->id, 'content_type' => ContentType::InstagramReel->value,
-        'media' => [['id' => $videos[0]->id, 'cover_id' => $cover->id]],
+    $postId = $this->postJson("/studio/exports/{$before->uuid}/post", ['targets' => [[
+        'account_id' => $account->uuid, 'content_type' => ContentType::InstagramReel->value,
+        'media' => [['id' => $videos[0]->uuid, 'cover_id' => $cover->uuid]],
     ]]])->assertCreated()->json('post.id');
     $after = $export($videos[1], ['page_2', 'page_1']);
 
-    $this->postJson("/studio/exports/{$after->id}/post", ['post_id' => $postId])
+    $this->postJson("/studio/exports/{$after->uuid}/post", ['post_id' => $postId])
         ->assertUnprocessable()->assertJsonValidationErrors('post');
-    $post = Post::findOrFail($postId);
+    $post = Post::query()->where('uuid', $postId)->firstOrFail();
     $item = $post->targets()->sole()->mediaItems()->sole();
     expect($post->design_export_id)->toBe($before->id)
         ->and($item->media_asset_id)->toBe($videos[0]->id)

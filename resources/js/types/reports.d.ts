@@ -1,11 +1,11 @@
 export interface ReportBrand {
-    id: number;
+    id: string;
     name: string;
     timezone: string | null;
 }
 
 export interface ReportDefaults {
-    brand_id: number | null;
+    brand_id: string | null;
     from: string;
     to: string;
     compare: string;
@@ -18,8 +18,8 @@ export interface ReportBlock {
 }
 
 export interface ReportTemplate {
-    id: number;
-    brand_id: number;
+    id: string;
+    brand_id: string;
     name: string;
     blocks: ReportBlock[];
     range_days: number;
@@ -27,8 +27,8 @@ export interface ReportTemplate {
 }
 
 export interface ReportSchedule {
-    id: number;
-    brand_id: number;
+    id: string;
+    brand_id: string;
     brand: string;
     template: string | null;
     frequency: 'weekly' | 'monthly';
@@ -40,7 +40,7 @@ export interface ReportSchedule {
 }
 
 export interface ReportRow {
-    id: number;
+    id: string;
     brand: string;
     format: 'pdf' | 'csv';
     status: 'pending' | 'processing' | 'ready' | 'failed';
@@ -67,7 +67,7 @@ type PreviewBlock = {type: 'text' | 'kpis' | 'evolution' | 'top_posts'; title: s
     | {type: 'ads'; title: string | null; data: Ads};
 
 export interface ReportPreview {
-    brand: {id: number; name: string};
+    brand: {id: string; name: string};
     period: {from: string; to: string};
     blocks: PreviewBlock[];
     cards: {key: string; label: string; total: number | null}[];

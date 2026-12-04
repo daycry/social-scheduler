@@ -35,7 +35,7 @@ beforeEach(function () {
     $this->editor = User::factory()->create(['name' => 'Edgar Editor']);
     $this->stranger = User::factory()->create(['name' => 'Sara Ajena']);
     $this->design = app(StudioService::class)->create($this->owner, $this->brand, ['name' => 'Campaña compartida', 'document' => collabDocument()]);
-    $this->base = '/studio/designs/'.$this->design->id;
+    $this->base = '/studio/designs/'.$this->design->uuid;
 });
 
 function collabDocument(string $text = 'Hola'): array
@@ -141,7 +141,7 @@ test('Colaboración: los comentarios de un enlace tienen límite propio', functi
 });
 
 test('Colaboración: un editor invitado no cambia carpeta ni plantilla y no ve carpetas del propietario', function () {
-    $folder = $this->actingAs($this->owner)->postJson('/brands/'.$this->brand->id.'/studio/folders', ['name' => 'Secreta'])->json('folder.id');
+    $folder = $this->actingAs($this->owner)->postJson('/brands/'.$this->brand->uuid.'/studio/folders', ['name' => 'Secreta'])->json('folder.id');
     $this->patchJson($this->base, ['name' => 'Con carpeta', 'document' => collabDocument(), 'revision' => 1])->assertOk();
     $this->patchJson($this->base.'/folder', ['folder_id' => $folder])->assertOk();
     collabShare($this, $this->editor, 'editor');
@@ -149,7 +149,7 @@ test('Colaboración: un editor invitado no cambia carpeta ni plantilla y no ve c
     $res = $this->patchJson($this->base, ['name' => 'Del editor', 'document' => collabDocument('E'), 'revision' => 2, 'folder_id' => null, 'is_template' => true])->assertOk();
     $res->assertJsonPath('design.folder_id', null)->assertJsonPath('design.is_template', false);
     $stored = Design::withoutUserScope()->find($this->design->id);
-    expect($stored->folder_id)->toBe($folder)->and($stored->is_template)->toBeFalse()->and($stored->name)->toBe('Del editor');
+    expect($stored->folder?->uuid)->toBe($folder)->and($stored->is_template)->toBeFalse()->and($stored->name)->toBe('Del editor');
     $this->get($this->base.'/edit')->assertInertia(fn ($page) => $page->where('folders', [])->where('design.folder_id', null));
 });
 
@@ -216,15 +216,15 @@ test('Colaboración: el editor guarda con su nombre en el historial y el lector 
     $this->patchJson($this->base, ['name' => 'Versión de Edgar', 'document' => collabDocument('Edgar'), 'revision' => 1])->assertOk()->assertJsonPath('design.revision', 2);
     $versions = $this->getJson($this->base.'/versions')->assertOk()->json('versions');
     expect($versions[0])->toMatchArray(['revision' => 2, 'author' => 'Edgar Editor', 'current' => true])->and($versions[1])->toMatchArray(['revision' => 1, 'author' => 'Olga Propietaria', 'current' => false]);
-    $restored = $this->postJson($this->base.'/versions/1/restore', ['revision' => 2])->assertOk()->json('design');
+    $restored = $this->postJson($this->base.'/versions/'.$versions[1]['id'].'/restore', ['revision' => 2])->assertOk()->json('design');
     expect($restored['revision'])->toBe(3)->and($restored['name'])->toBe('Campaña compartida')->and($restored['document']['pages'][0]['elements'][0]['text'])->toBe('Hola');
     expect(DesignRevision::withoutUserScope()->where('design_id', $this->design->id)->count())->toBe(3);
     collabAs($this, $this->reader);
     $this->getJson($this->base.'/versions')->assertOk()->assertJsonCount(3, 'versions');
-    $this->postJson($this->base.'/versions/1/restore', ['revision' => 3])->assertForbidden();
-    $this->postJson($this->base.'/versions/99/restore', ['revision' => 3])->assertForbidden();
+    $this->postJson($this->base.'/versions/'.$versions[1]['id'].'/restore', ['revision' => 3])->assertForbidden();
+    $this->postJson($this->base.'/versions/'.Str::uuid7().'/restore', ['revision' => 3])->assertForbidden();
     collabAs($this, $this->editor);
-    $this->postJson($this->base.'/versions/99/restore', ['revision' => 3])->assertUnprocessable();
+    $this->postJson($this->base.'/versions/'.Str::uuid7().'/restore', ['revision' => 3])->assertUnprocessable();
 });
 
 test('Colaboración: edición concurrente de dos clientes devuelve 409 en español sin perder el trabajo guardado', function () {
@@ -239,15 +239,16 @@ test('Colaboración: edición concurrente de dos clientes devuelve 409 en españ
     expect($saved['name'])->toBe('De Olga')->and($saved['revision'])->toBe(2);
     // Guardar como copia conserva el trabajo local del editor sin tocar el original.
     $copy = $this->postJson($this->base.'/copies', ['name' => 'De Edgar (copia)', 'document' => collabDocument('Edgar')])->assertCreated()->json();
-    expect($copy['design']['name'])->toBe('De Edgar (copia)')->and($copy['design']['user_id'])->toBe($this->owner->id)->and($copy['design']['document']['pages'][0]['elements'][0]['text'])->toBe('Edgar');
-    expect(DB::table('studio_design_shares')->where('design_id', $copy['design']['id'])->where('user_id', $this->editor->id)->value('role'))->toBe('editor');
+    expect($copy['design']['name'])->toBe('De Edgar (copia)')->and($copy['design']['user_id'])->toBe($this->owner->uuid)->and($copy['design']['document']['pages'][0]['elements'][0]['text'])->toBe('Edgar');
+    expect(DB::table('studio_design_shares')->where('design_id', Illuminate\Support\Facades\DB::table('studio_designs')->where('uuid', $copy['design']['id'])->value('id'))->where('user_id', $this->editor->id)->value('role'))->toBe('editor');
     $this->getJson('/studio/designs/'.$copy['design']['id'])->assertOk()->assertJsonPath('design.revision', 1);
     collabAs($this, $this->reader);
     $this->postJson($this->base.'/copies', ['name' => 'Intrusa'])->assertNotFound();
     collabAs($this, $this->editor);
     $this->patchJson($this->base, ['name' => 'De Edgar', 'document' => collabDocument('Edgar'), 'revision' => 2])->assertOk()->assertJsonPath('design.revision', 3);
     // La restauración de una versión también respeta el control de revisión.
-    $this->postJson($this->base.'/versions/1/restore', ['revision' => 2])->assertStatus(409);
+    $versions = $this->getJson($this->base.'/versions')->assertOk()->json('versions');
+    $this->postJson($this->base.'/versions/'.$versions[1]['id'].'/restore', ['revision' => 2])->assertStatus(409);
 });
 
 test('Colaboración: enlaces con token aleatorio guardado como hash, caducidad y revocación inmediata', function () {
@@ -255,7 +256,7 @@ test('Colaboración: enlaces con token aleatorio guardado como hash, caducidad y
     $created = $this->postJson($this->base.'/links', ['role' => 'reader'])->assertCreated()->json('link');
     $token = $created['token'];
     expect($token)->toMatch('/^[A-Za-z0-9]{48}$/')->and($created['url'])->toContain('/d/'.$token);
-    $row = DesignLink::query()->findOrFail($created['id']);
+    $row = DesignLink::query()->where('uuid', $created['id'])->firstOrFail();
     expect($row->token_hash)->toBe(hash('sha256', $token))->and(json_encode($row->getAttributes()))->not->toContain($token);
     expect($this->getJson($this->base.'/links')->json('links.0'))->not->toHaveKey('token');
     $second = $this->postJson($this->base.'/links', ['role' => 'reader'])->json('link.token');
@@ -355,7 +356,7 @@ test('Colaboración: comentarios anclados con hilo, resolver, reabrir y permisos
 test('Colaboración: los comentarios de otro diseño no se pueden resolver ni leer por id ajeno', function () {
     $other = app(StudioService::class)->create($this->stranger, Brand::factory()->for($this->stranger)->create(), ['name' => 'Ajeno', 'document' => collabDocument()]);
     collabAs($this, $this->stranger);
-    $foreign = $this->postJson('/studio/designs/'.$other->id.'/comments', ['body' => 'Mío'])->assertCreated()->json('comment.id');
+    $foreign = $this->postJson('/studio/designs/'.$other->uuid.'/comments', ['body' => 'Mío'])->assertCreated()->json('comment.id');
     collabAs($this, $this->owner);
     $this->postJson($this->base.'/comments/'.$foreign.'/resolve')->assertNotFound();
     $this->deleteJson($this->base.'/comments/'.$foreign)->assertNotFound();
@@ -369,10 +370,10 @@ test('Colaboración: lectores y enlaces solo reciben los recursos que usa el doc
     Storage::disk('local')->put($unused->path, 'imagen-sin-usar');
     $this->actingAs($this->owner);
     foreach ([$used, $unused] as $media) {
-        $this->postJson('/brands/'.$this->brand->id.'/studio/assets', ['media_id' => $media->id])->assertCreated();
+        $this->postJson('/brands/'.$this->brand->uuid.'/studio/assets', ['media_id' => $media->uuid])->assertCreated();
     }
     $doc = collabDocument();
-    $doc['pages'][0]['elements'][] = ['id' => 'photo', 'type' => 'image', 'asset_id' => $used->id, 'x' => 0, 'y' => 0, 'width' => 100, 'height' => 100];
+    $doc['pages'][0]['elements'][] = ['id' => 'photo', 'type' => 'image', 'asset_id' => $used->uuid, 'x' => 0, 'y' => 0, 'width' => 100, 'height' => 100];
     $this->patchJson($this->base, ['name' => 'Con imagen', 'document' => $doc, 'revision' => 1])->assertOk();
     collabShare($this, $this->reader, 'reader');
     collabShare($this, $this->editor, 'editor');
@@ -380,25 +381,25 @@ test('Colaboración: lectores y enlaces solo reciben los recursos que usa el doc
 
     collabAs($this, $this->reader);
     $props = $this->get($this->base.'/edit')->assertOk()->assertInertia(fn ($page) => $page->component('Studio/Review')->has('assets', 1))->inertiaProps();
-    expect($props['assets'][0]['preview_url'])->toBe($this->base.'/shared/assets/'.$used->id);
-    expect($this->get($this->base.'/shared/assets/'.$used->id)->assertOk()->streamedContent())->toBe('imagen-usada');
-    $this->get($this->base.'/shared/assets/'.$unused->id)->assertNotFound();
+    expect($props['assets'][0]['preview_url'])->toBe($this->base.'/shared/assets/'.$used->uuid);
+    expect($this->get($this->base.'/shared/assets/'.$used->uuid)->assertOk()->streamedContent())->toBe('imagen-usada');
+    $this->get($this->base.'/shared/assets/'.$unused->uuid)->assertNotFound();
     collabAs($this, $this->editor);
     $this->get($this->base.'/edit')->assertOk()->assertInertia(fn ($page) => $page->component('Studio/Editor')->where('access.role', 'editor')->has('assets', 2));
-    $this->get($this->base.'/shared/assets/'.$unused->id)->assertOk();
+    $this->get($this->base.'/shared/assets/'.$unused->uuid)->assertOk();
     collabAs($this, $this->stranger);
-    $this->get($this->base.'/shared/assets/'.$used->id)->assertNotFound();
+    $this->get($this->base.'/shared/assets/'.$used->uuid)->assertNotFound();
 
     auth()->logout();
     app('auth')->forgetGuards();
-    expect($this->get('/d/'.$link.'/assets/'.$used->id)->assertOk()->streamedContent())->toBe('imagen-usada');
-    $this->get('/d/'.$link.'/assets/'.$unused->id)->assertNotFound();
+    expect($this->get('/d/'.$link.'/assets/'.$used->uuid)->assertOk()->streamedContent())->toBe('imagen-usada');
+    $this->get('/d/'.$link.'/assets/'.$unused->uuid)->assertNotFound();
 });
 
 test('Colaboración: la lista del estudio incluye los diseños compartidos con el usuario y no los revocados', function () {
     collabShare($this, $this->editor, 'editor');
     collabAs($this, $this->editor);
-    $this->get('/studio')->assertOk()->assertInertia(fn ($page) => $page->component('Studio/Index')->has('shared', 1)->where('shared.0.id', $this->design->id)->where('shared.0.role', 'editor')->where('shared.0.owner_name', 'Olga Propietaria'));
+    $this->get('/studio')->assertOk()->assertInertia(fn ($page) => $page->component('Studio/Index')->has('shared', 1)->where('shared.0.id', $this->design->uuid)->where('shared.0.role', 'editor')->where('shared.0.owner_name', 'Olga Propietaria'));
     collabAs($this, $this->owner);
     $share = $this->getJson($this->base.'/shares')->json('shares.0.id');
     $this->deleteJson($this->base.'/shares/'.$share)->assertOk();
@@ -419,7 +420,7 @@ test('Colaboración API: roles, conflicto y revocación con tokens de dos usuari
     $editorKey = $this->mcpKey($this->editor, ['designs:read', 'designs:write']);
     $readerKey = $this->mcpKey($this->reader, ['designs:read']);
     $strangerKey = $this->mcpKey($this->stranger, ['designs:read', 'designs:write']);
-    $api = '/api/v1/designs/'.$this->design->id;
+    $api = '/api/v1/designs/'.$this->design->uuid;
     $headers = fn (string $key) => ['Authorization' => 'Bearer '.$key] + (app('auth')->forgetGuards() ? [] : []);
 
     $this->postJson($api.'/shares', ['email' => $this->editor->email, 'role' => 'editor'], $headers($ownerKey))->assertStatus(202);
@@ -448,7 +449,7 @@ test('Colaboración MCP: get/update_design respetan el rol y manage_design_colla
     $editorKey = $this->mcpKey($this->editor);
     $readerKey = $this->mcpKey($this->reader);
     $strangerKey = $this->mcpKey($this->stranger);
-    $id = $this->design->id;
+    $id = $this->design->uuid;
 
     [$error, $data] = $this->callTool($ownerKey, 'manage_design_collaboration', ['design_id' => $id, 'action' => 'share', 'email' => $this->editor->email, 'role' => 'editor']);
     expect($error)->toBeFalse()->and($data['message'])->toContain('Si existe una cuenta');
@@ -475,7 +476,8 @@ test('Colaboración MCP: get/update_design respetan el rol y manage_design_colla
     expect($error)->toBeFalse()->and($data['link']['token'])->toHaveLength(48);
     [$error, $data] = $this->callTool($ownerKey, 'manage_design_collaboration', ['design_id' => $id, 'action' => 'revoke_link', 'link_id' => $data['link']['id']]);
     expect($error)->toBeFalse()->and($data['link']['status'])->toBe('revoked');
-    [$error, $data] = $this->callTool($ownerKey, 'manage_design_collaboration', ['design_id' => $id, 'action' => 'restore_version', 'version' => 1, 'revision' => 2]);
+    $version = DesignRevision::query()->where('design_id', $this->design->id)->where('revision', 1)->value('uuid');
+    [$error, $data] = $this->callTool($ownerKey, 'manage_design_collaboration', ['design_id' => $id, 'action' => 'restore_version', 'version' => $version, 'revision' => 2]);
     expect($error)->toBeFalse()->and($data['revision'])->toBe(3)->and($data['document']['pages'][0]['elements'][0]['text'])->toBe('Hola');
     [$error, $data] = $this->callTool($ownerKey, 'manage_design_collaboration', ['design_id' => $id, 'action' => 'list_shares']);
     expect($data['shares'])->toHaveCount(2);
@@ -488,7 +490,7 @@ test('Colaboración MCP: get/update_design respetan el rol y manage_design_colla
 test('Colaboración: las notificaciones son del propio usuario y no envían correo', function () {
     collabShare($this, $this->reader, 'reader');
     $notification = $this->reader->notifications()->first();
-    expect($notification->data)->toMatchArray(['type' => 'studio_design_shared', 'design_id' => $this->design->id])->and($notification->type)->toBe(StudioDesignActivity::class);
+    expect($notification->data)->toMatchArray(['type' => 'studio_design_shared', 'design_id' => $this->design->uuid])->and($notification->type)->toBe(StudioDesignActivity::class);
     expect($this->owner->notifications()->count())->toBe(0)->and($this->stranger->notifications()->count())->toBe(0);
     Mail::assertNothingSent();
     expect(Design::withoutUserScope()->find($this->design->id)->user_id)->toBe($this->owner->id);

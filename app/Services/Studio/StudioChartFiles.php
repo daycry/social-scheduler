@@ -8,6 +8,7 @@ use App\Models\Studio\StudioDatasetRevision;
 use App\Models\User;
 use App\Support\Ownership;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Throwable;
 
 final class StudioChartFiles
@@ -27,7 +28,7 @@ final class StudioChartFiles
                     continue;
                 }
                 $ref = $element['chart']['binding']['dataset'] ?? [];
-                abort_unless(is_int($ref['id'] ?? null) && $ref['id'] > 0 && is_int($ref['revision'] ?? null) && $ref['revision'] > 0 && is_string($ref['sha256'] ?? null) && preg_match('/^[a-f0-9]{64}$/D', $ref['sha256']), 422);
+                abort_unless(Str::isUuid($ref['id'] ?? null) && is_int($ref['revision'] ?? null) && $ref['revision'] > 0 && is_string($ref['sha256'] ?? null) && preg_match('/^[a-f0-9]{64}$/D', $ref['sha256']), 422);
                 $refs[$ref['id'].':'.$ref['revision'].':'.$ref['sha256']] = $ref;
                 abort_if(count($refs) > 32, 422);
             }
@@ -39,13 +40,13 @@ final class StudioChartFiles
             return [];
         }
         $ids = array_unique(array_column($refs, 'id'));
-        $owned = StudioDataset::ownedBy($user->id)->where('brand_id', $brand->id)->whereIn('id', $ids)->pluck('id')->all();
+        $owned = StudioDataset::ownedBy($user->id)->where('brand_id', $brand->id)->whereIn('uuid', $ids)->pluck('id', 'uuid')->all();
         Ownership::ensure(count($owned) === count($ids));
-        $revisions = StudioDatasetRevision::ownedBy($user->id)->where('brand_id', $brand->id)->whereIn('dataset_id', $ids)->whereIn('revision', array_unique(array_column($refs, 'revision')))->get()->keyBy(fn ($r) => $r->dataset_id.':'.$r->revision);
+        $revisions = StudioDatasetRevision::ownedBy($user->id)->where('brand_id', $brand->id)->whereIn('dataset_id', array_values($owned))->whereIn('revision', array_unique(array_column($refs, 'revision')))->get()->keyBy(fn ($r) => $r->dataset_id.':'.$r->revision);
         $selected = [];
         $total = 0;
         foreach ($refs as $ref) {
-            $revision = $revisions->get($ref['id'].':'.$ref['revision']);
+            $revision = $revisions->get($owned[$ref['id']].':'.$ref['revision']);
             abort_unless($revision, 404);
             abort_unless(hash_equals($revision->sha256, $ref['sha256']), 422);
             abort_unless($revision->json_bytes >= 1 && $revision->json_bytes <= 52000000, 422);

@@ -54,12 +54,12 @@ class StudioAudio
         }
         $upload = $result['upload'];
         if ($upload['mode'] === 'local') {
-            $upload['url'] = route(($api ? 'api.' : '').'studio.audio.upload', ['brand' => $brand->id, 'media' => $asset->id], absolute: false);
+            $upload['url'] = route(($api ? 'api.' : '').'studio.audio.upload', ['brand' => $brand->uuid, 'media' => $asset->uuid], absolute: false);
             $upload['headers'] = ['Content-Type' => $mime];
         }
 
         return ['asset' => $this->present($brand, $asset, $api), 'upload' => $upload,
-            'complete_url' => route(($api ? 'api.' : '').'studio.audio.complete', ['brand' => $brand->id, 'media' => $asset->id], absolute: false)];
+            'complete_url' => route(($api ? 'api.' : '').'studio.audio.complete', ['brand' => $brand->uuid, 'media' => $asset->uuid], absolute: false)];
     }
 
     public function importFromUrl(User $user, Brand $brand, string $url, ?string $name = null): MediaAsset
@@ -145,7 +145,7 @@ class StudioAudio
         $data = $asset->toPublicArray();
         $data['audio_codec'] = $asset->audio_codec;
         if ($data['preview_url'] !== null) {
-            $data['preview_url'] = route(($api ? 'api.' : '').'studio.assets.file', ['brand' => $brand->id, 'media' => $asset->id], absolute: false);
+            $data['preview_url'] = route(($api ? 'api.' : '').'studio.assets.file', ['brand' => $brand->uuid, 'media' => $asset->uuid], absolute: false);
         }
 
         return $data;

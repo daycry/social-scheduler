@@ -5,8 +5,8 @@ import { datasetNumber } from '../../resources/js/Studio/dataset-table.js';
 
 const sha = 'a'.repeat(64);
 const data = (rows, count = rows[0]?.length ?? 1, precision = 'safe') => ({
-    binding: { dataset: { id: 8, revision: 3, sha256: sha }, category_column: 'category', series_columns: Array.from({ length: count }, (_, i) => `s${i}`), precision },
-    snapshot: { id: 8, revision: 3, sha256: sha, table: {
+    binding: { dataset: { id: '01938900-0000-7000-8000-000000000008', revision: 3, sha256: sha }, category_column: 'category', series_columns: Array.from({ length: count }, (_, i) => `s${i}`), precision },
+    snapshot: { id: '01938900-0000-7000-8000-000000000008', revision: 3, sha256: sha, table: {
         columns: [{ id: 'category', label: 'Categoría' }, ...Array.from({ length: count }, (_, i) => ({ id: `s${i}`, label: `Serie ${i}` }))],
         rows: rows.map((values, i) => ({ id: `r${i}`, values: [`Categoría ${i}`, ...values.map(value => value === null ? null : datasetNumber(String(value)))] })),
     } },
@@ -62,7 +62,7 @@ test('palette requires dense own data and never invokes array getters', () => {
 test('columns preserve row and number identity with negatives zero and null gaps', () => {
     const result = geometry(data([['5.0'], ['-5'], ['0.0'], [null]]), { width: 400, height: 100 });
     assert.equal(result.kind, 'column'); assert.equal(result.orientation, 'vertical');
-    assert.deepEqual(result.dataset, { id: 8, revision: 3, sha256: sha });
+    assert.deepEqual(result.dataset, { id: '01938900-0000-7000-8000-000000000008', revision: 3, sha256: sha });
     assert.deepEqual(result.domain, { min: -5, max: 5 }); assert.equal(result.baseline, 50);
     assert.deepEqual(result.categories.map(c => [c.row_id, c.type, c.label, c.center, c.band_start, c.band_end]), [
         ['r0', 'text', 'Categoría 0', 50, 0, 100], ['r1', 'text', 'Categoría 1', 150, 100, 200],
@@ -197,8 +197,8 @@ test('geometry is deeply immutable and detached from mutable input while preserv
     const result = geometry(input, { kind: 'bar-grouped', palette });
     const frozen = value => { if (value && typeof value === 'object') { assert.ok(Object.isFrozen(value)); for (const child of Object.values(value)) frozen(child); } };
     frozen(result);
-    input.binding.dataset.id = 100; input.snapshot.table.rows[0].values[0] = 'changed'; input.snapshot.table.columns[1].label = 'changed'; palette[0] = '#fff';
-    assert.equal(result.dataset.id, 8); assert.equal(result.categories[0].label, '😀 東京'); assert.equal(result.series[0].label, 'Été'); assert.equal(result.bars[0].fill, '#123');
+    input.binding.dataset.id = '01938900-0000-7000-8000-000000000100'; input.snapshot.table.rows[0].values[0] = 'changed'; input.snapshot.table.columns[1].label = 'changed'; palette[0] = '#fff';
+    assert.equal(result.dataset.id, '01938900-0000-7000-8000-000000000008'); assert.equal(result.categories[0].label, '😀 東京'); assert.equal(result.series[0].label, 'Été'); assert.equal(result.bars[0].fill, '#123');
     assert.throws(() => { result.bars[0].x = 999; }, TypeError);
     assert.throws(() => { result.ticks.push({ value: 0, position: 0 }); }, TypeError);
 });

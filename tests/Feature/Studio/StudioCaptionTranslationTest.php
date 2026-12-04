@@ -13,7 +13,7 @@ beforeEach(function () {
     Http::preventStrayRequests();
     $this->user = User::factory()->create();
     $this->brand = Brand::factory()->for($this->user)->create();
-    $this->url = '/brands/'.$this->brand->id.'/studio/ai-text';
+    $this->url = '/brands/'.$this->brand->uuid.'/studio/ai-text';
     $this->cues = [['id' => 'cue_1', 'text' => 'Hola a todos'], ['id' => 'cue_2', 'text' => 'Escribe a ana@example.com o visita https://ejemplo.test']];
 });
 
@@ -27,7 +27,7 @@ test('Traduccion: sin el asistente activado no se envia nada y se explica por qu
 
     $this->actingAs($this->user)->postJson($this->url, ['action' => 'translate_captions', 'language' => 'inglés', 'cues' => $this->cues])
         ->assertUnprocessable()->assertJsonValidationErrors('cues');
-    $this->getJson('/brands/'.$this->brand->id.'/studio/ai')->assertJsonPath('text.enabled', false);
+    $this->getJson('/brands/'.$this->brand->uuid.'/studio/ai')->assertJsonPath('text.enabled', false);
     Http::assertNothingSent();
 });
 

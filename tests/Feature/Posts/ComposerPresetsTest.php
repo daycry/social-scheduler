@@ -31,7 +31,7 @@ beforeEach(function () {
 
 function cpBody($account, array $options): array
 {
-    return ['text' => 'Hola', 'schedule' => false, 'media' => [test()->video->id], 'targets' => [['account_id' => $account->id, 'content_type' => 'youtube_video', 'options' => $options]]];
+    return ['text' => 'Hola', 'schedule' => false, 'media' => [test()->video->uuid], 'targets' => [['account_id' => $account->uuid, 'content_type' => 'youtube_video', 'options' => $options]]];
 }
 
 test('ComposerPresets: CA-15 el interruptor guardado en la marca A aparece en un post nuevo de A y no en B; los textos no persisten', function () {
@@ -68,7 +68,7 @@ test('ComposerPresets: editar un post tambien recuerda los interruptores', funct
 
 test('ComposerPresets: no se recuerdan los campos de texto ni la divulgacion comercial de TikTok', function () {
     $tt = SocialAccount::factory()->for($this->user)->create(['brand_id' => $this->brandA->id, 'network' => Network::TikTok, 'meta' => ['direct_post' => true]]);
-    $body = ['text' => 'Hola', 'schedule' => false, 'media' => [test()->video->id], 'targets' => [['account_id' => $tt->id, 'content_type' => 'tiktok_video', 'options' => [
+    $body = ['text' => 'Hola', 'schedule' => false, 'media' => [test()->video->uuid], 'targets' => [['account_id' => $tt->uuid, 'content_type' => 'tiktok_video', 'options' => [
         'privacy_level' => 'PUBLIC_TO_EVERYONE', 'disable_duet' => true, 'brand_content_toggle' => true, 'brand_organic_toggle' => true,
     ]]]];
 
@@ -102,8 +102,8 @@ test('ComposerPresets: un usuario no lee ni escribe los presets de una marca aje
 
 test('ComposerPresets: el MCP no escribe presets', function () {
     $key = $this->mcpKey($this->user);
-    [$err] = $this->callTool($key, 'create_post', ['brand_id' => $this->brandA->id, 'text' => 'Hola', 'schedule' => false, 'media_ids' => [$this->video->id], 'targets' => [
-        ['account_id' => $this->ytA->id, 'content_type' => 'youtube_video', 'options' => ['notify_subscribers' => false]],
+    [$err] = $this->callTool($key, 'create_post', ['brand_id' => $this->brandA->uuid, 'text' => 'Hola', 'schedule' => false, 'media_ids' => [$this->video->uuid], 'targets' => [
+        ['account_id' => $this->ytA->uuid, 'content_type' => 'youtube_video', 'options' => ['notify_subscribers' => false]],
     ]]);
 
     expect($err)->toBeFalse()->and(Post::withoutUserScope()->count())->toBe(1)->and(ComposerPreset::withoutUserScope()->count())->toBe(0);

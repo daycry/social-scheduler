@@ -3,7 +3,7 @@ import { useConfirm } from '@/Composables/useConfirm';
 import { router } from '@inertiajs/vue3';
 
 const props = defineProps({
-    siteId: { type: Number, required: true },
+    siteId: { type: String, required: true },
     messages: { type: Array, required: true },
     messagesMeta: { type: Object, required: true },
 });

@@ -5,6 +5,7 @@ namespace App\Services\Studio;
 use App\Connectors\Data\PublishMedia;
 use App\Connectors\Support\MediaChunkReader;
 use App\Models\Brand;
+use App\Models\MediaAsset;
 use App\Models\Studio\Design;
 use App\Models\Studio\DesignExport;
 use App\Models\Studio\StudioAvLease;
@@ -81,10 +82,11 @@ class StudioAvFiles
 
     private function validateResult(StudioAvLease $current, DesignExport $export, array $result, bool $accepted): void
     {
+        $audioUuid = $current->phase === 'normalize' ? MediaAsset::ownedBy($export->user_id)->whereKey($current->item)->value('uuid') : null;
         $expected = match ($current->phase) {
             'asset' => "imports/{$current->id}/asset-{$current->item}.bin",
             'font' => "imports/{$current->id}/font-{$current->item}.woff2",
-            'normalize' => "audio-sources/{$current->id}/{$current->item}.pcm",
+            'normalize' => $audioUuid !== null && ($result['id'] ?? null) === $audioUuid ? "audio-sources/{$current->id}/{$audioUuid}.pcm" : null,
             'render' => sprintf('segments/%s/video-%06d.%s', $current->id, $current->item, $export->format),
             'mix' => sprintf('segments/%s/audio-%06d.wav', $current->id, $current->item),
             'assemble' => "outputs/{$current->id}/project.{$export->format}",

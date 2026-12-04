@@ -38,12 +38,12 @@ class StudioCollabController extends Controller
         return response()->json(['message' => StudioCollab::SHARE_MESSAGE], 202);
     }
 
-    public function updateShare(Request $request, Design $design, int $share): JsonResponse
+    public function updateShare(Request $request, Design $design, string $share): JsonResponse
     {
         return response()->json(['share' => $this->collab->presentShare($this->collab->updateShare($request->user(), $design, $share, $request->input('role')))]);
     }
 
-    public function revokeShare(Request $request, Design $design, int $share): JsonResponse
+    public function revokeShare(Request $request, Design $design, string $share): JsonResponse
     {
         $this->collab->revokeShare($request->user(), $design, $share);
 
@@ -62,7 +62,7 @@ class StudioCollabController extends Controller
         return response()->json(['link' => $this->collab->presentLink($link, $token)], 201);
     }
 
-    public function revokeLink(Request $request, Design $design, int $link): JsonResponse
+    public function revokeLink(Request $request, Design $design, string $link): JsonResponse
     {
         return response()->json(['link' => $this->collab->presentLink($this->collab->revokeLink($request->user(), $design, $link))]);
     }
@@ -85,8 +85,8 @@ class StudioCollabController extends Controller
             $root = $comment['parent_id'] === null ? $comment : ($commentsById[$comment['parent_id']] ?? null);
 
             return $comment + [
-                'can_resolve' => $root !== null && $this->collab->mayResolveThread($role, (int) $user->id, (int) $root['author_id']),
-                'can_delete' => $this->collab->mayDeleteComment($role, (int) $user->id, (int) $comment['author_id']),
+                'can_resolve' => $root !== null && $this->collab->mayResolveThread($role, $user->uuid, $root['author_id']),
+                'can_delete' => $this->collab->mayDeleteComment($role, $user->uuid, $comment['author_id']),
             ];
         }, $rows);
     }
@@ -97,24 +97,24 @@ class StudioCollabController extends Controller
         $this->collab->authorize($user, $design, 'comment');
         $comment = $this->collab->addComment($design, $user, null, $request->only(['body', 'page_id', 'element_id', 'parent_id']));
 
-        return response()->json(['comment' => collect($this->commentRows($request, $design))->firstWhere('id', $comment->id)], 201);
+        return response()->json(['comment' => collect($this->commentRows($request, $design))->firstWhere('id', $comment->uuid)], 201);
     }
 
-    public function resolve(Request $request, Design $design, int $comment): JsonResponse
+    public function resolve(Request $request, Design $design, string $comment): JsonResponse
     {
         $this->collab->setResolved($request->user(), $design, $comment, true);
 
         return response()->json(['resolved' => true]);
     }
 
-    public function reopen(Request $request, Design $design, int $comment): JsonResponse
+    public function reopen(Request $request, Design $design, string $comment): JsonResponse
     {
         $this->collab->setResolved($request->user(), $design, $comment, false);
 
         return response()->json(['resolved' => false]);
     }
 
-    public function deleteComment(Request $request, Design $design, int $comment): JsonResponse
+    public function deleteComment(Request $request, Design $design, string $comment): JsonResponse
     {
         $this->collab->deleteComment($request->user(), $design, $comment);
 
@@ -134,7 +134,7 @@ class StudioCollabController extends Controller
         return response()->json(['versions' => $this->studio->versions($request->user(), $design), 'revision' => $design->revision]);
     }
 
-    public function restoreVersion(Request $request, Design $design, int $version): JsonResponse
+    public function restoreVersion(Request $request, Design $design, string $version): JsonResponse
     {
         $restored = $this->studio->restoreVersion($request->user(), $design, $version, $request->input('revision'));
 

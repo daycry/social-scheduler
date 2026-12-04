@@ -34,6 +34,16 @@ class InboxComment extends Model
         ];
     }
 
+    public function brand(): BelongsTo
+    {
+        return $this->belongsTo(Brand::class)->withoutGlobalScope(UserScope::class);
+    }
+
+    public function assignee(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'assigned_user_id');
+    }
+
     public function account(): BelongsTo
     {
         return $this->belongsTo(SocialAccount::class, 'social_account_id')->withoutGlobalScope(UserScope::class);

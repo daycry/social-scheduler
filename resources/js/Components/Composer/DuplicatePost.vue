@@ -4,8 +4,8 @@ import { useForm, usePage } from '@inertiajs/vue3';
 import BaseDialog from '@/Components/BaseDialog.vue';
 
 const props = defineProps({
-    postId: { type: Number, required: true },
-    brandId: { type: Number, required: true },
+    postId: { type: String, required: true },
+    brandId: { type: String, required: true },
     dirty: Boolean,
     saving: Boolean,
 });
@@ -27,13 +27,13 @@ function start() {
 }
 
 function duplicate() {
-    if (blocked.value || !brands.value.some((brand) => brand.id === Number(form.brand_id))) return;
+    if (blocked.value || !brands.value.some((brand) => brand.id === form.brand_id)) return;
     form.post(route('posts.duplicate', props.postId), {
         errorBag: 'duplicate',
         preserveScroll: true,
         // Un error conserva el diálogo. Un duplicado nuevo debe montar su propio compositor.
         preserveState: (next) => {
-            const post = /** @type {{id?: number} | null | undefined} */ (next.props.post);
+            const post = /** @type {{id?: string} | null | undefined} */ (next.props.post);
             return post?.id === props.postId;
         },
         onSuccess: () => { open.value = false; },
@@ -72,7 +72,7 @@ function duplicate() {
                 <label for="duplicate-brand" class="block text-sm font-medium text-foreground">Marca de destino</label>
                 <select
                     id="duplicate-brand"
-                    v-model.number="form.brand_id"
+                    v-model="form.brand_id"
                     class="field w-full"
                     :disabled="form.processing"
                     required

@@ -12,6 +12,7 @@ use App\Services\ShortLinkService;
 use App\Services\SmartLinkService;
 use App\Support\CsvWriter;
 use App\Support\CurrentBrand;
+use App\Support\PublicId;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,11 +33,11 @@ class SmartLinkController extends Controller
         $link = $brand ? SmartLink::query()->where('brand_id', $brand->id)->with('blocks')->first() : null;
 
         return Inertia::render('SmartLinks/Index', [
-            'brand' => $brand ? ['id' => $brand->id, 'name' => $brand->name] : null,
+            'brand' => $brand ? ['id' => $brand->uuid, 'name' => $brand->name] : null,
             'link' => $link ? $this->links->present($link, $brand) : null,
             'stats' => $link ? $this->links->stats($link) : null,
             'short_links' => $this->shortLinks->listing($request->user()),
-            'subscribers' => $link ? SmartLinkSubscriber::query()->where('smart_link_id', $link->id)->orderByDesc('id')->limit(100)->get(['id', 'email', 'created_at'])->map(fn ($s) => ['id' => $s->id, 'email' => $s->email, 'at' => $s->created_at?->toIso8601String()])->values() : [],
+            'subscribers' => $link ? SmartLinkSubscriber::query()->where('smart_link_id', $link->id)->orderByDesc('id')->limit(100)->get(['id', 'uuid', 'email', 'created_at'])->map(fn ($s) => ['id' => $s->uuid, 'email' => $s->email, 'at' => $s->created_at?->toIso8601String()])->values() : [],
             'images' => MediaAsset::query()->where('kind', MediaAsset::KIND_IMAGE)->where('status', MediaAsset::STATUS_READY)->latest()->limit(50)->get()->map(fn ($m) => $m->toPublicArray() + ['url' => $this->thumbUrl($m)])->values(),
             'defaults' => ['theme_color' => '#4f46e5', 'theme_mode' => 'light', 'max_blocks' => SmartLinkService::MAX_BLOCKS, 'timezone' => $brand?->timezone ?: 'UTC'],
             'block_types' => SmartLinkBlock::TYPES,
@@ -47,28 +48,24 @@ class SmartLinkController extends Controller
     /** Crea o actualiza el microsite de la marca (una por marca). */
     public function save(Request $request): RedirectResponse
     {
-        $current = null;
-        if ($request->filled('brand_id')) {
-            $current = SmartLink::query()->where('brand_id', (int) $request->input('brand_id'))->first();
-        }
-
-        $data = $request->validate(['brand_id' => ['required', 'integer']] + SmartLinkService::rules($current?->id), SmartLinkService::MESSAGES);
-
-        $brand = Brand::query()->findOrFail((int) $data['brand_id']); // UserScope: una marca ajena es 404
+        $filter = $request->validate(['brand_id' => ['required', PublicId::FORMAT]]);
+        $brand = Brand::query()->where('uuid', $filter['brand_id'])->firstOrFail();
+        $current = SmartLink::query()->where('brand_id', $brand->id)->first();
+        $data = $request->validate(SmartLinkService::rules($current?->id), SmartLinkService::MESSAGES);
 
         try {
-            $link = $this->links->save($request->user(), $brand, $data);
+            $link = $this->links->save($request->user(), $brand, SmartLinkService::internalPayload($request->user(), $current, $data));
         } catch (PostValidationException $e) {
             return back()->withErrors($e->errors())->withInput();
         }
 
-        return redirect()->route('smartlinks.index', ['brand_id' => $brand->id])->with('success', 'SmartLink guardado: '.$link->url());
+        return redirect()->route('smartlinks.index', ['brand_id' => $brand->uuid])->with('success', 'SmartLink guardado: '.$link->url());
     }
 
     public function destroy(SmartLink $smartLink): RedirectResponse
     {
         $this->authorize('delete', $smartLink);
-        $brandId = $smartLink->brand_id;
+        $brandId = Brand::query()->whereKey($smartLink->brand_id)->value('uuid');
         $smartLink->delete();
 
         return redirect()->route('smartlinks.index', ['brand_id' => $brandId])->with('success', 'SmartLink eliminado.');

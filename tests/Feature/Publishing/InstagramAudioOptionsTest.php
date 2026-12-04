@@ -9,6 +9,7 @@ use App\Models\SocialAccount;
 use App\Models\User;
 use App\Services\PostService;
 use Illuminate\Support\Facades\Http;
+use Tests\Support\PostInputFixture;
 
 beforeEach(function () {
     Http::preventStrayRequests();
@@ -37,12 +38,12 @@ test('InstagramAudioOptions: malformed selection and ineligible accounts are rej
 ]);
 
 test('InstagramAudioOptions: web saves reopens and removes the selection without storing preview URLs', function () {
-    $this->actingAs($this->user)->post("/brands/{$this->brand->id}/posts", $this->payload)->assertSessionHasNoErrors();
+    $this->actingAs($this->user)->post("/brands/{$this->brand->uuid}/posts", PostInputFixture::forHttp($this->payload))->assertSessionHasNoErrors();
     $post = Post::where('brand_id', $this->brand->id)->firstOrFail();
     expect($post->targets()->first()->options)->toBe(['instagram_audio' => $this->selection]);
-    $this->get('/posts/'.$post->id.'/edit')->assertOk()->assertSee('587784541076604');
+    $this->get('/posts/'.$post->uuid.'/edit')->assertOk()->assertSee('587784541076604');
     $this->payload['targets'][0]['options']['instagram_audio'] = null;
-    $this->put('/posts/'.$post->id, $this->payload)->assertSessionHasNoErrors();
+    $this->put('/posts/'.$post->uuid, PostInputFixture::forHttp($this->payload))->assertSessionHasNoErrors();
     expect($post->targets()->first()->options['instagram_audio'] ?? null)->toBeNull();
 });
 

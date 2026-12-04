@@ -210,12 +210,12 @@ class PostPlanner
             $n = $i + 1;
             $asset = $found->get($item['id']);
             if ($asset === null) {
-                $errors[] = "$label: el archivo {$item['id']} no existe.";
+                $errors[] = "$label: el archivo de la posición $n no existe.";
 
                 continue;
             }
             if (isset($seen[$asset->id])) {
-                $errors[] = "$label: el archivo {$asset->id} esta repetido.";
+                $errors[] = "$label: el archivo de la posición $n está repetido.";
 
                 continue;
             }
@@ -239,7 +239,7 @@ class PostPlanner
                 } elseif (! $asset->isVideo()) {
                     $errors[] = "$label: la portada solo se aplica a videos (archivo $n).";
                 } elseif ($cover === null) {
-                    $errors[] = "$label: la portada {$item['cover_id']} no existe.";
+                    $errors[] = "$label: la portada del archivo de la posición $n no existe.";
                 } elseif ($cover->kind !== MediaAsset::KIND_IMAGE || ! $cover->isReady()) {
                     $errors[] = "$label: la portada del archivo $n debe ser una imagen lista.";
                 } elseif ($account->network === Network::YouTube && (int) ($cover->size ?? $cover->declared_size) > TargetMedia::YOUTUBE_COVER_MAX_BYTES) {
@@ -288,7 +288,7 @@ class PostPlanner
         $media = [];
         foreach ($ids as $id) {
             if (! $found->has($id)) {
-                $errors['media'][] = "El archivo $id no existe.";
+                $errors['media'][] = 'Uno de los archivos seleccionados no existe.';
 
                 continue;
             }

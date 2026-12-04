@@ -1,3 +1,4 @@
+import { isPublicId } from './public-id.js';
 import { assertOk, fieldErrorDetails, readXsrfCookie, sessionFetch } from '../lib/http.js';
 import { StudioApiError, withStudioErrors } from './api.js';
 
@@ -7,12 +8,17 @@ const integer = (value, label, min = 1, max = Number.MAX_SAFE_INTEGER) => {
 };
 
 /** Web endpoints only: no caller supplied URL, bearer token or provider request. */
+function publicId(value, label) {
+    if (!isPublicId(value)) throw new TypeError(`${label} debe ser un UUID.`);
+    return value;
+}
+
 export function createDatasetClient({
     fetchImpl = globalThis.fetch, csrf = readXsrfCookie, createAssembler, tableChunks, routeFor,
 } = {}) {
-    const brandParams = brandId => ({ brand: integer(brandId, 'La marca') });
+    const brandParams = brandId => ({ brand: publicId(brandId, 'La marca') });
     const datasetParams = (brandId, datasetId) => ({
-        ...brandParams(brandId), dataset: integer(datasetId, 'La tabla'),
+        ...brandParams(brandId), dataset: publicId(datasetId, 'La tabla'),
     });
     const url = (name, params, query) => {
         const resolveRoute = routeFor === undefined ? globalThis.route : routeFor;

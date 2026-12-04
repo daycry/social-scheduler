@@ -49,16 +49,16 @@ test('MCP advertises typed frame selection and shares the API renderer options',
     $export = collect($tools)->firstWhere('name', 'export_design');
     expect(data_get($export, 'inputSchema.properties.frame_times.type'))->toBe('array');
     $times = [['page_id' => 'one', 'time' => 0.5]];
-    [$error, $data] = $this->callTool($key, 'export_design', $this->input + ['design_id' => $this->design->id, 'frame_times' => $times]);
+    [$error, $data] = $this->callTool($key, 'export_design', $this->input + ['design_id' => $this->design->uuid, 'frame_times' => $times]);
     expect($error)->toBeFalse()->and($data['options']['frame_times'])->toBe($times);
     app('auth')->forgetGuards();
-    $this->postJson('/api/v1/designs/'.$this->design->id.'/exports', $this->input + ['frame_times' => $times], ['Authorization' => 'Bearer '.$key])
+    $this->postJson('/api/v1/designs/'.$this->design->uuid.'/exports', $this->input + ['frame_times' => $times], ['Authorization' => 'Bearer '.$key])
         ->assertAccepted()->assertJsonPath('options.frame_times', $times);
 });
 
 test('browser registration preserves selected frame times in the export options', function () {
     $times = [['page_id' => 'one', 'time' => 0.75]];
-    $export = app(StudioExports::class)->register($this->user, $this->design, $this->input + ['media_ids' => [$this->image->id], 'frame_times' => $times]);
+    $export = app(StudioExports::class)->register($this->user, $this->design, $this->input + ['media_ids' => [$this->image->uuid], 'frame_times' => $times]);
     expect($export->options['frame_times'] ?? null)->toBe($times);
 });
 
@@ -76,14 +76,14 @@ test('JSON objects cannot masquerade as frame-time lists at any HTTP entry point
     $payload = $this->input + ['frame_times' => $times];
     if ($entry === 'mcp') {
         $key = $this->mcpKey($this->user, ['designs:write']);
-        [$error] = $this->callTool($key, 'export_design', $payload + ['design_id' => $this->design->id]);
+        [$error] = $this->callTool($key, 'export_design', $payload + ['design_id' => $this->design->uuid]);
         expect($error)->toBeTrue();
     } elseif ($entry === 'api') {
         $key = $this->mcpKey($this->user, ['designs:write']);
-        $this->postJson('/api/v1/designs/'.$this->design->id.'/exports', $payload, ['Authorization' => 'Bearer '.$key])->assertUnprocessable();
+        $this->postJson('/api/v1/designs/'.$this->design->uuid.'/exports', $payload, ['Authorization' => 'Bearer '.$key])->assertUnprocessable();
     } else {
         $this->actingAs($this->user);
-        $url = '/studio/designs/'.$this->design->id.'/exports';
+        $url = '/studio/designs/'.$this->design->uuid.'/exports';
         $payload['media_ids'] = [$this->image->id];
         $this->postJson($url, $payload)->assertUnprocessable();
     }
@@ -91,7 +91,7 @@ test('JSON objects cannot masquerade as frame-time lists at any HTTP entry point
 
 test('frame times reject malformed or out-of-page values in both entry points', function ($times) {
     expect(fn () => app(StudioRenderer::class)->export($this->user, $this->design, $this->input + ['frame_times' => $times]))->toThrow(ValidationException::class);
-    expect(fn () => app(StudioExports::class)->register($this->user, $this->design, $this->input + ['media_ids' => [$this->image->id], 'frame_times' => $times]))->toThrow(ValidationException::class);
+    expect(fn () => app(StudioExports::class)->register($this->user, $this->design, $this->input + ['media_ids' => [$this->image->uuid], 'frame_times' => $times]))->toThrow(ValidationException::class);
 })->with([
     'null' => [null], 'scalar' => ['1'], 'object' => [['one' => 0]],
     'time string' => [[['page_id' => 'one', 'time' => '0.5']]],
@@ -117,7 +117,7 @@ test('server frame preparation does not read resources outside the selected temp
     $future = MediaAsset::factory()->for($this->user)->create(['kind' => 'image', 'mime' => 'image/png', 'width' => 8, 'height' => 8, 'path' => 'media/future-missing.png']);
     app(StudioAssets::class)->attach($this->user, $this->brand, $future->id);
     $doc = $this->design->document;
-    $doc['pages'][0]['elements'] = [['id' => 'future', 'type' => 'image', 'asset_id' => $future->id, 'x' => 0, 'y' => 0, 'width' => 8, 'height' => 8,
+    $doc['pages'][0]['elements'] = [['id' => 'future', 'type' => 'image', 'asset_id' => $future->uuid, 'x' => 0, 'y' => 0, 'width' => 8, 'height' => 8,
         'timing' => ['start' => 0.5, 'duration' => 0.5]]];
     $design = app(StudioService::class)->create($this->user, $this->brand, ['name' => 'Window', 'document' => $doc]);
     Process::fake(function ($process) {

@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\Studio\StudioCollab;
 use App\Services\Studio\StudioPreview;
 use App\Services\Studio\StudioRenderFailure;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use InvalidArgumentException;
 use Laravel\Mcp\Request;
@@ -37,10 +38,10 @@ class PreviewDesign extends SchedulerTool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'design_id' => $schema->integer()->min(1)->description('ID del diseño propio o compartido. Alternativa a export_id.'),
+            'design_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del diseño'),
             'page_id' => $schema->string()->max(64)->description('ID de una página del documento. Por defecto, la primera. Solo con design_id.'),
             'revision' => $schema->integer()->min(1)->description('Revisión guardada del diseño. Por defecto, la actual. Solo con design_id.'),
-            'export_id' => $schema->integer()->min(1)->description('ID de una exportación propia en estado ready. Alternativa a design_id.'),
+            'export_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la exportación'),
             'at_ms' => $schema->integer()->min(0)->description('Instante en milisegundos desde el inicio. Solo para exportaciones MP4/GIF, con valor 0 por defecto.'),
             'max_side' => $schema->integer()->min(1)->max(StudioPreview::MAX_SIDE)->default(StudioPreview::DEFAULT_SIDE)->description('Límite en píxeles para el lado mayor.'),
         ];
@@ -53,10 +54,10 @@ class PreviewDesign extends SchedulerTool
         }
 
         $data = $request->validate([
-            'design_id' => ['sometimes', 'required', 'integer', 'min:1'],
+            'design_id' => ['sometimes', 'required', PublicId::FORMAT],
             'page_id' => ['missing_with:export_id', 'sometimes', 'required', 'string', 'max:64'],
             'revision' => ['missing_with:export_id', 'sometimes', 'required', 'integer', 'min:1'],
-            'export_id' => ['sometimes', 'required', 'integer', 'min:1'],
+            'export_id' => ['sometimes', 'required', PublicId::FORMAT],
             'at_ms' => ['missing_with:design_id', 'sometimes', 'required', 'integer', 'min:0'],
             'max_side' => ['sometimes', 'required', 'integer', 'min:1', 'max:'.StudioPreview::MAX_SIDE],
         ]);
@@ -65,8 +66,8 @@ class PreviewDesign extends SchedulerTool
 
         try {
             if (isset($data['export_id'])) {
-                $export = $this->owned(DesignExport::class, $user, $data['export_id'], 'Exportación');
-                $this->owned(Brand::class, $user, $export->brand_id, 'Marca');
+                $export = $this->owned(DesignExport::class, $user, $data['export_id'], 'export_id', 'Exportación');
+                Brand::ownedBy($user->id)->findOrFail($export->brand_id);
 
                 return $preview->export($user, $export, isset($data['at_ms']) ? (int) $data['at_ms'] : null, $maxSide);
             }
@@ -74,7 +75,8 @@ class PreviewDesign extends SchedulerTool
             $design = $this->accessibleDesign($user, $data['design_id']);
             $collab = app(StudioCollab::class);
             $owner = $collab->authorize($user, $design, 'view');
-            $this->owned(Brand::class, $owner, $design->brand_id, 'Marca');
+            $brand = Brand::ownedBy($owner->id)->findOrFail($design->brand_id);
+            $this->attributeBrand($brand->id);
 
             $result = $preview->page($user, $design, $data['page_id'] ?? null, isset($data['revision']) ? (int) $data['revision'] : null, $maxSide);
             $collab->authorize($user, $design, 'view');

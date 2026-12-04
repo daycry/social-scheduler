@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { expect, type Page, type TestInfo } from '@playwright/test';
 
-export type User = { id: number; email: string; password: string };
-export type Seed = { brandId: number; brandName: string; accounts: Record<string, number>; imageId: number };
+export type User = { id: string; email: string; password: string };
+export type Seed = { brandId: string; brandName: string; accounts: Record<string, string>; imageId: string };
 export function fixture<T = any>(action: string, project: string, args: Record<string, unknown> = {}): T {
     const output = execFileSync('php', ['tests/e2e/roadmap/cli.php', action, Buffer.from(JSON.stringify({ project, ...args })).toString('base64')], { encoding: 'utf8', env: process.env, timeout: 90_000 });
     return JSON.parse(output.trim());

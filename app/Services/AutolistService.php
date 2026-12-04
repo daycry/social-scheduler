@@ -92,7 +92,7 @@ class AutolistService
     public function query(User $user, ?int $brandId = null): Builder
     {
         return Autolist::ownedBy($user->id)->when($brandId, fn (Builder $q) => $q->where('brand_id', $brandId))
-            ->with('items.template:id,name,text')->orderBy('name')->orderBy('id');
+            ->with(['brand:id,uuid', 'items.template:id,name,text'])->orderBy('name')->orderBy('id');
     }
 
     /**
@@ -102,21 +102,25 @@ class AutolistService
      */
     public function present(Autolist $l): array
     {
+        $l->loadMissing(['brand:id,uuid', 'items.template:id,name,text']);
+        $targetUuids = SocialAccount::ownedBy($l->user_id)->where('brand_id', $l->brand_id)
+            ->whereIn('id', array_column($l->targets, 'account_id'))->pluck('uuid', 'id');
+
         return [
-            'id' => $l->id,
-            'brand_id' => $l->brand_id,
+            'id' => $l->uuid,
+            'brand_id' => $l->brand?->uuid,
             'name' => $l->name,
             'active' => $l->active,
             'recycle' => $l->recycle,
             'slots' => $l->slots,
-            'targets' => $l->targets,
+            'targets' => array_map(fn ($target) => ['account_id' => $targetUuids[$target['account_id']] ?? null] + $target, $l->targets),
             'cursor' => $l->cursor,
             'last_generated_at' => $l->last_generated_at?->toIso8601String(),
             'rss_url' => $l->rss_url,
             'rss_checked_at' => $l->rss_checked_at?->toIso8601String(),
             'rss_error' => $l->rss_error,
             'items' => $l->items->map(fn (AutolistItem $i) => [
-                'id' => $i->id,
+                'id' => $i->uuid,
                 'label' => $i->template?->name ?? mb_substr((string) $i->text, 0, 80),
                 'is_template' => $i->post_template_id !== null,
                 'times_used' => $i->times_used,
@@ -153,7 +157,7 @@ class AutolistService
     /** Quita un elemento de la cola de la lista (404 si no es de esa lista). */
     public function removeItem(Autolist $autolist, int $itemId): void
     {
-        AutolistItem::withoutUserScope()->where('autolist_id', $autolist->id)->whereKey($itemId)->firstOrFail()->delete();
+        AutolistItem::withoutUserScope()->where('autolist_id', $autolist->id)->findOrFail($itemId)->delete();
     }
 
     /**

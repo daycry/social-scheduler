@@ -59,7 +59,7 @@ test.describe('con sesión de un usuario e2e-sec-*', () => {
             await page.waitForURL((u) => !u.pathname.endsWith('/create'));
             await page.goto('/brands');
             await expect(page.getByRole('main').getByRole('link', { name: brand })).toBeVisible();
-            const brandId = (await page.getByRole('main').getByRole('link', { name: brand }).getAttribute('href'))!.match(/brands\/(\d+)/)![1];
+            const brandId = (await page.getByRole('main').getByRole('link', { name: brand }).getAttribute('href'))!.match(/brands\/([a-f0-9-]{36})/)![1];
 
             // Crear borrador (sin cuentas conectadas basta con texto)
             await page.goto(`/brands/${brandId}/posts/create`);
@@ -76,7 +76,7 @@ test.describe('con sesión de un usuario e2e-sec-*', () => {
             await axeSeriousCritical(page, 'calendario (lista) con una publicación');
 
             // Guardar como plantilla desde la lista del calendario
-            await page.getByRole('button', { name: /Guardar la publicación \d+ como plantilla/ }).click();
+            await page.getByRole('button', { name: /Guardar la publicación [a-f0-9-]{36} como plantilla/ }).click();
             await page.waitForURL(/\/library/);
             await expect(page.getByText('Plantilla guardada.')).toBeVisible();
             await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: text })).toBeVisible();
@@ -122,7 +122,7 @@ test.describe('con sesión de un usuario e2e-sec-*', () => {
             await page.getByRole('button', { name: 'Guardar' }).click();
             await page.waitForURL((u) => !u.pathname.endsWith('/create'));
             await page.goto('/brands');
-            const brandId = (await page.getByRole('main').getByRole('link', { name: brand }).getAttribute('href'))!.match(/brands\/(\d+)/)![1];
+            const brandId = (await page.getByRole('main').getByRole('link', { name: brand }).getAttribute('href'))!.match(/brands\/([a-f0-9-]{36})/)![1];
 
             await page.goto(`/smartlinks?brand_id=${brandId}`);
             await page.getByLabel('Dirección de tu página').fill(slug);
@@ -144,7 +144,7 @@ test.describe('con sesión de un usuario e2e-sec-*', () => {
             await expectNoOverflow(pub);
             // El clic pasa por /l/{slug}/go/{bloque} y redirige al destino (sin seguir la redirección a internet).
             const go = await pub.getByRole('link', { name: 'e2e Mi web' }).getAttribute('href');
-            expect(go).toMatch(/\/l\/.+\/go\/\d+$/);
+            expect(go).toMatch(/\/l\/.+\/go\/[a-f0-9-]{36}$/);
             const redirect = await anon.request.get(go!, { maxRedirects: 0 });
             expect(redirect.status()).toBeGreaterThanOrEqual(301);
             expect(redirect.status()).toBeLessThan(400);

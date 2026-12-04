@@ -1,3 +1,4 @@
+import { isPublicId } from './public-id.js';
 import { StudioDocumentError } from './document.js';
 import { libraryFontFace, studioFontLibraryFamily, studioFontLibraryUrl } from './font-library.js';
 
@@ -6,21 +7,21 @@ export { studioFontGroups, studioFontWeightChoices } from './font-library.js';
 export const STUDIO_FONT_LIMITS = Object.freeze({ fileBytes: 8 * 1024 * 1024, documentBytes: 32 * 1024 * 1024, cacheBytes: 64 * 1024 * 1024, faces: 64 });
 const stores = new WeakMap();
 const libraryStores = new WeakMap();
-const list = fonts => fonts instanceof Map ? fonts : new Map((Array.isArray(fonts) ? fonts : Object.values(fonts ?? {})).map(font => [Number(font.id), font]));
+const list = fonts => fonts instanceof Map ? fonts : new Map((Array.isArray(fonts) ? fonts : Object.values(fonts ?? {})).map(font => [font.id, font]));
 const elementStyle = element => element.type === 'chart' ? element.chart?.style ?? {} : element;
 let clock = 0;
 
 export const isActiveStudioFont = font => font.status === 'ready' && !font.archived_at;
 
 export function studioFontFamily(font) {
-    if (!Number.isSafeInteger(Number(font?.id)) || Number(font.id) < 1 || !/^[a-f0-9]{64}$/i.test(font?.sha256 ?? '')) throw new StudioDocumentError('La fuente privada no tiene una identidad válida.');
-    return `StudioFont_${Number(font.id)}_${font.sha256.toLowerCase().slice(0, 16)}`;
+    if (!isPublicId(font?.id) || !/^[a-f0-9]{64}$/i.test(font?.sha256 ?? '')) throw new StudioDocumentError('La fuente privada no tiene una identidad válida.');
+    return `StudioFont_${font.id.toLowerCase().replaceAll('-', '')}_${font.sha256.toLowerCase().slice(0, 16)}`;
 }
 
 export function resolveStudioFont(style, fonts) {
     const resources = list(fonts);
     if (style.font_id != null) {
-        const font = resources.get(Number(style.font_id));
+        const font = resources.get(style.font_id);
         if (!font) throw new StudioDocumentError(`La fuente privada ${style.font_id} ya no está disponible en esta marca.`);
         return font;
     }
@@ -29,7 +30,7 @@ export function resolveStudioFont(style, fonts) {
     const fontStyle = style.fontStyle ?? 'normal';
     const closest = [...resources.values()].filter(font => isActiveStudioFont(font) && font.family === family)
         .sort((a, b) => Math.abs(a.weight - weight) - Math.abs(b.weight - weight)
-            || b.weight - a.weight || Number(b.style === fontStyle) - Number(a.style === fontStyle) || a.id - b.id)[0];
+            || b.weight - a.weight || Number(b.style === fontStyle) - Number(a.style === fontStyle) || a.id.localeCompare(b.id))[0];
     if (!closest || closest.weight === weight) return closest;
 
     const weights = studioFontLibraryFamily(family)?.weights;
@@ -40,7 +41,7 @@ export function resolveStudioFont(style, fonts) {
 export function studioFontWeightStyle(style, fonts, fontWeight) {
     const { font_id, ...next } = style;
     // Keep the family of an explicitly selected file when switching back to family resolution.
-    const previous = list(fonts).get(Number(font_id));
+    const previous = list(fonts).get(font_id);
     return { ...next, fontFamily: previous?.family ?? style.fontFamily ?? 'Arial', fontWeight };
 }
 
@@ -104,7 +105,7 @@ async function recordFor(font, { timeout = 20000 } = {}) {
     let record = store.get(family);
     if (!record) {
         makeRoom(set, store, font.size);
-        record = { family, id: Number(font.id), size: font.size, style: font.style, weight: font.weight, bytes: null, face: null, refs: 0, touched: ++clock, promise: null };
+        record = { family, id: font.id, size: font.size, style: font.style, weight: font.weight, bytes: null, face: null, refs: 0, touched: ++clock, promise: null };
         store.set(family, record);
         record.promise = (async () => {
             const controller = new AbortController();
@@ -247,7 +248,7 @@ export function createStudioFontRegistry(initial = []) {
         },
         releaseUnused(elements) {
             const { privateFonts, library } = fontResources(elements, resources);
-            const ids = new Set(privateFonts.map(font => Number(font.id)));
+            const ids = new Set(privateFonts.map(font => font.id));
             for (const record of held) if (record.file ? !library.has(record.file) : !ids.has(record.id)) {
                 held.delete(record);
                 if (record.file) continue;

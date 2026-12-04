@@ -15,7 +15,7 @@ beforeEach(function () {
 
 // CA-02 / E2E-02: aislamiento por la web. Reutilizable para API y MCP.
 test('user B cannot access brand of user A on any route', function (string $method, string $route, array $data) {
-    $uri = route($route, $this->brandA->id, absolute: false);
+    $uri = route($route, $this->brandA->uuid, absolute: false);
 
     $response = $this->actingAs($this->userB)->{$method}($uri, $data);
 
@@ -35,8 +35,8 @@ test('brand list of user B is empty and leaks nothing', function () {
 });
 
 test('brand of A is untouched after B attempts', function () {
-    $this->actingAs($this->userB)->delete(route('brands.destroy', $this->brandA->id, absolute: false));
-    $this->actingAs($this->userB)->put(route('brands.update', $this->brandA->id, absolute: false), ['name' => 'Hack', 'timezone' => 'UTC']);
+    $this->actingAs($this->userB)->delete(route('brands.destroy', $this->brandA->uuid, absolute: false));
+    $this->actingAs($this->userB)->put(route('brands.update', $this->brandA->uuid, absolute: false), ['name' => 'Hack', 'timezone' => 'UTC']);
 
     expect(Brand::withoutUserScope()->find($this->brandA->id)->name)->toBe('Proyecto A');
 });
@@ -79,7 +79,7 @@ test('policy denial is logged', function () {
 test('cross-user web access returns 404 and logs access.denied with user and brand', function (string $method, string $route, array $data) {
     Log::spy();
 
-    $this->actingAs($this->userB)->{$method}(route($route, $this->brandA->id, absolute: false), $data)->assertNotFound();
+    $this->actingAs($this->userB)->{$method}(route($route, $this->brandA->uuid, absolute: false), $data)->assertNotFound();
 
     Log::shouldHaveReceived('warning')->with('access.denied', Mockery::on(
         fn ($ctx) => $ctx['user_id'] === $this->userB->id && $ctx['brand_id'] === (string) $this->brandA->id
@@ -102,7 +102,7 @@ test('nonexistent brand returns the same 404 and logs nothing', function () {
 test('a 404 on an own record is not logged as cross-user access', function () {
     Log::spy();
     $notFound = fn () => (new ModelNotFoundException)
-        ->setModel(Brand::class, [$this->brandA->id]);
+        ->setModel(Brand::class, [$this->brandA->uuid]);
 
     $this->actingAs($this->userA);
     CrossUserAccessLogger::log($notFound());
@@ -118,10 +118,10 @@ test('owner can run the full CRUD on brands', function () {
     $brand = Brand::where('name', 'Nueva')->firstOrFail();
     expect($brand->user_id)->toBe($this->userA->id);
 
-    $this->get("/brands/{$brand->id}")->assertOk();
-    $this->put("/brands/{$brand->id}", ['name' => 'Editada', 'timezone' => 'UTC'])->assertRedirect('/brands');
+    $this->get("/brands/{$brand->uuid}")->assertOk();
+    $this->put("/brands/{$brand->uuid}", ['name' => 'Editada', 'timezone' => 'UTC'])->assertRedirect('/brands');
     expect($brand->fresh()->name)->toBe('Editada');
-    $this->delete("/brands/{$brand->id}")->assertRedirect('/brands');
+    $this->delete("/brands/{$brand->uuid}")->assertRedirect('/brands');
     expect(Brand::find($brand->id))->toBeNull();
 });
 

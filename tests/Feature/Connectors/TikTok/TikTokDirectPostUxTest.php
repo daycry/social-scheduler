@@ -66,7 +66,7 @@ test('TikTokDirectPostUx: con Direct Post, programar exige elegir la visibilidad
     $video = MediaAsset::factory()->video(duration: 20)->for($this->user)->create();
     $body = fn (array $options, bool $schedule) => [
         'text' => 'Hola', 'schedule' => $schedule, 'scheduled_at' => now()->addDay()->format('Y-m-d H:i'),
-        'media' => [$video->id], 'targets' => [['account_id' => $this->tt->id, 'content_type' => 'tiktok_video', 'options' => $options]],
+        'media' => [$video->uuid], 'targets' => [['account_id' => $this->tt->uuid, 'content_type' => 'tiktok_video', 'options' => $options]],
     ];
 
     $this->actingAs($this->user)->post(route('brands.posts.store', $this->brand), $body([], true))

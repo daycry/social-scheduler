@@ -1,3 +1,4 @@
+import { isPublicId } from '../../resources/js/Studio/public-id.js';
 import fs from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import path from 'node:path';
@@ -22,7 +23,7 @@ export async function openResourceServer(directory, assets = [], fonts = []) {
     }
     const fontData = [], fontIds = new Set();
     for (const font of fonts) {
-        if (!Number.isSafeInteger(font.id) || font.id < 1 || fontIds.has(font.id) || font.file !== `fonts/${font.id}.woff2`
+        if (!isPublicId(font.id) || !Number.isSafeInteger(font.index) || font.index < 1 || fontIds.has(font.id) || font.file !== `fonts/${font.index}.woff2`
             || font.mime !== 'font/woff2' || !/^[a-f0-9]{64}$/i.test(font.sha256 ?? '') || !Number.isSafeInteger(font.size) || font.size < 1 || font.size > 8 * 1024 ** 2) throw new Error('Fuente privada inválida.');
         fontIds.add(font.id);
         const file = path.join(directory, font.file), real = await fs.realpath(file);

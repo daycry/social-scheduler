@@ -55,8 +55,8 @@ test('PasskeyManagement: sin confirmar la contrasena el fetch recibe 423 y las v
 
     $this->actingAs($user)->getJson('/user/passkeys/options')->assertStatus(423);
     $this->actingAs($user)->postJson('/user/passkeys', ['name' => 'X'])->assertStatus(423);
-    $this->actingAs($user)->patch("/user/passkeys/{$passkey->id}", ['name' => 'Nuevo'])->assertRedirect(route('password.confirm'));
-    $this->actingAs($user)->delete("/user/passkeys/{$passkey->id}")->assertRedirect(route('password.confirm'));
+    $this->actingAs($user)->patch("/user/passkeys/{$passkey->uuid}", ['name' => 'Nuevo'])->assertRedirect(route('password.confirm'));
+    $this->actingAs($user)->delete("/user/passkeys/{$passkey->uuid}")->assertRedirect(route('password.confirm'));
 
     expect($user->passkeys()->count())->toBe(1)->and($passkey->fresh()->name)->toBe($passkey->name);
 });
@@ -110,16 +110,16 @@ test('PasskeyManagement CA-15: renombrar actualiza el nombre y audita; vacio o d
     $user = confirmedPasskeyUser();
     $passkey = FakePasskeys::seed($user, 'Vieja');
 
-    $this->patch("/user/passkeys/{$passkey->id}", ['name' => '  Nueva  '])->assertRedirect();
+    $this->patch("/user/passkeys/{$passkey->uuid}", ['name' => '  Nueva  '])->assertRedirect();
     expect($passkey->fresh()->name)->toBe('Nueva');
 
     $row = AuditLog::where('action', 'auth.passkey.renamed')->sole();
     expect($row->channel)->toBe('web')->and($row->user_id)->toBe($user->id)->and($row->resource_id)->toBe($passkey->id)
         ->and($row->detail)->toBeNull();
 
-    $this->from('/profile')->patch("/user/passkeys/{$passkey->id}", ['name' => ''])->assertSessionHasErrors('name');
-    $this->from('/profile')->patch("/user/passkeys/{$passkey->id}", ['name' => str_repeat('a', 101)])->assertSessionHasErrors('name');
-    $this->patch("/user/passkeys/{$passkey->id}", ['name' => str_repeat('a', 100)])->assertRedirect();
+    $this->from('/profile')->patch("/user/passkeys/{$passkey->uuid}", ['name' => ''])->assertSessionHasErrors('name');
+    $this->from('/profile')->patch("/user/passkeys/{$passkey->uuid}", ['name' => str_repeat('a', 101)])->assertSessionHasErrors('name');
+    $this->patch("/user/passkeys/{$passkey->uuid}", ['name' => str_repeat('a', 100)])->assertRedirect();
 
     expect(mb_strlen($passkey->fresh()->name))->toBe(100);
     expect(AuditLog::where('action', 'auth.passkey.renamed')->count())->toBe(2);
@@ -130,7 +130,7 @@ test('PasskeyManagement CA-16: borrar quita la passkey, deja de servir para entr
     $passkey = FakePasskeys::seed($user, 'Mia', 'cred-z');
     $other = FakePasskeys::seed($user, 'Otra', 'cred-y');
 
-    $this->delete("/user/passkeys/{$passkey->id}")->assertRedirect();
+    $this->delete("/user/passkeys/{$passkey->uuid}")->assertRedirect();
 
     expect($user->passkeys()->pluck('id')->all())->toBe([$other->id]);
     $row = AuditLog::where('action', 'auth.passkey.deleted')->sole();
@@ -152,10 +152,10 @@ test('PasskeyManagement CA-19: renombrar o borrar la passkey de otro usuario da 
     $victim = FakePasskeys::seed($owner, 'De otro');
     confirmedPasskeyUser();
 
-    $this->patch("/user/passkeys/{$victim->id}", ['name' => 'Hackeada'])->assertNotFound();
-    $this->patchJson("/user/passkeys/{$victim->id}", ['name' => 'Hackeada'])->assertNotFound();
-    $this->delete("/user/passkeys/{$victim->id}")->assertNotFound();
-    $this->deleteJson("/user/passkeys/{$victim->id}")->assertNotFound();
+    $this->patch("/user/passkeys/{$victim->uuid}", ['name' => 'Hackeada'])->assertNotFound();
+    $this->patchJson("/user/passkeys/{$victim->uuid}", ['name' => 'Hackeada'])->assertNotFound();
+    $this->delete("/user/passkeys/{$victim->uuid}")->assertNotFound();
+    $this->deleteJson("/user/passkeys/{$victim->uuid}")->assertNotFound();
     // Inexistente: misma respuesta que una ajena.
     $this->delete('/user/passkeys/999999')->assertNotFound();
 

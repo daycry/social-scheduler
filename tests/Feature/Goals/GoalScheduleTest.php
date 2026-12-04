@@ -49,7 +49,7 @@ test('GoalSchedule: the scheduled handler evaluates enabled goals without auth a
         $job->handle(app(GoalService::class));
         $job->handle(app(GoalService::class));
         expect($owner->notifications()->count())->toBe(1)
-            ->and($owner->notifications()->sole()->data['goal_id'])->toBe($goal->id);
+            ->and($owner->notifications()->sole()->data['goal_id'])->toBe($goal->uuid);
         Http::assertNothingSent();
     } finally {
         Carbon::setTestNow();

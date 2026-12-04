@@ -28,7 +28,7 @@ test.describe('Exportación audiovisual del Estudio', { tag: '@responsive' }, ()
             await loginAs(page, user); await page.goto(`/studio?brand_id=${brand.id}`);
             await page.getByRole('button', { name: 'Nuevo diseño', exact: true }).click();
             await page.getByRole('dialog', { name: 'Nuevo diseño', exact: true }).getByRole('button', { name: 'Crear diseño', exact: true }).click();
-            await expect(page).toHaveURL(/\/studio\/designs\/\d+\/edit$/);
+            await expect(page).toHaveURL(/\/studio\/designs\/[a-f0-9-]{36}\/edit$/);
             await page.getByRole('tab', { name: 'Recursos', exact: true }).click();
             await page.getByLabel('Subir recursos de marca', { exact: true }).setInputFiles({ name: 'movimiento-440.mp4', mimeType: 'video/mp4', buffer: video });
             await expect(page.getByRole('button', { name: 'Añadir movimiento-440.mp4', exact: true })).toBeVisible();
@@ -110,8 +110,8 @@ test.describe('Exportación audiovisual del Estudio', { tag: '@responsive' }, ()
             fs.writeFileSync(info.outputPath('measurements.json'), JSON.stringify({ revision: exported.revision, current_revision: changed.revision, probe, gifProbe, motionRms, tones,
                 pixels: { before: pixel(early, 70, 20), overlay: pixel(green, 70, 20), fade: pixel(fade, 80, 60), yellow: pixel(yellow, 70, 20), final: pixel(late, 80, 60) } }, null, 2));
             await row.scrollIntoViewIfNeeded(); await page.screenshot({ path: info.outputPath('composite-ready.png'), fullPage: true });
-            await row.getByRole('button', { name: 'Crear borrador', exact: true }).click(); await expect(page).toHaveURL(/\/posts\/\d+\/edit$/);
-            const post = JSON.parse(artisan("$p=App\\Models\\Post::withoutUserScope()->latest('id')->firstOrFail();echo json_encode(['brand_id'=>$p->brand_id,'status'=>$p->status->value,'media_ids'=>$p->media->pluck('id')->all()]);"));
+            await row.getByRole('button', { name: 'Crear borrador', exact: true }).click(); await expect(page).toHaveURL(/\/posts\/[a-f0-9-]{36}\/edit$/);
+            const post = JSON.parse(artisan("$p=App\\Models\\Post::withoutUserScope()->latest('id')->firstOrFail();echo json_encode(['brand_id'=>$p->brand()->firstOrFail()->uuid,'status'=>$p->status->value,'media_ids'=>$p->media->pluck('uuid')->all()]);"));
             expect(post).toMatchObject({ brand_id: brand.id, status: 'borrador', media_ids: ready.media_ids });
             expect(post.media_ids).toHaveLength(1); await expectNoOverflow(page); expect(errors).toEqual([]);
         } finally { cleanComposerBrands(user.email); }

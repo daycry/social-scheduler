@@ -41,7 +41,7 @@ test('IA: sugiere con la Messages API (cabeceras, modelo, version) y sin datos p
 
     $this->actingAs($this->user)->postJson(route('ai.suggest'), [
         'brief' => 'Oferta del dia, escribe a ana@example.com o llama al +34 600 123 456 o mira https://x.test/oferta',
-        'brand_id' => $this->brand->id, 'network' => 'instagram',
+        'brand_id' => $this->brand->uuid, 'network' => 'instagram',
     ])->assertOk()->assertJson(['text' => 'Hoy pan recien hecho!', 'remaining' => 19]);
 
     Http::assertSent(function (Request $r) {
@@ -86,7 +86,7 @@ test('IA: validacion del brief y una marca ajena no se envia', function () {
 
     $other = User::factory()->create();
     $foreign = Brand::factory()->for($other)->create(['name' => 'Marca Secreta']);
-    $this->actingAs($this->user)->postJson(route('ai.suggest'), ['brief' => 'x', 'brand_id' => $foreign->id])->assertOk();
+    $this->actingAs($this->user)->postJson(route('ai.suggest'), ['brief' => 'x', 'brand_id' => $foreign->uuid])->assertOk();
     Http::assertSent(fn (Request $r) => ! str_contains(json_encode($r->data()), 'Marca Secreta'));
 });
 

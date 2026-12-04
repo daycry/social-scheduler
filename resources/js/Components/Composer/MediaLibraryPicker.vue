@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import BaseDialog from '@/Components/BaseDialog.vue';
 import { studioRequest } from '@/Studio/api';
 
-const props = defineProps({ brandId: Number, selectedIds: Array, returnFocusTo: Object });
+const props = defineProps({ brandId: String, selectedIds: Array, returnFocusTo: Object });
 const emit = defineEmits(['select', 'close']);
 const assets = ref([]);
 const query = ref('');

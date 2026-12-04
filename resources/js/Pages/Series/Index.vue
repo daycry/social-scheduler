@@ -33,7 +33,7 @@ const form = ref({
     requires_approval: false,
     targets: {}, // account_id -> content_type seleccionado
 });
-const brand = computed(() => props.brands.find((b) => b.id === Number(form.value.brand_id)));
+const brand = computed(() => props.brands.find((b) => b.id === form.value.brand_id));
 const message = ref('');
 const error = ref('');
 const errors = ref({});
@@ -82,7 +82,7 @@ const create = async () => {
         ends_on: f.end_mode === 'date' ? f.ends_on || null : null,
         max_occurrences: f.end_mode === 'count' ? Number(f.max_occurrences) || null : null,
         requires_approval: f.requires_approval,
-        targets: Object.entries(f.targets).map(([id, type]) => ({ account_id: Number(id), content_type: type })),
+        targets: Object.entries(f.targets).map(([id, type]) => ({ account_id: id, content_type: type })),
     };
     const result = await workflowRequest('POST', route('workflow.series.store'), body);
     busy.value = false;

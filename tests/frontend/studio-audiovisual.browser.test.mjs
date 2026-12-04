@@ -30,8 +30,8 @@ after(async () => { await browser?.close(); });
 
 test('offline frames never open audio decoders or play media and hold strictly inside trimEnd', async () => {
     const input = { schema_version: 2, width: 100, height: 100, timeline: { fps: 30,
-        audio_tracks: [{ id: 'music', asset_id: 99, start: 0, duration: 4 }] }, pages: [
-        { id: 'p', duration: 4, background: '#ffffff', elements: [newElement('video', { id: 'v', asset_id: 1,
+        audio_tracks: [{ id: 'music', asset_id: '01938900-0000-7000-8000-000000000099', start: 0, duration: 4 }] }, pages: [
+        { id: 'p', duration: 4, background: '#ffffff', elements: [newElement('video', { id: 'v', asset_id: '01938900-0000-7000-8000-000000000001',
             x: 0, y: 0, width: 64, height: 64, trimStart: 0, trimEnd: 1, muted: false })] },
     ] };
     const result = await page.evaluate(async doc => {
@@ -44,7 +44,7 @@ test('offline frames never open audio decoders or play media and hold strictly i
         const before = JSON.stringify(doc), pixels = [], times = [];
         try {
             preview = await OfflinePreview.createTimelinePreview(canvas, { document: doc, offline: true,
-                assets: [{ id: 1, kind: 'video', status: 'listo', duration: 4, studio_url: 'http://av-preview.invalid/video' }] });
+                assets: [{ id: '01938900-0000-7000-8000-000000000001', index: 1, kind: 'video', status: 'listo', duration: 4, studio_url: 'http://av-preview.invalid/video' }] });
             for (const time of [0.5, 0.9, 1, 2, 3.9]) {
                 await preview.seek(time, { play: true });
                 pixels.push(Array.from(canvas.getContext('2d').getImageData(10, 10, 1, 1).data));

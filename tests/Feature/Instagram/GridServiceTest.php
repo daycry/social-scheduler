@@ -51,9 +51,9 @@ it('pone las programadas arriba (la mas tardia primero) y despues las publicadas
 
     expect($r['error'])->toBeNull()
         ->and(array_column($r['items'], 'kind'))->toBe(['scheduled', 'scheduled', 'published', 'published'])
-        ->and(array_column($r['items'], 'target_id'))->toBe([$b->id, $a->id, null, null])
+        ->and(array_column($r['items'], 'target_id'))->toBe([$b->uuid, $a->uuid, null, null])
         ->and($r['items'][0]['image_url'])->not->toBeNull()
-        ->and($r['items'][0]['post_id'])->toBe($b->post_id)
+        ->and($r['items'][0]['post_id'])->toBe($b->post->uuid)
         ->and(array_column($r['items'], 'id'))->toContain('P1', 'P2');
 });
 
@@ -66,7 +66,7 @@ it('una Story programada no aparece (CA-09) y un Reel solo con compartir en el f
 
     $r = $this->svc->build($this->user, $this->ig);
 
-    expect(array_column($r['items'], 'target_id'))->toBe([$reelDefault->id, $reelFeed->id])
+    expect(array_column($r['items'], 'target_id'))->toBe([$reelDefault->uuid, $reelFeed->uuid])
         ->and($r['items'][0]['type'])->toBe('VIDEO')->and($r['items'][0]['video_url'])->not->toBeNull();
 });
 
@@ -129,7 +129,7 @@ it('un destino publicando o procesando sigue en la cuadricula', function () {
     gridTarget($this, ContentType::InstagramImage, '2026-11-07 10:00:00', ['status' => PostStatus::Published]);
     gridTarget($this, ContentType::InstagramImage, '2026-11-08 10:00:00', ['status' => PostStatus::Failed]);
 
-    expect(array_column($this->svc->build($this->user, $this->ig)['items'], 'target_id'))->toBe([$b->id, $a->id]);
+    expect(array_column($this->svc->build($this->user, $this->ig)['items'], 'target_id'))->toBe([$b->uuid, $a->uuid]);
 });
 
 it('pide solo grid_published elementos y respeta la configuracion de la cache', function () {
@@ -153,5 +153,5 @@ it('lista las cuentas de Instagram ACTIVAS de la marca para el selector (las des
 
     $accounts = $this->svc->accounts($this->brand);
 
-    expect($accounts)->toHaveCount(1)->and($accounts[0])->toMatchArray(['id' => $this->ig->id, 'name' => 'Marca IG']);
+    expect($accounts)->toHaveCount(1)->and($accounts[0])->toMatchArray(['id' => $this->ig->uuid, 'name' => 'Marca IG']);
 });

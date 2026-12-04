@@ -1,3 +1,4 @@
+import { isPublicId } from './public-id.js';
 import { normalizeChartBinding } from './chart-binding.js';
 import { normalizeBarChartOptions } from './bar-geometry.js';
 import { FONT_WEIGHT_MESSAGE, STUDIO_FONT_WEIGHTS } from './font-weights.js';
@@ -72,7 +73,7 @@ export function normalizeChartSpec(value) {
     }
     if (typeof style.fontFamily !== 'string' || !/^[\p{L}\p{N}][\p{L}\p{N} .,_-]{0,99}$/u.test(style.fontFamily) || /[\r\n]/.test(style.fontFamily)
         || /(?:^|,)\s*StudioFont_/i.test(style.fontFamily)) fail('chart.style.fontFamily', 'familia tipográfica inválida o reservada.');
-    if (Object.hasOwn(style, 'font_id')) numeric(style.font_id, 1, Number.MAX_SAFE_INTEGER, 'chart.style.font_id', true);
+    if (Object.hasOwn(style, 'font_id') && !isPublicId(style.font_id)) fail('chart.style.font_id', 'debe ser un UUID.');
     numeric(style.fontSize, 8, 72, 'chart.style.fontSize');
     numeric(style.category_label_limit, 1, 80, 'chart.style.category_label_limit', true);
     for (const key of ['text_color', 'axis_color', 'grid_color', 'background']) hex(style[key], `chart.style.${key}`);

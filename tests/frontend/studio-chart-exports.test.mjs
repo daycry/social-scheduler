@@ -1,3 +1,4 @@
+const uuid = id => `01938900-0000-7000-8000-${String(id).padStart(12, '0')}`;
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -12,12 +13,12 @@ async function fixture() {
  const output=path.join(root,'studio-exports/1/7/11111111-1111-4111-8111-111111111111');
  await fs.mkdir(path.join(output,'datasets'),{recursive:true});
  const bytes=Buffer.from('{"columns":[],"rows":[]}');const sha256=digest(bytes);
- const descriptor={id:1,revision:2,sha256,bytes:bytes.length,name:`datasets/1-2-${sha256}.json`};
+ const descriptor={id:'01938900-0000-7000-8000-000000000001',revision:2,sha256,bytes:bytes.length,name:`datasets/01938900-0000-7000-8000-000000000001-2-${sha256}.json`};
  await fs.writeFile(path.join(output,descriptor.name),bytes,{flag:'wx'});
  return {output,descriptor};
 }
 async function prepare(output,descriptors, fileSystem = fs) {
- return prepareStudioRenderInput({chartFiles:descriptors,brandId:1},output,fileSystem);
+ return prepareStudioRenderInput({chartFiles:descriptors,brandId:'01938900-0000-7000-8000-000000000001'},output,fileSystem);
 }
 test('server maps verified canonical chart files to closed synthetic URLs and removes private names',async()=>{
  const {output,descriptor}=await fixture();const {input,resources}=await prepare(output,[descriptor]);
@@ -27,7 +28,7 @@ test('server maps verified canonical chart files to closed synthetic URLs and re
 });
 test('server rejects traversal unknown fields SHA size and symlink chart files',async()=>{
  const {output,descriptor}=await fixture();
- for(const patch of [{name:'../escape.json'},{extra:'private'},{bytes:descriptor.bytes+1},{sha256:'a'.repeat(64)}, {id:0}]) await assert.rejects(prepare(output,[{...descriptor,...patch}]));
+ for(const patch of [{name:'../escape.json'},{extra:'private'},{bytes:descriptor.bytes+1},{sha256:'a'.repeat(64)}, {id:'01938900-0000-7000-8000-000000000000'}]) await assert.rejects(prepare(output,[{...descriptor,...patch}]));
  await fs.writeFile(path.join(output,descriptor.name),'corrupt');await assert.rejects(prepare(output,[descriptor]));
  await assert.rejects(prepare(output,Array(33).fill(descriptor)));
 });
@@ -57,7 +58,7 @@ test('isolated render creates an explicitly offline registry and disposes only i
  const own={dispose(){disposed++;}};
  const run=new AsyncFunction('exportDesign','createChartResources','setStudioFontLibraryUrls','configureStudioRenderCache',body);
  await run(async(_doc,options)=>{passed=options;throw new Error('export failed');},options=>{opts=options;return own;},()=>{},configureStudioRenderCache);
- await assert.rejects(globalThis.renderStudioFiles({document:{pages:[{elements:[{type:'chart'}]}]},assets:[],brandId:7,chartDescriptors:[]}),/export failed/);
+ await assert.rejects(globalThis.renderStudioFiles({document:{pages:[{elements:[{type:'chart'}]}]},assets:[],brandId:'01938900-0000-7000-8000-000000000007',chartDescriptors:[]}),/export failed/);
  assert.equal(opts.offline,true);assert.deepEqual(opts.descriptors,[]);assert.equal(passed.chartResources,own);assert.equal(disposed,1);
 });
 test('server rejects non UUID export attempts even with no chart files',async()=>{
@@ -72,7 +73,7 @@ test('server rejects a symlink at any dataset ancestor before reading bytes',asy
 });
 test('dataset aggregate budget is independent and checked before file reads',async()=>{
  const {output,descriptor}=await fixture();let reads=0;
- const descriptors=[1,2].map(id=>({...descriptor,id,name:`datasets/${id}-2-${descriptor.sha256}.json`,bytes:32000001}));
+ const descriptors=[1,2].map(uuid).map(id=>({...descriptor,id,name:`datasets/${id}-2-${descriptor.sha256}.json`,bytes:32000001}));
  await assert.rejects(prepare(output,descriptors,{...fs,readFile:async()=>{reads++;}}),/64 MB/);assert.equal(reads,0);
 });
 test('exportDesign shares one editor chart context across selected SVG pages',async()=>{
@@ -91,38 +92,38 @@ test('completed resource LRU admits reference 33 while preserving delivered snap
  const sha256=digest(bytes);let calls=0;
  // Supply an explicit same-origin response wrapper without Node's readonly Response.url.
  const response=()=>({status:200,url:'https://studio.test/data',headers:new Headers({'content-type':'application/json'}),body:new ReadableStream({start(c){c.enqueue(bytes);c.close();}})});
- const cache=createChartResources({brandId:1,fetchImpl:async()=>{calls++;return response();}});
+ const cache=createChartResources({brandId:'01938900-0000-7000-8000-000000000001',fetchImpl:async()=>{calls++;return response();}});
  let first;
- for(let id=1;id<=33;id++){const snapshot=await cache.resolve({id,revision:1,sha256});if(id===1)first=snapshot;}
+ for(let id=1;id<=33;id++){const snapshot=await cache.resolve({id:uuid(id),revision:1,sha256});if(id===1)first=snapshot;}
  assert.equal(first.table.rows[0].values[0],'A');assert.equal(cache.stats().resources,32);
- await cache.resolve({id:33,revision:1,sha256});assert.equal(calls,33);
- await cache.resolve({id:1,revision:1,sha256});assert.equal(calls,34);cache.dispose();
+ await cache.resolve({id:'01938900-0000-7000-8000-000000000033',revision:1,sha256});assert.equal(calls,33);
+ await cache.resolve({id:'01938900-0000-7000-8000-000000000001',revision:1,sha256});assert.equal(calls,34);cache.dispose();
 });
 test('completed resource LRU releases canonical byte quota for a new pinned revision',async()=>{
  let code=await fs.readFile(new URL('../../resources/js/Studio/chart-resources.js',import.meta.url),'utf8');
  const bytes=new TextEncoder().encode('{"columns":[{"id":"cat","label":"Category"}],"rows":[{"id":"r","values":["A"]}]}');
  // Scale only the canonical accounting limits; exercise actual byte loading/hash/parser with tiny snapshots.
  code=code.replace('MAX_BYTES = 52000000, TOTAL_BYTES = 64000000',`MAX_BYTES = ${bytes.length}, TOTAL_BYTES = ${Math.floor(bytes.length*64/52)}`);
- code=code.replaceAll("'./dataset-table.js'",JSON.stringify(new URL('../../resources/js/Studio/dataset-table.js',import.meta.url).href)).replaceAll("'./chart-binding.js'",JSON.stringify(new URL('../../resources/js/Studio/chart-binding.js',import.meta.url).href)).replaceAll("'./bar-geometry.js'",JSON.stringify(new URL('../../resources/js/Studio/bar-geometry.js',import.meta.url).href));
+ code=code.replace(/from '\.\/([^']+)'/g,(_specifier,file)=>`from ${JSON.stringify(new URL('../../resources/js/Studio/'+file,import.meta.url).href)}`);
  const {createChartResources}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
  globalThis.location=new URL('https://studio.test/editor');const sha256=digest(bytes);let calls=0;
- const cache=createChartResources({brandId:1,fetchImpl:async()=>{calls++;return {status:200,url:'https://studio.test/data',headers:new Headers({'content-type':'application/json'}),body:new ReadableStream({start(c){c.enqueue(bytes);c.close();}})};}});
- const first=await cache.resolve({id:1,revision:1,sha256});await cache.resolve({id:1,revision:2,sha256});
+ const cache=createChartResources({brandId:'01938900-0000-7000-8000-000000000001',fetchImpl:async()=>{calls++;return {status:200,url:'https://studio.test/data',headers:new Headers({'content-type':'application/json'}),body:new ReadableStream({start(c){c.enqueue(bytes);c.close();}})};}});
+ const first=await cache.resolve({id:'01938900-0000-7000-8000-000000000001',revision:1,sha256});await cache.resolve({id:'01938900-0000-7000-8000-000000000001',revision:2,sha256});
  assert.equal(cache.stats().bytes,bytes.length);assert.equal(cache.stats().resources,1);assert.equal(calls,2);assert.equal(first.table.rows.length,1);cache.dispose();
 });
 test('using a cached projection keeps its completed resource recently used',async()=>{
  const {createChartResources}=await import('../../resources/js/Studio/chart-resources.js');globalThis.location=new URL('https://studio.test/editor');
  const bytes=new TextEncoder().encode('{"columns":[{"id":"cat","label":"Category"},{"id":"val","label":"Value"}],"rows":[{"id":"r","values":["A",1]}]}');
- const sha256=digest(bytes);let calls=0;const cache=createChartResources({brandId:1,fetchImpl:async()=>{calls++;return {status:200,url:'https://studio.test/data',headers:new Headers({'content-type':'application/json'}),body:new ReadableStream({start(c){c.enqueue(bytes);c.close();}})};}});
- const binding={dataset:{id:1,revision:1,sha256},category_column:'cat',series_columns:['val']};
+ const sha256=digest(bytes);let calls=0;const cache=createChartResources({brandId:'01938900-0000-7000-8000-000000000001',fetchImpl:async()=>{calls++;return {status:200,url:'https://studio.test/data',headers:new Headers({'content-type':'application/json'}),body:new ReadableStream({start(c){c.enqueue(bytes);c.close();}})};}});
+ const binding={dataset:{id:'01938900-0000-7000-8000-000000000001',revision:1,sha256},category_column:'cat',series_columns:['val']};
  const first=await cache.prepare(binding);
- for(let id=2;id<=32;id++)await cache.resolve({id,revision:1,sha256});
- assert.equal(await cache.prepare(binding),first);await cache.resolve({id:33,revision:1,sha256});
+ for(let id=2;id<=32;id++)await cache.resolve({id:uuid(id),revision:1,sha256});
+ assert.equal(await cache.prepare(binding),first);await cache.resolve({id:'01938900-0000-7000-8000-000000000033',revision:1,sha256});
  assert.equal(await cache.prepare(binding),first);assert.equal(calls,33);cache.dispose();
 });
 test('descriptor identities reject trailing newline before filesystem access',async()=>{
  const {output,descriptor}=await fixture();let stats=0;
- const sha256=descriptor.sha256+'\n';const bad={...descriptor,sha256,name:`datasets/1-2-${sha256}.json`};
+ const sha256=descriptor.sha256+'\n';const bad={...descriptor,sha256,name:`datasets/01938900-0000-7000-8000-000000000001-2-${sha256}.json`};
  await assert.rejects(prepare(output,[bad],{...fs,lstat:async(...args)=>{stats++;return fs.lstat(...args);}}));assert.equal(stats,0);
  await assert.rejects(prepare(output+'\n',[]));
 });
@@ -130,7 +131,7 @@ test('descriptor identities reject trailing newline before filesystem access',as
 test('exportDesign checks selected temporal pages together before producing any page',async()=>{
  const {assertChartDocumentBudget}=await import('../../resources/js/Studio/chart-scene.js');
  const body=await loadBody('resources/js/Studio/exports.js');let renders=0,fonts=0,resolves=0;
- const ref={id:1,revision:1,sha256:'1'.repeat(64)};
+ const ref={id:'01938900-0000-7000-8000-000000000001',revision:1,sha256:'1'.repeat(64)};
  const chart={type:'chart',chart:{binding:{dataset:ref,category_column:'cat',series_columns:['val']}}};
  const document={schema_version:2,width:800,height:500,timeline:{fps:30},pages:Array.from({length:5},(_,i)=>({id:`p${i}`,duration:1,elements:Array.from({length:100},(_,j)=>({...chart,id:`chart-${i}-${j}`}))}))};
  const registry={describe:async reference=>{resolves++;return Object.freeze({...reference,bytes:512,row_count:107,column_count:2});}};
@@ -141,7 +142,7 @@ test('exportDesign checks selected temporal pages together before producing any 
 });
 test('exportDesign invokes document preflight once and preserves resource failures before rendering',async()=>{
  const body=await loadBody('resources/js/Studio/exports.js');let calls=0,renders=0;
- const chart={type:'chart',chart:{binding:{dataset:{id:1,revision:1,sha256:'1'.repeat(64)},category_column:'cat',series_columns:['val']}}};
+ const chart={type:'chart',chart:{binding:{dataset:{id:'01938900-0000-7000-8000-000000000001',revision:1,sha256:'1'.repeat(64)},category_column:'cat',series_columns:['val']}}};
  const document={schema_version:2,width:800,height:500,timeline:{fps:30},pages:[{id:'p',duration:1,elements:[{type:'group',elements:[chart]}]},{id:'q',duration:1,elements:[chart]}]};
  const registry={};const controller=new AbortController();const sentinel=new Error('snapshot unavailable');let fail=false;
  const run=new AsyncFunction('validateDocument','selectPages','frameTimes','frameElements','renderStudioFrame','StudioDocumentError','createStudioFontRegistry','assertChartDocumentBudget',body+';return exportDesign;');
@@ -158,8 +159,8 @@ test('selected page budget never resolves an unselected offline chart reference'
  const {createChartResources}=await import('../../resources/js/Studio/chart-resources.js');globalThis.location=new URL('https://studio.test/editor');
  const bytes=new TextEncoder().encode('{"columns":[{"id":"cat","label":"Category"},{"id":"val","label":"Value"}],"rows":[{"id":"r","values":["A",1]}]}');
  const sha256=digest(bytes);let fetches=0,renders=0;
- const registry=createChartResources({brandId:1,offline:true,descriptors:[{id:1,revision:1,sha256,bytes:bytes.length,url:'https://studio.test/selected'}],fetchImpl:async()=>{fetches++;return {status:200,url:'https://studio.test/selected',headers:new Headers({'content-type':'application/json'}),body:new ReadableStream({start(c){c.enqueue(bytes);c.close();}})};}});
- const chart=id=>({type:'chart',chart:{binding:{dataset:{id,revision:1,sha256},category_column:'cat',series_columns:['val']}}});
+ const registry=createChartResources({brandId:'01938900-0000-7000-8000-000000000001',offline:true,descriptors:[{id:'01938900-0000-7000-8000-000000000001',revision:1,sha256,bytes:bytes.length,url:'https://studio.test/selected'}],fetchImpl:async()=>{fetches++;return {status:200,url:'https://studio.test/selected',headers:new Headers({'content-type':'application/json'}),body:new ReadableStream({start(c){c.enqueue(bytes);c.close();}})};}});
+ const chart=id=>({type:'chart',chart:{binding:{dataset:{id:uuid(id),revision:1,sha256},category_column:'cat',series_columns:['val']}}});
  const document={schema_version:2,width:800,height:500,timeline:{fps:30},pages:[{id:'p',duration:1,elements:[chart(1)]},{id:'hidden',duration:1,elements:[chart(2)]}]};
  const body=await loadBody('resources/js/Studio/exports.js');
  const run=new AsyncFunction('validateDocument','selectPages','frameTimes','frameElements','renderStudioFrame','StudioDocumentError','createStudioFontRegistry','assertChartDocumentBudget',body+';return exportDesign;');
@@ -173,7 +174,7 @@ test('real frame and page render functions keep unselected chart refs offline in
  const {compileTimeline}=await import('../../resources/js/Studio/timeline.js');
  globalThis.location=new URL('https://studio.test/editor');
  const bytes=new TextEncoder().encode('{"columns":[{"id":"cat","label":"Category"},{"id":"val","label":"Value"}],"rows":[{"id":"r","values":["A",1]}]}');const sha256=digest(bytes);let fetches=0;
- const registry=createChartResources({brandId:1,offline:true,descriptors:[{id:1,revision:1,sha256,bytes:bytes.length,url:'https://studio.test/selected'}],fetchImpl:async()=>{fetches++;return {status:200,url:'https://studio.test/selected',headers:new Headers({'content-type':'application/json'}),body:new ReadableStream({start(c){c.enqueue(bytes);c.close();}})};}});
+ const registry=createChartResources({brandId:'01938900-0000-7000-8000-000000000001',offline:true,descriptors:[{id:'01938900-0000-7000-8000-000000000001',revision:1,sha256,bytes:bytes.length,url:'https://studio.test/selected'}],fetchImpl:async()=>{fetches++;return {status:200,url:'https://studio.test/selected',headers:new Headers({'content-type':'application/json'}),body:new ReadableStream({start(c){c.enqueue(bytes);c.close();}})};}});
  const canvasSource=await fs.readFile(new URL('../../resources/js/Studio/canvas.js',import.meta.url),'utf8');
  const pageBody=canvasSource.slice(canvasSource.indexOf('export async function renderStudioPage('),canvasSource.indexOf('export async function createStudioCanvas(')).replace('export async function','async function');
  class CanvasMock {constructor(_element,options){Object.assign(this,options);this.objects=[];}setViewportTransform(){}add(value){this.objects.push(value);}renderAll(){}getObjects(){return this.objects;}getZoom(){return 1;}toSVG(){return '<svg/>';}async dispose(){}}
@@ -186,7 +187,7 @@ test('real frame and page render functions keep unselected chart refs offline in
  const exportBody=await loadBody('resources/js/Studio/exports.js');
  const exportRun=new AsyncFunction('validateDocument','selectPages','frameTimes','frameElements','renderStudioFrame','StudioDocumentError','createStudioFontRegistry','assertChartDocumentBudget','Group','FabricImage',exportBody+';return exportDesign;');
  const exportDesign=await exportRun(x=>x,(d,ids)=>d.pages.filter(p=>ids.includes(p.id)),frameTimes,frameElements,renderStudioFrame,Error,fontRegistry,assertChartDocumentBudget,class {},class {});
- const chart=id=>({type:'chart',chart:{binding:{dataset:{id,revision:1,sha256},category_column:'cat',series_columns:['val']}}});
+ const chart=id=>({type:'chart',chart:{binding:{dataset:{id:uuid(id),revision:1,sha256},category_column:'cat',series_columns:['val']}}});
  const oldDocument=globalThis.document;globalThis.document={createElement:()=>({})};
  try {
   for(const schema_version of [1,2]) {

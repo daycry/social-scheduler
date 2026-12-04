@@ -131,7 +131,7 @@ test('the real editor payload (with kit_revision) coalesces autosaves through HT
         Route::getRoutes()->refreshActionLookups();
     }
     config(['studio.revisions.min_interval_seconds' => 300]);
-    $url = '/studio/designs/'.$this->design->id;
+    $url = '/studio/designs/'.$this->design->uuid;
     $payload = fn (string $text, int $revision) => ['name' => 'Diseño', 'document' => retentionDocument($text), 'revision' => $revision, 'is_template' => false, 'folder_id' => null, 'kit_revision' => 1, 'autosave' => true];
 
     $this->patchJson($url, $payload('a', 1))->assertOk();
@@ -291,9 +291,9 @@ test('the 409 reaches the web and the API clients with the current revision', fu
     }
     $design = mergedAwayDesign($this);
 
-    $this->postJson('/studio/designs/'.$design->id.'/render', ['revision' => 2, 'format' => 'png', 'pages' => ['page_1']])
+    $this->postJson('/studio/designs/'.$design->uuid.'/render', ['revision' => 2, 'format' => 'png', 'pages' => ['page_1']])
         ->assertStatus(409)->assertJsonPath('current_revision', 4);
-    $this->postJson('/studio/designs/'.$design->id.'/render', ['revision' => 999, 'format' => 'png', 'pages' => ['page_1']])->assertStatus(422);
+    $this->postJson('/studio/designs/'.$design->uuid.'/render', ['revision' => 999, 'format' => 'png', 'pages' => ['page_1']])->assertStatus(422);
 });
 
 test('a revision removed between validating and inserting the export rolls the export back with the same 409', function () {

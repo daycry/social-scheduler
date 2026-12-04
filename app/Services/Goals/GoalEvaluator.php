@@ -67,7 +67,6 @@ final class GoalEvaluator
                 'title' => $goal->name, 'message' => $message.' Periodo: '.$value['period'].'.',
                 'period' => $value['period'], 'value' => $value['current'],
                 'expires_at' => $value['expires_at'] ?? null,
-                'url' => route('goals.index', ['brand_id' => $goal->brand_id], false),
             ];
             $event = new GoalAlertEvent;
             $event->forceFill(['user_id' => $user->id, 'goal_id' => $goal->id, 'period_key' => $key, 'payload' => $payload])->save();

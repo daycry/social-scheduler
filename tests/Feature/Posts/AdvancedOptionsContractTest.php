@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Support\McpClient;
 use Tests\Support\NewNetworksFake;
+use Tests\Support\PostInputFixture;
 
 uses(McpClient::class);
 
@@ -58,18 +59,19 @@ function aocCreate(string $channel, array $payload): array
     $t = test();
     app('auth')->forgetGuards();
     if ($channel === 'web') {
-        $t->actingAs($t->user)->post(route('brands.posts.store', $t->brand), $payload);
+        $t->actingAs($t->user)->post(route('brands.posts.store', $t->brand), PostInputFixture::forHttp($payload));
 
         return ['ok' => aocWebErrors() === [], 'errors' => aocWebErrors(), 'id' => Post::withoutUserScope()->latest('id')->value('id')];
     }
     if ($channel === 'api') {
-        $r = $t->withToken($t->key)->postJson('/api/v1/brands/'.$t->brand->id.'/posts', $payload);
+        $r = $t->withToken($t->key)->postJson('/api/v1/brands/'.$t->brand->uuid.'/posts', PostInputFixture::forHttp($payload));
 
-        return ['ok' => $r->status() === 201, 'errors' => $r->json('errors') ?? [], 'id' => $r->json('id')];
+        return ['ok' => $r->status() === 201, 'errors' => $r->json('errors') ?? [], 'id' => Post::withoutUserScope()->where('uuid', $r->json('id'))->value('id')];
     }
-    [$err, $data] = $t->callTool($t->key, 'create_post', ['brand_id' => $t->brand->id, 'media_ids' => $payload['media']] + collect($payload)->except('media')->all());
+    $payload = PostInputFixture::forHttp($payload);
+    [$err, $data] = $t->callTool($t->key, 'create_post', ['brand_id' => $t->brand->uuid, 'media_ids' => $payload['media']] + collect($payload)->except('media')->all());
 
-    return ['ok' => ! $err, 'errors' => $err ? ['mcp' => [$data]] : [], 'id' => $data['id'] ?? null];
+    return ['ok' => ! $err, 'errors' => $err ? ['mcp' => [$data]] : [], 'id' => $err ? null : Post::withoutUserScope()->where('uuid', $data['id'])->value('id')];
 }
 
 function aocOptions(int $postId): array
@@ -131,30 +133,30 @@ test('T-18 paridad: la web y el MCP anuncian las redes nuevas con sus tipos y ca
     app('auth')->forgetGuards();
     $this->actingAs($this->user)->get(route('brands.posts.create', $this->brand))->assertInertia(function (Assert $page) {
         $accounts = collect($page->toArray()['props']['accounts'])->keyBy('id');
-        expect($accounts[$this->li->id]['linkedin']['kind'])->toBe('profile')->and($accounts[$this->li->id]['linkedin']['visibilities'])->toBe(['PUBLIC', 'CONNECTIONS'])
-            ->and($accounts[$this->page->id]['linkedin']['visibilities'])->toBe(['PUBLIC'])
-            ->and($accounts[$this->pin->id]['pinterest']['boards'])->toBe([['id' => '549755885175', 'name' => 'Recetas']])
-            ->and($accounts[$this->pin->id]['pinterest']['board_required'])->toBeTrue()
-            ->and($accounts[$this->ig->id]['instagram_presets']['location_id'])->toBeTrue()
-            ->and($accounts[$this->ig->id]['instagram_presets']['user_tags']['max'])->toBe(20)
-            ->and($accounts[$this->ig->id]['linkedin'])->toBeNull();
+        expect($accounts[$this->li->uuid]['linkedin']['kind'])->toBe('profile')->and($accounts[$this->li->uuid]['linkedin']['visibilities'])->toBe(['PUBLIC', 'CONNECTIONS'])
+            ->and($accounts[$this->page->uuid]['linkedin']['visibilities'])->toBe(['PUBLIC'])
+            ->and($accounts[$this->pin->uuid]['pinterest']['boards'])->toBe([['id' => '549755885175', 'name' => 'Recetas']])
+            ->and($accounts[$this->pin->uuid]['pinterest']['board_required'])->toBeTrue()
+            ->and($accounts[$this->ig->uuid]['instagram_presets']['location_id'])->toBeTrue()
+            ->and($accounts[$this->ig->uuid]['instagram_presets']['user_tags']['max'])->toBe(20)
+            ->and($accounts[$this->ig->uuid]['linkedin'])->toBeNull();
     });
 
-    [, $data] = $this->callTool($this->key, 'list_accounts', ['brand_id' => $this->brand->id]);
+    [, $data] = $this->callTool($this->key, 'list_accounts', ['brand_id' => $this->brand->uuid]);
     $byId = collect($data['accounts'])->keyBy('id');
-    expect($byId[$this->li->id]['content_types'])->toBe(['linkedin_text', 'linkedin_image', 'linkedin_carousel', 'linkedin_video'])
-        ->and($byId[$this->li->id]['available'])->toBeTrue()
-        ->and($byId[$this->page->id]['linkedin']['visibilities'])->toBe(['PUBLIC'])
-        ->and($byId[$this->pin->id]['content_types'])->toBe(['pinterest_pin', 'pinterest_carousel', 'pinterest_video'])
-        ->and($byId[$this->pin->id]['pinterest']['boards'][0]['name'])->toBe('Recetas')
-        ->and($byId[$this->ig->id]['instagram_presets']['user_tags']['content_types'])->toBe(['instagram_image']);
+    expect($byId[$this->li->uuid]['content_types'])->toBe(['linkedin_text', 'linkedin_image', 'linkedin_carousel', 'linkedin_video'])
+        ->and($byId[$this->li->uuid]['available'])->toBeTrue()
+        ->and($byId[$this->page->uuid]['linkedin']['visibilities'])->toBe(['PUBLIC'])
+        ->and($byId[$this->pin->uuid]['content_types'])->toBe(['pinterest_pin', 'pinterest_carousel', 'pinterest_video'])
+        ->and($byId[$this->pin->uuid]['pinterest']['boards'][0]['name'])->toBe('Recetas')
+        ->and($byId[$this->ig->uuid]['instagram_presets']['user_tags']['content_types'])->toBe(['instagram_image']);
 });
 
 test('T-18: sin las credenciales de la app, la red sale no configurada y create_post la rechaza', function () {
     config(['services.pinterest.client_id' => '']);
 
-    [, $data] = $this->callTool($this->key, 'list_accounts', ['brand_id' => $this->brand->id]);
-    $pin = collect($data['accounts'])->firstWhere('id', $this->pin->id);
+    [, $data] = $this->callTool($this->key, 'list_accounts', ['brand_id' => $this->brand->uuid]);
+    $pin = collect($data['accounts'])->firstWhere('id', $this->pin->uuid);
     expect($pin['available'])->toBeFalse()->and($pin['content_types'])->toBe([]);
 
     $r = aocCreate('api', aocPayload([['account_id' => $this->pin->id, 'content_type' => 'pinterest_pin', 'options' => ['pinterest_board_id' => '1']]]));
@@ -178,12 +180,12 @@ test('T-18: el compositor anuncia can_comment y el motivo, y Conexiones el aviso
 
     $this->actingAs($this->user)->get(route('brands.posts.create', $this->brand))->assertInertia(function (Assert $page) {
         $accounts = collect($page->toArray()['props']['accounts'])->keyBy('id');
-        expect($accounts[$this->li->id]['can_comment'])->toBeFalse()->and($accounts[$this->li->id]['comment_note'])->toContain('r_member_social')
-            ->and($accounts[$this->page->id]['can_comment'])->toBeTrue()->and($accounts[$this->page->id]['comment_note'])->toBeNull();
+        expect($accounts[$this->li->uuid]['can_comment'])->toBeFalse()->and($accounts[$this->li->uuid]['comment_note'])->toContain('r_member_social')
+            ->and($accounts[$this->page->uuid]['can_comment'])->toBeTrue()->and($accounts[$this->page->uuid]['comment_note'])->toBeNull();
     });
     $this->actingAs($this->user)->get(route('brands.connections.index', $this->brand))->assertInertia(function (Assert $page) use ($far, $refreshable) {
         $accounts = collect($page->toArray()['props']['accounts'])->keyBy('id');
-        expect($accounts[$this->li->id]['reconnect_before'])->not->toBeNull()->and($accounts[$this->li->id]['status'])->toBe('activa')
-            ->and($accounts[$far->id]['reconnect_before'])->toBeNull()->and($accounts[$refreshable->id]['reconnect_before'])->toBeNull();
+        expect($accounts[$this->li->uuid]['reconnect_before'])->not->toBeNull()->and($accounts[$this->li->uuid]['status'])->toBe('activa')
+            ->and($accounts[$far->uuid]['reconnect_before'])->toBeNull()->and($accounts[$refreshable->uuid]['reconnect_before'])->toBeNull();
     });
 });

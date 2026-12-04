@@ -34,7 +34,7 @@ test('preview_design devuelve un JPEG acotado de la primera página de la revisi
     app(StudioService::class)->update($this->user, $this->design, ['name' => $this->design->name, 'document' => $updated, 'revision' => 1]);
     fakeDesignPreviewRender('cover', '#ff0000');
 
-    $arguments = ['design_id' => $this->design->id] + ($maxSide === null ? [] : ['max_side' => $maxSide]);
+    $arguments = ['design_id' => $this->design->uuid] + ($maxSide === null ? [] : ['max_side' => $maxSide]);
     [$error, $message, $response] = $this->callTool($this->key, 'preview_design', $arguments);
 
     expect($error)->toBeFalse((string) $message);
@@ -53,7 +53,7 @@ test('preview_design selecciona page_id en la revisión histórica indicada', fu
     fakeDesignPreviewRender('body', '#000000');
 
     [$error, $message, $response] = $this->callTool($this->key, 'preview_design', [
-        'design_id' => $this->design->id, 'page_id' => 'body', 'revision' => 1, 'max_side' => 384,
+        'design_id' => $this->design->uuid, 'page_id' => 'body', 'revision' => 1, 'max_side' => 384,
     ]);
 
     expect($error)->toBeFalse((string) $message);
@@ -64,10 +64,10 @@ test('preview_design selecciona page_id en la revisión histórica indicada', fu
 
 test('preview_design exige designs:read y oculta los diseños ajenos', function () {
     Process::fake();
-    $arguments = ['design_id' => $this->design->id];
+    $arguments = ['design_id' => $this->design->uuid];
     [$denied, $permission] = $this->callTool($this->mcpKey($this->user, ['designs:write']), 'preview_design', $arguments);
     [$hidden, $foreign] = $this->callTool($this->mcpKey(User::factory()->create(), ['designs:read']), 'preview_design', $arguments);
-    [$missing, $absent] = $this->callTool($this->key, 'preview_design', ['design_id' => $this->design->id + 1]);
+    [$missing, $absent] = $this->callTool($this->key, 'preview_design', ['design_id' => '01938900-0000-7000-8000-000000000999']);
 
     expect($denied)->toBeTrue()->and($permission)->toContain('designs:read')
         ->and($hidden)->toBeTrue()->and($missing)->toBeTrue()->and($foreign)->toBe($absent)->toContain('no encontrado');
@@ -77,7 +77,7 @@ test('preview_design exige designs:read y oculta los diseños ajenos', function 
 test('preview_design valida la selección y el límite antes de renderizar', function (array $arguments, ?string $field) {
     Process::fake();
     if ($field !== null) {
-        $arguments += ['design_id' => $this->design->id];
+        $arguments += ['design_id' => $this->design->uuid];
     }
 
     [$error, $message] = $this->callTool($this->key, 'preview_design', $arguments);
@@ -86,7 +86,7 @@ test('preview_design valida la selección y el límite antes de renderizar', fun
     Process::assertNothingRan();
 })->with([
     'sin origen' => [[], null],
-    'con dos orígenes' => [['export_id' => 1], 'exactamente uno'],
+    'con dos orígenes' => [['export_id' => '01938900-0000-7000-8000-000000000001'], 'exactamente uno'],
     'límite absoluto' => [['max_side' => 2049], '2048'],
     'página inexistente' => [['page_id' => 'missing'], 'page_id'],
     'revisión inexistente' => [['revision' => 99], 'revisión'],
@@ -102,7 +102,7 @@ test('preview_design informa del fallo de Chromium y borra sus archivos parciale
         return Process::result(errorOutput: 'detalle interno', exitCode: 1);
     });
 
-    [$error, $message] = $this->callTool($this->key, 'preview_design', ['design_id' => $this->design->id]);
+    [$error, $message] = $this->callTool($this->key, 'preview_design', ['design_id' => $this->design->uuid]);
 
     expect($error)->toBeTrue()->and($message)->toContain('renderizador')->not->toContain('detalle interno');
     expect($directory)->not->toBeNull()->and(is_dir($directory))->toBeFalse();
@@ -112,7 +112,7 @@ test('preview_design espera la cola, reutiliza el trabajo pendiente y entrega el
     Queue::fake();
     config(['studio.preview_wait_ms' => 10]);
     fakeDesignPreviewRender('cover', '#ffffff');
-    $args = ['design_id' => $this->design->id];
+    $args = ['design_id' => $this->design->uuid];
 
     [$timeout, $message] = $this->callTool($this->key, 'preview_design', $args);
     expect($timeout)->toBeTrue()->and($message)->toBe('La vista previa sigue en cola; vuelve a llamar en unos segundos');
@@ -143,7 +143,7 @@ test('preview_design espera la cola, reutiliza el trabajo pendiente y entrega el
 
 test('preview_design descarta la caché tras cambios del catálogo de la marca', function () {
     fakeDesignPreviewRender('cover', '#ffffff');
-    $args = ['design_id' => $this->design->id];
+    $args = ['design_id' => $this->design->uuid];
     $preview = function () use ($args): void {
         [$error, $message] = $this->callTool($this->key, 'preview_design', $args);
         expect($error)->toBeFalse((string) $message);
@@ -172,7 +172,7 @@ test('preview_design usa una cola asíncrona fuera de los tests aunque la conexi
     $this->app->instance('env', 'production');
     config(['queue.default' => 'sync', 'cache.default' => 'database', 'studio.preview_wait_ms' => 10]);
     fakeDesignPreviewRender('cover', '#ffffff');
-    $args = ['design_id' => $this->design->id];
+    $args = ['design_id' => $this->design->uuid];
 
     [$pending, $message] = $this->callTool($this->key, 'preview_design', $args);
     expect($pending)->toBeTrue()->and($message)->toContain('sigue en cola');
@@ -194,7 +194,7 @@ test('preview_design acepta el diseño compartido de get_design y comprueba el a
     $reader = User::factory()->create();
     $share = app(StudioCollab::class)->share($this->user, $this->design, $reader->email, 'reader');
     $key = $this->mcpKey($reader, ['designs:read']);
-    $args = ['design_id' => $this->design->id];
+    $args = ['design_id' => $this->design->uuid];
     [$getError, $design] = $this->callTool($key, 'get_design', $args);
     expect($getError)->toBeFalse()->and($design['role'])->toBe('reader');
     fakeDesignPreviewRender('cover', '#ffffff');
@@ -213,7 +213,7 @@ test('preview_design informa de la revisión podada como dato inválido', functi
     DesignRevision::ownedBy($this->user)->where('design_id', $this->design->id)->where('revision', 1)->delete();
     Process::fake();
 
-    [$error, $message] = $this->callTool($this->key, 'preview_design', ['design_id' => $this->design->id, 'revision' => 1]);
+    [$error, $message] = $this->callTool($this->key, 'preview_design', ['design_id' => $this->design->uuid, 'revision' => 1]);
 
     expect($error)->toBeTrue()->and($message)->toContain('revision', 'La revisión indicada ya no existe')->not->toContain('409');
     Process::assertNothingRan();
@@ -222,7 +222,7 @@ test('preview_design informa de la revisión podada como dato inválido', functi
 test('preview_design acepta un JPEG de página superior a dos MB a 2048 px', function () {
     fakeDesignPreviewRender('cover', '#ffffff', padding: 2_100_000);
 
-    [$error, $message, $response] = $this->callTool($this->key, 'preview_design', ['design_id' => $this->design->id, 'max_side' => 2048]);
+    [$error, $message, $response] = $this->callTool($this->key, 'preview_design', ['design_id' => $this->design->uuid, 'max_side' => 2048]);
 
     expect($error)->toBeFalse((string) $message);
     $response->assertJsonPath('result.content.0.mimeType', 'image/jpeg');
@@ -239,7 +239,7 @@ test('preview_design elimina los directorios de trabajo huérfanos de más de un
     touch($disk->path($old), time() - 3700);
     fakeDesignPreviewRender('cover', '#ffffff');
 
-    [$error, $message] = $this->callTool($this->key, 'preview_design', ['design_id' => $this->design->id]);
+    [$error, $message] = $this->callTool($this->key, 'preview_design', ['design_id' => $this->design->uuid]);
 
     expect($error)->toBeFalse((string) $message);
     expect($disk->directoryExists($old))->toBeFalse()->and($disk->directoryExists($recent))->toBeTrue();

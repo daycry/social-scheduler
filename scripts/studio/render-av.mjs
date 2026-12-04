@@ -70,8 +70,9 @@ try {
         segmentCount: plan.segments.length, segmentFrames: plan.options.segmentFrames, selection: plan.selection, render: plan.render,
         assetIds: [...assetIds], fontIds: [...fontIds], audioAssetIds: [...audioIds] };
     else if (phase === 'normalize') {
-        if (!audioIds.has(index)) throw new Error('invalid_request');
-        result = await prepareAudioSource({ ...common, asset: assets.find(asset => asset.id === index) });
+        const asset = assets.find(asset => asset.index === index);
+        if (!asset || !audioIds.has(asset.id)) throw new Error('invalid_request');
+        result = await prepareAudioSource({ ...common, asset });
     } else if (phase === 'render' || phase === 'mix') {
         const segment = plan.segments[index];
         if (!segment || (phase === 'mix' && (input.format === 'gif' || !plan.audio.length))) throw new Error('invalid_request');

@@ -8,7 +8,7 @@ import presets from '@/Studio/format-presets.json';
 import { STUDIO_RESIZE_MODES } from '@/Studio/resize-modes';
 
 defineOptions({ name: 'StudioBatchExportDialog' });
-const props = defineProps({ modelValue: Boolean, document: Object, designId: Number, watermark: { type: Object, default: null }, prepare: Function });
+const props = defineProps({ modelValue: Boolean, document: Object, designId: String, watermark: { type: Object, default: null }, prepare: Function });
 const emit = defineEmits(['update:modelValue', 'busy', 'conflict']);
 const client = createStudioExportClient();
 const labels = { pending: 'En cola', processing: 'Procesando', ready: 'Lista', failed: 'Error', cancelled: 'Cancelada' };

@@ -51,7 +51,7 @@ async function createScheduled(page: Page, seed: Seed, text: string, minutes = 1
     if (imageFile) {
         await page.getByRole('button', { name: /Tipo de contenido en Facebook/ }).click();
         await page.getByRole('option', { name: /^Foto/ }).click();
-        const uploaded = page.waitForResponse((response) => /\/media\/\d+\/upload$/.test(new URL(response.url()).pathname) && response.request().method() === 'PUT');
+        const uploaded = page.waitForResponse((response) => /\/media\/[a-f0-9-]{36}\/upload$/.test(new URL(response.url()).pathname) && response.request().method() === 'PUT');
         await page.locator('input[type="file"]').setInputFiles(imageFile);
         expect((await uploaded).status()).toBe(200);
     }
@@ -184,11 +184,11 @@ test('E2E-05 · reel demasiado largo rechazado sin guardar publicación', async 
     await page.getByRole('button', { name: /Tipo de contenido en Instagram/ }).click();
     await page.getByRole('option', { name: /^Reel/ }).click();
     const video = fixture<{ path: string }>('long-video', info.project.name);
-    const uploaded = page.waitForResponse((response) => /\/media\/\d+\/upload$/.test(new URL(response.url()).pathname) && response.request().method() === 'PUT');
+    const uploaded = page.waitForResponse((response) => /\/media\/[a-f0-9-]{36}\/upload$/.test(new URL(response.url()).pathname) && response.request().method() === 'PUT');
     await page.locator('input[type="file"]').setInputFiles(video.path);
     const uploadResponse = await uploaded;
     expect(uploadResponse.status()).toBe(200);
-    const uploadedId = Number(uploadResponse.url().match(/\/media\/(\d+)\/upload$/)![1]);
+    const uploadedId = uploadResponse.url().match(/\/media\/([a-f0-9-]{36})\/upload$/)![1];
     const asset = fixture('upload-meta', info.project.name, { assetId: uploadedId });
     expect(asset.duration).toBeGreaterThan(900);
     await page.getByLabel('Texto', { exact: true }).fill('e2e t43 reel rechazado');
@@ -399,7 +399,7 @@ test('API-01 · initialize, catálogo y flujo completo de herramientas con key v
     expect(JSON.stringify(accounts)).toContain('T43 Facebook');
     const content = { text: 'e2e t43 MCP original', schedule: true, scheduled_at: dateAt(5), media_ids: [], targets: [{ account_id: seed.accounts.facebook, content_type: 'facebook_text' }] };
     const created = await tool(page, key, 'create_post', { brand_id: seed.brandId, ...content });
-    expect(created.id).toBeGreaterThan(0);
+    expect(created.id).toMatch(/^[a-f0-9-]{36}$/);
     const updated = await tool(page, key, 'update_post', { post_id: created.id, ...content, text: 'e2e t43 MCP actualizado' });
     expect(updated.text).toBe('e2e t43 MCP actualizado');
     const calendar = await tool(page, key, 'get_calendar', { brand_id: seed.brandId });
@@ -410,7 +410,7 @@ test('API-01 · initialize, catálogo y flujo completo de herramientas con key v
     expect(postStats.id).toBe(created.id);
     expect(postStats.targets[0].metrics.views).toBeNull();
     const queued = await tool(page, key, 'generate_report', { brand_id: seed.brandId, format: 'csv' });
-    expect(queued.id).toBeGreaterThan(0);
+    expect(queued.id).toMatch(/^[a-f0-9-]{36}$/);
     fixture('worker', info.project.name);
     const ready = await tool(page, key, 'get_report', { report_id: queued.id });
     expect(ready.status).toBe('ready');

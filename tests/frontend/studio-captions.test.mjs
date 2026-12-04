@@ -84,7 +84,7 @@ function scene(collisions = false) {
     if (collisions) {
         doc.pages[0].id = 'cue_1';
         doc.pages[0].elements = [{ id: 'import_1', type: 'rect', x: 0, y: 0, width: 10, height: 10 }, { id: 'group', type: 'group', x: 0, y: 0, width: 20, height: 20, elements: [{ id: 'cue_2', type: 'rect', x: 0, y: 0, width: 10, height: 10 }] }];
-        doc.timeline.audio_tracks = [{ id: 'cue_3', asset_id: 123, start: 0, duration: 1 }];
+        doc.timeline.audio_tracks = [{ id: 'cue_3', asset_id: '01938900-0000-7000-8000-000000000123', start: 0, duration: 1 }];
     }
     return validateDocument(doc);
 }

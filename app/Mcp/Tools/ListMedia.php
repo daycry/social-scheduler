@@ -13,7 +13,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('list_media')]
-#[Description('Lista recursos de tu biblioteca. Usa media en estado listo por ID para adjuntarla o publicar. En importaciones pendientes, bytes y total muestran el progreso. En inválidas, error indica el motivo. Sigue next_cursor. Requiere media:read.')]
+#[Description('Lista recursos de tu biblioteca. Usa media en estado listo por UUID para adjuntarla o publicar. En importaciones pendientes, bytes y total muestran el progreso. En inválidas, error indica el motivo. Sigue next_cursor. Requiere media:read.')]
 #[IsReadOnly]
 class ListMedia extends SchedulerTool
 {

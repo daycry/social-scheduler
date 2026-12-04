@@ -6,6 +6,7 @@ use App\Mcp\Abilities;
 use App\Models\User;
 use App\Services\Studio\StudioFontLibrary;
 use App\Services\Studio\StudioService;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -34,15 +35,15 @@ class UpdateDesign extends SchedulerTool
 
     public function schema(JsonSchema $schema): array
     {
-        return ['design_id' => $schema->integer()->required(), 'revision' => $schema->integer()->min(1)->required(),
+        return ['design_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del diseño')->required(), 'revision' => $schema->integer()->min(1)->required(),
             'kit_revision' => $schema->integer()->min(1)->description('Opcional: restaurar la referencia del kit de una revisión existente del mismo diseño al deshacer, junto al documento')] + $this->designPayloadSchema($schema);
     }
 
     protected function run(Request $request, User $user): array
     {
-        $data = $request->validate(['design_id' => ['required', 'integer', 'min:1']]);
+        $data = $request->validate(['design_id' => ['required', PublicId::FORMAT], 'folder_id' => ['nullable', PublicId::FORMAT]]);
         $studio = app(StudioService::class);
 
-        return $studio->present($user, $studio->update($user, $this->accessibleDesign($user, $data['design_id']), $request->all()), true);
+        return $studio->present($user, $studio->update($user, $this->accessibleDesign($user, $data['design_id']), $request->except(['folder_id'])), true);
     }
 }

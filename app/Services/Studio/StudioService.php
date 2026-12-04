@@ -13,6 +13,7 @@ use App\Models\Studio\StudioFont;
 use App\Models\User;
 use App\Support\CursorPage;
 use App\Support\Ownership;
+use App\Support\PublicId;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -32,7 +33,7 @@ class StudioService
     {
         $this->assets->assertBrand($user, $brand);
         $query = Design::ownedBy($user->id)->where('brand_id', $brand->id)
-            ->select(['id', 'user_id', 'brand_id', 'folder_id', 'name', 'revision', 'is_template', 'width', 'height', 'page_count', 'created_at', 'updated_at', 'deleted_at']);
+            ->with('folder:id,uuid')->select(['id', 'uuid', 'user_id', 'brand_id', 'folder_id', 'name', 'revision', 'is_template', 'width', 'height', 'page_count', 'created_at', 'updated_at', 'deleted_at']);
         if (filter_var($filters['archived'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
             $query->onlyTrashed();
         }
@@ -50,7 +51,7 @@ class StudioService
 
         [$rows, $page] = CursorPage::fetch($query->latest('id'), $filters['limit'] ?? null, $filters['cursor'] ?? null, 'designs:u'.$user->id.':b'.$brand->id, 24, $withTotal);
 
-        return ['designs' => $rows->map->toArray()->values()->all()] + $page;
+        return ['designs' => $rows->map(fn (Design $design) => ['brand_id' => $brand->uuid, 'folder_id' => $design->folder?->uuid] + $design->makeHidden('folder')->toArray())->values()->all()] + $page;
     }
 
     public function create(User $user, Brand $brand, array $data, ?array $kitReference = null): Design
@@ -89,7 +90,7 @@ class StudioService
             $height = max(1, (int) round($scale * $image->height));
             $document = StudioDocument::blank(max(StudioDocument::MIN_DIMENSION, $width), max(StudioDocument::MIN_DIMENSION, $height));
             $document['pages'][0]['elements'][] = [
-                'id' => 'source_image', 'type' => 'image', 'asset_id' => $image->id,
+                'id' => 'source_image', 'type' => 'image', 'asset_id' => $image->uuid,
                 'x' => ($document['width'] - $width) / 2, 'y' => ($document['height'] - $height) / 2,
                 'width' => $width, 'height' => $height,
             ];
@@ -212,7 +213,8 @@ class StudioService
         $user = $this->collab->authorize($user, $design, 'view');
         $current = $this->owned($user, $design, $design->trashed());
 
-        $data = $current->only(['id', 'user_id', 'brand_id', 'folder_id', 'name', 'document', 'revision', 'is_template', 'kit_reference', 'created_at', 'updated_at', 'deleted_at']);
+        $data = ['id' => $current->uuid, 'user_id' => $user->uuid, 'brand_id' => $current->brand?->uuid, 'folder_id' => $current->folder?->uuid]
+            + $current->only(['name', 'document', 'revision', 'is_template', 'kit_reference', 'created_at', 'updated_at', 'deleted_at']);
         if ($data['kit_reference'] !== null) {
             $data['kit_reference'] = self::reference($data['kit_reference']);
         }
@@ -309,8 +311,8 @@ class StudioService
         $this->assets->assertBrand($user, $brand);
         $data = Validator::make($data, ['palette' => ['sometimes', 'array', 'max:50'], 'palette.*' => ['required', 'string'],
             'fonts' => ['sometimes', 'array', 'max:50'], 'fonts.*' => ['required', 'string', 'max:100'],
-            'font_ids' => ['sometimes', 'array', 'max:50'], 'font_ids.*' => ['nullable', 'integer', 'min:1'],
-            'logos' => ['sometimes', 'array', 'max:30'], 'logos.*' => ['required', 'integer', 'min:1', 'distinct'],
+            'font_ids' => ['sometimes', 'array', 'max:50'], 'font_ids.*' => ['nullable', PublicId::FORMAT],
+            'logos' => ['sometimes', 'array', 'max:30'], 'logos.*' => ['required', PublicId::FORMAT, 'distinct'],
             'guidelines' => ['sometimes', 'nullable', 'string', 'max:10000'], 'voice' => ['sometimes', 'nullable', 'string', 'max:5000'],
             'watermark' => ['sometimes', 'array']])->validate();
         foreach ($data['palette'] ?? [] as $color) {
@@ -325,7 +327,7 @@ class StudioService
         }
         foreach ($data['logos'] ?? [] as $mediaId) {
             try {
-                $asset = $this->assets->owned($user, $brand, (int) $mediaId);
+                $asset = $this->assets->ownedByUuid($user, $brand, $mediaId);
             } catch (ModelNotFoundException) {
                 throw ValidationException::withMessages(['logos' => ['Los logos deben estar registrados en esta marca.']]);
             }
@@ -338,13 +340,13 @@ class StudioService
             $data['font_ids'] = array_fill(0, count($data['fonts']), null);
         }
         $merged = array_replace($current, $data);
-        $merged['watermark'] = $this->watermark->normalize($user, $brand, $data['watermark'] ?? [], $current['watermark'], array_map('intval', $merged['logos'] ?? []));
+        $merged['watermark'] = $this->watermark->normalize($user, $brand, $data['watermark'] ?? [], $current['watermark'], $merged['logos'] ?? []);
         if (isset($merged['font_ids']) && count($merged['font_ids']) !== count($merged['fonts'])) {
             throw ValidationException::withMessages(['font_ids' => ['Los identificadores deben estar alineados con las familias.']]);
         }
         $ids = array_values(array_unique(array_filter($merged['font_ids'] ?? [], fn ($id) => $id !== null)));
         DB::transaction(function () use ($user, $brand, $merged, $ids): void {
-            $fonts = StudioFont::ownedBy($user->id)->where('brand_id', $brand->id)->where('status', 'ready')->whereIn('id', $ids)->lockForUpdate()->get()->keyBy('id');
+            $fonts = StudioFont::ownedBy($user->id)->where('brand_id', $brand->id)->where('status', 'ready')->whereIn('uuid', $ids)->lockForUpdate()->get()->keyBy('uuid');
             if ($fonts->count() !== count($ids)) {
                 throw ValidationException::withMessages(['font_ids' => ['Las tipografías deben pertenecer a esta marca.']]);
             }
@@ -355,8 +357,8 @@ class StudioService
             }
             $kit = BrandKit::withoutUserScope()->updateOrCreate(['user_id' => $user->id, 'brand_id' => $brand->id], $merged);
             DB::table('studio_brand_kit_fonts')->where('kit_id', $kit->id)->delete();
-            foreach ($ids as $id) {
-                DB::table('studio_brand_kit_fonts')->insert(['kit_id' => $kit->id, 'font_id' => $id]);
+            foreach ($fonts as $font) {
+                DB::table('studio_brand_kit_fonts')->insert(['kit_id' => $kit->id, 'font_id' => $font->id]);
             }
         });
 
@@ -397,24 +399,24 @@ class StudioService
     {
         $owner = $this->collab->authorize($user, $design, 'view');
         $current = $this->owned($owner, $design, $design->trashed());
-        $rows = DesignRevision::withoutUserScope()->where('design_id', $current->id)->whereNull('superseded_at')->orderByDesc('revision')->limit(100)->get(['id', 'revision', 'name', 'author_id', 'created_at']);
+        $rows = DesignRevision::withoutUserScope()->where('design_id', $current->id)->whereNull('superseded_at')->orderByDesc('revision')->limit(100)->get(['uuid', 'revision', 'name', 'author_id', 'created_at']);
         $names = User::query()->whereIn('id', $rows->pluck('author_id')->filter()->unique())->pluck('name', 'id');
 
-        return $rows->map(fn (DesignRevision $row) => ['revision' => $row->revision, 'name' => $row->name, 'author' => $row->author_id !== null ? ($names[$row->author_id] ?? null) : null,
+        return $rows->map(fn (DesignRevision $row) => ['id' => $row->uuid, 'revision' => $row->revision, 'name' => $row->name, 'author' => $row->author_id !== null ? ($names[$row->author_id] ?? null) : null,
             'created_at' => $row->created_at?->toIso8601String(), 'current' => $row->revision === $current->revision])->all();
     }
 
     /** Restaura una versión como una revisión nueva (el historial no se reescribe) con el mismo control de conflicto que un guardado. */
-    public function restoreVersion(User $user, Design $design, int $version, mixed $expectedRevision): Design
+    public function restoreVersion(User $user, Design $design, string $version, mixed $expectedRevision): Design
     {
         $owner = $this->collab->authorize($user, $design, 'edit');
-        $snapshot = DesignRevision::ownedBy($owner->id)->where('design_id', $design->id)->where('revision', $version)->first();
+        $snapshot = DesignRevision::ownedBy($owner->id)->where('design_id', $design->id)->where('uuid', $version)->first();
         if ($snapshot === null) {
             throw ValidationException::withMessages(['version' => ['La versión no existe en este diseño.']]);
         }
         $data = ['name' => $snapshot->name, 'document' => $snapshot->document, 'revision' => $expectedRevision];
         if ($snapshot->kit_reference !== null) {
-            $data['kit_revision'] = $version;
+            $data['kit_revision'] = $snapshot->revision;
         }
 
         return $this->update($user, $design, $data);
@@ -435,7 +437,7 @@ class StudioService
             $this->fonts->resolvedIdsFromDocument($design->user_id, $design->brand_id, $design->document),
             array_filter($design->kit_reference['font_ids'] ?? [], fn ($id) => $id !== null),
         ));
-        $fonts = StudioFont::ownedBy($design->user_id)->where('brand_id', $design->brand_id)->whereIn('id', $ids)->lockForUpdate()->get();
+        $fonts = StudioFont::ownedBy($design->user_id)->where('brand_id', $design->brand_id)->whereIn('uuid', $ids)->lockForUpdate()->get();
         abort_unless($fonts->count() === count($ids), 422, 'Las tipografías deben pertenecer a esta marca.');
         $author = $authorId ?? $design->user_id;
         $replace = null;
@@ -458,8 +460,8 @@ class StudioService
                 ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('studio_design_exports')->whereColumn('studio_design_exports.design_id', 'studio_design_revisions.design_id')
                     ->whereColumn('studio_design_exports.revision', 'studio_design_revisions.revision')->where('studio_design_exports.status', '!=', 'ready'))->delete();
         }
-        foreach ($ids as $id) {
-            DB::table('studio_font_usages')->insert(['user_id' => $design->user_id, 'font_id' => $id, 'revision_id' => $revision->id]);
+        foreach ($fonts as $font) {
+            DB::table('studio_font_usages')->insert(['user_id' => $design->user_id, 'font_id' => $font->id, 'revision_id' => $revision->id]);
         }
     }
 }

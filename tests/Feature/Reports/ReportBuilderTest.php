@@ -69,8 +69,8 @@ it('ReportBlocks: normaliza, conserva el orden y rechaza tipos, textos vacios y 
 
 it('Reports builder: el informe guarda los bloques elegidos y genera un PDF real con ellos', function () {
     $this->actingAs($this->user)->post(route('reports.store'), [
-        'brand_id' => $this->brand->id, 'from' => '2026-10-01', 'to' => '2026-10-31', 'formats' => ['pdf', 'csv'], 'blocks' => builderBlocks(),
-    ])->assertRedirect(route('reports.index', ['brand_id' => $this->brand->id]));
+        'brand_id' => $this->brand->uuid, 'from' => '2026-10-01', 'to' => '2026-10-31', 'formats' => ['pdf', 'csv'], 'blocks' => builderBlocks(),
+    ])->assertRedirect(route('reports.index', ['brand_id' => $this->brand->uuid]));
 
     $pdf = Report::query()->where('format', 'pdf')->firstOrFail();
     $csv = Report::query()->where('format', 'csv')->firstOrFail();
@@ -80,7 +80,7 @@ it('Reports builder: el informe guarda los bloques elegidos y genera un PDF real
 });
 
 it('Reports builder: bloques invalidos se devuelven como error del formulario', function () {
-    $this->actingAs($this->user)->post(route('reports.store'), ['brand_id' => $this->brand->id, 'from' => '2026-10-01', 'to' => '2026-10-31', 'formats' => ['pdf'], 'blocks' => [['type' => 'nope']]])
+    $this->actingAs($this->user)->post(route('reports.store'), ['brand_id' => $this->brand->uuid, 'from' => '2026-10-01', 'to' => '2026-10-31', 'formats' => ['pdf'], 'blocks' => [['type' => 'nope']]])
         ->assertSessionHasErrors('blocks');
     expect(Report::count())->toBe(0);
 });
@@ -119,7 +119,7 @@ it('Reports builder: la vista previa usa solo datos de la marca elegida (competi
         return Http::response(['data' => [['campaign_id' => '9', 'spend' => '10']]]);
     });
 
-    $payload = fn (Brand $b) => ['brand_id' => $b->id, 'from' => '2026-10-01', 'to' => '2026-10-31', 'blocks' => [['type' => 'competitors'], ['type' => 'ads']]];
+    $payload = fn (Brand $b) => ['brand_id' => $b->uuid, 'from' => '2026-10-01', 'to' => '2026-10-31', 'blocks' => [['type' => 'competitors'], ['type' => 'ads']]];
     $a = $this->actingAs($this->user)->postJson(route('reports.preview'), $payload($this->brand))->assertOk()
         ->assertJsonStructure([
             'brand' => ['id', 'name'],
@@ -141,20 +141,20 @@ it('Reports builder: la vista previa usa solo datos de la marca elegida (competi
 });
 
 it('Reports builder: la vista previa rechaza marca ajena y bloques invalidos', function () {
-    $this->actingAs($this->user)->postJson(route('reports.preview'), ['brand_id' => $this->foreignBrand->id, 'from' => '2026-10-01', 'to' => '2026-10-31', 'blocks' => [['type' => 'kpis']]])->assertNotFound();
-    $this->postJson(route('reports.preview'), ['brand_id' => $this->brand->id, 'from' => '2026-10-01', 'to' => '2026-10-31', 'blocks' => [['type' => 'x']]])->assertStatus(422);
+    $this->actingAs($this->user)->postJson(route('reports.preview'), ['brand_id' => $this->foreignBrand->uuid, 'from' => '2026-10-01', 'to' => '2026-10-31', 'blocks' => [['type' => 'kpis']]])->assertNotFound();
+    $this->postJson(route('reports.preview'), ['brand_id' => $this->brand->uuid, 'from' => '2026-10-01', 'to' => '2026-10-31', 'blocks' => [['type' => 'x']]])->assertStatus(422);
 });
 
 it('Templates: se guardan por marca, no se repiten y no se ven ni tocan desde otro usuario', function () {
-    $body = ['brand_id' => $this->brand->id, 'name' => 'Mensual', 'blocks' => builderBlocks(), 'range_days' => 30, 'compare' => 'previous'];
+    $body = ['brand_id' => $this->brand->uuid, 'name' => 'Mensual', 'blocks' => builderBlocks(), 'range_days' => 30, 'compare' => 'previous'];
     $this->actingAs($this->user)->post(route('report-templates.store'), $body)->assertRedirect();
     $this->post(route('report-templates.store'), $body)->assertSessionHasErrors('name');
-    $this->post(route('report-templates.store'), ['name' => 'Mensual', 'brand_id' => $this->other->id] + $body)->assertSessionHasNoErrors(); // mismo nombre en otra marca
-    $this->post(route('report-templates.store'), ['brand_id' => $this->foreignBrand->id] + $body)->assertNotFound();
+    $this->post(route('report-templates.store'), ['name' => 'Mensual', 'brand_id' => $this->other->uuid] + $body)->assertSessionHasNoErrors(); // mismo nombre en otra marca
+    $this->post(route('report-templates.store'), ['brand_id' => $this->foreignBrand->uuid] + $body)->assertNotFound();
     $this->post(route('report-templates.store'), ['blocks' => [['type' => 'zzz']], 'name' => 'Mala'] + $body)->assertSessionHasErrors('blocks');
     expect(ReportTemplate::count())->toBe(2);
 
-    $this->get(route('reports.index', ['brand_id' => $this->brand->id]))->assertInertia(fn ($p) => $p->has('templates', 2)->where('templates.0.name', 'Mensual'));
+    $this->get(route('reports.index', ['brand_id' => $this->brand->uuid]))->assertInertia(fn ($p) => $p->has('templates', 2)->where('templates.0.name', 'Mensual'));
 
     $t = ReportTemplate::query()->where('brand_id', $this->brand->id)->firstOrFail();
     $this->actingAs($this->stranger)->put(route('report-templates.update', $t), ['name' => 'X', 'blocks' => [['type' => 'kpis']], 'range_days' => 7])->assertNotFound();
@@ -172,15 +172,15 @@ it('Schedules: validan destinatarios, plantilla de la misma marca y aislamiento 
     $t = makeTemplate($this->user, $this->brand);
     $other = makeTemplate($this->user, $this->other, 'De B');
     $foreign = makeTemplate($this->stranger, $this->foreignBrand, 'Ajena');
-    $body = ['brand_id' => $this->brand->id, 'report_template_id' => $t->id, 'frequency' => 'weekly', 'recipients' => ['Cliente@Example.com', 'cliente@example.com', 'otro@example.com']];
+    $body = ['brand_id' => $this->brand->uuid, 'report_template_id' => $t->uuid, 'frequency' => 'weekly', 'recipients' => ['Cliente@Example.com', 'cliente@example.com', 'otro@example.com']];
 
     $this->actingAs($this->user);
     foreach ([['recipients' => ['no-es-email']], ['recipients' => []], ['recipients' => array_map(fn ($i) => "u$i@example.com", range(1, 6))], ['recipients' => ["a@example.com\r\nBcc: x@example.com"]], ['frequency' => 'daily']] as $bad) {
         $this->post(route('report-schedules.store'), $bad + $body)->assertSessionHasErrors();
     }
-    $this->post(route('report-schedules.store'), ['report_template_id' => $other->id] + $body)->assertNotFound(); // plantilla de otra marca
-    $this->post(route('report-schedules.store'), ['report_template_id' => $foreign->id] + $body)->assertNotFound();
-    $this->post(route('report-schedules.store'), ['brand_id' => $this->foreignBrand->id] + $body)->assertNotFound();
+    $this->post(route('report-schedules.store'), ['report_template_id' => $other->uuid] + $body)->assertNotFound(); // plantilla de otra marca
+    $this->post(route('report-schedules.store'), ['report_template_id' => $foreign->uuid] + $body)->assertNotFound();
+    $this->post(route('report-schedules.store'), ['brand_id' => $this->foreignBrand->uuid] + $body)->assertNotFound();
     expect(ReportSchedule::count())->toBe(0);
 
     $this->post(route('report-schedules.store'), $body)->assertRedirect();
@@ -295,7 +295,7 @@ it('Ads block: un informe de enero generado en noviembre pide a Meta el rango de
         return Http::response(['data' => []]);
     });
 
-    $this->actingAs($this->user)->postJson(route('reports.preview'), ['brand_id' => $this->brand->id, 'from' => '2026-01-01', 'to' => '2026-01-31', 'blocks' => [['type' => 'ads']]])->assertOk();
+    $this->actingAs($this->user)->postJson(route('reports.preview'), ['brand_id' => $this->brand->uuid, 'from' => '2026-01-01', 'to' => '2026-01-31', 'blocks' => [['type' => 'ads']]])->assertOk();
 
     Http::assertSent(fn ($r) => str_contains($r->url(), '/insights') && str_contains(urldecode($r->url()), '"since":"2026-01-01"') && str_contains(urldecode($r->url()), '"until":"2026-01-31"'));
     Http::assertNotSent(fn ($r) => str_contains(urldecode($r->url()), '2026-11-04'));
@@ -304,7 +304,7 @@ it('Ads block: un informe de enero generado en noviembre pide a Meta el rango de
 it('Competitors block: dos bloques en el mismo informe calculan la comparacion una sola vez', function () {
     $this->mock(CompetitorService::class, fn ($m) => $m->shouldReceive('comparison')->once()->andReturn(['own' => null, 'competitors' => [], 'range' => ['from' => '2026-10-01', 'to' => '2026-10-31'], 'sort' => 'followers']));
 
-    $this->actingAs($this->user)->postJson(route('reports.preview'), ['brand_id' => $this->brand->id, 'from' => '2026-10-01', 'to' => '2026-10-31', 'blocks' => [['type' => 'competitors'], ['type' => 'competitors', 'title' => 'Otra vez']]])->assertOk();
+    $this->actingAs($this->user)->postJson(route('reports.preview'), ['brand_id' => $this->brand->uuid, 'from' => '2026-10-01', 'to' => '2026-10-31', 'blocks' => [['type' => 'competitors'], ['type' => 'competitors', 'title' => 'Otra vez']]])->assertOk();
 });
 
 it('Templates: una carrera con el mismo nombre da error de formulario y no un 500', function () {
@@ -313,7 +313,7 @@ it('Templates: una carrera con el mismo nombre da error de formulario y no un 50
             DB::table('report_templates')->insert(['uuid' => (string) Str::uuid7(), 'user_id' => $t->user_id, 'brand_id' => $t->brand_id, 'name' => 'Carrera', 'blocks' => '[]', 'created_at' => now(), 'updated_at' => now()]);
         }
     });
-    $this->actingAs($this->user)->post(route('report-templates.store'), ['brand_id' => $this->brand->id, 'name' => 'Carrera', 'blocks' => [['type' => 'kpis']], 'range_days' => 30])->assertSessionHasErrors('name');
+    $this->actingAs($this->user)->post(route('report-templates.store'), ['brand_id' => $this->brand->uuid, 'name' => 'Carrera', 'blocks' => [['type' => 'kpis']], 'range_days' => 30])->assertSessionHasErrors('name');
 });
 
 function sentSchedule(array $recipients = ['a@example.com', 'b@example.com']): array
@@ -339,21 +339,21 @@ it('Mail programado: Reply-To del propietario, baja de un clic firmada y texto d
             && str_contains($html, 'Recibes esto porque '.e($this->user->name).' te añadió') && str_contains($html, 'Darme de baja');
     });
 
-    $url = URL::signedRoute('report-schedules.unsubscribe', ['schedule' => $s->id, 'email' => 'a@example.com']);
+    $url = URL::signedRoute('report-schedules.unsubscribe', ['schedule' => $s->uuid, 'email' => 'a@example.com']);
     $this->get($url.'x')->assertForbidden();
-    $this->get(route('report-schedules.unsubscribe.confirm', ['schedule' => $s->id, 'email' => 'a@example.com']))->assertForbidden(); // sin firma
+    $this->get(route('report-schedules.unsubscribe.confirm', ['schedule' => $s->uuid, 'email' => 'a@example.com']))->assertForbidden(); // sin firma
     $this->post($url.'x')->assertForbidden();
     $this->post($url)->assertOk();
     expect($s->fresh()->recipients)->toBe(['b@example.com'])->and($s->fresh()->active)->toBeTrue();
 
-    $this->post(URL::signedRoute('report-schedules.unsubscribe', ['schedule' => $s->id, 'email' => 'b@example.com']))->assertOk();
+    $this->post(URL::signedRoute('report-schedules.unsubscribe', ['schedule' => $s->uuid, 'email' => 'b@example.com']))->assertOk();
     expect($s->fresh()->recipients)->toBe([])->and($s->fresh()->active)->toBeFalse();
 });
 
 it('Baja programada: el GET firmado solo confirma (los escaneres de correo no dan de baja) y el boton hace POST', function () {
     Mail::fake();
     [$s] = sentSchedule();
-    $url = URL::signedRoute('report-schedules.unsubscribe', ['schedule' => $s->id, 'email' => 'a@example.com']);
+    $url = URL::signedRoute('report-schedules.unsubscribe', ['schedule' => $s->uuid, 'email' => 'a@example.com']);
 
     $this->get($url)->assertOk()->assertSee('a@example.com')->assertSee('method="POST"', false)->assertSee('action="'.e($url).'"', false);
     $this->get($url)->assertOk();

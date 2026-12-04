@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Brand;
+use App\Models\Studio\DesignExport;
 use App\Models\User;
 use App\Services\Studio\StudioBatchExport;
 use App\Services\Studio\StudioDocument;
@@ -17,7 +18,7 @@ beforeEach(function () {
     $this->user = User::factory()->create();
     $this->brand = Brand::factory()->for($this->user)->create();
     $this->actingAs($this->user);
-    $this->url = '/brands/'.$this->brand->id.'/studio/designs';
+    $this->url = '/brands/'.$this->brand->uuid.'/studio/designs';
 });
 
 function animatedScene(array $animation, ?array $timing = ['start' => 1, 'duration' => 3]): array
@@ -155,7 +156,7 @@ test('static outputs without an explicit instant reach the renderer with no fram
     }
     // Exportación en lote.
     $batch = app(StudioBatchExport::class)->start($this->user, $design, ['revision' => 1, 'pages' => ['page_1'], 'format' => 'png', 'mode' => 'cover', 'formats' => [['width' => 160, 'height' => 90]]]);
-    app(StudioRenderer::class)->render($batch['exports'][0]['id']);
+    app(StudioRenderer::class)->render(DesignExport::query()->where('uuid', $batch['exports'][0]['id'])->sole()->id);
 
     expect($inputs)->toHaveCount(4);
     foreach ($inputs as $input) {

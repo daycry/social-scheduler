@@ -31,7 +31,7 @@ class ShortLinkController extends Controller
         }
 
         if ($request->expectsJson()) {
-            return response()->json(['id' => $link->id, 'code' => $link->code, 'short_url' => $link->shortUrl()], 201);
+            return response()->json(['id' => $link->uuid, 'code' => $link->code, 'short_url' => $link->shortUrl()], 201);
         }
 
         return back()->with('success', 'Enlace corto creado: '.$link->shortUrl());

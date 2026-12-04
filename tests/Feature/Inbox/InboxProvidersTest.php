@@ -185,7 +185,7 @@ test('Triaje: cerrar/reabrir, etiquetas normalizadas e idempotentes, filtros por
         ->and($inbox->query($user, ['status' => 'closed'])->pluck('text')->all())->toBe(['uno'])
         ->and($inbox->query($user, ['label' => 'ventas q4'])->pluck('text')->all())->toBe(['dos']);
 
-    $inbox->assign($user, $a, $user->id);
+    $inbox->assign($user, $a, $user->uuid);
     expect($inbox->query($user, ['assigned' => $user->id])->pluck('text')->all())->toBe(['uno'])
         ->and($inbox->query($user, ['assigned' => 'none'])->pluck('text')->all())->toBe(['dos']);
 
@@ -204,10 +204,10 @@ test('Triaje: asignar solo a uno mismo o a un colaborador de la marca; un extraÃ
     BrandCollaborator::query()->create(['brand_id' => $c->brand_id, 'owner_id' => $user->id, 'user_id' => $guest->id, 'role' => BrandCollaborator::ROLE_APPROVER]);
     $inbox = app(InboxService::class);
 
-    $inbox->assign($user, $c, $guest->id);
+    $inbox->assign($user, $c, $guest->uuid);
     expect($c->fresh()->assigned_user_id)->toBe($guest->id);
-    expect(fn () => $inbox->assign($user, $c, $stranger->id))->toThrow(PostValidationException::class);
-    expect(fn () => $inbox->assign($stranger, $c, $stranger->id))->toThrow(PostValidationException::class);
+    expect(fn () => $inbox->assign($user, $c, $stranger->uuid))->toThrow(PostValidationException::class);
+    expect(fn () => $inbox->assign($stranger, $c, $stranger->uuid))->toThrow(PostValidationException::class);
 });
 
 test('Lote: leer y cerrar varios, ids ajenos o inexistentes cuentan como omitidos sin revelar nada y hay tope', function () {
@@ -259,8 +259,8 @@ test('Web: filtros de red/estado/etiqueta/asignado, lote, cierre, etiqueta y gua
     $alien = InboxComment::factory()->create();
     $this->actingAs($user);
 
-    $this->post(route('inbox.label', $c->id), ['label' => 'Urgente'])->assertRedirect();
-    $this->post(route('inbox.close', $x->id))->assertRedirect();
+    $this->post(route('inbox.label', $c->uuid), ['label' => 'Urgente'])->assertRedirect();
+    $this->post(route('inbox.close', $x->uuid))->assertRedirect();
     $this->post(route('inbox.saved-replies.store'), ['title' => 'Hola', 'body' => 'Hola, gracias'])->assertRedirect();
 
     $this->get(route('inbox.index', ['network' => 'threads', 'status' => 'open', 'label' => 'urgente', 'assigned' => 'none']))
@@ -269,11 +269,11 @@ test('Web: filtros de red/estado/etiqueta/asignado, lote, cierre, etiqueta y gua
     $this->get(route('inbox.index', ['status' => 'closed']))->assertInertia(fn ($p) => $p->has('comments.data', 1)->where('comments.data.0.closed', true));
     $this->get(route('inbox.index', ['network' => 'tiktok']))->assertSessionHasErrors('network');
 
-    $this->post(route('inbox.batch'), ['action' => 'read', 'ids' => [$c->id, $x->id, $alien->id]])->assertSessionHas('success', '2 comentarios actualizados, 1 omitidos.');
-    $this->post(route('inbox.batch'), ['action' => 'nuke', 'ids' => [1]])->assertSessionHasErrors('action');
-    $this->post(route('inbox.close', $alien->id))->assertNotFound();
-    $this->post(route('inbox.label', $alien->id), ['label' => 'x'])->assertNotFound();
-    $this->post(route('inbox.assign', $alien->id), ['assigned_user_id' => $user->id])->assertNotFound();
+    $this->post(route('inbox.batch'), ['action' => 'read', 'ids' => [$c->uuid, $x->uuid, $alien->uuid]])->assertSessionHas('success', '2 comentarios actualizados, 1 omitidos.');
+    $this->post(route('inbox.batch'), ['action' => 'nuke', 'ids' => [$c->uuid]])->assertSessionHasErrors('action');
+    $this->post(route('inbox.close', $alien->uuid))->assertNotFound();
+    $this->post(route('inbox.label', $alien->uuid), ['label' => 'x'])->assertNotFound();
+    $this->post(route('inbox.assign', $alien->uuid), ['assigned_user_id' => $user->uuid])->assertNotFound();
     expect($alien->fresh()->closed_at)->toBeNull();
 });
 
@@ -285,18 +285,18 @@ test('MCP: list_comments filtra por red, estado, etiqueta y asignado; triage_com
     $reader = $this->mcpKey($user, ['inbox:read']);
     $writer = $this->mcpKey($user, ['inbox:write']);
 
-    [$err] = $this->callTool($reader, 'triage_comments', ['action' => 'close', 'comment_ids' => [$a->id]]);
+    [$err] = $this->callTool($reader, 'triage_comments', ['action' => 'close', 'comment_ids' => [$a->uuid]]);
     expect($err)->toBeTrue()->and($a->fresh()->closed_at)->toBeNull();
 
-    [$err, $res] = $this->callTool($writer, 'triage_comments', ['action' => 'close', 'comment_ids' => [$a->id, $alien->id]]);
+    [$err, $res] = $this->callTool($writer, 'triage_comments', ['action' => 'close', 'comment_ids' => [$a->uuid, $alien->uuid]]);
     expect($err)->toBeFalse()->and($res['done'])->toBe(1)->and($res['skipped'])->toBe(1)->and($alien->fresh()->closed_at)->toBeNull();
-    [, $res] = $this->callTool($writer, 'triage_comments', ['action' => 'label', 'comment_id' => $b->id, 'label' => 'Ventas']);
+    [, $res] = $this->callTool($writer, 'triage_comments', ['action' => 'label', 'comment_id' => $b->uuid, 'label' => 'Ventas']);
     expect($res['labels'])->toBe(['ventas']);
-    [, $res] = $this->callTool($writer, 'triage_comments', ['action' => 'assign', 'comment_id' => $b->id, 'assigned_user_id' => $user->id]);
-    expect($res['assigned_user_id'])->toBe($user->id);
-    [$err] = $this->callTool($writer, 'triage_comments', ['action' => 'label', 'comment_id' => $alien->id, 'label' => 'x']);
+    [, $res] = $this->callTool($writer, 'triage_comments', ['action' => 'assign', 'comment_id' => $b->uuid, 'assigned_user_id' => $user->uuid]);
+    expect($res['assigned_user_id'])->toBe($user->uuid);
+    [$err] = $this->callTool($writer, 'triage_comments', ['action' => 'label', 'comment_id' => $alien->uuid, 'label' => 'x']);
     expect($err)->toBeTrue();
-    [$err, $msg] = $this->callTool($writer, 'triage_comments', ['action' => 'assign', 'comment_id' => $b->id, 'assigned_user_id' => User::factory()->create()->id]);
+    [$err, $msg] = $this->callTool($writer, 'triage_comments', ['action' => 'assign', 'comment_id' => $b->uuid, 'assigned_user_id' => User::factory()->create()->uuid]);
     expect($err)->toBeTrue()->and($msg)->toContain('colaborador');
 
     $texts = fn (array $args) => collect($this->callTool($reader, 'list_comments', $args)[1]['comments'])->pluck('text')->all();

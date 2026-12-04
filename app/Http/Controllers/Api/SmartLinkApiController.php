@@ -16,7 +16,7 @@ class SmartLinkApiController extends ApiController
         parent::__construct($auditLog);
     }
 
-    public function show(Request $request, int $brand): JsonResponse
+    public function show(Request $request, string $brand): JsonResponse
     {
         $brand = $this->ownedBrand($request, $brand);
         $link = $this->current($request, $brand->id) ?? abort(404);
@@ -25,20 +25,20 @@ class SmartLinkApiController extends ApiController
     }
 
     /** Crea o reemplaza el microsite de la marca: los bloques con `id` conservan sus clics y los que no llegan se borran. */
-    public function save(Request $request, int $brand): JsonResponse
+    public function save(Request $request, string $brand): JsonResponse
     {
         $brand = $this->ownedBrand($request, $brand);
         $current = $this->current($request, $brand->id);
         $data = $request->validate(SmartLinkService::rules($current?->id), SmartLinkService::MESSAGES);
 
-        return $this->respond($request, 'save_smartlink', 'smartlink', $current?->id, function () use ($request, $brand, $data) {
-            $link = $this->links->save($request->user(), $brand, $data);
+        return $this->respond($request, 'save_smartlink', 'smartlink', $current?->id, function () use ($request, $brand, $current, $data) {
+            $link = $this->links->save($request->user(), $brand, SmartLinkService::internalPayload($request->user(), $current, $data));
 
             return $this->links->present($link->load('blocks'), $brand);
         }, $current === null ? 201 : 200);
     }
 
-    public function stats(Request $request, int $brand): JsonResponse
+    public function stats(Request $request, string $brand): JsonResponse
     {
         $brand = $this->ownedBrand($request, $brand);
         $data = $request->validate(['days' => ['nullable', 'integer', 'min:1', 'max:365']]);

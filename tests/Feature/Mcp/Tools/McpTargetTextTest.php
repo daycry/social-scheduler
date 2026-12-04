@@ -28,15 +28,15 @@ beforeEach(function () {
 function mtArgs(array $targets, array $over = []): array
 {
     return array_merge([
-        'brand_id' => test()->brand->id, 'text' => 'Plantilla', 'scheduled_at' => '2026-11-02 10:00', 'schedule' => true,
-        'media_ids' => [test()->image->id], 'targets' => $targets,
+        'brand_id' => test()->brand->uuid, 'text' => 'Plantilla', 'scheduled_at' => '2026-11-02 10:00', 'schedule' => true,
+        'media_ids' => [test()->image->uuid], 'targets' => $targets,
     ], $over);
 }
 
 function mtTargets(?string $ig = null, ?string $fb = null): array
 {
-    $igT = ['account_id' => test()->ig->id, 'content_type' => 'instagram_image'];
-    $fbT = ['account_id' => test()->fb->id, 'content_type' => 'facebook_photo'];
+    $igT = ['account_id' => test()->ig->uuid, 'content_type' => 'instagram_image'];
+    $fbT = ['account_id' => test()->fb->uuid, 'content_type' => 'facebook_photo'];
 
     return [$ig === null ? $igT : $igT + ['text' => $ig], $fb === null ? $fbT : $fbT + ['text' => $fb]];
 }
@@ -46,8 +46,8 @@ test('McpTargetText: create_post acepta el texto por destino y devuelve text y e
 
     expect($err)->toBeFalse();
     $byAccount = collect($post['targets'])->keyBy('account_id');
-    expect($byAccount[$this->ig->id])->toMatchArray(['text' => null, 'effective_text' => 'Plantilla'])
-        ->and($byAccount[$this->fb->id])->toMatchArray(['text' => 'Solo para Facebook', 'effective_text' => 'Solo para Facebook']);
+    expect($byAccount[$this->ig->uuid])->toMatchArray(['text' => null, 'effective_text' => 'Plantilla'])
+        ->and($byAccount[$this->fb->uuid])->toMatchArray(['text' => 'Solo para Facebook', 'effective_text' => 'Solo para Facebook']);
 });
 
 test('McpTargetText: get_post devuelve el texto por destino y la plantilla vinculada sigue a la plantilla', function () {
@@ -57,8 +57,8 @@ test('McpTargetText: get_post devuelve el texto por destino y la plantilla vincu
 
     $byAccount = collect($post['targets'])->keyBy('account_id');
     expect($err)->toBeFalse()->and($post['text'])->toBe('Plantilla')
-        ->and($byAccount[$this->ig->id]['effective_text'])->toBe('Plantilla')
-        ->and($byAccount[$this->fb->id]['text'])->toBe('Propio FB');
+        ->and($byAccount[$this->ig->uuid]['effective_text'])->toBe('Plantilla')
+        ->and($byAccount[$this->fb->uuid]['text'])->toBe('Propio FB');
 });
 
 test('McpTargetText: update_post cambia el texto propio, lo vincula de nuevo al omitirlo y un texto vacio o solo con espacios es vinculado', function () {
@@ -67,8 +67,8 @@ test('McpTargetText: update_post cambia el texto propio, lo vincula de nuevo al 
     [$err, $post] = $this->callTool($this->key, 'update_post', ['post_id' => $created['id']] + mtArgs(mtTargets('Propio IG', null), ['text' => 'Plantilla 2']));
     $byAccount = collect($post['targets'])->keyBy('account_id');
     expect($err)->toBeFalse()
-        ->and($byAccount[$this->ig->id])->toMatchArray(['text' => 'Propio IG', 'effective_text' => 'Propio IG'])
-        ->and($byAccount[$this->fb->id])->toMatchArray(['text' => null, 'effective_text' => 'Plantilla 2']);
+        ->and($byAccount[$this->ig->uuid])->toMatchArray(['text' => 'Propio IG', 'effective_text' => 'Propio IG'])
+        ->and($byAccount[$this->fb->uuid])->toMatchArray(['text' => null, 'effective_text' => 'Plantilla 2']);
 
     // A3/B1 (revision de la Fase 3): un texto propio vacio o solo con espacios es `null` (vinculado), como en la web; si no, se
     // publicaria vacio y `findPublished` de Instagram y Facebook no podria reconocer la publicacion.
@@ -76,8 +76,8 @@ test('McpTargetText: update_post cambia el texto propio, lo vincula de nuevo al 
         [$err, $post] = $this->callTool($this->key, 'update_post', ['post_id' => $created['id']] + mtArgs(mtTargets($vacio, $vacio)));
         $byAccount = collect($post['targets'])->keyBy('account_id');
         expect($err)->toBeFalse()
-            ->and($byAccount[$this->ig->id])->toMatchArray(['text' => null, 'effective_text' => 'Plantilla'])
-            ->and($byAccount[$this->fb->id])->toMatchArray(['text' => null, 'effective_text' => 'Plantilla']);
+            ->and($byAccount[$this->ig->uuid])->toMatchArray(['text' => null, 'effective_text' => 'Plantilla'])
+            ->and($byAccount[$this->fb->uuid])->toMatchArray(['text' => null, 'effective_text' => 'Plantilla']);
     }
 });
 
@@ -101,7 +101,7 @@ test('McpTargetText: el maximo y los hashtags se validan por red con el texto ef
     expect($err)->toBeTrue()->and($msg)->toContain('targets.0:');
 
     // La regla de PostRequest (tipo) tambien se hereda.
-    [$err, $msg] = $this->callTool($this->key, 'create_post', mtArgs([['account_id' => $this->ig->id, 'content_type' => 'instagram_image', 'text' => ['no' => 'cadena']]]));
+    [$err, $msg] = $this->callTool($this->key, 'create_post', mtArgs([['account_id' => $this->ig->uuid, 'content_type' => 'instagram_image', 'text' => ['no' => 'cadena']]]));
     expect($err)->toBeTrue()->and($msg)->toContain('Datos no validos');
 });
 

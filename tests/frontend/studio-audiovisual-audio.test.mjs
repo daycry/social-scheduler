@@ -30,9 +30,9 @@ before(async () => {
 });
 
 test('native audio rejects truncated decoder output instead of filling the missing tail with a held sample', async () => {
-    const source = { id: 4, file: 'assets/4.bin', kind: 'audio', status: 'listo', audio_codec: 'pcm_f32le', duration: 4, mime: 'audio/wav' };
+    const source = { id: '01938900-0000-7000-8000-000000000004', index: 4, file: 'assets/4.bin', kind: 'audio', status: 'listo', audio_codec: 'pcm_f32le', duration: 4, mime: 'audio/wav' };
     const compiled = compileAudiovisual({ schema_version: 2, width: 100, height: 100, timeline: { fps: 30,
-        audio_tracks: [{ id: 'short', asset_id: 4, start: 0, duration: 2 }] }, pages: [{ id: 'p', duration: 2, background: '#000000', elements: [] }] }, [source]);
+        audio_tracks: [{ id: 'short', asset_id: '01938900-0000-7000-8000-000000000004', start: 0, duration: 2 }] }, pages: [{ id: 'p', duration: 2, background: '#000000', elements: [] }] }, [source]);
     await assert.rejects(async () => {
         const audioSources = await prepareAudioSources({ directory, plan: compiled, assets: [source] });
         return mixAudioSegment({ directory, plan: compiled, audioSources, segment: compiled.segments[0], name: 'truncated' });
@@ -40,7 +40,8 @@ test('native audio rejects truncated decoder output instead of filling the missi
     await assert.rejects(fs.access(path.join(directory, 'segments/truncated-000000.wav')));
 });
 after(async () => { assert.equal(path.dirname(directory), base); await fs.rm(directory, { recursive: true, force: true }); });
-const assets = [1, 2, 3].map(id => ({ id, kind: 'audio', status: 'listo', audio_codec: 'pcm_f32le', duration: 4, file: `assets/${id}.bin`, mime: 'audio/wav' }));
+const uuid = index => `01938900-0000-7000-8000-${String(index).padStart(12, '0')}`;
+const assets = [1, 2, 3].map(index => ({ id: uuid(index), index, kind: 'audio', status: 'listo', audio_codec: 'pcm_f32le', duration: 4, file: `assets/${index}.bin`, mime: 'audio/wav' }));
 function plan(tracks, segmentFrames = 15) {
     return compileAudiovisual({ schema_version: 2, width: 100, height: 100, timeline: { fps: 30, audio_tracks: tracks },
         pages: [{ id: 'p', duration: 2, background: '#000000', elements: [] }] }, assets, { segmentFrames });
@@ -68,8 +69,8 @@ function magnitude(samples, from, to, frequency) {
 
 test('native PCM segments change rate and mix known tones at their global start without resetting phase', async () => {
     const { samples, reads } = await collect(plan([
-        { id: 'rate', asset_id: 1, start: 0, duration: 2, playbackRate: 2, volume: 0.5 },
-        { id: 'overlay', asset_id: 2, start: 1, duration: 1, volume: 0.25 },
+        { id: 'rate', asset_id: '01938900-0000-7000-8000-000000000001', start: 0, duration: 2, playbackRate: 2, volume: 0.5 },
+        { id: 'overlay', asset_id: '01938900-0000-7000-8000-000000000002', start: 1, duration: 1, volume: 0.25 },
     ]), 'tones');
     assert.equal(samples.length, rate * 2); assert.ok(reads.length > 0, 'real source windows must be decoded');
     assert.ok(Math.abs(magnitude(samples, 0.25, 0.75, 440) - 0.05) < 0.002);
@@ -83,7 +84,7 @@ test('native PCM segments change rate and mix known tones at their global start 
 });
 
 test('native loop, trim, offset and envelope match a sample-clock reference across segment boundaries', async () => {
-    const compiled = plan([{ id: 'loop', asset_id: 3, start: 0, duration: 2, trimStart: 0.2, trimEnd: 0.6,
+    const compiled = plan([{ id: 'loop', asset_id: '01938900-0000-7000-8000-000000000003', start: 0, duration: 2, trimStart: 0.2, trimEnd: 0.6,
         sourceOffset: 0.113, playbackRate: 1.5, loop: true, volume: 0.5, gainPoints: [{ time: 0, value: 0.2 }, { time: 2, value: 1 }] }], 7);
     const { samples, reads } = await collect(compiled, 'loop');
     let squared = 0;
@@ -100,12 +101,12 @@ test('native loop, trim, offset and envelope match a sample-clock reference acro
 
 for (const [id, codec] of [[5, 'm4a44100'], [6, 'm4a48000'], [7, 'mp344100']]) {
     test(`native ${codec} preserves the continuous PCM sample clock in short and default segments`, async () => {
-        const asset = { id, kind: 'audio', status: 'listo', audio_codec: id === 7 ? 'mp3' : 'aac', duration: 6, file: `assets/${id}.bin` };
+        const asset = { id: uuid(id), index: id, kind: 'audio', status: 'listo', audio_codec: id === 7 ? 'mp3' : 'aac', duration: 6, file: `assets/${id}.bin` };
         const reference = execFileSync('ffmpeg', ['-v', 'error', '-i', path.join(directory, asset.file), '-ac', '2', '-ar', '48000', '-f', 'f32le', 'pipe:1'], { timeout: 15000, maxBuffer: 3 * 1024 ** 2 });
         let audioSources;
         for (const options of [{ segmentFrames: 7 }, {}]) {
             const compiled = compileAudiovisual({ schema_version: 2, width: 100, height: 100, timeline: { fps: 30,
-                audio_tracks: [{ id: 'tone', asset_id: id, start: 0, duration: 4 }] }, pages: [{ id: 'p', duration: 4, background: '#000000', elements: [] }] }, [asset], options);
+                audio_tracks: [{ id: 'tone', asset_id: uuid(id), start: 0, duration: 4 }] }, pages: [{ id: 'p', duration: 4, background: '#000000', elements: [] }] }, [asset], options);
             audioSources ??= await prepareAudioSources({ directory, plan: compiled, assets: [asset] });
             for (const segment of compiled.segments) {
                 const result = await mixAudioSegment({ directory, plan: compiled, audioSources, segment, name: codec });
@@ -118,7 +119,7 @@ for (const [id, codec] of [[5, 'm4a44100'], [6, 'm4a48000'], [7, 'mp344100']]) {
 }
 
 test('64 clips sharing one source window read that window only once per segment', async () => {
-    const compiled = plan(Array.from({ length: 64 }, (_, i) => ({ id: `same_${i}`, asset_id: 1, start: 0, duration: 2 })), 60), reads = [];
+    const compiled = plan(Array.from({ length: 64 }, (_, i) => ({ id: `same_${i}`, asset_id: '01938900-0000-7000-8000-000000000001', start: 0, duration: 2 })), 60), reads = [];
     const audioSources = await prepareAudioSources({ directory, plan: compiled, assets });
     assert.equal(audioSources.length, 1, 'one normalisation for the shared resource');
     await mixAudioSegment({ directory, plan: compiled, audioSources, segment: compiled.segments[0], name: 'shared', onRead: window => reads.push(window) });
@@ -127,21 +128,21 @@ test('64 clips sharing one source window read that window only once per segment'
 
 test('normalised PCM profiles reject altered lengths, arbitrary paths and duplicate identities', async () => {
     await fs.copyFile(path.join(directory, 'assets/1.bin'), path.join(directory, 'assets/9.bin'));
-    const profile = await prepareAudioSource({ directory, asset: { ...assets[0], id: 9, file: 'assets/9.bin' } });
+    const profile = await prepareAudioSource({ directory, asset: { ...assets[0], id: '01938900-0000-7000-8000-000000000009', index: 9, file: 'assets/9.bin' } });
     assert.equal(profile.frames, 4 * 48000); assert.equal(profile.size, 4 * 48000 * 8);
     const read = pcmWindowReader(directory, [profile]);
-    await assert.rejects(pcmWindowReader(directory, [{ ...profile, file: '../outside.pcm' }])(9, 0, 0.1), /perfil/i);
+    await assert.rejects(pcmWindowReader(directory, [{ ...profile, file: '../outside.pcm' }])(profile.id, 0, 0.1), /perfil/i);
     assert.throws(() => pcmWindowReader(directory, [profile, profile]), /duplicado/i);
     await fs.truncate(path.join(directory, profile.file), profile.size - 8);
-    await assert.rejects(read(9, 0, 0.1), /incompleto/i);
+    await assert.rejects(read(profile.id, 0, 0.1), /incompleto/i);
 });
 
 test('cancelled normalisation leaves no usable PCM or partial file', async () => {
     await fs.copyFile(path.join(directory, 'assets/1.bin'), path.join(directory, 'assets/8.bin'));
     const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 30);
-    try { await assert.rejects(prepareAudioSource({ directory, asset: { ...assets[0], id: 8, file: 'assets/8.bin' }, signal: controller.signal })); }
+    try { await assert.rejects(prepareAudioSource({ directory, asset: { ...assets[0], id: '01938900-0000-7000-8000-000000000008', index: 8, file: 'assets/8.bin' }, signal: controller.signal })); }
     finally { clearTimeout(timer); }
-    await assert.rejects(fs.access(path.join(directory, 'audio-sources/8.pcm')));
+    await assert.rejects(fs.access(path.join(directory, 'audio-sources/01938900-0000-7000-8000-000000000008.pcm')));
     assert.equal((await fs.readdir(path.join(directory, 'audio-sources'))).some(name => name.includes('.part.')), false);
 });
 
@@ -150,8 +151,8 @@ test('a truncated compressed stream cannot be padded into a successful normalisa
     execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=997:sample_rate=48000:duration=6', '-c:a', 'aac',
         '-movflags', '+faststart', '-f', 'ipod', file], { timeout: 15000 });
     const size = (await fs.stat(file)).size; await fs.truncate(file, Math.floor(size * 0.55));
-    const asset = { id: 10, file: 'assets/10.bin', kind: 'audio', status: 'listo', audio_codec: 'aac', duration: 6, size: (await fs.stat(file)).size };
+    const asset = { id: '01938900-0000-7000-8000-000000000010', index: 10, file: 'assets/10.bin', kind: 'audio', status: 'listo', audio_codec: 'aac', duration: 6, size: (await fs.stat(file)).size };
     await assert.rejects(prepareAudioSource({ directory, asset }), /proceso|decod|incomplet|corrupt/i);
-    await assert.rejects(fs.access(path.join(directory, 'audio-sources/10.pcm')));
+    await assert.rejects(fs.access(path.join(directory, 'audio-sources/01938900-0000-7000-8000-000000000010.pcm')));
     assert.equal((await fs.readdir(path.join(directory, 'audio-sources'))).some(name => name.includes('.part.')), false);
 });

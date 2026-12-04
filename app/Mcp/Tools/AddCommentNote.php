@@ -7,6 +7,7 @@ use App\Models\InboxComment;
 use App\Models\InboxCommentNote;
 use App\Models\User;
 use App\Services\InboxNoteService;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -29,7 +30,7 @@ class AddCommentNote extends SchedulerTool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'comment_id' => $schema->integer()->description('ID del comentario (list_comments)')->required(),
+            'comment_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del comentario (list_comments)')->required(),
             'body' => $schema->string()->description('Nota interna en texto plano (maximo 2000 caracteres)')->required(),
         ];
     }
@@ -37,15 +38,15 @@ class AddCommentNote extends SchedulerTool
     protected function run(Request $request, User $user): array
     {
         $data = $request->validate([
-            'comment_id' => ['required', 'integer'],
+            'comment_id' => ['required', PublicId::FORMAT],
             'body' => ['required', 'string', 'max:'.InboxCommentNote::BODY_MAX],
         ]);
         /** @var InboxComment $comment */
-        $comment = $this->owned(InboxComment::class, $user, $data['comment_id'], 'Comentario', masculine: true);
+        $comment = $this->owned(InboxComment::class, $user, $data['comment_id'], 'comment_id', 'Comentario', masculine: true);
 
         // La auditoria registra la herramienta y el comentario, nunca el contenido de la nota.
         $note = app(InboxNoteService::class)->add($user, $comment, $data['body']);
 
-        return ['id' => $note->id, 'comment_id' => $comment->id, 'body' => $note->body];
+        return ['id' => $note->uuid, 'comment_id' => $comment->uuid, 'body' => $note->body];
     }
 }

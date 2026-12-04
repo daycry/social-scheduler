@@ -134,7 +134,7 @@ test('la migracion convierte el JSON existente, descarta ids huerfanos y es reve
 function mdrExport(User $user, Brand $brand, MediaAsset $m, string $status = 'ready', ?string $createdAt = null): DesignExport
 {
     $design = Design::unguarded(fn () => Design::create(['user_id' => $user->id, 'brand_id' => $brand->id, 'name' => 'D', 'document' => ['pages' => []], 'width' => 1, 'height' => 1, 'page_count' => 1, 'revision' => 1]));
-    $x = DesignExport::create(['user_id' => $user->id, 'brand_id' => $brand->id, 'design_id' => $design->id, 'revision' => 1, 'format' => 'png', 'pages' => ['p1'], 'media_ids' => [$m->id], 'status' => $status]);
+    $x = DesignExport::create(['user_id' => $user->id, 'brand_id' => $brand->id, 'design_id' => $design->id, 'revision' => 1, 'format' => 'png', 'pages' => ['p1'], 'media_ids' => [$m->uuid], 'status' => $status]);
     if ($createdAt !== null) {
         DB::table('studio_design_exports')->where('id', $x->id)->update(['created_at' => $createdAt]);
     }
@@ -167,11 +167,11 @@ test('la migracion no descarta en silencio la media huerfana de un destino sin p
     $migration->up();
 
     $s = DB::table('post_targets')->where('id', $scheduled->id)->first();
-    expect($s->status)->toBe(PostStatus::Failed->value)->and($s->error_code)->toBe('media_inexistente')->and($s->error_message)->toContain((string) $b->id);
+    expect($s->status)->toBe(PostStatus::Failed->value)->and($s->error_code)->toBe('media_inexistente')->and($s->error_message)->toContain('Falta un archivo');
     Log::shouldHaveReceived('warning')->once();
     expect(DB::table('posts')->where('id', $scheduled->post_id)->value('status'))->toBe(PostStatus::Failed->value);
     $note = DB::table('notifications')->where('notifiable_id', $this->user->id)->first();
-    expect($note)->not->toBeNull()->and($note->data)->toContain('Falta el archivo '.$b->id);
+    expect($note)->not->toBeNull()->and(json_decode($note->data, true)['post_id'])->toBe(Post::withoutUserScope()->whereKey($scheduled->post_id)->value('uuid'));
     expect(DB::table('post_targets')->where('id', $published->id)->value('status'))->toBe(PostStatus::Published->value);
     expect(PostTarget::withoutUserScope()->find($published->id)->media)->toBe([['id' => $a->id, 'alt' => null, 'cover_id' => null]]);
 });

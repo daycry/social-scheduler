@@ -5,8 +5,8 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { studioRequest } from '@/Studio/api';
 
 const props = defineProps({
-    brandId: Number, designId: Number, revision: Number, isTemplate: Boolean, assets: { type: Array, default: () => [] },
-    presetMediaId: { type: Number, default: null }, presetToken: { type: Number, default: 0 }, active: { type: Boolean, default: false },
+    brandId: String, designId: String, revision: Number, isTemplate: Boolean, assets: { type: Array, default: () => [] },
+    presetMediaId: { type: String, default: null }, presetToken: { type: Number, default: 0 }, active: { type: Boolean, default: false },
 });
 const emit = defineEmits(['ready', 'add', 'text']);
 
@@ -190,7 +190,7 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer); });
                 </div>
                 <div v-if="needsSource">
                     <label class="mb-1 block text-xs font-medium" for="ai-source">Imagen de origen</label>
-                    <select id="ai-source" v-model.number="form.media_id" class="field text-xs"
+                    <select id="ai-source" v-model="form.media_id" class="field text-xs"
                         ><option :value="null" disabled>Elige una imagen de los recursos</option
                         ><option v-for="a in images" :key="a.id" :value="a.id">{{ a.name }}</option></select
                     >
@@ -456,7 +456,7 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer); });
                         <label class="block text-xs font-medium" for="ai-alt-source"
                             >Texto alternativo de una imagen</label
                         >
-                        <select id="ai-alt-source" v-model.number="text.altId" class="field text-xs"
+                        <select id="ai-alt-source" v-model="text.altId" class="field text-xs"
                             ><option :value="null" disabled>Elige una imagen</option
                             ><option v-for="a in images" :key="a.id" :value="a.id">{{ a.name }}</option></select
                         >

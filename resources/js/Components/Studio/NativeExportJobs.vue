@@ -5,7 +5,7 @@ import { onBeforeUnmount, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { createStudioExportClient, createExportMonitor } from '@/Studio/export-jobs';
 
-const props = defineProps({ active: Boolean, designId: Number, sourcePostId: Number, format: String, prepare: Function });
+const props = defineProps({ active: Boolean, designId: String, sourcePostId: String, format: String, prepare: Function });
 const emit = defineEmits(['busy', 'registered', 'conflict']);
 const client = createStudioExportClient();
 const jobs = ref([]);

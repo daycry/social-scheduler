@@ -70,9 +70,9 @@ class ProfileController extends Controller
             // el alta/renombrado/borrado pasan ya por `password.confirm` o hay que pedir la contrasena antes (sin 423 visible).
             'passkeys' => [
                 'confirmed' => $passwordConfirmed,
-                'items' => $user->passkeys()->orderBy('created_at')->orderBy('id')->get(['id', 'name', 'created_at', 'last_used_at'])
+                'items' => $user->passkeys()->orderBy('created_at')->orderBy('id')->get(['id', 'uuid', 'name', 'created_at', 'last_used_at'])
                     ->map(fn ($p) => [
-                        'id' => $p->id,
+                        'id' => $p->uuid,
                         'name' => $p->name,
                         'created_at' => $p->created_at?->toIso8601String(),
                         'last_used_at' => $p->last_used_at?->toIso8601String(),

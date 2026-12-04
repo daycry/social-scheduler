@@ -3,9 +3,11 @@
 namespace App\Mcp\Tools;
 
 use App\Mcp\Abilities;
+use App\Models\BrandCollaborator;
 use App\Models\User;
 use App\Services\BrandCollaboration;
 use App\Services\PostWorkflowActions;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -33,7 +35,7 @@ class ManageBrandCollaborators extends SchedulerTool
 
     public function schema(JsonSchema $schema): array
     {
-        return ['action' => $schema->string()->enum(['list', 'invite', 'revoke'])->required(), 'brand_id' => $schema->integer()->min(1)->required(), 'email' => $schema->string(), 'role' => $schema->string()->enum(BrandCollaboration::ROLES), 'collaborator_id' => $schema->integer()->min(1)];
+        return ['action' => $schema->string()->enum(['list', 'invite', 'revoke'])->required(), 'brand_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la marca')->required(), 'email' => $schema->string(), 'role' => $schema->string()->enum(BrandCollaboration::ROLES), 'collaborator_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del colaborador')];
     }
 
     protected function run(Request $request, User $user): array
@@ -41,12 +43,12 @@ class ManageBrandCollaborators extends SchedulerTool
         $actions = app(PostWorkflowActions::class);
 
         $action = (string) $request->get('action');
-        $brand = (int) $request->get('brand_id');
+        $brand = $this->brandFrom($request, $user)->id;
 
         return match ($action) {
             'list' => $actions->collaborators($user, $brand),
             'invite' => $actions->invite($user, $brand, $request->get('email'), $request->get('role')),
-            'revoke' => $actions->revoke($user, $brand, (int) $request->get('collaborator_id')),
+            'revoke' => $actions->revoke($user, $brand, PublicId::query(BrandCollaborator::query()->where('owner_id', $user->id)->where('brand_id', $brand), $request->get('collaborator_id'), 'collaborator_id')->firstOrFail()->id),
             default => throw new \InvalidArgumentException('action debe ser list, invite o revoke.'),
         };
     }

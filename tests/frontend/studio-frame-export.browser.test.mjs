@@ -52,11 +52,11 @@ test('static export respects the selected local frame and semi-open windows with
 
 test('static video frames use trim, rate, source offset and loop instead of the initial poster', async () => {
     const result = await page.evaluate(async doc => {
-        const assets = [{ id: 1, kind: 'video', status: 'listo', duration: 4, preview_url: 'http://frame-export.invalid/video.mp4' }];
+        const assets = [{ id: '01938900-0000-7000-8000-000000000001', kind: 'video', status: 'listo', duration: 4, preview_url: 'http://frame-export.invalid/video.mp4' }];
         const samples = [];
         for (const time of [1.3, 2.2]) samples.push(await window.framePixel(await FrameExports.exportPage(doc, 'one', assets, { frame_times: [{ page_id: 'one', time }] })));
         return samples;
-    }, document([element('video', { id: 'video', asset_id: 1, width: 64, height: 64, timing: { start: 0.5, duration: 2 },
+    }, document([element('video', { id: 'video', asset_id: '01938900-0000-7000-8000-000000000001', width: 64, height: 64, timing: { start: 0.5, duration: 2 },
         trimStart: 0.1, trimEnd: 3.1, playbackRate: 2, sourceOffset: 0.2, loop: true })]));
     assert.ok(result[0][2] > 230 && result[0][0] < 20, JSON.stringify(result));
     assert.ok(result[1][0] > 230 && result[1][2] < 20, JSON.stringify(result));
@@ -64,11 +64,11 @@ test('static video frames use trim, rate, source offset and loop instead of the 
 
 test('an exhausted non-looping video holds the last frame inside its trim interval', async () => {
     const result = await page.evaluate(async doc => {
-        const assets = [{ id: 1, kind: 'video', status: 'listo', duration: 4, preview_url: 'http://frame-export.invalid/video.mp4' }];
+        const assets = [{ id: '01938900-0000-7000-8000-000000000001', kind: 'video', status: 'listo', duration: 4, preview_url: 'http://frame-export.invalid/video.mp4' }];
         const samples = [];
         for (const time of [0.9, 1, 2, 3.9]) samples.push(await window.framePixel(await FrameExports.exportPage(doc, 'one', assets, { frame_times: [{ page_id: 'one', time }] })));
         return samples;
-    }, document([element('video', { id: 'short', asset_id: 1, width: 64, height: 64, timing: { start: 0, duration: 4 },
+    }, document([element('video', { id: 'short', asset_id: '01938900-0000-7000-8000-000000000001', width: 64, height: 64, timing: { start: 0, duration: 4 },
         trimStart: 0, trimEnd: 1, playbackRate: 1, sourceOffset: 0, loop: false })]));
     assert.ok(result.every(pixel => pixel[0] > 230 && pixel[2] < 20), JSON.stringify(result));
 });
@@ -84,7 +84,7 @@ test('inactive grouped media are not loaded and selected frames apply to every s
         return { samples, pdf: await pdf[0].blob.slice(0, 5).text() };
     }, document([element('group', { id: 'group', width: 100, height: 100, timing: { start: 1, duration: 2 }, elements: [
         element('rect', { id: 'red', x: 0, y: 0, width: 60, height: 60, fill: '#ff0000', timing: { start: 1, duration: 1 } }),
-        element('video', { id: 'future', x: 0, y: 0, asset_id: 999, width: 60, height: 60, timing: { start: 2, duration: 1 } }),
+        element('video', { id: 'future', x: 0, y: 0, asset_id: '01938900-0000-7000-8000-000000000999', width: 60, height: 60, timing: { start: 2, duration: 1 } }),
     ] })]));
     assert.ok(result.samples.every(pixel => pixel[0] > 230 && pixel[1] < 25 && pixel[2] < 25), JSON.stringify(result));
     assert.equal(result.pdf, '%PDF-');
@@ -112,7 +112,7 @@ test('different page times retain the selected order and inherited group visibil
     const input = document([element('rect', { id: 'red', width: 60, height: 60, fill: '#ff0000', timing: { start: 1, duration: 1 } })]);
     input.pages.push({ ...input.pages[0], id: 'two', name: 'Dos', background: '#0000ff', elements: [
         element('group', { id: 'hidden_group', width: 100, height: 100, timing: { start: 2, duration: 1 }, elements: [
-            element('video', { id: 'hidden_video', asset_id: 999, x: -50, y: -50, width: 60, height: 60 }),
+            element('video', { id: 'hidden_video', asset_id: '01938900-0000-7000-8000-000000000999', x: -50, y: -50, width: 60, height: 60 }),
         ] }),
     ] });
     const result = await page.evaluate(async doc => {

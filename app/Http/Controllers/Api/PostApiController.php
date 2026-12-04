@@ -13,6 +13,7 @@ use App\Services\PostPresenter;
 use App\Services\PostService;
 use App\Support\CursorPage;
 use App\Support\Ownership;
+use App\Support\TargetMedia;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -38,24 +39,26 @@ class PostApiController extends ApiController
     }
 
     /** Publicaciones de la marca, las mas recientes primero, con el contrato de cursor comun (`limit`, `cursor`, `has_more`, `next_cursor`). */
-    public function index(Request $request, int $brand): JsonResponse
+    public function index(Request $request, string $brand): JsonResponse
     {
         $brand = $this->ownedBrand($request, $brand);
         $filters = $request->validate(CursorPage::RULES + ['status' => ['nullable', Rule::enum(PostStatus::class)]]);
         $query = Post::ownedBy($request->user()->id)->where('brand_id', $brand->id)
             ->when(isset($filters['status']), fn ($q) => $q->where('status', $filters['status']))
-            ->with(['brand', 'campaign', 'targets', 'media'])->latest('id');
+            ->with(['brand', 'campaign', 'series', 'targets.account', 'targets.mediaItems', 'media'])->latest('id');
         [$rows, $page] = CursorPage::fetch($query, $filters['limit'] ?? null, $filters['cursor'] ?? null, 'posts:u'.$request->user()->id.':b'.$brand->id);
         $this->audit($request, 'list_posts', AuditLog::OK, 'brand', $brand->id);
 
-        return response()->json(['posts' => $rows->map(fn (Post $p) => $this->presenter->present($p))->values()->all()] + $page);
+        $mediaUuids = TargetMedia::publicIds($rows);
+
+        return response()->json(['posts' => $rows->map(fn (Post $p) => $this->presenter->present($p, $mediaUuids))->values()->all()] + $page);
     }
 
-    public function store(Request $request, int $brand): JsonResponse
+    public function store(Request $request, string $brand): JsonResponse
     {
         $brand = $this->ownedBrand($request, $brand);
 
-        return $this->respond($request, 'create_post', 'post', null, fn () => $this->presenter->present($this->posts->create($request->user(), $brand, $this->validated($request->all()))), 201);
+        return $this->respond($request, 'create_post', 'post', null, fn () => $this->presenter->present($this->posts->create($request->user(), $brand, $this->validated($request, $request->all()))), 201);
     }
 
     /** Borra una publicacion aun no publicada (como `delete_post` del MCP y la papelera de la web). */
@@ -66,7 +69,7 @@ class PostApiController extends ApiController
         return $this->respond($request, 'delete_post', 'post', $post->id, function () use ($request, $post) {
             $this->posts->delete($request->user(), $post);
 
-            return ['id' => $post->id, 'deleted' => true];
+            return ['id' => $post->uuid, 'deleted' => true];
         });
     }
 
@@ -94,8 +97,7 @@ class PostApiController extends ApiController
     }
 
     /**
-     * PUT reemplaza el post entero; PATCH fusiona lo enviado sobre el estado actual (los destinos y la media se envian enteros si se
-     * envian) y valida el resultado con el mismo `PostRequest`. Solo `notes` y `campaign_id` tambien se aceptan en un post ya publicado.
+     * PUT reemplaza el post entero; PATCH fusiona los UUID enviados sobre el estado actual y valida el resultado con el mismo `PostRequest`. Solo `notes` y `campaign_id` tambien se aceptan en un post ya publicado.
      */
     public function update(Request $request, Post $post): JsonResponse
     {
@@ -110,7 +112,7 @@ class PostApiController extends ApiController
         if ($request->isMethod('PATCH')) {
             $sent = $request->all();
             if ($sent !== [] && array_diff(array_keys($sent), ['notes', 'campaign_id']) === []) {
-                Validator::make($sent, array_intersect_key((new PostRequest)->rules(), $sent))->validate();
+                $sent = PostRequest::internalPayload($user, Validator::make($sent, array_intersect_key((new PostRequest)->rules(), $sent))->validate());
                 if (array_key_exists('notes', $sent)) {
                     $post = $this->posts->updateNotes($user, $post, $sent['notes']);
                 }
@@ -121,10 +123,10 @@ class PostApiController extends ApiController
                 return $post;
             }
 
-            return $this->posts->update($user, $post, $this->validated(array_replace($this->current($post), $sent)));
+            return $this->posts->update($user, $post, $this->validated($request, array_replace($this->current($post), $sent)));
         }
 
-        return $this->posts->update($user, $post, $this->validated($request->all()));
+        return $this->posts->update($user, $post, $this->validated($request, $request->all()));
     }
 
     /**
@@ -136,16 +138,18 @@ class PostApiController extends ApiController
     {
         $tz = Brand::withoutUserScope()->whereKey($post->brand_id)->value('timezone') ?: 'UTC';
 
+        $mediaUuids = TargetMedia::publicIds(collect([$post]));
+
         return [
             'text' => $post->text,
             'notes' => $post->notes,
-            'campaign_id' => $post->campaign_id,
+            'campaign_id' => $post->campaign?->uuid,
             'schedule' => $post->status !== PostStatus::Draft,
             'scheduled_at' => $post->scheduled_at?->copy()->setTimezone($tz)->format('Y-m-d\TH:i'),
-            'media' => $post->media()->pluck('media_assets.id')->all(),
-            'targets' => $post->targets()->get()->map(fn (PostTarget $t) => [
-                'account_id' => $t->social_account_id, 'content_type' => $t->content_type->value, 'options' => $t->options ?? [],
-                'text' => $t->text, 'first_comment' => $t->first_comment, 'media' => $t->media, 'manual' => $t->manual,
+            'media' => $post->media()->pluck('media_assets.uuid')->all(),
+            'targets' => $post->targets()->with('account')->get()->map(fn (PostTarget $t) => [
+                'account_id' => $t->account?->uuid, 'content_type' => $t->content_type->value, 'options' => $t->options ?? [],
+                'text' => $t->text, 'first_comment' => $t->first_comment, 'media' => TargetMedia::publicReferences($t->media, $mediaUuids), 'manual' => $t->manual,
             ])->all(),
         ];
     }
@@ -154,8 +158,8 @@ class PostApiController extends ApiController
      * @param  array<string, mixed>  $extra
      * @return array<string, mixed>
      */
-    private function validated(array $input): array
+    private function validated(Request $request, array $input): array
     {
-        return Validator::make($input, (new PostRequest)->rules())->validate();
+        return PostRequest::internalPayload($request->user(), Validator::make($input, (new PostRequest)->rules())->validate());
     }
 }

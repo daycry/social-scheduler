@@ -59,8 +59,8 @@ test('isolated server browser creates real PNG pages, SVG text and ordered multi
 test('server render can load a registered private image without a cookie or external network', { timeout: 45000 }, async () => {
     const document = blankDocument(120, 120);
     document.pages[0].background = '#0000ff';
-    document.pages[0].elements.push(newElement('image', { asset_id: 42, x: 10, y: 10, width: 1, height: 1, scaleX: 100, scaleY: 100 }));
-    const files = await render(document, 'png', [document.pages[0].id], [{ id: 42, kind: 'image', mime: 'image/png', width: 1, height: 1,
+    document.pages[0].elements.push(newElement('image', { asset_id: '01938900-0000-7000-8000-000000000042', x: 10, y: 10, width: 1, height: 1, scaleX: 100, scaleY: 100 }));
+    const files = await render(document, 'png', [document.pages[0].id], [{ id: '01938900-0000-7000-8000-000000000042', kind: 'image', mime: 'image/png', width: 1, height: 1,
         preview_url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/nDkAAAAASUVORK5CYII=' }]);
     assert.equal(files.length, 1);
     assert.equal(files[0].bytes.readUInt32BE(16), 120);
@@ -82,7 +82,7 @@ test('isolated server renderer honors page frame times and does not load inactiv
     document.schema_version = 2; document.timeline = { fps: 30, audio_tracks: [] };
     document.pages[0].duration = 4;
     document.pages[0].elements = [newElement('rect', { id: 'red', x: 0, y: 0, width: 60, height: 60, fill: '#ff0000', timing: { start: 1, duration: 1 } }),
-        newElement('video', { id: 'future', asset_id: 999, x: 0, y: 0, width: 60, height: 60, timing: { start: 3, duration: 1 } })];
+        newElement('video', { id: 'future', asset_id: '01938900-0000-7000-8000-000000000999', x: 0, y: 0, width: 60, height: 60, timing: { start: 3, duration: 1 } })];
     const images = [];
     for (const time of [0, 1.5, 2]) images.push((await render(document, 'png', [document.pages[0].id], [], [], { frame_times: [{ page_id: document.pages[0].id, time }] }))[0].bytes.toString('base64'));
     const browser = await chromium.launch({ headless: true });
@@ -104,7 +104,7 @@ test('isolated server renderer honors page frame times and does not load inactiv
 
 test('isolated server browser renders packaged private WOFF2 and embeds its exact bytes in portable SVG', { timeout: 120000 }, async () => {
     const bytes = await fs.readFile('tests/Fixtures/fonts/SpaceGrotesk-Variable.woff2');
-    const font = { id: 17, brand_id: 1, name: 'Space Grotesk', family: 'Space Grotesk', weight: 400, style: 'normal', format: 'woff2', mime: 'font/woff2', size: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex'), status: 'ready', file_url: `data:font/woff2;base64,${bytes.toString('base64')}` };
+    const font = { id: '01938900-0000-7000-8000-000000000017', brand_id: '01938900-0000-7000-8000-000000000001', name: 'Space Grotesk', family: 'Space Grotesk', weight: 400, style: 'normal', format: 'woff2', mime: 'font/woff2', size: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex'), status: 'ready', file_url: `data:font/woff2;base64,${bytes.toString('base64')}` };
     const document = blankDocument(400, 160);
     document.pages[0].elements = [newElement('text', { x: 10, y: 10, width: 380, height: 120, text: 'Marca 123 MmW', fontFamily: 'Arial', fontSize: 48, fill: '#111111' })];
     const [fallback] = await render(document, 'png', [document.pages[0].id]);
@@ -122,7 +122,7 @@ test('isolated server renderer uses both private family weights in PNG and SVG',
     // The catalog can override the native weight on import. Use two static files with visibly different outlines.
     const fonts = await Promise.all([[300, 300], [800, 700]].map(async ([weight, nativeWeight], index) => {
         const bytes = await fs.readFile(`tests/Fixtures/fonts/SpaceGrotesk-${nativeWeight}.woff2`);
-        return { id: index + 17, family: 'Atlas', weight, style: 'normal',
+        return { id: `01938900-0000-7000-8000-${String(index + 17).padStart(12, '0')}`, family: 'Atlas', weight, style: 'normal',
             format: 'woff2', mime: 'font/woff2', size: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex'),
             status: 'ready', file_url: `data:font/woff2;base64,${bytes.toString('base64')}` };
     }));
@@ -139,7 +139,7 @@ test('isolated server renderer uses both private family weights in PNG and SVG',
     const svgs = await render(document, 'svg', pageIds, [], fonts);
     for (const [index, font] of fonts.entries()) {
         const svg = svgs[index].bytes.toString();
-        assert.ok(svg.includes(`font-family="StudioFont_${font.id}_${font.sha256.slice(0, 16)}"`));
+        assert.ok(svg.includes(`font-family="StudioFont_${font.id.replaceAll('-', '')}_${font.sha256.slice(0, 16)}"`));
         assert.ok(svg.includes(font.file_url));
         document.pages[index].elements[0].font_id = font.id;
     }

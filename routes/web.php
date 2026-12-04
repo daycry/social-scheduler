@@ -65,19 +65,19 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::resource('brands', BrandController::class);
-    Route::get('brands/{brand}/avatar', [BrandController::class, 'avatar'])->whereNumber('brand')->name('brands.avatar');
+    Route::get('brands/{brand}/avatar', [BrandController::class, 'avatar'])->whereUuid('brand')->name('brands.avatar');
 
     // Conexiones de redes sociales por marca (T-12..T-15).
     Route::get('brands/{brand}/connections', [ConnectionController::class, 'index'])->name('brands.connections.index');
     Route::get('brands/{brand}/accounts/{account}/instagram-audio/{audio?}', InstagramAudioController::class)
-        ->whereNumber('account')->where('audio', '[0-9]{1,40}')->middleware('throttle:brands.instagram-audio')->name('brands.instagram-audio');
+        ->whereUuid('account')->where('audio', '[0-9]{1,40}')->middleware('throttle:brands.instagram-audio')->name('brands.instagram-audio');
     Route::post('brands/{brand}/connections/select', [ConnectionController::class, 'select'])->name('brands.connections.select');
     Route::delete('brands/{brand}/connections/pending', [ConnectionController::class, 'discardPending'])->name('brands.connections.pending.discard');
     Route::delete('brands/{brand}/connections/{account}', [ConnectionController::class, 'destroy'])->name('brands.connections.destroy');
-    Route::post('brands/{brand}/connections/{account}/pinterest-boards', [ConnectionController::class, 'refreshPinterestBoards'])->whereNumber(['brand', 'account'])->middleware('throttle:brands.connections.pinterest-boards.refresh')->name('brands.connections.pinterest-boards.refresh');
+    Route::post('brands/{brand}/connections/{account}/pinterest-boards', [ConnectionController::class, 'refreshPinterestBoards'])->whereUuid(['brand', 'account'])->middleware('throttle:brands.connections.pinterest-boards.refresh')->name('brands.connections.pinterest-boards.refresh');
     Route::patch('brands/{brand}/connections/{account}/direct-post', [ConnectionController::class, 'directPost'])->name('brands.connections.direct-post');
     Route::get('brands/{brand}/connections/{account}/tiktok-creator', [ConnectionController::class, 'tiktokCreator'])->middleware('throttle:brands.connections.tiktok-creator')->name('brands.connections.tiktok-creator');
-    Route::get('brands/{brand}/connections/{account}/places', [ConnectionController::class, 'places'])->whereNumber(['brand', 'account'])->middleware('throttle:brands.connections.places')->name('brands.connections.places');
+    Route::get('brands/{brand}/connections/{account}/places', [ConnectionController::class, 'places'])->whereUuid(['brand', 'account'])->middleware('throttle:brands.connections.places')->name('brands.connections.places');
     // POST (con CSRF): iniciar el OAuth cambia el estado de la sesion y puede reactivar cuentas; un GET
     // forzado desde otra web no debe poder lanzarlo.
     Route::post('brands/{brand}/connections/{provider}/connect', [OAuthController::class, 'redirect'])
@@ -100,8 +100,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Exportacion completa de datos en ZIP (T-84): se pide, se genera en cola y se descarga con un enlace firmado (`link` lo genera al pulsar).
     Route::get('profile/export', [FullExportController::class, 'index'])->name('profile.export');
     Route::post('profile/export', [FullExportController::class, 'store'])->middleware('throttle:profile.export.store')->name('profile.export.store');
-    Route::get('profile/export/{export}/link', [FullExportController::class, 'link'])->whereNumber('export')->middleware('throttle:profile.export.link')->name('profile.export.link');
-    Route::get('profile/export/{export}/download/{owner}', [FullExportController::class, 'download'])->whereNumber(['export', 'owner'])
+    Route::get('profile/export/{export}/link', [FullExportController::class, 'link'])->whereUuid('export')->middleware('throttle:profile.export.link')->name('profile.export.link');
+    Route::get('profile/export/{export}/download/{owner}', [FullExportController::class, 'download'])->whereUuid(['export', 'owner'])
         ->middleware(['signed', 'throttle:profile.export.download'])->name('profile.export.download');
     Route::get('webhooks', [WebhookController::class, 'index'])->name('webhooks.index');
     Route::post('brands/{brand}/webhooks', [WebhookController::class, 'store'])->name('brands.webhooks.store')->middleware('throttle:webhook-settings');
@@ -122,8 +122,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::patch('posts/{post}/reschedule', [CalendarController::class, 'reschedule'])->name('posts.reschedule');
     // Vistas guardadas del calendario (C-03a).
     Route::post('calendar/views', [CalendarViewController::class, 'store'])->middleware('throttle:calendar-views.store')->name('calendar-views.store');
-    Route::put('calendar/views/{view}', [CalendarViewController::class, 'update'])->middleware('throttle:calendar-views.update')->whereNumber('view')->name('calendar-views.update');
-    Route::delete('calendar/views/{view}', [CalendarViewController::class, 'destroy'])->middleware('throttle:calendar-views.destroy')->whereNumber('view')->name('calendar-views.destroy');
+    Route::put('calendar/views/{view}', [CalendarViewController::class, 'update'])->middleware('throttle:calendar-views.update')->whereUuid('view')->name('calendar-views.update');
+    Route::delete('calendar/views/{view}', [CalendarViewController::class, 'destroy'])->middleware('throttle:calendar-views.destroy')->whereUuid('view')->name('calendar-views.destroy');
     // Feed .ics por usuario y fechas señaladas (T-90).
     Route::post('calendar/feed', [CalendarFeedController::class, 'store'])->middleware('throttle:calendar-feed.store')->name('calendar.feed.store');
     Route::delete('calendar/feed', [CalendarFeedController::class, 'destroy'])->middleware('throttle:calendar-feed.destroy')->name('calendar.feed.destroy');
@@ -166,13 +166,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('reports/preview', [ReportController::class, 'preview'])->middleware('throttle:report-builder')->name('reports.preview');
     // Constructor (T-21): plantillas por marca y envios programados por email. `throttle` acota altas/cambios de destinatarios.
     Route::post('report-templates', [ReportTemplateController::class, 'store'])->middleware('throttle:report-builder')->name('report-templates.store');
-    Route::put('report-templates/{template}', [ReportTemplateController::class, 'update'])->middleware('throttle:report-builder')->whereNumber('template')->name('report-templates.update');
-    Route::delete('report-templates/{template}', [ReportTemplateController::class, 'destroy'])->whereNumber('template')->name('report-templates.destroy');
+    Route::put('report-templates/{template}', [ReportTemplateController::class, 'update'])->middleware('throttle:report-builder')->whereUuid('template')->name('report-templates.update');
+    Route::delete('report-templates/{template}', [ReportTemplateController::class, 'destroy'])->whereUuid('template')->name('report-templates.destroy');
     Route::post('report-schedules', [ReportScheduleController::class, 'store'])->middleware('throttle:report-schedules')->name('report-schedules.store');
-    Route::put('report-schedules/{schedule}', [ReportScheduleController::class, 'update'])->middleware('throttle:report-schedules')->whereNumber('schedule')->name('report-schedules.update');
-    Route::delete('report-schedules/{schedule}', [ReportScheduleController::class, 'destroy'])->whereNumber('schedule')->name('report-schedules.destroy');
-    Route::get('reports/{report}/link', [ReportController::class, 'link'])->whereNumber('report')->name('reports.link');
-    Route::delete('reports/{report}', [ReportController::class, 'destroy'])->whereNumber('report')->name('reports.destroy');
+    Route::put('report-schedules/{schedule}', [ReportScheduleController::class, 'update'])->middleware('throttle:report-schedules')->whereUuid('schedule')->name('report-schedules.update');
+    Route::delete('report-schedules/{schedule}', [ReportScheduleController::class, 'destroy'])->whereUuid('schedule')->name('report-schedules.destroy');
+    Route::get('reports/{report}/link', [ReportController::class, 'link'])->whereUuid('report')->name('reports.link');
+    Route::delete('reports/{report}', [ReportController::class, 'destroy'])->whereUuid('report')->name('reports.destroy');
 
     // Consentimiento OAuth del MCP (ADR-004): `auth` guarda url.intended y vuelve tras el login (2FA incluido).
     Route::get('oauth/authorize', [AuthorizeController::class, 'show'])->middleware('throttle:mcp-oauth-authorize')->name('mcp.oauth.authorize');
@@ -181,21 +181,21 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Ajustes · Textos guardados (C-01a). `{id}` a mano: el texto de otro usuario responde 403, no 404.
     Route::get('settings/saved-texts', [SavedTextController::class, 'index'])->name('saved-texts.index');
     Route::post('settings/saved-texts', [SavedTextController::class, 'store'])->name('saved-texts.store');
-    Route::put('settings/saved-texts/{id}', [SavedTextController::class, 'update'])->whereNumber('id')->name('saved-texts.update');
-    Route::delete('settings/saved-texts/{id}', [SavedTextController::class, 'destroy'])->whereNumber('id')->name('saved-texts.destroy');
+    Route::put('settings/saved-texts/{id}', [SavedTextController::class, 'update'])->whereUuid('id')->name('saved-texts.update');
+    Route::delete('settings/saved-texts/{id}', [SavedTextController::class, 'destroy'])->whereUuid('id')->name('saved-texts.destroy');
 
     // Campañas (C-03). {id} a mano: la campaña de otro usuario responde 404 (UserScope), como el resto del proyecto.
     Route::get('campaigns', [CampaignController::class, 'index'])->name('campaigns.index');
-    Route::get('campaigns/{id}', [CampaignController::class, 'show'])->whereNumber('id')->name('campaigns.show');
+    Route::get('campaigns/{id}', [CampaignController::class, 'show'])->whereUuid('id')->name('campaigns.show');
     Route::post('campaigns', [CampaignController::class, 'store'])->name('campaigns.store');
-    Route::put('campaigns/{id}', [CampaignController::class, 'update'])->whereNumber('id')->name('campaigns.update');
-    Route::put('campaigns/{id}/archive', [CampaignController::class, 'archive'])->whereNumber('id')->name('campaigns.archive');
-    Route::delete('campaigns/{id}', [CampaignController::class, 'destroy'])->whereNumber('id')->name('campaigns.destroy');
+    Route::put('campaigns/{id}', [CampaignController::class, 'update'])->whereUuid('id')->name('campaigns.update');
+    Route::put('campaigns/{id}/archive', [CampaignController::class, 'archive'])->whereUuid('id')->name('campaigns.archive');
+    Route::delete('campaigns/{id}', [CampaignController::class, 'destroy'])->whereUuid('id')->name('campaigns.destroy');
 
     // API keys personales para el MCP (T-28).
     Route::get('api-keys', [ApiKeyController::class, 'index'])->name('api-keys.index');
     Route::post('api-keys', [ApiKeyController::class, 'store'])->name('api-keys.store');
-    Route::delete('api-keys/{key}', [ApiKeyController::class, 'destroy'])->whereNumber('key')->name('api-keys.destroy');
+    Route::delete('api-keys/{key}', [ApiKeyController::class, 'destroy'])->whereUuid('key')->name('api-keys.destroy');
 
     // Media (T-17): prefirmado/finalizacion JSON; el binario va directo a R2 (o a `upload` en dev).
     Route::get('media', [MediaController::class, 'index'])->name('media.index');
@@ -205,7 +205,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('gifs', [GifController::class, 'search'])->middleware('throttle:giphy')->name('gifs.search');
     Route::post('media/import-gif', [GifController::class, 'import'])->middleware('throttle:media.import-gif')->name('media.import-gif');
     Route::post('media/import-drive', [MediaController::class, 'importDrive'])->middleware('throttle:media.import-drive')->name('media.import-drive');
-    Route::get('media/{asset}', [MediaController::class, 'show'])->whereNumber('asset')->name('media.show');
+    Route::get('media/{asset}', [MediaController::class, 'show'])->whereUuid('asset')->name('media.show');
     Route::put('media/{asset}/upload', [MediaController::class, 'upload'])->name('media.upload');
     Route::post('media/{asset}/complete', [MediaController::class, 'complete'])->name('media.complete');
     Route::delete('media/{asset}', [MediaController::class, 'destroy'])->name('media.destroy');
@@ -228,16 +228,16 @@ require __DIR__.'/auth.php';
 // Baja de informes programados: el GET solo confirma (sin efectos); el POST firmado (RFC 8058 one-click) da de baja y
 // esta fuera de CSRF en bootstrap/app.php. Misma URL firmada para ambos.
 Route::get('report-schedules/{schedule}/unsubscribe', [ReportScheduleController::class, 'confirmUnsubscribe'])
-    ->middleware(['signed', 'throttle:report-schedules.unsubscribe.confirm'])->whereNumber('schedule')->name('report-schedules.unsubscribe.confirm');
+    ->middleware(['signed', 'throttle:report-schedules.unsubscribe.confirm'])->whereUuid('schedule')->name('report-schedules.unsubscribe.confirm');
 Route::post('report-schedules/{schedule}/unsubscribe', [ReportScheduleController::class, 'unsubscribe'])
-    ->middleware(['signed', 'throttle:report-schedules.unsubscribe'])->whereNumber('schedule')->name('report-schedules.unsubscribe');
+    ->middleware(['signed', 'throttle:report-schedules.unsubscribe'])->whereUuid('schedule')->name('report-schedules.unsubscribe');
 // Baja del resumen semanal (T-86): mismo patron firmado y de un clic (GET confirma sin efectos, POST firmado desactiva).
 Route::get('digest/{user}/unsubscribe', [NotificationPreferenceController::class, 'confirmUnsubscribe'])
-    ->middleware(['signed', 'throttle:digest.unsubscribe.confirm'])->whereNumber('user')->name('digest.unsubscribe.confirm');
+    ->middleware(['signed', 'throttle:digest.unsubscribe.confirm'])->whereUuid('user')->name('digest.unsubscribe.confirm');
 Route::post('digest/{user}/unsubscribe', [NotificationPreferenceController::class, 'unsubscribe'])
-    ->middleware(['signed', 'throttle:digest.unsubscribe'])->whereNumber('user')->name('digest.unsubscribe');
+    ->middleware(['signed', 'throttle:digest.unsubscribe'])->whereUuid('user')->name('digest.unsubscribe');
 Route::get('reports/{report}/download/{owner}', [ReportController::class, 'download'])
-    ->middleware(['signed', 'throttle:reports.download'])->whereNumber(['report', 'owner'])->name('reports.download');
+    ->middleware(['signed', 'throttle:reports.download'])->whereUuid(['report', 'owner'])->name('reports.download');
 
 require __DIR__.'/parity.php';
 require __DIR__.'/sites.php';
@@ -246,6 +246,6 @@ require __DIR__.'/studio.php';
 require __DIR__.'/post-workflow.php';
 
 Route::get('studio/thumbnails/{design}/{owner}', StudioThumbnailController::class)
-    ->whereNumber(['design', 'owner'])->middleware(['signed', 'throttle:studio.thumbnails'])->name('studio.designs.thumbnail');
+    ->whereUuid(['design', 'owner'])->middleware(['signed', 'throttle:studio.thumbnails'])->name('studio.designs.thumbnail');
 Route::get('studio/downloads/{export}/{owner}', StudioExportDownloadController::class)
-    ->whereNumber(['export', 'owner'])->middleware(['signed', 'throttle:studio.exports.download'])->name('studio.exports.download');
+    ->whereUuid(['export', 'owner'])->middleware(['signed', 'throttle:studio.exports.download'])->name('studio.exports.download');

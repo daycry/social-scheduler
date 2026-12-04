@@ -34,17 +34,24 @@ function autolistMake(bool $recycle = false, array $slots = [['day' => 2, 'time'
     return test()->svc->create(test()->user, test()->brand, 'Semanal', [['account_id' => test()->ig->id, 'content_type' => 'instagram_image']], $slots, $recycle);
 }
 
+test('Autolistas: el presenter carga la marca y la cola explicitamente', function () {
+    $list = autolistMake()->fresh();
+    $list->preventsLazyLoading = true;
+
+    expect($this->svc->present($list))->toMatchArray(['brand_id' => $this->brand->uuid, 'items' => []]);
+});
+
 test('Autolistas: crear valida destinos y franjas', function () {
     $this->actingAs($this->user)->post(route('autolists.store'), [
-        'brand_id' => $this->brand->id, 'name' => 'Lista', 'targets' => [['account_id' => $this->ig->id, 'content_type' => 'facebook_text']], 'slots' => [['day' => 1, 'time' => '09:00']],
+        'brand_id' => $this->brand->uuid, 'name' => 'Lista', 'targets' => [['account_id' => $this->ig->uuid, 'content_type' => 'facebook_text']], 'slots' => [['day' => 1, 'time' => '09:00']],
     ])->assertSessionHasErrors('targets.0');
 
     $this->actingAs($this->user)->post(route('autolists.store'), [
-        'brand_id' => $this->brand->id, 'name' => 'Lista', 'targets' => [['account_id' => $this->ig->id, 'content_type' => 'instagram_image']], 'slots' => [['day' => 9, 'time' => '25:00']],
+        'brand_id' => $this->brand->uuid, 'name' => 'Lista', 'targets' => [['account_id' => $this->ig->uuid, 'content_type' => 'instagram_image']], 'slots' => [['day' => 9, 'time' => '25:00']],
     ])->assertSessionHasErrors(['slots.0.day', 'slots.0.time']);
 
     $this->actingAs($this->user)->post(route('autolists.store'), [
-        'brand_id' => $this->brand->id, 'name' => 'Lista', 'recycle' => true, 'targets' => [['account_id' => $this->ig->id, 'content_type' => 'instagram_image']], 'slots' => [['day' => 1, 'time' => '09:00'], ['day' => 1, 'time' => '09:00']],
+        'brand_id' => $this->brand->uuid, 'name' => 'Lista', 'recycle' => true, 'targets' => [['account_id' => $this->ig->uuid, 'content_type' => 'instagram_image']], 'slots' => [['day' => 1, 'time' => '09:00'], ['day' => 1, 'time' => '09:00']],
     ])->assertSessionHasNoErrors()->assertRedirect();
 
     $list = Autolist::withoutUserScope()->firstOrFail();
@@ -146,13 +153,13 @@ test('Autolistas: aislamiento (no se puede crear con marca ajena, ni tocar/gener
     $other = User::factory()->create();
     $ob = Brand::factory()->for($other)->create();
     $oa = SocialAccount::factory()->for($other)->create(['brand_id' => $ob->id, 'network' => Network::Instagram]);
-    $payload = ['name' => 'X', 'targets' => [['account_id' => $oa->id, 'content_type' => 'instagram_image']], 'slots' => [['day' => 1, 'time' => '09:00']]];
+    $payload = ['name' => 'X', 'targets' => [['account_id' => $oa->uuid, 'content_type' => 'instagram_image']], 'slots' => [['day' => 1, 'time' => '09:00']]];
 
-    $this->actingAs($this->user)->post(route('autolists.store'), $payload + ['brand_id' => $ob->id])->assertNotFound();
+    $this->actingAs($this->user)->post(route('autolists.store'), $payload + ['brand_id' => $ob->uuid])->assertNotFound();
     // Cuenta ajena en una marca propia: destino no valido.
-    $this->actingAs($this->user)->post(route('autolists.store'), ['brand_id' => $this->brand->id] + $payload)->assertSessionHasErrors('targets.0');
+    $this->actingAs($this->user)->post(route('autolists.store'), ['brand_id' => $this->brand->uuid] + $payload)->assertSessionHasErrors('targets.0');
 
-    $ol = $this->svc->create($other, $ob, 'Ajena', $payload['targets'], $payload['slots']);
+    $ol = $this->svc->create($other, $ob, 'Ajena', [['account_id' => $oa->id, 'content_type' => 'instagram_image']], $payload['slots']);
     $this->actingAs($this->user)->patch(route('autolists.update', $ol), ['active' => false])->assertNotFound();
     $this->actingAs($this->user)->delete(route('autolists.destroy', $ol))->assertNotFound();
     $this->actingAs($this->user)->post(route('autolists.generate', $ol))->assertNotFound();
@@ -162,8 +169,8 @@ test('Autolistas: aislamiento (no se puede crear con marca ajena, ni tocar/gener
     $mine = autolistMake();
     $foreignMedia = MediaAsset::factory()->for($other)->create();
     $foreignTemplate = PostTemplate::unguarded(fn () => PostTemplate::withoutUserScope()->create(['user_id' => $other->id, 'brand_id' => $ob->id, 'name' => 'T', 'text' => 'x']));
-    $this->actingAs($this->user)->post(route('autolists.items.store', $mine), ['media' => [$foreignMedia->id]])->assertSessionHasErrors('media');
-    $this->actingAs($this->user)->post(route('autolists.items.store', $mine), ['post_template_id' => $foreignTemplate->id])->assertSessionHasErrors('post_template_id');
+    $this->actingAs($this->user)->post(route('autolists.items.store', $mine), ['media' => [$foreignMedia->uuid]])->assertSessionHasErrors('media');
+    $this->actingAs($this->user)->post(route('autolists.items.store', $mine), ['post_template_id' => $foreignTemplate->uuid])->assertSessionHasErrors('post_template_id');
     expect($mine->items()->count())->toBe(0);
 });
 
@@ -173,7 +180,7 @@ test('Autolistas: la pagina lista las autolistas de la marca y las acciones del 
     $this->actingAs($this->user)->get(route('autolists.index'))->assertOk()
         ->assertInertia(fn ($p) => $p->component('Autolists/Index')->has('autolists', 1)->where('autolists.0.name', 'Semanal')->has('accounts', 1));
 
-    $this->actingAs($this->user)->post(route('autolists.items.store', $list), ['text' => 'Hola', 'media' => [$this->image->id]])->assertSessionHasNoErrors();
+    $this->actingAs($this->user)->post(route('autolists.items.store', $list), ['text' => 'Hola', 'media' => [$this->image->uuid]])->assertSessionHasNoErrors();
     $this->actingAs($this->user)->post(route('autolists.generate', $list))->assertSessionHas('success');
     expect(Post::withoutUserScope()->count())->toBe(1);
     $this->actingAs($this->user)->patch(route('autolists.update', $list), ['active' => false]);

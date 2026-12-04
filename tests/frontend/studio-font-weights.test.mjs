@@ -1,10 +1,11 @@
+const uuid = id => `01938900-0000-7000-8000-${String(id).padStart(12, '0')}`;
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createStudioFontRegistry, resolveStudioFont, usedStudioFonts } from '../../resources/js/Studio/fonts.js';
 
 const font = (id, weight, attributes = {}) => ({
-    id, family: 'Atlas', weight, style: 'normal', status: 'ready', sha256: 'a'.repeat(64),
+    id: uuid(id), family: 'Atlas', weight, style: 'normal', status: 'ready', sha256: 'a'.repeat(64),
     mime: 'font/woff2', format: 'woff2', size: 20, file_url: `/fonts/${id}`, ...attributes,
 });
 
@@ -27,9 +28,9 @@ test('family weights use the closest ready file, with heavier ties and explicit 
     const text = { type: 'text', fontFamily: 'Atlas' };
     const elements = [
         { ...text, fontWeight: 300 }, { ...text, fontWeight: 500 }, { ...text, fontWeight: 800 },
-        { ...text, fontWeight: 700, fontStyle: 'italic' }, { ...text, fontWeight: 800, font_id: 4 },
+        { ...text, fontWeight: 700, fontStyle: 'italic' }, { ...text, fontWeight: 800, font_id: '01938900-0000-7000-8000-000000000004' },
     ];
-    assert.deepEqual(usedStudioFonts([{ type: 'group', elements }], catalog).map(entry => entry.id), [1, 2, 5, 3, 4]);
+    assert.deepEqual(usedStudioFonts([{ type: 'group', elements }], catalog).map(entry => entry.id), [1, 2, 5, 3, 4].map(uuid));
     assert.deepEqual(registry.style({ ...text, fontFamily: 'Arial' }), { fontFamily: 'Arial', fontWeight: 400, fontStyle: 'normal' });
 });
 
@@ -37,10 +38,10 @@ test('private text requests synthetic bold when only a lighter face resolves', (
     const registry = createStudioFontRegistry([font(1, 400)]);
     for (const element of [
         { type: 'text', fontFamily: 'Atlas', fontWeight: 700 },
-        { type: 'text', fontFamily: 'Atlas', fontWeight: 700, font_id: 1 },
+        { type: 'text', fontFamily: 'Atlas', fontWeight: 700, font_id: '01938900-0000-7000-8000-000000000001' },
         { type: 'chart', chart: { style: { fontFamily: 'Atlas', fontWeight: 700 } } },
     ]) {
-        assert.deepEqual(registry.style(element), { fontFamily: 'StudioFont_1_aaaaaaaaaaaaaaaa', fontWeight: 700, fontStyle: 'normal' });
+        assert.deepEqual(registry.style(element), { fontFamily: 'StudioFont_01938900000070008000000000000001_aaaaaaaaaaaaaaaa', fontWeight: 700, fontStyle: 'normal' });
     }
 });
 

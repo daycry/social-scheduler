@@ -123,6 +123,7 @@ class CalendarFeed
             mb_strimwidth($text, 0, 300, '…'),
         ], fn ($line) => $line !== null);
 
+        // Keep the internal ID stable for calendar sync. The UID cannot address a resource.
         $ics->begin('VEVENT')
             ->text('UID', "post-{$post->id}@{$host}")
             ->property('DTSTAMP', CarbonImmutable::instance($post->updated_at ?? $start)->utc()->format('Ymd\THis\Z'))

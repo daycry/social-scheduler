@@ -87,8 +87,8 @@ test('el borrador sanea texto, valida YouTube y URL, y rechaza imagenes ajenas',
     $bad([['type' => 'youtube', 'url' => 'https://youtube.com.evil.test/watch?v=dQw4w9WgXcQ', 'title' => 'v']]);
     $bad([['type' => 'button', 'kind' => 'url', 'label' => 'x', 'url' => 'javascript:alert(1)']]);
     $bad([['type' => 'button', 'kind' => 'page', 'label' => 'x', 'page' => 'zzzzzzzz']]);
-    $bad([['type' => 'image', 'media_id' => $alien->id, 'alt' => 'x']]);
-    $bad([['type' => 'image', 'media_id' => $mine->id, 'alt' => '']]);
+    $bad([['type' => 'image', 'media_id' => $alien->uuid, 'alt' => 'x']]);
+    $bad([['type' => 'image', 'media_id' => $mine->uuid, 'alt' => '']]);
     $bad([['type' => 'poll', 'question' => 'q', 'options' => ['solo una']]]);
     $bad([['type' => 'contact'], ['type' => 'contact']]);
     $bad([['type' => 'nope']]);
@@ -97,7 +97,7 @@ test('el borrador sanea texto, valida YouTube y URL, y rechaza imagenes ajenas',
         ['type' => 'heading', 'text' => '<script>alert(1)</script>Hola', 'level' => 2],
         ['type' => 'text', 'body' => 'Texto <img src=x onerror=alert(1)> **negrita** [ok](https://example.com/a?b=1&c=2) [mal](javascript:alert(1))'],
         ['type' => 'youtube', 'url' => 'https://youtu.be/dQw4w9WgXcQ', 'title' => 'Video'],
-        ['type' => 'image', 'media_id' => $mine->id, 'alt' => 'Foto'],
+        ['type' => 'image', 'media_id' => $mine->uuid, 'alt' => 'Foto'],
     ]));
     $blocks = $saved->draft['pages'][0]['blocks'];
     expect($blocks[0]['text'])->toBe('<script>alert(1)</script>Hola')->and($blocks[2]['video_id'])->toBe('dQw4w9WgXcQ')->and($blocks[1]['key'])->toMatch('/^[a-f0-9]{8}$/');
@@ -287,28 +287,28 @@ test('las imagenes solo se sirven si estan en lo publicado y con cabeceras de sa
     $site = siteMk($this);
     $mine = siteImage($this->user);
     $other = siteImage($this->user, ['path' => 'media/test/q.png']);
-    siteSave($this, $site, sitePages([['type' => 'image', 'media_id' => $mine->id, 'alt' => 'Foto']]));
+    siteSave($this, $site, sitePages([['type' => 'image', 'media_id' => $mine->uuid, 'alt' => 'Foto']]));
     $this->svc->publish($this->user, $site->refresh());
 
-    $r = $this->get("/s/mi-sitio/_m/{$mine->id}")->assertOk();
+    $r = $this->get("/s/mi-sitio/_m/{$mine->uuid}")->assertOk();
     expect($r->headers->get('Content-Security-Policy'))->toBe("default-src 'none'; sandbox")->and($r->headers->get('Content-Type'))->toBe('image/png');
-    $this->get("/s/mi-sitio/_m/{$other->id}")->assertNotFound();
-    $this->get('/s/mi-sitio')->assertSee("/s/mi-sitio/_m/{$mine->id}", false)->assertSee('alt="Foto"', false);
+    $this->get("/s/mi-sitio/_m/{$other->uuid}")->assertNotFound();
+    $this->get('/s/mi-sitio')->assertSee("/s/mi-sitio/_m/{$mine->uuid}", false)->assertSee('alt="Foto"', false);
 
     $this->actingAs(User::factory()->create());
-    $this->get("/s/mi-sitio/_m/{$mine->id}")->assertOk();
-    $this->get("/s/mi-sitio/_m/{$other->id}")->assertNotFound();
+    $this->get("/s/mi-sitio/_m/{$mine->uuid}")->assertOk();
+    $this->get("/s/mi-sitio/_m/{$other->uuid}")->assertNotFound();
 });
 
 test('el estudio se incrusta como imagen exportada de la misma marca', function () {
     $site = siteMk($this);
     $m = siteImage($this->user);
     $design = Design::unguarded(fn () => Design::create(['user_id' => $this->user->id, 'brand_id' => $this->brand->id, 'name' => 'Cartel', 'document' => ['pages' => []], 'width' => 1, 'height' => 1, 'page_count' => 1, 'revision' => 1]));
-    $x = DesignExport::create(['user_id' => $this->user->id, 'brand_id' => $this->brand->id, 'design_id' => $design->id, 'revision' => 1, 'format' => 'png', 'pages' => ['p1'], 'media_ids' => [$m->id], 'status' => 'ready']);
-    $saved = siteSave($this, $site, sitePages([['type' => 'design', 'export_id' => $x->id, 'page' => 0, 'alt' => 'Cartel']]));
-    expect($saved->draft['pages'][0]['blocks'][0]['media_id'])->toBe($m->id);
+    $x = DesignExport::create(['user_id' => $this->user->id, 'brand_id' => $this->brand->id, 'design_id' => $design->id, 'revision' => 1, 'format' => 'png', 'pages' => ['p1'], 'media_ids' => [$m->uuid], 'status' => 'ready']);
+    $saved = siteSave($this, $site, sitePages([['type' => 'design', 'export_id' => $x->uuid, 'page' => 0, 'alt' => 'Cartel']]));
+    expect($saved->draft['pages'][0]['blocks'][0]['media_id'])->toBe($m->uuid);
     expect(fn () => siteSave($this, $site, sitePages([['type' => 'design', 'export_id' => 99999, 'page' => 0, 'alt' => 'x']])))->toThrow(PostValidationException::class);
-    expect(fn () => siteSave($this, $site, sitePages([['type' => 'design', 'export_id' => $x->id, 'page' => 3, 'alt' => 'x']])))->toThrow(PostValidationException::class);
+    expect(fn () => siteSave($this, $site, sitePages([['type' => 'design', 'export_id' => $x->uuid, 'page' => 3, 'alt' => 'x']])))->toThrow(PostValidationException::class);
 });
 
 test('el tema sale del kit de marca y fija un texto legible sobre el acento', function () {
@@ -354,16 +354,32 @@ test('MCP: manage_site lista, devuelve la URL, publica y despublica con sus abil
 
     [$err, $res] = $this->callTool($reader, 'manage_site', ['action' => 'list']);
     expect($err)->toBeFalse()->and(collect($res['sites'])->pluck('slug')->all())->toBe(['mi-sitio']);
-    [$err, $res] = $this->callTool($reader, 'manage_site', ['action' => 'get_url', 'site_id' => $site->id]);
+    [$err, $res] = $this->callTool($reader, 'manage_site', ['action' => 'get_url', 'site_id' => $site->uuid]);
     expect($res['url'])->toEndWith('/s/mi-sitio')->and(json_encode($res))->not->toContain($plain);
-    [$err] = $this->callTool($reader, 'manage_site', ['action' => 'publish', 'site_id' => $site->id]);
+    [$err] = $this->callTool($reader, 'manage_site', ['action' => 'publish', 'site_id' => $site->uuid]);
     expect($err)->toBeTrue();
-    [$err, $res] = $this->callTool($writer, 'manage_site', ['action' => 'publish', 'site_id' => $site->id]);
+    [$err, $res] = $this->callTool($writer, 'manage_site', ['action' => 'publish', 'site_id' => $site->uuid]);
     expect($err)->toBeFalse()->and($res['published'])->toBeTrue()->and($res['accessible'])->toBeFalse();
-    [$err, $res] = $this->callTool($writer, 'manage_site', ['action' => 'unpublish', 'site_id' => $site->id]);
+    [$err, $res] = $this->callTool($writer, 'manage_site', ['action' => 'unpublish', 'site_id' => $site->uuid]);
     expect($res['published'])->toBeFalse();
-    [$err] = $this->callTool($writer, 'manage_site', ['action' => 'publish', 'site_id' => $alien->id]);
+    [$err] = $this->callTool($writer, 'manage_site', ['action' => 'publish', 'site_id' => $alien->uuid]);
     expect($err)->toBeTrue();
+});
+
+test('MCP lists sites with one query for their public brand ids', function () {
+    siteMk($this, 'primero');
+    siteMk($this, 'segundo');
+    $token = $this->mcpKey($this->user, ['sites:read']);
+    DB::enableQueryLog();
+    try {
+        [$error, $result] = $this->callTool($token, 'manage_site', ['action' => 'list']);
+        $brandQueries = collect(DB::getQueryLog())->filter(fn ($query) => str_contains($query['query'], 'from "brands"'));
+        expect($error)->toBeFalse()->and(array_column($result['sites'], 'brand_id'))->toBe([$this->brand->uuid, $this->brand->uuid])
+            ->and($brandQueries)->toHaveCount(1);
+    } finally {
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+    }
 });
 
 test('revision: cambiar el slug del borrador no rompe lo publicado; al republicar la direccion antigua redirige con 301 y queda reservada', function () {

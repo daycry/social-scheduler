@@ -52,7 +52,7 @@ test.describe('Plan de contenido', { tag: '@responsive' }, () => {
     /** Textos y estados de las publicaciones de la marca, en orden de creación. */
     const posts = (): { text: string; status: string; targets: number }[] => {
         const out = artisan(
-            String.raw`echo 'POSTS:' . json_encode(App\Models\Post::withoutUserScope()->where('brand_id', ${brand.id})->orderBy('id')->get()->map(fn ($p) => ['text' => $p->text, 'status' => $p->status->value, 'targets' => $p->targets()->count()])->all());`,
+            String.raw`echo 'POSTS:' . json_encode(App\Models\Post::withoutUserScope()->where('brand_id', App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail()->id)->orderBy('id')->get()->map(fn ($p) => ['text' => $p->text, 'status' => $p->status->value, 'targets' => $p->targets()->count()])->all());`,
         );
         return JSON.parse(out.match(/POSTS:(\[.*\])/)![1]);
     };

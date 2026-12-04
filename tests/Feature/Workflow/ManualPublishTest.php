@@ -55,7 +55,7 @@ test('un destino manual nunca se encola ni se publica; el aviso sale una sola ve
 
     Queue::assertNothingPushed();
     expect($this->user->notifications()->where('data->type', 'manual_due')->count())->toBe(1)
-        ->and($this->user->notifications()->first()->data['url'])->toBe(route('posts.manual.show', $post->id, false))
+        ->and($this->user->notifications()->first()->data['url'])->toBe(route('posts.manual.show', $post->uuid, false))
         ->and($target->fresh()->status)->toBe(PostStatus::Scheduled)->and($target->fresh()->manual_notified_at)->not->toBeNull();
 
     // El claim del job tampoco lo deja pasar aunque alguien lo encole a mano.
@@ -67,16 +67,16 @@ test('el aviso trae el contenido listo para copiar y la media descargable', func
     $media = MediaAsset::factory()->for($this->user)->create(['original_name' => 'foto.jpg', 'width' => 400, 'height' => 400]);
     $post = manualPost(['media' => [$media->id], 'targets' => [['account_id' => $this->fb->id, 'content_type' => 'facebook_photo', 'manual' => true, 'text' => 'Texto propio']]]);
 
-    $json = $this->actingAs($this->user)->getJson(route('workflow.manual.content', $post->id))->assertOk()->json();
+    $json = $this->actingAs($this->user)->getJson(route('workflow.manual.content', $post->uuid))->assertOk()->json();
 
     expect($json['targets'])->toHaveCount(1)
         ->and($json['targets'][0]['text'])->toBe('Texto propio')
         ->and($json['targets'][0]['network_label'])->toBe('Facebook')
-        ->and($json['targets'][0]['media'][0]['download_url'])->toBe(route('media.file', $media->id, false))
+        ->and($json['targets'][0]['media'][0]['download_url'])->toBe(route('media.file', $media->uuid, false))
         ->and($json['targets'][0]['media'][0]['name'])->toBe('foto.jpg');
-    $this->actingAs($this->user)->get(route('posts.manual.show', $post->id))->assertOk();
-    $this->actingAs($this->other)->getJson(route('workflow.manual.content', $post->id))->assertNotFound();
-    $this->actingAs($this->other)->get(route('posts.manual.show', $post->id))->assertNotFound();
+    $this->actingAs($this->user)->get(route('posts.manual.show', $post->uuid))->assertOk();
+    $this->actingAs($this->other)->getJson(route('workflow.manual.content', $post->uuid))->assertNotFound();
+    $this->actingAs($this->other)->get(route('posts.manual.show', $post->uuid))->assertNotFound();
 });
 
 test('el contenido de varios destinos manuales conserva los textos propios y vinculados', function () {
@@ -95,7 +95,7 @@ test('el contenido de varios destinos manuales conserva los textos propios y vin
 test('marcar como publicado: https opcional, idempotente, refleja el estado y la fecha', function () {
     $post = manualPost();
     $target = $post->targets()->first();
-    $url = route('workflow.manual.published', [$post->id, $target->id]);
+    $url = route('workflow.manual.published', [$post->uuid, $target->uuid]);
 
     foreach (['http://x.com/p', 'ftp://x.com', 'javascript:alert(1)', 'https://', 'https://x y.com', str_repeat('a', 2001)] as $bad) {
         $this->actingAs($this->user)->postJson($url, ['url' => $bad])->assertStatus(422);
@@ -114,13 +114,13 @@ test('un destino normal no se puede marcar a mano y otro usuario recibe 404', fu
     $post = manualPost(['targets' => [['account_id' => $this->fb->id, 'content_type' => 'facebook_text', 'manual' => false]]]);
     $target = $post->targets()->first();
 
-    $this->actingAs($this->user)->postJson(route('workflow.manual.published', [$post->id, $target->id]))->assertStatus(422);
-    $this->actingAs($this->other)->postJson(route('workflow.manual.published', [$post->id, $target->id]))->assertNotFound();
+    $this->actingAs($this->user)->postJson(route('workflow.manual.published', [$post->uuid, $target->uuid]))->assertStatus(422);
+    $this->actingAs($this->other)->postJson(route('workflow.manual.published', [$post->uuid, $target->uuid]))->assertNotFound();
     expect($target->fresh()->status)->toBe(PostStatus::Scheduled);
 
     $manual = manualPost();
-    $this->actingAs($this->user)->postJson(route('workflow.manual.published', [$manual->id, $target->id]))->assertNotFound(); // destino de otro post
-    $this->actingAs($this->user)->postJson(route('workflow.manual.published', [$manual->id, $manual->targets()->first()->id]))->assertOk()->assertJsonPath('target.external_url', null);
+    $this->actingAs($this->user)->postJson(route('workflow.manual.published', [$manual->uuid, $target->uuid]))->assertNotFound(); // destino de otro post
+    $this->actingAs($this->user)->postJson(route('workflow.manual.published', [$manual->uuid, $manual->targets()->first()->uuid]))->assertOk()->assertJsonPath('target.external_url', null);
 });
 
 test('un post manual pendiente de aprobacion no avisa ni se marca hasta estar aprobado', function () {
@@ -129,7 +129,7 @@ test('un post manual pendiente de aprobacion no avisa ni se marca hasta estar ap
     PostTarget::withoutUserScope()->where('post_id', $post->id)->update(['status' => 'programada']);
 
     expect(app(ManualPublishService::class)->notifyDue())->toBe(0);
-    $this->actingAs($this->user)->postJson(route('workflow.manual.published', [$post->id, $post->targets()->first()->id]))->assertStatus(422);
+    $this->actingAs($this->user)->postJson(route('workflow.manual.published', [$post->uuid, $post->targets()->first()->uuid]))->assertStatus(422);
 
     Post::withoutUserScope()->whereKey($post->id)->update(['approval_status' => 'aprobado']);
     expect(app(ManualPublishService::class)->notifyDue())->toBe(1);
@@ -153,10 +153,10 @@ test('las paginas de aprobaciones, series y aviso manual se renderizan con sus d
     $post = manualPost();
 
     $this->actingAs($this->user)->get(route('approvals.index'))->assertOk()
-        ->assertInertia(fn ($page) => $page->component('Approvals/Index')->has('brands', 1)->where('brands.0.collaborators.0.id', $collab->id));
+        ->assertInertia(fn ($page) => $page->component('Approvals/Index')->has('brands', 1)->where('brands.0.collaborators.0.id', $collab->uuid));
     $this->actingAs($this->user)->get(route('series.index'))->assertOk()
         ->assertInertia(fn ($page) => $page->component('Series/Index')->has('brands.0.accounts', 2));
-    $this->actingAs($this->user)->get(route('posts.manual.show', $post->id))->assertOk()
+    $this->actingAs($this->user)->get(route('posts.manual.show', $post->uuid))->assertOk()
         ->assertInertia(fn ($page) => $page->component('Posts/Manual')->has('targets', 1));
     // Un aprobador invitado ve la bandeja sin gestionar colaboradores.
     $this->actingAs($this->other)->get(route('approvals.index'))->assertOk()->assertInertia(fn ($page) => $page->has('brands', 0));

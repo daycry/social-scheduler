@@ -67,14 +67,14 @@ test('el generador automatico no recupera por su cuenta', function () {
 });
 
 test('la API expone el numero recuperable y la accion respeta al propietario y la serie cancelada', function () {
-    $this->actingAs($this->user)->getJson(route('workflow.series.show', $this->series->id))->assertOk()->assertJsonPath('series.recoverable', 2);
+    $this->actingAs($this->user)->getJson(route('workflow.series.show', $this->series->uuid))->assertOk()->assertJsonPath('series.recoverable', 2);
 
-    $this->actingAs($this->other)->postJson(route('workflow.series.recover', $this->series->id))->assertNotFound();
+    $this->actingAs($this->other)->postJson(route('workflow.series.recover', $this->series->uuid))->assertNotFound();
 
-    $this->actingAs($this->user)->postJson(route('workflow.series.recover', $this->series->id))->assertOk()->assertJsonPath('recovered', 2)->assertJsonPath('series.recoverable', 0);
+    $this->actingAs($this->user)->postJson(route('workflow.series.recover', $this->series->uuid))->assertOk()->assertJsonPath('recovered', 2)->assertJsonPath('series.recoverable', 0);
 
     $this->series->forceFill(['status' => PostSeries::CANCELLED])->saveQuietly();
-    $this->actingAs($this->user)->postJson(route('workflow.series.recover', $this->series->id))->assertStatus(422);
+    $this->actingAs($this->user)->postJson(route('workflow.series.recover', $this->series->uuid))->assertStatus(422);
 });
 
 test('un margen mayor recupera mas fechas', function () {

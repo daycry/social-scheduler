@@ -34,7 +34,7 @@ beforeEach(function () {
     $this->export = app(StudioAvLifecycle::class)->initialize($this->user, $export);
     $generation = $this->export->render_state['generation'];
     $plan = ['frameCount' => 12, 'fps' => 12, 'duration' => 1, 'sampleRate' => 48000, 'segmentFrames' => 12, 'segmentCount' => 1,
-        'selection' => ['page_one'], 'assetIds' => [$this->media->id], 'fontIds' => [], 'audioAssetIds' => [],
+        'selection' => ['page_one'], 'assetIds' => [$this->media->uuid], 'fontIds' => [], 'audioAssetIds' => [],
         'render' => ['width' => 100, 'height' => 80, 'paddedWidth' => 100, 'paddedHeight' => 80, 'scale' => 1, 'quality' => 0.94]];
     app(StudioAvAcceptance::class)->accept(app(StudioAvLeases::class)->claim($export->id, $generation), $plan);
     $this->lease = app(StudioAvLeases::class)->claim($export->id, $generation, strlen($this->bytes));
@@ -216,7 +216,7 @@ test('AV font snapshot preserves the normalized font hash and rejects same-size 
     $export = app(StudioAvLifecycle::class)->retry($this->user, $this->export);
     $generation = $export->render_state['generation'];
     $plan = ['frameCount' => 12, 'fps' => 12, 'duration' => 1, 'sampleRate' => 48000, 'segmentFrames' => 12, 'segmentCount' => 1,
-        'selection' => ['page_one'], 'assetIds' => [], 'fontIds' => [$font->id], 'audioAssetIds' => [],
+        'selection' => ['page_one'], 'assetIds' => [], 'fontIds' => [$font->uuid], 'audioAssetIds' => [],
         'render' => ['width' => 100, 'height' => 80, 'paddedWidth' => 100, 'paddedHeight' => 80, 'scale' => 1, 'quality' => 0.94]];
     app(StudioAvAcceptance::class)->accept(app(StudioAvLeases::class)->claim($export->id, $generation), $plan);
     $lease = app(StudioAvLeases::class)->claim($export->id, $generation, strlen($bytes));

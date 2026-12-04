@@ -18,16 +18,16 @@ test('StudioBrandAlignment persiste la marca del diseño propio aunque el enlace
     ]);
 
     $this->actingAs($owner)->withSession([CurrentBrand::SESSION_KEY => $previous->id])
-        ->get(route('studio.designs.edit', ['design' => $design, 'brand_id' => $previous->id]))
+        ->get(route('studio.designs.edit', ['design' => $design, 'brand_id' => $previous->uuid]))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page->component('Studio/Editor')
-            ->where('brand.id', $designBrand->id)
-            ->where('shell.currentBrand.id', $designBrand->id))
+            ->where('brand.id', $designBrand->uuid)
+            ->where('shell.currentBrand.id', $designBrand->uuid))
         ->assertSessionHas(CurrentBrand::SESSION_KEY, $designBrand->id);
 
     $this->get(route('studio.index'))->assertInertia(fn (Assert $page) => $page
-        ->where('brand.id', $designBrand->id)
-        ->where('shell.currentBrand.id', $designBrand->id));
+        ->where('brand.id', $designBrand->uuid)
+        ->where('shell.currentBrand.id', $designBrand->uuid));
 });
 
 test('StudioBrandAlignment conserva la marca propia del lector de un diseño compartido', function () {
@@ -51,7 +51,7 @@ test('StudioBrandAlignment conserva la marca propia del lector de un diseño com
         ->get(route('studio.designs.edit', $design))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page->component('Studio/Review')
-            ->where('brand.id', $designBrand->id)
-            ->where('shell.currentBrand.id', $readerBrand->id))
+            ->where('brand.id', $designBrand->uuid)
+            ->where('shell.currentBrand.id', $readerBrand->uuid))
         ->assertSessionHas(CurrentBrand::SESSION_KEY, $readerBrand->id);
 });

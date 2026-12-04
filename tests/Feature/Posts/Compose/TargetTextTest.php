@@ -27,8 +27,8 @@ function ttBody(?string $textA, ?string $textB, array $over = []): array
     return array_merge([
         'text' => 'Texto comun', 'schedule' => false, 'media' => [],
         'targets' => [
-            ['account_id' => test()->fbA->id, 'content_type' => 'facebook_text', 'text' => $textA],
-            ['account_id' => test()->fbB->id, 'content_type' => 'facebook_text', 'text' => $textB],
+            ['account_id' => test()->fbA->uuid, 'content_type' => 'facebook_text', 'text' => $textA],
+            ['account_id' => test()->fbB->uuid, 'content_type' => 'facebook_text', 'text' => $textB],
         ],
     ], $over);
 }
@@ -78,8 +78,8 @@ test('TargetText: la validacion en vivo y el guardado aplican el maximo y los ha
     $body = [
         'text' => 'ok', 'schedule' => false, 'media' => [],
         'targets' => [
-            ['account_id' => $this->fbA->id, 'content_type' => 'facebook_text', 'text' => $tags],
-            ['account_id' => $ig->id, 'content_type' => 'instagram_image', 'text' => $tags],
+            ['account_id' => $this->fbA->uuid, 'content_type' => 'facebook_text', 'text' => $tags],
+            ['account_id' => $ig->uuid, 'content_type' => 'instagram_image', 'text' => $tags],
         ],
     ];
 
@@ -97,10 +97,10 @@ test('TargetText: CA-12 el MCP lee lo que la web guardo con el mismo texto por d
     $this->actingAs($this->user)->post(route('brands.posts.store', $this->brand), ttBody(null, 'Solo para B'));
     $post = Post::withoutUserScope()->firstOrFail();
 
-    [$err, $read] = $this->callTool($this->mcpKey($this->user), 'get_post', ['post_id' => $post->id]);
+    [$err, $read] = $this->callTool($this->mcpKey($this->user), 'get_post', ['post_id' => $post->uuid]);
 
     $byAccount = collect($read['targets'])->keyBy('account_id');
     expect($err)->toBeFalse()
-        ->and($byAccount[$this->fbA->id])->toMatchArray(['text' => null, 'effective_text' => 'Texto comun'])
-        ->and($byAccount[$this->fbB->id])->toMatchArray(['text' => 'Solo para B', 'effective_text' => 'Solo para B']);
+        ->and($byAccount[$this->fbA->uuid])->toMatchArray(['text' => null, 'effective_text' => 'Texto comun'])
+        ->and($byAccount[$this->fbB->uuid])->toMatchArray(['text' => 'Solo para B', 'effective_text' => 'Solo para B']);
 });

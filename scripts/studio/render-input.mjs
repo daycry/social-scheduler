@@ -1,3 +1,4 @@
+import { isPublicId } from '../../resources/js/Studio/public-id.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -18,13 +19,12 @@ export async function prepareStudioRenderInput(input, directory, fileSystem = fs
     const resources = new Map();
     let resourceBytes = 0;
     input.assets = (input.assets ?? []).map((asset) => {
-        const id = Number(asset.id);
+        const id = asset.id;
         const match = /^data:(image\/(?:png|jpeg|webp)|video\/(?:mp4|quicktime));base64,([A-Za-z0-9+/]*={0,2})$/.exec(
             asset.preview_url ?? '',
         );
         if (
-            !Number.isInteger(id) ||
-            id < 1 ||
+            !isPublicId(id) ||
             !match ||
             asset.mime !== match[1] ||
             resources.has(`${origin}/assets/${id}`)
@@ -38,11 +38,10 @@ export async function prepareStudioRenderInput(input, directory, fileSystem = fs
         return { ...asset, studio_url: url, preview_url: url };
     });
     input.fonts = (input.fonts ?? []).map((font) => {
-        const id = Number(font.id);
+        const id = font.id;
         const match = /^data:font\/woff2;base64,([A-Za-z0-9+/]*={0,2})$/.exec(font.file_url ?? '');
         if (
-            !Number.isSafeInteger(id) ||
-            id < 1 ||
+            !isPublicId(id) ||
             !match ||
             font.mime !== 'font/woff2' ||
             font.format !== 'woff2' ||
@@ -74,8 +73,7 @@ export async function prepareStudioRenderInput(input, directory, fileSystem = fs
         if (
             !descriptor ||
             Object.keys(descriptor).sort().join(',') !== 'bytes,id,name,revision,sha256' ||
-            !Number.isSafeInteger(descriptor.id) ||
-            descriptor.id < 1 ||
+            !isPublicId(descriptor.id) ||
             !Number.isSafeInteger(descriptor.revision) ||
             descriptor.revision < 1 ||
             !Number.isSafeInteger(descriptor.bytes) ||

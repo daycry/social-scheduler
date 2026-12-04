@@ -40,7 +40,7 @@ function studioApiHeaders(string $key): array
 }
 
 test('Studio API: bearer and scoped abilities protect shared design services', function () {
-    $url = '/api/v1/brands/'.$this->brand->id.'/designs';
+    $url = '/api/v1/brands/'.$this->brand->uuid.'/designs';
     $this->getJson($url)->assertUnauthorized();
     $readKey = $this->mcpKey($this->user, ['designs:read']);
     $this->getJson($url, studioApiHeaders($readKey))->assertOk()->assertJsonPath('designs.0.name', 'Diseño API');
@@ -52,26 +52,26 @@ test('Studio API: bearer and scoped abilities protect shared design services', f
 });
 
 test('Studio API: ownership, kit, registered assets and archive follow the native contract', function () {
-    $url = '/api/v1/designs/'.$this->design->id;
+    $url = '/api/v1/designs/'.$this->design->uuid;
     $foreign = $this->mcpKey(User::factory()->create(), ['*']);
     $this->getJson($url, studioApiHeaders($foreign))->assertNotFound();
     $this->getJson($url, studioApiHeaders($this->key))->assertOk()->assertJsonPath('document', StudioDocument::blank())->assertJsonPath('exports', []);
-    $kitUrl = '/api/v1/brands/'.$this->brand->id.'/brand-kit';
+    $kitUrl = '/api/v1/brands/'.$this->brand->uuid.'/brand-kit';
     $this->putJson($kitUrl, ['palette' => ['#ff0000']], studioApiHeaders($this->key))->assertOk()->assertJsonPath('palette', ['#ff0000']);
-    $this->getJson('/api/v1/brands/'.$this->brand->id.'/design-assets', studioApiHeaders($this->key))->assertOk()->assertJsonPath('assets', []);
+    $this->getJson('/api/v1/brands/'.$this->brand->uuid.'/design-assets', studioApiHeaders($this->key))->assertOk()->assertJsonPath('assets', []);
     $this->deleteJson($url, [], studioApiHeaders($this->key))->assertOk();
-    $this->postJson($url.'/restore', [], studioApiHeaders($this->key))->assertOk()->assertJsonPath('id', $this->design->id);
+    $this->postJson($url.'/restore', [], studioApiHeaders($this->key))->assertOk()->assertJsonPath('id', $this->design->uuid);
     $this->postJson($url.'/duplicate', [], studioApiHeaders($this->key))->assertCreated()->assertJsonPath('revision', 1);
 });
 
 test('Studio API: boolean query filters accept their OpenAPI wire representation', function () {
     app(StudioService::class)->create($this->user, $this->brand, ['name' => 'Plantilla', 'document' => StudioDocument::blank(), 'is_template' => true]);
-    $url = '/api/v1/brands/'.$this->brand->id.'/designs?templates=true&archived=false';
+    $url = '/api/v1/brands/'.$this->brand->uuid.'/designs?templates=true&archived=false';
     $this->getJson($url, studioApiHeaders($this->key))->assertOk()->assertJsonCount(1, 'designs')->assertJsonPath('designs.0.name', 'Plantilla');
 });
 
 test('Studio API: analytics shares metrics service and preserves unavailable values', function () {
-    $url = '/api/v1/brands/'.$this->brand->id.'/analytics?from=2026-10-01&to=2026-10-05';
+    $url = '/api/v1/brands/'.$this->brand->uuid.'/analytics?from=2026-10-01&to=2026-10-05';
     $this->getJson($url, studioApiHeaders($this->mcpKey($this->user, ['designs:read'])))->assertForbidden();
     $response = $this->getJson($url, studioApiHeaders($this->key))->assertOk()->assertJsonPath('period.from', '2026-10-01');
     expect(collect($response->json('cards'))->firstWhere('key', 'views')['total'])->toBeNull();
@@ -111,7 +111,7 @@ test('Studio MCP: native tools are discoverable across tools list pagination', f
 
 test('Studio MCP: create_design creates a three-page system template at revision one', function () {
     [$error, $design] = $this->callTool($this->key, 'create_design', [
-        'brand_id' => $this->brand->id, 'name' => 'Ideas de publicación', 'template' => 'educativo-carrusel',
+        'brand_id' => $this->brand->uuid, 'name' => 'Ideas de publicación', 'template' => 'educativo-carrusel',
     ]);
 
     expect($error)->toBeFalse(is_string($design) ? $design : '')
@@ -128,7 +128,7 @@ test('Studio MCP: create_design applies the stored brand kit to a system templat
         'fonts' => ['Space Grotesk', 'DM Sans'],
     ]);
     [$error, $design] = $this->callTool($this->key, 'create_design', [
-        'brand_id' => $this->brand->id, 'name' => 'Edición oscura', 'template' => 'editorial-cuadrado',
+        'brand_id' => $this->brand->uuid, 'name' => 'Edición oscura', 'template' => 'editorial-cuadrado',
     ]);
 
     expect($error)->toBeFalse(is_string($design) ? $design : '');
@@ -148,7 +148,7 @@ test('Studio MCP: create_design matches the shared template font roles', functio
         unset($entry['id']);
         $ids[$id] = StudioFont::create($entry + ['brand_id' => $this->brand->id, 'user_id' => $this->user->id, 'name' => "Fixture $id",
             'mime' => 'font/woff2', 'format' => 'woff2', 'size' => 20, 'sha256' => str_repeat('a', 64),
-            'source_sha256' => str_repeat('a', 64), 'disk' => 'local', 'path' => "fixture-$id.woff2"])->id;
+            'source_sha256' => str_repeat('a', 64), 'disk' => 'local', 'path' => "fixture-$id.woff2"])->uuid;
     }
 
     foreach ($fixture['cases'] as $case) {
@@ -157,7 +157,7 @@ test('Studio MCP: create_design matches the shared template font roles', functio
         $kit['font_ids'] = isset($case['fonts']) ? array_fill(0, count($kit['fonts']), null) : array_map(fn ($id) => $ids[$id], $kit['font_ids']);
         app(StudioService::class)->updateKit($this->user, $this->brand, $kit);
         [$error, $design] = $this->callTool($this->key, 'create_design', [
-            'brand_id' => $this->brand->id, 'name' => $case['name'], 'template' => $case['template'],
+            'brand_id' => $this->brand->uuid, 'name' => $case['name'], 'template' => $case['template'],
         ]);
 
         expect($error)->toBeFalse(is_string($design) ? $design : '');
@@ -174,14 +174,14 @@ test('Studio MCP: create_design matches the shared template font roles', functio
             $copy = app(StudioService::class)->create($this->user, $this->brand, ['name' => 'Title and support', 'document' => $document]);
             $revision = DesignRevision::where('design_id', $copy->id)->sole();
             $usages = DB::table('studio_font_usages')->where('revision_id', $revision->id)->pluck('font_id');
-            expect($usages->all())->toBe([$ids[2]]);
+            expect($usages->all())->toBe([StudioFont::where('uuid', $ids[2])->value('id')]);
         }
     }
 });
 
 test('Studio MCP: create_design rejects ambiguous or unknown template requests', function (array $input) {
     [$error, $message] = $this->callTool($this->key, 'create_design', [
-        'brand_id' => $this->brand->id, 'name' => 'Selección inválida',
+        'brand_id' => $this->brand->uuid, 'name' => 'Selección inválida',
     ] + $input);
 
     expect($error)->toBeTrue()->and($message)->toContain('template');
@@ -200,7 +200,7 @@ test('Studio MCP: create_design resolves dimensions from a preset and preserves 
     $document['pages'][0]['background'] = '#ff0000';
 
     [$error, $design] = $this->callTool($this->key, 'create_design', [
-        'brand_id' => $this->brand->id, 'name' => 'Preset de feed', 'preset' => 'instagram_feed', 'document' => $document,
+        'brand_id' => $this->brand->uuid, 'name' => 'Preset de feed', 'preset' => 'instagram_feed', 'document' => $document,
     ]);
 
     expect($error)->toBeFalse(is_string($design) ? $design : '')
@@ -214,7 +214,7 @@ test('Studio MCP: create_design accepts matching or partially specified preset d
     $document = $dimensions + array_diff_key(StudioDocument::blank(), array_flip(['width', 'height']));
 
     [$error, $design] = $this->callTool($this->key, 'create_design', [
-        'brand_id' => $this->brand->id, 'name' => 'Preset de reel', 'preset' => 'instagram_reel', 'document' => $document,
+        'brand_id' => $this->brand->uuid, 'name' => 'Preset de reel', 'preset' => 'instagram_reel', 'document' => $document,
     ]);
 
     expect($error)->toBeFalse(is_string($design) ? $design : '')
@@ -224,7 +224,7 @@ test('Studio MCP: create_design accepts matching or partially specified preset d
 
 test('Studio MCP: create_design rejects a preset dimension conflict', function (array $dimensions, string $field) {
     [$error, $message] = $this->callTool($this->key, 'create_design', [
-        'brand_id' => $this->brand->id, 'name' => 'Conflicto', 'preset' => 'instagram_story',
+        'brand_id' => $this->brand->uuid, 'name' => 'Conflicto', 'preset' => 'instagram_story',
         'document' => $dimensions + StudioDocument::blank(1080, 1920),
     ]);
 
@@ -237,7 +237,7 @@ test('Studio MCP: create_design rejects a preset dimension conflict', function (
 
 test('Studio MCP: create_design reports the supported keys for an invalid preset', function (mixed $preset) {
     [$error, $message] = $this->callTool($this->key, 'create_design', [
-        'brand_id' => $this->brand->id, 'name' => 'Formato inválido', 'preset' => $preset, 'document' => StudioDocument::blank(),
+        'brand_id' => $this->brand->uuid, 'name' => 'Formato inválido', 'preset' => $preset, 'document' => StudioDocument::blank(),
     ]);
 
     expect($error)->toBeTrue()->and($message)->toContain('preset', 'instagram_feed', 'instagram_reel', 'youtube_thumbnail');
@@ -251,7 +251,7 @@ test('Studio MCP: create_design still requires explicit dimensions without a pre
     unset($document['width'], $document['height']);
 
     [$error, $message] = $this->callTool($this->key, 'create_design', [
-        'brand_id' => $this->brand->id, 'name' => 'Sin formato', 'document' => $document,
+        'brand_id' => $this->brand->uuid, 'name' => 'Sin formato', 'document' => $document,
     ]);
 
     expect($error)->toBeTrue()->and($message)->toContain('document.width');
@@ -294,7 +294,7 @@ test('Studio MCP: a brand approver reads its design without owner resources', fu
         'user_id' => $reviewer->id, 'role' => BrandCollaborator::ROLE_APPROVER,
     ]);
     $key = $this->mcpKey($reviewer, ['designs:read']);
-    [$error, $design] = $this->callTool($key, 'get_design', ['design_id' => $this->design->id]);
+    [$error, $design] = $this->callTool($key, 'get_design', ['design_id' => $this->design->uuid]);
     expect($error)->toBeFalse()
         ->and($design['role'])->toBe('approver')
         ->and($design['document'])->toBe(StudioDocument::blank())
@@ -303,12 +303,12 @@ test('Studio MCP: a brand approver reads its design without owner resources', fu
         ->and($design['kit']['palette'])->toBe([]);
     $grant->delete();
 
-    [$error] = $this->callTool($key, 'get_design', ['design_id' => $this->design->id]);
+    [$error] = $this->callTool($key, 'get_design', ['design_id' => $this->design->uuid]);
     expect($error)->toBeTrue();
 });
 
 test('Studio MCP: management duplicates independent revisions and restores only the owned archived design', function () {
-    [$copyError, $copy] = $this->callTool($this->key, 'manage_design', ['action' => 'duplicate', 'design_id' => $this->design->id, 'name' => 'Copia MCP']);
+    [$copyError, $copy] = $this->callTool($this->key, 'manage_design', ['action' => 'duplicate', 'design_id' => $this->design->uuid, 'name' => 'Copia MCP']);
     expect($copyError)->toBeFalse()->and($copy['id'])->not->toBe($this->design->id)->and($copy['revision'])->toBe(1);
     [, $changed] = $this->callTool($this->key, 'update_design', ['design_id' => $copy['id'], 'name' => 'Copia modificada', 'revision' => 1, 'document' => StudioDocument::blank()]);
     expect($changed['revision'])->toBe(2)->and($this->design->refresh()->revision)->toBe(1);
@@ -330,12 +330,12 @@ test('Studio MCP: management duplicates independent revisions and restores only 
 });
 
 test('Studio API: folders are private per brand and deletion keeps archived designs and snapshots', function () {
-    $url = '/api/v1/brands/'.$this->brand->id.'/design-folders';
+    $url = '/api/v1/brands/'.$this->brand->uuid.'/design-folders';
     $folder = $this->postJson($url, ['name' => 'Lanzamientos'], studioApiHeaders($this->key))->assertCreated()->json('folder');
     $this->getJson($url, studioApiHeaders($this->key))->assertOk()->assertJsonPath('folders.0.id', $folder['id']);
     $this->getJson($url, studioApiHeaders($this->mcpKey(User::factory()->create())))->assertNotFound();
     $this->postJson($url, ['name' => 'Denegada'], studioApiHeaders($this->mcpKey($this->user, ['designs:read'])))->assertForbidden();
-    $created = $this->postJson('/api/v1/brands/'.$this->brand->id.'/designs', ['name' => 'En carpeta', 'folder_id' => $folder['id'], 'document' => StudioDocument::blank()], studioApiHeaders($this->key))->assertCreated()->json();
+    $created = $this->postJson('/api/v1/brands/'.$this->brand->uuid.'/designs', ['name' => 'En carpeta', 'folder_id' => $folder['id'], 'document' => StudioDocument::blank()], studioApiHeaders($this->key))->assertCreated()->json();
     $this->deleteJson('/api/v1/designs/'.$created['id'], [], studioApiHeaders($this->key))->assertOk();
     $delete = '/api/v1/design-folders/'.$folder['id'];
     $this->deleteJson($delete, [], studioApiHeaders($this->mcpKey(User::factory()->create())))->assertNotFound();
@@ -344,17 +344,17 @@ test('Studio API: folders are private per brand and deletion keeps archived desi
 });
 
 test('Studio MCP: folder management checks brand ownership and removes associations without deleting designs', function () {
-    [$error, $folder] = $this->callTool($this->key, 'manage_design_folder', ['action' => 'create', 'brand_id' => $this->brand->id, 'name' => 'MCP']);
+    [$error, $folder] = $this->callTool($this->key, 'manage_design_folder', ['action' => 'create', 'brand_id' => $this->brand->uuid, 'name' => 'MCP']);
     expect($error)->toBeFalse();
-    [$listError, $list] = $this->callTool($this->mcpKey($this->user, ['designs:read']), 'manage_design_folder', ['action' => 'list', 'brand_id' => $this->brand->id]);
+    [$listError, $list] = $this->callTool($this->mcpKey($this->user, ['designs:read']), 'manage_design_folder', ['action' => 'list', 'brand_id' => $this->brand->uuid]);
     expect($listError)->toBeFalse()->and($list['folders'][0]['id'])->toBe($folder['id']);
-    [, $design] = $this->callTool($this->key, 'create_design', ['brand_id' => $this->brand->id, 'name' => 'Con carpeta', 'document' => StudioDocument::blank(), 'folder_id' => $folder['id']]);
+    [, $design] = $this->callTool($this->key, 'create_design', ['brand_id' => $this->brand->uuid, 'name' => 'Con carpeta', 'document' => StudioDocument::blank(), 'folder_id' => $folder['id']]);
     $otherBrand = Brand::factory()->for($this->user)->create();
-    [$wrongBrand] = $this->callTool($this->key, 'manage_design_folder', ['action' => 'delete', 'brand_id' => $otherBrand->id, 'folder_id' => $folder['id']]);
-    [$wrongUser] = $this->callTool($this->mcpKey(User::factory()->create()), 'manage_design_folder', ['action' => 'delete', 'brand_id' => $this->brand->id, 'folder_id' => $folder['id']]);
-    [$readOnly] = $this->callTool($this->mcpKey($this->user, ['designs:read']), 'manage_design_folder', ['action' => 'delete', 'brand_id' => $this->brand->id, 'folder_id' => $folder['id']]);
+    [$wrongBrand] = $this->callTool($this->key, 'manage_design_folder', ['action' => 'delete', 'brand_id' => $otherBrand->uuid, 'folder_id' => $folder['id']]);
+    [$wrongUser] = $this->callTool($this->mcpKey(User::factory()->create()), 'manage_design_folder', ['action' => 'delete', 'brand_id' => $this->brand->uuid, 'folder_id' => $folder['id']]);
+    [$readOnly] = $this->callTool($this->mcpKey($this->user, ['designs:read']), 'manage_design_folder', ['action' => 'delete', 'brand_id' => $this->brand->uuid, 'folder_id' => $folder['id']]);
     expect($wrongBrand)->toBeTrue()->and($wrongUser)->toBeTrue()->and($readOnly)->toBeTrue();
-    [$deleted, $result] = $this->callTool($this->key, 'manage_design_folder', ['action' => 'delete', 'brand_id' => $this->brand->id, 'folder_id' => $folder['id']]);
+    [$deleted, $result] = $this->callTool($this->key, 'manage_design_folder', ['action' => 'delete', 'brand_id' => $this->brand->uuid, 'folder_id' => $folder['id']]);
     expect($deleted)->toBeFalse()->and($result['deleted'])->toBeTrue();
     [, $read] = $this->callTool($this->key, 'get_design', ['design_id' => $design['id']]);
     expect($read['folder_id'])->toBeNull()->and($read['revision'])->toBe(1);
@@ -362,9 +362,9 @@ test('Studio MCP: folder management checks brand ownership and removes associati
 
 test('Studio API contract: nullable properties emitted by real responses agree with OpenAPI', function () {
     Queue::fake();
-    $export = $this->postJson('/api/v1/designs/'.$this->design->id.'/exports', ['revision' => 1, 'format' => 'png', 'pages' => ['page_1']], studioApiHeaders($this->key))->assertAccepted()->json();
-    $kit = $this->putJson('/api/v1/brands/'.$this->brand->id.'/brand-kit', ['guidelines' => null, 'voice' => null], studioApiHeaders($this->key))->assertOk()->json();
-    $design = $this->getJson('/api/v1/designs/'.$this->design->id, studioApiHeaders($this->key))->assertOk()->json();
+    $export = $this->postJson('/api/v1/designs/'.$this->design->uuid.'/exports', ['revision' => 1, 'format' => 'png', 'pages' => ['page_1']], studioApiHeaders($this->key))->assertAccepted()->json();
+    $kit = $this->putJson('/api/v1/brands/'.$this->brand->uuid.'/brand-kit', ['guidelines' => null, 'voice' => null], studioApiHeaders($this->key))->assertOk()->json();
+    $design = $this->getJson('/api/v1/designs/'.$this->design->uuid, studioApiHeaders($this->key))->assertOk()->json();
     $source = file_get_contents(base_path('docs/api/openapi.yaml'));
     // Contract regression for nullable fields: inspect the canonical inline property declarations,
     // then validate the values actually returned by the endpoint, rather than fabricated samples.
@@ -390,12 +390,12 @@ test('Studio API and MCP: export history is bounded and pages do not duplicate i
         DesignExport::create(['user_id' => $this->user->id, 'brand_id' => $this->brand->id, 'design_id' => $this->design->id,
             'revision' => 1, 'format' => 'png', 'pages' => ['page_1'], 'status' => 'pending']);
     }
-    $url = '/api/v1/designs/'.$this->design->id;
+    $url = '/api/v1/designs/'.$this->design->uuid;
     $first = $this->getJson($url, studioApiHeaders($this->key))->assertOk()->assertJsonCount(50, 'exports')->assertJsonPath('exports_pagination.total', 55)->json('exports');
     $second = $this->getJson($url.'/exports?page=2', studioApiHeaders($this->key))->assertOk()->assertJsonCount(5, 'exports')->assertJsonPath('pagination.current_page', 2)->json('exports');
     expect(array_intersect(array_column($first, 'id'), array_column($second, 'id')))->toBe([]);
-    [, $mcpFirst] = $this->callTool($this->key, 'get_design', ['design_id' => $this->design->id]);
-    [, $mcpSecond] = $this->callTool($this->key, 'get_design', ['design_id' => $this->design->id, 'exports_page' => 2]);
+    [, $mcpFirst] = $this->callTool($this->key, 'get_design', ['design_id' => $this->design->uuid]);
+    [, $mcpSecond] = $this->callTool($this->key, 'get_design', ['design_id' => $this->design->uuid, 'exports_page' => 2]);
     expect($mcpFirst['exports'])->toHaveCount(50)->and($mcpSecond['exports'])->toHaveCount(5)->and($mcpSecond['exports_pagination']['current_page'])->toBe(2)
         ->and(array_intersect(array_column($mcpFirst['exports'], 'id'), array_column($mcpSecond['exports'], 'id')))->toBe([]);
     $this->getJson($url.'/exports?per_page=101', studioApiHeaders($this->key))->assertUnprocessable();
@@ -405,61 +405,61 @@ test('Studio MCP: list_designs pages with the common cursor contract', function 
     for ($i = 0; $i < 25; $i++) {
         app(StudioService::class)->create($this->user, $this->brand, ['name' => 'Paginado '.$i, 'document' => StudioDocument::blank()]);
     }
-    [$error, $first] = $this->callTool($this->key, 'list_designs', ['brand_id' => $this->brand->id]);
+    [$error, $first] = $this->callTool($this->key, 'list_designs', ['brand_id' => $this->brand->uuid]);
     expect($error)->toBeFalse()->and($first['designs'])->toHaveCount(24)->and($first['has_more'])->toBeTrue()->and($first['next_cursor'])->toBeString();
-    [$secondError, $second] = $this->callTool($this->key, 'list_designs', ['brand_id' => $this->brand->id, 'cursor' => $first['next_cursor']]);
+    [$secondError, $second] = $this->callTool($this->key, 'list_designs', ['brand_id' => $this->brand->uuid, 'cursor' => $first['next_cursor']]);
     expect($secondError)->toBeFalse()->and($second['designs'])->toHaveCount(2)->and($second['has_more'])->toBeFalse()->and($second['next_cursor'])->toBeNull()
         ->and(array_intersect(array_column($first['designs'], 'id'), array_column($second['designs'], 'id')))->toBe([]);
-    [$bad] = $this->callTool($this->key, 'list_designs', ['brand_id' => $this->brand->id, 'cursor' => 'no-es-un-cursor']);
+    [$bad] = $this->callTool($this->key, 'list_designs', ['brand_id' => $this->brand->uuid, 'cursor' => 'no-es-un-cursor']);
     expect($bad)->toBeTrue();
 });
 
 test('Studio MCP: own ready media can be registered for a native image design end to end', function () {
     $asset = MediaAsset::factory()->for($this->user)->create(['mime' => 'image/png']);
-    [$error, $attached] = $this->callTool($this->key, 'attach_design_asset', ['brand_id' => $this->brand->id, 'media_id' => $asset->id]);
-    expect($error)->toBeFalse()->and($attached['id'])->toBe($asset->id);
+    [$error, $attached] = $this->callTool($this->key, 'attach_design_asset', ['brand_id' => $this->brand->uuid, 'media_id' => $asset->uuid]);
+    expect($error)->toBeFalse()->and($attached['id'])->toBe($asset->uuid);
     $document = StudioDocument::blank();
-    $document['pages'][0]['elements'] = [['id' => 'image', 'type' => 'image', 'x' => 0, 'y' => 0, 'width' => 1080, 'height' => 1080, 'asset_id' => $asset->id]];
-    [$createdError, $design] = $this->callTool($this->key, 'create_design', ['brand_id' => $this->brand->id, 'name' => 'Imagen MCP', 'document' => $document]);
+    $document['pages'][0]['elements'] = [['id' => 'image', 'type' => 'image', 'x' => 0, 'y' => 0, 'width' => 1080, 'height' => 1080, 'asset_id' => $asset->uuid]];
+    [$createdError, $design] = $this->callTool($this->key, 'create_design', ['brand_id' => $this->brand->uuid, 'name' => 'Imagen MCP', 'document' => $document]);
     expect($createdError)->toBeFalse()->and($design['document'])->toBe($document);
-    [$foreignError] = $this->callTool($this->key, 'attach_design_asset', ['brand_id' => $this->brand->id, 'media_id' => MediaAsset::factory()->create()->id]);
+    [$foreignError] = $this->callTool($this->key, 'attach_design_asset', ['brand_id' => $this->brand->uuid, 'media_id' => MediaAsset::factory()->create()->id]);
     expect($foreignError)->toBeTrue();
 });
 
 test('Studio API and MCP: renderer requests return genuine pending jobs and never invented media', function () {
     Queue::fake();
     $payload = ['revision' => 1, 'format' => 'png', 'pages' => ['page_1']];
-    $export = $this->postJson('/api/v1/designs/'.$this->design->id.'/exports', $payload, studioApiHeaders($this->key))
+    $export = $this->postJson('/api/v1/designs/'.$this->design->uuid.'/exports', $payload, studioApiHeaders($this->key))
         ->assertAccepted()->assertJsonPath('status', 'pending')->json();
     expect($export['media_ids'])->toBeNull();
     $this->getJson('/api/v1/design-exports/'.$export['id'], studioApiHeaders($this->key))->assertOk()->assertJsonPath('status', 'pending');
-    [$error, $mcpExport] = $this->callTool($this->key, 'export_design', ['design_id' => $this->design->id] + $payload);
+    [$error, $mcpExport] = $this->callTool($this->key, 'export_design', ['design_id' => $this->design->uuid] + $payload);
     expect($error)->toBeFalse()->and($mcpExport['status'])->toBe('pending')->and($mcpExport['media_ids'])->toBeNull();
     Queue::assertPushed(RenderStudioDesign::class, 2);
-    $this->postJson('/api/v1/designs/'.$this->design->id.'/exports', ['revision' => 999, 'format' => 'png', 'pages' => ['page_1']], studioApiHeaders($this->key))->assertUnprocessable();
+    $this->postJson('/api/v1/designs/'.$this->design->uuid.'/exports', ['revision' => 999, 'format' => 'png', 'pages' => ['page_1']], studioApiHeaders($this->key))->assertUnprocessable();
 });
 
 test('Studio API: private asset bytes require bearer read scope with no session fallback', function () {
     Storage::fake('local');
     $asset = MediaAsset::factory()->for($this->user)->create(['mime' => 'image/png']);
     Storage::disk('local')->put($asset->path, 'private-bytes');
-    $url = $this->postJson('/api/v1/brands/'.$this->brand->id.'/design-assets', ['media_id' => $asset->id], studioApiHeaders($this->key))->assertCreated()->json('asset.file_url');
+    $url = $this->postJson('/api/v1/brands/'.$this->brand->uuid.'/design-assets', ['media_id' => $asset->uuid], studioApiHeaders($this->key))->assertCreated()->json('asset.file_url');
     $this->get($url, studioApiHeaders($this->key))->assertOk()->assertHeader('Content-Type', 'image/png');
     $this->getJson($url, studioApiHeaders($this->mcpKey(User::factory()->create())))->assertNotFound();
     $this->withHeader('Authorization', '')->actingAs($this->user)->getJson($url)->assertUnauthorized();
 });
 
 test('Studio MCP: create update read and kit use explicit token ownership and abilities', function () {
-    [$error, $created] = $this->callTool($this->key, 'create_design', ['brand_id' => $this->brand->id, 'name' => 'Desde MCP', 'document' => StudioDocument::blank()]);
+    [$error, $created] = $this->callTool($this->key, 'create_design', ['brand_id' => $this->brand->uuid, 'name' => 'Desde MCP', 'document' => StudioDocument::blank()]);
     expect($error)->toBeFalse()->and($created['revision'])->toBe(1);
     [, $updated] = $this->callTool($this->key, 'update_design', ['design_id' => $created['id'], 'name' => 'Guardado', 'revision' => 1, 'document' => StudioDocument::blank()]);
     expect($updated['revision'])->toBe(2);
     [$stale, $message] = $this->callTool($this->key, 'update_design', ['design_id' => $created['id'], 'name' => 'Viejo', 'revision' => 1, 'document' => StudioDocument::blank()]);
     expect($stale)->toBeTrue()->and($message)->toContain('409');
-    [$denied] = $this->callTool($this->mcpKey($this->user, ['designs:read']), 'create_design', ['brand_id' => $this->brand->id, 'name' => 'No', 'document' => StudioDocument::blank()]);
+    [$denied] = $this->callTool($this->mcpKey($this->user, ['designs:read']), 'create_design', ['brand_id' => $this->brand->uuid, 'name' => 'No', 'document' => StudioDocument::blank()]);
     expect($denied)->toBeTrue();
     [$foreign] = $this->callTool($this->mcpKey(User::factory()->create()), 'get_design', ['design_id' => $created['id']]);
     expect($foreign)->toBeTrue();
-    [$kitError, $kit] = $this->callTool($this->key, 'manage_brand_kit', ['brand_id' => $this->brand->id, 'kit' => ['voice' => 'Clara']]);
+    [$kitError, $kit] = $this->callTool($this->key, 'manage_brand_kit', ['brand_id' => $this->brand->uuid, 'kit' => ['voice' => 'Clara']]);
     expect($kitError)->toBeFalse()->and($kit['voice'])->toBe('Clara');
 });

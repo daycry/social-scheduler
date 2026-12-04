@@ -78,7 +78,7 @@ final class StudioPreview
         }
 
         $mediaId = $export->media_ids[0] ?? null;
-        $asset = $mediaId === null ? null : MediaAsset::ownedBy($user->id)->find($mediaId);
+        $asset = $mediaId === null ? null : MediaAsset::ownedBy($user->id)->where('uuid', $mediaId)->first();
         if (! $asset?->isReady() || $asset->mime !== $mime) {
             throw new StudioRenderFailure('El archivo de la exportación ya no está disponible.');
         }
@@ -128,7 +128,7 @@ final class StudioPreview
     private function waitFor(User $user, array $source): array
     {
         $deadline = hrtime(true) + (int) config('studio.preview_wait_ms', 25_000) * 1_000_000;
-        $fingerprint = hash('sha256', serialize($source));
+        $fingerprint = hash('sha256', serialize(['uuid-documents', $source]));
         $job = new RenderStudioPreview((int) $user->id, $source, $fingerprint, (string) Str::uuid(), now()->timestamp + self::QUEUE_WAIT_SECONDS);
         $key = $this->pendingKey($job);
         $resultKey = $this->resultKey($job);

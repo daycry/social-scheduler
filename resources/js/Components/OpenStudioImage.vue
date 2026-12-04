@@ -2,7 +2,7 @@
 import { onBeforeUnmount, ref } from 'vue';
 import { newIdempotencyKey } from '@/Composables/useWorkflow';
 
-defineProps({ brandId: Number, media: Object, csrfToken: String });
+defineProps({ brandId: String, media: Object, csrfToken: String });
 
 const opening = ref(false);
 const requestKey = newIdempotencyKey();

@@ -11,6 +11,7 @@ use App\Services\AuditLog as AuditWriter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request as HttpRequest;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Mcp\Request as McpRequest;
 use Laravel\Mcp\Server\Attributes\Name;
@@ -35,7 +36,7 @@ class ActivityAuditProbeTool extends SchedulerTool
     protected function run(McpRequest $request, User $user): array
     {
         foreach ($request->get('post_ids', []) as $id) {
-            $this->owned(Post::class, $user, $id, 'Publicación');
+            $this->owned(Post::class, $user, $id, 'post_ids', 'Publicación');
         }
 
         if ($request->get('http_status')) {
@@ -92,7 +93,7 @@ test('Activity: only personal actions and owned brands are visible and no privat
 
     $props = $this->actingAs($owner)->get('/activity')->assertOk()->inertiaPage()['props'];
     expect(array_column($props['entries'], 'id'))->toBe([$shared->id, $personal->id]);
-    expect(array_column($props['users'], 'id'))->toEqualCanonicalizing([$owner->id, $collaborator->id]);
+    expect(array_column($props['users'], 'id'))->toEqualCanonicalizing([$owner->uuid, $collaborator->uuid]);
     expect($props['actions'])->toBe(['get_post']);
     expect(array_keys($props['entries'][0]))->toEqualCanonicalizing([
         'id', 'action', 'outcome', 'channel', 'user', 'brand', 'created_at',
@@ -112,10 +113,10 @@ test('Activity: brand actor and action filters compose without widening authoriz
     activityEntry($actor, ['brand_id' => $otherBrand->id, 'action' => 'update_post']);
 
     $this->actingAs($owner)->get('/activity?'.http_build_query([
-        'brand_id' => $brand->id, 'user_id' => $actor->id, 'action' => 'update_post',
+        'brand_id' => $brand->uuid, 'user_id' => $actor->uuid, 'action' => 'update_post',
     ]))->assertOk()->assertInertia(fn (Assert $page) => $page
         ->has('entries', 1)->where('entries.0.id', $target->id)->where('pagination.total', 1)
-        ->where('filters.brand_id', $brand->id)->where('filters.user_id', $actor->id));
+        ->where('filters.brand_id', $brand->uuid)->where('filters.user_id', $actor->uuid));
 });
 
 test('Activity: foreign and nonexistent brand or actor selectors have identical 404 responses', function () {
@@ -123,9 +124,9 @@ test('Activity: foreign and nonexistent brand or actor selectors have identical 
     $foreign = User::factory()->create();
     $foreignBrand = Brand::factory()->for($foreign)->create();
     $this->actingAs($owner);
-    foreach (['brand_id' => $foreignBrand->id, 'user_id' => $foreign->id] as $key => $id) {
+    foreach (['brand_id' => $foreignBrand->uuid, 'user_id' => $foreign->uuid] as $key => $id) {
         $this->getJson('/activity?'.$key.'='.$id)->assertNotFound();
-        $this->getJson('/activity?'.$key.'=9999999')->assertNotFound();
+        $this->getJson('/activity?'.$key.'='.(string) Str::uuid7())->assertNotFound();
     }
 });
 
@@ -135,7 +136,7 @@ test('Activity: dates cover the complete local day including a 25 hour DST day',
     $rows = collect(['2026-10-24 21:59:59', '2026-10-24 22:00:00', '2026-10-25 22:59:59', '2026-10-25 23:00:00'])
         ->map(fn ($time) => activityEntry($owner, ['brand_id' => $brand->id, 'created_at' => $time]));
     $props = $this->actingAs($owner)->get('/activity?'.http_build_query([
-        'brand_id' => $brand->id, 'from' => '2026-10-25', 'to' => '2026-10-25',
+        'brand_id' => $brand->uuid, 'from' => '2026-10-25', 'to' => '2026-10-25',
     ]))->assertOk()->inertiaPage()['props'];
     expect(array_column($props['entries'], 'id'))->toBe([$rows[2]->id, $rows[1]->id]);
     expect($props['timezone'])->toBe('Europe/Madrid');
@@ -219,7 +220,7 @@ test('Activity: historical references stay personal because their brand cannot b
     expect(array_column($props['entries'], 'id'))->toBe([$missing->id, $ownError->id]);
     expect(array_column($props['entries'], 'brand'))->toBe([null, null]);
     expect(array_column($props['entries'], 'id'))->not->toContain($foreign->id);
-    $this->get('/activity?brand_id='.$brand->id)->assertOk()
+    $this->get('/activity?brand_id='.$brand->uuid)->assertOk()
         ->assertInertia(fn (Assert $page) => $page->has('entries', 0));
 });
 
@@ -251,7 +252,7 @@ test('Activity: MCP attribution uses the verified brand rather than a colliding 
     $selectedBrand = Brand::factory()->for($owner)->create();
     $otherBrand = Brand::factory()->for($owner)->create();
     Post::factory()->for($owner)->for($otherBrand)->create(['id' => $selectedBrand->id]);
-    [$error] = $this->callTool($this->mcpKey($owner), 'get_calendar', ['brand_id' => $selectedBrand->id]);
+    [$error] = $this->callTool($this->mcpKey($owner), 'get_calendar', ['brand_id' => $selectedBrand->uuid]);
     expect($error)->toBeFalse();
     expect(AuditLog::query()->where('action', 'get_calendar')->first()->brand_id)->toBe($selectedBrand->id);
 });
@@ -264,7 +265,7 @@ test('Activity: reused MCP tools reset context and never guess from result ids o
     $second = Post::factory()->for($owner)->for($secondBrand)->create();
     $this->actingAs($owner->withAccessToken(new TransientToken));
     $tool = new ActivityAuditProbeTool;
-    foreach ([[$first->id], [$second->id], [], [$first->id, $second->id]] as $ids) {
+    foreach ([[$first->uuid], [$second->uuid], [], [$first->uuid, $second->uuid]] as $ids) {
         $tool->handle(new McpRequest(['post_ids' => $ids, 'result_id' => $first->id]));
     }
     expect(AuditLog::query()->orderBy('id')->pluck('brand_id')->all())->toBe([$firstBrand->id, $secondBrand->id, null, null]);
@@ -280,11 +281,11 @@ test('Activity: denied MCP calls and inconsistent foreign brands remain personal
     $inconsistent = Post::factory()->for($owner)->for($foreignBrand)->create();
     $this->actingAs($owner->withAccessToken(new TransientToken));
     $tool = new ActivityAuditProbeTool;
-    $tool->handle(new McpRequest(['post_ids' => [$ownPost->id, $foreignPost->id]]));
-    $tool->handle(new McpRequest(['post_ids' => [$inconsistent->id]]));
+    $tool->handle(new McpRequest(['post_ids' => [$ownPost->uuid, $foreignPost->uuid]]));
+    $tool->handle(new McpRequest(['post_ids' => [$inconsistent->uuid]]));
     expect(AuditLog::query()->orderBy('id')->pluck('brand_id')->all())->toBe([null, null]);
     expect(AuditLog::query()->first()->outcome)->toBe('denied');
-    [$error] = $this->callTool($this->mcpKey($owner, ['reports:read']), 'get_calendar', ['brand_id' => $ownBrand->id]);
+    [$error] = $this->callTool($this->mcpKey($owner, ['reports:read']), 'get_calendar', ['brand_id' => $ownBrand->uuid]);
     expect($error)->toBeTrue();
     expect(AuditLog::query()->latest('id')->first()->brand_id)->toBeNull();
 });
@@ -300,7 +301,7 @@ test('Activity: the writer checks explicit brand context even on a successful ca
 test('Activity: REST brand lookup supplies verified audit context', function () {
     $owner = User::factory()->create();
     $brand = Brand::factory()->for($owner)->create();
-    $this->getJson('/api/v1/brands/'.$brand->id.'/posts', ['Authorization' => 'Bearer '.$this->mcpKey($owner)])
+    $this->getJson('/api/v1/brands/'.$brand->uuid.'/posts', ['Authorization' => 'Bearer '.$this->mcpKey($owner)])
         ->assertOk();
     expect(AuditLog::query()->where('action', 'list_posts')->where('channel', 'api')->first()->brand_id)->toBe($brand->id);
 });
@@ -317,7 +318,7 @@ test('Activity: reused API controllers isolate requests and decline multiple ver
     $one = Brand::factory()->for($owner)->create();
     $two = Brand::factory()->for($owner)->create();
     $controller = new ActivityApiProbeController(app(AuditWriter::class));
-    foreach ([[$one->id], [], [$one->id, $two->id]] as $brands) {
+    foreach ([[$one->uuid], [], [$one->uuid, $two->uuid]] as $brands) {
         $request = HttpRequest::create('/api/context-probe');
         $request->setUserResolver(fn () => $owner);
         expect($controller->execute($request, $brands)->status())->toBe(200);
@@ -330,7 +331,7 @@ test('Activity: MCP HTTP errors retain only verified non-denied context', functi
     $brand = Brand::factory()->for($owner)->create();
     $post = Post::factory()->for($owner)->for($brand)->create();
     $this->actingAs($owner->withAccessToken(new TransientToken));
-    (new ActivityAuditProbeTool)->handle(new McpRequest(['post_ids' => [$post->id], 'http_status' => $status]));
+    (new ActivityAuditProbeTool)->handle(new McpRequest(['post_ids' => [$post->uuid], 'http_status' => $status]));
     $entry = AuditLog::query()->sole();
     expect($entry->outcome)->toBe($status === 404 ? 'denied' : 'error')
         ->and($entry->brand_id)->toBe($status === 404 ? null : $brand->id);
@@ -340,7 +341,7 @@ test('Activity: REST get_post provides the actual verified model brand', functio
     $owner = User::factory()->create();
     $brand = Brand::factory()->for($owner)->create();
     $post = Post::factory()->for($owner)->for($brand)->create();
-    $this->getJson('/api/v1/posts/'.$post->id, ['Authorization' => 'Bearer '.$this->mcpKey($owner)])
+    $this->getJson('/api/v1/posts/'.$post->uuid, ['Authorization' => 'Bearer '.$this->mcpKey($owner)])
         ->assertOk();
     expect(AuditLog::query()->where('action', 'get_post')->where('channel', 'api')->sole()->brand_id)->toBe($brand->id);
 });

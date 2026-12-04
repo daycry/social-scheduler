@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blankDocument, newElement, validateDocument, cloneDocument, duplicatePage, StudioDocumentError } from '../../resources/js/Studio/document.js';
 import { usedStudioFonts, createStudioFontRegistry } from '../../resources/js/Studio/fonts.js';
-const chart = () => ({ binding: { dataset: { id: 1, revision: 2, sha256: 'a'.repeat(64) }, category_column: 'category', series_columns: ['value'] } });
+const chart = () => ({ binding: { dataset: { id: '01938900-0000-7000-8000-000000000001', revision: 2, sha256: 'a'.repeat(64) }, category_column: 'category', series_columns: ['value'] } });
 const documentWithChart = () => { const doc = blankDocument(); doc.pages[0].elements = [newElement('chart', { chart: chart() })]; return doc; };
 
 test('C1 document chart defaults and typed configuration survive clone, duplicate and JSON reopen', () => {
@@ -13,7 +13,7 @@ test('C1 document chart defaults and typed configuration survive clone, duplicat
     const clone = cloneDocument(output, { newIds: true }); const page = duplicatePage(output.pages[0]);
     assert.notEqual(clone.pages[0].elements[0].id, element.id); assert.notEqual(page.elements[0].id, element.id);
     assert.deepEqual(page.elements[0].chart, element.chart);
-    page.elements[0].chart.binding.dataset.id = 99; assert.equal(element.chart.binding.dataset.id, 1);
+    page.elements[0].chart.binding.dataset.id = '01938900-0000-7000-8000-000000000099'; assert.equal(element.chart.binding.dataset.id, '01938900-0000-7000-8000-000000000001');
     assert.equal(Object.hasOwn(newElement('chart'), 'chart'), false);
     assert.throws(() => validateDocument({ ...input, pages: [{ ...input.pages[0], elements: [newElement('chart')] }] }), StudioDocumentError);
 });
@@ -42,14 +42,14 @@ test('C1 temporal chart keeps timing, transition and captions through the existi
     assert.equal(output.pages[0].elements[0].chart.options.kind, 'column');
 });
 test('C1 fonts walker collects nested chart identities and registry resolves actual family, weight and style', () => {
-    const font = { id: 7, sha256: 'a'.repeat(64), status: 'ready', mime: 'font/woff2', format: 'woff2', size: 32, weight: 600, style: 'italic', file_url: '/fonts/7' };
-    const element = newElement('chart', { chart: { ...chart(), style: { font_id: 7, fontFamily: 'Arial', fontWeight: 400, fontStyle: 'normal' } } });
-    const elements = [newElement('group', { elements: [element, newElement('text', { font_id: 7 })] })];
+    const font = { id: '01938900-0000-7000-8000-000000000007', sha256: 'a'.repeat(64), status: 'ready', mime: 'font/woff2', format: 'woff2', size: 32, weight: 600, style: 'italic', file_url: '/fonts/7' };
+    const element = newElement('chart', { chart: { ...chart(), style: { font_id: '01938900-0000-7000-8000-000000000007', fontFamily: 'Arial', fontWeight: 400, fontStyle: 'normal' } } });
+    const elements = [newElement('group', { elements: [element, newElement('text', { font_id: '01938900-0000-7000-8000-000000000007' })] })];
     assert.deepEqual(usedStudioFonts(elements, [font]), [font]);
     assert.throws(() => usedStudioFonts(elements, []), StudioDocumentError);
     const registry = createStudioFontRegistry([font]);
-    assert.equal(registry.family(element), 'StudioFont_7_aaaaaaaaaaaaaaaa');
-    assert.deepEqual(registry.style(element), { fontFamily: 'StudioFont_7_aaaaaaaaaaaaaaaa', fontWeight: 600, fontStyle: 'italic' });
+    assert.equal(registry.family(element), 'StudioFont_01938900000070008000000000000007_aaaaaaaaaaaaaaaa');
+    assert.deepEqual(registry.style(element), { fontFamily: 'StudioFont_01938900000070008000000000000007_aaaaaaaaaaaaaaaa', fontWeight: 600, fontStyle: 'italic' });
     assert.deepEqual(registry.style(newElement('chart', { chart: chart() })), { fontFamily: 'Arial', fontWeight: 400, fontStyle: 'normal' });
     registry.dispose();
 });

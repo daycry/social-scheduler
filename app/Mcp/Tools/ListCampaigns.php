@@ -7,6 +7,7 @@ use App\Models\Brand;
 use App\Models\Campaign;
 use App\Models\User;
 use App\Services\CampaignService;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -30,12 +31,12 @@ class ListCampaigns extends SchedulerTool
 
     public function schema(JsonSchema $schema): array
     {
-        return ['brand_id' => $schema->integer()->description('ID de la marca')->required()];
+        return ['brand_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la marca')->required()];
     }
 
     protected function run(Request $request, User $user): array
     {
-        $brand = $this->owned(Brand::class, $user, $request->get('brand_id'), 'Marca');
+        $brand = $this->owned(Brand::class, $user, $request->get('brand_id'), 'brand_id', 'Marca');
         $service = app(CampaignService::class);
 
         return ['campaigns' => $service->listForBrand($user, $brand->id)

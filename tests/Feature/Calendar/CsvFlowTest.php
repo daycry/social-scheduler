@@ -43,7 +43,7 @@ it('CA-13: la lista filtrada y su CSV contienen las mismas publicaciones y el te
             $listed = collect($page->toArray()['props']['items'])->pluck('id')->sort()->values()->all();
             $page->where('export.total', 2)->where('export.truncated', false);
         });
-    expect($listed)->toBe(collect([$formula->id, $plain->id])->sort()->values()->all());
+    expect($listed)->toBe(collect([$formula->uuid, $plain->uuid])->sort()->values()->all());
 
     // ...es exactamente lo que descarga.
     $csv = $this->actingAs($this->user)->get(route('exports.posts', $filters))->streamedContent();
@@ -68,7 +68,7 @@ it('CA-13: la misma exportacion desde la vista guardada coincide con la del filt
     flowPost('2026-11-05 10:00', $this->fb, 'Facebook uno', 'facebook_text');
 
     $view = CalendarView::factory()->for($this->user)->create(['name' => 'Solo IG', 'filters' => ['network' => 'instagram', 'view' => 'list']]);
-    $byView = $this->actingAs($this->user)->get(route('exports.posts', ['saved_view' => $view->id, 'date' => '2026-11-01']))->streamedContent();
+    $byView = $this->actingAs($this->user)->get(route('exports.posts', ['saved_view' => $view->uuid, 'date' => '2026-11-01']))->streamedContent();
     $byFilter = $this->actingAs($this->user)->get(route('exports.posts', ['network' => 'instagram', 'date' => '2026-11-01']))->streamedContent();
 
     expect($byView)->toBe($byFilter)->and($byView)->toContain('Instagram uno')->and($byView)->not->toContain('Facebook uno');

@@ -22,10 +22,10 @@ const props = defineProps({
     },
 });
 const ask = useConfirm();
-const editing = ref(/** @type {number | null} */ (null));
+const editing = ref(/** @type {string | null} */ (null));
 const selectedBrand = ref(props.brand?.id ?? null);
 const navigating = ref(false);
-const deleting = ref(/** @type {number | null} */ (null));
+const deleting = ref(/** @type {string | null} */ (null));
 const showSecret = ref(false);
 const generationError = ref('');
 const nameInput = ref(/** @type {HTMLInputElement | null} */ (null));
@@ -159,7 +159,7 @@ function refresh() {
                 <label for="webhooks-brand" class="block text-sm font-medium text-foreground">Marca</label>
                 <select
                     id="webhooks-brand"
-                    v-model.number="selectedBrand"
+                    v-model="selectedBrand"
                     class="field w-full"
                     :disabled="busy"
                     @change="changeBrand"

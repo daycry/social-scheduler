@@ -31,6 +31,7 @@ use App\Services\PostService;
 use App\Services\SavedTextService;
 use App\Services\SocialAccountService;
 use App\Support\LocalDateTime;
+use App\Support\PublicId;
 use App\Support\TargetMedia;
 use App\Support\TextLength;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
@@ -70,7 +71,7 @@ class PostController extends Controller
         $this->authorize('update', $brand);
 
         try {
-            $post = $this->posts->create($request->user(), $brand, $request->validated());
+            $post = $this->posts->create($request->user(), $brand, PostRequest::internalPayload($request->user(), $request->validated()));
         } catch (PostValidationException $e) {
             return back()->withErrors($e->errors())->withInput();
         }
@@ -91,8 +92,9 @@ class PostController extends Controller
     public function duplicate(Request $request, Post $post, PostDuplicator $duplicator): RedirectResponse
     {
         $this->authorize('update', $post);
-        $data = $request->validateWithBag('duplicate', ['brand_id' => ['sometimes', 'required', 'integer', 'min:1']]);
-        $brand = Brand::ownedBy($request->user()->id)->findOrFail($data['brand_id'] ?? $post->brand_id);
+        $data = $request->validateWithBag('duplicate', ['brand_id' => ['sometimes', 'required', PublicId::FORMAT]]);
+        $brands = Brand::ownedBy($request->user()->id);
+        $brand = isset($data['brand_id']) ? $brands->where('uuid', $data['brand_id'])->firstOrFail() : $brands->findOrFail($post->brand_id);
         $this->authorize('update', $brand);
 
         try {
@@ -117,7 +119,7 @@ class PostController extends Controller
         $this->authorize('update', $post);
 
         try {
-            $post = $this->posts->update($request->user(), $post, $request->validated());
+            $post = $this->posts->update($request->user(), $post, PostRequest::internalPayload($request->user(), $request->validated()));
         } catch (PostValidationException $e) {
             return back()->withErrors($e->errors())->withInput();
         }
@@ -137,7 +139,7 @@ class PostController extends Controller
             return back()->withErrors($e->errors());
         }
 
-        return redirect()->route('brands.show', $post->brand_id)->with('success', 'Publicacion eliminada.');
+        return redirect()->route('brands.show', $post->brand)->with('success', 'Publicacion eliminada.');
     }
 
     /**
@@ -179,10 +181,10 @@ class PostController extends Controller
     {
         $this->authorize('update', $post);
 
-        $data = $request->validate(['campaign_id' => ['present', 'nullable', 'integer']]);
+        $data = $request->validate(['campaign_id' => ['present', 'nullable', PublicId::FORMAT]]);
 
         try {
-            $this->posts->updateCampaign($request->user(), $post, $data['campaign_id'] === null ? null : (int) $data['campaign_id']);
+            $this->posts->updateCampaign($request->user(), $post, $data['campaign_id'] === null ? null : PublicId::resolve(Campaign::ownedBy($request->user()->id), $data['campaign_id'], 'campaign_id'));
         } catch (PostValidationException $e) {
             return back()->withErrors($e->errors());
         }
@@ -204,7 +206,7 @@ class PostController extends Controller
         // redirección acaba de dejar para la siguiente página, o el aviso se pierde si esta petición se cuela entre ambas.
         $request->session()->reflash();
 
-        return response()->json(['errors' => $this->posts->validate($request->user(), $brand, $request->validated())]);
+        return response()->json(['errors' => $this->posts->validate($request->user(), $brand, PostRequest::internalPayload($request->user(), $request->validated()))]);
     }
 
     /** Programada -> al calendario, en la semana de la publicacion; borrador -> sigue en el compositor. */
@@ -217,10 +219,10 @@ class PostController extends Controller
         $brand = Brand::withoutUserScope()->findOrFail($post->brand_id);
 
         return redirect()->route('calendar.index', [
-            'brand_id' => $post->brand_id,
+            'brand_id' => $brand->uuid,
             'view' => 'week',
             'date' => $post->scheduled_at->copy()->setTimezone($brand->timezone ?: 'UTC')->format('Y-m-d'),
-        ])->with('success', $scheduledMessage)->with('publishing_post_id', $publishedNow ? $post->id : null);
+        ])->with('success', $scheduledMessage)->with('publishing_post_id', $publishedNow ? $post->uuid : null);
     }
 
     private function compose(Request $request, Brand $brand, ?Post $post): Response
@@ -239,11 +241,11 @@ class PostController extends Controller
         }
 
         return Inertia::render('Posts/Compose', [
-            'brand' => $brand->only(['id', 'name', 'timezone']),
+            'brand' => (['id' => $brand->uuid] + $brand->only(['name', 'timezone'])),
             'initialScheduledAt' => $initialScheduledAt,
             'bestTimeNotice' => $bestTimeNotice,
             'accounts' => $this->accounts->listForBrand($user, $brand)->map(fn (SocialAccount $a) => [
-                'id' => $a->id,
+                'id' => $a->uuid,
                 'network' => $a->network->value,
                 'network_label' => $a->network->label(),
                 'name' => $a->name,
@@ -315,7 +317,7 @@ class PostController extends Controller
             // Campañas de la marca para el selector (C-03): las activas y, al editar, la del post aunque esté archivada.
             'campaigns' => $this->campaigns->listForBrand($user, $brand->id)
                 ->filter(fn (Campaign $c) => ! $c->isArchived() || ($post && $c->id === $post->campaign_id))
-                ->map(fn (Campaign $c) => ['id' => $c->id, 'name' => $c->name, 'color' => $c->color, 'archived' => $c->isArchived()])->values(),
+                ->map(fn (Campaign $c) => ['id' => $c->uuid, 'name' => $c->name, 'color' => $c->color, 'archived' => $c->isArchived()])->values(),
             'post' => $post ? $this->postProps($post) : null,
             'csrfToken' => fn () => $request->session()->token(),
         ]);
@@ -330,10 +332,10 @@ class PostController extends Controller
         $designId = $post->designExport()->where('user_id', $post->user_id)->where('brand_id', $post->brand_id)
             ->whereHas('design', fn ($design) => $design->where('user_id', $post->user_id)
                 ->where('brand_id', $post->brand_id)->whereNull('deleted_at'))
-            ->value('design_id');
+            ->with('design:id,uuid')->first()?->design?->uuid;
 
         return $designId === null ? null : route('studio.designs.edit', [
-            'design' => $designId, 'brand_id' => $post->brand_id, 'post_id' => $post->id,
+            'design' => $designId, 'brand_id' => $post->brand?->uuid, 'post_id' => $post->uuid,
         ]);
     }
 
@@ -341,16 +343,20 @@ class PostController extends Controller
     private function postProps(Post $post): array
     {
         $brand = Brand::withoutUserScope()->findOrFail($post->brand_id);
-        $targets = $post->targets()->get();
+        $post->loadMissing(['targets.account', 'targets.mediaItems', 'campaign', 'series']);
+        $targets = $post->targets;
+        $assets = MediaAsset::ownedBy($post->user_id)
+            ->whereIn('id', $targets->flatMap(fn (PostTarget $t) => collect($t->media ?? [])->flatMap(fn ($m) => [$m['id'], $m['cover_id']]))->filter()->unique())->get();
+        $mediaUuids = $assets->pluck('uuid', 'id')->all();
 
         return [
-            'id' => $post->id,
+            'id' => $post->uuid,
             'text' => $post->text,
             'notes' => $post->notes,
-            'campaign_id' => $post->campaign_id,
+            'campaign_id' => $post->campaign?->uuid,
             'approval_status' => $post->approval_status,
             'approval_comment' => $post->approval_comment,
-            'series_id' => $post->series_id,
+            'series_id' => $post->series?->uuid,
             'studio_origin_url' => $this->studioOriginUrl($post),
             'status' => $post->status->value,
             'status_label' => $post->status->label(),
@@ -359,16 +365,14 @@ class PostController extends Controller
             'editable' => ! $targets->contains(fn (PostTarget $t) => $t->status->isInFlight() || $t->status->isFinal()),
             'media' => $post->media()->get()->map->toPublicArray()->values(),
             // Archivos que usa la media propia de algun destino (y sus portadas): el cliente los resuelve por id para mostrarlos (T-17).
-            'target_media_assets' => MediaAsset::ownedBy($post->user_id)
-                ->whereIn('id', $targets->flatMap(fn (PostTarget $t) => collect($t->media ?? [])->flatMap(fn ($m) => [$m['id'] ?? null, $m['cover_id'] ?? null]))->filter()->unique()->all())
-                ->get()->map->toPublicArray()->values(),
+            'target_media_assets' => $assets->map->toPublicArray()->values(),
             'targets' => $targets->map(fn (PostTarget $t) => [
-                'id' => $t->id,
-                'account_id' => $t->social_account_id,
+                'id' => $t->uuid,
+                'account_id' => $t->account?->uuid,
                 'content_type' => $t->content_type->value,
                 'text' => $t->text, // texto propio del destino (null = vinculado a la plantilla)
                 'manual' => (bool) $t->manual, // publicacion manual (T-19): no se envia a la red
-                'media' => $t->media, // media propia del destino: null = hereda la comun; lista {id, alt, cover_id} (T-17)
+                'media' => TargetMedia::publicReferences($t->media, $mediaUuids), // media propia del destino: null = hereda la comun; lista {id, alt, cover_id} (T-17)
                 'options' => $t->options ?? new \stdClass,
                 'status' => $t->status->value,
                 'status_label' => $t->status->label(),

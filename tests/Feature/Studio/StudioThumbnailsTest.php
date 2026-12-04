@@ -43,18 +43,18 @@ function thumbRender(): void
 }
 
 test('Miniaturas: listar un diseno sin miniatura la encola una vez y muestra el hueco, no una URL', function () {
-    $rows = app(StudioThumbnails::class)->decorate($this->user, [['id' => $this->design->id, 'revision' => 1, 'deleted_at' => null]]);
+    $rows = app(StudioThumbnails::class)->decorate($this->user, [['id' => $this->design->uuid, 'revision' => 1, 'deleted_at' => null]]);
     expect($rows[0]['thumbnail_url'])->toBeNull();
     // Una avalancha de miniaturas no retrasa las exportaciones estáticas ni la IA.
     Queue::assertPushed(RenderStudioThumbnail::class, fn ($job) => $job->designId === $this->design->id && $job->queue === 'studio');
 
-    app(StudioThumbnails::class)->decorate($this->user, [['id' => $this->design->id, 'revision' => 1, 'deleted_at' => null]]);
+    app(StudioThumbnails::class)->decorate($this->user, [['id' => $this->design->uuid, 'revision' => 1, 'deleted_at' => null]]);
     Queue::assertPushed(RenderStudioThumbnail::class, 1); // el trabajo es unico por diseno: otra visita no lo duplica
 
     // La papelera y las miniaturas desactivadas no encolan nada.
     config(['studio.thumbnails.enabled' => false]);
     Queue::fake();
-    app(StudioThumbnails::class)->decorate($this->user, [['id' => $this->design->id, 'revision' => 1, 'deleted_at' => null]]);
+    app(StudioThumbnails::class)->decorate($this->user, [['id' => $this->design->uuid, 'revision' => 1, 'deleted_at' => null]]);
     Queue::assertNothingPushed();
 });
 
@@ -70,12 +70,12 @@ test('Miniaturas: el job renderiza solo la primera pagina reducida, la guarda po
     // Generar la miniatura no cuenta como editar: ni cambia la revision ni la fecha de modificacion.
     expect($design->revision)->toBe(1)->and($design->updated_at->equalTo($this->design->updated_at))->toBeTrue();
 
-    $rows = app(StudioThumbnails::class)->decorate($this->user, [['id' => $design->id, 'revision' => 1, 'deleted_at' => null]]);
-    expect($rows[0]['thumbnail_url'])->toContain('/studio/thumbnails/'.$design->id.'/'.$this->user->id);
+    $rows = app(StudioThumbnails::class)->decorate($this->user, [['id' => $design->uuid, 'revision' => 1, 'deleted_at' => null]]);
+    expect($rows[0]['thumbnail_url'])->toContain('/studio/thumbnails/'.$design->uuid.'/'.$this->user->uuid);
     Queue::assertNothingPushed();
     $this->actingAs($this->user)->get($rows[0]['thumbnail_url'])->assertOk()->assertHeader('Content-Type', 'image/jpeg')->assertHeader('X-Content-Type-Options', 'nosniff');
     // Sin firma, o con otro usuario como propietario, no se sirve.
-    $this->get('/studio/thumbnails/'.$design->id.'/'.$this->user->id)->assertForbidden();
+    $this->get('/studio/thumbnails/'.$design->uuid.'/'.$this->user->uuid)->assertForbidden();
 });
 
 test('Miniaturas: editar el diseno invalida la miniatura, se vuelve a encolar y la anterior se borra al regenerar', function () {
@@ -91,7 +91,7 @@ test('Miniaturas: editar el diseno invalida la miniatura, se vuelve a encolar y 
     Process::assertRanTimes(fn () => true, 1); // solo la de la primera miniatura
     Queue::assertNothingPushed();
 
-    $rows = app(StudioThumbnails::class)->decorate($this->user, [['id' => $edited->id, 'revision' => 2, 'deleted_at' => null]]);
+    $rows = app(StudioThumbnails::class)->decorate($this->user, [['id' => $edited->uuid, 'revision' => 2, 'deleted_at' => null]]);
     expect($rows[0]['thumbnail_url'])->toBeNull();
     Queue::assertPushed(RenderStudioThumbnail::class, 1);
 
@@ -105,7 +105,7 @@ test('Miniaturas: editar el diseno invalida la miniatura, se vuelve a encolar y 
 test('Miniaturas: los cambios del catálogo invalidan la imagen y la URL de la misma revisión', function () {
     thumbRender();
     $thumbnails = app(StudioThumbnails::class);
-    $url = fn () => $thumbnails->decorate($this->user, [['id' => $this->design->id, 'revision' => 1]])[0]['thumbnail_url'];
+    $url = fn () => $thumbnails->decorate($this->user, [['id' => $this->design->uuid, 'revision' => 1]])[0]['thumbnail_url'];
     $thumbnails->generate($this->design->id);
     $first = $url();
     expect($first)->not->toBeNull();
@@ -133,13 +133,13 @@ test('Miniaturas: un render que falla no deja miniatura, no rompe el listado y n
     // Tras un fallo la revision queda aplazada unos minutos: ni el job ni el listado vuelven a intentarlo de inmediato.
     (new RenderStudioThumbnail($this->design->id))->handle(app(StudioThumbnails::class));
     Process::assertRanTimes(fn () => true, 1);
-    $rows = app(StudioThumbnails::class)->decorate($this->user, [['id' => $this->design->id, 'revision' => 1, 'deleted_at' => null]]);
+    $rows = app(StudioThumbnails::class)->decorate($this->user, [['id' => $this->design->uuid, 'revision' => 1, 'deleted_at' => null]]);
     expect($rows[0]['thumbnail_url'])->toBeNull();
     Queue::assertNothingPushed();
 });
 
 test('Miniaturas: cada fila dice su estado (lista, pendiente, aplazada o apagada) para que el listado solo sondee lo pendiente', function () {
-    $row = fn () => app(StudioThumbnails::class)->decorate($this->user, [['id' => $this->design->id, 'revision' => 1, 'deleted_at' => null]])[0]['thumbnail_status'];
+    $row = fn () => app(StudioThumbnails::class)->decorate($this->user, [['id' => $this->design->uuid, 'revision' => 1, 'deleted_at' => null]])[0]['thumbnail_status'];
     expect($row())->toBe('pending');
 
     Process::fake(['*' => Process::result(exitCode: 1)]);
@@ -152,7 +152,7 @@ test('Miniaturas: cada fila dice su estado (lista, pendiente, aplazada o apagada
     expect($row())->toBe('ready');
 
     config(['studio.thumbnails.enabled' => false]);
-    $off = app(StudioThumbnails::class)->decorate($this->user, [['id' => $this->design->id, 'revision' => 2, 'deleted_at' => null], ['id' => $this->design->id, 'revision' => 3, 'deleted_at' => now()]]);
+    $off = app(StudioThumbnails::class)->decorate($this->user, [['id' => $this->design->uuid, 'revision' => 2, 'deleted_at' => null], ['id' => $this->design->uuid, 'revision' => 3, 'deleted_at' => now()]]);
     expect(array_column($off, 'thumbnail_status'))->toBe(['off', 'off']);
 });
 
@@ -161,7 +161,7 @@ test('Miniaturas: si el worker mata el job por tiempo, failed() aplaza la revisi
     $job->failed(new Exception('timeout'));
 
     Queue::fake();
-    $rows = app(StudioThumbnails::class)->decorate($this->user, [['id' => $this->design->id, 'revision' => 1, 'deleted_at' => null]]);
+    $rows = app(StudioThumbnails::class)->decorate($this->user, [['id' => $this->design->uuid, 'revision' => 1, 'deleted_at' => null]]);
     expect($rows[0]['thumbnail_status'])->toBe('failed');
     Queue::assertNothingPushed();
 });
@@ -169,7 +169,7 @@ test('Miniaturas: si el worker mata el job por tiempo, failed() aplaza la revisi
 test('Miniaturas: al borrar la cuenta se borran sus miniaturas y sus exportaciones del disco', function () {
     $disk = Storage::disk('local');
     $disk->put('studio-thumbnails/'.$this->user->id.'/1-r1.jpg', 'x');
-    $disk->put('studio-exports/'.$this->user->id.'/5/uuid/design.pptx', 'x');
+    $disk->put('studio-exports/'.$this->user->uuid.'/5/uuid/design.pptx', 'x');
     $other = User::factory()->create();
     $disk->put('studio-thumbnails/'.$other->id.'/1-r1.jpg', 'x');
 
@@ -183,7 +183,7 @@ test('Miniaturas: el listado web trae la miniatura vigente y solo del propietari
     thumbRender();
     (new RenderStudioThumbnail($this->design->id))->handle(app(StudioThumbnails::class));
 
-    $this->actingAs($this->user)->getJson(route('studio.index', ['brand_id' => $this->brand->id]))->assertOk()
-        ->assertJsonPath('designs.designs.0.id', $this->design->id)
-        ->assertJsonPath('designs.designs.0.thumbnail_url', fn ($url) => str_contains((string) $url, '/studio/thumbnails/'.$this->design->id.'/'.$this->user->id));
+    $this->actingAs($this->user)->getJson(route('studio.index', ['brand_id' => $this->brand->uuid]))->assertOk()
+        ->assertJsonPath('designs.designs.0.id', $this->design->uuid)
+        ->assertJsonPath('designs.designs.0.thumbnail_url', fn ($url) => str_contains((string) $url, '/studio/thumbnails/'.$this->design->uuid.'/'.$this->user->uuid));
 });

@@ -321,6 +321,12 @@ Orden (la app solo esta en mantenimiento entre `down` y `up`):
 
 ### 6.1 Notas de operación
 
+**Recuperación del corte UUID.** Las migraciones `2026_12_04_100000_use_public_uuids_in_notifications.php` y `2026_12_04_120000_use_public_uuids_in_studio_documents.php` ejecutan sus escrituras en transacciones independientes. Si falla la segunda, la primera puede figurar como aplicada aunque el despliegue siga incompleto.
+
+1. Mantén la aplicación en mantenimiento y los workers detenidos mientras diagnosticas el fallo. Revisa `php artisan migrate:status` con el código nuevo y conserva la copia previa indicada por `storage/logs/.deploy/last-deploy`.
+2. Para completar el despliegue, corrige el fallo y relanza el mismo despliegue con el código nuevo. Estudio descarta referencias huérfanas de procedencia, salidas y logotipos, y registra tabla, identificador y número de apariciones. Si se perdió una fuente explícita conserva la familia del texto y deja que el editor elija la fuente alternativa. Una imagen, vídeo o pista de audio necesita su `asset_id` para validarse y una vinculación de gráfico necesita su tabla. Si falta uno de esos registros, restaura el recurso o repara el documento con el editor de la versión anterior tras restaurar el respaldo.
+3. Para volver a la versión anterior, restaura primero el volcado previo siguiendo [la guía de restauración](../backup/README.md). La copia incluye la tabla `migrations`. Luego ejecuta `bash deploy/hestia/deploy.sh rollback` para restaurar el código y reabrir el servicio. Las referencias descartadas y las respuestas de idempotencia caducadas solo se recuperan desde ese volcado.
+
 - **Sin `gh` en el servidor:** comprueba la CI desde tu equipo (`gh pr checks <PR>` o `gh api repos/<OWNER>/<REPO>/commits/<SHA>/check-runs`) y despliega con `--force-unverified`. El check obligatorio es `tests`; los jobs E2E pueden fallar sin bloquear el despliegue.
 - **Sin `sudo` para el usuario del dominio:** `WORKER_UNITS` ejecuta `sudo systemctl restart` y fallaría. No hace falta: `queue:restart` hace que cada worker termine tras su job actual y las unidades con `Restart=always` (como `scheduler-studio`) vuelven a arrancar solas con el código nuevo. Compruébalo con `systemctl show scheduler-studio -p ActiveEnterTimestamp -p NRestarts`.
 - **Node con nvm:** carga nvm en la misma orden, `source ~/.nvm/nvm.sh; PHP_BIN=php8.5 BACKUP_PASSFILE=$HOME/.backup-passphrase bash deploy/hestia/deploy.sh`.

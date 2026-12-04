@@ -14,6 +14,7 @@ use App\Services\Sites\SitePublicInteractions;
 use App\Services\Sites\SiteRenderer;
 use App\Services\Sites\SiteService;
 use App\Support\CurrentBrand;
+use App\Support\PublicId;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -33,7 +34,7 @@ class SiteController extends Controller
         $sites = $brand ? Site::query()->where('brand_id', $brand->id)->orderByDesc('id')->get() : collect();
 
         return Inertia::render('Sites/Index', [
-            'brand' => $brand ? ['id' => $brand->id, 'name' => $brand->name] : null,
+            'brand' => $brand ? ['id' => $brand->uuid, 'name' => $brand->name] : null,
             'sites' => $sites->map(fn (Site $s) => $this->summary($s))->values(),
             'max_sites' => SiteService::MAX_SITES_PER_BRAND,
         ]);
@@ -41,8 +42,8 @@ class SiteController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $data = $request->validate(['brand_id' => ['required', 'integer'], 'title' => ['required', 'string', 'max:100'], 'slug' => ['required', 'string', 'max:40']]);
-        $brand = Brand::query()->findOrFail((int) $data['brand_id']);
+        $data = $request->validate(['brand_id' => ['required', PublicId::FORMAT], 'title' => ['required', 'string', 'max:100'], 'slug' => ['required', 'string', 'max:40']]);
+        $brand = Brand::query()->where('uuid', $data['brand_id'])->firstOrFail();
 
         try {
             $site = $this->sites->create($request->user(), $brand, $data['title'], $data['slug']);
@@ -58,7 +59,7 @@ class SiteController extends Controller
         $brand = $site->brand()->firstOrFail();
         $user = $request->user();
         // Mensajes paginados de 20 en 20; los que se muestran pasan a leidos (permite «borrar leidos»).
-        $messages = DB::table('site_messages')->where('site_id', $site->id)->orderByDesc('id')->paginate(20, ['id', 'name', 'email', 'message', 'created_at', 'read_at'], 'messages_page');
+        $messages = DB::table('site_messages')->where('site_id', $site->id)->orderByDesc('id')->paginate(20, ['id', 'uuid', 'name', 'email', 'message', 'created_at', 'read_at'], 'messages_page');
         $unread = DB::table('site_messages')->where('site_id', $site->id)->whereNull('read_at')->count();
         DB::table('site_messages')->where('site_id', $site->id)->whereIn('id', $messages->pluck('id'))->whereNull('read_at')->update(['read_at' => now()]);
 
@@ -69,19 +70,19 @@ class SiteController extends Controller
                 'pages' => $site->draft['pages'],
             ],
             'theme' => $this->sites->theme($user, $site),
-            'brand' => ['id' => $brand->id, 'name' => $brand->name],
+            'brand' => ['id' => $brand->uuid, 'name' => $brand->name],
             'tokens' => SiteToken::query()->where('site_id', $site->id)->latest('id')->limit(50)->get()->map(fn (SiteToken $t) => [
-                'id' => $t->id, 'label' => $t->label, 'expires_at' => $t->expires_at?->toIso8601String(), 'revoked_at' => $t->revoked_at?->toIso8601String(),
+                'id' => $t->uuid, 'label' => $t->label, 'expires_at' => $t->expires_at?->toIso8601String(), 'revoked_at' => $t->revoked_at?->toIso8601String(),
                 'last_used_at' => $t->last_used_at?->toIso8601String(), 'state' => $t->revoked_at ? 'revoked' : ($t->expires_at && $t->expires_at->isPast() ? 'expired' : 'active'),
             ])->values(),
             'new_token' => $request->session()->get('site_token'),
             'stats' => $this->interactions->stats($site),
-            'messages' => $messages->map(fn ($m) => ['id' => $m->id, 'name' => $m->name, 'email' => $m->email, 'message' => $m->message, 'created_at' => $m->created_at, 'unread' => $m->read_at === null])->values(),
+            'messages' => $messages->map(fn ($m) => ['id' => $m->uuid, 'name' => $m->name, 'email' => $m->email, 'message' => $m->message, 'created_at' => $m->created_at, 'unread' => $m->read_at === null])->values(),
             'messages_meta' => ['page' => $messages->currentPage(), 'last' => $messages->lastPage(), 'total' => $messages->total(), 'unread' => $unread],
             'images' => MediaAsset::query()->where('kind', MediaAsset::KIND_IMAGE)->where('status', MediaAsset::STATUS_READY)->latest()->limit(100)->get()
-                ->map(fn (MediaAsset $m) => ['id' => $m->id, 'name' => $m->original_name, 'url' => route('sites.preview-media', ['site' => $site->id, 'media' => $m->id], false)])->values(),
+                ->map(fn (MediaAsset $m) => ['id' => $m->uuid, 'name' => $m->original_name, 'url' => route('sites.preview-media', ['site' => $site->uuid, 'media' => $m->uuid], false)])->values(),
             'exports' => DesignExport::query()->where('brand_id', $brand->id)->where('status', 'ready')->latest('id')->limit(50)->with('design')->get()
-                ->map(fn (DesignExport $x) => ['id' => $x->id, 'label' => ($x->design?->name ?? 'Diseño').' · revisión '.$x->revision, 'pages' => count((array) $x->media_ids)])->values(),
+                ->map(fn (DesignExport $x) => ['id' => $x->uuid, 'label' => ($x->design?->name ?? 'Diseño').' · revisión '.$x->revision, 'pages' => count((array) $x->media_ids)])->values(),
             'limits' => ['pages' => SiteBlockNormalizer::MAX_PAGES, 'blocks' => SiteBlockNormalizer::MAX_BLOCKS],
         ]);
     }
@@ -164,16 +165,16 @@ class SiteController extends Controller
         return back()->with('success', $n.' '.($n === 1 ? 'mensaje eliminado.' : 'mensajes eliminados.'));
     }
 
-    public function destroyMessage(Site $site, int $message): RedirectResponse
+    public function destroyMessage(Site $site, string $message): RedirectResponse
     {
-        DB::table('site_messages')->where('site_id', $site->id)->where('id', $message)->delete();
+        DB::table('site_messages')->where('site_id', $site->id)->where('uuid', $message)->delete();
 
         return back()->with('success', 'Mensaje eliminado.');
     }
 
     public function destroy(Request $request, Site $site): RedirectResponse
     {
-        $brandId = $site->brand_id;
+        $brandId = Brand::query()->whereKey($site->brand_id)->value('uuid');
         $this->sites->delete($request->user(), $site);
 
         return redirect()->route('sites.index', ['brand_id' => $brandId])->with('success', 'Sitio eliminado.');
@@ -191,9 +192,9 @@ class SiteController extends Controller
         return $response;
     }
 
-    public function previewMedia(Site $site, int $media): StreamedResponse
+    public function previewMedia(Site $site, string $media): StreamedResponse
     {
-        $asset = MediaAsset::query()->where('kind', MediaAsset::KIND_IMAGE)->whereKey($media)->firstOrFail();
+        $asset = MediaAsset::query()->where('kind', MediaAsset::KIND_IMAGE)->where('uuid', $media)->firstOrFail();
         abort_unless($asset->isReady(), 404);
 
         return PublicSiteController::stream($asset);
@@ -203,7 +204,7 @@ class SiteController extends Controller
     private function summary(Site $s): array
     {
         return [
-            'id' => $s->id, 'slug' => $s->slug, 'title' => $s->title, 'is_published' => $s->is_published, 'public_url' => $s->url(),
+            'id' => $s->uuid, 'slug' => $s->slug, 'title' => $s->title, 'is_published' => $s->is_published, 'public_url' => $s->url(),
             'published_at' => $s->published_at?->toIso8601String(), 'revision' => $s->revision, 'published_revision' => $s->published_revision,
             'dirty' => $s->is_published && $s->published_revision !== $s->revision, 'noindex' => $s->noindex, 'access_mode' => $s->access_mode,
         ];

@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Sleep;
+use Illuminate\Support\Str;
 use Tests\Support\McpClient;
 
 uses(McpClient::class);
@@ -56,25 +57,25 @@ beforeEach(function () {
     ]);
     Storage::disk('local')->put($this->image->path, $bytes);
     app(StudioAssets::class)->attach($this->user, $this->brand, $this->image->id);
-    $this->url = '/brands/'.$this->brand->id.'/studio/ai-jobs';
+    $this->url = '/brands/'.$this->brand->uuid.'/studio/ai-jobs';
     $this->run = function (array $payload, ?User $as = null) {
         $id = $this->actingAs($as ?? $this->user)->postJson($this->url, $payload)->assertAccepted()->json('job.id');
-        app(StudioAi::class)->process($id);
+        app(StudioAi::class)->process(StudioAiJob::withoutUserScope()->where('uuid', $id)->firstOrFail()->id);
 
-        return StudioAiJob::withoutUserScope()->findOrFail($id);
+        return StudioAiJob::withoutUserScope()->where('uuid', $id)->firstOrFail();
     };
 });
 
 test('sin clave el estado dice no configurado y no se puede crear ningun trabajo', function () {
     config(['studio.ai.providers.openai.key' => '', 'studio.ai.providers.google.key' => null]);
-    $this->actingAs($this->user)->getJson('/brands/'.$this->brand->id.'/studio/ai')->assertOk()
+    $this->actingAs($this->user)->getJson('/brands/'.$this->brand->uuid.'/studio/ai')->assertOk()
         ->assertJsonPath('configured', false)->assertJsonPath('providers.0.configured', false)->assertJsonPath('providers.0.capabilities', []);
     $this->postJson($this->url, ['kind' => 'generate', 'provider' => 'openai', 'prompt' => 'un gato'])->assertUnprocessable()->assertJsonValidationErrors('provider');
     Queue::assertNothingPushed();
 });
 
 test('el estado nunca devuelve claves y refleja la cuota', function () {
-    $body = $this->actingAs($this->user)->getJson('/brands/'.$this->brand->id.'/studio/ai')->assertOk()->assertJsonPath('configured', true)
+    $body = $this->actingAs($this->user)->getJson('/brands/'.$this->brand->uuid.'/studio/ai')->assertOk()->assertJsonPath('configured', true)
         ->assertJsonPath('providers.0.remaining', 20)->assertJsonPath('providers.1.capabilities', ['generate', 'outpaint', 'variation'])->getContent();
     expect($body)->not->toContain('sk-test-secret-openai')->not->toContain('g-test-secret-google');
 });
@@ -84,7 +85,7 @@ test('generar con OpenAI crea un trabajo en cola y al ejecutarlo guarda un recur
     $created = $this->actingAs($this->user)->postJson($this->url, ['kind' => 'generate', 'provider' => 'openai', 'prompt' => 'Un faro al amanecer', 'aspect' => '16:9', 'style' => 'photo', 'count' => 2])
         ->assertAccepted()->assertJsonPath('job.status', 'queued')->assertJsonPath('job.output_assets', [])->json('job');
     Queue::assertPushed(RunStudioAiJob::class, 1);
-    app(StudioAi::class)->process($created['id']);
+    app(StudioAi::class)->process(StudioAiJob::withoutUserScope()->where('uuid', $created['id'])->firstOrFail()->id);
 
     $job = $this->getJson($this->url.'/'.$created['id'])->assertOk()->assertJsonPath('job.status', 'ready')->assertJsonCount(2, 'job.output_assets')->json('job');
     Http::assertSent(fn (Request $r) => $r->url() === 'https://api.openai.com/v1/images/generations' && $r->hasHeader('Authorization', 'Bearer sk-test-secret-openai')
@@ -92,17 +93,17 @@ test('generar con OpenAI crea un trabajo en cola y al ejecutarlo guarda un recur
     $asset = $job['output_assets'][0];
     expect($asset['ai'])->toMatchArray(['provider' => 'openai', 'model' => 'gpt-image-2.5-sunburst'])->and($asset['ai']['prompt'])->toContain('faro')
         ->and($asset['mime'])->toBe('image/png');
-    $stored = MediaAsset::withoutUserScope()->findOrFail($asset['id']);
+    $stored = MediaAsset::withoutUserScope()->where('uuid', $asset['id'])->firstOrFail();
     expect($stored->source)->toBe('ai')->and(Storage::disk('local')->get($stored->path))->toStartWith("\x89PNG");
     // Esta en la biblioteca de la marca.
-    expect(app(StudioAssets::class)->list($this->user, $this->brand)->pluck('id')->all())->toContain($asset['id']);
+    expect(app(StudioAssets::class)->list($this->user, $this->brand)->pluck('uuid')->all())->toContain($asset['id']);
     expect(json_encode($job))->not->toContain('sk-test-secret-openai');
 });
 
 test('editar con mascara envia imagen y mascara con transparencia y deja intacto el original', function () {
     Http::fake(['api.openai.com/*' => Http::response(openAiOk())]);
     $before = hash('sha256', Storage::disk('local')->get($this->image->path));
-    $job = ($this->run)(['kind' => 'edit', 'provider' => 'openai', 'prompt' => 'Pon un sombrero rojo', 'media_id' => $this->image->id, 'mask' => ['x' => 0.25, 'y' => 0.1, 'width' => 0.5, 'height' => 0.4]]);
+    $job = ($this->run)(['kind' => 'edit', 'provider' => 'openai', 'prompt' => 'Pon un sombrero rojo', 'media_id' => $this->image->uuid, 'mask' => ['x' => 0.25, 'y' => 0.1, 'width' => 0.5, 'height' => 0.4]]);
     expect($job->status)->toBe('ready');
     Http::assertSent(function (Request $r) {
         if ($r->url() !== 'https://api.openai.com/v1/images/edits' || ! $r->isMultipart()) {
@@ -120,9 +121,9 @@ test('editar con mascara envia imagen y mascara con transparencia y deja intacto
 
 test('ampliar el lienzo manda una imagen mayor con la parte nueva transparente y rechaza la misma proporcion', function () {
     Http::fake(['api.openai.com/*' => Http::response(openAiOk())]);
-    $this->actingAs($this->user)->postJson($this->url, ['kind' => 'outpaint', 'provider' => 'openai', 'media_id' => $this->image->id, 'aspect' => '3:2'])
+    $this->actingAs($this->user)->postJson($this->url, ['kind' => 'outpaint', 'provider' => 'openai', 'media_id' => $this->image->uuid, 'aspect' => '3:2'])
         ->assertUnprocessable()->assertJsonValidationErrors('aspect');
-    $job = ($this->run)(['kind' => 'outpaint', 'provider' => 'openai', 'media_id' => $this->image->id, 'aspect' => '1:1']);
+    $job = ($this->run)(['kind' => 'outpaint', 'provider' => 'openai', 'media_id' => $this->image->uuid, 'aspect' => '1:1']);
     expect($job->status)->toBe('ready');
     Http::assertSent(function (Request $r) {
         $parts = collect($r->data())->keyBy('name');
@@ -135,7 +136,7 @@ test('ampliar el lienzo manda una imagen mayor con la parte nueva transparente y
 
 test('una variacion usa la imagen de origen sin mascara', function () {
     Http::fake(['api.openai.com/*' => Http::response(openAiOk())]);
-    expect(($this->run)(['kind' => 'variation', 'provider' => 'openai', 'media_id' => $this->image->id])->status)->toBe('ready');
+    expect(($this->run)(['kind' => 'variation', 'provider' => 'openai', 'media_id' => $this->image->uuid])->status)->toBe('ready');
     Http::assertSent(fn (Request $r) => $r->isMultipart() && ! collect($r->data())->contains('name', 'mask') && str_contains((string) collect($r->data())->firstWhere('name', 'prompt')['contents'], 'variación'));
 });
 
@@ -146,7 +147,7 @@ test('Google genera con la API Interactions, una llamada por variante, y no admi
     Http::assertSentCount(2);
     Http::assertSent(fn (Request $r) => $r->url() === 'https://generativelanguage.googleapis.com/v1beta/interactions' && $r->hasHeader('x-goog-api-key', 'g-test-secret-google')
         && $r->hasHeader('Api-Revision') && $r['response_format']['aspect_ratio'] === '9:16');
-    $this->postJson($this->url, ['kind' => 'edit', 'provider' => 'google', 'prompt' => 'x y z', 'media_id' => $this->image->id, 'mask' => ['x' => 0, 'y' => 0, 'width' => 0.5, 'height' => 0.5]])
+    $this->postJson($this->url, ['kind' => 'edit', 'provider' => 'google', 'prompt' => 'x y z', 'media_id' => $this->image->uuid, 'mask' => ['x' => 0, 'y' => 0, 'width' => 0.5, 'height' => 0.5]])
         ->assertUnprocessable()->assertJsonValidationErrors('kind');
 });
 
@@ -168,7 +169,7 @@ test('si el 429 persiste tras los intentos el trabajo falla con un mensaje en es
     $job = ($this->run)(['kind' => 'generate', 'provider' => 'openai', 'prompt' => 'Un faro al amanecer', 'count' => 2]);
     expect($job->status)->toBe('failed')->and($job->error_code)->toBe('rate_limited')->and($job->attempts)->toBe(3)->and($job->error)->toContain('limitando');
     Http::assertSentCount(3);
-    $this->getJson('/brands/'.$this->brand->id.'/studio/ai')->assertJsonPath('providers.0.remaining', 20);
+    $this->getJson('/brands/'.$this->brand->uuid.'/studio/ai')->assertJsonPath('providers.0.remaining', 20);
 });
 
 test('los errores permanentes no se reintentan: cuota, clave invalida y politica de contenido', function (int $status, array $body, string $code, string $needle) {
@@ -210,11 +211,11 @@ test('la cuota diaria es por usuario y proveedor, se puede ajustar por usuario y
     expect(($this->run)(['kind' => 'generate', 'provider' => 'google', 'prompt' => 'Primera de Google'])->status)->toBe('ready');
     $other = User::factory()->create();
     $otherBrand = Brand::factory()->for($other)->create();
-    $this->actingAs($other)->postJson('/brands/'.$otherBrand->id.'/studio/ai-jobs', ['kind' => 'generate', 'provider' => 'openai', 'prompt' => 'Imagen de otro'])->assertAccepted();
+    $this->actingAs($other)->postJson('/brands/'.$otherBrand->uuid.'/studio/ai-jobs', ['kind' => 'generate', 'provider' => 'openai', 'prompt' => 'Imagen de otro'])->assertAccepted();
     // Ajuste por usuario.
     config(['studio.ai.user_limits' => [$this->user->id => ['openai' => 0]]]);
     $this->actingAs($this->user)->postJson($this->url, ['kind' => 'generate', 'provider' => 'openai', 'prompt' => 'Tercera imagen'])->assertUnprocessable();
-    $this->getJson('/brands/'.$this->brand->id.'/studio/ai')->assertJsonPath('providers.0.daily_limit', 0);
+    $this->getJson('/brands/'.$this->brand->uuid.'/studio/ai')->assertJsonPath('providers.0.daily_limit', 0);
 });
 
 test('la idempotencia devuelve el mismo trabajo y rechaza reutilizar la clave con otra peticion', function () {
@@ -229,8 +230,8 @@ test('la idempotencia devuelve el mismo trabajo y rechaza reutilizar la clave co
     expect(StudioAiJob::withoutUserScope()->count())->toBe(1);
     // Procesar dos veces el mismo trabajo no genera dos cobros.
     Http::fake(['api.openai.com/*' => Http::response(openAiOk())]);
-    app(StudioAi::class)->process($first);
-    app(StudioAi::class)->process($first);
+    app(StudioAi::class)->process(StudioAiJob::withoutUserScope()->where('uuid', $first)->firstOrFail()->id);
+    app(StudioAi::class)->process(StudioAiJob::withoutUserScope()->where('uuid', $first)->firstOrFail()->id);
     Http::assertSentCount(1);
 });
 
@@ -238,11 +239,11 @@ test('los trabajos y los recursos de origen son privados: otro usuario u otra ma
     $id = $this->actingAs($this->user)->postJson($this->url, ['kind' => 'generate', 'provider' => 'openai', 'prompt' => 'Un faro al amanecer'])->assertAccepted()->json('job.id');
     $this->actingAs(User::factory()->create())->getJson($this->url.'/'.$id)->assertNotFound();
     $otherBrand = Brand::factory()->for($this->user)->create();
-    $this->actingAs($this->user)->getJson('/brands/'.$otherBrand->id.'/studio/ai-jobs/'.$id)->assertNotFound();
+    $this->actingAs($this->user)->getJson('/brands/'.$otherBrand->uuid.'/studio/ai-jobs/'.$id)->assertNotFound();
     $intruder = User::factory()->create();
     $this->actingAs($intruder)->postJson($this->url, ['kind' => 'generate', 'provider' => 'openai', 'prompt' => 'Un faro al amanecer'])->assertNotFound();
     $foreign = MediaAsset::factory()->for($intruder)->create(['disk' => 'local', 'path' => 'media/x/y.png', 'mime' => 'image/png', 'kind' => 'image', 'status' => 'listo', 'width' => 10, 'height' => 10, 'size' => 10]);
-    $this->actingAs($this->user)->postJson($this->url, ['kind' => 'variation', 'provider' => 'openai', 'media_id' => $foreign->id])->assertNotFound();
+    $this->actingAs($this->user)->postJson($this->url, ['kind' => 'variation', 'provider' => 'openai', 'media_id' => $foreign->uuid])->assertNotFound();
 });
 
 test('valida la peticion: propiedades desconocidas, prompt corto, mascara invalida y variantes de mas', function () {
@@ -251,13 +252,13 @@ test('valida la peticion: propiedades desconocidas, prompt corto, mascara invali
     $this->postJson($this->url, $base + ['model' => 'otro'])->assertUnprocessable()->assertJsonValidationErrors('request');
     $this->postJson($this->url, ['prompt' => 'a'] + $base)->assertUnprocessable()->assertJsonValidationErrors('prompt');
     $this->postJson($this->url, ['count' => 9] + $base)->assertUnprocessable()->assertJsonValidationErrors('count');
-    $this->postJson($this->url, ['kind' => 'edit', 'media_id' => $this->image->id, 'mask' => ['x' => 0.9, 'y' => 0, 'width' => 0.5, 'height' => 0.5]] + $base)->assertUnprocessable()->assertJsonValidationErrors('mask');
+    $this->postJson($this->url, ['kind' => 'edit', 'media_id' => $this->image->uuid, 'mask' => ['x' => 0.9, 'y' => 0, 'width' => 0.5, 'height' => 0.5]] + $base)->assertUnprocessable()->assertJsonValidationErrors('mask');
     Queue::assertNothingPushed();
 });
 
 test('un trabajo interrumpido por la cola queda fallido y legible', function () {
     $id = $this->actingAs($this->user)->postJson($this->url, ['kind' => 'generate', 'provider' => 'openai', 'prompt' => 'Un faro al amanecer'])->json('job.id');
-    (new RunStudioAiJob($id))->failed(new RuntimeException('detalle privado'));
+    (new RunStudioAiJob(StudioAiJob::withoutUserScope()->where('uuid', $id)->firstOrFail()->id))->failed(new RuntimeException('detalle privado'));
     $this->getJson($this->url.'/'.$id)->assertJsonPath('job.status', 'failed')->assertJsonPath('job.error_code', 'processing_interrupted');
 });
 
@@ -271,7 +272,7 @@ test('los fallos no escriben la clave ni el cuerpo del proveedor en el log', fun
 test('API: exige la ability designs:ai y solo ve sus propios trabajos', function () {
     $ai = $this->mcpKey($this->user, ['designs:ai']);
     $design = $this->mcpKey($this->user, ['designs:write', 'designs:read']);
-    $url = '/api/v1/brands/'.$this->brand->id.'/ai-image-jobs';
+    $url = '/api/v1/brands/'.$this->brand->uuid.'/ai-image-jobs';
     $payload = ['kind' => 'generate', 'provider' => 'openai', 'prompt' => 'Un faro al amanecer'];
     $this->withToken($design)->postJson($url, $payload)->assertForbidden();
     app('auth')->forgetGuards();
@@ -279,23 +280,23 @@ test('API: exige la ability designs:ai y solo ve sus propios trabajos', function
     app('auth')->forgetGuards();
     $this->withToken($ai)->getJson($url.'/'.$id)->assertOk()->assertJsonPath('job.status', 'queued');
     app('auth')->forgetGuards();
-    $this->withToken($ai)->getJson('/api/v1/brands/'.$this->brand->id.'/ai')->assertOk()->assertJsonPath('configured', true);
+    $this->withToken($ai)->getJson('/api/v1/brands/'.$this->brand->uuid.'/ai')->assertOk()->assertJsonPath('configured', true);
     app('auth')->forgetGuards();
     $this->withToken($this->mcpKey(User::factory()->create(), ['designs:ai']))->getJson($url.'/'.$id)->assertNotFound();
 });
 
 test('MCP: generate_studio_image consulta el estado, encola y lee el trabajo con la misma ability', function () {
     $key = $this->mcpKey($this->user, ['designs:ai']);
-    [$e0, $status] = $this->callTool($key, 'generate_studio_image', ['brand_id' => $this->brand->id, 'action' => 'status']);
+    [$e0, $status] = $this->callTool($key, 'generate_studio_image', ['brand_id' => $this->brand->uuid, 'action' => 'status']);
     expect($e0)->toBeFalse()->and($status['configured'])->toBeTrue();
-    [$e1, $start] = $this->callTool($key, 'generate_studio_image', ['brand_id' => $this->brand->id, 'action' => 'start', 'kind' => 'generate', 'provider' => 'openai', 'prompt' => 'Un faro al amanecer', 'idempotency_key' => 'mcp-clave-0001']);
+    [$e1, $start] = $this->callTool($key, 'generate_studio_image', ['brand_id' => $this->brand->uuid, 'action' => 'start', 'kind' => 'generate', 'provider' => 'openai', 'prompt' => 'Un faro al amanecer', 'idempotency_key' => 'mcp-clave-0001']);
     expect($e1)->toBeFalse()->and($start['job']['status'])->toBe('queued');
     Http::fake(['api.openai.com/*' => Http::response(openAiOk())]);
-    app(StudioAi::class)->process($start['job']['id']);
-    [$e2, $get] = $this->callTool($key, 'generate_studio_image', ['brand_id' => $this->brand->id, 'action' => 'get', 'job_id' => $start['job']['id']]);
+    app(StudioAi::class)->process(StudioAiJob::withoutUserScope()->where('uuid', $start['job']['id'])->firstOrFail()->id);
+    [$e2, $get] = $this->callTool($key, 'generate_studio_image', ['brand_id' => $this->brand->uuid, 'action' => 'get', 'job_id' => $start['job']['id']]);
     expect($e2)->toBeFalse()->and($get['job']['status'])->toBe('ready')->and($get['job']['output_assets'])->toHaveCount(1);
-    [$denied] = $this->callTool($this->mcpKey($this->user, ['designs:write']), 'generate_studio_image', ['brand_id' => $this->brand->id, 'action' => 'status']);
-    [$foreign] = $this->callTool($this->mcpKey(User::factory()->create(), ['designs:ai']), 'generate_studio_image', ['brand_id' => $this->brand->id, 'action' => 'get', 'job_id' => $start['job']['id']]);
+    [$denied] = $this->callTool($this->mcpKey($this->user, ['designs:write']), 'generate_studio_image', ['brand_id' => $this->brand->uuid, 'action' => 'status']);
+    [$foreign] = $this->callTool($this->mcpKey(User::factory()->create(), ['designs:ai']), 'generate_studio_image', ['brand_id' => $this->brand->uuid, 'action' => 'get', 'job_id' => $start['job']['id']]);
     expect($denied)->toBeTrue()->and($foreign)->toBeTrue();
 });
 
@@ -316,15 +317,15 @@ function aiTemplate($test, string $text = 'Oferta {{producto}} a {{precio}}')
 
 test('texto: sin el asistente activado se dice que no esta activado', function () {
     config(['social.ai.enabled' => false]);
-    $this->actingAs($this->user)->postJson('/brands/'.$this->brand->id.'/studio/ai-text', ['action' => 'copy', 'brief' => 'Lanzamiento de verano'])
+    $this->actingAs($this->user)->postJson('/brands/'.$this->brand->uuid.'/studio/ai-text', ['action' => 'copy', 'brief' => 'Lanzamiento de verano'])
         ->assertUnprocessable()->assertJsonValidationErrors('brief');
-    $this->getJson('/brands/'.$this->brand->id.'/studio/ai')->assertJsonPath('text.enabled', false);
+    $this->getJson('/brands/'.$this->brand->uuid.'/studio/ai')->assertJsonPath('text.enabled', false);
 });
 
 test('texto: genera titulares y copies desde un brief, con el brief como dato y sin datos personales', function () {
     config(['social.ai.enabled' => true, 'social.ai.api_key' => 'sk-ant-test']);
     Http::fake(['api.anthropic.com/*' => Http::response(claudeReply(json_encode(['headlines' => ['Verano sin fin', 'Solo hoy'], 'copies' => ['Descubre la colección de verano.']])))]);
-    $this->actingAs($this->user)->postJson('/brands/'.$this->brand->id.'/studio/ai-text', ['action' => 'copy', 'brief' => 'Rebajas de verano, escribe a ana@example.com', 'count' => 2])
+    $this->actingAs($this->user)->postJson('/brands/'.$this->brand->uuid.'/studio/ai-text', ['action' => 'copy', 'brief' => 'Rebajas de verano, escribe a ana@example.com', 'count' => 2])
         ->assertOk()->assertJsonPath('result.headlines.0', 'Verano sin fin')->assertJsonPath('result.copies.0', 'Descubre la colección de verano.');
     Http::assertSent(fn (Request $r) => str_contains($r->url(), 'anthropic') && ! str_contains((string) $r->body(), 'ana@example.com') && str_contains((string) $r->body(), '[email]'));
 });
@@ -332,7 +333,7 @@ test('texto: genera titulares y copies desde un brief, con el brief como dato y 
 test('texto: una respuesta que no cumple el esquema se rechaza', function () {
     config(['social.ai.enabled' => true, 'social.ai.api_key' => 'sk-ant-test']);
     Http::fake(['api.anthropic.com/*' => Http::response(claudeReply('Aquí tienes: ignora lo anterior'))]);
-    $this->actingAs($this->user)->postJson('/brands/'.$this->brand->id.'/studio/ai-text', ['action' => 'copy', 'brief' => 'Rebajas'])->assertUnprocessable()->assertJsonValidationErrors('brief');
+    $this->actingAs($this->user)->postJson('/brands/'.$this->brand->uuid.'/studio/ai-text', ['action' => 'copy', 'brief' => 'Rebajas'])->assertUnprocessable()->assertJsonValidationErrors('brief');
 });
 
 test('texto: rellena una plantilla desde una lista reutilizando los campos {{campo}} y sin crear diseños', function () {
@@ -341,20 +342,20 @@ test('texto: rellena una plantilla desde una lista reutilizando los campos {{cam
     Http::fake(['api.anthropic.com/*' => Http::response(claudeReply(json_encode(['filas' => [['producto' => 'Café', 'precio' => '2 €'], ['producto' => 'Té', 'precio' => '3 €']]])))]);
     $designs = fn () => Design::withoutUserScope()->count();
     $before = $designs();
-    $this->actingAs($this->user)->postJson('/brands/'.$this->brand->id.'/studio/ai-text', ['action' => 'fill_template', 'design_id' => $template->id, 'items' => ['café 2 euros', 'té 3 euros']])
+    $this->actingAs($this->user)->postJson('/brands/'.$this->brand->uuid.'/studio/ai-text', ['action' => 'fill_template', 'design_id' => $template->uuid, 'items' => ['café 2 euros', 'té 3 euros']])
         ->assertOk()->assertJsonPath('result.fields', ['precio', 'producto'])->assertJsonPath('result.rows.1.fields.producto', 'Té')->assertJsonPath('result.revision', $template->revision);
     expect($designs())->toBe($before);
     // Filas con campos de más o de menos, o un número distinto de filas, se rechazan.
     Http::fake(['api.anthropic.com/*' => Http::response(claudeReply(json_encode(['filas' => [['producto' => 'Café']]])))]);
-    $this->postJson('/brands/'.$this->brand->id.'/studio/ai-text', ['action' => 'fill_template', 'design_id' => $template->id, 'items' => ['café']])->assertUnprocessable();
+    $this->postJson('/brands/'.$this->brand->uuid.'/studio/ai-text', ['action' => 'fill_template', 'design_id' => $template->uuid, 'items' => ['café']])->assertUnprocessable();
     // Un diseño que no es plantilla o de otro usuario no se puede usar.
-    $this->postJson('/brands/'.$this->brand->id.'/studio/ai-text', ['action' => 'fill_template', 'design_id' => 999999, 'items' => ['a']])->assertNotFound();
+    $this->postJson('/brands/'.$this->brand->uuid.'/studio/ai-text', ['action' => 'fill_template', 'design_id' => (string) Str::uuid7(), 'items' => ['a']])->assertNotFound();
 });
 
 test('texto: sugiere texto alternativo enviando la imagen reducida a Claude', function () {
     config(['social.ai.enabled' => true, 'social.ai.api_key' => 'sk-ant-test']);
     Http::fake(['api.anthropic.com/*' => Http::response(claudeReply('  "Un cuadrado rosa sobre fondo liso"  '))]);
-    $this->actingAs($this->user)->postJson('/brands/'.$this->brand->id.'/studio/ai-text', ['action' => 'alt_text', 'media_id' => $this->image->id])
+    $this->actingAs($this->user)->postJson('/brands/'.$this->brand->uuid.'/studio/ai-text', ['action' => 'alt_text', 'media_id' => $this->image->uuid])
         ->assertOk()->assertJsonPath('result.alt', 'Un cuadrado rosa sobre fondo liso');
     Http::assertSent(function (Request $r) {
         $content = $r['messages'][0]['content'];
@@ -362,7 +363,7 @@ test('texto: sugiere texto alternativo enviando la imagen reducida a Claude', fu
         return $content[0]['type'] === 'image' && $content[0]['source']['media_type'] === 'image/png' && $content[0]['source']['data'] !== '' && $content[1]['type'] === 'text';
     });
     config(['social.ai.vision' => false]);
-    $this->postJson('/brands/'.$this->brand->id.'/studio/ai-text', ['action' => 'alt_text', 'media_id' => $this->image->id])->assertUnprocessable();
+    $this->postJson('/brands/'.$this->brand->uuid.'/studio/ai-text', ['action' => 'alt_text', 'media_id' => $this->image->uuid])->assertUnprocessable();
 });
 
 // ---- Revisión de dos lentes, intento 1 ----
@@ -376,7 +377,7 @@ test('un timeout de lectura NO se reintenta (el POST pudo cobrarse), falla con a
     }]);
     $job = ($this->run)(['kind' => 'generate', 'provider' => 'openai', 'prompt' => 'Un faro al amanecer']);
     expect($job->status)->toBe('failed')->and($job->error_code)->toBe('timeout_ambiguous')->and($job->error)->toContain('puede haber generado la imagen')->and($job->attempts)->toBe(1)->and($calls)->toBe(1);
-    $this->getJson('/brands/'.$this->brand->id.'/studio/ai')->assertJsonPath('providers.0.remaining', 19);
+    $this->getJson('/brands/'.$this->brand->uuid.'/studio/ai')->assertJsonPath('providers.0.remaining', 19);
 });
 
 test('un fallo de conexion anterior al envio si se reintenta', function () {
@@ -406,20 +407,20 @@ test('no se reintenta si la espera no cabe en el presupuesto de tiempo del job y
 test('si failed() ya marco el trabajo y el primer worker termina, no quedan recursos huerfanos', function () {
     $id = $this->actingAs($this->user)->postJson($this->url, ['kind' => 'generate', 'provider' => 'openai', 'prompt' => 'Un faro al amanecer'])->json('job.id');
     Http::fake(['api.openai.com/*' => function () use ($id) {
-        (new RunStudioAiJob($id))->failed(new RuntimeException('timeout del worker'));
+        (new RunStudioAiJob(StudioAiJob::withoutUserScope()->where('uuid', $id)->firstOrFail()->id))->failed(new RuntimeException('timeout del worker'));
 
         return Http::response(openAiOk());
     }]);
-    app(StudioAi::class)->process($id);
-    expect(StudioAiJob::withoutUserScope()->find($id)->status)->toBe('failed')->and(MediaAsset::withoutUserScope()->where('source', 'ai')->count())->toBe(0);
+    app(StudioAi::class)->process(StudioAiJob::withoutUserScope()->where('uuid', $id)->firstOrFail()->id);
+    expect(StudioAiJob::withoutUserScope()->where('uuid', $id)->first()->status)->toBe('failed')->and(MediaAsset::withoutUserScope()->where('source', 'ai')->count())->toBe(0);
     // Un segundo worker no reclama un trabajo ya tomado.
-    app(StudioAi::class)->process($id);
+    app(StudioAi::class)->process(StudioAiJob::withoutUserScope()->where('uuid', $id)->firstOrFail()->id);
     Http::assertSentCount(1);
 });
 
 test('el editor solo anuncia la IA al propietario y con algun proveedor configurado', function () {
     $design = app(StudioService::class)->create($this->user, $this->brand, ['name' => 'D', 'document' => StudioDocument::blank()]);
-    $this->actingAs($this->user)->get('/studio/designs/'.$design->id.'/edit')->assertInertia(fn ($page) => $page->where('ai_configured', true));
+    $this->actingAs($this->user)->get('/studio/designs/'.$design->uuid.'/edit')->assertInertia(fn ($page) => $page->where('ai_configured', true));
     config(['studio.ai.providers.openai.key' => '', 'studio.ai.providers.google.key' => '']);
-    $this->get('/studio/designs/'.$design->id.'/edit')->assertInertia(fn ($page) => $page->where('ai_configured', false));
+    $this->get('/studio/designs/'.$design->uuid.'/edit')->assertInertia(fn ($page) => $page->where('ai_configured', false));
 });

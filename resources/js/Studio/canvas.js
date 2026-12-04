@@ -20,7 +20,7 @@ const StudioImage = withStudioPerspective(FabricImage);
 const clone = value => JSON.parse(JSON.stringify(value));
 const round = value => Math.round((Number(value) || 0) * 1e6) / 1e6;
 const activeGroup = object => object.group instanceof ActiveSelection;
-const assetMap = assets => assets instanceof Map ? assets : new Map((Array.isArray(assets) ? assets : Object.values(assets ?? {})).map(asset => [Number(asset.id), asset]));
+const assetMap = assets => assets instanceof Map ? assets : new Map((Array.isArray(assets) ? assets : Object.values(assets ?? {})).map(asset => [asset.id, asset]));
 const groupFrameCenter = ({ width, height, strokeWidth = 0 }) => ({ x: (width + strokeWidth) / 2, y: (height + strokeWidth) / 2 });
 const groupFrameChanged = (before, after) => ['width', 'height', 'strokeWidth'].some(key => before[key] !== after[key]);
 
@@ -391,7 +391,7 @@ export async function elementToFabric(element, { assets = new Map(), signal, vid
         }
         case 'image':
         case 'video': {
-            const asset = assetMap(assets).get(Number(element.asset_id));
+            const asset = assetMap(assets).get(element.asset_id);
             if (!asset || asset.status === 'invalido' || asset.status === 'pendiente') throw new StudioDocumentError(`El recurso ${element.asset_id} ya no está disponible en esta marca.`);
             if (element.type === 'video') {
                 const video = await videoElement(asset, element, signal);
@@ -727,13 +727,13 @@ export async function createStudioCanvas(canvasElement, { document: initialDocum
             return element.id;
         },
         async addAsset(asset, patch = {}) {
-            ready(); resources.set(Number(asset.id), asset);
+            ready(); resources.set(asset.id, asset);
             const request = generation;
             const nextVideos = [];
             const naturalWidth = asset.width || 640;
             const naturalHeight = asset.height || 480;
             const fit = Math.min(1, (documentData.width * 0.8) / naturalWidth, (documentData.height * 0.8) / naturalHeight);
-            const element = checked(newElement(asset.kind === 'video' ? 'video' : 'image', { asset_id: Number(asset.id), name: asset.name ?? 'Imagen', width: naturalWidth, height: naturalHeight, x: (documentData.width - naturalWidth * fit) / 2, y: (documentData.height - naturalHeight * fit) / 2, scaleX: fit, scaleY: fit, ...patch }));
+            const element = checked(newElement(asset.kind === 'video' ? 'video' : 'image', { asset_id: asset.id, name: asset.name ?? 'Imagen', width: naturalWidth, height: naturalHeight, x: (documentData.width - naturalWidth * fit) / 2, y: (documentData.height - naturalHeight * fit) / 2, scaleX: fit, scaleY: fit, ...patch }));
             let object;
             try { object = await elementToFabric(element, { assets: resources, videos: nextVideos, signal: controller?.signal }); }
             catch (error) { cleanVideos(nextVideos); if (destroyed || request !== generation) return; throw error; }

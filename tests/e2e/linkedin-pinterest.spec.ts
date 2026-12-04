@@ -24,9 +24,9 @@ import { runRoot } from './isolated/runtime';
  */
 test.describe.configure({ mode: 'serial' });
 
-let brand: { id: number; name: string };
-let post: number;
-let ids: { li: number; pi: number; liTarget: number; piTarget: number };
+let brand: { id: string; name: string };
+let post: string;
+let ids: { li: string; pi: string; liTarget: string; piTarget: string };
 
 test.beforeEach(async ({ page }, info) => {
     const user = e2eUser(info.project.name);
@@ -43,7 +43,7 @@ function seedPost() {
     seedExtraAccount(brand.id, 'linkedin', 'e2e LinkedIn');
     seedExtraAccount(brand.id, 'pinterest', 'e2e Pinterest');
     const out = artisan(
-        String.raw`$b = App\Models\Brand::withoutUserScope()->findOrFail(${brand.id}); $u = App\Models\User::findOrFail($b->user_id); ` +
+        String.raw`$b = App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail(); $u = App\Models\User::findOrFail($b->user_id); ` +
             String.raw`$a = App\Models\MediaAsset::factory()->for($u)->create(['original_name' => 'lp.jpg', 'mime' => 'image/jpeg', 'path' => 'media/e2e/lp-' . uniqid() . '.jpg', 'width' => 400, 'height' => 400]); ` +
             String.raw`$im = imagecreatetruecolor(400, 400); imagefill($im, 0, 0, imagecolorallocate($im, 30, 90, 200)); ob_start(); imagejpeg($im); $bytes = ob_get_clean(); ` +
             String.raw`Illuminate\Support\Facades\Storage::disk($a->disk)->put($a->path, $bytes); $a->forceFill(['size' => strlen($bytes)])->save(); ` +
@@ -51,7 +51,7 @@ function seedPost() {
             String.raw`$pi = App\Models\SocialAccount::withoutUserScope()->where('brand_id', $b->id)->where('network', 'pinterest')->firstOrFail(); ` +
             String.raw`$p = app(App\Services\PostService::class)->create($u, $b, ['text' => 'Receta de tarta E2E', 'schedule' => false, 'media' => [$a->id], 'targets' => [` +
             String.raw`['account_id' => $li->id, 'content_type' => 'linkedin_image'], ['account_id' => $pi->id, 'content_type' => 'pinterest_pin', 'options' => ['pinterest_board_id' => '549755885175']]]]); ` +
-            String.raw`echo 'SEED:' . json_encode(['post' => $p->id, 'li' => $li->id, 'pi' => $pi->id, 'liTarget' => $p->targets->firstWhere('social_account_id', $li->id)->id, 'piTarget' => $p->targets->firstWhere('social_account_id', $pi->id)->id]);`,
+            String.raw`echo 'SEED:' . json_encode(['post' => $p->uuid, 'li' => $li->uuid, 'pi' => $pi->uuid, 'liTarget' => $p->targets->firstWhere('social_account_id', $li->id)->uuid, 'piTarget' => $p->targets->firstWhere('social_account_id', $pi->id)->uuid]);`,
     );
     const seed = JSON.parse(out.match(/SEED:(\{.*\})/)![1]);
     post = seed.post;
@@ -130,7 +130,7 @@ test('T-18 · compositor: opciones de LinkedIn y Pinterest, errores del tablero 
             "Illuminate\\Support\\Facades\\Artisan::call('queue:work',['connection'=>'database','--queue'=>'publish','--stop-when-empty'=>true,'--tries'=>1,'--timeout'=>100,'--sleep'=>0]);",
         );
         const status = artisan(
-            String.raw`echo 'ST:' . App\Models\PostTarget::withoutUserScope()->where('post_id', ${post})->get()->map(fn ($t) => $t->status->value . '/' . $t->error_message)->implode(',');`,
+            String.raw`echo 'ST:' . App\Models\PostTarget::withoutUserScope()->where('post_id', App\Models\Post::withoutUserScope()->where('uuid', '${post}')->firstOrFail()->id)->get()->map(fn ($t) => $t->status->value . '/' . $t->error_message)->implode(',');`,
         );
         expect(status, status).toMatch(/^ST:publicada\/,publicada\/$/m);
 
@@ -184,7 +184,7 @@ test('E2E-05 · Pinterest carga todos los tableros y actualiza los de la segunda
         const newBoard = { id: '102', name: 'Próxima temporada' };
         const persistedBoards = () => {
             const out = artisan(
-                String.raw`$account = App\Models\SocialAccount::withoutUserScope()->where('brand_id', ${brand.id})->where('network', 'pinterest')->sole(); ` +
+                String.raw`$account = App\Models\SocialAccount::withoutUserScope()->where('brand_id', App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail()->id)->where('network', 'pinterest')->sole(); ` +
                     String.raw`echo 'BOARDS:' . json_encode($account->meta, JSON_THROW_ON_ERROR);`,
             );
 
@@ -200,7 +200,7 @@ test('E2E-05 · Pinterest carga todos los tableros y actualiza los de la segunda
             await page.goto(`/brands/${brand.id}/connections`);
             await settle(page);
             const pinterest = page.locator('section[data-network="pinterest"]');
-            const boards = pinterest.getByTestId(/^pinterest-boards-\d+$/);
+            const boards = pinterest.getByTestId(/^pinterest-boards-[a-f0-9-]{36}$/);
             await pinterest.getByRole('button', { name: '+ Conectar', exact: true }).click();
             await expect(boards).toContainText('101 tableros disponibles');
             const initial = persistedBoards();

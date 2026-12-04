@@ -2,9 +2,12 @@
 
 namespace App\Models\Studio;
 
+use App\Models\Brand;
 use App\Models\Concerns\BelongsToUser;
 use App\Models\Concerns\HasPublicUuid;
+use App\Scopes\UserScope;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\DB;
 
 class StudioFont extends Model
@@ -36,5 +39,10 @@ class StudioFont extends Model
     protected function casts(): array
     {
         return ['weight' => 'integer', 'size' => 'integer', 'archived_at' => 'datetime'];
+    }
+
+    public function brand(): BelongsTo
+    {
+        return $this->belongsTo(Brand::class)->withoutGlobalScope(UserScope::class);
     }
 }

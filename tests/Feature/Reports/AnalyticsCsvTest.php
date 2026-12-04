@@ -53,7 +53,7 @@ it('CSV de analitica de una marca: sus redes y la comparacion; una marca ajena e
     csvSnap($this->user, $this->b, Network::Instagram, '2026-09-25', [Metric::VIEWS => 5]);
     csvSnap($this->user, $this->b, Network::Instagram, '2026-10-02', [Metric::VIEWS => 10]);
 
-    $r = $this->actingAs($this->user)->get(route('exports.analytics', ['brand_id' => $this->b->id, 'from' => '2026-10-01', 'to' => '2026-10-10', 'compare' => 'previous']));
+    $r = $this->actingAs($this->user)->get(route('exports.analytics', ['brand_id' => $this->b->uuid, 'from' => '2026-10-01', 'to' => '2026-10-10', 'compare' => 'previous']));
     $csv = csvBody($r);
 
     expect($r->headers->get('Content-Disposition'))->toContain('analitica-beta-2026-10-01-2026-10-10.csv')
@@ -62,7 +62,7 @@ it('CSV de analitica de una marca: sus redes y la comparacion; una marca ajena e
         ->and($csv)->not->toContain('Alfa');
 
     $other = Brand::factory()->for(User::factory()->create())->create();
-    $this->actingAs($this->user)->get(route('exports.analytics', ['brand_id' => $other->id]))->assertNotFound();
+    $this->actingAs($this->user)->get(route('exports.analytics', ['brand_id' => $other->uuid]))->assertNotFound();
 });
 
 it('CSV de analitica: solo marcas propias, exige sesion y valida el periodo', function () {

@@ -13,7 +13,7 @@ export interface WebhookInput {
 }
 
 export interface WebhookView extends Omit<WebhookInput, 'secret'> {
-    id: number;
+    id: string;
     last_delivery: {
         status: DeliveryState;
         attempts: number;

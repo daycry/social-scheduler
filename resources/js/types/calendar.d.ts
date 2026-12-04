@@ -2,7 +2,7 @@
 export type CalendarViewMode = 'week' | 'month' | 'list';
 
 export interface CalendarFilters {
-    brand_id: number | string | null;
+    brand_id: string | null;
     network: string | null;
     status: string | null;
     q: string | null;
@@ -11,14 +11,14 @@ export interface CalendarFilters {
 export type CalendarNavigation = Partial<CalendarFilters & { view: CalendarViewMode; date: string }>;
 
 export interface SavedCalendarView {
-    id: number;
+    id: string;
     name: string;
-    filters: { brand_id?: number; network?: string; status?: string; view?: CalendarViewMode };
+    filters: { brand_id?: string; network?: string; status?: string; view?: CalendarViewMode };
     is_default: boolean;
 }
 
 export interface CalendarBrand {
-    id: number;
+    id: string;
     name: string;
     timezone: string;
 }
@@ -57,8 +57,8 @@ interface CalendarTarget {
 }
 
 interface CalendarItemData {
-    id: number;
-    brand_id: number;
+    id: string;
+    brand_id: string;
     brand_name: string | null;
     text: string;
     has_notes: boolean;
@@ -68,7 +68,7 @@ interface CalendarItemData {
     can_publish_now: boolean;
     approval_status: 'pendiente' | 'aprobado' | 'rechazado' | null;
     approval_signature: string | null;
-    series_id: number | null;
+    series_id: string | null;
     can_retry: boolean;
     retry_blocked: string | null;
     has_manual: boolean;
@@ -94,5 +94,5 @@ export interface CalendarBatchResult {
     ok: number;
     failed: number;
     replayed?: boolean;
-    results: ({ post_id: number } & ({ ok: true } | { ok: false; error: string }))[];
+    results: ({ post_id: string } & ({ ok: true } | { ok: false; error: string }))[];
 }

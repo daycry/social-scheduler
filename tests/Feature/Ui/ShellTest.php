@@ -23,7 +23,7 @@ it('Portada: recibe el catalogo de redes ofrecidas para pintarlas sin lista fija
 
 it('Portada: con sesion expone el usuario para mostrar «Ir al panel»', function () {
     $this->actingAs($this->user)->get('/')->assertOk()
-        ->assertInertia(fn (Assert $p) => $p->component('Welcome')->where('auth.user.id', $this->user->id));
+        ->assertInertia(fn (Assert $p) => $p->component('Welcome')->where('auth.user.id', $this->user->uuid));
 });
 
 it('Shell: comparte marcas, marca actual, cuentas por red y avisos sin leer', function () {
@@ -48,22 +48,22 @@ it('Selector de marca: ?brand_id= cambia la marca actual y persiste en sesion', 
     $b = Brand::factory()->for($this->user)->create(['name' => 'Beta']);
     SocialAccount::factory()->for($this->user)->create(['brand_id' => $b->id, 'network' => Network::YouTube]);
 
-    $this->actingAs($this->user)->get(route('brands.index', ['brand_id' => $b->id]))
-        ->assertInertia(fn (Assert $p) => $p->where('shell.currentBrand.id', $b->id)->has('shell.accounts.youtube', 1));
+    $this->actingAs($this->user)->get(route('brands.index', ['brand_id' => $b->uuid]))
+        ->assertInertia(fn (Assert $p) => $p->where('shell.currentBrand.id', $b->uuid)->has('shell.accounts.youtube', 1));
 
     // Sin query en la siguiente peticion: sigue Beta (sesion) y el dashboard la usa.
     $this->get(route('dashboard'))->assertInertia(fn (Assert $p) => $p
-        ->where('shell.currentBrand.id', $b->id)->where('brand.id', $b->id));
-    $this->get(route('brands.connections.index', $a))->assertInertia(fn (Assert $p) => $p->where('shell.currentBrand.id', $a->id));
-    $this->get(route('brands.index'))->assertInertia(fn (Assert $p) => $p->where('shell.currentBrand.id', $a->id));
+        ->where('shell.currentBrand.id', $b->uuid)->where('brand.id', $b->uuid));
+    $this->get(route('brands.connections.index', $a))->assertInertia(fn (Assert $p) => $p->where('shell.currentBrand.id', $a->uuid));
+    $this->get(route('brands.index'))->assertInertia(fn (Assert $p) => $p->where('shell.currentBrand.id', $a->uuid));
 });
 
 it('Selector de marca: una marca ajena en la query se ignora en el shell', function () {
     $mine = Brand::factory()->for($this->user)->create(['name' => 'Mia']);
     $other = Brand::factory()->for(User::factory()->create())->create(['name' => 'Ajena']);
 
-    $this->actingAs($this->user)->get(route('brands.index', ['brand_id' => $other->id]))
-        ->assertInertia(fn (Assert $p) => $p->where('shell.currentBrand.id', $mine->id)->has('shell.brands', 1));
+    $this->actingAs($this->user)->get(route('brands.index', ['brand_id' => $other->uuid]))
+        ->assertInertia(fn (Assert $p) => $p->where('shell.currentBrand.id', $mine->uuid)->has('shell.brands', 1));
 });
 
 it('Shell: el numero de consultas no crece con marcas y cuentas (sin N+1)', function () {
@@ -98,7 +98,7 @@ it('Estado vacio: red sin cuenta conectada da el proveedor para el banner de con
 
     $this->actingAs($this->user)->get(route('dashboard.network', ['network' => 'tiktok']))->assertOk()
         ->assertInertia(fn (Assert $p) => $p->component('Dashboard/Network')
-            ->where('brand.id', $brand->id)->has('detail.accounts', 0)
+            ->where('brand.id', $brand->uuid)->has('detail.accounts', 0)
             ->where('shell.networks.3.value', 'tiktok')->where('shell.networks.3.provider', 'tiktok'));
 });
 

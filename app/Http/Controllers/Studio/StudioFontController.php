@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Studio;
 
 use App\Http\Controllers\Controller;
 use App\Models\Brand;
+use App\Models\Studio\StudioFont;
 use App\Services\Studio\StudioFonts;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -32,30 +33,35 @@ class StudioFontController extends Controller
         return response()->json(['font' => $this->fonts->present($font, $request->is('api/*'))], 201);
     }
 
-    public function show(Request $request, Brand $brand, int $font): JsonResponse
+    private function fontId(Request $request, Brand $brand, string $uuid): int
     {
-        return response()->json(['font' => $this->fonts->present($this->fonts->owned($request->user(), $brand, $font), $request->is('api/*'))]);
+        return StudioFont::ownedBy($request->user()->id)->where('brand_id', $brand->id)->where('uuid', $uuid)->firstOrFail()->id;
     }
 
-    public function file(Request $request, Brand $brand, int $font): StreamedResponse
+    public function show(Request $request, Brand $brand, string $font): JsonResponse
+    {
+        return response()->json(['font' => $this->fonts->present($this->fonts->owned($request->user(), $brand, $this->fontId($request, $brand, $font)), $request->is('api/*'))]);
+    }
+
+    public function file(Request $request, Brand $brand, string $font): StreamedResponse
     {
         return $this->fonts->file($request->user(), $brand, $font);
     }
 
-    public function destroy(Request $request, Brand $brand, int $font): Response
+    public function destroy(Request $request, Brand $brand, string $font): Response
     {
-        $this->fonts->delete($request->user(), $brand, $font);
+        $this->fonts->delete($request->user(), $brand, $this->fontId($request, $brand, $font));
 
         return response()->noContent();
     }
 
-    public function archive(Request $request, Brand $brand, int $font): JsonResponse
+    public function archive(Request $request, Brand $brand, string $font): JsonResponse
     {
-        return response()->json(['font' => $this->fonts->present($this->fonts->archive($request->user(), $brand, $font, true), $request->is('api/*'))]);
+        return response()->json(['font' => $this->fonts->present($this->fonts->archive($request->user(), $brand, $this->fontId($request, $brand, $font), true), $request->is('api/*'))]);
     }
 
-    public function restore(Request $request, Brand $brand, int $font): JsonResponse
+    public function restore(Request $request, Brand $brand, string $font): JsonResponse
     {
-        return response()->json(['font' => $this->fonts->present($this->fonts->archive($request->user(), $brand, $font, false), $request->is('api/*'))]);
+        return response()->json(['font' => $this->fonts->present($this->fonts->archive($request->user(), $brand, $this->fontId($request, $brand, $font), false), $request->is('api/*'))]);
     }
 }

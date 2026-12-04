@@ -7,6 +7,7 @@ use App\Models\Studio\StudioAsset;
 use App\Models\Studio\StudioFont;
 use App\Models\User;
 use App\Support\Ownership;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /** Version 2 reuses version 1 geometry, ownership and font validation without discarding time data. */
@@ -82,7 +83,7 @@ class StudioTimeline
             $this->ensure(is_string($id) && preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $id) === 1 && ! isset($ids[$id]), $path.'.id', 'ID temporal inválido o repetido.');
             $ids[$id] = true;
             $asset = $track['asset_id'] ?? null;
-            $this->ensure(is_int($asset) && $asset > 0 && $asset <= 9007199254740991, $path.'.asset_id', 'Recurso de audio inválido.');
+            $this->ensure(Str::isUuid($asset), $path.'.asset_id', 'Indica el UUID del recurso de audio.');
             $start = $this->number($track['start'] ?? null, 0, $total, $path.'.start');
             $duration = $this->number($track['duration'] ?? null, 1 / $fps - self::EPS, $total + self::EPS, $path.'.duration');
             $this->ensure($start + $duration <= $total + self::EPS, $path, 'La pista supera el proyecto.');
@@ -95,13 +96,13 @@ class StudioTimeline
             $document['timeline']['captions'] = $this->captionData->validate($timeline['captions'], $total, array_keys($ids));
             $style = $document['timeline']['captions']['style'];
             if (isset($style['font_id'])) {
-                $font = StudioFont::ownedBy($user->id)->where('brand_id', $brand->id)->where('status', 'ready')->find($style['font_id']);
+                $font = StudioFont::ownedBy($user->id)->where('brand_id', $brand->id)->where('status', 'ready')->where('uuid', $style['font_id'])->first();
                 $this->ensure($font !== null && (! isset($style['fontFamily']) || $style['fontFamily'] === $font->family), 'timeline.captions.style.font_id', 'La fuente o su familia no está disponible en esta marca.');
             }
         }
         if ($uses !== []) {
             $links = StudioAsset::ownedBy($user->id)->where('brand_id', $brand->id)
-                ->whereIn('media_asset_id', array_unique(array_column($uses, 0)))->with('media')->get()->keyBy('media_asset_id');
+                ->whereHas('media', fn ($query) => $query->whereIn('uuid', array_unique(array_column($uses, 0))))->with('media')->get()->keyBy('media.uuid');
             foreach ($uses as [$id, $clip, $path, $audio]) {
                 $asset = $links->get($id)?->media;
                 $this->ensure(Ownership::matches($asset, $user) && $asset->isReady(), $path.'.asset_id', 'El recurso no está listo en esta marca.');

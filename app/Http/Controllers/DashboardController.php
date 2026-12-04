@@ -8,6 +8,7 @@ use App\Models\Brand;
 use App\Services\AggregateAnalytics;
 use App\Services\AnalyticsService;
 use App\Support\CurrentBrand;
+use App\Support\PublicId;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -28,7 +29,7 @@ class DashboardController extends Controller
 
         return Inertia::render('Dashboard/Index', [
             'brands' => $brands,
-            'brand' => $brand ? ['id' => $brand->id, 'name' => $brand->name] : null,
+            'brand' => $brand ? ['id' => $brand->uuid, 'name' => $brand->name] : null,
             'filters' => $filters,
             'summary' => $brand ? $this->analytics->summary($request->user(), $brand, $period, $compare, cacheSnapshots: true) : null,
         ]);
@@ -47,7 +48,7 @@ class DashboardController extends Controller
         $brands = CurrentBrand::brands($request);
 
         return Inertia::render('Dashboard/AllBrands', [
-            'brands' => $brands->map(fn (Brand $b) => ['id' => $b->id, 'name' => $b->name])->all(),
+            'brands' => $brands->map(fn (Brand $b) => ['id' => $b->uuid, 'name' => $b->name])->all(),
             'filters' => ['brand_id' => null, 'from' => $period->toArray()['from'], 'to' => $period->toArray()['to'], 'compare' => $mode],
             'summary' => $brands->isEmpty() ? null : $this->aggregate->summary($request->user(), $period, $compare),
         ]);
@@ -60,7 +61,7 @@ class DashboardController extends Controller
 
         return Inertia::render('Dashboard/Network', [
             'brands' => $brands,
-            'brand' => $brand?->only(['id', 'name', 'timezone']),
+            'brand' => $brand ? ['id' => $brand->uuid, ...$brand->only(['name', 'timezone'])] : null,
             'filters' => $filters,
             'networks' => $brand ? $this->analytics->connectedNetworks($request->user(), $brand) : [],
             'detail' => $brand ? $this->analytics->network($request->user(), $brand, $net, $period, $compare, cacheSnapshots: true) : null,
@@ -71,23 +72,23 @@ class DashboardController extends Controller
     private function context(Request $request): array
     {
         $data = $request->validate([
-            'brand_id' => ['nullable', 'integer'],
+            'brand_id' => ['nullable', PublicId::FORMAT],
             'compare' => ['nullable', 'in:'.implode(',', Period::COMPARE_MODES)],
         ]);
 
         // El UserScope limita a las marcas del usuario: una marca ajena no existe para el.
         $all = CurrentBrand::brands($request);
-        $brand = ! empty($data['brand_id']) ? ($all->firstWhere('id', (int) $data['brand_id']) ?? abort(404)) : CurrentBrand::resolve($request);
+        $brand = ! empty($data['brand_id']) ? ($all->firstWhere('uuid', $data['brand_id']) ?? abort(404)) : CurrentBrand::resolve($request);
 
         $mode = $data['compare'] ?? 'none';
         [$period, $compare] = $this->period($request, $brand?->timezone, $mode);
 
         return [
-            $all->map(fn (Brand $b) => ['id' => $b->id, 'name' => $b->name])->all(),
+            $all->map(fn (Brand $b) => ['id' => $b->uuid, 'name' => $b->name])->all(),
             $brand,
             $period,
             $compare,
-            ['brand_id' => $brand?->id, 'from' => $period->toArray()['from'], 'to' => $period->toArray()['to'], 'compare' => $mode],
+            ['brand_id' => $brand?->uuid, 'from' => $period->toArray()['from'], 'to' => $period->toArray()['to'], 'compare' => $mode],
         ];
     }
 

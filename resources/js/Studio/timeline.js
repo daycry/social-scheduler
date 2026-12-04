@@ -1,3 +1,4 @@
+import { isPublicId } from './public-id.js';
 import { validateCaptions } from './captions.js';
 import { effectiveWindow, fitAnimation, normalizeAnimation, splitAnimation, ungroupAnimation } from './object-animation.js';
 /** Time is document data. No URLs, expressions, executable filters or browser clocks are persisted. */
@@ -107,7 +108,7 @@ export function normalizeTimelineDocument(input, spatialValidator) {
         const path = `timeline.audio_tracks.${i}`;
         keys(track, ['id', 'asset_id', 'start', 'duration', 'trimStart', 'trimEnd', 'playbackRate', 'sourceOffset', 'loop', 'volume', 'muted', 'gainPoints'], path);
         identify(track.id, ids, `${path}.id`);
-        if (!Number.isSafeInteger(track.asset_id) || track.asset_id < 1) fail(`${path}.asset_id`, 'recurso de audio inválido.');
+        if (!isPublicId(track.asset_id)) fail(`${path}.asset_id`, 'indica el UUID del recurso de audio.');
         const start = number(track.start, 0, total, `${path}.start`);
         const duration = number(track.duration, 1 / fps - EPS, total + EPS, `${path}.duration`);
         if (start + duration > total + EPS) fail(path, 'la pista supera el proyecto.');

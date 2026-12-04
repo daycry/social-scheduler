@@ -11,9 +11,11 @@ use App\Models\Post;
 use App\Models\User;
 use App\Services\AuditLog;
 use App\Services\PostPresenter;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Laravel\Mcp\Request;
@@ -70,7 +72,8 @@ abstract class SchedulerTool extends Tool
         $audit = app(AuditLog::class);
         $user = $request->user();
         $action = $this->name();
-        $resourceId = $request->get('post_id') ?? $request->get('report_id') ?? $request->get('design_id') ?? $request->get('export_id') ?? $request->get('dataset_id') ?? $request->get('brand_id');
+        $resourceId = collect($request->only(['post_id', 'report_id', 'design_id', 'export_id', 'dataset_id', 'comment_id', 'font_id', 'media_id', 'job_id', 'site_id', 'series_id', 'brand_id']))
+            ->first(fn ($value) => Str::isUuid($value));
 
         if (! $user instanceof User) {
             return Response::error('No autenticado.');
@@ -123,7 +126,7 @@ abstract class SchedulerTool extends Tool
             return Response::error('Error interno al ejecutar la herramienta. Intentalo de nuevo.');
         }
 
-        $audit->record($user, $action, AuditLog::OK, $this->resource(), $result['id'] ?? $result['dataset']['id'] ?? $resourceId, brandId: $this->auditBrand());
+        $audit->record($user, $action, AuditLog::OK, $this->resource(), $result['id'] ?? collect($result)->first(fn ($value) => is_array($value) && isset($value['id']))['id'] ?? $resourceId, brandId: $this->auditBrand());
 
         return $this->resultResponse($result);
     }
@@ -138,10 +141,9 @@ abstract class SchedulerTool extends Tool
      *
      * @param  class-string<Model>  $model
      */
-    protected function owned(string $model, User $user, mixed $id, string $label, bool $masculine = false): Model
+    protected function owned(string $model, User $user, mixed $id, string $field, string $label, bool $masculine = false): Model
     {
-        $id = is_numeric($id) ? (int) $id : null;
-        $found = $id === null ? null : $model::ownedBy($user->id)->find($id);
+        $found = PublicId::query($model::ownedBy($user->id), $id, $field)->first();
 
         if ($found !== null) {
             $this->attributeBrand($found instanceof Brand ? (int) $found->getKey() : (is_numeric($found->getAttribute('brand_id')) ? (int) $found->getAttribute('brand_id') : null));
@@ -149,19 +151,19 @@ abstract class SchedulerTool extends Tool
             return $found;
         }
 
-        $crossUser = $id !== null && $model::withoutUserScope()->whereKey($id)->exists();
+        $crossUser = $model::withoutUserScope()->where('uuid', $id)->exists();
 
         throw new NotOwned($label.($masculine ? ' no encontrado.' : ' no encontrada.'), strtolower(class_basename($model)), $id, $crossUser);
     }
 
     /**
      * Marca del usuario por `brand_id` o por su nombre (`brand`, sin distinguir mayusculas ni espacios de los extremos):
-     * quien usa el MCP no tiene por que conocer los ids. Un nombre repetido obliga a usar el id.
+     * quien usa el MCP no tiene por que conocer los ids. Un nombre repetido obliga a usar el UUID.
      */
     protected function brandFrom(Request $request, User $user, bool $required = true): ?Brand
     {
-        if (filled($request->get('brand_id'))) {
-            return $this->owned(Brand::class, $user, $request->get('brand_id'), 'Marca');
+        if ($request->get('brand_id') !== null) {
+            return $this->owned(Brand::class, $user, $request->get('brand_id'), 'brand_id', 'Marca');
         }
 
         $name = trim((string) $request->get('brand'));
@@ -177,7 +179,7 @@ abstract class SchedulerTool extends Tool
             ->filter(fn (Brand $b) => mb_strtolower(trim($b->name)) === mb_strtolower($name))->values();
 
         if ($matches->count() > 1) {
-            throw new InvalidArgumentException("Hay varias marcas llamadas «{$name}»: indica brand_id (".$matches->pluck('id')->implode(', ').').');
+            throw new InvalidArgumentException("Hay varias marcas llamadas «{$name}»: indica brand_id (".$matches->pluck('uuid')->implode(', ').').');
         }
 
         $brand = $matches->first() ?? throw new NotOwned("Marca «{$name}» no encontrada. Usa list_brands para ver los nombres.", 'brand', null, false);
@@ -187,7 +189,7 @@ abstract class SchedulerTool extends Tool
     }
 
     /**
-     * Parametros de marca del esquema: el nombre o, si hay dos con el mismo, el id.
+     * Parametros de marca del esquema: el nombre o, si hay dos con el mismo, el UUID.
      *
      * @return array<string, mixed>
      */
@@ -195,18 +197,18 @@ abstract class SchedulerTool extends Tool
     {
         return [
             'brand' => $schema->string()->description("$purpose: su nombre, tal como sale en list_brands (alternativa a brand_id)"),
-            'brand_id' => $schema->integer()->description("$purpose: su id (alternativa a brand; obligatorio si hay dos marcas con el mismo nombre)"),
+            'brand_id' => $schema->string()->format(PublicId::FORMAT)->description("UUID de la marca. $purpose (alternativa a brand; obligatorio si hay dos marcas con el mismo nombre)"),
         ];
     }
 
     /**
-     * Nombre de cada marca del usuario por id, para acompanar los brand_id de las respuestas.
+     * Nombre de cada marca del usuario por UUID, para acompanar los brand_id de las respuestas.
      *
-     * @return array<int, string>
+     * @return array<string, string>
      */
     protected function brandNames(User $user): array
     {
-        return Brand::ownedBy($user->id)->pluck('name', 'id')->all();
+        return Brand::ownedBy($user->id)->pluck('name', 'uuid')->all();
     }
 
     /** @return array<string, mixed> */

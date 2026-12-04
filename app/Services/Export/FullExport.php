@@ -12,6 +12,7 @@ use App\Support\Zip\ZipWriter;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Filesystem\FilesystemAdapter;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -34,7 +35,7 @@ use Throwable;
 final class FullExport
 {
     /** Versión del formato del ZIP: sube si cambia la estructura de carpetas o del manifiesto. */
-    public const FORMAT_VERSION = 1;
+    public const FORMAT_VERSION = 2;
 
     public const GENERIC_ERROR = 'No se pudo preparar la exportación. Inténtalo de nuevo; si se repite, avisa al administrador.';
 
@@ -56,6 +57,9 @@ final class FullExport
     private float $lastBeat = 0.0;
 
     private bool $publishByRename = false;
+
+    /** @var array<string, bool> */
+    private array $uuidTables = [];
 
     public function __construct(private readonly JobFailureNotifier $notices, private readonly DiskSpace $space) {}
 
@@ -130,7 +134,7 @@ final class FullExport
     /** @return array{path: string, size: int, file_count: int} */
     private function archive(DataExport $export): array
     {
-        $this->files = $this->skipped = $this->counts = [];
+        $this->files = $this->skipped = $this->counts = $this->uuidTables = [];
         $this->current = $export;
         $this->lastBeat = 0.0;
         $user = User::findOrFail($export->user_id);
@@ -281,23 +285,33 @@ final class FullExport
     {
         $columns = $this->columns($entity);
         $json = $entity['json'] ?? [];
+        $references = $this->references($entity['table'], $columns);
+        $publicId = in_array('id', $columns, true) && $this->hasUuid($entity['table']);
         $stream = fopen('php://temp/maxmemory:8388608', 'w+b');
         $count = 0;
         try {
             fwrite($stream, "[\n");
-            $each = function ($rows) use ($stream, $json, &$count): void {
-                foreach ($rows as $row) {
+            $each = function ($rows) use ($stream, $json, $references, $publicId, &$count): void {
+                $rows = $rows->map(function ($row) use ($json, $publicId): array {
                     $row = (array) $row;
+                    if ($publicId) {
+                        $row['id'] = $row['uuid'];
+                        unset($row['uuid']);
+                    }
                     foreach ($json as $column) {
                         if (isset($row[$column]) && is_string($row[$column])) {
                             $row[$column] = json_decode($row[$column], true) ?? $row[$column];
                         }
                     }
+
+                    return $row;
+                })->all();
+                foreach ($this->publicReferences($rows, $references) as $row) {
                     fwrite($stream, ($count++ > 0 ? ",\n" : '').$this->encode($row));
                 }
                 $this->beat();
             };
-            $query = $this->query($entity, $userId)->select($columns);
+            $query = $this->query($entity, $userId)->select($publicId ? [...$columns, 'uuid'] : $columns);
             if (isset($entity['order'])) {
                 foreach ($entity['order'] as $column) {
                     $query->orderBy($column);
@@ -313,6 +327,58 @@ final class FullExport
             fclose($stream);
         }
         $this->counts[$name] = $count;
+    }
+
+    private function hasUuid(string $table): bool
+    {
+        return $this->uuidTables[$table] ??= Schema::hasColumn($table, 'uuid');
+    }
+
+    /** @return array<string, string> */
+    private function references(string $table, array $columns): array
+    {
+        $references = ExportInventory::REFERENCES[$table] ?? [];
+        foreach (Schema::getForeignKeys($table) as $key) {
+            if ($key['foreign_columns'] === ['id'] && in_array($key['columns'][0], $columns, true) && $this->hasUuid($key['foreign_table'])) {
+                $references[$key['columns'][0]] = $key['foreign_table'];
+            }
+        }
+
+        return $references;
+    }
+
+    private function publicReferences(array $rows, array $references): array
+    {
+        if ($references === []) {
+            return $rows;
+        }
+
+        $ids = $paths = [];
+        foreach ($rows as $index => $row) {
+            foreach (Arr::dot($row) as $path => $id) {
+                if (! is_int($id) && (! is_string($id) || ! ctype_digit($id))) {
+                    continue;
+                }
+                foreach ($references as $pattern => $table) {
+                    if (Str::is($pattern, $path)) {
+                        $ids[$table][$id] = $id;
+                        $paths[$index][$path] = [$table, $id];
+                        break;
+                    }
+                }
+            }
+        }
+        $uuids = [];
+        foreach ($ids as $table => $keys) {
+            $uuids[$table] = DB::table($table)->whereIntegerInRaw('id', array_values($keys))->pluck('uuid', 'id');
+        }
+        foreach ($paths as $index => $referencesByPath) {
+            foreach ($referencesByPath as $path => [$table, $id]) {
+                Arr::set($rows[$index], $path, $uuids[$table][$id] ?? null);
+            }
+        }
+
+        return $rows;
     }
 
     /** @param  array<string, mixed>  $entity */
@@ -361,16 +427,17 @@ final class FullExport
 
         // Datos del Estudio en JSON: van siempre, con o sin media. Solo la revisión vigente de cada tabla de datos.
         DB::table('studio_dataset_revisions as r')->join('studio_datasets as d', fn ($join) => $join->on('d.id', '=', 'r.dataset_id')->on('d.revision', '=', 'r.revision'))
-            ->where('r.user_id', $userId)->select(['r.id', 'r.dataset_id', 'r.path', 'r.json_bytes'])->orderBy('r.id')->chunkById(self::CHUNK, function ($rows) use ($zip): void {
+            ->where('r.user_id', $userId)->select(['r.id', 'd.uuid', 'r.path', 'r.json_bytes'])->orderBy('r.id')->chunkById(self::CHUNK, function ($rows) use ($zip): void {
                 foreach ($rows as $row) {
-                    $this->addFile($zip, 'estudio/tablas-de-datos/'.$row->dataset_id.'.json', Storage::disk('local'), $row->path, (int) $row->json_bytes);
+                    $this->addFile($zip, 'estudio/tablas-de-datos/'.$row->uuid.'.json', Storage::disk('local'), $row->path, (int) $row->json_bytes);
                 }
             }, 'r.id', 'id');
 
-        DB::table('studio_designs')->where('user_id', $userId)->select(['id', 'document'])->chunkById(50, function ($rows) use ($zip): void {
+        DB::table('studio_designs')->where('user_id', $userId)->select(['id', 'uuid', 'document'])->chunkById(50, function ($rows) use ($zip): void {
             foreach ($rows as $row) {
                 $document = json_decode((string) $row->document, true) ?? [];
-                $this->record($zip->addString('estudio/disenos/'.$row->id.'.json', $this->encode($document)), 'estudio/disenos/'.$row->id.'.json');
+                $entry = 'estudio/disenos/'.$row->uuid.'.json';
+                $this->record($zip->addString($entry, $this->encode($document)), $entry);
                 $this->beat();
             }
         }, 'id');
@@ -380,30 +447,30 @@ final class FullExport
     private function addBinaryFiles(ZipWriter $zip, int $userId): void
     {
         $media = DB::table('media_assets')->where('user_id', $userId)->where('status', MediaAsset::STATUS_READY);
-        $media->select(['id', 'disk', 'path', 'original_name', 'size'])->chunkById(self::CHUNK, function ($rows) use ($zip): void {
+        $media->select(['id', 'uuid', 'disk', 'path', 'original_name', 'size'])->chunkById(self::CHUNK, function ($rows) use ($zip): void {
             foreach ($rows as $row) {
-                $this->addFile($zip, 'medios/'.$row->id.'-'.$this->safeName($row->original_name, $row->path), Storage::disk($row->disk), $row->path, $row->size === null ? null : (int) $row->size);
+                $this->addFile($zip, 'medios/'.$row->uuid.'-'.$this->safeName($row->original_name, $row->path), Storage::disk($row->disk), $row->path, $row->size === null ? null : (int) $row->size);
             }
         }, 'id');
 
         $reports = DB::table('reports')->where('user_id', $userId)->where('status', Report::STATUS_READY)->whereNotNull('path');
-        $reports->select(['id', 'format', 'path', 'size'])->chunkById(self::CHUNK, function ($rows) use ($zip): void {
+        $reports->select(['id', 'uuid', 'format', 'path', 'size'])->chunkById(self::CHUNK, function ($rows) use ($zip): void {
             foreach ($rows as $row) {
-                $this->addFile($zip, 'informes/'.$row->id.'.'.$row->format, Storage::disk((string) config('filesystems.media')), $row->path, $row->size === null ? null : (int) $row->size);
+                $this->addFile($zip, 'informes/'.$row->uuid.'.'.$row->format, Storage::disk((string) config('filesystems.media')), $row->path, $row->size === null ? null : (int) $row->size);
             }
         }, 'id');
 
         $exports = DB::table('studio_design_exports')->where('user_id', $userId)->where('status', 'ready')->whereNotNull('path');
-        $exports->select(['id', 'disk', 'path'])->chunkById(self::CHUNK, function ($rows) use ($zip): void {
+        $exports->select(['id', 'uuid', 'disk', 'path'])->chunkById(self::CHUNK, function ($rows) use ($zip): void {
             foreach ($rows as $row) {
-                $this->addFile($zip, 'estudio/exportaciones/'.$row->id.'/'.$this->safeName(basename($row->path), $row->path), Storage::disk($row->disk ?? 'local'), $row->path);
+                $this->addFile($zip, 'estudio/exportaciones/'.$row->uuid.'/'.$this->safeName(basename($row->path), $row->path), Storage::disk($row->disk ?? 'local'), $row->path);
             }
         }, 'id');
 
         $fonts = DB::table('studio_fonts')->where('user_id', $userId)->whereNotNull('path');
-        $fonts->select(['id', 'disk', 'path', 'name', 'size'])->chunkById(self::CHUNK, function ($rows) use ($zip): void {
+        $fonts->select(['id', 'uuid', 'disk', 'path', 'name', 'size'])->chunkById(self::CHUNK, function ($rows) use ($zip): void {
             foreach ($rows as $row) {
-                $this->addFile($zip, 'estudio/tipografias/'.$row->id.'-'.$this->safeName($row->name, $row->path), Storage::disk($row->disk), $row->path, (int) $row->size);
+                $this->addFile($zip, 'estudio/tipografias/'.$row->uuid.'-'.$this->safeName($row->name, $row->path), Storage::disk($row->disk), $row->path, (int) $row->size);
             }
         }, 'id');
     }
@@ -468,7 +535,7 @@ final class FullExport
             'CONTENIDO',
             '  datos/      Un fichero JSON por tipo de dato (marcas, publicaciones, informes, sitios...). Cada fila lleva sus identificadores.',
             $includeMedia
-                ? '  medios/     Los ficheros originales de tu biblioteca, como «<id>-<nombre>».'
+                ? '  medios/     Los ficheros originales de tu biblioteca, como «<uuid>-<nombre>».'
                 : '  (sin media)  Esta exportación se pidió sin los archivos de media, informes generados, exportaciones ni tipografías: solo datos.',
             '  informes/   Los informes PDF o CSV ya generados.',
             '  estudio/    El documento JSON de cada diseño, sus exportaciones, tus tipografías y las tablas de datos.',

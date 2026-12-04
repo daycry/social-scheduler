@@ -16,7 +16,7 @@ it('persists the selected theme only for the signed-in account', function () {
     $other = User::factory()->create();
 
     foreach (['dark', 'light', 'system'] as $theme) {
-        $this->actingAs($user)->from('/profile')->patch('/profile/theme', ['theme' => $theme, 'user_id' => $other->id])
+        $this->actingAs($user)->from('/profile')->patch('/profile/theme', ['theme' => $theme, 'user_id' => $other->uuid])
             ->assertRedirect('/profile');
         expect($user->refresh()->theme)->toBe($theme)
             ->and($other->refresh()->theme)->toBe('system');

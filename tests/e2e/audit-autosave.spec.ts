@@ -17,7 +17,7 @@ test('E2E-02 · cinco autoguardados dejan una sola versión nueva en el historia
         const creation = page.getByRole('dialog', { name: 'Nuevo diseño', exact: true });
         await creation.getByLabel('Nombre', { exact: true }).fill('Diseño original');
         await creation.getByRole('button', { name: 'Crear diseño', exact: true }).click();
-        await expect(page).toHaveURL(/\/studio\/designs\/\d+\/edit$/);
+        await expect(page).toHaveURL(/\/studio\/designs\/[a-f0-9-]{36}\/edit$/);
         await expect(page.getByRole('button', { name: 'Añadir texto', exact: true })).toBeEnabled();
 
         const designPath = new URL(page.url()).pathname.replace(/\/edit$/, '');

@@ -16,7 +16,7 @@ before(async () => {
     bytes = crypto.randomBytes(128000); await fs.writeFile(path.join(directory, 'assets/1.bin'), bytes);
 });
 after(async () => { assert.equal(path.dirname(directory), base); await fs.rm(directory, { recursive: true, force: true }); });
-const asset = { id: 1, file: 'assets/1.bin', kind: 'image', mime: 'image/png', size: 128000, status: 'listo' };
+const asset = { id: '01938900-0000-7000-8000-000000000001', index: 1, file: 'assets/1.bin', kind: 'image', mime: 'image/png', size: 128000, status: 'listo' };
 const plan = () => compileAudiovisual({ schema_version: 2, width: 100, height: 100, timeline: { fps: 12, audio_tracks: [] },
     pages: [{ id: 'p', duration: 0.25, background: '#ff0000', elements: [] }] });
 

@@ -34,9 +34,9 @@ test('Meta avisa cuando el acceso a datos de 90 dias esta a punto de caducar, co
 
     $n = expiryNotices($this->user);
     expect($n)->toHaveCount(1)
-        ->and($n[0]->data['social_account_id'])->toBe($a->id)
+        ->and($n[0]->data['social_account_id'])->toBe($a->uuid)
         ->and($n[0]->data['network_label'])->toBe('Instagram')
-        ->and($n[0]->data['brand_id'])->toBe($this->brand->id)
+        ->and($n[0]->data['brand_id'])->toBe($this->brand->uuid)
         ->and($n[0]->data['message'])->toContain('acceso a datos')
         ->and($n[0]->data['url'])->toBe(route('brands.connections.index', $this->brand, false));
 });
@@ -104,5 +104,5 @@ test('Conexiones marca «reconecta antes de» en cualquier red con caducidad, no
     $a = expiryAccount($this, Network::Instagram, ['data_access_expires_at' => now()->addDays(5)]);
 
     $this->actingAs($this->user)->get(route('brands.connections.index', $this->brand))->assertInertia(fn ($page) => $page
-        ->where('accounts.0.id', $a->id)->where('accounts.0.reconnect_reason', 'data_access')->whereNot('accounts.0.reconnect_before', null));
+        ->where('accounts.0.id', $a->uuid)->where('accounts.0.reconnect_reason', 'data_access')->whereNot('accounts.0.reconnect_before', null));
 });

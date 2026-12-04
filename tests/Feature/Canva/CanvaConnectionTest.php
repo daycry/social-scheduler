@@ -245,22 +245,21 @@ test('un fallo de Canva se explica en español sin filtrar el cuerpo ni el token
     expect($res->json('message'))->toContain($fragment)->not->toContain('at-live')->not->toContain('secret-internal');
 })->with([[429, 'limitando'], [500, 'no responde'], [404, 'no encuentra'], [403, 'permisos']]);
 
-test('retorno desde Canva: correlation_state firmado y ligado a usuario y marca lleva al diseno; manipulado, ajeno o caducado no', function () {
+test('retorno desde Canva: correlation_state opaco y ligado a usuario y marca lleva al diseno; manipulado, ajeno o caducado no', function () {
     $designs = app(CanvaDesigns::class);
     $pair = canvaKeyPair();
     canvaFakeKeys($pair);
     $jwt = fn (string $state, array $over = []) => canvaSignedJwt($pair, $state, $over);
-    $state = $designs->sign($this->user, $this->brand, 'DAF123abcde');
+    $state = $designs->issueReturnState($this->user, $this->brand, 'DAF123abcde');
 
-    expect(strlen($state))->toBeLessThanOrEqual(50);
+    expect($state)->toHaveLength(48)->not->toContain('.', 'DAF123abcde');
     $this->actingAs($this->user)->get(route('canva.return', ['correlation_jwt' => $jwt($state)]))
         ->assertRedirect(route('canva.index', ['brand' => $this->brand, 'design' => 'DAF123abcde']));
 
     $invalid = [
         'otro usuario' => [User::factory()->create(), $state, []],
-        'firma alterada' => [$this->user, substr($state, 0, -3).'AAA', []],
-        'otro diseno' => [$this->user, str_replace('DAF123abcde', 'DAF999zzzzz', $state), []],
-        'otra marca' => [$this->user, preg_replace('/^\d+/', '999999', $state), []],
+        'token alterado' => [$this->user, ($state[0] === 'A' ? 'B' : 'A').substr($state, 1), []],
+        'otro diseno' => [$this->user, $state, ['design_id' => 'DAF999zzzzz']],
         'audiencia ajena' => [$this->user, $state, ['aud' => 'otra-app']],
         'jwt caducado' => [$this->user, $state, ['exp' => now()->subHour()->timestamp]],
         'tipo distinto' => [$this->user, $state, ['type' => 'otro']],
@@ -274,7 +273,7 @@ test('retorno desde Canva: correlation_state firmado y ligado a usuario y marca 
 });
 
 test('retorno desde Canva: un JWT con el estado correcto pero firmado con una clave que Canva no publica se rechaza', function () {
-    $state = app(CanvaDesigns::class)->sign($this->user, $this->brand, 'DAF123abcde');
+    $state = app(CanvaDesigns::class)->issueReturnState($this->user, $this->brand, 'DAF123abcde');
     canvaFakeKeys(canvaKeyPair('kid-1'));
     $forged = canvaSignedJwt(canvaKeyPair('kid-1'), $state);
 

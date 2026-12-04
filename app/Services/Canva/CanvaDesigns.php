@@ -5,12 +5,12 @@ namespace App\Services\Canva;
 use App\Models\Brand;
 use App\Models\Canva\CanvaConnection;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 /**
  * Disenos de Canva del usuario (T-16): listar y buscar, crear con el tamaño de un formato social y enlaces explicitos «Abrir en Canva».
- * Cada enlace de edicion lleva un `correlation_state` FIRMADO (HMAC con la clave de la app) y ligado al usuario, la marca y el diseño; al volver
- * de Canva, `resolveReturn()` lo valida y devuelve a quien ha vuelto al diseño correcto. Canva limita ese valor a 50 caracteres.
+ * El estado de retorno es un token aleatorio de longitud fija vinculado al usuario, la marca y el diseño.
  */
 class CanvaDesigns
 {
@@ -24,7 +24,7 @@ class CanvaDesigns
         'pinterest' => ['label' => 'Pin de Pinterest', 'width' => 1000, 'height' => 1500],
     ];
 
-    private const STATE_MAX = 50;
+    private const STATE_LENGTH = 48;
 
     private const STATE_TTL_DAYS = 3;
 
@@ -95,7 +95,7 @@ class CanvaDesigns
             'height' => isset($design['thumbnail']['height']) ? (int) $design['thumbnail']['height'] : null,
             'updated_at' => isset($design['updated_at']) ? (int) $design['updated_at'] : null,
             // Enlace externo EXPLICITO: la interfaz lo abre en una pestaña nueva con rel=noopener. Lleva el correlation_state de retorno.
-            'open_url' => $edit !== null ? $edit.(str_contains($edit, '?') ? '&' : '?').'correlation_state='.rawurlencode($this->sign($user, $brand, $id)) : null,
+            'open_url' => $edit !== null ? $edit.(str_contains($edit, '?') ? '&' : '?').'correlation_state='.rawurlencode($this->issueReturnState($user, $brand, $id)) : null,
             'view_url' => self::canvaUrl($design['urls']['view_url'] ?? null),
         ];
     }
@@ -115,56 +115,35 @@ class CanvaDesigns
         return $designId;
     }
 
-    /** `correlation_state` firmado: «marca.diseño.hora.firma» (≤ 50 caracteres), ligado al usuario. */
-    public function sign(User $user, Brand $brand, string $designId): string
+    public function issueReturnState(User $user, Brand $brand, string $designId): string
     {
-        $prefix = $brand->id.'.'.$designId.'.'.base_convert((string) now()->timestamp, 10, 36).'.';
-        $length = min(22, self::STATE_MAX - strlen($prefix));
-        if ($length < 12) {
-            throw new CanvaException('No se pudo preparar el retorno desde Canva para este diseño.', 422, 'state_too_long');
-        }
+        $state = Str::random(self::STATE_LENGTH);
+        Cache::put('canva-return:'.$state, [$user->uuid, $brand->uuid, $designId], now()->addDays(self::STATE_TTL_DAYS));
 
-        return $prefix.substr($this->mac($user->id, $prefix), 0, $length);
+        return $state;
     }
 
-    /**
-     * Valida la vuelta desde Canva: verifica la FIRMA del `correlation_jwt` con las claves publicas de Canva (JWKS, RS256; `CanvaJwks` comprueba
-     * tambien audiencia y caducidad), exige el tipo `rti` y el `correlation_state` FIRMADO por esta app para ESTE usuario. Devuelve la marca
-     * (del usuario) y el diseño, o null si algo no cuadra (incluida una firma que no se puede verificar).
-     *
-     * @return array{brand: Brand, design_id: string}|null
-     */
+    /** @return array{brand: Brand, design_id: string}|null */
     public function resolveReturn(User $user, string $jwt): ?array
     {
         $claims = $this->jwks->verify($jwt);
-        if ($claims === null || ($claims['type'] ?? null) !== 'rti' || ! is_string($claims['correlation_state'] ?? null)) {
+        $state = $claims['correlation_state'] ?? null;
+        if (($claims['type'] ?? null) !== 'rti' || ! is_string($state)
+            || strlen($state) !== self::STATE_LENGTH || ! ctype_alnum($state)) {
             return null;
         }
 
-        $state = $claims['correlation_state'];
-        if (strlen($state) > self::STATE_MAX || ! preg_match('/^(\d{1,12})\.([A-Za-z0-9_-]{4,40})\.([0-9a-z]{4,8})\.([A-Za-z0-9_-]{12,22})$/', $state, $m)) {
+        $context = Cache::get('canva-return:'.$state);
+        if ($context === null || $context[0] !== $user->uuid) {
             return null;
         }
-        [, $brandId, $designId, $stamp, $sig] = $m;
-        $issued = (int) base_convert($stamp, 36, 10);
-        if ($issued > now()->timestamp + 300 || $issued < now()->subDays(self::STATE_TTL_DAYS)->timestamp) {
-            return null;
-        }
-        $prefix = $brandId.'.'.$designId.'.'.$stamp.'.';
-        if (! hash_equals(substr($this->mac($user->id, $prefix), 0, strlen($sig)), $sig)) {
-            return null;
-        }
+        [, $brandUuid, $designId] = $context;
         if (isset($claims['design_id']) && $claims['design_id'] !== $designId) {
             return null;
         }
-        $brand = Brand::ownedBy($user->id)->find((int) $brandId);
+        $brand = Brand::ownedBy($user->id)->where('uuid', $brandUuid)->first();
 
         return $brand === null ? null : ['brand' => $brand, 'design_id' => $designId];
-    }
-
-    private function mac(int $userId, string $prefix): string
-    {
-        return rtrim(strtr(base64_encode(hash_hmac('sha256', 'canva-return|'.$userId.'|'.$prefix, (string) config('app.key'), true)), '+/', '-_'), '=');
     }
 
     public static function canvaUrl(mixed $url): ?string

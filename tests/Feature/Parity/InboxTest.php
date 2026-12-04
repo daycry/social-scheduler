@@ -252,16 +252,16 @@ test('Inbox MCP: list_comments y reply_comment exigen su ability y respetan el a
     [$err, $list] = $this->callTool($readOnly, 'list_comments', ['unread' => true]);
     expect($err)->toBeFalse()->and(collect($list['comments'])->pluck('author')->all())->toBe(['luis', 'ana']);
 
-    [$err] = $this->callTool($readOnly, 'reply_comment', ['comment_id' => $c2->id, 'text' => 'hola']);
+    [$err] = $this->callTool($readOnly, 'reply_comment', ['comment_id' => $c2->uuid, 'text' => 'hola']);
     expect($err)->toBeTrue()->and($this->graph->callsTo('POST', '#.*#'))->toBe([]);
 
     $writer = $this->mcpKey($this->user, ['inbox:write']);
     $this->graph->on('POST', '#^c2/replies$#', ['id' => 'c2r']);
-    [$err, $res] = $this->callTool($writer, 'reply_comment', ['comment_id' => $c2->id, 'text' => 'hola']);
+    [$err, $res] = $this->callTool($writer, 'reply_comment', ['comment_id' => $c2->uuid, 'text' => 'hola']);
     expect($err)->toBeFalse()->and($res['replied'])->toBeTrue();
 
     $other = User::factory()->create();
-    [$err, $msg] = $this->callTool($this->mcpKey($other), 'reply_comment', ['comment_id' => $c2->id, 'text' => 'intruso']);
+    [$err, $msg] = $this->callTool($this->mcpKey($other), 'reply_comment', ['comment_id' => $c2->uuid, 'text' => 'intruso']);
     expect($err)->toBeTrue()->and($msg)->toContain('Comentario no encontrado');
     [, $none] = $this->callTool($this->mcpKey($other), 'list_comments');
     expect($none['comments'])->toBe([]);

@@ -44,7 +44,7 @@ test('un token valido crea un asset pendiente, encola el job con el token y no l
 
     $res = postDrive()->assertStatus(202)->assertJsonPath('asset.status', 'pendiente');
 
-    $asset = MediaAsset::withoutUserScope()->findOrFail($res->json('asset.id'));
+    $asset = MediaAsset::withoutUserScope()->where('uuid', $res->json('asset.id'))->firstOrFail();
     expect($asset->source)->toBe('drive')->and($asset->source_ref)->toBe('1AbC_def-GHI')->and($asset->original_name)->toBe('foto.jpg');
     expect(json_encode($asset->getAttributes()))->not->toContain('ya29')
         ->and(json_encode($res->json()))->not->toContain('ya29');

@@ -9,7 +9,7 @@ uses(McpClient::class);
 test('invalid periods use the same field and message in web API and MCP', function (array $period, string $field, string $message) {
     $user = User::factory()->create();
     $brand = Brand::factory()->for($user)->create();
-    $range = $period + ['brand_id' => $brand->id];
+    $range = $period + ['brand_id' => $brand->uuid];
 
     $this->actingAs($user);
     foreach ([
@@ -25,9 +25,9 @@ test('invalid periods use the same field and message in web API and MCP', functi
 
     $key = $this->mcpKey($user, ['stats:read', 'reports:write']);
     app('auth')->forgetGuards();
-    $this->withToken($key)->getJson('/api/v1/brands/'.$brand->id.'/analytics?'.http_build_query($period))
+    $this->withToken($key)->getJson('/api/v1/brands/'.$brand->uuid.'/analytics?'.http_build_query($period))
         ->assertUnprocessable()->assertJsonPath("errors.$field.0", $message);
-    $this->postJson('/api/v1/brands/'.$brand->id.'/reports', $period + ['format' => 'csv'])
+    $this->postJson('/api/v1/brands/'.$brand->uuid.'/reports', $period + ['format' => 'csv'])
         ->assertUnprocessable()->assertJsonPath("errors.$field.0", $message);
     foreach ([['get_stats', $range], ['get_stats', $period], ['generate_report', $range + ['format' => 'csv']]] as [$tool, $arguments]) {
         [$error, $text] = $this->callTool($key, $tool, $arguments);
@@ -43,9 +43,9 @@ test('invalid periods use the same field and message in web API and MCP', functi
 test('analytics API still requires both dates while a dashboard accepts its default period', function () {
     $user = User::factory()->create();
     $brand = Brand::factory()->for($user)->create();
-    $this->actingAs($user)->get(route('dashboard', ['brand_id' => $brand->id]))->assertOk();
+    $this->actingAs($user)->get(route('dashboard', ['brand_id' => $brand->uuid]))->assertOk();
     $key = $this->mcpKey($user, ['stats:read']);
     app('auth')->forgetGuards();
-    $this->withToken($key)->getJson('/api/v1/brands/'.$brand->id.'/analytics')
+    $this->withToken($key)->getJson('/api/v1/brands/'.$brand->uuid.'/analytics')
         ->assertUnprocessable()->assertJsonValidationErrors(['from', 'to']);
 });

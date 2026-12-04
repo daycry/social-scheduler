@@ -170,7 +170,7 @@ async function sendToCanva() {
     if (!sendId.value) return;
     busy.value = true; error.value = ''; notice.value = '';
     try {
-        const data = await studioRequest('POST', route('canva.uploads.store', props.brand.id), { media_id: Number(sendId.value) });
+        const data = await studioRequest('POST', route('canva.uploads.store', props.brand.id), { media_id: sendId.value });
         track(data.job);
         restartPolling();
         notice.value = 'Recurso enviándose a Canva.';

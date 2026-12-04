@@ -12,7 +12,7 @@ async function call(page: Page, method: string, url: string, body?: unknown) {
     }, { method, url, body });
 }
 const blank = () => ({ schema_version: 1, width: 320, height: 180, pages: [{ id: 'one', name: 'Una', duration: 5, background: '#000000', elements: [] }] });
-async function stored(page: Page, id: number) { return (await call(page, 'GET', `/studio/designs/${id}`)).design; }
+async function stored(page: Page, id: string) { return (await call(page, 'GET', `/studio/designs/${id}`)).design; }
 async function captionPreviewCoverage(page: Page) {
     return page.getByLabel('Previsualización de la línea de tiempo').evaluate((canvas: HTMLCanvasElement) => {
         const data = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
@@ -173,7 +173,7 @@ test('Studio captions render: private font pinned MP4 GIF and SVG retain opaque 
             const whites = (frame: number) => { let count = 0; for (let i = frame * frameBytes; i < (frame + 1) * frameBytes; i += 3) if (raw[i] > 200 && raw[i + 1] > 200 && raw[i + 2] > 200) count++; return count; };
             expect(whites(0)).toBe(0); expect(whites(4)).toBeGreaterThan(40); expect(whites(15)).toBe(0);
             expect(Math.abs(whites(4) - whites(9))).toBeLessThanOrEqual(8);
-            const journal = JSON.parse(artisan(`$w=App\\Models\\Studio\\StudioAvWorkspace::withoutUserScope()->where('export_id',${result.id})->firstOrFail(); echo json_encode(['fontIds'=>$w->plan['fontIds'],'fonts'=>$w->source_metadata['fonts']]);`));
+            const journal = JSON.parse(artisan(`$w=App\\Models\\Studio\\StudioAvWorkspace::withoutUserScope()->where('export_id',App\\Models\\Studio\\DesignExport::withoutUserScope()->where('uuid', '${result.id}')->firstOrFail()->id)->firstOrFail(); echo json_encode(['fontIds'=>$w->plan['fontIds'],'fonts'=>$w->source_metadata['fonts']]);`));
             expect(journal.fontIds).toContain(font.id); expect(journal.fonts.find((entry: any) => entry.id === font.id).sha256).toBe(font.sha256);
             measurements.push({ format: result.format, probe, white_counts: [0, 4, 9, 15].map(whites), revision: current.revision, journal });
         }
@@ -282,12 +282,12 @@ test('Studio captions access: revision pinned API MCP abilities ownership and op
     const user = e2eUser(info.project.name); cleanComposerBrands(user.email);
     const brand = seedComposerBrand(user.email, `captions-access-${stamp()}-${info.project.name}`);
     const tokenName = `captions-e2e-${stamp()}`;
-    let foreignUserId: number | undefined;
+    let foreignUserId: string | undefined;
     try {
         await loginAs(page, user); await page.goto(`/studio?brand_id=${brand.id}`);
         const doc = { ...blank(), schema_version: 2, timeline: { fps: 30, audio_tracks: [], captions: { style: { fontSize: 22 }, cues: [{ id: 'cue', start: 0.5, end: 1.5, text: 'Revision original 🎵' }] } } };
         const design = (await call(page, 'POST', `/brands/${brand.id}/studio/designs`, { name: 'Acceso captions', document: doc })).design;
-        const keys = JSON.parse(artisan(`$u=App\\Models\\User::where('email',${JSON.stringify(user.email)})->firstOrFail(); $f=App\\Models\\User::factory()->create(); echo json_encode(['read'=>$u->createToken(${JSON.stringify(tokenName)},['designs:read'])->plainTextToken,'write'=>$u->createToken(${JSON.stringify(tokenName)},['designs:write'])->plainTextToken,'foreign'=>$f->createToken(${JSON.stringify(tokenName)},['designs:read'])->plainTextToken,'foreign_user_id'=>$f->id]);`));
+        const keys = JSON.parse(artisan(`$u=App\\Models\\User::where('email',${JSON.stringify(user.email)})->firstOrFail(); $f=App\\Models\\User::factory()->create(); echo json_encode(['read'=>$u->createToken(${JSON.stringify(tokenName)},['designs:read'])->plainTextToken,'write'=>$u->createToken(${JSON.stringify(tokenName)},['designs:write'])->plainTextToken,'foreign'=>$f->createToken(${JSON.stringify(tokenName)},['designs:read'])->plainTextToken,'foreign_user_id'=>$f->uuid]);`));
         foreignUserId = keys.foreign_user_id;
         const url = `/api/v1/designs/${design.id}/captions`;
         expect((await page.request.get(url, { headers: { Authorization: `Bearer ${keys.write}` } })).status()).toBe(403);
@@ -304,7 +304,7 @@ test('Studio captions access: revision pinned API MCP abilities ownership and op
         await expectNoOverflow(page);
     } finally {
         artisan(`$u=App\\Models\\User::where('email',${JSON.stringify(user.email)})->first(); if($u) $u->tokens()->where('name',${JSON.stringify(tokenName)})->delete();`);
-        if (foreignUserId) artisan(`App\\Models\\User::whereKey(${foreignUserId})->delete();`);
+        if (foreignUserId) artisan(`App\\Models\\User::where('uuid', '${foreignUserId}')->delete();`);
         cleanComposerBrands(user.email);
     }
 });

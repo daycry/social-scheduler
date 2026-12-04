@@ -33,7 +33,7 @@ class StudioAvProcess
             }
             $record = StudioAvWorkspace::withoutUserScope()->whereKey($workspace->id)->firstOrFail(['id', 'source_metadata']);
             $metadata = $record->source_metadata ?? $this->metadata($export, $document);
-            $input = ['document' => $document, 'assets' => $metadata['assets'], 'fonts' => $metadata['fonts'], 'format' => $export->format,
+            $input = ['document' => $document, 'assets' => $this->phaseSources($metadata['assets']), 'fonts' => $this->phaseSources($metadata['fonts']), 'format' => $export->format,
                 'options' => ['pageIds' => $export->pages, 'scale' => (float) ($export->options['scale'] ?? 1), 'quality' => (float) ($export->options['quality'] ?? 0.94)],
                 'audioSources' => [], 'segments' => []];
             if ($lease->phase === 'mix') {
@@ -63,6 +63,12 @@ class StudioAvProcess
                 $this->storage->removeManifest($workspace, $lease->id);
             }
         });
+    }
+
+    private function phaseSources(array $resources): array
+    {
+        // Lease items address private snapshot files by their relational key.
+        return array_map(fn (array $resource) => $resource + ['index' => (int) pathinfo($resource['file'], PATHINFO_FILENAME)], $resources);
     }
 
     private function runRuntimePhase(StudioAvLease $lease, string $directory, float $deadline): array
@@ -116,13 +122,13 @@ class StudioAvProcess
             $ids[$track['asset_id']] = true;
         }
         $links = StudioAsset::ownedBy($export->user_id)->where('brand_id', $export->brand_id)
-            ->whereIn('media_asset_id', array_keys($ids))->with('media')->get();
+            ->whereHas('media', fn ($query) => $query->whereIn('uuid', array_keys($ids)))->with('media')->get();
         $assets = $links->map(fn ($link) => $link->media)->filter(fn ($asset) => Ownership::matches($asset, $export->user_id) && $asset->status === MediaAsset::STATUS_READY)
-            ->sortBy('id')->map(fn ($asset) => $asset->only(['id', 'kind', 'mime', 'width', 'height', 'duration', 'audio_codec', 'size', 'fps', 'status']) + ['file' => 'assets/'.$asset->id.'.bin'])->values()->all();
+            ->sortBy('id')->map(fn ($asset) => ['id' => $asset->uuid] + $asset->only(['kind', 'mime', 'width', 'height', 'duration', 'audio_codec', 'size', 'fps', 'status']) + ['file' => 'assets/'.$asset->id.'.bin'])->values()->all();
         $fonts = StudioFont::ownedBy($export->user_id)->where('brand_id', $export->brand_id)->where('status', 'ready')
-            ->whereIn('id', $this->fonts->resolvedIdsFromDocument($export->user_id, $export->brand_id, $document))->orderBy('id')->get()
-            ->map(fn ($font) => $font->only(['id', 'family', 'format', 'mime', 'size', 'sha256', 'style', 'weight', 'status', 'archived_at'])
-                + ['file' => 'fonts/'.$font->id.'.woff2', 'css_family' => 'StudioFont_'.$font->id.'_'.substr($font->sha256, 0, 16)])->all();
+            ->whereIn('uuid', $this->fonts->resolvedIdsFromDocument($export->user_id, $export->brand_id, $document))->orderBy('id')->get()
+            ->map(fn ($font) => ['id' => $font->uuid] + $font->only(['family', 'format', 'mime', 'size', 'sha256', 'style', 'weight', 'status', 'archived_at'])
+                + ['file' => 'fonts/'.$font->id.'.woff2', 'css_family' => StudioFonts::cssFamily($font)])->all();
 
         return ['assets' => $assets, 'fonts' => $fonts];
     }

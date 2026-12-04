@@ -51,15 +51,15 @@ test('loop phase, muted tracks, source exhaustion and unavailable assets have ex
         const preview = await AudioPreview.createTimelinePreview(output, { document: doc, assets });
         try { await preview.seek(1.25); return preview.mediaState(); }
         finally { await preview.dispose(); output.remove(); }
-    }, { doc: doc([track('loop', 1, { start: 0, duration: 3, trimStart: 0.5, trimEnd: 1.5, sourceOffset: 0.25, playbackRate: 2, loop: true }),
-        track('muted', 1, { start: 0, duration: 3, muted: true }), track('eof', 2, { start: 0, duration: 3, trimEnd: 1, sourceOffset: 0 })]), assets });
+    }, { doc: doc([track('loop', '01938900-0000-7000-8000-000000000001', { start: 0, duration: 3, trimStart: 0.5, trimEnd: 1.5, sourceOffset: 0.25, playbackRate: 2, loop: true }),
+        track('muted', '01938900-0000-7000-8000-000000000001', { start: 0, duration: 3, muted: true }), track('eof', '01938900-0000-7000-8000-000000000002', { start: 0, duration: 3, trimEnd: 1, sourceOffset: 0 })]), assets });
     assert.ok(Math.abs(result.find(track => track.id === 'loop').sourceTime - 1.25) < 0.025, JSON.stringify(result));
     for (const id of ['muted', 'eof']) { const state = result.find(track => track.id === id); assert.equal(state.gain, 0); assert.equal(state.paused, true); }
     const error = await page.evaluate(async ({ doc }) => {
         const output = document.createElement('canvas'), preview = await AudioPreview.createTimelinePreview(output, { document: doc, assets: [] });
         try { await preview.seek(1.5); return null; } catch (error) { return { message: error.message, remaining: preview.mediaState() }; }
         finally { await preview.dispose(); }
-    }, { doc: doc([track('missing', 123)]) });
+    }, { doc: doc([track('missing', '01938900-0000-7000-8000-000000000123')]) });
     assert.match(error.message, /recurso de audio válido/); assert.deepEqual(error.remaining, []);
 });
 after(async () => { await browser?.close(); });
@@ -80,7 +80,7 @@ test('closing during an unresponsive audio request aborts its decoder and queue 
             document.createElement = original;
             window.pendingAudioWork = work;
             return { finished, elapsed: performance.now() - start, count: nodes.length, released: nodes.every(node => !node.getAttribute('src') && node.paused) };
-        }, { doc: doc([track('loading', 1)]), assets: [{ ...assets[0], preview_url: 'http://audio-preview.invalid/hang.wav' }] });
+        }, { doc: doc([track('loading', '01938900-0000-7000-8000-000000000001')]), assets: [{ ...assets[0], preview_url: 'http://audio-preview.invalid/hang.wav' }] });
         assert.equal(result.count, 1);
         assert.equal(result.finished, true, JSON.stringify(result));
         assert.equal(result.released, true, JSON.stringify(result));
@@ -102,7 +102,7 @@ test('64 muted tracks do not allocate decoders or introduce buffering during vis
             for (let frame = 0; frame < 10; frame++) samples.push(await preview.seek(frame / 30, { play: true }));
             return { decoders: nodes.length, state: preview.mediaState(), buffering: samples.reduce((sum, sample) => sum + sample.bufferingMs, 0) };
         } finally { await preview.dispose(); document.createElement = original; }
-    }, { doc: doc(Array.from({ length: 64 }, (_, i) => track(`silent${i}`, 1, { start: 0, duration: 3, muted: true }))), assets });
+    }, { doc: doc(Array.from({ length: 64 }, (_, i) => track(`silent${i}`, '01938900-0000-7000-8000-000000000001', { start: 0, duration: 3, muted: true }))), assets });
     assert.equal(result.decoders, 0);
     assert.equal(result.buffering, 0);
     assert.equal(result.state.length, 64);
@@ -114,7 +114,7 @@ test('paused seeks honor a sub-40ms source trim at slow playback rates', async (
         const preview = await AudioPreview.createTimelinePreview(document.createElement('canvas'), { document: doc, assets });
         try { await preview.seek(0); return preview.mediaState()[0]; }
         finally { await preview.dispose(); }
-    }, { doc: doc([track('precise', 1, { start: 0, duration: 3, trimStart: 0.039, sourceOffset: 0, playbackRate: 0.25 })]), assets });
+    }, { doc: doc([track('precise', '01938900-0000-7000-8000-000000000001', { start: 0, duration: 3, trimStart: 0.039, sourceOffset: 0, playbackRate: 0.25 })]), assets });
     assert.ok(Math.abs(result.sourceTime - 0.039) / 0.25 < 1 / 30, JSON.stringify(result));
 });
 
@@ -122,7 +122,7 @@ const track = (id, asset_id, overrides = {}) => ({ id, asset_id, start: 1, durat
     playbackRate: 1.5, sourceOffset: 0.3, loop: false, volume: 0.5, muted: false, ...overrides });
 const doc = tracks => ({ schema_version: 2, width: 100, height: 100, timeline: { fps: 30, audio_tracks: tracks },
     pages: [{ id: 'one', duration: 4, background: '#ffffff', elements: [] }] });
-const assets = [440, 880].map((frequency, i) => ({ id: i + 1, kind: 'audio', name: `tone${frequency}`, duration: 4,
+const assets = [440, 880].map((frequency, i) => ({ id: `01938900-0000-7000-8000-${String(i + 1).padStart(12, '0')}`, kind: 'audio', name: `tone${frequency}`, duration: 4,
     audio_codec: 'pcm_s16le', status: 'listo', preview_url: `http://audio-preview.invalid/${frequency}.wav` }));
 
 test('preview seeks real private audio with trim/rate/envelope and releases it outside its window', async () => {
@@ -140,7 +140,7 @@ test('preview seeks real private audio with trim/rate/envelope and releases it o
             await preview.seek(3); const released = nodes.every(node => node.paused && !node.getAttribute('src'));
             return { unallocated, state, actual, released, unchanged: JSON.stringify(doc) === before };
         } finally { await preview.dispose(); document.createElement = original; output.remove(); }
-    }, { doc: doc([track('voice', 1, { gainPoints: [{ time: 0, value: 0 }, { time: 2, value: 1 }] })]), assets });
+    }, { doc: doc([track('voice', '01938900-0000-7000-8000-000000000001', { gainPoints: [{ time: 0, value: 0 }, { time: 2, value: 1 }] })]), assets });
     assert.equal(result.unallocated, 0);
     const audio = result.state.find(item => item.id === 'voice');
     assert.ok(audio, 'the preview must include the audio track');
@@ -178,8 +178,8 @@ test('two real tones mix through independent gain nodes and pause without mutati
             window.audioProbe = { preview, measure, before, doc, output, restore: () => { AudioContext.prototype.createGain = original; } };
             return { prepared: true };
         } catch (error) { await preview.dispose(); AudioContext.prototype.createGain = original; output.remove(); throw error; }
-    }, { doc: doc([track('low', 1, { start: 0, duration: 3, playbackRate: 1, volume: 0.5 }),
-        track('high', 2, { start: 0, duration: 3, playbackRate: 1, volume: 0.25 })]), assets });
+    }, { doc: doc([track('low', '01938900-0000-7000-8000-000000000001', { start: 0, duration: 3, playbackRate: 1, volume: 0.5 }),
+        track('high', '01938900-0000-7000-8000-000000000002', { start: 0, duration: 3, playbackRate: 1, volume: 0.25 })]), assets });
     assert.equal(result.prepared, true);
     await page.locator('#play').click();
     try {
@@ -208,8 +208,8 @@ test('two real tones mix through independent gain nodes and pause without mutati
 });
 
 test('a real video and a streaming audio track follow the same clock within one output frame', async () => {
-    const source = doc([track('sound', 1, { start: 0, duration: 3, playbackRate: 1.25 })]);
-    source.pages[0].elements.push(newElement('video', { id: 'visual', asset_id: 3, width: 64, height: 64, muted: true,
+    const source = doc([track('sound', '01938900-0000-7000-8000-000000000001', { start: 0, duration: 3, playbackRate: 1.25 })]);
+    source.pages[0].elements.push(newElement('video', { id: 'visual', asset_id: '01938900-0000-7000-8000-000000000003', width: 64, height: 64, muted: true,
         trimStart: 0.2, trimEnd: 3, sourceOffset: 0.3, playbackRate: 1.25, timing: { start: 0, duration: 3 } }));
     await page.evaluate(async ({ doc, assets }) => {
         const output = document.createElement('canvas'), preview = await AudioPreview.createTimelinePreview(output, { document: doc, assets });
@@ -228,7 +228,7 @@ test('a real video and a streaming audio track follow the same clock within one 
                 preview.pause(); window.avProbe.done = true;
             } catch (error) { window.avProbe.error = error.message; }
         };
-    }, { doc: source, assets: [...assets, { id: 3, kind: 'video', status: 'listo', duration: 4, preview_url: 'http://audio-preview.invalid/video.mp4' }] });
+    }, { doc: source, assets: [...assets, { id: '01938900-0000-7000-8000-000000000003', kind: 'video', status: 'listo', duration: 4, preview_url: 'http://audio-preview.invalid/video.mp4' }] });
     try {
         await page.locator('#play').click(); await page.waitForFunction(() => window.avProbe.done || window.avProbe.error);
         const result = await page.evaluate(() => ({ ...window.avProbe, preview: undefined }));

@@ -12,8 +12,8 @@ import {
     type ComposerBrand,
 } from './helpers';
 
-function seedSuggestionHistory(brandId: number, network = 'instagram') {
-    artisan(String.raw`$b = App\Models\Brand::withoutUserScope()->findOrFail(${brandId});
+function seedSuggestionHistory(brandId: string, network = 'instagram') {
+    artisan(String.raw`$b = App\Models\Brand::withoutUserScope()->where('uuid', '${brandId}')->firstOrFail();
         $u = App\Models\User::findOrFail($b->user_id);
         $account = App\Models\SocialAccount::ownedBy($u->id)->where('brand_id', $b->id)->where('network', '${network}')->firstOrFail();
         $at = Carbon\CarbonImmutable::instance(now())->setTimezone($b->timezone)->subWeeks(2)->startOfWeek()->setTime(10, 15)->utc();
@@ -101,7 +101,7 @@ test.describe('Mejor hora', { tag: '@responsive' }, () => {
         page.on('request', (request) => {
             if (
                 ['POST', 'PUT', 'PATCH'].includes(request.method()) &&
-                /\/(brands\/\d+\/posts|posts\/\d+)$/.test(new URL(request.url()).pathname)
+                /\/(brands\/[a-f0-9-]{36}\/posts|posts\/[a-f0-9-]{36})$/.test(new URL(request.url()).pathname)
             ) {
                 saves.push(request.url());
             }

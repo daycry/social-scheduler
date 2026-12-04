@@ -13,8 +13,8 @@ class PostWorkflowActivity extends Notification
     /** @param array<string, mixed> $extra */
     public function __construct(
         public readonly string $kind,
-        public readonly ?int $postId,
-        public readonly ?int $brandId,
+        public readonly ?string $postId,
+        public readonly ?string $brandId,
         public readonly string $brandName,
         public readonly string $message,
         public readonly string $excerpt = '',

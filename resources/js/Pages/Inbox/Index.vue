@@ -24,7 +24,7 @@ const props = defineProps({
     networks: { type: /** @type {import('vue').PropType<Pick<NetworkOption, 'value' | 'label'>[]>} */ (Array), default: () => [] },
     coverage: { type: /** @type {import('vue').PropType<InboxCoverage[]>} */ (Array), default: () => [] },
     saved_replies: { type: /** @type {import('vue').PropType<SavedReply[]>} */ (Array), default: () => [] },
-    assignees: { type: /** @type {import('vue').PropType<{ id: number; name: string }[]>} */ (Array), default: () => [] },
+    assignees: { type: /** @type {import('vue').PropType<{ id: string; name: string }[]>} */ (Array), default: () => [] },
     labels: { type: /** @type {import('vue').PropType<string[]>} */ (Array), default: () => [] },
     accounts: { type: /** @type {import('vue').PropType<InboxAccount[]>} */ (Array), required: true },
 });
@@ -68,7 +68,7 @@ const filterByCheckbox = (key, event) => {
     setFilter({ [key]: key === 'hidden' && !checked ? null : checked });
 };
 
-const selected = ref(/** @type {number[]} */ ([]));
+const selected = ref(/** @type {string[]} */ ([]));
 const allSelected = computed(() => list.value.length > 0 && list.value.every((c) => selected.value.includes(c.id)));
 /** @param {Event} event */
 const toggleAll = (event) => {
@@ -87,7 +87,7 @@ const assign = (c, event) => {
         router.post(route('inbox.assign', c.id), { assigned_user_id: event.currentTarget.value || null }, { preserveScroll: true });
     }
 };
-const newLabel = reactive(/** @type {Partial<Record<number, string>>} */ ({}));
+const newLabel = reactive(/** @type {Partial<Record<string, string>>} */ ({}));
 /** @param {InboxComment} c */
 const addLabel = (c) => {
     const label = (newLabel[c.id] ?? '').trim();
@@ -96,7 +96,7 @@ const addLabel = (c) => {
 };
 /** @param {InboxComment} c @param {string} label */
 const removeLabel = (c, label) => router.post(route('inbox.label', c.id), { label, remove: 1 }, { preserveScroll: true });
-/** @param {number | null} id */
+/** @param {string | null} id */
 const assigneeName = (id) => props.assignees.find((a) => a.id === id)?.name ?? null;
 
 const savedForm = useForm({ title: '', body: '' });
@@ -120,7 +120,7 @@ const saveCurrent = () => {
     saveReply();
 };
 
-const replying = reactive(/** @type {Partial<Record<number, boolean>>} */ ({}));
+const replying = reactive(/** @type {Partial<Record<string, boolean>>} */ ({}));
 // El servidor puede devolver errors.account, aunque la cuenta no es un campo editable.
 const form = useForm(/** @type {{ text: string; account?: never }} */ ({ text: '' }));
 /** @param {InboxComment} c */

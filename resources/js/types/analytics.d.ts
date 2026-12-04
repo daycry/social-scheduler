@@ -5,7 +5,7 @@ type MetricValue = number | null;
 type MetricValues = Partial<Record<string, MetricValue>>;
 
 export interface AnalyticsFilters {
-    brand_id: number | null;
+    brand_id: string | null;
     from: string;
     to: string;
     compare: 'none' | 'previous' | 'year';
@@ -113,7 +113,7 @@ interface MetricRates {
 }
 
 interface NetworkPost {
-    id: number;
+    id: string;
     text: string | null;
     content_type: string;
     published_at: string | null;
@@ -125,7 +125,7 @@ interface NetworkPost {
 
 export interface NetworkDetail {
     network: Pick<ConnectedNetwork, 'value' | 'label'>;
-    accounts: { id: number; name: string; username: string | null; status: string }[];
+    accounts: { id: string; name: string; username: string | null; status: string }[];
     period: Period;
     comparison: Period | null;
     growth: Growth & { previous: Growth | null };

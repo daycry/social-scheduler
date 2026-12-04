@@ -261,7 +261,7 @@ test('AV worker reports source replacement as requiring a new export and never l
     app(StudioAssets::class)->attach($this->user, $this->brand, $media->id);
     $planLease = app(StudioAvLeases::class)->claim($this->export->id, $this->export->render_state['generation']);
     $plan = ['frameCount' => 12, 'fps' => 12, 'duration' => 1, 'sampleRate' => 48000, 'segmentFrames' => 24, 'segmentCount' => 1,
-        'selection' => ['one'], 'assetIds' => [$media->id], 'fontIds' => [], 'audioAssetIds' => [],
+        'selection' => ['one'], 'assetIds' => [$media->uuid], 'fontIds' => [], 'audioAssetIds' => [],
         'render' => ['width' => 100, 'height' => 80, 'paddedWidth' => 100, 'paddedHeight' => 80, 'scale' => 1, 'quality' => 0.94]];
     app(StudioAvAcceptance::class)->accept($planLease, $plan);
     app(StudioAvQueue::class)->enqueue($this->export->id);
@@ -279,7 +279,7 @@ test('AV snapshot worker respects the caller deadline rather than opening a new 
     app(StudioAssets::class)->attach($this->user, $this->brand, $media->id);
     $planLease = app(StudioAvLeases::class)->claim($this->export->id, $this->export->render_state['generation']);
     $plan = ['frameCount' => 12, 'fps' => 12, 'duration' => 1, 'sampleRate' => 48000, 'segmentFrames' => 24, 'segmentCount' => 1,
-        'selection' => ['one'], 'assetIds' => [$media->id], 'fontIds' => [], 'audioAssetIds' => [],
+        'selection' => ['one'], 'assetIds' => [$media->uuid], 'fontIds' => [], 'audioAssetIds' => [],
         'render' => ['width' => 100, 'height' => 80, 'paddedWidth' => 100, 'paddedHeight' => 80, 'scale' => 1, 'quality' => 0.94]];
     app(StudioAvAcceptance::class)->accept($planLease, $plan);
     app(StudioAvQueue::class)->enqueue($this->export->id);
@@ -310,7 +310,7 @@ test('AV recovery publishes an accepted snapshot left by a crash before enqueuei
     $generation = $this->export->render_state['generation'];
     $planLease = app(StudioAvLeases::class)->claim($this->export->id, $generation);
     $plan = ['frameCount' => 12, 'fps' => 12, 'duration' => 1, 'sampleRate' => 48000, 'segmentFrames' => 24, 'segmentCount' => 1,
-        'selection' => ['one'], 'assetIds' => [$media->id], 'fontIds' => [], 'audioAssetIds' => [],
+        'selection' => ['one'], 'assetIds' => [$media->uuid], 'fontIds' => [], 'audioAssetIds' => [],
         'render' => ['width' => 100, 'height' => 80, 'paddedWidth' => 100, 'paddedHeight' => 80, 'scale' => 1, 'quality' => 0.94]];
     app(StudioAvAcceptance::class)->accept($planLease, $plan);
     $source = app(StudioAvLeases::class)->claim($this->export->id, $generation, 14);
@@ -437,7 +437,7 @@ test('AV actual database worker processes native deliveries through assembly and
         Artisan::call('queue:work', ['connection' => 'database', '--queue' => 'studio', '--once' => true, '--tries' => 1, '--timeout' => 100, '--sleep' => 0]);
     }
     expect($export->refresh()->status)->toBe('ready', $export->error ?? '')->and($export->media_ids)->toHaveCount(1);
-    expect(MediaAsset::withoutUserScope()->findOrFail($export->media_ids[0])->isReady())->toBeTrue();
+    expect(MediaAsset::withoutUserScope()->where('uuid', $export->media_ids[0])->firstOrFail()->isReady())->toBeTrue();
 })->with(['mp4', 'gif'])->skip(fn () => getenv('STUDIO_AV_NATIVE_TEST') !== '1', 'Explicit managed native runtime opt-in; no ONNX.');
 
 test('AV database worker snapshots and mixes a private real tone for MP4 while GIF does not copy unused music', function (string $format) {
@@ -453,7 +453,7 @@ test('AV database worker snapshots and mixes a private real tone for MP4 while G
         'size' => strlen($wav), 'declared_size' => strlen($wav), 'duration' => 1, 'audio_codec' => 'pcm_f32le', 'status' => MediaAsset::STATUS_READY]);
     app(StudioAssets::class)->attach($this->user, $this->brand, $media->id);
     $document = ['schema_version' => 2, 'width' => 100, 'height' => 80,
-        'timeline' => ['fps' => 12, 'audio_tracks' => [['id' => 'music', 'asset_id' => $media->id, 'start' => 0, 'duration' => 1]]],
+        'timeline' => ['fps' => 12, 'audio_tracks' => [['id' => 'music', 'asset_id' => $media->uuid, 'start' => 0, 'duration' => 1]]],
         'pages' => [['id' => 'one', 'duration' => 1, 'background' => '#ff0000', 'elements' => []]]];
     $design = app(StudioService::class)->create($this->user, $this->brand, ['name' => 'Tone', 'document' => $document]);
     $export = DesignExport::create(['user_id' => $this->user->id, 'brand_id' => $this->brand->id, 'design_id' => $design->id,

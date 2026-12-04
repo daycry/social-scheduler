@@ -7,6 +7,7 @@ use App\Models\Post;
 use App\Models\User;
 use App\Services\TrashService;
 use App\Support\CursorPage;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use InvalidArgumentException;
 use Laravel\Mcp\Request;
@@ -36,7 +37,7 @@ class ManageTrash extends SchedulerTool
     {
         return [
             'action' => $schema->string()->enum(['list', 'restore', 'delete_forever'])->required(),
-            'post_id' => $schema->integer()->description('restore, delete_forever'),
+            'post_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la publicación. restore, delete_forever'),
             'confirm' => $schema->boolean()->description('delete_forever: debe ser true; el borrado es irreversible'),
             'limit' => $schema->integer()->description('list: cuantas devolver (1-100, por defecto 50)'),
             'cursor' => $schema->string()->description('list: el next_cursor de la pagina anterior'),
@@ -59,10 +60,10 @@ class ManageTrash extends SchedulerTool
             throw new InvalidArgumentException('delete_forever elimina la publicacion para siempre y no se puede deshacer: confirm debe ser true tras la confirmacion humana. No se ha borrado nada.');
         }
 
-        $id = is_numeric($request->get('post_id')) ? (int) $request->get('post_id') : null;
-        $post = $id === null ? null : $trash->query($user)->find($id);
+        $id = $request->get('post_id');
+        $post = PublicId::query($trash->query($user), $id, 'post_id')->first();
         if ($post === null) {
-            $crossUser = $id !== null && Post::withoutUserScope()->onlyTrashed()->whereKey($id)->exists();
+            $crossUser = Post::withoutUserScope()->onlyTrashed()->where('uuid', $id)->exists();
 
             throw new NotOwned('Publicacion no encontrada en la papelera.', 'post', $id, $crossUser);
         }
@@ -70,7 +71,7 @@ class ManageTrash extends SchedulerTool
         if ($action === 'delete_forever') {
             $trash->forceDelete($user, $post);
 
-            return ['id' => $post->id, 'deleted' => true];
+            return ['id' => $post->uuid, 'deleted' => true];
         }
 
         return ['restored' => true] + $this->presentPost($trash->restore($user, $post));

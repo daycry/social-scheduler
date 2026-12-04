@@ -1,7 +1,7 @@
 <script setup>
 import { Link } from '@inertiajs/vue3';
 
-/** @typedef {{ id: number | string, name?: string | null, help?: string | null, brand_id?: number | null }} PermissionNoticeItem */
+/** @typedef {{ id: string, name?: string | null, help?: string | null, brand_id?: string | null }} PermissionNoticeItem */
 
 /**
  * Aviso único de «falta un permiso» (T-22), común al inbox y a Meta Ads: tarjeta ámbar con el motivo, los pasos (texto de

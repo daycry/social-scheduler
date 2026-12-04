@@ -13,6 +13,7 @@ use App\Services\CalendarService;
 use App\Services\CalendarViewService;
 use App\Support\CsvWriter;
 use App\Support\CurrentBrand;
+use App\Support\PublicId;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -43,12 +44,12 @@ class ExportController extends Controller
     public function analytics(Request $request): StreamedResponse
     {
         $data = $request->validate([
-            'brand_id' => ['nullable', 'integer'],
+            'brand_id' => ['nullable', PublicId::FORMAT],
             'compare' => ['nullable', 'in:'.implode(',', Period::COMPARE_MODES)],
         ]);
 
         $user = $request->user();
-        $brand = ! empty($data['brand_id']) ? (CurrentBrand::brands($request)->firstWhere('id', (int) $data['brand_id']) ?? abort(404)) : null;
+        $brand = ! empty($data['brand_id']) ? (CurrentBrand::brands($request)->firstWhere('uuid', $data['brand_id']) ?? abort(404)) : null;
 
         try {
             $period = Period::fromInput($request->only(['from', 'to']), $brand?->timezone);
@@ -104,18 +105,20 @@ class ExportController extends Controller
     {
         $filters = $request->validate([
             'date' => ['nullable', 'date_format:Y-m-d'],
-            'brand_id' => ['nullable', 'integer'],
+            'brand_id' => ['nullable', PublicId::FORMAT],
             'network' => ['nullable', 'string', 'max:20'],
             'status' => ['nullable', 'string', 'max:20'],
             'q' => ['nullable', 'string', 'max:100'],
-            'saved_view' => ['nullable', 'integer'],
+            'saved_view' => ['nullable', PublicId::FORMAT],
         ]);
         $user = $request->user();
 
         if (! empty($filters['saved_view'])) {
             // Misma regla que el calendario: la vista guardada manda sobre marca, red y estado de la URL; la fecha se conserva.
-            $saved = CalendarView::query()->findOrFail((int) $filters['saved_view']);
+            $saved = CalendarView::query()->where('uuid', $filters['saved_view'])->firstOrFail();
             $filters = array_merge(array_diff_key($filters, array_flip(['brand_id', 'network', 'status'])), $this->views->filtersFor($user, $saved));
+        } elseif (isset($filters['brand_id'])) {
+            $filters['brand_id'] = (CurrentBrand::brands($request)->firstWhere('uuid', $filters['brand_id']) ?? abort(404))->id;
         }
 
         try {

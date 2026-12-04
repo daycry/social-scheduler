@@ -38,7 +38,7 @@ const { createChartFabric } = await import('../../resources/js/Studio/chart-rend
 hook.deregister();
 delete globalThis.__t12Fabric;
 const { createTimelinePreview } = await import('../../resources/js/Studio/timeline-preview.js');
-const binding = { dataset: { id: 1, revision: 1, sha256: 'a'.repeat(64) }, category_column: 'c', series_columns: ['v'] };
+const binding = { dataset: { id: '01938900-0000-7000-8000-000000000001', revision: 1, sha256: 'a'.repeat(64) }, category_column: 'c', series_columns: ['v'] };
 const chart = title => ({ binding, style: { title } });
 const handle = prepareBarChart(binding, { ...binding.dataset, table: { columns: [{ id: 'c', label: 'C' }, { id: 'v', label: 'V' }], rows: [{ id: 'r', values: ['A', datasetNumber('2.00')] }] } });
 const resources = {
@@ -204,18 +204,18 @@ test('timeline preflights complete document once before creating any output surf
 });
 test('static v1 render resolves only the drawn page and leaves hidden offline references untouched', async () => {
     const d = doc();
-    const hiddenChart = { binding: { ...binding, dataset: { ...binding.dataset, id: 2 } } };
+    const hiddenChart = { binding: { ...binding, dataset: { ...binding.dataset, id: '01938900-0000-7000-8000-000000000002' } } };
     d.pages.push({ ...d.pages[0], id: 'hidden_page', elements: [newElement('chart', { id: 'hidden_chart', chart: hiddenChart })] });
     const before = JSON.stringify(d), resolved = [], prepared = [];
     const offline = {
         describe: resources.describe,
-        resolve: async ref => { resolved.push(ref.id); if (ref.id !== 1) throw Error('Hidden B has no offline descriptor'); return { table: { rows: [null] } }; },
-        prepare: async binding => { prepared.push(binding.dataset.id); if (binding.dataset.id !== 1) throw Error('Hidden B prepared'); return handle; },
+        resolve: async ref => { resolved.push(ref.id); if (ref.id !== binding.dataset.id) throw Error('Hidden B has no offline descriptor'); return { table: { rows: [null] } }; },
+        prepare: async binding => { prepared.push(binding.dataset.id); if (binding.dataset.id !== '01938900-0000-7000-8000-000000000001') throw Error('Hidden B prepared'); return handle; },
     };
     const old = globalThis.document; globalThis.document = { createElement: () => ({}) };
     try {
         const scene = await renderStudioPage(d, d.pages[0].id, [], [], { chartResources: offline });
-        assert.deepEqual(resolved, [1]); assert.deepEqual(prepared, [1]);
+        assert.deepEqual(resolved, [binding.dataset.id]); assert.deepEqual(prepared, [binding.dataset.id]);
         assert.equal(scene.canvas.getObjects().length, 1); assert.equal(JSON.stringify(d), before);
         await scene.dispose();
     } finally { if (old === undefined) delete globalThis.document; else globalThis.document = old; }
@@ -226,7 +226,7 @@ test('static v2 already sampled single-page view remains unchanged by page prefl
     const old = globalThis.document; globalThis.document = { createElement: () => ({}) };
     try {
         const scene = await renderStudioPage(d, d.pages[0].id, [], [], { chartResources: { ...resources, resolve: async ref => { resolved.push(ref.id); return resources.resolve(ref); } } });
-        assert.deepEqual(resolved, [1]); assert.equal(JSON.stringify(d), before); await scene.dispose();
+        assert.deepEqual(resolved, [binding.dataset.id]); assert.equal(JSON.stringify(d), before); await scene.dispose();
     } finally { if (old === undefined) delete globalThis.document; else globalThis.document = old; }
 });
 test('B1 concurrent chart inserts publish only one when their combined bound exceeds page quota', async () => {
@@ -264,9 +264,9 @@ test('B3 mixed chart and video common edit preserves the playing visible source 
     globalThis.requestAnimationFrame = () => 1; globalThis.cancelAnimationFrame = () => {};
     let adapter;
     try {
-        const d = doc(); d.pages[0].elements.push(newElement('video', { id: 'video_layer', asset_id: 7, width: 400, height: 300 }));
+        const d = doc(); d.pages[0].elements.push(newElement('video', { id: 'video_layer', asset_id: '01938900-0000-7000-8000-000000000007', width: 400, height: 300 }));
         let failChart = false;
-        adapter = await createStudioCanvas({}, { document: d, assets: [{ id: 7, kind: 'video', status: 'ready', studio_url: '/video/7' }], chartResources: { ...resources, prepare: async () => { if (failChart) throw Error('chart revision unavailable'); return handle; } } });
+        adapter = await createStudioCanvas({}, { document: d, assets: [{ id: '01938900-0000-7000-8000-000000000007', kind: 'video', status: 'ready', studio_url: '/video/7' }], chartResources: { ...resources, prepare: async () => { if (failChart) throw Error('chart revision unavailable'); return handle; } } });
         const original = adapter.canvas.getObjects().find(o => o.studioId === 'video_layer');
         adapter.select(['chart_layer', 'video_layer']); await adapter.updateSelection({ opacity: 0.4 });
         const visible = adapter.canvas.getObjects().find(o => o.studioId === 'video_layer');

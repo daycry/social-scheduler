@@ -37,7 +37,7 @@ class ListAccounts extends SchedulerTool
     {
         $brand = $this->brandFrom($request, $user);
 
-        return ['brand_id' => $brand->id, 'brand_name' => $brand->name, 'accounts' => app(SocialAccountService::class)->listForBrand($user, $brand)
+        return ['brand_id' => $brand->uuid, 'brand_name' => $brand->name, 'accounts' => app(SocialAccountService::class)->listForBrand($user, $brand)
             ->map(fn (SocialAccount $a) => app(AccountPresenter::class)->present($a))->values()->all()];
     }
 }

@@ -28,7 +28,7 @@ class Site extends Model
 
     protected $guarded = ['id'];
 
-    protected $hidden = ['password_hash'];
+    protected $hidden = ['password_hash', 'draft', 'published'];
 
     protected function casts(): array
     {

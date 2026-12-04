@@ -81,7 +81,7 @@ test('PushSubscription: device subscriptions are owner scoped encrypted and revo
     $other = User::factory()->create();
     $endpoint = 'https://push.example.test/subscription-one';
     $this->actingAs($owner)->post('/profile/push-subscriptions', [
-        'endpoint' => $endpoint, 'keys' => $keys, 'device_name' => 'Navegador uno', 'user_id' => $other->id,
+        'endpoint' => $endpoint, 'keys' => $keys, 'device_name' => 'Navegador uno', 'user_id' => $other->uuid,
     ])->assertRedirect()->assertSessionHasNoErrors();
     $subscription = PushSubscription::ownedBy($owner->id)->sole();
     expect($subscription->user_id)->toBe($owner->id)->and($subscription->endpoint)->toBe($endpoint)
@@ -89,9 +89,9 @@ test('PushSubscription: device subscriptions are owner scoped encrypted and revo
         ->and($subscription->getRawOriginal('keys'))->not->toContain($keys['auth']);
     $response = $this->get('/profile/notifications')->assertOk();
     $row = $response->inertiaProps('subscriptions.0');
-    expect($row['id'])->toBe($subscription->id)->and($row)->not->toHaveKey('endpoint')->not->toHaveKey('keys');
-    $this->actingAs($other)->delete('/profile/push-subscriptions/'.$subscription->id)->assertNotFound();
-    $this->actingAs($owner)->delete('/profile/push-subscriptions/'.$subscription->id)->assertRedirect();
+    expect($row['id'])->toBe($subscription->uuid)->and($row)->not->toHaveKey('endpoint')->not->toHaveKey('keys');
+    $this->actingAs($other)->delete('/profile/push-subscriptions/'.$subscription->uuid)->assertNotFound();
+    $this->actingAs($owner)->delete('/profile/push-subscriptions/'.$subscription->uuid)->assertRedirect();
     expect(PushSubscription::withoutUserScope()->count())->toBe(0);
     Http::assertNothingSent();
 });
@@ -115,10 +115,10 @@ test('PushSubscription: reactivating an owned endpoint restores a missing device
     $data = ['endpoint' => 'https://push.example.test/restore', 'keys' => $keys, 'device_name' => 'Actual'];
     $current = app(PushSubscriptions::class)->subscribe($owner, $data);
     $other = app(PushSubscriptions::class)->subscribe($owner, array_replace($data, ['endpoint' => 'https://push.example.test/other']));
-    $this->actingAs($owner)->post('/profile/push-subscriptions', $data)->assertRedirect()->assertCookie('push_device', (string) $current->id);
+    $this->actingAs($owner)->post('/profile/push-subscriptions', $data)->assertRedirect()->assertCookie('push_device', $current->uuid);
     expect(PushSubscription::ownedBy($owner->id)->count())->toBe(2);
-    $response = $this->withCookie('push_device', (string) $current->id)->get('/profile/notifications')->assertOk();
-    expect(collect($response->inertiaProps('subscriptions'))->firstWhere('id', $current->id)['current'])->toBeTrue();
+    $response = $this->withCookie('push_device', $current->uuid)->get('/profile/notifications')->assertOk();
+    expect(collect($response->inertiaProps('subscriptions'))->firstWhere('id', $current->uuid)['current'])->toBeTrue();
     $cookie = collect($response->headers->getCookies())->first(fn ($cookie) => $cookie->getName() === 'push_device');
     expect($cookie)->not->toBeNull()->and($cookie->getExpiresTime())->toBeGreaterThan(now()->addYear()->timestamp);
     $this->post('/logout')->assertRedirect();
@@ -148,7 +148,7 @@ test('PushSubscription: a storage outage does not prevent logout or retain the d
             throw new RuntimeException('Private storage failure detail.');
         }
     });
-    $this->actingAs($owner)->withCookie('push_device', (string) $current->id)->post('/logout')
+    $this->actingAs($owner)->withCookie('push_device', $current->uuid)->post('/logout')
         ->assertRedirect()->assertCookieExpired('push_device');
     $this->assertGuest();
     expect($current->fresh())->not->toBeNull();
@@ -197,7 +197,7 @@ test('PushSubscription: logout revokes only this consenting device and leaves ot
     $this->actingAs($owner)->post('/profile/push-subscriptions', $data)->assertRedirect();
     $current = PushSubscription::ownedBy($owner->id)->sole();
     $this->post('/profile/push-subscriptions', array_replace($data, ['endpoint' => 'https://push.example.test/two']))->assertRedirect();
-    $this->withCookie('push_device', (string) $current->id)->post('/logout')->assertRedirect();
+    $this->withCookie('push_device', $current->uuid)->post('/logout')->assertRedirect();
     expect(PushSubscription::ownedBy($owner->id)->pluck('endpoint')->all())->toBe(['https://push.example.test/two']);
 });
 

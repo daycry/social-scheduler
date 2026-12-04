@@ -116,7 +116,9 @@ test.describe('Exportar mis datos', { tag: '@responsive' }, () => {
 
         await page.goto('/notifications');
         await settle(page);
-        const notice = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Tu exportación de datos está lista', exact: true }) });
+        const notice = page
+            .getByRole('article')
+            .filter({ has: page.getByRole('heading', { name: 'Tu exportación de datos está lista', exact: true }) });
         await expect(notice).toContainText('Ya puedes descargar el ZIP con tus datos.');
         await notice.getByRole('link', { name: 'Ver exportación', exact: true }).click();
         await page.waitForURL(/\/profile\/export$/);
@@ -139,7 +141,7 @@ test.describe('Exportar mis datos', { tag: '@responsive' }, () => {
         expect(text, 'datos de otro usuario').not.toContain(otherEmail);
         for (const secret of secretsOf(user.email)) expect(text, 'secreto en el ZIP').not.toContain(secret);
         const manifest = JSON.parse(entries.get('manifest.json')!.toString('utf8'));
-        expect(manifest.format_version).toBe(1);
+        expect(manifest.format_version).toBe(2);
 
         await expect(page.getByTestId('export-status')).toHaveText('Lista para descargar');
         await page.screenshot({ path: info.outputPath('full-export-final.png'), fullPage: true });

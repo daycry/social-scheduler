@@ -26,7 +26,7 @@ beforeEach(function () {
 });
 
 test('list_accounts ofrece las cuentas y los tipos de Bluesky y Threads', function () {
-    [$err, $data] = $this->callTool($this->key, 'list_accounts', ['brand_id' => $this->brand->id]);
+    [$err, $data] = $this->callTool($this->key, 'list_accounts', ['brand_id' => $this->brand->uuid]);
     $by = collect($data['accounts'])->keyBy('network');
 
     expect($err)->toBeFalse()
@@ -37,8 +37,8 @@ test('list_accounts ofrece las cuentas y los tipos de Bluesky y Threads', functi
 
 test('create_post valida Threads con el mismo mensaje que el compositor y acepta el texto dentro del limite', function () {
     $args = fn (string $text) => [
-        'brand_id' => $this->brand->id, 'text' => $text, 'scheduled_at' => '2026-11-02 10:00', 'schedule' => true,
-        'targets' => [['account_id' => $this->threads->id, 'content_type' => 'threads_text']],
+        'brand_id' => $this->brand->uuid, 'text' => $text, 'scheduled_at' => '2026-11-02 10:00', 'schedule' => true,
+        'targets' => [['account_id' => $this->threads->uuid, 'content_type' => 'threads_text']],
     ];
 
     // 250 banderas: 500 puntos de codigo pero 2.000 bytes; el conteo conservador de Threads las rechaza.
@@ -47,7 +47,7 @@ test('create_post valida Threads con el mismo mensaje que el compositor y acepta
 
     $web = $this->actingAs($this->user)->postJson(route('brands.posts.validate', $this->brand), [
         'text' => str_repeat("\u{1F1EA}\u{1F1F8}", 250), 'schedule' => false, 'media' => [],
-        'targets' => [['account_id' => $this->threads->id, 'content_type' => 'threads_text']],
+        'targets' => [['account_id' => $this->threads->uuid, 'content_type' => 'threads_text']],
     ])->json('errors');
     expect(json_encode($web, JSON_UNESCAPED_UNICODE))->toContain('admite como maximo 500');
 
@@ -67,9 +67,9 @@ test('tools/list ofrece 30 herramientas en la primera página y las instruccione
 
 test('get_stats y get_best_times aceptan Bluesky y Threads', function () {
     foreach (['bluesky', 'threads'] as $network) {
-        [$err] = $this->callTool($this->key, 'get_stats', ['brand_id' => $this->brand->id, 'network' => $network]);
+        [$err] = $this->callTool($this->key, 'get_stats', ['brand_id' => $this->brand->uuid, 'network' => $network]);
         expect($err)->toBeFalse($network);
-        [$err] = $this->callTool($this->key, 'get_best_times', ['brand_id' => $this->brand->id, 'network' => $network]);
+        [$err] = $this->callTool($this->key, 'get_best_times', ['brand_id' => $this->brand->uuid, 'network' => $network]);
         expect($err)->toBeFalse($network);
     }
 });
@@ -78,12 +78,12 @@ test('create_post con 301 grafemas en Bluesky falla con EXACTAMENTE el mismo men
     $text = str_repeat('a', 301);
 
     [$err, $mcp] = $this->callTool($this->key, 'create_post', [
-        'brand_id' => $this->brand->id, 'text' => $text, 'scheduled_at' => '2026-11-02 10:00', 'schedule' => true,
-        'targets' => [['account_id' => $this->bsky->id, 'content_type' => 'bluesky_post']],
+        'brand_id' => $this->brand->uuid, 'text' => $text, 'scheduled_at' => '2026-11-02 10:00', 'schedule' => true,
+        'targets' => [['account_id' => $this->bsky->uuid, 'content_type' => 'bluesky_post']],
     ]);
     $web = $this->actingAs($this->user)->postJson(route('brands.posts.validate', $this->brand), [
         'text' => $text, 'schedule' => false, 'media' => [],
-        'targets' => [['account_id' => $this->bsky->id, 'content_type' => 'bluesky_post']],
+        'targets' => [['account_id' => $this->bsky->uuid, 'content_type' => 'bluesky_post']],
     ])->json('errors');
 
     $messages = collect($web)->flatten()->filter(fn ($m) => is_string($m) && str_contains($m, '301'))->values();
@@ -96,19 +96,20 @@ test('create_post con 301 grafemas en Bluesky falla con EXACTAMENTE el mismo men
 test('CA-02 literal: web y MCP aceptan 300 grafemas con emoji compuesto y rechazan 301 con el mismo mensaje', function () {
     $text = str_repeat('a', 299)."\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{200D}\u{1F466}";
     $args = fn (string $value) => [
-        'brand_id' => $this->brand->id, 'text' => $value, 'scheduled_at' => '2026-11-02 10:00', 'schedule' => true, 'media' => [],
-        'targets' => [['account_id' => $this->bsky->id, 'content_type' => 'bluesky_post']],
+        'brand_id' => $this->brand->uuid, 'text' => $value, 'scheduled_at' => '2026-11-02 10:00', 'schedule' => true, 'media' => [],
+        'targets' => [['account_id' => $this->bsky->uuid, 'content_type' => 'bluesky_post']],
     ];
 
-    $this->actingAs($this->user)->postJson(route('brands.posts.validate', $this->brand), $args($text))->assertOk()->assertJsonPath('errors', []);
-    $this->post(route('brands.posts.store', $this->brand), $args($text))->assertRedirect()->assertSessionHasNoErrors();
+    $webArgs = fn (string $value) => $args($value);
+    $this->actingAs($this->user)->postJson(route('brands.posts.validate', $this->brand), $webArgs($text))->assertOk()->assertJsonPath('errors', []);
+    $this->post(route('brands.posts.store', $this->brand), $webArgs($text))->assertRedirect()->assertSessionHasNoErrors();
     expect(Post::withoutUserScope()->where('text', $text)->count())->toBe(1);
     [$error] = $this->callTool($this->key, 'create_post', $args($text));
     expect($error)->toBeFalse()->and(Post::withoutUserScope()->where('text', $text)->count())->toBe(2);
 
     $invalid = $text.'a';
-    $web = $this->actingAs($this->user)->postJson(route('brands.posts.validate', $this->brand), $args($invalid))->assertOk()->json('errors');
-    $this->post(route('brands.posts.store', $this->brand), $args($invalid))->assertSessionHasErrors('targets.0');
+    $web = $this->actingAs($this->user)->postJson(route('brands.posts.validate', $this->brand), $webArgs($invalid))->assertOk()->json('errors');
+    $this->post(route('brands.posts.store', $this->brand), $webArgs($invalid))->assertSessionHasErrors('targets.0');
     [$error, $message] = $this->callTool($this->key, 'create_post', $args($invalid));
     $webMessage = $web['targets.0'][0];
     expect($error)->toBeTrue()->and($webMessage)->toContain('301 caracteres')

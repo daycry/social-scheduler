@@ -31,7 +31,7 @@ test.describe('Estado del sistema', { tag: '@responsive' }, () => {
         );
         cleanComposerBrands(operator.email);
         const brand = seedComposerBrand(operator.email, `system-status-${stamp()}`);
-        const quotaOutput = artisan(String.raw`$b=App\Models\Brand::withoutUserScope()->findOrFail(${brand.id});
+        const quotaOutput = artisan(String.raw`$b=App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail();
             $a=App\Models\SocialAccount::withoutUserScope()->where('brand_id',$b->id)->where('network','instagram')->firstOrFail();
             $a->forceFill(['access_token'=>'SYSTEM-PRIVATE-UI-TOKEN','token_expires_at'=>now()->addDay(),'refresh_expires_at'=>null,'data_access_expires_at'=>now()->addDays(7)])->save();
             Illuminate\Support\Facades\Cache::forget(App\Support\HealthCheck::HEARTBEAT_KEY);

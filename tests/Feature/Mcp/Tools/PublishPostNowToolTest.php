@@ -30,8 +30,8 @@ beforeEach(function () {
 function mcpDraft(string $key): array
 {
     [, $post] = test()->callTool($key, 'create_post', [
-        'brand_id' => test()->brand->id, 'text' => 'Hola', 'schedule' => false,
-        'targets' => [['account_id' => test()->fb->id, 'content_type' => 'facebook_text']],
+        'brand_id' => test()->brand->uuid, 'text' => 'Hola', 'schedule' => false,
+        'targets' => [['account_id' => test()->fb->uuid, 'content_type' => 'facebook_text']],
     ]);
 
     return $post;
@@ -65,16 +65,16 @@ test('PublishPostNowTool: un post de otro usuario responde igual que uno inexist
     $other = $this->mcpKey(User::factory()->create());
 
     [$errF, $msgF] = $this->callTool($other, 'publish_post_now', ['post_id' => $draft['id']]);
-    [$errM, $msgM] = $this->callTool($other, 'publish_post_now', ['post_id' => 999999]);
+    [$errM, $msgM] = $this->callTool($other, 'publish_post_now', ['post_id' => '01938900-0000-7000-8000-000000999999']);
 
     expect($errF)->toBeTrue()->and($errM)->toBeTrue()->and($msgF)->toBe($msgM);
-    expect(Post::withoutUserScope()->find($draft['id'])->status)->toBe(PostStatus::Draft);
+    expect(Post::withoutUserScope()->where('uuid', $draft['id'])->first()->status)->toBe(PostStatus::Draft);
     Queue::assertNothingPushed();
 });
 
 test('PublishPostNowTool: un post no editable se rechaza con el mismo error que update_post', function () {
     $draft = mcpDraft($this->key);
-    Post::withoutUserScope()->find($draft['id'])->targets()->first()->forceFill(['status' => PostStatus::Publishing])->save();
+    Post::withoutUserScope()->where('uuid', $draft['id'])->first()->targets()->first()->forceFill(['status' => PostStatus::Publishing])->save();
 
     [$errNow, $msgNow] = $this->callTool($this->key, 'publish_post_now', ['post_id' => $draft['id']]);
     [$errUpd, $msgUpd] = $this->callTool($this->key, 'update_post', ['post_id' => $draft['id'], 'schedule' => false, 'text' => 'x']);
@@ -85,7 +85,7 @@ test('PublishPostNowTool: un post no editable se rechaza con el mismo error que 
 
 test('PublishPostNowTool: con errores de contenido se rechaza con los mismos mensajes que al programar', function () {
     $draft = mcpDraft($this->key);
-    Post::withoutUserScope()->find($draft['id'])->forceFill(['text' => str_repeat('a', 63207)])->save();
+    Post::withoutUserScope()->where('uuid', $draft['id'])->first()->forceFill(['text' => str_repeat('a', 63207)])->save();
 
     [$err, $msg] = $this->callTool($this->key, 'publish_post_now', ['post_id' => $draft['id']]);
 
@@ -95,8 +95,8 @@ test('PublishPostNowTool: con errores de contenido se rechaza con los mismos men
 
 test('PublishPostNowTool: create_post admite publish_now (sin fecha) y encola', function () {
     [$err, $post] = $this->callTool($this->key, 'create_post', [
-        'brand_id' => $this->brand->id, 'text' => 'Ya', 'schedule' => false, 'publish_now' => true,
-        'targets' => [['account_id' => $this->fb->id, 'content_type' => 'facebook_text']],
+        'brand_id' => $this->brand->uuid, 'text' => 'Ya', 'schedule' => false, 'publish_now' => true,
+        'targets' => [['account_id' => $this->fb->uuid, 'content_type' => 'facebook_text']],
     ]);
 
     expect($err)->toBeFalse()->and($post['status'])->toBe('programada');
@@ -105,8 +105,8 @@ test('PublishPostNowTool: create_post admite publish_now (sin fecha) y encola', 
 
 test('PublishPostNowTool: publish_now junto con scheduled_at se rechaza', function () {
     [$err, $msg] = $this->callTool($this->key, 'create_post', [
-        'brand_id' => $this->brand->id, 'text' => 'Ya', 'schedule' => false, 'publish_now' => true, 'scheduled_at' => '2026-12-01 10:00',
-        'targets' => [['account_id' => $this->fb->id, 'content_type' => 'facebook_text']],
+        'brand_id' => $this->brand->uuid, 'text' => 'Ya', 'schedule' => false, 'publish_now' => true, 'scheduled_at' => '2026-12-01 10:00',
+        'targets' => [['account_id' => $this->fb->uuid, 'content_type' => 'facebook_text']],
     ]);
 
     expect($err)->toBeTrue()->and($msg)->toContain('scheduled_at');

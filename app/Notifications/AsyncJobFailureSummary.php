@@ -34,8 +34,8 @@ class AsyncJobFailureSummary extends Notification
             'noun' => $noun,
             'title' => 'Y '.$count.($count === 1 ? ' fallo más' : ' fallos más').' de '.$noun.' en la última hora',
             'message' => 'Para no llenar tus avisos solo se muestran los primeros; abre la sección para ver el detalle de los demás.',
-            'brand_id' => $brandId,
-            'url' => $url,
+            'brand_id' => AsyncJobReferences::brandUuid($brandId),
+            'url' => AsyncJobReferences::url($url),
         ];
     }
 }

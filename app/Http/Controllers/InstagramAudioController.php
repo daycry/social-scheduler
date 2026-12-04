@@ -14,10 +14,10 @@ class InstagramAudioController extends Controller
 {
     public function __construct(private readonly InstagramAudio $catalog) {}
 
-    public function __invoke(Request $request, Brand $brand, int $account, ?string $audio = null): JsonResponse
+    public function __invoke(Request $request, Brand $brand, string $account, ?string $audio = null): JsonResponse
     {
         Ownership::assert($brand, $request->user());
-        $account = SocialAccount::ownedBy($request->user()->id)->where('brand_id', $brand->id)->findOrFail($account);
+        $account = SocialAccount::ownedBy($request->user()->id)->where('brand_id', $brand->id)->where('uuid', $account)->firstOrFail();
         $data = $request->validate(['q' => ['nullable', 'string', 'max:200'], 'type' => ['nullable', 'in:all,music,original_sound'], 'cursor' => ['nullable', 'string', 'max:8192']]);
         try {
             return response()->json($audio === null

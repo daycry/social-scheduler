@@ -73,7 +73,7 @@ final class StudioBatchExport
                 $ids[] = ($item['export'] ?? $this->renderer->export($user, $design, $request, ['fit' => $item['fit'], 'batch' => $item['fingerprint']]))->id;
             }
 
-            $rows = DesignExport::ownedBy($user->id)->select(['id', 'user_id', 'brand_id', 'design_id', 'revision', 'format', 'pages', 'media_ids', 'options', 'status', 'error', 'disk', 'path', 'render_progress', 'created_at', 'updated_at'])
+            $rows = DesignExport::ownedBy($user->id)->select(['id', 'uuid', 'user_id', 'brand_id', 'design_id', 'revision', 'format', 'pages', 'media_ids', 'options', 'status', 'error', 'disk', 'path', 'render_progress', 'created_at', 'updated_at'])
                 ->whereIn('id', $ids)->get()->keyBy('id');
 
             return ['exports' => $this->exports->presentMany($user, collect($ids)->map(fn (int $id) => $rows[$id])), 'created' => $missing, 'reused' => count($plan) - $missing];
@@ -107,6 +107,6 @@ final class StudioBatchExport
         }
         $ids = $export->media_ids ?? [];
 
-        return $export->status === 'ready' && $ids !== [] && MediaAsset::ownedBy($user->id)->whereIn('id', $ids)->count() === count($ids);
+        return $export->status === 'ready' && $ids !== [] && MediaAsset::ownedBy($user->id)->whereIn('uuid', $ids)->count() === count($ids);
     }
 }

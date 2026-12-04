@@ -86,9 +86,9 @@ test('v1 is upgraded only in captured session copy',async()=>{
 });
 test('renderer receives exact v2 transitions, timing, captions and brand resources; notes are captured text',async()=>{
  const input=doc();input.pages[0].notes='🎵\n<b>plain</b>  ';input.pages[1].notes='second';
- input.timeline.audio_tracks=[{id:'music',asset_id:7,start:0,duration:1}];
+ input.timeline.audio_tracks=[{id:'music',asset_id:'01938900-0000-7000-8000-000000000007',start:0,duration:1}];
  input.timeline.captions={style:{fontSize:20,position:'bottom'},cues:[{id:'cue',start:.1,end:.5,text:'Caption Ω'}]};
- const assets=[{id:7}],fonts=[{id:8}],chartResources={brand:9};let captured;
+ const assets=[{id:'01938900-0000-7000-8000-000000000007'}],fonts=[{id:'01938900-0000-7000-8000-000000000008'}],chartResources={brand:9};let captured;
  const f=fixture({document:input,assets,fonts,chartResources,createRenderer:async(_canvas,options)=>{captured=options;return {seek:async()=>({}),pause(){},async dispose(){}};}});
  await f.player.ready();assert.deepEqual(captured.document,validateDocument(input));
  assert.equal(captured.assets,assets);assert.equal(captured.fonts,fonts);assert.equal(captured.chartResources,chartResources);

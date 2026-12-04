@@ -64,9 +64,9 @@ class FirstCommentFailed extends Notification implements ShouldQueue
     {
         return [
             'type' => 'first_comment_failed',
-            'post_id' => $this->postId,
-            'post_target_id' => $this->targetId,
-            'brand_id' => $this->brandId,
+            'post_id' => Post::withoutUserScope()->whereKey($this->postId)->value('uuid'),
+            'post_target_id' => PostTarget::withoutUserScope()->whereKey($this->targetId)->value('uuid'),
+            'brand_id' => Brand::withoutUserScope()->whereKey($this->brandId)->value('uuid'),
             'brand_name' => $this->brandName,
             'network' => $this->networkValue,
             'network_label' => $this->networkLabel,

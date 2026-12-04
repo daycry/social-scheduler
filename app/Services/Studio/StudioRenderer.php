@@ -138,10 +138,11 @@ class StudioRenderer
         $download = $this->files->packageDownload($export, $revision, $paths, $directory);
 
         DB::transaction(function () use ($user, $brand, $mediaIds, $export, $download): void {
+            $mediaUuids = [];
             foreach ($mediaIds as $id) {
-                $this->assets->attach($user, $brand, $id);
+                $mediaUuids[] = $this->assets->attach($user, $brand, $id)->uuid;
             }
-            $export->forceFill(['status' => 'ready', 'disk' => 'local', 'path' => $download, 'media_ids' => $mediaIds, 'error' => null])->save();
+            $export->forceFill(['status' => 'ready', 'disk' => 'local', 'path' => $download, 'media_ids' => $mediaUuids, 'error' => null])->save();
             DB::afterCommit(fn () => $this->notifier->exportDone($export));
         });
     }
@@ -193,7 +194,7 @@ class StudioRenderer
         $disk = Storage::disk('local');
         ['assets' => $assets, 'fonts' => $fonts, 'chartFiles' => $chartFiles] = $this->resources->prepare($user, $brand, $document, $pageIds, $times, $directory);
         $disk->makeDirectory($directory);
-        $input = ['document' => $document, 'assets' => $assets, 'fonts' => $fonts, 'brandId' => (int) $brand->id, 'chartFiles' => $chartFiles,
+        $input = ['document' => $document, 'assets' => $assets, 'fonts' => $fonts, 'brandId' => $brand->uuid, 'chartFiles' => $chartFiles,
             'format' => $format, 'pageIds' => $pageIds] + $options;
         $result = Process::path(base_path())->timeout(100)->input(json_encode($input, JSON_THROW_ON_ERROR))->run([
             config('studio.node', 'node'), base_path('scripts/studio/render.mjs'), $disk->path($directory),

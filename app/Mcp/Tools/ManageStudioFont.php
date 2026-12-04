@@ -3,8 +3,10 @@
 namespace App\Mcp\Tools;
 
 use App\Mcp\Abilities;
+use App\Models\Studio\StudioFont;
 use App\Models\User;
 use App\Services\Studio\StudioFonts;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -16,7 +18,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 #[Name('manage_studio_font')]
-#[Description('Gestiona tipografías privadas de la marca. Prefiere import_url para TTF, OTF, WOFF o WOFF2 de hasta 8 MiB. list devuelve id, family y weight por cara. Usa el id como font_id en el documento. delete devuelve 409 si hay referencias. list/get y file_url requieren designs:read. Los cambios requieren designs:write.')]
+#[Description('Gestiona tipografías privadas de la marca. Prefiere import_url para TTF, OTF, WOFF o WOFF2 de hasta 8 MiB. list devuelve el UUID en id, family y weight por cara. Usa el UUID como font_id en el documento. delete devuelve 409 si hay referencias. list/get y file_url requieren designs:read. Los cambios requieren designs:write.')]
 class ManageStudioFont extends SchedulerTool
 {
     protected function ability(): string
@@ -41,7 +43,7 @@ class ManageStudioFont extends SchedulerTool
             'url' => $schema->string()->description('URL pública HTTP(S) de descarga directa para import_url.'),
             'family' => $schema->string()->description('Familia opcional para import_url. Por defecto se sondea la familia tipográfica.'),
             'weight' => $schema->integer()->min(100)->max(900)->description('Peso opcional para import_url. Por defecto se lee OS/2.usWeightClass.'),
-            'font_id' => $schema->integer()->min(1), 'name' => $schema->string(),
+            'font_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la fuente'), 'name' => $schema->string(),
             'file_base64' => $schema->string()->description('Archivo local de hasta 8 MiB en base64, solo para upload.'),
             'query' => $schema->string(), 'page' => $schema->integer()->min(1), 'per_page' => $schema->integer()->min(1)->max(100), 'archived' => $schema->boolean(),
         ];
@@ -52,7 +54,7 @@ class ManageStudioFont extends SchedulerTool
         $data = $request->validate(['action' => ['required', 'in:list,get,upload,delete,archive,restore,import_url'],
             'url' => ['required_if:action,import_url', 'prohibited_unless:action,import_url', 'string', 'max:2048'],
             'family' => ['sometimes', 'string'], 'weight' => ['sometimes', 'integer'],
-            'font_id' => ['required_unless:action,list,upload,import_url', 'integer', 'min:1'], 'name' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'font_id' => ['required_unless:action,list,upload,import_url', PublicId::FORMAT], 'name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'file_base64' => ['required_if:action,upload', 'prohibited_if:action,import_url', 'string', 'max:11184812'],
             'query' => ['sometimes', 'string'], 'page' => ['sometimes', 'integer'], 'per_page' => ['sometimes', 'integer'], 'archived' => ['sometimes', 'boolean']]);
         $brand = $this->brandFrom($request, $user);
@@ -88,12 +90,13 @@ class ManageStudioFont extends SchedulerTool
 
             return ['font' => $fonts->present($font, true)];
         }
+        $fontId = PublicId::query(StudioFont::ownedBy($user->id)->where('brand_id', $brand->id), $data['font_id'], 'font_id')->firstOrFail()->id;
         if ($data['action'] === 'delete') {
-            $fonts->delete($user, $brand, $data['font_id']);
+            $fonts->delete($user, $brand, $fontId);
 
             return ['deleted' => true];
         }
-        $font = $data['action'] === 'get' ? $fonts->owned($user, $brand, $data['font_id']) : $fonts->archive($user, $brand, $data['font_id'], $data['action'] === 'archive');
+        $font = $data['action'] === 'get' ? $fonts->owned($user, $brand, $fontId) : $fonts->archive($user, $brand, $fontId, $data['action'] === 'archive');
 
         return ['font' => $fonts->present($font, true)];
     }

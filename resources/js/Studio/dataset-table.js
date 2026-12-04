@@ -1,3 +1,4 @@
+import { isPublicId } from './public-id.js';
 /** Pure, lossless dataset editing. Numbers keep their JSON lexeme instead of entering IEEE-754. */
 const NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
 const numberTokens = new WeakSet();
@@ -321,7 +322,7 @@ export function parseDatasetPage(text) {
     const input = parseLossless(text); keys(input, ['dataset', 'revision', 'sha256', 'columns', 'rows', 'pagination'], 'Página');
     const dataset = metadata(input.dataset);
     if (!dataset || Array.isArray(dataset) || typeof dataset !== 'object') fail('Dataset inválido.');
-    integer(dataset.id, 1, Number.MAX_SAFE_INTEGER, 'Dataset'); integer(dataset.brand_id, 1, Number.MAX_SAFE_INTEGER, 'Marca');
+    if (!isPublicId(dataset.id) || !isPublicId(dataset.brand_id)) fail('Dataset y marca deben ser UUID.');
     const revision = integer(input.revision, 1, Number.MAX_SAFE_INTEGER, 'Revisión');
     if (integer(dataset.revision, 1, Number.MAX_SAFE_INTEGER, 'Revisión actual') < revision || !validSha(input.sha256)) fail('Snapshot inválido.');
     const table = prepared({ columns: input.columns, rows: input.rows });
@@ -340,7 +341,7 @@ export function parseDatasetPage(text) {
     return { dataset, revision, sha256: input.sha256, columns: table.columns, rows: table.rows, pagination };
 }
 export function createDatasetAssembler({ datasetId, revision, sha256 = null }) {
-    integer(datasetId, 1, Number.MAX_SAFE_INTEGER, 'Dataset'); integer(revision, 1, Number.MAX_SAFE_INTEGER, 'Revisión');
+    if (!isPublicId(datasetId)) fail('Dataset debe ser un UUID.'); integer(revision, 1, Number.MAX_SAFE_INTEGER, 'Revisión');
     if (sha256 !== null && !validSha(sha256)) fail('SHA de snapshot inválido.');
     let nextOffset = 0; let columns = null; let rows = []; let brandId = null; let total = null; let table = null; let complete = false;
     return {

@@ -9,6 +9,7 @@ use App\Models\SocialAccount;
 use App\Models\User;
 use App\Services\PostService;
 use Illuminate\Support\Facades\Http;
+use Tests\Support\PostInputFixture;
 
 beforeEach(function () {
     Http::preventStrayRequests();
@@ -23,11 +24,11 @@ beforeEach(function () {
 });
 
 test('InstagramPresets: web and service normalize persist and clear collaborators and AI', function () {
-    $this->actingAs($this->user)->post("/brands/{$this->brand->id}/posts", $this->payload)->assertSessionHasNoErrors();
+    $this->actingAs($this->user)->post("/brands/{$this->brand->uuid}/posts", PostInputFixture::forHttp($this->payload))->assertSessionHasNoErrors();
     $post = Post::where('brand_id', $this->brand->id)->firstOrFail();
     expect($post->targets()->first()->options)->toBe(['collaborators' => ['artist.one', 'second_artist'], 'is_ai_generated' => true]);
     $this->payload['targets'][0]['options'] = ['collaborators' => [], 'is_ai_generated' => false];
-    $this->put('/posts/'.$post->id, $this->payload)->assertSessionHasNoErrors();
+    $this->put('/posts/'.$post->uuid, PostInputFixture::forHttp($this->payload))->assertSessionHasNoErrors();
     expect($post->targets()->first()->options)->toBe(['collaborators' => [], 'is_ai_generated' => false]);
 });
 
@@ -53,7 +54,7 @@ test('InstagramPresets: Stories and another network reject requested feed preset
 
 test('InstagramPresets: invalid AI values are rejected by both web and service', function () {
     $this->payload['targets'][0]['options']['is_ai_generated'] = 'false';
-    $this->actingAs($this->user)->post("/brands/{$this->brand->id}/posts", $this->payload)->assertSessionHasErrors('targets.0.options.is_ai_generated');
+    $this->actingAs($this->user)->post("/brands/{$this->brand->uuid}/posts", PostInputFixture::forHttp($this->payload))->assertSessionHasErrors('targets.0.options.is_ai_generated');
     expect(fn () => app(PostService::class)->create($this->user, $this->brand, $this->payload))->toThrow(PostValidationException::class);
 });
 
@@ -61,7 +62,7 @@ test('InstagramPresets: Facebook video title is preserved and cannot leak to ano
     $this->account->forceFill(['network' => Network::Facebook])->save();
     $this->payload['targets'][0]['content_type'] = 'facebook_reel';
     $this->payload['targets'][0]['options'] = ['facebook_title' => 'Título independiente del Reel'];
-    $this->actingAs($this->user)->post("/brands/{$this->brand->id}/posts", $this->payload)->assertSessionHasNoErrors();
+    $this->actingAs($this->user)->post("/brands/{$this->brand->uuid}/posts", PostInputFixture::forHttp($this->payload))->assertSessionHasNoErrors();
     expect(Post::where('brand_id', $this->brand->id)->firstOrFail()->targets()->first()->options['facebook_title'] ?? null)->toBe('Título independiente del Reel');
     $this->account->forceFill(['network' => Network::Instagram])->save();
     $this->payload['targets'][0]['content_type'] = 'instagram_reel';

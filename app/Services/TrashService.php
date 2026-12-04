@@ -43,7 +43,7 @@ class TrashService
     public function present(Post $p): array
     {
         return [
-            'id' => $p->id,
+            'id' => $p->uuid,
             'brand' => $p->brand?->name,
             'text' => $p->text,
             'networks' => $p->targets->pluck('network')->map(fn ($n) => $n->value)->unique()->values()->all(),

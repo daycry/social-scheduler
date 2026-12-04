@@ -47,9 +47,9 @@ const runDigest = (email: string): number => {
 };
 
 /** Datos de la semana 23-29 nov en la cuenta de Instagram de la marca sembrada: sin ellos el resumen diría «no hay datos». */
-const seedWeek = (brandId: number) =>
+const seedWeek = (brandId: string) =>
     artisan(
-        String.raw`$a = App\Models\SocialAccount::withoutUserScope()->where('brand_id', ${brandId})->where('network', 'instagram')->firstOrFail(); for ($d = Illuminate\Support\Carbon::parse('2026-11-23'); $d->lte(Illuminate\Support\Carbon::parse('2026-11-29')); $d->addDay()) { App\Models\AccountSnapshot::withoutUserScope()->create(['user_id' => $a->user_id, 'brand_id' => $a->brand_id, 'social_account_id' => $a->id, 'network' => 'instagram', 'date' => $d->format('Y-m-d'), 'metrics' => array_merge(App\Analytics\Metric::blankAccount(), [App\Analytics\Metric::FOLLOWERS => 120, App\Analytics\Metric::VIEWS => 15]), 'collected_at' => now(), 'settled_at' => now()]); } echo 'SEEDED';`,
+        String.raw`$a = App\Models\SocialAccount::withoutUserScope()->where('brand_id', App\Models\Brand::withoutUserScope()->where('uuid', '${brandId}')->firstOrFail()->id)->where('network', 'instagram')->firstOrFail(); for ($d = Illuminate\Support\Carbon::parse('2026-11-23'); $d->lte(Illuminate\Support\Carbon::parse('2026-11-29')); $d->addDay()) { App\Models\AccountSnapshot::withoutUserScope()->create(['user_id' => $a->user_id, 'brand_id' => $a->brand_id, 'social_account_id' => $a->id, 'network' => 'instagram', 'date' => $d->format('Y-m-d'), 'metrics' => array_merge(App\Analytics\Metric::blankAccount(), [App\Analytics\Metric::FOLLOWERS => 120, App\Analytics\Metric::VIEWS => 15]), 'collected_at' => now(), 'settled_at' => now()]); } echo 'SEEDED';`,
     );
 
 async function savePreferences(page: Page) {

@@ -10,6 +10,7 @@ use App\Services\Studio\StudioCollab;
 use App\Services\Studio\StudioExports;
 use App\Services\Studio\StudioService;
 use App\Services\Studio\StudioSharedFiles;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -35,29 +36,30 @@ class GetDesign extends SchedulerTool
 
     public function schema(JsonSchema $schema): array
     {
-        return ['design_id' => $schema->integer()->required(), 'exports_page' => $schema->integer()->min(1)->description('Página del historial, 50 exportaciones por página')];
+        return ['design_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del diseño')->required(), 'exports_page' => $schema->integer()->min(1)->description('Página del historial, 50 exportaciones por página')];
     }
 
     protected function run(Request $request, User $user): array
     {
-        $data = $request->validate(['design_id' => ['required', 'integer', 'min:1'], 'exports_page' => ['nullable', 'integer', 'min:1']]);
+        $data = $request->validate(['design_id' => ['required', PublicId::FORMAT], 'exports_page' => ['nullable', 'integer', 'min:1']]);
         $design = $this->accessibleDesign($user, $data['design_id']);
         $collab = app(StudioCollab::class);
         $role = $collab->role($user, $design);
         $owner = $collab->authorize($user, $design, 'view');
-        $brand = $this->owned(Brand::class, $owner, $design->brand_id, 'Marca');
+        $brand = Brand::ownedBy($owner->id)->findOrFail($design->brand_id);
+        $this->attributeBrand($brand->id);
         $studio = app(StudioService::class);
         $assets = app(StudioAssets::class);
         $exports = app(StudioExports::class);
         $history = $exports->paginated($owner, $design, (int) ($data['exports_page'] ?? 1));
         $presented = $studio->present($user, $design, true);
         $files = $assets->list($owner, $brand)->map(fn ($asset) => $assets->present($brand, $asset)
-            + ['file_url' => route('api.studio.assets.file', ['brand' => $brand, 'media' => $asset->id], false)])->all();
+            + ['file_url' => route('api.studio.assets.file', ['brand' => $brand, 'media' => $asset->uuid], false)])->all();
         $kit = $studio->kit($owner, $brand);
         $list = $exports->presentMany($owner, $history->getCollection());
         $pagination = $exports->pageMetadata($history);
         if ($role !== 'owner') {
-            $routes = ['asset' => fn (int $id) => route('api.studio.shared.asset', ['design' => $design->id, 'media' => $id], false), 'font' => fn (int $id) => route('api.studio.shared.font', ['design' => $design->id, 'font' => $id], false)];
+            $routes = ['asset' => fn (string $id) => route('api.studio.shared.asset', ['design' => $design->uuid, 'media' => $id], false), 'font' => fn (string $id) => route('api.studio.shared.font', ['design' => $design->uuid, 'font' => $id], false)];
             $shared = app(StudioSharedFiles::class);
             $files = $shared->rewrite($design, $role, $files, [], $routes, true)['assets'];
             $presented['fonts'] = $shared->rewrite($design, $role, [], $presented['fonts'], $routes, true)['fonts'];

@@ -11,24 +11,24 @@ import { runRoot } from './isolated/runtime';
  */
 test.describe.configure({ mode: 'serial' });
 
-type Seed = { post: number; ig: number; bsky: number; igTarget: number; bskyTarget: number; assets: Record<'A' | 'B' | 'C', { id: number; sha1: string }> };
+type Seed = { post: string; ig: string; bsky: string; igTarget: string; bskyTarget: string; assets: Record<'A' | 'B' | 'C', { id: string; sha1: string }> };
 
 const ALT_C = 'Un gato naranja en una ventana';
 const ALT_A = 'Logo de la marca sobre fondo azul';
 
-function seed(email: string, brandId: number): Seed {
+function seed(email: string, brandId: string): Seed {
     const out = artisan(
-        String.raw`$b = App\Models\Brand::withoutUserScope()->findOrFail(${brandId}); $u = App\Models\User::findOrFail($b->user_id); ` +
+        String.raw`$b = App\Models\Brand::withoutUserScope()->where('uuid', '${brandId}')->firstOrFail(); $u = App\Models\User::findOrFail($b->user_id); ` +
             String.raw`$mk = function ($n, $r, $g, $bl) use ($u) { ` +
             String.raw`$a = App\Models\MediaAsset::factory()->for($u)->create(['original_name' => $n . '.jpg', 'mime' => 'image/jpeg', 'path' => 'media/e2e/' . $n . '-' . uniqid() . '.jpg', 'width' => 400, 'height' => 400]); ` +
             String.raw`$im = imagecreatetruecolor(400, 400); imagefill($im, 0, 0, imagecolorallocate($im, $r, $g, $bl)); ob_start(); imagejpeg($im); $bytes = ob_get_clean(); ` +
-            String.raw`Illuminate\Support\Facades\Storage::disk($a->disk)->put($a->path, $bytes); $a->forceFill(['size' => strlen($bytes)])->save(); return ['id' => $a->id, 'sha1' => sha1($bytes)]; }; ` +
+            String.raw`Illuminate\Support\Facades\Storage::disk($a->disk)->put($a->path, $bytes); $a->forceFill(['size' => strlen($bytes)])->save(); return ['id' => $a->uuid, 'sha1' => sha1($bytes)]; }; ` +
             String.raw`$assets = ['A' => $mk('A', 200, 40, 40), 'B' => $mk('B', 40, 160, 60), 'C' => $mk('C', 40, 60, 200)]; ` +
             String.raw`$ig = App\Models\SocialAccount::withoutUserScope()->where('brand_id', $b->id)->where('network', 'instagram')->firstOrFail(); ` +
             String.raw`$bs = App\Models\SocialAccount::withoutUserScope()->where('brand_id', $b->id)->where('network', 'bluesky')->firstOrFail(); ` +
-            String.raw`$p = app(App\Services\PostService::class)->create($u, $b, ['text' => 'Media por destino E2E', 'schedule' => false, 'media' => [$assets['A']['id'], $assets['B']['id']], 'targets' => [` +
+            String.raw`$p = app(App\Services\PostService::class)->create($u, $b, ['text' => 'Media por destino E2E', 'schedule' => false, 'media' => App\Models\MediaAsset::ownedBy($u->id)->whereIn('uuid', [$assets['A']['id'], $assets['B']['id']])->orderBy('id')->pluck('id')->all(), 'targets' => [` +
             String.raw`['account_id' => $ig->id, 'content_type' => 'instagram_carousel'], ['account_id' => $bs->id, 'content_type' => 'bluesky_post']]]); ` +
-            String.raw`echo 'SEED:' . json_encode(['post' => $p->id, 'ig' => $ig->id, 'bsky' => $bs->id, 'igTarget' => $p->targets->firstWhere('social_account_id', $ig->id)->id, 'bskyTarget' => $p->targets->firstWhere('social_account_id', $bs->id)->id, 'assets' => $assets]);`,
+            String.raw`echo 'SEED:' . json_encode(['post' => $p->uuid, 'ig' => $ig->uuid, 'bsky' => $bs->uuid, 'igTarget' => $p->targets->firstWhere('social_account_id', $ig->id)->uuid, 'bskyTarget' => $p->targets->firstWhere('social_account_id', $bs->id)->uuid, 'assets' => $assets]);`,
     );
     return JSON.parse(out.match(/SEED:(\{.*\})/)![1]);
 }
@@ -41,7 +41,7 @@ async function menuAction(page: Page, name: string) {
 
 const panel = (page: Page) => page.getByTestId('target-media-panel');
 const items = (page: Page) => panel(page).getByTestId('target-media-item');
-const ids = async (locator: ReturnType<Page['getByTestId']>) => (await locator.evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-media-id')))));
+const ids = async (locator: ReturnType<Page['getByTestId']>) => (await locator.evaluateAll((els) => els.map((e) => e.getAttribute('data-media-id'))));
 
 async function openBlueskyTab(page: Page, s: Seed) {
     const by = page.getByRole('button', { name: 'Editar por red' });
@@ -50,7 +50,7 @@ async function openBlueskyTab(page: Page, s: Seed) {
     await expect(panel(page)).toBeVisible();
 }
 
-let brand: { id: number; name: string };
+let brand: { id: string; name: string };
 let s: Seed;
 
 test.beforeEach(async ({ page }, info) => {
@@ -131,7 +131,7 @@ test('T-17 · media común más una red con media y alt propios: guardar, reabri
     await menuAction(page, 'Publicar ahora');
     await page.waitForURL(/\/calendar/);
     artisan("Illuminate\\Support\\Facades\\Artisan::call('queue:work',['connection'=>'database','--queue'=>'publish','--stop-when-empty'=>true,'--tries'=>1,'--timeout'=>100,'--sleep'=>0]);");
-    const status = artisan(String.raw`echo 'ST:' . App\Models\PostTarget::withoutUserScope()->where('post_id', ${s.post})->get()->map(fn ($t) => $t->status->value . '/' . $t->error_message)->implode(',');`);
+    const status = artisan(String.raw`echo 'ST:' . App\Models\PostTarget::withoutUserScope()->where('post_id', App\Models\Post::withoutUserScope()->where('uuid', '${s.post}')->firstOrFail()->id)->get()->map(fn ($t) => $t->status->value . '/' . $t->error_message)->implode(',');`);
     expect(status, status).toMatch(/^ST:publicada\/,publicada\/$/m);
 
     const records = JSON.parse(fs.readFileSync(path.join(runRoot, 'externals.json'), 'utf8')).records;

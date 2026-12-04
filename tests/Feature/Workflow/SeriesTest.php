@@ -32,11 +32,11 @@ beforeEach(function () {
     $this->fb = SocialAccount::factory()->for($this->user)->create(['brand_id' => $this->brand->id, 'network' => Network::Facebook]);
 });
 
-function seriesInput(array $over = []): array
+function seriesInput(array $over = [], bool $forHttp = false): array
 {
     return array_replace([
-        'brand_id' => test()->brand->id, 'frequency' => 'semanal', 'weekdays' => [1, 3], 'time_local' => '10:00', 'starts_on' => '2026-11-10', 'max_occurrences' => 4,
-        'text' => 'Serie', 'media' => [], 'targets' => [['account_id' => test()->fb->id, 'content_type' => 'facebook_text']],
+        'brand_id' => $forHttp ? test()->brand->uuid : test()->brand->id, 'frequency' => 'semanal', 'weekdays' => [1, 3], 'time_local' => '10:00', 'starts_on' => '2026-11-10', 'max_occurrences' => 4,
+        'text' => 'Serie', 'media' => [], 'targets' => [['account_id' => $forHttp ? test()->fb->uuid : test()->fb->id, 'content_type' => 'facebook_text']],
     ], $over);
 }
 
@@ -46,7 +46,7 @@ function seriesDates(PostSeries $s): array
 }
 
 test('semanal con dias elegidos y fin por numero de veces genera exactamente esas ocurrencias a la hora de la marca', function () {
-    $res = $this->actingAs($this->user)->postJson(route('workflow.series.store'), seriesInput())->assertCreated();
+    $res = $this->actingAs($this->user)->postJson(route('workflow.series.store'), seriesInput(forHttp: true))->assertCreated();
 
     expect($res->json('series.generated'))->toBe(4);
     $series = PostSeries::withoutUserScope()->first();
@@ -103,19 +103,19 @@ test('editar la serie cambia las futuras sin editar y respeta las editadas a man
     app(PostService::class)->update($this->user, $posts[1], ['text' => 'Solo esta', 'schedule' => true, 'scheduled_at' => '2026-11-11T10:00', 'media' => [], 'targets' => [['account_id' => $this->fb->id, 'content_type' => 'facebook_text']]]);
     expect($posts[1]->fresh()->series_exception)->toBeTrue();
 
-    $this->actingAs($this->user)->patchJson(route('workflow.series.update', $series->id), ['text' => 'Nuevo texto', 'time_local' => '18:30'])->assertOk();
+    $this->actingAs($this->user)->patchJson(route('workflow.series.update', $series->uuid), ['text' => 'Nuevo texto', 'time_local' => '18:30'])->assertOk();
 
     $fresh = Post::withoutUserScope()->with('brand')->where('series_id', $series->id)->orderBy('scheduled_at')->get();
     expect($fresh[0]->text)->toBe('Nuevo texto')->and($fresh[0]->scheduledAtLocal()->format('H:i'))->toBe('18:30')
         ->and($fresh[1]->text)->toBe('Solo esta')->and($fresh[1]->scheduledAtLocal()->format('H:i'))->toBe('10:00')
         ->and($fresh[2]->text)->toBe('Nuevo texto');
 
-    $this->actingAs($this->user)->deleteJson(route('workflow.series.cancel', $series->id))->assertOk()->assertJsonPath('series.status', 'cancelada');
-    $this->actingAs($this->user)->deleteJson(route('workflow.series.cancel', $series->id))->assertOk(); // idempotente
+    $this->actingAs($this->user)->deleteJson(route('workflow.series.cancel', $series->uuid))->assertOk()->assertJsonPath('series.status', 'cancelada');
+    $this->actingAs($this->user)->deleteJson(route('workflow.series.cancel', $series->uuid))->assertOk(); // idempotente
     expect(Post::withoutUserScope()->where('series_id', $series->id)->count())->toBe(0);
     app(GenerateSeriesOccurrences::class)();
     expect(Post::withoutUserScope()->where('series_id', $series->id)->count())->toBe(0);
-    $this->actingAs($this->user)->patchJson(route('workflow.series.update', $series->id), ['text' => 'x'])->assertStatus(422);
+    $this->actingAs($this->user)->patchJson(route('workflow.series.update', $series->uuid), ['text' => 'x'])->assertStatus(422);
 });
 
 test('cambiar a menos veces borra las ocurrencias sobrantes y ya publicadas no se tocan', function () {
@@ -124,13 +124,13 @@ test('cambiar a menos veces borra las ocurrencias sobrantes y ya publicadas no s
     $first->targets()->update(['status' => 'publicada']);
     $first->syncStatus();
 
-    $this->actingAs($this->user)->patchJson(route('workflow.series.update', $series->id), ['max_occurrences' => 2])->assertOk();
+    $this->actingAs($this->user)->patchJson(route('workflow.series.update', $series->uuid), ['max_occurrences' => 2])->assertOk();
 
     expect(Post::withoutUserScope()->where('series_id', $series->id)->count())->toBe(2)->and($first->fresh()->status)->toBe(PostStatus::Published);
 });
 
 test('validaciones: frecuencia, dias, hora, fin y contenido; un extrano no ve ni toca la serie', function () {
-    $post = fn (array $over) => $this->actingAs($this->user)->postJson(route('workflow.series.store'), seriesInput($over));
+    $post = fn (array $over) => $this->actingAs($this->user)->postJson(route('workflow.series.store'), seriesInput($over, forHttp: true));
 
     $post(['frequency' => 'anual'])->assertStatus(422);
     $post(['weekdays' => [8]])->assertStatus(422);
@@ -139,7 +139,7 @@ test('validaciones: frecuencia, dias, hora, fin y contenido; un extrano no ve ni
     $post(['max_occurrences' => 0])->assertStatus(422);
     $post(['targets' => []])->assertStatus(422);
     $post(['targets' => [['account_id' => 99999, 'content_type' => 'facebook_text']]])->assertStatus(422);
-    $post(['brand_id' => Brand::factory()->for($this->other)->create()->id])->assertNotFound();
+    $post(['brand_id' => Brand::factory()->for($this->other)->create()->uuid])->assertNotFound();
 
     $id = $post([])->assertCreated()->json('series.id');
     $this->actingAs($this->other)->getJson(route('workflow.series.show', $id))->assertNotFound();
@@ -170,7 +170,7 @@ test('una serie que falla al generar deja el motivo en la serie, avisa una sola 
     app(SeriesService::class)->generate($series->fresh(), $later); // mismo motivo: no se repite el aviso
     Notification::assertSentToTimes($this->user, SeriesGenerationFailed::class, 1);
 
-    $this->actingAs($this->user)->getJson(route('workflow.series.show', $series->id))->assertOk()->assertJsonPath('series.last_error', $series->last_error);
+    $this->actingAs($this->user)->getJson(route('workflow.series.show', $series->uuid))->assertOk()->assertJsonPath('series.last_error', $series->last_error);
 
     $this->fb = SocialAccount::factory()->for($this->user)->create(['brand_id' => $this->brand->id, 'network' => Network::Facebook]);
     $s = $series->fresh();

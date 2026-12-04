@@ -213,15 +213,15 @@ class CanvaJobs
         $job = $this->settle($job);
         $media = [];
         foreach ((array) $job->output_media_ids as $id) {
-            $asset = MediaAsset::ownedBy($job->user_id)->find($id);
+            $asset = MediaAsset::ownedBy($job->user_id)->where('uuid', $id)->first();
             if ($asset !== null) {
                 $media[] = $asset->toPublicArray();
             }
         }
 
         return [
-            'id' => $job->id, 'kind' => $job->kind, 'status' => $job->status, 'design_id' => $job->design_id, 'title' => $job->title, 'format' => $job->format,
-            'media_id' => $job->media_id, 'media' => $media,
+            'id' => $job->uuid, 'kind' => $job->kind, 'status' => $job->status, 'design_id' => $job->design_id, 'title' => $job->title, 'format' => $job->format,
+            'media_id' => MediaAsset::ownedBy($job->user_id)->whereKey($job->media_id)->value('uuid'), 'media' => $media,
             'canva_asset_id' => $job->canva_asset_id, 'error_code' => $job->error_code, 'error' => $job->error,
             'created_at' => $job->created_at?->toIso8601String(),
         ];
@@ -301,7 +301,7 @@ class CanvaJobs
         // Idempotente: lo creado en un intento anterior se reutiliza (y se persiste tras cada recurso) para no duplicar ni dejar huerfanos.
         $ids = array_values((array) $job->output_media_ids);
         foreach ($urls as $i => $url) {
-            if (isset($ids[$i]) && ($existing = MediaAsset::ownedBy($job->user_id)->find($ids[$i])) !== null) {
+            if (isset($ids[$i]) && ($existing = MediaAsset::ownedBy($job->user_id)->where('uuid', $ids[$i])->first()) !== null) {
                 if ($existing->status === MediaAsset::STATUS_PENDING) {
                     dispatch(new ImportRemoteMedia($existing->id, $url)); // unico por recurso: no se duplica si ya estaba en cola
                 }
@@ -314,9 +314,9 @@ class CanvaJobs
             } catch (InvalidArgumentException $e) {
                 return $this->fail($job, 'import_unavailable', $e->getMessage());
             }
-            $asset->origin = ['provider' => 'canva', 'design_id' => $job->design_id, 'url' => CanvaDesigns::designLink((string) $job->design_id), 'title' => $job->title, 'job_id' => $job->id];
+            $asset->origin = ['provider' => 'canva', 'design_id' => $job->design_id, 'url' => CanvaDesigns::designLink((string) $job->design_id), 'title' => $job->title, 'job_id' => $job->uuid];
             $asset->save();
-            $ids[$i] = $asset->id;
+            $ids[$i] = $asset->uuid;
             $job->forceFill(['output_media_ids' => $ids])->save();
             // `dispatch(new ...)`: la URL firmada de Canva viaja en el payload CIFRADO del job, no en argumentos variadicos.
             dispatch(new ImportRemoteMedia($asset->id, $url));
@@ -357,7 +357,7 @@ class CanvaJobs
         if ($job->status !== self::IMPORTING) {
             return $job;
         }
-        $assets = MediaAsset::ownedBy($job->user_id)->whereIn('id', (array) $job->output_media_ids)->get();
+        $assets = MediaAsset::ownedBy($job->user_id)->whereIn('uuid', (array) $job->output_media_ids)->get();
         if ($assets->contains('status', MediaAsset::STATUS_PENDING)) {
             return $job;
         }

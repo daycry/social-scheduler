@@ -19,9 +19,9 @@ test('OAuthToken CA-20: un codigo valido da un token msk_ con las abilities exac
 
     $r->assertHeader('Cache-Control', 'no-store, private')->assertJsonPath('token_type', 'Bearer')
         ->assertJsonPath('expires_in', 90 * 86400)->assertJsonPath('scope', 'mcp:use');
-    expect($r->json('access_token'))->toContain('|msk_');
+    expect($r->json('access_token'))->toStartWith('msk_')->not->toContain('|');
 
-    $token = PersonalAccessToken::findOrFail((int) explode('|', $r->json('access_token'))[0]);
+    $token = PersonalAccessToken::findToken($r->json('access_token'));
     expect($token->abilities)->toBe(['posts:read', 'brands:read'])
         ->and($token->oauth_client_id)->toBe($client->id)
         ->and($token->tokenable_id)->toBe($user->id)
@@ -151,7 +151,7 @@ test('OAuthToken: solo se guarda el hash del codigo y la auditoria no lleva secr
     $audit = json_encode(AuditLog::all());
     $codes = json_encode(OAuthAuthCode::all()->makeVisible('code_hash'));
     expect($codes)->not->toContain($code)
-        ->and($audit)->not->toContain($code)->not->toContain(TOKEN_VERIFIER)->not->toContain(explode('|', $plain)[1])
+        ->and($audit)->not->toContain($code)->not->toContain(TOKEN_VERIFIER)->not->toContain($plain)
         ->and(AuditLog::where('action', 'oauth.token.issued')->count())->toBe(1);
 });
 
@@ -159,7 +159,7 @@ test('OAuthToken: las abilities emitidas son las del codigo y nunca superan a al
     [$code, , , $client] = mintCode(Abilities::keys());
 
     $r = redeem($code, $client)->assertOk();
-    $token = PersonalAccessToken::findOrFail((int) explode('|', $r->json('access_token'))[0]);
+    $token = PersonalAccessToken::findToken($r->json('access_token'));
 
     expect($token->abilities)->toBe(Abilities::keys());
 });
@@ -202,7 +202,7 @@ test('OAuthToken: tras canjear queda un solo token del par aunque hubiera otro v
     $other = $user->createToken('OAuth · x', ['posts:read'], now()->addDay())->accessToken;
     $other->forceFill(['oauth_client_id' => $client->id, 'origin' => 'oauth'])->save();
 
-    $id = (int) explode('|', redeem($code, $client)->assertOk()->json('access_token'))[0];
+    $id = PersonalAccessToken::findToken(redeem($code, $client)->assertOk()->json('access_token'))->id;
 
     expect(PersonalAccessToken::where('oauth_client_id', $client->id)->pluck('id')->all())->toBe([$id]);
 });

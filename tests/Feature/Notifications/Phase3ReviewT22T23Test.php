@@ -56,7 +56,7 @@ test('Ads e inbox usan el mismo texto de permisos de Meta con META_EXTRA_SCOPES 
         ->where('overview.reason', 'sin_permiso')
         ->where('overview.help', PermissionHelp::meta('Meta Ads', 'ads_read'))
         ->where('overview.help', fn ($h) => str_contains($h, 'META_EXTRA_SCOPES') && str_contains($h, 'Conexiones'))
-        ->where('brand.id', $this->brand->id));
+        ->where('brand.id', $this->brand->uuid));
 
     $this->actingAs($this->user)->get(route('inbox.index'))->assertInertia(fn ($p) => $p
         ->where('accounts.0.help', PermissionHelp::meta('Facebook', 'pages_read_user_content')));
@@ -81,7 +81,7 @@ test('el aviso de 7 dias llega con al menos 7 dias de margen: limite exacto de 7
     p3Account($this, Network::Facebook, ['data_access_expires_at' => now()->addDays(8)->addSecond()]);
 
     expect(app(ConnectionExpiryNotifier::class)->run())->toBe(1);
-    expect(p3Notices($this->user, 'connection_expiring')->first()->data['social_account_id'])->toBe($edge->id);
+    expect(p3Notices($this->user, 'connection_expiring')->first()->data['social_account_id'])->toBe($edge->uuid);
 });
 
 test('el aviso de 1 dia llega con al menos 1 dia de margen: avisa cuando quedan 2 dias o menos', function () {

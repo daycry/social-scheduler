@@ -9,7 +9,7 @@ import { ref } from 'vue';
  * La petición usa la idea, la red y la identidad de marca redactada cuando se ha configurado.
  */
 const props = defineProps({
-    brandId: { type: Number, default: null },
+    brandId: { type: String, default: null },
     network: { type: String, default: null },
 });
 const emit = defineEmits(['use']);

@@ -4,12 +4,15 @@ namespace App\Mcp\Tools;
 
 use App\Mcp\Abilities;
 use App\Models\Canva\CanvaConnection;
+use App\Models\Canva\CanvaJob;
+use App\Models\MediaAsset;
 use App\Models\User;
 use App\Services\Canva\CanvaBrandTemplates;
 use App\Services\Canva\CanvaDesigns;
 use App\Services\Canva\CanvaException;
 use App\Services\Canva\CanvaIntegration;
 use App\Services\Canva\CanvaJobs;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use InvalidArgumentException;
 use Laravel\Mcp\Request;
@@ -45,8 +48,8 @@ class ManageCanva extends SchedulerTool
             'format' => $schema->string()->enum(CanvaJobs::FORMATS)->description('Formato de exportacion (export)'),
             'title' => $schema->string()->description('Nombre del recurso importado (export)'),
             'transparent' => $schema->boolean()->description('PNG con fondo transparente (export, requiere plan de pago)'),
-            'media_id' => $schema->integer()->min(1)->description('Recurso listo de la biblioteca (send)'),
-            'job_id' => $schema->integer()->min(1)->description('Trabajo de esta marca (get)'),
+            'media_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del recurso multimedia. Recurso listo de la biblioteca (send)'),
+            'job_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del trabajo. Trabajo de esta marca (get)'),
             'template_id' => $schema->string()->description('Id de una plantilla de marca obtenido con templates (templates: sus campos; autofill: la plantilla a rellenar)'),
             'fields' => $schema->object()->description('Texto de cada campo de la plantilla: nombre => texto (autofill)'),
         ];
@@ -74,8 +77,8 @@ class ManageCanva extends SchedulerTool
                     $user, $brand, $integration->active($user, $brand), (string) $request->get('design_id'), (string) $request->get('format'),
                     ['title' => $this->text($request, 'title'), 'transparent' => filter_var($request->get('transparent'), FILTER_VALIDATE_BOOLEAN)],
                 ))],
-                'send' => ['job' => $jobs->present($jobs->startUpload($user, $brand, $integration->active($user, $brand), (int) $request->get('media_id')))],
-                'get' => ['job' => $jobs->present($jobs->find($user, $brand, (int) $request->get('job_id')))],
+                'send' => ['job' => $jobs->present($jobs->startUpload($user, $brand, $integration->active($user, $brand), $this->owned(MediaAsset::class, $user, $request->get('media_id'), 'media_id', 'Recurso', masculine: true)->id))],
+                'get' => ['job' => $jobs->present(PublicId::query(CanvaJob::ownedBy($user->id)->where('brand_id', $brand->id), $request->get('job_id'), 'job_id')->firstOrFail())],
             };
         } catch (CanvaException $e) {
             throw new InvalidArgumentException($e->getMessage());

@@ -35,7 +35,7 @@ class GridService
     {
         return SocialAccount::ownedBy($brand->user_id)->where('brand_id', $brand->id)
             ->where('network', Network::Instagram->value)->where('status', SocialAccount::STATUS_ACTIVE)->orderBy('name')->orderBy('id')->get()
-            ->map(fn (SocialAccount $a) => ['id' => $a->id, 'name' => $a->name, 'username' => $a->username])->all();
+            ->map(fn (SocialAccount $a) => ['id' => $a->uuid, 'name' => $a->name, 'username' => $a->username])->all();
     }
 
     /**
@@ -84,9 +84,9 @@ class GridService
 
         return [
             'kind' => 'scheduled',
-            'id' => 'target-'.$t->id,
-            'target_id' => $t->id,
-            'post_id' => $t->post_id,
+            'id' => 'target-'.$t->uuid,
+            'target_id' => $t->uuid,
+            'post_id' => $t->post->uuid,
             'type' => $t->content_type === ContentType::InstagramCarousel ? 'CAROUSEL_ALBUM' : ($isVideo ? 'VIDEO' : 'IMAGE'),
             'image_url' => $isVideo ? null : $url,
             'video_url' => $isVideo ? $url : null,

@@ -114,11 +114,12 @@ test('E2E-20e · SmartLinks: bloques enriquecidos, reordenar, programar, formula
 
     // Clics: el enlace va a /go (cuenta) y redirige solo al destino guardado.
     const href = await pub.getByRole('link', { name: 'Mi web' }).getAttribute('href');
+    expect(href).toMatch(/\/go\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/);
     const res = await page.request.get(`${href}?url=https://evil.test`, { maxRedirects: 0 });
     expect(res.status()).toBe(302);
     expect(res.headers()['location']).toBe('https://example.com/web');
-    const hidden = await page.request.get(href!.replace(/\/go\/\d+/, '/go/999999'), { maxRedirects: 0 });
-    expect(hidden.status()).toBe(404);
+    const legacy = await page.request.get(href!.replace(/\/go\/[a-f0-9-]{36}/, '/go/999999'), { maxRedirects: 0 });
+    expect(legacy.status()).toBe(404);
     await pub.close();
 
     await page.reload();

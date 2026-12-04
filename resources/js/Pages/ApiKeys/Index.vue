@@ -22,6 +22,7 @@ const props = defineProps({
     presets: Object,
     endpoint: String,
     newKey: { type: String, default: null },
+    newKeyId: { type: String, default: null },
 });
 
 const form = useForm({
@@ -46,10 +47,11 @@ const revoke = async (key) => {
     if (await ask({ message: `¿Revocar la API key «${key.name}»? El agente que la use dejará de funcionar.`, confirmLabel: 'Revocar API key' })) {
         router.delete(route('api-keys.destroy', key.id), {
             preserveScroll: true,
-            // Revocar la recién creada (texto plano «<id>|…») la retira también del aviso y de las plantillas.
+            // Revocar la recién creada (mismo UUID) la retira también del aviso y de las plantillas.
             onSuccess: () => {
-                if (shownKey.value?.startsWith(`${key.id}|`)) {
+                if (shownKey.value && shownKeyId.value === key.id) {
                     shownKey.value = null;
+                    shownKeyId.value = null;
                     probe.value = { running: false, result: null };
                 }
             },
@@ -68,11 +70,16 @@ const presetActive = (preset) =>
 // `history.state`, para que volver atrás o restaurar la pestaña no la muestre de nuevo. Tras la visita (en el propio
 // montaje Inertia escribe después ese estado y lo pisaría).
 const shownKey = ref(null);
+const shownKeyId = ref(null);
 const takeKey = (key) => {
     if (key) {
         shownKey.value = key;
+        shownKeyId.value = props.newKeyId;
         probe.value = { running: false, result: null };
-        setTimeout(() => router.replaceProp('newKey', null));
+        setTimeout(() => {
+            router.replaceProp('newKey', null);
+            router.replaceProp('newKeyId', null);
+        });
     }
 };
 // Llega al montar (carga directa) o como cambio de prop (tras crearla, Inertia reutiliza la vista).

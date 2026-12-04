@@ -36,7 +36,7 @@ it('announces key creation and revocation and only shows the key once', function
     $this->get(route('api-keys.index'))->assertInertia(fn (Assert $page) => $page
         ->component('ApiKeys/Index')
         ->where('flash.success', 'API key creada.')
-        ->where('newKey', fn ($key) => is_string($key) && str_contains($key, '|'))
+        ->where('newKey', fn ($key) => is_string($key) && str_starts_with($key, 'msk_') && ! str_contains($key, '|'))
         ->missing('flash.new_key')
         ->etc());
 
@@ -45,7 +45,7 @@ it('announces key creation and revocation and only shows the key once', function
         ->where('newKey', null)
         ->etc());
 
-    $this->delete(route('api-keys.destroy', $user->tokens()->sole()->id))
+    $this->delete(route('api-keys.destroy', $user->tokens()->sole()->uuid))
         ->assertRedirect(route('api-keys.index'));
 
     $this->get(route('api-keys.index'))->assertInertia(fn (Assert $page) => $page

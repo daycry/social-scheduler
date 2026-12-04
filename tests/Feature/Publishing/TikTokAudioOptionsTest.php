@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\PostService;
 use Illuminate\Support\Facades\Http;
 use Tests\Support\McpClient;
+use Tests\Support\PostInputFixture;
 
 uses(McpClient::class);
 
@@ -53,11 +54,11 @@ test('TikTokAudio: videos and inbox mode cannot silently ignore recommended phot
 
 test('TikTokAudio: web and MCP preserve false as an explicit choice and reject malformed music options', function () {
     $this->args['targets'][0]['options']['auto_add_music'] = false;
-    $this->actingAs($this->user)->post("/brands/{$this->brand->id}/posts", $this->args)->assertSessionHasNoErrors();
+    $this->actingAs($this->user)->post("/brands/{$this->brand->uuid}/posts", PostInputFixture::forHttp($this->args))->assertSessionHasNoErrors();
     $post = Post::where('brand_id', $this->brand->id)->firstOrFail();
     expect($post->targets()->first()->options['auto_add_music'] ?? null)->toBeFalse();
-    $args = $this->args;
-    $args['brand_id'] = $this->brand->id;
+    $args = PostInputFixture::forHttp($this->args);
+    $args['brand_id'] = $this->brand->uuid;
     $args['media_ids'] = $args['media'];
     unset($args['media']);
     [$err, $created] = $this->callTool($this->mcpKey($this->user), 'create_post', $args);

@@ -15,14 +15,14 @@ class StudioSharedFiles
 {
     public function __construct(private readonly StudioAssets $assets, private readonly StudioFonts $fonts) {}
 
-    public function asset(User $owner, Design $design, string $role, int $media, ?string $range): StreamedResponse
+    public function asset(User $owner, Design $design, string $role, string $media, ?string $range): StreamedResponse
     {
         abort_unless($role === 'editor' || in_array($media, StudioCollab::assetIds($design->document), true), 404);
 
         return $this->assets->file($owner, $this->brand($owner, $design), $media, $range);
     }
 
-    public function font(User $owner, Design $design, string $role, int $font): StreamedResponse
+    public function font(User $owner, Design $design, string $role, string $font): StreamedResponse
     {
         $brand = $this->brand($owner, $design);
         abort_unless($role === 'editor' || in_array($font, $this->fonts->resolvedIdsFromDocument($owner->id, $brand->id, $design->document), true), 404);
@@ -35,7 +35,7 @@ class StudioSharedFiles
      *
      * @param  array<int, array<string, mixed>>  $assets
      * @param  array<int, array<string, mixed>>  $fonts
-     * @param  array{asset: callable(int): string, font: callable(int): string}  $routes
+     * @param  array{asset: callable(string): string, font: callable(string): string}  $routes
      * @return array{assets: array<int, array<string, mixed>>, fonts: array<int, array<string, mixed>>}
      */
     public function rewrite(Design $design, string $role, array $assets, array $fonts, array $routes, bool $api = false): array

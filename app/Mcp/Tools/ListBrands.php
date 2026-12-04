@@ -12,7 +12,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('list_brands')]
-#[Description('Lista las marcas del usuario (id, nombre y zona horaria).')]
+#[Description('Lista las marcas del usuario (UUID, nombre y zona horaria).')]
 #[IsReadOnly]
 class ListBrands extends SchedulerTool
 {
@@ -29,7 +29,7 @@ class ListBrands extends SchedulerTool
     protected function run(Request $request, User $user): array
     {
         return ['brands' => app(BrandService::class)->list($user)
-            ->map(fn (Brand $b) => ['id' => $b->id, 'name' => $b->name, 'description' => $b->description, 'timezone' => $b->timezone])
+            ->map(fn (Brand $b) => ['id' => $b->uuid, 'name' => $b->name, 'description' => $b->description, 'timezone' => $b->timezone])
             ->values()->all()];
     }
 }

@@ -42,7 +42,7 @@ const weightChoices = computed(() => {
 });
 function chooseFont(value) {
     if (value.startsWith('font:')) {
-        const font = fontChoices.value.find(entry => entry.id === Number(value.slice(5)));
+        const font = fontChoices.value.find(entry => entry.id === value.slice(5));
         if (font) emit('patch', { font_id: font.id, fontFamily: font.family, fontStyle: font.style, fontWeight: documentWeight(font.weight) });
         return;
     }

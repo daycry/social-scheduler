@@ -17,20 +17,20 @@ test('un diseño editado entre dos paginas no desaparece ni se repite: se ordena
     $key = $this->mcpKey($user);
     $ids = [];
     foreach (range(1, 5) as $i) {
-        $ids[] = app(StudioService::class)->create($user, $brand, ['name' => 'D'.$i, 'document' => StudioDocument::blank()])->id;
+        $ids[] = app(StudioService::class)->create($user, $brand, ['name' => 'D'.$i, 'document' => StudioDocument::blank()])->uuid;
     }
 
     app('auth')->forgetGuards();
-    $first = $this->withToken($key)->getJson('/api/v1/brands/'.$brand->id.'/designs?limit=2')->assertOk()->json();
+    $first = $this->withToken($key)->getJson('/api/v1/brands/'.$brand->uuid.'/designs?limit=2')->assertOk()->json();
     expect(array_column($first['designs'], 'id'))->toBe([$ids[4], $ids[3]])->and($first['has_more'])->toBeTrue();
 
     // El mas antiguo se edita entre paginas: con updated_at saltaria al principio y la segunda pagina perderia uno.
-    Design::withoutUserScope()->whereKey($ids[0])->update(['name' => 'Editado', 'updated_at' => now()->addMinute()]);
+    Design::withoutUserScope()->where('uuid', $ids[0])->update(['name' => 'Editado', 'updated_at' => now()->addMinute()]);
 
     app('auth')->forgetGuards();
-    $second = $this->withToken($key)->getJson('/api/v1/brands/'.$brand->id.'/designs?limit=2&cursor='.urlencode($first['next_cursor']))->assertOk()->json();
+    $second = $this->withToken($key)->getJson('/api/v1/brands/'.$brand->uuid.'/designs?limit=2&cursor='.urlencode($first['next_cursor']))->assertOk()->json();
     app('auth')->forgetGuards();
-    $third = $this->withToken($key)->getJson('/api/v1/brands/'.$brand->id.'/designs?limit=2&cursor='.urlencode($second['next_cursor']))->assertOk()->json();
+    $third = $this->withToken($key)->getJson('/api/v1/brands/'.$brand->uuid.'/designs?limit=2&cursor='.urlencode($second['next_cursor']))->assertOk()->json();
     $seen = [...array_column($first['designs'], 'id'), ...array_column($second['designs'], 'id'), ...array_column($third['designs'], 'id')];
 
     expect($seen)->toBe(array_reverse($ids))->and($third['has_more'])->toBeFalse();

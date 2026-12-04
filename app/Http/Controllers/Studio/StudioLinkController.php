@@ -27,12 +27,12 @@ class StudioLinkController extends Controller
         [$link, $design, $owner] = $this->collab->resolveLink($token);
         $link->forceFill(['last_used_at' => now()])->save();
         $brand = Brand::ownedBy($owner->id)->findOrFail($design->brand_id);
-        $routes = ['asset' => fn (int $id) => route('studio.link.asset', ['token' => $token, 'media' => $id], false), 'font' => fn (int $id) => route('studio.link.font', ['token' => $token, 'font' => $id], false)];
+        $routes = ['asset' => fn (string $id) => route('studio.link.asset', ['token' => $token, 'media' => $id], false), 'font' => fn (string $id) => route('studio.link.font', ['token' => $token, 'font' => $id], false)];
         $assets = $this->assets->list($owner, $brand)->map(fn ($asset) => $this->assets->present($brand, $asset))->all();
         $rewritten = $this->shared->rewrite($design, $link->role, $assets, $this->fonts->neededFor($owner, $brand, $design->document), $routes);
 
-        return Inertia::render('Studio/Review', ['design' => ['id' => $design->id, 'name' => $design->name, 'document' => $design->document, 'revision' => $design->revision, 'fonts' => $rewritten['fonts']],
-            'brand' => ['id' => $brand->id, 'name' => $brand->name], 'assets' => $rewritten['assets'], 'fonts' => $rewritten['fonts'],
+        return Inertia::render('Studio/Review', ['design' => ['id' => $design->uuid, 'name' => $design->name, 'document' => $design->document, 'revision' => $design->revision, 'fonts' => $rewritten['fonts']],
+            'brand' => ['id' => $brand->uuid, 'name' => $brand->name], 'assets' => $rewritten['assets'], 'fonts' => $rewritten['fonts'],
             'access' => $this->collab->summary($link->role, $design) + ['is_guest' => true], 'link' => ['token' => $token]]);
     }
 
@@ -49,17 +49,17 @@ class StudioLinkController extends Controller
         abort_unless($link->role === 'commenter', 403, 'Este enlace es de solo lectura.');
         $comment = $this->collab->addComment($design, null, $link, $request->only(['body', 'page_id', 'element_id', 'parent_id', 'guest_name']));
 
-        return response()->json(['comment' => collect($this->guestRows($design))->firstWhere('id', $comment->id)], 201);
+        return response()->json(['comment' => collect($this->guestRows($design))->firstWhere('id', $comment->uuid)], 201);
     }
 
-    public function asset(Request $request, string $token, int $media): StreamedResponse
+    public function asset(Request $request, string $token, string $media): StreamedResponse
     {
         [$link, $design, $owner] = $this->collab->resolveLink($token);
 
         return $this->shared->asset($owner, $design, $link->role, $media, $request->header('Range'));
     }
 
-    public function font(Request $request, string $token, int $font): StreamedResponse
+    public function font(Request $request, string $token, string $font): StreamedResponse
     {
         [$link, $design, $owner] = $this->collab->resolveLink($token);
 

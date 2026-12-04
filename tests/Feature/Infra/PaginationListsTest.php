@@ -42,7 +42,7 @@ it('traverses more than 200 trashed posts, with a stable total and no duplicate 
         expect($cursor === null)->toBe($size !== 100);
     }
 
-    expect($ids)->toBe(array_reverse($posts->modelKeys()));
+    expect($ids)->toBe($posts->reverse()->pluck('uuid')->values()->all());
 });
 
 it('paginates notices with the same scoped cursor contract and rejects the cursor for another user', function () {
@@ -114,23 +114,23 @@ it('keeps the selected brand and its total when paging publication templates', f
     $last = $seed($brand, 'Segunda');
     $seed($otherBrand, 'Otra marca');
 
-    $page = $this->actingAs($user)->get(route('library.index', ['brand_id' => $brand->id, 'limit' => 1]))
+    $page = $this->actingAs($user)->get(route('library.index', ['brand_id' => $brand->uuid, 'limit' => 1]))
         ->assertInertia(fn (Assert $page) => $page
             ->where('pagination.total', 2)
             ->where('pagination.has_more', true)
-            ->where('templates.0.id', $last->id)
+            ->where('templates.0.id', $last->uuid)
             ->etc())
         ->inertiaPage()['props'];
     $cursor = $page['pagination']['next_cursor'];
 
-    $this->get(route('library.index', ['brand_id' => $brand->id, 'limit' => 1, 'cursor' => $cursor]))
+    $this->get(route('library.index', ['brand_id' => $brand->uuid, 'limit' => 1, 'cursor' => $cursor]))
         ->assertInertia(fn (Assert $page) => $page
             ->where('pagination.total', 2)
             ->where('pagination.next_cursor', null)
-            ->where('templates.0.id', $first->id)
+            ->where('templates.0.id', $first->uuid)
             ->etc());
 
-    $this->getJson(route('library.index', ['brand_id' => $otherBrand->id, 'limit' => 1, 'cursor' => $cursor]))
+    $this->getJson(route('library.index', ['brand_id' => $otherBrand->uuid, 'limit' => 1, 'cursor' => $cursor]))
         ->assertUnprocessable()
         ->assertJsonValidationErrors('cursor');
 });
@@ -143,7 +143,7 @@ it('reaches older report rows and keeps the total for the account across brands'
     $recent = Report::factory()->for($user)->for($brand)->count(22)->create(['status' => Report::STATUS_FAILED]);
     Report::factory()->create(['status' => Report::STATUS_FAILED]);
 
-    $page = $this->actingAs($user)->get(route('reports.index', ['brand_id' => $brand->id]))
+    $page = $this->actingAs($user)->get(route('reports.index', ['brand_id' => $brand->uuid]))
         ->assertInertia(fn (Assert $page) => $page
             ->where('pagination.total', 23)
             ->where('pagination.has_more', true)
@@ -163,10 +163,10 @@ it('reaches older report rows and keeps the total for the account across brands'
         ->where('pagination.total', 23)
         ->where('pagination.next_cursor', null)
         ->has('reports', 3)
-        ->where('reports.2.id', $old->id)
+        ->where('reports.2.id', $old->uuid)
         ->etc();
 
-    $this->get(route('reports.index', ['brand_id' => $brand->id, 'cursor' => $cursor]))
+    $this->get(route('reports.index', ['brand_id' => $brand->uuid, 'cursor' => $cursor]))
         ->assertInertia(function (Assert $page) use ($assertCursorPage, &$counts) {
             $assertCursorPage($page);
             expect($counts)->toHaveCount(1);
@@ -201,7 +201,7 @@ it('reaches older report rows and keeps the total for the account across brands'
     }
 
     expect($next)->toBeNull();
-    expect($seen)->toBe([...$recent->pluck('id')->reverse()->values(), $old->id]);
+    expect($seen)->toBe([...$recent->reverse()->pluck('uuid')->values(), $old->uuid]);
 
     $this->getJson(route('notifications.index', ['cursor' => $cursor]))
         ->assertUnprocessable()
@@ -230,12 +230,12 @@ it('counts the matching Studio designs and preserves filters behind the same cur
     $last = $seed('Campaña final');
     $seed('Otro diseño');
 
-    $filters = ['brand_id' => $brand->id, 'query' => 'Campaña', 'limit' => 1];
+    $filters = ['brand_id' => $brand->uuid, 'query' => 'Campaña', 'limit' => 1];
     $page = $this->actingAs($user)->get(route('studio.index', $filters))
         ->assertInertia(fn (Assert $page) => $page
             ->where('designs.total', 2)
             ->where('designs.has_more', true)
-            ->where('designs.designs.0.id', $last->id)
+            ->where('designs.designs.0.id', $last->uuid)
             ->etc())
         ->inertiaPage()['props'];
 
@@ -244,7 +244,7 @@ it('counts the matching Studio designs and preserves filters behind the same cur
             ->where('designs.total', 2)
             ->where('designs.has_more', false)
             ->where('designs.next_cursor', null)
-            ->where('designs.designs.0.id', $first->id)
+            ->where('designs.designs.0.id', $first->uuid)
             ->etc());
 });
 
@@ -313,7 +313,7 @@ it('vuelve al comienzo cuando un cursor válido ya no tiene filas en papelera o 
         [$old, $present] = collect(['Primera', 'Segunda'])->map(fn (string $name) => PostTemplate::query()->forceCreate([
             'user_id' => $user->id, 'brand_id' => $brand->id, 'name' => $name, 'targets' => [],
         ]));
-        $filters = ['brand_id' => $brand->id, 'limit' => 1];
+        $filters = ['brand_id' => $brand->uuid, 'limit' => 1];
     }
 
     $initial = route($route, $filters);
@@ -323,7 +323,7 @@ it('vuelve al comienzo cuando un cursor válido ya no tiene filas en papelera o 
 
     $this->get(route($route, $filters + ['cursor' => $cursor]))->assertRedirect($initial);
     $this->get($initial)->assertOk()->assertInertia(fn (Assert $page) => $page
-        ->where('pagination.total', 1)->where($remaining.'.0.id', $present->id)->etc());
+        ->where('pagination.total', 1)->where($remaining.'.0.id', $present->uuid)->etc());
 })->with(['trash.index', 'library.index']);
 
 it('muestra un informe recién generado al volver desde una página posterior', function () {
@@ -331,19 +331,19 @@ it('muestra un informe recién generado al volver desde una página posterior', 
     $user = User::factory()->create();
     $brand = Brand::factory()->for($user)->create();
     Report::factory()->for($user)->for($brand)->count(2)->create(['status' => Report::STATUS_FAILED]);
-    $filters = ['brand_id' => $brand->id, 'limit' => 1];
+    $filters = ['brand_id' => $brand->uuid, 'limit' => 1];
 
     $cursor = $this->actingAs($user)->get(route('reports.index', $filters))
         ->assertOk()->inertiaPage()['props']['pagination']['next_cursor'];
     $previousPage = route('reports.index', $filters + ['cursor' => $cursor]);
 
     $this->from($previousPage)->post(route('reports.store'), [
-        'brand_id' => $brand->id, 'from' => now()->subDays(2)->toDateString(), 'to' => now()->subDay()->toDateString(),
+        'brand_id' => $brand->uuid, 'from' => now()->subDays(2)->toDateString(), 'to' => now()->subDay()->toDateString(),
         'formats' => ['csv'], 'limit' => 1,
-    ])->assertRedirect(route('reports.index', ['brand_id' => $brand->id, 'limit' => 1]));
+    ])->assertRedirect(route('reports.index', ['brand_id' => $brand->uuid, 'limit' => 1]));
     $new = Report::ownedBy($user->id)->latest('id')->firstOrFail();
     $this->get(route('reports.index', $filters))->assertOk()->assertInertia(fn (Assert $page) => $page
-        ->where('reports.0.id', $new->id)->where('reports.0.status', Report::STATUS_PENDING)->where('polling', true)->etc());
+        ->where('reports.0.id', $new->uuid)->where('reports.0.status', Report::STATUS_PENDING)->where('polling', true)->etc());
 });
 
 it('rechaza la estructura interna incompleta de un cursor', function (string $json) {

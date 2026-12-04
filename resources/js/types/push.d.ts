@@ -5,7 +5,7 @@ export interface PushState {
 }
 
 export interface PushDevice {
-    id: number;
+    id: string;
     device_name: string;
     last_seen_at: string;
     last_sent_at: string | null;

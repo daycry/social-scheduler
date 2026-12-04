@@ -70,7 +70,8 @@ test('exportar crea el trabajo en cola y lo encola; no llama a Canva hasta ejecu
     $res = $this->actingAs($this->user)->postJson(route('canva.exports.store', $this->brand), ['design_id' => 'DAF123abcde', 'format' => 'png', 'title' => 'Rebajas'])
         ->assertStatus(202)->assertJsonPath('job.status', 'queued')->assertJsonPath('job.format', 'png');
 
-    Queue::assertPushed(RunCanvaJob::class, fn ($j) => $j->jobId === $res->json('job.id'));
+    $job = CanvaJob::query()->where('uuid', $res->json('job.id'))->sole();
+    Queue::assertPushed(RunCanvaJob::class, fn ($j) => $j->jobId === $job->id);
     Http::assertNothingSent();
 });
 
@@ -84,7 +85,7 @@ test('flujo completo: Canva exporta (con sondeo), se descarga con UrlGuard y el 
 
     $json = $this->actingAs($this->user)->getJson(route('canva.jobs.show', [$this->brand, $res->json('job.id')]))->assertOk()->json('job');
     expect($json['status'])->toBe('ready')->and($json['media'])->toHaveCount(1);
-    $asset = MediaAsset::withoutUserScope()->findOrFail($json['media'][0]['id']);
+    $asset = MediaAsset::withoutUserScope()->where('uuid', $json['media'][0]['id'])->firstOrFail();
     expect($asset->status)->toBe('listo')->and($asset->kind)->toBe('image')->and($asset->mime)->toBe('image/png')->and($asset->width)->toBe(64)
         ->and($asset->source)->toBe('canva')->and($asset->original_name)->toBe('Rebajas.png')
         ->and($asset->source_ref)->toBe('https://export-download.canva.com/abc/def/Rebajas.png') // sin la firma de la query
@@ -266,8 +267,8 @@ test('enviar a Canva sube los bytes del recurso como asset y sondea el trabajo h
         'api.canva.com/rest/v1/asset-uploads/up-1' => Http::sequence()->push(['job' => ['id' => 'up-1', 'status' => 'in_progress']])->push(['job' => ['id' => 'up-1', 'status' => 'success', 'asset' => ['id' => 'MAF1', 'name' => 'x']]]),
     ]);
 
-    $res = $this->actingAs($this->user)->postJson(route('canva.uploads.store', $this->brand), ['media_id' => $media->id])->assertStatus(202);
-    canvaRunAll(CanvaJob::withoutUserScope()->findOrFail($res->json('job.id')));
+    $res = $this->actingAs($this->user)->postJson(route('canva.uploads.store', $this->brand), ['media_id' => $media->uuid])->assertStatus(202);
+    canvaRunAll(CanvaJob::withoutUserScope()->where('uuid', $res->json('job.id'))->firstOrFail());
 
     $job = $this->actingAs($this->user)->getJson(route('canva.jobs.show', [$this->brand, $res->json('job.id')]))->json('job');
     expect($job['status'])->toBe('ready')->and($job['canva_asset_id'])->toBe('MAF1');
@@ -281,11 +282,11 @@ test('enviar a Canva rechaza recursos ajenos, no listos o sin permiso asset:writ
     $foreign = MediaAsset::factory()->for($other)->create(['status' => 'listo', 'kind' => 'image']);
     $pending = MediaAsset::factory()->for($this->user)->create(['status' => 'pendiente', 'kind' => 'image']);
 
-    $this->actingAs($this->user)->postJson(route('canva.uploads.store', $this->brand), ['media_id' => $foreign->id])->assertStatus(422);
-    $this->actingAs($this->user)->postJson(route('canva.uploads.store', $this->brand), ['media_id' => $pending->id])->assertStatus(422);
+    $this->actingAs($this->user)->postJson(route('canva.uploads.store', $this->brand), ['media_id' => $foreign->uuid])->assertStatus(422);
+    $this->actingAs($this->user)->postJson(route('canva.uploads.store', $this->brand), ['media_id' => $pending->uuid])->assertStatus(422);
     $this->connection->forceFill(['scopes' => ['profile:read', 'design:meta:read', 'design:content:read']])->save();
     $ready = MediaAsset::factory()->for($this->user)->create(['status' => 'listo', 'kind' => 'image']);
-    $this->actingAs($this->user)->postJson(route('canva.uploads.store', $this->brand), ['media_id' => $ready->id])->assertStatus(403)->assertJsonPath('message', fn ($m) => str_contains($m, 'asset:write'));
+    $this->actingAs($this->user)->postJson(route('canva.uploads.store', $this->brand), ['media_id' => $ready->uuid])->assertStatus(403)->assertJsonPath('message', fn ($m) => str_contains($m, 'asset:write'));
     Http::assertNothingSent();
 });
 
@@ -303,7 +304,7 @@ test('la importación de Canva añade cada página a Recursos y reutiliza las p�
     $secondBrand = Brand::factory()->for($this->user)->create();
     canvaConnect($this->user, $secondBrand);
 
-    $resourceIds = fn (Brand $brand) => app(StudioAssets::class)->list($this->user, $brand)->pluck('id')->sort()->values()->all();
+    $resourceIds = fn (Brand $brand) => app(StudioAssets::class)->list($this->user, $brand)->pluck('uuid')->sort()->values()->all();
 
     $import = function (Brand $brand, string $version, int $width = 64) use ($client, $resourceIds): array {
         $urls = [
@@ -348,9 +349,9 @@ test('una vinculación fallida deja el archivo de Canva pendiente y permite rean
 
     $response = $this->actingAs($this->user)->postJson(route('canva.exports.store', $this->brand), ['design_id' => 'DAF123abcde', 'format' => 'png'])
         ->assertAccepted();
-    $id = CanvaJob::ownedBy($this->user->id)->findOrFail($response->json('job.id'))->output_media_ids[0];
-    $asset = MediaAsset::ownedBy($this->user->id)->findOrFail($id);
-    $job = new ImportRemoteMedia($id, CANVA_FILE);
+    $id = CanvaJob::ownedBy($this->user->id)->where('uuid', $response->json('job.id'))->firstOrFail()->output_media_ids[0];
+    $asset = MediaAsset::ownedBy($this->user->id)->whereUuid($id)->firstOrFail();
+    $job = new ImportRemoteMedia($asset->id, CANVA_FILE);
 
     $probe = app(MediaProbe::class);
     $transactionLevel = DB::transactionLevel();
@@ -375,17 +376,17 @@ test('una vinculación fallida deja el archivo de Canva pendiente y permite rean
     app()->call([$job, 'handle']);
 
     expect($asset->fresh()->isReady())->toBeTrue()
-        ->and(app(StudioAssets::class)->list($this->user, $this->brand)->pluck('id')->all())->toBe([$id]);
+        ->and(app(StudioAssets::class)->list($this->user, $this->brand)->pluck('uuid')->all())->toBe([$id]);
 });
 
 test('un archivo compartido por Canva explica el bloqueo de borrado y una copia sin vínculo se puede eliminar', function () {
     $client = $this->actingAs($this->user);
-    $import = function () use ($client): int {
+    $import = function () use ($client): string {
         canvaExportFake([['job' => ['id' => 'job-1', 'status' => 'success', 'urls' => [CANVA_FILE]]]]);
         $id = $client->postJson(route('canva.exports.store', $this->brand), ['design_id' => 'DAF123abcde', 'format' => 'png'])
             ->assertAccepted()->json('job.id');
 
-        return (int) $client->getJson(route('canva.jobs.show', [$this->brand, $id]))->assertOk()->json('job.media.0.id');
+        return $client->getJson(route('canva.jobs.show', [$this->brand, $id]))->assertOk()->json('job.media.0.id');
     };
     $linked = $import();
     $duplicate = $import();
@@ -393,8 +394,8 @@ test('un archivo compartido por Canva explica el bloqueo de borrado y una copia 
     $client->deleteJson(route('media.destroy', $linked))->assertConflict()
         ->assertJsonPath('message', 'El archivo está vinculado a Recursos del Estudio.');
     $client->deleteJson(route('media.destroy', $duplicate))->assertOk();
-    $this->assertDatabaseMissing('media_assets', ['id' => $duplicate]);
+    $this->assertDatabaseMissing('media_assets', ['uuid' => $duplicate]);
 
     $import();
-    expect(app(StudioAssets::class)->list($this->user, $this->brand)->pluck('id')->all())->toBe([$linked]);
+    expect(app(StudioAssets::class)->list($this->user, $this->brand)->pluck('uuid')->all())->toBe([$linked]);
 });

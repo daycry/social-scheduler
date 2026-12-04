@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Models\Brand;
 use App\Models\Goal;
 use App\Services\NotificationPreferences;
 use Illuminate\Bus\Queueable;
@@ -51,12 +52,29 @@ final class GoalAlert extends Notification implements ShouldQueue
     {
         return (new MailMessage)->subject('Objetivo: '.$this->payload['title'])
             ->line($this->payload['message'])
-            ->action('Ver objetivos', url($this->payload['url']));
+            ->action('Ver objetivos', url($this->publicUrl($this->brandUuid())));
     }
 
     /** @return array<string, mixed> */
     public function toArray(object $notifiable): array
     {
-        return ['type' => 'goal_alert'] + $this->payload;
+        $brandUuid = $this->brandUuid();
+
+        return [
+            'type' => 'goal_alert',
+            'goal_id' => Goal::ownedBy($this->ownerId)->whereKey($this->payload['goal_id'])->value('uuid'),
+            'brand_id' => $brandUuid,
+            'url' => $this->publicUrl($brandUuid),
+        ] + $this->payload;
+    }
+
+    private function brandUuid(): ?string
+    {
+        return Brand::ownedBy($this->ownerId)->whereKey($this->payload['brand_id'] ?? null)->value('uuid');
+    }
+
+    private function publicUrl(?string $brandUuid): string
+    {
+        return route('goals.index', $brandUuid === null ? [] : ['brand_id' => $brandUuid], false);
     }
 }

@@ -2,8 +2,9 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Brand;
+use App\Support\PublicId;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 /** Alta y edición de una campaña (C-03). La marca solo se informa al crear y debe ser del usuario. */
 class CampaignRequest extends FormRequest
@@ -23,7 +24,7 @@ class CampaignRequest extends FormRequest
         ];
 
         if ($this->isMethod('POST')) {
-            $rules['brand_id'] = ['required', 'integer', Rule::exists('brands', 'id')->where('user_id', $this->user()?->id)];
+            $rules['brand_id'] = ['required', PublicId::FORMAT, PublicId::exists(Brand::class, fn ($query) => $query->ownedBy($this->user()->id))];
         }
 
         return $rules;

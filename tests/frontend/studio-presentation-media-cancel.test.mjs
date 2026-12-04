@@ -15,7 +15,7 @@ const instantiate = Function('validateDocument', 'renderStudioPage', 'seekVideoF
     'createTimelineAudio', 'createCaptionLayer', 'assertChartDocumentBudget', 'applyElementAnimation', `return (${source.slice(factory.start, factory.end)});`);
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
 const document = () => ({ schema_version: 2, width: 320, height: 180, timeline: { fps: 30, audio_tracks: [] }, pages: [
-    { id: 'a', duration: 1, background: '#ff0000', elements: [newElement('video', { id: 'clip', asset_id: 1 })] },
+    { id: 'a', duration: 1, background: '#ff0000', elements: [newElement('video', { id: 'clip', asset_id: '01938900-0000-7000-8000-000000000001' })] },
     { id: 'b', duration: 1, background: '#0000ff', elements: [] },
 ] });
 function fixture() {

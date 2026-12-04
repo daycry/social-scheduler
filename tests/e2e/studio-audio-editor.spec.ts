@@ -21,8 +21,8 @@ test.describe('Audio del Estudio', { tag: '@responsive' }, () => {
             await loginAs(page, user); await page.goto(`/studio?brand_id=${brand.id}`);
             await page.getByRole('button', { name: 'Nuevo diseño', exact: true }).click();
             await page.getByRole('dialog', { name: 'Nuevo diseño', exact: true }).getByRole('button', { name: 'Crear diseño', exact: true }).click();
-            await expect(page).toHaveURL(/\/studio\/designs\/\d+\/edit$/);
-            const id = Number(page.url().match(/designs\/(\d+)/)![1]);
+            await expect(page).toHaveURL(/\/studio\/designs\/[a-f0-9-]{36}\/edit$/);
+            const id = page.url().match(/designs\/([a-f0-9-]{36})/)![1];
             await page.getByRole('tab', { name: 'Recursos', exact: true }).click();
             await page.getByLabel('Subir recursos de marca', { exact: true }).setInputFiles({ name: 'voz-propia.wav', mimeType: 'audio/wav', buffer: wave() });
             await expect(page.getByRole('button', { name: 'Añadir voz-propia.wav', exact: true })).toBeVisible();

@@ -46,7 +46,7 @@ class BestTimesService
         $map = $this->heatmap($user, $brand, $network);
         $result = [
             'available' => $map['available'], 'reason' => $map['reason'],
-            'brand_id' => $brand->id, 'network' => $network->value,
+            'brand_id' => $brand->uuid, 'network' => $network->value,
             'timezone' => $map['timezone'], 'posts' => $map['posts'], 'min_posts' => $map['min_posts'],
             'scheduled_at' => null, 'scheduled_at_utc' => null,
         ];
@@ -145,7 +145,7 @@ class BestTimesService
         usort($cells, fn (array $a, array $b) => [$b['avg_engagement'], $b['posts']] <=> [$a['avg_engagement'], $a['posts']]);
 
         return [
-            'brand_id' => $brand->id,
+            'brand_id' => $brand->uuid,
             'network' => $network->value,
             'timezone' => $tz,
             'days' => $days,

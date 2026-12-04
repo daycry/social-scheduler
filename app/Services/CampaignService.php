@@ -17,7 +17,7 @@ class CampaignService
     {
         return Campaign::ownedBy($user->id)->where('brand_id', $brandId)
             ->when(! $withArchived, fn ($q) => $q->whereNull('archived_at'))
-            ->withCount('posts')
+            ->with('brand:id,uuid,name')->withCount('posts')
             ->orderByRaw('archived_at is null desc')->orderBy('name')->get();
     }
 
@@ -59,11 +59,13 @@ class CampaignService
     /** @return array<string, mixed> */
     public function toArray(Campaign $c): array
     {
+        $c->loadMissing('brand:id,uuid,name');
+
         return [
-            'id' => $c->id, 'brand_id' => $c->brand_id, 'name' => $c->name, 'color' => $c->color,
+            'id' => $c->uuid, 'brand_id' => $c->brand?->uuid, 'name' => $c->name, 'color' => $c->color,
             'starts_on' => $c->starts_on?->toDateString(), 'ends_on' => $c->ends_on?->toDateString(),
             'archived' => $c->isArchived(), 'posts_count' => $c->posts_count ?? null,
-            'show_url' => route('campaigns.show', $c->id, false),
+            'show_url' => route('campaigns.show', $c->uuid, false),
         ];
     }
 }

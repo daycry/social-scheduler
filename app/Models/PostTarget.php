@@ -72,8 +72,6 @@ class PostTarget extends Model
 
     protected $hidden = ['mediaItems', 'has_own_media'];
 
-    protected $appends = ['media'];
-
     protected static function booted(): void
     {
         static::saved(fn (PostTarget $t) => $t->flushMedia());

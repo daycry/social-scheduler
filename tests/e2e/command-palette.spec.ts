@@ -27,9 +27,9 @@ let otherEmail: string;
 let token: string;
 
 /** Una publicación propia y otra de OTRO usuario con el mismo texto buscable: la ajena nunca puede aparecer. */
-function seedPalette(brandId: number, other: string, word: string) {
+function seedPalette(brandId: string, other: string, word: string) {
     artisan(
-        String.raw`$b = App\Models\Brand::withoutUserScope()->findOrFail(${brandId}); ` +
+        String.raw`$b = App\Models\Brand::withoutUserScope()->where('uuid', '${brandId}')->firstOrFail(); ` +
             String.raw`App\Models\Post::factory()->create(['brand_id' => $b->id, 'text' => 'e2e paleta propia ${word}']); ` +
             String.raw`$o = App\Models\User::where('email', '${other}')->firstOrFail(); ` +
             String.raw`$ob = App\Models\Brand::factory()->for($o)->create(['name' => 'e2e-composer-ajena-${word}']); ` +
@@ -124,7 +124,7 @@ test.describe('Paleta de comandos', { tag: '@responsive' }, () => {
         await paletteDialog(page).getByRole('combobox').fill(token);
         await expect(post).toBeVisible();
         await page.keyboard.press('Enter');
-        await page.waitForURL(/\/posts\/\d+\/edit$/);
+        await page.waitForURL(/\/posts\/[a-f0-9-]{36}\/edit$/);
         await settle(page);
         await page.screenshot({ path: info.outputPath('command-palette-final.png'), fullPage: true });
 

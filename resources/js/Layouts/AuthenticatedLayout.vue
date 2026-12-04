@@ -40,7 +40,7 @@ const q = computed(() => ctx.value.q);
 const moduleTitle = computed(() => current.value.label);
 
 // ---------------------------------------------------------------- selector de marca
-/** @param {number} id */
+/** @param {string} id */
 const switchBrand = (id) => {
     const name = route().current();
     if (name?.startsWith('studio.')) return router.get(route('studio.index', { brand_id: id }));

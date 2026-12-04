@@ -159,7 +159,7 @@ test('Passkeys: Profile/Edit expone id, nombre y fechas de sus passkeys, sin mat
         ->component('Profile/Edit')
         ->where('passkeys.confirmed', false)
         ->has('passkeys.items', 1)
-        ->where('passkeys.items.0.id', $mine->id)
+        ->where('passkeys.items.0.id', $mine->uuid)
         ->where('passkeys.items.0.name', 'Portátil de casa')
         ->has('passkeys.items.0.created_at')
         ->has('passkeys.items.0.last_used_at')

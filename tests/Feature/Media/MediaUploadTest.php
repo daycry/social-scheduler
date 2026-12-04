@@ -174,7 +174,7 @@ test('MediaUpload: aislamiento, otro usuario no puede finalizar, subir, borrar n
     }
 
     $this->actingAs($other)->getJson(route('media.index'))->assertOk()->assertJsonCount(0, 'media');
-    $this->actingAs($this->user)->getJson(route('media.index'))->assertOk()->assertJsonCount(1, 'media')->assertJsonPath('media.0.id', $ready->id);
+    $this->actingAs($this->user)->getJson(route('media.index'))->assertOk()->assertJsonCount(1, 'media')->assertJsonPath('media.0.id', $ready->uuid);
     expect(MediaAsset::withoutUserScope()->count())->toBe(2);
 });
 

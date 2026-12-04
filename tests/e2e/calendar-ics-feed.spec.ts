@@ -28,9 +28,9 @@ const resetFeed = (email: string) =>
     );
 
 /** Una publicación propia programada en 3 días y otra de OTRO usuario con el mismo aspecto: la ajena nunca puede salir en el feed. */
-function seedPosts(brandId: number, other: string, word: string) {
+function seedPosts(brandId: string, other: string, word: string) {
     artisan(
-        String.raw`$b = App\Models\Brand::withoutUserScope()->findOrFail(${brandId}); ` +
+        String.raw`$b = App\Models\Brand::withoutUserScope()->where('uuid', '${brandId}')->firstOrFail(); ` +
             String.raw`App\Models\Post::factory()->create(['brand_id' => $b->id, 'text' => 'e2e ics propia, con coma; ${word}', 'status' => App\Enums\PostStatus::Scheduled, 'scheduled_at' => now()->addDays(3)]); ` +
             String.raw`$o = App\Models\User::where('email', '${other}')->firstOrFail(); ` +
             String.raw`$ob = App\Models\Brand::factory()->for($o)->create(['name' => 'e2e-composer-ajena-${word}']); ` +

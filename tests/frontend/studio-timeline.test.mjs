@@ -5,12 +5,12 @@ import { blankDocument, newElement, validateDocument } from '../../resources/js/
 function temporalScene() {
     const doc = blankDocument(320, 180);
     doc.schema_version = 2;
-    doc.timeline = { fps: 30, audio_tracks: [{ id: 'music', asset_id: 2, start: 0, duration: 9,
+    doc.timeline = { fps: 30, audio_tracks: [{ id: 'music', asset_id: '01938900-0000-7000-8000-000000000002', start: 0, duration: 9,
         trimStart: 1, trimEnd: 12, sourceOffset: 0.25, playbackRate: 1, loop: false, volume: 0.4, muted: false,
         gainPoints: [{ time: 0, value: 0 }, { time: 0.5, value: 1 }, { time: 8, value: 1 }, { time: 9, value: 0 }] }] };
     doc.pages[0].transition = { type: 'fade', duration: 0.5 };
     doc.pages[0].elements = [newElement('text', { id: 'title', text: 'Título temporal', timing: { start: 0.5, duration: 2 } }),
-        newElement('video', { id: 'clip', asset_id: 1, width: 320, height: 180, trimStart: 1, trimEnd: 5,
+        newElement('video', { id: 'clip', asset_id: '01938900-0000-7000-8000-000000000001', width: 320, height: 180, trimStart: 1, trimEnd: 5,
             timing: { start: 1, duration: 3 }, playbackRate: 2, sourceOffset: 0.25, loop: true,
             gainPoints: [{ time: 0, value: 1 }, { time: 3, value: 0 }] })];
     doc.pages.push({ id: 'second', name: 'Segunda', background: '#ffffff', duration: 5, elements: [] });

@@ -9,15 +9,15 @@ use Illuminate\Support\Facades\Route;
 // La conexion OAuth se hace en la web; aqui solo se lee y se importa/exporta. Nada compra ni publica.
 Route::prefix('api/v1')->name('api.')->middleware(['auth:sanctum', 'throttle:api-v1'])->group(function () {
     Route::middleware(RequireApiAbility::class.':'.Abilities::CANVA_READ)->group(function () {
-        Route::get('brands/{brand}/canva', [CanvaController::class, 'status'])->whereNumber('brand')->name('canva.status');
-        Route::get('brands/{brand}/canva/designs', [CanvaController::class, 'designs'])->middleware('throttle:canva')->whereNumber('brand')->name('canva.designs.index');
-        Route::get('brands/{brand}/canva/templates', [CanvaController::class, 'templates'])->middleware('throttle:canva')->whereNumber('brand')->name('canva.templates.index');
-        Route::get('brands/{brand}/canva/templates/{template}/dataset', [CanvaController::class, 'templateDataset'])->middleware('throttle:canva')->whereNumber('brand')->name('canva.templates.dataset');
-        Route::get('brands/{brand}/canva/jobs/{job}', [CanvaController::class, 'showJob'])->whereNumber(['brand', 'job'])->name('canva.jobs.show');
+        Route::get('brands/{brand}/canva', [CanvaController::class, 'status'])->whereUuid('brand')->name('canva.status');
+        Route::get('brands/{brand}/canva/designs', [CanvaController::class, 'designs'])->middleware('throttle:canva')->whereUuid('brand')->name('canva.designs.index');
+        Route::get('brands/{brand}/canva/templates', [CanvaController::class, 'templates'])->middleware('throttle:canva')->whereUuid('brand')->name('canva.templates.index');
+        Route::get('brands/{brand}/canva/templates/{template}/dataset', [CanvaController::class, 'templateDataset'])->middleware('throttle:canva')->whereUuid('brand')->name('canva.templates.dataset');
+        Route::get('brands/{brand}/canva/jobs/{job}', [CanvaController::class, 'showJob'])->whereUuid(['brand', 'job'])->name('canva.jobs.show');
     });
     Route::middleware([RequireApiAbility::class.':'.Abilities::CANVA_WRITE, 'throttle:canva'])->group(function () {
-        Route::post('brands/{brand}/canva/exports', [CanvaController::class, 'storeExport'])->whereNumber('brand')->name('canva.exports.store');
-        Route::post('brands/{brand}/canva/autofills', [CanvaController::class, 'storeAutofill'])->whereNumber('brand')->name('canva.autofills.store');
-        Route::post('brands/{brand}/canva/uploads', [CanvaController::class, 'storeUpload'])->whereNumber('brand')->name('canva.uploads.store');
+        Route::post('brands/{brand}/canva/exports', [CanvaController::class, 'storeExport'])->whereUuid('brand')->name('canva.exports.store');
+        Route::post('brands/{brand}/canva/autofills', [CanvaController::class, 'storeAutofill'])->whereUuid('brand')->name('canva.autofills.store');
+        Route::post('brands/{brand}/canva/uploads', [CanvaController::class, 'storeUpload'])->whereUuid('brand')->name('canva.uploads.store');
     });
 });

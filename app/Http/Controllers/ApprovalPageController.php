@@ -31,17 +31,17 @@ class ApprovalPageController extends Controller
         $brands = Brand::ownedBy($user->id)->orderBy('name')->get();
 
         return Inertia::render('Approvals/Index', $this->approvals->inbox($user) + [
-            'brands' => $brands->map(fn (Brand $b) => ['id' => $b->id, 'name' => $b->name, 'collaborators' => $this->collab->list($user, $b)])->values(),
+            'brands' => $brands->map(fn (Brand $b) => ['id' => $b->uuid, 'name' => $b->name, 'collaborators' => $this->collab->list($user, $b)])->values(),
         ]);
     }
 
-    public function manual(Request $request, int $post): Response
+    public function manual(Request $request, string $post): Response
     {
-        $model = Post::ownedBy($request->user()->id)->find($post);
+        $model = Post::ownedBy($request->user()->id)->where('uuid', $post)->first();
         abort_if($model === null, 404);
 
         return Inertia::render('Posts/Manual', [
-            'post' => ['id' => $model->id, 'text' => $model->text, 'brand_name' => Brand::withoutUserScope()->whereKey($model->brand_id)->value('name')],
+            'post' => ['id' => $model->uuid, 'text' => $model->text, 'brand_name' => Brand::withoutUserScope()->whereKey($model->brand_id)->value('name')],
             'targets' => $this->manual->content($request->user(), $model),
         ]);
     }
@@ -54,9 +54,9 @@ class ApprovalPageController extends Controller
         return Inertia::render('Series/Index', [
             'series' => PostSeries::ownedBy($user->id)->orderByDesc('id')->limit(100)->get()->map(fn (PostSeries $s) => $this->series->present($s))->values(),
             'brands' => $brands->map(fn (Brand $b) => [
-                'id' => $b->id, 'name' => $b->name, 'timezone' => $b->timezone,
+                'id' => $b->uuid, 'name' => $b->name, 'timezone' => $b->timezone,
                 'accounts' => $b->id ? SocialAccount::ownedBy($user->id)->where('brand_id', $b->id)->where('status', '!=', SocialAccount::STATUS_DISCONNECTED)->get()
-                    ->map(fn ($a) => ['id' => $a->id, 'name' => $a->name, 'network' => $a->network->value, 'network_label' => $a->network->label(),
+                    ->map(fn ($a) => ['id' => $a->uuid, 'name' => $a->name, 'network' => $a->network->value, 'network_label' => $a->network->label(),
                         'content_types' => collect(ContentType::forNetwork($a->network))->filter->isOffered()->map(fn ($t) => ['value' => $t->value, 'label' => $t->label()])->values()])->values() : [],
             ])->values(),
         ]);

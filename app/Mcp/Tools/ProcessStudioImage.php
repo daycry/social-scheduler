@@ -3,9 +3,11 @@
 namespace App\Mcp\Tools;
 
 use App\Mcp\Abilities;
+use App\Models\MediaAsset;
 use App\Models\Studio\StudioImageJob;
 use App\Models\User;
 use App\Services\Studio\StudioImages;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -34,9 +36,9 @@ class ProcessStudioImage extends SchedulerTool
     {
         return $this->brandSchema($schema) + [
             'action' => $schema->string()->enum(['start', 'get'])->required(),
-            'media_id' => $schema->integer()->min(1)->description('Imagen de esta marca, obligatoria para start'),
+            'media_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del recurso multimedia. Imagen de esta marca, obligatoria para start'),
             'operation' => $schema->string()->enum(['remove_background'])->description('Obligatoria para start'),
-            'job_id' => $schema->integer()->min(1)->description('Trabajo de esta marca, obligatorio para get'),
+            'job_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del trabajo. Trabajo de esta marca, obligatorio para get'),
         ];
     }
 
@@ -44,14 +46,14 @@ class ProcessStudioImage extends SchedulerTool
     {
         $data = $request->validate([
             'action' => ['required', 'in:start,get'],
-            'media_id' => ['required_if:action,start', 'nullable', 'integer', 'min:1'],
+            'media_id' => ['required_if:action,start', 'nullable', PublicId::FORMAT],
             'operation' => ['required_if:action,start', 'nullable', 'in:remove_background'],
-            'job_id' => ['required_if:action,get', 'nullable', 'integer', 'min:1'],
+            'job_id' => ['required_if:action,get', 'nullable', PublicId::FORMAT],
         ]);
         $brand = $this->brandFrom($request, $user);
         $images = app(StudioImages::class);
-        $job = $data['action'] === 'start' ? $images->create($user, $brand, $data)
-            : StudioImageJob::ownedBy($user->id)->where('brand_id', $brand->id)->findOrFail($data['job_id']);
+        $job = $data['action'] === 'start' ? $images->create($user, $brand, PublicId::resolveFields($data, MediaAsset::ownedBy($user->id), ['media_id']))
+            : PublicId::query(StudioImageJob::ownedBy($user->id)->where('brand_id', $brand->id), $request->get('job_id'), 'job_id')->firstOrFail();
 
         return ['job' => $images->present($user, $brand, $job, true)];
     }

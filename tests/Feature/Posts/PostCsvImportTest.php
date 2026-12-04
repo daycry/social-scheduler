@@ -12,6 +12,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 
 // Importacion masiva por CSV (T-83): vista previa fila a fila sin crear nada, y confirmacion de un solo uso que crea solo las filas validas
 // con la MISMA validacion que el compositor (PostService::validate + las reglas de PostRequest).
@@ -91,7 +92,7 @@ test('confirmar crea solo las filas validas; las invalidas siguen listadas y no 
     $res = confirmImport($preview->json('token'))->assertOk();
 
     $res->assertJsonPath('summary', ['created' => 2, 'skipped' => 2]);
-    $res->assertJsonPath('rows.0.post_id', fn ($id) => is_int($id))->assertJsonPath('rows.2.post_id', null);
+    $res->assertJsonPath('rows.0.post_id', fn ($id) => Str::isUuid($id))->assertJsonPath('rows.2.post_id', null);
     $texts = Post::withoutUserScope()->orderBy('id')->pluck('text')->all();
     expect($texts)->toBe(['Valida programada', 'Valida borrador']);
     $scheduled = Post::withoutUserScope()->where('text', 'Valida programada')->first();
@@ -110,9 +111,9 @@ test('aplica la misma validacion que el compositor: fecha pasada, media exigida 
         ."2026-12-02 10:00;{$long};".importBsky().";;;\n";
 
     $expected = collect([
-        ['text' => 'Pasado', 'targets' => [['account_id' => $this->fb->id, 'content_type' => 'facebook_text']], 'schedule' => true, 'scheduled_at' => '2026-10-01T10:00'],
-        ['text' => 'Sin media', 'targets' => [['account_id' => $this->ig->id, 'content_type' => 'instagram_image']], 'schedule' => true, 'scheduled_at' => '2026-12-02T10:00'],
-        ['text' => $long, 'targets' => [['account_id' => $this->bsky->id, 'content_type' => 'bluesky_post']], 'schedule' => true, 'scheduled_at' => '2026-12-02T10:00'],
+        ['text' => 'Pasado', 'targets' => [['account_id' => $this->fb->uuid, 'content_type' => 'facebook_text']], 'schedule' => true, 'scheduled_at' => '2026-10-01T10:00'],
+        ['text' => 'Sin media', 'targets' => [['account_id' => $this->ig->uuid, 'content_type' => 'instagram_image']], 'schedule' => true, 'scheduled_at' => '2026-12-02T10:00'],
+        ['text' => $long, 'targets' => [['account_id' => $this->bsky->uuid, 'content_type' => 'bluesky_post']], 'schedule' => true, 'scheduled_at' => '2026-12-02T10:00'],
     ])->map(fn ($payload) => $this->actingAs($this->user)->postJson(route('brands.posts.validate', $this->brand), $payload + ['media' => []])->json('errors'));
 
     $rows = previewImport($csv)->assertOk()->json('rows');
@@ -148,17 +149,22 @@ test('una cuenta de otra marca, de otro usuario o inexistente es un error de fil
     expect(Post::withoutUserScope()->count())->toBe(0);
 });
 
-test('una media ajena es un error de fila y una propia se acepta', function () {
+test('la pagina de importacion CSV acepta medios propios por UUID y rechaza los enteros', function () {
     $mine = MediaAsset::factory()->create(['user_id' => $this->user->id]);
     $theirs = MediaAsset::factory()->create(['user_id' => User::factory()->create()->id]);
+    $this->actingAs($this->user)->get(route('brands.posts.import.show', $this->brand))
+        ->assertOk()->assertInertia(fn ($page) => $page->component('Posts/Import'));
     $csv = CSV_HEADER."\n"
-        .'2026-12-02 10:00;Con media ajena;'.importIg().";;{$theirs->id};\n"
-        .'2026-12-02 10:00;Con media propia;'.importIg().";;{$mine->id};\n"
-        .';Media rara;'.importFb().";;abc;\n";
+        .'2026-12-02 10:00;Con media ajena;'.importIg().";;{$theirs->uuid};\n"
+        .'2026-12-02 10:00;Con media propia;'.importIg().';;'.strtoupper($mine->uuid).";\n"
+        .';Media antigua;'.importFb().";;{$mine->id};\n";
 
     $res = previewImport($csv)->assertOk();
 
-    $res->assertJsonPath('rows.0.valid', false)->assertJsonPath('rows.1.valid', true)->assertJsonPath('rows.2.valid', false);
+    $res->assertJsonPath('rows.0.valid', false)->assertJsonPath('rows.1.valid', true)
+        ->assertJsonPath('rows.1.media', [$mine->uuid])
+        ->assertJsonPath('rows.2.valid', false)
+        ->assertJsonPath('rows.2.errors.0', fn ($error) => str_contains($error, 'UUID'));
     confirmImport($res->json('token'))->assertOk()->assertJsonPath('summary.created', 1);
     $post = Post::withoutUserScope()->where('text', 'Con media propia')->firstOrFail();
     expect($post->media()->pluck('media_assets.id')->all())->toBe([$mine->id]);
@@ -250,7 +256,7 @@ test('un usuario ajeno a la marca recibe 404 en todas las rutas', function () {
 test('la pagina carga con la marca, los limites y las cuentas con su identificador', function () {
     $this->actingAs($this->user)->get(route('brands.posts.import.show', $this->brand))->assertOk()
         ->assertInertia(fn ($page) => $page->component('Posts/Import')
-            ->where('brand.id', $this->brand->id)
+            ->where('brand.id', $this->brand->uuid)
             ->where('limits.max_rows', config('post_import.max_rows'))
             ->where('accounts.0.identifier', fn ($v) => str_contains($v, ':')));
 });
@@ -362,11 +368,11 @@ test('acepta las fechas de Excel: DD/MM/AAAA, segundos opcionales y T ISO; recha
 test('dos cuentas de la misma red con el mismo nombre se distinguen por su identificador y nunca se elige la equivocada', function () {
     $twin = SocialAccount::factory()->for($this->user)->create(['brand_id' => $this->brand->id, 'network' => Network::Facebook, 'name' => $this->fb->name, 'username' => null]);
     expect(importAcct($twin))->not->toBe(importFb());
-    $csv = CSV_HEADER."\n;Gemela;".importAcct($twin).";;;\n;Por nombre;facebook:".$this->fb->name.";;;\n;Con espacios;facebook: ".$twin->id.' |'.importFb().";;;\n";
+    $csv = CSV_HEADER."\n;Gemela;".importAcct($twin).";;;\n;Por nombre;facebook:".$this->fb->name.";;;\n;Con espacios;facebook: ".$twin->uuid.' |'.importFb().";;;\n";
 
     $res = previewImport($csv)->assertOk();
 
-    $res->assertJsonPath('rows.0.valid', true)->assertJsonPath('rows.0.accounts.0.id', $twin->id)
+    $res->assertJsonPath('rows.0.valid', true)->assertJsonPath('rows.0.accounts.0.id', $twin->uuid)
         ->assertJsonPath('rows.1.valid', false)->assertJsonPath('rows.2.valid', true);
     confirmImport($res->json('token'))->assertOk()->assertJsonPath('summary.created', 2);
 });
@@ -379,7 +385,7 @@ test('una cuenta cuyo nombre lleva barra o espacios en los extremos se importa p
 });
 
 test('un identificador de otra red, con el id mal escrito o inexistente es el mismo error', function () {
-    $csv = CSV_HEADER."\n;a;instagram:".$this->fb->id.";;;\n;b;facebook:".$this->fb->id."x;;;\n;c;facebook:0;;;\n;d;rara:".$this->fb->id.";;;\n";
+    $csv = CSV_HEADER."\n;a;instagram:".$this->fb->uuid.";;;\n;b;facebook:".$this->fb->uuid."x;;;\n;c;facebook:0;;;\n;d;rara:".$this->fb->id.";;;\n";
 
     $res = previewImport($csv)->assertOk()->assertJsonPath('summary.valid', 0);
 
@@ -398,21 +404,30 @@ test('un reintento tras confirmar devuelve el mismo resumen y los mismos enlaces
     expect($first->json('repeated'))->toBeFalse()->and(Post::withoutUserScope()->count())->toBe(1);
 });
 
+test('la importacion CSV caduca las respuestas cacheadas con ids internos', function () {
+    $token = Str::random(40);
+    $legacy = 'post-import:'.$this->user->id.':'.$this->brand->id.':'.$token;
+    Cache::put($legacy.':progress', ['results' => [['row' => 2, 'post_id' => 77]], 'done' => true], now()->addMinutes(10));
+
+    confirmImport($token)->assertGone();
+});
+
 test('si la confirmacion se interrumpio a medias, el reintento no crea nada y dice que filas ya se procesaron', function () {
     $token = previewImport(CSV_HEADER."\n;Primera;".importFb().";;;\n;Segunda;".importFb().";;;\n")->assertOk()->json('token');
-    $key = 'post-import:'.$this->user->id.':'.$this->brand->id.':'.$token;
-    Cache::put($key.':progress', ['results' => [['row' => 2, 'post_id' => 77]], 'done' => false], now()->addMinutes(10));
+    $key = 'post-import:uuid:'.$this->user->id.':'.$this->brand->id.':'.$token;
+    $postUuid = (string) Str::uuid7();
+    Cache::put($key.':progress', ['results' => [['row' => 2, 'post_id' => $postUuid]], 'done' => false], now()->addMinutes(10));
     Cache::put($key.':claimed', true, now()->addMinutes(10));
 
     $res = confirmImport($token)->assertStatus(409);
 
-    $res->assertJsonPath('rows.0.post_id', 77);
+    $res->assertJsonPath('rows.0.post_id', $postUuid);
     expect(Post::withoutUserScope()->count())->toBe(0);
 });
 
 test('subir otra vista previa mientras una confirmacion sigue en curso no la resucita ni permite duplicarla', function () {
     $a = previewImport(CSV_HEADER."\n;A uno;".importFb().";;;\n;A dos;".importFb().";;;\n")->assertOk()->json('token');
-    $keyA = 'post-import:'.$this->user->id.':'.$this->brand->id.':'.$a;
+    $keyA = 'post-import:uuid:'.$this->user->id.':'.$this->brand->id.':'.$a;
     $b = null;
     $fired = false;
     Post::created(function () use (&$b, &$fired) {
@@ -433,7 +448,7 @@ test('subir otra vista previa mientras una confirmacion sigue en curso no la res
 
 test('si la confirmacion A murio a mitad y se sube B, reintentar A sigue sin crear nada', function () {
     $a = previewImport(CSV_HEADER."\n;A uno;".importFb().";;;\n")->assertOk()->json('token');
-    $keyA = 'post-import:'.$this->user->id.':'.$this->brand->id.':'.$a;
+    $keyA = 'post-import:uuid:'.$this->user->id.':'.$this->brand->id.':'.$a;
     Cache::put($keyA.':claimed', true, now()->addMinutes(10));
     Cache::put($keyA.':progress', ['results' => [], 'done' => false], now()->addMinutes(10));
 

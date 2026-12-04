@@ -1,7 +1,7 @@
 import type { PageFlashData, PageProps } from '@inertiajs/core';
 
 export interface BrandRef {
-    id: number;
+    id: string;
     name: string;
 }
 
@@ -12,7 +12,7 @@ interface ShellBrand extends BrandRef {
 }
 
 interface ShellAccount {
-    id: number;
+    id: string;
     name: string;
     username: string | null;
     status: string;
@@ -41,7 +41,7 @@ export interface FlashMessages {
 }
 
 export interface SessionFlash extends FlashMessages {
-    publishing_post_id?: number | string | null;
+    publishing_post_id?: string | null;
 }
 
 export type OnboardingStep = 'welcome' | 'brand' | 'connection' | 'post' | 'skipped' | 'completed';
@@ -55,7 +55,7 @@ export interface ShellPageProps extends PageProps {
     flash?: SessionFlash;
     unreadInbox?: number;
     unreadNotifications?: number;
-    pendingConnections?: { brand_id: number; brand_name: string }[];
+    pendingConnections?: { brand_id: string; brand_name: string }[];
     // Vista de Calendario, que usa la navegación para distinguir semana y lista.
     view?: string;
 }

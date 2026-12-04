@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Studio;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\PostRequest;
 use App\Http\Requests\Studio\AttachAssetRequest;
 use App\Http\Requests\Studio\DuplicateDesignRequest;
 use App\Http\Requests\Studio\EditorRequest;
@@ -11,6 +12,7 @@ use App\Http\Requests\Studio\ListDesignsApiRequest;
 use App\Http\Requests\Studio\ListExportsRequest;
 use App\Http\Requests\Studio\MoveDesignRequest;
 use App\Models\Brand;
+use App\Models\MediaAsset;
 use App\Models\Studio\Design;
 use App\Models\Studio\DesignExport;
 use App\Models\Studio\DesignFolder;
@@ -24,6 +26,7 @@ use App\Services\Studio\StudioFrames;
 use App\Services\Studio\StudioRenderer;
 use App\Services\Studio\StudioService;
 use App\Services\Studio\StudioSharedFiles;
+use App\Support\PublicId;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -34,12 +37,12 @@ class StudioApiController extends Controller
 
     public function index(ListDesignsApiRequest $request, Brand $brand): JsonResponse
     {
-        return response()->json($this->studio->designs($request->user(), $brand, $request->validated()));
+        return response()->json($this->studio->designs($request->user(), $brand, PublicId::resolveFields($request->validated(), DesignFolder::ownedBy($request->user()->id)->where('brand_id', $brand->id), ['folder_id'])));
     }
 
     public function store(Request $request, Brand $brand): JsonResponse
     {
-        return response()->json($this->studio->present($request->user(), $this->studio->create($request->user(), $brand, $request->all()), true), 201);
+        return response()->json($this->studio->present($request->user(), $this->studio->create($request->user(), $brand, PublicId::resolveFields($request->all(), DesignFolder::ownedBy($request->user()->id)->where('brand_id', $brand->id), ['folder_id'])), true), 201);
     }
 
     public function show(EditorRequest $request, Design $design): JsonResponse
@@ -47,7 +50,7 @@ class StudioApiController extends Controller
         return response()->json($this->editor->api($request->user(), $design, $request->exportsPage()));
     }
 
-    public function sharedAsset(Request $request, Design $design, int $media): StreamedResponse
+    public function sharedAsset(Request $request, Design $design, string $media): StreamedResponse
     {
         $role = $this->collab->role($request->user(), $design);
         $owner = $this->collab->authorize($request->user(), $design, 'view');
@@ -55,7 +58,7 @@ class StudioApiController extends Controller
         return $this->shared->asset($owner, $design, $role, $media, $request->header('Range'));
     }
 
-    public function sharedFont(Request $request, Design $design, int $font): StreamedResponse
+    public function sharedFont(Request $request, Design $design, string $font): StreamedResponse
     {
         $role = $this->collab->role($request->user(), $design);
         $owner = $this->collab->authorize($request->user(), $design, 'view');
@@ -65,7 +68,9 @@ class StudioApiController extends Controller
 
     public function update(Request $request, Design $design): JsonResponse
     {
-        return response()->json($this->studio->present($request->user(), $this->studio->update($request->user(), $design, $request->all()), true));
+        $request->validate(['folder_id' => ['nullable', PublicId::FORMAT]]);
+
+        return response()->json($this->studio->present($request->user(), $this->studio->update($request->user(), $design, $request->except('folder_id')), true));
     }
 
     public function destroy(Request $request, Design $design): JsonResponse
@@ -118,9 +123,9 @@ class StudioApiController extends Controller
 
     public function moveDesign(MoveDesignRequest $request, Design $design): JsonResponse
     {
-        $moved = $this->studio->moveDesign($request->user(), $design, $request->validated('folder_id'));
+        $moved = $this->studio->moveDesign($request->user(), $design, PublicId::resolve(DesignFolder::ownedBy($request->user()->id)->where('brand_id', $design->brand_id), $request->validated('folder_id'), 'folder_id'));
 
-        return response()->json(['design' => ['id' => $moved->id, 'folder_id' => $moved->folder_id]]);
+        return response()->json(['design' => ['id' => $moved->uuid, 'folder_id' => $moved->folder?->uuid]]);
     }
 
     public function updateKit(Request $request, Brand $brand): JsonResponse
@@ -135,12 +140,12 @@ class StudioApiController extends Controller
 
     public function attachAsset(AttachAssetRequest $request, Brand $brand): JsonResponse
     {
-        $asset = $this->assets->attach($request->user(), $brand, (int) $request->validated('media_id'));
+        $asset = $this->assets->attach($request->user(), $brand, MediaAsset::ownedBy($request->user()->id)->where('uuid', $request->validated('media_id'))->firstOrFail()->id);
 
-        return response()->json(['asset' => $this->assets->present($brand, $asset) + ['file_url' => route('api.studio.assets.file', ['brand' => $brand, 'media' => $asset->id], false)]], 201);
+        return response()->json(['asset' => $this->assets->present($brand, $asset) + ['file_url' => route('api.studio.assets.file', ['brand' => $brand, 'media' => $asset->uuid], false)]], 201);
     }
 
-    public function assetFile(Request $request, Brand $brand, int $media): StreamedResponse
+    public function assetFile(Request $request, Brand $brand, string $media): StreamedResponse
     {
         return $this->assets->file($request->user(), $brand, $media, $request->header('Range'));
     }
@@ -183,8 +188,8 @@ class StudioApiController extends Controller
     public function createPost(Request $request, DesignExport $export): JsonResponse
     {
         validator(['payload' => $request->all()], ['payload' => ['array:text,targets']])->validate();
-        $post = $this->exports->createPost($request->user(), $export, $request->only(['text', 'targets']));
+        $post = $this->exports->createPost($request->user(), $export, PostRequest::internalPayload($request->user(), $request->only(['text', 'targets'])));
 
-        return response()->json(['post' => ['id' => $post->id, 'status' => $post->status->value, 'edit_url' => route('posts.edit', $post, absolute: false)]], 201);
+        return response()->json(['post' => ['id' => $post->uuid, 'status' => $post->status->value, 'edit_url' => route('posts.edit', $post, absolute: false)]], 201);
     }
 }

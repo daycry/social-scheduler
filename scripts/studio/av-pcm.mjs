@@ -1,3 +1,4 @@
+import { isPublicId } from '../../resources/js/Studio/public-id.js';
 import fs from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import path from 'node:path';
@@ -70,7 +71,7 @@ export async function prepareAudioSources({ directory, plan, assets, signal, nam
 }
 
 export async function pcmFile(directory, profile) {
-    if (!Number.isSafeInteger(profile?.id) || profile.id < 1 || profile.file !== checkpointRelative('audio-sources', `${profile.id}.pcm`, profile.namespace) || profile.sampleRate !== rate
+    if (!isPublicId(profile?.id) || profile.file !== checkpointRelative('audio-sources', `${profile.id}.pcm`, profile.namespace) || profile.sampleRate !== rate
         || profile.channels !== 2 || profile.codec !== 'pcm_f32le' || !Number.isSafeInteger(profile.frames) || profile.frames < 1
         || profile.size !== profile.frames * frameBytes || profile.size > limit || !/^[a-f0-9]{64}$/.test(profile.sha256 ?? '')) throw new Error('Perfil PCM no válido o incompleto.');
     const file = path.join(directory, profile.file), real = await fs.realpath(file), stat = await fs.stat(real);

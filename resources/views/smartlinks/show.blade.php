@@ -65,7 +65,7 @@
     @endif
     <ul>
         @foreach ($blocks as $block)
-            @php $go = url('/l/'.$link->slug.'/go/'.$block->id); @endphp
+            @php $go = url('/l/'.$link->slug.'/go/'.$block->uuid); @endphp
             @switch($block->type)
                 @case('header')
                     <li class="header" role="heading" aria-level="2">{{ $block->label }}</li>
@@ -109,9 +109,9 @@
                     @break
                 @case('email')
                     <li id="suscripcion">
-                        <form class="mail" method="post" action="{{ url('/l/'.$link->slug.'/subscribe/'.$block->id) }}">
-                            <label for="sub-email-{{ $block->id }}" class="header">{{ $block->label }}</label>
-                            <input id="sub-email-{{ $block->id }}" type="email" name="email" required maxlength="254" autocomplete="email" placeholder="tu@email.com">
+                        <form class="mail" method="post" action="{{ url('/l/'.$link->slug.'/subscribe/'.$block->uuid) }}">
+                            <label for="sub-email-{{ $block->uuid }}" class="header">{{ $block->label }}</label>
+                            <input id="sub-email-{{ $block->uuid }}" type="email" name="email" required maxlength="254" autocomplete="email" placeholder="tu@email.com">
                             <div class="trap" aria-hidden="true"><label>No rellenar <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
                             <button class="btn" type="submit">{{ $block->data['cta'] ?? 'Suscribirme' }}</button>
                             <p class="dest">{{ $block->data['consent'] ?? '' }}</p>

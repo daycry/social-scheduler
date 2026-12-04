@@ -8,7 +8,7 @@ function attach(frontend,root){
   const route=new URL(req.url,'http://localhost').pathname;let control;
   try{control=JSON.parse(fs.readFileSync(path.join(root,'chart-hold-control.json'),'utf8'));}catch{}
   const hold=control&&control.method===req.method&&control.path===route&&/^[a-f0-9-]{36}$/.test(control.token)&&!fs.existsSync(path.join(root,`hold-${control.token}.claimed`));
-  const download=req.method==='GET'&&/^\/studio\/downloads\/\d+\/\d+$/.test(route);
+  const download=req.method==='GET'&&/^\/studio\/downloads\/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(route);
   if(!hold&&!download)return;
   const hash=crypto.createHash('sha256');let bytes=0,ended=false,finished=false,upstreamStatus,headers,held=[],captured=false;
   if(hold)fs.writeFileSync(path.join(root,`hold-${control.token}.claimed`),'claimed',{flag:'wx'});

@@ -43,7 +43,7 @@ test('CA-17: la nota sobrevive a dos resincronizaciones, sin pÃ©rdida ni duplica
     app(InboxService::class)->sync($this->ig);
     $comment = InboxComment::withoutUserScope()->where('external_id', 'c1')->firstOrFail();
 
-    $this->actingAs($this->user)->post(route('inbox.notes.store', $comment->id), ['body' => 'Pasar a ventas'])->assertRedirect();
+    $this->actingAs($this->user)->post(route('inbox.notes.store', $comment->uuid), ['body' => 'Pasar a ventas'])->assertRedirect();
 
     // El upsert actualiza la fila existente (mismo external_id), no la sustituye.
     app(InboxService::class)->sync($this->ig);
@@ -60,14 +60,14 @@ test('CA-17: list_comments devuelve la nota tras el resync y add_comment_note aÃ
     $comment = InboxComment::withoutUserScope()->where('external_id', 'c1')->firstOrFail();
     $key = $this->mcpKey($this->user);
 
-    $this->actingAs($this->user)->post(route('inbox.notes.store', $comment->id), ['body' => 'Primera'])->assertRedirect();
+    $this->actingAs($this->user)->post(route('inbox.notes.store', $comment->uuid), ['body' => 'Primera'])->assertRedirect();
     app(InboxService::class)->sync($this->ig);
     app(InboxService::class)->sync($this->ig);
 
     [, $list] = $this->callTool($key, 'list_comments');
     expect(collect($list['comments'][0]['notes'])->pluck('body')->all())->toBe(['Primera']);
 
-    [$err] = $this->callTool($key, 'add_comment_note', ['comment_id' => $comment->id, 'body' => 'Segunda']);
+    [$err] = $this->callTool($key, 'add_comment_note', ['comment_id' => $comment->uuid, 'body' => 'Segunda']);
     [, $list] = $this->callTool($key, 'list_comments');
 
     expect($err)->toBeFalse()->and(collect($list['comments'][0]['notes'])->pluck('body')->all())->toBe(['Primera', 'Segunda']);

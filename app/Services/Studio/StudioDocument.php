@@ -8,6 +8,7 @@ use App\Models\Studio\StudioAsset;
 use App\Models\Studio\StudioFont;
 use App\Models\User;
 use App\Support\Ownership;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /** Validates our public scene format, never a renderer's executable class graph. */
@@ -73,7 +74,7 @@ class StudioDocument
         }
         if ($needed !== []) {
             $links = StudioAsset::ownedBy($user->id)->where('brand_id', $brand->id)
-                ->whereIn('media_asset_id', array_keys($needed))->with('media')->get()->keyBy('media_asset_id');
+                ->whereHas('media', fn ($query) => $query->whereIn('uuid', array_keys($needed)))->with('media')->get()->keyBy('media.uuid');
             foreach ($needed as $id => $uses) {
                 $asset = $links->get($id)?->media;
                 foreach ($uses as [$type, $path, $element]) {
@@ -98,7 +99,7 @@ class StudioDocument
         $this->charts->validate($user, $brand, $document);
         $fontIds = StudioFonts::idsFromDocument($document);
         if ($fontIds !== []) {
-            $fonts = StudioFont::ownedBy($user->id)->where('brand_id', $brand->id)->where('status', 'ready')->whereIn('id', $fontIds)->get()->keyBy('id');
+            $fonts = StudioFont::ownedBy($user->id)->where('brand_id', $brand->id)->where('status', 'ready')->whereIn('uuid', $fontIds)->get()->keyBy('uuid');
             $this->ensure($fonts->count() === count($fontIds), 'document.font_id', 'La fuente no está disponible en esta marca.');
         }
 
@@ -179,7 +180,7 @@ class StudioDocument
                     $this->ensure(self::validFont($element['fontFamily']), $p.'.fontFamily', 'Indica una familia tipográfica, sin CSS ni URLs.');
                 }
                 if (isset($element['font_id'])) {
-                    $this->ensure(is_int($element['font_id']) && $element['font_id'] > 0, $p.'.font_id', 'La referencia tipográfica debe ser un entero positivo.');
+                    $this->ensure(Str::isUuid($element['font_id']), $p.'.font_id', 'La referencia tipográfica debe ser un UUID.');
                 }
                 $this->optionalNumber($element, 'fontSize', 1, 1000, $p);
                 $this->optionalNumber($element, 'lineHeight', 0.5, 5, $p);
@@ -219,7 +220,7 @@ class StudioDocument
             }
             if (in_array($type, ['image', 'video'], true)) {
                 $id = $element['asset_id'] ?? null;
-                $this->ensure(is_int($id) && $id > 0, $p.'.asset_id', 'Indica un recurso registrado en esta marca.');
+                $this->ensure(Str::isUuid($id), $p.'.asset_id', 'Indica el UUID de un recurso registrado en esta marca.');
                 $needed[$id][] = [$type, $p, $element];
                 foreach (['cropX', 'cropY'] as $key) {
                     $this->optionalNumber($element, $key, 0, 32000, $p);

@@ -6,6 +6,7 @@ use App\Mcp\Abilities;
 use App\Models\InboxComment;
 use App\Models\User;
 use App\Services\InboxService;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Server\Attributes\Name;
@@ -33,10 +34,10 @@ class TriageComments extends SchedulerTool
     {
         return [
             'action' => $schema->string()->description('read | unread | close | reopen | label | unlabel | assign | hide | unhide')->required(),
-            'comment_ids' => $schema->array()->items($schema->integer())->description('IDs para las acciones en lote (read, unread, close, reopen)'),
-            'comment_id' => $schema->integer()->description('ID para label, unlabel, assign, hide y unhide'),
+            'comment_ids' => $schema->array()->items($schema->string()->format(PublicId::FORMAT))->description('UUID para las acciones en lote (read, unread, close, reopen)'),
+            'comment_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del comentario'),
             'label' => $schema->string()->description('Etiqueta (label / unlabel)'),
-            'assigned_user_id' => $schema->integer()->description('Usuario al que asignar (assign); null o ausente lo desasigna'),
+            'assigned_user_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del usuario asignado. Usuario al que asignar (assign); null o ausente lo desasigna'),
         ];
     }
 
@@ -45,21 +46,29 @@ class TriageComments extends SchedulerTool
         $data = $request->validate([
             'action' => ['required', 'in:read,unread,close,reopen,label,unlabel,assign,hide,unhide'],
             'comment_ids' => ['nullable', 'array', 'max:'.(int) config('social.inbox.batch_max', 100)],
-            'comment_ids.*' => ['integer'],
-            'comment_id' => ['nullable', 'integer'],
+            'comment_ids.*' => [PublicId::FORMAT],
+            'comment_id' => ['nullable', PublicId::FORMAT],
             'label' => ['nullable', 'string', 'max:60'],
-            'assigned_user_id' => ['nullable', 'integer'],
+            'assigned_user_id' => ['nullable', PublicId::FORMAT],
         ]);
         $inbox = app(InboxService::class);
 
         if (in_array($data['action'], ['read', 'unread', 'close', 'reopen'], true)) {
             $ids = $data['comment_ids'] ?? (isset($data['comment_id']) ? [$data['comment_id']] : []);
 
-            return $inbox->batch($user, $data['action'], $ids) + ['action' => $data['action']];
+            if ($ids === []) {
+                return $inbox->batch($user, $data['action'], $ids);
+            }
+            $ids = array_unique($ids);
+            $keys = InboxComment::ownedBy($user->id)->whereIn('uuid', $ids)->pluck('id')->all();
+            $result = $keys === [] ? ['done' => 0, 'skipped' => 0] : $inbox->batch($user, $data['action'], $keys);
+            $result['skipped'] += count($ids) - count($keys);
+
+            return $result + ['action' => $data['action']];
         }
 
         /** @var InboxComment $comment */
-        $comment = $this->owned(InboxComment::class, $user, $data['comment_id'] ?? 0, 'Comentario', masculine: true);
+        $comment = $this->owned(InboxComment::class, $user, $data['comment_id'] ?? null, 'comment_id', 'Comentario', masculine: true);
 
         match ($data['action']) {
             'label' => $inbox->addLabel($user, $comment, (string) ($data['label'] ?? '')),
@@ -69,8 +78,8 @@ class TriageComments extends SchedulerTool
         };
 
         return [
-            'action' => $data['action'], 'comment_id' => $comment->id,
-            'labels' => $comment->labels()->pluck('label')->all(), 'assigned_user_id' => $comment->fresh()->assigned_user_id, 'hidden' => $comment->fresh()->hidden,
+            'action' => $data['action'], 'comment_id' => $comment->uuid,
+            'labels' => $comment->labels()->pluck('label')->all(), 'assigned_user_id' => User::query()->whereKey($comment->fresh()->assigned_user_id)->value('uuid'), 'hidden' => $comment->fresh()->hidden,
         ];
     }
 }

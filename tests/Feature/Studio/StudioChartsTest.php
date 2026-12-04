@@ -4,6 +4,7 @@ namespace Tests\Feature\Studio;
 
 use App\Exceptions\OwnershipException;
 use App\Models\Brand;
+use App\Models\Studio\StudioDataset;
 use App\Models\User;
 use App\Services\Studio\StudioCharts;
 use App\Services\Studio\StudioDatasets;
@@ -53,6 +54,7 @@ final class StudioChartsTest extends TestCase
             $table->unsignedBigInteger('user_id');
         });
         Schema::create('studio_fonts', function (Blueprint $table) {
+            $table->char('uuid', 36)->unique();
             $table->id();
             $table->unsignedBigInteger('user_id');
             $table->unsignedBigInteger('brand_id');
@@ -75,7 +77,7 @@ final class StudioChartsTest extends TestCase
         }
         $dataset = $this->datasets->create(1, 1, 'Chart', $table);
 
-        return ['id' => 'chart', 'type' => 'chart', 'x' => 0, 'y' => 0, 'width' => 640, 'height' => 360, 'chart' => ['binding' => ['dataset' => ['id' => $dataset->id, 'revision' => 1, 'sha256' => $dataset->revisions()->first()->sha256], 'category_column' => 'category', 'series_columns' => ['value']], 'options' => $options]];
+        return ['id' => 'chart', 'type' => 'chart', 'x' => 0, 'y' => 0, 'width' => 640, 'height' => 360, 'chart' => ['binding' => ['dataset' => ['id' => $dataset->uuid, 'revision' => 1, 'sha256' => $dataset->revisions()->first()->sha256], 'category_column' => 'category', 'series_columns' => ['value']], 'options' => $options]];
     }
 
     private function document(array $elements): array
@@ -123,7 +125,7 @@ final class StudioChartsTest extends TestCase
     public function test_scope_revision_sha_and_resource_integrity_statuses(): void
     {
         $chart = $this->chart();
-        foreach ([['id', 999, 404], ['revision', 2, 404], ['sha256', str_repeat('b', 64), 422]] as [$key, $value, $status]) {
+        foreach ([['id', '01938900-0000-7000-8000-000000000999', 404], ['revision', 2, 404], ['sha256', str_repeat('b', 64), 422]] as [$key, $value, $status]) {
             $copy = $chart;
             $copy['chart']['binding']['dataset'][$key] = $value;
             $this->assertHttpStatus($status, fn () => app(StudioCharts::class)->validate($this->user, $this->brand, $this->document([$copy])));
@@ -169,18 +171,18 @@ final class StudioChartsTest extends TestCase
         app(StudioCharts::class)->validate($this->user, $this->brand, $this->document(array_fill(0, 500, $chart)));
         $this->assertLessThan(12, count(DB::getQueryLog()));
         DB::disableQueryLog();
-        DB::table('studio_dataset_revisions')->where('dataset_id', $chart['chart']['binding']['dataset']['id'])->update(['row_count' => 1000]);
+        DB::table('studio_dataset_revisions')->where('dataset_id', StudioDataset::ownedBy($this->user->id)->where('uuid', $chart['chart']['binding']['dataset']['id'])->value('id'))->update(['row_count' => 1000]);
         $this->invalid(fn () => app(StudioCharts::class)->validate($this->user, $this->brand, $this->document(array_fill(0, 20, $chart))));
     }
 
     public function test_chart_fonts_are_walked_and_require_own_ready_brand_font(): void
     {
         $chart = $this->chart();
-        $chart['chart']['style'] = ['font_id' => 7];
+        $chart['chart']['style'] = ['font_id' => '01938900-0000-7000-8000-000000000007'];
         $document = $this->document([['id' => 'group', 'type' => 'group', 'x' => 0, 'y' => 0, 'width' => 640, 'height' => 360, 'elements' => [$chart]]]);
-        $this->assertSame([7], StudioFonts::idsFromDocument($document));
+        $this->assertSame(['01938900-0000-7000-8000-000000000007'], StudioFonts::idsFromDocument($document));
         $this->invalid(fn () => app(StudioDocument::class)->validate($this->user, $this->brand, $document));
-        DB::table('studio_fonts')->insert(['id' => 7, 'user_id' => 1, 'brand_id' => 1, 'status' => 'ready']);
+        DB::table('studio_fonts')->insert(['id' => 7, 'uuid' => '01938900-0000-7000-8000-000000000007', 'user_id' => 1, 'brand_id' => 1, 'status' => 'ready']);
         $this->assertSame($document, app(StudioDocument::class)->validate($this->user, $this->brand, $document));
         foreach ([['brand_id' => 3], ['brand_id' => 1, 'status' => 'pending'], ['user_id' => 2, 'status' => 'ready']] as $mutation) {
             DB::table('studio_fonts')->where('id', 7)->update($mutation);
@@ -192,7 +194,7 @@ final class StudioChartsTest extends TestCase
     public function test_archived_historical_revision_is_fixed_and_missing_columns_fail(): void
     {
         $chart = $this->chart([2, null, 0]);
-        $id = $chart['chart']['binding']['dataset']['id'];
+        $id = StudioDataset::ownedBy($this->user->id)->where('uuid', $chart['chart']['binding']['dataset']['id'])->firstOrFail()->id;
         $this->datasets->replace(1, 1, $id, 1, 'Changed', ['columns' => [['id' => 'other', 'label' => 'Other']], 'rows' => []]);
         $this->datasets->archive(1, 1, $id);
         $document = $this->document([$chart]);
@@ -205,7 +207,7 @@ final class StudioChartsTest extends TestCase
     {
         $chart = $this->chart([6, -6]);
         $chart['chart']['binding']['series_columns'] = ['value', 'second'];
-        $id = $chart['chart']['binding']['dataset']['id'];
+        $id = StudioDataset::ownedBy($this->user->id)->where('uuid', $chart['chart']['binding']['dataset']['id'])->firstOrFail()->id;
         $table = $this->datasets->read(1, 1, $id, 1);
         $table['columns'][] = ['id' => 'second', 'label' => 'Second'];
         foreach ($table['rows'] as &$row) {
@@ -245,7 +247,7 @@ final class StudioChartsTest extends TestCase
     public function test_real_stacked_overflow_and_incompatible_domains_still_return_422(): void
     {
         $chart = $this->chart([PHP_FLOAT_MAX], ['kind' => 'column-stacked']);
-        $id = $chart['chart']['binding']['dataset']['id'];
+        $id = StudioDataset::ownedBy($this->user->id)->where('uuid', $chart['chart']['binding']['dataset']['id'])->firstOrFail()->id;
         $table = $this->datasets->read(1, 1, $id, 1);
         $table['columns'][] = ['id' => 'second', 'label' => 'Second'];
         $table['rows'][0]['values'][] = PHP_FLOAT_MAX;
@@ -273,7 +275,7 @@ final class StudioChartsTest extends TestCase
         $elements = [];
         for ($i = 0; $i < 33; $i++) {
             $copy = $chart;
-            $copy['chart']['binding']['dataset']['id'] = $i + 1;
+            $copy['chart']['binding']['dataset']['id'] = sprintf('01938900-0000-7000-8000-%012d', $i + 1);
             $elements[] = $copy;
         }
         // Reference bound is checked before querying nonexistent ids.

@@ -9,8 +9,8 @@ test('Reports defaults to the explicitly selected brand instead of the first alp
     $user = User::factory()->create();
     Brand::factory()->for($user)->create(['name' => 'A']);
     $selected = Brand::factory()->for($user)->create(['name' => 'Z']);
-    $this->actingAs($user)->get(route('reports.index', ['brand_id' => $selected->id]))
-        ->assertOk()->assertInertia(fn ($page) => $page->where('defaults.brand_id', $selected->id));
+    $this->actingAs($user)->get(route('reports.index', ['brand_id' => $selected->uuid]))
+        ->assertOk()->assertInertia(fn ($page) => $page->where('defaults.brand_id', $selected->uuid));
 });
 
 test('Reports defaults to the persisted brand and rejects an explicit foreign brand', function () {
@@ -18,9 +18,9 @@ test('Reports defaults to the persisted brand and rejects an explicit foreign br
     Brand::factory()->for($user)->create(['name' => 'A']);
     $selected = Brand::factory()->for($user)->create(['name' => 'Z']);
     $this->actingAs($user)->withSession([CurrentBrand::SESSION_KEY => $selected->id])->get(route('reports.index'))
-        ->assertOk()->assertInertia(fn ($page) => $page->where('defaults.brand_id', $selected->id));
+        ->assertOk()->assertInertia(fn ($page) => $page->where('defaults.brand_id', $selected->uuid));
     $foreign = Brand::factory()->create();
-    $this->get(route('reports.index', ['brand_id' => $foreign->id]))->assertNotFound();
+    $this->get(route('reports.index', ['brand_id' => $foreign->uuid]))->assertNotFound();
 });
 
 test('Reports keeps the submitted brand on the redirect after generation', function () {
@@ -29,6 +29,6 @@ test('Reports keeps the submitted brand on the redirect after generation', funct
     $original = Brand::factory()->for($user)->create(['name' => 'A']);
     $selected = Brand::factory()->for($user)->create(['name' => 'Z']);
     $this->actingAs($user)->withSession([CurrentBrand::SESSION_KEY => $original->id])
-        ->post(route('reports.store'), ['brand_id' => $selected->id, 'from' => '2026-10-01', 'to' => '2026-10-31', 'formats' => ['csv']])
-        ->assertRedirect(route('reports.index', ['brand_id' => $selected->id]));
+        ->post(route('reports.store'), ['brand_id' => $selected->uuid, 'from' => '2026-10-01', 'to' => '2026-10-31', 'formats' => ['csv']])
+        ->assertRedirect(route('reports.index', ['brand_id' => $selected->uuid]));
 });

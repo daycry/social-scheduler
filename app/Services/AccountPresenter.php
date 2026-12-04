@@ -21,7 +21,7 @@ class AccountPresenter
         $network = $a->network instanceof Network ? $a->network : Network::from($a->network);
 
         return [
-            'id' => $a->id,
+            'id' => $a->uuid,
             'network' => $a->network->value,
             'name' => $a->name,
             'username' => $a->username,

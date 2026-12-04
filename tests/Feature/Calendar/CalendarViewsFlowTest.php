@@ -38,26 +38,26 @@ beforeEach(function () {
 
 test('CA-11: guardar «Pendientes IG» y elegirla desde otro filtro aplica marca, red y estado', function () {
     $this->actingAs($this->user)->post(route('calendar-views.store'), [
-        'name' => 'Pendientes IG', 'filters' => ['brand_id' => $this->brand->id, 'network' => 'instagram', 'status' => 'programada', 'view' => 'week'],
+        'name' => 'Pendientes IG', 'filters' => ['brand_id' => $this->brand->uuid, 'network' => 'instagram', 'status' => 'programada', 'view' => 'week'],
     ])->assertRedirect();
     $view = CalendarView::withoutUserScope()->where('name', 'Pendientes IG')->firstOrFail();
 
     // Otro filtro distinto (Facebook de Beta)…
-    $this->actingAs($this->user)->get(route('calendar.index', ['brand_id' => $this->other->id, 'network' => 'facebook', 'date' => '2026-11-03']))
+    $this->actingAs($this->user)->get(route('calendar.index', ['brand_id' => $this->other->uuid, 'network' => 'facebook', 'date' => '2026-11-03']))
         ->assertInertia(fn (Assert $p) => $p->has('items', 0)->where('filters.network', 'facebook'));
 
     // …y al elegir la vista se reaplican los tres filtros.
-    $this->actingAs($this->user)->get(route('calendar.index', ['saved_view' => $view->id, 'date' => '2026-11-03']))
-        ->assertInertia(fn (Assert $p) => $p->where('active_view', $view->id)
-            ->where('filters.brand_id', $this->brand->id)->where('filters.network', 'instagram')->where('filters.status', 'programada')
+    $this->actingAs($this->user)->get(route('calendar.index', ['saved_view' => $view->uuid, 'date' => '2026-11-03']))
+        ->assertInertia(fn (Assert $p) => $p->where('active_view', $view->uuid)
+            ->where('filters.brand_id', $this->brand->uuid)->where('filters.network', 'instagram')->where('filters.status', 'programada')
             ->has('items', 1)->where('items.0.text', 'IG alfa'));
 });
 
 test('CA-11: get_calendar con view devuelve lo mismo que la web con esa vista', function () {
     $view = CalendarView::factory()->create(['user_id' => $this->user->id, 'name' => 'Pendientes IG', 'filters' => ['brand_id' => $this->brand->id, 'network' => 'instagram', 'status' => 'programada', 'view' => 'week']]);
 
-    [$err, $mcp] = $this->callTool($this->key, 'get_calendar', ['view' => (string) $view->id, 'date' => '2026-11-03']);
-    $web = $this->actingAs($this->user)->get(route('calendar.index', ['saved_view' => $view->id, 'date' => '2026-11-03']))->inertiaProps();
+    [$err, $mcp] = $this->callTool($this->key, 'get_calendar', ['view' => $view->uuid, 'date' => '2026-11-03']);
+    $web = $this->actingAs($this->user)->get(route('calendar.index', ['saved_view' => $view->uuid, 'date' => '2026-11-03']))->inertiaProps();
 
     expect($err)->toBeFalse()->and($mcp['items'])->toHaveCount(1)
         ->and(collect($mcp['items'])->pluck('id')->all())->toBe(collect($web['items'])->pluck('id')->all())

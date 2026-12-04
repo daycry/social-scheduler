@@ -321,11 +321,11 @@ test('el correo trae la baja firmada de un clic: confirma sin efectos, el POST f
     $this->post($url)->assertOk(); // idempotente
 
     $other = User::factory()->create(['notify_weekly_digest' => true]);
-    $tampered = str_replace('/digest/'.$this->user->id.'/', '/digest/'.$other->id.'/', $url);
+    $tampered = str_replace('/digest/'.$this->user->uuid.'/', '/digest/'.$other->uuid.'/', $url);
     $this->post($tampered)->assertForbidden();
     $this->get($tampered)->assertForbidden();
-    $this->post(route('digest.unsubscribe', ['user' => $other->id]))->assertForbidden(); // sin firma
-    $this->post(URL::signedRoute('digest.unsubscribe', ['user' => $other->id]).'x')->assertForbidden();
+    $this->post(route('digest.unsubscribe', ['user' => $other->uuid]))->assertForbidden(); // sin firma
+    $this->post(URL::signedRoute('digest.unsubscribe', ['user' => $other->uuid]).'x')->assertForbidden();
     expect($other->fresh()->notify_weekly_digest)->toBeTrue();
 });
 

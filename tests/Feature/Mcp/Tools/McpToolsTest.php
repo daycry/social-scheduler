@@ -27,20 +27,20 @@ beforeEach(function () {
 function mcpPostArgs(array $over = []): array
 {
     return array_merge([
-        'brand_id' => test()->brand->id,
+        'brand_id' => test()->brand->uuid,
         'text' => 'Hola desde un agente',
         'scheduled_at' => '2026-11-02 10:00',
         'schedule' => true,
-        'media_ids' => [test()->image->id],
-        'targets' => [['account_id' => test()->ig->id, 'content_type' => 'instagram_image']],
+        'media_ids' => [test()->image->uuid],
+        'targets' => [['account_id' => test()->ig->uuid, 'content_type' => 'instagram_image']],
     ], $over);
 }
 
 test('McpTools: list_brands y list_accounts devuelven marcas y cuentas con sus tipos de contenido', function () {
     [$err, $brands] = $this->callTool($this->key, 'list_brands');
-    expect($err)->toBeFalse()->and($brands['brands'])->toHaveCount(1)->and($brands['brands'][0])->toMatchArray(['id' => $this->brand->id, 'name' => 'Proyecto A', 'timezone' => 'Europe/Madrid']);
+    expect($err)->toBeFalse()->and($brands['brands'])->toHaveCount(1)->and($brands['brands'][0])->toMatchArray(['id' => $this->brand->uuid, 'name' => 'Proyecto A', 'timezone' => 'Europe/Madrid']);
 
-    [$err, $accounts] = $this->callTool($this->key, 'list_accounts', ['brand_id' => $this->brand->id]);
+    [$err, $accounts] = $this->callTool($this->key, 'list_accounts', ['brand_id' => $this->brand->uuid]);
     expect($err)->toBeFalse()->and($accounts['accounts'])->toHaveCount(1)
         ->and($accounts['accounts'][0]['content_types'])->toContain('instagram_image', 'instagram_reel')
         ->and(json_encode($accounts))->not->toContain('access_token');
@@ -49,7 +49,7 @@ test('McpTools: list_brands y list_accounts devuelven marcas y cuentas con sus t
 test('McpTools: list_media devuelve la media lista del usuario', function () {
     [$err, $media] = $this->callTool($this->key, 'list_media');
 
-    expect($err)->toBeFalse()->and(collect($media['media'])->pluck('id')->all())->toBe([$this->image->id]);
+    expect($err)->toBeFalse()->and(collect($media['media'])->pluck('id')->all())->toBe([$this->image->uuid]);
 });
 
 test('McpTools: list_media pagina con limit y cursor opaco (has_more / next_cursor)', function () {
@@ -61,7 +61,7 @@ test('McpTools: list_media pagina con limit y cursor opaco (has_more / next_curs
     expect($p1['media'])->toHaveCount(1)->and($p1['has_more'])->toBeTrue()->and($p1['next_cursor'])->toBeString();
 
     [, $p2] = $this->callTool($this->key, 'list_media', ['limit' => 1, 'cursor' => $p1['next_cursor']]);
-    expect(collect($p2['media'])->pluck('id')->all())->toBe([$this->image->id])->and($p2['has_more'])->toBeFalse()->and($p2['next_cursor'])->toBeNull();
+    expect(collect($p2['media'])->pluck('id')->all())->toBe([$this->image->uuid])->and($p2['has_more'])->toBeFalse()->and($p2['next_cursor'])->toBeNull();
 });
 
 test('McpTools: crea una publicacion programada y la consulta', function () {
@@ -69,14 +69,14 @@ test('McpTools: crea una publicacion programada y la consulta', function () {
 
     expect($err)->toBeFalse()->and($post)->toMatchArray(['status' => 'programada', 'scheduled_at_utc' => '2026-11-02T09:00:00+00:00', 'scheduled_at_local' => '2026-11-02T10:00'])
         ->and($post['targets'][0])->toMatchArray(['network' => 'instagram', 'content_type' => 'instagram_image', 'status' => 'programada'])
-        ->and($post['media_ids'])->toBe([$this->image->id]);
+        ->and($post['media_ids'])->toBe([$this->image->uuid]);
 
     [, $same] = $this->callTool($this->key, 'get_post', ['post_id' => $post['id']]);
-    expect($same['id'])->toBe($post['id'])->and(Post::withoutUserScope()->find($post['id'])->user_id)->toBe($this->user->id);
+    expect($same['id'])->toBe($post['id'])->and(Post::withoutUserScope()->where('uuid', $post['id'])->first()->user_id)->toBe($this->user->id);
 });
 
 test('McpTools: crea un borrador sin fecha ni destinos', function () {
-    [$err, $post] = $this->callTool($this->key, 'create_post', ['brand_id' => $this->brand->id, 'text' => 'idea', 'schedule' => false]);
+    [$err, $post] = $this->callTool($this->key, 'create_post', ['brand_id' => $this->brand->uuid, 'text' => 'idea', 'schedule' => false]);
 
     expect($err)->toBeFalse()->and($post['status'])->toBe('borrador')->and($post['targets'])->toBe([]);
 });
@@ -95,13 +95,13 @@ test('McpTools: edita, reprograma, cancela y borra una publicacion', function ()
 
     [$err, $deleted] = $this->callTool($this->key, 'delete_post', ['post_id' => $post['id']]);
     expect($err)->toBeFalse()->and($deleted)->toBe(['id' => $post['id'], 'deleted' => true])
-        ->and(Post::withoutUserScope()->find($post['id']))->toBeNull();
+        ->and(Post::withoutUserScope()->where('uuid', $post['id'])->first())->toBeNull();
 });
 
 test('McpTools: el calendario devuelve las publicaciones del periodo y filtra por marca', function () {
     $this->callTool($this->key, 'create_post', mcpPostArgs());
 
-    [$err, $cal] = $this->callTool($this->key, 'get_calendar', ['view' => 'week', 'date' => '2026-11-02', 'brand_id' => $this->brand->id]);
+    [$err, $cal] = $this->callTool($this->key, 'get_calendar', ['view' => 'week', 'date' => '2026-11-02', 'brand_id' => $this->brand->uuid]);
 
     expect($err)->toBeFalse()->and($cal['items'])->toHaveCount(1)->and($cal['items'][0]['local_datetime'])->toBe('2026-11-02T10:00');
 });
@@ -110,10 +110,10 @@ test('McpTools: los errores de validacion llegan como mensaje legible y no guard
     [$err, $msg] = $this->callTool($this->key, 'create_post', mcpPostArgs(['scheduled_at' => '2026-10-01 10:00']));
     expect($err)->toBeTrue()->and($msg)->toBeString()->toContain('Datos no validos');
 
-    [$err, $msg] = $this->callTool($this->key, 'create_post', mcpPostArgs(['targets' => [['account_id' => $this->ig->id, 'content_type' => 'tipo_raro']]]));
+    [$err, $msg] = $this->callTool($this->key, 'create_post', mcpPostArgs(['targets' => [['account_id' => $this->ig->uuid, 'content_type' => 'tipo_raro']]]));
     expect($err)->toBeTrue()->and($msg)->toContain('Datos no validos');
 
-    [$err, $msg] = $this->callTool($this->key, 'create_post', ['brand_id' => $this->brand->id, 'text' => 'x']); // falta schedule
+    [$err, $msg] = $this->callTool($this->key, 'create_post', ['brand_id' => $this->brand->uuid, 'text' => 'x']); // falta schedule
     expect($err)->toBeTrue()->and($msg)->toContain('schedule');
 
     expect(Post::withoutUserScope()->count())->toBe(0);
@@ -121,11 +121,11 @@ test('McpTools: los errores de validacion llegan como mensaje legible y no guard
 
 test('McpTools: una publicacion ya publicada no se edita ni se borra (mensaje legible)', function () {
     [, $post] = $this->callTool($this->key, 'create_post', mcpPostArgs());
-    Post::withoutUserScope()->find($post['id'])->targets()->update(['status' => 'publicada']);
+    Post::withoutUserScope()->where('uuid', $post['id'])->first()->targets()->update(['status' => 'publicada']);
 
     [$err, $msg] = $this->callTool($this->key, 'delete_post', ['post_id' => $post['id']]);
 
-    expect($err)->toBeTrue()->and($msg)->toBeString()->not->toBe('')->and(Post::withoutUserScope()->find($post['id']))->not->toBeNull();
+    expect($err)->toBeTrue()->and($msg)->toBeString()->not->toBe('')->and(Post::withoutUserScope()->where('uuid', $post['id'])->first())->not->toBeNull();
 });
 
 test('McpTools: las abilities limitan lo que puede hacer cada key', function () {
@@ -161,9 +161,9 @@ test('McpTools: regresion de las fases 1-5, un ciclo completo con texto por dest
 
     // Alta con texto comun, texto propio en una red y notas internas.
     [$err, $post] = $this->callTool($this->key, 'create_post', [
-        'brand_id' => $this->brand->id, 'text' => 'Texto comun', 'schedule' => false, 'notes' => 'nota interna',
+        'brand_id' => $this->brand->uuid, 'text' => 'Texto comun', 'schedule' => false, 'notes' => 'nota interna',
         'targets' => [
-            ['account_id' => $fb->id, 'content_type' => 'facebook_text', 'text' => 'Texto propio de Facebook'],
+            ['account_id' => $fb->uuid, 'content_type' => 'facebook_text', 'text' => 'Texto propio de Facebook'],
         ],
     ]);
     expect($err)->toBeFalse()->and($post['notes'])->toBe('nota interna')->and($post['status'])->toBe('borrador')

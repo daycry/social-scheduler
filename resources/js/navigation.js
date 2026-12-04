@@ -13,7 +13,7 @@
 /**
  * @typedef {object} NavigationContext
  * @property {import('./types/shell').Shell['currentBrand']} brand
- * @property {{ brand_id?: number }} q
+ * @property {{ brand_id?: string }} q
  * @property {import('./types/shell').Shell} shell
  * @property {{ props: Pick<import('./types/shell').ShellPageProps, 'view' | 'unreadInbox'> }} page
  * @property {typeof route} route

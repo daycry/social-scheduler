@@ -6,6 +6,7 @@ use App\Connectors\Meta\Instagram\InstagramAudio;
 use App\Mcp\Abilities;
 use App\Models\SocialAccount;
 use App\Models\User;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -25,7 +26,7 @@ class SearchInstagramAudio extends SchedulerTool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'account_id' => $schema->integer()->description('ID de cuenta Instagram de list_accounts')->required(),
+            'account_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la cuenta')->required(),
             'q' => $schema->string()->description('Título, artista o palabra de búsqueda (máximo 200 caracteres); omitido = tendencias'),
             'type' => $schema->string()->enum(['all', 'music', 'original_sound'])->description('Filtro de audio; por defecto all'),
             'cursor' => $schema->string()->description('next_cursor de la página anterior, sin modificar. Mantén cuenta, q y type; caduca en 30 minutos.'),
@@ -34,9 +35,9 @@ class SearchInstagramAudio extends SchedulerTool
 
     protected function run(Request $request, User $user): array
     {
-        $data = $request->validate(['account_id' => ['required', 'integer'], 'q' => ['nullable', 'string', 'max:200'], 'type' => ['nullable', 'in:all,music,original_sound'], 'cursor' => ['nullable', 'string', 'max:8192']]);
-        $account = $this->owned(SocialAccount::class, $user, $data['account_id'], 'Cuenta');
+        $data = $request->validate(['account_id' => ['required', PublicId::FORMAT], 'q' => ['nullable', 'string', 'max:200'], 'type' => ['nullable', 'in:all,music,original_sound'], 'cursor' => ['nullable', 'string', 'max:8192']]);
+        $account = $this->owned(SocialAccount::class, $user, $data['account_id'], 'account_id', 'Cuenta');
 
-        return ['account_id' => $account->id] + app(InstagramAudio::class)->search($account, $data['q'] ?? '', $data['type'] ?? 'all', $data['cursor'] ?? null);
+        return ['account_id' => $account->uuid] + app(InstagramAudio::class)->search($account, $data['q'] ?? '', $data['type'] ?? 'all', $data['cursor'] ?? null);
     }
 }

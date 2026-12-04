@@ -7,14 +7,17 @@ use App\Enums\ContentType;
 use App\Exceptions\PostValidationException;
 use App\Http\Requests\PostRequest;
 use App\Models\Brand;
+use App\Models\MediaAsset;
 use App\Models\SocialAccount;
 use App\Models\User;
 use App\Services\PostService;
 use App\Services\SocialAccountService;
 use App\Support\CsvWriter;
 use App\Support\LocalDateTime;
+use App\Support\PublicId;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -37,10 +40,10 @@ class PostCsvImport
 
     public function __construct(private readonly PostService $posts, private readonly SocialAccountService $accounts) {}
 
-    /** Identificador de una cuenta en la columna `cuentas`: `red:id`. El id es unico, no lleva espacios ni `|` y nunca confunde dos cuentas. */
+    /** Identificador de una cuenta en la columna `cuentas`: `red:UUID`. */
     public static function identifier(SocialAccount $account): string
     {
-        return $account->network->value.':'.$account->id;
+        return $account->network->value.':'.$account->uuid;
     }
 
     /**
@@ -155,7 +158,7 @@ class PostCsvImport
             $postId = null;
             if ($evaluated['payload'] !== null) {
                 try {
-                    $postId = $this->posts->create($user, $brand, $evaluated['payload'])->id;
+                    $postId = $this->posts->create($user, $brand, $evaluated['payload'])->uuid;
                 } catch (PostValidationException $e) {
                     $evaluated['errors'] = $this->flatten($e->errors());
                 } catch (Throwable $e) {
@@ -194,20 +197,20 @@ class PostCsvImport
             'Importar publicaciones. Las líneas que empiezan por # antes de la cabecera se ignoran: borra estas explicaciones y las filas de muestra.',
             'fecha: hora local de la marca, AAAA-MM-DD HH:MM o DD/MM/AAAA HH:MM. Vacía = borrador.',
             'texto: el texto de la publicación; entre comillas si lleva comas.',
-            'cuentas: una o varias cuentas de ESTA marca separadas por |, escritas red:id. Las de esta marca son:',
+            'cuentas: una o varias cuentas de ESTA marca separadas por |, escritas red:UUID. Las de esta marca son:',
         ];
         foreach ($accounts as $a) {
             $comments[] = '  '.self::identifier($a).' = '.$a->network->label().': '.mb_strimwidth((string) preg_replace('/[\s;,]+/u', ' ', (string) CsvWriter::cell($a->name)), 0, 60, '…');
         }
         array_push($comments,
             'tipo (opcional): tipos de contenido separados por | (por ejemplo instagram_reel). Si falta, se usa el de cada red por defecto.',
-            'medios (opcional): ids de archivos de tu biblioteca separados por |. Algunas redes (Instagram, TikTok, YouTube, Pinterest) los exigen.',
+            'medios (opcional): UUID de archivos de tu biblioteca separados por |. Algunas redes (Instagram, TikTok, YouTube, Pinterest) los exigen.',
             'aprobacion (opcional): sí o no. Con sí la publicación nace como borrador pendiente de aprobar.',
         );
         if ($accounts->isEmpty()) {
             $comments[] = 'Esta marca no tiene cuentas conectadas: conecta una y vuelve a descargar este ejemplo.';
         } elseif ($scheduled === null && $drafts->isEmpty()) {
-            $comments[] = 'Las redes de esta marca exigen archivos: añade los ids de tu biblioteca en medios para que una fila sea válida.';
+            $comments[] = 'Las redes de esta marca exigen archivos: añade los UUID de tu biblioteca en medios para que una fila sea válida.';
         }
         foreach ($comments as $comment) {
             $out .= '# '.str_replace(["\r", "\n"], ' ', $comment)."\n";
@@ -239,6 +242,14 @@ class PostCsvImport
         [$wall, $date] = $this->date((string) $row['fecha'], $brand, $errors);
         $targets = $this->targets((string) $row['cuentas'], (string) $row['tipo'], trim((string) $row['medios']) !== '', $accounts, $errors);
         $media = $this->media((string) $row['medios'], $errors);
+        $mediaKeys = [];
+        if ($media !== []) {
+            try {
+                $mediaKeys = PublicId::resolveFields(['medios' => $media], MediaAsset::ownedBy($user->id), ['medios.*'])['medios'];
+            } catch (ValidationException) {
+                $errors[] = 'No se encontró uno de los archivos indicados en tu biblioteca.';
+            }
+        }
         $approval = $this->approval((string) $row['aprobacion'], $errors);
 
         $payload = null;
@@ -248,8 +259,8 @@ class PostCsvImport
                 'schedule' => $wall !== null,
                 'scheduled_at' => $wall,
                 'requires_approval' => $approval,
-                'media' => $media,
-                'targets' => array_map(fn (array $t) => ['account_id' => $t['id'], 'content_type' => $t['content_type']], $targets),
+                'media' => $mediaKeys,
+                'targets' => array_map(fn (array $t) => ['account_id' => $t['key'], 'content_type' => $t['content_type']], $targets),
             ];
             $errors = $this->commonErrors($user, $brand, $payload);
             if ($errors !== []) {
@@ -274,7 +285,7 @@ class PostCsvImport
      */
     private function commonErrors(User $user, Brand $brand, array $payload): array
     {
-        $validator = Validator::make($payload, (new PostRequest)->rules());
+        $validator = Validator::make($payload, PostRequest::internalRules());
         if ($validator->fails()) {
             return array_values(array_unique($validator->errors()->all()));
         }
@@ -333,7 +344,7 @@ class PostCsvImport
     /**
      * @param  Collection<int, SocialAccount>  $accounts
      * @param  list<string>  $errors
-     * @return list<array{id: int, network: string, network_label: string, name: string, content_type: string}>
+     * @return list<array{id: string, key: int, network: string, network_label: string, name: string, content_type: string}>
      */
     private function targets(string $accountsCell, string $typesCell, bool $hasMedia, Collection $accounts, array &$errors): array
     {
@@ -341,7 +352,7 @@ class PostCsvImport
         $targets = [];
         $tokens = array_values(array_filter(array_map('trim', explode('|', $accountsCell)), fn (string $t) => $t !== ''));
         if ($tokens === []) {
-            $errors[] = 'Indica al menos una cuenta (red:id, como aparece en la página de importación).';
+            $errors[] = 'Indica al menos una cuenta (red:UUID, como aparece en la página de importación).';
         }
 
         foreach ($tokens as $token) {
@@ -350,7 +361,7 @@ class PostCsvImport
                 continue;
             }
             $type = $types[$account->network->value] ?? $this->defaultType($account->network, $hasMedia);
-            $targets[$account->id] = ['id' => $account->id, 'network' => $account->network->value, 'network_label' => $account->network->label(), 'name' => $account->name, 'content_type' => $type->value];
+            $targets[$account->id] = ['id' => $account->uuid, 'key' => $account->id, 'network' => $account->network->value, 'network_label' => $account->network->label(), 'name' => $account->name, 'content_type' => $type->value];
         }
 
         $used = array_map(fn (array $t) => $t['network'], $targets);
@@ -383,20 +394,20 @@ class PostCsvImport
     }
 
     /**
-     * Resuelve `red:id` contra las cuentas de la marca. Solo por id: no hay forma de elegir una cuenta equivocada.
+     * Resuelve `red:UUID` contra las cuentas de la marca.
      *
      * @param  Collection<int, SocialAccount>  $accounts
      * @param  list<string>  $errors
      */
     private function account(string $token, Collection $accounts, array &$errors): ?SocialAccount
     {
-        if (preg_match('/^([A-Za-z]+)\s*:\s*(\d{1,18})$/D', $token, $m) !== 1) {
-            $errors[] = "Cuenta «{$token}» no válida: usa red:id, como aparece en la página de importación.";
+        if (preg_match('/^([A-Za-z]+)\s*:\s*(\S+)$/D', $token, $m) !== 1 || ! Str::isUuid($m[2])) {
+            $errors[] = "Cuenta «{$token}» no válida: usa red:UUID, como aparece en la página de importación.";
 
             return null;
         }
         $network = Network::tryFrom(strtolower($m[1]));
-        $account = $network === null ? null : $accounts->first(fn (SocialAccount $a) => $a->network === $network && $a->id === (int) $m[2]);
+        $account = $network === null ? null : $accounts->first(fn (SocialAccount $a) => $a->network === $network && $a->uuid === strtolower($m[2]));
 
         // Una cuenta inexistente, de otra red, de otra marca o de otro usuario dan el mismo mensaje: no se revela si existe en otro sitio.
         if ($account === null) {
@@ -424,21 +435,21 @@ class PostCsvImport
     }
 
     /**
-     * Ids de la biblioteca; que sean del usuario lo comprueba el planner como en el compositor.
+     * UUID de los archivos de la biblioteca.
      *
      * @param  list<string>  $errors
-     * @return list<int>
+     * @return list<string>
      */
     private function media(string $cell, array &$errors): array
     {
         $ids = [];
         foreach (array_filter(array_map('trim', explode('|', $cell)), fn (string $t) => $t !== '') as $token) {
-            if (preg_match('/^[1-9]\d{0,17}$/D', $token) !== 1) {
-                $errors[] = "El identificador de archivo «{$token}» no es válido.";
+            if (! Str::isUuid($token)) {
+                $errors[] = "El identificador de archivo «{$token}» debe ser un UUID.";
 
                 continue;
             }
-            $ids[] = (int) $token;
+            $ids[] = strtolower($token);
         }
 
         return array_values(array_unique($ids));

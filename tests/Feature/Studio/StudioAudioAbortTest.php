@@ -14,9 +14,9 @@ beforeEach(function () {
     $this->actingAs($this->user);
     $this->remote = new StudioAudioR2;
     config(['media.multipart_threshold' => 1]);
-    $this->upload = $this->postJson('/brands/'.$this->brand->id.'/studio/audio', ['name' => 'abandonado.wav', 'mime' => 'audio/wav', 'size' => 200])
+    $this->upload = $this->postJson('/brands/'.$this->brand->uuid.'/studio/audio', ['name' => 'abandonado.wav', 'mime' => 'audio/wav', 'size' => 200])
         ->assertCreated()->assertJsonPath('upload.mode', 'multipart')->json();
-    $this->asset = MediaAsset::withoutUserScope()->findOrFail($this->upload['asset']['id']);
+    $this->asset = MediaAsset::withoutUserScope()->where('uuid', $this->upload['asset']['id'])->firstOrFail();
     $this->asset->forceFill(['created_at' => now()->subHours(25)])->save();
 });
 

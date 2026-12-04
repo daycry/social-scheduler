@@ -6,6 +6,7 @@ use App\Mcp\Abilities;
 use App\Models\Report;
 use App\Models\User;
 use App\Services\ReportService;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -29,14 +30,14 @@ class GetReport extends SchedulerTool
 
     public function schema(JsonSchema $schema): array
     {
-        return ['report_id' => $schema->integer()->description('ID del informe')->required()];
+        return ['report_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del informe')->required()];
     }
 
     protected function run(Request $request, User $user): array
     {
         /** @var Report $report */
-        $report = $this->owned(Report::class, $user, $request->get('report_id'), 'Informe', masculine: true);
+        $report = $this->owned(Report::class, $user, $request->get('report_id'), 'report_id', 'Informe', masculine: true);
 
-        return app(ReportService::class)->status($report, $this->brandNames($user)[$report->brand_id] ?? null);
+        return app(ReportService::class)->status($report);
     }
 }

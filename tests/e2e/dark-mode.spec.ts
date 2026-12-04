@@ -39,13 +39,13 @@ async function auditPage(page: Page, path: string, heading: string, scheme: 'lig
     await auditAxe(page);
 }
 
-function seedHeatmap(brandId: number) {
+function seedHeatmap(brandId: string) {
     artisan(String.raw`
-        $account = App\Models\SocialAccount::withoutUserScope()->where('brand_id', ${brandId})->where('network', 'instagram')->firstOrFail();
+        $account = App\Models\SocialAccount::withoutUserScope()->where('brand_id', App\Models\Brand::withoutUserScope()->where('uuid', '${brandId}')->firstOrFail()->id)->where('network', 'instagram')->firstOrFail();
         $day = now()->subDays(4)->startOfDay();
         $interactions = [5, 25, 45, 65, 100];
         App\Models\Post::factory()->count(max(5, (int) config('social.best_times.min_posts')))->create([
-            'user_id' => $account->user_id, 'brand_id' => ${brandId}, 'status' => App\Enums\PostStatus::Published,
+            'user_id' => $account->user_id, 'brand_id' => App\Models\Brand::withoutUserScope()->where('uuid', '${brandId}')->firstOrFail()->id, 'status' => App\Enums\PostStatus::Published,
             'scheduled_at' => null,
         ])->each(function ($post, $index) use ($account, $day, $interactions) {
             $slot = $index % count($interactions);
@@ -119,7 +119,7 @@ test.describe('E2E-35 · tema del layout y controles comunes', { tag: '@responsi
                 $u = App\Models\User::where('email', ${email})->firstOrFail();
                 $doc = App\Services\Studio\StudioDocument::blank(320, 240);
                 $d = App\Models\Studio\Design::unguarded(fn () => App\Models\Studio\Design::create([
-                    'user_id' => $u->id, 'brand_id' => ${brand.id}, 'name' => 'Revisión E2E',
+                    'user_id' => $u->id, 'brand_id' => App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail()->id, 'name' => 'Revisión E2E',
                     'document' => $doc, 'width' => 320, 'height' => 240, 'page_count' => 1, 'revision' => 1,
                 ]));
                 [, $token] = app(App\Services\Studio\StudioCollab::class)->createLink($u, $d, 'reader');
@@ -286,19 +286,18 @@ test.describe('E2E-35 · páginas principales y Estudio', { tag: '@responsive' }
                 const { campaignId } = seedCampaignPanel(user.email, brand.id);
                 seedHeatmap(brand.id);
                 seedInboxComment(brand.id, 'Comentario E2E de contraste');
-                const designId = Number(
+                const designId =
                     artisan(String.raw`
                     $u = App\Models\User::where('email', ${email})->firstOrFail();
                     $doc = App\Services\Studio\StudioDocument::blank(320, 240);
                     $doc['pages'][0]['background'] = '#345678';
                     $d = App\Models\Studio\Design::unguarded(fn () => App\Models\Studio\Design::create([
-                        'user_id' => $u->id, 'brand_id' => ${brand.id}, 'name' => 'Diseño E2E de contraste',
+                        'user_id' => $u->id, 'brand_id' => App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail()->id, 'name' => 'Diseño E2E de contraste',
                         'document' => $doc, 'width' => 320, 'height' => 240, 'page_count' => 1, 'revision' => 1,
                     ]));
-                    echo $d->id;
-                `).trim(),
-                );
-                expect(designId).toBeGreaterThan(0);
+                    echo $d->uuid;
+                `).trim();
+                expect(designId).toMatch(/^[a-f0-9-]{36}$/);
                 await loginAs(page, user);
 
                 const period = `brand_id=${brand.id}&from=${from}&to=${to}`;

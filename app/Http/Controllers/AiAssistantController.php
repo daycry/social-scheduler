@@ -10,6 +10,7 @@ use App\Models\MediaAsset;
 use App\Models\SocialAccount;
 use App\Services\AiAssistant;
 use App\Services\Studio\StudioAiText;
+use App\Support\PublicId;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -38,10 +39,10 @@ class AiAssistantController extends Controller
 
         $data = $request->validate([
             'brief' => ['required', 'string', 'max:'.AiAssistant::MAX_BRIEF],
-            'brand_id' => ['nullable', 'integer'],
+            'brand_id' => ['nullable', PublicId::FORMAT],
             'network' => ['nullable', Rule::enum(Network::class)],
         ]);
-        $brand = isset($data['brand_id']) ? Brand::query()->find((int) $data['brand_id']) : null; // UserScope: una marca ajena no se usa
+        $brand = isset($data['brand_id']) ? Brand::query()->where('uuid', $data['brand_id'])->first() : null; // UserScope: una marca ajena no se usa
 
         try {
             $text = $this->ai->suggest($request->user(), $data['brief'], $brand?->name, $data['network'] ?? null, $brand);
@@ -60,9 +61,9 @@ class AiAssistantController extends Controller
 
         $data = $request->validate([
             'phrase' => ['required', 'string', 'max:'.AiAssistant::MAX_PHRASE],
-            'brand_id' => ['required', 'integer'],
+            'brand_id' => ['required', PublicId::FORMAT],
         ]);
-        $brand = $this->brand((int) $data['brand_id']);
+        $brand = $this->brand($data['brand_id']);
 
         try {
             $proposal = $this->ai->proposeSchedule($request->user(), $brand, $data['phrase']);
@@ -80,18 +81,18 @@ class AiAssistantController extends Controller
         }
 
         $data = $request->validate([
-            'brand_id' => ['required', 'integer'],
+            'brand_id' => ['required', PublicId::FORMAT],
             'text' => ['required', 'string', 'max:'.AiAssistant::MAX_ADAPT],
             'targets' => ['required', 'array', 'min:1', 'max:'.count(Network::cases()) * 4],
-            'targets.*.account_id' => ['required', 'integer', 'distinct'],
+            'targets.*.account_id' => ['required', PublicId::FORMAT, 'distinct'],
             'targets.*.content_type' => ['required', Rule::enum(ContentType::class)],
         ]);
-        $brand = $this->brand((int) $data['brand_id']);
+        $brand = $this->brand($data['brand_id']);
 
         $targets = [];
         foreach ($data['targets'] as $index => $target) {
             // Solo cuentas de ESTA marca (y del usuario): una ajena responde 404.
-            $account = SocialAccount::ownedBy($request->user()->id)->where('brand_id', $brand->id)->find((int) $target['account_id'])
+            $account = SocialAccount::ownedBy($request->user()->id)->where('brand_id', $brand->id)->where('uuid', $target['account_id'])->first()
                 ?? abort(404, 'No se ha encontrado la cuenta en esta marca.');
             $type = ContentType::from($target['content_type']);
             if ($type->network() !== $account->network) {
@@ -106,6 +107,9 @@ class AiAssistantController extends Controller
             return response()->json(['message' => collect($e->errors())->flatten()->first(), 'remaining' => $this->ai->remaining($request->user())], 422);
         }
 
+        $uuids = array_column(array_map(fn ($target) => ['id' => $target['account']->id, 'uuid' => $target['account']->uuid], $targets), 'uuid', 'id');
+        $results = array_map(fn ($row) => ['account_id' => $uuids[$row['account_id']]] + $row, $results);
+
         return response()->json(['results' => $results, 'remaining' => $this->ai->remaining($request->user())]);
     }
 
@@ -115,18 +119,18 @@ class AiAssistantController extends Controller
             return $this->notEnabled();
         }
 
-        $data = $request->validate(['media_id' => ['required', 'integer']]);
+        $data = $request->validate(['media_id' => ['required', PublicId::FORMAT]]);
         // La media se autoriza por propietario (biblioteca, URL, Drive o Recursos de cualquier marca del usuario); una ajena responde 404.
-        $media = MediaAsset::ownedBy($request->user()->id)->find((int) $data['media_id']) ?? abort(404, 'No se ha encontrado la imagen.');
+        $media = MediaAsset::ownedBy($request->user()->id)->where('uuid', $data['media_id'])->first() ?? abort(404, 'No se ha encontrado la imagen.');
 
         // `describe` valida que sea una imagen lista y consume una unidad de la cuota diaria.
         return response()->json(['text' => $text->describe($request->user(), $media), 'remaining' => $this->ai->remaining($request->user())]);
     }
 
     /** UserScope: una marca ajena responde 404 y no se llama a la IA. */
-    private function brand(int $id): Brand
+    private function brand(string $id): Brand
     {
-        return Brand::query()->find($id) ?? abort(404, 'No se ha encontrado la marca.');
+        return Brand::query()->where('uuid', $id)->first() ?? abort(404, 'No se ha encontrado la marca.');
     }
 
     private function notEnabled(): JsonResponse

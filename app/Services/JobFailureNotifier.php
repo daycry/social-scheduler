@@ -50,7 +50,7 @@ class JobFailureNotifier
         }
 
         $this->failed((int) $export->user_id, 'studio_export', 'export:'.$export->id, 'No se pudo exportar el diseño en '.strtoupper((string) $export->format),
-            (string) ($export->error ?: 'La exportación falló. Puedes iniciar otra desde el diseño.'), route('studio.designs.edit', $export->design_id, false), (string) $export->design()->value('name'), $export->brand_id);
+            (string) ($export->error ?: 'La exportación falló. Puedes iniciar otra desde el diseño.'), route('studio.designs.edit', $export->design()->value('uuid'), false), (string) $export->design()->value('name'), $export->brand_id);
     }
 
     public function ai(StudioAiJob $job): void
@@ -62,7 +62,7 @@ class JobFailureNotifier
     public function canva(CanvaJob $job): void
     {
         $this->failed((int) $job->user_id, 'canva', 'canva:'.$job->id, 'Canva no ha podido completar un trabajo',
-            (string) ($job->error ?: 'No se pudo completar el trabajo con Canva. Inténtalo de nuevo más tarde.'), route('canva.index', $job->brand_id, false), (string) ($job->title ?? ''), $job->brand_id);
+            (string) ($job->error ?: 'No se pudo completar el trabajo con Canva. Inténtalo de nuevo más tarde.'), route('canva.index', Brand::ownedBy($job->user_id)->whereKey($job->brand_id)->value('uuid'), false), (string) ($job->title ?? ''), $job->brand_id);
     }
 
     public function import(MediaAsset $asset): void
@@ -86,7 +86,7 @@ class JobFailureNotifier
         }
 
         $this->done((int) $export->user_id, 'studio_export', 'export:'.$export->id, 'Exportación lista en '.strtoupper((string) $export->format),
-            'Ya puedes descargarla desde el diseño.', route('studio.designs.edit', $export->design_id, false), (string) $export->design()->value('name'), $export->brand_id);
+            'Ya puedes descargarla desde el diseño.', route('studio.designs.edit', $export->design()->value('uuid'), false), (string) $export->design()->value('name'), $export->brand_id);
     }
 
     public function aiDone(StudioAiJob $job): void
@@ -101,7 +101,7 @@ class JobFailureNotifier
             CanvaJob::KIND_AUTOFILL => ['Diseño de Canva creado desde la plantilla', 'Ya puedes abrirlo en Canva.'],
             default => ['Exportación de Canva lista', 'Ya la tienes en la biblioteca.'],
         };
-        $this->done((int) $job->user_id, 'canva', 'canva:'.$job->id, $title, $message, route('canva.index', $job->brand_id, false), (string) ($job->title ?? ''), $job->brand_id);
+        $this->done((int) $job->user_id, 'canva', 'canva:'.$job->id, $title, $message, route('canva.index', Brand::ownedBy($job->user_id)->whereKey($job->brand_id)->value('uuid'), false), (string) ($job->title ?? ''), $job->brand_id);
     }
 
     public function fullExportDone(DataExport $export): void

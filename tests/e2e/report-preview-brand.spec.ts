@@ -18,14 +18,14 @@ test('Informe: cambiar de marca cancela una vista previa pendiente', { tag: '@re
         let markArrival!: () => void;
         const firstArrived = new Promise<void>(resolve => { markArrival = resolve; });
         await page.route(previewPath, async route => {
-            if (Number(route.request().postDataJSON()?.brand_id) === first.id) {
+            if (route.request().postDataJSON()?.brand_id === first.id) {
                 markArrival();
                 return;
             }
             await route.continue();
         });
         const aborted = page.waitForEvent('requestfailed', request =>
-            new URL(request.url()).pathname === '/reports/preview' && Number(request.postDataJSON()?.brand_id) === first.id,
+            new URL(request.url()).pathname === '/reports/preview' && request.postDataJSON()?.brand_id === first.id,
         );
         await previewButton.click();
         await firstArrived;

@@ -1,3 +1,4 @@
+import { isPublicId } from './public-id.js';
 import { validateDocument } from './document.js';
 import { clipMediaState, compileTimeline } from './timeline.js';
 import { remapCaptions } from './captions.js';
@@ -47,7 +48,7 @@ export function compileAudiovisual(input, assets = [], options = {}) {
     const resources = new Map();
     if (!Array.isArray(assets)) fail('Indica una lista de recursos de audio.');
     for (const asset of assets) {
-        if (!asset || !Number.isSafeInteger(asset.id) || asset.id < 1 || resources.has(asset.id)) fail('ID de recurso inválido o duplicado.');
+        if (!asset || !isPublicId(asset.id) || resources.has(asset.id)) fail('ID de recurso inválido o duplicado.');
         resources.set(asset.id, asset);
     }
     const source = legacyTimeline(original, selection, resources), sourceTimeline = compileTimeline(source);

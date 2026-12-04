@@ -21,10 +21,10 @@ beforeEach(function () {
     $this->audio = MediaAsset::factory()->for($this->user)->create(['kind' => 'audio', 'mime' => 'audio/wav', 'duration' => 12, 'codec' => null, 'audio_codec' => 'pcm_s16le']);
     // Ready audio fixture registered directly; upload/probe support is a later T-11 subblock.
     StudioAsset::create(['user_id' => $this->user->id, 'brand_id' => $this->brand->id, 'media_asset_id' => $this->audio->id]);
-    $this->url = '/brands/'.$this->brand->id.'/studio/designs';
+    $this->url = '/brands/'.$this->brand->uuid.'/studio/designs';
 });
 
-function studioTimelineScene(int $video, int $audio): array
+function studioTimelineScene(string $video, string $audio): array
 {
     $doc = StudioDocument::blank(320, 180);
     $doc['schema_version'] = 2;
@@ -41,7 +41,7 @@ function studioTimelineScene(int $video, int $audio): array
 }
 
 test('Studio timeline v2 persists exact temporal data and retains it in a later revision', function () {
-    $doc = studioTimelineScene($this->video->id, $this->audio->id);
+    $doc = studioTimelineScene($this->video->uuid, $this->audio->uuid);
     $created = $this->postJson($this->url, ['name' => 'Vídeo con música', 'document' => $doc])->assertCreated()->json('design');
     expect($created['document'])->toBe($doc);
     $this->patchJson('/studio/designs/'.$created['id'], ['name' => 'Conserva timeline', 'document' => $doc, 'revision' => 1])
@@ -49,43 +49,43 @@ test('Studio timeline v2 persists exact temporal data and retains it in a later 
 });
 
 test('Studio timeline rejects explicit null in nonnullable temporal media values', function (string $field) {
-    $doc = studioTimelineScene($this->video->id, $this->audio->id);
+    $doc = studioTimelineScene($this->video->uuid, $this->audio->uuid);
     data_set($doc, $field, null);
     $this->postJson($this->url, ['name' => 'Valor nulo', 'document' => $doc])->assertUnprocessable();
 })->with(['timeline.audio_tracks.0.playbackRate', 'timeline.audio_tracks.0.sourceOffset', 'timeline.audio_tracks.0.trimStart',
     'timeline.audio_tracks.0.volume', 'pages.0.elements.0.playbackRate', 'pages.0.elements.0.sourceOffset']);
 
 test('Studio timeline accepts one-frame durations produced by subtracting decimal playhead positions', function () {
-    $doc = studioTimelineScene($this->video->id, $this->audio->id);
+    $doc = studioTimelineScene($this->video->uuid, $this->audio->uuid);
     $doc['pages'][0]['elements'][0]['timing'] = ['start' => 0.1, 'duration' => 4 / 30 - 0.1];
     unset($doc['pages'][0]['elements'][0]['gainPoints']);
     $this->postJson($this->url, ['name' => 'Un fotograma', 'document' => $doc])->assertCreated();
 });
 
 test('Studio timeline preserves positive subframe windows created by intersecting timed groups', function () {
-    $doc = studioTimelineScene($this->video->id, $this->audio->id);
+    $doc = studioTimelineScene($this->video->uuid, $this->audio->uuid);
     $doc['pages'][0]['elements'][0]['timing'] = ['start' => 1, 'duration' => 0.01];
     unset($doc['pages'][0]['elements'][0]['gainPoints']);
     $this->postJson($this->url, ['name' => 'Intersección de grupo', 'document' => $doc])->assertCreated();
 });
 
 test('Studio timeline rejects audio from another brand, owner or a silent video', function (string $case) {
-    $doc = studioTimelineScene($this->video->id, $this->audio->id);
+    $doc = studioTimelineScene($this->video->uuid, $this->audio->uuid);
     if ($case === 'silent') {
         $this->video->forceFill(['audio_codec' => null])->save();
-        $doc['timeline']['audio_tracks'][0]['asset_id'] = $this->video->id;
+        $doc['timeline']['audio_tracks'][0]['asset_id'] = $this->video->uuid;
     } else {
         $owner = $case === 'owner' ? User::factory()->create() : $this->user;
         $brand = Brand::factory()->for($owner)->create();
         $audio = MediaAsset::factory()->for($owner)->create(['kind' => 'audio', 'duration' => 12, 'audio_codec' => 'aac']);
         StudioAsset::create(['user_id' => $owner->id, 'brand_id' => $brand->id, 'media_asset_id' => $audio->id]);
-        $doc['timeline']['audio_tracks'][0]['asset_id'] = $audio->id;
+        $doc['timeline']['audio_tracks'][0]['asset_id'] = $audio->uuid;
     }
     $this->postJson($this->url, ['name' => 'Recurso ajeno', 'document' => $doc])->assertUnprocessable();
 })->with(['brand', 'owner', 'silent']);
 
 test('Studio timeline rejects inconsistent temporal IDs, envelopes and windows', function (string $case) {
-    $doc = studioTimelineScene($this->video->id, $this->audio->id);
+    $doc = studioTimelineScene($this->video->uuid, $this->audio->uuid);
     match ($case) {
         'id' => $doc['timeline']['audio_tracks'][0]['id'] = 'clip',
         'curve' => $doc['timeline']['audio_tracks'][0]['gainPoints'][1]['time'] = 0,
@@ -99,15 +99,15 @@ test('Studio timeline rejects inconsistent temporal IDs, envelopes and windows',
 })->with(['id', 'curve', 'curve_end', 'window', 'transition', 'offset', 'url']);
 
 test('Studio timeline v2 shares the validated contract with bearer API and MCP without losing time data', function () {
-    $doc = studioTimelineScene($this->video->id, $this->audio->id);
+    $doc = studioTimelineScene($this->video->uuid, $this->audio->uuid);
     $key = $this->mcpKey($this->user, ['designs:read', 'designs:write']);
-    $api = $this->withToken($key)->postJson('/api/v1/brands/'.$this->brand->id.'/designs', ['name' => 'Temporal API', 'document' => $doc])->assertCreated();
+    $api = $this->withToken($key)->postJson('/api/v1/brands/'.$this->brand->uuid.'/designs', ['name' => 'Temporal API', 'document' => $doc])->assertCreated();
     expect($api->json('document'))->toBe($doc);
-    [$error, $created] = $this->callTool($key, 'create_design', ['brand_id' => $this->brand->id, 'name' => 'Temporal MCP', 'document' => $doc]);
+    [$error, $created] = $this->callTool($key, 'create_design', ['brand_id' => $this->brand->uuid, 'name' => 'Temporal MCP', 'document' => $doc]);
     expect($error)->toBeFalse()->and($created['document'])->toBe($doc);
     [$readError, $read] = $this->callTool($key, 'get_design', ['design_id' => $created['id']]);
     expect($readError)->toBeFalse()->and($read['document'])->toBe($doc);
     $reader = $this->mcpKey($this->user, ['designs:read']);
-    [$denied] = $this->callTool($reader, 'create_design', ['brand_id' => $this->brand->id, 'name' => 'Sin permiso', 'document' => $doc]);
+    [$denied] = $this->callTool($reader, 'create_design', ['brand_id' => $this->brand->uuid, 'name' => 'Sin permiso', 'document' => $doc]);
     expect($denied)->toBeTrue();
 });

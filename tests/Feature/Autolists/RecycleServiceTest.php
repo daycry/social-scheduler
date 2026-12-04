@@ -238,15 +238,15 @@ test('Reciclado web: la pagina muestra las propuestas, Reciclar abre el borrador
     $post = publishedPost(40, 1000, 100, $this->fb);
     $other = User::factory()->create();
 
-    $this->actingAs($this->user)->get(route('autolists.recycle.index', ['brand_id' => $this->brand->id]))
+    $this->actingAs($this->user)->get(route('autolists.recycle.index', ['brand_id' => $this->brand->uuid]))
         ->assertInertia(fn ($page) => $page->component('Autolists/Recycle')
-            ->where('proposals.0.post_id', $post->id)->where('proposals.0.targets.0.account', 'FB')->where('total', 1)->where('rules.min_views', 100));
+            ->where('proposals.0.post_id', $post->uuid)->where('proposals.0.targets.0.account', 'FB')->where('total', 1)->where('rules.min_views', 100));
 
     $this->actingAs($other)->post(route('autolists.recycle.store', $post))->assertNotFound();
     $this->actingAs($other)->post(route('autolists.recycle.dismiss', $post))->assertNotFound();
 
     $this->actingAs($this->user)->post(route('autolists.recycle.dismiss', $post))->assertRedirect()->assertSessionHas('success');
-    $this->actingAs($this->user)->get(route('autolists.recycle.index', ['brand_id' => $this->brand->id]))
+    $this->actingAs($this->user)->get(route('autolists.recycle.index', ['brand_id' => $this->brand->uuid]))
         ->assertInertia(fn ($page) => $page->where('proposals', [])->where('excluded.0.reason', 'dismissed'));
 
     $this->travel(61)->days();

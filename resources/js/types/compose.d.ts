@@ -5,7 +5,7 @@ type ByName<T> = Partial<Record<string, T>>;
 
 // PostController::compose entrega las capacidades publicables de cada cuenta.
 interface ComposerAccount {
-    id: number;
+    id: string;
     network: string;
     network_label: string;
     name: string;
@@ -52,12 +52,12 @@ interface ComposerAccount {
 }
 
 interface ComposerTarget {
-    id: number;
-    account_id: number;
+    id: string;
+    account_id: string;
     content_type: string;
     text: string | null;
     manual: boolean;
-    media: { id: number; alt?: string | null; cover_id?: number | null }[] | null;
+    media: { id: string; alt?: string | null; cover_id?: string | null }[] | null;
     options: Record<string, unknown> | [];
     status: string;
     status_label: string;
@@ -72,13 +72,13 @@ interface ComposerTarget {
 }
 
 interface ComposerPost {
-    id: number;
+    id: string;
     text: string | null;
     notes: string | null;
-    campaign_id: number | null;
+    campaign_id: string | null;
     approval_status: 'pendiente' | 'aprobado' | 'rechazado' | null;
     approval_comment: string | null;
-    series_id: number | null;
+    series_id: string | null;
     studio_origin_url: string | null;
     status: string;
     status_label: string;
@@ -104,11 +104,11 @@ interface TextLimit {
 }
 
 interface SavedText {
-    id: number;
+    id: string;
     kind: 'fragmento' | 'hashtags';
     title: string;
     body: string;
-    brand_id: number | null;
+    brand_id: string | null;
     brand: string | null;
 }
 
@@ -127,7 +127,7 @@ export interface ComposePageProps {
     drivePicker: { api_key: string; app_id: string; client_id: string } | null;
     giphy: { enabled: boolean };
     savedTexts: SavedText[];
-    campaigns: { id: number; name: string; color: string | null; archived: boolean }[];
+    campaigns: { id: string; name: string; color: string | null; archived: boolean }[];
     post: ComposerPost | null;
     initialScheduledAt: string | null;
     bestTimeNotice: string | null;

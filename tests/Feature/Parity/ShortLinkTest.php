@@ -163,7 +163,7 @@ test('ShortLinkTest: el listado da los clics totales, de hoy y por dia, solo de 
         ->component('SmartLinks/Index')
         ->has('short_links', 2)
         ->where('short_links', function ($rows) use ($link) {
-            $row = collect($rows)->firstWhere('id', $link->id);
+            $row = collect($rows)->firstWhere('id', $link->uuid);
 
             return $row['total'] === 3 && $row['today'] === 1 && $row['last_7_days'] === 3
                 && $row['daily'][0] === ['date' => '2026-11-28', 'clicks' => 1]
@@ -224,7 +224,7 @@ test('ShortLinkTest: el listado limita el desglose diario a la ventana y el tota
         ['short_link_id' => $link->id, 'date' => '2026-10-01', 'count' => 5],
     ]);
 
-    $row = collect(app(ShortLinkService::class)->listing($this->user))->firstWhere('id', $link->id);
+    $row = collect(app(ShortLinkService::class)->listing($this->user))->firstWhere('id', $link->uuid);
 
     expect($row['total'])->toBe(7)->and($row['daily'])->toBe([['date' => '2026-11-27', 'clicks' => 2]]);
 });

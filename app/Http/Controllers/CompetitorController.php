@@ -9,6 +9,7 @@ use App\Models\Competitor;
 use App\Services\CompetitorService;
 use App\Support\CsvWriter;
 use App\Support\CurrentBrand;
+use App\Support\PublicId;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -26,19 +27,19 @@ class CompetitorController extends Controller
     public function index(Request $request): Response|RedirectResponse
     {
         $brand = CurrentBrand::resolve($request);
-        $q = $request->validate(['from' => ['nullable', 'date_format:Y-m-d'], 'to' => ['nullable', 'date_format:Y-m-d'], 'sort' => ['nullable', 'in:'.implode(',', CompetitorService::SORTS)], 'competitor' => ['nullable', 'integer'], 'network' => ['nullable', 'in:'.$this->networkValues()]]);
+        $q = $request->validate(['from' => ['nullable', 'date_format:Y-m-d'], 'to' => ['nullable', 'date_format:Y-m-d'], 'sort' => ['nullable', 'in:'.implode(',', CompetitorService::SORTS)], 'competitor' => ['nullable', PublicId::FORMAT], 'network' => ['nullable', 'in:'.$this->networkValues()]]);
         $network = Network::tryFrom((string) ($q['network'] ?? '')) ?? Network::Instagram;
 
         try {
             $comparison = $brand ? $this->competitors->comparison($request->user(), $brand, $q['from'] ?? null, $q['to'] ?? null, $q['sort'] ?? 'followers', $network) : null;
         } catch (PostValidationException $e) {
-            return redirect()->route('competitors.index', ['brand_id' => $brand?->id] + $this->networkQuery($network))->withErrors($e->errors());
+            return redirect()->route('competitors.index', ['brand_id' => $brand?->uuid] + $this->networkQuery($network))->withErrors($e->errors());
         }
 
-        $selected = $comparison && isset($q['competitor']) ? collect($comparison['competitors'])->firstWhere('id', (int) $q['competitor']) : null;
+        $selected = $comparison && isset($q['competitor']) ? collect($comparison['competitors'])->firstWhere('id', $q['competitor']) : null;
 
         return Inertia::render('Competitors/Index', [
-            'brand' => $brand?->only(['id', 'name', 'timezone']),
+            'brand' => ($brand ? ['id' => $brand->uuid] + $brand->only(['name', 'timezone']) : null),
             'network' => $network->value,
             'has_account' => $brand ? $this->hasAccount($request->user()->id, $brand->id, $network) : false,
             // Redes con fuente de competidores; `has_account` = hay una cuenta propia activa con la que consultar (Bluesky no la necesita).
@@ -51,7 +52,7 @@ class CompetitorController extends Controller
             ])->values()->all(),
             'comparison' => $comparison,
             'sorts' => CompetitorService::SORTS,
-            'selected' => $selected ? ['id' => $selected['id'], 'username' => $selected['username'], 'posts' => $this->competitors->topPosts($request->user(), Competitor::query()->findOrFail($selected['id']), $comparison['range']['from'], $comparison['range']['to'])] : null,
+            'selected' => $selected ? ['id' => $selected['id'], 'username' => $selected['username'], 'posts' => $this->competitors->topPosts($request->user(), Competitor::query()->where('uuid', $selected['id'])->firstOrFail(), $comparison['range']['from'], $comparison['range']['to'])] : null,
             'max' => (int) config('social.competitors.max_per_brand', 10),
         ]);
     }
@@ -77,12 +78,12 @@ class CompetitorController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'brand_id' => ['required', 'integer'],
+            'brand_id' => ['required', PublicId::FORMAT],
             'network' => ['nullable', 'in:'.$this->networkValues()],
             'username' => ['required', 'string', 'max:300'],
         ]);
         $network = Network::tryFrom((string) ($data['network'] ?? '')) ?? Network::Instagram;
-        $brand = Brand::query()->findOrFail((int) $data['brand_id']); // UserScope: una marca ajena es 404
+        $brand = Brand::query()->where('uuid', $data['brand_id'])->firstOrFail(); // UserScope: una marca ajena es 404
 
         try {
             $competitor = $this->competitors->add($request->user(), $brand, $data['username'], $network);
@@ -90,13 +91,13 @@ class CompetitorController extends Controller
             return back()->withErrors($e->errors())->withInput();
         }
 
-        return redirect()->route('competitors.index', ['brand_id' => $brand->id] + $this->networkQuery($network))->with('success', "Siguiendo a @{$competitor->username}.");
+        return redirect()->route('competitors.index', ['brand_id' => $brand->uuid] + $this->networkQuery($network))->with('success', "Siguiendo a @{$competitor->username}.");
     }
 
     public function destroy(Competitor $competitor): RedirectResponse
     {
         $this->authorize('delete', $competitor);
-        $brandId = $competitor->brand_id;
+        $brandId = Brand::query()->whereKey($competitor->brand_id)->value('uuid');
         $this->competitors->remove($competitor);
 
         return redirect()->route('competitors.index', ['brand_id' => $brandId] + $this->networkQuery($competitor->network))->with('success', 'Competidor eliminado.');

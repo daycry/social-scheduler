@@ -11,7 +11,7 @@ import { runRoot } from './isolated/runtime';
  */
 test.describe.configure({ mode: 'serial' });
 
-let brand: { id: number; name: string };
+let brand: { id: string; name: string };
 
 test.beforeEach(async ({ page }, info) => {
     const user = e2eUser(info.project.name);
@@ -30,7 +30,7 @@ const region = (page: Page, name: string) => page.getByRole('region', { name, ex
 /** Un borrador con texto e imagen común dirigido a las cuentas de Mastodon y Telegram de la marca (que ya existen). */
 function seedPost() {
     const out = artisan(
-        String.raw`$b = App\Models\Brand::withoutUserScope()->findOrFail(${brand.id}); $u = App\Models\User::findOrFail($b->user_id); ` +
+        String.raw`$b = App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail(); $u = App\Models\User::findOrFail($b->user_id); ` +
             String.raw`$a = App\Models\MediaAsset::factory()->for($u)->create(['original_name' => 'mt.jpg', 'mime' => 'image/jpeg', 'path' => 'media/e2e/mt-' . uniqid() . '.jpg', 'width' => 400, 'height' => 400]); ` +
             String.raw`$im = imagecreatetruecolor(400, 400); imagefill($im, 0, 0, imagecolorallocate($im, 30, 90, 200)); ob_start(); imagejpeg($im); $bytes = ob_get_clean(); ` +
             String.raw`Illuminate\Support\Facades\Storage::disk($a->disk)->put($a->path, $bytes); $a->forceFill(['size' => strlen($bytes)])->save(); ` +
@@ -38,9 +38,9 @@ function seedPost() {
             String.raw`$tg = App\Models\SocialAccount::withoutUserScope()->where('brand_id', $b->id)->where('network', 'telegram')->firstOrFail(); ` +
             String.raw`$p = app(App\Services\PostService::class)->create($u, $b, ['text' => 'Hola Mastodon y Telegram E2E', 'schedule' => false, 'media' => [$a->id], 'targets' => [` +
             String.raw`['account_id' => $ma->id, 'content_type' => 'mastodon_post'], ['account_id' => $tg->id, 'content_type' => 'telegram_photo']]]); ` +
-            String.raw`echo 'SEED:' . json_encode(['post' => $p->id, 'maTarget' => $p->targets->firstWhere('social_account_id', $ma->id)->id, 'tgTarget' => $p->targets->firstWhere('social_account_id', $tg->id)->id]);`,
+            String.raw`echo 'SEED:' . json_encode(['post' => $p->uuid, 'maTarget' => $p->targets->firstWhere('social_account_id', $ma->id)->uuid, 'tgTarget' => $p->targets->firstWhere('social_account_id', $tg->id)->uuid]);`,
     );
-    return JSON.parse(out.match(/SEED:(\{.*\})/)![1]) as { post: number; maTarget: number; tgTarget: number };
+    return JSON.parse(out.match(/SEED:(\{.*\})/)![1]) as { post: string; maTarget: string; tgTarget: string };
 }
 
 test.describe('Mastodon y Telegram', { tag: '@responsive' }, () => {
@@ -93,7 +93,7 @@ test.describe('Mastodon y Telegram', { tag: '@responsive' }, () => {
         await page.getByRole('menuitem', { name: 'Publicar ahora', exact: true }).click();
         await page.waitForURL(/\/calendar/);
         artisan("Illuminate\\Support\\Facades\\Artisan::call('queue:work',['connection'=>'database','--queue'=>'publish','--stop-when-empty'=>true,'--tries'=>1,'--timeout'=>100,'--sleep'=>0]);");
-        const status = artisan(String.raw`echo 'ST:' . App\Models\PostTarget::withoutUserScope()->where('post_id', ${seed.post})->get()->map(fn ($t) => $t->status->value . '/' . $t->error_message)->implode(',');`);
+        const status = artisan(String.raw`echo 'ST:' . App\Models\PostTarget::withoutUserScope()->where('post_id', App\Models\Post::withoutUserScope()->where('uuid', '${seed.post}')->firstOrFail()->id)->get()->map(fn ($t) => $t->status->value . '/' . $t->error_message)->implode(',');`);
         expect(status, status).toMatch(/^ST:publicada\/,publicada\/$/m);
 
         const records = JSON.parse(fs.readFileSync(path.join(runRoot, 'externals.json'), 'utf8')).records;

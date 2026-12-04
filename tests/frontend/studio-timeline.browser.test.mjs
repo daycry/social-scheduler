@@ -101,6 +101,36 @@ test('a path mask clips successive decoded video frames inside a group', async (
     assert.deepEqual(result.mask, mask);
 });
 
+test('seek paints the sought frame even when seeked fires before that frame is ready', async () => {
+    // Reproduce de forma determinista la carrera que hacía intermitente la prueba anterior en CI: `seeked` llega antes de que Chromium
+    // tenga el fotograma buscado listo para pintar. Aquí se adelanta el evento de forma sintética al cambiar `currentTime`.
+    const clip = newElement('video', { id: 'clip', asset_id: '01938900-0000-7000-8000-000000000001', muted: true, x: 0, y: 0, width: 64, height: 64 });
+    const design = validateDocument({ schema_version: 2, width: 80, height: 80, timeline: { fps: 30, audio_tracks: [] },
+        pages: [{ id: 'one', background: '#ffffff', duration: 3, elements: [clip] }] });
+    const result = await page.evaluate(async doc => {
+        const element = document.createElement('canvas');
+        document.body.append(element);
+        const editor = await StudioTemporalCanvas.createStudioCanvas(element, { document: doc,
+            assets: [{ id: '01938900-0000-7000-8000-000000000001', kind: 'video', width: 64, height: 64, status: 'listo', studio_url: 'http://timeline-testing.invalid/clip.mp4' }] });
+        const property = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime');
+        try {
+            const scene = editor.canvas.getElement().getContext('2d');
+            const pixels = () => [...scene.getImageData(2, 2, 60, 60).data];
+            await editor.seek(0.1);
+            const before = pixels();
+            Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', { configurable: true, get: property.get,
+                set(value) { property.set.call(this, value); this.dispatchEvent(new Event('seeked')); } });
+            await editor.seek(1.7);
+            return { before, after: pixels() };
+        } finally {
+            Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', property);
+            await editor.destroy();
+            element.remove();
+        }
+    }, design);
+    assert.notDeepEqual(result.before, result.after, 'the canvas must show the 1.7 s frame, not the previous one');
+});
+
 test('preview loads only resources in the effective window and releases inactive decoders', async () => {
     videoRequests.length = 0;
     const result = await page.evaluate(async () => {

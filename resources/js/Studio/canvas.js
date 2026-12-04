@@ -45,13 +45,26 @@ export function videoPlaybackRange(video, options = {}) {
     return { start, end };
 }
 
-export async function seekVideoFrame(video, seconds, { timeout = 10000, signal, positionTolerance = 0.01, endTolerance = 0.01 } = {}) {
+export async function seekVideoFrame(video, seconds, { timeout = 10000, signal, positionTolerance = 0.01, endTolerance = 0.01, presentTimeout = 1000 } = {}) {
     if (signal?.aborted) throw new DOMException('Carga cancelada', 'AbortError');
     const value = Number(seconds);
     if (!Number.isFinite(value)) throw new StudioDocumentError('Selecciona un tiempo de vídeo válido.');
     const seek = Math.min(Math.max(0, value), Number.isFinite(video.duration) ? Math.max(0, video.duration - endTolerance) : value);
     if (Math.abs(video.currentTime - seek) < positionTolerance && !video.seeking) return;
-    await new Promise((resolve, reject) => {
+    // `seeked` no garantiza que el fotograma buscado ya se pueda pintar: con el decodificador ocupado `drawImage` dibuja aún el
+    // anterior. Se pide aviso de presentación ANTES de mover la posición (si se pide después, el aviso puede haberse perdido).
+    const presented = nextPresentedFrame(video, presentTimeout);
+    try {
+        await waitSeeked(video, () => { video.currentTime = seek; }, timeout, signal);
+        while (video.seeking) await waitSeeked(video, null, timeout, signal);
+        await presented.promise;
+    } finally {
+        presented.cancel();
+    }
+}
+
+function waitSeeked(video, start, timeout, signal) {
+    return new Promise((resolve, reject) => {
         const cleanup = () => { clearTimeout(timer); video.removeEventListener('seeked', ready); video.removeEventListener('error', failed); signal?.removeEventListener('abort', cancelled); };
         const ready = () => { cleanup(); resolve(); };
         const failed = () => { cleanup(); reject(new StudioDocumentError('No se pudo preparar el fotograma del vídeo.')); };
@@ -60,8 +73,19 @@ export async function seekVideoFrame(video, seconds, { timeout = 10000, signal, 
         video.addEventListener('seeked', ready, { once: true });
         video.addEventListener('error', failed, { once: true });
         signal?.addEventListener('abort', cancelled, { once: true });
-        try { video.currentTime = seek; } catch { failed(); }
+        try { start?.(); } catch { failed(); }
     });
+}
+
+/** Siguiente fotograma presentado (`requestVideoFrameCallback`), acotado por `timeout` y sin error: sin esa API no se espera nada. */
+function nextPresentedFrame(video, timeout) {
+    if (typeof video.requestVideoFrameCallback !== 'function') return { promise: Promise.resolve(), cancel() {} };
+    let handle, timer;
+    const promise = new Promise(resolve => {
+        timer = setTimeout(resolve, timeout);
+        handle = video.requestVideoFrameCallback(() => { clearTimeout(timer); resolve(); });
+    });
+    return { promise, cancel() { clearTimeout(timer); video.cancelVideoFrameCallback?.(handle); } };
 }
 
 /**

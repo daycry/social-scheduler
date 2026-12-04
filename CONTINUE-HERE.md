@@ -1,6 +1,6 @@
 # Punto de reanudación — 2026-12-04
 
-- `main` está desplegado en producción (`social-scheduler.daycry.ovh`) hasta el PR #45. No hay ramas ni PR abiertos.
+- `main` está desplegado en producción (`social-scheduler.daycry.ovh`) hasta el PR #48. No hay ramas ni PR abiertos.
 - Iniciativas cerradas y desplegadas:
   - [studio-canva-parity](docs/roadmap/2026-12-03-studio-canva-parity/tasks.md): 26/26.
   - [public-uuid](docs/roadmap/2026-12-03-public-uuid/tasks.md): 14/14. Corte limpio a UUID v7 en web, API, MCP, webhooks y documentos. Un id entero responde 404 o 422. `PublicUuidRouteConstraintsTest` exige `whereUuid` en cada ruta nueva.
@@ -21,7 +21,8 @@
 | Bluesky, Mastodon, Telegram | Sin cuentas | Se conectan con credenciales por cuenta, sin app (ver `docs/guias/`) |
 
 - La verificación de URL de TikTok es el fichero `public/tiktokOChmvbk1zpaJP12LAlzUuXmkdFeIiGeJ.txt` en el VPS. No está en git y no se debe borrar.
-- Sin auditoría, TikTok solo acepta Direct Post en **cuentas privadas** (`unaudited_client_can_only_post_to_private_accounts`). Para volver a ver la pantalla de permisos OAuth hay que quitar el acceso desde la app móvil de TikTok: la app no revoca el token al desconectar.
+- Sin auditoría, TikTok solo acepta Direct Post en **cuentas privadas** (`unaudited_client_can_only_post_to_private_accounts`).
+- Desde el PR #48, desconectar TikTok revoca el token (`/v2/oauth/revoke/`) y conectar muestra siempre la pantalla de permisos (`disable_auto_auth=1`). El compositor avisa de borrador o de publicación directa según el Direct Post de la cuenta.
 - Tras la resolución de TikTok, conviene borrar el vídeo de prueba privado de marblepartyrace.
 
 ## Copias de seguridad
@@ -33,9 +34,6 @@
 ## Opcional sin configurar
 
 - Textos con IA (`ANTHROPIC_API_KEY`), Canva Connect, Giphy y Google Drive Picker.
-- Mejoras menores detectadas:
-  - Al desconectar TikTok no se revoca el permiso en TikTok, y al reconectar no se fuerza la pantalla de autorización (`disable_auto_auth=1`).
-  - La ficha de una publicación de TikTok dice «se enviará como borrador» aunque Direct Post esté activo.
 
 ---
 

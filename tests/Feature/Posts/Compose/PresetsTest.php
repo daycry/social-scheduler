@@ -4,6 +4,7 @@ use App\Connectors\Network;
 use App\Models\Brand;
 use App\Models\ComposerPreset;
 use App\Models\MediaAsset;
+use App\Models\Post;
 use App\Models\SocialAccount;
 use App\Models\User;
 use Illuminate\Support\Carbon;
@@ -27,14 +28,21 @@ function psPost(array $targets): array
     return ['text' => 'Hola', 'schedule' => false, 'media' => [test()->video->uuid], 'targets' => $targets];
 }
 
-test('Presets: CA-14 el compositor sabe que cuentas de TikTok publican en directo (las demas no ofrecen las opciones)', function () {
-    $this->actingAs($this->user)->get(route('brands.posts.create', $this->brand))->assertInertia(function (Assert $page) {
+test('Presets: CA-14 el compositor y la ficha reciben el aviso del modo de cada cuenta de TikTok', function (string $page) {
+    $url = $page === 'create'
+        ? route('brands.posts.create', $this->brand)
+        : route('posts.edit', Post::factory()->for($this->brand)->create());
+
+    $this->actingAs($this->user)->get($url)->assertInertia(function (Assert $page) {
         $accounts = collect($page->toArray()['props']['accounts'])->keyBy('name');
         expect($accounts['TT directo']['direct_post'])->toBeTrue()
             ->and($accounts['TT borrador']['direct_post'])->toBeFalse()
-            ->and($accounts['YT']['direct_post'])->toBeFalse();
+            ->and($accounts['YT']['direct_post'])->toBeFalse()
+            ->and($accounts['TT directo'])->toHaveKey('publishing_notice', 'El contenido se publica directamente en tu perfil de TikTok con la visibilidad que elijas.')
+            ->and($accounts['TT borrador'])->toHaveKey('publishing_notice', 'El contenido se envía como borrador a tu bandeja de TikTok. Termina de publicarlo en la app.')
+            ->and($accounts['YT'])->toHaveKey('publishing_notice', null);
     });
-});
+})->with(['create', 'edit']);
 
 test('Presets: CA-14 las opciones de TikTok se guardan con la cuenta en directo y se rechazan con la cuenta en modo borrador', function () {
     $options = ['privacy_level' => 'PUBLIC_TO_EVERYONE', 'disable_duet' => true, 'disable_stitch' => true, 'brand_organic_toggle' => true];

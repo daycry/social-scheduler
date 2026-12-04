@@ -146,7 +146,6 @@ enum ContentType: string
             self::FacebookStory => ['Las historias de una Página no admiten texto, enlaces ni primer comentario desde la API: solo se publica la foto o el vídeo (9:16, hasta 60 s). Duran 24 horas.'],
             self::YouTubeVideo => ['La visibilidad elegida se respeta tal cual. Cada subida gasta ~1.600 de las 10.000 unidades diarias de la API (unas 6 subidas al dia).'],
             self::YouTubeShort => ['Video vertical de hasta 3 minutos; se anade #Shorts a la descripcion. Cada subida gasta ~1.600 de las 10.000 unidades diarias de la API.'],
-            self::TikTokVideo, self::TikTokPhoto => ['Sin auditoria de TikTok el contenido se envia como borrador a la bandeja de la app: el usuario termina de publicarlo desde TikTok.'],
             self::BlueskyPost => ['Hasta 300 caracteres (se cuentan grafemas: un emoji compuesto cuenta 1). Las imágenes de más de 2 MB se recomprimen en una copia; la original no se toca.'],
             self::BlueskyVideo => ['Solo MP4 y con el tope de tamaño de esta instalación (50 MB por defecto). Bluesky exige el email verificado y limita los vídeos diarios por cuenta; se procesa tras subirlo y puede tardar unos minutos.'],
             self::ThreadsText => ['Hasta 500 caracteres: cada emoji cuenta por sus bytes UTF-8 (un cohete cuenta 4). Los enlaces del texto (hasta 5) salen como vista previa.'],

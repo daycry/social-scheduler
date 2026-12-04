@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Connectors\ConnectorRegistry;
+use App\Connectors\Contracts\RevokesAccessToken;
 use App\Connectors\Data\ConnectionCandidate;
 use App\Connectors\Data\RefreshResult;
 use App\Jobs\BackfillMetrics;
@@ -92,6 +94,8 @@ class SocialAccountService
     /** Desconectar elimina los tokens; la fila se conserva para el historico. */
     public function disconnect(SocialAccount $account): SocialAccount
     {
+        $this->revokeAccess($account);
+
         $account->forceFill([
             'status' => SocialAccount::STATUS_DISCONNECTED,
             'access_token' => null,
@@ -105,6 +109,35 @@ class SocialAccountService
         ])->save();
 
         return $account;
+    }
+
+    private function revokeAccess(SocialAccount $account): void
+    {
+        $context = ['account_id' => $account->id, 'network' => $account->network->value];
+
+        try {
+            // El registro construye el conector de Bluesky, que depende de este servicio.
+            $connectors = app(ConnectorRegistry::class);
+            if (! $connectors->has($account->network->provider())) {
+                return;
+            }
+
+            $connector = $connectors->forNetwork($account->network);
+            if (! $connector instanceof RevokesAccessToken) {
+                return;
+            }
+
+            $token = $account->access_token;
+            if ($token === null || $token === '') {
+                Log::warning('connections.revoke_failed', $context + ['reason' => 'missing_access_token']);
+
+                return;
+            }
+
+            $connector->revokeAccessToken($token);
+        } catch (Throwable $e) {
+            Log::warning('connections.revoke_failed', $context + ['exception' => $e::class, 'code' => (int) $e->getCode()]);
+        }
     }
 
     public function applyRefresh(SocialAccount $account, RefreshResult $result): SocialAccount

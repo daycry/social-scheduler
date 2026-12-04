@@ -1139,7 +1139,9 @@ test(
         await expect(page.getByRole('region', { name: /Opciones de Facebook/ }).getByRole('switch')).toHaveCount(0);
         const borrador = seccion(page, 'TikTok', 'e2e TikTok borrador');
         await expect(borrador.getByRole('switch')).toHaveCount(0);
-        await expect(borrador.getByText(/borrador a tu bandeja/)).toBeVisible();
+        // El modo de publicación se avisa junto a cada destino en «Dónde publicar», según su Direct Post.
+        await expect(page.getByText('e2e TikTok borrador · El contenido se envía como borrador a tu bandeja de TikTok. Termina de publicarlo en la app.')).toBeVisible();
+        await expect(page.getByText('e2e TikTok directo · El contenido se publica directamente en tu perfil de TikTok con la visibilidad que elijas.')).toBeVisible();
         const directo = seccion(page, 'TikTok', 'e2e TikTok directo');
         // Content Sharing Guidelines de TikTok: cuenta de destino visible, visibilidad sin valor por defecto y solo las que admite la cuenta.
         await expect(directo.getByTestId('tiktok-creator')).toContainText('Marble e2e');

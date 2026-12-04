@@ -13,6 +13,7 @@ interface ComposerAccount {
     status: string;
     available: boolean;
     direct_post: boolean;
+    publishing_notice: string | null;
     can_comment: boolean;
     comment_note: string | null;
     audio: {

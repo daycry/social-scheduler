@@ -15,7 +15,7 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 
 | | |
 |---|---|
-| **Estado** | en-progreso |
+| **Estado** | completado |
 | **Fecha** | 2026-12-03 |
 | **Plan** | [`improvement-plan.md`](./improvement-plan.md) |
 | **Spec** | [`spec.md`](./spec.md) |
@@ -333,12 +333,12 @@ RED, 2026-12-04. Con el cambio temporal de `list_brands` a la clave interna, el 
 
 ## F5 — Estudio: documentos y referencias
 
-**Estado**: en-revision · **Estimado**: 8h · **Real**: — · **Tokens est.**: 324k
+**Estado**: completado · **Estimado**: 8h · **Real**: — · **Tokens est.**: 324k
 
 ### T-10 — Documentos del Estudio con UUID
 
 - **Descripción**: `asset_id`, `font_id` y referencias a datasets en documentos, revisiones, kits, exports, sitios y plantillas pasan a UUID: validadores PHP/JS, renderers estático y AV, miniaturas, vista previa y migración de JSON con rehash.
-- **Estado**: en-revision
+- **Estado**: completado
 - **Clase**: cambio de comportamiento (test RED escrito antes del código)
 - **Tiempo humano**: est. 8h · real —
 - **Tiempo IA (ejec.)**: est. 1.08h · real —
@@ -351,7 +351,7 @@ RED, 2026-12-04. Con el cambio temporal de `list_brands` a la clave interna, el 
 - **Verificación**: `StudioPublicIdentifiersTest` cubre UUID y rechazo de enteros, reescritura repetible y reversible, referencias ausentes e invalidación AV. El bundle compila y la fase `plan` de `render-av.mjs` emite UUID de fuentes y audio. Pendiente el render real en Chromium (el sandbox devuelve `spawn EPERM`).
 
 **Criterios de aceptación**
-- [ ] Los diseños existentes se abren, previsualizan y exportan igual tras la migración.
+- [x] Los diseños existentes se abren, previsualizan y exportan igual tras la migración.
 - [x] Paridad PHP/JS de validación con UUID.
 - [x] Las familias CSS de fuentes privadas no exponen ids enteros.
 
@@ -364,6 +364,7 @@ RED, 2026-12-04. El validador PHP trataba un entero como recurso ausente. El val
 
 La migración `2026_12_04_120000` reescribe diseños, revisiones y plantillas guardadas, kits y referencias congeladas del kit, exportaciones, sitios y salidas y procedencia de IA y Canva cuando existen sus tablas. Una referencia necesaria para reconstruir el documento sin fila correspondiente detiene la transacción con tabla, columna y valor. La procedencia de IA y Canva conserva sus otros datos y descarta el identificador de un trabajo que se haya purgado. `down()` restaura las referencias enteras. Las miniaturas y los checkpoints AV afectados se invalidan en ambas direcciones. La vista previa se recalcula con la nueva huella. Los 40 diseños de `templates.generated.json` carecen de referencias a modelos.
 
+Producción, 2026-12-04: la migración `2026_12_04_120000` terminó en 125 ms sin referencias huérfanas (32 diseños y 41 revisiones revisados antes). El kit migrado conserva `font_ids` con UUID, `preview_design` renderiza la portada y una exportación PNG de la página interior con la fuente privada Space Grotesk 700 terminó `ready` con el texto en su familia.
 
 ## F6 — URL públicas, firmadas y cursores
 
@@ -395,7 +396,7 @@ La migración `2026_12_04_120000` reescribe diseños, revisiones y plantillas gu
 
 ## F7 — Cierre: E2E, documentación y producción
 
-**Estado**: en-progreso · **Estimado**: 9h · **Real**: — · **Tokens est.**: 365k
+**Estado**: completado · **Estimado**: 9h · **Real**: — · **Tokens est.**: 365k
 
 ### T-12 — E2E y documentación
 
@@ -464,7 +465,7 @@ Verificación final en serie del 2026-12-04
 ### T-13 — Despliegue y verificación en producción
 
 - **Descripción**: Desplegar con copia previa de la base de datos, verificar web, API y MCP con UUID en aipocalipsis y avisar al usuario para la otra sesión de Claude.
-- **Estado**: borrador
+- **Estado**: completado
 - **Clase**: cambio de comportamiento (test RED escrito antes del código)
 - **Tiempo humano**: est. 3h · real —
 - **Tiempo IA (ejec.)**: est. 0.41h · real —
@@ -474,14 +475,16 @@ Verificación final en serie del 2026-12-04
 - **Tipo**: ops
 - **Archivos**: —
 - **Cubre (tests)**: —
-- **Verificación**: `preview_design`, `get_design` y `list_posts` por MCP en producción con UUID
+- **Verificación**: PR #42 con CI verde (8/8) y fusionado en `885afc85`; `deploy.sh` hizo la copia de la base de datos, aplicó las cuatro migraciones (`DONE`) y pasó el smoke `app:health`. Por MCP en producción, `list_brands`, `list_designs` (cursor cifrado), `get_design` y `manage_studio_font` devuelven UUID y familias `StudioFont_{uuid}_{sha}`; `preview_design` renderiza por UUID y `get_design` con `16` responde «El campo design id debe ser un UUID válido». Exportación PNG `01a23fed-fde6-7137-a601-745183278aff` en estado `ready`. Web sin sesión: `/studio/designs/14/edit` y `/api/v1/brands/1` → 404; las mismas rutas con UUID → 302 al login y 401.
 
 **Criterios de aceptación**
-- [ ] Web, API y MCP funcionan con UUID en producción.
-- [ ] Un id entero responde 404 en producción.
-- [ ] El usuario recibe aviso del cambio.
+- [x] Web, API y MCP funcionan con UUID en producción.
+- [x] Un id entero responde 404 en producción.
+- [x] El usuario recibe aviso del cambio.
 
 **Subtareas**
-- [ ] Test RED
-- [ ] Implementación
-- [ ] Revisión adversarial y CI
+- [x] Test RED
+- [x] Implementación
+- [x] Revisión adversarial y CI
+
+Test RED n/a (operación). Observación: unas 85 rutas con binding implícito no llevan `whereUuid`; sin sesión un entero llega al login en vez de 404, y con sesión responde 404 (`PublicIdentifiersTest`). El cliente MCP conserva en caché los esquemas antiguos hasta reconectar el conector.

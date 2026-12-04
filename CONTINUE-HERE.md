@@ -1,3 +1,46 @@
+# Punto de reanudación — 2026-12-04
+
+- `main` está desplegado en producción (`social-scheduler.daycry.ovh`) hasta el PR #45. No hay ramas ni PR abiertos.
+- Iniciativas cerradas y desplegadas:
+  - [studio-canva-parity](docs/roadmap/2026-12-03-studio-canva-parity/tasks.md): 26/26.
+  - [public-uuid](docs/roadmap/2026-12-03-public-uuid/tasks.md): 14/14. Corte limpio a UUID v7 en web, API, MCP, webhooks y documentos. Un id entero responde 404 o 422. `PublicUuidRouteConstraintsTest` exige `whereUuid` en cada ruta nueva.
+- **Clientes MCP:** tras el corte, los clientes con esquemas en caché (ids `integer`) deben reconectar el conector y reiniciar la sesión para cargar los esquemas UUID.
+- **IA de imágenes:** OpenAI está activo. `STUDIO_AI_GOOGLE_KEY` está comentada en el `.env`, porque la capa gratuita de Gemini permite 0 imágenes al día. Google ya pide JPEG (PR #45). Basta con descomentar la clave si se activa la facturación.
+- **Tras editar el `.env` del VPS** hay que ejecutar `php8.5 artisan config:cache && php8.5 artisan queue:restart`. Sin `config:cache` el cambio no se aplica.
+
+## Redes sociales
+
+| Red | Estado | Qué falta |
+|---|---|---|
+| Facebook, Instagram | Conectadas (aipocalipsis y Marble party race) | — |
+| Threads | Conectada (aipocalipsis_oficial). Caso de uso Threads añadido a la app de Meta, con su propio ID y secreto en `THREADS_APP_*` | — |
+| TikTok | Conectada con la key de **Sandbox**. La app de Production se envió a auditoría el 2026-12-04 («In review»), con vídeo de demo y URL verificada | Al aprobarse: `TIKTOK_CLIENT_KEY`/`SECRET` de Production en el `.env`, recargar la configuración, reconectar y activar Direct Post |
+| Pinterest | Perfil de empresa «Aipocalipsis» (@aipocalipsis_oficial). La app «Social Scheduler Aipocalipsis» está en «Acceso a Trial pendiente» | Al aprobarse: redirect `/connections/pinterest/callback`, `PINTEREST_APP_ID`/`SECRET` en el `.env`, crear un tablero y conectar |
+| YouTube | La app de Google existe | Pulsar «+ Conectar» |
+| LinkedIn | Aplazada | Hace falta una página de empresa para crear la app |
+| Bluesky, Mastodon, Telegram | Sin cuentas | Se conectan con credenciales por cuenta, sin app (ver `docs/guias/`) |
+
+- La verificación de URL de TikTok es el fichero `public/tiktokOChmvbk1zpaJP12LAlzUuXmkdFeIiGeJ.txt` en el VPS. No está en git y no se debe borrar.
+- Sin auditoría, TikTok solo acepta Direct Post en **cuentas privadas** (`unaudited_client_can_only_post_to_private_accounts`). Para volver a ver la pantalla de permisos OAuth hay que quitar el acceso desde la app móvil de TikTok: la app no revoca el token al desconectar.
+- Tras la resolución de TikTok, conviene borrar el vídeo de prueba privado de marblepartyrace.
+
+## Copias de seguridad
+
+- `backup.sh` corre cada día a las 03:10 desde un cron de Hestia (creado en el panel, no con `crontab -e`). Es cifrada, conserva 14 días en `storage/backups` y escribe el log en `~/tmp/ss-backup.log`. `app:backup-verify` la vigila.
+- Hestia hace además su propia copia del usuario cada día a las 05:10, en `/backup`, y guarda solo la última.
+- **Pendiente:** las dos están en el mismo disco del VPS. Falta un destino remoto (Hestia → Server settings → Backups, o `BACKUP_DEST`). La frase de cifrado está en el gestor de contraseñas del usuario.
+
+## Opcional sin configurar
+
+- Textos con IA (`ANTHROPIC_API_KEY`), Canva Connect, Giphy y Google Drive Picker.
+- Mejoras menores detectadas:
+  - Al desconectar TikTok no se revoca el permiso en TikTok, y al reconectar no se fuerza la pantalla de autorización (`disable_auto_auth=1`).
+  - La ficha de una publicación de TikTok dice «se enviará como borrador» aunque Direct Post esté activo.
+
+---
+
+## Resumen anterior (2026-11-28)
+
 # Punto de reanudación — 2026-11-28
 
 - Proyecto: `C:\laragon\www\metricool`, rama existente `feature/audit-hardening`.

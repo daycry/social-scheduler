@@ -5,6 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Google AI images
+
+- Google image generation requests JPEG, the only output format the Interactions API supports. Every request previously failed with "The provider rejected the request".
+
 ### Changed — Public resource identifiers
 
 - **Breaking change.** Web routes, the API, MCP, webhook payloads, and Studio document references use UUID v7 strings for public resource identifiers. Integer identifiers are no longer accepted. Old email links and bookmarks that contain an integer identifier stop working.

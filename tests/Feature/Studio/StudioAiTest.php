@@ -33,6 +33,17 @@ function aiPng(int $w = 64, int $h = 64): string
     return (string) ob_get_clean();
 }
 
+/** JPEG real y pequeño: la API Interactions de Google solo devuelve image/jpeg. */
+function aiJpeg(int $w = 64, int $h = 64): string
+{
+    $image = imagecreatetruecolor($w, $h);
+    imagefill($image, 0, 0, imagecolorallocate($image, 40, 200, 90));
+    ob_start();
+    imagejpeg($image);
+
+    return (string) ob_get_clean();
+}
+
 function openAiOk(int $n = 1): array
 {
     return ['data' => array_fill(0, $n, ['b64_json' => base64_encode(aiPng())])];
@@ -40,7 +51,7 @@ function openAiOk(int $n = 1): array
 
 function googleOk(): array
 {
-    return ['id' => 'x', 'steps' => [['type' => 'model_output', 'content' => [['type' => 'image', 'mime_type' => 'image/png', 'data' => base64_encode(aiPng())]]]]];
+    return ['id' => 'x', 'steps' => [['type' => 'model_output', 'content' => [['type' => 'image', 'mime_type' => 'image/jpeg', 'data' => base64_encode(aiJpeg())]]]]];
 }
 
 beforeEach(function () {
@@ -149,6 +160,15 @@ test('Google genera con la API Interactions, una llamada por variante, y no admi
         && $r->hasHeader('Api-Revision') && $r['response_format']['aspect_ratio'] === '9:16');
     $this->postJson($this->url, ['kind' => 'edit', 'provider' => 'google', 'prompt' => 'x y z', 'media_id' => $this->image->uuid, 'mask' => ['x' => 0, 'y' => 0, 'width' => 0.5, 'height' => 0.5]])
         ->assertUnprocessable()->assertJsonValidationErrors('kind');
+});
+
+test('Google pide image/jpeg, el unico formato de salida que admite la API Interactions, y guarda el recurso como JPEG', function () {
+    Http::fake(['generativelanguage.googleapis.com/*' => Http::response(googleOk())]);
+    $job = ($this->run)(['kind' => 'generate', 'provider' => 'google', 'prompt' => 'Una taza de café']);
+    expect($job->status)->toBe('ready');
+    Http::assertSent(fn (Request $r) => $r['response_format']['mime_type'] === 'image/jpeg');
+    $asset = MediaAsset::withoutUserScope()->whereIn('uuid', $job->output_media_ids)->firstOrFail();
+    expect($asset->mime)->toBe('image/jpeg')->and($asset->path)->toEndWith('.jpg');
 });
 
 test('Google tambien acepta la forma de generateContent', function () {

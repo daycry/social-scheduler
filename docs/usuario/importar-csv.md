@@ -19,9 +19,9 @@ Puedes descargar un **CSV de ejemplo** desde la página. Lleva las columnas docu
 |---|---|---|
 | `fecha` | sí (puede ir vacía) | Hora local de la marca. Formatos: `AAAA-MM-DD HH:MM` (también con `T`) y `DD/MM/AAAA HH:MM` (como lo reescribe Excel en español; día y mes pueden llevar una cifra), con segundos opcionales si son `00`. Con barras el primer número es siempre el día: nunca se interpreta `MM/DD`. Las fechas imposibles (`31/02/2026`, mes 13) se rechazan. Vacía = borrador. |
 | `texto` | sí | Texto de la publicación. |
-| `cuentas` | sí | Una o varias cuentas **de esta marca** separadas por `\|`, escritas `red:id` (por ejemplo `facebook:12`). Es el único formato: el id es único, así que dos cuentas con el mismo nombre, o con `\|` o espacios en el nombre, nunca se confunden. La página y los comentarios del CSV de ejemplo listan el identificador de cada cuenta junto a su nombre. |
+| `cuentas` | sí | Una o varias cuentas **de esta marca** separadas por `\|`, escritas `red:UUID` (por ejemplo `facebook:019ac801-1729-7acc-85f4-4c36f766cd42`). Es el único formato: el id es único, así que dos cuentas con el mismo nombre, o con `\|` o espacios en el nombre, nunca se confunden. La página y los comentarios del CSV de ejemplo listan el identificador de cada cuenta junto a su nombre. |
 | `tipo` | no | Tipos de contenido separados por `\|` (por ejemplo `instagram_reel`). Cada uno se aplica a la cuenta de su red; debe haber una cuenta de esa red en la fila. Si falta, se usa el tipo por defecto de la red (Instagram: imagen, Facebook: texto o foto, Threads y LinkedIn: texto o imagen, Bluesky: publicación, YouTube y TikTok: vídeo, Pinterest: pin). |
-| `medios` | no | Ids de archivos de **tu** biblioteca separados por `\|`. |
+| `medios` | no | UUID de archivos de **tu** biblioteca separados por `\|`. |
 | `aprobacion` | no | `sí` o `no`. Con `sí` la publicación nace como borrador pendiente de aprobar (la puede aprobar el propietario o un aprobador de la marca). |
 
 Una columna desconocida o repetida, o la falta de una obligatoria, es un error del fichero entero.
@@ -51,6 +51,6 @@ Cada vista previa genera un identificador de un solo uso, ligado a tu usuario y 
 - **«Falta la columna obligatoria»**: la cabecera no tiene `fecha`, `texto` o `cuentas`.
 - **«El fichero debe estar codificado en UTF-8»**: guarda el CSV como UTF-8.
 - **«La fecha … no tiene un formato válido»**: usa `2031-03-10 10:00` o `10/03/2031 10:00`. **«no existe en el calendario»**: día, mes u hora imposibles. **«tiene el mes 27»**: con barras va primero el día. Una hora inexistente o ambigua por el cambio de hora también se rechaza.
-- **«No hay ninguna cuenta … en esta marca»** o **«Cuenta … no válida»**: copia el identificador `red:id` de la lista de la página.
+- **«No hay ninguna cuenta … en esta marca»** o **«Cuenta … no válida»**: copia el identificador `red:UUID` de la lista de la página.
 - **La fecha debe ser futura**: las filas con fecha pasada no se crean.
 - **Una red exige media**: añade ids en `medios`.

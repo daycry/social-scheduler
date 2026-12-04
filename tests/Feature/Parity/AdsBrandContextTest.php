@@ -33,7 +33,7 @@ beforeEach(function () {
 });
 
 test('Ads uses the selected brand instead of the latest Meta account of the user', function () {
-    $this->actingAs($this->user)->get(route('ads.index', ['brand_id' => $this->brandA->id]))
+    $this->actingAs($this->user)->get(route('ads.index', ['brand_id' => $this->brandA->uuid]))
         ->assertOk()->assertInertia(fn ($page) => $page->where('overview.selected.id', 'act_111'));
     Http::assertSent(fn ($request) => ($request->header('Authorization')[0] ?? '') === 'Bearer TOKEN-A');
     Http::assertNotSent(fn ($request) => ($request->header('Authorization')[0] ?? '') === 'Bearer TOKEN-B');
@@ -41,43 +41,43 @@ test('Ads uses the selected brand instead of the latest Meta account of the user
 
 test('Ads never borrows another brand credentials when the selected brand has no permission', function () {
     $this->accountA->update(['scopes' => []]);
-    $this->actingAs($this->user)->get(route('ads.index', ['brand_id' => $this->brandA->id]))
+    $this->actingAs($this->user)->get(route('ads.index', ['brand_id' => $this->brandA->uuid]))
         ->assertOk()->assertInertia(fn ($page) => $page->where('overview.available', false)->where('overview.reason', 'sin_permiso'));
     Http::assertNothingSent();
 });
 
 test('Ads refuses an explicit foreign brand instead of silently using a personal account', function () {
     $foreign = Brand::factory()->create();
-    $this->actingAs($this->user)->get(route('ads.index', ['brand_id' => $foreign->id]))->assertNotFound();
+    $this->actingAs($this->user)->get(route('ads.index', ['brand_id' => $foreign->uuid]))->assertNotFound();
     Http::assertNothingSent();
 });
 
 test('Ads caches separately for each selected brand and reuses only that brands responses', function () {
-    $this->actingAs($this->user)->get(route('ads.index', ['brand_id' => $this->brandA->id]))
+    $this->actingAs($this->user)->get(route('ads.index', ['brand_id' => $this->brandA->uuid]))
         ->assertInertia(fn ($page) => $page->where('overview.selected.id', 'act_111'));
-    $this->get(route('ads.index', ['brand_id' => $this->brandB->id]))
+    $this->get(route('ads.index', ['brand_id' => $this->brandB->uuid]))
         ->assertInertia(fn ($page) => $page->where('overview.selected.id', 'act_222'));
     Http::assertSentCount(8);
-    $this->get(route('ads.index', ['brand_id' => $this->brandA->id]));
+    $this->get(route('ads.index', ['brand_id' => $this->brandA->uuid]));
     Http::assertSentCount(8);
 });
 
 test('Ads refreshes cached access when the source credentials change', function () {
-    $this->actingAs($this->user)->get(route('ads.index', ['brand_id' => $this->brandA->id]));
+    $this->actingAs($this->user)->get(route('ads.index', ['brand_id' => $this->brandA->uuid]));
     Http::assertSentCount(4);
     $this->accountA->update(['refresh_token' => 'TOKEN-ROTATED']);
-    $this->get(route('ads.index', ['brand_id' => $this->brandA->id]));
+    $this->get(route('ads.index', ['brand_id' => $this->brandA->uuid]));
     Http::assertSent(fn ($request) => ($request->header('Authorization')[0] ?? '') === 'Bearer TOKEN-ROTATED');
 });
 
 test('switching brand never shows campaigns, totals or ad accounts of the other brand, even with a stale ad account filter', function () {
-    $this->actingAs($this->user)->get(route('ads.index', ['brand_id' => $this->brandA->id]))
+    $this->actingAs($this->user)->get(route('ads.index', ['brand_id' => $this->brandA->uuid]))
         ->assertInertia(fn ($page) => $page->where('overview.campaigns.0.name', 'Camp-A')->where('overview.totals.spend', 111.5));
 
     // La cuenta act_111 (de A) llega en la query de B: B solo puede usar las cuentas que Meta devolvio para B.
-    $response = $this->get(route('ads.index', ['brand_id' => $this->brandB->id, 'ad_account' => 'act_111']));
+    $response = $this->get(route('ads.index', ['brand_id' => $this->brandB->uuid, 'ad_account' => 'act_111']));
     $response->assertInertia(fn ($page) => $page
-        ->where('brand.id', $this->brandB->id)
+        ->where('brand.id', $this->brandB->uuid)
         ->where('overview.selected.id', 'act_222')
         ->where('overview.ad_accounts.0.id', 'act_222')
         ->where('overview.campaigns.0.name', 'Camp-B')

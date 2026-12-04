@@ -48,8 +48,8 @@ class StudioThumbnails
             return $rows;
         }
         $stored = DB::table('studio_designs')->join('brands', 'brands.id', '=', 'studio_designs.brand_id')
-            ->where('studio_designs.user_id', $user->id)->whereIn('studio_designs.id', array_column($rows, 'id'))
-            ->get(['studio_designs.id', 'thumbnail_path', 'thumbnail_revision', 'thumbnail_font_catalog_version', 'studio_font_catalog_version'])->keyBy('id');
+            ->where('studio_designs.user_id', $user->id)->whereIn('studio_designs.uuid', array_column($rows, 'id'))
+            ->get(['studio_designs.id', 'studio_designs.uuid', 'thumbnail_path', 'thumbnail_revision', 'thumbnail_font_catalog_version', 'studio_font_catalog_version'])->keyBy('uuid');
         $queued = 0;
         $expires = now()->startOfHour()->addHours(2); // misma URL durante la hora: el navegador la reutiliza
         foreach ($rows as $i => $row) {
@@ -58,14 +58,14 @@ class StudioThumbnails
             $fresh = $current !== null && $current->thumbnail_path !== null && (int) $current->thumbnail_revision === (int) $row['revision']
                 && (int) $current->thumbnail_font_catalog_version === $catalogVersion;
             $rows[$i]['thumbnail_url'] = $fresh
-                ? URL::temporarySignedRoute('studio.designs.thumbnail', $expires, ['design' => $row['id'], 'owner' => $user->id, 'v' => $row['revision'], 'fonts' => $catalogVersion]) : null;
+                ? URL::temporarySignedRoute('studio.designs.thumbnail', $expires, ['design' => $current->uuid, 'owner' => $user->uuid, 'v' => $row['revision'], 'fonts' => $catalogVersion]) : null;
             // ready | pending (en cola o por encolar: merece sondear) | failed (aplazada) | off (apagadas o en la papelera: no se sondea).
             $status = 'ready';
             if (! $fresh) {
-                $status = ! self::enabled() || ($row['deleted_at'] ?? null) !== null ? 'off' : (Cache::has($this->failedKey((int) $row['id'], (int) $row['revision'], $catalogVersion)) ? 'failed' : 'pending');
+                $status = $current === null || ! self::enabled() || ($row['deleted_at'] ?? null) !== null ? 'off' : (Cache::has($this->failedKey((int) $current->id, (int) $row['revision'], $catalogVersion)) ? 'failed' : 'pending');
             }
             if ($status === 'pending' && $queued < self::QUEUE_PER_LISTING) {
-                RenderStudioThumbnail::dispatch((int) $row['id']);
+                RenderStudioThumbnail::dispatch((int) $current->id);
                 $queued++;
             }
             $rows[$i]['thumbnail_status'] = $status;

@@ -6,6 +6,7 @@ use App\Models\AuditLog as AuditLogEntry;
 use App\Models\Brand;
 use App\Models\User;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -38,6 +39,7 @@ class AuditLog
                 'outcome' => $outcome,
                 'resource' => $resource,
                 'resource_id' => is_numeric($resourceId) ? (int) $resourceId : null,
+                'resource_uuid' => Str::isUuid($resourceId) ? $resourceId : null,
                 'detail' => $detail !== null ? mb_substr($detail, 0, 500) : null,
                 'ip' => request()?->ip(),
             ]);

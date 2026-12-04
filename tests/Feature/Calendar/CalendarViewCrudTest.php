@@ -14,7 +14,7 @@ beforeEach(function () {
 
 function viewPayload(array $over = []): array
 {
-    return array_merge(['name' => 'Pendientes IG', 'filters' => ['brand_id' => test()->brand->id, 'network' => 'instagram', 'status' => 'programada', 'view' => 'list']], $over);
+    return array_merge(['name' => 'Pendientes IG', 'filters' => ['brand_id' => test()->brand->uuid, 'network' => 'instagram', 'status' => 'programada', 'view' => 'list']], $over);
 }
 
 it('alta: guarda el nombre y los filtros de un solo valor', function () {
@@ -34,17 +34,17 @@ it('alta: ignora las claves de filtro desconocidas y los valores vacíos', funct
 it('renombra y cambia los filtros', function () {
     $v = CalendarView::factory()->create(['user_id' => $this->user->id, 'name' => 'Antes']);
 
-    $this->actingAs($this->user)->put(route('calendar-views.update', $v->id), ['name' => 'Después'])->assertRedirect();
+    $this->actingAs($this->user)->put(route('calendar-views.update', $v->uuid), ['name' => 'Después'])->assertRedirect();
     expect($v->fresh()->name)->toBe('Después')->and($v->fresh()->filters)->toBe(['view' => 'week']);
 
-    $this->actingAs($this->user)->put(route('calendar-views.update', $v->id), ['name' => 'Después', 'filters' => ['network' => 'facebook']])->assertRedirect();
+    $this->actingAs($this->user)->put(route('calendar-views.update', $v->uuid), ['name' => 'Después', 'filters' => ['network' => 'facebook']])->assertRedirect();
     expect($v->fresh()->filters)->toBe(['network' => 'facebook']);
 });
 
 it('borra la vista del dueño', function () {
     $v = CalendarView::factory()->create(['user_id' => $this->user->id]);
 
-    $this->actingAs($this->user)->delete(route('calendar-views.destroy', $v->id))->assertRedirect()->assertSessionHas('success');
+    $this->actingAs($this->user)->delete(route('calendar-views.destroy', $v->uuid))->assertRedirect()->assertSessionHas('success');
 
     expect(CalendarView::withoutUserScope()->count())->toBe(0);
 });
@@ -53,8 +53,8 @@ it('la vista de otro usuario responde 404 al editar o borrar y no cambia', funct
     $v = CalendarView::factory()->create(['user_id' => $this->user->id, 'name' => 'Mía']);
     $other = User::factory()->create();
 
-    $this->actingAs($other)->put(route('calendar-views.update', $v->id), ['name' => 'Robada'])->assertNotFound();
-    $this->actingAs($other)->delete(route('calendar-views.destroy', $v->id))->assertNotFound();
+    $this->actingAs($other)->put(route('calendar-views.update', $v->uuid), ['name' => 'Robada'])->assertNotFound();
+    $this->actingAs($other)->delete(route('calendar-views.destroy', $v->uuid))->assertNotFound();
 
     expect($v->fresh()->name)->toBe('Mía');
 });
@@ -62,7 +62,7 @@ it('la vista de otro usuario responde 404 al editar o borrar y no cambia', funct
 it('rechaza una marca que no es del usuario', function () {
     $foreign = Brand::factory()->for(User::factory()->create())->create();
 
-    $this->actingAs($this->user)->post(route('calendar-views.store'), viewPayload(['filters' => ['brand_id' => $foreign->id]]))
+    $this->actingAs($this->user)->post(route('calendar-views.store'), viewPayload(['filters' => ['brand_id' => $foreign->uuid]]))
         ->assertSessionHasErrors('filters.brand_id');
 
     expect(CalendarView::withoutUserScope()->count())->toBe(0);
@@ -84,7 +84,7 @@ it('valida el nombre: obligatorio, hasta 120 caracteres y único por usuario', f
     // El nombre de otro usuario no cuenta, y renombrar a su propio nombre no es un duplicado.
     $this->actingAs($this->user)->post(route('calendar-views.store'), viewPayload(['name' => 'Ajena']))->assertSessionDoesntHaveErrors();
     $own = CalendarView::withoutUserScope()->where('user_id', $this->user->id)->where('name', 'Repetida')->first();
-    $this->actingAs($this->user)->put(route('calendar-views.update', $own->id), ['name' => 'Repetida'])->assertSessionDoesntHaveErrors();
+    $this->actingAs($this->user)->put(route('calendar-views.update', $own->uuid), ['name' => 'Repetida'])->assertSessionDoesntHaveErrors();
 });
 
 it('solo una vista por defecto por usuario', function () {
@@ -98,12 +98,12 @@ it('solo una vista por defecto por usuario', function () {
     expect($mine->pluck('is_default')->all())->toBe([false, true]);
 
     // Promover otra por actualización quita la anterior; la de otro usuario no se toca.
-    $this->actingAs($this->user)->put(route('calendar-views.update', $mine[0]->id), ['is_default' => true])->assertRedirect();
+    $this->actingAs($this->user)->put(route('calendar-views.update', $mine[0]->uuid), ['is_default' => true])->assertRedirect();
     expect(CalendarView::withoutUserScope()->where('user_id', $this->user->id)->orderBy('id')->pluck('is_default')->all())->toBe([true, false])
         ->and($otherDefault->fresh()->is_default)->toBeTrue();
 
     // Y se puede quitar la de por defecto.
-    $this->actingAs($this->user)->put(route('calendar-views.update', $mine[0]->id), ['is_default' => false])->assertRedirect();
+    $this->actingAs($this->user)->put(route('calendar-views.update', $mine[0]->uuid), ['is_default' => false])->assertRedirect();
     expect(CalendarView::withoutUserScope()->where('user_id', $this->user->id)->where('is_default', true)->count())->toBe(0);
 });
 
@@ -114,7 +114,7 @@ it('exige sesión', function () {
 it('borrar la vista abierta vuelve al calendario sin ella (no a un 404)', function () {
     $v = CalendarView::factory()->create(['user_id' => $this->user->id]);
 
-    $this->actingAs($this->user)->from(route('calendar.index', ['saved_view' => $v->id]))->delete(route('calendar-views.destroy', $v->id))
+    $this->actingAs($this->user)->from(route('calendar.index', ['saved_view' => $v->uuid]))->delete(route('calendar-views.destroy', $v->uuid))
         ->assertRedirect(route('calendar.index'));
 
     $this->actingAs($this->user)->get(route('calendar.index'))->assertOk();

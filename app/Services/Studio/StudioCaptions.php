@@ -35,7 +35,7 @@ class StudioCaptions
         $page = (int) ($data['page'] ?? 1);
         $perPage = (int) ($data['per_page'] ?? 50);
 
-        return ['design_id' => $current->id, 'revision' => $revision, 'has_captions' => $captions !== null, 'style' => $captions['style'] ?? null,
+        return ['design_id' => $current->uuid, 'revision' => $revision, 'has_captions' => $captions !== null, 'style' => $captions['style'] ?? null,
             'cues' => array_slice($cues, ($page - 1) * $perPage, $perPage), 'pagination' => ['current_page' => $page, 'per_page' => $perPage, 'total' => $total,
                 'last_page' => max(1, (int) ceil($total / $perPage)), 'next_page' => $page * $perPage < $total ? $page + 1 : null]];
     }
@@ -227,7 +227,7 @@ class StudioCaptions
         $revision = (int) ($data['revision'] ?? $current->revision);
         $document = $this->exports->revision($user, $current, $revision)->document;
 
-        return ['revision' => $revision, 'format' => $data['format'], 'filename' => 'captions-'.$current->id.'-r'.$revision.'.'.$data['format'],
+        return ['revision' => $revision, 'format' => $data['format'], 'filename' => 'captions-'.$current->uuid.'-r'.$revision.'.'.$data['format'],
             'mime' => $data['format'] === 'vtt' ? 'text/vtt' : 'application/x-subrip', 'text' => $this->codec->encode($document['timeline']['captions']['cues'] ?? [], $data['format'])];
     }
 }

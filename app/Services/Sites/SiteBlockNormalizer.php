@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\SmartLinkService;
 use App\Support\SafeUrl;
 use App\Support\SiteRichText;
+use Illuminate\Support\Str;
 
 /**
  * Normalizacion del borrador de un sitio (T-15): paginas y bloques. Todo lo que entra se sanea aqui y lo que sale es lo unico que
@@ -86,7 +87,7 @@ class SiteBlockNormalizer
 
     /**
      * @param  array<string, mixed>  $page
-     * @param  array{media: array<int, true>, exports: array<int, array<string, mixed>>}  $media
+     * @param  array{media: array<string, true>, exports: array<string, array<string, mixed>>}  $media
      * @param  list<string>  $pageKeys
      * @param  list<array<string, mixed>>  $done  paginas ya normalizadas (para no repetir claves)
      * @param  array<string, true>  $slugs
@@ -113,7 +114,7 @@ class SiteBlockNormalizer
 
     /**
      * @param  array<int, mixed>  $blocksIn
-     * @param  array{media: array<int, true>, exports: array<int, array<string, mixed>>}  $media
+     * @param  array{media: array<string, true>, exports: array<string, array<string, mixed>>}  $media
      * @param  list<string>  $pageKeys
      * @param  array<string, list<string>>  $errors
      * @return list<array<string, mixed>>
@@ -144,7 +145,7 @@ class SiteBlockNormalizer
 
     /**
      * @param  array<string, mixed>  $b
-     * @param  array{media: array<int, true>, exports: array<int, array<string, mixed>>}  $owned
+     * @param  array{media: array<string, true>, exports: array<string, array<string, mixed>>}  $owned
      * @param  list<string>  $pageKeys
      * @return array{0: array<string, mixed>, 1: array<string, list<string>>}
      */
@@ -189,7 +190,7 @@ class SiteBlockNormalizer
     private function image(array $b, array $owned): array
     {
         $e = [];
-        $out = ['type' => 'image', 'media_id' => (int) ($b['media_id'] ?? 0), 'alt' => SmartLinkService::clean($b['alt'] ?? '', 150), 'caption' => SmartLinkService::clean($b['caption'] ?? '', 150)];
+        $out = ['type' => 'image', 'media_id' => $b['media_id'] ?? null, 'alt' => SmartLinkService::clean($b['alt'] ?? '', 150), 'caption' => SmartLinkService::clean($b['caption'] ?? '', 150)];
         if (! $this->mediaOk($owned, $out['media_id'])) {
             $e['media_id'][] = 'Elige una imagen tuya.';
         }
@@ -206,7 +207,7 @@ class SiteBlockNormalizer
         $items = [];
         foreach (array_slice((array) ($b['items'] ?? []), 0, 12) as $it) {
             $it = (array) $it;
-            $items[] = ['media_id' => (int) ($it['media_id'] ?? 0), 'alt' => SmartLinkService::clean($it['alt'] ?? '', 150)];
+            $items[] = ['media_id' => $it['media_id'] ?? null, 'alt' => SmartLinkService::clean($it['alt'] ?? '', 150)];
         }
         $e = [];
         if ($items === []) {
@@ -281,10 +282,11 @@ class SiteBlockNormalizer
     private function design(array $b, Site $site, array $owned): array
     {
         $e = [];
-        $export = $owned['exports'][(int) ($b['export_id'] ?? 0)] ?? null;
+        $exportId = $b['export_id'] ?? null;
+        $export = Str::isUuid($exportId) ? ($owned['exports'][$exportId] ?? null) : null;
         $page = (int) ($b['page'] ?? 0);
-        $out = ['type' => 'design', 'export_id' => (int) ($b['export_id'] ?? 0), 'page' => $page, 'alt' => SmartLinkService::clean($b['alt'] ?? '', 150)];
-        $out['media_id'] = $export['media'][$page] ?? 0;
+        $out = ['type' => 'design', 'export_id' => $exportId, 'page' => $page, 'alt' => SmartLinkService::clean($b['alt'] ?? '', 150)];
+        $out['media_id'] = $export['media'][$page] ?? null;
         if (! $export || ! $this->mediaOk($owned, $out['media_id']) || (int) $export['brand_id'] !== $site->brand_id) {
             $e['export_id'][] = 'Elige una exportación de imagen de esta marca.';
         }
@@ -327,31 +329,31 @@ class SiteBlockNormalizer
         return [$out, $e];
     }
 
-    /** @param  array{media: array<int, true>, exports: array<int, array<string, mixed>>}  $owned */
+    /** @param  array{media: array<string, true>, exports: array<string, array<string, mixed>>}  $owned */
     private function mediaOk(array $owned, mixed $id): bool
     {
-        return is_numeric($id) && isset($owned['media'][(int) $id]);
+        return Str::isUuid($id) && isset($owned['media'][$id]);
     }
 
     /**
      * Medios y exportaciones propios que aparecen en el borrador (una consulta cada uno).
      *
      * @param  array<int, mixed>  $pages
-     * @return array{media: array<int, true>, exports: array<int, array<string, mixed>>}
+     * @return array{media: array<string, true>, exports: array<string, array<string, mixed>>}
      */
     private function ownedMedia(array $pages, User $user): array
     {
         [$ids, $exportIds] = $this->referencedIds($pages);
         $exports = [];
         if ($exportIds !== []) {
-            foreach (DesignExport::ownedBy($user->id)->where('status', 'ready')->whereIn('id', array_unique($exportIds))->get() as $x) {
-                $exports[$x->id] = ['brand_id' => $x->brand_id, 'media' => array_values((array) $x->media_ids)];
-                $ids = array_merge($ids, array_map('intval', (array) $x->media_ids));
+            foreach (DesignExport::ownedBy($user->id)->where('status', 'ready')->whereIn('uuid', array_unique($exportIds))->get() as $x) {
+                $exports[$x->uuid] = ['brand_id' => $x->brand_id, 'media' => array_values((array) $x->media_ids)];
+                $ids = array_merge($ids, (array) $x->media_ids);
             }
         }
         $ids = array_values(array_unique(array_filter($ids)));
         $owned = $ids === [] ? [] : MediaAsset::ownedBy($user->id)->where('kind', MediaAsset::KIND_IMAGE)
-            ->where('status', MediaAsset::STATUS_READY)->whereIn('id', $ids)->pluck('id')->all();
+            ->where('status', MediaAsset::STATUS_READY)->whereIn('uuid', $ids)->pluck('uuid')->all();
 
         return ['media' => array_fill_keys($owned, true), 'exports' => $exports];
     }
@@ -360,7 +362,7 @@ class SiteBlockNormalizer
      * Ids de medios y de exportaciones que cita el borrador, tal como llegan (aun sin comprobar la propiedad).
      *
      * @param  array<int, mixed>  $pages
-     * @return array{0: list<int>, 1: list<int>}
+     * @return array{0: list<string>, 1: list<string>}
      */
     private function referencedIds(array $pages): array
     {
@@ -369,16 +371,19 @@ class SiteBlockNormalizer
         foreach ($pages as $page) {
             foreach ((array) (((array) $page)['blocks'] ?? []) as $b) {
                 $b = (array) $b;
-                if (($b['type'] ?? null) === 'image' && is_numeric($b['media_id'] ?? null)) {
-                    $ids[] = (int) $b['media_id'];
+                if (($b['type'] ?? null) === 'image' && Str::isUuid($b['media_id'] ?? null)) {
+                    $ids[] = $b['media_id'];
                 }
                 if (($b['type'] ?? null) === 'gallery') {
                     foreach ((array) ($b['items'] ?? []) as $it) {
-                        $ids[] = (int) (((array) $it)['media_id'] ?? 0);
+                        $id = ((array) $it)['media_id'] ?? null;
+                        if (Str::isUuid($id)) {
+                            $ids[] = $id;
+                        }
                     }
                 }
-                if (($b['type'] ?? null) === 'design' && is_numeric($b['export_id'] ?? null)) {
-                    $exportIds[] = (int) $b['export_id'];
+                if (($b['type'] ?? null) === 'design' && Str::isUuid($b['export_id'] ?? null)) {
+                    $exportIds[] = $b['export_id'];
                 }
             }
         }

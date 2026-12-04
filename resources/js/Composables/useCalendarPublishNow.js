@@ -18,7 +18,7 @@ export function useCalendarPublishNow({ getItems, getUndated, getFlash }) {
     const confirming = ref(null);
     /** @type {import('vue').Ref<HTMLElement | SVGElement | null>} */
     const opener = ref(null);
-    /** @type {import('vue').Ref<Set<number>>} */
+    /** @type {import('vue').Ref<Set<string>>} */
     const sending = ref(new Set());
     /** @param {CalendarItem} item @param {Event} [event] */
     const askPublishNow = (item, event) => {
@@ -57,7 +57,7 @@ export function useCalendarPublishNow({ getItems, getUndated, getFlash }) {
             onError: () => stopSending(item.id),
         });
     };
-    /** @param {number} id */
+    /** @param {string} id */
     const stopSending = (id) => {
         const next = new Set(sending.value);
         next.delete(id);
@@ -75,7 +75,7 @@ export function useCalendarPublishNow({ getItems, getUndated, getFlash }) {
     onMounted(() => {
         const id = getFlash()?.publishing_post_id;
         if (id) {
-            sending.value = new Set(sending.value).add(Number(id));
+            sending.value = new Set(sending.value).add(id);
             startPolling();
         }
     });

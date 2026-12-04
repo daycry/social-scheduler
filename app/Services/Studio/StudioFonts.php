@@ -142,11 +142,11 @@ class StudioFonts
     public function many(User $user, Brand $brand, array $ids): Collection
     {
         $this->assertBrand($user, $brand);
-        $ids = array_values(array_unique(array_map('intval', $ids)));
+        $ids = array_values(array_unique($ids));
         if ($ids === []) {
             return collect();
         }
-        $fonts = StudioFont::ownedBy($user->id)->where('brand_id', $brand->id)->where('status', 'ready')->whereIn('id', $ids)->get()->keyBy('id');
+        $fonts = StudioFont::ownedBy($user->id)->where('brand_id', $brand->id)->where('status', 'ready')->whereIn('uuid', $ids)->get()->each(fn ($font) => $font->setRelation('brand', $brand))->keyBy('uuid');
         Ownership::ensure($fonts->count() === count($ids));
 
         return $fonts;
@@ -154,7 +154,7 @@ class StudioFonts
 
     public static function idsFromDocument(array $document): array
     {
-        return array_values(array_unique(array_map('intval', array_filter(array_column(self::documentStyles($document), 'font_id')))));
+        return array_values(array_unique(array_filter(array_column(self::documentStyles($document), 'font_id'))));
     }
 
     private static function documentStyles(array $document): array
@@ -186,7 +186,7 @@ class StudioFonts
     {
         $this->assertBrand($user, $brand);
 
-        return $this->activeFonts($user->id, $brand->id)->latest('id')->get()->map(fn ($font) => $this->present($font))->all();
+        return $this->activeFonts($user->id, $brand->id)->latest('id')->get()->map(fn ($font) => $this->present($font->setRelation('brand', $brand)))->all();
     }
 
     public function activeFamilies(User $user, Brand $brand, array $families): array
@@ -199,7 +199,7 @@ class StudioFonts
     public function resolvedIdsFromDocument(int $ownerId, int $brandId, array $document): array
     {
         $styles = self::documentStyles($document);
-        $ids = array_fill_keys(array_map('intval', array_filter(array_column($styles, 'font_id'))), true);
+        $ids = array_fill_keys(array_filter(array_column($styles, 'font_id')), true);
         $implicit = array_filter($styles, fn ($style) => ! isset($style['font_id']));
         if ($implicit === []) {
             return array_keys($ids);
@@ -207,7 +207,7 @@ class StudioFonts
 
         $families = array_unique(array_map(fn ($style) => $style['fontFamily'] ?? 'Arial', $implicit));
         $catalog = $this->activeFonts($ownerId, $brandId)->whereIn('family', $families)
-            ->get(['id', 'family', 'weight', 'style'])->groupBy('family');
+            ->get(['id', 'uuid', 'family', 'weight', 'style'])->groupBy('family');
         foreach ($implicit as $style) {
             $fonts = $catalog->get($style['fontFamily'] ?? 'Arial');
             if ($fonts === null) {
@@ -215,7 +215,7 @@ class StudioFonts
             }
             $font = $this->resolveFamilyFace($fonts, $style);
             if ($font !== null) {
-                $ids[$font->id] = true;
+                $ids[$font->uuid] = true;
             }
         }
 
@@ -228,7 +228,7 @@ class StudioFonts
         $fontStyle = $style['fontStyle'] ?? 'normal';
 
         // Same ordering as resolveStudioFont in the browser.
-        $closest = $fonts->sortBy(fn (StudioFont $font) => [abs($font->weight - $weight), -$font->weight, $font->style !== $fontStyle, $font->id])->first();
+        $closest = $fonts->sortBy(fn (StudioFont $font) => [abs($font->weight - $weight), -$font->weight, $font->style !== $fontStyle, $font->uuid])->first();
 
         if ($closest === null || $closest->weight === $weight) {
             return $closest;
@@ -244,7 +244,7 @@ class StudioFonts
         }
 
         $faces = $this->activeFonts($font->user_id, $font->brand_id)->where('family', $font->family)
-            ->get(['id', 'family', 'weight', 'style'])->whereStrict('family', $font->family);
+            ->get(['id', 'uuid', 'family', 'weight', 'style'])->whereStrict('family', $font->family);
         $designs = Design::ownedBy($font->user_id)->withTrashed()->where('brand_id', $font->brand_id)->select('id');
         $revisions = DesignRevision::ownedBy($font->user_id)->whereIn('design_id', $designs)->select('id', 'document')->lazyById(100);
         foreach ($revisions as $revision) {
@@ -266,9 +266,16 @@ class StudioFonts
 
     public function present(StudioFont $font, bool $api = false): array
     {
-        return $font->only(['id', 'brand_id', 'name', 'family', 'style', 'weight', 'format', 'mime', 'size', 'sha256', 'status'])
-            + ['archived_at' => $font->archived_at?->toIso8601String(), 'css_family' => 'StudioFont_'.$font->id.'_'.substr($font->sha256, 0, 16),
-                'file_url' => route(($api ? 'api.' : '').'studio.fonts.file', ['brand' => $font->brand_id, 'font' => $font->id], false)];
+        $brandUuid = $font->loadMissing('brand:id,uuid')->brand?->uuid;
+
+        return ['id' => $font->uuid, 'brand_id' => $brandUuid] + $font->only(['name', 'family', 'style', 'weight', 'format', 'mime', 'size', 'sha256', 'status'])
+            + ['archived_at' => $font->archived_at?->toIso8601String(), 'css_family' => self::cssFamily($font),
+                'file_url' => route(($api ? 'api.' : '').'studio.fonts.file', ['brand' => $brandUuid, 'font' => $font->uuid], false)];
+    }
+
+    public static function cssFamily(StudioFont $font): string
+    {
+        return 'StudioFont_'.str_replace('-', '', $font->uuid).'_'.substr($font->sha256, 0, 16);
     }
 
     public function bytes(StudioFont $font): string
@@ -282,8 +289,9 @@ class StudioFonts
         return $bytes;
     }
 
-    public function file(User $user, Brand $brand, int $id): StreamedResponse
+    public function file(User $user, Brand $brand, string $uuid): StreamedResponse
     {
+        $id = StudioFont::ownedBy($user->id)->where('brand_id', $brand->id)->where('uuid', $uuid)->firstOrFail()->id;
         $font = $this->owned($user, $brand, $id);
         $bytes = $this->bytes($font);
 

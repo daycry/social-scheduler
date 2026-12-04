@@ -16,7 +16,8 @@ test('the renderer uses the library at Inter 400 and the brand file for an exact
     const body = await readFile(new URL('../Fixtures/fonts/SpaceGrotesk-700.woff2', import.meta.url));
     const font = {
         ...fontRoles.privateFonts.find(({ family }) => family === 'Inter'),
-        file_url: `${STUDIO_RENDER_ORIGIN}/fonts/3`,
+        id: '01938900-0000-7000-8000-000000000003',
+        file_url: `${STUDIO_RENDER_ORIGIN}/fonts/01938900-0000-7000-8000-000000000003`,
         size: body.length,
         mime: 'font/woff2',
         format: 'woff2',
@@ -25,7 +26,7 @@ test('the renderer uses the library at Inter 400 and the brand file for an exact
     const renderer = await openStudioRenderer(new Map([[font.file_url, { body, mime: font.mime }]]));
     try {
         for (const key of ['neon-feed', 'versus-feed']) {
-            const document = createFromTemplate(key, fontRoles.kit, [font]);
+            const document = createFromTemplate(key, { ...fontRoles.kit, font_ids: [null, font.id] }, [font]);
             const [page] = document.pages;
             const support = page.elements.find(({ name }) => name === 'Apoyo');
             page.elements = [support];

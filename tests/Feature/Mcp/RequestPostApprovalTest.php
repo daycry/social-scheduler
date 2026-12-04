@@ -41,13 +41,13 @@ function rpaDraft(User $user, Brand $brand, SocialAccount $account): Post
 test('RequestPostApproval: el propietario pide la aprobacion, el post queda pendiente y se avisa al aprobador', function () {
     $post = rpaDraft($this->owner, $this->brand, $this->fb);
 
-    [$err, $data] = $this->callTool($this->ownerKey, 'request_post_approval', ['post_id' => $post->id]);
+    [$err, $data] = $this->callTool($this->ownerKey, 'request_post_approval', ['post_id' => $post->uuid]);
 
-    expect($err)->toBeFalse()->and($data['post']['id'])->toBe($post->id)->and($data['post']['approval_status'])->toBe('pendiente');
+    expect($err)->toBeFalse()->and($data['post']['id'])->toBe($post->uuid)->and($data['post']['approval_status'])->toBe('pendiente');
     expect($post->fresh()->approval_status)->toBe('pendiente');
     expect($this->approver->fresh()->notifications()->where('data->type', 'approval_requested')->count())->toBe(1);
     // Idempotente: repetir no duplica el aviso.
-    [$again] = $this->callTool($this->ownerKey, 'request_post_approval', ['post_id' => $post->id]);
+    [$again] = $this->callTool($this->ownerKey, 'request_post_approval', ['post_id' => $post->uuid]);
     expect($again)->toBeFalse()->and($this->approver->fresh()->notifications()->where('data->type', 'approval_requested')->count())->toBe(1);
 });
 
@@ -55,7 +55,7 @@ test('RequestPostApproval: una key sin posts:write se rechaza y no cambia el pos
     $post = rpaDraft($this->owner, $this->brand, $this->fb);
 
     foreach ([['posts:read'], ['posts:approve']] as $i => $abilities) {
-        [$err, $msg] = $this->callTool($this->mcpKey($this->owner, $abilities, "k$i"), 'request_post_approval', ['post_id' => $post->id]);
+        [$err, $msg] = $this->callTool($this->mcpKey($this->owner, $abilities, "k$i"), 'request_post_approval', ['post_id' => $post->uuid]);
         expect($err)->toBeTrue()->and($msg)->toContain('posts:write');
     }
 
@@ -66,9 +66,9 @@ test('RequestPostApproval: una key sin posts:write se rechaza y no cambia el pos
 test('RequestPostApproval: otro usuario no puede pedir la aprobacion de un post ajeno y responde como si no existiera', function () {
     $post = rpaDraft($this->owner, $this->brand, $this->fb);
     $otherKey = $this->mcpKey($this->other);
-    $missing = $this->callTool($otherKey, 'request_post_approval', ['post_id' => $post->id + 9999]);
+    $missing = $this->callTool($otherKey, 'request_post_approval', ['post_id' => '01938900-0000-7000-8000-000000999999']);
 
-    [$err, $msg] = $this->callTool($otherKey, 'request_post_approval', ['post_id' => $post->id]);
+    [$err, $msg] = $this->callTool($otherKey, 'request_post_approval', ['post_id' => $post->uuid]);
 
     expect($err)->toBeTrue()->and($msg)->toBe($missing[1]);
     expect($post->fresh()->approval_status)->not->toBe('pendiente');
@@ -78,7 +78,7 @@ test('RequestPostApproval: otro usuario no puede pedir la aprobacion de un post 
 test('RequestPostApproval: el aprobador invitado de la marca tampoco puede pedirla (solo el propietario)', function () {
     $post = rpaDraft($this->owner, $this->brand, $this->fb);
 
-    [$err] = $this->callTool($this->mcpKey($this->approver), 'request_post_approval', ['post_id' => $post->id]);
+    [$err] = $this->callTool($this->mcpKey($this->approver), 'request_post_approval', ['post_id' => $post->uuid]);
 
     expect($err)->toBeTrue();
     expect($post->fresh()->approval_status)->not->toBe('pendiente');
@@ -89,7 +89,7 @@ test('RequestPostApproval: no cruza marcas, la key de un usuario no alcanza el p
     $otherFb = SocialAccount::factory()->for($this->other)->create(['brand_id' => $otherBrand->id, 'network' => Network::Facebook]);
     $theirs = rpaDraft($this->other, $otherBrand, $otherFb);
 
-    [$err] = $this->callTool($this->ownerKey, 'request_post_approval', ['post_id' => $theirs->id]);
+    [$err] = $this->callTool($this->ownerKey, 'request_post_approval', ['post_id' => $theirs->uuid]);
 
     expect($err)->toBeTrue();
     expect($theirs->fresh()->approval_status)->not->toBe('pendiente');
@@ -99,7 +99,7 @@ test('RequestPostApproval: no cruza marcas, la key de un usuario no alcanza el p
 test('RequestPostApproval: sin key no hay acceso', function () {
     $post = rpaDraft($this->owner, $this->brand, $this->fb);
 
-    $this->rpc(null, 'tools/call', ['name' => 'request_post_approval', 'arguments' => ['post_id' => $post->id]])->assertUnauthorized();
+    $this->rpc(null, 'tools/call', ['name' => 'request_post_approval', 'arguments' => ['post_id' => $post->uuid]])->assertUnauthorized();
 
     expect($post->fresh()->approval_status)->not->toBe('pendiente');
 });

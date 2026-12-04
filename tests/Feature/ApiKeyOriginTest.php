@@ -13,12 +13,12 @@ test('CA-25: el listado distingue una key manual de un token OAuth y revoca ambo
 
     $this->actingAs($user)->get('/api-keys')->assertInertia(fn (Assert $page) => $page
         ->component('ApiKeys/Index')
-        ->where('keys', fn ($keys) => collect($keys)->firstWhere('id', $manual->id)['origin'] === 'manual'
-            && collect($keys)->firstWhere('id', $manual->id)['oauth_client'] === null
-            && collect($keys)->firstWhere('id', $oauth->id)['origin'] === 'oauth'
-            && collect($keys)->firstWhere('id', $oauth->id)['oauth_client'] === 'Claude Code'));
+        ->where('keys', fn ($keys) => collect($keys)->firstWhere('id', $manual->uuid)['origin'] === 'manual'
+            && collect($keys)->firstWhere('id', $manual->uuid)['oauth_client'] === null
+            && collect($keys)->firstWhere('id', $oauth->uuid)['origin'] === 'oauth'
+            && collect($keys)->firstWhere('id', $oauth->uuid)['oauth_client'] === 'Claude Code'));
 
-    $this->actingAs($user)->delete("/api-keys/{$oauth->id}")->assertRedirect();
+    $this->actingAs($user)->delete("/api-keys/{$oauth->uuid}")->assertRedirect();
     $this->assertDatabaseMissing('personal_access_tokens', ['id' => $oauth->id]);
     $this->assertDatabaseHas('personal_access_tokens', ['id' => $manual->id]);
 });

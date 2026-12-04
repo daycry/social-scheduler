@@ -201,7 +201,7 @@ test('un Throwable persistente con los intentos agotados cierra en fallido con m
     Notification::assertSentTo($this->user, FirstCommentFailed::class);
     // Reintentar sigue disponible para un destino fallido.
     $this->net->findThrows = null;
-    $this->actingAs($this->user)->post("/posts/{$t->post_id}/targets/{$t->id}/first-comment/retry")->assertSessionHasNoErrors();
+    $this->actingAs($this->user)->post("/posts/{$t->post->uuid}/targets/{$t->uuid}/first-comment/retry")->assertSessionHasNoErrors();
     expect($t->fresh()->first_comment_status)->toBe(FirstCommentStatus::Published);
 });
 

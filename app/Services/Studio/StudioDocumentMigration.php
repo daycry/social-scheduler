@@ -2,13 +2,14 @@
 
 namespace App\Services\Studio;
 
-use App\Models\Studio\Design;
 use App\Models\Studio\DesignExport;
 use App\Models\Studio\StudioAvLease;
+use App\Models\Studio\StudioAvWorkspace;
 use Closure;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use JsonException;
 use RuntimeException;
 use stdClass;
@@ -56,8 +57,7 @@ class StudioDocumentMigration
                             $changes['thumbnail_revision'] = null;
                         }
                         if ($current && $createRevision) {
-                            $design = (new Design)->newFromBuilder((array) $record);
-                            app(StudioService::class)->saveRevision($design, array_replace($changes, ['document' => $document]));
+                            $this->checkpoint($query, $record, $changes);
 
                             return;
                         }
@@ -77,6 +77,23 @@ class StudioDocumentMigration
                 DB::table('studio_designs')->whereNotNull('thumbnail_revision')->update(['thumbnail_revision' => null]);
             }
         }
+    }
+
+    private function checkpoint(Builder $design, object $record, array $changes): void
+    {
+        $revision = $record->revision + 1;
+        $design->update($changes + ['revision' => $revision, 'updated_at' => now()]);
+        // Historical migrations may run before the UUID column exists or after it was rolled back.
+        $usesUuid = Schema::hasColumn('studio_design_revisions', 'uuid');
+        $id = DB::table('studio_design_revisions')->insertGetId([
+            'design_id' => $record->id, 'user_id' => $record->user_id, 'author_id' => $record->user_id,
+            'name' => $record->name, 'document' => $changes['document'], 'kit_reference' => $record->kit_reference,
+            'revision' => $revision, 'created_at' => now(), 'updated_at' => now(),
+        ] + ($usesUuid ? ['uuid' => (string) Str::uuid7()] : []));
+        $previousId = DB::table('studio_design_revisions')->where('design_id', $record->id)
+            ->where('revision', $record->revision)->value('id');
+        DB::table('studio_font_usages')->insertUsing(['user_id', 'font_id', 'revision_id'],
+            DB::table('studio_font_usages')->where('revision_id', $previousId)->select(['user_id', 'font_id'])->selectRaw('?', [$id]));
     }
 
     private function visit(array|stdClass $node, Closure $convert): void
@@ -112,20 +129,28 @@ class StudioDocumentMigration
         }
     }
 
-    private function invalidateAvWorkspaces(string $restartMessage): void
+    public function invalidateAvWorkspaces(string $restartMessage, ?Closure $shouldRestart = null): void
     {
         $store = app(StudioAvStore::class);
         DesignExport::withoutUserScope()->whereIn('format', ['mp4', 'gif'])->whereIn('status', self::RETRYABLE)
             ->whereNotNull('render_state')->whereExists(fn ($query) => $query->selectRaw('1')->from('studio_av_workspaces')
             ->whereColumn('export_id', 'studio_design_exports.id')->whereNotNull('source_metadata'))
-            ->select('id')->chunkById(100, function ($exports) use ($store, $restartMessage): void {
+            ->select('id')->chunkById(100, function ($exports) use ($store, $restartMessage, $shouldRestart): void {
                 foreach ($exports as $row) {
-                    DB::transaction(function () use ($row, $store, $restartMessage): void {
+                    DB::transaction(function () use ($row, $store, $restartMessage, $shouldRestart): void {
                         $store->reserveSqliteWriter('studio_design_exports', $row->id);
                         $export = DesignExport::withoutUserScope()->whereIn('status', self::RETRYABLE)->lockForUpdate()->find($row->id);
-                        if ($export) {
-                            $this->restartExport($store, $export, $restartMessage);
+                        if (! $export) {
+                            return;
                         }
+                        if ($shouldRestart !== null) {
+                            $workspace = $store->workspace($export);
+                            $metadata = StudioAvWorkspace::withoutUserScope()->whereKey($workspace->id)->firstOrFail(['source_metadata'])->source_metadata;
+                            if (! $shouldRestart($metadata ?? [])) {
+                                return;
+                            }
+                        }
+                        $this->restartExport($store, $export, $restartMessage);
                     });
                 }
             });
@@ -138,7 +163,7 @@ class StudioDocumentMigration
         // Retire checkpoints and disk reservations through the usual workspace cleanup.
         StudioAvLease::where('workspace_id', $workspace->id)->where('status', 'accepted')->update(['status' => 'invalid']);
         $state = $export->render_state;
-        if ($state['lease'] !== null) {
+        if (isset($state['lease'])) {
             StudioAvLease::whereKey($state['lease'])->where('status', 'running')->update(['status' => 'abandoned']);
         }
         $state['lease'] = null;

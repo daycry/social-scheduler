@@ -36,6 +36,6 @@ class InboxNoteService
     /** @return array{id: int, body: string, at: string|null} */
     public function toArray(InboxCommentNote $note): array
     {
-        return ['id' => $note->id, 'body' => $note->body, 'at' => $note->created_at?->toIso8601String()];
+        return ['id' => $note->uuid, 'body' => $note->body, 'at' => $note->created_at?->toIso8601String()];
     }
 }

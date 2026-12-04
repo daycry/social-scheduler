@@ -5,6 +5,7 @@ namespace App\Mcp\Tools;
 use App\Mcp\Abilities;
 use App\Models\User;
 use App\Services\PostService;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -34,7 +35,7 @@ class CreatePost extends SchedulerTool
     protected function run(Request $request, User $user): array
     {
         $brand = $this->brandFrom($request, $user);
-        $data = $this->validatedPayload($request, ['brand_id' => ['nullable', 'integer'], 'brand' => ['nullable', 'string', 'max:255']]);
+        $data = $this->validatedPayload($request, ['brand_id' => ['nullable', PublicId::FORMAT], 'brand' => ['nullable', 'string', 'max:255']]);
         unset($data['brand_id'], $data['brand']);
 
         return $this->presentPost(app(PostService::class)->create($user, $brand, $data));

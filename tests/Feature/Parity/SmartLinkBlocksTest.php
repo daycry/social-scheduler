@@ -33,7 +33,7 @@ beforeEach(function () {
 
 function slRich(Brand $brand, array $blocks, array $over = []): array
 {
-    return array_merge(['brand_id' => $brand->id, 'slug' => 'mi-marca', 'title' => 'Mi marca', 'published' => true, 'blocks' => $blocks], $over);
+    return array_merge(['brand_id' => $brand->uuid, 'slug' => 'mi-marca', 'title' => 'Mi marca', 'published' => true, 'blocks' => $blocks], $over);
 }
 
 function slSave(object $t, array $blocks, array $over = [])
@@ -53,7 +53,7 @@ test('Bloques: boton, imagen propia, video, separador, iconos, formulario y post
     slSave($this, [
         ['type' => 'header', 'label' => 'Novedades'],
         ['type' => 'link', 'label' => 'Mi web', 'url' => 'https://example.com/a'],
-        ['type' => 'image', 'label' => 'Catalogo', 'url' => 'https://example.com/catalogo', 'media_id' => $img->id],
+        ['type' => 'image', 'label' => 'Catalogo', 'url' => 'https://example.com/catalogo', 'media_id' => $img->uuid],
         ['type' => 'youtube', 'label' => 'Ultimo video', 'url' => 'https://youtu.be/dQw4w9WgXcQ?t=3'],
         ['type' => 'divider', 'label' => ''],
         ['type' => 'social', 'label' => 'Sigueme', 'data' => ['items' => [['network' => 'instagram', 'url' => 'https://instagram.com/mi'], ['network' => 'x', 'url' => 'https://x.com/mi']]]],
@@ -119,15 +119,15 @@ test('Redireccion abierta: go solo usa URLs guardadas en el bloque; un parametro
     slPublic();
     [$link, $social, $header, $email] = SmartLink::withoutUserScope()->firstOrFail()->blocks->all();
 
-    $this->get('/l/mi-marca/go/'.$link->id.'?url=https://evil.test&to=//evil.test&i=3')->assertRedirect('https://example.com/a');
-    $this->get('/l/mi-marca/go/'.$social->id.'?i=1&url=https://evil.test')->assertRedirect('https://x.com/mi');
-    $this->get('/l/mi-marca/go/'.$social->id.'?i=0')->assertRedirect('https://instagram.com/mi');
-    $this->get('/l/mi-marca/go/'.$social->id.'?i=5')->assertNotFound();
-    $this->get('/l/mi-marca/go/'.$header->id)->assertNotFound();
-    $this->get('/l/mi-marca/go/'.$email->id)->assertNotFound();
+    $this->get('/l/mi-marca/go/'.$link->uuid.'?url=https://evil.test&to=//evil.test&i=3')->assertRedirect('https://example.com/a');
+    $this->get('/l/mi-marca/go/'.$social->uuid.'?i=1&url=https://evil.test')->assertRedirect('https://x.com/mi');
+    $this->get('/l/mi-marca/go/'.$social->uuid.'?i=0')->assertRedirect('https://instagram.com/mi');
+    $this->get('/l/mi-marca/go/'.$social->uuid.'?i=5')->assertNotFound();
+    $this->get('/l/mi-marca/go/'.$header->uuid)->assertNotFound();
+    $this->get('/l/mi-marca/go/'.$email->uuid)->assertNotFound();
 
     DB::table('smart_link_blocks')->where('id', $social->id)->update(['data' => json_encode(['items' => [['network' => 'x', 'url' => 'javascript:alert(1)']]])]);
-    $this->get('/l/mi-marca/go/'.$social->id.'?i=0')->assertNotFound();
+    $this->get('/l/mi-marca/go/'.$social->uuid.'?i=0')->assertNotFound();
 });
 
 test('Visibilidad programada: fechas locales de la marca, oculto antes y despues, sin pista en la pagina ni en go, y validacion del rango', function () {
@@ -141,13 +141,13 @@ test('Visibilidad programada: fechas locales de la marca, oculto antes y despues
 
     slPublic();
     $this->get('/l/mi-marca')->assertSee('Siempre')->assertSee('Caduca')->assertDontSee('Futuro');
-    $this->get('/l/mi-marca/go/'.$future->id)->assertNotFound();
+    $this->get('/l/mi-marca/go/'.$future->uuid)->assertNotFound();
     expect(DB::table('smart_link_clicks')->count())->toBe(0);
 
     Carbon::setTestNow('2026-11-12 09:30:00');
     $this->get('/l/mi-marca')->assertSee('Futuro')->assertDontSee('Caduca');
-    $this->get('/l/mi-marca/go/'.$future->id)->assertRedirect('https://example.com/b');
-    $this->get('/l/mi-marca/go/'.$expiring->id)->assertNotFound();
+    $this->get('/l/mi-marca/go/'.$future->uuid)->assertRedirect('https://example.com/b');
+    $this->get('/l/mi-marca/go/'.$expiring->uuid)->assertNotFound();
 
     $this->actingAs($this->user);
     slSave($this, [['type' => 'link', 'label' => 'x', 'url' => 'https://example.com', 'visible_from' => '2026-11-12T10:00', 'visible_until' => '2026-11-12T09:00']])->assertSessionHasErrors('blocks.0.visible_until');
@@ -162,25 +162,25 @@ test('Reordenar y clics por bloque: el orden enviado manda, se conservan los cli
     ]);
     [$a, $b, $c] = SmartLink::query()->firstOrFail()->blocks->all();
     slPublic();
-    $this->get('/l/mi-marca/go/'.$a->id);
-    $this->get('/l/mi-marca/go/'.$b->id);
-    $this->get('/l/mi-marca/go/'.$b->id);
+    $this->get('/l/mi-marca/go/'.$a->uuid);
+    $this->get('/l/mi-marca/go/'.$b->uuid);
+    $this->get('/l/mi-marca/go/'.$b->uuid);
     Carbon::setTestNow('2026-11-25 12:00:00'); // el primer clic cae fuera de los 7 dias
-    $this->get('/l/mi-marca/go/'.$b->id);
+    $this->get('/l/mi-marca/go/'.$b->uuid);
 
     $this->actingAs($this->user);
     slSave($this, [
-        ['id' => $c->id, 'type' => 'header', 'label' => 'C'],
-        ['id' => $b->id, 'type' => 'link', 'label' => 'B', 'url' => 'https://example.com/b'],
-        ['id' => $a->id, 'type' => 'link', 'label' => 'A', 'url' => 'https://example.com/a'],
+        ['id' => $c->uuid, 'type' => 'header', 'label' => 'C'],
+        ['id' => $b->uuid, 'type' => 'link', 'label' => 'B', 'url' => 'https://example.com/b'],
+        ['id' => $a->uuid, 'type' => 'link', 'label' => 'A', 'url' => 'https://example.com/a'],
     ])->assertSessionHasNoErrors();
 
     $link = SmartLink::query()->firstOrFail();
     expect($link->blocks->pluck('label')->all())->toBe(['C', 'B', 'A'])->and($link->blocks->pluck('id')->all())->toBe([$c->id, $b->id, $a->id]);
     $stats = app(SmartLinkService::class)->stats($link);
-    expect($stats['by_block'][$b->id])->toBe(3)->and($stats['by_block'][$a->id])->toBe(1)->and($stats['by_block_7d'][$b->id])->toBe(1)->and($stats['by_block_7d'])->not->toHaveKey($a->id);
+    expect($stats['by_block'][$b->uuid])->toBe(3)->and($stats['by_block'][$a->uuid])->toBe(1)->and($stats['by_block_7d'][$b->uuid])->toBe(1)->and($stats['by_block_7d'])->not->toHaveKey($a->uuid);
 
-    $this->get(route('smartlinks.index'))->assertInertia(fn ($p) => $p->where('link.blocks.1.label', 'B')->where('stats.by_block.'.$b->id, 3)->has('block_types', 8));
+    $this->get(route('smartlinks.index'))->assertInertia(fn ($p) => $p->where('link.blocks.1.label', 'B')->where('stats.by_block.'.$b->uuid, 3)->has('block_types', 8));
 });
 
 test('Formulario de email: alta uniforme, correo invalido y trampa sin guardar, sin cookies y 404 si no es un formulario', function () {
@@ -188,7 +188,7 @@ test('Formulario de email: alta uniforme, correo invalido y trampa sin guardar, 
     slSave($this, [['type' => 'email', 'label' => 'Boletin'], ['type' => 'link', 'label' => 'x', 'url' => 'https://example.com']]);
     slPublic();
     $block = SmartLink::withoutUserScope()->firstOrFail()->blocks->first();
-    $url = '/l/mi-marca/subscribe/'.$block->id;
+    $url = '/l/mi-marca/subscribe/'.$block->uuid;
 
     $r = $this->post($url, ['email' => ' Ana@Example.COM ']);
     $r->assertRedirect('/l/mi-marca?subscribed=1#suscripcion');
@@ -205,13 +205,13 @@ test('Formulario de email: alta uniforme, correo invalido y trampa sin guardar, 
 
     // Un bloque que no es de email, o uno oculto, no admite altas.
     $other = SmartLink::withoutUserScope()->firstOrFail()->blocks->last();
-    $this->post('/l/mi-marca/subscribe/'.$other->id, ['email' => 'a@example.com'])->assertNotFound();
+    $this->post('/l/mi-marca/subscribe/'.$other->uuid, ['email' => 'a@example.com'])->assertNotFound();
 });
 
 test('Formulario de email: limite de ritmo de 5 altas por minuto desde el mismo origen', function () {
     slSave($this, [['type' => 'email', 'label' => 'Boletin']]);
     slPublic();
-    $url = '/l/mi-marca/subscribe/'.SmartLink::withoutUserScope()->firstOrFail()->blocks->first()->id;
+    $url = '/l/mi-marca/subscribe/'.SmartLink::withoutUserScope()->firstOrFail()->blocks->first()->uuid;
 
     $codes = collect(range(1, 7))->map(fn ($i) => $this->post($url, ['email' => "n$i@example.com"])->getStatusCode());
 
@@ -252,7 +252,7 @@ test('Formulario de SmartLink: avisa una sola vez por push del tope sin bandeja 
     ]);
     slSave($this, [['type' => 'email', 'label' => 'Boletín']])->assertSessionHasNoErrors();
     slPublic();
-    $url = '/l/mi-marca/subscribe/'.SmartLink::withoutUserScope()->firstOrFail()->blocks->first()->id;
+    $url = '/l/mi-marca/subscribe/'.SmartLink::withoutUserScope()->firstOrFail()->blocks->first()->uuid;
 
     $this->post($url, ['email' => 'primero@example.test'])->assertRedirect('/l/mi-marca?subscribed=1#suscripcion');
     $this->post($url, ['email' => 'segundo@example.test'])->assertRedirect('/l/mi-marca?subscribed=1#suscripcion');
@@ -290,7 +290,7 @@ test('Posts recientes: solo publicadas de la marca con URL https, texto saneado 
 test('Validaciones de tipo y aislamiento: imagen ajena, iconos invalidos, tipo desconocido y datos no http', function () {
     $foreign = MediaAsset::factory()->create(['user_id' => User::factory()->create()->id, 'kind' => MediaAsset::KIND_IMAGE, 'status' => MediaAsset::STATUS_READY]);
 
-    slSave($this, [['type' => 'image', 'label' => 'x', 'url' => 'https://example.com', 'media_id' => $foreign->id]])->assertSessionHasErrors('blocks.0.media_id');
+    slSave($this, [['type' => 'image', 'label' => 'x', 'url' => 'https://example.com', 'media_id' => $foreign->uuid]])->assertSessionHasErrors('blocks.0.media_id');
     slSave($this, [['type' => 'social', 'label' => '', 'data' => ['items' => [['network' => 'myspace', 'url' => 'https://x.com']]]]])->assertSessionHasErrors('blocks.0.data');
     slSave($this, [['type' => 'social', 'label' => '', 'data' => ['items' => [['network' => 'x', 'url' => 'javascript:alert(1)']]]]])->assertSessionHasErrors('blocks.0.data');
     slSave($this, [['type' => 'social', 'label' => '', 'data' => ['items' => []]]])->assertSessionHasErrors('blocks.0.data');

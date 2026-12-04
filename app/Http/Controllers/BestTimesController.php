@@ -6,6 +6,7 @@ use App\Connectors\Network;
 use App\Models\Brand;
 use App\Services\BestTimesService;
 use App\Support\CurrentBrand;
+use App\Support\PublicId;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -18,7 +19,7 @@ class BestTimesController extends Controller
 
     public function suggest(Request $request, string $brand): JsonResponse
     {
-        $owned = Brand::ownedBy($request->user()->id)->find($brand) ?? abort(404);
+        $owned = Brand::ownedBy($request->user()->id)->where('uuid', $brand)->firstOrFail();
         $data = $request->validate([
             'network' => ['required', 'in:'.implode(',', array_column(Network::offered(), 'value'))],
         ]);
@@ -29,19 +30,19 @@ class BestTimesController extends Controller
     public function index(Request $request): Response
     {
         $data = $request->validate([
-            'brand_id' => ['nullable', 'integer'],
+            'brand_id' => ['nullable', PublicId::FORMAT],
             'network' => ['nullable', 'in:'.implode(',', array_column(Network::cases(), 'value'))],
             'days' => ['nullable', 'integer', 'min:7', 'max:365'],
         ]);
 
         $brands = CurrentBrand::brands($request);
         // Una marca ajena responde 404 como si no existiera.
-        $brand = ! empty($data['brand_id']) ? ($brands->firstWhere('id', (int) $data['brand_id']) ?? abort(404)) : CurrentBrand::resolve($request);
+        $brand = ! empty($data['brand_id']) ? ($brands->firstWhere('uuid', $data['brand_id']) ?? abort(404)) : CurrentBrand::resolve($request);
         $network = Network::from($data['network'] ?? Network::Instagram->value);
 
         return Inertia::render('BestTimes/Index', [
-            'brands' => $brands->map(fn ($b) => ['id' => $b->id, 'name' => $b->name])->values(),
-            'brand' => $brand ? ['id' => $brand->id, 'name' => $brand->name] : null,
+            'brands' => $brands->map(fn ($b) => ['id' => $b->uuid, 'name' => $b->name])->values(),
+            'brand' => $brand ? ['id' => $brand->uuid, 'name' => $brand->name] : null,
             'networks' => array_map(fn (Network $n) => $n->toArray(), Network::offered()),
             'network' => $network->value,
             'days' => $data['days'] ?? null,

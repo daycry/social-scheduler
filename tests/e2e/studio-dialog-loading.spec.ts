@@ -23,7 +23,7 @@ for (const failure of ['dialog', 'pdf'] as const) {
             errors.push(message.text());
         });
         page.on('request', request => {
-            if (request.method() === 'POST' && new RegExp('^/studio/(designs/[0-9]+/exports|exports/[0-9]+/post)$').test(new URL(request.url()).pathname)) {
+            if (request.method() === 'POST' && new RegExp('^/studio/(designs/[a-f0-9-]{36}/exports|exports/[a-f0-9-]{36}/post)$').test(new URL(request.url()).pathname)) {
                 requests.push(request.url());
             }
         });

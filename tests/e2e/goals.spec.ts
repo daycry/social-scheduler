@@ -31,7 +31,7 @@ test.describe('Objetivos y alertas', { tag: '@responsive' }, () => {
         page,
     }, info) => {
         const errors = watch(page);
-        artisan(String.raw`$b=App\Models\Brand::withoutUserScope()->findOrFail(${brand.id});
+        artisan(String.raw`$b=App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail();
             $a=App\Models\SocialAccount::withoutUserScope()->where('brand_id',$b->id)->where('network','instagram')->firstOrFail();
             $day=min(Carbon\CarbonImmutable::instance(now())->setTimezone($b->timezone ?: 'UTC')->subDay()->toDateString(),App\Analytics\Days::closed($a->network)->toDateString());
             App\Models\AccountSnapshot::withoutUserScope()->create(['user_id'=>$b->user_id,'brand_id'=>$b->id,'social_account_id'=>$a->id,'network'=>$a->network,'date'=>$day,'metrics'=>array_replace(App\Analytics\Metric::blankAccount(),[App\Analytics\Metric::FOLLOWERS=>1200]),'collected_at'=>now()]);`);
@@ -95,7 +95,7 @@ test.describe('Objetivos y alertas', { tag: '@responsive' }, () => {
         await page.reload();
         await expect(entry).toContainText('Sin datos suficientes');
         const count = artisan(
-            String.raw`$g=App\Models\Goal::withoutUserScope()->where('brand_id',${brand.id})->sole(); echo 'ALERTS:'.App\Models\GoalAlertEvent::withoutUserScope()->where('goal_id',$g->id)->count();`,
+            String.raw`$g=App\Models\Goal::withoutUserScope()->where('brand_id',App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail()->id)->sole(); echo 'ALERTS:'.App\Models\GoalAlertEvent::withoutUserScope()->where('goal_id',$g->id)->count();`,
         );
         expect(count).toContain('ALERTS:0');
         await expectNoOverflow(page);
@@ -120,13 +120,13 @@ test.describe('Objetivos y alertas', { tag: '@responsive' }, () => {
         const entry = page.getByRole('article', { name: 'Regla desconectada e2e', exact: true });
         await expect(entry).toBeVisible();
         artisan(
-            String.raw`$b=App\Models\Brand::withoutUserScope()->findOrFail(${brand.id});App\Models\SocialAccount::withoutUserScope()->where('brand_id',$b->id)->where('network','instagram')->update(['status'=>App\Models\SocialAccount::STATUS_RECONNECT]);$a=App\Models\SocialAccount::withoutUserScope()->where('brand_id',$b->id)->where('network','instagram')->firstOrFail();$day=min(Carbon\CarbonImmutable::instance(now())->setTimezone($b->timezone ?: 'UTC')->subDay()->toDateString(),App\Analytics\Days::closed($a->network)->toDateString());App\Models\AccountSnapshot::withoutUserScope()->create(['user_id'=>$b->user_id,'brand_id'=>$b->id,'social_account_id'=>$a->id,'network'=>$a->network,'date'=>$day,'metrics'=>array_replace(App\Analytics\Metric::blankAccount(),[App\Analytics\Metric::FOLLOWERS=>900]),'collected_at'=>now()]);(new App\Jobs\EvaluateGoals)->handle(app(App\Services\GoalService::class));`,
+            String.raw`$b=App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail();App\Models\SocialAccount::withoutUserScope()->where('brand_id',$b->id)->where('network','instagram')->update(['status'=>App\Models\SocialAccount::STATUS_RECONNECT]);$a=App\Models\SocialAccount::withoutUserScope()->where('brand_id',$b->id)->where('network','instagram')->firstOrFail();$day=min(Carbon\CarbonImmutable::instance(now())->setTimezone($b->timezone ?: 'UTC')->subDay()->toDateString(),App\Analytics\Days::closed($a->network)->toDateString());App\Models\AccountSnapshot::withoutUserScope()->create(['user_id'=>$b->user_id,'brand_id'=>$b->id,'social_account_id'=>$a->id,'network'=>$a->network,'date'=>$day,'metrics'=>array_replace(App\Analytics\Metric::blankAccount(),[App\Analytics\Metric::FOLLOWERS=>900]),'collected_at'=>now()]);(new App\Jobs\EvaluateGoals)->handle(app(App\Services\GoalService::class));`,
         );
         await page.reload();
         await expect(entry).toContainText('Cuenta pendiente de reconexión');
         await expect(entry).toContainText('Último valor: 900');
         artisan(
-            String.raw`$b=App\Models\Brand::withoutUserScope()->findOrFail(${brand.id});App\Models\SocialAccount::withoutUserScope()->where('brand_id',$b->id)->where('network','instagram')->update(['status'=>App\Models\SocialAccount::STATUS_DISCONNECTED]);`,
+            String.raw`$b=App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail();App\Models\SocialAccount::withoutUserScope()->where('brand_id',$b->id)->where('network','instagram')->update(['status'=>App\Models\SocialAccount::STATUS_DISCONNECTED]);`,
         );
         await page.reload();
         await entry.getByRole('button', { name: 'Editar «Regla desconectada e2e»', exact: true }).click();
@@ -145,7 +145,7 @@ test.describe('Objetivos y alertas', { tag: '@responsive' }, () => {
 
     test('E2E-18 · la caducidad vencida se identifica con fecha exacta y zona de la marca', async ({ page }) => {
         const errors = watch(page);
-        artisan(String.raw`$b=App\Models\Brand::withoutUserScope()->findOrFail(${brand.id});$u=App\Models\User::findOrFail($b->user_id);
+        artisan(String.raw`$b=App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail();$u=App\Models\User::findOrFail($b->user_id);
             $a=App\Models\SocialAccount::factory()->for($u)->for($b)->create(['network'=>App\Connectors\Network::LinkedIn,'refresh_token'=>null,'token_expires_at'=>now()->subDay(),'refresh_expires_at'=>null,'data_access_expires_at'=>null]);
             $g=app(App\Services\GoalService::class)->create($u,$b,['name'=>'Caducidad vencida e2e','kind'=>'token_expiry','threshold'=>3,'social_account_id'=>$a->id]);app(App\Services\GoalService::class)->evaluate($u,$g);`);
         await page.reload();

@@ -4,8 +4,10 @@ namespace App\Http\Requests;
 
 use App\Connectors\Network;
 use App\Enums\PostStatus;
+use App\Models\Brand;
 use App\Models\CalendarView;
 use App\Services\CalendarService;
+use App\Support\PublicId;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -26,7 +28,7 @@ class CalendarViewRequest extends FormRequest
         return [
             'name' => [$creating ? 'required' : 'sometimes', 'string', 'max:120', Rule::unique('calendar_views', 'name')->where('user_id', $this->user()?->id)->ignore($ignore)],
             'filters' => ['nullable', 'array'],
-            'filters.brand_id' => ['nullable', 'integer', Rule::exists('brands', 'id')->where('user_id', $this->user()?->id)],
+            'filters.brand_id' => ['nullable', PublicId::FORMAT, PublicId::exists(Brand::class, fn ($query) => $query->ownedBy($this->user()->id))],
             'filters.network' => ['nullable', 'string', Rule::in(array_map(fn (Network $n) => $n->value, Network::cases()))],
             'filters.status' => ['nullable', 'string', Rule::in(array_map(fn (PostStatus $s) => $s->value, PostStatus::cases()))],
             'filters.view' => ['nullable', 'string', Rule::in(CalendarService::VIEWS)],

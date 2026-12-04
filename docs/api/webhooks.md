@@ -31,12 +31,12 @@ Cada cuerpo JSON contiene:
   "id": "4f3d63a0-2f40-4c11-a835-77aab71ba015",
   "event": "post.published",
   "occurred_at": "2026-11-18T12:00:00+00:00",
-  "brand_id": 12,
-  "data": {"post_id": 31, "target_id": 45, "network": "facebook", "status": "publicada"}
+  "brand_id": "019385dc-9a80-7c2d-9f60-e50848af7af2",
+  "data": {"post_id": "019385dc-a160-7dc1-9c75-bd67b30941dc", "target_id": "019385dc-a548-70fc-a99e-ee552870d319", "network": "facebook", "status": "publicada"}
 }
 ```
 
-Los identificadores del ejemplo son ficticios. El cuerpo se persiste una vez y cada intento envía **esos mismos bytes**, sin volver a codificarlos. `occurred_at` corresponde al evento; la marca de tiempo de la firma corresponde al intento.
+El `id` del evento es opaco. Los campos `brand_id`, `post_id`, `target_id` y `comment_id` son cadenas UUID v7 de los recursos. Actualiza el esquema del receptor y sus referencias almacenadas si antes esperaba enteros. Cada intento envía los bytes del cuerpo guardado. El corte a UUID convierte una sola vez los cuerpos pendientes y conserva su id de evento para la deduplicación. `occurred_at` corresponde al evento. La marca de tiempo de la firma corresponde al intento.
 
 ## Verificar la firma
 

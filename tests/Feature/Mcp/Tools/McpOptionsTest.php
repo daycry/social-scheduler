@@ -27,17 +27,17 @@ beforeEach(function () {
 
 function moArgs(array $targets): array
 {
-    return ['brand_id' => test()->brand->id, 'text' => 'Hola', 'scheduled_at' => '2026-11-02 10:00', 'schedule' => true, 'media_ids' => [test()->video->id], 'targets' => $targets];
+    return ['brand_id' => test()->brand->uuid, 'text' => 'Hola', 'scheduled_at' => '2026-11-02 10:00', 'schedule' => true, 'media_ids' => [test()->video->uuid], 'targets' => $targets];
 }
 
 function moYt(array $options): array
 {
-    return ['account_id' => test()->yt->id, 'content_type' => 'youtube_video', 'options' => $options];
+    return ['account_id' => test()->yt->uuid, 'content_type' => 'youtube_video', 'options' => $options];
 }
 
 function moTt(array $options): array
 {
-    return ['account_id' => test()->tt->id, 'content_type' => 'tiktok_video', 'options' => $options];
+    return ['account_id' => test()->tt->uuid, 'content_type' => 'tiktok_video', 'options' => $options];
 }
 
 test('McpOptions: create_post acepta las opciones de YouTube y get_post las devuelve', function () {

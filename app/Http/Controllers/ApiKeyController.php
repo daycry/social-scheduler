@@ -27,7 +27,7 @@ class ApiKeyController extends Controller
 
         return Inertia::render('ApiKeys/Index', [
             'keys' => $request->user()->tokens()->with('oauthClient')->latest('id')->get()->map(fn (PersonalAccessToken $t) => [
-                'id' => $t->id,
+                'id' => $t->uuid,
                 'name' => $t->name,
                 'abilities' => $t->abilities,
                 'last_used_at' => $t->last_used_at?->toIso8601String(),
@@ -41,6 +41,8 @@ class ApiKeyController extends Controller
             'presets' => Abilities::presets(),
             'endpoint' => url('/mcp'),
             'newKey' => $newKey,
+            // UUID de la key recien creada: la vista retira el aviso si se revoca esa misma key.
+            'newKeyId' => $newKey !== null ? $request->session()->get('new_key_id') : null,
         ]);
     }
 
@@ -58,19 +60,21 @@ class ApiKeyController extends Controller
 
         $token = $request->user()->createToken($data['name'], array_values(array_unique($data['abilities'])), isset($data['expires_at']) ? Carbon::parse($data['expires_at'])->endOfDay() : now()->addDays($defaultDays));
         $audit->record($request->user(), 'api_key.created', AuditLog::OK, 'api_key', $token->accessToken->id, null, 'web');
+        $secret = str($token->plainTextToken)->after('|')->toString();
 
         // La tabla de tokens conserva solo el hash; el flash tambien se cifra aunque SESSION_ENCRYPT=false.
         return redirect()->route('api-keys.index')
-            ->with('new_key', Crypt::encryptString($token->plainTextToken))
+            ->with('new_key', Crypt::encryptString($secret))
+            ->with('new_key_id', $token->accessToken->uuid)
             ->with('success', 'API key creada.');
     }
 
-    public function destroy(Request $request, int $key, AuditLog $audit): RedirectResponse
+    public function destroy(Request $request, string $key, AuditLog $audit): RedirectResponse
     {
         // Solo entre las keys del propio usuario: la de otro responde 404.
-        $token = $request->user()->tokens()->findOrFail($key);
+        $token = $request->user()->tokens()->where('uuid', $key)->firstOrFail();
         $token->delete();
-        $audit->record($request->user(), 'api_key.revoked', AuditLog::OK, 'api_key', $key, null, 'web');
+        $audit->record($request->user(), 'api_key.revoked', AuditLog::OK, 'api_key', $token->id, null, 'web');
 
         return redirect()->route('api-keys.index')->with('success', 'API key revocada.');
     }

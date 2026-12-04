@@ -9,6 +9,7 @@ use App\Models\Brand;
 use App\Models\Post;
 use App\Models\PostSeries;
 use App\Models\PostSeriesOccurrence;
+use App\Models\SocialAccount;
 use App\Models\User;
 use App\Notifications\PostWorkflowActivity;
 use App\Notifications\SeriesGenerationFailed;
@@ -134,7 +135,7 @@ class SeriesService
         $count = count($postIds);
         $message = $count.($count === 1 ? ' publicacion' : ' publicaciones').' de la serie de «'.$brand?->name.'» pendientes de aprobacion.';
         foreach ($this->collaboration->approvers((int) $series->brand_id) as $approver) {
-            $approver->notify(new PostWorkflowActivity('approval_requested', null, $series->brand_id, (string) $brand?->name, $message, (string) ($series->payload['text'] ?? '')));
+            $approver->notify(new PostWorkflowActivity('approval_requested', null, $brand?->uuid, (string) $brand?->name, $message, (string) ($series->payload['text'] ?? '')));
         }
     }
 
@@ -314,7 +315,7 @@ class SeriesService
         $series->forceFill(['last_error' => mb_substr($failure, 0, 1000), 'last_error_at' => now()])->save();
 
         if ($changed) {
-            $user->notify(new SeriesGenerationFailed($series->id, $brand->id, (string) $brand->name, mb_substr($failure, 0, 300), (string) ($series->payload['text'] ?? '')));
+            $user->notify(new SeriesGenerationFailed($series->uuid, $brand->uuid, (string) $brand->name, mb_substr($failure, 0, 300), (string) ($series->payload['text'] ?? '')));
         }
     }
 
@@ -388,9 +389,11 @@ class SeriesService
         $ids = $seriesList->pluck('id')->all();
         $allRows = PostSeriesOccurrence::query()->whereIn('series_id', $ids)->orderBy('occurrence_date')->get()->groupBy('series_id');
         $posts = Post::withoutUserScope()->withTrashed()->whereIn('id', $allRows->flatten(1)->pluck('post_id')->filter()->unique())->get()->keyBy('id');
-        $zones = Brand::withoutUserScope()->whereIn('id', $seriesList->pluck('brand_id')->unique())->pluck('timezone', 'id');
+        $brands = Brand::withoutUserScope()->whereIn('id', $seriesList->pluck('brand_id')->unique())->get(['id', 'uuid', 'timezone'])->keyBy('id');
+        $accountIds = $seriesList->flatMap(fn (PostSeries $series) => array_column($series->payload['targets'] ?? [], 'account_id'))->unique();
+        $accounts = SocialAccount::withoutUserScope()->whereIn('id', $accountIds)->get(['id', 'uuid', 'user_id'])->keyBy('id');
 
-        return $seriesList->map(fn (PostSeries $series) => $this->presentOne($series, $allRows->get($series->id, collect()), $posts, (string) (($zones[$series->brand_id] ?? null) ?: 'UTC')))->all();
+        return $seriesList->map(fn (PostSeries $series) => $this->presentOne($series, $allRows->get($series->id, collect()), $posts, $brands->get($series->brand_id), $accounts))->all();
     }
 
     /**
@@ -398,11 +401,11 @@ class SeriesService
      * @param  Collection<int, Post>  $posts
      * @return array<string, mixed>
      */
-    private function presentOne(PostSeries $series, Collection $rows, Collection $posts, string $timezone): array
+    private function presentOne(PostSeries $series, Collection $rows, Collection $posts, ?Brand $brand, Collection $accounts): array
     {
         return [
-            'id' => $series->id,
-            'brand_id' => $series->brand_id,
+            'id' => $series->uuid,
+            'brand_id' => $brand?->uuid,
             'frequency' => $series->frequency,
             'weekdays' => $series->weekdays,
             'time_local' => $series->time_local,
@@ -414,12 +417,16 @@ class SeriesService
             'last_error_at' => $series->last_error_at?->toIso8601String(),
             'text' => $series->payload['text'] ?? null,
             'requires_approval' => (bool) ($series->payload['requires_approval'] ?? false),
-            'recoverable' => count($this->recoverableDates($series, null, $timezone, $rows->map(fn ($r) => $r->occurrence_date->format('Y-m-d'))->all())),
-            'targets' => collect($series->payload['targets'] ?? [])->map(fn ($t) => Arr::only($t, ['account_id', 'content_type', 'manual']))->all(),
+            'recoverable' => count($this->recoverableDates($series, null, $brand?->timezone ?: 'UTC', $rows->map(fn ($r) => $r->occurrence_date->format('Y-m-d'))->all())),
+            'targets' => collect($series->payload['targets'] ?? [])->map(function ($t) use ($accounts, $series) {
+                $account = $accounts->get($t['account_id'] ?? null);
+
+                return ['account_id' => $account?->user_id === $series->user_id ? $account->uuid : null] + Arr::only($t, ['content_type', 'manual']);
+            })->all(),
             'generated' => $rows->count(),
             'occurrences' => $rows->take(60)->map(fn ($r) => [
                 'date' => $r->occurrence_date->format('Y-m-d'),
-                'post_id' => $r->post_id,
+                'post_id' => $posts->get($r->post_id)?->uuid,
                 'status' => $posts->get($r->post_id)?->trashed() ? 'eliminada' : $posts->get($r->post_id)?->status->value,
                 'edited' => (bool) $posts->get($r->post_id)?->series_exception,
             ])->values()->all(),
@@ -487,7 +494,7 @@ class SeriesService
      */
     private function validatedPayload(User $user, Brand $brand, array $data, string $time): array
     {
-        $rules = Arr::only((new PostRequest)->rules(), ['text', 'media', 'media.*', 'targets', 'targets.*.account_id', 'targets.*.content_type', 'targets.*.text', 'targets.*.first_comment', 'targets.*.media', 'targets.*.media.*', 'targets.*.media.*.id', 'targets.*.media.*.alt', 'targets.*.media.*.cover_id', 'targets.*.options']);
+        $rules = Arr::only(PostRequest::internalRules(), ['text', 'media', 'media.*', 'targets', 'targets.*.account_id', 'targets.*.content_type', 'targets.*.text', 'targets.*.first_comment', 'targets.*.media', 'targets.*.media.*', 'targets.*.media.*.id', 'targets.*.media.*.alt', 'targets.*.media.*.cover_id', 'targets.*.options']);
         $rules['targets.*.manual'] = ['nullable', 'boolean'];
         $rules['requires_approval'] = ['nullable', 'boolean'];
         $rules['targets'] = ['required', 'array', 'min:1', 'max:40'];

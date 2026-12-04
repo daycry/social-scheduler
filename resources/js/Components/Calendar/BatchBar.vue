@@ -13,7 +13,7 @@ const ask = useConfirm();
  * detalla ok o error de cada uno sin parar el lote. Una clave de idempotencia por intento evita repetir el lote si la respuesta se pierde.
  */
 const props = defineProps({
-    selected: { type: /** @type {import('vue').PropType<number[]>} */ (Array), required: true },
+    selected: { type: /** @type {import('vue').PropType<string[]>} */ (Array), required: true },
     items: { type: /** @type {import('vue').PropType<CalendarItem[]>} */ (Array), required: true },
 });
 const emit = defineEmits(['clear']);
@@ -39,7 +39,7 @@ let lastBody = '';
 let lastKey = newIdempotencyKey();
 
 const label = computed(() => ACTIONS.find((a) => a[0] === action.value)?.[1]);
-/** @param {number} id */
+/** @param {string} id */
 const textOf = (id) => props.items.find((i) => i.id === id)?.text || `Publicación ${id}`;
 
 const run = async () => {

@@ -13,7 +13,7 @@ const ask = useConfirm();
  */
 const props = defineProps({
     views: { type: /** @type {import('vue').PropType<SavedCalendarView[]>} */ (Array), default: () => [] },
-    activeView: { type: /** @type {import('vue').PropType<number | null>} */ (Number), default: null },
+    activeView: { type: /** @type {import('vue').PropType<string | null>} */ (String), default: null },
     filters: { type: /** @type {import('vue').PropType<CalendarFilters>} */ (Object), required: true },
     view: { type: /** @type {import('vue').PropType<CalendarViewMode>} */ (String), required: true },
     date: { type: String, required: true },
@@ -24,7 +24,7 @@ const open = ref(false);
 const button = ref(null);
 /** @type {import('vue').Ref<HTMLElement | null>} */
 const panel = ref(null);
-/** @type {import('vue').Ref<number | null>} */
+/** @type {import('vue').Ref<string | null>} */
 const editing = ref(null);
 const editName = ref('');
 const form = useForm(/** @type {{ name: string; filters?: SavedCalendarView['filters'] }} */ ({ name: '' }));
@@ -52,7 +52,7 @@ const onKeydown = (e) => {
 };
 
 const current = () => ({
-    brand_id: props.filters.brand_id ? Number(props.filters.brand_id) : null,
+    brand_id: props.filters.brand_id ? props.filters.brand_id : null,
     network: props.filters.network || null,
     status: props.filters.status || null,
     view: props.view,

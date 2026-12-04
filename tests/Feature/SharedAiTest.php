@@ -32,7 +32,7 @@ beforeEach(function () {
     ]);
     $this->user = User::factory()->create();
     $this->brand = Brand::factory()->for($this->user)->create();
-    $this->studio = '/brands/'.$this->brand->id.'/studio';
+    $this->studio = '/brands/'.$this->brand->uuid.'/studio';
     $this->actingAs($this->user);
 });
 
@@ -53,10 +53,10 @@ test('envía la identidad autorizada y redactada en los prompts de texto de amba
         return Http::response(['content' => [['type' => 'text', 'text' => $text]]]);
     }]);
 
-    $this->postJson(route('ai.suggest'), ['brand_id' => $this->brand->id, 'brief' => 'Presentamos una novedad'])->assertOk();
+    $this->postJson(route('ai.suggest'), ['brand_id' => $this->brand->uuid, 'brief' => 'Presentamos una novedad'])->assertOk();
     $this->postJson($this->studio.'/ai-text', ['action' => 'copy', 'brief' => 'Presentamos una novedad', 'count' => 1])->assertOk();
-    $this->postJson(route('ai.suggest'), ['brand_id' => $foreign->id, 'brief' => 'Presentamos una novedad'])->assertOk();
-    $this->postJson('/brands/'.$foreign->id.'/studio/ai-text', ['action' => 'copy', 'brief' => 'Idea'])->assertNotFound();
+    $this->postJson(route('ai.suggest'), ['brand_id' => $foreign->uuid, 'brief' => 'Presentamos una novedad'])->assertOk();
+    $this->postJson('/brands/'.$foreign->uuid.'/studio/ai-text', ['action' => 'copy', 'brief' => 'Idea'])->assertNotFound();
 
     $requests = Http::recorded()->map(fn (array $pair) => $pair[0]->data());
     expect($requests)->toHaveCount(3);
@@ -89,7 +89,7 @@ test('el trabajo de imagen conserva una instantánea redactada de la identidad s
     Queue::assertPushed(RunStudioAiJob::class, 1);
     Http::fake(['api.openai.com/*' => Http::response(['data' => []])]);
 
-    app(StudioAi::class)->process($job);
+    app(StudioAi::class)->process(StudioAiJob::query()->where('uuid', $job)->sole()->id);
 
     Http::assertSent(function (Request $request) {
         $prompt = $request['prompt'];
@@ -164,9 +164,9 @@ test('borrar una marca conserva el consumo de imagen del día UTC, sin tarifas y
     $ambiguous = $create('google', 'Bosque de pinos');
     $refunded = $create('google', 'Bosque de abetos');
     $pending = $create('openai', 'Bosque de hayas');
-    StudioAiJob::query()->findOrFail($charged)->update(['status' => 'ready']);
-    StudioAiJob::query()->findOrFail($ambiguous)->update(['status' => 'failed', 'error_code' => 'timeout_ambiguous']);
-    StudioAiJob::query()->findOrFail($refunded)->update(['status' => 'failed', 'error_code' => 'rate_limited']);
+    StudioAiJob::query()->where('uuid', $charged)->sole()->update(['status' => 'ready']);
+    StudioAiJob::query()->where('uuid', $ambiguous)->sole()->update(['status' => 'failed', 'error_code' => 'timeout_ambiguous']);
+    StudioAiJob::query()->where('uuid', $refunded)->sole()->update(['status' => 'failed', 'error_code' => 'rate_limited']);
 
     $this->getJson(route('ai.status'))->assertOk()->assertJsonPath('remaining', 2);
     $this->delete(route('brands.destroy', $this->brand))->assertRedirect(route('brands.index'));
@@ -174,13 +174,13 @@ test('borrar una marca conserva el consumo de imagen del día UTC, sin tarifas y
         $this->assertDatabaseMissing('studio_ai_jobs', ['id' => $id]);
     }
 
-    $url = '/brands/'.$remainingBrand->id.'/studio/ai';
+    $url = '/brands/'.$remainingBrand->uuid.'/studio/ai';
     $this->getJson($url)->assertOk()->assertJsonPath('quota.used', 4)->assertJsonPath('quota.remaining', 2)
         ->assertJsonPath('providers.0.used', 3)->assertJsonPath('providers.1.used', 1);
     $this->getJson(route('ai.status'))->assertOk()->assertJsonPath('remaining', 2);
 
     $secondDeletedBrand = Brand::factory()->for($this->user)->create();
-    $this->postJson('/brands/'.$secondDeletedBrand->id.'/studio/ai-jobs', [
+    $this->postJson('/brands/'.$secondDeletedBrand->uuid.'/studio/ai-jobs', [
         'provider' => 'openai', 'kind' => 'generate', 'prompt' => 'Bosque de castaños',
     ])->assertAccepted();
     $this->delete(route('brands.destroy', $secondDeletedBrand))->assertRedirect(route('brands.index'));

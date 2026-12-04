@@ -82,12 +82,12 @@ class PublicSiteController extends Controller
         return redirect('/s/'.$site->publicSlug())->withCookie($this->access->grant($request, $site, 0))->header('Cache-Control', 'no-store');
     }
 
-    public function media(Request $request, string $slug, int $media): StreamedResponse
+    public function media(Request $request, string $slug, string $media): StreamedResponse
     {
         $site = $this->find($slug);
-        abort_unless($this->access->allows($request, $site) && in_array($media, $site->published['media'] ?? [], true), 404);
-        $asset = MediaAsset::ownedBy($site->user_id)->where('kind', MediaAsset::KIND_IMAGE)->find($media);
-        abort_unless($asset && $asset->isReady(), 404);
+        abort_unless($this->access->allows($request, $site), 404);
+        $asset = MediaAsset::ownedBy($site->user_id)->where('kind', MediaAsset::KIND_IMAGE)->where('uuid', $media)->first();
+        abort_unless($asset && $asset->isReady() && in_array($asset->uuid, $site->published['media'] ?? [], true), 404);
 
         return self::stream($asset);
     }

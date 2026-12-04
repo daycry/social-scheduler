@@ -15,11 +15,13 @@ Un fichero JSON legible por tipo de dato en `datos/`, los ficheros originales en
 | Carpeta o fichero | Contenido |
 |---|---|
 | `datos/` | Tu perfil (nombre, correo, aviso por correo), marcas, cuentas conectadas (solo nombre, red y estado), publicaciones con sus destinos y textos, series, plantillas, campañas, autolistas, objetivos, textos guardados, vistas del calendario, ajustes del compositor, competidores que sigues, tus respuestas, notas y etiquetas del buzón, informes (definiciones, plantillas y programaciones), biblioteca de media (metadatos), diseños del Estudio y sus exportaciones, kits de marca, tipografías, tablas de datos, sitios, smart links y sus bloques, webhooks (nombre y eventos) las visitas y clics de smart links y sitios, y las métricas diarias de cuentas y publicaciones. |
-| `medios/` | Los ficheros originales de tu biblioteca, como `<id>-<nombre>`. |
+| `medios/` | Los ficheros originales de tu biblioteca, como `<uuid>-<nombre>`. |
 | `informes/` | Los informes PDF o CSV que ya estaban generados (los informes se conservan 30 días). |
 | `estudio/` | El documento JSON de cada diseño, sus exportaciones renderizadas, tus tipografías y la versión vigente de tus tablas de datos. |
 
 Si un fichero ya no está en el almacenamiento, se omite y queda anotado en `skipped` del manifiesto.
+
+En el formato 2, el campo `id` y las referencias a recursos con identificador público usan UUID. El `asset_id` y el `font_id` de un diseño se corresponden con el `id` de `datos/biblioteca-de-media.json` y `datos/tipografias.json`, respectivamente. Cada tabla de datos se guarda como `estudio/tablas-de-datos/<uuid>.json`.
 
 ## Qué no incluye
 

@@ -48,7 +48,7 @@ test('CA-15: buscar «gato», elegir un GIF e importar su MP4 como media «lista
     // 2. Se elige y se importa (la cola de los tests es sincrona: la descarga ya ha corrido).
     $res = $this->actingAs($this->user)->postJson(route('media.import-gif'), ['url' => $found['mp4']])->assertStatus(202);
 
-    $asset = MediaAsset::withoutUserScope()->findOrFail($res->json('asset.id'));
+    $asset = MediaAsset::withoutUserScope()->where('uuid', $res->json('asset.id'))->firstOrFail();
     expect($asset->status)->toBe(MediaAsset::STATUS_READY)->and($asset->source)->toBe('giphy')->and($asset->kind)->toBe('video')
         ->and($asset->mime)->toBe('video/mp4')->and($asset->user_id)->toBe($this->user->id);
 

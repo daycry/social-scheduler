@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Canva;
 use App\Http\Controllers\Controller;
 use App\Models\Brand;
 use App\Models\Canva\CanvaConnection;
+use App\Models\Canva\CanvaJob;
+use App\Models\MediaAsset;
 use App\Services\Canva\CanvaBrandTemplates;
 use App\Services\Canva\CanvaConnections;
 use App\Services\Canva\CanvaDesigns;
@@ -12,6 +14,7 @@ use App\Services\Canva\CanvaException;
 use App\Services\Canva\CanvaIntegration;
 use App\Services\Canva\CanvaJobs;
 use App\Support\Ownership;
+use App\Support\PublicId;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -39,7 +42,7 @@ class CanvaController extends Controller
         $this->owned($request, $brand);
 
         return Inertia::render('Canva/Index', [
-            'brand' => ['id' => $brand->id, 'name' => $brand->name],
+            'brand' => ['id' => $brand->uuid, 'name' => $brand->name],
             'canva' => $this->state($request, $brand),
             'focus' => preg_match('/^[A-Za-z0-9_-]{4,40}$/', (string) $request->query('design')) ? (string) $request->query('design') : null,
         ]);
@@ -161,10 +164,10 @@ class CanvaController extends Controller
     public function storeUpload(Request $request, Brand $brand): JsonResponse
     {
         $this->owned($request, $brand);
-        $data = $request->validate(['media_id' => ['required', 'integer', 'min:1']]);
+        $data = $request->validate(['media_id' => ['required', PublicId::FORMAT]]);
 
         return $this->guard(fn () => response()->json(['job' => $this->jobs->present(
-            $this->jobs->startUpload($request->user(), $brand, $this->active($request, $brand), (int) $data['media_id']),
+            $this->jobs->startUpload($request->user(), $brand, $this->active($request, $brand), PublicId::resolve(MediaAsset::ownedBy($request->user()->id), $data['media_id'], 'media_id')),
         )], 202));
     }
 
@@ -198,11 +201,11 @@ class CanvaController extends Controller
         )], 202));
     }
 
-    public function showJob(Request $request, Brand $brand, int $job): JsonResponse
+    public function showJob(Request $request, Brand $brand, string $job): JsonResponse
     {
         $this->owned($request, $brand);
 
-        return response()->json(['job' => $this->jobs->present($this->jobs->find($request->user(), $brand, $job))]);
+        return response()->json(['job' => $this->jobs->present(CanvaJob::ownedBy($request->user()->id)->where('brand_id', $brand->id)->where('uuid', $job)->firstOrFail())]);
     }
 
     /** @return array<string, mixed> */

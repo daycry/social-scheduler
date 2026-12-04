@@ -8,6 +8,7 @@ use App\Mcp\Abilities;
 use App\Models\Post;
 use App\Models\PostMetricSnapshot;
 use App\Models\User;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -31,25 +32,25 @@ class GetPostStats extends SchedulerTool
 
     public function schema(JsonSchema $schema): array
     {
-        return ['post_id' => $schema->integer()->description('ID de la publicacion')->required()];
+        return ['post_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la publicación')->required()];
     }
 
     protected function run(Request $request, User $user): array
     {
         /** @var Post $post */
-        $post = $this->owned(Post::class, $user, $request->get('post_id'), 'Publicacion');
+        $post = $this->owned(Post::class, $user, $request->get('post_id'), 'post_id', 'Publicacion');
         $post->loadMissing('targets');
 
         $latest = PostMetricSnapshot::ownedBy($user->id)->whereIn('post_target_id', $post->targets->pluck('id'))
             ->orderBy('date')->get()->keyBy('post_target_id'); // el ultimo dia sobrescribe
 
         return [
-            'id' => $post->id,
+            'id' => $post->uuid,
             'targets' => $post->targets->map(function ($t) use ($latest) {
                 $metrics = Metric::clean($latest[$t->id]->metrics ?? [], Metric::POST);
 
                 return [
-                    'target_id' => $t->id,
+                    'target_id' => $t->uuid,
                     'network' => $t->network->value,
                     'status' => $t->status->value,
                     'external_url' => $t->external_url,

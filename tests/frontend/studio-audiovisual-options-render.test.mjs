@@ -16,7 +16,7 @@ before(async () => {
     const file = path.join(directory, 'assets/1.bin');
     execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=64x64:rate=12:duration=1', '-c:v', 'libx264', '-threads', '1',
         '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-f', 'mp4', file], { timeout: 15000 });
-    assets = [{ id: 1, file: 'assets/1.bin', mime: 'video/mp4', kind: 'video', duration: 1, status: 'listo', audio_codec: null, size: (await fs.stat(file)).size }];
+    assets = [{ id: '01938900-0000-7000-8000-000000000001', index: 1, file: 'assets/1.bin', mime: 'video/mp4', kind: 'video', duration: 1, status: 'listo', audio_codec: null, size: (await fs.stat(file)).size }];
 });
 after(async () => { assert.equal(path.dirname(directory), base); await fs.rm(directory, { recursive: true, force: true }); });
 const page = (id, background) => ({ id, background, duration: 0.25, elements: [] });
@@ -39,7 +39,7 @@ test('native selected page export applies scale to the real pixels and keeps exp
 });
 
 test('native quality changes H264 size and the real GIF colour palette', async () => {
-    const input = doc([{ ...page('p', '#ffffff'), duration: 0.5, elements: [newElement('video', { id: 'v', asset_id: 1, x: 0, y: 0, width: 64, height: 64, muted: true })] }]);
+    const input = doc([{ ...page('p', '#ffffff'), duration: 0.5, elements: [newElement('video', { id: 'v', asset_id: '01938900-0000-7000-8000-000000000001', x: 0, y: 0, width: 64, height: 64, muted: true })] }]);
     const outputs = {};
     for (const quality of [1, 0.1]) for (const format of ['mp4', 'gif']) {
         const plan = compileAudiovisual(input, assets, { quality });
@@ -74,7 +74,7 @@ test('native scaled slide transitions translate in scaled coordinates', async ()
 
 test('native legacy export holds an exhausted poster without mutating the saved v1 document', async () => {
     const input = { schema_version: 1, width: 100, height: 100, pages: [{ ...page('p', '#ffffff'), elements: [
-        newElement('video', { id: 'old', asset_id: 1, x: 0, y: 0, width: 64, height: 64, trimStart: 100 }),
+        newElement('video', { id: 'old', asset_id: '01938900-0000-7000-8000-000000000001', x: 0, y: 0, width: 64, height: 64, trimStart: 100 }),
     ] }] }, before = JSON.stringify(input);
     const plan = compileAudiovisual(input, assets), result = await renderVisualSegment({ directory, plan, assets, segment: plan.segments[0] });
     const raw = decode(path.join(directory, result.file)); assert.equal(raw.length, 8 * 30000);

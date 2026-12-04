@@ -103,10 +103,10 @@ test('group coordinate migration rejects stale writes via :dataset', function (s
     $legacy['pages'][0]['elements'][1]['mask'] = ['type' => 'ellipse'];
     $design->update(['document' => $legacy]);
     $design->revisions()->firstOrFail()->update(['document' => $legacy]);
-    $url = '/api/v1/designs/'.$design->id;
+    $url = '/api/v1/designs/'.$design->uuid;
     $headers = ['Authorization' => 'Bearer '.$key];
     if ($channel === 'MCP') {
-        [$error, $previous] = $this->callTool($key, 'get_design', ['design_id' => $design->id]);
+        [$error, $previous] = $this->callTool($key, 'get_design', ['design_id' => $design->uuid]);
         expect($error)->toBeFalse();
     } else {
         $previous = $this->getJson($url, $headers)->assertOk()->json();
@@ -116,7 +116,7 @@ test('group coordinate migration rejects stale writes via :dataset', function (s
     $migration->up();
     $payload = ['name' => 'Stale', 'document' => $previous['document'], 'revision' => $previous['revision']];
     if ($channel === 'MCP') {
-        [$error, $message] = $this->callTool($key, 'update_design', ['design_id' => $design->id] + $payload);
+        [$error, $message] = $this->callTool($key, 'update_design', ['design_id' => $design->uuid] + $payload);
         expect($error)->toBeTrue()->and($message)->toStartWith('409:');
     } else {
         app('auth')->forgetGuards();

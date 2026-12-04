@@ -73,11 +73,11 @@ test('captions private font participates in ownership and historical usage witho
     $font = StudioFont::create(['user_id' => $user->id, 'brand_id' => $brand->id, 'name' => 'Propia', 'family' => 'Caption Family', 'status' => 'ready',
         'style' => 'normal', 'weight' => 400, 'format' => 'woff2', 'mime' => 'font/woff2', 'size' => 64, 'sha256' => str_repeat('a', 64), 'source_sha256' => str_repeat('a', 64), 'disk' => 'local', 'path' => 'fixture.woff2']);
     $doc = captionDocument();
-    $doc['timeline']['captions']['style'] += ['font_id' => $font->id, 'fontFamily' => $font->family];
+    $doc['timeline']['captions']['style'] += ['font_id' => $font->uuid, 'fontFamily' => $font->family];
     $studio = app(StudioService::class);
     $design = $studio->create($user, $brand, ['name' => 'Propia', 'document' => $doc]);
     expect(DB::table('studio_font_usages')->where('font_id', $font->id)->count())->toBe(1);
-    expect($studio->present($user, $design)['fonts'][0]['id'])->toBe($font->id);
+    expect($studio->present($user, $design)['fonts'][0]['id'])->toBe($font->uuid);
     expect(fn () => app(StudioFonts::class)->delete($user, $brand, $font->id))->toThrow(HttpException::class);
     $other = Brand::factory()->for($user)->create();
     expect(fn () => $studio->create($user, $other, ['name' => 'Ajena', 'document' => $doc]))->toThrow(ValidationException::class);
@@ -92,7 +92,7 @@ test('captions web import creates an optimistic revision with plain Unicode cues
     unset($doc['timeline']['captions']);
     $design = app(StudioService::class)->create($user, $brand, ['name' => 'Importar', 'document' => $doc]);
     $this->actingAs($user);
-    $url = '/studio/designs/'.$design->id.'/captions';
+    $url = '/studio/designs/'.$design->uuid.'/captions';
     $text = "\xEF\xBB\xBF1\r\n00:00:00,500 --> 00:00:01,500\r\nHola 🎵\r\nsegunda línea\r\n";
     $result = $this->patchJson($url, ['action' => 'import', 'revision' => 1, 'format' => 'srt', 'text' => $text, 'mode' => 'replace'])->assertOk()->assertJsonPath('revision', 2)->json();
     expect($result['cues'][0]['text'])->toBe("Hola 🎵\nsegunda línea")->and($result['cues'][0]['start'])->toBe(0.5);
@@ -118,17 +118,17 @@ test('captions MCP supports dedicated shared operations and read write scopes', 
     $design = app(StudioService::class)->create($user, $brand, ['name' => 'MCP captions', 'document' => captionDocument()]);
     $read = $this->mcpKey($user, ['designs:read']);
     $write = $this->mcpKey($user, ['designs:write']);
-    [$error, $get] = $this->callTool($read, 'manage_design_captions', ['action' => 'get', 'design_id' => $design->id]);
+    [$error, $get] = $this->callTool($read, 'manage_design_captions', ['action' => 'get', 'design_id' => $design->uuid]);
     expect($error)->toBeFalse()->and($get['cues'][0]['text'])->toBe("Hola 🎵\nsegunda línea");
-    [$denied] = $this->callTool($read, 'manage_design_captions', ['action' => 'clear', 'design_id' => $design->id, 'revision' => 1]);
+    [$denied] = $this->callTool($read, 'manage_design_captions', ['action' => 'clear', 'design_id' => $design->uuid, 'revision' => 1]);
     expect($denied)->toBeTrue();
-    [$error, $saved] = $this->callTool($write, 'manage_design_captions', ['action' => 'style', 'design_id' => $design->id, 'revision' => 1, 'style' => ['fontSize' => 36]]);
+    [$error, $saved] = $this->callTool($write, 'manage_design_captions', ['action' => 'style', 'design_id' => $design->uuid, 'revision' => 1, 'style' => ['fontSize' => 36]]);
     expect($error)->toBeFalse()->and($saved['revision'])->toBe(2);
-    [$denied] = $this->callTool($write, 'manage_design_captions', ['action' => 'export', 'design_id' => $design->id, 'format' => 'srt']);
+    [$denied] = $this->callTool($write, 'manage_design_captions', ['action' => 'export', 'design_id' => $design->uuid, 'format' => 'srt']);
     expect($denied)->toBeTrue();
-    [$error, $file] = $this->callTool($read, 'manage_design_captions', ['action' => 'export', 'design_id' => $design->id, 'format' => 'vtt', 'revision' => 1]);
+    [$error, $file] = $this->callTool($read, 'manage_design_captions', ['action' => 'export', 'design_id' => $design->uuid, 'format' => 'vtt', 'revision' => 1]);
     expect($error)->toBeFalse()->and($file['text'])->toContain('WEBVTT', '00:00:00.500');
-    [$foreign] = $this->callTool($this->mcpKey(User::factory()->create()), 'manage_design_captions', ['action' => 'get', 'design_id' => $design->id]);
+    [$foreign] = $this->callTool($this->mcpKey(User::factory()->create()), 'manage_design_captions', ['action' => 'get', 'design_id' => $design->uuid]);
     expect($foreign)->toBeTrue();
 });
 
@@ -151,7 +151,7 @@ test('captions MCP import preserves trailing caption whitespace through middlewa
     $user = User::factory()->create();
     $brand = Brand::factory()->for($user)->create();
     $design = app(StudioService::class)->create($user, $brand, ['name' => 'Espacios MCP', 'document' => captionDocument()]);
-    [$error, $saved] = $this->callTool($this->mcpKey($user), 'manage_design_captions', ['action' => 'import', 'design_id' => $design->id, 'revision' => 1, 'format' => 'srt',
+    [$error, $saved] = $this->callTool($this->mcpKey($user), 'manage_design_captions', ['action' => 'import', 'design_id' => $design->uuid, 'revision' => 1, 'format' => 'srt',
         'text' => "1\n00:00:00,500 --> 00:00:01,500\n Hola  \n"]);
     expect($error)->toBeFalse()->and($saved['pagination']['total'])->toBe(2)
         ->and(array_column($saved['cues'], 'text'))->toContain(' Hola  ');
@@ -161,7 +161,7 @@ test('captions API enforces abilities ownership explicit activation and every co
     $user = User::factory()->create();
     $brand = Brand::factory()->for($user)->create();
     $design = app(StudioService::class)->create($user, $brand, ['name' => 'API captions', 'document' => StudioDocument::blank(320, 180)]);
-    $url = '/api/v1/designs/'.$design->id.'/captions';
+    $url = '/api/v1/designs/'.$design->uuid.'/captions';
     $read = $this->mcpKey($user, ['designs:read']);
     $write = $this->mcpKey($user, ['designs:write']);
     $headers = function ($key) {
@@ -189,7 +189,7 @@ test('captions pagination rejects extreme pages instead of overflowing slice ari
     $user = User::factory()->create();
     $brand = Brand::factory()->for($user)->create();
     $design = app(StudioService::class)->create($user, $brand, ['name' => 'Página extrema', 'document' => captionDocument()]);
-    $this->actingAs($user)->getJson('/studio/designs/'.$design->id.'/captions?page=9223372036854775807')->assertUnprocessable();
+    $this->actingAs($user)->getJson('/studio/designs/'.$design->uuid.'/captions?page=9223372036854775807')->assertUnprocessable();
 });
 
 test('captions AV snapshot metadata satisfies the private font renderer contract', function () {
@@ -198,7 +198,7 @@ test('captions AV snapshot metadata satisfies the private font renderer contract
     $font = StudioFont::create(['user_id' => $user->id, 'brand_id' => $brand->id, 'name' => 'Propia', 'family' => 'Caption Family', 'status' => 'ready',
         'style' => 'normal', 'weight' => 400, 'format' => 'woff2', 'mime' => 'font/woff2', 'size' => 64, 'sha256' => str_repeat('a', 64), 'source_sha256' => str_repeat('a', 64), 'disk' => 'local', 'path' => 'fixture.woff2']);
     $doc = captionDocument();
-    $doc['timeline']['captions']['style'] += ['font_id' => $font->id, 'fontFamily' => $font->family];
+    $doc['timeline']['captions']['style'] += ['font_id' => $font->uuid, 'fontFamily' => $font->family];
     $design = app(StudioService::class)->create($user, $brand, ['name' => 'Fuente AV', 'document' => $doc]);
     $export = DesignExport::create(['user_id' => $user->id, 'brand_id' => $brand->id, 'design_id' => $design->id, 'revision' => 1, 'format' => 'mp4', 'pages' => ['page_1'], 'status' => 'pending']);
     $method = new ReflectionMethod(StudioAvProcess::class, 'metadata');
@@ -217,7 +217,7 @@ test('captions static server supplies private fonts and packages every selected 
     $font = StudioFont::create(['user_id' => $user->id, 'brand_id' => $brand->id, 'name' => 'Propia', 'family' => 'Space Grotesk', 'status' => 'ready',
         'style' => 'normal', 'weight' => 400, 'format' => 'woff2', 'mime' => 'font/woff2', 'size' => strlen($bytes), 'sha256' => hash('sha256', $bytes), 'source_sha256' => hash('sha256', $bytes), 'disk' => 'local', 'path' => $path]);
     $doc = captionDocument();
-    $doc['timeline']['captions']['style'] += ['font_id' => $font->id, 'fontFamily' => $font->family];
+    $doc['timeline']['captions']['style'] += ['font_id' => $font->uuid, 'fontFamily' => $font->family];
     if ($pageCount === 2) {
         $doc['pages'][] = [...$doc['pages'][0], 'id' => 'second'];
     }
@@ -232,7 +232,7 @@ test('captions static server supplies private fonts and packages every selected 
             return Process::result(output: $native->getOutput(), errorOutput: $native->getErrorOutput(), exitCode: $native->getExitCode());
         }
         $input = json_decode($process->input, true);
-        expect($input['fonts'][0]['id'] ?? null)->toBe($font->id);
+        expect($input['fonts'][0]['id'] ?? null)->toBe($font->uuid);
         expect($input['fonts'][0]['format'] ?? null)->toBe('woff2');
         $files = [];
         for ($i = 1; $i <= $pageCount; $i++) {
@@ -271,7 +271,7 @@ function reviewCaptionDesign(bool $collisions = false): array
         $doc['pages'][0]['elements'] = [['id' => 'import_1', 'type' => 'rect', 'x' => 0, 'y' => 0, 'width' => 10, 'height' => 10], ['id' => 'group', 'type' => 'group', 'x' => 0, 'y' => 0, 'width' => 20, 'height' => 20, 'elements' => [['id' => 'cue_2', 'type' => 'rect', 'x' => 0, 'y' => 0, 'width' => 10, 'height' => 10]]]];
         $audio = MediaAsset::factory()->for($user)->create(['kind' => 'audio', 'mime' => 'audio/wav', 'duration' => 2, 'audio_codec' => 'pcm_s16le']);
         StudioAsset::create(['user_id' => $user->id, 'brand_id' => $brand->id, 'media_asset_id' => $audio->id]);
-        $doc['timeline']['audio_tracks'] = [['id' => 'cue_3', 'asset_id' => $audio->id, 'start' => 0, 'duration' => 1]];
+        $doc['timeline']['audio_tracks'] = [['id' => 'cue_3', 'asset_id' => $audio->uuid, 'start' => 0, 'duration' => 1]];
     }
 
     return [$user, app(StudioService::class)->create($user, $brand, ['name' => 'Revisión1', 'document' => $doc])];
@@ -312,11 +312,11 @@ test('B3 imported IDs avoid the global document namespace', function (string $mo
 test('review import web and MCP default to append and replace only when explicitly requested', function () {
     [$user,$design] = reviewCaptionDesign(true);
     $this->actingAs($user);
-    $url = '/studio/designs/'.$design->id.'/captions';
+    $url = '/studio/designs/'.$design->uuid.'/captions';
     $this->patchJson($url, ['action' => 'import', 'revision' => 1, 'format' => 'srt', 'text' => reviewCaptionText()])->assertOk()->assertJsonPath('pagination.total', 4)->assertJsonPath('revision', 2);
-    [$error,$saved] = $this->callTool($this->mcpKey($user, ['designs:write']), 'manage_design_captions', ['action' => 'import', 'design_id' => $design->id, 'revision' => 2, 'format' => 'srt', 'text' => reviewCaptionText()]);
+    [$error,$saved] = $this->callTool($this->mcpKey($user, ['designs:write']), 'manage_design_captions', ['action' => 'import', 'design_id' => $design->uuid, 'revision' => 2, 'format' => 'srt', 'text' => reviewCaptionText()]);
     expect($error)->toBeFalse()->and($saved['pagination']['total'])->toBe(7)->and(array_column($saved['cues'], 'id'))->toContain('keep');
-    [$error,$replaced] = $this->callTool($this->mcpKey($user, ['designs:write']), 'manage_design_captions', ['action' => 'import', 'design_id' => $design->id, 'revision' => 3, 'format' => 'srt', 'text' => reviewCaptionText(), 'mode' => 'replace']);
+    [$error,$replaced] = $this->callTool($this->mcpKey($user, ['designs:write']), 'manage_design_captions', ['action' => 'import', 'design_id' => $design->uuid, 'revision' => 3, 'format' => 'srt', 'text' => reviewCaptionText(), 'mode' => 'replace']);
     expect($error)->toBeFalse()->and($replaced['pagination']['total'])->toBe(3)->and(array_column($replaced['cues'], 'id'))->not->toContain('keep');
     expect($design->refresh()->document['pages'][0]['id'])->toBe('cue_1');
 });

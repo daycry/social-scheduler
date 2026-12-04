@@ -42,7 +42,7 @@ test('the Studio index uses a fixed number of queries as the design list grows',
     $user = User::factory()->create();
     $brand = Brand::factory()->for($user)->create();
     $this->actingAs($user);
-    $url = route('studio.index', ['brand_id' => $brand->id]);
+    $url = route('studio.index', ['brand_id' => $brand->uuid]);
 
     $createDesign = fn (int $i) => Design::create([
         'user_id' => $user->id, 'brand_id' => $brand->id, 'name' => "Diseño {$i}",
@@ -70,7 +70,7 @@ test('the Sites index uses a fixed number of queries up to the brand limit', fun
     $user = User::factory()->create();
     $brand = Brand::factory()->for($user)->create();
     $this->actingAs($user);
-    $url = route('sites.index', ['brand_id' => $brand->id]);
+    $url = route('sites.index', ['brand_id' => $brand->uuid]);
     $sites = app(SiteService::class);
     $readIndex = fn (int $rows) => $this->get($url)->assertOk()->assertInertia(fn ($page) => $page
         ->component('Sites/Index')->has('sites', $rows)

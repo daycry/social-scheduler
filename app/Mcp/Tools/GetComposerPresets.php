@@ -35,6 +35,6 @@ class GetComposerPresets extends SchedulerTool
     {
         $brand = $this->brandFrom($request, $user);
 
-        return ['brand_id' => $brand->id, 'brand_name' => $brand->name, 'presets' => (object) app(ComposerPresetService::class)->forBrand($user, $brand)];
+        return ['brand_id' => $brand->uuid, 'brand_name' => $brand->name, 'presets' => (object) app(ComposerPresetService::class)->forBrand($user, $brand)];
     }
 }

@@ -23,9 +23,9 @@ beforeEach(function () {
 });
 
 test('McpInstagramAudio: agent can discover search and refresh a track without exposing credentials', function () {
-    [$error, $found] = $this->callTool($this->key, 'search_instagram_audio', ['account_id' => $this->account->id, 'q' => 'Track', 'type' => 'music']);
+    [$error, $found] = $this->callTool($this->key, 'search_instagram_audio', ['account_id' => $this->account->uuid, 'q' => 'Track', 'type' => 'music']);
     expect($error)->toBeFalse()->and($found['results'][0]['audio_id'])->toBe('11');
-    [$error, $track] = $this->callTool($this->key, 'get_instagram_audio', ['account_id' => $this->account->id, 'audio_id' => '11']);
+    [$error, $track] = $this->callTool($this->key, 'get_instagram_audio', ['account_id' => $this->account->uuid, 'audio_id' => '11']);
     expect($error)->toBeFalse()->and($track['track']['title'])->toBe('Track');
     $tools = $this->rpc($this->key, 'tools/list')->json('result.tools');
     expect(collect($tools)->pluck('name')->all())->toContain('search_instagram_audio', 'get_instagram_audio');
@@ -40,7 +40,7 @@ test('McpInstagramAudio: agent can request the next audio page with the same sea
         ['audio' => [['audio_id' => '11', 'title' => 'First']], 'paging' => ['cursors' => ['after' => 'PAGE-2']]],
         ['audio' => [['audio_id' => '22', 'title' => 'Later']]],
     ));
-    $args = ['account_id' => $this->account->id, 'q' => 'artist', 'type' => 'music'];
+    $args = ['account_id' => $this->account->uuid, 'q' => 'artist', 'type' => 'music'];
     [$error, $first] = $this->callTool($this->key, 'search_instagram_audio', $args);
     expect($error)->toBeFalse()->and($first['next_cursor'] ?? null)->toBeString();
     [$error, $next] = $this->callTool($this->key, 'search_instagram_audio', $args + ['cursor' => $first['next_cursor']]);
@@ -55,19 +55,19 @@ test('McpInstagramAudio: agent can request the next audio page with the same sea
 
 test('McpInstagramAudio: foreign accounts abilities and malformed identifiers cannot call Meta', function () {
     $other = SocialAccount::factory()->create();
-    [$error] = $this->callTool($this->key, 'search_instagram_audio', ['account_id' => $other->id]);
+    [$error] = $this->callTool($this->key, 'search_instagram_audio', ['account_id' => $other->uuid]);
     expect($error)->toBeTrue();
-    [$error] = $this->callTool($this->mcpKey($this->user, ['posts:read']), 'search_instagram_audio', ['account_id' => $this->account->id]);
+    [$error] = $this->callTool($this->mcpKey($this->user, ['posts:read']), 'search_instagram_audio', ['account_id' => $this->account->uuid]);
     expect($error)->toBeTrue();
-    [$error] = $this->callTool($this->key, 'get_instagram_audio', ['account_id' => $this->account->id, 'audio_id' => '../me']);
+    [$error] = $this->callTool($this->key, 'get_instagram_audio', ['account_id' => $this->account->uuid, 'audio_id' => '../me']);
     expect($error)->toBeTrue()->and($this->graph->calls)->toBeEmpty();
 });
 
 test('McpInstagramAudio: create get update and remove preserve the exact per-target selection', function () {
     $video = MediaAsset::factory()->video(duration: 30)->for($this->user)->create();
     $audio = ['audio_id' => '11', 'audio_volume' => 80, 'video_volume' => 20];
-    $args = ['brand_id' => $this->brand->id, 'schedule' => false, 'text' => 'Reel', 'media_ids' => [$video->id], 'targets' => [[
-        'account_id' => $this->account->id, 'content_type' => 'instagram_reel', 'options' => ['instagram_audio' => $audio],
+    $args = ['brand_id' => $this->brand->uuid, 'schedule' => false, 'text' => 'Reel', 'media_ids' => [$video->uuid], 'targets' => [[
+        'account_id' => $this->account->uuid, 'content_type' => 'instagram_reel', 'options' => ['instagram_audio' => $audio],
     ]]];
     [$error, $post] = $this->callTool($this->key, 'create_post', $args);
     expect($error)->toBeFalse()->and($post['targets'][0]['options']['instagram_audio'])->toBe($audio);
@@ -84,7 +84,7 @@ test('McpInstagramAudio: all six networks describe supported audio without promi
     foreach ([Network::Facebook, Network::TikTok, Network::YouTube, Network::Bluesky, Network::Threads] as $network) {
         SocialAccount::factory()->for($this->user)->create(['brand_id' => $this->brand->id, 'network' => $network, 'meta' => ['direct_post' => true]]);
     }
-    [$err, $data] = $this->callTool($this->key, 'list_accounts', ['brand_id' => $this->brand->id]);
+    [$err, $data] = $this->callTool($this->key, 'list_accounts', ['brand_id' => $this->brand->uuid]);
     $accounts = collect($data['accounts'])->keyBy('network');
     expect($err)->toBeFalse()->and($accounts)->toHaveCount(6);
     foreach ($accounts as $account) {
@@ -98,8 +98,8 @@ test('McpInstagramAudio: all six networks describe supported audio without promi
 
 test('McpInstagramAudio: agent can create read and update Instagram collaborators and AI', function () {
     $video = MediaAsset::factory()->video(duration: 30)->for($this->user)->create();
-    $args = ['brand_id' => $this->brand->id, 'schedule' => false, 'text' => 'Reel', 'media_ids' => [$video->id], 'targets' => [[
-        'account_id' => $this->account->id, 'content_type' => 'instagram_reel', 'options' => ['collaborators' => ['@Artist'], 'is_ai_generated' => true],
+    $args = ['brand_id' => $this->brand->uuid, 'schedule' => false, 'text' => 'Reel', 'media_ids' => [$video->uuid], 'targets' => [[
+        'account_id' => $this->account->uuid, 'content_type' => 'instagram_reel', 'options' => ['collaborators' => ['@Artist'], 'is_ai_generated' => true],
     ]]];
     [$error, $post] = $this->callTool($this->key, 'create_post', $args);
     expect($error)->toBeFalse()->and($post['targets'][0]['options'])->toBe(['collaborators' => ['artist'], 'is_ai_generated' => true]);
@@ -109,6 +109,6 @@ test('McpInstagramAudio: agent can create read and update Instagram collaborator
     $args['targets'][0]['options'] = ['collaborators' => [], 'is_ai_generated' => false];
     [$error, $updated] = $this->callTool($this->key, 'update_post', $args);
     expect($error)->toBeFalse()->and($updated['targets'][0]['options'])->toBe(['collaborators' => [], 'is_ai_generated' => false]);
-    [$error, $accounts] = $this->callTool($this->key, 'list_accounts', ['brand_id' => $this->brand->id]);
+    [$error, $accounts] = $this->callTool($this->key, 'list_accounts', ['brand_id' => $this->brand->uuid]);
     expect($error)->toBeFalse()->and($accounts['accounts'][0]['instagram_presets']['max_collaborators'])->toBe(3);
 });

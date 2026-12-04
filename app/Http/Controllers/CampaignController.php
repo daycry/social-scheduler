@@ -9,6 +9,7 @@ use App\Models\Campaign;
 use App\Services\CampaignAnalytics;
 use App\Services\CampaignService;
 use App\Support\CurrentBrand;
+use App\Support\PublicId;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,7 +30,7 @@ class CampaignController extends Controller
         $brand = CurrentBrand::resolve($request);
 
         return Inertia::render('Campaigns/Index', [
-            'brand' => $brand?->only(['id', 'name']),
+            'brand' => ($brand ? ['id' => $brand->uuid] + $brand->only(['name']) : null),
             'campaigns' => $brand
                 ? $this->campaigns->listForBrand($request->user(), $brand->id)->map(fn (Campaign $c) => $this->campaigns->toArray($c))->values()
                 : [],
@@ -37,7 +38,7 @@ class CampaignController extends Controller
     }
 
     /** Panel de la campaña (C-03, CA-11): KPIs agregados, desglose por red, serie diaria y posts. La de otro usuario responde 404 (UserScope). */
-    public function show(Request $request, int $id): Response
+    public function show(Request $request, string $id): Response
     {
         $campaign = $this->find($id);
         $this->authorize('view', $campaign);
@@ -51,28 +52,28 @@ class CampaignController extends Controller
 
         return Inertia::render('Campaigns/Show', [
             'campaign' => $this->campaigns->toArray($campaign),
-            'brand' => Brand::ownedBy($request->user()->id)->find($campaign->brand_id)?->only(['id', 'name']),
+            'brand' => $campaign->brand ? ['id' => $campaign->brand->uuid, 'name' => $campaign->brand->name] : null,
             'summary' => $summary,
         ]);
     }
 
     public function store(CampaignRequest $request): RedirectResponse
     {
-        $this->campaigns->create($request->user(), $request->validated());
+        $this->campaigns->create($request->user(), PublicId::resolveFields($request->validated(), Brand::ownedBy($request->user()->id), ['brand_id']));
 
         return back()->with('success', 'Campaña creada.');
     }
 
-    public function update(CampaignRequest $request, int $id): RedirectResponse
+    public function update(CampaignRequest $request, string $id): RedirectResponse
     {
         $campaign = $this->find($id);
         $this->authorize('update', $campaign);
-        $this->campaigns->update($campaign, $request->validated());
+        $this->campaigns->update($campaign, PublicId::resolveFields($request->validated(), Brand::ownedBy($request->user()->id), ['brand_id']));
 
         return back()->with('success', 'Campaña actualizada.');
     }
 
-    public function archive(Request $request, int $id): RedirectResponse
+    public function archive(Request $request, string $id): RedirectResponse
     {
         $campaign = $this->find($id);
         $this->authorize('update', $campaign);
@@ -82,7 +83,7 @@ class CampaignController extends Controller
         return back()->with('success', $archived ? 'Campaña archivada.' : 'Campaña restaurada.');
     }
 
-    public function destroy(int $id): RedirectResponse
+    public function destroy(string $id): RedirectResponse
     {
         $campaign = $this->find($id);
         $this->authorize('delete', $campaign);
@@ -92,8 +93,8 @@ class CampaignController extends Controller
     }
 
     /** Con UserScope, como el resto del proyecto: la campaña de otro usuario responde 404 (no revela que existe, CWE-204). */
-    private function find(int $id): Campaign
+    private function find(string $id): Campaign
     {
-        return Campaign::findOrFail($id);
+        return Campaign::query()->where('uuid', $id)->firstOrFail();
     }
 }

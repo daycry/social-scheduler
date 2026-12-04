@@ -60,21 +60,21 @@ test('el compositor ofrece los cuatro tipos de Threads con su limite de 500 y el
 });
 
 test('el calendario, el dashboard y las pestanas listan Threads entre las redes ofrecidas', function () {
-    $this->actingAs($this->user)->get(route('calendar.index', ['brand_id' => $this->brand->id]))
+    $this->actingAs($this->user)->get(route('calendar.index', ['brand_id' => $this->brand->uuid]))
         ->assertInertia(fn (Assert $page) => $page->where('networks', fn ($n) => collect($n)->pluck('value')->contains('threads')));
 
     $this->actingAs($this->user)->get(route('dashboard.network', ['network' => 'threads']))->assertOk();
 });
 
 test('el MCP lista la cuenta con sus tipos y create_post valida los 500 caracteres contando los emojis por bytes', function () {
-    [$err, $data] = $this->callTool($this->key, 'list_accounts', ['brand_id' => $this->brand->id]);
+    [$err, $data] = $this->callTool($this->key, 'list_accounts', ['brand_id' => $this->brand->uuid]);
     $threads = collect($data['accounts'])->firstWhere('network', 'threads');
     expect($err)->toBeFalse()->and($threads['available'])->toBeTrue()
         ->and($threads['content_types'])->toBe(['threads_text', 'threads_image', 'threads_video', 'threads_carousel']);
 
     $args = fn (string $text) => [
-        'brand_id' => $this->brand->id, 'text' => $text, 'scheduled_at' => '2026-11-02 10:00', 'schedule' => true,
-        'targets' => [['account_id' => $this->th->id, 'content_type' => 'threads_text']],
+        'brand_id' => $this->brand->uuid, 'text' => $text, 'scheduled_at' => '2026-11-02 10:00', 'schedule' => true,
+        'targets' => [['account_id' => $this->th->uuid, 'content_type' => 'threads_text']],
     ];
 
     [$err] = $this->callTool($this->key, 'create_post', $args(str_repeat('a', 500)));
@@ -92,7 +92,7 @@ test('el informe CSV incluye Threads: interacciones y seguidores, y las visualiz
         'metrics' => array_merge(Metric::blankAccount(), [Metric::PROFILE_VIEWS => 40, Metric::INTERACTIONS => 18, Metric::FOLLOWERS => 321]),
     ]);
 
-    $csv = $this->actingAs($this->user)->get(route('exports.analytics', ['brand_id' => $this->brand->id, 'from' => '2026-10-01', 'to' => '2026-10-10']))->streamedContent();
+    $csv = $this->actingAs($this->user)->get(route('exports.analytics', ['brand_id' => $this->brand->uuid, 'from' => '2026-10-01', 'to' => '2026-10-10']))->streamedContent();
 
     expect($csv)->toContain('"Threads";"Interacciones";"flujo";18;')
         ->and($csv)->toContain('"Threads";"Seguidores";"acumulado";321;')
@@ -144,16 +144,16 @@ test('con THREADS_ENABLED=false Threads desaparece de Conexiones, del compositor
             ->missing('limits.threads_text')
             ->where('accounts', fn ($a) => collect($a)->firstWhere('network', 'threads')['available'] === false));
 
-    $this->actingAs($this->user)->get(route('calendar.index', ['brand_id' => $this->brand->id]))
+    $this->actingAs($this->user)->get(route('calendar.index', ['brand_id' => $this->brand->uuid]))
         ->assertInertia(fn (Assert $page) => $page->where('networks', fn ($n) => ! collect($n)->pluck('value')->contains('threads')));
 
-    [, $data] = $this->callTool($this->key, 'list_accounts', ['brand_id' => $this->brand->id]);
+    [, $data] = $this->callTool($this->key, 'list_accounts', ['brand_id' => $this->brand->uuid]);
     $threads = collect($data['accounts'])->firstWhere('network', 'threads');
     expect($threads['available'])->toBeFalse()->and($threads['content_types'])->toBe([]);
 
     [$err, $msg] = $this->callTool($this->key, 'create_post', [
-        'brand_id' => $this->brand->id, 'text' => 'Hola', 'scheduled_at' => '2026-11-02 10:00', 'schedule' => true,
-        'targets' => [['account_id' => $this->th->id, 'content_type' => 'threads_text']],
+        'brand_id' => $this->brand->uuid, 'text' => 'Hola', 'scheduled_at' => '2026-11-02 10:00', 'schedule' => true,
+        'targets' => [['account_id' => $this->th->uuid, 'content_type' => 'threads_text']],
     ]);
     expect($err)->toBeTrue()->and($msg)->toContain('Threads no esta disponible');
     expect(Post::withoutUserScope()->count())->toBe(0);
@@ -164,7 +164,7 @@ test('sin THREADS_APP_ID la red tambien desaparece (no configurada)', function (
     app()->forgetInstance(ConnectorRegistry::class);
 
     expect(Network::offered())->not->toContain(Network::Threads);
-    [, $data] = $this->callTool($this->key, 'list_accounts', ['brand_id' => $this->brand->id]);
+    [, $data] = $this->callTool($this->key, 'list_accounts', ['brand_id' => $this->brand->uuid]);
     expect(collect($data['accounts'])->firstWhere('network', 'threads')['available'])->toBeFalse();
 });
 
@@ -185,7 +185,7 @@ test('reschedule rechaza un destino de Threads si la red esta apagada y no mueve
 test('regresion: las otras redes siguen igual con Threads apagado', function () {
     thsOff();
 
-    [, $data] = $this->callTool($this->key, 'list_accounts', ['brand_id' => $this->brand->id]);
+    [, $data] = $this->callTool($this->key, 'list_accounts', ['brand_id' => $this->brand->uuid]);
     $ig = collect($data['accounts'])->firstWhere('network', 'instagram');
 
     expect($ig['available'])->toBeTrue()->and($ig['content_types'])->toContain('instagram_image')

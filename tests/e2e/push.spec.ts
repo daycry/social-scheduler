@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { artisan, axeSeriousCritical, e2eUser, expectNoOverflow, loginAs, watch } from './helpers';
+import { artisan, q, axeSeriousCritical, e2eUser, expectNoOverflow, loginAs, watch } from './helpers';
 
 async function preparePushFixture(page: Page, user: { email: string }) {
     const fixture = artisan(String.raw`
@@ -141,15 +141,15 @@ test('E2E-20 · la colisión de otro propietario muestra el mensaje genérico y 
     page,
 }, info) => {
     const user = e2eUser(info.project.name);
-    let foreignId: number | null = null;
+    let foreignId: string | null = null;
     try {
         await preparePushFixture(page, user);
         const seed =
             artisan(String.raw`$u=App\Models\User::factory()->create(['email'=>'push-foreign-'.Illuminate\Support\Str::uuid().'@example.test']);
             $f=json_decode(file_get_contents(storage_path('push-on')),true);
             app(App\Services\Push\PushSubscriptions::class)->subscribe($u,['endpoint'=>'https://push.example.test/browser','keys'=>['p256dh'=>$f['public'],'auth'=>'AgICAgICAgICAgICAgICAg'],'device_name'=>'Dispositivo ajeno']);
-            echo 'FOREIGN:'.$u->id;`);
-        foreignId = Number(seed.match(/FOREIGN:(\d+)/)![1]);
+            echo 'FOREIGN:'.$u->uuid;`);
+        foreignId = seed.match(/FOREIGN:([a-f0-9-]{36})/)![1];
         await loginAs(page, user);
         const errors = watch(page);
         await page.goto('/profile/notifications');
@@ -161,7 +161,7 @@ test('E2E-20 · la colisión de otro propietario muestra el mensaje genérico y 
         await expect(activate).toBeEnabled();
         expect(
             artisan(
-                String.raw`$u=App\Models\User::where('email','${user.email}')->firstOrFail();echo 'OWN:'.App\Models\PushSubscription::ownedBy($u->id)->count();echo 'FOREIGN:'.App\Models\PushSubscription::ownedBy(${foreignId})->count();`,
+                String.raw`$u=App\Models\User::where('email','${user.email}')->firstOrFail();echo 'OWN:'.App\Models\PushSubscription::ownedBy($u->id)->count();$foreign=App\Models\User::where('uuid', ${q(foreignId)})->firstOrFail();echo 'FOREIGN:'.App\Models\PushSubscription::ownedBy($foreign)->count();`,
             ),
         ).toContain('OWN:0FOREIGN:1');
         await expectNoOverflow(page);
@@ -169,7 +169,8 @@ test('E2E-20 · la colisión de otro propietario muestra el mensaje genérico y 
         expect(errors.errors).toEqual([]);
     } finally {
         try {
-            if (foreignId !== null) artisan(String.raw`App\Models\User::findOrFail(${foreignId})->delete();`);
+            if (foreignId !== null)
+                artisan(String.raw`App\Models\User::where('uuid', '${foreignId}')->firstOrFail()->delete();`);
         } finally {
             clearPushFixture();
         }

@@ -15,6 +15,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\Support\McpClient;
 
 uses(McpClient::class);
@@ -54,13 +55,13 @@ test('1. aprobar la version que vio el aprobador no aprueba una version editada 
     $v2 = $post->fresh()->approval_signature;
     expect($v2)->not->toBe($v1)->and($post->fresh()->approval_status)->toBe('pendiente');
 
-    $this->actingAs($this->approver)->postJson(route('workflow.approval.approve', $post->id), ['signature' => $v1])->assertStatus(409)->assertJsonPath('message', fn ($m) => str_contains($m, 'cambiado'));
-    $this->actingAs($this->approver)->postJson(route('workflow.approval.reject', $post->id), ['signature' => $v1, 'comment' => 'x'])->assertStatus(409);
+    $this->actingAs($this->approver)->postJson(route('workflow.approval.approve', $post->uuid), ['signature' => $v1])->assertStatus(409)->assertJsonPath('message', fn ($m) => str_contains($m, 'cambiado'));
+    $this->actingAs($this->approver)->postJson(route('workflow.approval.reject', $post->uuid), ['signature' => $v1, 'comment' => 'x'])->assertStatus(409);
     expect($post->fresh()->approval_status)->toBe('pendiente');
     // Sin firma tampoco se aprueba a ciegas.
-    $this->actingAs($this->approver)->postJson(route('workflow.approval.approve', $post->id))->assertStatus(422);
+    $this->actingAs($this->approver)->postJson(route('workflow.approval.approve', $post->uuid))->assertStatus(422);
 
-    $this->actingAs($this->approver)->postJson(route('workflow.approval.approve', $post->id), ['signature' => $v2])->assertOk()->assertJsonPath('post.approval_status', 'aprobado');
+    $this->actingAs($this->approver)->postJson(route('workflow.approval.approve', $post->uuid), ['signature' => $v2])->assertOk()->assertJsonPath('post.approval_status', 'aprobado');
 });
 
 test('1. por API y MCP tambien exigen la firma', function () {
@@ -70,10 +71,10 @@ test('1. por API y MCP tambien exigen la firma', function () {
     $key = $this->approver->createToken('k', ['posts:approve'])->plainTextToken;
 
     app('auth')->forgetGuards();
-    $this->withToken($key)->postJson("/api/v1/posts/{$post->id}/approval/approve", ['signature' => $old])->assertStatus(409);
-    [$err, $msg] = $this->callTool($key, 'approve_post', ['post_id' => $post->id, 'signature' => $old]);
+    $this->withToken($key)->postJson("/api/v1/posts/{$post->uuid}/approval/approve", ['signature' => $old])->assertStatus(409);
+    [$err, $msg] = $this->callTool($key, 'approve_post', ['post_id' => $post->uuid, 'signature' => $old]);
     expect($err)->toBeTrue()->and($msg)->toContain('409');
-    [$ok] = $this->callTool($key, 'approve_post', ['post_id' => $post->id, 'signature' => $post->fresh()->approval_signature]);
+    [$ok] = $this->callTool($key, 'approve_post', ['post_id' => $post->uuid, 'signature' => $post->fresh()->approval_signature]);
     expect($ok)->toBeFalse();
 });
 
@@ -84,8 +85,8 @@ test('1. el lote de aprobar exige las firmas y cada elemento se valida con la su
     $sigB = $b->fresh()->approval_signature;
     rfEdit($b, 'cambiado');
 
-    $this->actingAs($this->approver)->postJson(route('workflow.batch'), ['action' => 'approve', 'post_ids' => [$a->id]])->assertStatus(422);
-    $res = $this->actingAs($this->approver)->postJson(route('workflow.batch'), ['action' => 'approve', 'post_ids' => [$a->id, $b->id], 'signatures' => [$a->id => $sigA, $b->id => $sigB]])->assertOk();
+    $this->actingAs($this->approver)->postJson(route('workflow.batch'), ['action' => 'approve', 'post_ids' => [$a->uuid]])->assertStatus(422);
+    $res = $this->actingAs($this->approver)->postJson(route('workflow.batch'), ['action' => 'approve', 'post_ids' => [$a->uuid, $b->uuid], 'signatures' => [$a->uuid => $sigA, $b->uuid => $sigB]])->assertOk();
     expect($res->json('ok'))->toBe(1)->and($b->fresh()->approval_status)->toBe('pendiente')->and($a->fresh()->approval_status)->toBe('aprobado');
 });
 
@@ -95,16 +96,16 @@ test('2. aprobar y rechazar por API/MCP exigen la ability posts:approve, no bast
     $write = $this->approver->createToken('w', ['posts:write'])->plainTextToken;
 
     app('auth')->forgetGuards();
-    $this->withToken($write)->postJson("/api/v1/posts/{$post->id}/approval/approve", ['signature' => $sig])->assertForbidden();
-    [$e1] = $this->callTool($write, 'approve_post', ['post_id' => $post->id, 'signature' => $sig]);
-    [$e2] = $this->callTool($write, 'reject_post', ['post_id' => $post->id, 'comment' => 'x', 'signature' => $sig]);
-    [$e3] = $this->callTool($write, 'batch_posts', ['action' => 'approve', 'post_ids' => [$post->id], 'signatures' => [(string) $post->id => $sig]]);
+    $this->withToken($write)->postJson("/api/v1/posts/{$post->uuid}/approval/approve", ['signature' => $sig])->assertForbidden();
+    [$e1] = $this->callTool($write, 'approve_post', ['post_id' => $post->uuid, 'signature' => $sig]);
+    [$e2] = $this->callTool($write, 'reject_post', ['post_id' => $post->uuid, 'comment' => 'x', 'signature' => $sig]);
+    [$e3] = $this->callTool($write, 'batch_posts', ['action' => 'approve', 'post_ids' => [$post->uuid], 'signatures' => [(string) $post->id => $sig]]);
     app('auth')->forgetGuards();
-    $this->withToken($write)->postJson('/api/v1/posts/batch', ['action' => 'approve', 'post_ids' => [$post->id], 'signatures' => [$post->id => $sig]])->assertForbidden();
+    $this->withToken($write)->postJson('/api/v1/posts/batch', ['action' => 'approve', 'post_ids' => [$post->uuid], 'signatures' => [$post->uuid => $sig]])->assertForbidden();
     expect([$e1, $e2, $e3])->toBe([true, true, true])->and($post->fresh()->approval_status)->toBe('pendiente');
 
     $approve = $this->approver->createToken('a', ['posts:approve'])->plainTextToken;
-    [$ok] = $this->callTool($approve, 'approve_post', ['post_id' => $post->id, 'signature' => $sig]);
+    [$ok] = $this->callTool($approve, 'approve_post', ['post_id' => $post->uuid, 'signature' => $sig]);
     expect($ok)->toBeFalse()->and($post->fresh()->approval_status)->toBe('aprobado');
     expect(Abilities::keys())->toContain('posts:approve');
 });
@@ -132,13 +133,13 @@ test('4. batch_posts e invitar por MCP comparten el limite de 10/min por usuario
     expect($last[0])->toBeTrue()->and($last[1])->toContain('429');
 
     for ($i = 0; $i < 11; $i++) {
-        $last = $this->callTool($key, 'manage_brand_collaborators', ['action' => 'invite', 'brand_id' => $this->brand->id, 'email' => "n$i@ejemplo.test"]);
+        $last = $this->callTool($key, 'manage_brand_collaborators', ['action' => 'invite', 'brand_id' => $this->brand->uuid, 'email' => "n$i@ejemplo.test"]);
     }
     expect($last[0])->toBeTrue()->and($last[1])->toContain('429');
 });
 
 test('5. una clave reservada sin respuesta por un proceso muerto caduca en 5 minutos', function () {
-    $body = ['action' => 'cancel', 'post_ids' => [999999]];
+    $body = ['action' => 'cancel', 'post_ids' => [(string) Str::uuid7()]];
     $row = IdempotencyKey::query()->create(['user_id' => $this->owner->id, 'scope' => 'post-batch', 'key' => 'muerta', 'request_hash' => hash('sha256', json_encode($body))]);
 
     $this->actingAs($this->owner)->postJson(route('workflow.batch'), $body, ['Idempotency-Key' => 'muerta'])->assertStatus(409);
@@ -148,11 +149,11 @@ test('5. una clave reservada sin respuesta por un proceso muerto caduca en 5 min
 });
 
 test('6. starts_on no puede estar mas de un anio en el pasado y una serie antigua sin fin no itera desde el origen', function () {
-    $input = ['brand_id' => $this->brand->id, 'frequency' => 'diaria', 'time_local' => '10:00', 'starts_on' => '2024-01-01', 'text' => 'S', 'media' => [], 'targets' => [['account_id' => $this->fb->id, 'content_type' => 'facebook_text']]];
+    $input = ['brand_id' => $this->brand->uuid, 'frequency' => 'diaria', 'time_local' => '10:00', 'starts_on' => '2024-01-01', 'text' => 'S', 'media' => [], 'targets' => [['account_id' => $this->fb->uuid, 'content_type' => 'facebook_text']]];
     $res = $this->actingAs($this->owner)->postJson(route('workflow.series.store'), $input)->assertStatus(422);
     expect(json_encode($res->json('errors')))->toContain('anio');
 
-    $series = app(SeriesService::class)->create($this->owner, $this->brand, ['starts_on' => '2025-12-01'] + $input);
+    $series = app(SeriesService::class)->create($this->owner, $this->brand, ['starts_on' => '2025-12-01', 'targets' => [['account_id' => $this->fb->id, 'content_type' => 'facebook_text']]] + $input);
     $dates = app(SeriesService::class)->dates($series, CarbonImmutable::parse('2026-11-12'));
     expect($dates[0])->toBeGreaterThanOrEqual('2026-11-02')->and(end($dates))->toBe('2026-11-12');
     expect(PostSeries::withoutUserScope()->count())->toBe(1);
@@ -161,21 +162,21 @@ test('6. starts_on no puede estar mas de un anio en el pasado y una serie antigu
 test('invitar o retirar aprobadores por API y MCP exige posts:approve; posts:write no basta y listar sigue con posts:read', function () {
     $write = $this->owner->createToken('w', ['posts:write', 'posts:read'])->plainTextToken;
     $approve = $this->owner->createToken('a', ['posts:approve', 'posts:read'])->plainTextToken;
-    $url = "/api/v1/brands/{$this->brand->id}/collaborators";
+    $url = "/api/v1/brands/{$this->brand->uuid}/collaborators";
 
     app('auth')->forgetGuards();
     $this->withToken($write)->postJson($url, ['email' => 'nuevo@ejemplo.test'])->assertForbidden();
     app('auth')->forgetGuards();
-    $this->withToken($write)->deleteJson("$url/1")->assertForbidden();
-    [$denied] = $this->callTool($write, 'manage_brand_collaborators', ['action' => 'invite', 'brand_id' => $this->brand->id, 'email' => 'nuevo@ejemplo.test']);
-    [$deniedRevoke] = $this->callTool($write, 'manage_brand_collaborators', ['action' => 'revoke', 'brand_id' => $this->brand->id, 'collaborator_id' => 1]);
-    [$list] = $this->callTool($write, 'manage_brand_collaborators', ['action' => 'list', 'brand_id' => $this->brand->id]);
+    $this->withToken($write)->deleteJson($url.'/'.(string) Str::uuid7())->assertForbidden();
+    [$denied] = $this->callTool($write, 'manage_brand_collaborators', ['action' => 'invite', 'brand_id' => $this->brand->uuid, 'email' => 'nuevo@ejemplo.test']);
+    [$deniedRevoke] = $this->callTool($write, 'manage_brand_collaborators', ['action' => 'revoke', 'brand_id' => $this->brand->uuid, 'collaborator_id' => 1]);
+    [$list] = $this->callTool($write, 'manage_brand_collaborators', ['action' => 'list', 'brand_id' => $this->brand->uuid]);
     app('auth')->forgetGuards();
     $this->withToken($write)->getJson($url)->assertOk();
     expect([$denied, $deniedRevoke, $list])->toBe([true, true, false]);
 
     app('auth')->forgetGuards();
     $this->withToken($approve)->postJson($url, ['email' => 'nuevo@ejemplo.test'])->assertStatus(202);
-    [$ok] = $this->callTool($approve, 'manage_brand_collaborators', ['action' => 'invite', 'brand_id' => $this->brand->id, 'email' => 'otro@ejemplo.test']);
+    [$ok] = $this->callTool($approve, 'manage_brand_collaborators', ['action' => 'invite', 'brand_id' => $this->brand->uuid, 'email' => 'otro@ejemplo.test']);
     expect($ok)->toBeFalse();
 });

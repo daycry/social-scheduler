@@ -1,3 +1,4 @@
+import { isPublicId } from './public-id.js';
 /** Private, pinned dataset resources for one brand/editor/export lifetime. */
 import { parseDatasetTable } from './dataset-table.js';
 import { normalizeChartBinding } from './chart-binding.js';
@@ -20,7 +21,8 @@ function fields(value, expected) {
 }
 function reference(value) {
     const out = fields(value, ['id', 'revision', 'sha256']);
-    for (const key of ['id', 'revision']) if (!Number.isSafeInteger(out[key]) || out[key] < 1) fail('positive safe identity required.');
+    if (!isPublicId(out.id)) fail('dataset UUID required.');
+    if (!Number.isSafeInteger(out.revision) || out.revision < 1) fail('positive safe revision required.');
     if (typeof out.sha256 !== 'string' || out.sha256.length !== 64 || !/^[a-f0-9]{64}$/.test(out.sha256)) fail('invalid SHA-256.');
     return Object.freeze(out);
 }
@@ -38,7 +40,7 @@ function waitFor(promise, signal) {
     });
 }
 export function createChartResources({ brandId, fetchImpl = globalThis.fetch, descriptors = [], offline: offlineRequested = false }) {
-    if (!Number.isSafeInteger(brandId) || brandId < 1 || typeof fetchImpl !== 'function') fail('brand and fetch required.');
+    if (!isPublicId(brandId) || typeof fetchImpl !== 'function') fail('brand and fetch required.');
     const origin = new URL(globalThis.location?.href ?? fail('HTTP origin required.'));
     if (!['http:', 'https:'].includes(origin.protocol)) fail('HTTP origin required.');
     function ownURL(value) {

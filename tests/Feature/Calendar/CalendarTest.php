@@ -52,10 +52,10 @@ test('Calendar: la semana muestra cada publicacion en su fecha y hora local con 
                 ->has('targets', 1, fn (Assert $target) => $target->hasAll(['network', 'network_label', 'account_name',
                     'content_type', 'content_label', 'status', 'status_label', 'error_message', 'status_note', 'external_url',
                     'manual', 'manual_pending'])))
-            ->where('items.0.id', $mon->id)->where('items.0.local_date', '2026-11-02')->where('items.0.local_time', '09:30')
+            ->where('items.0.id', $mon->uuid)->where('items.0.local_date', '2026-11-02')->where('items.0.local_time', '09:30')
             ->where('items.0.status', 'programada')->where('items.0.editable', true)
             ->where('items.0.targets.0.network', 'instagram')->where('items.0.targets.0.status', 'programada')
-            ->where('items.1.id', $thu->id)->where('items.1.local_time', '18:00')
+            ->where('items.1.id', $thu->uuid)->where('items.1.local_time', '18:00')
             ->where('prev', '2026-10-28')->where('next', '2026-11-11'));
 });
 
@@ -76,9 +76,9 @@ test('Calendar: filtra por marca y por red', function () {
     $get = fn (array $q) => $this->actingAs($this->user)->get(route('calendar.index', $q + ['view' => 'week', 'date' => '2026-11-03']));
 
     $get([])->assertInertia(fn (Assert $p) => $p->has('items', 3));
-    $get(['brand_id' => $this->brandA->id])->assertInertia(fn (Assert $p) => $p->has('items', 2)->where('items.0.brand_name', 'Marca A'));
+    $get(['brand_id' => $this->brandA->uuid])->assertInertia(fn (Assert $p) => $p->has('items', 2)->where('items.0.brand_name', 'Marca A'));
     $get(['network' => 'instagram'])->assertInertia(fn (Assert $p) => $p->has('items', 2));
-    $get(['brand_id' => $this->brandA->id, 'network' => 'facebook'])->assertInertia(fn (Assert $p) => $p->has('items', 1)->where('items.0.text', 'A-FB')->has('items.0.targets', 1));
+    $get(['brand_id' => $this->brandA->uuid, 'network' => 'facebook'])->assertInertia(fn (Assert $p) => $p->has('items', 1)->where('items.0.text', 'A-FB')->has('items.0.targets', 1));
 });
 
 test('Calendar: la hora se muestra en la zona horaria de la marca filtrada', function () {
@@ -86,7 +86,7 @@ test('Calendar: la hora se muestra en la zona horaria de la marca filtrada', fun
     $acc = SocialAccount::factory()->for($this->user)->create(['brand_id' => $ny->id, 'network' => Network::Instagram]);
     schedulePost('2026-11-03 09:00', $ny, $acc); // schedulePost usa $brand->timezone: 09:00 hora de Nueva York
 
-    $this->actingAs($this->user)->get(route('calendar.index', ['brand_id' => $ny->id, 'view' => 'week', 'date' => '2026-11-03']))
+    $this->actingAs($this->user)->get(route('calendar.index', ['brand_id' => $ny->uuid, 'view' => 'week', 'date' => '2026-11-03']))
         ->assertInertia(fn (Assert $p) => $p->where('timezone', 'America/New_York')->where('items.0.local_time', '09:00'));
 });
 
@@ -105,8 +105,8 @@ test('Calendar: la lista muestra el estado por red, borradores sin fecha, busque
         ->where('undated.0.local_time', null)->where('undated.0.local_datetime', null)
         ->where('items.0.targets.0.status', 'fallida')->where('items.0.targets.0.error_message', 'Instagram rechazo el video')
         ->where('items.0.editable', true));
-    $get(['q' => 'otono'])->assertInertia(fn (Assert $p) => $p->has('items', 1)->where('items.0.id', $ok->id));
-    $get(['status' => 'fallida'])->assertInertia(fn (Assert $p) => $p->has('items', 1)->where('items.0.id', $ok->id));
+    $get(['q' => 'otono'])->assertInertia(fn (Assert $p) => $p->has('items', 1)->where('items.0.id', $ok->uuid));
+    $get(['status' => 'fallida'])->assertInertia(fn (Assert $p) => $p->has('items', 1)->where('items.0.id', $ok->uuid));
     $get(['status' => 'programada'])->assertInertia(fn (Assert $p) => $p->has('items', 1)->where('items.0.text', 'Otra cosa'));
 });
 
@@ -152,12 +152,12 @@ test('Calendar: aislamiento, nunca aparecen publicaciones de otro usuario ni se 
     $theirs = app(PostService::class)->create($other, $otherBrand, ['text' => 'Ajena', 'scheduled_at' => '2026-11-05 10:00', 'schedule' => true, 'media' => [$otherImg->id], 'targets' => [['account_id' => $otherAcc->id, 'content_type' => 'instagram_image']]]);
 
     $this->actingAs($this->user)->get(route('calendar.index', ['view' => 'week', 'date' => '2026-11-05']))
-        ->assertInertia(fn (Assert $p) => $p->has('items', 1)->where('items.0.id', $mine->id)->has('brands', 2));
-    $this->actingAs($this->user)->get(route('calendar.index', ['brand_id' => $otherBrand->id]))->assertNotFound();
+        ->assertInertia(fn (Assert $p) => $p->has('items', 1)->where('items.0.id', $mine->uuid)->has('brands', 2));
+    $this->actingAs($this->user)->get(route('calendar.index', ['brand_id' => $otherBrand->uuid]))->assertNotFound();
     $this->actingAs($this->user)->patch(route('posts.reschedule', $theirs), ['scheduled_at' => '2026-11-20T10:00'])->assertNotFound();
 
     $this->actingAs($other)->get(route('calendar.index', ['view' => 'week', 'date' => '2026-11-05']))
-        ->assertInertia(fn (Assert $p) => $p->has('items', 1)->where('items.0.id', $theirs->id));
+        ->assertInertia(fn (Assert $p) => $p->has('items', 1)->where('items.0.id', $theirs->uuid));
 });
 
 test('Calendar: parametros invalidos y acceso sin sesion', function () {

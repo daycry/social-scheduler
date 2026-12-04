@@ -33,8 +33,8 @@ function discovery(int $followers = 1000, int $media = 50, string $username = 'r
 test('Competitors: anadir consulta Business Discovery con Bearer y guarda el primer snapshot', function () {
     $this->graph->on('GET', '#^17841400000000001$#', discovery());
 
-    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->id, 'username' => '@Rival'])
-        ->assertRedirect(route('competitors.index', ['brand_id' => $this->brand->id]))->assertSessionHasNoErrors();
+    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->uuid, 'username' => '@Rival'])
+        ->assertRedirect(route('competitors.index', ['brand_id' => $this->brand->uuid]))->assertSessionHasNoErrors();
 
     $call = $this->graph->calls[0];
     expect($call['authorization'])->toBe('Bearer TOKEN-IG')
@@ -49,7 +49,7 @@ test('Competitors: anadir consulta Business Discovery con Bearer y guarda el pri
 test('Competitors: usuario inexistente o no profesional -> error legible y no se crea nada', function () {
     $this->graph->on('GET', '#^17841400000000001$#', FakeGraph::error(110, 'Invalid user id', 2207013));
 
-    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->id, 'username' => 'personal'])
+    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->uuid, 'username' => 'personal'])
         ->assertSessionHasErrors(['username' => 'No encontramos esa cuenta o no es una cuenta profesional (Business/Creator) de Instagram.']);
 
     expect(Competitor::query()->count())->toBe(0);
@@ -57,21 +57,21 @@ test('Competitors: usuario inexistente o no profesional -> error legible y no se
 
 test('Competitors: validacion del usuario (inyeccion en fields), duplicado, propia cuenta, sin Instagram y tope', function () {
     foreach (['bad)name', 'a b', 'x{followers_count}', str_repeat('a', 31), 'ñandú'] as $bad) {
-        $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->id, 'username' => $bad])->assertSessionHasErrors('username');
+        $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->uuid, 'username' => $bad])->assertSessionHasErrors('username');
     }
     expect($this->graph->calls)->toBe([]);
 
-    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->id, 'username' => '@Mi_Cuenta'])->assertSessionHasErrors(['username' => 'Esa es tu propia cuenta.']);
+    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->uuid, 'username' => '@Mi_Cuenta'])->assertSessionHasErrors(['username' => 'Esa es tu propia cuenta.']);
 
     $this->graph->on('GET', '#^17841400000000001$#', discovery());
-    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->id, 'username' => 'rival'])->assertSessionHasNoErrors();
-    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->id, 'username' => 'RIVAL'])->assertSessionHasErrors(['username' => 'Ya sigues a esa cuenta.']);
+    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->uuid, 'username' => 'rival'])->assertSessionHasNoErrors();
+    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->uuid, 'username' => 'RIVAL'])->assertSessionHasErrors(['username' => 'Ya sigues a esa cuenta.']);
 
     config(['social.competitors.max_per_brand' => 1]);
-    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->id, 'username' => 'otro'])->assertSessionHasErrors('username');
+    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->uuid, 'username' => 'otro'])->assertSessionHasErrors('username');
 
     $empty = Brand::factory()->for($this->user)->create();
-    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $empty->id, 'username' => 'otro'])
+    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $empty->uuid, 'username' => 'otro'])
         ->assertSessionHasErrors(['username' => 'Conecta una cuenta de Instagram activa en esta marca para comparar.']);
 });
 
@@ -84,7 +84,7 @@ test('Competitors: errores de Meta (credenciales, limite, permisos) se traducen 
     $expected = ['Tu cuenta de Instagram necesita reconectarse.', 'Instagram no responde ahora mismo. Intentalo de nuevo en unos minutos.', 'Instagram rechazo la consulta. Revisa los permisos de la cuenta conectada.'];
     foreach (['a1', 'a2', 'a3'] as $i => $u) {
         SocialAccount::withoutUserScope()->whereKey($this->ig->id)->update(['status' => SocialAccount::STATUS_ACTIVE]); // el primer error la marca para reconectar
-        $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->id, 'username' => $u])->assertSessionHasErrors(['username' => $expected[$i]]);
+        $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->uuid, 'username' => $u])->assertSessionHasErrors(['username' => $expected[$i]]);
     }
     expect(Competitor::query()->count())->toBe(0);
 });
@@ -165,9 +165,9 @@ test('Competitors: aislamiento — marca ajena 404, competidor ajeno 404 y no ap
     $oc->brand_id = $otherBrand->id;
     $oc->save();
 
-    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $otherBrand->id, 'username' => 'rival'])->assertNotFound();
+    $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $otherBrand->uuid, 'username' => 'rival'])->assertNotFound();
     $this->actingAs($this->user)->delete(route('competitors.destroy', $oc))->assertNotFound();
-    $this->actingAs($this->user)->get(route('competitors.index', ['brand_id' => $otherBrand->id]))->assertOk()->assertDontSee('rival_secreto');
+    $this->actingAs($this->user)->get(route('competitors.index', ['brand_id' => $otherBrand->uuid]))->assertOk()->assertDontSee('rival_secreto');
     expect(Competitor::withoutUserScope()->whereKey($oc->id)->exists())->toBeTrue();
 
     $mine = new Competitor(['username' => 'mio']);

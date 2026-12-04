@@ -45,7 +45,7 @@ test('un MP4 de un host de Giphy crea un asset pendiente con source=giphy y enco
     Queue::fake();
     $res = importGif(GIPHY_MP4)->assertStatus(202)->assertJsonPath('asset.status', 'pendiente')->assertJsonPath('asset.source', 'giphy');
 
-    $asset = MediaAsset::withoutUserScope()->findOrFail($res->json('asset.id'));
+    $asset = MediaAsset::withoutUserScope()->where('uuid', $res->json('asset.id'))->firstOrFail();
     expect($asset->source)->toBe('giphy')->and($asset->original_name)->toBe('giphy-abc123.mp4')->and($asset->source_ref)->toBe(GIPHY_MP4);
     Queue::assertPushed(ImportRemoteMedia::class, fn ($j) => $j->assetId === $asset->id && $j->reference === GIPHY_MP4 && $j->queue === 'media');
 });
@@ -98,7 +98,7 @@ test('E: la importacion no se fia de la URL del cliente: pide el GIF a Giphy por
 
     $res = importGif('https://media2.giphy.com/media/zzz999/giphy.mp4')->assertStatus(202);
 
-    $asset = MediaAsset::withoutUserScope()->findOrFail($res->json('asset.id'));
+    $asset = MediaAsset::withoutUserScope()->where('uuid', $res->json('asset.id'))->firstOrFail();
     expect($asset->source_ref)->toBe('https://i.giphy.com/media/zzz999/giphy.mp4');
     Http::assertSent(fn ($r) => str_starts_with($r->url(), 'https://api.giphy.com/v1/gifs/zzz999'));
 });

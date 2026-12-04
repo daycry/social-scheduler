@@ -3,8 +3,10 @@
 namespace App\Mcp\Tools;
 
 use App\Mcp\Abilities;
+use App\Models\Post;
 use App\Models\User;
 use App\Services\PostWorkflowActions;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -26,13 +28,15 @@ class RejectPost extends SchedulerTool
 
     public function schema(JsonSchema $schema): array
     {
-        return ['post_id' => $schema->integer()->min(1)->description('ID de la publicacion')->required(), 'comment' => $schema->string()->description('Motivo del rechazo (obligatorio, hasta 2000 caracteres)')->required(), 'signature' => $schema->string()->description('content_signature revisada; si el contenido cambio responde 409')->required()];
+        return ['post_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la publicación')->required(), 'comment' => $schema->string()->description('Motivo del rechazo (obligatorio, hasta 2000 caracteres)')->required(), 'signature' => $schema->string()->description('content_signature revisada; si el contenido cambio responde 409')->required()];
     }
 
     protected function run(Request $request, User $user): array
     {
         $actions = app(PostWorkflowActions::class);
 
-        return $actions->reject($user, (int) $request->get('post_id'), $request->get('comment'), $request->get('signature'));
+        $postId = PublicId::query(Post::withoutUserScope(), $request->get('post_id'), 'post_id')->firstOrFail()->id;
+
+        return $actions->reject($user, $postId, $request->get('comment'), $request->get('signature'));
     }
 }

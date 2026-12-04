@@ -10,13 +10,13 @@ export interface InboxFilters {
 }
 
 export interface InboxNote {
-    id: number;
+    id: string;
     body: string;
     at: string | null;
 }
 
 export interface InboxComment {
-    id: number;
+    id: string;
     network: string;
     author: string | null;
     text: string | null;
@@ -25,14 +25,14 @@ export interface InboxComment {
     hidden: boolean;
     closed: boolean;
     can_hide: boolean;
-    assigned_user_id: number | null;
+    assigned_user_id: string | null;
     labels: string[];
     notes: InboxNote[];
     is_reply: boolean;
     account: string | null;
     post_text: string | null;
     post_url: string | null;
-    my_replies: { id: number; text: string | null; at: string | null }[];
+    my_replies: { id: string; text: string | null; at: string | null }[];
 }
 
 export interface InboxPage {
@@ -42,8 +42,8 @@ export interface InboxPage {
 }
 
 export interface InboxAccount {
-    id: number;
-    brand_id: number;
+    id: string;
+    brand_id: string;
     network: string;
     name: string;
     can_read: boolean;
@@ -64,7 +64,7 @@ export interface InboxCoverage {
 }
 
 export interface SavedReply {
-    id: number;
+    id: string;
     title: string;
     body: string;
 }

@@ -7,7 +7,7 @@ import { downloadBlob } from '@/Studio/download';
 import { createDatasetClient } from '@/Studio/dataset-client';
 import * as tableCore from '@/Studio/dataset-table';
 
-const props = defineProps({ modelValue: Boolean, brandId: Number, brandName: { type: String, default: '' }, selectable: { type: Boolean, default: false }, relatedDialogLoading: Boolean, relatedDialogError: String });
+const props = defineProps({ modelValue: Boolean, brandId: String, brandName: { type: String, default: '' }, selectable: { type: Boolean, default: false }, relatedDialogLoading: Boolean, relatedDialogError: String });
 const emit = defineEmits(['update:modelValue', 'changed', 'select-chart']);
 const client = createDatasetClient({ createAssembler: tableCore.createDatasetAssembler, tableChunks: tableCore.datasetTableChunks });
 const ask = useConfirm();

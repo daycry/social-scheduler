@@ -40,7 +40,7 @@ beforeEach(function () {
     $this->user = User::factory()->create();
     $this->brand = Brand::factory()->for($this->user)->create();
     $this->actingAs($this->user);
-    $this->createUrl = '/brands/'.$this->brand->id.'/studio/designs';
+    $this->createUrl = '/brands/'.$this->brand->uuid.'/studio/designs';
 });
 
 test('Studio: a board with a table and a connector is saved and reopened unchanged', function () {
@@ -91,13 +91,13 @@ test('Studio API: the same board document is accepted and returned through the b
     $key = $this->mcpKey($this->user, ['designs:read', 'designs:write']);
     $headers = ['Authorization' => 'Bearer '.$key];
     $document = boardDocument([boardTable(), boardConnector()]);
-    $created = $this->postJson('/api/v1/brands/'.$this->brand->id.'/designs', ['name' => 'Pizarra API', 'document' => $document], $headers)->assertCreated()->json();
+    $created = $this->postJson('/api/v1/brands/'.$this->brand->uuid.'/designs', ['name' => 'Pizarra API', 'document' => $document], $headers)->assertCreated()->json();
     app('auth')->forgetGuards();
     $this->getJson('/api/v1/designs/'.$created['id'], $headers)->assertOk()->assertJsonPath('document', $document);
     app('auth')->forgetGuards();
     $bad = $document;
     $bad['pages'][0]['elements'][1]['route'] = 'curved';
-    $this->postJson('/api/v1/brands/'.$this->brand->id.'/designs', ['name' => 'Mala', 'document' => $bad], $headers)->assertUnprocessable();
+    $this->postJson('/api/v1/brands/'.$this->brand->uuid.'/designs', ['name' => 'Mala', 'document' => $bad], $headers)->assertUnprocessable();
 });
 
 function linkedBoard(): array
@@ -121,7 +121,7 @@ test('Studio automation: template, instantiate and variants relink connectors to
         expect($from)->toBe($elements[0]['id'])->and($to)->toBe($elements[1]['id'])
             ->and($elements[0]['id'])->not->toBe('forma_1');
     };
-    $url = '/studio/designs/'.$source->id;
+    $url = '/studio/designs/'.$source->uuid;
     $template = $this->postJson($url.'/template', ['revision' => 1])->assertCreated()->json('design');
     $check($template);
     $check($this->postJson('/studio/designs/'.$template['id'].'/instantiate', ['revision' => 1])->assertCreated()->json('design'));
@@ -130,7 +130,7 @@ test('Studio automation: template, instantiate and variants relink connectors to
     }
     app('auth')->forgetGuards();
     $key = $this->mcpKey($this->user, ['designs:read', 'designs:write']);
-    [$error, $result] = $this->callTool($key, 'manage_design', ['action' => 'template', 'design_id' => $source->id, 'revision' => 1]);
+    [$error, $result] = $this->callTool($key, 'manage_design', ['action' => 'template', 'design_id' => $source->uuid, 'revision' => 1]);
     expect($error)->toBeFalse();
     $check($result['design']);
 });
@@ -139,7 +139,7 @@ test('Studio automation: a connector pointing outside its page loses that end wh
     $document = linkedBoard();
     $document['pages'][0]['elements'][2]['to'] = 'otra_pagina';
     $source = app(StudioService::class)->create($this->user, $this->brand, ['name' => 'Pizarra', 'document' => $document]);
-    $design = $this->postJson('/studio/designs/'.$source->id.'/template', ['revision' => 1])->assertCreated()->json('design');
+    $design = $this->postJson('/studio/designs/'.$source->uuid.'/template', ['revision' => 1])->assertCreated()->json('design');
     [$elements, $from, $to] = linkedEnds($design['document']);
     expect($from)->toBe($elements[0]['id'])->and($to)->toBeNull();
 });
@@ -166,7 +166,7 @@ test('Studio: a page may hold at most 2000 table cells', function () {
 
 test('Studio automation: resizing scales connector points, not its transform', function () {
     $source = app(StudioService::class)->create($this->user, $this->brand, ['name' => 'Pizarra', 'document' => linkedBoard()]);
-    $design = $this->postJson('/studio/designs/'.$source->id.'/resize', ['revision' => 1, 'width' => 6400, 'height' => 3600])->assertOk()->json('design');
+    $design = $this->postJson('/studio/designs/'.$source->uuid.'/resize', ['revision' => 1, 'width' => 6400, 'height' => 3600])->assertOk()->json('design');
     $connector = $design['document']['pages'][0]['elements'][2];
     expect($connector['points'])->toEqual([[0, 0], [300, 0], [300, 240], [600, 240]])
         ->and($connector['width'])->toEqual(600)->and($connector['height'])->toEqual(240)
@@ -177,7 +177,7 @@ test('Studio automation: resizing scales connector points, not its transform', f
 
 test('Studio automation: resizing scales the stroke width of connectors like the shapes', function () {
     $source = app(StudioService::class)->create($this->user, $this->brand, ['name' => 'Pizarra', 'document' => linkedBoard()]);
-    $design = $this->postJson('/studio/designs/'.$source->id.'/resize', ['revision' => 1, 'width' => 6400, 'height' => 3600])->assertOk()->json('design');
+    $design = $this->postJson('/studio/designs/'.$source->uuid.'/resize', ['revision' => 1, 'width' => 6400, 'height' => 3600])->assertOk()->json('design');
     expect($design['document']['pages'][0]['elements'][2]['strokeWidth'])->toEqual(8);
 });
 

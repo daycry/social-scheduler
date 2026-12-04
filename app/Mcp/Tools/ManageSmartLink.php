@@ -7,6 +7,7 @@ use App\Models\SmartLink;
 use App\Models\SmartLinkBlock;
 use App\Models\User;
 use App\Services\SmartLinkService;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -39,16 +40,16 @@ class ManageSmartLink extends SchedulerTool
             'slug' => $schema->string()->description('save: de 3 a 40 caracteres, minusculas, numeros y guiones; unico en toda la instalacion'),
             'title' => $schema->string()->description('save: titulo (hasta 100 caracteres)'),
             'bio' => $schema->string()->description('save: descripcion (hasta 300 caracteres)'),
-            'avatar_media_id' => $schema->integer()->description('save: id de una imagen propia de list_media'),
+            'avatar_media_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la imagen de avatar propia que devuelve list_media'),
             'theme_color' => $schema->string()->description('save: color #rrggbb'),
             'theme_mode' => $schema->string()->enum(['light', 'dark']),
             'published' => $schema->boolean()->description('save: visible al publico. Sin indicarlo, un SmartLink nuevo queda sin publicar y uno existente conserva su estado'),
             'blocks' => $schema->array()->items($schema->object([
-                'id' => $schema->integer()->description('Id del bloque existente (conserva sus clics)'),
+                'id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del bloque. Id del bloque existente (conserva sus clics)'),
                 'type' => $schema->string()->enum(SmartLinkBlock::TYPES)->required(),
                 'label' => $schema->string(),
                 'url' => $schema->string(),
-                'media_id' => $schema->integer(),
+                'media_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del recurso multimedia'),
                 'data' => $schema->object()->description('Datos del tipo (items, cta, consent, count)'),
                 'visible_from' => $schema->string()->description('Hora local de la marca AAAA-MM-DDTHH:MM'),
                 'visible_until' => $schema->string()->description('Hora local de la marca AAAA-MM-DDTHH:MM'),
@@ -66,7 +67,7 @@ class ManageSmartLink extends SchedulerTool
 
         if ($action === 'save') {
             $data = $request->validate(SmartLinkService::rules($current?->id), SmartLinkService::MESSAGES);
-            $link = $links->save($user, $brand, $data);
+            $link = $links->save($user, $brand, SmartLinkService::internalPayload($user, $current, $data));
 
             return $links->present($link->load('blocks'), $brand);
         }

@@ -3,6 +3,7 @@
 namespace App\Services\Studio;
 
 use App\Models\Brand;
+use App\Models\Studio\StudioDataset;
 use App\Models\User;
 use App\Support\Ownership;
 use Illuminate\Validation\ValidationException;
@@ -42,9 +43,12 @@ final class StudioCharts
         }
         self::check(count($references) <= 32, 'document', 'Demasiadas referencias de datos.');
         $bytes = 0;
+        $datasetIds = StudioDataset::ownedBy($user->id)->where('brand_id', $brand->id)
+            ->whereIn('uuid', array_column(array_column($references, 'ref'), 'id'))->pluck('id', 'uuid');
         foreach ($references as &$entry) {
             $ref = $entry['ref'];
-            $metadata = $this->actions->authorizedRevisionInfo((int) $user->id, (int) $brand->id, $ref['id'], $ref['revision']);
+            abort_unless(isset($datasetIds[$ref['id']]), 404);
+            $metadata = $this->actions->authorizedRevisionInfo((int) $user->id, (int) $brand->id, $datasetIds[$ref['id']], $ref['revision']);
             self::check(hash_equals($metadata['sha256'], $ref['sha256']), 'document', 'La huella de la revisión no coincide.');
             $entry['rows'] = (int) $metadata['row_count'];
             $bytes += (int) $metadata['json_bytes'];
@@ -64,7 +68,7 @@ final class StudioCharts
         self::check($total <= 200000, 'document', 'El documento supera el presupuesto de gráficos.');
         foreach ($references as $entry) {
             $ref = $entry['ref'];
-            $table = $this->datasets->read((int) $user->id, (int) $brand->id, $ref['id'], $ref['revision']);
+            $table = $this->datasets->read((int) $user->id, (int) $brand->id, $datasetIds[$ref['id']], $ref['revision']);
             foreach ($entry['selections'] as [$spec, $path]) {
                 $this->selection($table, $spec, $path);
             }

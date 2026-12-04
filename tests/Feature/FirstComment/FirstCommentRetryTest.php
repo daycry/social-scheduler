@@ -42,7 +42,9 @@ function frTarget(User $user, Brand $brand, SocialAccount $account, FirstComment
 
 function frUrl(PostTarget $t, string $suffix = ''): string
 {
-    return "/posts/{$t->post_id}/targets/{$t->id}/first-comment".$suffix;
+    $postUuid = Post::withoutUserScope()->whereKey($t->post_id)->value('uuid');
+
+    return "/posts/{$postUuid}/targets/{$t->uuid}/first-comment".$suffix;
 }
 
 test('editar un comentario fallido cambia solo el texto del comentario', function () {
@@ -116,7 +118,7 @@ test('un destino de otro post no se alcanza por la ruta de este', function () {
     $a = frTarget($this->user, $this->brand, $this->account);
     $b = frTarget($this->user, $this->brand, $this->account);
 
-    $this->actingAs($this->user)->patch("/posts/{$a->post_id}/targets/{$b->id}/first-comment", ['first_comment' => 'x'])->assertNotFound();
+    $this->actingAs($this->user)->patch("/posts/{$a->post->uuid}/targets/{$b->uuid}/first-comment", ['first_comment' => 'x'])->assertNotFound();
 });
 
 test('un fallo definitivo del comentario crea el aviso in-app y no el de no_admitido', function () {

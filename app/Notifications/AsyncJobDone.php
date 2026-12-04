@@ -34,8 +34,8 @@ class AsyncJobDone extends Notification
             'title' => $this->title,
             'message' => $this->message,
             'excerpt' => mb_substr($this->subject, 0, 80),
-            'brand_id' => $this->brandId,
-            'url' => $this->url,
+            'brand_id' => AsyncJobReferences::brandUuid($this->brandId),
+            'url' => AsyncJobReferences::url($this->url),
         ];
     }
 }

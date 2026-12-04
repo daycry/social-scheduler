@@ -25,7 +25,7 @@ beforeEach(function () {
 });
 
 test('Library: guardar un post copia texto, media y destinos', function () {
-    $this->actingAs($this->user)->post(route('library.store'), ['name' => 'Plantilla 1', 'post_id' => $this->post->id])
+    $this->actingAs($this->user)->post(route('library.store'), ['name' => 'Plantilla 1', 'post_id' => $this->post->uuid])
         ->assertRedirect(route('library.index'));
 
     $t = PostTemplate::query()->firstOrFail();
@@ -35,7 +35,7 @@ test('Library: guardar un post copia texto, media y destinos', function () {
 });
 
 test('Library: usar la plantilla crea un BORRADOR (no programado) y abre el editor', function () {
-    $this->actingAs($this->user)->post(route('library.store'), ['name' => 'P', 'post_id' => $this->post->id]);
+    $this->actingAs($this->user)->post(route('library.store'), ['name' => 'P', 'post_id' => $this->post->uuid]);
     $t = PostTemplate::query()->firstOrFail();
 
     $resp = $this->actingAs($this->user)->post(route('library.use', $t));
@@ -48,7 +48,7 @@ test('Library: usar la plantilla crea un BORRADOR (no programado) y abre el edit
 });
 
 test('Library: al usar se descartan destinos cuya cuenta ya no existe y se conserva el contenido', function () {
-    $this->actingAs($this->user)->post(route('library.store'), ['name' => 'P', 'post_id' => $this->post->id]);
+    $this->actingAs($this->user)->post(route('library.store'), ['name' => 'P', 'post_id' => $this->post->uuid]);
     $t = PostTemplate::query()->firstOrFail();
     $this->ig->forceFill(['status' => SocialAccount::STATUS_DISCONNECTED])->save();
 
@@ -59,11 +59,11 @@ test('Library: al usar se descartan destinos cuya cuenta ya no existe y se conse
 });
 
 test('Library: plantilla de solo texto, validacion de nombre y limite por usuario', function () {
-    $this->actingAs($this->user)->post(route('library.store'), ['name' => 'Solo texto', 'brand_id' => $this->brand->id, 'text' => 'Hola'])->assertRedirect(route('library.index'));
+    $this->actingAs($this->user)->post(route('library.store'), ['name' => 'Solo texto', 'brand_id' => $this->brand->uuid, 'text' => 'Hola'])->assertRedirect(route('library.index'));
     expect(PostTemplate::query()->count())->toBe(1);
 
-    $this->actingAs($this->user)->post(route('library.store'), ['brand_id' => $this->brand->id])->assertSessionHasErrors('name');
-    $this->actingAs($this->user)->post(route('library.store'), ['name' => str_repeat('x', 121), 'brand_id' => $this->brand->id])->assertSessionHasErrors('name');
+    $this->actingAs($this->user)->post(route('library.store'), ['brand_id' => $this->brand->uuid])->assertSessionHasErrors('name');
+    $this->actingAs($this->user)->post(route('library.store'), ['name' => str_repeat('x', 121), 'brand_id' => $this->brand->uuid])->assertSessionHasErrors('name');
     $this->actingAs($this->user)->post(route('library.store'), ['name' => 'Sin origen'])->assertSessionHasErrors('brand_id');
 });
 
@@ -82,15 +82,15 @@ test('Library: aislamiento — plantillas, posts y marcas ajenas responden 404 y
 
     $this->actingAs($this->user)->post(route('library.use', $otherTemplate))->assertNotFound();
     $this->actingAs($this->user)->delete(route('library.destroy', $otherTemplate))->assertNotFound();
-    $this->actingAs($this->user)->post(route('library.store'), ['name' => 'robo', 'post_id' => $otherPost->id])->assertNotFound();
-    $this->actingAs($this->user)->post(route('library.store'), ['name' => 'robo', 'brand_id' => $otherBrand->id])->assertNotFound();
+    $this->actingAs($this->user)->post(route('library.store'), ['name' => 'robo', 'post_id' => $otherPost->uuid])->assertNotFound();
+    $this->actingAs($this->user)->post(route('library.store'), ['name' => 'robo', 'brand_id' => $otherBrand->uuid])->assertNotFound();
 
     $this->actingAs($this->user)->get(route('library.index'))->assertOk()->assertDontSee('Secreta')->assertDontSee('texto privado');
     expect(PostTemplate::withoutUserScope()->where('user_id', $other->id)->count())->toBe(1);
 });
 
 test('Library: eliminar la plantilla no toca la publicacion original', function () {
-    $this->actingAs($this->user)->post(route('library.store'), ['name' => 'P', 'post_id' => $this->post->id]);
+    $this->actingAs($this->user)->post(route('library.store'), ['name' => 'P', 'post_id' => $this->post->uuid]);
     $t = PostTemplate::query()->firstOrFail();
 
     $this->actingAs($this->user)->delete(route('library.destroy', $t))->assertRedirect(route('library.index'));

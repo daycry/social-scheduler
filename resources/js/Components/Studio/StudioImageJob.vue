@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { studioRequest } from '@/Studio/api';
 
-const props = defineProps({ brandId: Number, sourceId: Number, sourceName: String, requestToken: Number });
+const props = defineProps({ brandId: String, sourceId: String, sourceName: String, requestToken: Number });
 const emit = defineEmits(['busy', 'ready', 'add', 'close']);
 const job = ref(null);
 const error = ref('');

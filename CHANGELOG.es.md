@@ -5,6 +5,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Sin publicar]
 
+### Changed — Identificadores públicos de recursos
+
+- **Cambio incompatible.** Las rutas web, la API, MCP, los cuerpos de webhooks y las referencias de los documentos del Estudio usan cadenas UUID v7 como identificadores públicos. Los identificadores enteros dejan de aceptarse. Los enlaces antiguos de correo y los marcadores que contienen un identificador entero dejan de funcionar.
+
 ### Added — máscaras y perspectiva en el Estudio
 
 - Las imágenes, vídeos y formas admiten máscaras de trazado SVG, estrella, polígono y corazón. Las imágenes, textos y rectángulos admiten perspectiva en los ejes X e Y desde **Propiedades** y MCP.

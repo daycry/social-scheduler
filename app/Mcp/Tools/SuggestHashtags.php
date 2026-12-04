@@ -42,6 +42,6 @@ class SuggestHashtags extends SchedulerTool
         $raw = $request->get('network');
         $network = filled($raw) ? (Network::tryFrom((string) $raw) ?? throw new InvalidArgumentException('Red no valida.')) : null;
 
-        return ['brand_id' => $brand->id, 'brand_name' => $brand->name] + app(HashtagStats::class)->suggest($user, $brand, $network);
+        return ['brand_id' => $brand->uuid, 'brand_name' => $brand->name] + app(HashtagStats::class)->suggest($user, $brand, $network);
     }
 }

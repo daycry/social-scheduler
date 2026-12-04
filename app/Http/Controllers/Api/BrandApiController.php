@@ -18,17 +18,17 @@ class BrandApiController extends ApiController
             ->map(fn (Brand $b) => $this->present($b))->values()->all()]);
     }
 
-    public function show(Request $request, int $brand): JsonResponse
+    public function show(Request $request, string $brand): JsonResponse
     {
         return $this->respond($request, 'get_brand', 'brand', $brand, fn () => $this->present($this->ownedBrand($request, $brand)));
     }
 
-    public function accounts(Request $request, int $brand, SocialAccountService $accounts, AccountPresenter $presenter): JsonResponse
+    public function accounts(Request $request, string $brand, SocialAccountService $accounts, AccountPresenter $presenter): JsonResponse
     {
         return $this->respond($request, 'list_accounts', 'brand', $brand, function () use ($request, $brand, $accounts, $presenter) {
             $brand = $this->ownedBrand($request, $brand);
 
-            return ['brand_id' => $brand->id, 'brand_name' => $brand->name, 'accounts' => $accounts->listForBrand($request->user(), $brand)
+            return ['brand_id' => $brand->uuid, 'brand_name' => $brand->name, 'accounts' => $accounts->listForBrand($request->user(), $brand)
                 ->map(fn ($a) => $presenter->present($a))->values()->all()];
         });
     }
@@ -36,6 +36,6 @@ class BrandApiController extends ApiController
     /** @return array<string, mixed> */
     private function present(Brand $b): array
     {
-        return ['id' => $b->id, 'name' => $b->name, 'description' => $b->description, 'timezone' => $b->timezone];
+        return ['id' => $b->uuid, 'name' => $b->name, 'description' => $b->description, 'timezone' => $b->timezone];
     }
 }

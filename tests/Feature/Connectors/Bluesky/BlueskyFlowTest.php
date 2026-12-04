@@ -106,7 +106,7 @@ test('CA-02/CA-03: texto con facets e imagenes, programado y publicado por el jo
 
 test('CA-02: 301 grafemas se rechaza al validar y al programar, con el mismo mensaje', function () {
     $account = flowConnect();
-    $body = ['text' => str_repeat('a', 301), 'scheduled_at' => now()->addHour()->toIso8601String(), 'schedule' => true, 'media' => [], 'targets' => [['account_id' => $account->id, 'content_type' => 'bluesky_post']]];
+    $body = ['text' => str_repeat('a', 301), 'scheduled_at' => now()->addHour()->toIso8601String(), 'schedule' => true, 'media' => [], 'targets' => [['account_id' => $account->uuid, 'content_type' => 'bluesky_post']]];
     $message = 'El texto tiene 301 caracteres y una publicacion de Bluesky admite como maximo 300.';
 
     $this->postJson(route('brands.posts.validate', $this->brand), $body)->assertOk()->assertJsonPath('errors', ['targets.0' => [$message]]);

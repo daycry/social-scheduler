@@ -1,3 +1,4 @@
+const uuid = id => `01938900-0000-7000-8000-${String(id).padStart(12, '0')}`;
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newElement } from '../../resources/js/Studio/document.js';
@@ -6,8 +7,8 @@ import { compileAudiovisual, audioStateAt } from '../../resources/js/Studio/audi
 const doc = (pages, tracks = [], fps = 30) => ({ schema_version: 2, width: 100, height: 100,
     timeline: { fps, audio_tracks: tracks }, pages });
 const page = (id, duration, elements = [], transition) => ({ id, duration, background: '#ffffff', elements, ...(transition ? { transition } : {}) });
-const asset = (id, duration = 10, kind = 'audio') => ({ id, duration, kind, audio_codec: 'pcm_s16le', status: 'listo' });
-const track = (id, asset_id, start, duration, rest = {}) => ({ id, asset_id, start, duration, ...rest });
+const asset = (id, duration = 10, kind = 'audio') => ({ id: uuid(id), duration, kind, audio_codec: 'pcm_s16le', status: 'listo' });
+const track = (id, asset_id, start, duration, rest = {}) => ({ id, asset_id: uuid(asset_id), start, duration, ...rest });
 
 test('segments cover the accumulated project exactly once in frames and PCM samples', () => {
     for (const fps of [12, 15, 24, 25, 30, 50, 60]) {
@@ -27,7 +28,7 @@ test('segments cover the accumulated project exactly once in frames and PCM samp
 });
 
 test('inherited video windows preserve source phase and envelope instead of restarting at the group boundary', () => {
-    const video = newElement('video', { id: 'v', asset_id: 1, timing: { start: 0.5, duration: 3 },
+    const video = newElement('video', { id: 'v', asset_id: '01938900-0000-7000-8000-000000000001', timing: { start: 0.5, duration: 3 },
         trimStart: 1, trimEnd: 7, sourceOffset: 0.3, playbackRate: 2, volume: 0.5,
         gainPoints: [{ time: 0, value: 0 }, { time: 3, value: 1 }] });
     const group = newElement('group', { id: 'g', timing: { start: 1, duration: 1 }, elements: [video] });
@@ -43,7 +44,7 @@ test('inherited video windows preserve source phase and envelope instead of rest
 
 test('page audio crossfades on the same accumulated clock while global music stays continuous', () => {
     for (const type of ['fade', 'slide_left', 'slide_right']) {
-        const layer = (id, asset_id) => newElement('video', { id, asset_id });
+        const layer = (id, asset_id) => newElement('video', { id, asset_id: uuid(asset_id) });
         const plan = compileAudiovisual(doc([page('a', 2, [layer('v1', 1)], { type, duration: 1 }),
             page('b', 2, [layer('v2', 2)])], [track('music', 3, 0, 3, { volume: 0.25 })]),
         [asset(1, 10, 'video'), asset(2, 10, 'video'), asset(3)]);
@@ -67,12 +68,12 @@ test('audio source trim, offset, slow rate, loop and EOF use a semi-open interva
 });
 
 test('muted, silent, invisible and non-intersecting video layers never become audio inputs', () => {
-    const layers = [newElement('video', { id: 'mute', asset_id: 1, muted: true }),
-        newElement('video', { id: 'audible', asset_id: 1, volume: 0.5 }),
-        newElement('video', { id: 'zero', asset_id: 1, volume: 0 }), newElement('video', { id: 'silent', asset_id: 2 }),
-        newElement('group', { id: 'hidden', visible: false, elements: [newElement('video', { id: 'hidden_child', asset_id: 99 })] }),
+    const layers = [newElement('video', { id: 'mute', asset_id: '01938900-0000-7000-8000-000000000001', muted: true }),
+        newElement('video', { id: 'audible', asset_id: '01938900-0000-7000-8000-000000000001', volume: 0.5 }),
+        newElement('video', { id: 'zero', asset_id: '01938900-0000-7000-8000-000000000001', volume: 0 }), newElement('video', { id: 'silent', asset_id: '01938900-0000-7000-8000-000000000002' }),
+        newElement('group', { id: 'hidden', visible: false, elements: [newElement('video', { id: 'hidden_child', asset_id: '01938900-0000-7000-8000-000000000099' })] }),
         newElement('group', { id: 'disjoint', timing: { start: 0, duration: 1 }, elements: [
-            newElement('video', { id: 'late', asset_id: 99, timing: { start: 2, duration: 1 } }),
+            newElement('video', { id: 'late', asset_id: '01938900-0000-7000-8000-000000000099', timing: { start: 2, duration: 1 } }),
         ] })];
     const plan = compileAudiovisual(doc([page('p', 4, layers)]), [asset(1, 10, 'video'), { ...asset(2, 10, 'video'), audio_codec: null }]);
     assert.deepEqual(plan.audio.map(input => input.id), ['audible']);

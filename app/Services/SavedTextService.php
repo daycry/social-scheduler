@@ -37,7 +37,7 @@ class SavedTextService
      */
     public function query(User $user, ?int $brandId = null): Builder
     {
-        return SavedText::ownedBy($user->id)->with('brand:id,name')
+        return SavedText::ownedBy($user->id)->with('brand:id,uuid,name')
             ->when($brandId, fn (Builder $q) => $q->where(fn ($w) => $w->whereNull('brand_id')->orWhere('brand_id', $brandId)))
             ->latest('id');
     }
@@ -87,6 +87,6 @@ class SavedTextService
     /** @return array<string, mixed> */
     public function toArray(SavedText $t): array
     {
-        return ['id' => $t->id, 'kind' => $t->kind, 'title' => $t->title, 'body' => $t->body, 'brand_id' => $t->brand_id, 'brand' => $t->brand?->name];
+        return ['id' => $t->uuid, 'kind' => $t->kind, 'title' => $t->title, 'body' => $t->body, 'brand_id' => $t->brand?->uuid, 'brand' => $t->brand?->name];
     }
 }

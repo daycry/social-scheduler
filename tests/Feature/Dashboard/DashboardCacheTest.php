@@ -39,7 +39,7 @@ test('dashboard reuses cached snapshots and invalidates only the brand that coll
     $route = $networkPage ? 'dashboard.network' : 'dashboard';
     $metric = $networkPage ? 'detail.metrics' : 'summary.cards';
     $url = fn (Brand $brand) => route($route, [
-        'brand_id' => $brand->id, 'from' => $day->toDateString(), 'to' => $day->toDateString(),
+        'brand_id' => $brand->uuid, 'from' => $day->toDateString(), 'to' => $day->toDateString(),
     ] + ($networkPage ? ['network' => 'instagram'] : []));
 
     $this->actingAs($user)->get($url($brand))->assertOk();
@@ -83,7 +83,7 @@ test('dashboard sees a historical batch even when a later write fails', function
         '2026-10-02' => [Metric::VIEWS => 12],
     ]);
     app(ConnectorRegistry::class)->registerInsights(Network::Facebook, $reader);
-    $url = route('dashboard', ['brand_id' => $brand->id, 'from' => '2026-10-01', 'to' => '2026-10-02']);
+    $url = route('dashboard', ['brand_id' => $brand->uuid, 'from' => '2026-10-01', 'to' => '2026-10-02']);
     $assertViews = fn (?int $views) => $this->get($url)->assertOk()->assertInertia(fn (Assert $page) => $page
         ->where('summary.cards', fn ($cards) => collect($cards)->firstWhere('key', Metric::VIEWS)['total'] === $views));
 
@@ -130,7 +130,7 @@ test('a warm network view still reads account names and publication metrics live
     $user = User::factory()->create();
     $brand = Brand::factory()->for($user)->create();
     $account = SocialAccount::factory()->for($user)->for($brand)->create(['network' => Network::Instagram]);
-    $url = route('dashboard.network', ['network' => 'instagram', 'brand_id' => $brand->id, 'from' => '2026-10-01', 'to' => '2026-10-02']);
+    $url = route('dashboard.network', ['network' => 'instagram', 'brand_id' => $brand->uuid, 'from' => '2026-10-01', 'to' => '2026-10-02']);
     $this->actingAs($user)->get($url)->assertOk();
 
     $account->update(['name' => 'Cuenta renombrada']);

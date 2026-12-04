@@ -32,7 +32,7 @@ beforeEach(function () {
     $this->brand = Brand::factory()->for($this->user)->create();
     $this->actingAs($this->user);
     $this->source = app(StudioService::class)->create($this->user, $this->brand, ['name' => 'Original', 'document' => automationDocument()]);
-    $this->url = '/studio/designs/'.$this->source->id;
+    $this->url = '/studio/designs/'.$this->source->uuid;
 });
 
 test('Studio automation: saving a template makes an independent editable copy with discoverable fields', function () {
@@ -44,15 +44,15 @@ test('Studio automation: saving a template makes an independent editable copy wi
     $template['document']['pages'][0]['elements'][0]['text'] = 'Oferta {{producto}}';
     $this->patchJson('/studio/designs/'.$template['id'], ['revision' => 1, 'name' => 'Mi plantilla', 'document' => $template['document']])
         ->assertOk()->assertJsonPath('design.template_fields', ['producto']);
-    $this->getJson('/brands/'.$this->brand->id.'/studio/designs?templates=1')->assertOk()->assertJsonCount(1, 'designs.designs');
+    $this->getJson('/brands/'.$this->brand->uuid.'/studio/designs?templates=1')->assertOk()->assertJsonCount(1, 'designs.designs');
     expect($this->source->fresh()->document)->toBe(automationDocument());
     $this->deleteJson('/studio/designs/'.$template['id'])->assertOk();
-    $this->getJson('/brands/'.$this->brand->id.'/studio/designs?templates=1')->assertJsonCount(0, 'designs.designs');
+    $this->getJson('/brands/'.$this->brand->uuid.'/studio/designs?templates=1')->assertJsonCount(0, 'designs.designs');
 });
 
 test('Studio automation: instantiation substitutes fields literally and preserves template revision', function () {
     $template = app(StudioService::class)->create($this->user, $this->brand, ['name' => 'Plantilla', 'document' => automationDocument('{{nombre}} / {{nombre}} / {{otra}}'), 'is_template' => true]);
-    $result = $this->postJson('/studio/designs/'.$template->id.'/instantiate', ['revision' => 1, 'name' => 'Ejemplar',
+    $result = $this->postJson('/studio/designs/'.$template->uuid.'/instantiate', ['revision' => 1, 'name' => 'Ejemplar',
         'fields' => ['nombre' => '  <b>Árbol</b> {{otra}}  ', 'otra' => '']])
         ->assertCreated()->assertJsonPath('design.is_template', false)->assertJsonPath('design.revision', 1)->json('design');
     expect($result['document']['pages'][0]['elements'][0]['text'])->toBe('  <b>Árbol</b> {{otra}}   /   <b>Árbol</b> {{otra}}   / ')
@@ -125,14 +125,14 @@ test('Studio automation: variants are independent validated copies and invalid b
 
 test('Studio automation MCP: template and instantiate share fields and whitespace semantics', function () {
     $key = $this->mcpKey($this->user, ['designs:read', 'designs:write']);
-    [$error, $result] = $this->callTool($key, 'manage_design', ['action' => 'template', 'design_id' => $this->source->id, 'revision' => 1, 'name' => 'Plantilla MCP']);
+    [$error, $result] = $this->callTool($key, 'manage_design', ['action' => 'template', 'design_id' => $this->source->uuid, 'revision' => 1, 'name' => 'Plantilla MCP']);
     expect($error)->toBeFalse()->and($result['design']['template_fields'])->toBe(['nombre']);
     [$error, $instance] = $this->callTool($key, 'manage_design', ['action' => 'instantiate', 'design_id' => $result['design']['id'], 'revision' => 1, 'fields' => ['nombre' => '  ']]);
     expect($error)->toBeFalse()->and($instance['design']['document']['pages'][0]['elements'][0]['text'])->toBe('Hola   ');
     [$error, $empty] = $this->callTool($key, 'manage_design', ['action' => 'instantiate', 'design_id' => $result['design']['id'], 'revision' => 1, 'fields' => ['nombre' => '']]);
     expect($error)->toBeFalse()->and($empty['design']['document']['pages'][0]['elements'][0]['text'])->toBe('Hola ');
     $readKey = $this->mcpKey($this->user, ['designs:read']);
-    [$error, $message] = $this->callTool($readKey, 'manage_design', ['action' => 'template', 'design_id' => $this->source->id, 'revision' => 1]);
+    [$error, $message] = $this->callTool($readKey, 'manage_design', ['action' => 'template', 'design_id' => $this->source->uuid, 'revision' => 1]);
     expect($error)->toBeTrue()->and($message)->toContain('designs:write');
 });
 
@@ -141,18 +141,18 @@ test('Studio automation API: all mutations require write abilities and preserve 
     $reader = $this->mcpKey($this->user, ['designs:read']);
     foreach (['template', 'instantiate', 'resize', 'variants', 'apply-kit'] as $action) {
         app('auth')->forgetGuards();
-        $this->postJson('/api/v1/designs/'.$this->source->id.'/'.$action, ['revision' => 1], ['Authorization' => 'Bearer '.$reader])->assertForbidden();
+        $this->postJson('/api/v1/designs/'.$this->source->uuid.'/'.$action, ['revision' => 1], ['Authorization' => 'Bearer '.$reader])->assertForbidden();
     }
     $writer = $this->mcpKey($this->user, ['designs:write']);
     app('auth')->forgetGuards();
-    $template = $this->postJson('/api/v1/designs/'.$this->source->id.'/template', ['revision' => 1], ['Authorization' => 'Bearer '.$writer])->assertCreated()->json('design');
+    $template = $this->postJson('/api/v1/designs/'.$this->source->uuid.'/template', ['revision' => 1], ['Authorization' => 'Bearer '.$writer])->assertCreated()->json('design');
     app('auth')->forgetGuards();
     $this->postJson('/api/v1/designs/'.$template['id'].'/instantiate', ['revision' => 1, 'fields' => ['nombre' => 'API']], ['Authorization' => 'Bearer '.$writer])
         ->assertCreated()->assertJsonPath('design.document.pages.0.elements.0.text', 'Hola API');
     $foreign = $this->mcpKey(User::factory()->create(), ['*']);
     foreach (['template', 'instantiate', 'resize', 'variants', 'apply-kit'] as $action) {
         app('auth')->forgetGuards();
-        $this->postJson('/api/v1/designs/'.$this->source->id.'/'.$action, ['revision' => 1], ['Authorization' => 'Bearer '.$foreign])->assertNotFound();
+        $this->postJson('/api/v1/designs/'.$this->source->uuid.'/'.$action, ['revision' => 1], ['Authorization' => 'Bearer '.$foreign])->assertNotFound();
     }
 });
 
@@ -181,7 +181,7 @@ test('Studio automation: explicit empty kits and overflowing resized transforms 
 test('Studio automation: ordinary duplicates preserve kit slot references across later kit changes', function () {
     app(StudioService::class)->updateKit($this->user, $this->brand, ['palette' => ['#ff0000', '#00ff00', '#0000ff']]);
     $copy = app(StudioService::class)->duplicate($this->user, $this->source);
-    $result = $this->postJson('/studio/designs/'.$copy->id.'/apply-kit', ['revision' => 1])->assertOk()->json('design');
+    $result = $this->postJson('/studio/designs/'.$copy->uuid.'/apply-kit', ['revision' => 1])->assertOk()->json('design');
     expect($result['document']['pages'][0]['elements'][0]['fill'])->toBe('#ff0000');
 });
 
@@ -192,16 +192,16 @@ test('Studio automation: only logo slots change assets while preserving their vi
     foreach ([$old, $new, $photo] as $asset) {
         app(StudioAssets::class)->attach($this->user, $this->brand, $asset->id);
     }
-    app(StudioService::class)->updateKit($this->user, $this->brand, ['logos' => [$old->id]]);
+    app(StudioService::class)->updateKit($this->user, $this->brand, ['logos' => [$old->uuid]]);
     $document = StudioDocument::blank(400, 400);
     $document['pages'][0]['elements'] = [
-        ['id' => 'logo', 'type' => 'image', 'x' => 10, 'y' => 20, 'width' => 100, 'height' => 100, 'asset_id' => $old->id],
-        ['id' => 'photo', 'type' => 'image', 'x' => 110, 'y' => 20, 'width' => 100, 'height' => 100, 'asset_id' => $photo->id],
+        ['id' => 'logo', 'type' => 'image', 'x' => 10, 'y' => 20, 'width' => 100, 'height' => 100, 'asset_id' => $old->uuid],
+        ['id' => 'photo', 'type' => 'image', 'x' => 110, 'y' => 20, 'width' => 100, 'height' => 100, 'asset_id' => $photo->uuid],
     ];
     $source = app(StudioService::class)->create($this->user, $this->brand, ['name' => 'Logo y foto', 'document' => $document]);
-    app(StudioService::class)->updateKit($this->user, $this->brand, ['logos' => [$new->id]]);
-    $result = $this->postJson('/studio/designs/'.$source->id.'/apply-kit', ['revision' => 1])->assertOk()->json('design.document.pages.0.elements');
-    expect($result[0]['asset_id'])->toBe($new->id)->and($result[0]['width'] * $result[0]['scaleX'])->toEqual(100)
+    app(StudioService::class)->updateKit($this->user, $this->brand, ['logos' => [$new->uuid]]);
+    $result = $this->postJson('/studio/designs/'.$source->uuid.'/apply-kit', ['revision' => 1])->assertOk()->json('design.document.pages.0.elements');
+    expect($result[0]['asset_id'])->toBe($new->uuid)->and($result[0]['width'] * $result[0]['scaleX'])->toEqual(100)
         ->and($result[0]['height'] * $result[0]['scaleY'])->toEqual(100)->and($result[1])->toBe($document['pages'][0]['elements'][1]);
 });
 
@@ -209,9 +209,9 @@ test('Studio automation: nested fields are sorted and replacement expansion stay
     $document = automationDocument('{{zeta}} {{alfa}}');
     $document['pages'][0]['elements'][0] = ['id' => 'group', 'type' => 'group', 'x' => 0, 'y' => 0, 'width' => 300, 'height' => 100, 'elements' => $document['pages'][0]['elements']];
     $source = app(StudioService::class)->create($this->user, $this->brand, ['name' => 'Anidada', 'document' => $document, 'is_template' => true]);
-    $this->getJson('/studio/designs/'.$source->id)->assertJsonPath('design.template_fields', ['alfa', 'zeta']);
+    $this->getJson('/studio/designs/'.$source->uuid)->assertJsonPath('design.template_fields', ['alfa', 'zeta']);
     $before = Design::withoutUserScope()->count();
-    $this->postJson('/studio/designs/'.$source->id.'/instantiate', ['revision' => 1, 'fields' => ['zeta' => str_repeat('á', 6000), 'alfa' => str_repeat('Á', 6000)]])->assertUnprocessable();
+    $this->postJson('/studio/designs/'.$source->uuid.'/instantiate', ['revision' => 1, 'fields' => ['zeta' => str_repeat('á', 6000), 'alfa' => str_repeat('Á', 6000)]])->assertUnprocessable();
     expect(Design::withoutUserScope()->count())->toBe($before);
 });
 
@@ -224,7 +224,7 @@ test('Studio automation: aggregate variant payload budget is enforced before any
     }
     $source = app(StudioService::class)->create($this->user, $this->brand, ['name' => 'Documento grande', 'document' => $document]);
     $before = Design::withoutUserScope()->count();
-    $this->postJson('/studio/designs/'.$source->id.'/variants', ['revision' => 1, 'variants' => array_fill(0, 12, ['width' => 400, 'height' => 400])])->assertUnprocessable();
+    $this->postJson('/studio/designs/'.$source->uuid.'/variants', ['revision' => 1, 'variants' => array_fill(0, 12, ['width' => 400, 'height' => 400])])->assertUnprocessable();
     expect(Design::withoutUserScope()->count())->toBe($before);
 });
 
@@ -274,11 +274,11 @@ test('Studio automation review: restoring kit references has the same API and MC
     app(StudioService::class)->updateKit($this->user, $this->brand, ['palette' => ['#222222', '#111827', '#ffffff']]);
     $this->postJson($this->url.'/apply-kit', ['revision' => 1])->assertOk();
     $writer = $this->mcpKey($this->user, ['designs:read', 'designs:write']);
-    [$error, $result] = $this->callTool($writer, 'update_design', ['design_id' => $this->source->id, 'revision' => 2,
+    [$error, $result] = $this->callTool($writer, 'update_design', ['design_id' => $this->source->uuid, 'revision' => 2,
         'name' => 'Deshecho MCP', 'document' => automationDocument(), 'kit_revision' => 1]);
     expect($error)->toBeFalse()->and($result['kit_reference']['palette'][0])->toBe('#7c3aed');
     app('auth')->forgetGuards();
-    $this->patchJson('/api/v1/designs/'.$this->source->id, ['revision' => 3, 'name' => 'Rehecho API',
+    $this->patchJson('/api/v1/designs/'.$this->source->uuid, ['revision' => 3, 'name' => 'Rehecho API',
         'document' => $this->source->fresh()->document, 'kit_revision' => 2], ['Authorization' => 'Bearer '.$writer])
         ->assertOk()->assertJsonPath('kit_reference.palette.0', '#222222');
 });
@@ -286,7 +286,7 @@ test('Studio automation review: restoring kit references has the same API and MC
 test('Studio automation review: expansion preflight preserves Unicode and budgets JSON escaping globally', function () {
     $template = app(StudioService::class)->create($this->user, $this->brand, ['name' => 'Unicode', 'document' => automationDocument('{{nombre}}'), 'is_template' => true]);
     $value = str_repeat("\u{2028}", 10000);
-    $this->postJson('/studio/designs/'.$template->id.'/instantiate', ['revision' => 1, 'fields' => ['nombre' => $value]])
+    $this->postJson('/studio/designs/'.$template->uuid.'/instantiate', ['revision' => 1, 'fields' => ['nombre' => $value]])
         ->assertCreated()->assertJsonPath('design.document.pages.0.elements.0.text', $value);
 
     $document = automationDocument('{{nombre}}');
@@ -297,6 +297,6 @@ test('Studio automation review: expansion preflight preserves Unicode and budget
     }
     $source = app(StudioService::class)->create($this->user, $this->brand, ['name' => 'Escapado', 'document' => $document, 'is_template' => true]);
     $before = Design::withoutUserScope()->count();
-    $this->postJson('/studio/designs/'.$source->id.'/instantiate', ['revision' => 1, 'fields' => ['nombre' => str_repeat("\0", 2000)]])->assertUnprocessable();
+    $this->postJson('/studio/designs/'.$source->uuid.'/instantiate', ['revision' => 1, 'fields' => ['nombre' => str_repeat("\0", 2000)]])->assertUnprocessable();
     expect(Design::withoutUserScope()->count())->toBe($before);
 });

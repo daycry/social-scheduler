@@ -19,15 +19,15 @@ final class PushSubscriptionController extends Controller
     public function index(Request $request, PushConfiguration $configuration, AiAssistant $ai): Response
     {
         $devices = PushSubscription::ownedBy($request->user()->id)->orderByDesc('last_seen_at')->orderByDesc('id')
-            ->get(['id', 'device_name', 'last_seen_at', 'last_sent_at'])->map(fn (PushSubscription $subscription) => [
-                'id' => $subscription->id, 'device_name' => $subscription->device_name,
+            ->get(['id', 'uuid', 'device_name', 'last_seen_at', 'last_sent_at'])->map(fn (PushSubscription $subscription) => [
+                'id' => $subscription->uuid, 'device_name' => $subscription->device_name,
                 'last_seen_at' => $subscription->last_seen_at->toIso8601String(),
                 'last_sent_at' => $subscription->last_sent_at?->toIso8601String(),
-                'current' => (string) $request->cookie('push_device') === (string) $subscription->id,
+                'current' => (string) $request->cookie('push_device') === $subscription->uuid,
             ]);
         $current = $devices->firstWhere('current', true);
         if ($current !== null) {
-            Cookie::queue($this->deviceCookie($request, (int) $current['id']));
+            Cookie::queue($this->deviceCookie($request, $current['id']));
         }
 
         return Inertia::render('Profile/Notifications', [
@@ -54,7 +54,7 @@ final class PushSubscriptionController extends Controller
         $subscription = $subscriptions->subscribe($request->user(), $data);
 
         return redirect()->route('profile.notifications')->with('success', 'Dispositivo suscrito.')
-            ->withCookie($this->deviceCookie($request, (int) $subscription->id));
+            ->withCookie($this->deviceCookie($request, $subscription->uuid));
     }
 
     public function destroy(Request $request, PushSubscription $pushSubscription, PushSubscriptions $subscriptions): RedirectResponse
@@ -62,15 +62,15 @@ final class PushSubscriptionController extends Controller
         $subscriptions->revoke($request->user(), $pushSubscription);
 
         $response = redirect()->route('profile.notifications')->with('success', 'Suscripción revocada.');
-        if ((string) $request->cookie('push_device') === (string) $pushSubscription->id) {
+        if ((string) $request->cookie('push_device') === $pushSubscription->uuid) {
             $response->withoutCookie('push_device', '/');
         }
 
         return $response;
     }
 
-    private function deviceCookie(Request $request, int $id): HttpCookie
+    private function deviceCookie(Request $request, string $id): HttpCookie
     {
-        return Cookie::forever('push_device', (string) $id, '/', null, $request->isSecure(), true, false, 'lax');
+        return Cookie::forever('push_device', $id, '/', null, $request->isSecure(), true, false, 'lax');
     }
 }

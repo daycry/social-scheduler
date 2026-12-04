@@ -85,7 +85,7 @@ async function mount({ assets = [], audioPlay, rendererError = '' } = {}) {
         async dispose() { app.unmount(); for (const [key, value] of Object.entries(old)) { if (value === undefined) delete globalThis[key]; else globalThis[key] = value; } await Vue.nextTick(); },
     };
 }
-const asset = { id: 7, kind: 'audio', status: 'listo', name: 'Own sound', duration: 1, audio_codec: 'pcm_s16le', studio_url: '/brands/2/studio/assets/7/file' };
+const asset = { id: '01938900-0000-7000-8000-000000000007', kind: 'audio', status: 'listo', name: 'Own sound', duration: 1, audio_codec: 'pcm_s16le', studio_url: '/brands/01938900-0000-7000-8000-000000000002/studio/assets/01938900-0000-7000-8000-000000000007/file' };
 
 test('compiled dialog exposes connected cursor pen and timer controls without autoplay', async () => {
     const h = await mount({ assets: [asset] });
@@ -96,7 +96,7 @@ test('compiled dialog exposes connected cursor pen and timer controls without au
         await h.event('Color del trazo', 'Input', { target: { value: '#00ff00' } });
         await h.event('Grosor del trazo', 'Input', { target: { value: '0.02' } });
         await h.event('Duración de los trazos en segundos', 'Change', { target: { value: '1' } });
-        await h.event('Música del temporizador', 'Change', { target: { value: '7' } });
+        await h.event('Música del temporizador', 'Change', { target: { value: asset.id } });
         assert.equal(h.audios.length, 0); assert.equal(h.ticks.size, 0);
         await h.event('Duración del temporizador en segundos', 'Change', { target: { value: '2' } });
         await h.event('Iniciar temporizador', 'Click'); assert.equal(h.audios.length, 1); assert.equal(h.audios[0].paused, false);
@@ -164,7 +164,7 @@ test('button Space keeps native activation while modal stops editor shortcuts', 
 test('music error is independent of renderer error and late play cannot survive synchronous close', async () => {
     let reject; const h = await mount({ assets: [asset], rendererError: 'Renderer failure', audioPlay: () => new Promise((_, r) => { reject = r; }) });
     try {
-        await h.event('Música del temporizador', 'Change', { target: { value: '7' } }); await h.event('Iniciar temporizador', 'Click');
+        await h.event('Música del temporizador', 'Change', { target: { value: asset.id } }); await h.event('Iniciar temporizador', 'Click');
         reject(new Error('Own music failure')); await Promise.resolve(); await Promise.resolve(); await Vue.nextTick();
         assert.ok(h.all().some(n => n.text === 'Own music failure')); assert.ok(h.all().some(n => n.text === 'Renderer failure'));
         await h.event('Iniciar temporizador', 'Click'); const audio = h.audios.at(-1);
@@ -223,7 +223,7 @@ test('configured pen paint, clearing, page changes and timer visibility reuse th
 
 test('unmount synchronously stops the timer and cancels overlay work before async renderer disposal', async () => {
     let resolve; const h = await mount({ assets: [asset], audioPlay: () => new Promise(r => { resolve = r; }) });
-    await h.event('Música del temporizador', 'Change', { target: { value: '7' } }); await h.event('Iniciar temporizador', 'Click');
+    await h.event('Música del temporizador', 'Change', { target: { value: asset.id } }); await h.event('Iniciar temporizador', 'Click');
     assert.equal(h.ticks.size, 1); assert.equal(h.frames.size, 1);
     let disposing = 0;
     for (const player of h.players) player.dispose = async () => {

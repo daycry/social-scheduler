@@ -65,7 +65,7 @@ Route::middleware('auth')->group(function () {
     Route::get('verify-email', EmailVerificationPromptController::class)
         ->name('verification.notice');
 
-    Route::get('verify-email/{id}/{hash}', VerifyEmailController::class)
+    Route::get('verify-email/{id}/{hash}', VerifyEmailController::class)->whereUuid('id')
         ->middleware(['signed', 'throttle:verification.verify'])
         ->name('verification.verify');
 
@@ -89,13 +89,13 @@ Route::middleware('auth')->group(function () {
         Route::post('recovery-codes', [TwoFactorController::class, 'regenerate'])->middleware('throttle:two-factor-manage')->name('recovery-codes');
     });
 
-    // Gestion de passkeys (perfil): tras confirmar la contrasena. {id} de 1 a 18 digitos (mas desborda int: 404, no 500). `id` (no `passkey`) para esquivar el binding global del paquete.
+    // Gestion de passkeys (perfil): tras confirmar la contrasena. {id} es el UUID publico. `id` (no `passkey`) para esquivar el binding global del paquete.
     Route::middleware(['password.confirm', 'throttle:passkey-manage'])->prefix('user/passkeys')->name('passkeys.')->group(function () {
         Route::get('confirm', [PasskeyController::class, 'confirm'])->name('confirm');
         Route::get('options', [PasskeyController::class, 'options'])->block(5, 5)->name('options');
         Route::post('/', [PasskeyController::class, 'store'])->block(5, 5)->name('store');
-        Route::patch('{id}', [PasskeyController::class, 'update'])->where('id', '[0-9]{1,18}')->name('update');
-        Route::delete('{id}', [PasskeyController::class, 'destroy'])->where('id', '[0-9]{1,18}')->name('destroy');
+        Route::patch('{id}', [PasskeyController::class, 'update'])->whereUuid('id')->name('update');
+        Route::delete('{id}', [PasskeyController::class, 'destroy'])->whereUuid('id')->name('destroy');
     });
 
     // Cuentas vinculadas (perfil): vincular y desvincular exigen la contrasena confirmada recientemente.

@@ -4,10 +4,16 @@ Una sola API REST bajo `/api/v1`, un solo contrato ([OpenAPI](../api/openapi.yam
 
 ## Convenciones comunes
 
+Los identificadores públicos de recursos son cadenas UUID v7. Recupera `id` en la respuesta y reutilízalo en rutas y campos como `brand_id`, `account_id`, `campaign_id` o las entradas de `media_ids`. Una ruta con un identificador entero responde 404. Un entero en un campo que exige UUID provoca un 422. Actualiza los clientes, los enlaces guardados y cualquier correspondencia de identificadores tras el corte.
+
 - **La marca va siempre en la ruta**: `/brands/{brand}/…`. Nunca en la query ni en el cuerpo (`POST /brands/{brand}/posts`, `POST /brands/{brand}/series`). Una marca ajena responde 404, igual que una inexistente.
 - **Paginación por cursor única** en los listados de posts, media, comentarios y diseños: `limit` (1-100) y `cursor` de entrada; `has_more` y `next_cursor` de salida. Pasa el `next_cursor` recibido como `cursor` hasta que `has_more` sea `false`. No existen `page`, `before_id` ni `total` en estos listados. El cursor es opaco y lleva la identidad del listado (recurso, marca y usuario): uno de otro listado da 422. Los diseños se ordenan por id, los más recientes primero.
 - **Errores JSON**: `{"message": "…"}` y, en validación (422), `errors` por campo. 401 sin key, 403 sin la ability (`Falta el permiso …`), 404 recurso ajeno o inexistente, 409 estado que no admite la operación (borrar o publicar un post ya publicado, cancelar uno que ya es borrador, borrar media en uso), 422 solo para errores de entrada, 429 con el mensaje en castellano y `Retry-After`. El MCP marca el conflicto con el prefijo `409:`.
 - **Throttle**: tope conjunto de 120 peticiones por minuto y usuario; las acciones sensibles (borrar, cancelar, publicar, responder, informes, importar) tienen además un límite propio con su propio contador. Los valores están en `config/rate_limits.php`.
+
+## Webhooks salientes
+
+Los cuerpos de los webhooks incluyen UUID v7 en los campos de los recursos, como `brand_id`, `post_id` y `target_id`. El receptor debe leerlos como cadenas. El `id` del evento identifica la entrega lógica y sirve para deduplicar reintentos. Consulta los ejemplos y la verificación de firma en [Webhooks salientes](../api/webhooks.md).
 
 ## Endpoints
 

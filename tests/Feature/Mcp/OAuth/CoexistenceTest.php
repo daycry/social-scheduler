@@ -34,8 +34,8 @@ test('OAuthCoexistence CA-23: un token OAuth read no puede create_post, igual qu
     $oauth = oauthToken($user, oauthClient(), ['brands:read', 'posts:read']);
     $manual = $this->mcpKey($user, ['brands:read', 'posts:read']);
 
-    [$errOauth, $msgOauth] = $this->callTool($oauth, 'create_post', ['brand_id' => $brand->id, 'text' => 'x']);
-    [$errManual, $msgManual] = $this->callTool($manual, 'create_post', ['brand_id' => $brand->id, 'text' => 'x']);
+    [$errOauth, $msgOauth] = $this->callTool($oauth, 'create_post', ['brand_id' => $brand->uuid, 'text' => 'x']);
+    [$errManual, $msgManual] = $this->callTool($manual, 'create_post', ['brand_id' => $brand->uuid, 'text' => 'x']);
 
     expect($errOauth)->toBeTrue()->and($errManual)->toBeTrue()
         ->and($msgOauth)->toBe($msgManual)->and($msgOauth)->toContain('posts:write');
@@ -55,7 +55,7 @@ test('OAuthCoexistence CA-25: revocar el token OAuth desde API keys deja /mcp en
     $client = oauthClient(name: 'Codex');
     $plain = oauthToken($user, $client, ['brands:read']);
     $this->rpc($plain, 'tools/list')->assertOk();
-    $tokenId = (int) explode('|', $plain)[0];
+    $tokenId = PersonalAccessToken::findToken($plain)->uuid;
 
     $this->actingAs($user)->get('/api-keys')->assertInertia(fn (Assert $p) => $p->component('ApiKeys/Index')
         ->where('keys.0.id', $tokenId)->where('keys.0.origin', 'oauth')->where('keys.0.oauth_client', 'Codex'));

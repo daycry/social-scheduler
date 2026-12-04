@@ -5,6 +5,7 @@ use App\Enums\FirstCommentStatus;
 use App\Enums\PostStatus;
 use App\Models\Brand;
 use App\Models\MediaAsset;
+use App\Models\Post;
 use App\Models\PostTarget;
 use App\Models\SocialAccount;
 use App\Models\User;
@@ -30,21 +31,21 @@ beforeEach(function () {
 function fcArgs(array $targets, array $over = []): array
 {
     return array_merge([
-        'brand_id' => test()->brand->id, 'text' => 'Plantilla', 'scheduled_at' => '2026-11-02 10:00', 'schedule' => true,
-        'media_ids' => [test()->image->id], 'targets' => $targets,
+        'brand_id' => test()->brand->uuid, 'text' => 'Plantilla', 'scheduled_at' => '2026-11-02 10:00', 'schedule' => true,
+        'media_ids' => [test()->image->uuid], 'targets' => $targets,
     ], $over);
 }
 
 function fcIg(array $extra = []): array
 {
-    return [['account_id' => test()->ig->id, 'content_type' => 'instagram_image'] + $extra];
+    return [['account_id' => test()->ig->uuid, 'content_type' => 'instagram_image'] + $extra];
 }
 
 test('McpFirstComment: create_post acepta first_comment y get_post lo devuelve con su estado', function () {
     [$err, $created] = $this->callTool($this->key, 'create_post', fcArgs(fcIg(['first_comment' => 'Mas info en el enlace'])));
     expect($err)->toBeFalse()->and($created['targets'][0])->toMatchArray(['first_comment' => 'Mas info en el enlace', 'first_comment_status' => null, 'first_comment_error' => null, 'first_comment_may_exist' => false]);
 
-    PostTarget::withoutUserScope()->where('post_id', $created['id'])->update(['first_comment_status' => FirstCommentStatus::Failed->value, 'first_comment_error' => 'Comentarios cerrados', 'first_comment_sent_at' => now()]);
+    PostTarget::withoutUserScope()->where('post_id', Post::withoutUserScope()->where('uuid', $created['id'])->value('id'))->update(['first_comment_status' => FirstCommentStatus::Failed->value, 'first_comment_error' => 'Comentarios cerrados', 'first_comment_sent_at' => now()]);
 
     [$err, $post] = $this->callTool($this->key, 'get_post', ['post_id' => $created['id']]);
     expect($err)->toBeFalse()->and($post['targets'][0])->toMatchArray([
@@ -56,7 +57,7 @@ test('McpFirstComment: las reglas son las de la web (maximo por red, TikTok y St
     [$err, $msg] = $this->callTool($this->key, 'create_post', fcArgs(fcIg(['first_comment' => str_repeat('a', 2201)])));
     expect($err)->toBeTrue()->and($msg)->toContain('targets.0:')->and($msg)->toContain('2200');
 
-    [$err, $msg] = $this->callTool($this->key, 'create_post', fcArgs([['account_id' => $this->tt->id, 'content_type' => 'tiktok_video', 'first_comment' => 'Hola']]));
+    [$err, $msg] = $this->callTool($this->key, 'create_post', fcArgs([['account_id' => $this->tt->uuid, 'content_type' => 'tiktok_video', 'first_comment' => 'Hola']]));
     expect($err)->toBeTrue()->and($msg)->toContain('primer comentario');
 
     [$err, $msg] = $this->callTool($this->key, 'create_post', fcArgs(fcIg(['first_comment' => ['no' => 'cadena']])));
@@ -75,11 +76,11 @@ test('McpFirstComment: update_post cambia el comentario y un vacio lo quita', fu
 
 test('McpFirstComment: update_post sobre un post ya publicado rechaza first_comment y no lo cambia', function () {
     [, $created] = $this->callTool($this->key, 'create_post', fcArgs(fcIg(['first_comment' => 'Original'])));
-    PostTarget::withoutUserScope()->where('post_id', $created['id'])->update(['status' => PostStatus::Published->value, 'first_comment_status' => FirstCommentStatus::Failed->value]);
+    PostTarget::withoutUserScope()->where('post_id', Post::withoutUserScope()->where('uuid', $created['id'])->value('id'))->update(['status' => PostStatus::Published->value, 'first_comment_status' => FirstCommentStatus::Failed->value]);
 
     [$err] = $this->callTool($this->key, 'update_post', ['post_id' => $created['id']] + fcArgs(fcIg(['first_comment' => 'Cambiado'])));
 
-    expect($err)->toBeTrue()->and(PostTarget::withoutUserScope()->where('post_id', $created['id'])->value('first_comment'))->toBe('Original');
+    expect($err)->toBeTrue()->and(PostTarget::withoutUserScope()->where('post_id', Post::withoutUserScope()->where('uuid', $created['id'])->value('id'))->value('first_comment'))->toBe('Original');
 });
 
 test('McpFirstComment: un post de otro usuario no filtra el comentario', function () {

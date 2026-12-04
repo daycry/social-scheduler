@@ -39,7 +39,7 @@ function fakeBlueRenderer(): void
 /** Color [r, g, b] del píxel (x, y) del primer archivo de la exportación. */
 function exportPixel(DesignExport $export, int $x, int $y): array
 {
-    $media = MediaAsset::withoutUserScope()->findOrFail($export->refresh()->media_ids[0]);
+    $media = MediaAsset::withoutUserScope()->where('uuid', $export->refresh()->media_ids[0])->firstOrFail();
     $image = imagecreatefromstring(Storage::disk($media->disk)->get($media->path));
     $color = imagecolorat($image, $x, $y);
 
@@ -66,21 +66,21 @@ test('the kit returns a disabled watermark with sensible defaults until configur
 
 test('a brand configures its watermark from a logo of the kit and gets it back', function () {
     $logo = redLogo($this->user, $this->brand);
-    $kit = $this->studio->updateKit($this->user, $this->brand, ['logos' => [$logo->id],
-        'watermark' => ['enabled' => true, 'logo_id' => $logo->id, 'position' => 'top-left', 'opacity' => 40, 'size' => 25, 'margin' => 5]]);
+    $kit = $this->studio->updateKit($this->user, $this->brand, ['logos' => [$logo->uuid],
+        'watermark' => ['enabled' => true, 'logo_id' => $logo->uuid, 'position' => 'top-left', 'opacity' => 40, 'size' => 25, 'margin' => 5]]);
 
-    expect($kit['watermark'])->toBe(['enabled' => true, 'logo_id' => $logo->id, 'position' => 'top-left', 'opacity' => 40, 'size' => 25, 'margin' => 5]);
+    expect($kit['watermark'])->toBe(['enabled' => true, 'logo_id' => $logo->uuid, 'position' => 'top-left', 'opacity' => 40, 'size' => 25, 'margin' => 5]);
     // Un cambio posterior del kit que no toca la marca de agua la conserva.
-    expect($this->studio->updateKit($this->user, $this->brand, ['voice' => 'cercana'])['watermark']['logo_id'])->toBe($logo->id);
+    expect($this->studio->updateKit($this->user, $this->brand, ['voice' => 'cercana'])['watermark']['logo_id'])->toBe($logo->uuid);
 });
 
 test('the watermark rejects out of range values, unknown positions and logos that are not in the kit', function (array $watermark, string $field) {
     $logo = redLogo($this->user, $this->brand);
     $foreign = MediaAsset::factory()->create(['mime' => 'image/png']);
-    $this->studio->updateKit($this->user, $this->brand, ['logos' => [$logo->id]]);
+    $this->studio->updateKit($this->user, $this->brand, ['logos' => [$logo->uuid]]);
     $watermark = array_map(fn ($value) => $value === 'FOREIGN' ? $foreign->id : $value, $watermark);
 
-    expect(fn () => $this->studio->updateKit($this->user, $this->brand, ['watermark' => $watermark + ['enabled' => true, 'logo_id' => $logo->id]]))
+    expect(fn () => $this->studio->updateKit($this->user, $this->brand, ['watermark' => $watermark + ['enabled' => true, 'logo_id' => $logo->uuid]]))
         ->toThrow(fn (ValidationException $e) => expect($e->errors())->toHaveKey($field));
     expect($this->studio->kit($this->user, $this->brand)['watermark']['enabled'])->toBeFalse();
 })->with([
@@ -98,13 +98,13 @@ test('the watermark rejects out of range values, unknown positions and logos tha
 test('a logo registered in the brand but not in the kit logos cannot be the watermark', function () {
     $logo = redLogo($this->user, $this->brand);
 
-    expect(fn () => $this->studio->updateKit($this->user, $this->brand, ['watermark' => ['enabled' => true, 'logo_id' => $logo->id]]))
+    expect(fn () => $this->studio->updateKit($this->user, $this->brand, ['watermark' => ['enabled' => true, 'logo_id' => $logo->uuid]]))
         ->toThrow(fn (ValidationException $e) => expect($e->errors())->toHaveKey('watermark.logo_id'));
 });
 
 test('removing the logo from the kit while the watermark uses it is rejected', function () {
     $logo = redLogo($this->user, $this->brand);
-    $this->studio->updateKit($this->user, $this->brand, ['logos' => [$logo->id], 'watermark' => ['enabled' => true, 'logo_id' => $logo->id]]);
+    $this->studio->updateKit($this->user, $this->brand, ['logos' => [$logo->uuid], 'watermark' => ['enabled' => true, 'logo_id' => $logo->uuid]]);
 
     expect(fn () => $this->studio->updateKit($this->user, $this->brand, ['logos' => []]))
         ->toThrow(fn (ValidationException $e) => expect($e->errors())->toHaveKey('watermark.logo_id'));
@@ -112,19 +112,19 @@ test('removing the logo from the kit while the watermark uses it is rejected', f
 
 test('the exported file carries the watermark in the configured corner when it is active', function () {
     $logo = redLogo($this->user, $this->brand);
-    $this->studio->updateKit($this->user, $this->brand, ['logos' => [$logo->id],
-        'watermark' => ['enabled' => true, 'logo_id' => $logo->id, 'position' => 'bottom-right', 'opacity' => 100, 'size' => 20, 'margin' => 5]]);
+    $this->studio->updateKit($this->user, $this->brand, ['logos' => [$logo->uuid],
+        'watermark' => ['enabled' => true, 'logo_id' => $logo->uuid, 'position' => 'bottom-right', 'opacity' => 100, 'size' => 20, 'margin' => 5]]);
     fakeBlueRenderer();
 
     $export = app(StudioRenderer::class)->export($this->user, $this->design, ['revision' => 1, 'format' => 'png', 'pages' => ['page_one']]);
     app(StudioRenderer::class)->render($export->id);
 
     expect($export->refresh()->status)->toBe('ready', $export->error ?? '')
-        ->and($export->options['watermark'])->toBe(['logo_id' => $logo->id, 'position' => 'bottom-right', 'opacity' => 100, 'size' => 20, 'margin' => 5])
+        ->and($export->options['watermark'])->toBe(['logo_id' => $logo->uuid, 'position' => 'bottom-right', 'opacity' => 100, 'size' => 20, 'margin' => 5])
         ->and(exportPixel($export, 175, 75))->toBeNearColor([255, 0, 0])
         ->and(exportPixel($export, 10, 10))->toBeNearColor([0, 0, 255])
         ->and(exportPixel($export, 100, 50))->toBeNearColor([0, 0, 255]);
-    $media = MediaAsset::withoutUserScope()->findOrFail($export->media_ids[0]);
+    $media = MediaAsset::withoutUserScope()->where('uuid', $export->media_ids[0])->firstOrFail();
     expect($media->width)->toBe(200)->and($media->height)->toBe(100);
 });
 
@@ -133,8 +133,8 @@ test('the watermark respects opacity and the position of every corner and the ce
     $places = ['top-left' => [25, 25], 'top-right' => [175, 25], 'bottom-left' => [25, 75], 'bottom-right' => [175, 75], 'center' => [100, 50]];
     fakeBlueRenderer();
     foreach ($places as $position => [$x, $y]) {
-        $this->studio->updateKit($this->user, $this->brand, ['logos' => [$logo->id],
-            'watermark' => ['enabled' => true, 'logo_id' => $logo->id, 'position' => $position, 'opacity' => 50, 'size' => 20, 'margin' => 5]]);
+        $this->studio->updateKit($this->user, $this->brand, ['logos' => [$logo->uuid],
+            'watermark' => ['enabled' => true, 'logo_id' => $logo->uuid, 'position' => $position, 'opacity' => 50, 'size' => 20, 'margin' => 5]]);
         $export = app(StudioRenderer::class)->export($this->user, $this->design, ['revision' => 1, 'format' => 'png', 'pages' => ['page_one']]);
         app(StudioRenderer::class)->render($export->id);
 
@@ -146,8 +146,8 @@ test('the watermark respects opacity and the position of every corner and the ce
 
 test('there is no watermark when the brand disabled it or the export opts out', function () {
     $logo = redLogo($this->user, $this->brand);
-    $this->studio->updateKit($this->user, $this->brand, ['logos' => [$logo->id],
-        'watermark' => ['enabled' => false, 'logo_id' => $logo->id, 'opacity' => 100, 'size' => 20, 'margin' => 5]]);
+    $this->studio->updateKit($this->user, $this->brand, ['logos' => [$logo->uuid],
+        'watermark' => ['enabled' => false, 'logo_id' => $logo->uuid, 'opacity' => 100, 'size' => 20, 'margin' => 5]]);
     fakeBlueRenderer();
     $plain = app(StudioRenderer::class)->export($this->user, $this->design, ['revision' => 1, 'format' => 'png', 'pages' => ['page_one']]);
     app(StudioRenderer::class)->render($plain->id);
@@ -170,7 +170,7 @@ test('asking for a watermark without a configured logo or in a format without pi
         ->toThrow(fn (ValidationException $e) => expect($e->errors())->toHaveKey('watermark'));
 
     $logo = redLogo($this->user, $this->brand);
-    $this->studio->updateKit($this->user, $this->brand, ['logos' => [$logo->id], 'watermark' => ['enabled' => true, 'logo_id' => $logo->id]]);
+    $this->studio->updateKit($this->user, $this->brand, ['logos' => [$logo->uuid], 'watermark' => ['enabled' => true, 'logo_id' => $logo->uuid]]);
     expect(fn () => app(StudioRenderer::class)->export($this->user, $this->design, ['revision' => 1, 'format' => 'pdf', 'pages' => ['page_one'], 'watermark' => true]))
         ->toThrow(fn (ValidationException $e) => expect($e->errors())->toHaveKey('watermark'));
     // Sin petición explícita, un formato sin píxeles se exporta sin marca de agua en vez de fallar.
@@ -180,8 +180,8 @@ test('asking for a watermark without a configured logo or in a format without pi
 
 test('jpeg and webp exports are watermarked too', function (string $format) {
     $logo = redLogo($this->user, $this->brand);
-    $this->studio->updateKit($this->user, $this->brand, ['logos' => [$logo->id],
-        'watermark' => ['enabled' => true, 'logo_id' => $logo->id, 'opacity' => 100, 'size' => 20, 'margin' => 5]]);
+    $this->studio->updateKit($this->user, $this->brand, ['logos' => [$logo->uuid],
+        'watermark' => ['enabled' => true, 'logo_id' => $logo->uuid, 'opacity' => 100, 'size' => 20, 'margin' => 5]]);
     fakeBlueRenderer();
     $export = app(StudioRenderer::class)->export($this->user, $this->design, ['revision' => 1, 'format' => $format, 'pages' => ['page_one']]);
     app(StudioRenderer::class)->render($export->id);
@@ -192,7 +192,7 @@ test('jpeg and webp exports are watermarked too', function (string $format) {
 
 test('the watermark is pinned when the export is created, not when it renders', function () {
     $logo = redLogo($this->user, $this->brand);
-    $this->studio->updateKit($this->user, $this->brand, ['logos' => [$logo->id], 'watermark' => ['enabled' => true, 'logo_id' => $logo->id, 'opacity' => 100, 'size' => 20, 'margin' => 5]]);
+    $this->studio->updateKit($this->user, $this->brand, ['logos' => [$logo->uuid], 'watermark' => ['enabled' => true, 'logo_id' => $logo->uuid, 'opacity' => 100, 'size' => 20, 'margin' => 5]]);
     $export = app(StudioRenderer::class)->export($this->user, $this->design, ['revision' => 1, 'format' => 'png', 'pages' => ['page_one']]);
     $this->studio->updateKit($this->user, $this->brand, ['watermark' => ['enabled' => false, 'position' => 'center']]);
     fakeBlueRenderer();
@@ -203,7 +203,7 @@ test('the watermark is pinned when the export is created, not when it renders', 
 
 test('the kit endpoint saves the watermark and another user cannot touch the brand', function () {
     $logo = redLogo($this->user, $this->brand);
-    $payload = ['logos' => [$logo->id], 'watermark' => ['enabled' => true, 'logo_id' => $logo->id, 'position' => 'center', 'opacity' => 60, 'size' => 30, 'margin' => 2]];
+    $payload = ['logos' => [$logo->uuid], 'watermark' => ['enabled' => true, 'logo_id' => $logo->uuid, 'position' => 'center', 'opacity' => 60, 'size' => 30, 'margin' => 2]];
 
     $this->actingAs($this->user)->putJson(route('studio.kit.update', $this->brand), $payload)
         ->assertOk()->assertJsonPath('kit.watermark.position', 'center')->assertJsonPath('kit.watermark.opacity', 60);
@@ -222,8 +222,8 @@ test('the opacity multiplies the alpha of the logo so semitransparent pixels sta
     imagepng($image);
     Storage::disk('local')->put($logo->path, (string) ob_get_clean());
     app(StudioAssets::class)->attach($this->user, $this->brand, $logo->id);
-    $this->studio->updateKit($this->user, $this->brand, ['logos' => [$logo->id],
-        'watermark' => ['enabled' => true, 'logo_id' => $logo->id, 'opacity' => 50, 'size' => 20, 'margin' => 5]]);
+    $this->studio->updateKit($this->user, $this->brand, ['logos' => [$logo->uuid],
+        'watermark' => ['enabled' => true, 'logo_id' => $logo->uuid, 'opacity' => 50, 'size' => 20, 'margin' => 5]]);
     fakeBlueRenderer();
     $export = app(StudioRenderer::class)->export($this->user, $this->design, ['revision' => 1, 'format' => 'png', 'pages' => ['page_one']]);
     app(StudioRenderer::class)->render($export->id);
@@ -237,11 +237,11 @@ test('a logo with too many pixels is rejected when configured and a corrupt logo
     $huge = MediaAsset::factory()->for($this->user)->create(['mime' => 'image/png', 'path' => 'media/'.$this->user->id.'/huge.png', 'original_name' => 'huge.png', 'width' => 16001, 'height' => 16001]);
     Storage::disk('local')->put($huge->path, solidPng(10, 10, [255, 0, 0]));
     app(StudioAssets::class)->attach($this->user, $this->brand, $huge->id);
-    expect(fn () => $this->studio->updateKit($this->user, $this->brand, ['logos' => [$huge->id], 'watermark' => ['enabled' => true, 'logo_id' => $huge->id]]))
+    expect(fn () => $this->studio->updateKit($this->user, $this->brand, ['logos' => [$huge->uuid], 'watermark' => ['enabled' => true, 'logo_id' => $huge->uuid]]))
         ->toThrow(fn (ValidationException $e) => expect($e->errors())->toHaveKey('watermark.logo_id'));
 
     $logo = redLogo($this->user, $this->brand);
-    $this->studio->updateKit($this->user, $this->brand, ['logos' => [$logo->id], 'watermark' => ['enabled' => true, 'logo_id' => $logo->id]]);
+    $this->studio->updateKit($this->user, $this->brand, ['logos' => [$logo->uuid], 'watermark' => ['enabled' => true, 'logo_id' => $logo->uuid]]);
     // El fichero ya no es la imagen que declaraba el registro: ni basura ni cabeceras de otro tamaño llegan a decodificarse.
     Storage::disk('local')->put($logo->path, 'esto no es una imagen');
     fakeBlueRenderer();
@@ -258,7 +258,7 @@ test('a logo with too many pixels is rejected when configured and a corrupt logo
 
 test('with the watermark off a missing logo does not block unrelated kit updates', function () {
     $logo = redLogo($this->user, $this->brand);
-    $this->studio->updateKit($this->user, $this->brand, ['logos' => [$logo->id], 'watermark' => ['enabled' => false, 'logo_id' => $logo->id]]);
+    $this->studio->updateKit($this->user, $this->brand, ['logos' => [$logo->uuid], 'watermark' => ['enabled' => false, 'logo_id' => $logo->uuid]]);
     StudioAsset::withoutUserScope()->where('media_asset_id', $logo->id)->delete();
     MediaAsset::ownedBy($this->user->id)->whereKey($logo->id)->delete();
 
@@ -267,7 +267,7 @@ test('with the watermark off a missing logo does not block unrelated kit updates
 
 test('a failure on a later page leaves no library files or directories behind', function () {
     $logo = redLogo($this->user, $this->brand);
-    $this->studio->updateKit($this->user, $this->brand, ['logos' => [$logo->id], 'watermark' => ['enabled' => true, 'logo_id' => $logo->id]]);
+    $this->studio->updateKit($this->user, $this->brand, ['logos' => [$logo->uuid], 'watermark' => ['enabled' => true, 'logo_id' => $logo->uuid]]);
     $document = $this->document;
     $document['pages'][] = ['id' => 'page_two', 'name' => 'Dos', 'background' => '#ffffff', 'duration' => 5, 'elements' => []];
     $design = $this->studio->create($this->user, $this->brand, ['name' => 'Dos páginas', 'document' => $document]);
@@ -292,7 +292,7 @@ test('a failure on a later page leaves no library files or directories behind', 
 
 test('a watermarked jpeg is rendered losslessly and encoded only once with the requested quality', function () {
     $logo = redLogo($this->user, $this->brand);
-    $this->studio->updateKit($this->user, $this->brand, ['logos' => [$logo->id], 'watermark' => ['enabled' => true, 'logo_id' => $logo->id, 'opacity' => 100, 'size' => 20, 'margin' => 5]]);
+    $this->studio->updateKit($this->user, $this->brand, ['logos' => [$logo->uuid], 'watermark' => ['enabled' => true, 'logo_id' => $logo->uuid, 'opacity' => 100, 'size' => 20, 'margin' => 5]]);
     fakeBlueRenderer();
     $marked = app(StudioRenderer::class)->export($this->user, $this->design, ['revision' => 1, 'format' => 'jpeg', 'pages' => ['page_one']]);
     app(StudioRenderer::class)->render($marked->id);
@@ -301,13 +301,13 @@ test('a watermarked jpeg is rendered losslessly and encoded only once with the r
 
     Process::assertRanTimes(fn ($process) => json_decode($process->input, true)['format'] === 'png', 1);
     Process::assertRanTimes(fn ($process) => json_decode($process->input, true)['format'] === 'jpeg', 1);
-    expect(MediaAsset::withoutUserScope()->findOrFail($marked->refresh()->media_ids[0])->mime)->toBe('image/jpeg')
+    expect(MediaAsset::withoutUserScope()->where('uuid', $marked->refresh()->media_ids[0])->firstOrFail()->mime)->toBe('image/jpeg')
         ->and(array_map('basename', Storage::disk('local')->allFiles('studio-exports/'.$this->user->id.'/'.$marked->id)))->toBe(['page-001.jpg']);
 });
 
 test('a watermarked jpeg flattens transparency onto white like the unmarked one and webp keeps its alpha', function (string $format, array $options, array $expected) {
     $logo = redLogo($this->user, $this->brand);
-    $this->studio->updateKit($this->user, $this->brand, ['logos' => [$logo->id], 'watermark' => ['enabled' => true, 'logo_id' => $logo->id, 'opacity' => 100, 'size' => 20, 'margin' => 5]]);
+    $this->studio->updateKit($this->user, $this->brand, ['logos' => [$logo->uuid], 'watermark' => ['enabled' => true, 'logo_id' => $logo->uuid, 'opacity' => 100, 'size' => 20, 'margin' => 5]]);
     Process::fake(function ($process) {
         $image = imagecreatetruecolor(200, 100);
         imagealphablending($image, false);
@@ -320,7 +320,7 @@ test('a watermarked jpeg flattens transparency onto white like the unmarked one 
     $export = app(StudioRenderer::class)->export($this->user, $this->design, ['revision' => 1, 'format' => $format, 'pages' => ['page_one']] + $options);
     app(StudioRenderer::class)->render($export->id);
 
-    $media = MediaAsset::withoutUserScope()->findOrFail($export->refresh()->media_ids[0]);
+    $media = MediaAsset::withoutUserScope()->where('uuid', $export->refresh()->media_ids[0])->firstOrFail();
     $image = imagecreatefromstring(Storage::disk($media->disk)->get($media->path));
     imagealphablending($image, false);
     $color = imagecolorat($image, 10, 10);
@@ -335,7 +335,7 @@ test('a watermarked jpeg flattens transparency onto white like the unmarked one 
 
 test('the size limit applies to the final encoded file and not to the lossless intermediate', function () {
     $logo = redLogo($this->user, $this->brand);
-    $this->studio->updateKit($this->user, $this->brand, ['logos' => [$logo->id], 'watermark' => ['enabled' => true, 'logo_id' => $logo->id]]);
+    $this->studio->updateKit($this->user, $this->brand, ['logos' => [$logo->uuid], 'watermark' => ['enabled' => true, 'logo_id' => $logo->uuid]]);
     fakeBlueRenderer();
     config(['studio.export.max_file_bytes' => 3000]);
     // El PNG intermedio de 200x100 pesa menos que el tope pero el límite se mide sobre el JPEG final: con un tope de 100 bytes falla.

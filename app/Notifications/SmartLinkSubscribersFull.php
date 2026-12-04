@@ -7,7 +7,7 @@ use Illuminate\Notifications\Notification;
 /** Avisa al propietario de que el formulario de email de su SmartLink llego al tope de suscriptores (T-20). Solo en base de datos. */
 class SmartLinkSubscribersFull extends Notification
 {
-    public function __construct(public readonly int $smartLinkId, public readonly int $blockId, public readonly string $slug, public readonly int $limit) {}
+    public function __construct(public readonly string $smartLinkId, public readonly string $blockId, public readonly string $slug, public readonly int $limit) {}
 
     /** @return list<string> */
     public function via(object $notifiable): array

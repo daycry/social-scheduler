@@ -17,6 +17,7 @@ use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -69,6 +70,22 @@ return Application::configure(basePath: dirname(__DIR__))
         // Registra el acceso cruzado cuando el binding del UserScope devuelve 404 antes de la Policy.
         $exceptions->render(function (NotFoundHttpException $e): void {
             CrossUserAccessLogger::log($e);
+        });
+
+        $exceptions->render(function (ValidationException $e, Request $request) {
+            if ($request->isMethodSafe() && array_key_exists('cursor', $e->errors())) {
+                return response()->json(['message' => $e->getMessage(), 'errors' => $e->errors()], 422);
+            }
+
+            if (! $request->isMethodSafe()) {
+                return null;
+            }
+
+            foreach ($e->validator->failed() as $rules) {
+                if (array_key_exists('Uuid', $rules)) {
+                    return response()->json(['message' => $e->getMessage(), 'errors' => $e->errors()], 422);
+                }
+            }
         });
 
         // 429 de `throttle`: el mensaje de Laravel sale en ingles ("Too Many Attempts."). En JSON (web con fetch/axios, API v1 y MCP)

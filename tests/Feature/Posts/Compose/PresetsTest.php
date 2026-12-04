@@ -24,7 +24,7 @@ beforeEach(function () {
 
 function psPost(array $targets): array
 {
-    return ['text' => 'Hola', 'schedule' => false, 'media' => [test()->video->id], 'targets' => $targets];
+    return ['text' => 'Hola', 'schedule' => false, 'media' => [test()->video->uuid], 'targets' => $targets];
 }
 
 test('Presets: CA-14 el compositor sabe que cuentas de TikTok publican en directo (las demas no ofrecen las opciones)', function () {
@@ -39,16 +39,16 @@ test('Presets: CA-14 el compositor sabe que cuentas de TikTok publican en direct
 test('Presets: CA-14 las opciones de TikTok se guardan con la cuenta en directo y se rechazan con la cuenta en modo borrador', function () {
     $options = ['privacy_level' => 'PUBLIC_TO_EVERYONE', 'disable_duet' => true, 'disable_stitch' => true, 'brand_organic_toggle' => true];
 
-    $this->actingAs($this->user)->post(route('brands.posts.store', $this->brand), psPost([['account_id' => $this->ttDirect->id, 'content_type' => 'tiktok_video', 'options' => $options]]))
+    $this->actingAs($this->user)->post(route('brands.posts.store', $this->brand), psPost([['account_id' => $this->ttDirect->uuid, 'content_type' => 'tiktok_video', 'options' => $options]]))
         ->assertSessionHasNoErrors();
     expect(ComposerPreset::withoutUserScope()->where('network', 'tiktok')->value('options'))->toBe(['disable_duet' => true, 'disable_stitch' => true, 'brand_organic_toggle' => true]);
 
-    $this->actingAs($this->user)->post(route('brands.posts.store', $this->brand), psPost([['account_id' => $this->ttDraft->id, 'content_type' => 'tiktok_video', 'options' => $options]]))
+    $this->actingAs($this->user)->post(route('brands.posts.store', $this->brand), psPost([['account_id' => $this->ttDraft->uuid, 'content_type' => 'tiktok_video', 'options' => $options]]))
         ->assertSessionHasErrors('targets.0');
 });
 
 test('Presets: CA-15 la web recibe el interruptor recordado de la marca y no los campos de texto', function () {
-    $this->actingAs($this->user)->post(route('brands.posts.store', $this->brand), psPost([['account_id' => $this->yt->id, 'content_type' => 'youtube_video', 'options' => [
+    $this->actingAs($this->user)->post(route('brands.posts.store', $this->brand), psPost([['account_id' => $this->yt->uuid, 'content_type' => 'youtube_video', 'options' => [
         'notify_subscribers' => false, 'title' => 'Titulo', 'tags' => ['a', 'b'], 'category_id' => '27',
     ]]]))->assertSessionHasNoErrors();
 
@@ -57,7 +57,7 @@ test('Presets: CA-15 la web recibe el interruptor recordado de la marca y no los
 });
 
 test('Presets: CA-16 la etiqueta de IA solo se acepta en las redes cuya API la admite (YouTube y TikTok directo)', function () {
-    $post = fn ($account, string $type, array $options) => $this->actingAs($this->user)->post(route('brands.posts.store', $this->brand), psPost([['account_id' => $account->id, 'content_type' => $type, 'options' => $options]]));
+    $post = fn ($account, string $type, array $options) => $this->actingAs($this->user)->post(route('brands.posts.store', $this->brand), psPost([['account_id' => $account->uuid, 'content_type' => $type, 'options' => $options]]));
 
     $post($this->yt, 'youtube_video', ['contains_synthetic_media' => true])->assertSessionHasNoErrors();
     $post($this->ttDirect, 'tiktok_video', ['is_aigc' => true, 'privacy_level' => 'PUBLIC_TO_EVERYONE'])->assertSessionHasNoErrors();

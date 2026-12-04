@@ -59,7 +59,7 @@ test('GoalAlert: a milestone creates one durable owner notification and repeated
     expect($first)->not->toBeNull()->and($second)->toBeNull()
         ->and($owner->notifications()->count())->toBe(1)
         ->and($owner->notifications()->sole()->data['type'])->toBe('goal_alert')
-        ->and($owner->notifications()->sole()->data['goal_id'])->toBe($goal->id)
+        ->and($owner->notifications()->sole()->data['goal_id'])->toBe($goal->uuid)
         ->and($goal->fresh()->last_value)->toBe(1200.0)
         ->and($goal->fresh()->last_period)->toBe('2026-11-17');
     Queue::assertNothingPushed();
@@ -326,7 +326,7 @@ test('GoalAlert: exact expiry is retained for the view and human notices use the
     $event = $service->evaluate($owner, $goal);
     expect($event->payload['message'])->toContain('21 de noviembre de 2026');
     expect($goal->fresh()->last_expires_at?->toIso8601String())->toBe($expiry->toIso8601String());
-    $this->actingAs($owner)->get('/goals?brand_id='.$brand->id)->assertOk()
+    $this->actingAs($owner)->get('/goals?brand_id='.$brand->uuid)->assertOk()
         ->assertInertia(fn ($page) => $page->where('goals.0.last_expires_at', $expiry->toIso8601String()));
     $renamed = $service->update($owner, $goal->fresh(), array_replace($data, ['name' => 'Renombrado']));
     expect($renamed->last_expires_at?->toIso8601String())->toBe($expiry->toIso8601String());
@@ -340,7 +340,7 @@ test('GoalAlert: a connection already requiring reconnection is explicit in its 
     $account = SocialAccount::factory()->for($owner)->for($brand)->create(['network' => Network::LinkedIn, 'status' => SocialAccount::STATUS_RECONNECT, 'refresh_token' => null, 'token_expires_at' => now()->subDay()]);
     $goal = app(GoalService::class)->create($owner, $brand, ['name' => 'Reconectar', 'kind' => 'token_expiry', 'threshold' => 3, 'social_account_id' => $account->id]);
     expect(app(GoalService::class)->evaluate($owner, $goal))->toBeNull();
-    $this->actingAs($owner)->get('/goals?brand_id='.$brand->id)->assertOk()
+    $this->actingAs($owner)->get('/goals?brand_id='.$brand->uuid)->assertOk()
         ->assertInertia(fn ($page) => $page->where('goals.0.account_requires_reconnection', true));
 });
 

@@ -7,6 +7,7 @@ use App\Models\SavedText;
 use App\Models\User;
 use App\Services\SavedTextService;
 use App\Support\CursorPage;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Arr;
 use Laravel\Mcp\Request;
@@ -37,7 +38,7 @@ class ManageSavedTexts extends SchedulerTool
         return [
             'action' => $schema->string()->enum(['list', 'create', 'update', 'delete'])->required(),
             ...$this->brandSchema($schema, 'Marca a la que pertenece el texto (create/update; sin ella, todas) o filtro de list'),
-            'saved_text_id' => $schema->integer()->description('update, delete'),
+            'saved_text_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del texto guardado. update, delete'),
             'kind' => $schema->string()->enum(SavedText::KINDS)->description('create/update'),
             'title' => $schema->string()->description('create/update: hasta 120 caracteres'),
             'body' => $schema->string()->description('create/update: hasta 5000 caracteres'),
@@ -60,19 +61,19 @@ class ManageSavedTexts extends SchedulerTool
         }
 
         if ($action === 'create') {
-            return $texts->toArray($texts->create($user, $this->fields($request, $user, $brand?->id))->load('brand:id,name'));
+            return $texts->toArray($texts->create($user, $this->fields($request, $user, $brand?->id))->load('brand:id,uuid,name'));
         }
 
         /** @var SavedText $text */
-        $text = $this->owned(SavedText::class, $user, $request->get('saved_text_id'), 'Texto guardado', masculine: true);
+        $text = $this->owned(SavedText::class, $user, $request->get('saved_text_id'), 'saved_text_id', 'Texto guardado', masculine: true);
 
         if ($action === 'delete') {
             $texts->delete($text);
 
-            return ['id' => $text->id, 'deleted' => true];
+            return ['id' => $text->uuid, 'deleted' => true];
         }
 
-        return $texts->toArray($texts->update($text, $this->fields($request, $user, $brand?->id))->load('brand:id,name'));
+        return $texts->toArray($texts->update($text, $this->fields($request, $user, $brand?->id))->load('brand:id,uuid,name'));
     }
 
     /** @return array{kind: string, title: string, body: string, brand_id: ?int} */

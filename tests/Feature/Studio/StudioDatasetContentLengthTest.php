@@ -10,6 +10,7 @@ use Illuminate\Foundation\Bootstrap\LoadConfiguration;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 final class StudioDatasetContentLengthTest extends TestCase
@@ -45,9 +46,14 @@ final class StudioDatasetContentLengthTest extends TestCase
         Schema::create('brands', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->constrained();
+            $table->uuid('uuid')->unique();
         });
         DB::table('users')->insert([['id' => 1], ['id' => 2]]);
-        DB::table('brands')->insert([['id' => 1, 'user_id' => 1], ['id' => 2, 'user_id' => 2], ['id' => 3, 'user_id' => 1]]);
+        DB::table('brands')->insert([
+            ['id' => 1, 'user_id' => 1, 'uuid' => (string) Str::uuid7()],
+            ['id' => 2, 'user_id' => 2, 'uuid' => (string) Str::uuid7()],
+            ['id' => 3, 'user_id' => 1, 'uuid' => (string) Str::uuid7()],
+        ]);
         (require base_path('database/migrations/2026_10_19_223906_create_personal_access_tokens_table.php'))->up();
         (require base_path('database/migrations/2026_11_06_010000_create_studio_datasets.php'))->up();
         Schema::table('personal_access_tokens', fn (Blueprint $table) => $table->char('uuid', 36)->unique());
@@ -59,6 +65,11 @@ final class StudioDatasetContentLengthTest extends TestCase
         app('auth')->forgetGuards();
 
         return ['Authorization' => 'Bearer '.User::findOrFail($actor)->createToken('length-test', ['designs:read'])->plainTextToken];
+    }
+
+    private function brandUrl(int $id = 1): string
+    {
+        return '/api/v1/brands/'.DB::table('brands')->where('id', $id)->value('uuid');
     }
 
     private function table(): array
@@ -75,7 +86,7 @@ final class StudioDatasetContentLengthTest extends TestCase
         $dataset = $service->create(1, 1, 'Canonical', $this->table());
         $revision = $dataset->revisions()->firstOrFail();
         $service->replace(1, 1, $dataset, 1, 'Changed', ['columns' => $this->table()['columns'], 'rows' => []]);
-        $response = $this->getJson('/api/v1/brands/1/datasets/'.$dataset->id.'/export?format=json&revision=1', $this->headers())->assertOk();
+        $response = $this->getJson($this->brandUrl().'/datasets/'.$dataset->uuid.'/export?format=json&revision=1', $this->headers())->assertOk();
         $body = $response->streamedContent();
         $this->assertSame((string) strlen($body), $response->headers->get('Content-Length'));
         $this->assertSame((string) $revision->json_bytes, $response->headers->get('Content-Length'));
@@ -83,7 +94,7 @@ final class StudioDatasetContentLengthTest extends TestCase
         $this->assertSame(Storage::disk('local')->get($revision->path), $body);
         $this->assertSame($this->table(), json_decode($body, true));
         $current = $dataset->revisions()->where('revision', 2)->firstOrFail();
-        $response = $this->getJson('/api/v1/brands/1/datasets/'.$dataset->id.'/export?format=json', $this->headers())->assertOk();
+        $response = $this->getJson($this->brandUrl().'/datasets/'.$dataset->uuid.'/export?format=json', $this->headers())->assertOk();
         $body = $response->streamedContent();
         $this->assertSame((string) strlen($body), $response->headers->get('Content-Length'));
         $this->assertSame((string) $current->json_bytes, $response->headers->get('Content-Length'));
@@ -94,7 +105,7 @@ final class StudioDatasetContentLengthTest extends TestCase
     {
         $dataset = app(StudioDatasets::class)->create(1, 1, 'Delimited', ['columns' => [['id' => 'c', 'label' => 'Label'], ['id' => 'n', 'label' => 'Number']], 'rows' => [['id' => 'r', 'values' => ['text', 0.0]]]]);
         foreach (['csv' => ',', 'tsv' => "\t"] as $format => $delimiter) {
-            $response = $this->getJson('/api/v1/brands/1/datasets/'.$dataset->id.'/export?format='.$format, $this->headers())->assertOk();
+            $response = $this->getJson($this->brandUrl().'/datasets/'.$dataset->uuid.'/export?format='.$format, $this->headers())->assertOk();
             $response->assertHeaderMissing('Content-Length');
             $this->assertSame("'Label".$delimiter."'Number\r\n'text".$delimiter."0.0\r\n", $response->streamedContent());
         }
@@ -103,18 +114,18 @@ final class StudioDatasetContentLengthTest extends TestCase
     public function test_export_authorization_revision_and_corruption_errors_are_preserved(): void
     {
         $dataset = app(StudioDatasets::class)->create(1, 1, 'Owned', $this->table());
-        $suffix = '/datasets/'.$dataset->id.'/export?format=json';
-        $this->getJson('/api/v1/brands/1'.$suffix)->assertUnauthorized();
-        $this->getJson('/api/v1/brands/1'.$suffix, $this->headers(2))->assertNotFound();
+        $suffix = '/datasets/'.$dataset->uuid.'/export?format=json';
+        $this->getJson($this->brandUrl().$suffix)->assertUnauthorized();
+        $this->getJson($this->brandUrl().$suffix, $this->headers(2))->assertNotFound();
         foreach ([2, 3] as $brand) {
-            $this->getJson('/api/v1/brands/'.$brand.$suffix, $this->headers())->assertNotFound();
+            $this->getJson($this->brandUrl($brand).$suffix, $this->headers())->assertNotFound();
         }
-        $this->getJson('/api/v1/brands/1'.$suffix.'&revision=2', $this->headers())->assertNotFound();
+        $this->getJson($this->brandUrl().$suffix.'&revision=2', $this->headers())->assertNotFound();
         $revision = $dataset->revisions()->firstOrFail();
         DB::table('studio_dataset_revisions')->where('id', $revision->id)->update(['json_bytes' => -1]);
-        $this->getJson('/api/v1/brands/1'.$suffix, $this->headers())->assertStatus(503)->assertDontSee($revision->path);
+        $this->getJson($this->brandUrl().$suffix, $this->headers())->assertStatus(503)->assertDontSee($revision->path);
         DB::table('studio_dataset_revisions')->where('id', $revision->id)->update(['json_bytes' => $revision->json_bytes]);
         Storage::disk('local')->put($revision->path, str_repeat('x', $revision->json_bytes));
-        $this->getJson('/api/v1/brands/1'.$suffix, $this->headers())->assertStatus(503)->assertDontSee($revision->path);
+        $this->getJson($this->brandUrl().$suffix, $this->headers())->assertStatus(503)->assertDontSee($revision->path);
     }
 }

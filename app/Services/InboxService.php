@@ -293,12 +293,12 @@ class InboxService
      */
     public function page(User $user, array $filters, mixed $limit, mixed $cursor, array $brandNames): array
     {
-        [$rows, $page] = CursorPage::fetch($this->query($user, $filters)->with(['notes', 'labels'])->reorder('id', 'desc'), $limit, $cursor, 'comments:u'.$user->id.':b'.($filters['brand_id'] ?? 'all'));
+        [$rows, $page] = CursorPage::fetch($this->query($user, $filters)->with(['notes', 'labels', 'brand:id,uuid', 'assignee:id,uuid'])->reorder('id', 'desc'), $limit, $cursor, 'comments:u'.$user->id.':b'.($filters['brand_id'] ?? 'all'));
 
         return ['comments' => $rows->map(fn (InboxComment $c) => [
-            'id' => $c->id, 'network' => $c->network->value, 'brand_id' => $c->brand_id, 'brand_name' => $brandNames[$c->brand_id] ?? null, 'author' => $c->author_name, 'text' => $c->text,
-            'commented_at' => $c->commented_at?->toIso8601String(), 'read' => $c->read_at !== null, 'hidden' => $c->hidden, 'closed' => $c->closed_at !== null, 'assigned_user_id' => $c->assigned_user_id, 'labels' => $c->labels->pluck('label')->values()->all(),
-            'notes' => $c->notes->map(fn ($n) => ['id' => $n->id, 'body' => $n->body, 'created_at' => $n->created_at?->toIso8601String()])->values()->all(),
+            'id' => $c->uuid, 'network' => $c->network->value, 'brand_id' => $c->brand?->uuid, 'brand_name' => $brandNames[$c->brand_id] ?? null, 'author' => $c->author_name, 'text' => $c->text,
+            'commented_at' => $c->commented_at?->toIso8601String(), 'read' => $c->read_at !== null, 'hidden' => $c->hidden, 'closed' => $c->closed_at !== null, 'assigned_user_id' => $c->assignee?->uuid, 'labels' => $c->labels->pluck('label')->values()->all(),
+            'notes' => $c->notes->map(fn ($n) => ['id' => $n->uuid, 'body' => $n->body, 'created_at' => $n->created_at?->toIso8601String()])->values()->all(),
             'untrusted' => true,
         ])->values()->all()] + $page;
     }
@@ -505,16 +505,17 @@ class InboxService
     {
         $ids = BrandCollaborator::query()->where('brand_id', $brandId)->where('owner_id', $owner->id)->pluck('user_id')->push($owner->id)->unique();
 
-        return User::query()->whereIn('id', $ids)->orderBy('name')->get(['id', 'name']);
+        return User::query()->whereIn('id', $ids)->orderBy('name')->get(['id', 'uuid', 'name']);
     }
 
-    public function assign(User $user, InboxComment $comment, ?int $assigneeId): InboxComment
+    public function assign(User $user, InboxComment $comment, ?string $assigneeUuid): InboxComment
     {
         $this->assertOwns($user, $comment);
-        if ($assigneeId !== null && ! $this->assignees($user, $comment->brand_id)->contains('id', $assigneeId)) {
+        $assignee = $assigneeUuid === null ? null : $this->assignees($user, $comment->brand_id)->firstWhere('uuid', strtolower($assigneeUuid));
+        if ($assigneeUuid !== null && $assignee === null) {
             throw new PostValidationException(['assigned_user_id' => ['Solo puedes asignar a ti o a un colaborador de la marca.']]);
         }
-        $comment->forceFill(['assigned_user_id' => $assigneeId])->save();
+        $comment->forceFill(['assigned_user_id' => $assignee?->id])->save();
 
         return $comment;
     }

@@ -62,9 +62,9 @@ it('ReportFix I-2: las publicaciones destacadas son las mejores del periodo comp
 it('ReportFix M-4: rango o comparacion invalidos son error de validacion, no informe fallido', function () {
     Bus::fake();
 
-    $this->actingAs($this->user)->post(route('reports.store'), ['brand_id' => $this->brand->id, 'from' => '2024-01-01', 'to' => '2026-10-31', 'formats' => ['csv']])
+    $this->actingAs($this->user)->post(route('reports.store'), ['brand_id' => $this->brand->uuid, 'from' => '2024-01-01', 'to' => '2026-10-31', 'formats' => ['csv']])
         ->assertSessionHasErrors('from');
-    $this->actingAs($this->user)->post(route('reports.store'), ['brand_id' => $this->brand->id, 'from' => '2026-10-01', 'to' => '2026-10-31', 'compare' => 'foo', 'formats' => ['csv']])
+    $this->actingAs($this->user)->post(route('reports.store'), ['brand_id' => $this->brand->uuid, 'from' => '2026-10-01', 'to' => '2026-10-31', 'compare' => 'foo', 'formats' => ['csv']])
         ->assertSessionHasErrors('compare');
 
     expect(Report::withoutUserScope()->count())->toBe(0);

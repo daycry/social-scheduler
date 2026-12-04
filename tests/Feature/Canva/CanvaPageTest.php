@@ -48,6 +48,6 @@ test('un recurso importado de Canva muestra su origen explicito en la lista de l
 
     $media = collect($this->actingAs($this->user)->getJson(route('media.index'))->json('media'))->keyBy('id');
 
-    expect($media[$canva->id]['origin'])->toMatchArray(['label' => 'Canva', 'url' => 'https://www.canva.com/design/DAF123abcde/edit', 'design_id' => 'DAF123abcde'])
-        ->and($media[$plain->id]['origin'])->toBeNull()->and(array_keys($media[$canva->id]))->not->toContain('source_ref');
+    expect($media[$canva->uuid]['origin'])->toMatchArray(['label' => 'Canva', 'url' => 'https://www.canva.com/design/DAF123abcde/edit', 'design_id' => 'DAF123abcde'])
+        ->and($media[$plain->uuid]['origin'])->toBeNull()->and(array_keys($media[$canva->uuid]))->not->toContain('source_ref');
 });

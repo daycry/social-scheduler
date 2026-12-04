@@ -6,6 +6,7 @@ use App\Analytics\Period;
 use App\Models\Brand;
 use App\Models\ReportTemplate;
 use App\Services\Reports\ReportBlocks;
+use App\Support\PublicId;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,7 +20,7 @@ class ReportTemplateController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validated($request, true);
-        $brand = Brand::query()->findOrFail($data['brand_id']); // marca ajena = 404
+        $brand = Brand::query()->where('uuid', $data['brand_id'])->firstOrFail(); // marca ajena = 404
 
         if (ReportTemplate::query()->count() >= self::MAX_PER_USER) {
             return back()->withErrors(['name' => 'Has llegado al maximo de '.self::MAX_PER_USER.' plantillas.']);
@@ -41,7 +42,7 @@ class ReportTemplateController extends Controller
             return back()->withErrors(['name' => 'Ya hay una plantilla con ese nombre en esta marca.']);
         }
 
-        return to_route('reports.index', ['brand_id' => $brand->id])->with('success', 'Plantilla guardada.');
+        return to_route('reports.index', ['brand_id' => $brand->uuid])->with('success', 'Plantilla guardada.');
     }
 
     public function update(Request $request, ReportTemplate $template): RedirectResponse
@@ -64,12 +65,12 @@ class ReportTemplateController extends Controller
             return back()->withErrors(['name' => 'Ya hay una plantilla con ese nombre en esta marca.']);
         }
 
-        return to_route('reports.index', ['brand_id' => $template->brand_id])->with('success', 'Plantilla actualizada.');
+        return to_route('reports.index', ['brand_id' => Brand::query()->whereKey($template->brand_id)->value('uuid')])->with('success', 'Plantilla actualizada.');
     }
 
     public function destroy(ReportTemplate $template): RedirectResponse
     {
-        $brandId = $template->brand_id;
+        $brandId = Brand::query()->whereKey($template->brand_id)->value('uuid');
         $template->delete(); // sus programaciones se borran en cascada
 
         return to_route('reports.index', ['brand_id' => $brandId])->with('success', 'Plantilla eliminada.');
@@ -79,7 +80,7 @@ class ReportTemplateController extends Controller
     private function validated(Request $request, bool $withBrand): array
     {
         return $request->validate([
-            'brand_id' => $withBrand ? ['required', 'integer'] : ['prohibited'],
+            'brand_id' => $withBrand ? ['required', PublicId::FORMAT] : ['prohibited'],
             'name' => ['required', 'string', 'max:80'],
             'blocks' => ['required', 'array'],
             'range_days' => ['required', 'integer', 'min:1', 'max:'.Period::MAX_DAYS],

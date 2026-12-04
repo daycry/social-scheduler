@@ -13,7 +13,7 @@ beforeEach(function () {
 });
 
 it('el dueño añade una nota y queda guardada con su usuario', function () {
-    $this->actingAs($this->user)->post(route('inbox.notes.store', $this->comment->id), ['body' => 'Llamar al cliente'])
+    $this->actingAs($this->user)->post(route('inbox.notes.store', $this->comment->uuid), ['body' => 'Llamar al cliente'])
         ->assertRedirect()->assertSessionHas('success');
 
     $note = InboxCommentNote::withoutUserScope()->first();
@@ -23,7 +23,7 @@ it('el dueño añade una nota y queda guardada con su usuario', function () {
 it('el dueño borra su nota', function () {
     $note = InboxCommentNote::factory()->create(['user_id' => $this->user->id, 'inbox_comment_id' => $this->comment->id]);
 
-    $this->actingAs($this->user)->delete(route('inbox.notes.destroy', $note->id))->assertRedirect()->assertSessionHas('success');
+    $this->actingAs($this->user)->delete(route('inbox.notes.destroy', $note->uuid))->assertRedirect()->assertSessionHas('success');
 
     expect(InboxCommentNote::withoutUserScope()->count())->toBe(0);
 });
@@ -31,7 +31,7 @@ it('el dueño borra su nota', function () {
 it('un comentario ajeno responde 404 y no se crea nada', function () {
     $other = User::factory()->create();
 
-    $this->actingAs($other)->post(route('inbox.notes.store', $this->comment->id), ['body' => 'intruso'])->assertNotFound();
+    $this->actingAs($other)->post(route('inbox.notes.store', $this->comment->uuid), ['body' => 'intruso'])->assertNotFound();
 
     expect(InboxCommentNote::withoutUserScope()->count())->toBe(0);
 });
@@ -39,26 +39,26 @@ it('un comentario ajeno responde 404 y no se crea nada', function () {
 it('una nota ajena responde 404 y se conserva', function () {
     $note = InboxCommentNote::factory()->create(['user_id' => $this->user->id, 'inbox_comment_id' => $this->comment->id]);
 
-    $this->actingAs(User::factory()->create())->delete(route('inbox.notes.destroy', $note->id))->assertNotFound();
+    $this->actingAs(User::factory()->create())->delete(route('inbox.notes.destroy', $note->uuid))->assertNotFound();
 
     expect(InboxCommentNote::withoutUserScope()->count())->toBe(1);
 });
 
 it('valida: obligatoria, no vacía y con tope de 2.000 caracteres', function () {
-    $this->actingAs($this->user)->post(route('inbox.notes.store', $this->comment->id), ['body' => ''])->assertSessionHasErrors('body');
-    $this->actingAs($this->user)->post(route('inbox.notes.store', $this->comment->id), ['body' => '   '])->assertSessionHasErrors('body');
-    $this->actingAs($this->user)->post(route('inbox.notes.store', $this->comment->id), ['body' => str_repeat('a', 2001)])->assertSessionHasErrors('body');
-    $this->actingAs($this->user)->post(route('inbox.notes.store', $this->comment->id), ['body' => str_repeat('a', 2000)])->assertSessionDoesntHaveErrors();
+    $this->actingAs($this->user)->post(route('inbox.notes.store', $this->comment->uuid), ['body' => ''])->assertSessionHasErrors('body');
+    $this->actingAs($this->user)->post(route('inbox.notes.store', $this->comment->uuid), ['body' => '   '])->assertSessionHasErrors('body');
+    $this->actingAs($this->user)->post(route('inbox.notes.store', $this->comment->uuid), ['body' => str_repeat('a', 2001)])->assertSessionHasErrors('body');
+    $this->actingAs($this->user)->post(route('inbox.notes.store', $this->comment->uuid), ['body' => str_repeat('a', 2000)])->assertSessionDoesntHaveErrors();
 
     expect(InboxCommentNote::withoutUserScope()->count())->toBe(1);
 });
 
 it('exige sesión', function () {
-    $this->post(route('inbox.notes.store', $this->comment->id), ['body' => 'x'])->assertRedirect(route('login'));
+    $this->post(route('inbox.notes.store', $this->comment->uuid), ['body' => 'x'])->assertRedirect(route('login'));
 });
 
 it('la auditoría y el log no guardan el cuerpo de la nota', function () {
-    $this->actingAs($this->user)->post(route('inbox.notes.store', $this->comment->id), ['body' => 'CUERPO-SECRETO'])->assertRedirect();
+    $this->actingAs($this->user)->post(route('inbox.notes.store', $this->comment->uuid), ['body' => 'CUERPO-SECRETO'])->assertRedirect();
 
     expect(AuditLog::query()->get()->toJson())->not->toContain('CUERPO-SECRETO');
 });
@@ -66,7 +66,7 @@ it('la auditoría y el log no guardan el cuerpo de la nota', function () {
 it('no admite notas en respuestas propias (is_own)', function () {
     $own = InboxComment::factory()->create(['user_id' => $this->user->id, 'is_own' => true]);
 
-    $this->actingAs($this->user)->post(route('inbox.notes.store', $own->id), ['body' => 'nota'])->assertSessionHasErrors('body');
+    $this->actingAs($this->user)->post(route('inbox.notes.store', $own->uuid), ['body' => 'nota'])->assertSessionHasErrors('body');
 
     expect(InboxCommentNote::withoutUserScope()->count())->toBe(0);
 });

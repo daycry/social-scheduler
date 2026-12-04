@@ -5,7 +5,7 @@ import { blankDocument, newElement, validateDocument, StudioDocumentError } from
 
 function scene(version, nested = false) {
     const document = blankDocument(320, 180);
-    const media = [newElement('image', { id: 'still', asset_id: 1 }), newElement('video', { id: 'clip', asset_id: 2 })];
+    const media = [newElement('image', { id: 'still', asset_id: '01938900-0000-7000-8000-000000000001' }), newElement('video', { id: 'clip', asset_id: '01938900-0000-7000-8000-000000000002' })];
     document.pages[0].elements = nested ? [newElement('group', { id: 'media_group', elements: media })] : media;
     if (version === 2) {
         document.schema_version = 2;

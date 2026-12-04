@@ -44,15 +44,15 @@ beforeEach(function () {
 test('manage_smartlink: save, get y stats con las abilities smartlinks', function () {
     $writer = $this->mcpKey($this->user, ['smartlinks:write']);
     $reader = $this->mcpKey($this->user, ['smartlinks:read']);
-    $args = ['brand_id' => $this->brand->id, 'slug' => 'mi-marca', 'title' => 'Mi marca', 'published' => true, 'blocks' => [['type' => 'link', 'label' => 'Web', 'url' => 'https://example.com']]];
+    $args = ['brand_id' => $this->brand->uuid, 'slug' => 'mi-marca', 'title' => 'Mi marca', 'published' => true, 'blocks' => [['type' => 'link', 'label' => 'Web', 'url' => 'https://example.com']]];
 
     [$err, $saved] = $this->callTool($writer, 'manage_smartlink', ['action' => 'save'] + $args);
     expect($err)->toBeFalse()->and($saved)->toMatchArray(['slug' => 'mi-marca', 'title' => 'Mi marca', 'published' => true])->and($saved['blocks'])->toHaveCount(1);
 
-    [$err, $got] = $this->callTool($reader, 'manage_smartlink', ['action' => 'get', 'brand_id' => $this->brand->id]);
+    [$err, $got] = $this->callTool($reader, 'manage_smartlink', ['action' => 'get', 'brand_id' => $this->brand->uuid]);
     expect($err)->toBeFalse()->and($got['id'])->toBe($saved['id'])->and($got['public_url'])->toContain('mi-marca');
 
-    [$err, $stats] = $this->callTool($reader, 'manage_smartlink', ['action' => 'stats', 'brand_id' => $this->brand->id, 'days' => 7]);
+    [$err, $stats] = $this->callTool($reader, 'manage_smartlink', ['action' => 'stats', 'brand_id' => $this->brand->uuid, 'days' => 7]);
     expect($err)->toBeFalse()->and($stats)->toHaveKey('views');
 
     [$err, $replaced] = $this->callTool($writer, 'manage_smartlink', ['action' => 'save', 'title' => 'Nuevo'] + $args);
@@ -62,25 +62,25 @@ test('manage_smartlink: save, get y stats con las abilities smartlinks', functio
 test('manage_smartlink: otra marca, otro usuario, ability ausente y validacion', function () {
     $writer = $this->mcpKey($this->user, ['smartlinks:write']);
     $reader = $this->mcpKey($this->user, ['smartlinks:read']);
-    $args = ['brand_id' => $this->brand->id, 'slug' => 'mi-marca', 'title' => 'Mi marca'];
+    $args = ['brand_id' => $this->brand->uuid, 'slug' => 'mi-marca', 'title' => 'Mi marca'];
 
-    [$err, $msg] = $this->callTool($this->key, 'manage_smartlink', ['action' => 'get', 'brand_id' => $this->foreignBrand->id]);
+    [$err, $msg] = $this->callTool($this->key, 'manage_smartlink', ['action' => 'get', 'brand_id' => $this->foreignBrand->uuid]);
     expect($err)->toBeTrue()->and($msg)->toContain('Marca no encontrada');
     [$err] = $this->callTool($this->otherKey, 'manage_smartlink', ['action' => 'save'] + $args);
     expect($err)->toBeTrue()->and(SmartLink::withoutUserScope()->count())->toBe(0);
 
     [$err, $msg] = $this->callTool($reader, 'manage_smartlink', ['action' => 'save'] + $args);
     expect($err)->toBeTrue()->and($msg)->toContain('smartlinks:write');
-    [$err, $msg] = $this->callTool($writer, 'manage_smartlink', ['action' => 'get', 'brand_id' => $this->brand->id]);
+    [$err, $msg] = $this->callTool($writer, 'manage_smartlink', ['action' => 'get', 'brand_id' => $this->brand->uuid]);
     expect($err)->toBeTrue()->and($msg)->toContain('smartlinks:read');
-    [$err, $msg] = $this->callTool($this->none, 'manage_smartlink', ['action' => 'get', 'brand_id' => $this->brand->id]);
+    [$err, $msg] = $this->callTool($this->none, 'manage_smartlink', ['action' => 'get', 'brand_id' => $this->brand->uuid]);
     expect($err)->toBeTrue()->and($msg)->toContain('smartlinks:read');
 
-    [$err, $msg] = $this->callTool($writer, 'manage_smartlink', ['action' => 'save', 'brand_id' => $this->brand->id, 'slug' => 'A', 'title' => '']);
+    [$err, $msg] = $this->callTool($writer, 'manage_smartlink', ['action' => 'save', 'brand_id' => $this->brand->uuid, 'slug' => 'A', 'title' => '']);
     expect($err)->toBeTrue()->and($msg)->toContain('slug')->and($msg)->toContain('title');
-    [$err, $msg] = $this->callTool($reader, 'manage_smartlink', ['action' => 'get', 'brand_id' => $this->brand->id]);
+    [$err, $msg] = $this->callTool($reader, 'manage_smartlink', ['action' => 'get', 'brand_id' => $this->brand->uuid]);
     expect($err)->toBeTrue()->and($msg)->toContain('no tiene SmartLink');
-    [$err] = $this->callTool($reader, 'manage_smartlink', ['action' => 'stats', 'brand_id' => $this->brand->id, 'days' => 0]);
+    [$err] = $this->callTool($reader, 'manage_smartlink', ['action' => 'stats', 'brand_id' => $this->brand->uuid, 'days' => 0]);
     expect($err)->toBeTrue();
 });
 
@@ -98,7 +98,7 @@ test('get_ads: cuentas, campanas y metricas de la marca, solo con GET', function
     $graph = new FakeGraph;
     mcpAdsFake($graph);
 
-    [$err, $res] = $this->callTool($this->mcpKey($this->user, ['stats:read']), 'get_ads', ['brand_id' => $this->brand->id, 'days' => 7]);
+    [$err, $res] = $this->callTool($this->mcpKey($this->user, ['stats:read']), 'get_ads', ['brand_id' => $this->brand->uuid, 'days' => 7]);
 
     expect($err)->toBeFalse()->and($res['available'])->toBeTrue()->and($res['selected']['id'])->toBe('act_111')->and($res['period'])->toBe(7)
         ->and($res['campaigns'][0]['name'])->toBe('Rebajas')->and($res['totals']['clicks'])->toBe(40);
@@ -108,16 +108,16 @@ test('get_ads: cuentas, campanas y metricas de la marca, solo con GET', function
 });
 
 test('get_ads: sin Meta conectada available es false; otra marca, ability y validacion', function () {
-    [$err, $res] = $this->callTool($this->key, 'get_ads', ['brand_id' => $this->brand->id]);
+    [$err, $res] = $this->callTool($this->key, 'get_ads', ['brand_id' => $this->brand->uuid]);
     expect($err)->toBeFalse()->and($res['available'])->toBeFalse()->and($res['reason'])->toBe('sin_permiso');
 
-    [$err, $msg] = $this->callTool($this->key, 'get_ads', ['brand_id' => $this->foreignBrand->id]);
+    [$err, $msg] = $this->callTool($this->key, 'get_ads', ['brand_id' => $this->foreignBrand->uuid]);
     expect($err)->toBeTrue()->and($msg)->toContain('Marca no encontrada');
-    [$err, $msg] = $this->callTool($this->none, 'get_ads', ['brand_id' => $this->brand->id]);
+    [$err, $msg] = $this->callTool($this->none, 'get_ads', ['brand_id' => $this->brand->uuid]);
     expect($err)->toBeTrue()->and($msg)->toContain('stats:read');
-    [$err] = $this->callTool($this->key, 'get_ads', ['brand_id' => $this->brand->id, 'days' => 5]);
+    [$err] = $this->callTool($this->key, 'get_ads', ['brand_id' => $this->brand->uuid, 'days' => 5]);
     expect($err)->toBeTrue();
-    [$err] = $this->callTool($this->key, 'get_ads', ['brand_id' => $this->brand->id, 'ad_account' => 'otra']);
+    [$err] = $this->callTool($this->key, 'get_ads', ['brand_id' => $this->brand->uuid, 'ad_account' => 'otra']);
     expect($err)->toBeTrue();
 });
 
@@ -125,12 +125,12 @@ test('get_ads: sin Meta conectada available es false; otra marca, ability y vali
 
 function mcpAutolist(array $over = []): array
 {
-    return $over + ['action' => 'create', 'brand_id' => test()->brand->id, 'name' => 'Semanal', 'targets' => [['account_id' => test()->ig->id, 'content_type' => 'instagram_image']], 'slots' => [['day' => 2, 'time' => '10:00']]];
+    return $over + ['action' => 'create', 'brand_id' => test()->brand->uuid, 'name' => 'Semanal', 'targets' => [['account_id' => test()->ig->uuid, 'content_type' => 'instagram_image']], 'slots' => [['day' => 2, 'time' => '10:00']]];
 }
 
 test('manage_autolist: crear, listar con cursor, actualizar, anadir y quitar elementos, generar y borrar', function () {
     [$err, $created] = $this->callTool($this->key, 'manage_autolist', mcpAutolist());
-    expect($err)->toBeFalse()->and($created)->toMatchArray(['name' => 'Semanal', 'active' => true, 'brand_id' => $this->brand->id]);
+    expect($err)->toBeFalse()->and($created)->toMatchArray(['name' => 'Semanal', 'active' => true, 'brand_id' => $this->brand->uuid]);
     $this->callTool($this->key, 'manage_autolist', mcpAutolist(['name' => 'Otra']));
 
     [, $p1] = $this->callTool($this->key, 'manage_autolist', ['action' => 'list', 'limit' => 1]);
@@ -159,12 +159,12 @@ test('manage_autolist: otro usuario, otra marca, ability ausente y validacion', 
     $reader = $this->mcpKey($this->user, ['posts:read']);
 
     [$err, $msg] = $this->callTool($this->otherKey, 'manage_autolist', ['action' => 'delete', 'autolist_id' => $created['id']]);
-    [$errMissing, $msgMissing] = $this->callTool($this->otherKey, 'manage_autolist', ['action' => 'delete', 'autolist_id' => 999999]);
+    [$errMissing, $msgMissing] = $this->callTool($this->otherKey, 'manage_autolist', ['action' => 'delete', 'autolist_id' => '01938900-0000-7000-8000-000000999999']);
     expect($err)->toBeTrue()->and($errMissing)->toBeTrue()->and($msg)->toBe($msgMissing)->and(Autolist::withoutUserScope()->count())->toBe(1);
     [, $otherList] = $this->callTool($this->otherKey, 'manage_autolist', ['action' => 'list']);
     expect($otherList['autolists'])->toBe([]);
 
-    [$err] = $this->callTool($this->key, 'manage_autolist', mcpAutolist(['brand_id' => $this->foreignBrand->id]));
+    [$err] = $this->callTool($this->key, 'manage_autolist', mcpAutolist(['brand_id' => $this->foreignBrand->uuid]));
     expect($err)->toBeTrue()->and(Autolist::withoutUserScope()->count())->toBe(1);
 
     [$err, $msg] = $this->callTool($reader, 'manage_autolist', ['action' => 'update', 'autolist_id' => $created['id'], 'active' => false]);
@@ -193,20 +193,20 @@ test('manage_competitor: alta por Bluesky y baja; otro usuario, otra marca, abil
     $reader = $this->mcpKey($this->user, ['stats:read']);
     $poster = $this->mcpKey($this->user, ['posts:write']);
 
-    [$err, $added] = $this->callTool($this->key, 'manage_competitor', ['action' => 'add', 'brand_id' => $this->brand->id, 'network' => 'bluesky', 'username' => '@Rival.Bsky.Social']);
-    expect($err)->toBeFalse()->and($added)->toMatchArray(['network' => 'bluesky', 'username' => 'rival.bsky.social', 'brand_id' => $this->brand->id]);
+    [$err, $added] = $this->callTool($this->key, 'manage_competitor', ['action' => 'add', 'brand_id' => $this->brand->uuid, 'network' => 'bluesky', 'username' => '@Rival.Bsky.Social']);
+    expect($err)->toBeFalse()->and($added)->toMatchArray(['network' => 'bluesky', 'username' => 'rival.bsky.social', 'brand_id' => $this->brand->uuid]);
 
-    [$err, $msg] = $this->callTool($reader, 'manage_competitor', ['action' => 'add', 'brand_id' => $this->brand->id, 'network' => 'bluesky', 'username' => 'otro.bsky.social']);
+    [$err, $msg] = $this->callTool($reader, 'manage_competitor', ['action' => 'add', 'brand_id' => $this->brand->uuid, 'network' => 'bluesky', 'username' => 'otro.bsky.social']);
     expect($err)->toBeTrue()->and($msg)->toContain('competitors:write');
-    [$err, $msg] = $this->callTool($poster, 'manage_competitor', ['action' => 'add', 'brand_id' => $this->brand->id, 'network' => 'bluesky', 'username' => 'otro.bsky.social']);
+    [$err, $msg] = $this->callTool($poster, 'manage_competitor', ['action' => 'add', 'brand_id' => $this->brand->uuid, 'network' => 'bluesky', 'username' => 'otro.bsky.social']);
     expect($err)->toBeTrue()->and($msg)->toContain('competitors:write');
-    [$err, $msg] = $this->callTool($this->key, 'manage_competitor', ['action' => 'add', 'brand_id' => $this->foreignBrand->id, 'network' => 'bluesky', 'username' => 'otro.bsky.social']);
+    [$err, $msg] = $this->callTool($this->key, 'manage_competitor', ['action' => 'add', 'brand_id' => $this->foreignBrand->uuid, 'network' => 'bluesky', 'username' => 'otro.bsky.social']);
     expect($err)->toBeTrue()->and($msg)->toContain('Marca no encontrada');
-    [$err] = $this->callTool($this->key, 'manage_competitor', ['action' => 'add', 'brand_id' => $this->brand->id, 'network' => 'tiktok', 'username' => 'x']);
+    [$err] = $this->callTool($this->key, 'manage_competitor', ['action' => 'add', 'brand_id' => $this->brand->uuid, 'network' => 'tiktok', 'username' => 'x']);
     expect($err)->toBeTrue();
-    [$err] = $this->callTool($this->key, 'manage_competitor', ['action' => 'add', 'brand_id' => $this->brand->id, 'network' => 'bluesky']);
+    [$err] = $this->callTool($this->key, 'manage_competitor', ['action' => 'add', 'brand_id' => $this->brand->uuid, 'network' => 'bluesky']);
     expect($err)->toBeTrue();
-    [$err] = $this->callTool($this->key, 'manage_competitor', ['action' => 'add', 'brand_id' => $this->brand->id, 'network' => 'bluesky', 'username' => 'sin punto']);
+    [$err] = $this->callTool($this->key, 'manage_competitor', ['action' => 'add', 'brand_id' => $this->brand->uuid, 'network' => 'bluesky', 'username' => 'sin punto']);
     expect($err)->toBeTrue()->and(Competitor::withoutUserScope()->count())->toBe(1);
 
     [$err, $msg] = $this->callTool($this->otherKey, 'manage_competitor', ['action' => 'remove', 'competitor_id' => $added['id'], 'confirm' => true]);
@@ -228,20 +228,20 @@ test('triage_comments: hide y unhide llaman a Meta y guardan el estado; ajeno, a
     $graph->on('POST', '#^17900001$#', ['success' => true]);
     $writer = $this->mcpKey($this->user, ['inbox:write']);
 
-    [$err, $res] = $this->callTool($writer, 'triage_comments', ['action' => 'hide', 'comment_id' => $comment->id]);
+    [$err, $res] = $this->callTool($writer, 'triage_comments', ['action' => 'hide', 'comment_id' => $comment->uuid]);
     expect($err)->toBeFalse()->and($res['hidden'])->toBeTrue()->and($comment->fresh()->hidden)->toBeTrue()
         ->and($graph->callsTo('POST', '#^17900001$#')[0]['params']['hide'])->toBe('true');
-    [$err, $res] = $this->callTool($writer, 'triage_comments', ['action' => 'unhide', 'comment_id' => $comment->id]);
+    [$err, $res] = $this->callTool($writer, 'triage_comments', ['action' => 'unhide', 'comment_id' => $comment->uuid]);
     expect($err)->toBeFalse()->and($res['hidden'])->toBeFalse()->and($comment->fresh()->hidden)->toBeFalse();
 
-    [$err, $msg] = $this->callTool($this->otherKey, 'triage_comments', ['action' => 'hide', 'comment_id' => $comment->id]);
+    [$err, $msg] = $this->callTool($this->otherKey, 'triage_comments', ['action' => 'hide', 'comment_id' => $comment->uuid]);
     expect($err)->toBeTrue()->and($msg)->toContain('Comentario no encontrado');
-    [$err, $msg] = $this->callTool($this->mcpKey($this->user, ['inbox:read']), 'triage_comments', ['action' => 'hide', 'comment_id' => $comment->id]);
+    [$err, $msg] = $this->callTool($this->mcpKey($this->user, ['inbox:read']), 'triage_comments', ['action' => 'hide', 'comment_id' => $comment->uuid]);
     expect($err)->toBeTrue()->and($msg)->toContain('inbox:write');
 
     $noScope = SocialAccount::factory()->for($this->user)->create(['brand_id' => $this->brand->id, 'network' => Network::Instagram, 'scopes' => []]);
     $blocked = InboxComment::factory()->create(['user_id' => $this->user->id, 'brand_id' => $this->brand->id, 'social_account_id' => $noScope->id]);
-    [$err, $msg] = $this->callTool($writer, 'triage_comments', ['action' => 'hide', 'comment_id' => $blocked->id]);
+    [$err, $msg] = $this->callTool($writer, 'triage_comments', ['action' => 'hide', 'comment_id' => $blocked->uuid]);
     expect($err)->toBeTrue()->and($msg)->toContain('permiso')->and($blocked->fresh()->hidden)->toBeFalse();
     [$err] = $this->callTool($writer, 'triage_comments', ['action' => 'hide']);
     expect($err)->toBeTrue();
@@ -252,11 +252,11 @@ test('triage_comments: hide y unhide llaman a Meta y guardan el estado; ajeno, a
 test('manage_saved_texts: crear, listar por marca con cursor, editar y borrar', function () {
     [$err, $a] = $this->callTool($this->key, 'manage_saved_texts', ['action' => 'create', 'kind' => 'hashtags', 'title' => 'Tags', 'body' => '#uno #dos']);
     expect($err)->toBeFalse()->and($a)->toMatchArray(['kind' => 'hashtags', 'title' => 'Tags', 'brand_id' => null]);
-    [, $b] = $this->callTool($this->key, 'manage_saved_texts', ['action' => 'create', 'kind' => 'fragmento', 'title' => 'Firma', 'body' => 'Gracias', 'brand_id' => $this->brand->id]);
-    expect($b['brand'])->toBe('Mi marca');
+    [, $b] = $this->callTool($this->key, 'manage_saved_texts', ['action' => 'create', 'kind' => 'fragmento', 'title' => 'Firma', 'body' => 'Gracias', 'brand_id' => $this->brand->uuid]);
+    expect($b['brand'])->toBe('Mi marca')->and($b['brand_id'])->toBe($this->brand->uuid);
     SavedText::factory()->create(['user_id' => $this->user->id, 'brand_id' => Brand::factory()->for($this->user)->create()->id, 'title' => 'De otra marca mia']);
 
-    [, $forBrand] = $this->callTool($this->key, 'manage_saved_texts', ['action' => 'list', 'brand_id' => $this->brand->id]);
+    [, $forBrand] = $this->callTool($this->key, 'manage_saved_texts', ['action' => 'list', 'brand_id' => $this->brand->uuid]);
     expect(collect($forBrand['saved_texts'])->pluck('title')->sort()->values()->all())->toBe(['Firma', 'Tags']);
 
     [, $p1] = $this->callTool($this->key, 'manage_saved_texts', ['action' => 'list', 'limit' => 2]);
@@ -264,9 +264,9 @@ test('manage_saved_texts: crear, listar por marca con cursor, editar y borrar', 
     expect($p1['saved_texts'])->toHaveCount(2)->and($p1['has_more'])->toBeTrue()->and($p2['saved_texts'])->toHaveCount(1)->and($p2['has_more'])->toBeFalse();
 
     [$err, $up] = $this->callTool($this->key, 'manage_saved_texts', ['action' => 'update', 'saved_text_id' => $a['id'], 'kind' => 'hashtags', 'title' => 'Tags 2', 'body' => '#tres']);
-    expect($err)->toBeFalse()->and($up['title'])->toBe('Tags 2')->and(SavedText::withoutUserScope()->find($a['id'])->body)->toBe('#tres');
+    expect($err)->toBeFalse()->and($up['title'])->toBe('Tags 2')->and(SavedText::withoutUserScope()->where('uuid', $a['id'])->first()->body)->toBe('#tres');
     [$err, $del] = $this->callTool($this->key, 'manage_saved_texts', ['action' => 'delete', 'saved_text_id' => $a['id']]);
-    expect($err)->toBeFalse()->and($del['deleted'])->toBeTrue()->and(SavedText::withoutUserScope()->find($a['id']))->toBeNull();
+    expect($err)->toBeFalse()->and($del['deleted'])->toBeTrue()->and(SavedText::withoutUserScope()->where('uuid', $a['id'])->first())->toBeNull();
 });
 
 test('manage_saved_texts: otro usuario, otra marca, ability ausente y validacion', function () {
@@ -276,8 +276,8 @@ test('manage_saved_texts: otro usuario, otra marca, ability ausente y validacion
     [$err, $msg] = $this->callTool($this->otherKey, 'manage_saved_texts', ['action' => 'delete', 'saved_text_id' => $a['id']]);
     expect($err)->toBeTrue()->and($msg)->toContain('Texto guardado no encontrado')->and(SavedText::withoutUserScope()->count())->toBe(1);
     [$err] = $this->callTool($this->otherKey, 'manage_saved_texts', ['action' => 'update', 'saved_text_id' => $a['id'], 'kind' => 'fragmento', 'title' => 'Robado', 'body' => 'x']);
-    expect($err)->toBeTrue()->and(SavedText::withoutUserScope()->find($a['id'])->title)->toBe('Mio');
-    [$err, $msg] = $this->callTool($this->key, 'manage_saved_texts', ['action' => 'create', 'kind' => 'fragmento', 'title' => 'T', 'body' => 'x', 'brand_id' => $this->foreignBrand->id]);
+    expect($err)->toBeTrue()->and(SavedText::withoutUserScope()->where('uuid', $a['id'])->first()->title)->toBe('Mio');
+    [$err, $msg] = $this->callTool($this->key, 'manage_saved_texts', ['action' => 'create', 'kind' => 'fragmento', 'title' => 'T', 'body' => 'x', 'brand_id' => $this->foreignBrand->uuid]);
     expect($err)->toBeTrue()->and($msg)->toContain('Marca no encontrada');
 
     [$err, $msg] = $this->callTool($reader, 'manage_saved_texts', ['action' => 'create', 'kind' => 'fragmento', 'title' => 'T', 'body' => 'x']);
@@ -300,19 +300,19 @@ test('get_composer_presets: devuelve los interruptores recordados de la marca; o
     $preset->save();
     $reader = $this->mcpKey($this->user, ['posts:read']);
 
-    [$err, $res] = $this->callTool($reader, 'get_composer_presets', ['brand_id' => $this->brand->id]);
+    [$err, $res] = $this->callTool($reader, 'get_composer_presets', ['brand_id' => $this->brand->uuid]);
     expect($err)->toBeFalse()->and($res['presets'])->toBe(['instagram' => ['share_to_feed' => true]])->and($res['brand_name'])->toBe('Mi marca');
 
     [$err, $res] = $this->callTool($reader, 'get_composer_presets', ['brand' => 'Mi marca']);
-    expect($err)->toBeFalse()->and($res['brand_id'])->toBe($this->brand->id);
+    expect($err)->toBeFalse()->and($res['brand_id'])->toBe($this->brand->uuid);
 
     $empty = Brand::factory()->for($this->user)->create();
-    [, $none] = $this->callTool($reader, 'get_composer_presets', ['brand_id' => $empty->id]);
+    [, $none] = $this->callTool($reader, 'get_composer_presets', ['brand_id' => $empty->uuid]);
     expect($none['presets'])->toBe([]);
 
-    [$err, $msg] = $this->callTool($this->otherKey, 'get_composer_presets', ['brand_id' => $this->brand->id]);
+    [$err, $msg] = $this->callTool($this->otherKey, 'get_composer_presets', ['brand_id' => $this->brand->uuid]);
     expect($err)->toBeTrue()->and($msg)->toContain('Marca no encontrada');
-    [$err, $msg] = $this->callTool($this->none, 'get_composer_presets', ['brand_id' => $this->brand->id]);
+    [$err, $msg] = $this->callTool($this->none, 'get_composer_presets', ['brand_id' => $this->brand->uuid]);
     expect($err)->toBeTrue()->and($msg)->toContain('posts:read');
     [$err, $msg] = $this->callTool($reader, 'get_composer_presets');
     expect($err)->toBeTrue()->and($msg)->toContain('Indica la marca');
@@ -334,16 +334,16 @@ test('manage_trash: listar con cursor, restaurar y eliminar para siempre', funct
     [, $p2] = $this->callTool($this->key, 'manage_trash', ['action' => 'list', 'limit' => 2, 'cursor' => $p1['next_cursor']]);
     expect($p2['posts'])->toHaveCount(1)->and($p2['has_more'])->toBeFalse();
 
-    [$err, $restored] = $this->callTool($this->key, 'manage_trash', ['action' => 'restore', 'post_id' => $a->id]);
-    expect($err)->toBeFalse()->and($restored['restored'])->toBeTrue()->and($restored['id'])->toBe($a->id)->and(Post::withoutUserScope()->find($a->id)->trashed())->toBeFalse();
-    [$err, $msg] = $this->callTool($this->key, 'manage_trash', ['action' => 'delete_forever', 'post_id' => $b->id]);
+    [$err, $restored] = $this->callTool($this->key, 'manage_trash', ['action' => 'restore', 'post_id' => $a->uuid]);
+    expect($err)->toBeFalse()->and($restored['restored'])->toBeTrue()->and($restored['id'])->toBe($a->uuid)->and(Post::withoutUserScope()->find($a->id)->trashed())->toBeFalse();
+    [$err, $msg] = $this->callTool($this->key, 'manage_trash', ['action' => 'delete_forever', 'post_id' => $b->uuid]);
     expect($err)->toBeTrue()->and($msg)->toContain('confirm')->and(Post::withoutUserScope()->withTrashed()->find($b->id))->not->toBeNull();
-    [$err] = $this->callTool($this->key, 'manage_trash', ['action' => 'delete_forever', 'post_id' => $b->id, 'confirm' => 'si']);
+    [$err] = $this->callTool($this->key, 'manage_trash', ['action' => 'delete_forever', 'post_id' => $b->uuid, 'confirm' => 'si']);
     expect($err)->toBeTrue()->and(Post::withoutUserScope()->withTrashed()->find($b->id))->not->toBeNull();
-    [$err, $gone] = $this->callTool($this->key, 'manage_trash', ['action' => 'delete_forever', 'post_id' => $b->id, 'confirm' => true]);
+    [$err, $gone] = $this->callTool($this->key, 'manage_trash', ['action' => 'delete_forever', 'post_id' => $b->uuid, 'confirm' => true]);
     expect($err)->toBeFalse()->and($gone['deleted'])->toBeTrue()->and(Post::withoutUserScope()->withTrashed()->find($b->id))->toBeNull();
 
-    [$err, $msg] = $this->callTool($this->key, 'manage_trash', ['action' => 'restore', 'post_id' => $a->id]);
+    [$err, $msg] = $this->callTool($this->key, 'manage_trash', ['action' => 'restore', 'post_id' => $a->uuid]);
     expect($err)->toBeTrue()->and($msg)->toContain('no encontrada');
 });
 
@@ -354,11 +354,11 @@ test('manage_trash: otro usuario, ability ausente y validacion', function () {
 
     [, $otherList] = $this->callTool($this->otherKey, 'manage_trash', ['action' => 'list']);
     expect($otherList['posts'])->toBe([]);
-    [$err, $msg] = $this->callTool($this->otherKey, 'manage_trash', ['action' => 'delete_forever', 'post_id' => $post->id, 'confirm' => true]);
-    [$errMissing, $msgMissing] = $this->callTool($this->otherKey, 'manage_trash', ['action' => 'delete_forever', 'post_id' => 999999, 'confirm' => true]);
+    [$err, $msg] = $this->callTool($this->otherKey, 'manage_trash', ['action' => 'delete_forever', 'post_id' => $post->uuid, 'confirm' => true]);
+    [$errMissing, $msgMissing] = $this->callTool($this->otherKey, 'manage_trash', ['action' => 'delete_forever', 'post_id' => '01938900-0000-7000-8000-000000999999', 'confirm' => true]);
     expect($err)->toBeTrue()->and($errMissing)->toBeTrue()->and($msg)->toBe($msgMissing)->and(Post::withoutUserScope()->onlyTrashed()->count())->toBe(1);
 
-    [$err, $msg] = $this->callTool($reader, 'manage_trash', ['action' => 'restore', 'post_id' => $post->id]);
+    [$err, $msg] = $this->callTool($reader, 'manage_trash', ['action' => 'restore', 'post_id' => $post->uuid]);
     expect($err)->toBeTrue()->and($msg)->toContain('posts:write');
     [$err] = $this->callTool($reader, 'manage_trash', ['action' => 'list']);
     expect($err)->toBeFalse();
@@ -429,7 +429,7 @@ test('Studio MCP creates and updates a v2 document using the temporal fields', f
     $document['schema_version'] = 2;
     $document['timeline'] = ['fps' => 30, 'audio_tracks' => []];
     [$error, $created] = $this->callTool($this->key, 'create_design', [
-        'name' => 'Temporal', 'brand_id' => $this->brand->id, 'document' => $document,
+        'name' => 'Temporal', 'brand_id' => $this->brand->uuid, 'document' => $document,
     ]);
 
     expect($error)->toBeFalse(is_string($created) ? $created : '')
@@ -452,7 +452,7 @@ test('manage_smartlink: la descripcion de published dice lo que hace (sin public
     expect($description)->not->toContain('por defecto true')->and($description)->toContain('sin publicar')->and($description)->toContain('conserva');
 
     $writer = $this->mcpKey($this->user, ['smartlinks:write']);
-    [, $created] = $this->callTool($writer, 'manage_smartlink', ['action' => 'save', 'brand_id' => $this->brand->id, 'slug' => 'sin-publicar', 'title' => 'T']);
+    [, $created] = $this->callTool($writer, 'manage_smartlink', ['action' => 'save', 'brand_id' => $this->brand->uuid, 'slug' => 'sin-publicar', 'title' => 'T']);
     expect($created['published'])->toBeFalse();
 });
 
@@ -472,7 +472,7 @@ test('competitors:write es una ability propia: esta en el preset all y no en pub
         ->and(Abilities::all())->toHaveKey('competitors:write');
     $own = $this->mcpKey($this->user, ['competitors:write']);
 
-    [$err, $msg] = $this->callTool($own, 'manage_competitor', ['action' => 'remove', 'competitor_id' => 999999, 'confirm' => true]);
+    [$err, $msg] = $this->callTool($own, 'manage_competitor', ['action' => 'remove', 'competitor_id' => '01938900-0000-7000-8000-000000999999', 'confirm' => true]);
 
     expect($err)->toBeTrue()->and($msg)->toContain('Competidor no encontrado');
 });
@@ -482,7 +482,7 @@ test('triage_comments hide: una red sin moderacion por esta via (Bluesky) se rec
     $account = SocialAccount::factory()->for($this->user)->create(['brand_id' => $this->brand->id, 'network' => Network::Bluesky, 'scopes' => []]);
     $comment = InboxComment::factory()->create(['user_id' => $this->user->id, 'brand_id' => $this->brand->id, 'social_account_id' => $account->id, 'network' => Network::Bluesky, 'external_id' => 'at://x/1']);
 
-    [$err, $msg] = $this->callTool($writer, 'triage_comments', ['action' => 'hide', 'comment_id' => $comment->id]);
+    [$err, $msg] = $this->callTool($writer, 'triage_comments', ['action' => 'hide', 'comment_id' => $comment->uuid]);
 
     expect($err)->toBeTrue()->and($msg)->toContain('solo está disponible en Instagram y Facebook')->and($comment->fresh()->hidden)->toBeFalse();
     Http::assertNothingSent();
@@ -493,19 +493,19 @@ test('get_ads: una ad_account que Meta no devolvio para esta conexion da un erro
     $graph = new FakeGraph;
     mcpAdsFake($graph);
 
-    [$err, $msg] = $this->callTool($this->mcpKey($this->user, ['stats:read']), 'get_ads', ['brand_id' => $this->brand->id, 'ad_account' => 'act_999']);
+    [$err, $msg] = $this->callTool($this->mcpKey($this->user, ['stats:read']), 'get_ads', ['brand_id' => $this->brand->uuid, 'ad_account' => 'act_999']);
     expect($err)->toBeTrue()->and($msg)->toContain('act_999')->and($msg)->toContain('act_111');
 
-    [$err, $res] = $this->callTool($this->mcpKey($this->user, ['stats:read']), 'get_ads', ['brand_id' => $this->brand->id, 'ad_account' => 'act_111']);
+    [$err, $res] = $this->callTool($this->mcpKey($this->user, ['stats:read']), 'get_ads', ['brand_id' => $this->brand->uuid, 'ad_account' => 'act_111']);
     expect($err)->toBeFalse()->and($res['selected']['id'])->toBe('act_111');
 });
 
 test('los mensajes de recurso no encontrado concuerdan en genero (Marca, Comentario, Informe, Sitio, Diseno)', function () {
-    [, $m1] = $this->callTool($this->key, 'get_report', ['report_id' => 999999]);
-    [, $m2] = $this->callTool($this->key, 'manage_site', ['action' => 'get_url', 'site_id' => 999999]);
-    [, $m3] = $this->callTool($this->key, 'reply_comment', ['comment_id' => 999999, 'text' => 'x']);
-    [, $m4] = $this->callTool($this->key, 'manage_design', ['action' => 'archive', 'brand_id' => $this->brand->id, 'design_id' => 999999]);
-    [, $m5] = $this->callTool($this->key, 'manage_autolist', ['action' => 'delete', 'autolist_id' => 999999]);
+    [, $m1] = $this->callTool($this->key, 'get_report', ['report_id' => '01938900-0000-7000-8000-000000999999']);
+    [, $m2] = $this->callTool($this->key, 'manage_site', ['action' => 'get_url', 'site_id' => '01938900-0000-7000-8000-000000999999']);
+    [, $m3] = $this->callTool($this->key, 'reply_comment', ['comment_id' => '01938900-0000-7000-8000-000000999999', 'text' => 'x']);
+    [, $m4] = $this->callTool($this->key, 'manage_design', ['action' => 'archive', 'brand_id' => $this->brand->uuid, 'design_id' => '01938900-0000-7000-8000-000000999999']);
+    [, $m5] = $this->callTool($this->key, 'manage_autolist', ['action' => 'delete', 'autolist_id' => '01938900-0000-7000-8000-000000999999']);
 
     expect($m1)->toBe('Informe no encontrado.')->and($m2)->toBe('Sitio no encontrado.')->and($m3)->toBe('Comentario no encontrado.')->and($m5)->toBe('Autolista no encontrada.')
         ->and($m4)->toContain('no encontrad');

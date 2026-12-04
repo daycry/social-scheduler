@@ -96,7 +96,7 @@ class ShortLinkService
             $rows = $recent->get($l->id, collect());
 
             return [
-                'id' => $l->id,
+                'id' => $l->uuid,
                 'code' => $l->code,
                 'short_url' => $l->shortUrl(),
                 'url' => $l->url,

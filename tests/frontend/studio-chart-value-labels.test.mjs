@@ -13,7 +13,7 @@ function fixture(kind, { negative = false, position = 'outside', labels, values 
     const rows = values ?? (single ? [['10'], [negative ? '-20' : '20'], [null], ['0']]
         : [['10', '20'], [negative ? '-20' : '20', negative ? '-40' : '40'], [null, null], ['0', '-0.0']]);
     const columns = Array.from({ length: rows[0].length }, (_, i) => `s${i}`);
-    const binding = { dataset: { id: 1, revision: 1, sha256: 'a'.repeat(64) }, category_column: 'c', series_columns: columns, precision: 'safe' };
+    const binding = { dataset: { id: '01938900-0000-7000-8000-000000000001', revision: 1, sha256: 'a'.repeat(64) }, category_column: 'c', series_columns: columns, precision: 'safe' };
     const snapshot = { ...binding.dataset, table: { columns: [{ id: 'c', label: 'Category' }, ...columns.map(id => ({ id, label: `Series ${id}` }))], rows: rows.map((row, i) => ({ id: `r${i}`, values: [`Año ${i} é`, ...row.map(v => v === null ? null : datasetNumber(String(v)))] })) } };
     let calls = 0;
     const resources = { async prepare(input) { calls++; assert.deepEqual(input, binding); return prepareBarChart(binding, snapshot); } };
@@ -119,7 +119,7 @@ test('reserved layout reuses one genuine registry fetch parse and projection thr
     const f = fixture('column-stacked'); f.chart.binding.dataset.sha256 = sha256;
     const oldLocation = globalThis.location; globalThis.location = new URL('https://value-labels.test/editor');
     let reads = 0, bodyReads = 0;
-    const registry = createChartResources({ brandId: 7, fetchImpl: async () => {
+    const registry = createChartResources({ brandId: '01938900-0000-7000-8000-000000000007', fetchImpl: async () => {
         reads++;
         return { status: 200, url: 'https://value-labels.test/dataset', headers: new Headers({ 'content-type': 'application/json', 'content-length': String(bytes.length) }),
             body: new ReadableStream({ start(controller) { bodyReads++; controller.enqueue(bytes); controller.close(); } }) };

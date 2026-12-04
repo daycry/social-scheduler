@@ -1,24 +1,24 @@
 {
     "fonts": [
-        { "id": 6, "family": "Atlas", "weight": 300, "style": "normal", "status": "ready" },
-        { "id": 1, "family": "Atlas", "weight": 300, "style": "normal", "status": "ready" },
-        { "id": 2, "family": "Atlas", "weight": 700, "style": "normal", "status": "ready" },
-        { "id": 3, "family": "Atlas", "weight": 700, "style": "italic", "status": "ready" },
+        { "id": "01938900-0000-7000-8000-000000000006", "family": "Atlas", "weight": 300, "style": "normal", "status": "ready" },
+        { "id": "01938900-0000-7000-8000-000000000001", "family": "Atlas", "weight": 300, "style": "normal", "status": "ready" },
+        { "id": "01938900-0000-7000-8000-000000000002", "family": "Atlas", "weight": 700, "style": "normal", "status": "ready" },
+        { "id": "01938900-0000-7000-8000-000000000003", "family": "Atlas", "weight": 700, "style": "italic", "status": "ready" },
         {
-            "id": 4,
+            "id": "01938900-0000-7000-8000-000000000004",
             "family": "Atlas",
             "weight": 500,
             "style": "normal",
             "status": "ready",
             "archived_at": "2026-12-03"
         },
-        { "id": 5, "family": "Atlas", "weight": 800, "style": "normal", "status": "ready" },
-        { "id": 7, "family": "Atlas", "weight": 500, "style": "normal", "status": "failed" },
-        { "id": 8, "family": "Unavailable", "weight": 700, "style": "normal", "status": "failed" },
-        { "id": 9, "family": "Inter", "weight": 700, "style": "normal", "status": "ready" },
-        { "id": 10, "family": "Anton", "weight": 700, "style": "normal", "status": "ready" },
+        { "id": "01938900-0000-7000-8000-000000000005", "family": "Atlas", "weight": 800, "style": "normal", "status": "ready" },
+        { "id": "01938900-0000-7000-8000-000000000007", "family": "Atlas", "weight": 500, "style": "normal", "status": "failed" },
+        { "id": "01938900-0000-7000-8000-000000000008", "family": "Unavailable", "weight": 700, "style": "normal", "status": "failed" },
+        { "id": "01938900-0000-7000-8000-000000000009", "family": "Inter", "weight": 700, "style": "normal", "status": "ready" },
+        { "id": "01938900-0000-7000-8000-000000000010", "family": "Anton", "weight": 700, "style": "normal", "status": "ready" },
         {
-            "id": 11,
+            "id": "01938900-0000-7000-8000-000000000011",
             "family": "Inter",
             "weight": 400,
             "style": "normal",
@@ -27,23 +27,23 @@
         }
     ],
     "cases": [
-        { "name": "stable ID", "style": { "fontFamily": "Atlas", "fontWeight": 300 }, "id": 1 },
-        { "name": "distance", "style": { "fontFamily": "Atlas", "fontWeight": 400 }, "id": 1 },
+        { "name": "stable ID", "style": { "fontFamily": "Atlas", "fontWeight": 300 }, "id": "01938900-0000-7000-8000-000000000001" },
+        { "name": "distance", "style": { "fontFamily": "Atlas", "fontWeight": 400 }, "id": "01938900-0000-7000-8000-000000000001" },
         {
             "name": "heavier tie ignores archived and failed faces",
             "style": { "fontFamily": "Atlas", "fontWeight": 500 },
-            "id": 2
+            "id": "01938900-0000-7000-8000-000000000002"
         },
         {
             "name": "italic breaks a weight tie",
             "style": { "fontFamily": "Atlas", "fontWeight": 700, "fontStyle": "italic" },
-            "id": 3
+            "id": "01938900-0000-7000-8000-000000000003"
         },
-        { "name": "exact weight", "style": { "fontFamily": "Atlas", "fontWeight": 800 }, "id": 5 },
+        { "name": "exact weight", "style": { "fontFamily": "Atlas", "fontWeight": 800 }, "id": "01938900-0000-7000-8000-000000000005" },
         {
             "name": "explicit archived face wins",
-            "style": { "fontFamily": "Atlas", "fontWeight": 800, "font_id": 4 },
-            "id": 4
+            "style": { "fontFamily": "Atlas", "fontWeight": 800, "font_id": "01938900-0000-7000-8000-000000000004" },
+            "id": "01938900-0000-7000-8000-000000000004"
         },
         { "name": "failed family falls back", "style": { "fontFamily": "Unavailable", "fontWeight": 700 }, "id": null },
         { "name": "system fallback", "style": { "fontFamily": "Georgia", "fontWeight": 700 }, "id": null },
@@ -55,7 +55,7 @@
         {
             "name": "exact private weight beats variable library",
             "style": { "fontFamily": "Inter", "fontWeight": 700 },
-            "id": 9
+            "id": "01938900-0000-7000-8000-000000000009"
         },
         {
             "name": "static library beats the wrong private weight",
@@ -65,12 +65,12 @@
         {
             "name": "static library lacks the requested weight",
             "style": { "fontFamily": "Anton", "fontWeight": 800 },
-            "id": 10
+            "id": "01938900-0000-7000-8000-000000000010"
         },
         {
             "name": "explicit ID beats variable library",
-            "style": { "fontFamily": "Inter", "fontWeight": 400, "font_id": 9 },
-            "id": 9
+            "style": { "fontFamily": "Inter", "fontWeight": 400, "font_id": "01938900-0000-7000-8000-000000000009" },
+            "id": "01938900-0000-7000-8000-000000000009"
         }
     ]
 }

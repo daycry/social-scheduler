@@ -71,15 +71,16 @@ class StudioImages
                 abort_unless(Storage::disk($media->disk)->exists($media->path), 404);
                 $output = $this->assets->present($brand, $media);
                 if ($api) {
-                    $output['preview_url'] = route('api.studio.assets.file', ['brand' => $brand->id, 'media' => $media->id], absolute: false);
+                    $output['preview_url'] = route('api.studio.assets.file', ['brand' => $brand->uuid, 'media' => $media->uuid], absolute: false);
                 }
             } catch (ModelNotFoundException|NotFoundHttpException|OwnershipException) {
                 $effective = ['status' => 'failed', 'error_code' => 'output_removed', 'error' => 'La imagen generada se ha eliminado. Inicia un nuevo procesamiento.'];
             }
         }
 
-        return array_replace($job->only(['id', 'brand_id', 'source_media_id', 'operation', 'status', 'model', 'model_sha256', 'error', 'error_code', 'created_at', 'updated_at']),
-            $effective, ['output_asset' => $output]);
+        return array_replace($job->only(['operation', 'status', 'model', 'model_sha256', 'error', 'error_code', 'created_at', 'updated_at']),
+            $effective, ['id' => $job->uuid, 'brand_id' => $brand->uuid,
+                'source_media_id' => MediaAsset::ownedBy($user->id)->whereKey($job->source_media_id)->value('uuid'), 'output_asset' => $output]);
     }
 
     public function process(int $id): void

@@ -19,12 +19,12 @@ before(async () => {
     execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-nostdin', '-f', 'lavfi', '-i', 'testsrc2=size=64x64:rate=12:duration=2',
         '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=2', '-c:v', 'libx264', '-threads', '1', '-preset', 'ultrafast',
         '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', '-f', 'mp4', source], { timeout: 20000 });
-    assets = [{ id: 1, file: 'assets/1.bin', kind: 'video', status: 'listo', mime: 'video/mp4', duration: 2, audio_codec: 'aac', width: 64, height: 64, size: (await fs.stat(source)).size }];
+    assets = [{ id: '01938900-0000-7000-8000-000000000001', index: 1, file: 'assets/1.bin', kind: 'video', status: 'listo', mime: 'video/mp4', duration: 2, audio_codec: 'aac', width: 64, height: 64, size: (await fs.stat(source)).size }];
 });
 
 test('native MP4 assembly preserves all frames, AAC sound, duration and faststart after joining segments', { timeout: 90000 }, async () => {
     const plan = compileAudiovisual({ schema_version: 2, width: 100, height: 100, timeline: { fps: 12,
-        audio_tracks: [{ id: 'music', asset_id: 1, start: 0, duration: 0.5, volume: 0.5 }] },
+        audio_tracks: [{ id: 'music', asset_id: '01938900-0000-7000-8000-000000000001', start: 0, duration: 0.5, volume: 0.5 }] },
         pages: [{ id: 'p', duration: 0.5, background: '#ff0000', elements: [] }] }, assets, { segmentFrames: 3 });
     const segments = [];
     const audioSources = await prepareAudioSources({ directory, plan, assets });
@@ -72,7 +72,7 @@ test('native GIF segments retain palettes and use accumulated centisecond delays
 });
 
 test('native page audio fades on the shared project clock and includes the original video soundtrack', async () => {
-    const layer = (id, volume) => newElement('video', { id, asset_id: 1, volume });
+    const layer = (id, volume) => newElement('video', { id, asset_id: '01938900-0000-7000-8000-000000000001', volume });
     const plan = compileAudiovisual({ schema_version: 2, width: 100, height: 100, timeline: { fps: 12, audio_tracks: [] }, pages: [
         { id: 'a', duration: 1, background: '#ffffff', transition: { type: 'slide_left', duration: 0.5 }, elements: [layer('one', 1)] },
         { id: 'b', duration: 1, background: '#ffffff', elements: [layer('two', 0.5)] },
@@ -98,10 +98,10 @@ test('a video soundtrack shorter than its visual stream becomes silence after au
     const file = path.join(directory, 'assets/2.bin');
     execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=64x64:rate=12:duration=2', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=96000:duration=0.5',
         '-c:v', 'libx264', '-threads', '1', '-preset', 'ultrafast', '-c:a', 'aac', '-f', 'mp4', file], { timeout: 15000 });
-    const source = { ...assets[0], id: 2, file: 'assets/2.bin', duration: 2 };
+    const source = { ...assets[0], id: '01938900-0000-7000-8000-000000000002', index: 2, file: 'assets/2.bin', duration: 2 };
     delete source.size;
     const plan = compileAudiovisual({ schema_version: 2, width: 100, height: 100, timeline: { fps: 12, audio_tracks: [] },
-        pages: [{ id: 'p', duration: 2, background: '#000000', elements: [newElement('video', { id: 'short_audio', asset_id: 2 })] }] }, [source]);
+        pages: [{ id: 'p', duration: 2, background: '#000000', elements: [newElement('video', { id: 'short_audio', asset_id: '01938900-0000-7000-8000-000000000002' })] }] }, [source]);
     const audioSources = await prepareAudioSources({ directory, plan, assets: [source] });
     const result = await mixAudioSegment({ directory, plan, audioSources, segment: plan.segments[0], name: 'shortaudio' });
     const bytes = await fs.readFile(path.join(directory, result.file)); let energy = 0, tail = 0;
@@ -114,7 +114,7 @@ after(async () => { assert.equal(path.dirname(directory), base); await fs.rm(dir
 test('native visual segments render moving video, timed overlays and a page transition on the project frame clock', { timeout: 90000 }, async () => {
     const plan = compileAudiovisual({ schema_version: 2, width: 100, height: 100, timeline: { fps: 12, audio_tracks: [] }, pages: [
         { id: 'red', background: '#ff0000', duration: 1, transition: { type: 'fade', duration: 0.5 }, elements: [
-            newElement('video', { id: 'motion', asset_id: 1, x: 40, y: 40, width: 60, height: 60, muted: true, trimStart: 0.1, trimEnd: 1.5, playbackRate: 1.5 }),
+            newElement('video', { id: 'motion', asset_id: '01938900-0000-7000-8000-000000000001', x: 40, y: 40, width: 60, height: 60, muted: true, trimStart: 0.1, trimEnd: 1.5, playbackRate: 1.5 }),
             newElement('rect', { id: 'overlay', x: 0, y: 0, width: 30, height: 30, fill: '#00ff00', timing: { start: 0.25, duration: 0.5 } }),
         ] }, { id: 'blue', background: '#0000ff', duration: 1, elements: [] },
     ] }, assets, { segmentFrames: 6 });

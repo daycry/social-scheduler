@@ -2,6 +2,8 @@
 
 namespace App\Notifications;
 
+use App\Models\Brand;
+use App\Models\Post;
 use App\Services\NotificationPreferences;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -37,23 +39,27 @@ class ManualPublishReminder extends Notification implements ShouldQueue
 
     public function toMail(object $notifiable): MailMessage
     {
-        return (new MailMessage)
+        $mail = (new MailMessage)
             ->subject('Recuerda publicar a mano: '.$this->brandName)
-            ->line($this->message)
-            ->action('Abrir el contenido', route('posts.manual.show', $this->postId));
+            ->line($this->message);
+        $postUuid = Post::withoutUserScope()->whereKey($this->postId)->value('uuid');
+
+        return $postUuid ? $mail->action('Abrir el contenido', route('posts.manual.show', $postUuid)) : $mail;
     }
 
     /** @return array<string, mixed> */
     public function toArray(object $notifiable): array
     {
+        $postUuid = Post::withoutUserScope()->whereKey($this->postId)->value('uuid');
+
         return [
             'type' => 'manual_reminder',
-            'post_id' => $this->postId,
-            'brand_id' => $this->brandId,
+            'post_id' => $postUuid,
+            'brand_id' => Brand::withoutUserScope()->whereKey($this->brandId)->value('uuid'),
             'brand_name' => $this->brandName,
             'message' => $this->message,
             'excerpt' => mb_substr($this->excerpt, 0, 80),
-            'url' => route('posts.manual.show', $this->postId, false),
+            'url' => $postUuid ? route('posts.manual.show', $postUuid, false) : null,
         ];
     }
 }

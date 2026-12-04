@@ -7,6 +7,7 @@ use App\Mcp\Abilities;
 use App\Models\Post;
 use App\Models\User;
 use App\Services\PostService;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -29,7 +30,7 @@ class UpdatePostNotes extends SchedulerTool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'post_id' => $schema->integer()->description('ID de la publicacion')->required(),
+            'post_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la publicación')->required(),
             'notes' => $schema->string()->description('Notas internas en texto plano (maximo 5000 caracteres); cadena vacia = borrarlas')->required(),
         ];
     }
@@ -37,10 +38,10 @@ class UpdatePostNotes extends SchedulerTool
     protected function run(Request $request, User $user): array
     {
         $data = $request->validate([
-            'post_id' => ['required', 'integer'],
+            'post_id' => ['required', PublicId::FORMAT],
             'notes' => ['present', 'nullable', 'string', 'max:'.PostRequest::NOTES_MAX],
         ]);
-        $post = $this->owned(Post::class, $user, $data['post_id'], 'Publicacion');
+        $post = $this->owned(Post::class, $user, $data['post_id'], 'post_id', 'Publicacion');
 
         // La auditoria registra la herramienta y el post, nunca el contenido de las notas.
         return $this->presentPost(app(PostService::class)->updateNotes($user, $post, $data['notes'] ?? null));

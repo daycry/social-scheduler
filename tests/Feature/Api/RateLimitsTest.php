@@ -57,7 +57,7 @@ test('agotar el limite de una ruta de la API no afecta a otra del mismo usuario'
 
         return $this->withToken($key)->json($method, '/api/v1/'.$uri, $body);
     };
-    $draft = $call('POST', 'brands/'.$brand->id.'/posts', ['text' => 'a', 'schedule' => false, 'targets' => [['account_id' => $account->id, 'content_type' => 'facebook_text']]])->assertCreated()->json('id');
+    $draft = $call('POST', 'brands/'.$brand->uuid.'/posts', ['text' => 'a', 'schedule' => false, 'targets' => [['account_id' => $account->uuid, 'content_type' => 'facebook_text']]])->assertCreated()->json('id');
 
     // cancel: 2 dentro del limite (409 por ser un borrador, pero NO 429), la tercera se corta.
     $call('POST', 'posts/'.$draft.'/cancel')->assertStatus(409);
@@ -67,7 +67,7 @@ test('agotar el limite de una ruta de la API no afecta a otra del mismo usuario'
     // El contador de cancelar no toca al de borrar, ni al resto de la API (el tope conjunto sigue lejos).
     $call('DELETE', 'posts/'.$draft)->assertOk();
     $call('GET', 'brands')->assertOk();
-    $other = $call('POST', 'brands/'.$brand->id.'/posts', ['text' => 'b', 'schedule' => false, 'targets' => [['account_id' => $account->id, 'content_type' => 'facebook_text']]])->assertCreated()->json('id');
+    $other = $call('POST', 'brands/'.$brand->uuid.'/posts', ['text' => 'b', 'schedule' => false, 'targets' => [['account_id' => $account->uuid, 'content_type' => 'facebook_text']]])->assertCreated()->json('id');
     $call('DELETE', 'posts/'.$other)->assertOk();
     $call('DELETE', 'posts/'.$other)->assertNotFound();
 });

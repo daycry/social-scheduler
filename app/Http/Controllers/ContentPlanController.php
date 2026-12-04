@@ -5,10 +5,12 @@ namespace App\Http\Controllers;
 use App\Exceptions\PostValidationException;
 use App\Models\Brand;
 use App\Models\IdempotencyKey;
+use App\Models\Post;
 use App\Models\SocialAccount;
 use App\Services\AiAssistant;
 use App\Services\ContentPlanService;
 use App\Support\CurrentBrand;
+use App\Support\PublicId;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -27,10 +29,10 @@ class ContentPlanController extends Controller
     {
         $brand = CurrentBrand::resolve($request);
         $listing = $brand ? $this->plan->accounts($request->user(), $brand) : ['accounts' => [], 'excluded' => []];
-        $describe = fn (SocialAccount $a) => ['id' => $a->id, 'name' => $a->name, 'network' => $a->network->value, 'network_label' => $a->network->label()];
+        $describe = fn (SocialAccount $a) => ['id' => $a->uuid, 'name' => $a->name, 'network' => $a->network->value, 'network_label' => $a->network->label()];
 
         return Inertia::render('Posts/Plan', [
-            'brand' => $brand ? ['id' => $brand->id, 'name' => $brand->name, 'timezone' => $brand->timezone ?: 'UTC'] : null,
+            'brand' => $brand ? ['id' => $brand->uuid, 'name' => $brand->name, 'timezone' => $brand->timezone ?: 'UTC'] : null,
             'accounts' => array_map(fn (array $o) => $describe($o['account']) + ['limit' => $o['limit']], $listing['accounts']),
             'excluded' => array_map(fn (array $o) => $describe($o['account']) + ['reason' => $o['reason']], $listing['excluded']),
             'maxItems' => ContentPlanService::maxItems(),
@@ -46,10 +48,10 @@ class ContentPlanController extends Controller
         }
 
         $data = $request->validate([
-            'brand_id' => ['required', 'integer'],
+            'brand_id' => ['required', PublicId::FORMAT],
             'briefing' => ['required', 'string', 'max:'.AiAssistant::MAX_BRIEFING],
         ]);
-        $brand = $this->brand((int) $data['brand_id']);
+        $brand = $this->brand($data['brand_id']);
 
         try {
             $proposal = $this->plan->propose($request->user(), $brand, $data['briefing']);
@@ -57,8 +59,15 @@ class ContentPlanController extends Controller
             return response()->json(['message' => collect($e->errors())->flatten()->first(), 'remaining' => $this->ai->remaining($request->user())], 422);
         }
 
+        $uuids = SocialAccount::ownedBy($request->user()->id)->where('brand_id', $brand->id)->pluck('uuid', 'id');
+        foreach ($proposal['items'] as &$item) {
+            $item['account_ids'] = array_values(array_filter(array_map(fn ($id) => $uuids[$id] ?? null, $item['account_ids'])));
+            $item['problems'] = array_map(fn ($problem) => ['account_id' => $uuids[$problem['account_id']] ?? null] + $problem, $item['problems']);
+        }
+        unset($item);
+
         return response()->json($proposal + [
-            'excluded' => array_map(fn (array $o) => ['id' => $o['account']->id, 'name' => $o['account']->name, 'reason' => $o['reason']], $this->plan->accounts($request->user(), $brand)['excluded']),
+            'excluded' => array_map(fn (array $o) => ['id' => $o['account']->uuid, 'name' => $o['account']->name, 'reason' => $o['reason']], $this->plan->accounts($request->user(), $brand)['excluded']),
             'remaining' => $this->ai->remaining($request->user()),
         ]);
     }
@@ -66,17 +75,18 @@ class ContentPlanController extends Controller
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'brand_id' => ['required', 'integer'],
+            'brand_id' => ['required', PublicId::FORMAT],
             'idempotency_key' => ['required', 'string', 'max:120'],
             'mode' => ['required', 'in:'.implode(',', ContentPlanService::MODES)],
             'items' => ['required', 'array', 'min:1', 'max:'.ContentPlanService::maxItems()],
             'items.*.scheduled_at' => ['required', 'string', 'max:40'],
             'items.*.account_ids' => ['present', 'array', 'max:20'],
-            'items.*.account_ids.*' => ['integer'],
+            'items.*.account_ids.*' => ['required', PublicId::FORMAT],
             'items.*.text' => ['nullable', 'string', 'max:'.ContentPlanService::MAX_TEXT],
         ], ['items.max' => 'Un plan admite como máximo '.ContentPlanService::maxItems().' publicaciones.']);
-        $brand = $this->brand((int) $data['brand_id']);
+        $brand = $this->brand($data['brand_id']);
 
+        $data = PublicId::resolveFields($data, SocialAccount::ownedBy($request->user()->id)->where('brand_id', $brand->id), ['items.*.account_ids.*'], ignoreMissing: true);
         try {
             $result = $this->plan->confirm($request->user(), $brand, $data['idempotency_key'], ['mode' => $data['mode'], 'items' => $data['items']]);
         } catch (PostValidationException $e) {
@@ -94,12 +104,15 @@ class ContentPlanController extends Controller
             return response()->json(['message' => $message, 'errors' => $e->errors(), 'already_used' => $alreadyUsed], 422);
         }
 
+        $uuids = Post::ownedBy($request->user()->id)->whereIn('id', $result['post_ids'])->pluck('uuid', 'id');
+        $result['post_ids'] = array_values(array_filter(array_map(fn ($id) => $uuids[$id] ?? null, $result['post_ids'])));
+
         return response()->json($result);
     }
 
     /** UserScope: una marca ajena responde 404 y no se llama a la IA. */
-    private function brand(int $id): Brand
+    private function brand(string $id): Brand
     {
-        return Brand::query()->find($id) ?? abort(404, 'No se ha encontrado la marca.');
+        return Brand::query()->where('uuid', $id)->first() ?? abort(404, 'No se ha encontrado la marca.');
     }
 }

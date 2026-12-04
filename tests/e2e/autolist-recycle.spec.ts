@@ -22,7 +22,7 @@ test.describe.configure({ mode: 'serial' });
 
 /** Publicada hace `days` días en Instagram con su último snapshot (`views` null = sin snapshot); `recycledDraft` = ya hay un reciclado creado hoy. */
 function seedPublished(
-    brandId: number,
+    brandId: string,
     text: string,
     days: number,
     views: number | null,
@@ -30,7 +30,7 @@ function seedPublished(
     recycledDraft = false,
 ) {
     artisan(
-        String.raw`$b = App\Models\Brand::withoutUserScope()->findOrFail(${brandId}); ` +
+        String.raw`$b = App\Models\Brand::withoutUserScope()->where('uuid', '${brandId}')->firstOrFail(); ` +
             String.raw`$u = App\Models\User::findOrFail($b->user_id); ` +
             String.raw`$a = App\Models\SocialAccount::ownedBy($u->id)->where('brand_id', $b->id)->where('network', 'facebook')->firstOrFail(); ` +
             String.raw`$p = App\Models\Post::factory()->for($u)->for($b)->create(['text' => '${text}', 'scheduled_at' => null, 'status' => App\Enums\PostStatus::Published]); ` +
@@ -89,7 +89,7 @@ test.describe('Reciclado de posts', { tag: '@responsive' }, () => {
         await page.screenshot({ path: info.outputPath('reciclado-inicial.png'), fullPage: true });
 
         await page.getByRole('button', { name: 'Reciclar: e2e reciclable con exito' }).click();
-        await expect(page).toHaveURL(/\/posts\/\d+\/edit/);
+        await expect(page).toHaveURL(/\/posts\/[a-f0-9-]{36}\/edit/);
         await expect(page.locator('#text')).toHaveValue('e2e reciclable con exito');
 
         await page.goto(`/autolists/recycle?brand_id=${brand.id}`);

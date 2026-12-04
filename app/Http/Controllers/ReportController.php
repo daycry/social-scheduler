@@ -15,6 +15,7 @@ use App\Services\ReportService;
 use App\Support\CurrentBrand;
 use App\Support\CursorPage;
 use App\Support\Ownership;
+use App\Support\PublicId;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -35,10 +36,11 @@ class ReportController extends Controller
 
     public function index(Request $request): Response
     {
-        $data = $request->validate(['brand_id' => ['nullable', 'integer']] + CursorPage::RULES);
+        $data = $request->validate(['brand_id' => ['nullable', PublicId::FORMAT]] + CursorPage::RULES);
         $brands = CurrentBrand::brands($request);
-        $brand = ! empty($data['brand_id']) ? ($brands->firstWhere('id', (int) $data['brand_id']) ?? abort(404)) : CurrentBrand::resolve($request);
+        $brand = ! empty($data['brand_id']) ? ($brands->firstWhere('uuid', $data['brand_id']) ?? abort(404)) : CurrentBrand::resolve($request);
         $names = $brands->pluck('name', 'id');
+        $brandUuids = $brands->pluck('uuid', 'id');
         $period = Period::make(null, null, $brand?->timezone)->toArray();
 
         // El historial es de la cuenta. La marca elegida solo configura el formulario de generación.
@@ -49,7 +51,7 @@ class ReportController extends Controller
         );
         // Un pending/processing atascado se muestra como fallido (lo marca de verdad `reports:prune`).
         $items = $rows->map(fn (Report $r) => [
-            'id' => $r->id, 'brand' => $names[$r->brand_id] ?? '—', 'format' => $r->format,
+            'id' => $r->uuid, 'brand' => $names[$r->brand_id] ?? '—', 'format' => $r->format,
             'status' => $r->isStuck() ? Report::STATUS_FAILED : $r->status,
             'from' => $r->from->format('Y-m-d'), 'to' => $r->to->format('Y-m-d'), 'compare' => $r->compare,
             'size' => $r->size, 'error' => $r->isStuck() ? ReportService::STUCK_ERROR : $r->error,
@@ -60,18 +62,18 @@ class ReportController extends Controller
         ]);
 
         return Inertia::render('Reports/Index', [
-            'brands' => $brands->map(fn (Brand $b) => $b->only(['id', 'name', 'timezone']))->all(),
+            'brands' => $brands->map(fn (Brand $b) => (['id' => $b->uuid] + $b->only(['name', 'timezone'])))->all(),
             'reports' => $items->all(),
             // El sondeo solicita las filas y su paginación juntas. Las recargas que omiten pagination omiten el COUNT.
             'pagination' => fn () => $pagination + array_intersect_key($data, CursorPage::RULES) + [
                 'total' => $reportQuery->toBase()->getCountForPagination(),
             ],
-            'defaults' => ['brand_id' => $brand?->id, 'from' => $period['from'], 'to' => $period['to'], 'compare' => 'none'],
+            'defaults' => ['brand_id' => $brand?->uuid, 'from' => $period['from'], 'to' => $period['to'], 'compare' => 'none'],
             'templates' => ReportTemplate::query()->orderBy('name')->get()->map(fn (ReportTemplate $t) => [
-                'id' => $t->id, 'brand_id' => $t->brand_id, 'name' => $t->name, 'blocks' => $t->blocks, 'range_days' => $t->range_days, 'compare' => $t->compare,
+                'id' => $t->uuid, 'brand_id' => $brandUuids[$t->brand_id] ?? null, 'name' => $t->name, 'blocks' => $t->blocks, 'range_days' => $t->range_days, 'compare' => $t->compare,
             ])->all(),
             'schedules' => ReportSchedule::query()->with('template:id,name')->latest('id')->limit(50)->get()->map(fn (ReportSchedule $x) => [
-                'id' => $x->id, 'brand_id' => $x->brand_id, 'brand' => $names[$x->brand_id] ?? '—', 'template' => $x->template?->name, 'frequency' => $x->frequency,
+                'id' => $x->uuid, 'brand_id' => $brandUuids[$x->brand_id] ?? null, 'brand' => $names[$x->brand_id] ?? '—', 'template' => $x->template?->name, 'frequency' => $x->frequency,
                 'recipients' => $x->recipients, 'active' => $x->active, 'next_run_at' => $x->next_run_at?->toIso8601String(), 'last_run_at' => $x->last_run_at?->toIso8601String(), 'last_error' => $x->last_error,
             ])->all(),
             'blockTypes' => ReportBlocks::TYPES,
@@ -83,7 +85,7 @@ class ReportController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'brand_id' => ['required', 'integer'],
+            'brand_id' => ['required', PublicId::FORMAT],
             'compare' => ['nullable', 'in:'.implode(',', Period::COMPARE_MODES)],
             'formats' => ['required', 'array', 'min:1'],
             'formats.*' => ['in:'.implode(',', Report::FORMATS)],
@@ -92,7 +94,7 @@ class ReportController extends Controller
         ]);
 
         // El UserScope limita a las marcas del usuario: una ajena no existe para el.
-        $brand = Brand::query()->findOrFail($data['brand_id']);
+        $brand = Brand::query()->where('uuid', $data['brand_id'])->firstOrFail();
         $compare = $data['compare'] ?? 'none';
 
         // Rango, comparacion y bloques se validan aqui (error de formulario), no se dejan para que el informe falle en la cola.
@@ -111,18 +113,18 @@ class ReportController extends Controller
             return back()->withErrors(['formats' => $e->getMessage()]);
         }
 
-        return to_route('reports.index', ['brand_id' => $brand->id, 'limit' => $data['limit'] ?? null])->with('success', 'Informe en cola. Se generara en unos instantes.');
+        return to_route('reports.index', ['brand_id' => $brand->uuid, 'limit' => $data['limit'] ?? null])->with('success', 'Informe en cola. Se generara en unos instantes.');
     }
 
     /** Vista previa de los bloques con datos reales de la marca y el rango (sin guardar nada ni encolar). */
     public function preview(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'brand_id' => ['required', 'integer'],
+            'brand_id' => ['required', PublicId::FORMAT],
             'compare' => ['nullable', 'in:'.implode(',', Period::COMPARE_MODES)],
             'blocks' => ['required', 'array'],
         ]);
-        $brand = Brand::query()->findOrFail($data['brand_id']);
+        $brand = Brand::query()->where('uuid', $data['brand_id'])->firstOrFail();
         $period = Period::fromInput($request->only(['from', 'to']), required: true);
         $compare = $period->inputComparison($data['compare'] ?? 'none');
 
@@ -161,15 +163,15 @@ class ReportController extends Controller
      * Descarga SOLO con firma (sin sesion, para web y agentes MCP). La firma cubre el id y el dueno; aqui se comprueba que el
      * informe es de ese dueno y esta `ready`, y la descarga queda auditada.
      */
-    public function download(Request $request, int $report, int $owner, AuditLog $audit): StreamedResponse
+    public function download(Request $request, string $report, string $owner, AuditLog $audit): StreamedResponse
     {
+        $user = User::query()->where('uuid', $owner)->firstOrFail();
         // Un enlace enviado por email lleva su programacion en la firma: si se pauso o se borro, deja de valer.
         if ($request->query('schedule') !== null) {
-            Ownership::ensure(ReportSchedule::ownedBy($owner)->whereKey((int) $request->query('schedule'))->where('active', true)->exists());
+            Ownership::ensure(ReportSchedule::ownedBy($user->id)->where('uuid', $request->query('schedule'))->where('active', true)->exists());
         }
 
-        $model = Report::withoutUserScope()->find($report);
-        $user = User::find($owner);
+        $model = Report::withoutUserScope()->where('uuid', $report)->first();
 
         abort_unless($user && Ownership::matches($model, $user) && $model->isReady(), 404);
 

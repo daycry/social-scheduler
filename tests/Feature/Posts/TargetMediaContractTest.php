@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Support\McpClient;
+use Tests\Support\PostInputFixture;
 
 uses(McpClient::class);
 
@@ -63,18 +64,19 @@ function tmcCreate(string $channel, array $payload): array
     $t = test();
     tmcFresh();
     if ($channel === 'web') {
-        $response = $t->actingAs($t->user)->post(route('brands.posts.store', $t->brand), $payload);
+        $response = $t->actingAs($t->user)->post(route('brands.posts.store', $t->brand), PostInputFixture::forHttp($payload));
 
         return ['ok' => tmcWebErrors() === [], 'errors' => tmcWebErrors(), 'id' => Post::withoutUserScope()->latest('id')->value('id')];
     }
     if ($channel === 'api') {
-        $r = $t->withToken($t->key)->postJson('/api/v1/brands/'.$t->brand->id.'/posts', $payload);
+        $r = $t->withToken($t->key)->postJson('/api/v1/brands/'.$t->brand->uuid.'/posts', PostInputFixture::forHttp($payload));
 
-        return ['ok' => $r->status() === 201, 'errors' => $r->json('errors') ?? [], 'id' => $r->json('id')];
+        return ['ok' => $r->status() === 201, 'errors' => $r->json('errors') ?? [], 'id' => Post::withoutUserScope()->where('uuid', $r->json('id'))->value('id')];
     }
-    [$err, $data] = $t->callTool($t->key, 'create_post', ['brand_id' => $t->brand->id, 'media_ids' => $payload['media']] + collect($payload)->except('media')->all());
+    $payload = PostInputFixture::forHttp($payload);
+    [$err, $data] = $t->callTool($t->key, 'create_post', ['brand_id' => $t->brand->uuid, 'media_ids' => $payload['media']] + collect($payload)->except('media')->all());
 
-    return ['ok' => ! $err, 'errors' => $err ? ['mcp' => [$data]] : [], 'id' => $data['id'] ?? null];
+    return ['ok' => ! $err, 'errors' => $err ? ['mcp' => [$data]] : [], 'id' => $err ? null : Post::withoutUserScope()->where('uuid', $data['id'])->value('id')];
 }
 
 function tmcUpdate(string $channel, int $id, array $payload): array
@@ -82,16 +84,17 @@ function tmcUpdate(string $channel, int $id, array $payload): array
     $t = test();
     tmcFresh();
     if ($channel === 'web') {
-        $t->actingAs($t->user)->put(route('posts.update', $id), $payload);
+        $t->actingAs($t->user)->put(route('posts.update', Post::withoutUserScope()->findOrFail($id)), PostInputFixture::forHttp($payload));
 
         return ['ok' => tmcWebErrors() === [], 'errors' => tmcWebErrors()];
     }
     if ($channel === 'api') {
-        $r = $t->withToken($t->key)->putJson("/api/v1/posts/$id", $payload);
+        $r = $t->withToken($t->key)->putJson('/api/v1/posts/'.Post::withoutUserScope()->findOrFail($id)->uuid, PostInputFixture::forHttp($payload));
 
         return ['ok' => $r->status() === 200, 'errors' => $r->json('errors') ?? []];
     }
-    [$err, $data] = $t->callTool($t->key, 'update_post', ['post_id' => $id, 'media_ids' => $payload['media']] + collect($payload)->except('media')->all());
+    $payload = PostInputFixture::forHttp($payload);
+    [$err, $data] = $t->callTool($t->key, 'update_post', ['post_id' => Post::withoutUserScope()->findOrFail($id)->uuid, 'media_ids' => $payload['media']] + collect($payload)->except('media')->all());
 
     return ['ok' => ! $err, 'errors' => $err ? ['mcp' => [$data]] : []];
 }
@@ -103,7 +106,7 @@ function tmcRead(string $channel, int $id): array
     tmcFresh();
     if ($channel === 'web') {
         $out = [];
-        $t->actingAs($t->user)->get(route('posts.edit', $id))->assertInertia(function (Assert $page) use (&$out) {
+        $t->actingAs($t->user)->get(route('posts.edit', Post::withoutUserScope()->findOrFail($id)))->assertInertia(function (Assert $page) use (&$out) {
             $props = $page->toArray()['props']['post'];
             foreach ($props['targets'] as $target) {
                 $out[$target['account_id']] = $target['media'];
@@ -114,9 +117,9 @@ function tmcRead(string $channel, int $id): array
         return $out;
     }
     if ($channel === 'api') {
-        $r = $t->withToken($t->key)->getJson("/api/v1/posts/$id")->assertOk()->json();
+        $r = $t->withToken($t->key)->getJson('/api/v1/posts/'.Post::withoutUserScope()->findOrFail($id)->uuid)->assertOk()->json();
     } else {
-        [, $r] = $t->callTool($t->key, 'get_post', ['post_id' => $id]);
+        [, $r] = $t->callTool($t->key, 'get_post', ['post_id' => Post::withoutUserScope()->findOrFail($id)->uuid]);
     }
     $out = ['common' => $r['media_ids']];
     foreach ($r['targets'] as $target) {
@@ -133,9 +136,9 @@ test('T-17 contrato: web, API y MCP guardan y devuelven la misma media por desti
     expect($created['ok'])->toBeTrue(json_encode($created['errors']));
 
     $read = tmcRead($channel, $created['id']);
-    expect($read['common'])->toBe([$this->a->id])
-        ->and($read[$this->ig->id])->toBe([['id' => $this->c->id, 'alt' => 'Tres', 'cover_id' => null], ['id' => $this->a->id, 'alt' => 'Uno', 'cover_id' => null]])
-        ->and($read[$this->fb->id])->toBeNull();
+    expect($read['common'])->toBe([$this->a->uuid])
+        ->and($read[$this->ig->uuid])->toBe([['id' => $this->c->uuid, 'alt' => 'Tres', 'cover_id' => null], ['id' => $this->a->uuid, 'alt' => 'Uno', 'cover_id' => null]])
+        ->and($read[$this->fb->uuid])->toBeNull();
 })->with(['web', 'api', 'mcp']);
 
 test('T-17 contrato: editar vuelve a la media comun al omitirla', function (string $channel) {
@@ -144,14 +147,14 @@ test('T-17 contrato: editar vuelve a la media comun al omitirla', function (stri
     $update = tmcUpdate($channel, $id, tmcPayload(['targets' => [1 => ['media' => [['id' => $this->b->id]]]]]));
     expect($update['ok'])->toBeTrue(json_encode($update['errors']));
     $read = tmcRead($channel, $id);
-    expect($read[$this->fb->id])->toBe([['id' => $this->b->id, 'alt' => null, 'cover_id' => null]]);
+    expect($read[$this->fb->uuid])->toBe([['id' => $this->b->uuid, 'alt' => null, 'cover_id' => null]]);
 
     // Sin `media` el destino hereda la comun (aqui una imagen: el destino pasa a ser una publicacion de imagen).
     $payload = tmcPayload();
     $payload['targets'][0] = ['account_id' => $this->ig->id, 'content_type' => 'instagram_image'];
     $back = tmcUpdate($channel, $id, $payload);
     expect($back['ok'])->toBeTrue(json_encode($back['errors']));
-    expect(tmcRead($channel, $id)[$this->ig->id])->toBeNull();
+    expect(tmcRead($channel, $id)[$this->ig->uuid])->toBeNull();
 })->with(['web', 'api', 'mcp']);
 
 test('T-17 contrato: los tres canales rechazan con el mismo error en espanol que nombra el destino', function (string $channel) {
@@ -170,7 +173,7 @@ test('T-17 contrato: la media de otro usuario no se puede poner en un destino po
 
     $result = tmcCreate($channel, $payload);
 
-    expect($result['ok'])->toBeFalse()->and(json_encode($result['errors']))->toContain("el archivo {$foreign->id} no existe");
+    expect($result['ok'])->toBeFalse()->and(json_encode($result['errors']))->toContain('targets.1.media.0.id');
 })->with(['web', 'api', 'mcp']);
 
 test('T-17 API: exige la ability, es solo del usuario de la key y valida la forma', function () {
@@ -180,16 +183,16 @@ test('T-17 API: exige la ability, es solo del usuario de la key y valida la form
     tmcFresh();
 
     tmcFresh();
-    $this->withToken($readOnly)->postJson('/api/v1/brands/'.$this->brand->id.'/posts', tmcPayload())->assertForbidden();
+    $this->withToken($readOnly)->postJson('/api/v1/brands/'.$this->brand->uuid.'/posts', PostInputFixture::forHttp(tmcPayload()))->assertForbidden();
     tmcFresh();
-    $this->withToken($readOnly)->getJson("/api/v1/posts/{$post->id}")->assertOk()->assertJsonPath('targets.0.media.0.alt', 'Tres');
+    $this->withToken($readOnly)->getJson("/api/v1/posts/{$post->uuid}")->assertOk()->assertJsonPath('targets.0.media.0.alt', 'Tres');
     tmcFresh();
-    $this->withToken($this->mcpKey($other))->getJson("/api/v1/posts/{$post->id}")->assertNotFound();
+    $this->withToken($this->mcpKey($other))->getJson("/api/v1/posts/{$post->uuid}")->assertNotFound();
     tmcFresh();
-    $this->withToken($this->mcpKey($other))->putJson("/api/v1/posts/{$post->id}", tmcPayload())->assertNotFound();
+    $this->withToken($this->mcpKey($other))->putJson("/api/v1/posts/{$post->uuid}", tmcPayload())->assertNotFound();
     tmcFresh();
     $this->flushHeaders();
-    $this->postJson('/api/v1/brands/'.$this->brand->id.'/posts', tmcPayload())->assertUnauthorized();
+    $this->postJson('/api/v1/brands/'.$this->brand->uuid.'/posts', PostInputFixture::forHttp(tmcPayload()))->assertUnauthorized();
     tmcFresh();
-    $this->withToken($this->key)->postJson('/api/v1/brands/'.$this->brand->id.'/posts', tmcPayload(['targets' => [0 => ['media' => [['id' => 'x']]]]]))->assertUnprocessable()->assertJsonValidationErrors(['targets.0.media.0.id']);
+    $this->withToken($this->key)->postJson('/api/v1/brands/'.$this->brand->uuid.'/posts', PostInputFixture::forHttp(tmcPayload(['targets' => [0 => ['media' => [['id' => 'x']]]]])))->assertUnprocessable()->assertJsonValidationErrors(['targets.0.media.0.id']);
 });

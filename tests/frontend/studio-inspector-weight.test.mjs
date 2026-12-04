@@ -17,10 +17,10 @@ function inspector() {
     const component = new Function(...Object.keys(vars), compiled)(...Object.values(vars));
     const patches = [];
     const props = reactive({ selection: [{ type: 'text', fontFamily: 'Arial' }], fonts: [
-        { id: 1, family: 'Atlas', status: 'ready', style: 'normal', weight: 300 },
-        { id: 2, family: 'Atlas', status: 'ready', style: 'normal', weight: 800 },
-        { id: 3, family: 'Atlas', status: 'ready', style: 'normal', weight: 900, archived_at: '2026-12-03' },
-        { id: 4, family: 'Other', status: 'ready', style: 'normal', weight: 400 },
+        { id: '01938900-0000-7000-8000-000000000001', family: 'Atlas', status: 'ready', style: 'normal', weight: 300 },
+        { id: '01938900-0000-7000-8000-000000000002', family: 'Atlas', status: 'ready', style: 'normal', weight: 800 },
+        { id: '01938900-0000-7000-8000-000000000003', family: 'Atlas', status: 'ready', style: 'normal', weight: 900, archived_at: '2026-12-03' },
+        { id: '01938900-0000-7000-8000-000000000004', family: 'Other', status: 'ready', style: 'normal', weight: 400 },
     ] });
     return { props, patches, state: component.setup(props, { expose() {}, emit: (event, patch) => patches.push([event, patch]) }) };
 }
@@ -46,7 +46,7 @@ test('inspector offers all system weights and only active weights of the selecte
     const { props, patches, state } = inspector();
     assert.deepEqual(state.weightChoices?.value, [100, 200, 300, 400, 500, 600, 700, 800, 900]);
     assert.equal(state.weightValue.value, 400);
-    props.selection[0] = { type: 'text', fontFamily: 'Atlas', font_id: 1, fontWeight: 300 };
+    props.selection[0] = { type: 'text', fontFamily: 'Atlas', font_id: '01938900-0000-7000-8000-000000000001', fontWeight: 300 };
     assert.deepEqual(state.weightChoices.value, [300, 800]);
     state.chooseWeight('800');
     assert.deepEqual(patches, [['patch', { font_id: null, fontWeight: 800 }]]);
@@ -54,7 +54,7 @@ test('inspector offers all system weights and only active weights of the selecte
 
 test('inspector keeps library weights available for a family shared with the brand', () => {
     const { props, patches, state } = inspector();
-    props.fonts.push({ id: 5, family: 'Inter', status: 'ready', style: 'normal', weight: 700 });
+    props.fonts.push({ id: '01938900-0000-7000-8000-000000000005', family: 'Inter', status: 'ready', style: 'normal', weight: 700 });
     state.chooseFont('family:Inter');
     assert.deepEqual(patches, [['patch', { font_id: null, fontFamily: 'Inter', fontWeight: 400 }]]);
     props.selection[0] = { type: 'text', fontFamily: 'Inter', fontWeight: 400 };

@@ -49,7 +49,7 @@ class DataExport extends Model
     /** Enlace firmado y con caducidad, atado al usuario (`owner` va en la firma y debe ser el de la sesión). */
     public function signedDownloadUrl(): string
     {
-        return URL::temporarySignedRoute('profile.export.download', now()->addMinutes((int) config('exports.link_minutes')), ['export' => $this->id, 'owner' => $this->user_id]);
+        return URL::temporarySignedRoute('profile.export.download', now()->addMinutes((int) config('exports.link_minutes')), ['export' => $this->uuid, 'owner' => User::query()->whereKey($this->user_id)->value('uuid')]);
     }
 
     public static function disk(): Filesystem

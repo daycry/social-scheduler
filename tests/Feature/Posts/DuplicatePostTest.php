@@ -56,7 +56,7 @@ test('DuplicatePost: published content becomes an independent unscheduled draft 
     $brand = Brand::factory()->for($owner)->create();
     [$source, $originalTarget, $image, $account] = duplicateSource($owner, $brand);
 
-    $response = $this->actingAs($owner)->post('/posts/'.$source->id.'/duplicate');
+    $response = $this->actingAs($owner)->post('/posts/'.$source->uuid.'/duplicate');
     $response->assertRedirect();
     $copy = Post::ownedBy($owner->id)->whereKeyNot($source->id)->sole();
     $response->assertRedirect(route('posts.edit', $copy));
@@ -94,7 +94,7 @@ test('DuplicatePost: another owned brand uses only compatible destination accoun
     $facebook = SocialAccount::factory()->for($owner)->for($destination)->create(['network' => Network::Facebook]);
     SocialAccount::factory()->for($owner)->for($destination)->create(['network' => Network::Instagram]);
 
-    $this->actingAs($owner)->post('/posts/'.$source->id.'/duplicate', ['brand_id' => $destination->id])->assertRedirect();
+    $this->actingAs($owner)->post('/posts/'.$source->uuid.'/duplicate', ['brand_id' => $destination->uuid])->assertRedirect();
     $copy = Post::ownedBy($owner->id)->where('brand_id', $destination->id)->sole();
     $target = $copy->targets()->sole();
     expect($copy->status)->toBe(PostStatus::Draft)
@@ -114,13 +114,13 @@ test('DuplicatePost: neither a stranger nor an invited approver gains permission
     $brand = Brand::factory()->for($owner)->create();
     [$source] = duplicateSource($owner, $brand);
     $guestBrand = Brand::factory()->for($guest)->create();
-    $this->actingAs($guest)->postJson('/posts/'.$source->id.'/duplicate', ['brand_id' => $guestBrand->id])->assertNotFound();
+    $this->actingAs($guest)->postJson('/posts/'.$source->uuid.'/duplicate', ['brand_id' => $guestBrand->uuid])->assertNotFound();
     BrandCollaborator::query()->create([
         'brand_id' => $brand->id, 'owner_id' => $owner->id,
         'user_id' => $guest->id, 'role' => BrandCollaborator::ROLE_APPROVER,
     ]);
-    $this->actingAs($guest)->postJson('/posts/'.$source->id.'/duplicate', ['brand_id' => $guestBrand->id])->assertNotFound();
-    $this->actingAs($owner)->postJson('/posts/'.$source->id.'/duplicate', ['brand_id' => $guestBrand->id])->assertNotFound();
+    $this->actingAs($guest)->postJson('/posts/'.$source->uuid.'/duplicate', ['brand_id' => $guestBrand->uuid])->assertNotFound();
+    $this->actingAs($owner)->postJson('/posts/'.$source->uuid.'/duplicate', ['brand_id' => $guestBrand->uuid])->assertNotFound();
     expect(Post::withoutUserScope()->count())->toBe(1);
     Queue::assertNothingPushed();
 });
@@ -139,7 +139,7 @@ test('DuplicatePost: incompatible account capabilities omit only that target wit
     $facebook = SocialAccount::factory()->for($owner)->for($destination)->create(['network' => Network::Facebook]);
     SocialAccount::factory()->for($owner)->for($destination)->create(['network' => Network::LinkedIn, 'meta' => ['kind' => 'page']]);
 
-    $response = $this->actingAs($owner)->post('/posts/'.$source->id.'/duplicate', ['brand_id' => $destination->id]);
+    $response = $this->actingAs($owner)->post('/posts/'.$source->uuid.'/duplicate', ['brand_id' => $destination->uuid]);
     $response->assertSessionHasNoErrors();
     $copy = Post::ownedBy($owner->id)->where('brand_id', $destination->id)->sole();
     $response->assertRedirect(route('posts.edit', $copy))->assertSessionHas('success', fn ($text) => str_contains($text, '1 destino'));
@@ -154,7 +154,7 @@ test('DuplicatePost: an ambiguous destination account is not guessed and is expl
     $destination = Brand::factory()->for($owner)->create();
     [$source] = duplicateSource($owner, $origin);
     SocialAccount::factory()->count(2)->for($owner)->for($destination)->create(['network' => Network::Facebook]);
-    $response = $this->actingAs($owner)->post('/posts/'.$source->id.'/duplicate', ['brand_id' => $destination->id]);
+    $response = $this->actingAs($owner)->post('/posts/'.$source->uuid.'/duplicate', ['brand_id' => $destination->uuid]);
     $copy = Post::ownedBy($owner->id)->where('brand_id', $destination->id)->sole();
     $response->assertRedirect(route('posts.edit', $copy))->assertSessionHas('success', fn ($text) => str_contains($text, '1 destino'));
     expect($copy->targets()->count())->toBe(0)->and($copy->status)->toBe(PostStatus::Draft);
@@ -171,7 +171,7 @@ test('DuplicatePost: multiple source accounts are not collapsed arbitrarily into
         'content_type' => ContentType::FacebookPhoto, 'text' => 'Otro texto que no se elige a ciegas',
     ]);
     SocialAccount::factory()->for($owner)->for($destination)->create(['network' => Network::Facebook]);
-    $response = $this->actingAs($owner)->post('/posts/'.$source->id.'/duplicate', ['brand_id' => $destination->id]);
+    $response = $this->actingAs($owner)->post('/posts/'.$source->uuid.'/duplicate', ['brand_id' => $destination->uuid]);
     $copy = Post::ownedBy($owner->id)->where('brand_id', $destination->id)->sole();
     expect($copy->targets()->count())->toBe(0);
     $response->assertSessionHas('success', fn ($text) => str_contains($text, '2 destinos'));
@@ -190,7 +190,7 @@ test('DuplicatePost: a Pinterest board belonging to the source account never tra
     ]);
     $facebook = SocialAccount::factory()->for($owner)->for($destination)->create(['network' => Network::Facebook]);
     SocialAccount::factory()->for($owner)->for($destination)->create(['network' => Network::Pinterest, 'meta' => ['boards' => [['id' => '999', 'name' => 'Destino']]]]);
-    $response = $this->actingAs($owner)->post('/posts/'.$source->id.'/duplicate', ['brand_id' => $destination->id]);
+    $response = $this->actingAs($owner)->post('/posts/'.$source->uuid.'/duplicate', ['brand_id' => $destination->uuid]);
     $copy = Post::ownedBy($owner->id)->where('brand_id', $destination->id)->sole();
     expect($copy->targets()->count())->toBe(1);
     expect($copy->targets()->sole()->social_account_id)->toBe($facebook->id);
@@ -209,7 +209,7 @@ test('DuplicatePost: TikTok visibility must be chosen again while sponsored cont
         'text' => 'Texto patrocinado propio',
         'options' => ['privacy_level' => 'PUBLIC_TO_EVERYONE', 'brand_content_toggle' => $branded],
     ]);
-    $response = $this->actingAs($owner)->post('/posts/'.$source->id.'/duplicate')->assertRedirect()->assertSessionHasNoErrors();
+    $response = $this->actingAs($owner)->post('/posts/'.$source->uuid.'/duplicate')->assertRedirect()->assertSessionHasNoErrors();
     $copy = Post::ownedBy($owner->id)->whereKeyNot($source->id)->sole();
     $target = $copy->targets()->where('network', Network::TikTok)->sole();
     expect($target->options ?? [])->not->toHaveKey('privacy_level')
@@ -231,7 +231,7 @@ test('DuplicatePost: own target media and content are independent while transien
         'first_comment_external_id' => 'old-comment', 'external_reference' => 'old-container',
         'progress' => ['uploaded' => true], 'error_code' => 'OLD_ERROR', 'next_attempt_at' => now()->addHour(),
     ])->save();
-    $this->actingAs($owner)->post('/posts/'.$source->id.'/duplicate')->assertRedirect()->assertSessionHasNoErrors();
+    $this->actingAs($owner)->post('/posts/'.$source->uuid.'/duplicate')->assertRedirect()->assertSessionHasNoErrors();
     $copy = Post::ownedBy($owner->id)->whereKeyNot($source->id)->sole();
     $target = $copy->targets()->sole();
     expect($target->media)->toBe([['id' => $ownImage->id, 'alt' => 'Descripción propia', 'cover_id' => null]])
@@ -251,7 +251,7 @@ test('DuplicatePost: invalid common media aborts atomically rather than silently
     [$source] = duplicateSource($owner, $brand);
     $foreign = MediaAsset::factory()->create();
     $source->media()->sync([$foreign->id => ['position' => 0]]);
-    $this->actingAs($owner)->post('/posts/'.$source->id.'/duplicate')->assertRedirect()->assertSessionHasErrorsIn('duplicate', ['media']);
+    $this->actingAs($owner)->post('/posts/'.$source->uuid.'/duplicate')->assertRedirect()->assertSessionHasErrorsIn('duplicate', ['media']);
     expect(Post::withoutUserScope()->count())->toBe(1)
         ->and($source->media()->pluck('media_assets.id')->all())->toBe([$foreign->id]);
     Queue::assertNothingPushed();
@@ -274,7 +274,7 @@ test('DuplicatePost: malformed destination input never creates a draft', functio
     $owner = User::factory()->create();
     $brand = Brand::factory()->for($owner)->create();
     [$source] = duplicateSource($owner, $brand);
-    $this->actingAs($owner)->postJson('/posts/'.$source->id.'/duplicate', ['brand_id' => $value])
+    $this->actingAs($owner)->postJson('/posts/'.$source->uuid.'/duplicate', ['brand_id' => $value])
         ->assertUnprocessable()->assertJsonValidationErrors('brand_id');
     expect(Post::withoutUserScope()->count())->toBe(1);
 })->with(['array' => [[1]], 'zero' => [0], 'non-integer' => ['abc']]);
@@ -292,7 +292,7 @@ test('DuplicatePost: native Instagram audio is reselected across accounts while 
         'media' => [['id' => $video->id, 'alt' => null, 'cover_id' => null]],
         'options' => ['instagram_audio' => ['audio_id' => '12345', 'audio_volume' => 75]],
     ]);
-    $response = $this->actingAs($owner)->post('/posts/'.$source->id.'/duplicate', ['brand_id' => $destination->id]);
+    $response = $this->actingAs($owner)->post('/posts/'.$source->uuid.'/duplicate', ['brand_id' => $destination->uuid]);
     $copy = Post::ownedBy($owner->id)->where('brand_id', $destination->id)->sole();
     $copiedTarget = $copy->targets()->where('network', Network::Instagram)->sole();
     expect($copiedTarget->social_account_id)->toBe($destinationAccount->id)
@@ -312,7 +312,7 @@ test('DuplicatePost: nested target validation errors omit that target while comm
     $posts->shouldReceive('validate')->once()->andReturn(['targets.0.media' => ['Media propia inválida.']]);
     $posts->shouldReceive('create')->once()->andReturnUsing(fn ($user, $destination, $data) => $real->create($user, $destination, $data));
     app()->instance(PostService::class, $posts);
-    $response = $this->actingAs($owner)->post('/posts/'.$source->id.'/duplicate')->assertRedirect()->assertSessionHasNoErrors();
+    $response = $this->actingAs($owner)->post('/posts/'.$source->uuid.'/duplicate')->assertRedirect()->assertSessionHasNoErrors();
     $copy = Post::ownedBy($owner->id)->whereKeyNot($source->id)->sole();
     expect($copy->targets()->count())->toBe(0)->and($copy->media()->pluck('media_assets.id')->all())->toBe([$image->id]);
     $response->assertSessionHas('success', fn ($text) => str_contains($text, 'contenido u opciones'));
@@ -332,7 +332,7 @@ test('DuplicatePost: a target omitted for invalid content does not advertise cho
         'media' => [['id' => $foreignVideo->id, 'alt' => null, 'cover_id' => null]],
         'options' => ['instagram_audio' => ['audio_id' => '12345']],
     ]);
-    $response = $this->actingAs($owner)->post('/posts/'.$source->id.'/duplicate', ['brand_id' => $destination->id]);
+    $response = $this->actingAs($owner)->post('/posts/'.$source->uuid.'/duplicate', ['brand_id' => $destination->uuid]);
     $copy = Post::ownedBy($owner->id)->where('brand_id', $destination->id)->sole();
     expect($copy->targets()->count())->toBe(1)->and($copy->targets()->sole()->network)->toBe(Network::Facebook);
     $response->assertSessionHas('success', fn ($message) => str_contains($message, '1 destino') && ! str_contains($message, 'audio de Instagram'));

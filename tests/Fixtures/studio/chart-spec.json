@@ -5,7 +5,7 @@
       "input": {
         "binding": {
           "dataset": {
-            "id": 1,
+            "id": "01938900-0000-7000-8000-000000000001",
             "revision": 2,
             "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
           },
@@ -26,7 +26,7 @@
       "input": {
         "binding": {
           "dataset": {
-            "id": 1,
+            "id": "01938900-0000-7000-8000-000000000001",
             "revision": 2,
             "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
           },
@@ -58,7 +58,7 @@
           "x_title": "Euros",
           "y_title": "Mes",
           "fontFamily": "Space Grotesk",
-          "font_id": 7,
+          "font_id": "01938900-0000-7000-8000-000000000007",
           "fontSize": 18,
           "fontWeight": 700,
           "fontStyle": "italic",
@@ -80,11 +80,12 @@
         "kind": "bar-grouped",
         "fontFamily": "Space Grotesk",
         "fontSize": 18,
-        "font_id": 7
+        "font_id": "01938900-0000-7000-8000-000000000007"
       }
     }
   ],
   "invalid": [
+    {"name": "integer dataset id", "path": ["binding", "dataset", "id"], "value": 1},
     {
       "name": "unknown-root",
       "path": [

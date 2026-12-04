@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Models\Brand;
 use App\Models\SocialAccount;
 use App\Services\NotificationPreferences;
 use Illuminate\Bus\Queueable;
@@ -49,27 +50,31 @@ class ConnectionExpiring extends Notification implements ShouldQueue
 
     public function toMail(object $notifiable): MailMessage
     {
+        $brandUuid = Brand::withoutUserScope()->whereKey($this->brandId)->value('uuid');
+
         return (new MailMessage)
             ->subject("Reconecta {$this->networkLabel} antes de que caduque")
             ->line("La conexion de {$this->networkLabel} «{$this->accountName}» caduca el {$this->expiresAt}.")
             ->line($this->reason)
             ->line('Mientras tanto sigue funcionando; reconectar a tiempo evita que se detengan tus publicaciones programadas.')
-            ->action('Reconectar', route('brands.connections.index', $this->brandId));
+            ->action('Reconectar', route($brandUuid === null ? 'dashboard' : 'brands.connections.index', $brandUuid ?? []));
     }
 
     /** @return array<string, mixed> */
     public function toArray(object $notifiable): array
     {
+        $brandUuid = Brand::withoutUserScope()->whereKey($this->brandId)->value('uuid');
+
         return [
             'type' => 'connection_expiring',
-            'social_account_id' => $this->accountId,
-            'brand_id' => $this->brandId,
+            'social_account_id' => SocialAccount::withoutUserScope()->whereKey($this->accountId)->value('uuid'),
+            'brand_id' => $brandUuid,
             'network' => $this->networkValue,
             'network_label' => $this->networkLabel,
             'account_name' => $this->accountName,
             'message' => $this->reason,
             'expires_at' => $this->expiresAt,
-            'url' => route('brands.connections.index', $this->brandId, false),
+            'url' => route($brandUuid === null ? 'dashboard' : 'brands.connections.index', $brandUuid ?? [], false),
         ];
     }
 }

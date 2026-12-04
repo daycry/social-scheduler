@@ -2,8 +2,8 @@ import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 const require=createRequire(import.meta.url),__dirname=fileURLToPath(new URL('.',import.meta.url));
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{EventEmitter}=require('node:events'),{PassThrough,Writable}=require('node:stream'),crypto=require('node:crypto'),observer=require('../e2e/isolated/datasets/download-observer.cjs');
-const url='/brands/1/studio/datasets/2/export?revision=1&format=json',href='http://localhost:8080'+url;
-const headers={'content-type':'application/json; charset=UTF-8','cache-control':'private, no-store','x-content-type-options':'nosniff','content-disposition':'attachment; filename="dataset-2-r1.json"','set-cookie':'not-recorded'};let checks=0;
+const url='/brands/01938900-0000-7000-8000-000000000001/studio/datasets/01938900-0000-7000-8000-000000000002/export?revision=1&format=json',href='http://localhost:8080'+url;
+const headers={'content-type':'application/json; charset=UTF-8','cache-control':'private, no-store','x-content-type-options':'nosniff','content-disposition':'attachment; filename="dataset-01938900-0000-7000-8000-000000000002-r1.json"','set-cookie':'not-recorded'};let checks=0;
 const {test}=require('node:test');
 test('public passive export observer: eighteen behavioral checks', async()=>{
  const front=new EventEmitter(),rows=[],written=[];observer.attach(front,'unused',{record:r=>rows.push(r)});
@@ -16,7 +16,7 @@ test('public passive export observer: eighteen behavioral checks', async()=>{
  }
  const file=path.join(__dirname,'dataset-observer-'+crypto.randomUUID()+'.fixture');fs.writeFileSync(file,data);observer.verifyFile(rows[0],file);checks++;fs.writeFileSync(file,Buffer.from('bad'));assert.throws(()=>observer.verifyFile(rows[0],file));checks++;fs.unlinkSync(file);
  assert.equal(checks,18);
- for(const request of [{method:'POST',url},{method:'GET',url:'/studio'},{method:'GET',url:'/brands/1/studio/datasets/2/rows'}]){
+ for(const request of [{method:'POST',url},{method:'GET',url:'/studio'},{method:'GET',url:'/brands/01938900-0000-7000-8000-000000000001/studio/datasets/01938900-0000-7000-8000-000000000002/rows'}]){
   const server=new EventEmitter(),response=new EventEmitter(),records=[];observer.attach(server,'unused',{record:r=>records.push(r)});server.emit('request',request,response);const incoming=new EventEmitter();incoming.statusCode=200;incoming.headers=headers;response.emit('pipe',incoming);incoming.emit('data',Buffer.from('ignored'));incoming.emit('end');response.emit('finish');await new Promise(resolve=>setImmediate(resolve));assert.equal(records.length,0);
  }
 });

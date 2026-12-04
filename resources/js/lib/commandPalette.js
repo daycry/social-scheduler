@@ -8,7 +8,7 @@ import { HttpError, requestJson } from './http.js';
 
 /**
  * @typedef {import('../navigation.js').NavigationContext} NavigationContext
- * @typedef {{type: string, id: number, title: string, brand: string | null, date: string | null, status: string | null, url: string, external: boolean}} SearchResult
+ * @typedef {{type: string, id: string, title: string, brand: string | null, date: string | null, status: string | null, url: string, external: boolean}} SearchResult
  * @typedef {{key: string, type: string, title: string, meta: string, url: string, external: boolean, icon?: string, network?: string}} PaletteEntry
  * @typedef {PaletteEntry & {index: number}} IndexedEntry
  * @typedef {{type: string, label: string, entries: IndexedEntry[]}} PaletteGroup

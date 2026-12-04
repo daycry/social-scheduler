@@ -40,7 +40,7 @@ final class StudioRenderResources
     /**
      * Elementos de las páginas pedidas (muestreados en su instante si el documento es animado) y los ids de sus recursos.
      *
-     * @return array{0: list<array{elements: array<int, mixed>}>, 1: array<int, true>}
+     * @return array{0: list<array{elements: array<int, mixed>}>, 1: array<string, true>}
      */
     private function sampleReferences(array $document, array $pageIds, array $times): array
     {
@@ -48,7 +48,7 @@ final class StudioRenderResources
         $walk = function (array $elements) use (&$walk, &$assetIds): void {
             foreach ($elements as $element) {
                 if (isset($element['asset_id'])) {
-                    $assetIds[(int) $element['asset_id']] = true;
+                    $assetIds[$element['asset_id']] = true;
                 }
                 if ($element['type'] === 'group') {
                     $walk($element['elements']);
@@ -72,7 +72,7 @@ final class StudioRenderResources
     /**
      * Recursos del diseno incrustados como `data:` para el renderizador; `$bytes` acumula el tope de 64 MB compartido con las fuentes.
      *
-     * @param  array<int, true>  $assetIds
+     * @param  array<string, true>  $assetIds
      * @return list<array<string, mixed>>
      */
     private function inlineAssets(User $user, Brand $brand, array $assetIds, int &$bytes): array
@@ -89,7 +89,7 @@ final class StudioRenderResources
             if (! is_string($content) || strlen($content) !== $size) {
                 throw new StudioRenderFailure('No se pudo leer un recurso del diseño.');
             }
-            $assets[] = $asset->only(['id', 'kind', 'mime', 'width', 'height', 'duration']) + ['preview_url' => 'data:'.$asset->mime.';base64,'.base64_encode($content)];
+            $assets[] = ['id' => $asset->uuid] + $asset->only(['kind', 'mime', 'width', 'height', 'duration']) + ['preview_url' => 'data:'.$asset->mime.';base64,'.base64_encode($content)];
         }
 
         return $assets;
@@ -98,7 +98,7 @@ final class StudioRenderResources
     /**
      * Fuentes privadas del diseno verificadas (tamano, firma WOFF2 y hash) e incrustadas; comparten el tope de bytes con los recursos.
      *
-     * @param  list<int>  $fontIds
+     * @param  list<string>  $fontIds
      * @return list<array<string, mixed>>
      */
     private function inlineFonts(User $user, Brand $brand, array $fontIds, int &$bytes): array

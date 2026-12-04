@@ -114,7 +114,7 @@ class MediaAsset extends Model
         }
 
         return DB::table('studio_design_exports')->where('user_id', $this->user_id)->where('status', 'ready')
-            ->where('created_at', '>=', now()->subDays($days))->whereJsonContains('media_ids', $this->id)->exists();
+            ->where('created_at', '>=', now()->subDays($days))->whereJsonContains('media_ids', $this->uuid)->exists();
     }
 
     public function usedByStudio(): bool
@@ -211,7 +211,7 @@ class MediaAsset extends Model
     public function toPublicArray(): array
     {
         return [
-            'id' => $this->id,
+            'id' => $this->uuid,
             'name' => $this->original_name,
             'kind' => $this->kind,
             'mime' => $this->mime,

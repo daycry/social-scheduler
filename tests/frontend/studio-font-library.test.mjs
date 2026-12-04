@@ -81,7 +81,7 @@ test('Fabric preserves library weights and prefers the private face at an exact 
     assert.equal(registry.style({ ...inter, fontFamily: 'Anton' }).fontWeight, 400);
     assert.equal(registry.style({ ...inter, fontFamily: 'Anton', fontWeight: 700 }).fontWeight, 700);
     const privateFont = {
-        id: 8,
+        id: '01938900-0000-7000-8000-000000000008',
         family: 'Inter',
         status: 'ready',
         sha256: 'a'.repeat(64),
@@ -95,7 +95,7 @@ test('Fabric preserves library weights and prefers the private face at an exact 
     const brandRegistry = createStudioFontRegistry([privateFont]);
     assert.deepEqual(brandRegistry.style(inter), registry.style(inter));
     assert.deepEqual(brandRegistry.style({ ...inter, fontWeight: 400 }), {
-        fontFamily: 'StudioFont_8_aaaaaaaaaaaaaaaa',
+        fontFamily: 'StudioFont_01938900000070008000000000000008_aaaaaaaaaaaaaaaa',
         fontStyle: 'normal',
         fontWeight: 400,
     });

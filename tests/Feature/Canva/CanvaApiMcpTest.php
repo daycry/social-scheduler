@@ -20,7 +20,7 @@ beforeEach(function () {
     canvaEnvironment();
     [$this->user, $this->brand] = canvaUserAndBrand();
     $this->connection = canvaConnect($this->user, $this->brand);
-    $this->api = '/api/v1/brands/'.$this->brand->id.'/canva';
+    $this->api = '/api/v1/brands/'.$this->brand->uuid.'/canva';
 });
 
 /** Cada peticion es independiente: sin el usuario de Sanctum que dejo la anterior en el mismo test. */
@@ -71,10 +71,10 @@ test('MCP: manage_canva status, designs, export y get con sus abilities y sin to
     canvaApiFakes();
     $key = $this->mcpKey($this->user, ['canva:read', 'canva:write']);
 
-    [$e1, $status] = $this->callTool($key, 'manage_canva', ['brand_id' => $this->brand->id, 'action' => 'status']);
-    [$e2, $designs] = $this->callTool($key, 'manage_canva', ['brand_id' => $this->brand->id, 'action' => 'designs', 'query' => 'rebajas']);
-    [$e3, $export] = $this->callTool($key, 'manage_canva', ['brand_id' => $this->brand->id, 'action' => 'export', 'design_id' => 'DAF123abcde', 'format' => 'png']);
-    [$e4, $get] = $this->callTool($key, 'manage_canva', ['brand_id' => $this->brand->id, 'action' => 'get', 'job_id' => $export['job']['id']]);
+    [$e1, $status] = $this->callTool($key, 'manage_canva', ['brand_id' => $this->brand->uuid, 'action' => 'status']);
+    [$e2, $designs] = $this->callTool($key, 'manage_canva', ['brand_id' => $this->brand->uuid, 'action' => 'designs', 'query' => 'rebajas']);
+    [$e3, $export] = $this->callTool($key, 'manage_canva', ['brand_id' => $this->brand->uuid, 'action' => 'export', 'design_id' => 'DAF123abcde', 'format' => 'png']);
+    [$e4, $get] = $this->callTool($key, 'manage_canva', ['brand_id' => $this->brand->uuid, 'action' => 'get', 'job_id' => $export['job']['id']]);
 
     expect([$e1, $e2, $e3, $e4])->toBe([false, false, false, false])
         ->and($status['canva']['connected'])->toBeTrue()->and($designs['items'][0]['id'])->toBe('DAF123abcde')
@@ -87,11 +87,11 @@ test('MCP: abilities separadas, marca ajena y errores de dominio en español', f
     $read = $this->mcpKey($this->user, ['canva:read']);
     $other = $this->mcpKey(User::factory()->create(), ['canva:read', 'canva:write']);
 
-    [$denied] = $this->callTool($read, 'manage_canva', ['brand_id' => $this->brand->id, 'action' => 'export', 'design_id' => 'DAF123abcde', 'format' => 'png']);
-    [$foreign] = $this->callTool($other, 'manage_canva', ['brand_id' => $this->brand->id, 'action' => 'status']);
+    [$denied] = $this->callTool($read, 'manage_canva', ['brand_id' => $this->brand->uuid, 'action' => 'export', 'design_id' => 'DAF123abcde', 'format' => 'png']);
+    [$foreign] = $this->callTool($other, 'manage_canva', ['brand_id' => $this->brand->uuid, 'action' => 'status']);
     $free = Brand::factory()->for($this->user)->create();
-    [$disconnected, $message] = $this->callTool($read, 'manage_canva', ['brand_id' => $free->id, 'action' => 'designs']);
-    [$noWrite] = $this->callTool($this->mcpKey($this->user, ['canva:write']), 'manage_canva', ['brand_id' => $this->brand->id, 'action' => 'status']);
+    [$disconnected, $message] = $this->callTool($read, 'manage_canva', ['brand_id' => $free->uuid, 'action' => 'designs']);
+    [$noWrite] = $this->callTool($this->mcpKey($this->user, ['canva:write']), 'manage_canva', ['brand_id' => $this->brand->uuid, 'action' => 'status']);
 
     expect($denied)->toBeTrue()->and($foreign)->toBeTrue()->and($disconnected)->toBeTrue()->and($message)->toContain('no está conectada')->and($noWrite)->toBeTrue();
 });
@@ -101,7 +101,7 @@ test('MCP: send sube un recurso de la biblioteca como trabajo y los abilities ap
     $media = MediaAsset::factory()->for($this->user)->create(['status' => 'listo', 'kind' => 'image', 'size' => 100]);
     $key = $this->mcpKey($this->user, ['canva:write']);
 
-    [$error, $result] = $this->callTool($key, 'manage_canva', ['brand_id' => $this->brand->id, 'action' => 'send', 'media_id' => $media->id]);
+    [$error, $result] = $this->callTool($key, 'manage_canva', ['brand_id' => $this->brand->uuid, 'action' => 'send', 'media_id' => $media->uuid]);
 
     expect($error)->toBeFalse()->and($result['job']['kind'])->toBe('upload')->and(CanvaJob::withoutUserScope()->where('media_id', $media->id)->exists())->toBeTrue();
     expect(array_keys(Abilities::all()))->toContain('canva:read', 'canva:write');
@@ -128,10 +128,10 @@ test('MCP: manage_canva templates (lista y campos) y autofill con sus abilities'
     canvaBrandTemplateFakes();
     $key = $this->mcpKey($this->user, ['canva:read', 'canva:write']);
 
-    [$e1, $list] = $this->callTool($key, 'manage_canva', ['brand_id' => $this->brand->id, 'action' => 'templates']);
-    [$e2, $dataset] = $this->callTool($key, 'manage_canva', ['brand_id' => $this->brand->id, 'action' => 'templates', 'template_id' => 'BT123abcdef']);
-    [$e3, $autofill] = $this->callTool($key, 'manage_canva', ['brand_id' => $this->brand->id, 'action' => 'autofill', 'template_id' => 'BT123abcdef', 'fields' => ['CITY' => 'Sydney']]);
-    [$denied] = $this->callTool($this->mcpKey($this->user, ['canva:read']), 'manage_canva', ['brand_id' => $this->brand->id, 'action' => 'autofill', 'template_id' => 'BT123abcdef', 'fields' => ['CITY' => 'x']]);
+    [$e1, $list] = $this->callTool($key, 'manage_canva', ['brand_id' => $this->brand->uuid, 'action' => 'templates']);
+    [$e2, $dataset] = $this->callTool($key, 'manage_canva', ['brand_id' => $this->brand->uuid, 'action' => 'templates', 'template_id' => 'BT123abcdef']);
+    [$e3, $autofill] = $this->callTool($key, 'manage_canva', ['brand_id' => $this->brand->uuid, 'action' => 'autofill', 'template_id' => 'BT123abcdef', 'fields' => ['CITY' => 'Sydney']]);
+    [$denied] = $this->callTool($this->mcpKey($this->user, ['canva:read']), 'manage_canva', ['brand_id' => $this->brand->uuid, 'action' => 'autofill', 'template_id' => 'BT123abcdef', 'fields' => ['CITY' => 'x']]);
 
     expect([$e1, $e2, $e3])->toBe([false, false, false])->and($list['items'][0]['id'])->toBe('BT123abcdef')->and($dataset['fields'][0])->toMatchArray(['name' => 'CITY', 'supported' => true])
         ->and($autofill['job']['kind'])->toBe('autofill')->and($denied)->toBeTrue();

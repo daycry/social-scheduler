@@ -11,7 +11,7 @@ import { compileTimeline } from '@/Studio/timeline';
 import { createStudioExportClient } from '@/Studio/export-jobs';
 
 defineOptions({ name: 'StudioExportDialog' });
-const props = defineProps({ modelValue: Boolean, document: Object, assets: Array, fonts: { type: Array, default: () => [] }, chartResources: { type: Object, default: null }, watermark: { type: Object, default: null }, designId: Number, sourcePostId: Number, prepare: Function, playhead: { type: Number, default: 0 } });
+const props = defineProps({ modelValue: Boolean, document: Object, assets: Array, fonts: { type: Array, default: () => [] }, chartResources: { type: Object, default: null }, watermark: { type: Object, default: null }, designId: String, sourcePostId: String, prepare: Function, playhead: { type: Number, default: 0 } });
 const emit = defineEmits(['update:modelValue', 'busy', 'registered', 'conflict']);
 const publicationClient = createStudioExportClient();
 const watermarkHintId = useId();

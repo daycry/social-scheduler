@@ -37,7 +37,7 @@ beforeEach(function () {
         'revision' => 1, 'format' => 'mp4', 'pages' => ['one'], 'options' => ['scale' => 1, 'quality' => 0.94], 'status' => 'pending']);
     $this->export = app(StudioAvLifecycle::class)->initialize($this->user, $export);
     $this->plan = ['frameCount' => 12, 'fps' => 12, 'duration' => 1, 'sampleRate' => 48000, 'segmentFrames' => 12, 'segmentCount' => 1,
-        'selection' => ['one'], 'assetIds' => [$this->media->id], 'fontIds' => [], 'audioAssetIds' => [],
+        'selection' => ['one'], 'assetIds' => [$this->media->uuid], 'fontIds' => [], 'audioAssetIds' => [],
         'render' => ['width' => 100, 'height' => 80, 'paddedWidth' => 100, 'paddedHeight' => 80, 'scale' => 1, 'quality' => 0.94]];
     $this->generation = $this->export->render_state['generation'];
     app(StudioAvAcceptance::class)->accept(app(StudioAvLeases::class)->claim($export->id, $this->generation), $this->plan);

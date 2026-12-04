@@ -25,10 +25,10 @@ beforeEach(function () {
 function ltBody(array $over = []): array
 {
     return array_merge([
-        'name' => 'Con textos', 'text' => 'Plantilla comun', 'media' => [test()->image->id],
+        'name' => 'Con textos', 'text' => 'Plantilla comun', 'media' => [test()->image->uuid],
         'targets' => [
-            ['account_id' => test()->ig->id, 'content_type' => 'instagram_image', 'text' => 'Propio IG'],
-            ['account_id' => test()->fb->id, 'content_type' => 'facebook_photo', 'text' => null],
+            ['account_id' => test()->ig->uuid, 'content_type' => 'instagram_image', 'text' => 'Propio IG'],
+            ['account_id' => test()->fb->uuid, 'content_type' => 'facebook_photo', 'text' => null],
         ],
     ], $over);
 }
@@ -71,7 +71,7 @@ test('LibraryTargetText: guardar un post existente desde el calendario conserva 
         ],
     ]);
 
-    $this->actingAs($this->user)->post(route('library.store'), ['post_id' => $post->id, 'name' => 'Desde post'])->assertSessionHasNoErrors();
+    $this->actingAs($this->user)->post(route('library.store'), ['post_id' => $post->uuid, 'name' => 'Desde post'])->assertSessionHasNoErrors();
 
     expect(ltTargetObjects(PostTemplate::query()->firstOrFail()->targets))->toBe(ltTargetObjects([
         ['account_id' => $this->ig->id, 'content_type' => 'instagram_image'],
@@ -94,7 +94,7 @@ test('LibraryTargetText: una plantilla antigua sin text por destino sigue funcio
 
 test('LibraryTargetText: un texto propio que supera el maximo de su red se guarda en la plantilla pero el borrador queda sin destinos', function () {
     $this->actingAs($this->user)->post(route('brands.library.store', $this->brand), ltBody([
-        'targets' => [['account_id' => $this->ig->id, 'content_type' => 'instagram_image', 'text' => str_repeat('a', 2201)]],
+        'targets' => [['account_id' => $this->ig->uuid, 'content_type' => 'instagram_image', 'text' => str_repeat('a', 2201)]],
     ]))->assertSessionHasNoErrors();
     $template = PostTemplate::query()->firstOrFail();
     expect($template->targets[0]['text'])->toHaveLength(2201);
@@ -109,8 +109,8 @@ test('LibraryTargetText: un texto propio que supera el maximo de su red se guard
 test('LibraryArchivedCampaign (revision F3-4 i2): una plantilla cuya campaña se archivó después se puede usar: borrador sin campaña y con aviso', function () {
     $campaign = Campaign::factory()->create(['user_id' => $this->user->id, 'brand_id' => $this->brand->id, 'name' => 'Black Friday']);
     $this->actingAs($this->user)->post(route('brands.library.store', $this->brand), [
-        'name' => 'Oferta', 'text' => 'Oferta', 'media' => [$this->image->id], 'campaign_id' => $campaign->id,
-        'targets' => [['account_id' => $this->ig->id, 'content_type' => 'instagram_image']],
+        'name' => 'Oferta', 'text' => 'Oferta', 'media' => [$this->image->uuid], 'campaign_id' => $campaign->uuid,
+        'targets' => [['account_id' => $this->ig->uuid, 'content_type' => 'instagram_image']],
     ])->assertSessionHasNoErrors();
     $template = PostTemplate::query()->firstOrFail();
     expect($template->campaign_id)->toBe($campaign->id);

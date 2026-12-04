@@ -7,6 +7,7 @@ use App\Models\Studio\Design;
 use App\Models\User;
 use App\Services\Studio\StudioCaptionData;
 use App\Services\Studio\StudioCaptions;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -34,18 +35,19 @@ class ManageDesignCaptions extends SchedulerTool
     public function schema(JsonSchema $schema): array
     {
         $cue = $schema->object(['id' => $schema->string()->required(), 'start' => $schema->number()->required(), 'end' => $schema->number()->required(), 'text' => $schema->string()->max(500)->required()]);
+        $style = fn () => $schema->object(['font_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la fuente')]);
 
-        return ['design_id' => $schema->integer()->min(1)->required(), 'action' => $schema->string()->enum(['get', 'export', 'import', 'replace', 'upsert', 'delete', 'offset', 'style', 'clear'])->required(),
+        return ['design_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del diseño')->required(), 'action' => $schema->string()->enum(['get', 'export', 'import', 'replace', 'upsert', 'delete', 'offset', 'style', 'clear'])->required(),
             'revision' => $schema->integer()->min(1), 'page' => $schema->integer()->min(1)->max(5001), 'per_page' => $schema->integer()->min(1)->max(100), 'query' => $schema->string()->max(120),
             'activate_temporal' => $schema->boolean(), 'format' => $schema->string()->enum(['srt', 'vtt']), 'text' => $schema->string(), 'mode' => $schema->string()->enum(['replace', 'append'])->description('Por defecto append conserva la pista. replace requiere selección explícita.'),
-            'captions' => $schema->object(['style' => $schema->object()->required(), 'cues' => $schema->array()->items($cue)->required()]), 'cue' => $cue,
-            'ids' => $schema->array()->items($schema->string()), 'seconds' => $schema->number(), 'style' => $schema->object()];
+            'captions' => $schema->object(['style' => $style()->required(), 'cues' => $schema->array()->items($cue)->required()]), 'cue' => $cue,
+            'ids' => $schema->array()->items($schema->string())->description('Identificadores locales de las entradas de subtítulo'), 'seconds' => $schema->number(), 'style' => $style()];
     }
 
     protected function run(Request $request, User $user): array
     {
-        $data = $request->validate(['design_id' => ['required', 'integer', 'min:1'], 'action' => ['required', 'in:get,export,import,replace,upsert,delete,offset,style,clear']]);
-        $design = $this->owned(Design::class, $user, $data['design_id'], 'Diseño', masculine: true);
+        $data = $request->validate(['design_id' => ['required', PublicId::FORMAT], 'action' => ['required', 'in:get,export,import,replace,upsert,delete,offset,style,clear']]);
+        $design = $this->owned(Design::class, $user, $data['design_id'], 'design_id', 'Diseño', masculine: true);
         $payload = array_diff_key($request->all(), array_flip(['design_id']));
         $captions = app(StudioCaptions::class);
         if ($data['action'] === 'get') {

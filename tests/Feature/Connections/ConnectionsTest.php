@@ -63,7 +63,7 @@ test('Connections disconnect removes the tokens, marks the row disconnected and 
     expect($raw->status)->toBe('desconectada')->and($raw->access_token)->toBeNull()->and($raw->refresh_token)->toBeNull();
 
     $response = $this->actingAs($this->user)->get($this->url);
-    $response->assertInertia(fn ($p) => $p->has('accounts', 1)->where('accounts.0.id', $keep->id));
+    $response->assertInertia(fn ($p) => $p->has('accounts', 1)->where('accounts.0.id', $keep->uuid));
     expect($response->getContent())->not->toContain('Cuenta a quitar');
 });
 

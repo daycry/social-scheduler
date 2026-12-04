@@ -5,6 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed — Public resource identifiers
+
+- **Breaking change.** Web routes, the API, MCP, webhook payloads, and Studio document references use UUID v7 strings for public resource identifiers. Integer identifiers are no longer accepted. Old email links and bookmarks that contain an integer identifier stop working.
+
 ### Added — Studio masks and perspective
 
 - Images, videos, and shapes support SVG path, star, polygon, and heart masks. Images, text, and rectangles support X and Y perspective through **Properties** and MCP.

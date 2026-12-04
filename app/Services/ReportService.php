@@ -76,7 +76,7 @@ class ReportService
         [$report] = $this->enqueue($user, $brand, [(string) ($input['format'] ?? '')], $period, $compare, $blocks);
 
         return [
-            'id' => $report->id, 'status' => $report->status, 'brand_id' => $brand->id, 'brand_name' => $brand->name, 'format' => $report->format,
+            'id' => $report->uuid, 'status' => $report->status, 'brand_id' => $brand->uuid, 'brand_name' => $brand->name, 'format' => $report->format,
             'from' => $period->toArray()['from'], 'to' => $period->toArray()['to'],
             'blocks' => $report->blocks === null ? null : array_column($report->blocks, 'type'),
         ];
@@ -87,14 +87,15 @@ class ReportService
      *
      * @return array<string, mixed>
      */
-    public function status(Report $report, ?string $brandName): array
+    public function status(Report $report): array
     {
         $minutes = (int) config('reports.download_minutes', 5);
+        $report->loadMissing('brand:id,uuid,name');
 
         return [
-            'id' => $report->id,
-            'brand_id' => $report->brand_id,
-            'brand_name' => $brandName,
+            'id' => $report->uuid,
+            'brand_id' => $report->brand?->uuid,
+            'brand_name' => $report->brand?->name,
             'format' => $report->format,
             'status' => $report->status,
             'from' => $report->from->format('Y-m-d'),
@@ -227,7 +228,7 @@ class ReportService
         }
 
         $data = [
-            'brand' => ['id' => $brand->id, 'name' => $brand->name],
+            'brand' => ['id' => $brand->uuid, 'name' => $brand->name],
             'period' => $summary['period'],
             'comparison' => $summary['comparison'],
             'generated_at' => now()->toIso8601String(),
@@ -356,7 +357,7 @@ class ReportService
             $t = $targets[$c['id']];
 
             return [
-                'id' => $t->id,
+                'id' => $t->uuid,
                 'text' => $t->effectiveText() ? mb_strimwidth((string) $t->effectiveText(), 0, 140, '...') : null, // texto efectivo del destino
                 'content_type' => $t->content_type->value,
                 'published_at' => $t->published_at?->toIso8601String(),

@@ -2,7 +2,13 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Campaign;
+use App\Models\MediaAsset;
+use App\Models\SocialAccount;
+use App\Models\User;
+use App\Support\PublicId;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Validator;
 
 class PostRequest extends FormRequest
 {
@@ -13,7 +19,35 @@ class PostRequest extends FormRequest
         return true; // la propiedad de la marca/publicacion se comprueba en el controlador (Policies)
     }
 
+    private const MEDIA_FIELDS = ['media.*', 'detached_media.*', 'targets.*.media.*.id', 'targets.*.media.*.cover_id', 'targets.*.detached_media.*'];
+
     public function rules(): array
+    {
+        $rules = self::internalRules();
+        foreach ([...self::MEDIA_FIELDS, 'campaign_id', 'targets.*.account_id'] as $field) {
+            $rules[$field] = array_values(array_diff($rules[$field], ['integer', 'min:1']));
+            $rules[$field][] = PublicId::FORMAT;
+        }
+
+        return $rules;
+    }
+
+    /** Resolve at the HTTP boundary so publishing services still use their native database keys. */
+    public static function internalPayload(User $user, array $data): array
+    {
+        Validator::make($data, [
+            'targets.*.media' => ['nullable', 'array'],
+            'targets.*.media.*' => ['array:id,alt,cover_id'],
+            'targets.*.media.*.id' => ['required', PublicId::FORMAT],
+        ])->validate();
+
+        $data = PublicId::resolveFields($data, Campaign::ownedBy($user->id), ['campaign_id']);
+        $data = PublicId::resolveFields($data, SocialAccount::ownedBy($user->id), ['targets.*.account_id']);
+
+        return PublicId::resolveFields($data, MediaAsset::ownedBy($user->id), self::MEDIA_FIELDS);
+    }
+
+    public static function internalRules(): array
     {
         return [
             'text' => ['nullable', 'string', 'max:70000'],

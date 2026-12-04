@@ -1,7 +1,7 @@
 import type { BrandWithTimezone } from './shell';
 
 export interface PostImportAccountHelp {
-    id: number;
+    id: string;
     network: string;
     network_label: string;
     name: string;
@@ -23,8 +23,8 @@ export interface PostImportRow {
     date: string | null;
     text: string;
     approval: boolean;
-    media: number[];
-    accounts: { id: number; network: string; network_label: string; name: string; content_type: string }[];
+    media: string[];
+    accounts: { id: string; network: string; network_label: string; name: string; content_type: string }[];
 }
 
 export interface PostImportPreview {
@@ -34,7 +34,7 @@ export interface PostImportPreview {
 }
 
 export interface PostImportOutcomeRow extends PostImportRow {
-    post_id: number | null;
+    post_id: string | null;
 }
 
 export interface PostImportOutcome {

@@ -11,7 +11,7 @@ import { armPresentationCloseObserver, readPresentationCloseObservation } from '
 const modal = (page: Page) => page.getByRole('dialog', { name: 'Presentación', exact: true });
 const button = (page: Page, name: string) => modal(page).getByRole('button', { name, exact: true });
 const current = (page: Page) => modal(page).getByRole('img', { name: 'Diapositiva de audiencia', exact: true });
-async function deck(page: Page, id: number) {
+async function deck(page: Page, id: string) {
     const before = await read(page, id);
     const document = { schema_version: 2, width: 320, height: 180, timeline: { fps: 30, audio_tracks: [] }, pages: [
         { id: 'tools-first', name: 'Azul', duration: 20, background: '#0000ff', notes: 'PRIVATE TOOLS NOTES Ω', elements: [] },
@@ -149,9 +149,9 @@ test('E2E-29 P3 timer uses a real own WAV with native start pause resume reset v
         bytes.write('RIFF'); bytes.writeUInt32LE(bytes.length - 8, 4); bytes.write('WAVEfmt ', 8); bytes.writeUInt32LE(16, 16); bytes.writeUInt16LE(1, 20); bytes.writeUInt16LE(1, 22); bytes.writeUInt32LE(16000, 24); bytes.writeUInt32LE(32000, 28); bytes.writeUInt16LE(2, 32); bytes.writeUInt16LE(16, 34); bytes.write('data', 36); bytes.writeUInt32LE(count * 2, 40);
         for (let i = 0; i < count; i++) bytes.writeInt16LE(Math.round(10000 * Math.sin(2 * Math.PI * 440 * i / 16000)), 44 + i * 2);
         await deck(page, id); await musicUpload(page, info, bytes); await observe(page);
-        page.on('response', response => { if (/\/studio\/assets\/\d+\/file/.test(response.url())) { const index = responses.length; const entry: any = { url: response.url(), status: response.status() }; responses.push(entry); responseWrites.push((async () => { const data = await response.body(); const file = `timer-response-${index}.bin`; fs.writeFileSync(info.outputPath(file), data); Object.assign(entry, { file, bytes: data.length, sha256: crypto.createHash('sha256').update(data).digest('hex'), headers: await response.allHeaders() }); })()); } });
+        page.on('response', response => { if (/\/studio\/assets\/[a-f0-9-]{36}\/file/.test(response.url())) { const index = responses.length; const entry: any = { url: response.url(), status: response.status() }; responses.push(entry); responseWrites.push((async () => { const data = await response.body(); const file = `timer-response-${index}.bin`; fs.writeFileSync(info.outputPath(file), data); Object.assign(entry, { file, bytes: data.length, sha256: crypto.createHash('sha256').update(data).digest('hex'), headers: await response.allHeaders() }); })()); } });
         await open(page); const music = modal(page).getByLabel('Música del temporizador', { exact: true });
-        const own = music.getByRole('option', { name: 'own-timer.wav', exact: true }); const ownId = await own.getAttribute('value'); expect(ownId).toMatch(/^\d+$/); await music.selectOption(ownId!);
+        const own = music.getByRole('option', { name: 'own-timer.wav', exact: true }); const ownId = await own.getAttribute('value'); expect(ownId).toMatch(/^[a-f0-9-]{36}$/); await music.selectOption(ownId!);
         expect((await nativeSnapshot(page)).media).toEqual([]); await setSeconds(page, 30); await button(page, 'Iniciar temporizador').click();
         await expect.poll(() => page.evaluate(() => (window as any).__presentationProbe.events.some((e: any) => e.kind === 'AUDIO' && e.event === 'playing'))).toBe(true);
         await expect.poll(() => page.evaluate(() => {

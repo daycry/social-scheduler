@@ -42,7 +42,7 @@ beforeEach(function () {
 
 test('CA-14: el endpoint, el MCP y el compositor ofrecen los mismos hashtags, ordenados por rendimiento y con al menos 2 usos', function () {
     $web = $this->actingAs($this->user)->getJson(route('brands.hashtags', $this->brand))->assertOk();
-    [$err, $mcp] = $this->callTool($this->mcpKey($this->user), 'suggest_hashtags', ['brand_id' => $this->brand->id]);
+    [$err, $mcp] = $this->callTool($this->mcpKey($this->user), 'suggest_hashtags', ['brand_id' => $this->brand->uuid]);
 
     // Media = 154. #verano: (120+90+150)/3 = 120; #oferta: (120+150)/2 = 135 -> primero #oferta.
     expect($web->json('tags.*.tag'))->toBe(['oferta', 'verano'])
@@ -58,9 +58,9 @@ test('CA-14: el compositor trae el máximo de hashtags por tipo (Instagram 30) p
         ->assertInertia(fn (Assert $page) => $page
             ->where('limits.instagram_image.max_hashtags', 30)
             ->where('limits.facebook_photo.max_hashtags', null)
-            ->where('brand.id', $this->brand->id));
+            ->where('brand.id', $this->brand->uuid));
 
-    expect(route('brands.hashtags', $this->brand, false))->toBe('/brands/'.$this->brand->id.'/hashtags');
+    expect(route('brands.hashtags', $this->brand, false))->toBe('/brands/'.$this->brand->uuid.'/hashtags');
 });
 
 test('CA-14: filtrar por una red sin histórico devuelve el estado vacío y otra marca no ve este histórico', function () {

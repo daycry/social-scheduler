@@ -30,9 +30,9 @@ test('list_comments incluye las notas de cada comentario', function () {
 });
 
 test('add_comment_note añade una nota y list_comments la devuelve', function () {
-    [$err, $res] = $this->callTool($this->key, 'add_comment_note', ['comment_id' => $this->comment->id, 'body' => 'Revisar con diseño']);
+    [$err, $res] = $this->callTool($this->key, 'add_comment_note', ['comment_id' => $this->comment->uuid, 'body' => 'Revisar con diseño']);
 
-    expect($err)->toBeFalse()->and($res['comment_id'])->toBe($this->comment->id)->and($res['body'])->toBe('Revisar con diseño');
+    expect($err)->toBeFalse()->and($res['comment_id'])->toBe($this->comment->uuid)->and($res['body'])->toBe('Revisar con diseño');
     expect(InboxCommentNote::withoutUserScope()->where('inbox_comment_id', $this->comment->id)->value('body'))->toBe('Revisar con diseño');
 
     [, $list] = $this->callTool($this->key, 'list_comments');
@@ -42,7 +42,7 @@ test('add_comment_note añade una nota y list_comments la devuelve', function ()
 test('add_comment_note exige inbox:write', function () {
     $read = $this->mcpKey($this->user, ['inbox:read'], 'solo-lectura');
 
-    [$err, $msg] = $this->callTool($read, 'add_comment_note', ['comment_id' => $this->comment->id, 'body' => 'x']);
+    [$err, $msg] = $this->callTool($read, 'add_comment_note', ['comment_id' => $this->comment->uuid, 'body' => 'x']);
 
     expect($err)->toBeTrue()->and($msg)->toContain('inbox:write')
         ->and(InboxCommentNote::withoutUserScope()->count())->toBe(0);
@@ -51,23 +51,23 @@ test('add_comment_note exige inbox:write', function () {
 test('un comentario ajeno responde como inexistente y no se crea nada', function () {
     $foreign = InboxComment::factory()->create();
 
-    [$err, $msg] = $this->callTool($this->key, 'add_comment_note', ['comment_id' => $foreign->id, 'body' => 'x']);
-    [$errMissing, $msgMissing] = $this->callTool($this->key, 'add_comment_note', ['comment_id' => 999999, 'body' => 'x']);
+    [$err, $msg] = $this->callTool($this->key, 'add_comment_note', ['comment_id' => $foreign->uuid, 'body' => 'x']);
+    [$errMissing, $msgMissing] = $this->callTool($this->key, 'add_comment_note', ['comment_id' => '01938900-0000-7000-8000-000000999999', 'body' => 'x']);
 
     expect($err)->toBeTrue()->and($errMissing)->toBeTrue()->and($msg)->toBe($msgMissing)
         ->and(InboxCommentNote::withoutUserScope()->count())->toBe(0);
 });
 
 test('valida el cuerpo: obligatorio y de hasta 2.000 caracteres', function () {
-    [$e1] = $this->callTool($this->key, 'add_comment_note', ['comment_id' => $this->comment->id, 'body' => '  ']);
-    [$e2] = $this->callTool($this->key, 'add_comment_note', ['comment_id' => $this->comment->id, 'body' => str_repeat('a', 2001)]);
-    [$e3] = $this->callTool($this->key, 'add_comment_note', ['comment_id' => $this->comment->id, 'body' => str_repeat('a', 2000)]);
+    [$e1] = $this->callTool($this->key, 'add_comment_note', ['comment_id' => $this->comment->uuid, 'body' => '  ']);
+    [$e2] = $this->callTool($this->key, 'add_comment_note', ['comment_id' => $this->comment->uuid, 'body' => str_repeat('a', 2001)]);
+    [$e3] = $this->callTool($this->key, 'add_comment_note', ['comment_id' => $this->comment->uuid, 'body' => str_repeat('a', 2000)]);
 
     expect($e1)->toBeTrue()->and($e2)->toBeTrue()->and($e3)->toBeFalse();
 });
 
 test('la auditoría registra la llamada pero nunca el cuerpo de la nota', function () {
-    $this->callTool($this->key, 'add_comment_note', ['comment_id' => $this->comment->id, 'body' => 'CUERPO-SECRETO']);
+    $this->callTool($this->key, 'add_comment_note', ['comment_id' => $this->comment->uuid, 'body' => 'CUERPO-SECRETO']);
 
     $rows = AuditLog::query()->where('action', 'add_comment_note')->get();
     expect($rows)->toHaveCount(1)->and($rows->toJson())->not->toContain('CUERPO-SECRETO');
@@ -83,7 +83,7 @@ test('tools/list ofrece 30 herramientas en la primera página con cursor', funct
 test('add_comment_note rechaza un comentario propio (is_own)', function () {
     $own = InboxComment::factory()->create(['user_id' => $this->user->id, 'is_own' => true]);
 
-    [$err] = $this->callTool($this->key, 'add_comment_note', ['comment_id' => $own->id, 'body' => 'x']);
+    [$err] = $this->callTool($this->key, 'add_comment_note', ['comment_id' => $own->uuid, 'body' => 'x']);
 
     expect($err)->toBeTrue();
 });

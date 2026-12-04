@@ -171,7 +171,7 @@ it('Analytics: caracterizacion de postStats - ultimo snapshot por destino, metri
     $d = $this->svc->network($this->user, $this->brand, Network::Instagram, $this->period);
 
     expect($d['posts'])->toHaveCount(3)
-        ->and(collect($d['posts'])->pluck('id')->all())->toBe([$a->id, $c->id, $b->id]) // con interacciones primero; sin dato, la mas reciente antes
+        ->and(collect($d['posts'])->pluck('id')->all())->toBe([$a->uuid, $c->uuid, $b->uuid]) // con interacciones primero; sin dato, la mas reciente antes
         ->and($d['kpis']['per_post'])->toMatchArray(['posts' => 3, 'views' => 75.0, 'interactions' => 20.0, 'engagement_rate' => 20.0])
         ->and($d['posts'][2]['metrics'][Metric::INTERACTIONS])->toBeNull()
         ->and($d['posts'][1]['has_data'])->toBeFalse();

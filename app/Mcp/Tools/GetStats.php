@@ -66,13 +66,13 @@ class GetStats extends SchedulerTool
             $data = $analytics->network($user, $brand, $network, $period, $compare);
             $data['metrics'] = array_map(fn (array $m) => $withSeries ? $m : array_diff_key($m, ['series' => 1]), $data['metrics']);
 
-            return ['brand_id' => $brand->id, 'brand_name' => $brand->name] + $data;
+            return ['brand_id' => $brand->uuid, 'brand_name' => $brand->name] + $data;
         }
 
         $data = $analytics->summary($user, $brand, $period, $compare);
         $data['cards'] = array_map(fn (array $c) => $withSeries ? $c : array_diff_key($c, ['series' => 1]), $data['cards']);
 
-        return ['brand_id' => $brand->id, 'brand_name' => $brand->name] + $data;
+        return ['brand_id' => $brand->uuid, 'brand_name' => $brand->name] + $data;
     }
 
     /** Sin marca: los mismos totales que la pagina «Todas las marcas» (dias UTC, sin zona de marca). */

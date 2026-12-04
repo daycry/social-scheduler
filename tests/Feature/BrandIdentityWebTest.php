@@ -23,7 +23,7 @@ test('la identidad de marca abre el kit en la ficha de la marca', function () {
             ->where('identity.kit.palette', ['#123456'])
             ->where('identity.kit.voice', 'Cercana y directa.'));
 
-    $this->get(route('studio.index', ['brand_id' => $brand->id, 'tab' => 'brand']))
+    $this->get(route('studio.index', ['brand_id' => $brand->uuid, 'tab' => 'brand']))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page->component('Studio/Index'));
 });

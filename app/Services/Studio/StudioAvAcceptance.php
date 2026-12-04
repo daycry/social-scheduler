@@ -8,7 +8,9 @@ use App\Models\Studio\StudioAsset;
 use App\Models\Studio\StudioAvLease;
 use App\Models\Studio\StudioAvStep;
 use App\Models\Studio\StudioAvWorkspace;
+use App\Models\Studio\StudioFont;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /** Aceptacion de resultados de fase (plan, verificacion, registro y ficheros), rechazo de checkpoints y calculo de las tareas del plan. */
@@ -118,7 +120,7 @@ class StudioAvAcceptance
             'height' => $output['height'], 'duration' => $output['duration'], 'fps' => $output['fps'],
             'codec' => $output['videoCodec'], 'audio_codec' => $output['audioCodec'], 'upload_id' => null, 'error' => null])->save();
         StudioAsset::withoutUserScope()->firstOrCreate(['brand_id' => $export->brand_id, 'media_asset_id' => $mediaId], ['user_id' => $export->user_id]);
-        $export->media_ids = [$mediaId];
+        $export->media_ids = [$media->uuid];
         $receipt = $workspace->media_receipt;
         $receipt['state'] = 'published';
         $receipt['upload_id'] = null;
@@ -130,10 +132,11 @@ class StudioAvAcceptance
     /** Fases de fichero (`asset`, `font`, `normalize`, `render`, `mix`, `assemble`): el checkpoint debe ser el fichero esperado de su lease. */
     private function assertCheckpointFile(StudioAvLease $current, DesignExport $export, array $result): void
     {
+        $audioUuid = $current->phase === 'normalize' ? MediaAsset::ownedBy($export->user_id)->whereKey($current->item)->value('uuid') : null;
         $expected = match ($current->phase) {
             'asset' => "imports/{$current->id}/asset-{$current->item}.bin",
             'font' => "imports/{$current->id}/font-{$current->item}.woff2",
-            'normalize' => "audio-sources/{$current->id}/{$current->item}.pcm",
+            'normalize' => $audioUuid !== null && ($result['id'] ?? null) === $audioUuid ? "audio-sources/{$current->id}/{$audioUuid}.pcm" : null,
             'render' => sprintf('segments/%s/video-%06d.%s', $current->id, $current->item, $export->format),
             'mix' => sprintf('segments/%s/audio-%06d.wav', $current->id, $current->item),
             'assemble' => "outputs/{$current->id}/project.{$export->format}",
@@ -156,16 +159,21 @@ class StudioAvAcceptance
             throw ValidationException::withMessages(['export' => ['El plan no tiene un reloj y una selección válidos.']]);
         }
         $tasks = [['phase' => 'plan', 'index' => 0]];
-        foreach (['assetIds' => 'asset', 'fontIds' => 'font', 'audioAssetIds' => 'normalize'] as $key => $phase) {
+        foreach (['assetIds', 'fontIds', 'audioAssetIds'] as $key) {
             $ids = $plan[$key] ?? null;
-            if (! is_array($ids) || ! array_is_list($ids) || count($ids) > ($key === 'fontIds' ? 64 : 50000) || count(array_unique($ids, SORT_REGULAR)) !== count($ids)) {
+            if (! is_array($ids) || ! array_is_list($ids) || count($ids) > ($key === 'fontIds' ? 64 : 50000)
+                || ! collect($ids)->every(fn ($id) => Str::isUuid($id)) || count(array_unique($ids)) !== count($ids)) {
                 throw ValidationException::withMessages(['export' => ['Los recursos del plan no son válidos.']]);
             }
+        }
+        $assets = MediaAsset::ownedBy($export->user_id)->whereIn('uuid', $plan['assetIds'])->pluck('id', 'uuid');
+        $fonts = StudioFont::ownedBy($export->user_id)->where('brand_id', $export->brand_id)->whereIn('uuid', $plan['fontIds'])->pluck('id', 'uuid');
+        foreach (['asset' => [$plan['assetIds'], $assets], 'font' => [$plan['fontIds'], $fonts], 'normalize' => [$plan['audioAssetIds'], $assets]] as $phase => [$ids, $keys]) {
             foreach ($ids as $id) {
-                if (! is_int($id) || $id < 1 || $id > 9007199254740991 || ($phase === 'normalize' && ! in_array($id, $plan['assetIds'], true))) {
+                if (! isset($keys[$id])) {
                     throw ValidationException::withMessages(['export' => ['El plan contiene una identidad de recurso inválida.']]);
                 }
-                $tasks[] = ['phase' => $phase, 'index' => $id];
+                $tasks[] = ['phase' => $phase, 'index' => (int) $keys[$id]];
             }
         }
         if ($export->format === 'gif' && $plan['audioAssetIds'] !== []) {

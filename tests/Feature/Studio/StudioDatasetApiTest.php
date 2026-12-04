@@ -6,6 +6,7 @@ use App\Http\Middleware\LimitStudioDatasetPayload;
 use App\Mcp\Servers\SchedulerServer;
 use App\Mcp\Tools\ManageStudioDataset;
 use App\Models\Brand;
+use App\Models\Studio\StudioDataset;
 use App\Models\User;
 use App\Services\Studio\StudioDatasets;
 use Illuminate\Contracts\Console\Kernel;
@@ -57,7 +58,7 @@ final class StudioDatasetApiTest extends TestCase
 
     private function url(string $suffix = ''): string
     {
-        return '/api/v1/brands/'.$this->brand->id.'/datasets'.$suffix;
+        return '/api/v1/brands/'.$this->brand->uuid.'/datasets'.$suffix;
     }
 
     private function headers(?string $key = null): array
@@ -80,12 +81,12 @@ final class StudioDatasetApiTest extends TestCase
         $this->assertArrayNotHasKey('user_id', $created);
         $this->getJson($this->url(), $this->headers())->assertOk()->assertJsonPath('datasets.0.id', $created['id'])->assertJsonPath('pagination.total', 1);
         $this->getJson($this->url('/'.$created['id']), $this->headers())->assertOk()->assertJsonPath('dataset.name', 'Data');
-        $this->assertSame($this->table(), app(StudioDatasets::class)->read($this->owner->id, $this->brand->id, $created['id']));
+        $this->assertSame($this->table(), app(StudioDatasets::class)->read($this->owner->id, $this->brand->id, StudioDataset::ownedBy($this->owner->id)->where('uuid', $created['id'])->firstOrFail()->id));
     }
 
     public function test_replace_conflict_archive_restore_history_and_isolation(): void
     {
-        $id = app(StudioDatasets::class)->create($this->owner->id, $this->brand->id, 'Old', $this->table())->id;
+        $id = app(StudioDatasets::class)->create($this->owner->id, $this->brand->id, 'Old', $this->table())->uuid;
         $this->putJson($this->url('/'.$id), ['name' => 'New', 'table' => $this->table(), 'revision' => 1], $this->headers())->assertOk()->assertJsonPath('dataset.revision', 2);
         $this->putJson($this->url('/'.$id), ['name' => 'Stale', 'table' => $this->table(), 'revision' => 1], $this->headers())->assertConflict();
         $this->deleteJson($this->url('/'.$id), [], $this->headers())->assertOk();
@@ -93,7 +94,7 @@ final class StudioDatasetApiTest extends TestCase
         $this->putJson($this->url('/'.$id), ['name' => 'Archived', 'table' => $this->table(), 'revision' => 2], $this->headers())->assertNotFound();
         $this->postJson($this->url('/'.$id.'/restore'), [], $this->headers())->assertOk()->assertJsonPath('dataset.archived_at', null);
         $other = Brand::factory()->for($this->owner)->create();
-        $this->getJson('/api/v1/brands/'.$other->id.'/datasets/'.$id, $this->headers())->assertNotFound();
+        $this->getJson('/api/v1/brands/'.$other->uuid.'/datasets/'.$id, $this->headers())->assertNotFound();
         $this->getJson($this->url('/'.$id), $this->headers($this->mcpKey(User::factory()->create())))->assertNotFound();
     }
 
@@ -111,7 +112,7 @@ final class StudioDatasetApiTest extends TestCase
     {
         $service = app(StudioDatasets::class);
         $dataset = $service->create($this->owner->id, $this->brand->id, 'Data', $this->table());
-        $url = $this->url('/'.$dataset->id.'/table');
+        $url = $this->url('/'.$dataset->uuid.'/table');
         $first = $this->getJson($url.'?limit=1', $this->headers())->assertOk()->assertJsonPath('rows.0.values.0', '  =1/é  ')->assertJsonPath('pagination.next_offset', 1)->json();
         $service->replace($this->owner->id, $this->brand->id, $dataset, 1, 'Changed', ['columns' => $this->table()['columns'], 'rows' => []]);
         $this->getJson($url.'?revision=1&offset=1&limit=1', $this->headers())->assertOk()->assertJsonPath('revision', 1)->assertJsonPath('sha256', $first['sha256'])->assertJsonPath('rows.0.id', 'r2')->assertJsonPath('pagination.next_offset', null);
@@ -130,13 +131,13 @@ final class StudioDatasetApiTest extends TestCase
             $table['rows'][] = ['id' => 'r'.$i, 'values' => array_fill(0, 100, str_repeat('é/', 3000))];
         }
         $dataset = app(StudioDatasets::class)->create($this->owner->id, $this->brand->id, 'Large rows', $table);
-        $page = $this->getJson($this->url('/'.$dataset->id.'/table?limit=100'), $this->headers())->assertOk()->json();
+        $page = $this->getJson($this->url('/'.$dataset->uuid.'/table?limit=100'), $this->headers())->assertOk()->json();
         $flags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
         $this->assertLessThanOrEqual(6 * 1024 * 1024, strlen(json_encode($page['rows'], $flags)));
         $this->assertSame(6, count($page['rows']));
         $this->assertSame(6, $page['pagination']['next_offset']);
         $this->assertSame($table['rows'][5], $page['rows'][5]);
-        $this->getJson($this->url('/'.$dataset->id.'/table?offset=6'), $this->headers())->assertOk()->assertJsonPath('rows.0.id', 'r6');
+        $this->getJson($this->url('/'.$dataset->uuid.'/table?offset=6'), $this->headers())->assertOk()->assertJsonPath('rows.0.id', 'r6');
     }
 
     public function test_json_body_stream_is_bounded_before_decode_without_trusting_content_length(): void
@@ -161,8 +162,8 @@ final class StudioDatasetApiTest extends TestCase
 
     public function test_export_streams_safe_default_faithful_text_and_typed_json(): void
     {
-        $id = app(StudioDatasets::class)->create($this->owner->id, $this->brand->id, 'Data', $this->table())->id;
-        $url = $this->url('/'.$id.'/export');
+        $dataset = app(StudioDatasets::class)->create($this->owner->id, $this->brand->id, 'Data', $this->table());
+        $url = $this->url('/'.$dataset->uuid.'/export');
         $safe = $this->get($url, $this->headers())->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
         $this->assertSame("' =Label \r\n'  =1/é  \r\n'\r\n", $safe->streamedContent());
         $text = $this->get($url.'?mode=text', $this->headers())->assertOk()->streamedContent();
@@ -171,7 +172,7 @@ final class StudioDatasetApiTest extends TestCase
         $this->assertSame($this->table(), json_decode($json, true));
         $this->getJson($url.'?format=json&header=true', $this->headers())->assertUnprocessable();
         $this->getJson($url.'?format=csv&mode=other', $this->headers())->assertUnprocessable();
-        $this->assertSame($this->table(), app(StudioDatasets::class)->read($this->owner->id, $this->brand->id, $id));
+        $this->assertSame($this->table(), app(StudioDatasets::class)->read($this->owner->id, $this->brand->id, $dataset));
     }
 
     public function test_multipart_import_creates_replaces_and_preserves_json_identity(): void
@@ -180,7 +181,7 @@ final class StudioDatasetApiTest extends TestCase
         $created = $this->post($this->url('/import'), ['name' => 'CSV', 'format' => 'csv', 'file' => $file], $this->headers() + ['Accept' => 'application/json'])->assertCreated()->json('dataset');
         $json = UploadedFile::fake()->createWithContent('data.json', json_encode($this->table()));
         $this->post($this->url('/'.$created['id'].'/import'), ['name' => 'Typed', 'format' => 'json', 'revision' => 1, 'file' => $json], $this->headers() + ['Accept' => 'application/json'])->assertOk()->assertJsonPath('dataset.revision', 2)->assertJsonMissingPath('table');
-        $this->assertSame($this->table(), app(StudioDatasets::class)->read($this->owner->id, $this->brand->id, $created['id']));
+        $this->assertSame($this->table(), app(StudioDatasets::class)->read($this->owner->id, $this->brand->id, StudioDataset::ownedBy($this->owner->id)->where('uuid', $created['id'])->firstOrFail()->id));
         $bad = UploadedFile::fake()->createWithContent('data.json', '{"columns":[{"id":"c","label":""}],"rows":{}}');
         $this->post($this->url('/import'), ['name' => 'Invalid', 'format' => 'json', 'file' => $bad], $this->headers() + ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors('table');
         $this->post($this->url('/import'), ['name' => 'Invalid', 'format' => 'json', 'header' => true, 'file' => $json], $this->headers() + ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors('header');
@@ -196,14 +197,14 @@ final class StudioDatasetApiTest extends TestCase
             $cursor = $page['nextCursor'] ?? null;
         } while ($cursor !== null);
         $this->assertContains('manage_studio_dataset', $names);
-        [$error, $created] = $this->callTool($this->key, 'manage_studio_dataset', ['action' => 'create', 'brand_id' => $this->brand->id, 'name' => 'MCP', 'table' => $this->table()]);
+        [$error, $created] = $this->callTool($this->key, 'manage_studio_dataset', ['action' => 'create', 'brand_id' => $this->brand->uuid, 'name' => 'MCP', 'table' => $this->table()]);
         $this->assertFalse($error);
-        [$denied] = $this->callTool($this->mcpKey($this->owner, ['designs:read']), 'manage_studio_dataset', ['action' => 'archive', 'brand_id' => $this->brand->id, 'dataset_id' => $created['dataset']['id']]);
+        [$denied] = $this->callTool($this->mcpKey($this->owner, ['designs:read']), 'manage_studio_dataset', ['action' => 'archive', 'brand_id' => $this->brand->uuid, 'dataset_id' => $created['dataset']['id']]);
         $this->assertTrue($denied);
-        [$readError, $rows] = $this->callTool($this->key, 'manage_studio_dataset', ['action' => 'rows', 'brand_id' => $this->brand->id, 'dataset_id' => $created['dataset']['id']]);
+        [$readError, $rows] = $this->callTool($this->key, 'manage_studio_dataset', ['action' => 'rows', 'brand_id' => $this->brand->uuid, 'dataset_id' => $created['dataset']['id']]);
         $this->assertFalse($readError);
         $this->assertSame($this->table()['rows'], $rows['rows']);
-        [$exportError, $download] = $this->callTool($this->key, 'manage_studio_dataset', ['action' => 'export', 'brand_id' => $this->brand->id, 'dataset_id' => $created['dataset']['id'], 'format' => 'json']);
+        [$exportError, $download] = $this->callTool($this->key, 'manage_studio_dataset', ['action' => 'export', 'brand_id' => $this->brand->uuid, 'dataset_id' => $created['dataset']['id'], 'format' => 'json']);
         $this->assertFalse($exportError);
         $this->get($download['download_url'], $this->headers())->assertOk();
     }
@@ -231,7 +232,7 @@ final class StudioDatasetApiTest extends TestCase
 
     public function test_web_routes_require_verified_owner_and_csrf_with_preserved_strings(): void
     {
-        $url = '/brands/'.$this->brand->id.'/studio/datasets';
+        $url = '/brands/'.$this->brand->uuid.'/studio/datasets';
         $this->actingAs($this->owner)->getJson($url)->assertOk();
         $this->app['env'] = 'local';
         $this->postJson($url, ['name' => 'Web', 'table' => $this->table()])->assertStatus(419);
@@ -242,10 +243,10 @@ final class StudioDatasetApiTest extends TestCase
 
     public function test_mcp_rejects_explicit_null_optional_pagination_and_revision(): void
     {
-        [$error] = $this->callTool($this->key, 'manage_studio_dataset', ['action' => 'list', 'brand_id' => $this->brand->id, 'page' => null]);
+        [$error] = $this->callTool($this->key, 'manage_studio_dataset', ['action' => 'list', 'brand_id' => $this->brand->uuid, 'page' => null]);
         $this->assertTrue($error);
         $dataset = app(StudioDatasets::class)->create($this->owner->id, $this->brand->id, 'Data', $this->table());
-        [$error] = $this->callTool($this->key, 'manage_studio_dataset', ['action' => 'rows', 'brand_id' => $this->brand->id, 'dataset_id' => $dataset->id, 'revision' => null]);
+        [$error] = $this->callTool($this->key, 'manage_studio_dataset', ['action' => 'rows', 'brand_id' => $this->brand->uuid, 'dataset_id' => $dataset->uuid, 'revision' => null]);
         $this->assertTrue($error);
     }
 
@@ -255,11 +256,11 @@ final class StudioDatasetApiTest extends TestCase
         $dataset = $service->create($this->owner->id, $this->brand->id, 'Original', $this->table());
         $files = Storage::disk('local')->allFiles();
         foreach ([0, -1, null, 1.5] as $revision) {
-            $this->putJson($this->url('/'.$dataset->id), ['name' => 'Invalid', 'table' => $this->table(), 'revision' => $revision], $this->headers())->assertUnprocessable()->assertJsonValidationErrors('revision');
+            $this->putJson($this->url('/'.$dataset->uuid), ['name' => 'Invalid', 'table' => $this->table(), 'revision' => $revision], $this->headers())->assertUnprocessable()->assertJsonValidationErrors('revision');
         }
         $bad = ['columns' => (object) ['0' => (object) $this->table()['columns'][0]], 'rows' => []];
         $this->postJson($this->url(), ['name' => 'Invalid', 'table' => $bad], $this->headers())->assertUnprocessable();
-        [$error] = $this->callTool($this->key, 'manage_studio_dataset', ['action' => 'create', 'brand_id' => $this->brand->id, 'name' => 'Invalid', 'table' => ['columns' => $this->table()['columns'], 'rows' => (object) []]]);
+        [$error] = $this->callTool($this->key, 'manage_studio_dataset', ['action' => 'create', 'brand_id' => $this->brand->uuid, 'name' => 'Invalid', 'table' => ['columns' => $this->table()['columns'], 'rows' => (object) []]]);
         $this->assertTrue($error);
         $this->assertSame($files, Storage::disk('local')->allFiles());
         $this->assertSame(1, $dataset->fresh()->revision);
@@ -295,8 +296,8 @@ final class StudioDatasetApiTest extends TestCase
         $dataset = app(StudioDatasets::class)->create($this->owner->id, $this->brand->id, 'Original', $this->table());
         $snapshot = $dataset->revisions()->firstOrFail();
         Storage::disk('local')->delete($snapshot->path);
-        $this->getJson($this->url('/'.$dataset->id.'/export'), $this->headers())->assertStatus(503)->assertDontSee($snapshot->path)->assertHeaderMissing('Content-Disposition');
-        [$error, $message] = $this->callTool($this->key, 'manage_studio_dataset', ['action' => 'export', 'brand_id' => $this->brand->id, 'dataset_id' => $dataset->id]);
+        $this->getJson($this->url('/'.$dataset->uuid.'/export'), $this->headers())->assertStatus(503)->assertDontSee($snapshot->path)->assertHeaderMissing('Content-Disposition');
+        [$error, $message] = $this->callTool($this->key, 'manage_studio_dataset', ['action' => 'export', 'brand_id' => $this->brand->uuid, 'dataset_id' => $dataset->uuid]);
         $this->assertTrue($error);
         $this->assertStringContainsString('503', $message);
         $this->assertStringNotContainsString($snapshot->path, $message);
@@ -358,7 +359,7 @@ final class StudioDatasetApiTest extends TestCase
         $failed->shouldReceive('put')->andThrow(new \RuntimeException('private-path-sentinel'));
         Storage::shouldReceive('disk')->with('local')->andReturn($failed);
         $this->app['config']->set('app.debug', false);
-        $this->putJson($this->url('/'.$dataset->id), ['name' => 'Must rollback', 'table' => $this->table(), 'revision' => 1], $this->headers())->assertStatus(500)->assertDontSee('private-path-sentinel');
+        $this->putJson($this->url('/'.$dataset->uuid), ['name' => 'Must rollback', 'table' => $this->table(), 'revision' => 1], $this->headers())->assertStatus(500)->assertDontSee('private-path-sentinel');
         $this->assertSame(1, $dataset->fresh()->revision);
         $this->assertSame(1, $dataset->revisions()->count());
         $this->assertSame($files, $disk->allFiles());
@@ -366,12 +367,12 @@ final class StudioDatasetApiTest extends TestCase
 
     public function test_dataset_audit_uses_dataset_id_and_malformed_id_does_not_crash(): void
     {
-        [$error] = $this->callTool($this->key, 'manage_studio_dataset', ['action' => 'get', 'brand_id' => $this->brand->id, 'dataset_id' => []]);
+        [$error] = $this->callTool($this->key, 'manage_studio_dataset', ['action' => 'get', 'brand_id' => $this->brand->uuid, 'dataset_id' => []]);
         $this->assertTrue($error);
         $dataset = app(StudioDatasets::class)->create($this->owner->id, $this->brand->id, 'Original', $this->table());
-        [$error] = $this->callTool($this->key, 'manage_studio_dataset', ['action' => 'get', 'brand_id' => $this->brand->id, 'dataset_id' => $dataset->id]);
+        [$error] = $this->callTool($this->key, 'manage_studio_dataset', ['action' => 'get', 'brand_id' => $this->brand->uuid, 'dataset_id' => $dataset->uuid]);
         $this->assertFalse($error);
-        $this->assertDatabaseHas('audit_logs', ['action' => 'manage_studio_dataset', 'resource' => 'studio_dataset', 'resource_id' => $dataset->id, 'outcome' => 'ok']);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'manage_studio_dataset', 'resource' => 'studio_dataset', 'resource_uuid' => $dataset->uuid, 'outcome' => 'ok']);
     }
 
     public function test_api_rejects_csrf_field_as_an_unknown_key(): void
@@ -396,7 +397,7 @@ final class StudioDatasetApiTest extends TestCase
 
     public function test_mcp_import_replace_history_archive_restore_and_literal_paging(): void
     {
-        $args = ['brand_id' => $this->brand->id];
+        $args = ['brand_id' => $this->brand->uuid];
         [$error, $created] = $this->callTool($this->key, 'manage_studio_dataset', $args + ['action' => 'import', 'name' => 'Literal %', 'format' => 'tsv', 'header' => false, 'text' => "  001  \t=1\n"]);
         $this->assertFalse($error);
         $args['dataset_id'] = $created['dataset']['id'];
@@ -411,7 +412,7 @@ final class StudioDatasetApiTest extends TestCase
         $this->assertFalse($error);
         [$error] = $this->callTool($this->key, 'manage_studio_dataset', $args + ['action' => 'restore']);
         $this->assertFalse($error);
-        [$error, $list] = $this->callTool($this->key, 'manage_studio_dataset', ['brand_id' => $this->brand->id, 'action' => 'list', 'query' => '%']);
+        [$error, $list] = $this->callTool($this->key, 'manage_studio_dataset', ['brand_id' => $this->brand->uuid, 'action' => 'list', 'query' => '%']);
         $this->assertFalse($error);
         $this->assertSame(1, $list['pagination']['total']);
     }
@@ -433,9 +434,9 @@ final class StudioDatasetApiTest extends TestCase
     public function test_mcp_rows_preserve_float_zero_fractions_and_negative_zero_from_literal_import(): void
     {
         $typed = '{"columns":[{"id":"a","label":""},{"id":"b","label":""},{"id":"c","label":""},{"id":"d","label":""},{"id":"e","label":""}],"rows":[{"id":"r","values":[0.0,1.0,-0.0,null,""]}]}';
-        [$importError, $created] = $this->callTool($this->key, 'manage_studio_dataset', ['action' => 'import', 'brand_id' => $this->brand->id, 'name' => 'Float identity', 'format' => 'json', 'text' => $typed]);
+        [$importError, $created] = $this->callTool($this->key, 'manage_studio_dataset', ['action' => 'import', 'brand_id' => $this->brand->uuid, 'name' => 'Float identity', 'format' => 'json', 'text' => $typed]);
         $this->assertFalse($importError);
-        [$rowsError, $rows, $response] = $this->callTool($this->key, 'manage_studio_dataset', ['action' => 'rows', 'brand_id' => $this->brand->id, 'dataset_id' => $created['dataset']['id']]);
+        [$rowsError, $rows, $response] = $this->callTool($this->key, 'manage_studio_dataset', ['action' => 'rows', 'brand_id' => $this->brand->uuid, 'dataset_id' => $created['dataset']['id']]);
         $this->assertFalse($rowsError);
         $this->assertSame([0.0, 1.0, -0.0, null, ''], $rows['rows'][0]['values']);
         $this->assertStringContainsString('"values":[0.0,1.0,-0.0,null,""]', $response->json('result.content.0.text'));

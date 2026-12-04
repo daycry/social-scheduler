@@ -28,7 +28,7 @@ final class StudioDatasetActions
             $export = $this->export($userId, $brandId, $datasetId, $input);
             $query = ['revision' => $export['revision'], 'format' => $export['format']] + array_intersect_key($input, ['mode' => true, 'header' => true]);
 
-            return array_intersect_key($export, array_flip(['dataset', 'revision', 'sha256', 'format'])) + ['download_url' => route('api.studio.datasets.export', ['brand' => $brandId, 'dataset' => $datasetId] + $query, false)];
+            return array_intersect_key($export, array_flip(['dataset', 'revision', 'sha256', 'format'])) + ['download_url' => route('api.studio.datasets.export', ['brand' => $export['dataset']['brand_id'], 'dataset' => $export['dataset']['id']] + $query, false)];
         }
         if ($action === 'import') {
             $name = StudioDatasetInput::text($input, 'name', 255);
@@ -127,7 +127,11 @@ final class StudioDatasetActions
             return ['dataset' => $this->datasets->present($userId, $brandId, $datasetId)];
         }
         if ($action === 'history') {
-            return $this->page($this->datasets->history($userId, $brandId, $datasetId, StudioDatasetInput::integer($input, 'page', default: 1), StudioDatasetInput::integer($input, 'per_page', max: 100, default: 25)), 'revisions');
+            $dataset = $this->datasets->present($userId, $brandId, $datasetId);
+            $result = $this->page($this->datasets->history($userId, $brandId, $datasetId, StudioDatasetInput::integer($input, 'page', default: 1), StudioDatasetInput::integer($input, 'per_page', max: 100, default: 25)), 'revisions');
+            $result['revisions'] = array_map(fn ($row) => ['dataset_id' => $dataset['id'], 'brand_id' => $dataset['brand_id']] + $row, $result['revisions']);
+
+            return $result;
         }
         if (in_array($action, ['archive', 'restore'], true)) {
             $dataset = $this->datasets->{$action}($userId, $brandId, $datasetId);
@@ -151,7 +155,7 @@ final class StudioDatasetActions
 
     private function page(LengthAwarePaginator $page, string $key): array
     {
-        return [$key => $page->items(), 'pagination' => ['current_page' => $page->currentPage(), 'per_page' => $page->perPage(), 'total' => $page->total(), 'last_page' => $page->lastPage(), 'next_page' => $page->hasMorePages() ? $page->currentPage() + 1 : null]];
+        return [$key => $page->getCollection()->map(fn ($row) => is_array($row) ? $row : $row->toArray())->all(), 'pagination' => ['current_page' => $page->currentPage(), 'per_page' => $page->perPage(), 'total' => $page->total(), 'last_page' => $page->lastPage(), 'next_page' => $page->hasMorePages() ? $page->currentPage() + 1 : null]];
     }
 
     public function authorizedRevisionInfo(int $userId, int $brandId, int $datasetId, ?int $revision = null): array

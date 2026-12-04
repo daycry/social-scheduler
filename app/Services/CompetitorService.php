@@ -317,7 +317,7 @@ class CompetitorService
         $out['competitors'] = array_map(function (array $c) use ($user, $out, $top) {
             unset($c['series'], $c['picture']);
             if ($top > 0) {
-                $c['top_posts'] = array_map(fn ($p) => $p + ['untrusted' => true], $this->topPosts($user, Competitor::query()->findOrFail($c['id']), $out['range']['from'], $out['range']['to'], $top));
+                $c['top_posts'] = array_map(fn ($p) => $p + ['untrusted' => true], $this->topPosts($user, Competitor::ownedBy($user->id)->whereUuid($c['id'])->firstOrFail(), $out['range']['from'], $out['range']['to'], $top));
             }
 
             return $c;
@@ -347,7 +347,7 @@ class CompetitorService
             $mine = $posts[$c->id] ?? collect();
             $visible = $mine->map->interactions()->filter(fn ($v) => $v !== null);
 
-            return ['id' => $c->id, 'username' => $c->username, 'name' => $c->name, 'picture' => $c->profile_picture_url, 'last_synced_at' => $c->last_synced_at?->toIso8601String(), 'error' => $c->last_error]
+            return ['id' => $c->uuid, 'username' => $c->username, 'name' => $c->name, 'picture' => $c->profile_picture_url, 'last_synced_at' => $c->last_synced_at?->toIso8601String(), 'error' => $c->last_error]
                 + $this->growth($series) + $this->rangeStats($series, $from, $to)
                 + ['posts_collected' => $mine->count(), 'avg_interactions' => $visible->isEmpty() ? null : (int) round($visible->avg())];
         })->values()->all();

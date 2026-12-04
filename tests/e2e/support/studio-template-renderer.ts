@@ -10,8 +10,8 @@ export async function checkTemplateRender(fixture: TestFont, fontUrls: Record<st
     setStudioFontLibraryUrls(fontUrls);
     const font = {
         ...fixture,
-        id: 17,
-        family: 'Space Grotesk',
+        id: '01938900-0000-7000-8000-000000000017',
+        family: 'Space Grotesk de marca',
         status: 'ready',
         format: 'woff2',
         mime: 'font/woff2',
@@ -25,7 +25,7 @@ export async function checkTemplateRender(fixture: TestFont, fontUrls: Record<st
     let brandTexts = 0;
 
     for (const { key } of STUDIO_TEMPLATES) {
-        const design = createFromTemplate(key, kit);
+        const design = createFromTemplate(key, kit, [font]);
         for (const [index, page] of design.pages.entries()) {
             const label = `${key}/${index + 1}`;
             try {

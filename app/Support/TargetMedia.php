@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Enums\ContentType;
+use App\Models\MediaAsset;
 use App\Models\PostTarget;
 
 /**
@@ -83,5 +84,48 @@ final class TargetMedia
         }
 
         return array_map(fn ($id) => ['id' => (int) $id, 'alt' => null, 'cover_id' => null], array_values($commonIds));
+    }
+
+    public static function publicIds(iterable $posts): array
+    {
+        $ids = [];
+        foreach ($posts as $post) {
+            foreach ($post->targets as $target) {
+                foreach ($target->media ?? [] as $item) {
+                    $ids[$post->user_id][] = $item['id'];
+                    if ($item['cover_id'] !== null) {
+                        $ids[$post->user_id][] = $item['cover_id'];
+                    }
+                }
+            }
+        }
+
+        $uuids = [];
+        foreach ($ids as $owner => $references) {
+            $uuids += MediaAsset::ownedBy($owner)->whereIn('id', array_unique($references))->pluck('uuid', 'id')->all();
+        }
+
+        return $uuids;
+    }
+
+    /** Translate media in resource responses, keeping order and surviving cover references. */
+    public static function publicReferences(?array $media, array $uuids): ?array
+    {
+        if ($media === null) {
+            return null;
+        }
+
+        $public = [];
+        foreach ($media as $item) {
+            if (isset($uuids[$item['id']])) {
+                $public[] = [
+                    'id' => $uuids[$item['id']],
+                    'alt' => $item['alt'],
+                    'cover_id' => $uuids[$item['cover_id']] ?? null,
+                ];
+            }
+        }
+
+        return $public;
     }
 }

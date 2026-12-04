@@ -4,6 +4,7 @@ namespace App\Http\Requests\Studio;
 
 use App\Support\CurrentBrand;
 use App\Support\CursorPage;
+use App\Support\PublicId;
 use Illuminate\Foundation\Http\FormRequest;
 
 /** Filtros del listado de diseños de una marca (web y API). */
@@ -22,7 +23,7 @@ class ListDesignsRequest extends FormRequest
             return [];
         }
 
-        return ['query' => ['nullable', 'string', 'max:120'], 'folder_id' => ['nullable', 'integer', 'min:1'],
+        return ['query' => ['nullable', 'string', 'max:120'], 'folder_id' => ['nullable', PublicId::FORMAT],
             'templates' => ['nullable', 'boolean'], 'archived' => ['nullable', 'boolean']] + CursorPage::RULES;
     }
 }

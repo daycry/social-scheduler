@@ -20,7 +20,7 @@ it('renderiza Campaigns/Index con las campañas de la marca actual, las archivad
     Campaign::factory()->create(['brand_id' => $otherBrand->id, 'user_id' => $this->user->id, 'name' => 'DeOtraMarca']);
     Campaign::factory()->create(['name' => 'Ajena']);
 
-    $this->actingAs($this->user)->get(route('campaigns.index', ['brand_id' => $this->brand->id]))->assertOk()
+    $this->actingAs($this->user)->get(route('campaigns.index', ['brand_id' => $this->brand->uuid]))->assertOk()
         ->assertInertia(fn (Assert $p) => $p->component('Campaigns/Index')
             ->where('brand.name', 'Alfa')
             ->has('campaigns', 3)

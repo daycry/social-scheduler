@@ -1,3 +1,4 @@
+import { isPublicId } from './public-id.js';
 /** Pure chart data binding; document integration and geometry are separate concerns. */
 import { validateDatasetTable } from './dataset-table.js';
 
@@ -36,7 +37,8 @@ function denseArray(value, min, max, path, field) {
 }
 function reference(value) {
     value = keys(value, ['id', 'revision', 'sha256'], [], 'Referencia');
-    for (const key of ['id', 'revision']) if (!Number.isSafeInteger(value[key]) || value[key] < 1) fail(`Referencia.${key}: entero positivo seguro requerido.`);
+    if (!isPublicId(value.id)) fail('Referencia.id: UUID requerido.');
+    if (!Number.isSafeInteger(value.revision) || value.revision < 1) fail('Referencia.revision: entero positivo seguro requerido.');
     if (typeof value.sha256 !== 'string' || value.sha256.length !== 64 || !/^[a-f0-9]{64}$/.test(value.sha256)) fail('Referencia.sha256: SHA-256 inválido.');
     return Object.freeze({ id: value.id, revision: value.revision, sha256: value.sha256 });
 }

@@ -79,9 +79,9 @@ test('una red nueva con CommentSource la aceptan los filtros web, marcar todo le
     $this->actingAs($user)->post(route('inbox.read-all'), ['network' => 'linkedin'])->assertSessionDoesntHaveErrors();
 
     app('auth')->forgetGuards();
-    $this->withToken($this->mcpKey($user))->getJson('/api/v1/brands/'.$brand->id.'/comments?network=linkedin')->assertOk();
+    $this->withToken($this->mcpKey($user))->getJson('/api/v1/brands/'.$brand->uuid.'/comments?network=linkedin')->assertOk();
     app('auth')->forgetGuards();
-    $this->withToken($this->mcpKey($user))->getJson('/api/v1/brands/'.$brand->id.'/comments?network=tiktok')->assertUnprocessable();
+    $this->withToken($this->mcpKey($user))->getJson('/api/v1/brands/'.$brand->uuid.'/comments?network=tiktok')->assertUnprocessable();
 });
 
 test('la pagina del buzon no escribe las redes en el desplegable: salen de la prop del servidor', function () {

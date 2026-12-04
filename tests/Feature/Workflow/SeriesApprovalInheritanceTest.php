@@ -27,11 +27,11 @@ beforeEach(function () {
     $this->fb = SocialAccount::factory()->for($this->user)->create(['brand_id' => $this->brand->id, 'network' => Network::Facebook]);
 });
 
-function approvalSeriesInput(array $over = []): array
+function approvalSeriesInput(array $over = [], bool $forHttp = false): array
 {
     return array_replace([
-        'brand_id' => test()->brand->id, 'frequency' => 'diaria', 'time_local' => '10:00', 'starts_on' => '2026-11-10', 'max_occurrences' => 3,
-        'text' => 'Serie', 'media' => [], 'targets' => [['account_id' => test()->fb->id, 'content_type' => 'facebook_text']],
+        'brand_id' => $forHttp ? test()->brand->uuid : test()->brand->id, 'frequency' => 'diaria', 'time_local' => '10:00', 'starts_on' => '2026-11-10', 'max_occurrences' => 3,
+        'text' => 'Serie', 'media' => [], 'targets' => [['account_id' => $forHttp ? test()->fb->uuid : test()->fb->id, 'content_type' => 'facebook_text']],
     ], $over);
 }
 
@@ -62,11 +62,11 @@ test('editar la serie actualiza el texto de las ocurrencias pendientes y las dej
 });
 
 test('la API acepta requires_approval al crear la serie y una ocurrencia aprobada queda aprobada', function () {
-    $res = $this->actingAs($this->user)->postJson(route('workflow.series.store'), approvalSeriesInput(['requires_approval' => true]))->assertCreated();
+    $res = $this->actingAs($this->user)->postJson(route('workflow.series.store'), approvalSeriesInput(['requires_approval' => true], forHttp: true))->assertCreated();
     expect($res->json('series.requires_approval'))->toBeTrue();
 
-    $post = Post::withoutUserScope()->where('series_id', $res->json('series.id'))->orderBy('scheduled_at')->first();
-    $this->actingAs($this->user)->postJson(route('workflow.approval.approve', $post->id), ['signature' => app(PostService::class)->contentSignature($post)])->assertOk();
+    $post = Post::withoutUserScope()->where('series_id', PostSeries::withoutUserScope()->where('uuid', $res->json('series.id'))->value('id'))->orderBy('scheduled_at')->first();
+    $this->actingAs($this->user)->postJson(route('workflow.approval.approve', $post->uuid), ['signature' => app(PostService::class)->contentSignature($post)])->assertOk();
     expect($post->fresh()->approval_status)->toBe(Post::APPROVAL_APPROVED)->and(PostSeries::withoutUserScope()->count())->toBe(1);
 });
 
@@ -86,8 +86,8 @@ test('aprobar una ocurrencia la programa en su fecha sin sacarla de la serie y r
     $series = app(SeriesService::class)->create($this->user, $this->brand, approvalSeriesInput(['requires_approval' => true]));
     [$a, $b] = [seriesPosts($series)[0], seriesPosts($series)[1]];
 
-    $this->actingAs($approver)->postJson(route('workflow.approval.approve', $a->id), ['signature' => approverSig($a)])->assertOk();
-    $this->actingAs($approver)->postJson(route('workflow.approval.reject', $b->id), ['signature' => approverSig($b), 'comment' => 'No'])->assertOk();
+    $this->actingAs($approver)->postJson(route('workflow.approval.approve', $a->uuid), ['signature' => approverSig($a)])->assertOk();
+    $this->actingAs($approver)->postJson(route('workflow.approval.reject', $b->uuid), ['signature' => approverSig($b), 'comment' => 'No'])->assertOk();
 
     $a = $a->fresh();
     $b = $b->fresh();

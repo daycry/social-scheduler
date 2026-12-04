@@ -86,7 +86,7 @@ test('CampaignAnalytics: desglose por red y lista de posts con sus destinos', fu
     expect($by['instagram'])->toMatchArray(['views' => 100, 'interactions' => 20, 'targets' => 1, 'engagement_rate' => 20.0])
         ->and($by['facebook']['interactions'])->toBeNull()
         ->and($r['posts'])->toHaveCount(1)
-        ->and($r['posts'][0]['id'])->toBe($post->id)
+        ->and($r['posts'][0]['id'])->toBe($post->uuid)
         ->and($r['posts'][0]['targets'])->toHaveCount(2)
         ->and(collect($r['posts'][0]['targets'])->firstWhere('network', 'facebook')['has_data'])->toBeTrue();
 });

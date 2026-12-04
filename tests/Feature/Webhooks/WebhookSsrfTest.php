@@ -11,7 +11,7 @@ test('WebhookSsrf: private mixed metadata numeric and non-HTTPS receivers are re
     app()->instance(UrlGuard::class, new UrlGuard(fn () => $ips));
     $owner = User::factory()->create();
     $brand = Brand::factory()->for($owner)->create();
-    $this->actingAs($owner)->postJson('/brands/'.$brand->id.'/webhooks', [
+    $this->actingAs($owner)->postJson('/brands/'.$brand->uuid.'/webhooks', [
         'name' => 'Receptor inseguro', 'url' => $url,
         'events' => ['post.published'], 'secret' => str_repeat('a', 64),
     ])->assertUnprocessable()->assertJsonValidationErrors('url');

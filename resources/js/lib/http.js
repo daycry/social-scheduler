@@ -4,14 +4,14 @@ const defaultAppUrl = 'http://localhost/';
 
 /** @typedef {{message?: string, errors?: Record<string, unknown>, asset?: {error?: string | null}, [key: string]: unknown}} HttpErrorData */
 /** @typedef {{ok: boolean, status: number, headers: Pick<Headers, 'get'>, json: () => Promise<unknown>}} JsonResponse */
-/** @typedef {{id: number, status: string, error?: string | null}} MediaAsset */
+/** @typedef {{id: string, status: string, error?: string | null}} MediaAsset */
 /** @typedef {{mode: 'local', url: string} | {mode: 'single', url: string, headers?: HeadersInit} | {mode: 'multipart', part_size: number, parts: {number: number, url: string}[]}} UploadTicket */
 /** @typedef {{asset: MediaAsset, upload: UploadTicket}} MediaUploadStart */
 /** @typedef {{asset?: MediaAsset}} MediaUploadResult */
 /** @typedef {(data: HttpErrorData | null, status: number) => string | null | undefined} ErrorMessage */
 /** @typedef {{json?: unknown, body?: BodyInit, signal?: AbortSignal, headers?: HeadersInit, csrf?: () => string, fetchImpl?: typeof fetch}} SessionOptions */
 /** @typedef {{headers?: HeadersInit, session?: boolean, csrf: () => string, fetchImpl: typeof fetch, signal?: AbortSignal, onProgress?: (bytes: number) => void}} PutOptions */
-/** @typedef {Omit<SessionOptions, 'body' | 'headers' | 'json'> & {storeUrl?: string, completeUrl?: (id: number) => string, onProgress?: (loaded: number, size: number) => void, onStatus?: (status: string) => void, errorDetails?: (data: HttpErrorData | null) => string}} UploadOptions */
+/** @typedef {Omit<SessionOptions, 'body' | 'headers' | 'json'> & {storeUrl?: string, completeUrl?: (id: string) => string, onProgress?: (loaded: number, size: number) => void, onStatus?: (status: string) => void, errorDetails?: (data: HttpErrorData | null) => string}} UploadOptions */
 
 export class HttpError extends Error {
     /**

@@ -41,7 +41,7 @@ const props = defineProps({
     export: { type: /** @type {import('vue').PropType<CalendarExportSummary | null>} */ (Object), default: null },
     filters: { type: /** @type {import('vue').PropType<CalendarFilters>} */ (Object), required: true },
     views: { type: /** @type {import('vue').PropType<SavedCalendarView[]>} */ (Array), default: () => [] },
-    active_view: { type: /** @type {import('vue').PropType<number | null>} */ (Number), default: null },
+    active_view: { type: /** @type {import('vue').PropType<string | null>} */ (String), default: null },
     flash: /** @type {import('vue').PropType<SessionFlash>} */ (Object),
 });
 
@@ -123,7 +123,7 @@ const page = usePage();
 const shellBrand = computed(() => page.props.shell?.currentBrand?.id ?? null);
 const createBrand = computed(() => props.filters.brand_id ?? (props.brands.length === 1 ? props.brands[0].id : shellBrand.value));
 const createHref = computed(() => (createBrand.value ? route('brands.posts.create', createBrand.value) : null));
-const suggestionBrand = computed(() => props.brands.find((brand) => brand.id === Number(createBrand.value)) ?? null);
+const suggestionBrand = computed(() => props.brands.find((brand) => brand.id === createBrand.value) ?? null);
 const suggestionNetworks = computed(() => props.networks.filter((network) => !props.filters.network || network.value === props.filters.network));
 /** @param {import('@/types/best-time').AvailableBestTimeSuggestion} value */
 const createAtBestTime = (value) => {
@@ -155,7 +155,7 @@ const dateLabel = (item) => (item.local_date ? `${item.local_date} ${item.local_
 // ---------------------------------------------------------------- aprobación, manual, reintento y lotes (T-19)
 const APPROVAL = { pendiente: 'Pendiente de aprobación', aprobado: 'Aprobado', rechazado: 'Rechazado' };
 const APPROVAL_STYLE = { pendiente: 'bg-warning-soft text-warning-ink', aprobado: 'bg-success-soft text-success-ink', rechazado: 'bg-danger-soft text-danger-ink' };
-/** @type {import('vue').Ref<number[]>} */
+/** @type {import('vue').Ref<string[]>} */
 const selected = ref([]);
 const allRows = computed(() => [...props.items, ...props.undated]);
 const allSelected = computed(() => allRows.value.length > 0 && selected.value.length === allRows.value.length);
@@ -169,7 +169,7 @@ watch(allRows, (rows) => {
     const ids = new Set(rows.map((i) => i.id));
     selected.value = selected.value.filter((id) => ids.has(id));
 });
-/** @type {import('vue').Ref<Set<number>>} */
+/** @type {import('vue').Ref<Set<string>>} */
 const retrying = ref(new Set());
 const retryNotice = ref('');
 /** @param {CalendarItem} item */

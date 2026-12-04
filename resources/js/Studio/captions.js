@@ -1,3 +1,4 @@
+import { isPublicId } from './public-id.js';
 import { validateDocument } from './document.js';
 import { FONT_WEIGHT_MESSAGE, STUDIO_FONT_WEIGHTS } from './font-weights.js';
 /** Plain caption data. No DOM or font fetches are persisted. */
@@ -14,7 +15,7 @@ export function captionNumber(value, min, max, name) {
 export function validateCaptionStyle(style) {
     captionKeys(style, ['fontFamily', 'font_id', 'fontSize', 'fontWeight', 'fontStyle', 'fill', 'background', 'stroke', 'strokeWidth', 'textAlign', 'lineHeight', 'position', 'margin'], 'estilo');
     if (Object.hasOwn(style, 'fontFamily') && (typeof style.fontFamily !== 'string' || !/^[\p{L}\p{N}][\p{L}\p{N} .,_-]{0,99}$/u.test(style.fontFamily) || /(?:^|,)\s*StudioFont_/i.test(style.fontFamily))) fail('familia tipográfica inválida.');
-    if (Object.hasOwn(style, 'font_id') && (!Number.isSafeInteger(style.font_id) || style.font_id < 1)) fail('font_id inválido.');
+    if (Object.hasOwn(style, 'font_id') && !isPublicId(style.font_id)) fail('font_id debe ser un UUID.');
     for (const [key, range] of Object.entries({ fontSize: [1, 1000], strokeWidth: [0, 20], lineHeight: [0.5, 5], margin: [0, 0.25] })) if (Object.hasOwn(style, key)) captionNumber(style[key], ...range, key);
     if (Object.hasOwn(style, 'fontWeight') && !STUDIO_FONT_WEIGHTS.includes(style.fontWeight)) fail(FONT_WEIGHT_MESSAGE);
     for (const [key, values] of Object.entries({ fontStyle: ['normal', 'italic'], textAlign: ['left', 'center', 'right'], position: ['top', 'center', 'bottom'] })) if (Object.hasOwn(style, key) && !values.includes(style[key])) fail(`${key} inválido.`);

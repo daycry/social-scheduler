@@ -16,6 +16,21 @@ final class ExportInventory
     /** Cualquier columna que case se omite de todas las entidades. */
     public const SECRET_COLUMN = '/token|secret|password|passkey|credential|signature|endpoint|api_key|remember/i';
 
+    /** References stored without a database constraint, including identifiers in JSON fields. */
+    public const REFERENCES = [
+        'posts' => ['series_id' => 'post_series', 'recycle_family_id' => 'posts'],
+        'reports' => ['schedule_id' => 'report_schedules'],
+        'smart_link_blocks' => ['media_id' => 'media_assets'],
+        'calendar_views' => ['filters.brand_id' => 'brands'],
+        'autolists' => ['last_item_id' => 'autolist_items', 'targets.*.account_id' => 'social_accounts'],
+        'autolist_items' => ['media.*' => 'media_assets'],
+        'post_templates' => ['targets.*.account_id' => 'social_accounts'],
+        'post_series' => [
+            'payload.media.*' => 'media_assets', 'payload.targets.*.account_id' => 'social_accounts',
+            'payload.targets.*.media.*.id' => 'media_assets', 'payload.targets.*.media.*.cover_id' => 'media_assets',
+        ],
+    ];
+
     /** @var array<string, array{table: string, only?: list<string>, except?: list<string>, json?: list<string>, where?: array<string, mixed>, by?: string, via?: array{0: string, 1: string}, order?: list<string>}> */
     public const ENTITIES = [
         'usuario' => [

@@ -108,7 +108,7 @@ class SendScheduledReport implements ShouldQueue
         }
 
         foreach ($recipients as $to) {
-            $unsubscribe = URL::signedRoute('report-schedules.unsubscribe', ['schedule' => $schedule->id, 'email' => $to]);
+            $unsubscribe = URL::signedRoute('report-schedules.unsubscribe', ['schedule' => $schedule->uuid, 'email' => $to]);
             Mail::to($to)->send(new ScheduledReportMail($report, $brand->name, $url, $hours, (string) $user->name, (string) $user->email, $unsubscribe));
         }
 

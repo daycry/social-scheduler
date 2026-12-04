@@ -6,6 +6,7 @@ use App\Mcp\Abilities;
 use App\Models\InboxComment;
 use App\Models\User;
 use App\Services\InboxService;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -28,7 +29,7 @@ class ReplyComment extends SchedulerTool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'comment_id' => $schema->integer()->description('ID del comentario (list_comments)')->required(),
+            'comment_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del comentario (list_comments)')->required(),
             'text' => $schema->string()->description('Texto de la respuesta (max 2200 caracteres)')->required(),
         ];
     }
@@ -36,9 +37,9 @@ class ReplyComment extends SchedulerTool
     protected function run(Request $request, User $user): array
     {
         /** @var InboxComment $comment */
-        $comment = $this->owned(InboxComment::class, $user, $request->get('comment_id'), 'Comentario', masculine: true);
+        $comment = $this->owned(InboxComment::class, $user, $request->get('comment_id'), 'comment_id', 'Comentario', masculine: true);
         $reply = app(InboxService::class)->reply($user, $comment, (string) $request->get('text'));
 
-        return ['id' => $reply->id, 'comment_id' => $comment->id, 'replied' => true];
+        return ['id' => $reply->uuid, 'comment_id' => $comment->uuid, 'replied' => true];
     }
 }

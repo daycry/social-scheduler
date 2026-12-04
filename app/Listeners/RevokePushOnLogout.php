@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Throwable;
 
 /** La cookie cifrada identifica este navegador; nunca revoca dispositivos de otra cuenta. */
@@ -16,8 +17,8 @@ final class RevokePushOnLogout
     {
         $device = request()->cookie('push_device');
         try {
-            if ($event->user instanceof User && is_string($device) && ctype_digit($device)) {
-                PushSubscription::ownedBy($event->user->id)->whereKey($device)->delete();
+            if ($event->user instanceof User && Str::isUuid($device)) {
+                PushSubscription::ownedBy($event->user->id)->where('uuid', $device)->delete();
             }
         } catch (Throwable $error) {
             // Una caída del almacén no debe impedir cerrar la sesión. El push solo muestra avisos genéricos.

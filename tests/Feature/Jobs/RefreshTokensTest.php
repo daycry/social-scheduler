@@ -319,7 +319,7 @@ test('RefreshTokens notification goes through the queue, writes the database cha
         ->and($notification->via($this->user))->toBe(['database', 'mail'])
         ->and($notification->queue)->toBe('poll')
         ->and(serialize($notification))->not->toContain('SECRET-T')->not->toContain('SocialAccount');
-    expect($mail->subject)->toContain('YouTube')->and($mail->actionUrl)->toContain('/brands/'.$this->brand->id.'/connections');
+    expect($mail->subject)->toContain('YouTube')->and($mail->actionUrl)->toContain('/brands/'.$this->brand->uuid.'/connections');
     expect(json_encode($mail->toArray()))->not->toContain('SECRET-T');
 });
 
@@ -337,5 +337,5 @@ test('RefreshTokens sends one queued job per channel so a failing mail never blo
     // El job de BD, ejecutado por si solo, deja el aviso aunque el de mail nunca llegue a ejecutarse.
     $this->user->notifyNow(new ReconnectRequired($account, 'Token revocado'), ['database']);
     expect($this->user->notifications()->count())->toBe(1)
-        ->and($this->user->notifications()->first()->data['social_account_id'])->toBe($account->id);
+        ->and($this->user->notifications()->first()->data['social_account_id'])->toBe($account->uuid);
 });

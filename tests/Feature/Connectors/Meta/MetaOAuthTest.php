@@ -161,7 +161,7 @@ test('MetaOAuth controller flow: redirect stores state, callback with several ac
     // Mientras falte elegir, el aviso global acompaña al usuario por el resto de la app.
     $this->get(route('dashboard', absolute: false))->assertInertia(fn ($p) => $p
         ->has('pendingConnections', 1)
-        ->where('pendingConnections.0.brand_id', $this->brand->id)
+        ->where('pendingConnections.0.brand_id', $this->brand->uuid)
         ->where('pendingConnections.0.brand_name', $this->brand->name));
 
     $this->post(route('brands.connections.select', $this->brand, false), ['keys' => ['facebook:1065269806670394', 'instagram:17841400000000000']])

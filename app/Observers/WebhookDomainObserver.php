@@ -27,7 +27,7 @@ final class WebhookDomainObserver
         }
         Event::dispatch(new OutboundDomainEvent((int) $model->user_id, (int) $post->brand_id,
             $event, [
-                'post_id' => (int) $post->id, 'target_id' => (int) $model->id,
+                'post_id' => $post->uuid, 'target_id' => $model->uuid,
                 'network' => $model->network->value, 'status' => $model->status->value,
             ]));
     }
@@ -40,12 +40,13 @@ final class WebhookDomainObserver
             return;
         }
         $target = PostTarget::ownedBy($model->user_id)->whereKey($model->post_target_id)->where('social_account_id', $model->social_account_id)->first();
-        if ($target === null || ! Post::ownedBy($model->user_id)->whereKey($target->post_id)->where('brand_id', $model->brand_id)->exists()) {
+        $post = $target === null ? null : Post::ownedBy($model->user_id)->whereKey($target->post_id)->where('brand_id', $model->brand_id)->first();
+        if ($post === null) {
             return;
         }
         Event::dispatch(new OutboundDomainEvent((int) $model->user_id, (int) $model->brand_id, 'comment.created', [
-            'comment_id' => (int) $model->id, 'target_id' => (int) $target->id,
-            'post_id' => (int) $target->post_id, 'network' => $model->network->value,
+            'comment_id' => $model->uuid, 'target_id' => $target->uuid,
+            'post_id' => $post->uuid, 'network' => $model->network->value,
         ]));
     }
 

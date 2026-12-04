@@ -6,7 +6,7 @@ import { compileTimeline, sampleTimeline, clipMediaState, splitTimelineElement, 
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} != ${expected}`);
 const page = (id, duration = 5, elements = []) => ({ id, name: id, duration, background: '#ffffff', elements });
 const scene = (pages, audio_tracks = [], fps = 30) => validateDocument({ schema_version: 2, width: 320, height: 180, timeline: { fps, audio_tracks }, pages });
-const video = () => newElement('video', { id: 'clip', asset_id: 1, width: 320, height: 180, trimStart: 2, trimEnd: 6, sourceOffset: 0.5,
+const video = () => newElement('video', { id: 'clip', asset_id: '01938900-0000-7000-8000-000000000001', width: 320, height: 180, trimStart: 2, trimEnd: 6, sourceOffset: 0.5,
     playbackRate: 2, loop: true, volume: 0.8, timing: { start: 1, duration: 3 }, gainPoints: [{ time: 0, value: 0 }, { time: 1, value: 1 }, { time: 3, value: 0 }] });
 
 test('page clock overlaps transitions and samples visual and audio gains at exact project time', () => {
@@ -60,7 +60,7 @@ test('splitting a visual clip preserves geometry, loop phase and the original ga
 });
 
 test('audio split preserves global time, phase and fade continuity and rejects subframe cuts', () => {
-    const audio = { id: 'music', asset_id: 2, start: 0, duration: 8, trimStart: 0, trimEnd: 2, sourceOffset: 0.2, loop: true, volume: 0.5,
+    const audio = { id: 'music', asset_id: '01938900-0000-7000-8000-000000000002', start: 0, duration: 8, trimStart: 0, trimEnd: 2, sourceOffset: 0.2, loop: true, volume: 0.5,
         gainPoints: [{ time: 0, value: 0 }, { time: 2, value: 1 }, { time: 7, value: 1 }, { time: 8, value: 0 }] };
     const doc = scene([page('one', 8)], [audio]);
     const result = splitTimelineAudio(doc, 'music', 3, { sourceDuration: 2, createId: () => 'music_right' });
@@ -84,7 +84,7 @@ test('decimal source boundaries and a one-frame split survive floating-point rep
 test('split operations reject a result beyond the validated layer and audio limits', () => {
     const layers = scene([page('one', 5, Array.from({ length: 500 }, (_, i) => newElement('rect', { id: `layer_${i}` })))]);
     assert.throws(() => splitTimelineElement(layers, 'one', 'layer_0', 2.5), /500|capas|límite/);
-    const tracks = Array.from({ length: 64 }, (_, i) => ({ id: `audio_${i}`, asset_id: 2, start: 0, duration: 4, trimStart: 0, trimEnd: 4 }));
+    const tracks = Array.from({ length: 64 }, (_, i) => ({ id: `audio_${i}`, asset_id: '01938900-0000-7000-8000-000000000002', start: 0, duration: 4, trimStart: 0, trimEnd: 4 }));
     const audio = scene([page('one')], tracks);
     assert.throws(() => splitTimelineAudio(audio, 'audio_0', 2, { sourceDuration: 4 }), /64|pistas|límite/);
 });
@@ -96,7 +96,7 @@ test('splitting cannot return a document beyond the UTF-8 byte budget', () => {
 });
 
 test('cropping a nonzero clip origin keeps the gain endpoint equal to the resulting duration', () => {
-    const clip = newElement('video', { id: 'clip', asset_id: 1, trimStart: 0, trimEnd: 10, timing: { start: 0.01, duration: 3 },
+    const clip = newElement('video', { id: 'clip', asset_id: '01938900-0000-7000-8000-000000000001', trimStart: 0, trimEnd: 10, timing: { start: 0.01, duration: 3 },
         gainPoints: [{ time: 0, value: 0 }, { time: 3, value: 1 }] });
     const doc = scene([page('one', 5, [clip])]);
     const result = restrictElementWindow(doc.pages[0].elements[0], { start: 0.3, duration: 1.8 }, { pageDuration: 5, sourceDuration: 10 });

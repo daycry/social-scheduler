@@ -17,7 +17,7 @@ const props = defineProps({
     networks: { type: /** @type {import('vue').PropType<NetworkOption[]>} */ (Array), required: true },
     filters: { type: /** @type {import('vue').PropType<CalendarFilters>} */ (Object), required: true },
     views: { type: /** @type {import('vue').PropType<SavedCalendarView[]>} */ (Array), required: true },
-    activeView: { type: /** @type {import('vue').PropType<number | null>} */ (Number), default: null },
+    activeView: { type: /** @type {import('vue').PropType<string | null>} */ (String), default: null },
     tabProps: { type: /** @type {import('vue').PropType<ReturnType<typeof import('@/Composables/useTabs').useTabs>['tabProps']>} */ (Function), required: true },
 });
 const emit = defineEmits({

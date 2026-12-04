@@ -158,7 +158,7 @@ test('TargetMedia: archivos ajenos, inexistentes o repetidos se rechazan por des
         ['account_id' => $this->ig->id, 'content_type' => 'instagram_carousel', 'media' => [['id' => $other->id], ['id' => $this->a->id], ['id' => $this->a->id]]],
     ], [])));
 
-    expect(implode(' ', $errors['targets.0']))->toContain("el archivo {$other->id} no existe")->toContain("el archivo {$this->a->id} esta repetido");
+    expect(implode(' ', $errors['targets.0']))->toContain('el archivo de la posición 1 no existe')->toContain('el archivo de la posición 3 está repetido');
 });
 
 test('TargetMedia: editar la media de un destino reinicia solo ese intento; quitar la propia vuelve a heredar', function () {

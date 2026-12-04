@@ -8,12 +8,19 @@ use App\Exceptions\PostStateConflict;
 use App\Exceptions\PostValidationException;
 use App\Http\Controllers\Controller;
 use App\Models\Brand;
+use App\Models\InboxComment;
+use App\Models\MediaAsset;
+use App\Models\Post;
+use App\Models\Report;
+use App\Models\Site;
+use App\Models\SmartLink;
 use App\Services\AuditLog;
 use App\Services\Reports\TooManyActiveReports;
 use App\Services\Studio\StudioAudioProbeUnavailable;
 use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -35,9 +42,9 @@ abstract class ApiController extends Controller
     }
 
     /** La marca del usuario de la API key; una ajena responde igual que una inexistente. */
-    protected function ownedBrand(Request $request, int $brand): Brand
+    protected function ownedBrand(Request $request, string $brand): Brand
     {
-        $found = Brand::ownedBy($request->user()->id)->find($brand) ?? abort(404);
+        $found = Brand::ownedBy($request->user()->id)->where('uuid', $brand)->first() ?? abort(404);
         $brands = $this->auditBrands[$request] ?? [];
         $brands[$found->id] = true;
         $this->auditBrands[$request] = $brands;
@@ -85,7 +92,23 @@ abstract class ApiController extends Controller
 
             throw $e;
         }
-        $this->audit($request, $action, AuditLog::OK, $resource, $result['id'] ?? $id);
+        $resourceId = $result['id'] ?? $id;
+        if (is_string($resourceId) && Str::isUuid($resourceId)) {
+            $model = match ($resource) {
+                'brand' => Brand::class,
+                'post' => Post::class,
+                'inbox_comment' => InboxComment::class,
+                'media' => MediaAsset::class,
+                'report' => Report::class,
+                'site' => Site::class,
+                'smartlink' => SmartLink::class,
+                default => null,
+            };
+            $resourceId = $model === null ? null : $model::ownedBy($request->user()->id)
+                ->where('uuid', $resourceId)->value('id');
+            $resourceId ??= is_int($id) ? $id : null;
+        }
+        $this->audit($request, $action, AuditLog::OK, $resource, $resourceId);
 
         return response()->json($result, $status);
     }

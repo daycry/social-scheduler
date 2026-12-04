@@ -94,8 +94,8 @@ it('Dashboard: aislamiento por usuario, una marca ajena es 404 y sus datos no se
     $otherAcc = SocialAccount::factory()->for($other)->create(['brand_id' => $otherBrand->id, 'network' => Network::Instagram]);
     seedDays($otherAcc, 5, fn ($i) => [Metric::VIEWS => 9999]);
 
-    $this->actingAs($this->user)->get(route('dashboard', ['brand_id' => $otherBrand->id]))->assertNotFound();
-    $this->actingAs($this->user)->get(route('dashboard.network', ['network' => 'instagram', 'brand_id' => $otherBrand->id]))->assertNotFound();
+    $this->actingAs($this->user)->get(route('dashboard', ['brand_id' => $otherBrand->uuid]))->assertNotFound();
+    $this->actingAs($this->user)->get(route('dashboard.network', ['network' => 'instagram', 'brand_id' => $otherBrand->uuid]))->assertNotFound();
 
     $this->actingAs($this->user)->get(route('dashboard'))->assertInertia(fn (Assert $p) => $p->where('summary.cards.1.total', null));
 });

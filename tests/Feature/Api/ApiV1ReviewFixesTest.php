@@ -33,12 +33,12 @@ function rfApi(string $key, string $method, string $uri, array $body = [])
 test('smartlinks: un PUT sin `published` nunca publica (CWE-1188): uno nuevo nace sin publicar y uno publicado conserva su estado', function () {
     $body = ['slug' => 'sin-publicar', 'title' => 'Marca', 'blocks' => []];
 
-    expect(rfApi($this->key, 'PUT', 'brands/'.$this->brand->id.'/smart-link', $body)->assertCreated()->json('published'))->toBeFalse();
+    expect(rfApi($this->key, 'PUT', 'brands/'.$this->brand->uuid.'/smart-link', $body)->assertCreated()->json('published'))->toBeFalse();
 
-    rfApi($this->key, 'PUT', 'brands/'.$this->brand->id.'/smart-link', $body + ['published' => true])->assertOk()->assertJsonPath('published', true);
+    rfApi($this->key, 'PUT', 'brands/'.$this->brand->uuid.'/smart-link', $body + ['published' => true])->assertOk()->assertJsonPath('published', true);
     // Reenviar sin `published` no cambia lo publicado ni lo despublica.
-    rfApi($this->key, 'PUT', 'brands/'.$this->brand->id.'/smart-link', ['title' => 'Otro titulo'] + $body)->assertOk()->assertJsonPath('published', true)->assertJsonPath('title', 'Otro titulo');
-    rfApi($this->key, 'PUT', 'brands/'.$this->brand->id.'/smart-link', $body + ['published' => false])->assertOk()->assertJsonPath('published', false);
+    rfApi($this->key, 'PUT', 'brands/'.$this->brand->uuid.'/smart-link', ['title' => 'Otro titulo'] + $body)->assertOk()->assertJsonPath('published', true)->assertJsonPath('title', 'Otro titulo');
+    rfApi($this->key, 'PUT', 'brands/'.$this->brand->uuid.'/smart-link', $body + ['published' => false])->assertOk()->assertJsonPath('published', false);
 });
 
 test('media: errores, auditoria y respuestas como el resto de la API y sin URLs de sesion web', function () {
@@ -64,6 +64,6 @@ test('media: errores, auditoria y respuestas como el resto de la API y sin URLs 
     // Una media en uso no se borra: conflicto de estado (409), no error de entrada.
     $used = MediaAsset::factory()->for($this->user)->create();
     $account = SocialAccount::factory()->for($this->user)->create(['brand_id' => $this->brand->id, 'network' => Network::Facebook]);
-    rfApi($this->key, 'POST', 'brands/'.$this->brand->id.'/posts', ['text' => 'x', 'schedule' => false, 'media' => [$used->id], 'targets' => [['account_id' => $account->id, 'content_type' => 'facebook_photo']]])->assertCreated();
-    rfApi($this->key, 'DELETE', 'media/'.$used->id)->assertStatus(409);
+    rfApi($this->key, 'POST', 'brands/'.$this->brand->uuid.'/posts', ['text' => 'x', 'schedule' => false, 'media' => [$used->uuid], 'targets' => [['account_id' => $account->uuid, 'content_type' => 'facebook_photo']]])->assertCreated();
+    rfApi($this->key, 'DELETE', 'media/'.$used->uuid)->assertStatus(409);
 });

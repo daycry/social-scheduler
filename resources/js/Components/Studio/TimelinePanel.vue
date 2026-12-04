@@ -5,7 +5,7 @@ import AudioTrackPanel from './AudioTrackPanel.vue';
 import CaptionsPanel from './CaptionsPanel.vue';
 import ObjectAnimationFields from './ObjectAnimationFields.vue';
 
-const props = defineProps({ document: Object, page: Object, pageStart: Number, selectedId: String, time: Number, duration: Number, playing: Boolean, busy: Boolean, assets: Array, selectedAudioId: String, applyCaptions: Function, fonts: Array, brandId: Number });
+const props = defineProps({ document: Object, page: Object, pageStart: Number, selectedId: String, time: Number, duration: Number, playing: Boolean, busy: Boolean, assets: Array, selectedAudioId: String, applyCaptions: Function, fonts: Array, brandId: String });
 const emit = defineEmits(['select', 'window', 'seek', 'play', 'split', 'page', 'fps', 'edit', 'animation', 'audio-select', 'audio-patch', 'audio-split', 'audio-remove', 'audio-fade']);
 const selected = computed(() => props.page.elements.find(element => element.id === props.selectedId));
 const window = computed(() => selected.value?.timing ?? { start: 0, duration: props.page.duration });

@@ -1,3 +1,4 @@
+const uuid = id => `01938900-0000-7000-8000-${String(id).padStart(12, '0')}`;
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newElement } from '../../resources/js/Studio/document.js';
@@ -5,8 +6,8 @@ import { compileAudiovisual, audioStateAt } from '../../resources/js/Studio/audi
 
 const page = (id, duration = 2, transition) => ({ id, duration, background: '#ffffff', elements: [], ...(transition ? { transition } : {}) });
 const doc = (pages, tracks = [], fps = 30) => ({ schema_version: 2, width: 100, height: 100, pages, timeline: { fps, audio_tracks: tracks } });
-const asset = (id, duration = 20, kind = 'audio') => ({ id, duration, kind, status: 'listo', audio_codec: 'pcm_f32le' });
-const music = duration => ({ id: 'music', asset_id: 1, start: 0, duration });
+const asset = (id, duration = 20, kind = 'audio') => ({ id: uuid(id), duration, kind, status: 'listo', audio_codec: 'pcm_f32le' });
+const music = duration => ({ id: 'music', asset_id: '01938900-0000-7000-8000-000000000001', start: 0, duration });
 
 test('audiovisual selection preserves explicit order, removes only the final transition and leaves the source intact', () => {
     const input = doc([page('a', 2, { type: 'fade', duration: 0.5 }), page('b'), page('c')]);
@@ -48,11 +49,11 @@ test('contiguous fractional pages use a single source clock without duplicating 
 });
 
 test('reordered source intervals crossfade only their boundary and retain native video audio on selected pages', () => {
-    const a = page('a', 2, { type: 'fade', duration: 1 }); a.elements = [newElement('video', { id: 'video_a', asset_id: 2 })];
+    const a = page('a', 2, { type: 'fade', duration: 1 }); a.elements = [newElement('video', { id: 'video_a', asset_id: '01938900-0000-7000-8000-000000000002' })];
     const input = doc([a, page('b'), page('c')], [music(5)]);
     const plan = compileAudiovisual(input, [asset(1), asset(2, 10, 'video')], { pageIds: ['a', 'c'] });
     assert.equal(plan.duration, 3);
-    const states = audioStateAt(plan, 1.5), global = states.filter(sample => sample.assetId === 1), native = states.find(sample => sample.id === 'video_a');
+    const states = audioStateAt(plan, 1.5), global = states.filter(sample => sample.assetId === uuid(1)), native = states.find(sample => sample.id === 'video_a');
     assert.equal(global.length, 2);
     assert.deepEqual(global.map(sample => sample.gain), [0.5, 0.5]);
     assert.deepEqual(global.map(sample => sample.sourceTime), [1.5, 3.5]);
@@ -61,8 +62,8 @@ test('reordered source intervals crossfade only their boundary and retain native
 
 test('legacy audiovisual conversion stays in memory and preserves an exhausted poster without audio', () => {
     const input = { schema_version: 1, width: 100, height: 100, pages: [page('old'), page('other')] };
-    input.pages[0].elements = [newElement('video', { id: 'v', asset_id: 1, trimStart: 100 })];
-    input.pages[1].elements = [newElement('video', { id: 'unused', asset_id: 99, trimStart: 100 })];
+    input.pages[0].elements = [newElement('video', { id: 'v', asset_id: '01938900-0000-7000-8000-000000000001', trimStart: 100 })];
+    input.pages[1].elements = [newElement('video', { id: 'unused', asset_id: '01938900-0000-7000-8000-000000000099', trimStart: 100 })];
     const before = JSON.stringify(input), plan = compileAudiovisual(input, [asset(1, 4, 'video')], { pageIds: ['old'] });
     assert.equal(plan.document.schema_version, 2); assert.equal(plan.fps, 30);
     const video = plan.document.pages[0].elements[0];

@@ -1,6 +1,6 @@
 // Representación que MediaAsset::toPublicArray entrega a las vistas y las APIs web.
 export interface PublicMediaAsset {
-    id: number;
+    id: string;
     name: string;
     kind: string;
     mime: string;

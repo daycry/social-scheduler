@@ -62,7 +62,7 @@ test('Studio object animation: animate an object, see it in two instants of the 
             const result = (await response.json()).export;
             const exported = await page.evaluate(async ({ brandId, mediaId }) => {
                 const data = await (await fetch(`/brands/${brandId}/studio/assets`, { headers: { Accept: 'application/json' } })).json();
-                const asset = data.assets.find((asset: { id: number }) => asset.id === mediaId);
+                const asset = data.assets.find((asset: { id: string }) => asset.id === mediaId);
                 const bitmap = await createImageBitmap(await (await fetch(asset.preview_url)).blob());
                 try { const canvas = document.createElement('canvas'); canvas.width = canvas.height = 100; const context = canvas.getContext('2d')!;
                     context.drawImage(bitmap, 0, 0); return [...context.getImageData(50, 50, 1, 1).data]; }

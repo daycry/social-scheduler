@@ -5,6 +5,7 @@ namespace App\Models\Studio;
 use App\Models\Concerns\BelongsToUser;
 use App\Models\Concerns\HasPublicUuid;
 use App\Models\Concerns\PrunesByAge;
+use App\Models\MediaAsset;
 use App\Scopes\UserScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -31,6 +32,14 @@ class DesignExport extends Model
     protected $guarded = ['id'];
 
     protected $hidden = ['disk', 'path', 'render_state', 'render_progress'];
+
+    /** Ordered foreign keys for relational post media operations. */
+    public static function internalMediaIds(int $ownerId, array $uuids): array
+    {
+        $keys = MediaAsset::ownedBy($ownerId)->whereIn('uuid', $uuids)->pluck('id', 'uuid');
+
+        return array_map(fn (string $uuid) => $keys[$uuid] ?? null, $uuids);
+    }
 
     protected function casts(): array
     {

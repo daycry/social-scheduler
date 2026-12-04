@@ -14,6 +14,7 @@ use App\Services\PostService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 
 // Asignar una campaña al post (C-03, CA-12): solo de su marca; las copias de biblioteca la conservan.
@@ -31,40 +32,40 @@ beforeEach(function () {
     $this->service = app(PostService::class);
 });
 
-function campaignBody(array $over = []): array
+function campaignBody(array $over = [], bool $forHttp = false): array
 {
     return array_merge([
         'text' => 'Hola', 'schedule' => false, 'media' => [],
-        'targets' => [['account_id' => test()->fb->id, 'content_type' => 'facebook_text']],
+        'targets' => [['account_id' => $forHttp ? test()->fb->uuid : test()->fb->id, 'content_type' => 'facebook_text']],
     ], $over);
 }
 
 test('la web asigna una campaña de la marca al crear y editar el post', function () {
-    $this->actingAs($this->user)->post(route('brands.posts.store', $this->brand), campaignBody(['campaign_id' => $this->mine->id]))->assertSessionHasNoErrors();
+    $this->actingAs($this->user)->post(route('brands.posts.store', $this->brand), campaignBody(['campaign_id' => $this->mine->uuid], forHttp: true))->assertSessionHasNoErrors();
     $post = Post::withoutUserScope()->firstOrFail();
     expect($post->campaign_id)->toBe($this->mine->id);
 
     // Omitida: no se toca. Nula: se quita.
-    $this->actingAs($this->user)->put(route('posts.update', $post), campaignBody())->assertSessionHasNoErrors();
+    $this->actingAs($this->user)->put(route('posts.update', $post), campaignBody(forHttp: true))->assertSessionHasNoErrors();
     expect($post->fresh()->campaign_id)->toBe($this->mine->id);
-    $this->actingAs($this->user)->put(route('posts.update', $post), campaignBody(['campaign_id' => null]))->assertSessionHasNoErrors();
+    $this->actingAs($this->user)->put(route('posts.update', $post), campaignBody(['campaign_id' => null], forHttp: true))->assertSessionHasNoErrors();
     expect($post->fresh()->campaign_id)->toBeNull();
 });
 
 test('asignar una campaña de otra marca se rechaza y no guarda nada (CA-12)', function () {
-    $this->actingAs($this->user)->post(route('brands.posts.store', $this->brand), campaignBody(['campaign_id' => $this->foreign->id]))
+    $this->actingAs($this->user)->post(route('brands.posts.store', $this->brand), campaignBody(['campaign_id' => $this->foreign->uuid], forHttp: true))
         ->assertSessionHasErrors('campaign_id');
     expect(Post::withoutUserScope()->count())->toBe(0);
 
     $ajena = Campaign::factory()->create(['name' => 'De otro usuario']);
-    $this->actingAs($this->user)->post(route('brands.posts.store', $this->brand), campaignBody(['campaign_id' => $ajena->id]))
+    $this->actingAs($this->user)->post(route('brands.posts.store', $this->brand), campaignBody(['campaign_id' => $ajena->uuid], forHttp: true))
         ->assertSessionHasErrors('campaign_id');
-    $this->actingAs($this->user)->post(route('brands.posts.store', $this->brand), campaignBody(['campaign_id' => 999999]))
+    $this->actingAs($this->user)->post(route('brands.posts.store', $this->brand), campaignBody(['campaign_id' => (string) Str::uuid7()], forHttp: true))
         ->assertSessionHasErrors('campaign_id');
 });
 
 test('la validación en vivo y el servicio comparten la regla', function () {
-    $this->actingAs($this->user)->postJson(route('brands.posts.validate', $this->brand), campaignBody(['campaign_id' => $this->foreign->id]))
+    $this->actingAs($this->user)->postJson(route('brands.posts.validate', $this->brand), campaignBody(['campaign_id' => $this->foreign->uuid], forHttp: true))
         ->assertJsonPath('errors.campaign_id.0', fn ($m) => is_string($m) && $m !== '');
 
     expect(fn () => $this->service->create($this->user, $this->brand, campaignBody(['campaign_id' => $this->foreign->id])))
@@ -92,13 +93,13 @@ test('guardar en biblioteca desde un post y usar la plantilla conservan la campa
 
 test('guardar en biblioteca desde el compositor conserva la campaña y rechaza la de otra marca', function () {
     $this->actingAs($this->user)->post(route('brands.library.store', $this->brand), [
-        'name' => 'Plantilla', 'text' => 'x', 'campaign_id' => $this->mine->id,
-        'targets' => [['account_id' => $this->fb->id, 'content_type' => 'facebook_text']],
+        'name' => 'Plantilla', 'text' => 'x', 'campaign_id' => $this->mine->uuid,
+        'targets' => [['account_id' => $this->fb->uuid, 'content_type' => 'facebook_text']],
     ])->assertSessionHasNoErrors();
     expect(PostTemplate::query()->firstOrFail()->campaign_id)->toBe($this->mine->id);
 
     $this->actingAs($this->user)->post(route('brands.library.store', $this->brand), [
-        'name' => 'Otra', 'text' => 'x', 'campaign_id' => $this->foreign->id,
+        'name' => 'Otra', 'text' => 'x', 'campaign_id' => $this->foreign->uuid,
     ])->assertSessionHasErrors('campaign_id');
     expect(PostTemplate::query()->count())->toBe(1);
 });
@@ -123,21 +124,21 @@ test('el compositor recibe las campañas activas de la marca y la del post aunqu
     $post = $this->service->create($this->user, $this->brand, campaignBody(['campaign_id' => $archivedUsed->id]));
     $archivedUsed->forceFill(['archived_at' => now()])->save();
     $this->actingAs($this->user)->get(route('posts.edit', $post))->assertOk()
-        ->assertInertia(fn (Assert $p) => $p->has('campaigns', 2)->where('post.campaign_id', $archivedUsed->id));
+        ->assertInertia(fn (Assert $p) => $p->has('campaigns', 2)->where('post.campaign_id', $archivedUsed->uuid));
 });
 
 test('la campaña se asigna y se quita en un post con destinos publicados o en vuelo (PATCH posts/{post}/campaign)', function () {
     $post = $this->service->create($this->user, $this->brand, campaignBody());
     $post->targets->first()->forceFill(['status' => PostStatus::Published])->save();
 
-    $this->actingAs($this->user)->patch(route('posts.campaign', $post), ['campaign_id' => $this->mine->id])->assertSessionHasNoErrors();
+    $this->actingAs($this->user)->patch(route('posts.campaign', $post), ['campaign_id' => $this->mine->uuid])->assertSessionHasNoErrors();
     expect($post->fresh()->campaign_id)->toBe($this->mine->id)->and($post->targets()->first()->status)->toBe(PostStatus::Published);
 
     $this->actingAs($this->user)->patch(route('posts.campaign', $post), ['campaign_id' => null])->assertSessionHasNoErrors();
     expect($post->fresh()->campaign_id)->toBeNull();
 
     $post->targets()->first()->forceFill(['status' => PostStatus::Publishing])->save();
-    $this->actingAs($this->user)->patch(route('posts.campaign', $post), ['campaign_id' => $this->mine->id])->assertSessionHasNoErrors();
+    $this->actingAs($this->user)->patch(route('posts.campaign', $post), ['campaign_id' => $this->mine->uuid])->assertSessionHasNoErrors();
     expect($post->fresh()->campaign_id)->toBe($this->mine->id);
     Queue::assertNothingPushed();
 });
@@ -146,8 +147,8 @@ test('PATCH posts/{post}/campaign respeta la marca, el archivo, la propiedad y e
     $post = $this->service->create($this->user, $this->brand, campaignBody());
     $archived = Campaign::factory()->create(['brand_id' => $this->brand->id, 'user_id' => $this->user->id, 'archived_at' => now()]);
 
-    $this->actingAs($this->user)->patch(route('posts.campaign', $post), ['campaign_id' => $this->foreign->id])->assertSessionHasErrors('campaign_id');
-    $this->actingAs($this->user)->patch(route('posts.campaign', $post), ['campaign_id' => $archived->id])->assertSessionHasErrors('campaign_id');
+    $this->actingAs($this->user)->patch(route('posts.campaign', $post), ['campaign_id' => $this->foreign->uuid])->assertSessionHasErrors('campaign_id');
+    $this->actingAs($this->user)->patch(route('posts.campaign', $post), ['campaign_id' => $archived->uuid])->assertSessionHasErrors('campaign_id');
     $this->actingAs($this->user)->patch(route('posts.campaign', $post), [])->assertSessionHasErrors('campaign_id');
     $this->actingAs(User::factory()->create())->patch(route('posts.campaign', $post), ['campaign_id' => null])->assertNotFound();
     expect($post->fresh()->campaign_id)->toBeNull();
@@ -156,7 +157,7 @@ test('PATCH posts/{post}/campaign respeta la marca, el archivo, la propiedad y e
 test('una campaña archivada no se asigna a un post nuevo, pero el post que ya la tiene la conserva', function () {
     $archived = Campaign::factory()->create(['brand_id' => $this->brand->id, 'user_id' => $this->user->id, 'archived_at' => now()]);
 
-    $this->actingAs($this->user)->post(route('brands.posts.store', $this->brand), campaignBody(['campaign_id' => $archived->id]))->assertSessionHasErrors('campaign_id');
+    $this->actingAs($this->user)->post(route('brands.posts.store', $this->brand), campaignBody(['campaign_id' => $archived->uuid], forHttp: true))->assertSessionHasErrors('campaign_id');
 
     $post = $this->service->create($this->user, $this->brand, campaignBody(['campaign_id' => $this->mine->id]));
     $this->service->updateCampaign($this->user, $post, $this->mine->id);
@@ -171,8 +172,8 @@ test('carrera: si la campaña se borra entre la validación y el guardado no hay
         Campaign::withoutUserScope()->whereKey($this->mine->id)->delete();
     });
 
-    $this->actingAs($this->user)->put(route('posts.update', $post), campaignBody(['campaign_id' => $this->mine->id]))->assertSessionHasErrors('campaign_id');
-    $this->actingAs($this->user)->patch(route('posts.campaign', $post), ['campaign_id' => $this->mine->id])->assertSessionHasErrors('campaign_id');
+    $this->actingAs($this->user)->put(route('posts.update', $post), campaignBody(['campaign_id' => $this->mine->uuid], forHttp: true))->assertSessionHasErrors('campaign_id');
+    $this->actingAs($this->user)->patch(route('posts.campaign', $post), ['campaign_id' => $this->mine->uuid])->assertSessionHasErrors('campaign_id');
     expect($post->fresh()->campaign_id)->toBeNull();
 });
 
@@ -190,13 +191,13 @@ test('el compositor de un post publicado recibe las campañas y el post no edita
     $post->targets->first()->forceFill(['status' => PostStatus::Published])->save();
 
     $this->actingAs($this->user)->get(route('posts.edit', $post))->assertOk()
-        ->assertInertia(fn (Assert $p) => $p->where('post.editable', false)->where('post.campaign_id', $this->mine->id)->has('campaigns', 1));
+        ->assertInertia(fn (Assert $p) => $p->where('post.editable', false)->where('post.campaign_id', $this->mine->uuid)->has('campaigns', 1));
 });
 
 test('la validación en vivo no gasta el aviso flash pendiente de la siguiente página', function () {
     // Estado tras la redirección que guardó en la biblioteca: el aviso espera a la página siguiente («old»).
     $this->actingAs($this->user)->withSession(['success' => 'Guardado en la biblioteca.', '_flash' => ['old' => ['success'], 'new' => []]])
-        ->postJson(route('brands.posts.validate', $this->brand), campaignBody())
+        ->postJson(route('brands.posts.validate', $this->brand), campaignBody(forHttp: true))
         ->assertOk();
 
     // Sin reflash, el guardado de sesión de esta petición lo descartaría antes de que la página lo lea.

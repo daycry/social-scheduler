@@ -330,7 +330,7 @@ const secondaryButtonClass =
                                 aria-label="Música del temporizador"
                                 class="field ml-2 inline-block w-auto max-w-full border-chrome-border bg-chrome-panel text-xs text-chrome-text"
                                 :value="timerState.musicId ?? ''"
-                                @change="timerAct('setMusic', $event.target.value === '' ? null : Number($event.target.value))"
+                                @change="timerAct('setMusic', $event.target.value === '' ? null : $event.target.value)"
                                 ><option value="">Sin música</option
                                 ><option
                                     v-for="audio in timerState.musicOptions"

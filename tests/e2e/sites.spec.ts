@@ -13,14 +13,14 @@ let slug: string;
 
 const IMAGE = 'e2e-sitio.jpg';
 
-function seedMedia(email: string, brandId: number) {
+function seedMedia(email: string, brandId: string) {
     artisan(
         String.raw`$u = App\Models\User::where('email', '${email}')->firstOrFail(); ` +
             String.raw`$a = App\Models\MediaAsset::factory()->for($u)->create(['original_name' => '${IMAGE}', 'mime' => 'image/jpeg', 'path' => 'media/e2e/sitio-' . uniqid() . '.jpg', 'width' => 300, 'height' => 200]); ` +
             String.raw`$im = imagecreatetruecolor(300, 200); imagefill($im, 0, 0, imagecolorallocate($im, 30, 90, 200)); ob_start(); imagejpeg($im); $bytes = ob_get_clean(); ` +
             String.raw`Illuminate\Support\Facades\Storage::disk($a->disk)->put($a->path, $bytes); $a->forceFill(['size' => strlen($bytes)])->save(); ` +
-            String.raw`$d = App\Models\Studio\Design::unguarded(fn () => App\Models\Studio\Design::create(['user_id' => $u->id, 'brand_id' => ${brandId}, 'name' => 'Cartel E2E', 'document' => ['pages' => []], 'width' => 300, 'height' => 200, 'page_count' => 1, 'revision' => 1])); ` +
-            String.raw`App\Models\Studio\DesignExport::create(['user_id' => $u->id, 'brand_id' => ${brandId}, 'design_id' => $d->id, 'revision' => 1, 'format' => 'jpeg', 'pages' => ['p1'], 'media_ids' => [$a->id], 'status' => 'ready']); echo 'OK';`,
+            String.raw`$d = App\Models\Studio\Design::unguarded(fn () => App\Models\Studio\Design::create(['user_id' => $u->id, 'brand_id' => App\Models\Brand::withoutUserScope()->where('uuid', '${brandId}')->firstOrFail()->id, 'name' => 'Cartel E2E', 'document' => ['pages' => []], 'width' => 300, 'height' => 200, 'page_count' => 1, 'revision' => 1])); ` +
+            String.raw`App\Models\Studio\DesignExport::create(['user_id' => $u->id, 'brand_id' => App\Models\Brand::withoutUserScope()->where('uuid', '${brandId}')->firstOrFail()->id, 'design_id' => $d->id, 'revision' => 1, 'format' => 'jpeg', 'pages' => ['p1'], 'media_ids' => [$a->uuid], 'status' => 'ready']); echo 'OK';`,
     );
 }
 
@@ -70,7 +70,7 @@ test('E2E-15 · Sitios: construir, previsualizar, publicar, editar sin tocar lo 
     await page.getByTestId('new-site-slug').fill(slug);
     await expectNoOverflow(page);
     await page.getByRole('button', { name: 'Crear sitio' }).click();
-    await page.waitForURL(/\/sites\/\d+$/);
+    await page.waitForURL(/\/sites\/[a-f0-9-]{36}$/);
     await settle(page);
     await expect(page.getByTestId('site-state')).toHaveText('Borrador');
 

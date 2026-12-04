@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\Brand;
 use App\Models\User;
 use App\Support\CursorPage;
+use App\Support\PublicId;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -18,8 +19,8 @@ final class ActivityController extends Controller
     public function index(Request $request): Response
     {
         $data = $request->validate([
-            'brand_id' => ['nullable', 'integer', 'min:1'],
-            'user_id' => ['nullable', 'integer', 'min:1'],
+            'brand_id' => ['nullable', PublicId::FORMAT],
+            'user_id' => ['nullable', PublicId::FORMAT],
             'action' => ['nullable', 'string', 'max:80'],
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d'],
@@ -29,8 +30,8 @@ final class ActivityController extends Controller
         }
 
         $user = $request->user();
-        $brands = Brand::ownedBy($user->id)->orderBy('name')->get(['id', 'name', 'timezone']);
-        $brand = ! empty($data['brand_id']) ? ($brands->firstWhere('id', (int) $data['brand_id']) ?? abort(404)) : null;
+        $brands = Brand::ownedBy($user->id)->orderBy('name')->get(['id', 'uuid', 'name', 'timezone']);
+        $brand = ! empty($data['brand_id']) ? ($brands->firstWhere('uuid', $data['brand_id']) ?? abort(404)) : null;
         $timezone = $brand?->timezone ?: 'UTC';
         // Rangos disjuntos para contar y obtener opciones sin recorrer otras cuentas.
         $personal = AuditLog::query()->where('user_id', $user->id);
@@ -43,21 +44,19 @@ final class ActivityController extends Controller
         $actors = User::query()->joinSub(
             $actorIds,
             'visible_actors', 'visible_actors.user_id', '=', 'users.id',
-        )->orderBy('users.name')->get(['users.id', 'users.name']);
-        if (! empty($data['user_id']) && ! $actors->contains('id', (int) $data['user_id'])) {
-            abort(404);
-        }
+        )->orderBy('users.name')->get(['users.id', 'users.uuid', 'users.name']);
+        $actor = empty($data['user_id']) ? null : ($actors->firstWhere('uuid', $data['user_id']) ?? abort(404));
 
         $filters = [
-            'brand_id' => $brand?->id,
-            'user_id' => isset($data['user_id']) ? (int) $data['user_id'] : null,
+            'brand_id' => $brand?->uuid,
+            'user_id' => $actor?->uuid,
             'action' => $data['action'] ?? null,
             'from' => $data['from'] ?? null,
             'to' => $data['to'] ?? null,
         ];
         $applyFilters = fn (Builder $query) => $query
             ->when($brand, fn (Builder $q) => $q->where('audit_logs.brand_id', $brand->id))
-            ->when($filters['user_id'], fn (Builder $q) => $q->where('audit_logs.user_id', $filters['user_id']))
+            ->when($actor, fn (Builder $q) => $q->where('audit_logs.user_id', $actor->id))
             ->when($filters['action'], fn (Builder $q) => $q->where('action', $filters['action']))
             ->when($filters['from'], fn (Builder $q) => $q->where('created_at', '>=', CarbonImmutable::parse($filters['from'], $timezone)->startOfDay()->utc()))
             ->when($filters['to'], fn (Builder $q) => $q->where('created_at', '<', CarbonImmutable::parse($filters['to'], $timezone)->startOfDay()->addDay()->utc()));
@@ -84,7 +83,7 @@ final class ActivityController extends Controller
             ])->all(),
             'pagination' => $pagination + array_intersect_key($data, CursorPage::RULES),
             'filters' => $filters,
-            'brands' => $brands->map(fn (Brand $item) => $item->only(['id', 'name']))->all(),
+            'brands' => $brands->map(fn (Brand $item) => $item->toArray())->all(),
             'users' => $actors->all(),
             'actions' => DB::query()->fromSub($actionRows, 'visible_actions')->orderBy('action')->pluck('action')->all(),
             'timezone' => $timezone,

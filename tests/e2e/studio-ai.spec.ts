@@ -26,12 +26,12 @@ const watchErrors = (page: Page) => {
     page.on('console', message => { if (message.type() === 'error' && !/Failed to load resource/.test(message.text())) errors.push(`console: ${message.text()}`); });
     return errors;
 };
-async function seedDesign(email: string, brandId: number, name: string, text: string, template = false): Promise<number> {
-    const out = artisan(String.raw`$u = App\Models\User::where('email', '${email}')->firstOrFail(); $b = App\Models\Brand::withoutUserScope()->findOrFail(${brandId}); $doc = App\Services\Studio\StudioDocument::blank(1080, 1080); $doc['pages'][0]['elements'] = [['id' => 'title', 'type' => 'text', 'x' => 40, 'y' => 60, 'width' => 800, 'height' => 120, 'text' => '${text}', 'fill' => '#111827', 'fontFamily' => 'Arial', 'fontSize' => 72]]; $d = app(App\Services\Studio\StudioService::class)->create($u, $b, ['name' => '${name}', 'document' => $doc, 'is_template' => ${template ? 'true' : 'false'}]); echo 'DESIGN:' . $d->id;`);
-    return Number(out.match(/DESIGN:(\d+)/)![1]);
+async function seedDesign(email: string, brandId: string, name: string, text: string, template = false): Promise<string> {
+    const out = artisan(String.raw`$u = App\Models\User::where('email', '${email}')->firstOrFail(); $b = App\Models\Brand::withoutUserScope()->where('uuid', '${brandId}')->firstOrFail(); $doc = App\Services\Studio\StudioDocument::blank(1080, 1080); $doc['pages'][0]['elements'] = [['id' => 'title', 'type' => 'text', 'x' => 40, 'y' => 60, 'width' => 800, 'height' => 120, 'text' => '${text}', 'fill' => '#111827', 'fontFamily' => 'Arial', 'fontSize' => 72]]; $d = app(App\Services\Studio\StudioService::class)->create($u, $b, ['name' => '${name}', 'document' => $doc, 'is_template' => ${template ? 'true' : 'false'}]); echo 'DESIGN:' . $d->uuid;`);
+    return out.match(/DESIGN:([a-f0-9-]{36})/)![1];
 }
-const runLatestJob = (brandId: number) => artisan(String.raw`$j = App\Models\Studio\StudioAiJob::withoutUserScope()->where('brand_id', ${brandId})->latest('id')->firstOrFail(); app(App\Services\Studio\StudioAi::class)->process($j->id); echo 'JOB:' . $j->id . ':' . $j->fresh()->status;`);
-const documentJson = (page: Page, id: number) => page.evaluate(async designId => JSON.stringify((await (await fetch(`/studio/designs/${designId}`, { headers: { Accept: 'application/json' } })).json()).design.document), id);
+const runLatestJob = (brandId: string) => artisan(String.raw`$j = App\Models\Studio\StudioAiJob::withoutUserScope()->where('brand_id', App\Models\Brand::withoutUserScope()->where('uuid', '${brandId}')->firstOrFail()->id)->latest('id')->firstOrFail(); app(App\Services\Studio\StudioAi::class)->process($j->id); echo 'JOB:' . $j->uuid . ':' . $j->fresh()->status;`);
+const documentJson = (page: Page, id: string) => page.evaluate(async designId => JSON.stringify((await (await fetch(`/studio/designs/${designId}`, { headers: { Accept: 'application/json' } })).json()).design.document), id);
 const axeClean = async (page: Page) => {
     const id = await panelOf(page).getAttribute('id');
     expect(id).toBeTruthy();
@@ -88,7 +88,7 @@ test.describe('IA del Estudio', { tag: '@responsive' }, () => {
         await expectNoOverflow(page);
 
         // 2. Se ejecuta el job con artisan (proveedor falso): la interfaz pasa sola a «Listo» con dos variantes.
-        expect(runLatestJob(brand.id)).toMatch(/JOB:\d+:ready/);
+        expect(runLatestJob(brand.id)).toMatch(/JOB:[a-f0-9-]{36}:ready/);
         await expect(job.getByRole('status')).toHaveText('Listo', { timeout: 15_000 });
         await expect(job.getByRole('img')).toHaveCount(2);
 
@@ -97,14 +97,14 @@ test.describe('IA del Estudio', { tag: '@responsive' }, () => {
         await expect(page.getByRole('button', { name: 'Deshacer' })).toBeEnabled();
         await page.getByRole('button', { name: 'Guardar ahora', exact: true }).click();
         await expect(status(page)).toHaveText('Guardado');
-        const assetId = Number(artisan(String.raw`echo App\Models\MediaAsset::withoutUserScope()->where('source', 'ai')->where('user_id', App\Models\Brand::withoutUserScope()->findOrFail(${brand.id})->user_id)->orderBy('id')->value('id');`));
-        expect(await documentJson(page, designId)).toContain(`"asset_id":${assetId}`);
+        const assetId = artisan(String.raw`echo App\Models\MediaAsset::withoutUserScope()->where('source', 'ai')->where('user_id', App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail()->user_id)->orderBy('id')->value('uuid');`).trim();
+        expect(await documentJson(page, designId)).toContain(`"asset_id":"${assetId}"`);
         await page.reload();
         await ready(page);
-        expect(await documentJson(page, designId)).toContain(`"asset_id":${assetId}`);
+        expect(await documentJson(page, designId)).toContain(`"asset_id":"${assetId}"`);
 
         // 4. El recurso esta en la biblioteca de la marca con proveedor, modelo y prompt, y es un PNG real.
-        const meta = JSON.parse(artisan(String.raw`$m = App\Models\MediaAsset::withoutUserScope()->findOrFail(${assetId}); echo json_encode(['source' => $m->source, 'ref' => json_decode($m->source_ref, true), 'mime' => $m->mime, 'png' => str_starts_with(Illuminate\Support\Facades\Storage::disk($m->disk)->get($m->path), "\x89PNG"), 'linked' => App\Models\Studio\StudioAsset::withoutUserScope()->where('media_asset_id', $m->id)->exists()]);`));
+        const meta = JSON.parse(artisan(String.raw`$m = App\Models\MediaAsset::withoutUserScope()->where('uuid', '${assetId}')->firstOrFail(); echo json_encode(['source' => $m->source, 'ref' => json_decode($m->source_ref, true), 'mime' => $m->mime, 'png' => str_starts_with(Illuminate\Support\Facades\Storage::disk($m->disk)->get($m->path), "\x89PNG"), 'linked' => App\Models\Studio\StudioAsset::withoutUserScope()->where('media_asset_id', $m->id)->exists()]);`));
         expect(meta).toMatchObject({ source: 'ai', mime: 'image/png', png: true, linked: true, ref: { provider: 'openai', model: 'gpt-image-2.5-sunburst' } });
         expect(meta.ref.prompt).toContain('taza de café');
         await openAi(page);
@@ -121,7 +121,7 @@ test.describe('IA del Estudio', { tag: '@responsive' }, () => {
         const failing = quotaPanel.getByRole('listitem').filter({ hasText: 'e2e-quota' });
         await expect(failing.getByRole('status')).toHaveText('En cola');
         await expect(quota).toHaveText(`Cuota compartida de hoy: quedan ${Number(initial[1]) - 1} de ${initial[2]}.`);
-        expect(runLatestJob(brand.id)).toMatch(/JOB:\d+:failed/);
+        expect(runLatestJob(brand.id)).toMatch(/JOB:[a-f0-9-]{36}:failed/);
         await expect(failing.getByRole('status')).toHaveText('Error', { timeout: 15_000 });
         await expect(failing.getByRole('alert')).toContainText('Se agotó la cuota o el saldo de la cuenta del proveedor de IA');
         await expect(quota).toHaveText(`Cuota compartida de hoy: ${initial[0]}.`);
@@ -137,7 +137,7 @@ test.describe('IA del Estudio', { tag: '@responsive' }, () => {
         await edit.getByRole('button', { name: 'Rellenar una zona', exact: true }).click();
         const editJob = edit.getByRole('listitem').filter({ hasText: 'Añade un vapor' });
         await expect(editJob.getByRole('status')).toHaveText('En cola');
-        expect(runLatestJob(brand.id)).toMatch(/JOB:\d+:ready/);
+        expect(runLatestJob(brand.id)).toMatch(/JOB:[a-f0-9-]{36}:ready/);
         await expect(editJob.getByRole('status')).toHaveText('Listo', { timeout: 15_000 });
 
         // 7. Alt text con Claude (falso) para una imagen de la biblioteca.
@@ -178,7 +178,7 @@ test.describe('IA del Estudio', { tag: '@responsive' }, () => {
         await expect(firstRow).toContainText('producto: producto de Café');
         await firstRow.getByRole('button', { name: 'Crear diseño' }).click();
         await expect(firstRow.getByRole('link', { name: 'Abrir diseño creado' })).toBeVisible();
-        const created = artisan(String.raw`$d = App\Models\Studio\Design::withoutUserScope()->where('brand_id', ${brand.id})->where('is_template', false)->where('name', 'Café')->firstOrFail(); echo json_encode($d->document['pages'][0]['elements']);`);
+        const created = artisan(String.raw`$d = App\Models\Studio\Design::withoutUserScope()->where('brand_id', App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail()->id)->where('is_template', false)->where('name', 'Café')->firstOrFail(); echo json_encode($d->document['pages'][0]['elements']);`);
         expect(JSON.parse(created)[0].text).toBe('Oferta producto de Café');
         await axeClean(page);
         await expectNoOverflow(page);

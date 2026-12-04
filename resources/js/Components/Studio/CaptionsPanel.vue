@@ -7,7 +7,7 @@ import { downloadBlob } from '@/Studio/download';
 import { STUDIO_DOCUMENT_COLORS } from '@/Studio/document';
 import { studioRequest } from '@/Studio/api';
 import AiNotConfigured from '@/Components/AiNotConfigured.vue';
-const props = defineProps({ document: Object, time: Number, duration: Number, apply: Function, disabled: Boolean, fonts: Array, brandId: Number });
+const props = defineProps({ document: Object, time: Number, duration: Number, apply: Function, disabled: Boolean, fonts: Array, brandId: String });
 const emit = defineEmits(['seek']);
 const error = ref(''), warnings = ref([]), saving = ref(false), selectedId = ref(''), query = ref(''), page = ref(1), mode = ref('append'), offset = ref(0);
 const captions = computed(() => props.document.timeline.captions);
@@ -65,7 +65,7 @@ function patchStyle(key, value) {
 function chooseFont(value) {
     const next = { ...style.value };
     if (value.startsWith('id:')) {
-        const font = props.fonts?.find(font => font.id === Number(value.slice(3)));
+        const font = props.fonts?.find(font => font.id === value.slice(3));
         if (!font) { error.value = 'La tipografía no está disponible.'; return; }
         next.font_id = font.id; next.fontFamily = font.family;
     } else { delete next.font_id; next.fontFamily = value; }

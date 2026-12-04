@@ -14,17 +14,17 @@ test.afterEach(async ({ page }) => {
     expect(browserErrors.get(page) ?? []).toEqual([]);
 });
 
-async function createDesign(page: Page, brandId: number, name: string) {
+async function createDesign(page: Page, brandId: string, name: string) {
     await page.goto(`/studio?brand_id=${brandId}`);
     await page.getByRole('button', { name: 'Nuevo diseño', exact: true }).click();
     const creation = page.getByRole('dialog', { name: 'Nuevo diseño', exact: true });
     await creation.getByLabel('Nombre', { exact: true }).fill(name);
     await creation.getByRole('button', { name: 'Crear diseño', exact: true }).click();
-    await expect(page).toHaveURL(/\/studio\/designs\/\d+\/edit$/);
+    await expect(page).toHaveURL(/\/studio\/designs\/[a-f0-9-]{36}\/edit$/);
     await expect(page.getByRole('button', { name: 'Añadir texto', exact: true })).toBeEnabled();
 }
 
-async function readDesign(page: Page, id: number) {
+async function readDesign(page: Page, id: string) {
     return page.evaluate(async designId => {
         const response = await fetch(`/studio/designs/${designId}`, { headers: { Accept: 'application/json' } });
         if (!response.ok) throw new Error(`Design read failed: ${response.status}`);
@@ -39,7 +39,7 @@ test('Studio automation: own template substitutes literal fields in an independe
     try {
         await loginAs(page, user);
         await createDesign(page, brand.id, 'Original de campaña');
-        const originalId = Number(page.url().match(/designs\/(\d+)/)![1]);
+        const originalId = page.url().match(/designs\/([a-f0-9-]{36})/)![1];
         await page.getByRole('button', { name: 'Añadir texto', exact: true }).click();
         await page.getByRole('tab', { name: 'Propiedades', exact: true }).click();
         await page.getByLabel('Contenido del texto', { exact: true }).fill('Hola, {{nombre}}');
@@ -48,7 +48,7 @@ test('Studio automation: own template substitutes literal fields in an independe
         await page.getByRole('button', { name: 'Guardar como plantilla', exact: true }).click();
         const templateDialog = page.getByRole('dialog', { name: 'Guardar como plantilla', exact: true });
         await templateDialog.getByLabel('Nombre de la plantilla', { exact: true }).fill('Saludo reutilizable');
-        const saved = page.waitForResponse(response => /\/studio\/designs\/\d+\/template$/.test(new URL(response.url()).pathname) && response.request().method() === 'POST');
+        const saved = page.waitForResponse(response => /\/studio\/designs\/[a-f0-9-]{36}\/template$/.test(new URL(response.url()).pathname) && response.request().method() === 'POST');
         await templateDialog.getByRole('button', { name: 'Guardar plantilla', exact: true }).click();
         const savedResponse = await saved;
         expect(savedResponse.status()).toBe(201);
@@ -66,7 +66,7 @@ test('Studio automation: own template substitutes literal fields in an independe
         await instantiate.getByLabel('Campo nombre', { exact: true }).fill(literal);
         await instantiate.getByRole('button', { name: 'Crear diseño', exact: true }).click();
         await expect(page.getByLabel('Nombre del diseño', { exact: true })).toHaveValue('Saludo de noviembre');
-        const instanceId = Number(page.url().match(/designs\/(\d+)/)![1]);
+        const instanceId = page.url().match(/designs\/([a-f0-9-]{36})/)![1];
         expect(instanceId).not.toBe(originalId);
         expect(instanceId).not.toBe(ownTemplate.id);
         expect((await readDesign(page, instanceId)).document.pages[0].elements[0].text).toBe(`Hola, ${literal}`);
@@ -100,7 +100,7 @@ test('Studio automation: brand styles, proportional resize and independent varia
     try {
         await loginAs(page, user);
         await createDesign(page, brand.id, 'Campaña adaptable');
-        const originalId = Number(page.url().match(/designs\/(\d+)/)![1]);
+        const originalId = page.url().match(/designs\/([a-f0-9-]{36})/)![1];
         await page.getByRole('button', { name: 'Añadir texto', exact: true }).click();
         await page.getByRole('button', { name: 'Guardar ahora', exact: true }).click();
         await expect(page.getByTestId('studio-save-status')).toHaveText('Guardado');
@@ -115,7 +115,7 @@ test('Studio automation: brand styles, proportional resize and independent varia
             context.fillStyle = '#cc5500'; context.fillRect(12, 12, 24, 24);
             return canvas.toDataURL('image/png').split(',')[1];
         });
-        const logoRegistered = page.waitForResponse(response => /\/brands\/\d+\/studio\/assets$/.test(new URL(response.url()).pathname) && response.request().method() === 'POST');
+        const logoRegistered = page.waitForResponse(response => /\/brands\/[a-f0-9-]{36}\/studio\/assets$/.test(new URL(response.url()).pathname) && response.request().method() === 'POST');
         await page.getByLabel('Subir recursos de marca', { exact: true }).setInputFiles({ name: 'logo-marca.png', mimeType: 'image/png', buffer: Buffer.from(logoBytes, 'base64') });
         const registered = await logoRegistered;
         expect(registered.status()).toBe(201);
@@ -128,14 +128,14 @@ test('Studio automation: brand styles, proportional resize and independent varia
         await kit.getByLabel('Paleta de colores').fill('#224466, #cc5500, #fff8ed');
         await kit.getByLabel('Tipografías').fill('Georgia');
         await kit.getByLabel('Logo de marca logo-marca.png', { exact: true }).check();
-        const updatedKit = page.waitForResponse(response => /\/brands\/\d+\/studio\/brand-kit$/.test(new URL(response.url()).pathname) && response.request().method() === 'PUT');
+        const updatedKit = page.waitForResponse(response => /\/brands\/[a-f0-9-]{36}\/studio\/brand-kit$/.test(new URL(response.url()).pathname) && response.request().method() === 'PUT');
         await kit.getByRole('button', { name: 'Guardar identidad', exact: true }).click();
         const kitResponse = await updatedKit;
         expect(kitResponse.status()).toBe(200);
         expect((await kitResponse.json()).kit.logos).toEqual([logo.id]);
         await expect(kit.getByText('Identidad guardada.', { exact: true })).toBeVisible();
         await page.goto(`/studio/designs/${originalId}/edit`);
-        const apply = page.waitForResponse(response => /\/studio\/designs\/\d+\/apply-kit$/.test(new URL(response.url()).pathname) && response.request().method() === 'POST');
+        const apply = page.waitForResponse(response => /\/studio\/designs\/[a-f0-9-]{36}\/apply-kit$/.test(new URL(response.url()).pathname) && response.request().method() === 'POST');
         await page.getByRole('button', { name: 'Aplicar identidad de marca', exact: true }).click();
         expect((await apply).status()).toBe(200);
         await expect(page.getByTestId('studio-save-status')).toHaveText('Guardado');
@@ -162,7 +162,7 @@ test('Studio automation: brand styles, proportional resize and independent varia
         await page.getByLabel('Ancho del diseño', { exact: true }).fill('540');
         await page.getByLabel('Alto del diseño', { exact: true }).fill('1080');
         await page.getByLabel('Adaptación al redimensionar', { exact: true }).selectOption('contain');
-        const resized = page.waitForResponse(response => /\/studio\/designs\/\d+\/resize$/.test(new URL(response.url()).pathname) && response.request().method() === 'POST');
+        const resized = page.waitForResponse(response => /\/studio\/designs\/[a-f0-9-]{36}\/resize$/.test(new URL(response.url()).pathname) && response.request().method() === 'POST');
         await page.getByRole('button', { name: 'Aplicar tamaño', exact: true }).click();
         expect((await resized).status()).toBe(200);
         await expect(page.getByTestId('studio-save-status')).toHaveText('Guardado');
@@ -174,14 +174,14 @@ test('Studio automation: brand styles, proportional resize and independent varia
         await variants.getByLabel('Historia de Instagram', { exact: true }).check();
         await variants.getByLabel('Presentación / vídeo', { exact: true }).check();
         await variants.getByLabel('Adaptación del contenido', { exact: true }).selectOption('contain');
-        const created = page.waitForResponse(response => /\/studio\/designs\/\d+\/variants$/.test(new URL(response.url()).pathname) && response.request().method() === 'POST');
+        const created = page.waitForResponse(response => /\/studio\/designs\/[a-f0-9-]{36}\/variants$/.test(new URL(response.url()).pathname) && response.request().method() === 'POST');
         await variants.getByRole('button', { name: 'Crear variantes', exact: true }).click();
         const response = await created;
         expect(response.status()).toBe(201);
         const copies = (await response.json()).designs;
         expect(copies).toHaveLength(2);
         expect(copies.map((design: { document: { width: number; height: number } }) => [design.document.width, design.document.height])).toEqual([[1080, 1920], [1920, 1080]]);
-        expect(new Set(copies.map((design: { id: number }) => design.id)).size).toBe(2);
+        expect(new Set(copies.map((design: { id: string }) => design.id)).size).toBe(2);
         const original = await readDesign(page, originalId);
         expect([original.document.width, original.document.height]).toEqual([540, 1080]);
         const portrait = copies[0];

@@ -9,7 +9,7 @@ import { useConfirm } from '@/Composables/useConfirm';
 
 const ask = useConfirm();
 
-const props = defineProps({ modelValue: Boolean, brandId: Number });
+const props = defineProps({ modelValue: Boolean, brandId: String });
 const emit = defineEmits(['update:modelValue', 'changed']);
 const rows = ref([]);
 const pagination = ref({ current_page: 1, last_page: 1, total: 0 });

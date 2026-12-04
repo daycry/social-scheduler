@@ -43,7 +43,7 @@ function fakeBatchRenderer(?Closure $failWhen = null): void
 function runRenders(array $exports): void
 {
     foreach ($exports as $export) {
-        app(StudioRenderer::class)->render($export['id']);
+        app(StudioRenderer::class)->render(DesignExport::withoutUserScope()->where('uuid', $export['id'])->firstOrFail()->id);
     }
 }
 
@@ -110,7 +110,7 @@ test('after a partial failure only the failed formats are rendered again and not
     expect($second['created'])->toBe(1)->and($second['reused'])->toBe(2);
     Queue::assertPushed(RenderStudioDesign::class, 4);
     fakeBatchRenderer();
-    app(StudioRenderer::class)->render(collect($second['exports'])->firstWhere('status', 'pending')['id']);
+    runRenders([collect($second['exports'])->firstWhere('status', 'pending')]);
     expect(MediaAsset::ownedBy($this->user->id)->count())->toBe(3)
         ->and(DesignExport::ownedBy($this->user->id)->where('status', 'ready')->count())->toBe(3);
     // La exportación fallida no se vuelve a reutilizar ni aparece como parte del lote.
@@ -122,8 +122,9 @@ test('an export whose library file was deleted is rendered again instead of reus
     fakeBatchRenderer();
     runRenders($first['exports']);
     $mediaId = DesignExport::ownedBy($this->user->id)->orderBy('id')->first()->media_ids[0];
-    StudioAsset::withoutUserScope()->where('media_asset_id', $mediaId)->delete();
-    MediaAsset::ownedBy($this->user->id)->whereKey($mediaId)->delete();
+    $media = MediaAsset::ownedBy($this->user->id)->whereUuid($mediaId)->firstOrFail();
+    StudioAsset::withoutUserScope()->where('media_asset_id', $media->id)->delete();
+    $media->delete();
 
     $second = $this->batch->start($this->user, $this->design, $this->request);
 
@@ -143,8 +144,8 @@ test('a different revision, mode, format or size is a different batch', function
 
 test('the batch applies the brand watermark to every file when it is active', function () {
     $logo = redLogo($this->user, $this->brand);
-    app(StudioService::class)->updateKit($this->user, $this->brand, ['logos' => [$logo->id],
-        'watermark' => ['enabled' => true, 'logo_id' => $logo->id, 'position' => 'bottom-right', 'opacity' => 100, 'size' => 20, 'margin' => 5]]);
+    app(StudioService::class)->updateKit($this->user, $this->brand, ['logos' => [$logo->uuid],
+        'watermark' => ['enabled' => true, 'logo_id' => $logo->uuid, 'position' => 'bottom-right', 'opacity' => 100, 'size' => 20, 'margin' => 5]]);
     $withMark = $this->batch->start($this->user, $this->design, $this->request);
     $without = $this->batch->start($this->user, $this->design, ['watermark' => false] + $this->request);
     fakeBatchRenderer();
@@ -153,7 +154,7 @@ test('the batch applies the brand watermark to every file when it is active', fu
 
     expect($withMark['created'])->toBe(3)->and($without['created'])->toBe(3);
     foreach (DesignExport::ownedBy($this->user->id)->orderBy('id')->get() as $index => $export) {
-        $media = MediaAsset::withoutUserScope()->findOrFail($export->media_ids[0]);
+        $media = MediaAsset::withoutUserScope()->where('uuid', $export->media_ids[0])->firstOrFail();
         $image = imagecreatefromstring(Storage::disk($media->disk)->get($media->path));
         $corner = imagecolorat($image, $media->width - 8, $media->height - 8);
         $top = imagecolorat($image, 2, 2);
@@ -191,7 +192,7 @@ test('a batch does not exceed the active export limit of the user', function () 
 
 test('a format that fails validation rolls the whole creation back so a batch is never half created', function () {
     $logo = redLogo($this->user, $this->brand);
-    app(StudioService::class)->updateKit($this->user, $this->brand, ['logos' => [$logo->id], 'watermark' => ['enabled' => true, 'logo_id' => $logo->id]]);
+    app(StudioService::class)->updateKit($this->user, $this->brand, ['logos' => [$logo->uuid], 'watermark' => ['enabled' => true, 'logo_id' => $logo->uuid]]);
     // El segundo formato (64 megapíxeles) no admite marca de agua: falla después de que el primero ya se creara dentro de la transacción.
     $request = ['formats' => [['width' => 100, 'height' => 100], ['width' => 8000, 'height' => 8000]]] + $this->request;
 

@@ -39,10 +39,10 @@ class ConnectionController extends Controller
         $pending = OAuthController::pending($request, $brand);
 
         return Inertia::render('Brands/Connections', [
-            'brand' => $brand->only(['id', 'name', 'timezone']),
+            'brand' => (['id' => $brand->uuid] + $brand->only(['name', 'timezone'])),
             // Lista explicita de campos: los tokens nunca llegan al navegador.
             'accounts' => $this->accounts->listForBrand($request->user(), $brand)->map(fn (SocialAccount $a) => [
-                'id' => $a->id,
+                'id' => $a->uuid,
                 'network' => $a->network->value,
                 'network_label' => $a->network->label(),
                 'provider' => $a->network->provider(),

@@ -94,7 +94,7 @@ class HashtagStats
         $tags = array_slice($tags, 0, $limit);
 
         return [
-            'brand_id' => $brand->id,
+            'brand_id' => $brand->uuid,
             'network' => $network?->value,
             'available' => $tags !== [],
             'reason' => $tags === [] ? 'Aún no hay datos suficientes: publica con hashtags y espera a tener métricas.' : null,

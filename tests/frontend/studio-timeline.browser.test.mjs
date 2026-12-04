@@ -48,13 +48,13 @@ before(async () => {
 
 test('real video retains source phase, playback rate, loop and gain metadata across Canvas edits', async () => {
     const document = validateDocument({ schema_version: 2, width: 320, height: 180, timeline: { fps: 30, audio_tracks: [] },
-        pages: [{ id: 'one', background: '#ffffff', duration: 4, elements: [newElement('video', { id: 'clip', asset_id: 1,
+        pages: [{ id: 'one', background: '#ffffff', duration: 4, elements: [newElement('video', { id: 'clip', asset_id: '01938900-0000-7000-8000-000000000001',
             width: 64, height: 64, trimStart: 0.2, trimEnd: 2.5, timing: { start: 0.5, duration: 3 },
             sourceOffset: 0.25, playbackRate: 1.5, loop: true, gainPoints: [{ time: 0, value: 0.5 }, { time: 3, value: 1 }] })] }] });
     const result = await page.evaluate(async doc => {
         const element = document.createElement('canvas'); document.body.append(element);
         const editor = await StudioTemporalCanvas.createStudioCanvas(element, { document: doc,
-            assets: [{ id: 1, kind: 'video', width: 64, height: 64, status: 'listo', studio_url: 'http://timeline-testing.invalid/clip.mp4' }] });
+            assets: [{ id: '01938900-0000-7000-8000-000000000001', kind: 'video', width: 64, height: 64, status: 'listo', studio_url: 'http://timeline-testing.invalid/clip.mp4' }] });
         try {
             const video = editor.canvas.getObjects()[0].studioVideo;
             const loaded = { time: video.currentTime, rate: video.playbackRate, duration: video.duration,
@@ -72,7 +72,7 @@ after(async () => { await browser?.close(); });
 
 test('a path mask clips successive decoded video frames inside a group', async () => {
     const mask = { type: 'path', d: 'M0 0 H32 V64 H0 Z' };
-    const clip = newElement('video', { id: 'clip', asset_id: 1, muted: true, x: 0, y: 0, width: 64, height: 64, mask });
+    const clip = newElement('video', { id: 'clip', asset_id: '01938900-0000-7000-8000-000000000001', muted: true, x: 0, y: 0, width: 64, height: 64, mask });
     const group = newElement('group', { x: 80, y: 0, width: 64, height: 64, elements: [clip] });
     const design = validateDocument({ schema_version: 2, width: 160, height: 80, timeline: { fps: 30, audio_tracks: [] },
         pages: [{ id: 'one', background: '#ffffff', duration: 3, elements: [group] }] });
@@ -80,7 +80,7 @@ test('a path mask clips successive decoded video frames inside a group', async (
         const element = document.createElement('canvas');
         document.body.append(element);
         const editor = await StudioTemporalCanvas.createStudioCanvas(element, { document: doc,
-            assets: [{ id: 1, kind: 'video', width: 64, height: 64, status: 'listo', studio_url: 'http://timeline-testing.invalid/clip.mp4' }] });
+            assets: [{ id: '01938900-0000-7000-8000-000000000001', kind: 'video', width: 64, height: 64, status: 'listo', studio_url: 'http://timeline-testing.invalid/clip.mp4' }] });
         try {
             const scene = editor.canvas.getElement().getContext('2d');
             const outside = () => [...scene.getImageData(120, 32, 1, 1).data];
@@ -110,12 +110,12 @@ test('preview loads only resources in the effective window and releases inactive
         const base = { x: 0, y: 0, width: 64, height: 64, scaleX: 1, scaleY: 1, rotation: 0, opacity: 1, visible: true, locked: false };
         const doc = { schema_version: 2, width: 320, height: 180, timeline: { fps: 30, audio_tracks: [] }, pages: [{ id: 'one', duration: 5, background: '#ffffff', elements: [
             { ...base, id: 'title', type: 'rect', fill: '#ff0000' },
-            ...Array.from({ length: 8 }, (_, i) => ({ ...base, id: `future_${i}`, type: 'video', asset_id: i + 1, muted: true, trimEnd: 3, timing: { start: 4, duration: 1 } })),
+            ...Array.from({ length: 8 }, (_, i) => ({ ...base, id: `future_${i}`, type: 'video', asset_id: `01938900-0000-7000-8000-${String(i + 1).padStart(12, '0')}`, muted: true, trimEnd: 3, timing: { start: 4, duration: 1 } })),
         ] }] };
         let preview;
         try {
             preview = await StudioTimelinePreview.createTimelinePreview(output, { document: doc,
-                assets: Array.from({ length: 8 }, (_, i) => ({ id: i + 1, status: 'listo', kind: 'video', studio_url: `http://timeline-testing.invalid/clip.mp4?future=${i}` })) });
+                assets: Array.from({ length: 8 }, (_, i) => ({ id: `01938900-0000-7000-8000-${String(i + 1).padStart(12, '0')}`, status: 'listo', kind: 'video', studio_url: `http://timeline-testing.invalid/clip.mp4?future=${i}` })) });
             await preview.seek(1); const before = nodes.length;
             await preview.seek(4.2); const during = nodes.length;
             await preview.seek(1); const released = nodes.every(node => node.paused && !node.getAttribute('src'));
@@ -133,7 +133,7 @@ test('timeline preview samples real video phase, inherited visibility and page t
         { id: 'first', background: '#ffffff', duration: 4, transition: { type: 'fade', duration: 1 }, elements: [
             newElement('rect', { id: 'red', x: 0, y: 0, width: 100, height: 100, fill: '#ff0000', timing: { start: 1, duration: 2 } }),
             newElement('group', { id: 'window', x: 120, y: 0, width: 64, height: 64, timing: { start: 1, duration: 2 }, elements: [
-                newElement('video', { id: 'video', x: 0, y: 0, width: 64, height: 64, asset_id: 1, trimStart: 0.2, trimEnd: 2.5,
+                newElement('video', { id: 'video', x: 0, y: 0, width: 64, height: 64, asset_id: '01938900-0000-7000-8000-000000000001', trimStart: 0.2, trimEnd: 2.5,
                     sourceOffset: 0.25, playbackRate: 1.5, loop: true, muted: true }),
             ] }),
         ] },
@@ -143,7 +143,7 @@ test('timeline preview samples real video phase, inherited visibility and page t
         const output = document.createElement('canvas'); document.body.append(output);
         const original = JSON.stringify(doc);
         const preview = await StudioTimelinePreview.createTimelinePreview(output, { document: doc,
-            assets: [{ id: 1, kind: 'video', width: 64, height: 64, status: 'listo', studio_url: 'http://timeline-testing.invalid/clip.mp4' }] });
+            assets: [{ id: '01938900-0000-7000-8000-000000000001', kind: 'video', width: 64, height: 64, status: 'listo', studio_url: 'http://timeline-testing.invalid/clip.mp4' }] });
         const pixel = () => Array.from(output.getContext('2d').getImageData(20, 20, 1, 1).data);
         try {
             await preview.seek(0.5); const before = pixel();
@@ -193,12 +193,12 @@ test('Canvas edits, selection and copy preserve temporal metadata from a stored 
 
 test('legacy v1 keeps its existing clamped video poster when only trimStart was saved beyond the source', async () => {
     const document = validateDocument({ schema_version: 1, width: 320, height: 180,
-        pages: [{ id: 'one', background: '#ffffff', duration: 5, elements: [newElement('video', { id: 'legacy_clip', asset_id: 1,
+        pages: [{ id: 'one', background: '#ffffff', duration: 5, elements: [newElement('video', { id: 'legacy_clip', asset_id: '01938900-0000-7000-8000-000000000001',
             width: 64, height: 64, trimStart: 9, trimEnd: null })] }] });
     const result = await page.evaluate(async doc => {
         const element = document.createElement('canvas'); document.body.append(element);
         const editor = await StudioTemporalCanvas.createStudioCanvas(element, { document: doc,
-            assets: [{ id: 1, kind: 'video', width: 64, height: 64, status: 'listo', studio_url: 'http://timeline-testing.invalid/clip.mp4' }] });
+            assets: [{ id: '01938900-0000-7000-8000-000000000001', kind: 'video', width: 64, height: 64, status: 'listo', studio_url: 'http://timeline-testing.invalid/clip.mp4' }] });
         try { return { time: editor.canvas.getObjects()[0].studioVideo.currentTime, clip: editor.serializePage()[0] }; }
         finally { await editor.destroy(); element.remove(); }
     }, document);
@@ -209,7 +209,7 @@ test('legacy v1 keeps its existing clamped video poster when only trimStart was 
 });
 
 test('ungroup keeps the effective temporal window and clips video phase and gain without losing subframe intersections', async () => {
-    const clip = newElement('video', { id: 'nested_video', asset_id: 1, x: 0, y: 0, width: 64, height: 64,
+    const clip = newElement('video', { id: 'nested_video', asset_id: '01938900-0000-7000-8000-000000000001', x: 0, y: 0, width: 64, height: 64,
         trimStart: 0.2, trimEnd: 2.5, sourceOffset: 0.25, playbackRate: 1.5, loop: true,
         gainPoints: [{ time: 0, value: 0.5 }, { time: 5, value: 1 }] });
     const group = newElement('group', { id: 'group', x: 0, y: 0, width: 64, height: 64, timing: { start: 1, duration: 2 },
@@ -219,7 +219,7 @@ test('ungroup keeps the effective temporal window and clips video phase and gain
     const result = await page.evaluate(async doc => {
         const element = document.createElement('canvas'); document.body.append(element);
         const editor = await StudioTemporalCanvas.createStudioCanvas(element, { document: doc,
-            assets: [{ id: 1, kind: 'video', width: 64, height: 64, status: 'listo', studio_url: 'http://timeline-testing.invalid/clip.mp4' }] });
+            assets: [{ id: '01938900-0000-7000-8000-000000000001', kind: 'video', width: 64, height: 64, status: 'listo', studio_url: 'http://timeline-testing.invalid/clip.mp4' }] });
         try { editor.select(['group']); editor.ungroup(); return editor.serializePage(); }
         finally { await editor.destroy(); element.remove(); }
     }, doc);

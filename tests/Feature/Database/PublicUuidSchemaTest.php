@@ -82,6 +82,6 @@ test('new users, passkeys and Sanctum tokens receive UUIDs with integer ids in t
         $model->refresh();
         expect(Str::isUuid($model->uuid, 7))->toBeTrue()
             ->and($model->getKey())->toBeInt()
-            ->and($model->toArray())->toHaveKey('id', $model->getKey())->not->toHaveKey('uuid');
+            ->and($model->toArray())->toHaveKey('id', $model->uuid)->not->toHaveKey('uuid');
     }
 });

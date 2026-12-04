@@ -7,7 +7,7 @@ use Illuminate\Notifications\Notification;
 /** Avisa (una sola vez) de que el formulario de contacto de un sitio llego al tope y empieza a descartar los mensajes mas antiguos (T-15). */
 class SiteMessagesFull extends Notification
 {
-    public function __construct(public readonly int $siteId, public readonly string $title, public readonly int $limit) {}
+    public function __construct(public readonly string $siteId, public readonly string $title, public readonly int $limit) {}
 
     /** @return list<string> */
     public function via(object $notifiable): array

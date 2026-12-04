@@ -4,17 +4,19 @@ namespace App\Http\Controllers\Studio;
 
 use App\Http\Controllers\Controller;
 use App\Models\Studio\DesignExport;
+use App\Models\User;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class StudioExportDownloadController extends Controller
 {
     /** The temporary signature grants access to one export; no cookie or API token is forwarded. */
-    public function __invoke(int $export, int $owner): StreamedResponse
+    public function __invoke(string $export, string $owner): StreamedResponse
     {
-        $record = DesignExport::ownedBy($owner)->where('status', 'ready')->findOrFail($export);
+        $ownerId = User::query()->where('uuid', $owner)->firstOrFail()->id;
+        $record = DesignExport::ownedBy($ownerId)->where('status', 'ready')->where('uuid', $export)->firstOrFail();
         abort_unless($record->disk === 'local' && is_string($record->path)
-            && str_starts_with($record->path, 'studio-exports/'.$owner.'/'.$record->id.'/')
+            && str_starts_with($record->path, 'studio-exports/'.$ownerId.'/'.$record->id.'/')
             && ! str_contains($record->path, '..'), 404);
         $disk = Storage::disk('local');
         abort_unless($disk->exists($record->path), 404);

@@ -15,20 +15,20 @@ import {
 test.describe('Duplicar publicación', { tag: '@responsive' }, () => {
     let origin: ComposerBrand;
     let destination: ComposerBrand;
-    let sourceId: number;
+    let sourceId: string;
     test.beforeEach(async ({ page }, info) => {
         const user = e2eUser(info.project.name);
         cleanComposerBrands(user.email);
         origin = seedComposerBrand(user.email, `duplicate-origin-${stamp()}`);
         destination = seedComposerBrand(user.email, `duplicate-destination-${stamp()}`);
-        const output = artisan(String.raw`$b=App\Models\Brand::withoutUserScope()->findOrFail(${origin.id});
+        const output = artisan(String.raw`$b=App\Models\Brand::withoutUserScope()->where('uuid', '${origin.id}')->firstOrFail();
             $u=App\Models\User::findOrFail($b->user_id);
             $a=App\Models\SocialAccount::ownedBy($u->id)->where('brand_id',$b->id)->where('network','facebook')->firstOrFail();
             $p=App\Models\Post::factory()->for($u)->for($b)->create(['text'=>'Original para duplicar','status'=>App\Enums\PostStatus::Published,'scheduled_at'=>now()->subDay()]);
             $t=App\Models\PostTarget::factory()->for($u)->for($p)->create(['social_account_id'=>$a->id,'network'=>App\Connectors\Network::Facebook,'content_type'=>App\Enums\ContentType::FacebookText,'status'=>App\Enums\PostStatus::Published,'published_at'=>now()->subDay(),'external_id'=>'original-published']);
             App\Models\PostMetricSnapshot::withoutUserScope()->create(['user_id'=>$u->id,'post_target_id'=>$t->id,'social_account_id'=>$a->id,'network'=>'facebook','date'=>now()->subDay()->toDateString(),'metrics'=>array_replace(App\Analytics\Metric::blankPost(),[App\Analytics\Metric::INTERACTIONS=>42])]);
-            echo 'POST:'.$p->id;`);
-        sourceId = Number(output.match(/POST:(\d+)/)![1]);
+            echo 'POST:'.$p->uuid;`);
+        sourceId = output.match(/POST:([a-f0-9-]{36})/)![1];
         await loginAs(page, user);
     });
     test.afterEach(async ({}, info) => cleanComposerBrands(e2eUser(info.project.name).email));
@@ -48,9 +48,9 @@ test.describe('Duplicar publicación', { tag: '@responsive' }, () => {
         await axeSeriousCritical(page, 'Diálogo de duplicación');
         await dialog.getByRole('button', { name: 'Crear borrador duplicado', exact: true }).click();
         await page.waitForURL(
-            (url) => /\/posts\/\d+\/edit$/.test(url.pathname) && !url.pathname.includes(`/posts/${sourceId}/`),
+            (url) => /\/posts\/[a-f0-9-]{36}\/edit$/.test(url.pathname) && !url.pathname.includes(`/posts/${sourceId}/`),
         );
-        const copyId = Number(new URL(page.url()).pathname.match(/posts\/(\d+)/)![1]);
+        const copyId = new URL(page.url()).pathname.match(/posts\/([a-f0-9-]{36})/)![1];
         await expect(page.locator('#text')).toHaveValue('Original para duplicar');
         await expect(
             page.getByRole('heading', { name: `Editar publicación · ${destination.name}`, exact: true }),
@@ -71,7 +71,7 @@ test.describe('Duplicar publicación', { tag: '@responsive' }, () => {
         await expect(page.locator('#text')).toHaveValue('Solo cambia el duplicado');
         await expect(page.getByRole('button', { name: 'Duplicar', exact: true })).toBeEnabled();
         const state = artisan(
-            String.raw`$s=App\Models\Post::withoutUserScope()->findOrFail(${sourceId}); $c=App\Models\Post::withoutUserScope()->findOrFail(${copyId}); $t=$c->targets()->sole(); echo 'STATE:'.json_encode(['original_text'=>$s->text,'original_status'=>$s->status->value,'copy_text'=>$c->text,'copy_status'=>$c->status->value,'copy_scheduled'=>$c->scheduled_at,'brand_id'=>$c->brand_id,'external_id'=>$t->external_id,'metrics'=>App\Models\PostMetricSnapshot::withoutUserScope()->where('post_target_id',$t->id)->count(),'original_metrics'=>App\Models\PostMetricSnapshot::withoutUserScope()->whereIn('post_target_id',$s->targets()->pluck('id'))->count()]);`,
+            String.raw`$s=App\Models\Post::withoutUserScope()->where('uuid', '${sourceId}')->firstOrFail(); $c=App\Models\Post::withoutUserScope()->where('uuid', '${copyId}')->firstOrFail(); $t=$c->targets()->sole(); echo 'STATE:'.json_encode(['original_text'=>$s->text,'original_status'=>$s->status->value,'copy_text'=>$c->text,'copy_status'=>$c->status->value,'copy_scheduled'=>$c->scheduled_at,'brand_id'=>$c->brand()->firstOrFail()->uuid,'external_id'=>$t->external_id,'metrics'=>App\Models\PostMetricSnapshot::withoutUserScope()->where('post_target_id',$t->id)->count(),'original_metrics'=>App\Models\PostMetricSnapshot::withoutUserScope()->whereIn('post_target_id',$s->targets()->pluck('id'))->count()]);`,
         );
         expect(JSON.parse(state.match(/STATE:(\{.*\})/)![1])).toEqual({
             original_text: 'Original para duplicar',
@@ -91,7 +91,7 @@ test.describe('Duplicar publicación', { tag: '@responsive' }, () => {
         page,
     }) => {
         artisan(
-            String.raw`$p=App\Models\Post::withoutUserScope()->findOrFail(${sourceId}); $p->forceFill(['status'=>App\Enums\PostStatus::Draft,'scheduled_at'=>null])->save(); $p->targets()->get()->each(fn($t)=>$t->forceFill(['status'=>App\Enums\PostStatus::Draft])->save());`,
+            String.raw`$p=App\Models\Post::withoutUserScope()->where('uuid', '${sourceId}')->firstOrFail(); $p->forceFill(['status'=>App\Enums\PostStatus::Draft,'scheduled_at'=>null])->save(); $p->targets()->get()->each(fn($t)=>$t->forceFill(['status'=>App\Enums\PostStatus::Draft])->save());`,
         );
         await page.goto(`/posts/${sourceId}/edit`);
         const button = page.getByRole('button', { name: 'Duplicar', exact: true });
@@ -106,7 +106,7 @@ test.describe('Duplicar publicación', { tag: '@responsive' }, () => {
         await expect(page.getByText('Guarda los cambios antes de duplicar.', { exact: true })).toBeVisible();
         await expectNoOverflow(page);
         const output = artisan(
-            String.raw`echo 'COUNT:'.App\Models\Post::withoutUserScope()->where('brand_id',${origin.id})->count();`,
+            String.raw`echo 'COUNT:'.App\Models\Post::withoutUserScope()->where('brand_id',App\Models\Brand::withoutUserScope()->where('uuid', '${origin.id}')->firstOrFail()->id)->count();`,
         );
         expect(output).toContain('COUNT:1');
     });

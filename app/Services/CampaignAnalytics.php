@@ -47,7 +47,7 @@ class CampaignAnalytics
         $timezone = Brand::withoutUserScope()->whereKey($campaign->brand_id)->value('timezone') ?: 'UTC';
 
         $posts = $total === 0 ? [] : $postsQuery()->orderByDesc('id')->limit(self::MAX_POSTS)
-            ->selectRaw('id, status, scheduled_at, SUBSTR(text, 1, '.self::TEXT_READ.') as text_head')->toBase()->get()->all();
+            ->selectRaw('id, uuid, status, scheduled_at, SUBSTR(text, 1, '.self::TEXT_READ.') as text_head')->toBase()->get()->all();
         $targets = $total === 0 ? collect() : $this->targets($user, $postsQuery()->select('id'));
         $published = $targets->filter(fn ($t) => $t->status === PostStatus::Published->value);
 
@@ -74,7 +74,7 @@ class CampaignAnalytics
     private function targets(User $user, Builder $postIds)
     {
         return AnalyticsService::withLatestSnapshot(PostTarget::ownedBy($user)->whereIn('post_targets.post_id', $postIds), $user->id)
-            ->select('post_targets.id', 'post_targets.post_id', 'post_targets.network', 'post_targets.content_type', 'post_targets.status', 'post_targets.published_at', 'post_targets.external_url', 'pm.metrics as latest_metrics')
+            ->select('post_targets.id', 'post_targets.uuid', 'post_targets.post_id', 'post_targets.network', 'post_targets.content_type', 'post_targets.status', 'post_targets.published_at', 'post_targets.external_url', 'pm.metrics as latest_metrics')
             ->orderBy('post_targets.id')->toBase()->get();
     }
 
@@ -183,7 +183,7 @@ class CampaignAnalytics
             $at = $p->scheduled_at ? CarbonImmutable::parse($p->scheduled_at, 'UTC') : null;
 
             return [
-                'id' => (int) $p->id,
+                'id' => $p->uuid,
                 'text' => $p->text_head !== null && $p->text_head !== '' ? mb_strimwidth($p->text_head, 0, 140, '...') : null,
                 'status' => $status->value,
                 'status_label' => $status->label(),
@@ -196,7 +196,7 @@ class CampaignAnalytics
                     $status = PostStatus::from($t->status);
 
                     return [
-                        'id' => (int) $t->id,
+                        'id' => $t->uuid,
                         'network' => $t->network,
                         'content_type' => $t->content_type,
                         'status' => $status->value,

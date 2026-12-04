@@ -88,8 +88,8 @@ test('PublishNowEndpoint: exige sesion', function () {
 test('PublishNowEndpoint: el compositor envia publish_now sin fecha y se programa con la del servidor', function () {
     $this->actingAs($this->user)->post(route('brands.posts.store', $this->brand), [
         'text' => 'Ahora', 'schedule' => true, 'publish_now' => true, 'scheduled_at' => null, 'media' => [],
-        'targets' => [['account_id' => $this->fb->id, 'content_type' => 'facebook_text']],
-    ])->assertRedirect(route('calendar.index', ['brand_id' => $this->brand->id, 'view' => 'week', 'date' => '2026-11-01']));
+        'targets' => [['account_id' => $this->fb->uuid, 'content_type' => 'facebook_text']],
+    ])->assertRedirect(route('calendar.index', ['brand_id' => $this->brand->uuid, 'view' => 'week', 'date' => '2026-11-01']));
 
     $post = Post::withoutUserScope()->firstOrFail();
     expect($post->status)->toBe(PostStatus::Scheduled);
@@ -99,7 +99,7 @@ test('PublishNowEndpoint: el compositor envia publish_now sin fecha y se program
 test('PublishNowEndpoint: publish_now no admite scheduled_at a la vez', function () {
     $this->actingAs($this->user)->post(route('brands.posts.store', $this->brand), [
         'text' => 'Ahora', 'schedule' => true, 'publish_now' => true, 'scheduled_at' => '2026-12-01T10:00', 'media' => [],
-        'targets' => [['account_id' => $this->fb->id, 'content_type' => 'facebook_text']],
+        'targets' => [['account_id' => $this->fb->uuid, 'content_type' => 'facebook_text']],
     ])->assertSessionHasErrors('scheduled_at');
 
     expect(Post::withoutUserScope()->count())->toBe(0);
@@ -131,10 +131,10 @@ test('PublishNowEndpoint: el calendario marca can_publish_now solo en borradores
     $published->targets->first()->forceFill(['status' => PostStatus::Published])->save();
     $published->syncStatus();
 
-    $this->actingAs($this->user)->get(route('calendar.index', ['view' => 'list', 'brand_id' => $this->brand->id, 'date' => '2026-11-01']))
+    $this->actingAs($this->user)->get(route('calendar.index', ['view' => 'list', 'brand_id' => $this->brand->uuid, 'date' => '2026-11-01']))
         ->assertInertia(function ($page) use ($draft, $scheduled, $published) {
             $flags = collect($page->toArray()['props']['items'])->merge($page->toArray()['props']['undated'])->mapWithKeys(fn ($i) => [$i['id'] => $i['can_publish_now']]);
-            expect($flags[$draft->id])->toBeTrue()->and($flags[$scheduled->id])->toBeTrue()->and($flags[$published->id])->toBeFalse();
+            expect($flags[$draft->uuid])->toBeTrue()->and($flags[$scheduled->uuid])->toBeTrue()->and($flags[$published->uuid])->toBeFalse();
         });
 });
 

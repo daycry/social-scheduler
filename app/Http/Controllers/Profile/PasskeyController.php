@@ -59,27 +59,27 @@ class PasskeyController extends Controller
         // Credencial que sustituye a contraseña + 2FA: se avisa por correo (nombre, fecha, IP aproximada).
         $request->user()->notify(new PasskeyAdded($passkey->name, now()->format('d/m/Y H:i'), $request->ip()));
 
-        return response()->json(['id' => $passkey->id, 'name' => $passkey->name], 201);
+        return response()->json(['id' => $passkey->uuid, 'name' => $passkey->name], 201);
     }
 
     /** Renombra una passkey propia. */
-    public function update(PasskeyNameRequest $request, int $id): RedirectResponse|JsonResponse
+    public function update(PasskeyNameRequest $request, string $id): RedirectResponse|JsonResponse
     {
-        $passkey = $request->user()->passkeys()->findOrFail($id);
+        $passkey = $request->user()->passkeys()->where('uuid', $id)->firstOrFail();
         $passkey->forceFill(['name' => $request->validated('name')])->save();
 
         // El nombre lo pone el usuario: no se guarda en la auditoria, solo que se renombro.
         $this->audit->record($request->user(), 'auth.passkey.renamed', AuditLog::OK, 'passkey', $passkey->id, null, 'web');
 
         return $request->wantsJson()
-            ? response()->json(['id' => $passkey->id, 'name' => $passkey->name])
+            ? response()->json(['id' => $passkey->uuid, 'name' => $passkey->name])
             : back()->with('status', 'passkey-renamed');
     }
 
     /** Borra una passkey propia: deja de servir para entrar. */
-    public function destroy(Request $request, int $id): RedirectResponse|JsonResponse
+    public function destroy(Request $request, string $id): RedirectResponse|JsonResponse
     {
-        $passkey = $request->user()->passkeys()->findOrFail($id);
+        $passkey = $request->user()->passkeys()->where('uuid', $id)->firstOrFail();
         $this->passkeys->delete($request->user(), $passkey);
 
         return $request->wantsJson()

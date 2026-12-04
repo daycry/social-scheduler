@@ -10,19 +10,20 @@ use App\Support\TargetMedia;
 class PostPresenter
 {
     /** @return array<string, mixed> */
-    public function present(Post $post): array
+    public function present(Post $post, ?array $mediaUuids = null): array
     {
-        $post->loadMissing(['brand', 'campaign', 'targets', 'media']);
+        $post->loadMissing(['brand', 'campaign', 'series', 'targets.account', 'targets.mediaItems', 'media']);
         $tz = $post->brand?->timezone ?: 'UTC';
         $targets = $post->targets;
+        $mediaUuids = ($mediaUuids ?? TargetMedia::publicIds([$post])) + $post->media->pluck('uuid', 'id')->all();
 
         return [
-            'id' => $post->id,
-            'brand_id' => $post->brand_id,
+            'id' => $post->uuid,
+            'brand_id' => $post->brand?->uuid,
             'brand_name' => $post->brand?->name,
             'text' => $post->text,
             'notes' => $post->notes, // internas: nunca se publican
-            'campaign_id' => $post->campaign_id,
+            'campaign_id' => $post->campaign?->uuid,
             'campaign' => $post->campaign?->name,
             'status' => $post->status->value,
             'scheduled_at_utc' => $post->scheduled_at?->copy()->utc()->toIso8601String(),
@@ -31,12 +32,12 @@ class PostPresenter
             // Aprobacion (T-19): nulo = no requiere aprobacion.
             'approval_status' => $post->approval_status,
             'approval_comment' => $post->approval_comment,
-            'series_id' => $post->series_id,
+            'series_id' => $post->series?->uuid,
             'editable' => ! $targets->contains(fn (PostTarget $t) => $t->status->isInFlight() || $t->status->isFinal()),
-            'media_ids' => $post->media->pluck('id')->values()->all(),
+            'media_ids' => $post->media->pluck('uuid')->values()->all(),
             'targets' => $targets->map(fn (PostTarget $t) => [
-                'account_id' => $t->social_account_id,
-                'target_id' => $t->id,
+                'account_id' => $t->account?->uuid,
+                'target_id' => $t->uuid,
                 'network' => $t->network->value,
                 'content_type' => $t->content_type->value,
                 // `text` null = vinculado a la plantilla; `effective_text` es lo que realmente se publica en este destino.
@@ -48,8 +49,8 @@ class PostPresenter
                 'first_comment_error' => $t->first_comment_error,
                 'first_comment_may_exist' => $t->first_comment_sent_at !== null, // se intento enviar: puede existir en la red aunque el estado sea fallido
                 // Media del destino (T-17): `media` null = hereda la comun; `effective_media` es lo que realmente se publica (ids en orden con su alt y portada).
-                'media' => $t->media,
-                'effective_media' => TargetMedia::effective($t, $post->media->pluck('id')->all()),
+                'media' => TargetMedia::publicReferences($t->media, $mediaUuids),
+                'effective_media' => TargetMedia::publicReferences(TargetMedia::effective($t, $post->media->pluck('id')->all()), $mediaUuids),
                 'options' => $t->options ?? [],
                 'status' => $t->status->value,
                 'error_message' => $t->error_message,

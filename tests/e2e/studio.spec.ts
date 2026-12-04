@@ -13,8 +13,8 @@ test.beforeEach(async ({ page }, info) => {
         // Only the endpoints exercised for an expected conflict may emit a 409.
         const endpoint = new URL(message.location().url || 'http://localhost').pathname;
         const expectedConflict = /status of 409/.test(message.text()) && (
-            (info.title.includes('a stale revision') && /\/studio\/designs\/\d+$/.test(endpoint))
-            || (info.title.includes('el conflicto al guardar una plantilla') && /\/studio\/designs\/\d+\/template$/.test(endpoint))
+            (info.title.includes('a stale revision') && /\/studio\/designs\/[a-f0-9-]{36}$/.test(endpoint))
+            || (info.title.includes('el conflicto al guardar una plantilla') && /\/studio\/designs\/[a-f0-9-]{36}\/template$/.test(endpoint))
         );
         if (!expectedConflict) errors.push(`console: ${message.text()}`);
     });
@@ -42,7 +42,7 @@ test('Studio: fractional exports round to 21 pixels and register PNG JPEG WebP i
         await expect(dialog.getByText('21 × 21 px', { exact: true })).toBeVisible();
         for (const format of ['png', 'jpeg', 'webp']) {
             await dialog.getByLabel('Formato', { exact: true }).selectOption(format);
-            const registration = page.waitForResponse(response => /\/studio\/designs\/\d+\/exports$/.test(new URL(response.url()).pathname) && response.request().method() === 'POST');
+            const registration = page.waitForResponse(response => /\/studio\/designs\/[a-f0-9-]{36}\/exports$/.test(new URL(response.url()).pathname) && response.request().method() === 'POST');
             await dialog.getByRole('button', { name: 'Guardar en biblioteca', exact: true }).click();
             const response = await registration;
             expect(response.status()).toBe(201);
@@ -67,7 +67,7 @@ test.describe('Editor del Estudio', { tag: '@responsive' }, () => {
             const dialog = page.getByRole('dialog', { name: 'Nuevo diseño' });
             await dialog.getByLabel('Nombre', { exact: true }).fill('Lanzamiento de la marca');
             await dialog.getByRole('button', { name: 'Crear diseño', exact: true }).click();
-            await expect(page).toHaveURL(/\/studio\/designs\/\d+\/edit$/);
+            await expect(page).toHaveURL(/\/studio\/designs\/[a-f0-9-]{36}\/edit$/);
             await expect(page.getByLabel('Nombre del diseño', { exact: true })).toHaveValue('Lanzamiento de la marca');
             await page.getByRole('button', { name: 'Añadir texto', exact: true }).click();
             await page.getByRole('tab', { name: 'Propiedades', exact: true }).click();
@@ -81,7 +81,7 @@ test.describe('Editor del Estudio', { tag: '@responsive' }, () => {
             await page.screenshot({ path: info.outputPath('studio-editor.png'), fullPage: true });
 
             const fontsLoaded = page.waitForResponse(response =>
-                /\/brands\/\d+\/(?:studio\/fonts|design-fonts)$/.test(new URL(response.url()).pathname)
+                /\/brands\/[a-f0-9-]{36}\/(?:studio\/fonts|design-fonts)$/.test(new URL(response.url()).pathname)
                     && response.request().method() === 'GET',
             );
             await page.getByRole('button', { name: 'Tipografías de marca', exact: true }).click();
@@ -107,7 +107,7 @@ test.describe('Editor del Estudio', { tag: '@responsive' }, () => {
             // La primera acción de esta instancia del editor abre la exportación y crea el borrador.
             await page.reload();
             await page.getByRole('button', { name: 'Usar en publicación', exact: true }).click();
-            await expect(page).toHaveURL(/\/posts\/\d+\/edit$/);
+            await expect(page).toHaveURL(/\/posts\/[a-f0-9-]{36}\/edit$/);
             await expect(page.getByRole('button', { name: 'Quitar', exact: true })).toHaveCount(1);
             await expect(page.locator('aside img')).toBeVisible();
         } finally {
@@ -323,7 +323,7 @@ test.describe('Editor del Estudio', { tag: '@responsive' }, () => {
             await page.goto(`/studio?brand_id=${brand.id}`);
             await page.getByRole('button', { name: 'Nuevo diseño', exact: true }).click();
             await page.getByRole('dialog', { name: 'Nuevo diseño' }).getByRole('button', { name: 'Crear diseño', exact: true }).click();
-            await expect(page).toHaveURL(/\/studio\/designs\/\d+\/edit$/);
+            await expect(page).toHaveURL(/\/studio\/designs\/[a-f0-9-]{36}\/edit$/);
             await page.route('**/studio/designs/*/template', request => request.fulfill({
                 status: 409, json: { message: 'El diseño cambió en otra sesión.' },
             }));

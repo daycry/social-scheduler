@@ -18,7 +18,7 @@ foreach ($fixtures as $field => $cases) {
         if (in_array($case['type'], ['image', 'video'], true)) {
             $asset = MediaAsset::factory()->for($user)->create(['kind' => $case['type']]);
             StudioAsset::create(['user_id' => $user->id, 'brand_id' => $brand->id, 'media_asset_id' => $asset->id]);
-            $element['asset_id'] = $asset->id;
+            $element['asset_id'] = $asset->uuid;
         } elseif ($case['type'] === 'path') {
             $element['path'] = [['M', 0, 0], ['L', 64, 0], ['L', 0, 64], ['Z']];
         } elseif ($case['type'] === 'text') {

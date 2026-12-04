@@ -64,14 +64,14 @@ it('finds content of every type with its context and a link', function () {
     $results = collect(searchResults($this->actingAs($this->user), 'cafetería'))->keyBy('type');
 
     expect($results->keys()->sort()->values()->all())->toBe(['brand', 'campaign', 'design', 'media', 'post', 'site', 'smartlink', 'template']);
-    expect($results['post'])->toMatchArray(['id' => $post->id, 'title' => 'Oferta de verano en Cafetería', 'brand' => 'Cafetería Sol', 'status' => 'Borrador', 'url' => route('posts.edit', $post, false)]);
-    expect($results['brand'])->toMatchArray(['id' => $brand->id, 'title' => 'Cafetería Sol', 'url' => route('brands.show', $brand, false)]);
-    expect($results['media'])->toMatchArray(['id' => $media->id, 'title' => 'cafetería-fachada.jpg', 'external' => true, 'url' => route('media.file', $media, false)]);
-    expect($results['design'])->toMatchArray(['id' => $design->id, 'brand' => 'Cafetería Sol', 'url' => route('studio.designs.edit', $design, false)]);
-    expect($results['campaign'])->toMatchArray(['id' => $campaign->id, 'url' => route('campaigns.show', $campaign->id, false)]);
-    expect($results['site'])->toMatchArray(['id' => $site->id, 'status' => 'Borrador', 'url' => route('sites.edit', $site, false)]);
-    expect($results['template']['url'])->toBe(route('library.index', ['brand_id' => $brand->id], false));
-    expect($results['smartlink']['url'])->toBe(route('smartlinks.index', ['brand_id' => $brand->id], false));
+    expect($results['post'])->toMatchArray(['id' => $post->uuid, 'title' => 'Oferta de verano en Cafetería', 'brand' => 'Cafetería Sol', 'status' => 'Borrador', 'url' => route('posts.edit', $post, false)]);
+    expect($results['brand'])->toMatchArray(['id' => $brand->uuid, 'title' => 'Cafetería Sol', 'url' => route('brands.show', $brand, false)]);
+    expect($results['media'])->toMatchArray(['id' => $media->uuid, 'title' => 'cafetería-fachada.jpg', 'external' => true, 'url' => route('media.file', $media, false)]);
+    expect($results['design'])->toMatchArray(['id' => $design->uuid, 'brand' => 'Cafetería Sol', 'url' => route('studio.designs.edit', $design, false)]);
+    expect($results['campaign'])->toMatchArray(['id' => $campaign->uuid, 'url' => route('campaigns.show', $campaign->uuid, false)]);
+    expect($results['site'])->toMatchArray(['id' => $site->uuid, 'status' => 'Borrador', 'url' => route('sites.edit', $site, false)]);
+    expect($results['template']['url'])->toBe(route('library.index', ['brand_id' => $brand->uuid], false));
+    expect($results['smartlink']['url'])->toBe(route('smartlinks.index', ['brand_id' => $brand->uuid], false));
 });
 
 it('never returns content of another user, not even indirectly', function () {
@@ -118,8 +118,8 @@ it('matches the collaborator visibility of the approvals inbox and the studio, n
     $results = collect(searchResults($this->actingAs($this->user), 'vis'));
 
     expect($results->pluck('title')->sort()->values()->all())->toBe(['vis diseño compartido', 'vis diseño de la marca aprobada', 'vis pendiente de aprobar']);
-    expect($results->firstWhere('type', 'post'))->toMatchArray(['id' => $pending->id, 'status' => 'Pendiente de aprobar', 'url' => route('approvals.index', absolute: false)]);
-    expect($results->where('type', 'design')->firstWhere('id', $design->id)['status'])->toBe('Compartido');
+    expect($results->firstWhere('type', 'post'))->toMatchArray(['id' => $pending->uuid, 'status' => 'Pendiente de aprobar', 'url' => route('approvals.index', absolute: false)]);
+    expect($results->where('type', 'design')->firstWhere('id', $design->uuid)['status'])->toBe('Compartido');
 });
 
 it('stops showing collaborator content when the grant is revoked', function () {
@@ -152,7 +152,7 @@ it('treats % and _ as literal characters', function () {
 it('ignores letter case', function () {
     $brand = Brand::factory()->create(['user_id' => $this->user->id, 'name' => 'Marca Mayusculas', 'timezone' => 'UTC']);
 
-    expect(collect(searchResults($this->actingAs($this->user), 'MARCA mayus'))->pluck('id')->all())->toBe([$brand->id]);
+    expect(collect(searchResults($this->actingAs($this->user), 'MARCA mayus'))->pluck('id')->all())->toBe([$brand->uuid]);
 });
 
 it('caps results per type and in total, sharing the total between types', function () {

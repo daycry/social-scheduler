@@ -3,10 +3,10 @@ import type { CursorPage } from './pagination';
 import type { BrandWithTimezone } from './shell';
 
 interface DesignListRow {
-    id: number;
-    user_id: number;
-    brand_id: number;
-    folder_id: number | null;
+    id: string;
+    user_id: string;
+    brand_id: string;
+    folder_id: string | null;
     name: string;
     revision: number;
     is_template: boolean;
@@ -23,15 +23,15 @@ interface DesignListRow {
 export interface StudioKit {
     palette: string[];
     fonts: string[];
-    font_ids?: (number | string | null)[] | null;
-    logos: (number | string)[];
+    font_ids?: (string | null)[] | null;
+    logos: string[];
     guidelines: string | null;
     voice: string | null;
 }
 
 export interface StudioFont {
-    id: number;
-    brand_id: number;
+    id: string;
+    brand_id: string;
     name: string;
     family: string;
     style: string;
@@ -57,7 +57,7 @@ interface StudioIndexFilters {
 }
 
 export interface SharedDesign {
-    id: number;
+    id: string;
     name: string;
     page_count: number;
     role: 'reader' | 'commenter' | 'editor' | 'approver';
@@ -75,7 +75,7 @@ export interface StudioIndexPageProps {
     kit: StudioKit | null;
     templateKit?: Partial<Pick<StudioKit, 'palette' | 'fonts'>>;
     assets: (PublicMediaAsset & { preview_url: string })[];
-    folders: { id: number; name: string; designs_count: number }[];
+    folders: { id: string; name: string; designs_count: number }[];
     filters: StudioIndexFilters | [];
     // Sin marca se omite y Vue aplica el valor por defecto.
     fonts?: StudioFont[];

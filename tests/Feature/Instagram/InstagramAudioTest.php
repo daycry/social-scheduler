@@ -14,7 +14,7 @@ beforeEach(function () {
         'external_id' => '17841400001', 'access_token' => 'page-secret', 'refresh_token' => 'user-secret',
     ]);
     $this->graph = new FakeGraph;
-    $this->url = "/brands/{$this->brand->id}/accounts/{$this->account->id}/instagram-audio";
+    $this->url = "/brands/{$this->brand->uuid}/accounts/{$this->account->uuid}/instagram-audio";
 });
 
 test('InstagramAudio: search uses the account User token and returns only safe catalog fields', function () {
@@ -68,7 +68,7 @@ test('InstagramAudio: cursor cannot be changed reused across searches accounts o
     foreach ([
         [$this->url, ['q' => 'other', 'type' => 'music', 'cursor' => $cursor]],
         [$this->url, ['q' => 'artist', 'type' => 'all', 'cursor' => $cursor]],
-        ["/brands/{$this->brand->id}/accounts/{$other->id}/instagram-audio", ['q' => 'artist', 'type' => 'music', 'cursor' => $cursor]],
+        ["/brands/{$this->brand->uuid}/accounts/{$other->uuid}/instagram-audio", ['q' => 'artist', 'type' => 'music', 'cursor' => $cursor]],
         [$this->url, ['q' => 'artist', 'type' => 'music', 'cursor' => $cursor.'tampered']],
         [$this->url, ['q' => 'artist', 'type' => 'music', 'cursor' => str_repeat('x', 8193)]],
     ] as [$url, $params]) {
@@ -96,7 +96,7 @@ test('InstagramAudio: foreign brand account disconnected and wrong network never
     $other = User::factory()->create();
     $this->actingAs($other)->getJson($this->url)->assertNotFound();
     $otherBrand = Brand::factory()->for($this->user)->create();
-    $this->actingAs($this->user)->getJson("/brands/{$otherBrand->id}/accounts/{$this->account->id}/instagram-audio")->assertNotFound();
+    $this->actingAs($this->user)->getJson("/brands/{$otherBrand->uuid}/accounts/{$this->account->uuid}/instagram-audio")->assertNotFound();
     foreach ([['status' => SocialAccount::STATUS_DISCONNECTED], ['status' => SocialAccount::STATUS_ACTIVE, 'network' => Network::Facebook]] as $changes) {
         $this->account->forceFill($changes)->save();
         $this->getJson($this->url)->assertUnprocessable();

@@ -32,7 +32,7 @@ beforeEach(function () {
 test('el estudio muestra al aprobador los diseños de su marca invitada', function () {
     $this->actingAs($this->approver)->get(route('studio.index'))->assertOk()
         ->assertInertia(fn (Assert $page) => $page->component('Studio/Index')
-            ->has('shared', 1)->where('shared.0.id', $this->visible->id));
+            ->has('shared', 1)->where('shared.0.id', $this->visible->uuid));
 });
 
 test('el aprobador puede revisar un diseño y solo editarlo con acceso explícito por diseño', function () {
@@ -64,19 +64,19 @@ test('el aprobador puede revisar un diseño y solo editarlo con acceso explícit
 test('un diseño usa la bandeja de aprobaciones y solo se decide en la versión revisada', function () {
     Notification::fake();
     $owner = User::findOrFail($this->visible->user_id);
-    $request = "/workflow/designs/{$this->visible->id}/approval/request";
-    $decide = "/workflow/designs/{$this->visible->id}/approval/approve";
+    $request = "/workflow/designs/{$this->visible->uuid}/approval/request";
+    $decide = "/workflow/designs/{$this->visible->uuid}/approval/approve";
     $this->actingAs($this->approver)->postJson($request)->assertNotFound();
     $first = $this->actingAs($owner)->postJson($request)->assertOk()->json('content_signature');
     expect($first)->toBeString();
     $this->postJson($request)->assertOk()->assertJsonPath('content_signature', $first);
     Notification::assertSentToTimes($this->approver, StudioDesignActivity::class, 1);
-    $this->postJson("/workflow/designs/{$this->hidden->id}/approval/request")->assertOk();
+    $this->postJson("/workflow/designs/{$this->hidden->uuid}/approval/request")->assertOk();
     Notification::assertSentToTimes($this->approver, StudioDesignActivity::class, 1);
 
     $this->actingAs($this->approver)->get(route('approvals.index'))->assertOk()
         ->assertInertia(fn (Assert $page) => $page->has('pending', 1)
-            ->where('pending.0.kind', 'design')->where('pending.0.id', $this->visible->id));
+            ->where('pending.0.kind', 'design')->where('pending.0.id', $this->visible->uuid));
     $this->postJson($decide, ['signature' => 'incorrecta'])->assertConflict();
 
     $this->actingAs($owner)->patchJson(route('studio.designs.update', $this->visible), [
@@ -86,7 +86,7 @@ test('un diseño usa la bandeja de aprobaciones y solo se decide en la versión 
 
     $second = $this->actingAs($owner)->postJson($request)->assertOk()->json('content_signature');
     expect($second)->not->toBe($first);
-    $reject = "/workflow/designs/{$this->visible->id}/approval/reject";
+    $reject = "/workflow/designs/{$this->visible->uuid}/approval/reject";
     $this->actingAs($this->approver)->postJson($reject, ['signature' => $second])->assertUnprocessable();
     $this->postJson($reject, ['signature' => $second, 'comment' => 'Ajusta el título'])->assertOk()
         ->assertJsonPath('approval_status', 'rechazado');
@@ -138,8 +138,8 @@ test('la migración convierte el rol persistido y restaura el valor histórico a
 
 test('la decisión respeta otra marca, la revocación, la papelera y el acceso del propietario', function () {
     $owner = User::findOrFail($this->visible->user_id);
-    $visible = '/workflow/designs/'.$this->visible->id.'/approval/';
-    $hidden = '/workflow/designs/'.$this->hidden->id.'/approval/';
+    $visible = '/workflow/designs/'.$this->visible->uuid.'/approval/';
+    $hidden = '/workflow/designs/'.$this->hidden->uuid.'/approval/';
     $signature = $this->actingAs($owner)->postJson($visible.'request')->assertOk()->json('content_signature');
     $otherSignature = $this->postJson($hidden.'request')->assertOk()->json('content_signature');
 
@@ -168,7 +168,7 @@ test('HTTP publica el rol approver y rechaza la clave histórica', function () {
     $owner = User::findOrFail($this->visible->user_id);
     $guest = User::factory()->create();
     $token = $owner->createToken('brand-role-test', ['posts:approve'])->plainTextToken;
-    $url = route('api.collaborators.store', $this->visible->brand_id);
+    $url = route('api.collaborators.store', $this->visible->brand->uuid);
 
     $this->withToken($token)->postJson($url, ['email' => $guest->email, 'role' => 'aprobador'])
         ->assertUnprocessable()->assertJsonValidationErrors('role');
@@ -178,7 +178,7 @@ test('HTTP publica el rol approver y rechaza la clave histórica', function () {
 
 test('las solicitudes del estudio quedan en orden cronológico junto a las publicaciones', function () {
     $owner = User::findOrFail($this->visible->user_id);
-    $this->actingAs($owner)->postJson('/workflow/designs/'.$this->visible->id.'/approval/request')->assertOk();
+    $this->actingAs($owner)->postJson('/workflow/designs/'.$this->visible->uuid.'/approval/request')->assertOk();
     $post = Post::factory()->create([
         'user_id' => $owner->id,
         'brand_id' => $this->visible->brand_id,
@@ -188,15 +188,15 @@ test('las solicitudes del estudio quedan en orden cronológico junto a las publi
 
     $this->actingAs($this->approver)->get(route('approvals.index'))->assertOk()
         ->assertInertia(fn (Assert $page) => $page->has('pending', 2)
-            ->where('pending.0.kind', 'design')->where('pending.0.id', $this->visible->id)
-            ->where('pending.1.id', $post->id));
+            ->where('pending.0.kind', 'design')->where('pending.0.id', $this->visible->uuid)
+            ->where('pending.1.id', $post->uuid));
 });
 
 test('la pertenencia exige el propietario de la marca registrado en el diseño', function () {
     Notification::fake();
     $owner = User::findOrFail($this->visible->user_id);
     $this->membership->forceFill(['owner_id' => User::factory()->create()->id])->save();
-    $this->actingAs($owner)->postJson('/workflow/designs/'.$this->visible->id.'/approval/request')->assertOk();
+    $this->actingAs($owner)->postJson('/workflow/designs/'.$this->visible->uuid.'/approval/request')->assertOk();
     Notification::assertNotSentTo($this->approver, StudioDesignActivity::class);
     $this->actingAs($this->approver)->get(route('studio.index'))->assertOk()
         ->assertInertia(fn (Assert $page) => $page->has('shared', 0));
@@ -205,7 +205,8 @@ test('la pertenencia exige el propietario de la marca registrado en el diseño',
 });
 
 test('un aprobador puede comentar y no puede usar las rutas de gestión', function (string $method, string $suffix, int $status, array $body = []) {
-    $result = $this->actingAs($this->approver)->json($method, '/studio/designs/'.$this->visible->id.$suffix, $body);
+    $suffix = str_replace('{version}', $this->visible->revisions()->where('revision', 1)->sole()->uuid, $suffix);
+    $result = $this->actingAs($this->approver)->json($method, '/studio/designs/'.$this->visible->uuid.$suffix, $body);
     $result->assertStatus($status);
 })->with([
     'listado de comentarios' => ['GET', '/comments', 200],
@@ -217,13 +218,13 @@ test('un aprobador puede comentar y no puede usar las rutas de gestión', functi
     'enlaces públicos' => ['GET', '/links', 403],
     'crear enlace público' => ['POST', '/links', 403],
     'guardar copia colaborativa' => ['POST', '/copies', 403],
-    'restaurar una revisión' => ['POST', '/versions/1/restore', 403, ['revision' => 1]],
+    'restaurar una revisión' => ['POST', '/versions/{version}/restore', 403, ['revision' => 1]],
     'redimensionar el diseño' => ['POST', '/resize', 404, ['width' => 128, 'height' => 128]],
     'archivar el diseño' => ['DELETE', '', 404],
 ]);
 
 test('el aprobador resuelve y borra sus comentarios con los permisos de la bandeja', function () {
-    $base = '/studio/designs/'.$this->visible->id.'/comments';
+    $base = '/studio/designs/'.$this->visible->uuid.'/comments';
     $owner = User::findOrFail($this->visible->user_id);
     $other = $this->actingAs($owner)->postJson($base, ['body' => 'Comentario del propietario'])
         ->assertCreated()->json('comment.id');
@@ -240,17 +241,17 @@ test('el aprobador resuelve y borra sus comentarios con los permisos de la bande
         ->assertJsonPath('comment.can_resolve', false)->assertJsonPath('comment.can_delete', true)->json('comment.id');
     $this->postJson($base.'/'.$reply.'/resolve')->assertForbidden();
     $this->deleteJson($base.'/'.$reply)->assertOk();
-    $this->assertDatabaseMissing('studio_design_comments', ['id' => $reply]);
+    $this->assertDatabaseMissing('studio_design_comments', ['uuid' => $reply]);
     $this->postJson($base.'/'.$other.'/resolve')->assertForbidden();
     $this->deleteJson($base.'/'.$other)->assertForbidden();
 
     $ownerReply = $this->actingAs($owner)->postJson($base, ['body' => 'Respuesta del propietario', 'parent_id' => $mine])
         ->assertCreated()->json('comment.id');
     $this->actingAs($this->approver)->deleteJson($base.'/'.$ownerReply)->assertForbidden();
-    $this->assertDatabaseHas('studio_design_comments', ['id' => $ownerReply]);
-    $this->assertDatabaseHas('studio_design_comments', ['id' => $other]);
+    $this->assertDatabaseHas('studio_design_comments', ['uuid' => $ownerReply]);
+    $this->assertDatabaseHas('studio_design_comments', ['uuid' => $other]);
     $this->deleteJson($base.'/'.$mine)->assertOk()->assertJsonPath('deleted', true);
-    $this->assertDatabaseMissing('studio_design_comments', ['id' => $ownerReply]);
+    $this->assertDatabaseMissing('studio_design_comments', ['uuid' => $ownerReply]);
 
     DesignShare::query()->create([
         'owner_id' => $owner->id,

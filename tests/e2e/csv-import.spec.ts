@@ -29,20 +29,20 @@ const buildCsv = (facebook: string) =>
         `2031-03-10 10:00;E2E import programada;${facebook};;;`,
         `;"E2E import borrador\ncon dos líneas, y una coma";${facebook};;;`,
         `10/03/2020 10:00:00;E2E import en el pasado;${facebook};;;`,
-        ';E2E import cuenta inexistente;facebook:999999999;;;',
+        ';E2E import cuenta inexistente;facebook:01938900-0000-7000-8000-000000000099;;;',
     ].join('\n');
 
 /** Identificador `red:id` de la cuenta de Facebook de la marca. */
-const facebookId = (brandId: number) =>
+const facebookId = (brandId: string) =>
     `facebook:${artisan(
-        String.raw`echo 'ACC:' . App\Models\SocialAccount::withoutUserScope()->where('brand_id', ${brandId})->where('network', 'facebook')->value('id');`,
-    ).match(/ACC:(\d+)/)![1]}`;
+        String.raw`echo 'ACC:' . App\Models\SocialAccount::withoutUserScope()->where('brand_id', App\Models\Brand::withoutUserScope()->where('uuid', '${brandId}')->firstOrFail()->id)->where('network', 'facebook')->value('uuid');`,
+    ).match(/ACC:([a-f0-9-]{36})/)![1]}`;
 
 /** Publicaciones de la marca cuyo texto empieza por «E2E import». */
-const created = (brandId: number) =>
+const created = (brandId: string) =>
     Number(
         artisan(
-            String.raw`echo 'COUNT:' . App\Models\Post::withoutUserScope()->where('brand_id', ${brandId})->where('text', 'like', 'E2E import%')->count();`,
+            String.raw`echo 'COUNT:' . App\Models\Post::withoutUserScope()->where('brand_id', App\Models\Brand::withoutUserScope()->where('uuid', '${brandId}')->firstOrFail()->id)->where('text', 'like', 'E2E import%')->count();`,
         ).match(/COUNT:(\d+)/)![1],
     );
 
@@ -86,7 +86,7 @@ test.describe('Importar CSV', { tag: '@responsive' }, () => {
         await expect(table.getByTestId('import-row-4')).toContainText('Con errores (no se creará)');
         await expect(table.getByTestId('import-row-5')).toContainText('Con errores (no se creará)');
         await expect(table.getByTestId('import-row-5')).toContainText(
-            'No hay ninguna cuenta «facebook:999999999» en esta marca.',
+            'No hay ninguna cuenta «facebook:01938900-0000-7000-8000-000000000099» en esta marca.',
         );
         expect(created(brand.id), 'la vista previa no crea nada').toBe(0);
         await expectNoOverflow(page);
@@ -114,7 +114,7 @@ test.describe('Importar CSV', { tag: '@responsive' }, () => {
 
         // Las publicaciones creadas se abren en el compositor con el texto importado (incluido el salto de línea).
         await result.getByTestId('import-result-3').getByRole('link', { name: 'Creada: abrir publicación' }).click();
-        await page.waitForURL(/\/posts\/\d+\/edit$/);
+        await page.waitForURL(/\/posts\/[a-f0-9-]{36}\/edit$/);
         await expect(page.locator('#text')).toHaveValue('E2E import borrador\ncon dos líneas, y una coma');
         expect(w.errors, 'errores de consola').toEqual([]);
     });

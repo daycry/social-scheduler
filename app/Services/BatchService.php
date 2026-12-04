@@ -7,6 +7,7 @@ use App\Exceptions\PostValidationException;
 use App\Models\Post;
 use App\Models\User;
 use App\Support\Ownership;
+use App\Support\PublicId;
 use Illuminate\Support\Facades\Validator;
 use Throwable;
 
@@ -33,12 +34,13 @@ class BatchService
         $data = Validator::make($input, [
             'action' => ['required', 'in:'.implode(',', self::ACTIONS)],
             'post_ids' => ['required', 'array', 'min:1', 'max:'.self::MAX_ITEMS],
-            'post_ids.*' => ['integer', 'min:1'],
+            'post_ids.*' => ['required', PublicId::FORMAT],
             'shift_days' => ['nullable', 'integer', 'between:-365,365'],
             'shift_hours' => ['nullable', 'integer', 'between:-8760,8760'],
             'comment' => ['nullable', 'string', 'max:2000'],
             'signatures' => ['nullable', 'array'],
         ], ['action.in' => 'La accion debe ser: '.implode(', ', self::ACTIONS).'.', 'post_ids.max' => 'Un lote admite como maximo '.self::MAX_ITEMS.' publicaciones.'])->validate();
+        Validator::make(['signatures' => array_keys($data['signatures'] ?? [])], ['signatures.*' => [PublicId::FORMAT]])->validate();
 
         $action = $data['action'];
         $days = (int) ($data['shift_days'] ?? 0);
@@ -55,7 +57,7 @@ class BatchService
         }
 
         $results = [];
-        foreach (array_values(array_unique(array_map('intval', $data['post_ids']))) as $id) {
+        foreach (array_values(array_unique($data['post_ids'])) as $id) {
             $results[] = $this->one($actor, $action, $id, $days, $hours, $data['comment'] ?? null, $data['signatures'][$id] ?? null);
         }
         $ok = count(array_filter($results, fn ($r) => $r['ok']));
@@ -64,9 +66,9 @@ class BatchService
     }
 
     /** @return array<string, mixed> */
-    private function one(User $actor, string $action, int $id, int $days, int $hours, ?string $comment, mixed $signature = null): array
+    private function one(User $actor, string $action, string $id, int $days, int $hours, ?string $comment, mixed $signature = null): array
     {
-        $post = Post::withoutUserScope()->find($id);
+        $post = Post::withoutUserScope()->where('uuid', $id)->first();
         $decision = in_array($action, ['approve', 'reject'], true);
         $allowed = $post !== null && ($decision ? $this->approvals->canDecide($actor, $post) : Ownership::matches($post, $actor));
         if (! $allowed) {

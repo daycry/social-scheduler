@@ -56,7 +56,7 @@ const generateAlt = async (item) => {
     }
 };
 const onAdd = (e) => {
-    addTargetMedia(target.value, Number(e.target.value));
+    addTargetMedia(target.value, e.target.value);
     e.target.value = '';
 };
 </script>

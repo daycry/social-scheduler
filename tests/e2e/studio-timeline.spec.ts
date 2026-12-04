@@ -26,8 +26,8 @@ test.describe('Cronología del Estudio', { tag: '@responsive' }, () => {
             await creation.getByLabel('Ancho', { exact: true }).fill('320');
             await creation.getByLabel('Alto', { exact: true }).fill('180');
             await creation.getByRole('button', { name: 'Crear diseño', exact: true }).click();
-            await expect(page).toHaveURL(/\/studio\/designs\/\d+\/edit$/);
-            const id = Number(page.url().match(/designs\/(\d+)/)![1]);
+            await expect(page).toHaveURL(/\/studio\/designs\/[a-f0-9-]{36}\/edit$/);
+            const id = page.url().match(/designs\/([a-f0-9-]{36})/)![1];
             await page.getByRole('button', { name: 'Añadir texto', exact: true }).click();
             await page.getByRole('button', { name: 'Línea de tiempo', exact: true }).click();
             const timeline = page.getByRole('region', { name: 'Línea de tiempo', exact: true });
@@ -74,8 +74,8 @@ test.describe('Cronología del Estudio', { tag: '@responsive' }, () => {
             await page.goto(`/studio?brand_id=${brand.id}`);
             await page.getByRole('button', { name: 'Nuevo diseño', exact: true }).click();
             await page.getByRole('dialog', { name: 'Nuevo diseño', exact: true }).getByRole('button', { name: 'Crear diseño', exact: true }).click();
-            await expect(page).toHaveURL(/\/studio\/designs\/\d+\/edit$/);
-            const id = Number(page.url().match(/designs\/(\d+)/)![1]);
+            await expect(page).toHaveURL(/\/studio\/designs\/[a-f0-9-]{36}\/edit$/);
+            const id = page.url().match(/designs\/([a-f0-9-]{36})/)![1];
             await page.getByRole('tab', { name: 'Recursos', exact: true }).click();
             await page.getByLabel('Subir recursos de marca', { exact: true }).setInputFiles({ name: 'clip-timeline.mp4', mimeType: 'video/mp4', buffer: video });
             await page.getByRole('button', { name: 'Añadir clip-timeline.mp4', exact: true }).click();
@@ -112,8 +112,8 @@ test.describe('Cronología del Estudio', { tag: '@responsive' }, () => {
             await page.goto(`/studio?brand_id=${brand.id}`);
             await page.getByRole('button', { name: 'Nuevo diseño', exact: true }).click();
             await page.getByRole('dialog', { name: 'Nuevo diseño', exact: true }).getByRole('button', { name: 'Crear diseño', exact: true }).click();
-            await expect(page).toHaveURL(/\/studio\/designs\/\d+\/edit$/);
-            const id = Number(page.url().match(/designs\/(\d+)/)![1]);
+            await expect(page).toHaveURL(/\/studio\/designs\/[a-f0-9-]{36}\/edit$/);
+            const id = page.url().match(/designs\/([a-f0-9-]{36})/)![1];
             await page.getByRole('button', { name: 'Línea de tiempo', exact: true }).click();
             await page.getByRole('button', { name: 'Añadir página', exact: true }).click();
             await page.getByRole('button', { name: 'Añadir texto', exact: true }).click();
@@ -188,7 +188,7 @@ test.describe('Cronología del Estudio', { tag: '@responsive' }, () => {
             const timeline = page.getByRole('region', { name: 'Línea de tiempo', exact: true });
             await expect(timeline.getByRole('button', { name: 'Reproducir', exact: true })).toBeEnabled();
             await page.route('**/brands/*/studio/assets/*/file', async route => { await new Promise(resolve => setTimeout(resolve, 900)); await route.continue(); });
-            const request = page.waitForRequest(/\/brands\/\d+\/studio\/assets\/\d+\/file$/);
+            const request = page.waitForRequest(/\/brands\/[a-f0-9-]{36}\/studio\/assets\/[a-f0-9-]{36}\/file$/);
             await timeline.getByRole('button', { name: 'Reproducir', exact: true }).click();
             await request;
             await page.getByRole('button', { name: 'Línea de tiempo', exact: true }).click();

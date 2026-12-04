@@ -20,7 +20,7 @@ beforeEach(function () {
 function slPayload(Brand $brand, array $over = []): array
 {
     return array_merge([
-        'brand_id' => $brand->id, 'slug' => 'mi-marca', 'title' => 'Mi marca', 'published' => true, 'bio' => 'Hola mundo', 'theme_color' => '#112233', 'theme_mode' => 'dark',
+        'brand_id' => $brand->uuid, 'slug' => 'mi-marca', 'title' => 'Mi marca', 'published' => true, 'bio' => 'Hola mundo', 'theme_color' => '#112233', 'theme_mode' => 'dark',
         'blocks' => [
             ['type' => 'header', 'label' => 'Novedades'],
             ['type' => 'link', 'label' => 'Mi web', 'url' => 'https://example.com/a?b=1'],
@@ -70,8 +70,8 @@ test('SmartLinks: el slug es unico entre usuarios y editar conserva los clics de
 
     $link = SmartLink::withoutUserScope()->where('slug', 'mi-marca')->firstOrFail();
     $linkBlock = $link->blocks->firstWhere('type', 'link');
-    $this->get(route('smartlinks.go', ['slug' => 'mi-marca', 'block' => $linkBlock->id]));
-    $this->actingAs($this->user)->post(route('smartlinks.save'), slPayload($this->brand, ['title' => 'Nuevo', 'blocks' => [['id' => $linkBlock->id, 'type' => 'link', 'label' => 'Web 2', 'url' => 'https://example.org']]]))
+    $this->get(route('smartlinks.go', ['slug' => 'mi-marca', 'block' => $linkBlock->uuid]));
+    $this->actingAs($this->user)->post(route('smartlinks.save'), slPayload($this->brand, ['title' => 'Nuevo', 'blocks' => [['id' => $linkBlock->uuid, 'type' => 'link', 'label' => 'Web 2', 'url' => 'https://example.org']]]))
         ->assertSessionHasNoErrors();
 
     $link->refresh();
@@ -94,7 +94,7 @@ test('SmartLinks: pagina publica sin login, sin cookies de sesion, con Open Grap
     expect($resp->headers->getCookies())->toBe([])->and($resp->headers->has('Set-Cookie'))->toBeFalse();
     // El enlace publico apunta al contador, no directamente al destino.
     $block = SmartLinkBlock::query()->where('type', 'link')->firstOrFail();
-    $resp->assertSee('/l/mi-marca/go/'.$block->id, false)->assertDontSee('example.com/a', false);
+    $resp->assertSee('/l/mi-marca/go/'.$block->uuid, false)->assertDontSee('example.com/a', false);
 });
 
 test('SmartLinks: visitas y clics se cuentan por dia sin datos personales y el clic redirige', function () {
@@ -104,7 +104,7 @@ test('SmartLinks: visitas y clics se cuentan por dia sin datos personales y el c
 
     $this->get('/l/mi-marca')->assertOk();
     $this->withHeaders(['User-Agent' => 'Agente-Secreto/1.0', 'Referer' => 'https://referer-secreto.test'])->get('/l/mi-marca')->assertOk();
-    $r = $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.77'])->get('/l/mi-marca/go/'.$block->id);
+    $r = $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.77'])->get('/l/mi-marca/go/'.$block->uuid);
     $r->assertRedirect('https://example.com/a?b=1');
     expect($r->headers->has('Set-Cookie'))->toBeFalse();
 
@@ -132,7 +132,7 @@ test('SmartLinks: un destino inseguro en BD nunca se redirige ni se muestra (def
     $block = SmartLinkBlock::query()->where('type', 'link')->firstOrFail();
     DB::table('smart_link_blocks')->where('id', $block->id)->update(['url' => 'javascript:alert(1)']);
 
-    $this->get('/l/mi-marca/go/'.$block->id)->assertNotFound();
+    $this->get('/l/mi-marca/go/'.$block->uuid)->assertNotFound();
     $this->get('/l/mi-marca')->assertOk()->assertDontSee('javascript:', false)->assertDontSee('Mi web');
     expect(DB::table('smart_link_clicks')->count())->toBe(0);
 });
@@ -148,8 +148,8 @@ test('SmartLinks: slug inexistente, despublicado o bloque de otro microsite/cabe
     $foreign = SmartLinkBlock::query()->where('label', 'o')->firstOrFail();
 
     $this->get('/l/no-existe')->assertNotFound();
-    $this->get('/l/mi-marca/go/'.$header->id)->assertNotFound();
-    $this->get('/l/mi-marca/go/'.$foreign->id)->assertNotFound(); // bloque de OTRO microsite
+    $this->get('/l/mi-marca/go/'.$header->uuid)->assertNotFound();
+    $this->get('/l/mi-marca/go/'.$foreign->uuid)->assertNotFound(); // bloque de OTRO microsite
     $this->get('/l/mi-marca/go/9999')->assertNotFound();
 
     SmartLink::withoutUserScope()->where('slug', 'mi-marca')->update(['published' => false]);
@@ -164,9 +164,9 @@ test('SmartLinks: aislamiento — marca ajena, avatar ajeno y borrado ajeno', fu
     $foreignImage = MediaAsset::factory()->for($other)->create();
     $video = MediaAsset::factory()->for($this->user)->video()->create();
 
-    $this->actingAs($this->user)->post(route('smartlinks.save'), slPayload($this->brand, ['brand_id' => $otherBrand->id]))->assertNotFound();
-    $this->actingAs($this->user)->post(route('smartlinks.save'), slPayload($this->brand, ['avatar_media_id' => $foreignImage->id]))->assertSessionHasErrors('avatar_media_id');
-    $this->actingAs($this->user)->post(route('smartlinks.save'), slPayload($this->brand, ['avatar_media_id' => $video->id]))->assertSessionHasErrors('avatar_media_id');
+    $this->actingAs($this->user)->post(route('smartlinks.save'), slPayload($this->brand, ['brand_id' => $otherBrand->uuid]))->assertNotFound();
+    $this->actingAs($this->user)->post(route('smartlinks.save'), slPayload($this->brand, ['avatar_media_id' => $foreignImage->uuid]))->assertSessionHasErrors('avatar_media_id');
+    $this->actingAs($this->user)->post(route('smartlinks.save'), slPayload($this->brand, ['avatar_media_id' => $video->uuid]))->assertSessionHasErrors('avatar_media_id');
     $this->actingAs($this->user)->delete(route('smartlinks.destroy', $otherLink))->assertNotFound();
     $this->actingAs($this->user)->get(route('smartlinks.index'))->assertOk()->assertDontSee('ajeno');
 

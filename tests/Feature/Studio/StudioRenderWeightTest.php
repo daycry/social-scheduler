@@ -24,7 +24,7 @@ test('studio font resolution matches the shared PHP and JS fixture', function ()
         unset($entry['id']);
         $ids[$id] = StudioFont::create($entry + ['brand_id' => $brand->id, 'user_id' => $user->id, 'name' => "Fixture $id",
             'mime' => 'font/woff2', 'format' => 'woff2', 'size' => 20, 'sha256' => str_repeat('a', 64),
-            'source_sha256' => str_repeat('a', 64), 'disk' => 'local', 'path' => "fixture-$id.woff2"])->id;
+            'source_sha256' => str_repeat('a', 64), 'disk' => 'local', 'path' => "fixture-$id.woff2"])->uuid;
     }
 
     foreach ($fixture['cases'] as $case) {
@@ -65,10 +65,10 @@ test('studio render prepares both weights of a family and the chosen files only'
         $text + ['fontWeight' => 300],
         ['type' => 'group', 'elements' => [$text + ['fontWeight' => 800]]],
         $text + ['fontWeight' => 500],
-        $text + ['fontWeight' => 800, 'font_id' => $archive->id],
+        $text + ['fontWeight' => 800, 'font_id' => $archive->uuid],
     ];
     $result = app(StudioRenderResources::class)->prepare($user, $brand, $document, ['page_1'], [], 'studio-previews/'.$user->id.'/'.str()->uuid());
-    $expected = [$light->id, $heavy->id, $middle->id, $archive->id];
+    $expected = [$light->uuid, $heavy->uuid, $middle->uuid, $archive->uuid];
     expect(array_column($result['fonts'], 'id'))->toEqualCanonicalizing($expected)
         ->and(array_column($result['fonts'], 'weight'))->toEqualCanonicalizing([300, 800, 700, 500]);
     expect(array_column(app(StudioFonts::class)->neededFor($user, $brand, $document), 'id'))->toEqualCanonicalizing($expected);
@@ -96,6 +96,6 @@ test('studio editor can load a weight older than one catalog page and share the 
         'text' => 'Family weight', 'fontFamily' => $font->family, 'fontWeight' => 300]];
     $design = app(StudioService::class)->create($user, $brand, ['name' => 'Font sharing', 'document' => $document]);
     $identity = app(StudioEditor::class)->identityProps($user, $brand);
-    expect(array_column($identity['fonts'], 'id'))->toContain($font->id);
-    expect(app(StudioSharedFiles::class)->font($user, $design, 'viewer', $font->id)->getStatusCode())->toBe(200);
+    expect(array_column($identity['fonts'], 'id'))->toContain($font->uuid);
+    expect(app(StudioSharedFiles::class)->font($user, $design, 'viewer', $font->uuid)->getStatusCode())->toBe(200);
 });

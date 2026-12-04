@@ -26,7 +26,7 @@ const visible = computed(() => {
     const q = search.value.trim().toLowerCase();
     return props.texts.filter((t) => {
         if (brandFilter.value === 'all' && t.brand_id !== null) return false;
-        if (brandFilter.value !== '' && brandFilter.value !== 'all' && t.brand_id !== null && t.brand_id !== Number(brandFilter.value)) return false;
+        if (brandFilter.value !== '' && brandFilter.value !== 'all' && t.brand_id !== null && t.brand_id !== brandFilter.value) return false;
         return !q || t.title.toLowerCase().includes(q) || t.body.toLowerCase().includes(q);
     });
 });

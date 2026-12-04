@@ -22,6 +22,6 @@ class AnalyticsApiController extends Controller
         $result = isset($data['network']) ? $analytics->network($request->user(), $brand, Network::from($data['network']), $period, $comparison)
             : $analytics->summary($request->user(), $brand, $period, $comparison);
 
-        return response()->json(['brand_id' => $brand->id, 'brand_name' => $brand->name] + $result);
+        return response()->json(['brand_id' => $brand->uuid, 'brand_name' => $brand->name] + $result);
     }
 }

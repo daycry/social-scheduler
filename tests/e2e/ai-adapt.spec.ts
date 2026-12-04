@@ -134,16 +134,16 @@ test('E2E-21 · una versión que no cabe se rechaza con su motivo y descartar no
 });
 
 /** Post con una imagen común de la marca (ya vinculada a sus recursos, como lo hace la subida desde el compositor) y destino Bluesky. */
-function seedPostWithImage(brandId: number): { post: number; media: number; bsky: number } {
+function seedPostWithImage(brandId: string): { post: string; media: string; bsky: string } {
     const out = artisan(
-        String.raw`$b = App\Models\Brand::withoutUserScope()->findOrFail(${brandId}); $u = App\Models\User::findOrFail($b->user_id); ` +
+        String.raw`$b = App\Models\Brand::withoutUserScope()->where('uuid', '${brandId}')->firstOrFail(); $u = App\Models\User::findOrFail($b->user_id); ` +
             String.raw`$a = App\Models\MediaAsset::factory()->for($u)->create(['original_name' => 'alt.jpg', 'mime' => 'image/jpeg', 'path' => 'media/e2e/alt-' . uniqid() . '.jpg', 'width' => 400, 'height' => 400]); ` +
             String.raw`$im = imagecreatetruecolor(400, 400); imagefill($im, 0, 0, imagecolorallocate($im, 240, 220, 40)); ob_start(); imagejpeg($im); $bytes = ob_get_clean(); ` +
             String.raw`Illuminate\Support\Facades\Storage::disk($a->disk)->put($a->path, $bytes); $a->forceFill(['size' => strlen($bytes)])->save(); ` +
             String.raw`app(App\Services\Studio\StudioAssets::class)->attach($u, $b, $a->id); ` +
             String.raw`$bs = App\Models\SocialAccount::withoutUserScope()->where('brand_id', $b->id)->where('network', 'bluesky')->firstOrFail(); ` +
             String.raw`$p = app(App\Services\PostService::class)->create($u, $b, ['text' => 'Alt text E2E', 'schedule' => false, 'media' => [$a->id], 'targets' => [['account_id' => $bs->id, 'content_type' => 'bluesky_post']]]); ` +
-            String.raw`echo 'SEED:' . json_encode(['post' => $p->id, 'media' => $a->id, 'bsky' => $bs->id]);`,
+            String.raw`echo 'SEED:' . json_encode(['post' => $p->uuid, 'media' => $a->uuid, 'bsky' => $bs->uuid]);`,
     );
     return JSON.parse(out.match(/SEED:(\{.*\})/)![1]);
 }

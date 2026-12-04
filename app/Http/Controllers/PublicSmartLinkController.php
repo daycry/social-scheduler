@@ -44,10 +44,10 @@ class PublicSmartLinkController extends Controller
             ->header('Content-Security-Policy', "default-src 'none'; img-src 'self' https: data:; style-src 'unsafe-inline'; frame-src https://www.youtube-nocookie.com; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
     }
 
-    public function go(string $slug, int $block, Request $request): RedirectResponse
+    public function go(string $slug, string $block, Request $request): RedirectResponse
     {
         $link = $this->find($slug);
-        $target = $link->blocks()->whereKey($block)->visibleNow()->first();
+        $target = $link->blocks()->where('uuid', $block)->visibleNow()->first();
         $index = max(0, min(7, (int) $request->query('i', 0)));
         $url = $target ? $this->links->clickTarget($target, $index) : null;
 
@@ -63,10 +63,10 @@ class PublicSmartLinkController extends Controller
     }
 
     /** Alta en el formulario de email: respuesta identica para nuevo, repetido o invalido; el antispam responde igual. */
-    public function subscribe(Request $request, string $slug, int $block): RedirectResponse
+    public function subscribe(Request $request, string $slug, string $block): RedirectResponse
     {
         $link = $this->find($slug);
-        $target = $link->blocks()->whereKey($block)->where('type', SmartLinkBlock::TYPE_EMAIL)->visibleNow()->first();
+        $target = $link->blocks()->where('uuid', $block)->where('type', SmartLinkBlock::TYPE_EMAIL)->visibleNow()->first();
         if (! $target) {
             abort(404);
         }

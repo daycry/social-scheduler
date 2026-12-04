@@ -58,7 +58,7 @@ test('el PDF exportado entra en la biblioteca como media de tipo pdf, con origen
     $job = canvaExportPdf($this);
 
     expect($job['status'])->toBe('ready')->and($job['media'])->toHaveCount(1)->and($job)->not->toHaveKey('download_urls');
-    $asset = MediaAsset::withoutUserScope()->findOrFail($job['media'][0]['id']);
+    $asset = MediaAsset::withoutUserScope()->where('uuid', $job['media'][0]['id'])->firstOrFail();
     expect($asset->kind)->toBe('pdf')->and($asset->mime)->toBe('application/pdf')->and($asset->status)->toBe('listo')->and($asset->original_name)->toBe('Informe.pdf')
         ->and($asset->source)->toBe('canva')->and($asset->source_ref)->toBe('https://export-download.canva.com/abc/def/Informe.pdf')
         ->and($asset->origin)->toMatchArray(['provider' => 'canva', 'design_id' => 'DAF123abcde'])
@@ -91,7 +91,7 @@ test('un PDF por encima del maximo configurado se rechaza y no queda en la bibli
 test('el PDF se puede ver y descargar solo por su dueño; la descarga fuerza el adjunto', function () {
     canvaPdfExport();
     $media = canvaExportPdf($this)['media'][0];
-    $asset = MediaAsset::withoutUserScope()->findOrFail($media['id']);
+    $asset = MediaAsset::withoutUserScope()->where('uuid', $media['id'])->firstOrFail();
 
     expect($media['kind'])->toBe('pdf')->and($media['preview_url'])->toBe(route('media.file', $asset, absolute: false))
         ->and($media['download_url'])->toBe(route('media.download', $asset, absolute: false));
@@ -116,7 +116,7 @@ test('un PDF no se ofrece como media publicable: ni en el selector del composito
     $image = MediaAsset::factory()->for($this->user)->create();
 
     $ids = collect($this->actingAs($this->user)->getJson(route('media.index'))->json('media'))->pluck('id')->all();
-    expect($ids)->toBe([$image->id])->not->toContain($pdfId);
+    expect($ids)->toBe([$image->uuid])->not->toContain($pdfId);
 
     $this->actingAs($this->user)->postJson(route('media.store'), ['name' => 'informe.pdf', 'mime' => 'application/pdf', 'size' => 1000])
         ->assertStatus(422)->assertJsonPath('message', 'Los PDF no se pueden publicar en redes. Los exportados desde Canva se guardan en la página de Canva de la marca, donde puedes verlos y descargarlos.');
@@ -124,7 +124,7 @@ test('un PDF no se ofrece como media publicable: ni en el selector del composito
 
 test('el validador de publicaciones rechaza un PDF con un aviso propio en lugar del genérico de formato', function () {
     canvaPdfExport();
-    $asset = MediaAsset::withoutUserScope()->findOrFail(canvaExportPdf($this)['media'][0]['id']);
+    $asset = MediaAsset::withoutUserScope()->where('uuid', canvaExportPdf($this)['media'][0]['id'])->firstOrFail();
 
     $errors = app(MediaValidator::class)->validate(ContentType::InstagramImage, [$asset]);
 
@@ -155,7 +155,7 @@ test('el estado de la marca lista los PDF de la biblioteca (los suyos, solo list
 });
 
 test('con 25 PDF todos son accesibles: la biblioteca los pagina por cursor, el estado de Canva avisa de que hay mas y el compositor no los ve', function () {
-    $ids = MediaAsset::factory()->count(25)->for($this->user)->create(['kind' => 'pdf', 'mime' => 'application/pdf'])->pluck('id')->sortDesc()->values()->all();
+    $ids = MediaAsset::factory()->count(25)->for($this->user)->create(['kind' => 'pdf', 'mime' => 'application/pdf'])->reverse()->pluck('uuid')->values()->all();
     $image = MediaAsset::factory()->for($this->user)->create();
 
     $status = $this->actingAs($this->user)->getJson(route('canva.status', $this->brand))->assertOk()->json('documents');
@@ -172,7 +172,7 @@ test('con 25 PDF todos son accesibles: la biblioteca los pagina por cursor, el e
 
     // Sin `kind` (el selector del compositor) solo hay media publicable.
     $default = $this->actingAs($this->user)->getJson(route('media.index'))->assertOk()->json('media');
-    expect(array_column($default, 'id'))->toBe([$image->id]);
+    expect(array_column($default, 'id'))->toBe([$image->uuid]);
 
     // Y cualquiera de ellos se puede borrar desde la biblioteca, tambien el mas antiguo.
     $this->actingAs($this->user)->deleteJson(route('media.destroy', end($ids)))->assertOk();

@@ -53,9 +53,9 @@ test('caption panel fences a pending local file read when its document changes',
 test('caption panel chooses a brand font by stable ID and exposes rejected edits locally', async () => {
     const panel = mount();
     try {
-        panel.props.fonts = [{ id: 23, family: 'Brand Family', name: 'Propia' }];
-        await panel.state.chooseFont('id:23');
-        assert.equal(panel.actions[0].style.font_id, 23); assert.equal(panel.actions[0].style.fontFamily, 'Brand Family');
+        panel.props.fonts = [{ id: '01938900-0000-7000-8000-000000000023', family: 'Brand Family', name: 'Propia' }];
+        await panel.state.chooseFont('id:01938900-0000-7000-8000-000000000023');
+        assert.equal(panel.actions[0].style.font_id, '01938900-0000-7000-8000-000000000023'); assert.equal(panel.actions[0].style.fontFamily, 'Brand Family');
         panel.props.apply = async () => { throw new Error('Intervalo inválido'); };
         await panel.state.addCue();
         assert.equal(panel.state.error.value, 'Intervalo inválido');
@@ -66,8 +66,8 @@ test('caption panel chooses a brand font by stable ID and exposes rejected edits
 test('caption weight changes release a pinned file and use the selected weight in its family', async () => {
     const panel = mount();
     try {
-        panel.props.fonts = [400, 800].map((weight, i) => ({ id: i + 1, family: 'Atlas', weight, status: 'ready' }));
-        panel.props.document.timeline.captions = { cues: [], style: { font_id: 1, fontFamily: 'Atlas', fontWeight: 400 } };
+        panel.props.fonts = [400, 800].map((weight, i) => ({ id: `01938900-0000-7000-8000-00000000000${i + 1}`, family: 'Atlas', weight, status: 'ready' }));
+        panel.props.document.timeline.captions = { cues: [], style: { font_id: '01938900-0000-7000-8000-000000000001', fontFamily: 'Atlas', fontWeight: 400 } };
         await panel.state.patchStyle('fontWeight', 800);
         assert.deepEqual(panel.actions[0].style, { fontFamily: 'Atlas', fontWeight: 800 });
     } finally { panel.close(); }

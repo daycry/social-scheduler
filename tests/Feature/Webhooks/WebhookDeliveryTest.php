@@ -160,7 +160,7 @@ test('WebhookDelivery: an outbox write failure rolls back the terminal publicati
 test('WebhookDelivery: a real publication transition queues one owner delivery for a matching subscription', function () {
     $owner = User::factory()->create();
     $brand = Brand::factory()->for($owner)->create();
-    $this->actingAs($owner)->post('/brands/'.$brand->id.'/webhooks', [
+    $this->actingAs($owner)->post('/brands/'.$brand->uuid.'/webhooks', [
         'name' => 'Publicadas', 'url' => 'https://hooks.example.test/receiver',
         'events' => ['post.published'], 'secret' => str_repeat('a', 64),
     ])->assertRedirect()->assertSessionHasNoErrors();
@@ -168,6 +168,11 @@ test('WebhookDelivery: a real publication transition queues one owner delivery f
     $target = PostTarget::factory()->for($post)->status(PostStatus::Publishing)->create();
     app(PostTransitions::class)->transition($target, PostStatus::Published, ['external_id' => 'published-test']);
     Queue::assertPushed(DeliverWebhook::class, 1);
+    $body = json_decode(WebhookEvent::ownedBy($owner->id)->sole()->body, true, flags: JSON_THROW_ON_ERROR);
+    assertPublicIdentifiers($body);
+    expect($body['brand_id'])->toBe($brand->uuid)
+        ->and($body['data']['post_id'])->toBe($post->uuid)
+        ->and($body['data']['target_id'])->toBe($target->uuid);
     Http::assertNothingSent();
 });
 
@@ -176,19 +181,19 @@ test('WebhookDelivery: an owner manages subscriptions without exposing the encry
     $other = User::factory()->create();
     $brand = Brand::factory()->for($owner)->create();
     $data = ['name' => 'Publicaciones', 'url' => 'https://hooks.example.test/receiver',
-        'events' => ['post.published'], 'secret' => str_repeat('a', 64), 'user_id' => $other->id];
-    $this->actingAs($owner)->post('/brands/'.$brand->id.'/webhooks', $data)
+        'events' => ['post.published'], 'secret' => str_repeat('a', 64), 'user_id' => $other->uuid];
+    $this->actingAs($owner)->post('/brands/'.$brand->uuid.'/webhooks', $data)
         ->assertRedirect()->assertSessionHasNoErrors();
     $hook = Webhook::ownedBy($owner->id)->sole();
     expect($hook->user_id)->toBe($owner->id)->and($hook->brand_id)->toBe($brand->id)
         ->and($hook->secret)->toBe($data['secret'])->and($hook->getRawOriginal('secret'))->not->toBe($data['secret']);
-    $response = $this->get('/webhooks?brand_id='.$brand->id)->assertOk();
+    $response = $this->get('/webhooks?brand_id='.$brand->uuid)->assertOk();
     expect($response->getContent())->not->toContain($data['secret'])->not->toContain($hook->getRawOriginal('secret'));
-    $this->put('/webhooks/'.$hook->id, ['name' => 'Pausado', 'events' => ['post.failed'], 'enabled' => false])
+    $this->put('/webhooks/'.$hook->uuid, ['name' => 'Pausado', 'events' => ['post.failed'], 'enabled' => false])
         ->assertRedirect()->assertSessionHasNoErrors();
     expect($hook->fresh()->enabled)->toBeFalse()->and($hook->fresh()->events)->toBe(['post.failed']);
-    $this->actingAs($other)->delete('/webhooks/'.$hook->id)->assertNotFound();
-    $this->actingAs($owner)->delete('/webhooks/'.$hook->id)->assertRedirect();
+    $this->actingAs($other)->delete('/webhooks/'.$hook->uuid)->assertNotFound();
+    $this->actingAs($owner)->delete('/webhooks/'.$hook->uuid)->assertRedirect();
     expect(Webhook::withoutUserScope()->count())->toBe(0);
     Http::assertNothingSent();
     Queue::assertNothingPushed();
@@ -246,7 +251,7 @@ test('WebhookDelivery: exact stored bytes carry a verifiable timestamped HMAC an
     });
     expect($delivery->fresh()->status)->toBe('delivered')->and($delivery->fresh()->attempts)->toBe(1)
         ->and($delivery->fresh()->last_http_status)->toBe(204)->and($delivery->fresh()->delivered_at)->not->toBeNull();
-    $response = $this->actingAs($owner)->get('/webhooks?brand_id='.$hook->brand_id)->assertOk();
+    $response = $this->actingAs($owner)->get('/webhooks?brand_id='.Brand::ownedBy($owner->id)->whereKey($hook->brand_id)->value('uuid'))->assertOk();
     expect($response->inertiaProps('webhooks.0.last_delivery.status'))->toBe('delivered')
         ->and($response->inertiaProps('webhooks.0.last_delivery.attempts'))->toBe(1);
 });
@@ -323,7 +328,7 @@ test('WebhookDelivery: DNS is revalidated at delivery and a changed private addr
 test('WebhookDelivery: a rejected web form never flashes its signing secret into session input', function () {
     $owner = User::factory()->create();
     $brand = Brand::factory()->for($owner)->create();
-    $this->actingAs($owner)->from('/webhooks')->post('/brands/'.$brand->id.'/webhooks', [
+    $this->actingAs($owner)->from('/webhooks')->post('/brands/'.$brand->uuid.'/webhooks', [
         'name' => 'Rechazado', 'url' => 'https://127.0.0.1/private',
         'events' => ['post.published'], 'secret' => str_repeat('b', 64),
     ])->assertRedirect('/webhooks')->assertSessionHasErrors('url')->assertSessionMissing('_old_input.secret');
@@ -397,9 +402,9 @@ test('WebhookDelivery: settings throttling is per owner and cannot consume anoth
     $brand = Brand::factory()->for($owner)->create();
     $otherBrand = Brand::factory()->for($other)->create();
     $data = ['name' => 'Ritmo', 'url' => 'https://hooks.example.test/receiver', 'events' => ['post.published'], 'secret' => str_repeat('a', 64)];
-    $this->actingAs($owner)->post('/brands/'.$brand->id.'/webhooks', $data)->assertRedirect()->assertSessionHasNoErrors();
-    $this->postJson('/brands/'.$brand->id.'/webhooks', $data)->assertTooManyRequests();
-    $this->actingAs($other)->post('/brands/'.$otherBrand->id.'/webhooks', $data)->assertRedirect()->assertSessionHasNoErrors();
+    $this->actingAs($owner)->post('/brands/'.$brand->uuid.'/webhooks', $data)->assertRedirect()->assertSessionHasNoErrors();
+    $this->postJson('/brands/'.$brand->uuid.'/webhooks', $data)->assertTooManyRequests();
+    $this->actingAs($other)->post('/brands/'.$otherBrand->uuid.'/webhooks', $data)->assertRedirect()->assertSessionHasNoErrors();
     expect(Webhook::withoutUserScope()->count())->toBe(2);
 });
 

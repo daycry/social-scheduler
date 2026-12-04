@@ -4,6 +4,7 @@ namespace App\Services\Studio;
 
 use App\Models\Brand;
 use App\Models\User;
+use App\Support\PublicId;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
@@ -35,7 +36,7 @@ final class StudioWatermark
         return (int) config('studio.watermark.logo_max_pixels', 16_000_000);
     }
 
-    /** @return array{enabled: bool, logo_id: ?int, position: string, opacity: int, size: int, margin: int} */
+    /** @return array{enabled: bool, logo_id: ?string, position: string, opacity: int, size: int, margin: int} */
     public static function defaults(): array
     {
         return ['enabled' => false, 'logo_id' => null, 'position' => 'bottom-right', 'opacity' => 70, 'size' => 20, 'margin' => 3];
@@ -52,16 +53,16 @@ final class StudioWatermark
      *
      * @param  array<string, mixed>  $input  campos que llegan en la petición
      * @param  array<string, mixed>  $current  configuración vigente
-     * @param  list<int>  $logos  logotipos del kit resultante
+     * @param  list<string>  $logos  logotipos del kit resultante
      */
     public function normalize(User $user, Brand $brand, array $input, array $current, array $logos): array
     {
         $merged = array_replace($current, $input);
-        $rules = ['enabled' => ['required', 'boolean'], 'logo_id' => ['nullable', 'integer', 'min:1'], 'position' => ['required', Rule::in(self::POSITIONS)],
+        $rules = ['enabled' => ['required', 'boolean'], 'logo_id' => ['nullable', PublicId::FORMAT], 'position' => ['required', Rule::in(self::POSITIONS)],
             'opacity' => ['required', 'integer', 'min:5', 'max:100'], 'size' => ['required', 'integer', 'min:5', 'max:50'], 'margin' => ['required', 'integer', 'min:0', 'max:20']];
         $watermark = Validator::make(['watermark' => $merged], ['watermark' => ['required', 'array:enabled,'.implode(',', self::SETTINGS)]] + array_combine(
             array_map(fn (string $key) => 'watermark.'.$key, array_keys($rules)), array_values($rules)))->validate()['watermark'];
-        $watermark = ['enabled' => (bool) $watermark['enabled'], 'logo_id' => isset($watermark['logo_id']) ? (int) $watermark['logo_id'] : null,
+        $watermark = ['enabled' => (bool) $watermark['enabled'], 'logo_id' => $watermark['logo_id'] ?? null,
             'position' => $watermark['position'], 'opacity' => (int) $watermark['opacity'], 'size' => (int) $watermark['size'], 'margin' => (int) $watermark['margin']];
 
         if ($watermark['logo_id'] !== null && ! in_array($watermark['logo_id'], $logos, true)) {
@@ -89,7 +90,7 @@ final class StudioWatermark
      * y formato de imagen; con `false` nunca se aplica.
      *
      * @param  array<string, mixed>  $kitWatermark  `StudioService::kit()['watermark']`
-     * @return array{logo_id: int, position: string, opacity: int, size: int, margin: int}|null
+     * @return array{logo_id: string, position: string, opacity: int, size: int, margin: int}|null
      */
     public function snapshot(array $kitWatermark, string $format, ?bool $requested): ?array
     {
@@ -114,7 +115,7 @@ final class StudioWatermark
     public function apply(User $user, Brand $brand, string $source, string $target, string $format, array $settings, float $quality): void
     {
         try {
-            $content = $this->logo($user, $brand, (int) $settings['logo_id'], 'watermark');
+            $content = $this->logo($user, $brand, $settings['logo_id'], 'watermark');
         } catch (ValidationException) {
             throw new StudioRenderFailure('El logotipo de la marca de agua ya no está disponible. Revisa el kit de la marca.');
         }
@@ -195,10 +196,10 @@ final class StudioWatermark
      *
      * @throws ValidationException
      */
-    private function logo(User $user, Brand $brand, int $mediaId, string $field): string
+    private function logo(User $user, Brand $brand, string $mediaId, string $field): string
     {
         try {
-            $media = $this->assets->owned($user, $brand, $mediaId);
+            $media = $this->assets->ownedByUuid($user, $brand, $mediaId);
         } catch (ModelNotFoundException) {
             throw ValidationException::withMessages([$field => ['El logotipo debe estar registrado en esta marca.']]);
         }

@@ -40,9 +40,10 @@ final class StudioChartRendererTest extends TestCase
         Schema::create('brands', function (Blueprint $t) {
             $t->id();
             $t->unsignedBigInteger('user_id');
+            $t->char('uuid', 36)->unique();
         });
         DB::table('users')->insert([['id' => 1], ['id' => 2]]);
-        DB::table('brands')->insert([['id' => 1, 'user_id' => 1], ['id' => 2, 'user_id' => 2]]);
+        DB::table('brands')->insert([['id' => 1, 'user_id' => 1, 'uuid' => '01938900-0000-7000-8000-000000000001'], ['id' => 2, 'user_id' => 2, 'uuid' => '01938900-0000-7000-8000-000000000002']]);
         (require base_path('database/migrations/2026_11_06_010000_create_studio_datasets.php'))->up();
         Schema::table('studio_datasets', fn (Blueprint $table) => $table->char('uuid', 36)->unique());
     }
@@ -78,18 +79,18 @@ final class StudioChartRendererTest extends TestCase
         DB::table('studio_designs')->insert(['id' => 1, 'user_id' => 1, 'brand_id' => 1]);
         $ds = (new StudioDatasets)->create(1, 1, 'Pin', ['columns' => [['id' => 'cat', 'label' => 'Cat'], ['id' => 'val', 'label' => 'Val']], 'rows' => [['id' => 'r', 'values' => ['A', 1]]]]);
         $rev = $ds->revisions()->first();
-        $chart = ['type' => 'chart', 'chart' => ['binding' => ['dataset' => ['id' => $ds->id, 'revision' => 1, 'sha256' => $rev->sha256]], 'style' => ['font_id' => 9]]];
-        $doc = ['schema_version' => 1, 'width' => 800, 'height' => 500, 'pages' => [['id' => 'p', 'elements' => [$chart]], ['id' => 'skip', 'elements' => [['type' => 'chart', 'chart' => ['binding' => ['dataset' => ['id' => 999, 'revision' => 1, 'sha256' => str_repeat('a', 64)]]]]]]]];
+        $chart = ['type' => 'chart', 'chart' => ['binding' => ['dataset' => ['id' => $ds->uuid, 'revision' => 1, 'sha256' => $rev->sha256]], 'style' => ['font_id' => '01938900-0000-7000-8000-000000000009']]];
+        $doc = ['schema_version' => 1, 'width' => 800, 'height' => 500, 'pages' => [['id' => 'p', 'elements' => [$chart]], ['id' => 'skip', 'elements' => [['type' => 'chart', 'chart' => ['binding' => ['dataset' => ['id' => '01938900-0000-7000-8000-000000000999', 'revision' => 1, 'sha256' => str_repeat('a', 64)]]]]]]]];
         $exports = \Mockery::mock(StudioExports::class);
         $exports->shouldReceive('revision')->once()->andReturn(new DesignRevision(['document' => $doc, 'name' => 'Pinned']));
         $assets = \Mockery::mock(StudioAssets::class);
         $assets->shouldReceive('many')->once()->andReturn(collect());
         $fonts = \Mockery::mock(StudioFonts::class)->makePartial();
-        $fonts->shouldReceive('many')->once()->withArgs(fn ($u, $b, $ids) => $ids === [9])->andReturn(collect());
+        $fonts->shouldReceive('many')->once()->withArgs(fn ($u, $b, $ids) => $ids === ['01938900-0000-7000-8000-000000000009'])->andReturn(collect());
         $export = DesignExport::create(['user_id' => 1, 'brand_id' => 1, 'design_id' => 1, 'revision' => 1, 'format' => 'svg', 'status' => 'pending', 'pages' => ['p'], 'options' => []]);
         Process::fake(function ($process) use ($rev) {
             $input = json_decode($process->input, true);
-            $this->assertSame(1, $input['brandId']);
+            $this->assertSame('01938900-0000-7000-8000-000000000001', $input['brandId']);
             $this->assertCount(1, $input['chartFiles']);
             $this->assertLessThan(3000, strlen($process->input));
             $this->assertArrayNotHasKey('table', $input['chartFiles'][0]);

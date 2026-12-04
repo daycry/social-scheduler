@@ -38,11 +38,11 @@ test('Studio font MCP shares the two URL import slots per user across brands', f
     $args = ['action' => 'import_url', 'url' => 'https://cdn.jsdelivr.net/fixture.woff'];
 
     try {
-        [$error, $data] = $this->callTool($this->key, 'manage_studio_font', $args + ['brand_id' => $otherBrand->id]);
+        [$error, $data] = $this->callTool($this->key, 'manage_studio_font', $args + ['brand_id' => $otherBrand->uuid]);
         expect($error)->toBeTrue()->and($data)->toContain('Ya tienes importaciones en curso; vuelve a intentarlo en unos segundos');
         Http::assertNothingSent();
 
-        [$otherError, $otherData] = $this->callTool($otherKey, 'manage_studio_font', $args + ['brand_id' => $otherUserBrand->id]);
+        [$otherError, $otherData] = $this->callTool($otherKey, 'manage_studio_font', $args + ['brand_id' => $otherUserBrand->uuid]);
         expect($otherError)->toBeTrue()->and($otherData)->toContain('fuente TTF');
         Http::assertSentCount(1);
     } finally {
@@ -62,7 +62,7 @@ test('Studio font MCP bounds the synchronous download to 30 seconds after each r
     });
 
     [$error, $data] = $this->callTool($this->key, 'manage_studio_font', [
-        'action' => 'import_url', 'brand_id' => $this->brand->id, 'url' => 'https://cdn.jsdelivr.net/fixture.woff',
+        'action' => 'import_url', 'brand_id' => $this->brand->uuid, 'url' => 'https://cdn.jsdelivr.net/fixture.woff',
     ]);
 
     expect($error)->toBeTrue()->and($data)->toContain('404')->and($timeouts)->toHaveCount(2)
@@ -75,12 +75,12 @@ test('Studio font MCP imports each supported source format using the real probe'
     $bytes = file_get_contents(base_path('tests/Fixtures/fonts/'.$fixture));
     Http::fake([$url => Http::response($bytes, 200, ['Content-Type' => 'application/octet-stream'])]);
 
-    [$error, $data] = $this->callTool($this->key, 'manage_studio_font', ['action' => 'import_url', 'brand_id' => $this->brand->id, 'url' => $url]);
+    [$error, $data] = $this->callTool($this->key, 'manage_studio_font', ['action' => 'import_url', 'brand_id' => $this->brand->uuid, 'url' => $url]);
 
     expect($error)->toBeFalse((string) (is_string($data) ? $data : ''))
-        ->and($data['font'])->toMatchArray(['brand_id' => $this->brand->id, 'family' => $family, 'weight' => $weight,
+        ->and($data['font'])->toMatchArray(['brand_id' => $this->brand->uuid, 'family' => $family, 'weight' => $weight,
             'name' => $remoteName, 'format' => 'woff2', 'status' => 'ready']);
-    $font = StudioFont::withoutUserScope()->findOrFail($data['font']['id']);
+    $font = StudioFont::withoutUserScope()->where('uuid', $data['font']['id'])->firstOrFail();
     expect($font->source_sha256)->toBe(hash('sha256', $bytes))
         ->and(Storage::disk('local')->get($font->path))->toStartWith('wOF2')
         ->and(Storage::disk('local')->allFiles())->toBe([$font->path]);
@@ -113,14 +113,14 @@ test('Studio font MCP lists numeric weights for two files in one family', functi
     Http::fake(fn () => Http::response($bytes));
     foreach ([300, 800] as $weight) {
         [$error, $data] = $this->callTool($this->key, 'manage_studio_font', [
-            'action' => 'import_url', 'brand_id' => $this->brand->id, 'url' => $url, 'family' => 'Atlas', 'weight' => $weight,
+            'action' => 'import_url', 'brand_id' => $this->brand->uuid, 'url' => $url, 'family' => 'Atlas', 'weight' => $weight,
         ]);
         expect($error)->toBeFalse(is_string($data) ? $data : '');
-        expect(StudioFont::withoutUserScope()->findOrFail($data['font']['id'])->weight)->toBe($weight);
+        expect(StudioFont::withoutUserScope()->where('uuid', $data['font']['id'])->firstOrFail()->weight)->toBe($weight);
     }
 
     $reader = $this->mcpKey($this->user, ['designs:read']);
-    [$error, $data] = $this->callTool($reader, 'manage_studio_font', ['action' => 'list', 'brand_id' => $this->brand->id]);
+    [$error, $data] = $this->callTool($reader, 'manage_studio_font', ['action' => 'list', 'brand_id' => $this->brand->uuid]);
     expect($error)->toBeFalse()
         ->and(array_column($data['fonts'], 'family'))->toBe(['Atlas', 'Atlas'])
         ->and(array_column($data['fonts'], 'weight'))->toBe([800, 300]);
@@ -131,7 +131,7 @@ test('Studio font MCP rejects an invalid or inaccessible source without storing 
     Http::fake(['cdn.jsdelivr.net/*' => Http::response($bytes, 200, ['Content-Type' => 'font/woff2'])]);
 
     [$error, $data] = $this->callTool($this->key, 'manage_studio_font', [
-        'action' => 'import_url', 'brand_id' => $this->brand->id, 'url' => $url,
+        'action' => 'import_url', 'brand_id' => $this->brand->uuid, 'url' => $url,
     ]);
 
     expect($error)->toBeTrue()->and($data)->toContain($message)
@@ -148,10 +148,10 @@ test('Studio font MCP validates scope and metadata before requesting the source'
     Http::fake();
     $other = Brand::factory()->for(User::factory()->create())->create();
     $read = $this->mcpKey($this->user, ['designs:read']);
-    $args = ['action' => 'import_url', 'brand_id' => $this->brand->id, 'url' => 'https://cdn.jsdelivr.net/fixture.woff'];
+    $args = ['action' => 'import_url', 'brand_id' => $this->brand->uuid, 'url' => 'https://cdn.jsdelivr.net/fixture.woff'];
 
     [$denied, $scope] = $this->callTool($read, 'manage_studio_font', $args);
-    [$wrongBrand, $brandError] = $this->callTool($this->key, 'manage_studio_font', array_replace($args, ['brand_id' => $other->id]));
+    [$wrongBrand, $brandError] = $this->callTool($this->key, 'manage_studio_font', array_replace($args, ['brand_id' => $other->uuid]));
     [$badFamily, $family] = $this->callTool($this->key, 'manage_studio_font', $args + ['family' => 'StudioFont_reserved']);
     [$badWeight, $weight] = $this->callTool($this->key, 'manage_studio_font', $args + ['weight' => 950]);
 

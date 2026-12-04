@@ -3,8 +3,10 @@
 namespace App\Mcp\Tools;
 
 use App\Mcp\Abilities;
+use App\Models\Post;
 use App\Models\User;
 use App\Services\PostWorkflowActions;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -26,13 +28,15 @@ class ApprovePost extends SchedulerTool
 
     public function schema(JsonSchema $schema): array
     {
-        return ['post_id' => $schema->integer()->min(1)->description('ID de la publicacion')->required(), 'signature' => $schema->string()->description('content_signature de la publicacion tal como la revisaste (list_pending_approvals); si el contenido cambio responde 409')->required()];
+        return ['post_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la publicación')->required(), 'signature' => $schema->string()->description('content_signature de la publicacion tal como la revisaste (list_pending_approvals); si el contenido cambio responde 409')->required()];
     }
 
     protected function run(Request $request, User $user): array
     {
         $actions = app(PostWorkflowActions::class);
 
-        return $actions->approve($user, (int) $request->get('post_id'), $request->get('signature'));
+        $postId = PublicId::query(Post::withoutUserScope(), $request->get('post_id'), 'post_id')->firstOrFail()->id;
+
+        return $actions->approve($user, $postId, $request->get('signature'));
     }
 }

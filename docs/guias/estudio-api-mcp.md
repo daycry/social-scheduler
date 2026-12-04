@@ -4,6 +4,10 @@ Actualizado el 2026-12-04. El editor, la API y MCP comparten los servicios de di
 
 Referencias: [OpenAPI](../api/openapi.yaml), [contrato completo del documento v1](../roadmap/2026-11-03-creative-social-suite/document-contract.md), [módulo MCP](../modulos/mcp.md), [despliegue general](../modulos/despliegue.md) y [desarrollo local](desarrollo-local.md).
 
+## Identificadores públicos
+
+La web, la API y MCP reciben y devuelven UUID v7 de los recursos del Estudio. Usa las cadenas devueltas por la aplicación para indicar la marca, el dise?o, la carpeta o el trabajo de exportaci?n. Dentro del documento, `asset_id`, `font_id` y `binding.dataset.id` tambi?n son cadenas UUID. Los `id` de páginas y capas se definen en el propio documento. Los n?meros de revisión siguen siendo enteros. Sustituye los UUID de muestra por los de tus recursos.
+
 ## Acceso y permisos
 
 La API está en `/api/v1`; MCP en `/mcp`. Ambos aceptan una API key personal como `Authorization: Bearer <token>`. La API de Studio no usa la sesión web como alternativa. Crea una key desde la pantalla de API keys y selecciona las abilities necesarias; una key existente conserva sus permisos originales.
@@ -28,7 +32,7 @@ Los ejemplos siguientes usan Bash, `curl` y, cuando se indica, `jq`. En PowerShe
 ```bash
 BASE='https://tu-instalacion.example'
 TOKEN='TU_API_KEY'
-BRAND_ID=12
+BRAND_ID=01938900-0000-7000-8000-000000000012
 ```
 
 ## Audio en el editor
@@ -73,8 +77,8 @@ Usa `import_url` cuando tengas una URL pública directa al archivo. Es la vía r
 | `manage_studio_font` | `action: "import_url"`, `url`, `family` y `weight` opcionales. Si los omites, se usa el sondeo. Devuelve `font.id` para usarlo como `font_id`, junto con `font.family` y `font.weight`. | TTF, OTF, WOFF o WOFF2. Hasta 8 MiB de entrada y 32 MiB de datos descomprimidos. Se guarda como WOFF2. Los pesos explícitos son enteros de 100 a 900. |
 
 ```text
-manage_studio_audio({"action":"import_url","brand_id":12,"url":"https://cdn.example.com/pista.mp3","name":"Pista de marca"})
-manage_studio_font({"action":"import_url","brand_id":12,"url":"https://cdn.jsdelivr.net/npm/@fontsource/space-grotesk/files/space-grotesk-latin-400-normal.woff2"})
+manage_studio_audio({"action":"import_url","brand_id":"01938900-0000-7000-8000-000000000012","url":"https://cdn.example.com/pista.mp3","name":"Pista de marca"})
+manage_studio_font({"action":"import_url","brand_id":"01938900-0000-7000-8000-000000000012","url":"https://cdn.jsdelivr.net/npm/@fontsource/space-grotesk/files/space-grotesk-latin-400-normal.woff2"})
 ```
 
 El sondeo toma la familia tipográfica del `nameID 16` y el peso de `OS/2.usWeightClass`. Si falta `nameID 16`, usa `nameID 1` y retira los sufijos de peso o estilo confirmados por los metadatos de la fuente. `family` y `weight` permiten indicar valores explícitos en `import_url`.
@@ -259,7 +263,7 @@ Un `font_id` explícito fija el archivo privado, incluso si está archivado. Sin
 2. Cara de la biblioteca cuyo peso estático coincide o cuyo rango variable incluye el peso solicitado.
 3. Cara privada activa de peso más cercano. A igual distancia se elige el peso más alto.
 
-Entre archivos privados del mismo peso se prefiere el estilo solicitado y luego el ID más bajo. Chromium puede sintetizar negrita al dibujar un peso mayor que el del archivo privado. Si no hay cara privada, se usa la biblioteca cuando contiene esa familia y, en último término, las fuentes del sistema. El editor, las exportaciones estáticas y AV, las miniaturas y `preview_design` comparten la regla con el registro de usos. Por ejemplo, con una cara privada Inter 700, Inter 400 usa el WOFF2 variable de la biblioteca.
+Entre archivos privados del mismo peso se prefiere el estilo solicitado y luego el primer UUID en orden lexicográfico. Chromium puede sintetizar negrita al dibujar un peso mayor que el del archivo privado. Si no hay cara privada, se usa la biblioteca cuando contiene esa familia y, en último término, las fuentes del sistema. El editor, las exportaciones estáticas y AV, las miniaturas y `preview_design` comparten la regla con el registro de usos. Por ejemplo, con una cara privada Inter 700, Inter 400 usa el WOFF2 variable de la biblioteca.
 
 Los diseños y las revisiones anteriores migran de Georgia y Times New Roman a Lora y de Verdana y Trebuchet MS a Inter. Al revertir la migración, Lora e Inter pasan a Georgia y Verdana respectivamente. El origen anterior de cada familia se pierde.
 
@@ -332,19 +336,19 @@ curl --fail -X DELETE "$BASE/api/v1/design-folders/$FOLDER_ID" \
 Primero sube el archivo mediante la biblioteca existente o impórtalo mediante MCP. Espera a que su estado sea `listo`. Registrar un recurso en una marca no transfiere su propiedad; un ID ajeno o pendiente no es utilizable. Para este ejemplo, `MEDIA_ID` debe ser el ID real de una imagen propia lista.
 
 ```bash
-MEDIA_ID=701
+MEDIA_ID=01938900-0000-7000-8000-000000000701
 curl --fail "$BASE/api/v1/brands/$BRAND_ID/design-assets" \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  --data "{\"media_id\":$MEDIA_ID}" --output attached-asset.json
+  --data "{\"media_id\":\"$MEDIA_ID\"}" --output attached-asset.json
 
 FILE_URL=$(jq -r '.asset.file_url' attached-asset.json)
 curl --fail "$BASE$FILE_URL" -H "Authorization: Bearer $TOKEN" \
   --output recurso-privado.bin
 ```
 
-`file_url` es una ruta relativa de API que necesita Bearer con `designs:read`. `preview_url` corresponde a la sesión web del editor. El proxy transmite bytes desde el almacenamiento, incluidos recursos R2, sin depender de CORS; admite `Range: bytes=inicio-fin`, rangos abiertos y sufijos. No pegues estas rutas en el documento: usa un elemento como `{"id":"photo","type":"image","asset_id":701,"x":0,"y":0,"width":1080,"height":1080}` con el ID devuelto.
+`file_url` es una ruta relativa de API que necesita Bearer con `designs:read`. `preview_url` corresponde a la sesión web del editor. El proxy transmite bytes desde el almacenamiento, incluidos recursos R2, sin depender de CORS; admite `Range: bytes=inicio-fin`, rangos abiertos y sufijos. No pegues estas rutas en el documento: usa un elemento como `{"id":"photo","type":"image","asset_id":"01938900-0000-7000-8000-000000000701","x":0,"y":0,"width":1080,"height":1080}` con el ID devuelto.
 
-El kit admite `palette`, `fonts`, `logos`, `guidelines` y `voice`; los campos omitidos se conservan. `guidelines` y `voice` pueden ser `null` para vaciarlos. Los logos son IDs de imágenes propias ya registradas en esa marca.
+El kit admite `palette`, `fonts`, `logos`, `guidelines` y `voice`; los campos omitidos se conservan. `guidelines` y `voice` pueden ser `null` para vaciarlos. Los logos son UUID de imágenes propias ya registradas en esa marca.
 
 ```bash
 curl --fail -X PUT "$BASE/api/v1/brands/$BRAND_ID/brand-kit" \
@@ -438,23 +442,23 @@ Una llamada a una herramienta usa el mismo transporte JSON-RPC:
 curl --fail "$BASE/mcp" \
   -H "Authorization: Bearer $TOKEN" \
   -H 'Accept: application/json, text/event-stream' -H 'Content-Type: application/json' \
-  --data '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_designs","arguments":{"brand_id":12}}}'
+  --data '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_designs","arguments":{"brand_id":"01938900-0000-7000-8000-000000000012"}}}'
 ```
 
 Las respuestas de texto llegan como JSON serializado en `result.content[].text`. La vista previa llega como contenido de imagen. Revisa `result.isError` aunque el servidor devuelva HTTP `200`.
 
 Flujo reproducible de las herramientas de diseño, adaptando los IDs a cada respuesta:
 
-1. `list_designs({"brand_id":12})` para consultar los diseños existentes. Usa el `next_cursor` devuelto como `cursor` para continuar.
-2. `manage_brand_kit({"brand_id":12,"kit":{"palette":["#7c3aed","#ffffff"],"fonts":["Arial"],"voice":"Clara"}})` para preparar la marca. Repetir sin `kit` consulta el resultado.
+1. `list_designs({"brand_id":"01938900-0000-7000-8000-000000000012"})` para consultar los diseños existentes. Usa el `next_cursor` devuelto como `cursor` para continuar.
+2. `manage_brand_kit({"brand_id":"01938900-0000-7000-8000-000000000012","kit":{"palette":["#7c3aed","#ffffff"],"fonts":["Arial"],"voice":"Clara"}})` para preparar la marca. Repetir sin `kit` consulta el resultado.
 3. Si necesitas un recurso nuevo, usa la herramienta previa `import_media_from_url({"url":"https://tu-dominio.example/foto.png"})` con una URL pública válida. Consulta `list_media({"status":"pendiente"})` hasta que el archivo pase a `listo`; `list_media({"status":"invalido"})` da el motivo de fallo. La importación requiere `media:write` y la consulta con `list_media` requiere `media:read`.
-4. `attach_design_asset({"brand_id":12,"media_id":701})`. Utiliza el ID real devuelto en un elemento `image`/`video` del documento, no la URL de importación.
-5. `create_design({"brand_id":12,"name":"Campaña","document":DOCUMENTO_V1})` con el objeto completo del ejemplo anterior. Para un logo, registra primero la imagen y actualiza después `kit.logos` con su ID.
-6. `preview_design({"design_id":42,"page_id":"page_1"})` para ver la composición guardada. Consulta `get_design({"design_id":42})` para recuperar el documento y la revisión que vas a ajustar.
-7. `update_design({"design_id":42,"name":"Campaña revisada","revision":1,"document":DOCUMENTO_EDITADO})`. Si devuelve 409, recarga con `get_design` y resuelve el conflicto. Vuelve a previsualizar con la revisión que devuelva el guardado.
-8. `export_design({"design_id":42,"revision":2,"format":"png","pages":["page_1"],"scale":1})` para obtener el archivo final. Consulta `manage_design_export` con `action: "get"` y el ID devuelto hasta `ready` o `failed`. Cuando esté listo, usa `preview_design({"export_id":117})` para inspeccionarlo en el cliente MCP o `download_url` para descargar el archivo completo.
-9. `manage_design_folder({"brand_id":12,"action":"create","name":"Lanzamientos"})` devuelve el objeto de carpeta con su `id`. Consulta con `{"brand_id":12,"action":"list"}` y utiliza ese ID en `folder_id` de `create_design` o con la acción `move`; `list_designs` también puede filtrar por carpeta. `manage_design_folder({"brand_id":12,"action":"delete","folder_id":10})` solo acepta una carpeta de esa misma marca y pasa sus diseños a «Sin carpeta».
-10. `manage_design({"design_id":42,"action":"duplicate","name":"Variante"})` devuelve una copia con ID nuevo y revisión 1. `manage_design({"design_id":42,"action":"archive"})` archiva el original; `manage_design({"design_id":42,"action":"restore"})` lo restaura conservando sus revisiones y exportaciones. La restauración solo admite recursos del usuario, aunque estén archivados. Para volver a verlos antes de restaurar, usa `list_designs({"brand_id":12,"archived":true})`.
+4. `attach_design_asset({"brand_id":"01938900-0000-7000-8000-000000000012","media_id":"01938900-0000-7000-8000-000000000701"})`. Utiliza el ID real devuelto en un elemento `image`/`video` del documento, no la URL de importación.
+5. `create_design({"brand_id":"01938900-0000-7000-8000-000000000012","name":"Campaña","document":DOCUMENTO_V1})` con el objeto completo del ejemplo anterior. Para un logo, registra primero la imagen y actualiza después `kit.logos` con su ID.
+6. `preview_design({"design_id":"01938900-0000-7000-8000-000000000042","page_id":"page_1"})` para ver la composición guardada. Consulta `get_design({"design_id":"01938900-0000-7000-8000-000000000042"})` para recuperar el documento y la revisión que vas a ajustar.
+7. `update_design({"design_id":"01938900-0000-7000-8000-000000000042","name":"Campaña revisada","revision":1,"document":DOCUMENTO_EDITADO})`. Si devuelve 409, recarga con `get_design` y resuelve el conflicto. Vuelve a previsualizar con la revisión que devuelva el guardado.
+8. `export_design({"design_id":"01938900-0000-7000-8000-000000000042","revision":2,"format":"png","pages":["page_1"],"scale":1})` para obtener el archivo final. Consulta `manage_design_export` con `action: "get"` y el ID devuelto hasta `ready` o `failed`. Cuando esté listo, usa `preview_design({"export_id":"01938900-0000-7000-8000-000000000117"})` para inspeccionarlo en el cliente MCP o `download_url` para descargar el archivo completo.
+9. `manage_design_folder({"brand_id":"01938900-0000-7000-8000-000000000012","action":"create","name":"Lanzamientos"})` devuelve el objeto de carpeta con su `id`. Consulta con `{"brand_id":"01938900-0000-7000-8000-000000000012","action":"list"}` y utiliza ese ID en `folder_id` de `create_design` o con la acción `move`; `list_designs` también puede filtrar por carpeta. `manage_design_folder({"brand_id":"01938900-0000-7000-8000-000000000012","action":"delete","folder_id":"01938900-0000-7000-8000-000000000010"})` solo acepta una carpeta de esa misma marca y pasa sus diseños a «Sin carpeta».
+10. `manage_design({"design_id":"01938900-0000-7000-8000-000000000042","action":"duplicate","name":"Variante"})` devuelve una copia con ID nuevo y revisión 1. `manage_design({"design_id":"01938900-0000-7000-8000-000000000042","action":"archive"})` archiva el original; `manage_design({"design_id":"01938900-0000-7000-8000-000000000042","action":"restore"})` lo restaura conservando sus revisiones y exportaciones. La restauración solo admite recursos del usuario, aunque estén archivados. Para volver a verlos antes de restaurar, usa `list_designs({"brand_id":"01938900-0000-7000-8000-000000000012","archived":true})`.
 
 Para continuar hacia publicación, PNG/JPEG/WebP aportan `exports[].media_ids`. La herramienta existente `create_post` consume esos IDs y valida los destinos; `schedule:false` crea un borrador. Los servicios de diseño/exportación no programan ni publican por sí solos.
 
@@ -464,7 +468,7 @@ Llama a `create_design` con `brand_id`, `name` y la clave `template`. La plantil
 
 ```json
 {
-  "brand_id": 12,
+  "brand_id": "01938900-0000-7000-8000-000000000012",
   "name": "Guía de luz para fotos",
   "template": "educativo-carrusel"
 }
@@ -508,7 +512,7 @@ Ejemplo de una portada de Reel de 1080 × 1920 px. Usa el ID de la marca devuelt
 
 ```json
 {
-  "brand_id": 12,
+  "brand_id": "01938900-0000-7000-8000-000000000012",
   "name": "Portada de Reel",
   "preset": "instagram_reel",
   "document": {
@@ -568,7 +572,7 @@ Para revisar el movimiento, exporta a MP4 y consulta `preview_design` con el `ex
 ### Vista previa de un diseño o una exportación
 
 - Con `design_id`, puedes previsualizar un diseño propio o compartido que puedas abrir con `get_design`. Indica el `page_id` del documento o deja que se use la primera página. `revision` apunta a una revisión guardada y, si se omite, se usa la actual. La página se renderiza como JPEG en el instante 0.
-- Con `export_id`, la exportación debe ser tuya, estar en estado `ready` y conservar sus archivos. PNG, JPEG y WebP devuelven la primera imagen exportada como WebP. MP4 y GIF devuelven como JPEG el fotograma visible en `at_ms`, un entero en milisegundos desde el inicio del archivo. Por defecto es 0 y debe quedar dentro de la duración. Por ejemplo, `preview_design({"export_id":118,"at_ms":1500,"max_side":768})` muestra el fotograma a los 1,5 segundos.
+- Con `export_id`, la exportación debe ser tuya, estar en estado `ready` y conservar sus archivos. PNG, JPEG y WebP devuelven la primera imagen exportada como WebP. MP4 y GIF devuelven como JPEG el fotograma visible en `at_ms`, un entero en milisegundos desde el inicio del archivo. Por defecto es 0 y debe quedar dentro de la duración. Por ejemplo, `preview_design({"export_id":"01938900-0000-7000-8000-000000000118","at_ms":1500,"max_side":768})` muestra el fotograma a los 1,5 segundos.
 - `max_side` acepta enteros de 1 a 2048 y vale 1024 por defecto. Ambos lados de la imagen quedan dentro de ese límite, con la proporción original ajustada a píxeles enteros.
 
 La vista previa se genera en la cola `studio` y puede tardar unos segundos. Si recibes «La vista previa sigue en cola; vuelve a llamar en unos segundos», espera unos segundos y repite la llamada con los mismos parámetros para recuperar el trabajo en curso o el resultado reciente. Solo puede haber una vista previa pendiente por usuario. Si ya hay otra en curso, espera a que termine antes de solicitar una distinta.
@@ -603,7 +607,7 @@ El primer comando crea `storage/framework/studio-python`, instala las ocho versi
 
 El modelo se instala en `storage/app/private/studio-models/isnet-general-use.onnx`. `STUDIO_PYTHON_BINARY`, `STUDIO_BACKGROUND_MODEL_PATH` y `STUDIO_BACKGROUND_MODEL_SHA256` permiten configurar explícitamente otra ubicación; la comprobación del instalador corresponde a las rutas predeterminadas. Los procesos web y worker deben acceder al mismo entorno y los mismos archivos privados. No se descarga código ni pesos durante una petición. Fuentes: máximo 8 MiB por archivo y 32 MiB decodificados; normalización TTF/OTF/WOFF/WOFF2 mediante fontTools. Imágenes: PNG/JPEG/WebP estáticos, máximo 30 MiB y 16 millones de píxeles; inferencia CPU con cuatro hilos y timeout del proceso de 85 segundos. El proceso tiene un techo de memoria de 1,25 GiB, aplicado mediante Job Object en Windows o RLIMIT_DATA en Linux, y CPU de 80 s en Linux; no se reserva al iniciar. La [prueba focal real del entrypoint con ese límite](../roadmap/2026-11-03-creative-social-suite/testing/t10/native-budget-resume/report.md) pasó en Windows (4/4 comprobaciones); la QA integrada posterior, Linux y el VPS siguen pendientes en T-10. Las pruebas anteriores sin límite no acreditan ese requisito. El servidor necesita capacidad suficiente por worker activo. El job usa `media`, timeout 110 s, inferior al worker 120 s y `retry_after` 180 s.
 
-En el editor, **Tipografías de marca** permite subir, buscar, previsualizar, archivar, restaurar y eliminar fuentes sin referencias. El inspector ofrece los pesos disponibles de la familia privada y los nueve valores de 100 a 900 para familias del sistema. Un peso de archivo intermedio se muestra en el múltiplo de 100 más próximo y se conserva al fijar ese archivo. `font_ids` en el kit se alinea con `fonts`. Usa los IDs y familias devueltos por las herramientas. `get_design` devuelve los metadatos de los archivos usados y el renderer recibe los bytes verificados. Un diseño con `font_id` puede seguir usando su archivo archivado. Un archivo fijado ausente o corrupto produce un error explícito.
+En el editor, **Tipografías de marca** permite subir, buscar, previsualizar, archivar, restaurar y eliminar fuentes sin referencias. El inspector ofrece los pesos disponibles de la familia privada y los nueve valores de 100 a 900 para familias del sistema. Un peso de archivo intermedio se muestra en el múltiplo de 100 más próximo y se conserva al fijar ese archivo. `font_ids` en el kit es una lista alineada con `fonts`. Usa el UUID del archivo privado devuelto por la herramienta o `null` para una familia sin archivo privado fijado. `get_design` devuelve los metadatos de los archivos usados y el renderer recibe los bytes verificados. Un diseño con `font_id` puede seguir usando su archivo archivado. Un archivo fijado ausente o corrupto produce un error explícito.
 
 `manage_studio_font` ofrece `list`, `get`, `import_url`, `upload`, `archive`, `restore` y `delete`. Cuando el cliente ya dispone del binario local puede usar `upload` con `file_base64` y `name` opcional. Para descargar desde Internet, usa [`import_url`](#importar-audio-y-fuentes-por-url-en-mcp).
 
@@ -719,11 +723,11 @@ Para descargar, selecciona `format=csv|tsv|json`. CSV y TSV usan `mode=spreadshe
 La herramienta MCP `manage_studio_dataset` admite `list`, `get`, `create`, `replace`, `rows`, `history`, `import`, `export`, `archive` y `restore`. Requiere `brand_id` y, según la acción, `dataset_id`. Los IDs de estos ejemplos son ilustrativos: usa los que devuelvan tus llamadas.
 
 ```json
-{"action":"create","brand_id":12,"name":"Ventas","table":{"columns":[{"id":"mes","label":"Mes"},{"id":"valor","label":"Ventas"}],"rows":[{"id":"enero","values":["Enero",120]}]}}
+{"action":"create","brand_id":"01938900-0000-7000-8000-000000000012","name":"Ventas","table":{"columns":[{"id":"mes","label":"Mes"},{"id":"valor","label":"Ventas"}],"rows":[{"id":"enero","values":["Enero",120]}]}}
 ```
 
 ```json
-{"action":"rows","brand_id":12,"dataset_id":23,"revision":1,"offset":0,"limit":50}
+{"action":"rows","brand_id":"01938900-0000-7000-8000-000000000012","dataset_id":"01938900-0000-7000-8000-000000000023","revision":1,"offset":0,"limit":50}
 ```
 
 La acción MCP `import` recibe `text` en lugar de un archivo. `export` devuelve `download_url`, revisión, SHA y formato; el enlace requiere un bearer con `designs:read`. Los clientes con mensajes pequeños pueden usar la API multipart autenticada. Todavía no existe un protocolo de chunks para datasets. El catálogo actual contiene 57 herramientas y se obtiene acumulando páginas de 30 con `nextCursor`.

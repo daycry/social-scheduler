@@ -3,8 +3,11 @@
 namespace App\Mcp\Tools;
 
 use App\Mcp\Abilities;
+use App\Models\Post;
+use App\Models\PostTarget;
 use App\Models\User;
 use App\Services\PostWorkflowActions;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -26,13 +29,15 @@ class MarkPostPublished extends SchedulerTool
 
     public function schema(JsonSchema $schema): array
     {
-        return ['post_id' => $schema->integer()->min(1)->description('ID de la publicacion')->required(), 'target_id' => $schema->integer()->min(1)->description('ID del destino manual (targets[].target_id de get_post)')->required(), 'url' => $schema->string()->description('URL https de la publicacion (opcional)')];
+        return ['post_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la publicación')->required(), 'target_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del destino (targets[].target_id de get_post)')->required(), 'url' => $schema->string()->description('URL https de la publicacion (opcional)')];
     }
 
     protected function run(Request $request, User $user): array
     {
         $actions = app(PostWorkflowActions::class);
 
-        return $actions->markPublished($user, (int) $request->get('post_id'), (int) $request->get('target_id'), $request->get('url'));
+        $postId = $this->owned(Post::class, $user, $request->get('post_id'), 'post_id', 'Publicacion')->id;
+
+        return $actions->markPublished($user, $postId, PublicId::query(PostTarget::withoutUserScope()->where('post_id', $postId), $request->get('target_id'), 'target_id')->firstOrFail()->id, $request->get('url'));
     }
 }

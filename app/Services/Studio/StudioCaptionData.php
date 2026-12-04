@@ -2,6 +2,7 @@
 
 namespace App\Services\Studio;
 
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /** Pure caption contract; permissions and persistence are applied by StudioTimeline/StudioCaptions. */
@@ -62,8 +63,8 @@ class StudioCaptionData
         if (array_key_exists('fontFamily', $style) && ! StudioDocument::validFont($style['fontFamily'])) {
             self::fail('familia tipográfica inválida.');
         }
-        if (array_key_exists('font_id', $style) && (! is_int($style['font_id']) || $style['font_id'] < 1 || $style['font_id'] > 9007199254740991)) {
-            self::fail('font_id inválido.');
+        if (array_key_exists('font_id', $style) && ! Str::isUuid($style['font_id'])) {
+            self::fail('font_id debe ser un UUID.');
         }
         foreach (['fontSize' => [1, 1000], 'strokeWidth' => [0, 20], 'lineHeight' => [0.5, 5], 'margin' => [0, 0.25]] as $key => [$min, $max]) {
             if (array_key_exists($key, $style)) {

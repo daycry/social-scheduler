@@ -25,10 +25,10 @@ function composerLibraryBody(array $over = []): array
     return array_merge([
         'name' => 'Mi plantilla',
         'text' => 'Texto sin guardar',
-        'media' => [test()->image->id],
+        'media' => [test()->image->uuid],
         'targets' => [
-            ['account_id' => test()->ig->id, 'content_type' => 'instagram_image'],
-            ['account_id' => test()->fb->id, 'content_type' => 'facebook_text'],
+            ['account_id' => test()->ig->uuid, 'content_type' => 'instagram_image'],
+            ['account_id' => test()->fb->uuid, 'content_type' => 'facebook_text'],
         ],
     ], $over);
 }
@@ -70,11 +70,11 @@ test('LibrarySaveFromComposer: descarta cuentas y media de otro usuario, y tipos
     $foreignMedia = MediaAsset::factory()->for($stranger)->create();
 
     $this->actingAs($this->user)->post(route('brands.library.store', $this->brand), composerLibraryBody([
-        'media' => [$this->image->id, $foreignMedia->id],
+        'media' => [$this->image->uuid, $foreignMedia->uuid],
         'targets' => [
-            ['account_id' => $foreignAccount->id, 'content_type' => 'instagram_image'],
-            ['account_id' => $this->fb->id, 'content_type' => 'instagram_image'], // tipo de otra red
-            ['account_id' => $this->ig->id, 'content_type' => 'instagram_image'],
+            ['account_id' => $foreignAccount->uuid, 'content_type' => 'instagram_image'],
+            ['account_id' => $this->fb->uuid, 'content_type' => 'instagram_image'], // tipo de otra red
+            ['account_id' => $this->ig->uuid, 'content_type' => 'instagram_image'],
         ],
     ]))->assertSessionHasNoErrors();
 

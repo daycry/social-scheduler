@@ -17,8 +17,8 @@ const props = defineProps({
     pagination: { type: /** @type {import('vue').PropType<GoalsPageProps['pagination']>} */ (Object), required: true },
 });
 const ask = useConfirm();
-const editing = ref(/** @type {number | null} */ (null));
-const deleting = ref(/** @type {number | null} */ (null));
+const editing = ref(/** @type {string | null} */ (null));
+const deleting = ref(/** @type {string | null} */ (null));
 const navigating = ref(false);
 const selectedBrand = ref(props.brand?.id ?? null);
 const nameInput = ref(/** @type {HTMLInputElement | null} */ (null));
@@ -180,7 +180,7 @@ async function remove(goal) {
                 <label for="goals-brand" class="block text-sm font-medium text-foreground">Marca</label>
                 <select
                     id="goals-brand"
-                    v-model.number="selectedBrand"
+                    v-model="selectedBrand"
                     class="field w-full"
                     :disabled="busy"
                     @change="changeBrand"
@@ -255,7 +255,7 @@ async function remove(goal) {
                         <label for="goal-account" class="block text-sm font-medium text-foreground">Cuenta</label>
                         <select
                             id="goal-account"
-                            v-model.number="form.social_account_id"
+                            v-model="form.social_account_id"
                             :aria-invalid="form.errors.social_account_id ? 'true' : undefined"
                             :aria-describedby="form.errors.social_account_id ? 'goal-error-social_account_id' : undefined"
                             class="field w-full"

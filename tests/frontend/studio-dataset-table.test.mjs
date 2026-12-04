@@ -140,16 +140,16 @@ test('transpose retains original headers as values and regenerates all identitie
     assert.throws(() => data.transposeDatasetTable(data.blankDatasetTable({ rows: 100 })), /99/);
     assert.deepEqual(source.rows[0].values, [data.datasetNumber('0.0'), 'x']);
 });
-const pageRaw = ({ offset = 0, next = 1, total = 2, revision = 2, sha256 = 'a'.repeat(64), dataset = 5, brand = 7, currentRevision = 2, rows = '[{"id":"r1","values":[0.0]}]', columns = '[{"id":"c1","label":"Valor"}]' } = {}) =>
-    `{"dataset":{"id":${dataset},"brand_id":${brand},"revision":${currentRevision}},"revision":${revision},"sha256":"${sha256}","columns":${columns},"rows":${rows},"pagination":{"offset":${offset},"limit":50,"total":${total},"next_offset":${next === null ? 'null' : next}}}`;
+const pageRaw = ({ offset = 0, next = 1, total = 2, revision = 2, sha256 = 'a'.repeat(64), dataset = '01938900-0000-7000-8000-000000000005', brand = '01938900-0000-7000-8000-000000000007', currentRevision = 2, rows = '[{"id":"r1","values":[0.0]}]', columns = '[{"id":"c1","label":"Valor"}]' } = {}) =>
+    `{"dataset":{"id":${JSON.stringify(dataset)},"brand_id":${JSON.stringify(brand)},"revision":${currentRevision}},"revision":${revision},"sha256":"${sha256}","columns":${columns},"rows":${rows},"pagination":{"offset":${offset},"limit":50,"total":${total},"next_offset":${next === null ? 'null' : next}}}`;
 test('page decoder keeps numeric cells lossless and validates safe metadata and contiguous offsets', () => {
     const page = data.parseDatasetPage(pageRaw());
-    assert.deepEqual(page.dataset, { id: 5, brand_id: 7, revision: 2 }); assert.equal(page.revision, 2); assert.equal(page.pagination.offset, 0);
+    assert.deepEqual(page.dataset, { id: '01938900-0000-7000-8000-000000000005', brand_id: '01938900-0000-7000-8000-000000000007', revision: 2 }); assert.equal(page.revision, 2); assert.equal(page.pagination.offset, 0);
     assert.deepEqual(page.rows[0].values[0], data.datasetNumber('0.0'));
     for (const raw of [pageRaw({ next: 0 }), pageRaw({ next: 2 }), pageRaw({ total: 0 }), pageRaw({ dataset: '9007199254740993' }), pageRaw({ sha256: 'bad' }), pageRaw({ revision: 0 })]) assert.throws(() => data.parseDatasetPage(raw), TypeError);
 });
 test('assembler pins historical revision and hash across complete ordered pages', () => {
-    const assembler = data.createDatasetAssembler({ datasetId: 5, revision: 2 });
+    const assembler = data.createDatasetAssembler({ datasetId: '01938900-0000-7000-8000-000000000005', revision: 2 });
     assert.equal(assembler.nextOffset, 0); assert.equal(assembler.append(pageRaw()), null);
     assert.equal(assembler.nextOffset, 1); assert.equal(assembler.complete, false);
     const table = assembler.append(pageRaw({ offset: 1, next: null, currentRevision: 3, rows: '[{"id":"r2","values":[9007199254740993]}]' }));
@@ -160,11 +160,11 @@ test('assembler pins historical revision and hash across complete ordered pages'
 });
 test('assembler rejects mixed brand revision hash columns total gaps cycles and duplicate row IDs atomically', () => {
     const variants = [
-        { brand: 8 }, { dataset: 6 }, { revision: 3 }, { sha256: 'b'.repeat(64) }, { total: 3, next: 2 },
+        { brand: '01938900-0000-7000-8000-000000000008' }, { dataset: '01938900-0000-7000-8000-000000000006' }, { revision: 3 }, { sha256: 'b'.repeat(64) }, { total: 3, next: 2 },
         { columns: '[{"id":"c1","label":"Changed"}]' }, { offset: 0, next: 1 }, { rows: '[{"id":"r1","values":[1.0]}]' },
     ];
     for (const change of variants) {
-        const assembler = data.createDatasetAssembler({ datasetId: 5, revision: 2, sha256: 'a'.repeat(64) }); assembler.append(pageRaw());
+        const assembler = data.createDatasetAssembler({ datasetId: '01938900-0000-7000-8000-000000000005', revision: 2, sha256: 'a'.repeat(64) }); assembler.append(pageRaw());
         assert.throws(() => assembler.append(pageRaw({ offset: 1, next: null, rows: '[{"id":"r2","values":[1.0]}]', ...change })), TypeError);
         assert.equal(assembler.nextOffset, 1); assert.equal(assembler.complete, false); assert.equal(assembler.table, null);
         assembler.append(pageRaw({ offset: 1, next: null, rows: '[{"id":"r2","values":[1.0]}]' }));
@@ -213,7 +213,7 @@ test('characterization invalid bulk result and row cursors never mutate original
     assert.throws(() => data.replaceDatasetText(source, 'a', 'x'.repeat(10000)), TypeError);
     assert.equal(source.rows[0].values[0], 'abc');
     assert.throws(() => data.parseDatasetPage(pageRaw({ dataset: '{"type":"number","raw":"5"}' })), TypeError);
-    const empty = data.createDatasetAssembler({ datasetId: 5, revision: 2 });
+    const empty = data.createDatasetAssembler({ datasetId: '01938900-0000-7000-8000-000000000005', revision: 2 });
     assert.deepEqual(empty.append(pageRaw({ total: 0, next: null, rows: '[]' })).rows, []);
 });
 

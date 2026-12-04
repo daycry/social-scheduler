@@ -15,6 +15,7 @@ use App\Services\PublishOutcomes;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 
 // T-19 lotes (resultado por elemento, permisos por elemento, idempotencia) y reintento manual idempotente.
 
@@ -54,16 +55,17 @@ test('reprogramar desplazando dias y horas: resultado por elemento, parcial y si
     $published = batchPost();
     $published->targets()->update(['status' => 'publicada']);
     $foreign = foreignPost();
+    $missing = (string) Str::uuid7();
 
-    $res = $this->actingAs($this->user)->postJson(route('workflow.batch'), ['action' => 'reschedule', 'post_ids' => [$a->id, $published->id, $foreign->id, 999999, $b->id], 'shift_days' => 2, 'shift_hours' => 3])
+    $res = $this->actingAs($this->user)->postJson(route('workflow.batch'), ['action' => 'reschedule', 'post_ids' => [$a->uuid, $published->uuid, $foreign->uuid, $missing, $b->uuid], 'shift_days' => 2, 'shift_hours' => 3])
         ->assertOk()->assertJsonPath('total', 5)->assertJsonPath('ok', 2)->assertJsonPath('failed', 3);
 
     $by = collect($res->json('results'))->keyBy('post_id');
-    expect($by[$a->id]['ok'])->toBeTrue()->and($by[$b->id]['ok'])->toBeTrue()
-        ->and($by[$published->id]['ok'])->toBeFalse()->and($by[$published->id]['error'])->not->toBe('')
+    expect($by[$a->uuid]['ok'])->toBeTrue()->and($by[$b->uuid]['ok'])->toBeTrue()
+        ->and($by[$published->uuid]['ok'])->toBeFalse()->and($by[$published->uuid]['error'])->not->toBe('')
         // El ajeno y el inexistente son indistinguibles.
-        ->and($by[$foreign->id])->toBe(['post_id' => $foreign->id, 'ok' => false, 'error' => 'Publicacion no encontrada.'])
-        ->and($by[999999]['error'])->toBe('Publicacion no encontrada.');
+        ->and($by[$foreign->uuid])->toBe(['post_id' => $foreign->uuid, 'ok' => false, 'error' => 'Publicacion no encontrada.'])
+        ->and($by[$missing]['error'])->toBe('Publicacion no encontrada.');
     expect($a->fresh()->scheduled_at->format('Y-m-d H:i'))->toBe('2026-11-14 13:00')->and($b->fresh()->scheduled_at->format('Y-m-d H:i'))->toBe('2026-11-15 13:00')
         ->and($foreign->fresh()->scheduled_at->format('Y-m-d H:i'))->toBe('2026-11-12 10:00');
 });
@@ -74,13 +76,13 @@ test('cancelar, programar y borrar en lote; un borrador sin fecha futura da erro
     $draft = batchPost(['schedule' => false]);
     $past = batchPost(['schedule' => false, 'scheduled_at' => '2026-11-01T10:00']);
 
-    $this->actingAs($this->user)->postJson(route('workflow.batch'), ['action' => 'cancel', 'post_ids' => [$a->id, $b->id]])->assertOk()->assertJsonPath('ok', 2);
+    $this->actingAs($this->user)->postJson(route('workflow.batch'), ['action' => 'cancel', 'post_ids' => [$a->uuid, $b->uuid]])->assertOk()->assertJsonPath('ok', 2);
     expect($a->fresh()->status)->toBe(PostStatus::Draft);
 
-    $res = $this->actingAs($this->user)->postJson(route('workflow.batch'), ['action' => 'schedule', 'post_ids' => [$a->id, $draft->id, $past->id]])->assertOk()->assertJsonPath('ok', 2)->assertJsonPath('failed', 1);
-    expect(collect($res->json('results'))->firstWhere('post_id', $past->id)['ok'])->toBeFalse()->and($a->fresh()->status)->toBe(PostStatus::Scheduled);
+    $res = $this->actingAs($this->user)->postJson(route('workflow.batch'), ['action' => 'schedule', 'post_ids' => [$a->uuid, $draft->uuid, $past->uuid]])->assertOk()->assertJsonPath('ok', 2)->assertJsonPath('failed', 1);
+    expect(collect($res->json('results'))->firstWhere('post_id', $past->uuid)['ok'])->toBeFalse()->and($a->fresh()->status)->toBe(PostStatus::Scheduled);
 
-    $this->actingAs($this->user)->postJson(route('workflow.batch'), ['action' => 'delete', 'post_ids' => [$a->id, $b->id]])->assertOk()->assertJsonPath('ok', 2);
+    $this->actingAs($this->user)->postJson(route('workflow.batch'), ['action' => 'delete', 'post_ids' => [$a->uuid, $b->uuid]])->assertOk()->assertJsonPath('ok', 2);
     expect(Post::withoutUserScope()->find($a->id))->toBeNull();
 });
 
@@ -89,16 +91,16 @@ test('aprobar y rechazar en lote respetan el permiso de cada elemento', function
     $other = foreignPost();
     Post::withoutUserScope()->whereKey($other->id)->update(['approval_status' => 'pendiente']);
 
-    $res = $this->actingAs($this->approver)->postJson(route('workflow.batch'), ['action' => 'approve', 'post_ids' => [$mine->id, $other->id], 'signatures' => [$mine->id => wfSig($mine), $other->id => 'zz']])->assertOk();
+    $res = $this->actingAs($this->approver)->postJson(route('workflow.batch'), ['action' => 'approve', 'post_ids' => [$mine->uuid, $other->uuid], 'signatures' => [$mine->uuid => (string) $mine->fresh()->approval_signature, $other->uuid => 'zz']])->assertOk();
     expect($res->json('ok'))->toBe(1)->and($mine->fresh()->approval_status)->toBe('aprobado')->and($other->fresh()->approval_status)->toBe('pendiente');
 
     // El aprobador no puede cancelar ni borrar: no es el propietario.
-    $this->actingAs($this->approver)->postJson(route('workflow.batch'), ['action' => 'delete', 'post_ids' => [$mine->id]])->assertOk()->assertJsonPath('ok', 0);
+    $this->actingAs($this->approver)->postJson(route('workflow.batch'), ['action' => 'delete', 'post_ids' => [$mine->uuid]])->assertOk()->assertJsonPath('ok', 0);
     expect(Post::withoutUserScope()->find($mine->id))->not->toBeNull();
 
-    $this->actingAs($this->approver)->postJson(route('workflow.batch'), ['action' => 'reject', 'post_ids' => [$mine->id]])->assertStatus(422);
+    $this->actingAs($this->approver)->postJson(route('workflow.batch'), ['action' => 'reject', 'post_ids' => [$mine->uuid]])->assertStatus(422);
     $p2 = batchPost(['schedule' => false, 'requires_approval' => true]);
-    $this->actingAs($this->user)->postJson(route('workflow.batch'), ['action' => 'reject', 'post_ids' => [$p2->id], 'comment' => 'No', 'signatures' => [$p2->id => wfSig($p2)]])->assertOk()->assertJsonPath('ok', 1);
+    $this->actingAs($this->user)->postJson(route('workflow.batch'), ['action' => 'reject', 'post_ids' => [$p2->uuid], 'comment' => 'No', 'signatures' => [$p2->uuid => (string) $p2->fresh()->approval_signature]])->assertOk()->assertJsonPath('ok', 1);
     expect($p2->fresh()->approval_status)->toBe('rechazado');
 });
 
@@ -111,7 +113,7 @@ test('validacion del lote: accion, tope de 100, desplazamiento obligatorio', fun
 
 test('Idempotency-Key: la misma peticion repite la respuesta sin ejecutar otra vez; otro cuerpo con la misma clave es 422', function () {
     $a = batchPost();
-    $body = ['action' => 'reschedule', 'post_ids' => [$a->id], 'shift_days' => 1];
+    $body = ['action' => 'reschedule', 'post_ids' => [$a->uuid], 'shift_days' => 1];
     $headers = ['Idempotency-Key' => 'lote-001'];
 
     $first = $this->actingAs($this->user)->postJson(route('workflow.batch'), $body, $headers)->assertOk()->assertHeader('Idempotency-Replayed', 'false');
@@ -122,7 +124,7 @@ test('Idempotency-Key: la misma peticion repite la respuesta sin ejecutar otra v
 
     $this->actingAs($this->user)->postJson(route('workflow.batch'), ['shift_days' => 5] + $body, $headers)->assertStatus(422);
     // La misma clave de otro usuario es independiente.
-    $this->actingAs($this->other)->postJson(route('workflow.batch'), ['action' => 'cancel', 'post_ids' => [$a->id]], $headers)->assertOk()->assertJsonPath('ok', 0);
+    $this->actingAs($this->other)->postJson(route('workflow.batch'), ['action' => 'cancel', 'post_ids' => [$a->uuid]], $headers)->assertOk()->assertJsonPath('ok', 0);
     $this->actingAs($this->user)->postJson(route('workflow.batch'), $body, ['Idempotency-Key' => 'mala clave!'])->assertStatus(422);
     // Una ejecucion que falla libera la clave.
     $this->actingAs($this->user)->postJson(route('workflow.batch'), ['action' => 'nope', 'post_ids' => [1]], ['Idempotency-Key' => 'k2'])->assertStatus(422);
@@ -160,12 +162,12 @@ test('Reintentar vuelve a programar el destino fallido, lo encola una sola vez y
     $target = $post->targets()->first();
     expect($post->status)->toBe(PostStatus::Failed);
 
-    $this->actingAs($this->user)->postJson(route('workflow.retry', $post->id))->assertOk()->assertJsonPath('retried', 1);
+    $this->actingAs($this->user)->postJson(route('workflow.retry', $post->uuid))->assertOk()->assertJsonPath('retried', 1);
     Queue::assertPushed(PublishPostTarget::class, 1);
     expect($target->fresh()->status)->toBe(PostStatus::Scheduled)->and($target->fresh()->attempts)->toBe(0)->and($target->fresh()->error_code)->toBeNull();
 
     // Segundo pulso (doble clic): ya no hay fallidos, no se encola otra vez.
-    $this->actingAs($this->user)->postJson(route('workflow.retry', $post->id))->assertOk()->assertJsonPath('retried', 0)->assertJsonPath('skipped', 1);
+    $this->actingAs($this->user)->postJson(route('workflow.retry', $post->uuid))->assertOk()->assertJsonPath('retried', 0)->assertJsonPath('skipped', 1);
     Queue::assertPushed(PublishPostTarget::class, 1);
 });
 
@@ -174,18 +176,18 @@ test('Reintentar no toca lo que esta publicado o en curso y un ajeno recibe 404'
     $target = $post->targets()->first();
     foreach (['publicada', 'publicando', 'procesando'] as $status) {
         $target->forceFill(['status' => $status])->save();
-        $this->actingAs($this->user)->postJson(route('workflow.retry', $post->id))->assertOk()->assertJsonPath('retried', 0);
+        $this->actingAs($this->user)->postJson(route('workflow.retry', $post->uuid))->assertOk()->assertJsonPath('retried', 0);
         expect($target->fresh()->status->value)->toBe($status);
     }
     Queue::assertNothingPushed();
-    $this->actingAs($this->other)->postJson(route('workflow.retry', $post->id))->assertNotFound();
+    $this->actingAs($this->other)->postJson(route('workflow.retry', $post->uuid))->assertNotFound();
 });
 
 test('Reintentar un post pendiente de aprobacion se rechaza', function () {
     $post = failedPost();
     Post::withoutUserScope()->whereKey($post->id)->update(['approval_status' => 'pendiente']);
 
-    $this->actingAs($this->user)->postJson(route('workflow.retry', $post->id))->assertStatus(422);
+    $this->actingAs($this->user)->postJson(route('workflow.retry', $post->uuid))->assertStatus(422);
     Queue::assertNothingPushed();
 });
 

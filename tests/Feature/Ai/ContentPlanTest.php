@@ -48,16 +48,16 @@ function fakePlan(array $items): void
 
 function propose(array $overrides = []): TestResponse
 {
-    return test()->actingAs(test()->user)->postJson(route('ai.plan'), $overrides + ['brand_id' => test()->brand->id, 'briefing' => 'La semana que viene, 3 posts sobre el pan de masa madre, por la mañana.']);
+    return test()->actingAs(test()->user)->postJson(route('ai.plan'), $overrides + ['brand_id' => test()->brand->uuid, 'briefing' => 'La semana que viene, 3 posts sobre el pan de masa madre, por la mañana.']);
 }
 
 function confirmPlan(array $overrides = []): TestResponse
 {
     return test()->actingAs(test()->user)->postJson(route('content-plan.store'), $overrides + [
-        'brand_id' => test()->brand->id,
+        'brand_id' => test()->brand->uuid,
         'idempotency_key' => 'plan-'.uniqid(),
         'mode' => 'draft',
-        'items' => [['scheduled_at' => '2026-12-02T09:00', 'account_ids' => [test()->bs->id], 'text' => 'Primero']],
+        'items' => [['scheduled_at' => '2026-12-02T09:00', 'account_ids' => [test()->bs->uuid], 'text' => 'Primero']],
     ]);
 }
 
@@ -71,13 +71,13 @@ test('proponer devuelve el lote normalizado, gasta una unidad de cuota y NO crea
 
     $response = propose()->assertOk()
         ->assertJsonPath('items.0.scheduled_at', '2026-12-02T09:00')
-        ->assertJsonPath('items.0.account_ids', [$this->bs->id, $this->ma->id])
+        ->assertJsonPath('items.0.account_ids', [$this->bs->uuid, $this->ma->uuid])
         ->assertJsonPath('items.0.problems', [])
         ->assertJsonPath('items.1.text', 'Segundo post.')
         ->assertJsonPath('remaining', 19);
     expect($response->json('items'))->toHaveCount(2)
         // Instagram necesita media: no entra en un plan de solo texto y se dice.
-        ->and(collect($response->json('excluded'))->pluck('id')->all())->toBe([$this->ig->id]);
+        ->and(collect($response->json('excluded'))->pluck('id')->all())->toBe([$this->ig->uuid]);
 
     expect(postCount())->toBe(0);
     Http::assertSentCount(1);
@@ -128,9 +128,9 @@ test('la respuesta del modelo es un dato no confiable: cuentas ajenas, fechas pa
     $items = $response->json('items');
 
     expect($items)->toHaveCount(3)
-        ->and($items[0]['account_ids'])->toBe([$this->bs->id])
+        ->and($items[0]['account_ids'])->toBe([$this->bs->uuid])
         ->and(collect($items)->pluck('text')->all())->toBe(['Estrenamos pan de masa madre.', 'A', 'B'])
-        ->and(collect($items)->flatMap(fn ($i) => $i['account_ids'])->unique()->sort()->values()->all())->toBe([$this->bs->id, $this->ma->id])
+        ->and(collect($items)->flatMap(fn ($i) => $i['account_ids'])->unique()->sort()->values()->all())->toEqualCanonicalizing([$this->bs->uuid, $this->ma->uuid])
         ->and($response->json('notices'))->not->toBeEmpty();
     foreach ($items as $item) {
         expect(Carbon::parse($item['scheduled_at'], 'Europe/Madrid')->isFuture())->toBeTrue();
@@ -155,7 +155,7 @@ test('un texto que no cabe en una red queda marcado para revisión y nunca se re
 
     expect($response->json('items.0.text'))->toBe($long)
         ->and($response->json('items.0.problems'))->toHaveCount(1)
-        ->and($response->json('items.0.problems.0.account_id'))->toBe($this->bs->id)
+        ->and($response->json('items.0.problems.0.account_id'))->toBe($this->bs->uuid)
         ->and($response->json('items.0.problems.0.message'))->toContain('301')->toContain('300');
 });
 
@@ -196,7 +196,7 @@ test('el briefing vacío o demasiado largo y una marca sin cuentas de solo texto
 
     $empty = Brand::factory()->for($this->user)->create();
     SocialAccount::factory()->for($this->user)->create(['brand_id' => $empty->id, 'network' => Network::Instagram]);
-    propose(['brand_id' => $empty->id])->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'solo texto'));
+    propose(['brand_id' => $empty->uuid])->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'solo texto'));
 
     Http::assertNothingSent();
     expect($this->app->make(AiAssistant::class)->remaining($this->user))->toBe(20);
@@ -205,9 +205,9 @@ test('el briefing vacío o demasiado largo y una marca sin cuentas de solo texto
 test('aislamiento: una marca ajena responde 404 al proponer y al confirmar sin llamar a la IA ni crear nada', function () {
     Http::fake();
 
-    propose(['brand_id' => $this->strangerBrand->id])->assertNotFound();
-    confirmPlan(['brand_id' => $this->strangerBrand->id, 'items' => [['scheduled_at' => '2026-12-02T09:00', 'account_ids' => [$this->strangerAccount->id], 'text' => 'x']]])->assertNotFound();
-    $this->actingAs($this->stranger)->postJson(route('ai.plan'), ['brand_id' => $this->brand->id, 'briefing' => 'hola'])->assertNotFound();
+    propose(['brand_id' => $this->strangerBrand->uuid])->assertNotFound();
+    confirmPlan(['brand_id' => $this->strangerBrand->uuid, 'items' => [['scheduled_at' => '2026-12-02T09:00', 'account_ids' => [$this->strangerAccount->uuid], 'text' => 'x']]])->assertNotFound();
+    $this->actingAs($this->stranger)->postJson(route('ai.plan'), ['brand_id' => $this->brand->uuid, 'briefing' => 'hola'])->assertNotFound();
 
     Http::assertNothingSent();
     expect(postCount())->toBe(0);
@@ -215,8 +215,8 @@ test('aislamiento: una marca ajena responde 404 al proponer y al confirmar sin l
 
 test('confirmar una selección parcial crea solo lo elegido, como borradores con su fecha', function () {
     $response = confirmPlan(['items' => [
-        ['scheduled_at' => '2026-12-02T09:00', 'account_ids' => [$this->bs->id, $this->ma->id], 'text' => 'Primero, editado por el usuario'],
-        ['scheduled_at' => '2026-12-04T10:30', 'account_ids' => [$this->ma->id], 'text' => 'Tercero'],
+        ['scheduled_at' => '2026-12-02T09:00', 'account_ids' => [$this->bs->uuid, $this->ma->uuid], 'text' => 'Primero, editado por el usuario'],
+        ['scheduled_at' => '2026-12-04T10:30', 'account_ids' => [$this->ma->uuid], 'text' => 'Tercero'],
     ]])->assertOk()->assertJsonPath('created', 2)->assertJsonPath('mode', 'draft');
 
     $posts = Post::withoutUserScope()->orderBy('id')->get();
@@ -224,10 +224,10 @@ test('confirmar una selección parcial crea solo lo elegido, como borradores con
         ->and($posts[0]->text)->toBe('Primero, editado por el usuario')
         ->and($posts[0]->status)->toBe(PostStatus::Draft)
         ->and($posts[0]->scheduled_at->utc()->format('Y-m-d H:i'))->toBe('2026-12-02 08:00') // 09:00 de Madrid
-        ->and($posts[0]->targets()->pluck('social_account_id')->sort()->values()->all())->toBe([$this->bs->id, $this->ma->id])
+        ->and($posts[0]->targets()->pluck('social_account_id')->sort()->values()->all())->toEqualCanonicalizing([$this->bs->id, $this->ma->id])
         ->and($posts[0]->targets()->pluck('content_type')->map(fn ($t) => $t->value)->sort()->values()->all())->toBe(['bluesky_post', 'mastodon_post'])
         ->and($posts[1]->scheduled_at->utc()->format('Y-m-d H:i'))->toBe('2026-12-04 09:30')
-        ->and($response->json('post_ids'))->toBe($posts->pluck('id')->all());
+        ->and($response->json('post_ids'))->toBe($posts->pluck('uuid')->all());
 });
 
 test('con el modo «programar» las publicaciones quedan programadas', function () {
@@ -237,10 +237,10 @@ test('con el modo «programar» las publicaciones quedan programadas', function 
 });
 
 test('el servidor revalida: un payload manipulado se rechaza entero y no deja nada a medias', function (array $change, string $needle) {
-    $good = ['scheduled_at' => '2026-12-02T09:00', 'account_ids' => [$this->bs->id], 'text' => 'Bien'];
+    $good = ['scheduled_at' => '2026-12-02T09:00', 'account_ids' => [$this->bs->uuid], 'text' => 'Bien'];
     // Las cuentas se piden por nombre de propiedad del test: el dataset se evalúa antes de crearlas.
     if (isset($change['account_ids'])) {
-        $change['account_ids'] = array_map(fn (string $name) => $this->{$name}->id, $change['account_ids']);
+        $change['account_ids'] = array_map(fn (string $name) => $this->{$name}->uuid, $change['account_ids']);
     }
 
     $response = confirmPlan(['items' => [$good, $change + $good]])->assertStatus(422);
@@ -263,7 +263,7 @@ test('el servidor revalida: un payload manipulado se rechaza entero y no deja na
 ]);
 
 test('el lote respeta el tope de elementos y exige la clave de idempotencia y un modo válido', function () {
-    $item = ['scheduled_at' => '2026-12-02T09:00', 'account_ids' => [$this->bs->id], 'text' => 'x'];
+    $item = ['scheduled_at' => '2026-12-02T09:00', 'account_ids' => [$this->bs->uuid], 'text' => 'x'];
 
     confirmPlan(['items' => array_fill(0, 4, $item)])->assertStatus(422);
     confirmPlan(['items' => []])->assertStatus(422);
@@ -275,8 +275,8 @@ test('el lote respeta el tope de elementos y exige la clave de idempotencia y un
 
 test('una doble confirmación con la misma clave no duplica el lote', function () {
     $payload = ['idempotency_key' => 'plan-doble-clic', 'items' => [
-        ['scheduled_at' => '2026-12-02T09:00', 'account_ids' => [$this->bs->id], 'text' => 'Uno'],
-        ['scheduled_at' => '2026-12-03T09:00', 'account_ids' => [$this->bs->id], 'text' => 'Dos'],
+        ['scheduled_at' => '2026-12-02T09:00', 'account_ids' => [$this->bs->uuid], 'text' => 'Uno'],
+        ['scheduled_at' => '2026-12-03T09:00', 'account_ids' => [$this->bs->uuid], 'text' => 'Dos'],
     ]];
 
     $first = confirmPlan($payload)->assertOk()->assertJsonPath('replayed', false);
@@ -285,7 +285,7 @@ test('una doble confirmación con la misma clave no duplica el lote', function (
     expect(postCount())->toBe(2)->and($second->json('post_ids'))->toBe($first->json('post_ids'));
 
     // La misma clave con otro cuerpo no se acepta.
-    confirmPlan(['idempotency_key' => 'plan-doble-clic', 'items' => [['scheduled_at' => '2026-12-09T09:00', 'account_ids' => [$this->bs->id], 'text' => 'Otro']]])->assertStatus(422)->assertJsonPath('already_used', true)->assertJsonPath('message', fn ($m) => str_contains($m, 'ya se confirmó'));
+    confirmPlan(['idempotency_key' => 'plan-doble-clic', 'items' => [['scheduled_at' => '2026-12-09T09:00', 'account_ids' => [$this->bs->uuid], 'text' => 'Otro']]])->assertStatus(422)->assertJsonPath('already_used', true)->assertJsonPath('message', fn ($m) => str_contains($m, 'ya se confirmó'));
     expect(postCount())->toBe(2);
 });
 
@@ -300,13 +300,13 @@ test('confirmar no necesita la IA ni gasta cuota', function () {
 });
 
 test('la página del plan lista las cuentas que admiten texto y las que no', function () {
-    $this->actingAs($this->user)->get(route('content-plan.index', ['brand_id' => $this->brand->id]))
+    $this->actingAs($this->user)->get(route('content-plan.index', ['brand_id' => $this->brand->uuid]))
         ->assertOk()
         ->assertInertia(fn ($page) => $page->component('Posts/Plan')
-            ->where('brand.id', $this->brand->id)
+            ->where('brand.id', $this->brand->uuid)
             ->where('maxItems', 3)
-            ->where('accounts', fn ($accounts) => collect($accounts)->pluck('id')->all() === [$this->bs->id, $this->ma->id])
-            ->where('excluded', fn ($excluded) => collect($excluded)->pluck('id')->all() === [$this->ig->id]));
+            ->where('accounts', fn ($accounts) => collect($accounts)->pluck('id')->all() === [$this->bs->uuid, $this->ma->uuid])
+            ->where('excluded', fn ($excluded) => collect($excluded)->pluck('id')->all() === [$this->ig->uuid]));
 });
 
 test('el texto conserva los emojis compuestos y las banderas, y pierde solo controles e invisibles peligrosos', function () {

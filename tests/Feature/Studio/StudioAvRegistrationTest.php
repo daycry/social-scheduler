@@ -107,7 +107,7 @@ test('AV registration atomically exposes one verified media and the signed downl
     expect($media->refresh()->isReady())->toBeTrue()->and($media->size)->toBe(5)->and($media->codec)->toBe('h264')
         ->and($media->width)->toBe(100)->and($media->height)->toBe(80);
     $export = $this->export->refresh();
-    expect($export->status)->toBe('ready')->and($export->media_ids)->toBe([$media->id])->and($export->disk)->toBe('local')
+    expect($export->status)->toBe('ready')->and($export->media_ids)->toBe([$media->uuid])->and($export->disk)->toBe('local')
         ->and($export->path)->toBe('studio-exports/'.$this->user->id.'/'.$export->id.'/'.$export->render_state['workspace'].'/'.$this->result['file']);
     expect(StudioAsset::withoutUserScope()->where('brand_id', $this->brand->id)->where('media_asset_id', $media->id)->count())->toBe(1);
     expect(app(StudioAvAcceptance::class)->accept($this->lease, ['media_id' => $media->id]))->toBeFalse();

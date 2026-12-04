@@ -66,22 +66,22 @@ test('G1: si una media efectiva falta al publicar, el destino falla con un error
 test('G2: PATCH parcial fusiona lo enviado sobre el post y conserva texto, destinos y media', function () {
     $key = $this->user->createToken('t', ['*'])->plainTextToken;
 
-    $this->withToken($key)->patchJson("/api/v1/posts/{$this->post->id}", ['notes' => 'x'])->assertOk()
+    $this->withToken($key)->patchJson("/api/v1/posts/{$this->post->uuid}", ['notes' => 'x'])->assertOk()
         ->assertJsonPath('notes', 'x')->assertJsonPath('text', 'Hola')
-        ->assertJsonPath('media_ids', [$this->a->id])
-        ->assertJsonPath('targets.0.media.0.id', $this->b->id)->assertJsonPath('targets.0.media.1.id', $this->c->id);
+        ->assertJsonPath('media_ids', [$this->a->uuid])
+        ->assertJsonPath('targets.0.media.0.id', $this->b->uuid)->assertJsonPath('targets.0.media.1.id', $this->c->uuid);
     expect($this->post->fresh()->targets()->count())->toBe(1);
 
     // Un PATCH que rompe la validacion se rechaza y no cambia nada.
     app('auth')->forgetGuards();
-    $this->withToken($key)->patchJson("/api/v1/posts/{$this->post->id}", ['targets' => [['account_id' => $this->ig->id, 'content_type' => 'instagram_carousel', 'media' => [['id' => $this->b->id]]]]])->assertUnprocessable();
+    $this->withToken($key)->patchJson("/api/v1/posts/{$this->post->uuid}", ['targets' => [['account_id' => $this->ig->uuid, 'content_type' => 'instagram_carousel', 'media' => [['id' => $this->b->uuid]]]]])->assertUnprocessable();
     expect($this->post->fresh()->targets->first()->media)->toHaveCount(2);
 });
 
 test('Fuera de lente: la API REST de posts registra en la auditoria', function () {
     $key = $this->user->createToken('t', ['*'])->plainTextToken;
 
-    $this->withToken($key)->patchJson("/api/v1/posts/{$this->post->id}", ['notes' => 'x'])->assertOk();
+    $this->withToken($key)->patchJson("/api/v1/posts/{$this->post->uuid}", ['notes' => 'x'])->assertOk();
 
     expect(AuditLog::query()->where('user_id', $this->user->id)->where('resource', 'post')->where('resource_id', $this->post->id)->exists())->toBeTrue();
 });

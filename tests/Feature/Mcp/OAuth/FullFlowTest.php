@@ -28,7 +28,7 @@ test('OAuthFullFlow: el token solo tiene lo que se marco en el consentimiento (C
     $flow = runOAuthFlow($user, Abilities::presets()['read']['abilities']);
 
     app('auth')->forgetGuards();
-    [$err, $msg] = $this->callTool($flow['token'], 'create_post', ['brand_id' => $brand->id, 'text' => 'x']);
+    [$err, $msg] = $this->callTool($flow['token'], 'create_post', ['brand_id' => $brand->uuid, 'text' => 'x']);
     expect($err)->toBeTrue()->and($msg)->toContain('posts:write');
 });
 
@@ -44,8 +44,9 @@ test('OAuthFullFlow: autorizar dos veces el mismo cliente deja un solo token viv
     }
 
     expect($tokens['a'])->not->toBe($tokens['b'])
+        ->and(PersonalAccessToken::findToken($tokens['a']))->toBeNull()
         ->and(PersonalAccessToken::where('oauth_client_id', $client->id)->count())->toBe(1)
-        ->and(PersonalAccessToken::where('oauth_client_id', $client->id)->value('id'))->toBe((int) explode('|', $tokens['b'])[0]);
+        ->and(PersonalAccessToken::findToken($tokens['b'])?->oauth_client_id)->toBe($client->id);
 });
 
 test('OAuthFullFlow: denegar vuelve con access_denied y no hay token', function () {

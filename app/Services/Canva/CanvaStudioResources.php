@@ -17,12 +17,12 @@ class CanvaStudioResources
         }
 
         $job = CanvaJob::ownedBy($asset->user_id)->where('kind', CanvaJob::KIND_EXPORT)
-            ->find($asset->origin['job_id'] ?? null);
+            ->where('uuid', $asset->origin['job_id'] ?? null)->first();
         if ($job === null || ! Brand::ownedBy($asset->user_id)->whereKey($job->brand_id)->exists()) {
             return;
         }
 
-        $page = array_search($asset->id, array_map('intval', $job->output_media_ids ?? []), true);
+        $page = array_search($asset->uuid, $job->output_media_ids ?? [], true);
         if ($page === false) {
             return;
         }

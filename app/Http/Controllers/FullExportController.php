@@ -76,10 +76,10 @@ class FullExportController extends Controller
     }
 
     /** La firma cubre el id y el dueño; además la sesión debe ser la de ese dueño, así que un enlace filtrado no sirve a nadie más. */
-    public function download(Request $request, int $export, int $owner, AuditLog $audit): StreamedResponse
+    public function download(Request $request, string $export, string $owner, AuditLog $audit): StreamedResponse
     {
-        abort_unless($request->user()->id === $owner, 403);
-        $record = DataExport::ownedBy($owner)->findOrFail($export);
+        abort_unless($request->user()->uuid === $owner, 403);
+        $record = DataExport::ownedBy($request->user()->id)->where('uuid', $export)->firstOrFail();
         abort_unless($record->isDownloadable() && DataExport::disk()->exists($record->path), 404);
 
         $audit->record($request->user(), 'full_export_download', AuditLog::OK, 'full_export', $record->id, null, 'web');

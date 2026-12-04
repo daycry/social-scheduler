@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\PostService;
 use Illuminate\Support\Carbon;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Support\PostInputFixture;
 
 beforeEach(function () {
     Carbon::setTestNow('2026-11-01 08:00:00');
@@ -24,15 +25,17 @@ beforeEach(function () {
 });
 
 /** Cuerpo del formulario del compositor. */
-function composeBody(array $over = []): array
+function composeBody(array $over = [], bool $forHttp = true): array
 {
-    return array_merge([
+    $body = array_merge([
         'text' => 'Lanzamiento',
         'scheduled_at' => '2026-11-02T10:00',
         'schedule' => true,
         'media' => [test()->image->id],
         'targets' => [['account_id' => test()->ig->id, 'content_type' => 'instagram_image']],
     ], $over);
+
+    return $forHttp ? PostInputFixture::forHttp($body) : $body;
 }
 
 test('Compose: la pantalla ofrece cuentas, tipos por red y las limitaciones de las historias (CA/T-21)', function () {
@@ -76,7 +79,7 @@ test('Compose: programar guarda la publicacion con la hora de la marca en UTC y 
     $response = $this->actingAs($this->user)->post(route('brands.posts.store', $this->brand), composeBody());
 
     $post = Post::withoutUserScope()->first();
-    $response->assertRedirect(route('calendar.index', ['brand_id' => $this->brand->id, 'view' => 'week', 'date' => '2026-11-02']));
+    $response->assertRedirect(route('calendar.index', ['brand_id' => $this->brand->uuid, 'view' => 'week', 'date' => '2026-11-02']));
     expect($post->status)->toBe(PostStatus::Scheduled)
         ->and($post->scheduled_at->utc()->format('Y-m-d H:i'))->toBe('2026-11-02 09:00')
         ->and($post->targets)->toHaveCount(1);
@@ -114,7 +117,7 @@ test('Compose: un video fuera de los limites de un reel se rechaza indicando el 
 test('Compose: la validacion en vivo devuelve los errores sin guardar nada', function () {
     $long = MediaAsset::factory()->video(duration: 1200)->for($this->user)->create();
 
-    $response = $this->actingAs($this->user)->postJson(route('brands.posts.validate', $this->brand), ['text' => 'x', 'schedule' => false, 'media' => [$long->id], 'targets' => [['account_id' => $this->ig->id, 'content_type' => 'instagram_reel']]])
+    $response = $this->actingAs($this->user)->postJson(route('brands.posts.validate', $this->brand), ['text' => 'x', 'schedule' => false, 'media' => [$long->uuid], 'targets' => [['account_id' => $this->ig->uuid, 'content_type' => 'instagram_reel']]])
         ->assertOk();
     expect($response->json('errors')['targets.0'][0])->toContain('admite como maximo 15 min');
 
@@ -131,10 +134,10 @@ test('Compose: la fecha pasada y la falta de cuentas al programar se rechazan co
 });
 
 test('Compose: se edita una pendiente (texto, fecha y destino) y se elimina', function () {
-    $post = app(PostService::class)->create($this->user, $this->brand, composeBody());
+    $post = app(PostService::class)->create($this->user, $this->brand, composeBody(forHttp: false));
 
     $this->actingAs($this->user)->put(route('posts.update', $post), composeBody(['text' => 'Editado', 'scheduled_at' => '2026-11-05T18:30', 'targets' => [['account_id' => $this->fb->id, 'content_type' => 'facebook_photo']]]))
-        ->assertRedirect(route('calendar.index', ['brand_id' => $this->brand->id, 'view' => 'week', 'date' => '2026-11-05']));
+        ->assertRedirect(route('calendar.index', ['brand_id' => $this->brand->uuid, 'view' => 'week', 'date' => '2026-11-05']));
 
     $fresh = $post->fresh();
     expect($fresh->text)->toBe('Editado')->and($fresh->scheduled_at->utc()->format('Y-m-d H:i'))->toBe('2026-11-05 17:30')
@@ -145,7 +148,7 @@ test('Compose: se edita una pendiente (texto, fecha y destino) y se elimina', fu
 });
 
 test('Compose: una publicacion ya publicada no se puede editar ni borrar', function () {
-    $post = app(PostService::class)->create($this->user, $this->brand, composeBody());
+    $post = app(PostService::class)->create($this->user, $this->brand, composeBody(forHttp: false));
     $target = $post->targets()->first();
     app(PostService::class)->transition($target, PostStatus::Publishing);
     app(PostService::class)->transition($target, PostStatus::Published, ['external_id' => '1', 'external_url' => 'https://x.test/1']);
@@ -161,7 +164,7 @@ test('Compose: una publicacion ya publicada no se puede editar ni borrar', funct
 });
 
 test('Compose: aislamiento, otro usuario no puede crear en la marca ni ver, editar o borrar la publicacion', function () {
-    $post = app(PostService::class)->create($this->user, $this->brand, composeBody());
+    $post = app(PostService::class)->create($this->user, $this->brand, composeBody(forHttp: false));
     $other = User::factory()->create();
 
     $this->actingAs($other)->get(route('brands.posts.create', $this->brand))->assertNotFound();
@@ -182,10 +185,10 @@ test('Compose: el usuario no puede programar con cuentas o media de otro usuario
 
     $this->actingAs($this->user)->from(route('brands.posts.create', $this->brand))
         ->post(route('brands.posts.store', $this->brand), composeBody(['targets' => [['account_id' => $foreignAccount->id, 'content_type' => 'instagram_image']]]))
-        ->assertSessionHasErrors('targets.0');
+        ->assertSessionHasErrors('targets.0.account_id');
     $this->actingAs($this->user)->from(route('brands.posts.create', $this->brand))
         ->post(route('brands.posts.store', $this->brand), composeBody(['media' => [$foreignMedia->id]]))
-        ->assertSessionHasErrors('media');
+        ->assertSessionHasErrors('media.0');
 
     expect(Post::withoutUserScope()->count())->toBe(0);
 });
@@ -224,7 +227,7 @@ test('Compose: el compositor recibe los maximos de texto y hashtags por tipo', f
             ->where('limits.facebook_text', ['max_chars' => 63206, 'max_hashtags' => null])
             ->where('limits.youtube_video.max_chars', 5000));
 
-    $post = app(PostService::class)->create($this->user, $this->brand, composeBody());
+    $post = app(PostService::class)->create($this->user, $this->brand, composeBody(forHttp: false));
     $this->actingAs($this->user)->get(route('posts.edit', $post))
         ->assertInertia(fn (Assert $page) => $page->where('limits.instagram_image.max_hashtags', 30));
 });
@@ -247,20 +250,20 @@ test('Compose: YouTube sin el permiso de comentarios llega con can_comment a fal
     $this->actingAs($this->user)->get(route('brands.posts.create', $this->brand))
         ->assertInertia(function (Assert $page) use ($old, $new) {
             $yt = collect($page->toArray()['props']['accounts'])->where('network', 'youtube')->keyBy('id');
-            expect($yt[$old->id]['can_comment'])->toBeFalse()->and($yt[$new->id]['can_comment'])->toBeTrue();
+            expect($yt[$old->uuid]['can_comment'])->toBeFalse()->and($yt[$new->uuid]['can_comment'])->toBeTrue();
         });
 });
 
 test('Compose: el destino editado lleva su primer comentario, su estado y el motivo del fallo (C-01b)', function () {
     $post = app(PostService::class)->create($this->user, $this->brand, composeBody([
         'targets' => [['account_id' => $this->ig->id, 'content_type' => 'instagram_image', 'first_comment' => 'Mas info en el enlace']],
-    ]));
+    ], forHttp: false));
     $target = $post->targets()->first();
     $target->forceFill(['first_comment_status' => FirstCommentStatus::Failed, 'first_comment_error' => 'Comentarios cerrados'])->save();
 
     $this->actingAs($this->user)->get(route('posts.edit', $post))
         ->assertInertia(fn (Assert $page) => $page
-            ->where('post.targets.0.id', $target->id)
+            ->where('post.targets.0.id', $target->uuid)
             ->where('post.targets.0.first_comment', 'Mas info en el enlace')
             ->where('post.targets.0.first_comment_status', 'fallido')
             ->where('post.targets.0.first_comment_status_label', 'Fallido')

@@ -1,5 +1,5 @@
 interface BestTimeMeta {
-    brand_id: number;
+    brand_id: string;
     network: string;
     timezone: string;
     posts: number;
@@ -23,7 +23,7 @@ export type BestTimeSuggestion =
       });
 
 export interface BestTimeContext {
-    brandId: number | null;
+    brandId: string | null;
     network: string;
     timezone: string;
     value: string;

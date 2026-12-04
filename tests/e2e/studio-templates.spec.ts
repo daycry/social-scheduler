@@ -30,7 +30,7 @@ test.describe('E2E-33 · Catálogo de plantillas del Estudio', { tag: '@responsi
             await page.screenshot({ path: info.outputPath('studio-template-initial.png') });
 
             await template.click();
-            await expect(page).toHaveURL(/\/studio\/designs\/\d+\/edit$/);
+            await expect(page).toHaveURL(/\/studio\/designs\/[a-f0-9-]{36}\/edit$/);
             await expect(page).toHaveTitle(/Portada editorial · Historia/);
             const timeline = page.getByRole('region', { name: 'Línea de tiempo', exact: true });
             await expect(timeline.getByTestId('timeline-animation-in')).toHaveCount(3);

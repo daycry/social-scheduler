@@ -25,8 +25,8 @@ beforeEach(function () {
     $this->ig = SocialAccount::factory()->for($this->user)->create(['brand_id' => $this->brand->id, 'network' => Network::Instagram]);
     $this->bs = SocialAccount::factory()->for($this->user)->create(['brand_id' => $this->brand->id, 'network' => Network::Bluesky]);
     $this->targets = [
-        ['account_id' => $this->ig->id, 'content_type' => 'instagram_image'],
-        ['account_id' => $this->bs->id, 'content_type' => 'bluesky_post'],
+        ['account_id' => $this->ig->uuid, 'content_type' => 'instagram_image'],
+        ['account_id' => $this->bs->uuid, 'content_type' => 'bluesky_post'],
     ];
 });
 
@@ -42,17 +42,17 @@ function fakeVersions(array $versions): void
 
 function adapt(array $overrides = []): TestResponse
 {
-    return test()->actingAs(test()->user)->postJson(route('ai.adapt'), $overrides + ['brand_id' => test()->brand->id, 'text' => 'Hoy estrenamos pan de masa madre en Panadería Sol.', 'targets' => test()->targets]);
+    return test()->actingAs(test()->user)->postJson(route('ai.adapt'), $overrides + ['brand_id' => test()->brand->uuid, 'text' => 'Hoy estrenamos pan de masa madre en Panadería Sol.', 'targets' => test()->targets]);
 }
 
 test('devuelve una versión por red dentro de sus límites y no aplica nada', function () {
     fakeVersions([(string) $this->ig->id => 'Pan de masa madre recién horneado. #pan #masamadre', (string) $this->bs->id => 'Pan de masa madre, hoy en Panadería Sol.']);
 
     adapt()->assertOk()
-        ->assertJsonPath('results.0.account_id', $this->ig->id)
+        ->assertJsonPath('results.0.account_id', $this->ig->uuid)
         ->assertJsonPath('results.0.text', 'Pan de masa madre recién horneado. #pan #masamadre')
         ->assertJsonPath('results.0.error', null)
-        ->assertJsonPath('results.1.account_id', $this->bs->id)
+        ->assertJsonPath('results.1.account_id', $this->bs->uuid)
         ->assertJsonPath('results.1.text', 'Pan de masa madre, hoy en Panadería Sol.')
         ->assertJsonPath('remaining', 19);
 });
@@ -112,7 +112,7 @@ test('una marca de otro usuario responde 404 y no llama a la IA', function () {
     Http::fake();
     $other = Brand::factory()->for(User::factory()->create())->create();
 
-    adapt(['brand_id' => $other->id])->assertNotFound();
+    adapt(['brand_id' => $other->uuid])->assertNotFound();
     Http::assertNothingSent();
 });
 
@@ -120,7 +120,7 @@ test('una cuenta que no es de la marca responde 404', function () {
     Http::fake();
     $foreign = SocialAccount::factory()->for(User::factory()->create())->create(['network' => Network::Instagram]);
 
-    adapt(['targets' => [['account_id' => $foreign->id, 'content_type' => 'instagram_image']]])->assertNotFound();
+    adapt(['targets' => [['account_id' => $foreign->uuid, 'content_type' => 'instagram_image']]])->assertNotFound();
     Http::assertNothingSent();
 });
 
@@ -129,8 +129,8 @@ test('valida el texto, los destinos y el tipo de contenido', function () {
 
     adapt(['text' => ''])->assertStatus(422)->assertJsonValidationErrors('text');
     adapt(['targets' => []])->assertStatus(422)->assertJsonValidationErrors('targets');
-    adapt(['targets' => [['account_id' => $this->ig->id, 'content_type' => 'nada']]])->assertStatus(422)->assertJsonValidationErrors('targets.0.content_type');
-    adapt(['targets' => [['account_id' => $this->ig->id, 'content_type' => 'bluesky_post']]])->assertStatus(422)->assertJsonValidationErrors('targets.0.content_type');
+    adapt(['targets' => [['account_id' => $this->ig->uuid, 'content_type' => 'nada']]])->assertStatus(422)->assertJsonValidationErrors('targets.0.content_type');
+    adapt(['targets' => [['account_id' => $this->ig->uuid, 'content_type' => 'bluesky_post']]])->assertStatus(422)->assertJsonValidationErrors('targets.0.content_type');
     Http::assertNothingSent();
 });
 
@@ -178,7 +178,7 @@ describe('alt text desde el compositor', function () {
     test('genera un alt text editable de una imagen propia y consume una unidad', function () {
         Http::fake(['api.anthropic.com/*' => Http::response(claudeText('  "Una barra de pan sobre una mesa de madera"  '))]);
 
-        $response = $this->actingAs($this->user)->postJson(route('ai.alt'), ['media_id' => $this->image->id])
+        $response = $this->actingAs($this->user)->postJson(route('ai.alt'), ['media_id' => $this->image->uuid])
             ->assertOk()->assertJsonPath('text', 'Una barra de pan sobre una mesa de madera')->assertJsonPath('remaining', 19);
         expect(mb_strlen($response->json('text')))->toBeLessThanOrEqual(TargetMedia::ALT_MAX);
     });
@@ -187,21 +187,21 @@ describe('alt text desde el compositor', function () {
         Http::fake();
         $foreign = MediaAsset::factory()->for(User::factory()->create())->create(['kind' => 'image', 'mime' => 'image/png', 'status' => 'listo']);
 
-        $this->actingAs($this->user)->postJson(route('ai.alt'), ['media_id' => $foreign->id])->assertNotFound()->assertJsonPath('message', 'No se ha encontrado la imagen.');
+        $this->actingAs($this->user)->postJson(route('ai.alt'), ['media_id' => $foreign->uuid])->assertNotFound()->assertJsonPath('message', 'No se ha encontrado la imagen.');
         Http::assertNothingSent();
     });
 
     test('una imagen de la biblioteca sin vínculo a Recursos, o de otra marca del mismo usuario, también se puede describir', function () {
         Http::fake(['api.anthropic.com/*' => Http::response(claudeText('Una barra de pan'))]);
 
-        $this->actingAs($this->user)->postJson(route('ai.alt'), ['media_id' => $this->image->id])->assertOk()->assertJsonPath('text', 'Una barra de pan');
+        $this->actingAs($this->user)->postJson(route('ai.alt'), ['media_id' => $this->image->uuid])->assertOk()->assertJsonPath('text', 'Una barra de pan');
     });
 
     test('una media que no es una imagen lista responde 422 en castellano', function () {
         Http::fake();
         $video = MediaAsset::factory()->for($this->user)->video()->create();
 
-        $this->actingAs($this->user)->postJson(route('ai.alt'), ['media_id' => $video->id])->assertStatus(422)
+        $this->actingAs($this->user)->postJson(route('ai.alt'), ['media_id' => $video->uuid])->assertStatus(422)
             ->assertJsonPath('errors.media_id.0', 'Selecciona una imagen PNG, JPEG o WebP propia.');
         Http::assertNothingSent();
     });
@@ -210,7 +210,7 @@ describe('alt text desde el compositor', function () {
         config(['social.ai.enabled' => false]);
         Http::fake();
 
-        $this->actingAs($this->user)->postJson(route('ai.alt'), ['media_id' => $this->image->id])->assertStatus(409);
+        $this->actingAs($this->user)->postJson(route('ai.alt'), ['media_id' => $this->image->uuid])->assertStatus(409);
         Http::assertNothingSent();
     });
 });
@@ -271,7 +271,7 @@ test('el presupuesto de salida crece con la entrada y las redes y respeta el top
         return Http::response(claudeText('{}'));
     });
     $fb = SocialAccount::factory()->for($this->user)->create(['brand_id' => $this->brand->id, 'network' => Network::Facebook]);
-    $targets = [['account_id' => $fb->id, 'content_type' => 'facebook_text']];
+    $targets = [['account_id' => $fb->uuid, 'content_type' => 'facebook_text']];
 
     adapt(['text' => str_repeat('palabra ', 600), 'targets' => $targets]);
     config(['social.ai.adapt_max_tokens' => 500]);
@@ -297,7 +297,7 @@ test('Mastodon se valida con el limite de la cuenta (los de su instancia), no co
     $ma = SocialAccount::factory()->for($this->user)->create(['brand_id' => $this->brand->id, 'network' => Network::Mastodon, 'meta' => ['instance' => 'https://mastodon.example', 'limits' => ['max_characters' => 300, 'characters_reserved_per_url' => 23, 'fetched_at' => now()->toIso8601String()]]]);
     fakeVersions([(string) $ma->id => str_repeat('a', 301)]);
 
-    $response = adapt(['targets' => [['account_id' => $ma->id, 'content_type' => 'mastodon_post']]])->assertOk()->assertJsonPath('results.0.text', null);
+    $response = adapt(['targets' => [['account_id' => $ma->uuid, 'content_type' => 'mastodon_post']]])->assertOk()->assertJsonPath('results.0.text', null);
 
     expect($response->json('results.0.error'))->toContain('301')->toContain('300');
     Http::assertSent(fn (Request $r) => str_contains((string) $r->body(), 'maximo\\":\\"300 caracteres (cada enlace cuenta 23)'));

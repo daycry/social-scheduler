@@ -1,3 +1,5 @@
+import { isPublicId } from './public-id.js';
+
 /** Session-owned monotonic countdown. No resources are acquired until start(). */
 export function createPresentationTimer({
     assets = [], now = () => performance.now(),
@@ -10,13 +12,13 @@ export function createPresentationTimer({
     // Copy only the small authorized descriptor needed by this session. Never retain DTOs.
     const music = new Map();
     for (const asset of Array.isArray(assets) ? assets : []) {
-        if (!asset || !Number.isSafeInteger(asset.id) || asset.id < 1 || asset.kind !== 'audio'
+        if (!asset || !isPublicId(asset.id) || asset.kind !== 'audio'
             || asset.status !== 'listo' || typeof asset.audio_codec !== 'string' || !asset.audio_codec.trim()
             || !Number.isFinite(asset.duration) || asset.duration <= 0) continue;
         const source = asset.studio_url ?? asset.preview_url;
         if (typeof source !== 'string') continue;
-        const match = /^\/brands\/([1-9]\d*)\/studio\/assets\/([1-9]\d*)\/file$/.exec(source);
-        if (!match || !Number.isSafeInteger(Number(match[1])) || Number(match[2]) !== asset.id) continue;
+        const match = /^\/brands\/([^/]+)\/studio\/assets\/([^/]+)\/file(?![\s\S])/.exec(source);
+        if (!match || !isPublicId(match[1]) || match[2] !== asset.id) continue;
         if (!music.has(asset.id)) music.set(asset.id, Object.freeze({ id: asset.id,
             name: typeof asset.name === 'string' ? asset.name : `Audio ${asset.id}`, source }));
     }

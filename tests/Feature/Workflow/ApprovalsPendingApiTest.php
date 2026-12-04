@@ -45,8 +45,8 @@ function pendingApi(User $user, array $abilities): TestResponse
 test('api.approvals.pending: el propietario y el aprobador invitado ven los pendientes de la marca', function () {
     $post = pendingPost($this->owner, $this->brand, $this->fb);
 
-    pendingApi($this->owner, ['posts:read'])->assertOk()->assertJsonCount(1, 'pending')->assertJsonPath('pending.0.id', $post->id);
-    pendingApi($this->approver, ['posts:read'])->assertOk()->assertJsonCount(1, 'pending')->assertJsonPath('pending.0.id', $post->id);
+    pendingApi($this->owner, ['posts:read'])->assertOk()->assertJsonCount(1, 'pending')->assertJsonPath('pending.0.id', $post->uuid);
+    pendingApi($this->approver, ['posts:read'])->assertOk()->assertJsonCount(1, 'pending')->assertJsonPath('pending.0.id', $post->uuid);
 });
 
 test('api.approvals.pending: un usuario ajeno no ve los pendientes de otro y recibe la lista vacia', function () {
@@ -63,7 +63,7 @@ test('api.approvals.pending: el aprobador solo ve las marcas donde fue invitado'
 
     $ids = collect(pendingApi($this->approver, ['posts:read'])->assertOk()->json('pending'))->pluck('id')->all();
 
-    expect($ids)->toBe([$mine->id]);
+    expect($ids)->toBe([$mine->uuid]);
 });
 
 test('api.approvals.pending: solo lista los pendientes, no los aprobados', function () {

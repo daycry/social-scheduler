@@ -61,7 +61,7 @@ test('con notify_by_mail el recordatorio tambien va por correo y se encola (nunc
     $n = new ManualPublishReminder($post->id, $this->brand->id, 'Marca', 'Recuerda', 'x');
     expect($n)->toBeInstanceOf(ShouldQueue::class)
         ->and($n->via($this->user->fresh()))->toBe(['database', 'mail'])
-        ->and($n->toMail($this->user)->actionUrl)->toContain('/posts/'.$post->id.'/manual')
+        ->and($n->toMail($this->user)->actionUrl)->toContain('/posts/'.$post->uuid.'/manual')
         ->and($n->toArray($this->user)['type'])->toBe('manual_reminder');
     Queue::assertPushed(SendQueuedNotifications::class, 2); // un trabajo por canal (app y correo), encolados y no enviados dentro de la pasada
     expect($this->user->notifications()->count())->toBe(0);

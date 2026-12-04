@@ -57,12 +57,12 @@ test('PublishFailed: un fallo permanente avisa una vez por base de datos y email
 
         return $channels === ['database', 'mail']
             && $data['message'] === 'Instagram no admite el formato del video (usa MP4/MOV con H.264 y audio AAC).'
-            && $data['post_id'] === $target->post_id && $data['network'] === 'instagram' && $data['error_code'] === 'video_no_admitido'
+            && $data['post_id'] === $target->post->uuid && $data['network'] === 'instagram' && $data['error_code'] === 'video_no_admitido'
             && $data['brand_name'] === 'Mi Marca' && $data['scheduled_at'] === '01/11/2026 12:59'
             && str_contains($mail->subject, 'No se pudo publicar en Instagram')
             && str_contains(implode(' ', $mail->introLines), 'Motivo: Instagram no admite el formato del video')
             && str_contains(implode(' ', $mail->introLines), 'aipocalipsis')
-            && $mail->actionUrl === route('posts.edit', $target->post_id)
+            && $mail->actionUrl === route('posts.edit', $target->post)
             && ! str_contains(json_encode($data), $this->account->access_token);
     });
 });
@@ -156,7 +156,7 @@ test('PublishFailed: la pantalla de avisos lista los del usuario, cuenta los no 
     $this->actingAs($this->user)->get(route('notifications.index'))
         ->assertOk()
         ->assertInertia(fn (Assert $p) => $p->component('Notifications/Index')->has('notifications', 1)
-            ->where('notifications.0.message', 'Motivo X')->where('notifications.0.post_id', $target->post_id)->where('notifications.0.read', false)
+            ->where('notifications.0.message', 'Motivo X')->where('notifications.0.post_id', $target->post->uuid)->where('notifications.0.read', false)
             ->where('notifications.0.network_label', 'Instagram')->where('notifications.0.type', 'publish_failed'));
 
     $this->actingAs($this->user)->get(route('dashboard'))->assertInertia(fn (Assert $p) => $p->where('unreadNotifications', 1));

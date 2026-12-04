@@ -54,7 +54,7 @@ class ManualPublishService
             $brand = Brand::withoutUserScope()->find($post->brand_id);
             $labels = PostTarget::withoutUserScope()->whereIn('id', $targetIds)->get()->map(fn (PostTarget $t) => $t->network->label())->unique()->implode(', ');
             $owner->notify(new PostWorkflowActivity(
-                'manual_due', $post->id, $post->brand_id, (string) $brand?->name,
+                'manual_due', $post->uuid, $brand?->uuid, (string) $brand?->name,
                 'Toca publicar a mano en '.$labels.' la publicacion de «'.$brand?->name.'». Abre el aviso para copiar el texto y descargar la media.',
                 (string) $post->text,
             ));
@@ -102,7 +102,7 @@ class ManualPublishService
             $when = $post->scheduledAtLocal()?->locale('es')->isoFormat('D [de] MMMM [a las] HH:mm');
             try {
                 $owner->notify(new ManualPublishReminder(
-                    $post->id, $post->brand_id, (string) $brand?->name,
+                    $post->id, $brand?->id, (string) $brand?->name,
                     'Recuerda: el '.($when ?? 'la hora prevista').' toca publicar a mano en '.$labels.' la publicacion de «'.$brand?->name.'». Abre el aviso para tener el texto y la media a mano.',
                     (string) $post->text,
                 ));
@@ -128,15 +128,15 @@ class ManualPublishService
 
         return $post->targets->filter(fn (PostTarget $t) => $t->manual)->map(function (PostTarget $t) use ($post, $common, $assets) {
             $t->setRelation('post', $post);
-            $media = collect(TargetMedia::effective($t, $common))->map(function ($m) use ($assets) {
+            $media = collect(TargetMedia::effective($t, $common))->map(function ($m) use ($assets, $post) {
                 $id = (int) (is_array($m) ? $m['id'] : $m);
-                $asset = $assets->get($id) ?? MediaAsset::withoutUserScope()->find($id);
+                $asset = $assets->get($id) ?? MediaAsset::ownedBy($post->user_id)->find($id);
 
-                return $asset ? ['id' => $id, 'name' => $asset->original_name ?? ('media-'.$id), 'alt' => is_array($m) ? ($m['alt'] ?? null) : null, 'download_url' => route('media.file', $id, false)] : null;
+                return $asset ? ['id' => $asset->uuid, 'name' => $asset->original_name ?? ('media-'.$asset->uuid), 'alt' => is_array($m) ? ($m['alt'] ?? null) : null, 'download_url' => route('media.file', $asset, false)] : null;
             })->filter()->values()->all();
 
             return [
-                'target_id' => $t->id,
+                'target_id' => $t->uuid,
                 'network' => $t->network->value,
                 'network_label' => $t->network->label(),
                 'account_name' => $t->account?->name,

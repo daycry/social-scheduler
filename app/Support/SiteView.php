@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\MediaAsset;
 use App\Models\Site;
 
 /**
@@ -11,28 +12,33 @@ use App\Models\Site;
  */
 final class SiteView
 {
-    /** @param list<int> $media */
-    public function __construct(private readonly Site $site, private readonly array $doc, private readonly bool $preview, private readonly array $media) {}
+    private readonly array $mediaUuids;
+
+    /** @param list<string> $media */
+    public function __construct(private readonly Site $site, private readonly array $doc, private readonly bool $preview, array $media)
+    {
+        $this->mediaUuids = MediaAsset::ownedBy($site->user_id)->whereIn('uuid', $media)->pluck('uuid')->flip()->all();
+    }
 
     public function pageUrl(string $key, bool $absolute = false): string
     {
         $index = array_search($key, array_column($this->doc['pages'], 'key'), true);
         $slug = $index === false ? null : $this->doc['pages'][$index]['slug'];
         if ($this->preview) {
-            return route('sites.preview', ['site' => $this->site->id, 'page' => $slug], $absolute);
+            return route('sites.preview', ['site' => $this->site->uuid, 'page' => $slug], $absolute);
         }
         $path = '/s/'.$this->site->publicSlug().($index === 0 || $slug === null ? '' : '/'.$slug);
 
         return $absolute ? url($path) : $path;
     }
 
-    public function mediaUrl(int $id): ?string
+    public function mediaUrl(?string $id): ?string
     {
-        if (! in_array($id, $this->media, true)) {
+        if (! isset($this->mediaUuids[$id])) {
             return null;
         }
 
-        return $this->preview ? route('sites.preview-media', ['site' => $this->site->id, 'media' => $id], false) : '/s/'.$this->site->publicSlug().'/_m/'.$id;
+        return $this->preview ? route('sites.preview-media', ['site' => $this->site->uuid, 'media' => $id], false) : '/s/'.$this->site->publicSlug().'/_m/'.$id;
     }
 
     public function action(string $kind, string $pageKey, string $blockKey): string

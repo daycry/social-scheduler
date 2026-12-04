@@ -41,7 +41,7 @@ const {
         const { design, message } = await studioRequest('POST', route('studio.designs.store', brandId), {
             name,
             document: template ? createFromTemplate(template.key, props.templateKit, props.fonts) : blankDocument(documentWidth, documentHeight),
-            folder_id: selectedFolder.value ? Number(selectedFolder.value) : null,
+            folder_id: selectedFolder.value || null,
             is_template: false,
         });
         return { href: route('studio.designs.edit', design.id, false), message };
@@ -195,7 +195,7 @@ const moveDesign = async () => {
     if (!moving.value || busy.value) return;
     busy.value = true; error.value = '';
     try {
-        await studioRequest('PATCH', route('studio.designs.move', moving.value.id), { folder_id: moveTarget.value ? Number(moveTarget.value) : null });
+        await studioRequest('PATCH', route('studio.designs.move', moving.value.id), { folder_id: moveTarget.value || null });
         moveOpen.value = false; moving.value = null; router.reload({ only: ['designs', 'folders'] });
     } catch (e) { error.value = e.message; } finally { busy.value = false; }
 };

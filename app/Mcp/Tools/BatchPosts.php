@@ -5,6 +5,7 @@ namespace App\Mcp\Tools;
 use App\Mcp\Abilities;
 use App\Models\User;
 use App\Services\PostWorkflowActions;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -31,7 +32,7 @@ class BatchPosts extends SchedulerTool
 
     public function schema(JsonSchema $schema): array
     {
-        return ['action' => $schema->string()->enum(['schedule', 'reschedule', 'cancel', 'delete', 'approve', 'reject'])->required(), 'post_ids' => $schema->array()->items($schema->integer())->description('IDs de publicaciones (maximo 100)')->required(), 'shift_days' => $schema->integer()->description('reschedule: dias a desplazar'), 'shift_hours' => $schema->integer()->description('reschedule: horas a desplazar'), 'comment' => $schema->string()->description('reject: motivo'), 'signatures' => $schema->object()->description('approve/reject: mapa id => content_signature revisada de cada publicacion'), 'idempotency_key' => $schema->string()->description('Clave de idempotencia (hasta 120 caracteres: letras, numeros . _ : -)')];
+        return ['action' => $schema->string()->enum(['schedule', 'reschedule', 'cancel', 'delete', 'approve', 'reject'])->required(), 'post_ids' => $schema->array()->items($schema->string()->format(PublicId::FORMAT))->description('UUID de publicaciones (maximo 100)')->required(), 'shift_days' => $schema->integer()->description('reschedule: dias a desplazar'), 'shift_hours' => $schema->integer()->description('reschedule: horas a desplazar'), 'comment' => $schema->string()->description('reject: motivo'), 'signatures' => $schema->object()->description('approve/reject: mapa UUID => content_signature revisada de cada publicacion'), 'idempotency_key' => $schema->string()->description('Clave de idempotencia (hasta 120 caracteres: letras, numeros . _ : -)')];
     }
 
     protected function run(Request $request, User $user): array

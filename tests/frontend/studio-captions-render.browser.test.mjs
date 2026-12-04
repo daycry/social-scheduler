@@ -9,10 +9,10 @@ import { build } from 'vite';
 
 let browser, page, videoBytes, fontGate = null, fontRequested = null;
 const fontBytes = readFileSync(new URL('../Fixtures/fonts/SpaceGrotesk-Variable.woff2', import.meta.url));
-const font = { id: 11, name: 'Space Grotesk', family: 'Space Grotesk', sha256: createHash('sha256').update(fontBytes).digest('hex'), status: 'ready', mime: 'font/woff2', format: 'woff2', size: fontBytes.length,
+const font = { id: '01938900-0000-7000-8000-000000000011', name: 'Space Grotesk', family: 'Space Grotesk', sha256: createHash('sha256').update(fontBytes).digest('hex'), status: 'ready', mime: 'font/woff2', format: 'woff2', size: fontBytes.length,
     style: 'normal', weight: 400, file_url: '/fonts/11' };
 const source = () => ({ schema_version: 2, width: 160, height: 120, timeline: { fps: 12, audio_tracks: [], captions: {
-    style: { font_id: 11, fontFamily: 'Space Grotesk', fontSize: 24, strokeWidth: 0, fill: '#ffffff', margin: 0.05, position: 'bottom' },
+    style: { font_id: '01938900-0000-7000-8000-000000000011', fontFamily: 'Space Grotesk', fontSize: 24, strokeWidth: 0, fill: '#ffffff', margin: 0.05, position: 'bottom' },
     cues: [{ id: 'cue_1', start: 0.5, end: 2, text: 'Hola' }],
 } }, pages: [{ id: 'a', duration: 1.5, background: '#000000', elements: [], transition: { type: 'fade', duration: 0.5 } },
     { id: 'b', duration: 1.5, background: '#000000', elements: [] }] });
@@ -91,7 +91,7 @@ test('caption preview uses the private font once after scene blend with exact en
                 const bytes = output.getContext('2d').getImageData(0, 0, output.width, output.height).data;
                 samples.push([...bytes]);
             }
-            return { samples, unchanged: before === JSON.stringify(doc), loaded: [...document.fonts].some(face => face.family.startsWith('StudioFont_11_')) };
+            return { samples, unchanged: before === JSON.stringify(doc), loaded: [...document.fonts].some(face => face.family.startsWith('StudioFont_01938900000070008000000000000011_')) };
         } finally { await preview.dispose(); }
     }, { document: source(), font });
     const whites = bytes => bytes.filter((value, i) => i % 4 === 0 && value > 200).length;
@@ -140,8 +140,8 @@ test('caption first private font load pauses native video before waiting and res
     let release;
     const requested = new Promise(resolve => { fontRequested = resolve; });
     fontGate = new Promise(resolve => { release = resolve; });
-    const doc = source(); doc.pages = [{ id: 'a', duration: 3, background: '#000000', elements: [{ id: 'clip', type: 'video', asset_id: 1, x: 0, y: 0, width: 24, height: 24, muted: true }] }];
-    const assets = [{ id: 1, kind: 'video', mime: 'video/mp4', status: 'listo', duration: 3, width: 24, height: 24, studio_url: '/video.mp4', preview_url: '/video.mp4' }];
+    const doc = source(); doc.pages = [{ id: 'a', duration: 3, background: '#000000', elements: [{ id: 'clip', type: 'video', asset_id: '01938900-0000-7000-8000-000000000001', x: 0, y: 0, width: 24, height: 24, muted: true }] }];
+    const assets = [{ id: '01938900-0000-7000-8000-000000000001', kind: 'video', mime: 'video/mp4', status: 'listo', duration: 3, width: 24, height: 24, studio_url: '/video.mp4', preview_url: '/video.mp4' }];
     try {
         await page.evaluate(async ({ doc, assets, font }) => {
             window.captionSync = await CaptionRender.createTimelinePreview(document.createElement('canvas'), { document: doc, assets, fonts: [font] });

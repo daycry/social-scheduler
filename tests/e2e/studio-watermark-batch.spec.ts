@@ -17,7 +17,7 @@ test.describe('Marca de agua y exportación en lote', { tag: '@responsive' }, ()
         });
         try {
             // Un logotipo rojo de 20x20 ya registrado en la biblioteca de la marca.
-            artisan(String.raw`$b = App\Models\Brand::withoutUserScope()->findOrFail(${brand.id}); $u = App\Models\User::findOrFail($b->user_id);
+            artisan(String.raw`$b = App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail(); $u = App\Models\User::findOrFail($b->user_id);
                 $image = imagecreatetruecolor(20, 20); imagefill($image, 0, 0, imagecolorallocate($image, 255, 0, 0)); ob_start(); imagepng($image); $png = ob_get_clean();
                 $path = 'media/'.$u->id.'/watermark-logo.png'; Illuminate\Support\Facades\Storage::disk(config('filesystems.media'))->put($path, $png);
                 $m = new App\Models\MediaAsset(['disk' => config('filesystems.media'), 'path' => $path, 'original_name' => 'logo-rojo.png', 'mime' => 'image/png', 'kind' => 'image', 'declared_size' => strlen($png), 'size' => strlen($png), 'width' => 20, 'height' => 20, 'status' => 'listo']);
@@ -95,8 +95,8 @@ test.describe('Marca de agua y exportación en lote', { tag: '@responsive' }, ()
             // Un archivo por formato en la biblioteca, con sus dimensiones y la marca de agua en la esquina inferior derecha.
             const files = JSON.parse(
                 artisan(String.raw`$rows = [];
-                foreach (App\Models\Studio\DesignExport::withoutUserScope()->where('design_id', ${Number(design.id)})->orderBy('id')->get() as $export) {
-                    $media = App\Models\MediaAsset::withoutUserScope()->findOrFail($export->media_ids[0]);
+                foreach (App\Models\Studio\DesignExport::withoutUserScope()->where('design_id', App\Models\Studio\Design::withoutUserScope()->where('uuid', '${design.id}')->firstOrFail()->id)->orderBy('id')->get() as $export) {
+                    $media = App\Models\MediaAsset::withoutUserScope()->where('uuid', $export->media_ids[0])->firstOrFail();
                     $image = imagecreatefromstring(Illuminate\Support\Facades\Storage::disk($media->disk)->get($media->path));
                     $corner = imagecolorat($image, $media->width - 32 - 100, $media->height - 32 - 100); $top = imagecolorat($image, 4, 4);
                     $rows[] = ['w' => $media->width, 'h' => $media->height, 'status' => $export->status, 'corner' => [($corner >> 16) & 255, $corner & 255], 'top' => [($top >> 16) & 255, $top & 255],

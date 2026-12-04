@@ -8,7 +8,7 @@ import { router } from '@inertiajs/vue3';
 const props = defineProps({
     reports: { type: /** @type {import('vue').PropType<import('@/types/reports').ReportRow[]>} */ (Array), required: true },
     pagination: { type: /** @type {import('vue').PropType<import('@/types/pagination').CursorPage>} */ (Object), required: true },
-    brandId: /** @type {import('vue').PropType<number | string | null>} */ ([Number, String]),
+    brandId: { type: /** @type {import('vue').PropType<string | null>} */ (String), default: null },
     polling: Boolean,
 });
 const ask = useConfirm();

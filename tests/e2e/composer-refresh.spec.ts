@@ -7,11 +7,11 @@ for (const mode of ['create', 'edit'] as const) {
         cleanComposerBrands(user.email);
         const brand = seedComposerBrand(user.email, `refresh-${mode}-${stamp()}-${info.project.name}`);
         try {
-            const seeded = artisan(String.raw`$b = App\Models\Brand::withoutUserScope()->findOrFail(${brand.id}); $u = App\Models\User::findOrFail($b->user_id); ` +
+            const seeded = artisan(String.raw`$b = App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail(); $u = App\Models\User::findOrFail($b->user_id); ` +
                 String.raw`$m = App\Models\MediaAsset::factory()->for($u)->create(['mime'=>'image/png','original_name'=>'foto.png']); Illuminate\Support\Facades\Storage::disk($m->disk)->put($m->path,base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lGQAAAAASUVORK5CYII=')); echo 'ASSET:'.base64_encode(json_encode($m->toPublicArray()));`);
             const asset = JSON.parse(Buffer.from(seeded.match(/ASSET:([A-Za-z0-9+/=]+)/)![1], 'base64').toString());
-            const postId = mode === 'edit' ? artisan(String.raw`$b = App\Models\Brand::withoutUserScope()->findOrFail(${brand.id}); $u = App\Models\User::findOrFail($b->user_id); ` +
-                String.raw`$a = App\Models\SocialAccount::withoutUserScope()->where('brand_id',$b->id)->where('network','facebook')->firstOrFail(); $p = app(App\Services\PostService::class)->create($u,$b,['text'=>'Borrador anterior','schedule'=>false,'targets'=>[['account_id'=>$a->id,'content_type'=>'facebook_text']]]); echo 'POST:'.$p->id;`).match(/POST:(\d+)/)![1] : null;
+            const postId = mode === 'edit' ? artisan(String.raw`$b = App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail(); $u = App\Models\User::findOrFail($b->user_id); ` +
+                String.raw`$a = App\Models\SocialAccount::withoutUserScope()->where('brand_id',$b->id)->where('network','facebook')->firstOrFail(); $p = app(App\Services\PostService::class)->create($u,$b,['text'=>'Borrador anterior','schedule'=>false,'targets'=>[['account_id'=>$a->id,'content_type'=>'facebook_text']]]); echo 'POST:'.$p->uuid;`).match(/POST:([a-f0-9-]{36})/)![1] : null;
             await loginAs(page, user);
             await page.goto(postId ? `/posts/${postId}/edit` : `/brands/${brand.id}/posts/create`);
             await settle(page);
@@ -35,7 +35,7 @@ for (const mode of ['create', 'edit'] as const) {
             await settle(page);
 
             const save = async () => {
-                const response = page.waitForResponse(r => r.request().method() === (mode === 'create' ? 'POST' : 'PUT') && /\/(brands\/\d+\/posts|posts\/\d+)$/.test(new URL(r.url()).pathname));
+                const response = page.waitForResponse(r => r.request().method() === (mode === 'create' ? 'POST' : 'PUT') && /\/(brands\/[a-f0-9-]{36}\/posts|posts\/[a-f0-9-]{36})$/.test(new URL(r.url()).pathname));
                 await page.getByRole('button', { name: 'Más acciones de publicación' }).click();
                 await page.getByRole('menuitem', { name: 'Guardar borrador', exact: true }).click();
                 await response;
@@ -43,15 +43,15 @@ for (const mode of ['create', 'edit'] as const) {
             };
 
             // A server-side validation failure must preserve the attachment and unfinished input.
-            artisan(String.raw`App\Models\MediaAsset::withoutUserScope()->findOrFail(${asset.id})->forceFill(['status'=>'invalido','error'=>'Fixture invalidated'])->save();`);
+            artisan(String.raw`App\Models\MediaAsset::withoutUserScope()->where('uuid', '${asset.id}')->firstOrFail()->forceFill(['status'=>'invalido','error'=>'Fixture invalidated'])->save();`);
             await save();
             await expect(page.getByTestId('errors-panel').getByTestId('error-item').first()).toBeVisible();
             await expect(url).toHaveValue('https://example.invalid/siguiente-imagen.jpg');
             await expect(preview).toHaveAttribute('src', temporaryPreview!);
 
-            artisan(String.raw`App\Models\MediaAsset::withoutUserScope()->findOrFail(${asset.id})->forceFill(['status'=>'listo','error'=>null])->save();`);
+            artisan(String.raw`App\Models\MediaAsset::withoutUserScope()->where('uuid', '${asset.id}')->firstOrFail()->forceFill(['status'=>'listo','error'=>null])->save();`);
             await save();
-            await expect(page).toHaveURL(/\/posts\/\d+\/edit$/);
+            await expect(page).toHaveURL(/\/posts\/[a-f0-9-]{36}\/edit$/);
             await expect(url).toHaveValue(mode === 'create' ? '' : 'https://example.invalid/siguiente-imagen.jpg');
             await expect(preview).toHaveAttribute('src', mode === 'create' ? asset.preview_url : temporaryPreview!);
             await expect(page.getByLabel('Texto', { exact: true })).toHaveValue('Contenido guardado con su adjunto.');

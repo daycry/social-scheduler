@@ -24,11 +24,11 @@ beforeEach(function () {
 test('McpBrandName: las herramientas aceptan el nombre de la marca en vez del id (sin distinguir mayusculas)', function () {
     [$err, $accounts] = $this->callTool($this->key, 'list_accounts', ['brand' => '  proyecto a ']);
     expect($err)->toBeFalse()
-        ->and($accounts)->toMatchArray(['brand_id' => $this->brand->id, 'brand_name' => 'Proyecto A'])
+        ->and($accounts)->toMatchArray(['brand_id' => $this->brand->uuid, 'brand_name' => 'Proyecto A'])
         ->and($accounts['accounts'])->toHaveCount(1);
 
     [$err, $stats] = $this->callTool($this->key, 'get_stats', ['brand' => 'Proyecto A']);
-    expect($err)->toBeFalse()->and($stats)->toMatchArray(['brand_id' => $this->brand->id, 'brand_name' => 'Proyecto A']);
+    expect($err)->toBeFalse()->and($stats)->toMatchArray(['brand_id' => $this->brand->uuid, 'brand_name' => 'Proyecto A']);
 
     [$err, $calendar] = $this->callTool($this->key, 'get_calendar', ['brand' => 'Proyecto A']);
     expect($err)->toBeFalse();
@@ -42,13 +42,13 @@ test('McpBrandName: create_post por nombre de marca y la respuesta trae brand_na
         'text' => 'Hola por nombre',
         'scheduled_at' => '2026-11-02 10:00',
         'schedule' => true,
-        'media_ids' => [$image->id],
-        'targets' => [['account_id' => $this->ig->id, 'content_type' => 'instagram_image']],
+        'media_ids' => [$image->uuid],
+        'targets' => [['account_id' => $this->ig->uuid, 'content_type' => 'instagram_image']],
     ]);
 
     expect($err)->toBeFalse(is_string($post) ? $post : '')
-        ->and($post)->toMatchArray(['brand_id' => $this->brand->id, 'brand_name' => 'Proyecto A'])
-        ->and(Post::find($post['id'])->brand_id)->toBe($this->brand->id);
+        ->and($post)->toMatchArray(['brand_id' => $this->brand->uuid, 'brand_name' => 'Proyecto A'])
+        ->and(Post::where('uuid', $post['id'])->first()->brand_id)->toBe($this->brand->id);
 
     [$err, $got] = $this->callTool($this->key, 'get_post', ['post_id' => $post['id']]);
     expect($err)->toBeFalse()->and($got['brand_name'])->toBe('Proyecto A');
@@ -63,10 +63,10 @@ test('McpBrandName: sin marca, con un nombre inexistente o con uno repetido se e
 
     $twin = Brand::factory()->for($this->user)->create(['name' => 'proyecto a']);
     [$err, $msg] = $this->callTool($this->key, 'list_accounts', ['brand' => 'Proyecto A']);
-    expect($err)->toBeTrue()->and($msg)->toContain('varias marcas')->toContain((string) $twin->id);
+    expect($err)->toBeTrue()->and($msg)->toContain('varias marcas')->toContain($twin->uuid);
 
     // Con el id sigue funcionando aunque el nombre este repetido.
-    [$err, $accounts] = $this->callTool($this->key, 'list_accounts', ['brand_id' => $this->brand->id]);
+    [$err, $accounts] = $this->callTool($this->key, 'list_accounts', ['brand_id' => $this->brand->uuid]);
     expect($err)->toBeFalse()->and($accounts['brand_name'])->toBe('Proyecto A');
 });
 

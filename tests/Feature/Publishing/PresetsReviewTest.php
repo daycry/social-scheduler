@@ -43,7 +43,7 @@ function prBody(string $network, array $options, bool $schedule = false): array
 {
     $account = $network === 'youtube' ? test()->yt : test()->tt;
 
-    return ['text' => 'Hola', 'schedule' => $schedule, 'media' => [test()->video->id], 'targets' => [['account_id' => $account->id, 'content_type' => $network === 'youtube' ? 'youtube_video' : 'tiktok_video', 'options' => $options]]];
+    return ['text' => 'Hola', 'schedule' => $schedule, 'media' => [test()->video->uuid], 'targets' => [['account_id' => $account->uuid, 'content_type' => $network === 'youtube' ? 'youtube_video' : 'tiktok_video', 'options' => $options]]];
 }
 
 function prSaved(): array
@@ -63,8 +63,8 @@ test('PresetsReview: la web normaliza 1, 0, "1" y "0" a booleanos reales de YouT
 
 test('PresetsReview: el MCP normaliza 1, 0, "1" y "0" a booleanos reales de YouTube al guardar', function (mixed $on, mixed $off) {
     [$err] = $this->callTool($this->key, 'create_post', [
-        'brand_id' => $this->brand->id, 'text' => 'Hola', 'schedule' => false, 'media_ids' => [$this->video->id],
-        'targets' => [['account_id' => $this->yt->id, 'content_type' => 'youtube_video', 'options' => ['made_for_kids' => $on, 'notify_subscribers' => $off]]],
+        'brand_id' => $this->brand->uuid, 'text' => 'Hola', 'schedule' => false, 'media_ids' => [$this->video->uuid],
+        'targets' => [['account_id' => $this->yt->uuid, 'content_type' => 'youtube_video', 'options' => ['made_for_kids' => $on, 'notify_subscribers' => $off]]],
     ]);
 
     expect($err)->toBeFalse()->and(prSaved())->toEqualCanonicalizing(['made_for_kids' => true, 'notify_subscribers' => false]);
@@ -85,21 +85,21 @@ test('PresetsReview: 0 y "0" no cuentan como pedidos en TikTok (borrador y marca
 test('PresetsReview: por MCP, brand_content_toggle normaliza 0/"0" y 1/"1"; el borrador admite privacidad pendiente pero no SELF_ONLY', function () {
     foreach ([0, '0'] as $zero) {
         [$err] = $this->callTool($this->key, 'create_post', [
-            'brand_id' => $this->brand->id, 'text' => 'Hola', 'schedule' => false, 'media_ids' => [$this->video->id],
-            'targets' => [['account_id' => $this->tt->id, 'content_type' => 'tiktok_video', 'options' => ['brand_content_toggle' => $zero, 'disable_duet' => $zero]]],
+            'brand_id' => $this->brand->uuid, 'text' => 'Hola', 'schedule' => false, 'media_ids' => [$this->video->uuid],
+            'targets' => [['account_id' => $this->tt->uuid, 'content_type' => 'tiktok_video', 'options' => ['brand_content_toggle' => $zero, 'disable_duet' => $zero]]],
         ]);
         expect($err)->toBeFalse();
     }
 
     foreach ([1, '1'] as $one) {
         [$err, $msg] = $this->callTool($this->key, 'create_post', [
-            'brand_id' => $this->brand->id, 'text' => 'Hola', 'schedule' => false, 'media_ids' => [$this->video->id],
-            'targets' => [['account_id' => $this->tt->id, 'content_type' => 'tiktok_video', 'options' => ['brand_content_toggle' => $one]]],
+            'brand_id' => $this->brand->uuid, 'text' => 'Hola', 'schedule' => false, 'media_ids' => [$this->video->uuid],
+            'targets' => [['account_id' => $this->tt->uuid, 'content_type' => 'tiktok_video', 'options' => ['brand_content_toggle' => $one]]],
         ]);
         expect($err)->toBeFalse()->and($msg['targets'][0]['options']['brand_content_toggle'])->toBeTrue();
         [$err, $msg] = $this->callTool($this->key, 'create_post', [
-            'brand_id' => $this->brand->id, 'text' => 'Hola', 'schedule' => false, 'media_ids' => [$this->video->id],
-            'targets' => [['account_id' => $this->tt->id, 'content_type' => 'tiktok_video', 'options' => ['brand_content_toggle' => $one, 'privacy_level' => 'SELF_ONLY']]],
+            'brand_id' => $this->brand->uuid, 'text' => 'Hola', 'schedule' => false, 'media_ids' => [$this->video->uuid],
+            'targets' => [['account_id' => $this->tt->uuid, 'content_type' => 'tiktok_video', 'options' => ['brand_content_toggle' => $one, 'privacy_level' => 'SELF_ONLY']]],
         ]);
         expect($err)->toBeTrue()->and(json_encode($msg))->toContain('no puede ser privado');
     }

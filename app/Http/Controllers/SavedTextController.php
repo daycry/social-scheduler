@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\SavedTextRequest;
+use App\Models\Brand;
 use App\Models\SavedText;
 use App\Services\SavedTextService;
 use App\Support\CurrentBrand;
+use App\Support\PublicId;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,28 +25,28 @@ class SavedTextController extends Controller
     {
         return Inertia::render('SavedTexts/Index', [
             'texts' => $this->texts->list($request->user())->map(fn (SavedText $t) => $this->texts->toArray($t))->values(),
-            'brands' => CurrentBrand::brands($request)->map(fn ($b) => ['id' => $b->id, 'name' => $b->name])->values(),
+            'brands' => CurrentBrand::brands($request)->map(fn ($b) => ['id' => $b->uuid, 'name' => $b->name])->values(),
             'kinds' => ['fragmento' => 'Fragmento', 'hashtags' => 'Grupo de hashtags'],
         ]);
     }
 
     public function store(SavedTextRequest $request): RedirectResponse
     {
-        $this->texts->create($request->user(), $request->validated());
+        $this->texts->create($request->user(), PublicId::resolveFields($request->validated(), Brand::ownedBy($request->user()->id), ['brand_id']));
 
         return back()->with('success', 'Texto guardado.');
     }
 
-    public function update(SavedTextRequest $request, int $id): RedirectResponse
+    public function update(SavedTextRequest $request, string $id): RedirectResponse
     {
         $text = $this->find($id);
         $this->authorize('update', $text);
-        $this->texts->update($text, $request->validated());
+        $this->texts->update($text, PublicId::resolveFields($request->validated(), Brand::ownedBy($request->user()->id), ['brand_id']));
 
         return back()->with('success', 'Texto actualizado.');
     }
 
-    public function destroy(int $id): RedirectResponse
+    public function destroy(string $id): RedirectResponse
     {
         $text = $this->find($id);
         $this->authorize('delete', $text);
@@ -54,8 +56,8 @@ class SavedTextController extends Controller
     }
 
     /** Sin UserScope a propósito: el texto de otro usuario debe responder 403 (y auditarse), no 404. */
-    private function find(int $id): SavedText
+    private function find(string $id): SavedText
     {
-        return SavedText::withoutUserScope()->findOrFail($id);
+        return SavedText::withoutUserScope()->where('uuid', $id)->firstOrFail();
     }
 }

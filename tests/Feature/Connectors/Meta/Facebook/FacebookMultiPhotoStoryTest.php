@@ -239,7 +239,7 @@ test('los tipos nuevos se ofrecen en Facebook con sus limites de media y la hist
 test('list_accounts anuncia los tipos nuevos de Facebook', function () {
     $key = $this->mcpKey($this->user);
 
-    [$err, $res] = $this->callTool($key, 'list_accounts', ['brand_id' => $this->brand->id]);
+    [$err, $res] = $this->callTool($key, 'list_accounts', ['brand_id' => $this->brand->uuid]);
 
     expect($err)->toBeFalse();
     $fb = collect($res['accounts'])->firstWhere('network', 'facebook');

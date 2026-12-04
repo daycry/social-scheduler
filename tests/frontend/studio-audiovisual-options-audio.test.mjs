@@ -9,7 +9,7 @@ import { mixAudioSegment } from '../../scripts/studio/av-audio.mjs';
 
 const base = path.resolve('storage/app/private/studio-exports/0/0');
 let directory, source;
-const asset = { id: 1, file: 'assets/1.bin', kind: 'audio', status: 'listo', duration: 4, audio_codec: 'pcm_f32le' };
+const asset = { id: '01938900-0000-7000-8000-000000000001', index: 1, file: 'assets/1.bin', kind: 'audio', status: 'listo', duration: 4, audio_codec: 'pcm_f32le' };
 before(async () => {
     directory = path.join(base, crypto.randomUUID()); await fs.mkdir(path.join(directory, 'assets'), { recursive: true });
     source = Buffer.alloc(44 + 4 * 48000 * 8); source.write('RIFF'); source.writeUInt32LE(source.length - 8, 4); source.write('WAVEfmt ', 8);
@@ -21,7 +21,7 @@ before(async () => {
 });
 after(async () => { assert.equal(path.dirname(directory), base); await fs.rm(directory, { recursive: true, force: true }); });
 const document = () => ({ schema_version: 2, width: 100, height: 100, timeline: { fps: 12,
-    audio_tracks: [{ id: 'music', asset_id: 1, start: 0, duration: 2.75 }] }, pages: [
+    audio_tracks: [{ id: 'music', asset_id: '01938900-0000-7000-8000-000000000001', start: 0, duration: 2.75 }] }, pages: [
     { id: 'a', duration: 1, background: '#ff0000', transition: { type: 'fade', duration: 0.25 }, elements: [] },
     { id: 'b', duration: 1, background: '#00ff00', elements: [] },
     { id: 'c', duration: 1, background: '#0000ff', elements: [] },

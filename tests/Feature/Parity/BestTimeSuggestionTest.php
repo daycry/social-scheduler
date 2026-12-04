@@ -41,7 +41,7 @@ test('BestTimeSuggestion: a future date comes from the brand heatmap in its loca
     $brand = Brand::factory()->for($owner)->create(['timezone' => 'Europe/Madrid']);
     suggestionHistory($brand, ['2026-10-05 08:30:00', '2026-10-12 08:30:00', '2026-10-19 08:30:00']);
 
-    $this->actingAs($owner)->getJson('/brands/'.$brand->id.'/best-time-suggestion?network=instagram')
+    $this->actingAs($owner)->getJson('/brands/'.$brand->uuid.'/best-time-suggestion?network=instagram')
         ->assertOk()->assertJsonPath('available', true)
         ->assertJsonPath('scheduled_at', '2026-11-02T10:00')
         ->assertJsonPath('scheduled_at_utc', '2026-11-02T09:00:00+00:00')
@@ -52,7 +52,7 @@ test('BestTimeSuggestion: a future date comes from the brand heatmap in its loca
 test('BestTimeSuggestion: insufficient history explains the reason and never invents a date', function () {
     $owner = User::factory()->create();
     $brand = Brand::factory()->for($owner)->create();
-    $response = $this->actingAs($owner)->getJson('/brands/'.$brand->id.'/best-time-suggestion?network=instagram')
+    $response = $this->actingAs($owner)->getJson('/brands/'.$brand->uuid.'/best-time-suggestion?network=instagram')
         ->assertOk()->assertJsonPath('available', false)->assertJsonPath('scheduled_at', null)
         ->assertJsonPath('scheduled_at_utc', null)->assertJsonPath('posts', 0)->assertJsonPath('min_posts', 3);
     expect($response->json('reason'))->toBeString()->not->toBeEmpty();
@@ -63,7 +63,7 @@ test('BestTimeSuggestion: nonexistent and repeated hours are skipped rather than
     $owner = User::factory()->create();
     $brand = Brand::factory()->for($owner)->create(['timezone' => 'Europe/Madrid']);
     suggestionHistory($brand, $history);
-    $this->actingAs($owner)->getJson('/brands/'.$brand->id.'/best-time-suggestion?network=instagram')
+    $this->actingAs($owner)->getJson('/brands/'.$brand->uuid.'/best-time-suggestion?network=instagram')
         ->assertOk()->assertJsonPath('scheduled_at', $local)->assertJsonPath('scheduled_at_utc', $utc);
 })->with([
     'spring gap' => ['2026-03-28 12:00:00 UTC', ['2026-03-08 01:15:00', '2026-03-15 01:15:00', '2026-03-22 01:15:00'], '2026-04-05T02:00', '2026-04-05T00:00:00+00:00'],
@@ -74,7 +74,7 @@ test('BestTimeSuggestion: fractional timezone offsets are preserved', function (
     $owner = User::factory()->create();
     $brand = Brand::factory()->for($owner)->create(['timezone' => 'Asia/Kathmandu']);
     suggestionHistory($brand, ['2026-10-05 04:45:00', '2026-10-12 04:45:00', '2026-10-19 04:45:00']);
-    $this->actingAs($owner)->getJson('/brands/'.$brand->id.'/best-time-suggestion?network=instagram')
+    $this->actingAs($owner)->getJson('/brands/'.$brand->uuid.'/best-time-suggestion?network=instagram')
         ->assertOk()->assertJsonPath('scheduled_at', '2026-11-02T10:00')
         ->assertJsonPath('scheduled_at_utc', '2026-11-02T04:15:00+00:00');
 });
@@ -84,21 +84,21 @@ test('BestTimeSuggestion: the current hour is not a future recommendation', func
     $owner = User::factory()->create();
     $brand = Brand::factory()->for($owner)->create(['timezone' => 'Europe/Madrid']);
     suggestionHistory($brand, ['2026-10-05 08:30:00', '2026-10-12 08:30:00', '2026-10-19 08:30:00']);
-    $this->actingAs($owner)->getJson('/brands/'.$brand->id.'/best-time-suggestion?network=instagram')
+    $this->actingAs($owner)->getJson('/brands/'.$brand->uuid.'/best-time-suggestion?network=instagram')
         ->assertOk()->assertJsonPath('scheduled_at', '2026-11-09T10:00');
 });
 
 test('BestTimeSuggestion: a foreign and nonexistent brand both return 404', function () {
     $owner = User::factory()->create();
     $foreign = Brand::factory()->create();
-    $this->actingAs($owner)->getJson('/brands/'.$foreign->id.'/best-time-suggestion?network=instagram')->assertNotFound();
+    $this->actingAs($owner)->getJson('/brands/'.$foreign->uuid.'/best-time-suggestion?network=instagram')->assertNotFound();
     $this->getJson('/brands/9999999/best-time-suggestion?network=instagram')->assertNotFound();
 });
 
 test('BestTimeSuggestion: unsupported or missing networks are rejected', function (?string $network) {
     $owner = User::factory()->create();
     $brand = Brand::factory()->for($owner)->create();
-    $this->actingAs($owner)->getJson('/brands/'.$brand->id.'/best-time-suggestion?'.http_build_query(['network' => $network]))
+    $this->actingAs($owner)->getJson('/brands/'.$brand->uuid.'/best-time-suggestion?'.http_build_query(['network' => $network]))
         ->assertUnprocessable()->assertJsonValidationErrors('network');
 })->with([null, 'unknown']);
 
@@ -109,7 +109,7 @@ test('BestTimeSuggestion: oversized route identifiers behave like nonexistent br
 
 test('BestTimeSuggestion: an authenticated verified session is required', function () {
     $brand = Brand::factory()->create();
-    $url = '/brands/'.$brand->id.'/best-time-suggestion?network=instagram';
+    $url = '/brands/'.$brand->uuid.'/best-time-suggestion?network=instagram';
     $this->getJson($url)->assertUnauthorized();
     $this->actingAs(User::factory()->unverified()->create())->getJson($url)->assertForbidden();
 });
@@ -118,7 +118,7 @@ test('BestTimeSuggestion: the selected network is not replaced by Instagram', fu
     $owner = User::factory()->create();
     $brand = Brand::factory()->for($owner)->create(['timezone' => 'Europe/Madrid']);
     suggestionHistory($brand, ['2026-10-05 08:30:00', '2026-10-12 08:30:00', '2026-10-19 08:30:00']);
-    $this->actingAs($owner)->getJson('/brands/'.$brand->id.'/best-time-suggestion?network=facebook')
+    $this->actingAs($owner)->getJson('/brands/'.$brand->uuid.'/best-time-suggestion?network=facebook')
         ->assertOk()->assertJsonPath('network', 'facebook')->assertJsonPath('available', false)
         ->assertJsonPath('posts', 0)->assertJsonPath('scheduled_at', null);
 });
@@ -129,7 +129,7 @@ test('BestTimeSuggestion: caching the heatmap never caches a date that has becom
     $owner = User::factory()->create();
     $brand = Brand::factory()->for($owner)->create(['timezone' => 'Europe/Madrid']);
     suggestionHistory($brand, ['2026-10-05 08:30:00', '2026-10-12 08:30:00', '2026-10-19 08:30:00']);
-    $url = '/brands/'.$brand->id.'/best-time-suggestion?network=instagram';
+    $url = '/brands/'.$brand->uuid.'/best-time-suggestion?network=instagram';
     $this->actingAs($owner)->getJson($url)->assertOk()->assertJsonPath('scheduled_at', '2026-11-02T10:00');
     Carbon::setTestNow('2026-11-02 09:01:00 UTC');
     $this->getJson($url)->assertOk()->assertJsonPath('scheduled_at', '2026-11-09T10:00');
@@ -138,7 +138,7 @@ test('BestTimeSuggestion: caching the heatmap never caches a date that has becom
 test('BestTimeSuggestion: a new composer accepts a future unambiguous local proposal', function () {
     $owner = User::factory()->create();
     $brand = Brand::factory()->for($owner)->create(['timezone' => 'Europe/Madrid']);
-    $this->actingAs($owner)->get('/brands/'.$brand->id.'/posts/create?best_time=2028-01-15T10%3A30')
+    $this->actingAs($owner)->get('/brands/'.$brand->uuid.'/posts/create?best_time=2028-01-15T10%3A30')
         ->assertOk()->assertInertia(fn (Assert $page) => $page->component('Posts/Compose')
         ->where('initialScheduledAt', '2028-01-15T10:30')->where('post', null));
 });
@@ -147,15 +147,15 @@ test('BestTimeSuggestion: editing an existing draft ignores the create-only prop
     $owner = User::factory()->create();
     $brand = Brand::factory()->for($owner)->create();
     $post = Post::factory()->for($owner)->for($brand)->create();
-    $this->actingAs($owner)->get('/posts/'.$post->id.'/edit?best_time=2028-01-15T10%3A30')
-        ->assertOk()->assertInertia(fn (Assert $page) => $page->where('post.id', $post->id)->where('initialScheduledAt', null));
+    $this->actingAs($owner)->get('/posts/'.$post->uuid.'/edit?best_time=2028-01-15T10%3A30')
+        ->assertOk()->assertInertia(fn (Assert $page) => $page->where('post.id', $post->uuid)->where('initialScheduledAt', null));
 });
 
 test('BestTimeSuggestion: malformed past or ambiguous deep links render a usable composer with a notice', function (string $now, string $local) {
     Carbon::setTestNow($now);
     $owner = User::factory()->create();
     $brand = Brand::factory()->for($owner)->create(['timezone' => 'Europe/Madrid']);
-    $this->actingAs($owner)->get('/brands/'.$brand->id.'/posts/create?'.http_build_query(['best_time' => $local]))
+    $this->actingAs($owner)->get('/brands/'.$brand->uuid.'/posts/create?'.http_build_query(['best_time' => $local]))
         ->assertOk()->assertInertia(fn (Assert $page) => $page->component('Posts/Compose')
         ->where('initialScheduledAt', null)->where('bestTimeNotice', 'La fecha sugerida del enlace no es válida. Elige otra fecha o consulta Mejor hora.'));
 })->with([
@@ -169,7 +169,7 @@ test('BestTimeSuggestion: malformed past or ambiguous deep links render a usable
 test('BestTimeSuggestion: a non-scalar prefill is an informational notice rather than a broken page', function () {
     $owner = User::factory()->create();
     $brand = Brand::factory()->for($owner)->create();
-    $this->actingAs($owner)->get('/brands/'.$brand->id.'/posts/create?best_time[]=unexpected')
+    $this->actingAs($owner)->get('/brands/'.$brand->uuid.'/posts/create?best_time[]=unexpected')
         ->assertOk()->assertInertia(fn (Assert $page) => $page->component('Posts/Compose')
         ->where('initialScheduledAt', null)->where('bestTimeNotice', 'La fecha sugerida del enlace no es válida. Elige otra fecha o consulta Mejor hora.'));
 });
@@ -179,7 +179,7 @@ test('BestTimeSuggestion: ranking prefers average then sample count then nearest
     $owner = User::factory()->create();
     $brand = Brand::factory()->for($owner)->create(['timezone' => 'UTC']);
     suggestionHistory($brand, $times, $scores);
-    $this->actingAs($owner)->getJson('/brands/'.$brand->id.'/best-time-suggestion?network=instagram')
+    $this->actingAs($owner)->getJson('/brands/'.$brand->uuid.'/best-time-suggestion?network=instagram')
         ->assertOk()->assertJsonPath('available', true)->assertJsonPath('scheduled_at', $expected);
 })->with([
     'average outranks a closer lower score' => [
@@ -199,14 +199,14 @@ test('BestTimeSuggestion: ranking prefers average then sample count then nearest
 test('BestTimeSuggestion: Calendar brand props retain the non-UTC timezone used by the suggestion', function () {
     $owner = User::factory()->create();
     $brand = Brand::factory()->for($owner)->create(['timezone' => 'Europe/Madrid']);
-    $this->actingAs($owner)->get('/calendar?brand_id='.$brand->id.'&network=instagram')
+    $this->actingAs($owner)->get('/calendar?brand_id='.$brand->uuid.'&network=instagram')
         ->assertOk()->assertInertia(fn (Assert $page) => $page->component('Calendar/Index')
-        ->where('brands.0.id', $brand->id)->where('brands.0.timezone', 'Europe/Madrid'));
+        ->where('brands.0.id', $brand->uuid)->where('brands.0.timezone', 'Europe/Madrid'));
 });
 
 test('BestTimeSuggestion: an empty stored timezone uses the same UTC fallback as the widget', function () {
     $owner = User::factory()->create();
     $brand = Brand::factory()->for($owner)->create(['timezone' => '']);
-    $this->actingAs($owner)->getJson('/brands/'.$brand->id.'/best-time-suggestion?network=instagram')
+    $this->actingAs($owner)->getJson('/brands/'.$brand->uuid.'/best-time-suggestion?network=instagram')
         ->assertOk()->assertJsonPath('timezone', 'UTC')->assertJsonPath('available', false);
 });

@@ -142,11 +142,11 @@ test('5: reintentar la exportacion no duplica recursos: reutiliza los ya creados
 
     // Un intento anterior creo el primer recurso y murio antes de acabar.
     $first = app(MediaUploadService::class)->beginImport($this->user, 'canva', 'https://export-download.canva.com/a/p1.png', 'Carrusel (1).png');
-    $job->refresh()->forceFill(['output_media_ids' => [$first->id]])->save();
+    $job->refresh()->forceFill(['output_media_ids' => [$first->uuid]])->save();
 
     app(CanvaJobs::class)->process($job->id);
     $job->refresh();
 
-    expect(MediaAsset::withoutUserScope()->where('source', 'canva')->count())->toBe(2)->and($job->output_media_ids)->toHaveCount(2)->and($job->output_media_ids[0])->toBe($first->id);
+    expect(MediaAsset::withoutUserScope()->where('source', 'canva')->count())->toBe(2)->and($job->output_media_ids)->toHaveCount(2)->and($job->output_media_ids[0])->toBe($first->uuid);
     Queue::assertPushed(ImportRemoteMedia::class, 2);
 });

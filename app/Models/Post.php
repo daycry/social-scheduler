@@ -86,6 +86,11 @@ class Post extends Model
         return $this->belongsTo(Campaign::class)->withoutGlobalScope(UserScope::class);
     }
 
+    public function series(): BelongsTo
+    {
+        return $this->belongsTo(PostSeries::class, 'series_id')->withoutGlobalScope(UserScope::class);
+    }
+
     public function targets(): HasMany
     {
         return $this->hasMany(PostTarget::class)->withoutGlobalScope(UserScope::class);

@@ -51,7 +51,7 @@ const addSlot = () => form.slots.push({ day: 1, time: '10:00' });
 const removeSlot = (i) => form.slots.splice(i, 1);
 
 const submit = () => {
-    form.targets = Object.entries(chosen).map(([account_id, content_type]) => ({ account_id: Number(account_id), content_type }));
+    form.targets = Object.entries(chosen).map(([account_id, content_type]) => ({ account_id: account_id, content_type }));
     form.post(route('autolists.store'), {
         preserveScroll: true,
         onSuccess: () => {
@@ -80,7 +80,7 @@ const saveFeed = (list) =>
         },
     );
 const addText = (list) => addItem(list, { text: itemForm[list.id]?.text ?? '' });
-const addTemplate = (list) => itemForm[list.id]?.template && addItem(list, { post_template_id: Number(itemForm[list.id].template) });
+const addTemplate = (list) => itemForm[list.id]?.template && addItem(list, { post_template_id: itemForm[list.id].template });
 const removeItem = async (list, item) => {
     if (await ask({ message: '¿Quitar este contenido de la autolista?', confirmLabel: 'Quitar contenido' })) {
         router.delete(route('autolists.items.destroy', [list.id, item.id]), { preserveScroll: true });

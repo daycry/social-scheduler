@@ -40,3 +40,20 @@ function pushTestKeys(): array
 
     return ['p256dh' => $encode("\x04".$ec['x'].$ec['y']), 'auth' => $encode(str_repeat("\x02", 16))];
 }
+
+function assertPublicIdentifiers(array $payload, string $parent = ''): void
+{
+    foreach ($payload as $key => $value) {
+        $path = $parent === '' ? (string) $key : $parent.'.'.$key;
+        if (is_array($value)) {
+            if (is_string($key) && (str_ends_with($key, '_ids') || $key === 'ids')) {
+                foreach ($value as $index => $id) {
+                    expect(is_int($id))->toBeFalse("Internal identifier at {$path}.{$index}");
+                }
+            }
+            assertPublicIdentifiers($value, $path);
+        } elseif (is_string($key) && (in_array($key, ['id', 'ids'], true) || str_ends_with($key, '_id') || str_ends_with($key, '_ids'))) {
+            expect(is_int($value))->toBeFalse("Internal identifier at {$path}");
+        }
+    }
+}

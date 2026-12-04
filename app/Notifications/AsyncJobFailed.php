@@ -45,7 +45,9 @@ class AsyncJobFailed extends Notification implements ShouldQueue
             $mail->line('«'.$this->subject.'»');
         }
 
-        return $this->url ? $mail->action('Abrir', url($this->url)) : $mail;
+        $actionUrl = AsyncJobReferences::url($this->url);
+
+        return $actionUrl ? $mail->action('Abrir', url($actionUrl)) : $mail;
     }
 
     /** @return array<string, mixed> */
@@ -56,8 +58,8 @@ class AsyncJobFailed extends Notification implements ShouldQueue
             'title' => $this->title,
             'message' => $this->reason,
             'excerpt' => mb_substr($this->subject, 0, 80),
-            'brand_id' => $this->brandId,
-            'url' => $this->url,
+            'brand_id' => AsyncJobReferences::brandUuid($this->brandId),
+            'url' => AsyncJobReferences::url($this->url),
         ];
     }
 }

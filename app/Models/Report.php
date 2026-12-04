@@ -81,8 +81,8 @@ class Report extends Model
     public function signedDownloadUrl(?int $minutes = null, ?int $scheduleId = null): string
     {
         return URL::temporarySignedRoute('reports.download', now()->addMinutes($minutes ?? (int) config('reports.download_minutes', 5)), [
-            'report' => $this->id, 'owner' => $this->user_id,
-        ] + ($scheduleId !== null ? ['schedule' => $scheduleId] : []));
+            'report' => $this->uuid, 'owner' => User::query()->whereKey($this->user_id)->value('uuid'),
+        ] + ($scheduleId !== null ? ['schedule' => ReportSchedule::ownedBy($this->user_id)->whereKey($scheduleId)->firstOrFail()->uuid] : []));
     }
 
     public function deleteFile(): void

@@ -10,6 +10,7 @@ use App\Models\Studio\DesignShare;
 use App\Models\User;
 use App\Notifications\StudioDesignActivity;
 use App\Support\Ownership;
+use App\Support\PublicId;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -107,7 +108,7 @@ class StudioCollab
     {
         $this->authorize($actor, $design, 'manage');
 
-        return DesignShare::query()->where('design_id', $design->id)->with('guest:id,name,email')->orderBy('id')->get()
+        return DesignShare::query()->where('design_id', $design->id)->with('guest:id,uuid,name,email')->orderBy('id')->get()
             ->map(fn (DesignShare $share) => $this->presentShare($share))->all();
     }
 
@@ -134,37 +135,37 @@ class StudioCollab
             $share->role = $data['role'];
             $share->save();
             if ($changed) {
-                $guest->notify(new StudioDesignActivity('shared', $design->id, $design->name, $actor->name.' ha compartido contigo «'.$design->name.'» como '.mb_strtolower(self::LABELS[$data['role']]).'.'));
+                $guest->notify(new StudioDesignActivity('shared', $design->uuid, $design->name, $actor->name.' ha compartido contigo «'.$design->name.'» como '.mb_strtolower(self::LABELS[$data['role']]).'.'));
             }
 
-            return $share->load('guest:id,name,email');
+            return $share->load('guest:id,uuid,name,email');
         });
     }
 
-    public function updateShare(User $actor, Design $design, int $shareId, mixed $role): DesignShare
+    public function updateShare(User $actor, Design $design, string $shareId, mixed $role): DesignShare
     {
         $this->authorize($actor, $design, 'manage');
         $data = validator(['role' => $role], ['role' => ['required', 'in:'.implode(',', self::ROLES)]], ['role.in' => 'El rol debe ser lector, comentarista o editor.'])->validate();
-        $share = DesignShare::query()->where('design_id', $design->id)->findOrFail($shareId);
+        $share = DesignShare::query()->where('design_id', $design->id)->where('uuid', $shareId)->firstOrFail();
         if ($share->role !== $data['role']) {
             $share->update(['role' => $data['role']]);
-            User::query()->find($share->user_id)?->notify(new StudioDesignActivity('role', $design->id, $design->name, 'Tu rol en «'.$design->name.'» ahora es '.mb_strtolower(self::LABELS[$data['role']]).'.'));
+            User::query()->find($share->user_id)?->notify(new StudioDesignActivity('role', $design->uuid, $design->name, 'Tu rol en «'.$design->name.'» ahora es '.mb_strtolower(self::LABELS[$data['role']]).'.'));
         }
 
-        return $share->load('guest:id,name,email');
+        return $share->load('guest:id,uuid,name,email');
     }
 
-    public function revokeShare(User $actor, Design $design, int $shareId): void
+    public function revokeShare(User $actor, Design $design, string $shareId): void
     {
         $this->authorize($actor, $design, 'manage');
-        $share = DesignShare::query()->where('design_id', $design->id)->findOrFail($shareId);
+        $share = DesignShare::query()->where('design_id', $design->id)->where('uuid', $shareId)->firstOrFail();
         $share->delete();
-        User::query()->find($share->user_id)?->notify(new StudioDesignActivity('revoked', $design->id, $design->name, 'Ya no tienes acceso a «'.$design->name.'».'));
+        User::query()->find($share->user_id)?->notify(new StudioDesignActivity('revoked', $design->uuid, $design->name, 'Ya no tienes acceso a «'.$design->name.'».'));
     }
 
     public function presentShare(DesignShare $share): array
     {
-        return ['id' => $share->id, 'user_id' => $share->user_id, 'name' => $share->guest?->name, 'email' => $share->guest?->email, 'role' => $share->role, 'role_label' => self::LABELS[$share->role]];
+        return ['id' => $share->uuid, 'user_id' => $share->guest?->uuid, 'name' => $share->guest?->name, 'email' => $share->guest?->email, 'role' => $share->role, 'role_label' => self::LABELS[$share->role]];
     }
 
     /** Diseños que otros usuarios han compartido con este usuario (no archivados), del más reciente al más antiguo. */
@@ -185,13 +186,13 @@ class StudioCollab
             ->join('users', 'users.id', '=', 'studio_designs.user_id')
             ->leftJoin('brands', 'brands.id', '=', 'studio_designs.brand_id')
             ->orderByDesc('studio_designs.updated_at')->orderByDesc('studio_designs.id')->limit(100)
-            ->get(['studio_designs.id', 'studio_designs.name', 'studio_designs.page_count', 'studio_designs.updated_at',
+            ->get(['studio_designs.id', 'studio_designs.uuid', 'studio_designs.name', 'studio_designs.page_count', 'studio_designs.updated_at',
                 'studio_design_shares.role as shared_role', 'brand_grants.id as membership_id',
                 'users.name as owner_name', 'brands.timezone'])
             ->map(function ($row) {
                 $role = $this->effectiveRole($row->shared_role, $row->membership_id !== null);
 
-                return ['id' => (int) $row->id, 'name' => $row->name, 'page_count' => (int) $row->page_count,
+                return ['id' => $row->uuid, 'name' => $row->name, 'page_count' => (int) $row->page_count,
                     'role' => $role, 'role_label' => self::LABELS[$role], 'owner_name' => $row->owner_name,
                     'timezone' => $row->timezone, 'updated_at' => Carbon::parse($row->updated_at)->toIso8601String()];
             })->all();
@@ -227,10 +228,10 @@ class StudioCollab
         });
     }
 
-    public function revokeLink(User $actor, Design $design, int $linkId): DesignLink
+    public function revokeLink(User $actor, Design $design, string $linkId): DesignLink
     {
         $this->authorize($actor, $design, 'manage');
-        $link = DesignLink::query()->where('design_id', $design->id)->findOrFail($linkId);
+        $link = DesignLink::query()->where('design_id', $design->id)->where('uuid', $linkId)->firstOrFail();
         if ($link->revoked_at === null) {
             $link->update(['revoked_at' => now()]);
         }
@@ -240,7 +241,7 @@ class StudioCollab
 
     public function presentLink(DesignLink $link, ?string $token = null): array
     {
-        return ['id' => $link->id, 'role' => $link->role, 'role_label' => self::LABELS[$link->role], 'expires_at' => $link->expires_at?->toIso8601String(),
+        return ['id' => $link->uuid, 'role' => $link->role, 'role_label' => self::LABELS[$link->role], 'expires_at' => $link->expires_at?->toIso8601String(),
             'revoked_at' => $link->revoked_at?->toIso8601String(), 'last_used_at' => $link->last_used_at?->toIso8601String(), 'created_at' => $link->created_at?->toIso8601String(),
             'status' => $link->revoked_at !== null ? 'revoked' : (($link->expires_at !== null && $link->expires_at->isPast()) ? 'expired' : 'active')]
             + ($token === null ? [] : ['token' => $token, 'url' => route('studio.link.show', ['token' => $token], absolute: true)]);
@@ -268,23 +269,21 @@ class StudioCollab
 
     public function comments(Design $design): array
     {
-        $names = [];
         // Los 1000 más recientes, en orden cronológico: los comentarios nuevos nunca desaparecen de la lista.
         $rows = DesignComment::query()->where('design_id', $design->id)->orderByDesc('id')->limit(1000)->get()->sortBy('id')->values();
-        foreach ($rows->whereNotNull('resolved_by')->pluck('resolved_by')->unique() as $id) {
-            $names[$id] = (string) User::query()->whereKey($id)->value('name');
-        }
+        $users = User::query()->whereIn('id', $rows->pluck('resolved_by')->merge($rows->pluck('author_id'))->filter()->unique())->get(['id', 'uuid', 'name'])->keyBy('id');
+        $parents = DesignComment::query()->where('design_id', $design->id)->whereIn('id', $rows->pluck('parent_id')->filter()->unique())->pluck('uuid', 'id');
 
-        return $rows->map(fn (DesignComment $c) => ['id' => $c->id, 'parent_id' => $c->parent_id, 'author_id' => $c->author_id, 'author_name' => $c->author_name,
+        return $rows->map(fn (DesignComment $c) => ['id' => $c->uuid, 'parent_id' => $parents[$c->parent_id] ?? null, 'author_id' => $users->get($c->author_id)?->uuid, 'author_name' => $c->author_name,
             'is_guest' => $c->author_id === null, 'page_id' => $c->page_id, 'element_id' => $c->element_id, 'revision' => $c->revision, 'body' => $c->body,
-            'resolved' => $c->resolved_at !== null, 'resolved_by' => $c->resolved_by !== null ? ($names[$c->resolved_by] ?? null) : null,
+            'resolved' => $c->resolved_at !== null, 'resolved_by' => $c->resolved_by !== null ? ($users->get($c->resolved_by)?->name) : null,
             'created_at' => $c->created_at?->toIso8601String()])->all();
     }
 
     public function addComment(Design $design, ?User $author, ?DesignLink $link, array $input): DesignComment
     {
         $rules = ['body' => ['required', 'string', 'max:2000'], 'page_id' => ['nullable', 'string', 'max:64'], 'element_id' => ['nullable', 'string', 'max:64'],
-            'parent_id' => ['nullable', 'integer', 'min:1'], 'guest_name' => [$author === null ? 'required' : 'nullable', 'string', 'max:80']];
+            'parent_id' => ['nullable', PublicId::FORMAT], 'guest_name' => [$author === null ? 'required' : 'nullable', 'string', 'max:80']];
         $data = validator($input, $rules, ['body.required' => 'Escribe el comentario.', 'body.max' => 'El comentario no puede superar 2000 caracteres.', 'guest_name.required' => 'Indica tu nombre para comentar.'])->validate();
         $body = trim($data['body']);
         if ($body === '') {
@@ -292,7 +291,7 @@ class StudioCollab
         }
         $parent = null;
         if (! empty($data['parent_id'])) {
-            $parent = DesignComment::query()->where('design_id', $design->id)->find($data['parent_id']);
+            $parent = DesignComment::query()->where('design_id', $design->id)->where('uuid', $data['parent_id'])->first();
             if ($parent === null) {
                 throw ValidationException::withMessages(['parent_id' => ['El comentario al que respondes no existe en este diseño.']]);
             }
@@ -318,23 +317,23 @@ class StudioCollab
     }
 
     // Los editores pueden cerrar hilos de otros. Solo el propietario puede iniciar el borrado de un comentario ajeno.
-    public function mayResolveThread(string $role, int $actorId, int $authorId): bool
+    public function mayResolveThread(string $role, int|string $actorId, int|string|null $authorId): bool
     {
         $rank = self::RANK[$role] ?? 0;
 
         return $rank >= 3 || ($rank >= 2 && $actorId === $authorId);
     }
 
-    public function mayDeleteComment(string $role, int $actorId, int $authorId): bool
+    public function mayDeleteComment(string $role, int|string $actorId, int|string|null $authorId): bool
     {
         return $role === 'owner' || ((self::RANK[$role] ?? 0) >= 2 && $actorId === $authorId);
     }
 
-    public function setResolved(User $actor, Design $design, int $commentId, bool $resolved): DesignComment
+    public function setResolved(User $actor, Design $design, string $commentId, bool $resolved): DesignComment
     {
         $role = $this->role($actor, $design);
         abort_if($role === null, 404);
-        $comment = DesignComment::query()->where('design_id', $design->id)->findOrFail($commentId);
+        $comment = DesignComment::query()->where('design_id', $design->id)->where('uuid', $commentId)->firstOrFail();
         $root = $comment->parent_id === null ? $comment : DesignComment::query()->where('design_id', $design->id)->findOrFail($comment->parent_id);
         abort_unless($this->mayResolveThread($role, (int) $actor->id, (int) $root->author_id), 403, 'Tu rol en este diseño no permite resolver este hilo.');
         $root->update(['resolved_at' => $resolved ? now() : null, 'resolved_by' => $resolved ? $actor->id : null]);
@@ -342,11 +341,11 @@ class StudioCollab
         return $root;
     }
 
-    public function deleteComment(User $actor, Design $design, int $commentId): void
+    public function deleteComment(User $actor, Design $design, string $commentId): void
     {
         $role = $this->role($actor, $design);
         abort_if($role === null, 404);
-        $comment = DesignComment::query()->where('design_id', $design->id)->findOrFail($commentId);
+        $comment = DesignComment::query()->where('design_id', $design->id)->where('uuid', $commentId)->firstOrFail();
         abort_unless($this->mayDeleteComment($role, (int) $actor->id, (int) $comment->author_id), 403, 'Solo puedes borrar tus propios comentarios.');
         DB::transaction(function () use ($comment): void {
             DesignComment::query()->where('parent_id', $comment->id)->delete();
@@ -356,7 +355,7 @@ class StudioCollab
 
     // ---- Recursos del documento ----------------------------------------------------------------------------------
 
-    /** @return list<int> ids de recursos que referencia el documento */
+    /** @return list<string> UUID de recursos que referencia el documento */
     public static function assetIds(array $document): array
     {
         $ids = [];
@@ -364,7 +363,7 @@ class StudioCollab
             if (! is_array($node)) {
                 return;
             }
-            if (isset($node['asset_id']) && is_int($node['asset_id'])) {
+            if (isset($node['asset_id']) && Str::isUuid($node['asset_id'])) {
                 $ids[$node['asset_id']] = true;
             }
             foreach ($node as $child) {
@@ -427,7 +426,7 @@ class StudioCollab
         foreach (User::query()->whereIn('id', $ids)->get() as $user) {
             // Un aviso por destinatario, diseño y ventana de 10 minutos, no uno por comentario.
             if ($this->role($user, $design) !== null && Cache::add('studio-comment-notice:'.$design->id.':'.$user->id, 1, now()->addMinutes(10))) {
-                $user->notify(new StudioDesignActivity('comment', $design->id, $design->name, $comment->author_name.' ha comentado en «'.$design->name.'»: '.Str::limit($comment->body, 80)));
+                $user->notify(new StudioDesignActivity('comment', $design->uuid, $design->name, $comment->author_name.' ha comentado en «'.$design->name.'»: '.Str::limit($comment->body, 80)));
             }
         }
     }

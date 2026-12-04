@@ -51,7 +51,7 @@ it('Todas las marcas: sin marcas muestra la pantalla vacia y valida el periodo',
     $this->get(route('dashboard.all'))->assertOk()
         ->assertInertia(fn (Assert $p) => $p->has('summary.networks', 0)
             ->has('summary.brands', 1, fn (Assert $brand) => $brand
-                ->where('id', $empty->id)->where('networks', 0)
+                ->where('id', $empty->uuid)->where('networks', 0)
                 ->where('values.views', null)->where('previous.views', null)->etc())
             ->where('summary.cards', fn ($cards) => ($cards->firstWhere('key', 'views')['series'][0]['values'] ?? null) === []));
 });
@@ -66,7 +66,7 @@ it('Dashboard por marca no cambia: sigue entregando Dashboard/Index con su resum
     $a = Brand::factory()->for($this->user)->create(['name' => 'Alfa']);
     allBrandsSnap($this->user, $a, Network::Instagram, '2026-10-30', [Metric::VIEWS => 10]);
 
-    $this->actingAs($this->user)->get(route('dashboard', ['brand_id' => $a->id, 'from' => '2026-10-25', 'to' => '2026-10-31']))
+    $this->actingAs($this->user)->get(route('dashboard', ['brand_id' => $a->uuid, 'from' => '2026-10-25', 'to' => '2026-10-31']))
         ->assertOk()->assertInertia(fn (Assert $p) => $p->component('Dashboard/Index')
         ->where('brand.name', 'Alfa')->where('summary.cards.1.total', 10)->missing('summary.brands'));
 });

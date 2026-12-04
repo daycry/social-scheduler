@@ -120,7 +120,7 @@ test('2. SmartLinks: los posts de la papelera no salen en «posts recientes»', 
 
 function t20rEmailLink(object $t): array
 {
-    $t->actingAs($t->user)->post(route('smartlinks.save'), ['brand_id' => $t->brand->id, 'slug' => 'mi-marca', 'title' => 'M', 'blocks' => [['type' => 'email', 'label' => 'Boletin']]])->assertSessionHasNoErrors();
+    $t->actingAs($t->user)->post(route('smartlinks.save'), ['brand_id' => $t->brand->uuid, 'slug' => 'mi-marca', 'title' => 'M', 'blocks' => [['type' => 'email', 'label' => 'Boletin']]])->assertSessionHasNoErrors();
     $link = SmartLink::query()->firstOrFail();
 
     return [$link, $link->blocks->first()];
@@ -135,7 +135,7 @@ test('3. Formulario: al llenarse avisa al propietario una sola vez', function ()
         $svc->subscribe($link, $block, $e);
     }
 
-    expect($this->user->notifications()->count())->toBe(1)->and($this->user->notifications()->first()->data['block_id'])->toBe($block->id);
+    expect($this->user->notifications()->count())->toBe(1)->and($this->user->notifications()->first()->data['block_id'])->toBe($block->uuid);
 });
 
 test('3. Formulario: el propietario borra suscriptores uno a uno y todos, y nadie mas puede', function () {
@@ -161,14 +161,14 @@ test('3. Formulario: quitar el bloque conserva la lista y el consentimiento no p
     [$link, $block] = t20rEmailLink($this);
     app(SmartLinkService::class)->subscribe($link, $block, 'a@example.com');
 
-    $this->post(route('smartlinks.save'), ['brand_id' => $this->brand->id, 'slug' => 'mi-marca', 'title' => 'M', 'blocks' => [['type' => 'header', 'label' => 'Solo titulo']]])->assertSessionHasNoErrors();
+    $this->post(route('smartlinks.save'), ['brand_id' => $this->brand->uuid, 'slug' => 'mi-marca', 'title' => 'M', 'blocks' => [['type' => 'header', 'label' => 'Solo titulo']]])->assertSessionHasNoErrors();
 
     expect(SmartLinkSubscriber::query()->pluck('email')->all())->toBe(['a@example.com'])
         ->and($block->data['consent'])->toContain('No enviamos correo de confirmación')->and($block->data['consent'])->not->toContain('en cualquier momento');
 });
 
 test('4. Visibilidad: rango de años razonable, antes de 2038 y error propio en español', function () {
-    $post = fn (array $b) => $this->actingAs($this->user)->post(route('smartlinks.save'), ['brand_id' => $this->brand->id, 'slug' => 'mi-marca', 'title' => 'M', 'blocks' => [['type' => 'link', 'label' => 'x', 'url' => 'https://example.com'] + $b]]);
+    $post = fn (array $b) => $this->actingAs($this->user)->post(route('smartlinks.save'), ['brand_id' => $this->brand->uuid, 'slug' => 'mi-marca', 'title' => 'M', 'blocks' => [['type' => 'link', 'label' => 'x', 'url' => 'https://example.com'] + $b]]);
 
     $post(['visible_from' => '2020-01-01T10:00'])->assertSessionHasErrors(['blocks.0.visible_from' => 'La fecha debe estar entre hace un año y diez años desde hoy, y antes de 2038.']);
     $post(['visible_until' => '2036-06-01T10:00'])->assertSessionHasNoErrors();

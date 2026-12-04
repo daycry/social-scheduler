@@ -10,6 +10,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Tests\Support\McpClient;
 
 uses(McpClient::class);
@@ -26,8 +27,8 @@ beforeEach(function () {
     $this->keyA = $this->mcpKey($this->a);
 
     [, $post] = $this->callTool($this->keyA, 'create_post', [
-        'brand_id' => $this->brandA->id, 'text' => 'TextoDeA', 'scheduled_at' => '2026-11-02 10:00', 'schedule' => true,
-        'media_ids' => [$this->mediaA->id], 'targets' => [['account_id' => $this->igA->id, 'content_type' => 'instagram_image']],
+        'brand_id' => $this->brandA->uuid, 'text' => 'TextoDeA', 'scheduled_at' => '2026-11-02 10:00', 'schedule' => true,
+        'media_ids' => [$this->mediaA->uuid], 'targets' => [['account_id' => $this->igA->uuid, 'content_type' => 'instagram_image']],
     ]);
     $this->postA = $post['id'];
 
@@ -59,8 +60,8 @@ test('Isolation MCP: las herramientas de lectura de B no devuelven datos de A', 
 });
 
 test('Isolation MCP: cada herramienta responde igual a un id ajeno que a uno inexistente', function (string $tool, string $argument, string $owner) {
-    $foreign = ['brand' => $this->brandA->id, 'post' => $this->postA][$owner];
-    $missing = 999999;
+    $foreign = ['brand' => $this->brandA->uuid, 'post' => $this->postA][$owner];
+    $missing = (string) Str::uuid7();
     $extra = in_array($tool, ['update_post', 'create_post'], true)
         ? ['text' => 'hack', 'schedule' => false]
         : (($tool === 'reschedule_post') ? ['scheduled_at' => '2026-11-09 10:00'] : []);
@@ -82,39 +83,39 @@ test('Isolation MCP: cada herramienta responde igual a un id ajeno que a uno ine
 ]);
 
 test('Isolation MCP: tras los intentos de B la publicacion de A sigue intacta', function () {
-    $before = Post::withoutUserScope()->find($this->postA)->only(['text', 'status', 'scheduled_at', 'user_id']);
+    $before = Post::withoutUserScope()->whereUuid($this->postA)->firstOrFail()->only(['text', 'status', 'scheduled_at', 'user_id']);
 
     $this->callTool($this->keyB, 'update_post', ['post_id' => $this->postA, 'text' => 'hack', 'schedule' => false]);
     $this->callTool($this->keyB, 'reschedule_post', ['post_id' => $this->postA, 'scheduled_at' => '2026-11-09 10:00']);
     $this->callTool($this->keyB, 'cancel_post', ['post_id' => $this->postA]);
     $this->callTool($this->keyB, 'delete_post', ['post_id' => $this->postA]);
 
-    expect(Post::withoutUserScope()->find($this->postA)->only(['text', 'status', 'scheduled_at', 'user_id']))->toEqual($before);
+    expect(Post::withoutUserScope()->whereUuid($this->postA)->firstOrFail()->only(['text', 'status', 'scheduled_at', 'user_id']))->toEqual($before);
 });
 
 test('Isolation MCP: B no puede publicar en la cuenta ni con la media de A usando su propia marca', function () {
-    $base = ['brand_id' => $this->brandB->id, 'text' => 'x', 'scheduled_at' => '2026-11-02 10:00', 'schedule' => true];
+    $base = ['brand_id' => $this->brandB->uuid, 'text' => 'x', 'scheduled_at' => '2026-11-02 10:00', 'schedule' => true];
 
-    [$err] = $this->callTool($this->keyB, 'create_post', $base + ['media_ids' => [$this->mediaB->id], 'targets' => [['account_id' => $this->igA->id, 'content_type' => 'instagram_image']]]);
+    [$err] = $this->callTool($this->keyB, 'create_post', $base + ['media_ids' => [$this->mediaB->uuid], 'targets' => [['account_id' => $this->igA->uuid, 'content_type' => 'instagram_image']]]);
     expect($err)->toBeTrue();
 
-    [$err] = $this->callTool($this->keyB, 'create_post', $base + ['media_ids' => [$this->mediaA->id], 'targets' => [['account_id' => $this->igB->id, 'content_type' => 'instagram_image']]]);
+    [$err] = $this->callTool($this->keyB, 'create_post', $base + ['media_ids' => [$this->mediaA->uuid], 'targets' => [['account_id' => $this->igB->uuid, 'content_type' => 'instagram_image']]]);
     expect($err)->toBeTrue()
         ->and(Post::withoutUserScope()->where('user_id', $this->b->id)->count())->toBe(0);
 });
 
 test('Isolation MCP: B no puede editar su propia publicacion para colgarle la cuenta o la media de A', function () {
     [, $mine] = $this->callTool($this->keyB, 'create_post', [
-        'brand_id' => $this->brandB->id, 'text' => 'mia', 'scheduled_at' => '2026-11-02 10:00', 'schedule' => true,
-        'media_ids' => [$this->mediaB->id], 'targets' => [['account_id' => $this->igB->id, 'content_type' => 'instagram_image']],
+        'brand_id' => $this->brandB->uuid, 'text' => 'mia', 'scheduled_at' => '2026-11-02 10:00', 'schedule' => true,
+        'media_ids' => [$this->mediaB->uuid], 'targets' => [['account_id' => $this->igB->uuid, 'content_type' => 'instagram_image']],
     ]);
 
     [$err] = $this->callTool($this->keyB, 'update_post', [
         'post_id' => $mine['id'], 'text' => 'mia', 'scheduled_at' => '2026-11-02 10:00', 'schedule' => true,
-        'media_ids' => [$this->mediaA->id], 'targets' => [['account_id' => $this->igA->id, 'content_type' => 'instagram_image']],
+        'media_ids' => [$this->mediaA->uuid], 'targets' => [['account_id' => $this->igA->uuid, 'content_type' => 'instagram_image']],
     ]);
 
-    expect($err)->toBeTrue()->and(Post::withoutUserScope()->find($mine['id'])->media()->pluck('media_assets.id')->all())->toBe([$this->mediaB->id]);
+    expect($err)->toBeTrue()->and(Post::withoutUserScope()->whereUuid($mine['id'])->firstOrFail()->media()->pluck('media_assets.uuid')->all())->toBe([$this->mediaB->uuid]);
 });
 
 test('Isolation MCP: el intento cruzado se registra como access.denied y como denegacion en auditoria', function () {

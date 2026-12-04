@@ -29,13 +29,15 @@ class CrossUserAccessLogger
             return;
         }
 
-        foreach ($previous->getIds() as $id) {
-            $ownerId = $modelClass::withoutUserScope()->whereKey($id)->value('user_id');
-
-            if ($ownerId === null || (int) $ownerId === (int) Auth::id()) {
+        $model = new $modelClass;
+        foreach ($previous->getIds() as $routeKey) {
+            $resource = $modelClass::withoutUserScope()->where($model->getRouteKeyName(), $routeKey)
+                ->first([$model->getKeyName(), 'user_id']);
+            if ($resource === null || (int) $resource->user_id === (int) Auth::id()) {
                 continue;
             }
 
+            $id = (string) $resource->getKey();
             Log::warning('access.denied', [
                 'user_id' => Auth::id(),
                 'resource' => strtolower(class_basename($modelClass)),

@@ -35,7 +35,7 @@ beforeEach(function () {
     $this->brand = Brand::factory()->for($this->user)->create();
     $this->otherBrand = Brand::factory()->for($this->user)->create();
     $this->actingAs($this->user);
-    $this->createUrl = '/brands/'.$this->brand->id.'/studio/designs';
+    $this->createUrl = '/brands/'.$this->brand->uuid.'/studio/designs';
 });
 
 test('Studio: creates and reloads a native document with its first revision', function () {
@@ -44,7 +44,7 @@ test('Studio: creates and reloads a native document with its first revision', fu
     $response->assertCreated()->assertJsonPath('design.name', 'Campaña de marca')->assertJsonPath('design.revision', 1);
     $id = $response->json('design.id');
     $this->getJson('/studio/designs/'.$id)->assertOk()->assertJsonPath('design.document', $document);
-    expect(DesignRevision::withoutUserScope()->where('design_id', $id)->count())->toBe(1);
+    expect(DesignRevision::withoutUserScope()->where('design_id', Design::withoutUserScope()->where('uuid', $id)->value('id'))->count())->toBe(1);
 });
 
 test('Studio: saves a revision atomically and rejects a stale writer without overwriting', function () {
@@ -54,7 +54,7 @@ test('Studio: saves a revision atomically and rejects a stale writer without ove
     $this->patchJson($url, ['name' => 'Guardado', 'document' => $changed, 'revision' => 1])->assertOk()->assertJsonPath('design.revision', 2);
     $this->patchJson($url, ['name' => 'Viejo', 'document' => studioDocument(), 'revision' => 1])->assertStatus(409);
     $this->getJson($url)->assertJsonPath('design.name', 'Guardado')->assertJsonPath('design.document', $changed);
-    expect(DesignRevision::withoutUserScope()->where('design_id', $created['id'])->pluck('revision')->all())->toBe([1, 2]);
+    expect(DesignRevision::withoutUserScope()->where('design_id', Design::withoutUserScope()->where('uuid', $created['id'])->value('id'))->pluck('revision')->all())->toBe([1, 2]);
 });
 
 test('Studio: document JSON preserves empty text and an absent stroke', function () {
@@ -76,7 +76,7 @@ test('Studio: searches literal percent and underscore characters and returns lig
     foreach (['Oferta 100%', 'Oferta 1000', 'Oferta_azul'] as $name) {
         $this->postJson($this->createUrl, ['name' => $name, 'document' => studioDocument()])->assertCreated();
     }
-    $this->postJson('/brands/'.$this->otherBrand->id.'/studio/designs', ['name' => 'Oferta 100%', 'document' => studioDocument()])->assertCreated();
+    $this->postJson('/brands/'.$this->otherBrand->uuid.'/studio/designs', ['name' => 'Oferta 100%', 'document' => studioDocument()])->assertCreated();
     $response = $this->getJson($this->createUrl.'?query='.urlencode('100%'))->assertOk()->assertJsonCount(1, 'designs.designs');
     expect($response->json('designs.designs.0'))->not->toHaveKey('document')
         ->and($response->json('designs.designs.0.width'))->toBe(1080)
@@ -85,7 +85,7 @@ test('Studio: searches literal percent and underscore characters and returns lig
 });
 
 test('Studio: an update never changes the folder; only the move endpoint does', function () {
-    $folder = $this->postJson('/brands/'.$this->brand->id.'/studio/folders', ['name' => 'Carpeta'])->json('folder');
+    $folder = $this->postJson('/brands/'.$this->brand->uuid.'/studio/folders', ['name' => 'Carpeta'])->json('folder');
     $design = $this->postJson($this->createUrl, ['name' => 'Con carpeta', 'document' => studioDocument(), 'folder_id' => $folder['id']])->json('design');
     $this->patchJson('/studio/designs/'.$design['id'], ['name' => 'Sin carpeta', 'document' => studioDocument(), 'revision' => 1, 'folder_id' => null])
         ->assertOk()->assertJsonPath('design.folder_id', $folder['id']);
@@ -95,7 +95,7 @@ test('Studio: an update never changes the folder; only the move endpoint does', 
 test('Studio: private brands and designs are not visible or mutable to another user', function () {
     $created = $this->postJson($this->createUrl, ['name' => 'Privado', 'document' => studioDocument()])->json('design');
     $this->actingAs(User::factory()->create());
-    $this->getJson('/brands/'.$this->brand->id.'/studio/designs')->assertNotFound();
+    $this->getJson('/brands/'.$this->brand->uuid.'/studio/designs')->assertNotFound();
     $this->postJson($this->createUrl, ['name' => 'Ataque', 'document' => studioDocument()])->assertNotFound();
     $this->getJson('/studio/designs/'.$created['id'])->assertNotFound();
     $this->patchJson('/studio/designs/'.$created['id'], ['name' => 'Ataque', 'document' => studioDocument(), 'revision' => 1])->assertNotFound();
@@ -120,17 +120,17 @@ test('Studio: unsupported or executable document values cannot be persisted', fu
 
 test('Studio: an asset must be ready, owned, and registered in the same brand', function () {
     $asset = MediaAsset::factory()->for($this->user)->create();
-    $image = ['id' => 'image', 'type' => 'image', 'asset_id' => $asset->id, 'x' => 0, 'y' => 0, 'width' => 1080, 'height' => 1080];
+    $image = ['id' => 'image', 'type' => 'image', 'asset_id' => $asset->uuid, 'x' => 0, 'y' => 0, 'width' => 1080, 'height' => 1080];
     $payload = ['name' => 'Imagen', 'document' => studioDocument([$image])];
     $this->postJson($this->createUrl, $payload)->assertUnprocessable();
-    $this->postJson('/brands/'.$this->otherBrand->id.'/studio/assets', ['media_id' => $asset->id])->assertCreated();
+    $this->postJson('/brands/'.$this->otherBrand->uuid.'/studio/assets', ['media_id' => $asset->uuid])->assertCreated();
     $this->postJson($this->createUrl, $payload)->assertUnprocessable();
-    $this->postJson('/brands/'.$this->brand->id.'/studio/assets', ['media_id' => $asset->id])->assertCreated();
+    $this->postJson('/brands/'.$this->brand->uuid.'/studio/assets', ['media_id' => $asset->uuid])->assertCreated();
     $this->postJson($this->createUrl, $payload)->assertCreated();
     $foreign = MediaAsset::factory()->create();
-    $this->postJson('/brands/'.$this->brand->id.'/studio/assets', ['media_id' => $foreign->id])->assertNotFound();
+    $this->postJson('/brands/'.$this->brand->uuid.'/studio/assets', ['media_id' => $foreign->uuid])->assertNotFound();
     $pending = MediaAsset::factory()->for($this->user)->create(['status' => 'pendiente']);
-    $this->postJson('/brands/'.$this->brand->id.'/studio/assets', ['media_id' => $pending->id])->assertUnprocessable();
+    $this->postJson('/brands/'.$this->brand->uuid.'/studio/assets', ['media_id' => $pending->uuid])->assertUnprocessable();
 });
 
 test('Studio: optional typed fields reject explicit null values', function (string $field) {
@@ -142,8 +142,8 @@ test('Studio: optional typed fields reject explicit null values', function (stri
 
 test('Studio: video default end is nullable and survives create and update without losing trim state', function () {
     $video = MediaAsset::factory()->for($this->user)->video(12)->create();
-    $this->postJson('/brands/'.$this->brand->id.'/studio/assets', ['media_id' => $video->id])->assertCreated();
-    $element = ['id' => 'clip', 'type' => 'video', 'asset_id' => $video->id, 'x' => 0, 'y' => 0, 'width' => 500, 'height' => 500,
+    $this->postJson('/brands/'.$this->brand->uuid.'/studio/assets', ['media_id' => $video->uuid])->assertCreated();
+    $element = ['id' => 'clip', 'type' => 'video', 'asset_id' => $video->uuid, 'x' => 0, 'y' => 0, 'width' => 500, 'height' => 500,
         'trimStart' => 2, 'trimEnd' => null, 'volume' => 1, 'muted' => false];
     $payload = ['name' => 'Clip sin recorte final', 'document' => studioDocument([$element])];
     $id = $this->postJson($this->createUrl, $payload)->assertCreated()->json('design.id');
@@ -223,18 +223,18 @@ test('Studio: grouped vector geometry and skew roundtrip without flattening', fu
 test('Studio: asset bytes use an authorized same-origin proxy and keep the media private', function () {
     $asset = MediaAsset::factory()->for($this->user)->create(['mime' => 'image/png']);
     Storage::disk('local')->put($asset->path, 'private-image-fixture');
-    $response = $this->postJson('/brands/'.$this->brand->id.'/studio/assets', ['media_id' => $asset->id])->assertCreated();
+    $response = $this->postJson('/brands/'.$this->brand->uuid.'/studio/assets', ['media_id' => $asset->uuid])->assertCreated();
     $preview = $response->json('asset.preview_url');
     expect($preview)->toContain('/studio/assets/');
     $this->get($preview)->assertOk()->assertHeader('Content-Type', 'image/png');
-    $this->get('/brands/'.$this->otherBrand->id.'/studio/assets/'.$asset->id.'/file')->assertNotFound();
+    $this->get('/brands/'.$this->otherBrand->uuid.'/studio/assets/'.$asset->uuid.'/file')->assertNotFound();
     $this->actingAs(User::factory()->create())->get($preview)->assertNotFound();
 });
 
 test('Studio: private asset proxy supports a single bounded range and rejects invalid ranges', function () {
     $asset = MediaAsset::factory()->for($this->user)->create(['mime' => 'image/png']);
     Storage::disk('local')->put($asset->path, 'private-image-fixture');
-    $url = $this->postJson('/brands/'.$this->brand->id.'/studio/assets', ['media_id' => $asset->id])->json('asset.preview_url');
+    $url = $this->postJson('/brands/'.$this->brand->uuid.'/studio/assets', ['media_id' => $asset->uuid])->json('asset.preview_url');
     $part = $this->get($url, ['Range' => 'bytes=2-5'])->assertStatus(206)->assertHeader('Content-Range', 'bytes 2-5/21')->assertHeader('Content-Length', '4');
     expect($part->streamedContent())->toBe('ivat');
     $suffix = $this->get($url, ['Range' => 'bytes=-7'])->assertStatus(206);
@@ -252,22 +252,22 @@ test('Studio: services retain explicit ownership without an authenticated web se
 });
 
 test('Studio: kit and folders are scoped to brand and require registered own logos', function () {
-    $base = '/brands/'.$this->brand->id.'/studio';
+    $base = '/brands/'.$this->brand->uuid.'/studio';
     $folder = $this->postJson($base.'/folders', ['name' => 'Lanzamientos'])->assertCreated()->json('folder');
-    $otherFolder = $this->postJson('/brands/'.$this->otherBrand->id.'/studio/folders', ['name' => 'Otra'])->json('folder');
+    $otherFolder = $this->postJson('/brands/'.$this->otherBrand->uuid.'/studio/folders', ['name' => 'Otra'])->json('folder');
     $this->postJson($this->createUrl, ['name' => 'Mala carpeta', 'document' => studioDocument(), 'folder_id' => $otherFolder['id']])->assertUnprocessable();
     $this->postJson($this->createUrl, ['name' => 'Plantilla', 'document' => studioDocument(), 'folder_id' => $folder['id'], 'is_template' => true])->assertCreated();
     $this->getJson($this->createUrl.'?templates=1&folder_id='.$folder['id'])->assertOk()->assertJsonCount(1, 'designs.designs');
     $logo = MediaAsset::factory()->for($this->user)->create();
-    $kit = ['palette' => ['#7c3aed', '#ffffff'], 'fonts' => ['Arial'], 'logos' => [$logo->id], 'voice' => 'Cercana', 'guidelines' => 'Usar marca'];
+    $kit = ['palette' => ['#7c3aed', '#ffffff'], 'fonts' => ['Arial'], 'logos' => [$logo->uuid], 'voice' => 'Cercana', 'guidelines' => 'Usar marca'];
     $this->putJson($base.'/brand-kit', $kit)->assertUnprocessable();
-    $this->postJson($base.'/assets', ['media_id' => $logo->id])->assertCreated();
+    $this->postJson($base.'/assets', ['media_id' => $logo->uuid])->assertCreated();
     $this->putJson($base.'/brand-kit', $kit)->assertOk()->assertJsonPath('kit.palette', $kit['palette']);
-    $this->getJson('/brands/'.$this->otherBrand->id.'/studio/brand-kit')->assertOk()->assertJsonPath('kit.logos', []);
+    $this->getJson('/brands/'.$this->otherBrand->uuid.'/studio/brand-kit')->assertOk()->assertJsonPath('kit.logos', []);
 });
 
 test('Studio: duplicate and archive are independent and folder deletion preserves documents', function () {
-    $folder = $this->postJson('/brands/'.$this->brand->id.'/studio/folders', ['name' => 'Carpeta'])->json('folder');
+    $folder = $this->postJson('/brands/'.$this->brand->uuid.'/studio/folders', ['name' => 'Carpeta'])->json('folder');
     $created = $this->postJson($this->createUrl, ['name' => 'Original', 'document' => studioDocument([studioText()]), 'folder_id' => $folder['id']])->json('design');
     $copy = $this->postJson('/studio/designs/'.$created['id'].'/duplicate', ['name' => 'Copia'])->assertCreated()->json('design');
     expect($copy['id'])->not->toBe($created['id']);
@@ -286,10 +286,10 @@ test('Studio: export records pin revision and page order and create only a draft
     $created = $this->postJson($this->createUrl, ['name' => 'Exportable', 'document' => studioDocument()])->json('design');
     $asset = MediaAsset::factory()->for($this->user)->create(['mime' => 'image/png']);
     $url = '/studio/designs/'.$created['id'].'/exports';
-    $payload = ['revision' => 1, 'format' => 'png', 'pages' => ['page_1'], 'media_ids' => [$asset->id]];
+    $payload = ['revision' => 1, 'format' => 'png', 'pages' => ['page_1'], 'media_ids' => [$asset->uuid]];
     $export = $this->postJson($url, $payload)->assertCreated()->assertJsonPath('export.status', 'ready')->json('export');
     $this->patchJson('/studio/designs/'.$created['id'], ['name' => 'Nueva versión', 'document' => studioDocument([studioText()]), 'revision' => 1])->assertOk();
-    $this->getJson($url)->assertJsonPath('exports.0.revision', 1)->assertJsonPath('exports.0.media_ids', [$asset->id]);
+    $this->getJson($url)->assertJsonPath('exports.0.revision', 1)->assertJsonPath('exports.0.media_ids', [$asset->uuid]);
     $draft = $this->postJson('/studio/exports/'.$export['id'].'/post', ['text' => 'Publicación'])->assertCreated()->json('post');
     expect($draft['status'])->toBe('borrador');
     $payload['pages'] = ['missing'];
@@ -306,7 +306,7 @@ test('Studio: export registration rejects another owner, wrong format and wrong 
         MediaAsset::factory()->for($this->user)->create(['mime' => 'image/jpeg']),
         MediaAsset::factory()->for($this->user)->create(['mime' => 'image/png', 'width' => 500]),
     ] as $asset) {
-        $this->postJson($url, ['revision' => 1, 'format' => 'png', 'pages' => ['page_1'], 'media_ids' => [$asset->id]])->assertUnprocessable();
+        $this->postJson($url, ['revision' => 1, 'format' => 'png', 'pages' => ['page_1'], 'media_ids' => [$asset->uuid]])->assertUnprocessable();
     }
     expect(DesignExport::withoutUserScope()->count())->toBe(0);
 });

@@ -16,14 +16,14 @@ async function setup(page: Page, info: TestInfo) {
     const creation = page.getByRole('dialog', { name: 'Nuevo diseño', exact: true });
     await creation.getByLabel('Ancho', { exact: true }).fill('320'); await creation.getByLabel('Alto', { exact: true }).fill('180');
     await creation.getByRole('button', { name: 'Crear diseño', exact: true }).click();
-    await expect(page).toHaveURL(/\/studio\/designs\/\d+\/edit$/);
-    const id = Number(page.url().match(/designs\/(\d+)/)![1]);
+    await expect(page).toHaveURL(/\/studio\/designs\/[a-f0-9-]{36}\/edit$/);
+    const id = page.url().match(/designs\/([a-f0-9-]{36})/)![1];
     await expect(page.getByRole('button', { name: 'Presentar', exact: true })).toBeEnabled();
     return { user, id };
 }
 const presentation = (page: Page) => page.getByRole('dialog', { name: 'Presentación', exact: true });
 const save = async (page: Page) => { await page.getByRole('button', { name: 'Guardar ahora', exact: true }).click(); await expect(page.getByTestId('studio-save-status')).toHaveText('Guardado'); };
-async function installDeck(page: Page, id: number) {
+async function installDeck(page: Page, id: string) {
     const before = await web(page, 'GET', `/studio/designs/${id}`); expect(before.status).toBe(200);
     const document = { schema_version: 2, width: 320, height: 180, timeline: { fps: 30, audio_tracks: [], captions: { style: { fontSize: 20, position: 'bottom' }, cues: [{ id: 'caption_a', start: 0.1, end: 0.8, text: 'Caption visible' }] } }, pages: [
         { id: 'first', name: 'Roja', duration: 2, background: '#ff0000', notes: 'Primera 🎵\ntexto <b>plano</b>', elements: [], transition: { type: 'fade', duration: 0.5 } },

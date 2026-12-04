@@ -142,11 +142,11 @@ final class StudioDatasetsTest extends TestCase
         $this->datasets->create(1, 3, '100%_ready', $this->table());
         $page = $this->datasets->listing(1, 1, '%_', 1, 1);
         $this->assertSame(1, $page->total());
-        $this->assertSame($dataset->id, $page->items()[0]['id']);
+        $this->assertSame($dataset->uuid, $page->items()[0]['id']);
         $this->assertSame(2, $this->datasets->listing(1, 1, '', 2, 1)->total());
         $this->assertSame(1, $this->datasets->history(1, 1, $dataset)->total());
         $safe = $this->datasets->present(1, 1, $dataset);
-        $this->assertSame($dataset->id, $safe['id']);
+        $this->assertSame($dataset->uuid, $safe['id']);
         foreach (['user_id', 'path', 'disk', 'table', 'rows', 'columns'] as $key) {
             $this->assertArrayNotHasKey($key, $safe);
         }
@@ -388,7 +388,7 @@ final class StudioDatasetsTest extends TestCase
             $this->assertSame($page, $result->currentPage());
             $this->assertSame(25, $result->perPage());
         }
-        $this->assertSame($dataset->id, $this->datasets->listing(1, 1, '', 1, 25)->items()[0]['id']);
+        $this->assertSame($dataset->uuid, $this->datasets->listing(1, 1, '', 1, 25)->items()[0]['id']);
         $this->assertSame([], $this->datasets->listing(1, 1, '', PHP_INT_MAX, 1)->items());
         $this->assertSame([], $this->datasets->listing(1, 1, '', PHP_INT_MAX, 1000)->items());
         $this->assertSame(100, $this->datasets->listing(1, 1, '', PHP_INT_MAX, 1000)->perPage());

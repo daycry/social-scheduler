@@ -19,7 +19,6 @@ test('OAuthAuditLeak: el flujo completo, el replay y los errores no filtran secr
     $verifier = 'verifier-secreto-de-leak-0123456789-0123456789-abcd';
     $user = User::factory()->create();
     $flow = runOAuthFlow($user, ['brands:read'], $verifier);
-    $secretToken = explode('|', $flow['token'], 2)[1];
 
     // Replay (revoca el token), verifier erroneo y errores de authorize/registro.
     $client = OAuthClient::findOrFail($flow['client_id']);
@@ -32,7 +31,7 @@ test('OAuthAuditLeak: el flujo completo, el replay y los errores no filtran secr
     $this->actingAs($user)->post('/oauth/authorize', authorizeParams($client) + ['decision' => 'deny']);
     $this->postJson('/oauth/register', ['redirect_uris' => ['https://evil.example/cb']]);
 
-    $secrets = [$flow['code'], $code2, $verifier, 'incorrecto-incorrecto', $secretToken, $flow['token']];
+    $secrets = [$flow['code'], $code2, $verifier, 'incorrecto-incorrecto', $flow['token']];
     $haystack = json_encode(AuditLog::all()->toArray()).(string) file_get_contents($logFile);
 
     foreach ($secrets as $secret) {

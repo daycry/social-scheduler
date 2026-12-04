@@ -200,13 +200,13 @@ class StudioAi
         if ($job->status === 'ready') {
             foreach ((array) $job->output_media_ids as $id) {
                 try {
-                    $media = $this->assets->owned($user, $brand, (int) $id);
+                    $media = $this->assets->ownedByUuid($user, $brand, $id);
                     if (! Storage::disk($media->disk)->exists($media->path)) {
                         continue;
                     }
                     $item = $this->assets->present($brand, $media);
                     if ($api) {
-                        $item['preview_url'] = route('api.studio.assets.file', ['brand' => $brand->id, 'media' => $media->id], absolute: false);
+                        $item['preview_url'] = route('api.studio.assets.file', ['brand' => $brand->uuid, 'media' => $media->uuid], absolute: false);
                     }
                     $outputs[] = $item;
                 } catch (\Throwable) { // Un resultado eliminado de la biblioteca simplemente deja de listarse.
@@ -214,8 +214,9 @@ class StudioAi
             }
         }
 
-        return array_replace($job->only(['id', 'brand_id', 'kind', 'provider', 'model', 'prompt', 'count', 'status', 'attempts', 'source_media_id', 'error_code', 'error', 'created_at', 'updated_at']),
-            ['output_assets' => $outputs]);
+        return array_replace($job->only(['kind', 'provider', 'model', 'prompt', 'count', 'status', 'attempts', 'error_code', 'error', 'created_at', 'updated_at']),
+            ['id' => $job->uuid, 'brand_id' => $brand->uuid,
+                'source_media_id' => MediaAsset::ownedBy($user->id)->whereKey($job->source_media_id)->value('uuid'), 'output_assets' => $outputs]);
     }
 
     /** Ejecuta el trabajo (cola, o sincrono en tests y E2E). Idempotente: solo un proceso reclama un trabajo `queued`. */
@@ -240,7 +241,7 @@ class StudioAi
                 $created[] = $this->store($user, $brand, $job, $bytes);
             }
             $done = StudioAiJob::withoutUserScope()->whereKey($id)->where('status', 'processing')
-                ->update(['status' => 'ready', 'output_media_ids' => json_encode(array_map(fn (MediaAsset $m) => $m->id, $created)), 'error_code' => null, 'error' => null]);
+                ->update(['status' => 'ready', 'output_media_ids' => json_encode(array_map(fn (MediaAsset $m) => $m->uuid, $created)), 'error_code' => null, 'error' => null]);
             if ($done === 1) {
                 $this->notifier->aiDone(StudioAiJob::withoutUserScope()->findOrFail($id));
             }
@@ -363,7 +364,7 @@ class StudioAi
         $media = new MediaAsset(['disk' => config('filesystems.media', 'local'), 'path' => 'media/'.$user->id.'/'.Str::lower((string) Str::ulid()).'.'.$ext,
             'original_name' => 'ia-'.Str::slug(Str::limit($job->prompt, 40, '')).'-'.$job->id.'.'.$ext, 'mime' => $mime, 'kind' => 'image', 'declared_size' => strlen($bytes),
             'status' => MediaAsset::STATUS_PENDING, 'source' => 'ai',
-            'source_ref' => json_encode(['provider' => $job->provider, 'model' => $job->model, 'prompt' => Str::limit($job->prompt, 150, ''), 'job' => $job->id], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
+            'source_ref' => json_encode(['provider' => $job->provider, 'model' => $job->model, 'prompt' => Str::limit($job->prompt, 150, ''), 'job' => $job->uuid], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
         $media->user_id = $user->id;
         $media->save();
         try {

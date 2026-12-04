@@ -199,7 +199,7 @@ class AnalyticsService
 
         return [
             'network' => ['value' => $network->value, 'label' => $network->label()],
-            'accounts' => $accounts->map(fn (SocialAccount $a) => ['id' => $a->id, 'name' => $a->name, 'username' => $a->username, 'status' => $a->status])->all(),
+            'accounts' => $accounts->map(fn (SocialAccount $a) => ['id' => $a->uuid, 'name' => $a->name, 'username' => $a->username, 'status' => $a->status])->all(),
             'period' => $period->toArray(),
             'comparison' => $compare?->toArray(),
             'growth' => $daily['growth'],
@@ -323,7 +323,7 @@ class AnalyticsService
             $metrics = Metric::clean(is_string($raw) ? (json_decode($raw, true) ?: []) : (array) $raw, Metric::POST);
 
             return [
-                'id' => $t->id,
+                'id' => $t->uuid,
                 'text' => $t->effectiveText() ? mb_strimwidth((string) $t->effectiveText(), 0, 140, '...') : null, // texto efectivo del destino
                 'content_type' => $t->content_type->value,
                 'published_at' => $t->published_at?->toIso8601String(),

@@ -107,7 +107,7 @@ class WeeklyDigest
         $best = $this->best($user, $brand, $period);
 
         return [
-            'id' => $brand->id,
+            'id' => $brand->uuid,
             'name' => $brand->name,
             'has_data' => $published > 0 || collect($metrics)->contains('has_data', true),
             'metrics' => $metrics,

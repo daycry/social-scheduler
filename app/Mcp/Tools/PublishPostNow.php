@@ -6,6 +6,7 @@ use App\Mcp\Abilities;
 use App\Models\Post;
 use App\Models\User;
 use App\Services\PostService;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -27,13 +28,13 @@ class PublishPostNow extends SchedulerTool
 
     public function schema(JsonSchema $schema): array
     {
-        return ['post_id' => $schema->integer()->description('ID de la publicacion')->required()];
+        return ['post_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la publicación')->required()];
     }
 
     protected function run(Request $request, User $user): array
     {
-        $data = $request->validate(['post_id' => ['required', 'integer']]);
-        $post = $this->owned(Post::class, $user, $data['post_id'], 'Publicacion');
+        $data = $request->validate(['post_id' => ['required', PublicId::FORMAT]]);
+        $post = $this->owned(Post::class, $user, $data['post_id'], 'post_id', 'Publicacion');
 
         return $this->presentPost(app(PostService::class)->publishNow($user, $post));
     }

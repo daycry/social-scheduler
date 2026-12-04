@@ -47,7 +47,7 @@ class CurrentBrand
         }
 
         $brands = self::brands($request);
-        $query = $request->query('brand_id');
+        $query = $request->validate(['brand_id' => ['nullable', PublicId::FORMAT]])['brand_id'] ?? null;
         $routeBrand = $request->route('brand');
         if ($routeBrand instanceof Brand && $brands->contains('id', $routeBrand->id)) {
             if ($request->hasSession()) {
@@ -57,7 +57,7 @@ class CurrentBrand
             return $routeBrand;
         }
 
-        if (is_numeric($query) && ($found = $brands->firstWhere('id', (int) $query))) {
+        if (is_string($query) && ($found = $brands->firstWhere('uuid', $query))) {
             if ($request->hasSession()) {
                 $request->session()->put(self::SESSION_KEY, $found->id);
             }

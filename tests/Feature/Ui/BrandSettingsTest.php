@@ -15,7 +15,7 @@ test('se puede elegir como avatar una imagen propia y queda persistido', functio
     $image = MediaAsset::factory()->for($this->user)->create();
 
     $this->actingAs($this->user)->put(route('brands.update', $this->brand), [
-        'name' => 'Marca ajustada', 'description' => null, 'timezone' => 'America/Mexico_City', 'avatar_media_id' => $image->id,
+        'name' => 'Marca ajustada', 'description' => null, 'timezone' => 'America/Mexico_City', 'avatar_media_id' => $image->uuid,
     ])->assertRedirect(route('brands.index'));
 
     $this->brand->refresh();
@@ -28,7 +28,7 @@ test('no se puede usar como avatar la media de otro usuario', function () {
     $foreign = MediaAsset::factory()->for(User::factory()->create())->create();
 
     $this->actingAs($this->user)->put(route('brands.update', $this->brand), [
-        'name' => 'X', 'timezone' => 'Europe/Madrid', 'avatar_media_id' => $foreign->id,
+        'name' => 'X', 'timezone' => 'Europe/Madrid', 'avatar_media_id' => $foreign->uuid,
     ])->assertSessionHasErrors('avatar_media_id');
 
     expect($this->brand->fresh()->avatar_media_id)->toBeNull();
@@ -45,7 +45,7 @@ test('no se puede usar como avatar una imagen que aun no esta lista', function (
     $processing = MediaAsset::factory()->for($this->user)->create(['status' => MediaAsset::STATUS_PENDING]);
 
     $this->actingAs($this->user)->put(route('brands.update', $this->brand), [
-        'name' => 'X', 'timezone' => 'Europe/Madrid', 'avatar_media_id' => $processing->id,
+        'name' => 'X', 'timezone' => 'Europe/Madrid', 'avatar_media_id' => $processing->uuid,
     ])->assertSessionHasErrors('avatar_media_id');
 });
 
@@ -56,7 +56,7 @@ test('N7: el avatar del selector tiene URL estable (no cambia entre navegaciones
     $src = fn () => $this->actingAs($this->user)->get(route('dashboard'))->viewData('page')['props']['shell']['currentBrand']['avatar_url'];
     $first = $src();
     $this->travel(5)->seconds();
-    expect($first)->toContain('/brands/'.$this->brand->id.'/avatar')->and($src())->toBe($first);
+    expect($first)->toContain('/brands/'.$this->brand->uuid.'/avatar')->and($src())->toBe($first);
 
     Storage::fake($image->disk);
     $res = $this->actingAs($this->user)->get(route('brands.avatar', $this->brand));

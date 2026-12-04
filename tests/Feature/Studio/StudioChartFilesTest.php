@@ -51,7 +51,7 @@ final class StudioChartFilesTest extends TestCase
     {
         $dataset = (new StudioDatasets)->create(1, 1, 'Pinned', ['columns' => [['id' => 'cat', 'label' => 'Category'], ['id' => 'val', 'label' => 'Value']], 'rows' => [['id' => 'row', 'values' => ['A', 1.25]]]]);
         $revision = $dataset->revisions()->first();
-        $ref = ['id' => $dataset->id, 'revision' => 1, 'sha256' => $revision->sha256];
+        $ref = ['id' => $dataset->uuid, 'revision' => 1, 'sha256' => $revision->sha256];
 
         return [$revision, ['pages' => [['elements' => [['type' => 'chart', 'chart' => ['binding' => ['dataset' => $ref]]]]]]]];
     }
@@ -75,7 +75,7 @@ final class StudioChartFilesTest extends TestCase
     public function test_missing_sha_scope_corruption_and_path_are_rejected(): void
     {
         [$revision,$doc] = $this->fixture();
-        foreach ([['id', 999, 404], ['revision', 9, 404], ['sha256', str_repeat('a', 64), 422]] as [$field,$value,$status]) {
+        foreach ([['id', '01938900-0000-7000-8000-000000000999', 404], ['revision', 9, 404], ['sha256', str_repeat('a', 64), 422]] as [$field,$value,$status]) {
             $bad = $doc;
             $bad['pages'][0]['elements'][0]['chart']['binding']['dataset'][$field] = $value;
             $this->expectStatus($status, fn () => $this->runMaterialize($bad));
@@ -116,7 +116,7 @@ final class StudioChartFilesTest extends TestCase
         $many['pages'][0]['elements'] = [];
         for ($i = 1; $i <= 33; $i++) {
             $el = $doc['pages'][0]['elements'][0];
-            $el['chart']['binding']['dataset']['id'] = $i;
+            $el['chart']['binding']['dataset']['id'] = sprintf('01938900-0000-7000-8000-%012d', $i);
             $many['pages'][0]['elements'][] = $el;
         }
         $this->expectStatus(422, fn () => $this->runMaterialize($many));
@@ -140,7 +140,7 @@ final class StudioChartFilesTest extends TestCase
         $other = (new StudioDatasets)->create(1, 1, 'Other', ['columns' => [['id' => 'cat', 'label' => 'Category'], ['id' => 'val', 'label' => 'Value']], 'rows' => [['id' => 'row', 'values' => ['B', 2]]]]);
         $otherRevision = $other->revisions()->first();
         $el = $doc['pages'][0]['elements'][0];
-        $el['chart']['binding']['dataset'] = ['id' => $other->id, 'revision' => 1, 'sha256' => $otherRevision->sha256];
+        $el['chart']['binding']['dataset'] = ['id' => $other->uuid, 'revision' => 1, 'sha256' => $otherRevision->sha256];
         $doc['pages'][0]['elements'][] = $el;
         Storage::disk('local')->delete($otherRevision->path);
         $dir = 'studio-exports/1/7/11111111-1111-4111-8111-111111111111';

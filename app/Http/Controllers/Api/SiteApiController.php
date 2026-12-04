@@ -19,37 +19,37 @@ class SiteApiController extends ApiController
         parent::__construct($auditLog);
     }
 
-    public function index(Request $request, int $brand): JsonResponse
+    public function index(Request $request, string $brand): JsonResponse
     {
         $brand = $this->ownedBrand($request, $brand);
 
         return $this->respond($request, 'list_sites', 'brand', $brand->id, fn () => ['sites' => Site::ownedBy($request->user()->id)
-            ->where('brand_id', $brand->id)->orderBy('id')->get()->map(fn (Site $s) => $this->sites->present($s))->all()]);
+            ->where('brand_id', $brand->id)->orderBy('id')->get()->map(fn (Site $s) => $this->sites->present($s->setRelation('brand', $brand)))->all()]);
     }
 
-    public function show(Request $request, int $site): JsonResponse
+    public function show(Request $request, string $site): JsonResponse
     {
         $found = $this->owned($request, $site);
 
         return $this->respond($request, 'get_site', 'site', $found->id, fn () => $this->sites->present($found));
     }
 
-    public function publish(Request $request, int $site): JsonResponse
+    public function publish(Request $request, string $site): JsonResponse
     {
         $found = $this->owned($request, $site);
 
         return $this->respond($request, 'publish_site', 'site', $found->id, fn () => $this->sites->present($this->sites->publish($request->user(), $found)));
     }
 
-    public function unpublish(Request $request, int $site): JsonResponse
+    public function unpublish(Request $request, string $site): JsonResponse
     {
         $found = $this->owned($request, $site);
 
         return $this->respond($request, 'unpublish_site', 'site', $found->id, fn () => $this->sites->present($this->sites->unpublish($request->user(), $found)));
     }
 
-    private function owned(Request $request, int $site): Site
+    private function owned(Request $request, string $site): Site
     {
-        return Site::ownedBy($request->user()->id)->find($site) ?? abort(404);
+        return Site::ownedBy($request->user()->id)->with('brand:id,uuid')->where('uuid', $site)->firstOrFail();
     }
 }

@@ -27,7 +27,7 @@ class BrandCollaboration
         $this->assertOwner($actor, $brand);
 
         return BrandCollaborator::query()->where('brand_id', $brand->id)->with('guest:id,name,email')->orderBy('id')->get()
-            ->map(fn (BrandCollaborator $c) => $this->present($c))->all();
+            ->map(fn (BrandCollaborator $c) => $this->present($c->setRelation('brand', $brand)))->all();
     }
 
     /** Devuelve null (y no crea nada) si el email no existe o es el del propio propietario: la respuesta al cliente es siempre la misma. */
@@ -56,7 +56,7 @@ class BrandCollaboration
             $collab->role = $data['role'];
             $collab->save();
             if ($isNew) {
-                $guest->notify(new PostWorkflowActivity('collaborator_invited', null, $brand->id, $brand->name, $actor->name.' te ha invitado a aprobar las publicaciones de «'.$brand->name.'».'));
+                $guest->notify(new PostWorkflowActivity('collaborator_invited', null, $brand->uuid, $brand->name, $actor->name.' te ha invitado a aprobar las publicaciones de «'.$brand->name.'».'));
             }
 
             return $collab->load('guest:id,name,email');
@@ -68,7 +68,7 @@ class BrandCollaboration
         $this->assertOwner($actor, $brand);
         $collab = BrandCollaborator::query()->where('brand_id', $brand->id)->findOrFail($collaboratorId);
         $collab->delete();
-        User::query()->find($collab->user_id)?->notify(new PostWorkflowActivity('collaborator_revoked', null, $brand->id, $brand->name, 'Ya no puedes aprobar las publicaciones de «'.$brand->name.'».'));
+        User::query()->find($collab->user_id)?->notify(new PostWorkflowActivity('collaborator_revoked', null, $brand->uuid, $brand->name, 'Ya no puedes aprobar las publicaciones de «'.$brand->name.'».'));
     }
 
     public function isApprover(User $user, int $brandId): bool
@@ -94,7 +94,7 @@ class BrandCollaboration
     /** @return array<string, mixed> */
     public function present(BrandCollaborator $c): array
     {
-        return ['id' => $c->id, 'brand_id' => $c->brand_id, 'role' => $c->role, 'name' => $c->guest?->name, 'email' => $c->guest?->email];
+        return ['id' => $c->uuid, 'brand_id' => $c->brand?->uuid, 'role' => $c->role, 'name' => $c->guest?->name, 'email' => $c->guest?->email];
     }
 
     private function assertOwner(User $actor, Brand $brand): void

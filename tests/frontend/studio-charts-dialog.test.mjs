@@ -59,7 +59,7 @@ function chartMount(renderStudioPage, initial={}) {
  const path=new URL('../../resources/js/Components/Studio/StudioChartsDialog.vue',import.meta.url);
  const source=existsSync(path)?readFileSync(path,'utf8'):'<script setup>const draft = null;</script><template><div /></template>';
  const {descriptor}=parse(source); const compiled=compileScript(descriptor,{id:'charts-regression'}).content.replace(/^import .*?;\r?$/gm,'').replace('export default','return');
- const props=reactive({modelValue:true,brandId:3,chartResources:{},fonts:[],kit:{palette:['#11223388'],fonts:['Georgia']},chart:null,source:{dataset:{id:7,revision:2,sha256:'a'.repeat(64)},columns:[{id:'cat',label:'Categoría',numeric:false},{id:'val',label:'Valor',numeric:true}]},...initial});
+ const props=reactive({modelValue:true,brandId:3,chartResources:{},fonts:[],kit:{palette:['#11223388'],fonts:['Georgia']},chart:null,source:{dataset:{id:'01938900-0000-7000-8000-000000000007',revision:2,sha256:'a'.repeat(64)},columns:[{id:'cat',label:'Categoría',numeric:false},{id:'val',label:'Valor',numeric:true}]},...initial});
  const hooks=[],emitted=[];
  const factory=new Function('computed','nextTick','onBeforeUnmount','ref','shallowRef','watch','CHART_TEXT_LIMIT','normalizeChartSpec','blankDocument','newElement','STUDIO_CHART_COLOR_EXAMPLES','STUDIO_FONT_WEIGHTS','studioFontGroups','studioFontWeightChoices','studioFontWeightStyle','renderStudioPage','StudioDialog','tableCore','useTabs','onTabsKeydown','ClientPagination','FormField',compiled);
  const component=factory(computed,nextTick,fn=>hooks.push(fn),ref,shallowRef,watch,CHART_TEXT_LIMIT,normalizeChartSpec,blankDocument,newElement,STUDIO_CHART_COLOR_EXAMPLES,STUDIO_FONT_WEIGHTS,studioFontGroups,studioFontWeightChoices,studioFontWeightStyle,renderStudioPage,{},realCore,() => ({ tabProps: () => ({}), panelProps: () => ({}) }),() => {},{},formFieldStub);
@@ -80,11 +80,11 @@ test('chart configuration remains a clone and insertion requires a successful re
 });
 test('chart weight control releases a pinned file and previews the selected weight in its family', async () => {
  const panel = chartMount(async () => ({canvas:{toDataURL:()=> 'ok',getObjects:()=>[]},dispose(){}}), {
-  fonts: [400, 800].map((weight, i) => ({ id: i + 1, family: 'Atlas', weight, status: 'ready' })),
+  fonts: [400, 800].map((weight, i) => ({ id: `01938900-0000-7000-8000-00000000000${i + 1}`, family: 'Atlas', weight, status: 'ready' })),
  });
  try {
   panel.state.tab.value = 'style';
-  panel.state.chooseFont('font:1');
+  panel.state.chooseFont('font:01938900-0000-7000-8000-000000000001');
   const control = nodes(rendered(panel)).find(node => node.type === 'select' && nodes(node).some(option => option.type === 'option' && option.props?.value === 800));
   control.props.onChange({ target: { value: '800' } });
   await nextTick();
@@ -112,7 +112,7 @@ function editorMount() {
  return { state, props, close() { scope.stop(); } };
 }
 test('editor opens a chart draft for the selected historical layer without mutation',()=>{
- const panel=editorMount();try{const chart={binding:{dataset:{id:7,revision:1,sha256:'b'.repeat(64)},category_column:'cat',series_columns:['val']}};panel.state.selection.value=[{id:'chart_1',type:'chart',chart}];
+ const panel=editorMount();try{const chart={binding:{dataset:{id:'01938900-0000-7000-8000-000000000007',revision:1,sha256:'b'.repeat(64)},category_column:'cat',series_columns:['val']}};panel.state.selection.value=[{id:'chart_1',type:'chart',chart}];
  assert.equal(typeof panel.state.editChart,'function');panel.state.editChart();assert.equal(panel.state.chartsOpen.value,true);assert.deepEqual(panel.state.chartDraft.value,chart);assert.notEqual(panel.state.chartDraft.value,chart);
  }finally{panel.close();}
 });
@@ -159,7 +159,7 @@ test('preview races discard old scenes and late errors while keeping the latest 
  }finally{panel.close();}
 });
 test('cancel preserves original chart and never disposes the editor resource registry',()=>{
- let disposals=0;const chart={binding:{dataset:{id:7,revision:1,sha256:'b'.repeat(64)},category_column:'cat',series_columns:['val']}};
+ let disposals=0;const chart={binding:{dataset:{id:'01938900-0000-7000-8000-000000000007',revision:1,sha256:'b'.repeat(64)},category_column:'cat',series_columns:['val']}};
  const panel=chartMount(async()=>{}, {chart,chartResources:{dispose(){disposals++;}}});
  try{panel.state.draft.value.style.title='Draft';panel.state.close();assert.equal(chart.style,undefined);assert.equal(disposals,0);assert.equal(panel.emitted.some(e=>e[0]==='apply'),false);}finally{panel.close();}
 });
@@ -180,7 +180,7 @@ test('editor applies the whole chart once, serializes insertion and fences a cha
  const panel=editorMount();const calls=[];let finish;
  try{
  panel.state.ready.value=true;panel.state.chartResources.value={};panel.state.adapter={addChart:chart=>{calls.push(['add',chart]);return new Promise(resolve=>finish=resolve);},updateSelection:async patch=>calls.push(['patch',patch]),layers:()=>[]};
- const chart={binding:{dataset:{id:7,revision:2,sha256:'a'.repeat(64)},category_column:'cat',series_columns:['val']}};
+ const chart={binding:{dataset:{id:'01938900-0000-7000-8000-000000000007',revision:2,sha256:'a'.repeat(64)},category_column:'cat',series_columns:['val']}};
  panel.state.startChart();const pending=panel.state.applyChart(chart);await panel.state.applyChart(chart);assert.equal(calls.length,1);finish();await pending;
  panel.state.selection.value=[{id:'a',type:'chart',chart}];panel.state.editChart();await panel.state.applyChart(chart);assert.deepEqual(calls[1],['patch',{chart}]);
  panel.state.editChart();panel.state.selection.value=[{id:'b',type:'chart',chart}];await panel.state.applyChart(chart);assert.equal(calls.length,2);assert.match(panel.state.error.value,/selección cambió/);
@@ -188,7 +188,7 @@ test('editor applies the whole chart once, serializes insertion and fences a cha
 });
 test('saved after edit requires an explicit reload before chart selection regains its SHA',async()=>{
  const table={columns:[{id:'cat',label:'Category'},{id:'val',label:'Value'}],rows:[{id:'r1',values:['A',realCore.datasetNumber('1')]}]};
- const panel=mount({load:async(_b,_id,revision)=>({table,revision,sha256:'b'.repeat(64)}),save:async()=>({dataset:{id:7,name:'New',revision:3}}),get:async()=>({dataset:{id:7,name:'New',revision:3}})},{selectable:true},realCore);
+ const panel=mount({load:async(_b,_id,revision)=>({table,revision,sha256:'b'.repeat(64)}),save:async()=>({dataset:{id:'01938900-0000-7000-8000-000000000007',name:'New',revision:3}}),get:async()=>({dataset:{id:'01938900-0000-7000-8000-000000000007',name:'New',revision:3}})},{selectable:true},realCore);
  try{await panel.state.selectDataset({id:7,name:'Old',revision:2});panel.state.name.value='New';await panel.state.saveTable();assert.equal(panel.state.canSelectChart.value,false);panel.state.selectChart();assert.equal(panel.emitted.some(e=>e[0]==='select-chart'),false);await panel.state.reloadSaved();assert.equal(panel.state.canSelectChart.value,true);panel.state.selectChart();assert.equal(panel.emitted.find(e=>e[0]==='select-chart')[1].dataset.revision,3);}finally{panel.close();}
 });
 test('scene warning codes render readable Spanish notices without technical payloads',async()=>{
@@ -202,8 +202,8 @@ test('all chart text controls admit 256 Unicode code points and report 257 witho
 });
 test('switching saved datasets explicitly remaps missing category and removes stale series while preserving style',async()=>{
  const editor=editorMount();
- const original=normalizeChartSpec({binding:{dataset:{id:7,revision:1,sha256:'a'.repeat(64)},category_column:'old_cat',series_columns:['old_val']},style:{title:'My title',subtitle:'Keep subtitle',fontFamily:'Georgia',background:'#11223388'}});
- const nextSource={dataset:{id:9,revision:3,sha256:'b'.repeat(64)},columns:[{id:'new_cat',label:'New category',numeric:false},{id:'new_val',label:'New value',numeric:true}]};
+ const original=normalizeChartSpec({binding:{dataset:{id:'01938900-0000-7000-8000-000000000007',revision:1,sha256:'a'.repeat(64)},category_column:'old_cat',series_columns:['old_val']},style:{title:'My title',subtitle:'Keep subtitle',fontFamily:'Georgia',background:'#11223388'}});
+ const nextSource={dataset:{id:'01938900-0000-7000-8000-000000000009',revision:3,sha256:'b'.repeat(64)},columns:[{id:'new_cat',label:'New category',numeric:false},{id:'new_val',label:'New value',numeric:true}]};
  let panel;const renders=[];
  try{
  editor.state.selection.value=[{id:'chart_1',type:'chart',chart:original}];editor.state.editChart();editor.state.chooseChartData(editor.state.chartDraft.value);editor.state.selectChartData(nextSource);
@@ -215,18 +215,18 @@ test('switching saved datasets explicitly remaps missing category and removes st
  tree=nodes(rendered(panel));const remove=tree.find(n=>n.type==='button'&&n.props?.['aria-label']==='Retirar serie old_val');assert.ok(remove,'stale series can be explicitly removed');remove.props.onClick();
  tree=nodes(rendered(panel));const series=tree.find(n=>n.type==='label'&&text(n)==='New value');nodes(series).find(n=>n.type==='input').props.onChange({target:{checked:true}});
  await flush();assert.equal(panel.state.canApply.value,false);await panel.state.refreshPreview();assert.equal(panel.state.canApply.value,true);assert.equal(renders.length,1);
- assert.deepEqual(panel.state.draft.value.style,original.style);assert.equal(original.binding.dataset.id,7);assert.deepEqual([...original.binding.series_columns],['old_val']);panel.state.apply();
- const applied=panel.emitted.find(e=>e[0]==='apply')[1];assert.equal(applied.binding.dataset.id,9);assert.equal(applied.binding.category_column,'new_cat');assert.deepEqual(applied.binding.series_columns,['new_val']);assert.deepEqual(applied.style,original.style);
+ assert.deepEqual(panel.state.draft.value.style,original.style);assert.equal(original.binding.dataset.id,'01938900-0000-7000-8000-000000000007');assert.deepEqual([...original.binding.series_columns],['old_val']);panel.state.apply();
+ const applied=panel.emitted.find(e=>e[0]==='apply')[1];assert.equal(applied.binding.dataset.id,'01938900-0000-7000-8000-000000000009');assert.equal(applied.binding.category_column,'new_cat');assert.deepEqual(applied.binding.series_columns,['new_val']);assert.deepEqual(applied.style,original.style);
  }finally{panel?.close();editor.close();}
 });
 test('viewing replacement dataset before remapping marks absent columns without interpreting them as null',async()=>{
- const chart={binding:{dataset:{id:9,revision:3,sha256:'b'.repeat(64)},category_column:'old_cat',series_columns:['old_val']}};
+ const chart={binding:{dataset:{id:'01938900-0000-7000-8000-000000000009',revision:3,sha256:'b'.repeat(64)},category_column:'old_cat',series_columns:['old_val']}};
  const table={columns:[{id:'new_cat',label:'New category'},{id:'new_val',label:'New value'}],rows:[{id:'r1',values:['A',realCore.datasetNumber('1')]}]};
  const panel=chartMount(async()=>{}, {chart,source:{dataset:chart.binding.dataset,columns:table.columns.map((c,i)=>({...c,numeric:i===1}))},chartResources:{resolve:async()=>({table})}});
  try{await panel.state.viewData();const cells=nodes(rendered(panel)).filter(n=>n.type==='td').map(text);assert.deepEqual(cells,['Columna no disponible en esta revisi\u00f3n','Columna no disponible en esta revisi\u00f3n']);assert.equal(panel.state.canApply.value,false);}finally{panel.close();}
 });
 test('a selected series can be unchecked after explicitly becoming the category',async()=>{
- const panel=chartMount(async()=>({canvas:{toDataURL:()=> 'ok',getObjects:()=>[]},dispose(){}}),{source:{dataset:{id:7,revision:2,sha256:'a'.repeat(64)},columns:[{id:'cat',label:'Category',numeric:true},{id:'val',label:'Value',numeric:true}]}});
+ const panel=chartMount(async()=>({canvas:{toDataURL:()=> 'ok',getObjects:()=>[]},dispose(){}}),{source:{dataset:{id:'01938900-0000-7000-8000-000000000007',revision:2,sha256:'a'.repeat(64)},columns:[{id:'cat',label:'Category',numeric:true},{id:'val',label:'Value',numeric:true}]}});
  try{
  const style=JSON.parse(JSON.stringify(panel.state.draft.value.style));let tree=nodes(rendered(panel));const category=tree.find(n=>n.type==='label'&&text(n).startsWith('Categor\u00eda'));nodes(category).find(n=>n.type==='select').props['onUpdate:modelValue']('val');await flush();assert.equal(panel.state.canApply.value,false);
  tree=nodes(rendered(panel));let checkbox=nodes(tree.find(n=>n.type==='label'&&text(n)==='Value')).find(n=>n.type==='input');assert.equal(checkbox.props.checked,true);assert.equal(checkbox.props.disabled,false,'selected category series remains removable');checkbox.props.onChange({target:{checked:false}});
@@ -255,7 +255,7 @@ test('opening source data survives scheduled preview startup',async(t)=>{
 });
 
 test('viewing an empty historical dataset preserves its valid numeric binding and style',async()=>{
- const chart=normalizeChartSpec({binding:{dataset:{id:7,revision:1,sha256:'b'.repeat(64)},category_column:'cat',series_columns:['val']},style:{title:'Empty history',fontFamily:'Georgia',background:'#11223388'}});
+ const chart=normalizeChartSpec({binding:{dataset:{id:'01938900-0000-7000-8000-000000000007',revision:1,sha256:'b'.repeat(64)},category_column:'cat',series_columns:['val']},style:{title:'Empty history',fontFamily:'Georgia',background:'#11223388'}});
  const table={columns:[{id:'cat',label:'Category'},{id:'val',label:'Value'}],rows:[]};let renders=0;
  const panel=chartMount(async()=>{renders++;return {canvas:{toDataURL:()=> 'ok',getObjects:()=>[]},dispose(){}};},{chart,source:null,chartResources:{resolve:async()=>({table})}});
  try{await panel.state.refreshPreview();assert.equal(panel.state.canApply.value,true,'empty historical chart valid before inspecting data');const before=JSON.parse(JSON.stringify(panel.state.draft.value));await panel.state.viewData();await flush();assert.equal(panel.state.configuration.value.error,'','inspecting zero rows cannot invalidate numeric roles');assert.deepEqual(panel.state.draft.value,before);assert.equal(panel.state.dataTable.value,table);assert.equal(table.rows.length,0);assert.ok(nodes(rendered(panel)).some(n=>n.type==='table'));await panel.state.refreshPreview();assert.equal(panel.state.canApply.value,true);assert.equal(renders,2);panel.state.apply();const applied=panel.emitted.find(e=>e[0]==='apply')[1];assert.deepEqual(applied,before);assert.equal(chart.binding.dataset.revision,1);}finally{panel.close();}
@@ -267,7 +267,7 @@ test('saved empty tables expose numeric roles without coercing existing text cel
 });
 
 test('empty historical chart data renders a table-wide footer without inventing tbody rows',async()=>{
- const chart=normalizeChartSpec({binding:{dataset:{id:7,revision:1,sha256:'b'.repeat(64)},category_column:'cat',series_columns:['val']}});
+ const chart=normalizeChartSpec({binding:{dataset:{id:'01938900-0000-7000-8000-000000000007',revision:1,sha256:'b'.repeat(64)},category_column:'cat',series_columns:['val']}});
  const table={columns:[{id:'cat',label:'Category'},{id:'val',label:'Value'},{id:'unused',label:'Unselected'},{id:'extra',label:'Another series'}],rows:[]};
  const panel=chartMount(async()=>{}, {chart,source:null,chartResources:{resolve:async()=>({table})}});
  try{
@@ -390,7 +390,7 @@ test('chart text, palette and label choice errors describe the corresponding sty
 });
 
 test('chart binding errors caused by editing series describe the series group', async () => {
- const source={dataset:{id:7,revision:2,sha256:'a'.repeat(64)},
+ const source={dataset:{id:'01938900-0000-7000-8000-000000000007',revision:2,sha256:'a'.repeat(64)},
   columns:[{id:'cat',label:'Categoría',numeric:true},{id:'val',label:'Valor',numeric:true},{id:'second',label:'Otro',numeric:true}]};
  const panel=chartMount(async()=>{throw new Error('must not render invalid chart');},{source});
  try {
@@ -442,7 +442,7 @@ test('preview domain errors proven by real geometry attach only to the current d
 });
 
 test('the missing category and series of a replacement revision each point to their editable control', async () => {
- const dataset={id:7,revision:2,sha256:'a'.repeat(64)};
+ const dataset={id:'01938900-0000-7000-8000-000000000007',revision:2,sha256:'a'.repeat(64)};
  const panel=chartMount(async()=>{throw new Error('must not render missing columns');},{
   chart:{binding:{dataset,category_column:'old_cat',series_columns:['old_val']}},
   source:{dataset,columns:[{id:'cat',label:'Categoría',numeric:false},{id:'val',label:'Valor',numeric:true}]},

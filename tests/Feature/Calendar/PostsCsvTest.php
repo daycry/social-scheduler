@@ -45,7 +45,7 @@ it('CSV de publicaciones: contiene exactamente las publicaciones del filtro, con
     csvPost('2026-11-05 10:00', $this->brandA, $this->fbA, 'Facebook A', 'facebook_text');
     csvPost('2027-03-01 10:00', $this->brandA, $this->igA, 'Fuera del rango');
 
-    $query = ['view' => 'list', 'date' => '2026-11-01', 'brand_id' => $this->brandA->id, 'network' => 'instagram'];
+    $query = ['view' => 'list', 'date' => '2026-11-01', 'brand_id' => $this->brandA->uuid, 'network' => 'instagram'];
     $r = $this->actingAs($this->user)->get(route('exports.posts', $query));
     $r->assertOk();
     $csv = csvPostBody($r);
@@ -83,22 +83,22 @@ it('CSV de publicaciones: respeta una vista guardada, avisa del tope y solo expo
     csvPost('2026-11-02 12:00', $otherBrand, SocialAccount::factory()->for($other)->create(['brand_id' => $otherBrand->id, 'network' => Network::Instagram]), 'Secreto ajeno');
 
     $view = CalendarView::factory()->for($this->user)->create(['name' => 'Solo A', 'filters' => ['brand_id' => $this->brandA->id, 'view' => 'list']]);
-    $csv = csvPostBody($this->actingAs($this->user)->get(route('exports.posts', ['saved_view' => $view->id, 'date' => '2026-11-01'])));
+    $csv = csvPostBody($this->actingAs($this->user)->get(route('exports.posts', ['saved_view' => $view->uuid, 'date' => '2026-11-01'])));
     expect($csv)->toContain('Post 4')->and($csv)->not->toContain('Otra marca')->and($csv)->not->toContain('Secreto ajeno');
 
     config(['social.export.max_rows' => 2]);
-    $r = $this->actingAs($this->user)->get(route('exports.posts', ['view' => 'list', 'date' => '2026-11-01', 'brand_id' => $this->brandA->id]));
+    $r = $this->actingAs($this->user)->get(route('exports.posts', ['view' => 'list', 'date' => '2026-11-01', 'brand_id' => $this->brandA->uuid]));
     $csv = csvPostBody($r);
     expect(substr_count($csv, "\n"))->toBe(3) // cabecera + 2 filas del tope
         ->and($r->headers->get('X-Export-Truncated'))->toBe('1')->and($r->headers->get('X-Export-Total'))->toBe('4');
 
     // La vista Lista informa del total y del tope para avisar ANTES de descargar.
-    $this->actingAs($this->user)->get(route('calendar.index', ['view' => 'list', 'date' => '2026-11-01', 'brand_id' => $this->brandA->id]))
+    $this->actingAs($this->user)->get(route('calendar.index', ['view' => 'list', 'date' => '2026-11-01', 'brand_id' => $this->brandA->uuid]))
         ->assertInertia(fn (Assert $p) => $p->where('export.total', 4)->where('export.max', 2)->where('export.truncated', true));
 
     // Una vista guardada ajena es 404.
     $foreign = CalendarView::factory()->for($other)->create(['name' => 'Ajena', 'filters' => []]);
-    $this->actingAs($this->user)->get(route('exports.posts', ['saved_view' => $foreign->id]))->assertNotFound();
+    $this->actingAs($this->user)->get(route('exports.posts', ['saved_view' => $foreign->uuid]))->assertNotFound();
 });
 
 it('CSV de publicaciones: el volumen no hace crecer las consultas (sin N+1) y exige sesion', function () {

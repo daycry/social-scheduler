@@ -2,10 +2,12 @@
 
 namespace App\Support;
 
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Pagination\Cursor;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -23,7 +25,7 @@ final class CursorPage
     public const MAX_LIMIT = 100;
 
     /** Reglas de validacion de la entrada, comunes a todos los listados. */
-    public const RULES = ['limit' => ['nullable', 'integer', 'min:1', 'max:100'], 'cursor' => ['nullable', 'string', 'max:1000']];
+    public const RULES = ['limit' => ['nullable', 'integer', 'min:1', 'max:100'], 'cursor' => ['nullable', 'string', 'max:2048']];
 
     /**
      * @param  Builder<Model>  $query  con su orden total ya aplicado
@@ -36,7 +38,16 @@ final class CursorPage
         $limit = is_numeric($limit) ? min(self::MAX_LIMIT, max(1, (int) $limit)) : $default;
         $decoded = null;
         if (is_string($cursor) && $cursor !== '') {
-            $outer = json_decode((string) base64_decode(strtr($cursor, '-_', '+/'), true), true);
+            $encoded = strtr($cursor, '-_', '+/');
+            $envelope = base64_decode($encoded, true);
+            if ($envelope === false || $cursor !== self::urlSafe(base64_encode($envelope))) {
+                throw self::invalid();
+            }
+            try {
+                $outer = json_decode(Crypt::decryptString($encoded), true);
+            } catch (DecryptException) {
+                throw self::invalid();
+            }
             if (! is_array($outer) || ($outer['s'] ?? null) !== $scope || ! is_string($outer['c'] ?? null)) {
                 throw self::invalid();
             }
@@ -108,7 +119,12 @@ final class CursorPage
 
     private static function seal(string $scope, ?Cursor $cursor): ?string
     {
-        return $cursor === null ? null : rtrim(strtr(base64_encode((string) json_encode(['s' => $scope, 'c' => $cursor->encode()])), '+/', '-_'), '=');
+        return $cursor === null ? null : self::urlSafe(Crypt::encryptString(json_encode(['s' => $scope, 'c' => $cursor->encode()], JSON_THROW_ON_ERROR)));
+    }
+
+    private static function urlSafe(string $base64): string
+    {
+        return rtrim(strtr($base64, '+/', '-_'), '=');
     }
 
     private static function invalid(): ValidationException

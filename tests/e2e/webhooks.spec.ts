@@ -32,7 +32,7 @@ test.describe('Webhooks salientes', { tag: '@responsive' }, () => {
         try {
             artisan(String.raw`if(is_file(storage_path('webhooks-on')))unlink(storage_path('webhooks-on'));`);
             if (brand)
-                artisan(String.raw`$ids=App\Models\WebhookDelivery::withoutUserScope()->whereIn('webhook_id',App\Models\Webhook::withoutUserScope()->where('brand_id',${brand.id})->select('id'))->pluck('id');
+                artisan(String.raw`$ids=App\Models\WebhookDelivery::withoutUserScope()->whereIn('webhook_id',App\Models\Webhook::withoutUserScope()->where('brand_id',App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail()->id)->select('id'))->pluck('id');
                 foreach($ids as $id){Illuminate\Support\Facades\DB::table('jobs')->where('payload','like','%DeliverWebhook%')->whereRaw("payload like ? escape '|'",['%deliveryId\";i:'.$id.';%'])->delete();}`);
         } finally {
             cleanComposerBrands(e2eUser(info.project.name).email);
@@ -58,7 +58,7 @@ test.describe('Webhooks salientes', { tag: '@responsive' }, () => {
         await page.evaluate(() => window.scrollTo(0, 0));
         await page.screenshot({ path: info.outputPath('webhook-created.png'), fullPage: true });
         const result =
-            artisan(String.raw`$b=App\Models\Brand::withoutUserScope()->findOrFail(${brand.id});$u=App\Models\User::findOrFail($b->user_id);
+            artisan(String.raw`$b=App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail();$u=App\Models\User::findOrFail($b->user_id);
             $hook=App\Models\Webhook::ownedBy($u->id)->where('brand_id',$b->id)->sole();
             $fb=App\Models\SocialAccount::ownedBy($u->id)->where('brand_id',$b->id)->where('network','facebook')->firstOrFail();
             $svc=app(App\Services\PostService::class);$p=$svc->create($u,$b,['text'=>'e2e webhook publication','schedule'=>false,'media'=>[],'targets'=>[['account_id'=>$fb->id,'content_type'=>'facebook_text']]]);
@@ -104,7 +104,7 @@ test.describe('Webhooks salientes', { tag: '@responsive' }, () => {
         await expect(page.getByLabel('Nombre del webhook', { exact: true })).toHaveValue('Privado rechazado');
         expect(
             artisan(
-                String.raw`echo 'HOOKS:'.App\Models\Webhook::withoutUserScope()->where('brand_id',${brand.id})->count();`,
+                String.raw`echo 'HOOKS:'.App\Models\Webhook::withoutUserScope()->where('brand_id',App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail()->id)->count();`,
             ),
         ).toContain('HOOKS:0');
         await expectNoOverflow(page);

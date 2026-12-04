@@ -37,7 +37,7 @@ const props = defineProps({
     folders: Array,
     ai_configured: { type: Boolean, default: false },
     exports: Array,
-    source_post_id: Number,
+    source_post_id: String,
     source_post_unavailable: Boolean,
     fonts: { type: Array, default: () => [] },
     access: {

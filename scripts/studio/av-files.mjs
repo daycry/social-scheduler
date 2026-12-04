@@ -1,3 +1,4 @@
+import { isPublicId } from '../../resources/js/Studio/public-id.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -15,8 +16,8 @@ export async function attemptDirectory(directory) {
 }
 
 export async function sourceFile(directory, asset) {
-    if (!Number.isSafeInteger(asset?.id) || asset.id < 1 || asset.file !== `assets/${asset.id}.bin`) throw new Error('El recurso necesita un snapshot privado con nombre generado.');
-    const file = path.join(directory, 'assets', `${asset.id}.bin`), real = await fs.realpath(file), stat = await fs.stat(real);
+    if (!isPublicId(asset?.id) || !Number.isSafeInteger(asset.index) || asset.index < 1 || asset.file !== `assets/${asset.index}.bin`) throw new Error('El recurso necesita un snapshot privado con nombre generado.');
+    const file = path.join(directory, 'assets', `${asset.index}.bin`), real = await fs.realpath(file), stat = await fs.stat(real);
     if (!samePath(file, real) || !stat.isFile() || stat.size < 1 || stat.size > 2 * 1024 ** 3) throw new Error('Snapshot ausente, enlazado o fuera del límite de 2 GiB.');
     if (asset.size !== undefined && asset.size !== stat.size) throw new Error('El tamaño del snapshot no coincide con el registrado.');
     return file;
@@ -50,7 +51,7 @@ export function checkedNamespace(namespace = null) {
 export function checkpointRelative(kind, name, namespace = null) {
     checkedNamespace(namespace);
     const valid = kind === 'segments' ? /^(?:video-\d{6}\.(?:mp4|gif)|[a-z0-9_-]{1,32}-\d{6}\.wav)$/.test(name)
-        : kind === 'audio-sources' ? /^[1-9]\d*\.pcm$/.test(name)
+        : kind === 'audio-sources' ? name.endsWith('.pcm') && isPublicId(name.slice(0, -4))
             : kind === 'outputs' && /^project\.(?:mp4|gif)$/.test(name);
     if (!valid) throw new Error('Nombre de checkpoint no válido.');
     return `${kind}/${namespace ? namespace + '/' : ''}${name}`;

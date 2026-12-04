@@ -157,7 +157,7 @@ class ContentPlanService
     /**
      * Crea el lote confirmado en UNA transaccion e idempotente. Revalida TODO en el servidor: nada de lo que vuelve del cliente se da por bueno.
      *
-     * @param  array{mode: string, items: list<array{scheduled_at: string, account_ids: list<int>, text: string}>}  $input  ya validado en forma por el controlador
+     * @param  array{mode: string, items: list<array{scheduled_at: string, account_ids: list<int|null>, text: string}>}  $input  ya validado en forma por el controlador
      * @return array{created: int, mode: string, post_ids: list<int>, replayed: bool}
      *
      * @throws PostValidationException algun elemento no es valido (el lote entero se cancela; los errores van por `items.N`)
@@ -179,7 +179,7 @@ class ContentPlanService
                     $targets = [];
                     foreach (array_values(array_unique(array_map('intval', $item['account_ids']))) as $id) {
                         if (! $offered->has($id)) {
-                            $problems[] = "La cuenta $id no está disponible en esta marca para un plan de solo texto.";
+                            $problems[] = 'Hay una cuenta que no está disponible en esta marca para un plan de solo texto.';
 
                             continue;
                         }

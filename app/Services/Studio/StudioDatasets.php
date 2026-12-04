@@ -113,13 +113,15 @@ final class StudioDatasets
 
     public function listing(int $userId, int $brandId, string $search = '', int $page = 1, int $perPage = 25): LengthAwarePaginator
     {
-        $this->brand($userId, $brandId);
         $query = StudioDataset::ownedBy($userId)->where('brand_id', $brandId)->whereNull('archived_at');
         if ($search !== '') {
             $query->whereLikeEscaped('name', $search);
         }
 
-        return $this->paginateMetadata($query->orderByDesc('id'), $this->metadataColumns(), $page, $perPage);
+        $brand = $this->brand($userId, $brandId);
+
+        return $this->paginateMetadata($query->orderByDesc('id'), $this->metadataColumns(), $page, $perPage)
+            ->through(fn (StudioDataset $dataset) => ['brand_id' => $brand->uuid] + $dataset->toArray());
     }
 
     public function history(int $userId, int $brandId, int|StudioDataset $dataset, int $page = 1, int $perPage = 25): LengthAwarePaginator
@@ -128,17 +130,20 @@ final class StudioDatasets
 
         $query = StudioDatasetRevision::ownedBy($userId)->where('brand_id', $brandId)->where('dataset_id', $current->id)->orderByDesc('revision');
 
-        return $this->paginateMetadata($query, ['id', 'dataset_id', 'brand_id', 'revision', 'name', 'row_count', 'column_count', 'sha256', 'json_bytes', 'created_at'], $page, $perPage);
+        return $this->paginateMetadata($query, ['revision', 'name', 'row_count', 'column_count', 'sha256', 'json_bytes', 'created_at'], $page, $perPage);
     }
 
     public function present(int $userId, int $brandId, int|StudioDataset $dataset): array
     {
-        return $this->owned($userId, $brandId, $dataset)->only($this->metadataColumns());
+        $current = $this->owned($userId, $brandId, $dataset);
+
+        return ['id' => $current->uuid, 'brand_id' => $this->brand($userId, $brandId)->uuid]
+            + $current->only(array_diff($this->metadataColumns(), ['id', 'uuid', 'brand_id']));
     }
 
     private function metadataColumns(): array
     {
-        return ['id', 'brand_id', 'name', 'revision', 'row_count', 'column_count', 'archived_at', 'created_at', 'updated_at'];
+        return ['id', 'uuid', 'brand_id', 'name', 'revision', 'row_count', 'column_count', 'archived_at', 'created_at', 'updated_at'];
     }
 
     private function paginateMetadata(Builder $query, array $columns, int $page, int $perPage): LengthAwarePaginator
@@ -229,9 +234,12 @@ final class StudioDatasets
         }
     }
 
-    private function brand(int $userId, int $brandId): void
+    private function brand(int $userId, int $brandId): Brand
     {
-        Ownership::ensure(Brand::ownedBy($userId)->whereKey($brandId)->exists());
+        $brand = Brand::ownedBy($userId)->whereKey($brandId)->first();
+        Ownership::ensure($brand !== null);
+
+        return $brand;
     }
 
     private function name(string $name): string

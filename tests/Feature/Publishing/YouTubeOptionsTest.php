@@ -114,7 +114,7 @@ test('YouTubeOptions: un video con tags del usuario sigue encontrandose por el m
 
 test('YouTubeOptions: PostRequest rechaza categoria, tags y booleanos con forma invalida', function () {
     $post = fn (array $options) => $this->actingAs($this->user)->postJson(route('brands.posts.validate', $this->brand, false), [
-        'schedule' => false, 'targets' => [['account_id' => $this->account->id, 'content_type' => 'youtube_video', 'options' => $options]],
+        'schedule' => false, 'targets' => [['account_id' => $this->account->uuid, 'content_type' => 'youtube_video', 'options' => $options]],
     ]);
 
     $post(['category_id' => 'x1'])->assertJsonValidationErrors('targets.0.options.category_id');

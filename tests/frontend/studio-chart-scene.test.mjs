@@ -1,3 +1,4 @@
+const uuid = id => `01938900-0000-7000-8000-${String(id).padStart(12, '0')}`;
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBarChartScene, assertChartDocumentBudget } from '../../resources/js/Studio/chart-scene.js';
@@ -10,7 +11,7 @@ import { registerHooks } from 'node:module';
 const sha = 'a'.repeat(64);
 function fixture(kind = 'column', values = [['5.00'], ['-2'], ['0'], [null]], style = {}) {
     const count = values[0].length;
-    const binding = { dataset: { id: 1, revision: 2, sha256: sha }, category_column: 'c', series_columns: Array.from({ length: count }, (_, i) => `s${i}`) };
+    const binding = { dataset: { id: '01938900-0000-7000-8000-000000000001', revision: 2, sha256: sha }, category_column: 'c', series_columns: Array.from({ length: count }, (_, i) => `s${i}`) };
     const snapshot = { ...binding.dataset, table: {
         columns: [{ id: 'c', label: 'Category' }, ...binding.series_columns.map(id => ({ id, label: `Series ${id}` }))],
         rows: values.map((row, i) => ({ id: `r${i}`, values: [`Categoría larga ${i}`, ...row.map(v => v === null ? null : datasetNumber(String(v)))] })),
@@ -191,7 +192,7 @@ test('document budgets count chart bound plus ordinary nested layers and dedupli
     await assert.rejects(assertChartDocumentBudget({ pages: Array.from({ length: 8 }, () => ({ elements: [bigLayer] })) }, registry), /200.?000|document/i);
     calls = 0; await assertChartDocumentBudget({ pages: [{ elements: [chartLayer, chartLayer] }] }, registry); assert.equal(calls, 1);
 });
-const referenceWork = count => ({ pages: [{ elements: Array.from({ length: count }, (_, i) => ({ type: 'chart', chart: { binding: { dataset: { id: i + 1, revision: 1, sha256: sha }, category_column: 'c', series_columns: ['s'] } } })) }] });
+const referenceWork = count => ({ pages: [{ elements: Array.from({ length: count }, (_, i) => ({ type: 'chart', chart: { binding: { dataset: { id: uuid(i + 1), revision: 1, sha256: sha }, category_column: 'c', series_columns: ['s'] } } })) }] });
 test('A1 rejects 33 distinct work references before any registry I/O even with LRU available', async () => {
     let calls = 0;
     const registry = { resolve: async () => { calls++; return { table: { rows: [null] } }; }, describe: async ref => { calls++; return { ...ref, bytes: 111, row_count: 1, column_count: 2 }; } };
@@ -224,9 +225,9 @@ test('D1 stops queue after observed failure abort or byte excess while bounding 
         const c = new AbortController(); let calls = 0, active = 0;
         const registry = { async describe(ref) {
             calls++; active++;
-            await new Promise(resolve => setTimeout(resolve, ref.id === 1 ? 1 : 10)); active--;
-            if (ref.id === 1 && reason === 'failure') throw Error('Missing pinned revision');
-            if (ref.id === 1 && reason === 'abort') c.abort();
+            await new Promise(resolve => setTimeout(resolve, ref.id === uuid(1) ? 1 : 10)); active--;
+            if (ref.id === uuid(1) && reason === 'failure') throw Error('Missing pinned revision');
+            if (ref.id === uuid(1) && reason === 'abort') c.abort();
             return Object.freeze({ ...ref, bytes: reason === 'bytes' ? 33000001 : 111, row_count: 1, column_count: 2 });
         } };
         await assert.rejects(assertChartDocumentBudget(referenceWork(32), registry, { signal: c.signal }), reason === 'failure' ? /Missing pinned/ : reason === 'abort' ? { name: 'AbortError' } : /canonical bytes/);
@@ -236,13 +237,13 @@ test('D1 stops queue after observed failure abort or byte excess while bounding 
 });
 test('D1 failed preflight cancels only its own waits while a genuine registry consumer completes', async () => {
     const bytes = new TextEncoder().encode('{"columns":[{"id":"c","label":"C"},{"id":"s","label":"S"}],"rows":[{"id":"r","values":["A",1]}]}');
-    const digest = createHash('sha256').update(bytes).digest('hex'), ref = id => ({ id, revision: 1, sha256: digest });
+    const digest = createHash('sha256').update(bytes).digest('hex'), ref = id => ({ id: uuid(id), revision: 1, sha256: digest });
     const d = referenceWork(32); d.pages[0].elements.forEach((e, i) => { e.chart.binding.dataset = ref(i + 1); });
     let release; const gate = new Promise(resolve => { release = resolve; });
     const started = [], requests = new Map(), oldLocation = globalThis.location;
     globalThis.location = new URL('https://scene.test/editor');
-    const registry = createChartResources({ brandId: 7, fetchImpl: async (url, { signal }) => {
-        const id = Number(url.match(/datasets\/(\d+)\/export/)[1]); started.push(id); requests.set(id, signal);
+    const registry = createChartResources({ brandId: '01938900-0000-7000-8000-000000000007', fetchImpl: async (url, { signal }) => {
+        const id = Number(url.match(/datasets\/01938900-0000-7000-8000-(\d{12})\/export/)[1]); started.push(id); requests.set(id, signal);
         if (id !== 1) await gate;
         return { status: id === 1 ? 503 : 200, url: 'https://scene.test/data', headers: new Headers({ 'content-type': 'application/json' }), body: new ReadableStream({ start(c) { c.enqueue(bytes); c.close(); } }) };
     } });
@@ -257,11 +258,11 @@ test('D1 failed preflight cancels only its own waits while a genuine registry co
 test('A1 genuine registry preflight uses exact verified Unicode bytes without G5 or retaining tables in helper', async () => {
     const original = new TextEncoder().encode('{"columns":[{"id":"c","label":"Café"},{"id":"s","label":"Series"}],"rows":[{"id":"r","values":["\\u2028\\u2029",1.2500]}]}');
     const digest = createHash('sha256').update(original).digest('hex');
-    const ref = id => ({ id, revision: 1, sha256: digest });
+    const ref = id => ({ id: uuid(id), revision: 1, sha256: digest });
     const work = count => { const d = referenceWork(count); d.pages[0].elements.forEach((e, i) => { e.chart.binding.dataset = ref(i + 1); }); return d; };
     const oldLocation = globalThis.location; globalThis.location = new URL('https://scene.test/editor');
     let calls = 0;
-    const registry = createChartResources({ brandId: 7, fetchImpl: async () => { calls++; return { status: 200, url: 'https://scene.test/data', headers: new Headers({ 'content-type': 'application/json', 'content-length': String(original.length) }), body: new ReadableStream({ start(c) { c.enqueue(original); c.close(); } }) }; } });
+    const registry = createChartResources({ brandId: '01938900-0000-7000-8000-000000000007', fetchImpl: async () => { calls++; return { status: 200, url: 'https://scene.test/data', headers: new Headers({ 'content-type': 'application/json', 'content-length': String(original.length) }), body: new ReadableStream({ start(c) { c.enqueue(original); c.close(); } }) }; } });
     try {
         const quota = original.length * 2 - 1;
         const hook = registerHooks({ load(url, context, next) {

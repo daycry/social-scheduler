@@ -7,11 +7,11 @@ test('Presets: global and network panels keep values and reveal collapsed valida
     cleanComposerBrands(user.email);
     const brand = seedComposerBrand(user.email, `presets-${stamp()}-${info.project.name}`);
     try {
-        const draft = artisan(String.raw`$b = App\Models\Brand::withoutUserScope()->findOrFail(${brand.id}); $u = App\Models\User::findOrFail($b->user_id); ` +
+        const draft = artisan(String.raw`$b = App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail(); $u = App\Models\User::findOrFail($b->user_id); ` +
             String.raw`$m = App\Models\MediaAsset::factory()->video(duration:30)->for($u)->create(); $targets = App\Models\SocialAccount::withoutUserScope()->where('brand_id',$b->id)->get()->map(fn($a)=>['account_id'=>$a->id,'content_type'=>$a->network === App\Connectors\Network::Instagram ? 'instagram_reel' : 'facebook_reel'])->all(); ` +
-            String.raw`$p = app(App\Services\PostService::class)->create($u,$b,['text'=>'Una nueva historia para compartir.','schedule'=>false,'media'=>[$m->id],'targets'=>$targets]); echo 'POST:'.$p->id;`);
+            String.raw`$p = app(App\Services\PostService::class)->create($u,$b,['text'=>'Una nueva historia para compartir.','schedule'=>false,'media'=>[$m->id],'targets'=>$targets]); echo 'POST:'.$p->uuid;`);
         await loginAs(page, user);
-        await page.goto(`/posts/${draft.match(/POST:(\d+)/)![1]}/edit`);
+        await page.goto(`/posts/${draft.match(/POST:([a-f0-9-]{36})/)![1]}/edit`);
         await settle(page);
         const global = page.getByRole('region', { name: 'Ajustes globales', exact: true });
         await expect(global).toBeVisible();
@@ -43,7 +43,7 @@ test('Presets: global and network panels keep values and reveal collapsed valida
         await expect(instagram.getByRole('switch', { name: 'Contenido generado con IA', exact: true })).toBeChecked();
         const facebookTitle = page.getByLabel('Título de Facebook (opcional)', { exact: true });
         await facebookTitle.fill('Título propio del Reel');
-        const saved = page.waitForResponse(response => response.request().method() === 'PUT' && /\/posts\/\d+$/.test(new URL(response.url()).pathname));
+        const saved = page.waitForResponse(response => response.request().method() === 'PUT' && /\/posts\/[a-f0-9-]{36}$/.test(new URL(response.url()).pathname));
         await page.getByRole('button', { name: 'Más acciones de publicación' }).click();
         await page.getByRole('menuitem', { name: 'Guardar borrador', exact: true }).click();
         await saved;

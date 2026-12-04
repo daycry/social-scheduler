@@ -109,10 +109,9 @@ return new class extends Migration
             $owners = $targets->keyBy('id');
             $byPost = [];
             foreach ($broken as $targetId => $missing) {
-                $list = implode(', ', $missing);
                 DB::table('post_targets')->where('id', $targetId)->update([
                     'status' => 'fallida', 'error_code' => 'media_inexistente',
-                    'error_message' => "Falta el archivo $list de la media de este destino: editalo y vuelve a elegir la media.",
+                    'error_message' => 'Falta un archivo de la media de este destino. Edítalo y vuelve a elegir la media.',
                 ]);
                 Log::warning('Migracion post_target_media: destino con media inexistente marcado como fallido', ['post_target_id' => $targetId, 'media_ids' => $missing]);
                 $post = $owners[$targetId];
@@ -131,11 +130,11 @@ return new class extends Migration
                     default => 'publicada',
                 };
                 DB::table('posts')->where('id', $postId)->update(['status' => $status]);
-                $ids = array_values(array_unique($info['media']));
+                $postUuid = DB::table('posts')->where('id', $postId)->value('uuid');
                 DB::table('notifications')->insert([
                     'id' => (string) Str::uuid(), 'type' => 'App\Notifications\PostMediaMissing',
                     'notifiable_type' => 'App\Models\User', 'notifiable_id' => $info['user_id'],
-                    'data' => json_encode(['type' => 'media_missing', 'post_id' => $postId, 'message' => 'Falta el archivo '.implode(', ', $ids)." en la publicacion $postId: editala y vuelve a elegir la media.", 'url' => "/posts/$postId/edit"], JSON_UNESCAPED_UNICODE),
+                    'data' => json_encode(['type' => 'media_missing', 'post_id' => $postUuid, 'message' => 'Falta un archivo de la publicación. Edítala y vuelve a elegir la media.', 'url' => "/posts/$postUuid/edit"], JSON_UNESCAPED_UNICODE),
                     'created_at' => now(), 'updated_at' => now(),
                 ]);
             }

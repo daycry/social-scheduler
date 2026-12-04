@@ -64,8 +64,8 @@ test('managed runner observes per-lease cancellation before native work and keep
 
 test('managed GIF skips music snapshots while still rendering selected visual pages', { skip: process.platform !== 'win32' }, async () => {
     const input = manifest(); input.format = 'gif';
-    input.document.timeline.audio_tracks = [{ id: 'song', asset_id: 1, start: 0, duration: 0.5 }];
-    input.assets = [{ id: 1, kind: 'audio', duration: 1, audio_codec: 'pcm_f32le', status: 'listo', mime: 'audio/wav', file: 'assets/1.bin' }];
+    input.document.timeline.audio_tracks = [{ id: 'song', asset_id: '01938900-0000-7000-8000-000000000001', start: 0, duration: 0.5 }];
+    input.assets = [{ id: '01938900-0000-7000-8000-000000000001', index: 1, kind: 'audio', duration: 1, audio_codec: 'pcm_f32le', status: 'listo', mime: 'audio/wav', file: 'assets/1.bin' }];
     const plan = await request(input, 'plan');
     assert.equal(plan.result.ok, true, JSON.stringify(plan.result));
     assert.deepEqual(plan.result.result.audioAssetIds, []); assert.deepEqual(plan.result.result.assetIds, []);
@@ -79,8 +79,8 @@ test('managed normalization and mix checkpoints carry actual sound into the fina
     const input = manifest(); await fs.mkdir(path.join(directory, 'assets'), { recursive: true });
     execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=1',
         '-af', 'volume=0.8', '-c:a', 'pcm_f32le', '-ac', '2', '-f', 'wav', path.join(directory, 'assets/1.bin')]);
-    input.document.timeline.audio_tracks = [{ id: 'song', asset_id: 1, start: 0, duration: 0.5 }];
-    input.assets = [{ id: 1, kind: 'audio', duration: 1, audio_codec: 'pcm_f32le', status: 'listo', mime: 'audio/wav', file: 'assets/1.bin' }];
+    input.document.timeline.audio_tracks = [{ id: 'song', asset_id: '01938900-0000-7000-8000-000000000001', start: 0, duration: 0.5 }];
+    input.assets = [{ id: '01938900-0000-7000-8000-000000000001', index: 1, kind: 'audio', duration: 1, audio_codec: 'pcm_f32le', status: 'listo', mime: 'audio/wav', file: 'assets/1.bin' }];
     const normal = await request(input, 'normalize', 1);
     assert.equal(normal.result.ok, true, JSON.stringify(normal.result)); input.audioSources = [normal.result.result];
     const mixed = await request(input, 'mix'); assert.equal(mixed.result.ok, true, JSON.stringify(mixed.result));
@@ -121,13 +121,13 @@ test('cancelling after a managed visual phase starts leaves no published or part
     } finally { if (child.exitCode === null) { child.kill(); await completion; } }
 });
 
-test('normalization accepts media IDs above six digits and rejects unsafe or noninteger indices', { skip: process.platform !== 'win32' }, async () => {
-    const input = manifest(), id = 1000000;
+test('normalization uses public asset UUIDs with private indices above six digits and rejects unsafe or noninteger indices', { skip: process.platform !== 'win32' }, async () => {
+    const input = manifest(), index = 1000000, id = '01938900-0000-7000-8000-000000000001';
     await fs.mkdir(path.join(directory, 'assets'), { recursive: true });
-    execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=1', '-c:a', 'pcm_f32le', '-ac', '2', '-f', 'wav', path.join(directory, `assets/${id}.bin`)]);
+    execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=1', '-c:a', 'pcm_f32le', '-ac', '2', '-f', 'wav', path.join(directory, `assets/${index}.bin`)]);
     input.document.timeline.audio_tracks = [{ id: 'song', asset_id: id, start: 0, duration: 0.5 }];
-    input.assets = [{ id, kind: 'audio', duration: 1, audio_codec: 'pcm_f32le', status: 'listo', mime: 'audio/wav', file: `assets/${id}.bin` }];
-    const response = await request(input, 'normalize', id);
+    input.assets = [{ id, index, kind: 'audio', duration: 1, audio_codec: 'pcm_f32le', status: 'listo', mime: 'audio/wav', file: `assets/${index}.bin` }];
+    const response = await request(input, 'normalize', index);
     assert.equal(response.result.ok, true, JSON.stringify(response.result));
     assert.equal(response.result.result.id, id); assert.equal(response.result.result.frames, 48000);
     for (const value of ['-1', 'x', '9007199254740992', '1e6', '1.5']) {

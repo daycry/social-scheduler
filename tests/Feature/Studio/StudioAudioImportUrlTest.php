@@ -40,7 +40,7 @@ test('Studio audio MCP rejects import when the user has two active URL imports',
 
     try {
         [$error, $data] = $this->callTool($this->key, 'manage_studio_audio', [
-            'action' => 'import_url', 'brand_id' => $this->brand->id, 'url' => 'https://audio.example.test/tone.wav',
+            'action' => 'import_url', 'brand_id' => $this->brand->uuid, 'url' => 'https://audio.example.test/tone.wav',
         ]);
         expect($error)->toBeTrue()->and($data)->toContain('Ya tienes importaciones en curso; vuelve a intentarlo en unos segundos');
         Http::assertNothingSent();
@@ -59,7 +59,7 @@ test('Studio audio MCP bounds the synchronous download to 30 seconds', function 
     });
 
     [$error, $data] = $this->callTool($this->key, 'manage_studio_audio', [
-        'action' => 'import_url', 'brand_id' => $this->brand->id, 'url' => 'https://audio.example.test/tone.wav',
+        'action' => 'import_url', 'brand_id' => $this->brand->uuid, 'url' => 'https://audio.example.test/tone.wav',
     ]);
 
     expect($error)->toBeTrue()->and($data)->toContain('404')
@@ -71,7 +71,7 @@ test('Studio audio MCP rejects upload metadata on URL imports', function (array 
     Http::fake();
 
     [$error, $data] = $this->callTool($this->key, 'manage_studio_audio', $metadata + [
-        'action' => 'import_url', 'brand_id' => $this->brand->id, 'url' => 'https://audio.example.test/tone.wav',
+        'action' => 'import_url', 'brand_id' => $this->brand->uuid, 'url' => 'https://audio.example.test/tone.wav',
     ]);
 
     expect($error)->toBeTrue()->and($data)->toContain('import_url no admite mime ni size');
@@ -116,7 +116,7 @@ test('Studio audio MCP imports native audio by URL as a ready brand resource', f
         ->and($data['asset'])->toMatchArray(['kind' => 'audio', 'status' => MediaAsset::STATUS_READY,
             'audio_codec' => $codec, 'name' => $name ?? 'tone.'.$extension, 'size' => strlen($bytes)])
         ->and($data['asset']['duration'])->toBeGreaterThan(0.9);
-    $asset = MediaAsset::withoutUserScope()->findOrFail($data['asset']['id']);
+    $asset = MediaAsset::withoutUserScope()->where('uuid', $data['asset']['id'])->firstOrFail();
     expect(StudioAsset::withoutUserScope()->sole()->brand_id)->toBe($this->brand->id)
         ->and(Storage::disk('local')->get($asset->path))->toBe($bytes)
         ->and(Storage::disk('local')->allFiles())->toBe([$asset->path]);
@@ -134,7 +134,7 @@ test('Studio audio MCP rejects invalid imports without leaving files or records'
     $bytes = $fixture === null ? '<html>no audio</html>' : file_get_contents(base_path('tests/Fixtures/audio/'.$fixture));
     Http::fake(['audio.example.test/*' => Http::response($bytes, 200, ['Content-Type' => $mime])]);
 
-    [$error, $data] = $this->callTool($this->key, 'manage_studio_audio', ['action' => 'import_url', 'brand_id' => $this->brand->id, 'url' => $url]);
+    [$error, $data] = $this->callTool($this->key, 'manage_studio_audio', ['action' => 'import_url', 'brand_id' => $this->brand->uuid, 'url' => $url]);
 
     expect($error)->toBeTrue()->and($data)->toContain($message)
         ->and(MediaAsset::withoutUserScope()->count())->toBe(0)
@@ -157,7 +157,7 @@ test('Studio audio MCP verifies the write scope and brand before sending any req
     $args = ['action' => 'import_url', 'brand_id' => $this->brand->id, 'url' => 'https://audio.example.test/tone.wav'];
 
     [$missingScope, $scopeMessage] = $this->callTool($read, 'manage_studio_audio', $args);
-    [$wrongBrand, $brandMessage] = $this->callTool($this->key, 'manage_studio_audio', array_replace($args, ['brand_id' => $other->id]));
+    [$wrongBrand, $brandMessage] = $this->callTool($this->key, 'manage_studio_audio', array_replace($args, ['brand_id' => $other->uuid]));
 
     expect($missingScope)->toBeTrue()->and($scopeMessage)->toContain('designs:write')
         ->and($wrongBrand)->toBeTrue()->and($brandMessage)->toContain('Marca no encontrada')
@@ -174,7 +174,7 @@ test('Studio audio MCP uses a bounded server-side PUT for private R2 imports', f
     $bytes = file_get_contents(base_path('tests/Fixtures/audio/tone.wav'));
     Http::fake([$url => Http::response($bytes, 200, ['Content-Type' => 'audio/wav'])]);
 
-    [$error, $data] = $this->callTool($this->key, 'manage_studio_audio', ['action' => 'import_url', 'brand_id' => $this->brand->id, 'url' => $url]);
+    [$error, $data] = $this->callTool($this->key, 'manage_studio_audio', ['action' => 'import_url', 'brand_id' => $this->brand->uuid, 'url' => $url]);
 
     $puts = collect($remote->calls)->where('name', 'PutObject');
     expect($error)->toBe($fail)->and($puts)->toHaveCount(1)
@@ -188,7 +188,7 @@ test('Studio audio MCP uses a bounded server-side PUT for private R2 imports', f
         return;
     }
 
-    $asset = MediaAsset::withoutUserScope()->findOrFail($data['asset']['id']);
+    $asset = MediaAsset::withoutUserScope()->where('uuid', $data['asset']['id'])->firstOrFail();
     expect($data['asset'])->toMatchArray(['status' => MediaAsset::STATUS_READY, 'audio_codec' => 'pcm_s16le'])
         ->and($remote->objects->getArrayCopy())->toBe([$asset->path => $bytes]);
 })->with(['ready' => false, 'storage failure' => true]);

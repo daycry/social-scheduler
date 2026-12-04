@@ -206,7 +206,7 @@ test('AV advancement state stays bounded for a complete 4096 segment project', f
     if ($music) {
         $audio = MediaAsset::factory()->for($this->user)->create(['kind' => 'audio', 'mime' => 'audio/wav', 'audio_codec' => 'pcm_f32le', 'duration' => 1, 'width' => null, 'height' => null]);
         app(StudioAssets::class)->attach($this->user, $this->brand, $audio->id);
-        $tracks[] = ['id' => 'music', 'asset_id' => $audio->id, 'start' => 0, 'duration' => 8192, 'loop' => true];
+        $tracks[] = ['id' => 'music', 'asset_id' => $audio->uuid, 'start' => 0, 'duration' => 8192, 'loop' => true];
     }
     $design = app(StudioService::class)->create($this->user, $this->brand, ['name' => 'Long project', 'document' => [
         'schema_version' => 2, 'width' => 100, 'height' => 80, 'timeline' => ['fps' => 12, 'audio_tracks' => $tracks], 'pages' => $pages,
@@ -221,8 +221,8 @@ test('AV advancement state stays bounded for a complete 4096 segment project', f
     $plan['segmentCount'] = 4096;
     $plan['selection'] = ['a', 'b', 'c'];
     if ($music) {
-        $plan['assetIds'] = [$audio->id];
-        $plan['audioAssetIds'] = [$audio->id];
+        $plan['assetIds'] = [$audio->uuid];
+        $plan['audioAssetIds'] = [$audio->uuid];
     }
     app(StudioAvAcceptance::class)->accept(app(StudioAvLeases::class)->claim($export->id, $export->render_state['generation']), $plan);
     $export->refresh();

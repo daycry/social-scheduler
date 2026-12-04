@@ -3,8 +3,10 @@
 namespace App\Mcp\Tools;
 
 use App\Mcp\Abilities;
+use App\Models\MediaAsset;
 use App\Models\User;
 use App\Services\Studio\StudioAssets;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -26,16 +28,16 @@ class AttachDesignAsset extends SchedulerTool
 
     public function schema(JsonSchema $schema): array
     {
-        return $this->brandSchema($schema) + ['media_id' => $schema->integer()->min(1)->required()];
+        return $this->brandSchema($schema) + ['media_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del recurso multimedia')->required()];
     }
 
     protected function run(Request $request, User $user): array
     {
-        $data = $request->validate(['media_id' => ['required', 'integer', 'min:1']]);
+        $data = $request->validate(['media_id' => ['required', PublicId::FORMAT]]);
         $brand = $this->brandFrom($request, $user);
         $assets = app(StudioAssets::class);
-        $asset = $assets->attach($user, $brand, (int) $data['media_id']);
+        $asset = $assets->attach($user, $brand, $this->owned(MediaAsset::class, $user, $data['media_id'], 'media_id', 'Recurso', masculine: true)->id);
 
-        return $assets->present($brand, $asset) + ['file_url' => route('api.studio.assets.file', ['brand' => $brand, 'media' => $asset->id], false)];
+        return $assets->present($brand, $asset) + ['file_url' => route('api.studio.assets.file', ['brand' => $brand, 'media' => $asset->uuid], false)];
     }
 }

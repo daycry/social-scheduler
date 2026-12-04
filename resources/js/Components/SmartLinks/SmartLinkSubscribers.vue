@@ -3,7 +3,7 @@ import { useConfirm } from '@/Composables/useConfirm';
 import { router } from '@inertiajs/vue3';
 
 const props = defineProps({
-    linkId: { type: Number, default: null },
+    linkId: { type: String, default: null },
     count: { type: Number, required: true },
     subscribers: { type: Array, required: true },
 });

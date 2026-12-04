@@ -101,7 +101,7 @@ test('Metric coverage and freshness survive dashboard and MCP projections withou
         ->where('summary.cards.1.coverage.status', 'partial')->where('summary.cards.1.coverage.observed_account_days', 1)
         ->where('summary.cards.1.freshness.is_stale', true));
 
-    foreach ([[], ['brand_id' => $this->brand->id], ['brand_id' => $this->brand->id, 'network' => 'instagram']] as $scope) {
+    foreach ([[], ['brand_id' => $this->brand->uuid], ['brand_id' => $this->brand->uuid, 'network' => 'instagram']] as $scope) {
         [$error, $result] = $this->callTool($this->mcpKey($this->user), 'get_stats', $scope + $query);
         $views = collect($result[isset($scope['network']) ? 'metrics' : 'cards'])->firstWhere('key', 'views');
         expect($error)->toBeFalse()->and($views)->not->toHaveKey('series')

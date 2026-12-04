@@ -9,7 +9,7 @@ import { CHART_TEXT_LIMIT, normalizeChartSpec } from '@/Studio/chart-spec';
 import { blankDocument, newElement, STUDIO_CHART_COLOR_EXAMPLES } from '@/Studio/document';
 import { renderStudioPage } from '@/Studio/canvas';
 import * as tableCore from '@/Studio/dataset-table';
-const props = defineProps({ modelValue: Boolean, brandId: Number, chart: Object, source: Object, chartResources: Object, fonts: { type: Array, default: () => [] }, kit: Object, relatedDialogLoading: Boolean, relatedDialogError: String });
+const props = defineProps({ modelValue: Boolean, brandId: String, chart: Object, source: Object, chartResources: Object, fonts: { type: Array, default: () => [] }, kit: Object, relatedDialogLoading: Boolean, relatedDialogError: String });
 const emit = defineEmits(['update:modelValue', 'apply', 'choose-data']);
 const draft = ref(null), tab = ref('data'), error = ref(''), previewUrl = ref(''), previewBusy = ref(false), resolvedKey = ref(''), warnings = ref([]);
 const previewFieldError = shallowRef(null);
@@ -87,7 +87,7 @@ function warningLabel(warning) {
  return labels[warning?.code] ?? 'Hay un aviso sobre la representación del gráfico. Consulta los datos originales en la tabla.';
 }
 function chooseFont(value) {
- if (value.startsWith('font:')) { const font=props.fonts.find(f=>f.id===Number(value.slice(5))); if (!font) return;
+ if (value.startsWith('font:')) { const font=props.fonts.find(f=>f.id===value.slice(5)); if (!font) return;
  Object.assign(draft.value.style,{font_id:font.id,fontFamily:font.family,fontStyle:font.style==='italic'?'italic':'normal',fontWeight:Math.round(font.weight/100)*100});
  } else {delete draft.value.style.font_id;draft.value.style.fontFamily=value.slice(6);}
 }

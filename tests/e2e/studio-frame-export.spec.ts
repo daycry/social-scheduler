@@ -34,7 +34,7 @@ test('Studio frame export: choose a local page time, export real pixels and reta
             expect(result.options.frame_times).toEqual([{ page_id: 'one', time: second }]);
             const pixel = await page.evaluate(async ({ brandId, mediaId }) => {
                 const data = await (await fetch(`/brands/${brandId}/studio/assets`, { headers: { Accept: 'application/json' } })).json();
-                const asset = data.assets.find((asset: {id: number}) => asset.id === mediaId);
+                const asset = data.assets.find((asset: {id: string}) => asset.id === mediaId);
                 const bitmap = await createImageBitmap(await (await fetch(asset.preview_url)).blob());
                 try { const canvas = document.createElement('canvas'); canvas.width = canvas.height = 100; const context = canvas.getContext('2d')!;
                     context.drawImage(bitmap, 0, 0); return [...context.getImageData(10, 10, 1, 1).data]; }

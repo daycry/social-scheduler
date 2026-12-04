@@ -7,6 +7,7 @@ use App\Models\Brand;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\Sites\SiteService;
+use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use InvalidArgumentException;
 use Laravel\Mcp\Request;
@@ -36,8 +37,8 @@ class ManageSite extends SchedulerTool
     {
         return [
             'action' => $schema->string()->description('list | get_url | publish | unpublish')->required(),
-            'site_id' => $schema->integer()->description('ID del sitio (get_url, publish, unpublish)'),
-            'brand_id' => $schema->integer()->description('Filtra list por marca'),
+            'site_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del sitio (get_url, publish, unpublish)'),
+            'brand_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la marca. Filtra list por marca'),
         ];
     }
 
@@ -50,9 +51,9 @@ class ManageSite extends SchedulerTool
         $sites = app(SiteService::class);
 
         if ($action === 'list') {
-            $query = Site::ownedBy($user->id)->orderBy('id');
-            if (filled($request->get('brand_id'))) {
-                $brand = $this->owned(Brand::class, $user, $request->get('brand_id'), 'Marca');
+            $query = Site::ownedBy($user->id)->with('brand:id,uuid')->orderBy('id');
+            if ($request->get('brand_id') !== null) {
+                $brand = $this->owned(Brand::class, $user, $request->get('brand_id'), 'brand_id', 'Marca');
                 $query->where('brand_id', $brand->id);
             }
 
@@ -60,13 +61,13 @@ class ManageSite extends SchedulerTool
         }
 
         /** @var Site $site */
-        $site = $this->owned(Site::class, $user, $request->get('site_id'), 'Sitio', masculine: true);
+        $site = $this->owned(Site::class, $user, $request->get('site_id'), 'site_id', 'Sitio', masculine: true);
         if ($action === 'publish') {
             $site = $sites->publish($user, $site);
         } elseif ($action === 'unpublish') {
             $site = $sites->unpublish($user, $site);
         }
 
-        return $sites->present($site) + ['id' => $site->id];
+        return $sites->present($site);
     }
 }

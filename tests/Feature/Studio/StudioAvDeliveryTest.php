@@ -77,7 +77,7 @@ test('AV recovery resumes a register part after a crash between checkpoint and h
     for ($pass = 0; $pass < 6 && $this->export->refresh()->status !== 'ready'; $pass++) {
         app(StudioAvRunner::class)->run($this->export->render_state['lease']);
     }
-    expect($this->export->refresh()->status)->toBe('ready')->and($this->export->media_ids)->toBe([$media->id]);
+    expect($this->export->refresh()->status)->toBe('ready')->and($this->export->media_ids)->toBe([$media->uuid]);
     Process::assertNothingRan();
 });
 

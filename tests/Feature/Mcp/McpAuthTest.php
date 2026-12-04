@@ -35,7 +35,7 @@ test('McpAuth: una key revocada deja de funcionar al instante (E2E-12)', functio
     $key = $this->mcpKey($user);
     $this->rpc($key, 'tools/list')->assertOk();
 
-    $this->actingAs($user)->delete(route('api-keys.destroy', $user->tokens()->first()->id, absolute: false))->assertRedirect();
+    $this->actingAs($user)->delete(route('api-keys.destroy', $user->tokens()->first()->uuid, absolute: false))->assertRedirect();
 
     $this->rpc($key, 'tools/list')->assertUnauthorized();
 });
@@ -121,8 +121,8 @@ test('McpAuth: el secreto temporal no queda en claro en una sesion de base de da
     $storedAfterDisplay = base64_decode(DB::table('sessions')->where('id', $sessionId)->value('payload'), true);
     $row = PersonalAccessToken::firstOrFail();
 
-    expect($plain)->toBeString()->toContain('|msk_')
-        ->and($row->token)->toBe(hash('sha256', explode('|', $plain, 2)[1]))
+    expect($plain)->toBeString()->toStartWith('msk_')->not->toContain('|')
+        ->and($row->token)->toBe(hash('sha256', $plain))
         // El resto de la sesion sigue serializado sin cifrar: se protege el secreto incluso con SESSION_ENCRYPT=false.
         ->and(json_decode($storedAfterCreation, true, flags: JSON_THROW_ON_ERROR))->toHaveKey('new_key')
         ->and($storedAfterCreation)->not->toContain($plain)
@@ -148,15 +148,17 @@ test('McpAuth: la key se guarda con hash y el secreto solo se muestra una vez', 
     $plain = Crypt::decryptString(session('new_key'));
     $row = PersonalAccessToken::first();
 
-    expect($plain)->toContain('|msk_')->and($row->name)->toBe('Claude')->and($row->abilities)->toBe(['brands:read'])
+    expect($plain)->toStartWith('msk_')->not->toContain('|')->and($row->name)->toBe('Claude')->and($row->abilities)->toBe(['brands:read'])
         ->and($row->token)->not->toBe($plain)->and($plain)->not->toContain($row->token)
         ->and($row->token)->toHaveLength(64) // sha256
         ->and($row->expires_at)->not->toBeNull();
 
     // Se ve en la pagina a la que redirige (flash) y despues ya no: la lista no vuelve a exponer el secreto.
-    $this->actingAs($user)->get(route('api-keys.index', absolute: false))->assertInertia(fn ($page) => $page->where('newKey', $plain));
+    // newKeyId (UUID publico de la key) permite a la vista retirar el aviso si se revoca la recien creada.
     $this->actingAs($user)->get(route('api-keys.index', absolute: false))
-        ->assertInertia(fn ($page) => $page->component('ApiKeys/Index')->where('newKey', null)->has('keys', 1)->missing('keys.0.token'));
+        ->assertInertia(fn ($page) => $page->where('newKey', $plain)->where('newKeyId', $row->uuid)->where('keys.0.id', $row->uuid));
+    $this->actingAs($user)->get(route('api-keys.index', absolute: false))
+        ->assertInertia(fn ($page) => $page->component('ApiKeys/Index')->where('newKey', null)->where('newKeyId', null)->has('keys', 1)->missing('keys.0.token'));
 });
 
 test('McpAuth: los permisos predefinidos son validos, anidados y llegan a la pagina de API keys', function () {
@@ -189,7 +191,7 @@ test('McpAuth: un usuario no puede revocar la key de otro (404)', function () {
     $b = User::factory()->create();
     $this->mcpKey($a);
 
-    $this->actingAs($b)->delete(route('api-keys.destroy', $a->tokens()->first()->id, absolute: false))->assertNotFound();
+    $this->actingAs($b)->delete(route('api-keys.destroy', $a->tokens()->first()->uuid, absolute: false))->assertNotFound();
 
     expect($a->tokens()->count())->toBe(1);
 });
@@ -198,7 +200,7 @@ test('McpAuth: crear y revocar quedan en el registro de uso sin el secreto', fun
     $user = User::factory()->create();
     $this->actingAs($user)->post(route('api-keys.store', absolute: false), ['name' => 'Claude', 'abilities' => ['posts:read']]);
     $plain = Crypt::decryptString(session('new_key'));
-    $this->actingAs($user)->delete(route('api-keys.destroy', $user->tokens()->first()->id, absolute: false));
+    $this->actingAs($user)->delete(route('api-keys.destroy', $user->tokens()->first()->uuid, absolute: false));
 
     expect(AuditLog::pluck('action')->all())->toBe(['api_key.created', 'api_key.revoked'])
         ->and(json_encode(AuditLog::all()))->not->toContain($plain);

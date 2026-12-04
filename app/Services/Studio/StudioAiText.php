@@ -97,7 +97,7 @@ class StudioAiText
             $rows[] = ['item' => $items[$index], 'fields' => $values];
         }
 
-        return ['design_id' => $design->id, 'revision' => (int) $design->revision, 'fields' => $fields, 'rows' => $rows];
+        return ['design_id' => $design->uuid, 'revision' => (int) $design->revision, 'fields' => $fields, 'rows' => $rows];
     }
 
     /** Texto alternativo de una imagen vinculada a los Recursos de la marca (estudio). */

@@ -4,8 +4,8 @@ import { prepareBarChart, createPreparedBarChartGeometry, createBarChartGeometry
 import { datasetNumber } from '../../resources/js/Studio/dataset-table.js';
 
 const source = (rows, count = rows[0]?.length ?? 1, precision = 'safe') => ({
-    binding: { dataset: { id: 8, revision: 3, sha256: 'a'.repeat(64) }, category_column: 'category', series_columns: Array.from({ length: count }, (_, i) => `s${i}`), precision },
-    snapshot: { id: 8, revision: 3, sha256: 'a'.repeat(64), table: {
+    binding: { dataset: { id: '01938900-0000-7000-8000-000000000008', revision: 3, sha256: 'a'.repeat(64) }, category_column: 'category', series_columns: Array.from({ length: count }, (_, i) => `s${i}`), precision },
+    snapshot: { id: '01938900-0000-7000-8000-000000000008', revision: 3, sha256: 'a'.repeat(64), table: {
         columns: [{ id: 'category', label: 'Categoría 😀' }, ...Array.from({ length: count }, (_, i) => ({ id: `s${i}`, label: `Serie ${i}` }))],
         rows: rows.map((values, i) => ({ id: `r${i}`, values: [`Categoría ${i}`, ...values.map(value => value === null ? null : datasetNumber(String(value)))] })),
     } },
@@ -43,7 +43,7 @@ test('G5 capture is own opaque frozen data and later external mutation or getter
     const options = { kind: 'column-grouped' }, expected = direct(input, options);
     const handle = prepared(input);
     assert.ok(handle && Object.isFrozen(handle)); assert.deepEqual(Reflect.ownKeys(handle), []);
-    input.binding.dataset.id = 99; input.snapshot.table.rows[0].values[1] = datasetNumber('99');
+    input.binding.dataset.id = '01938900-0000-7000-8000-000000000099'; input.snapshot.table.rows[0].values[1] = datasetNumber('99');
     input.snapshot.table.columns[1].label = 'changed';
     let calls = 0;
     const poison = object => {

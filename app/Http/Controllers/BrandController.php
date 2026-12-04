@@ -7,6 +7,7 @@ use App\Models\Brand;
 use App\Models\MediaAsset;
 use App\Services\BrandService;
 use App\Services\Studio\StudioEditor;
+use App\Support\PublicId;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -38,7 +39,7 @@ class BrandController extends Controller
     public function store(BrandRequest $request): RedirectResponse
     {
         $this->authorize('create', Brand::class);
-        $this->brands->create($request->user(), $request->validated());
+        $this->brands->create($request->user(), PublicId::resolveFields($request->validated(), MediaAsset::ownedBy($request->user()->id)->where('kind', 'image')->where('status', 'listo'), ['avatar_media_id']));
 
         return redirect()->route('brands.index');
     }
@@ -65,7 +66,7 @@ class BrandController extends Controller
     public function update(BrandRequest $request, Brand $brand): RedirectResponse
     {
         $this->authorize('update', $brand);
-        $this->brands->update($brand, $request->validated());
+        $this->brands->update($brand, PublicId::resolveFields($request->validated(), MediaAsset::ownedBy($request->user()->id)->where('kind', 'image')->where('status', 'listo'), ['avatar_media_id']));
 
         return redirect()->route('brands.index');
     }

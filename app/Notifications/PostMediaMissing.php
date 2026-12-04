@@ -10,8 +10,7 @@ use Illuminate\Notifications\Notification;
  */
 class PostMediaMissing extends Notification
 {
-    /** @param  list<int>  $mediaIds */
-    public function __construct(public readonly int $postId, public readonly array $mediaIds) {}
+    public function __construct(public readonly string $postId) {}
 
     /** @return list<string> */
     public function via(object $notifiable): array
@@ -25,7 +24,7 @@ class PostMediaMissing extends Notification
         return [
             'type' => 'media_missing',
             'post_id' => $this->postId,
-            'message' => 'Falta el archivo '.implode(', ', $this->mediaIds)." en la publicacion {$this->postId}: editala y vuelve a elegir la media.",
+            'message' => 'Falta un archivo de la publicación. Edítala y vuelve a elegir la media.',
             'url' => route('posts.edit', $this->postId, false),
         ];
     }

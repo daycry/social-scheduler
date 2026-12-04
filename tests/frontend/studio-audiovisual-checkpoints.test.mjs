@@ -21,9 +21,9 @@ before(async () => {
     await fs.writeFile(path.join(directory, 'assets/1.bin'), wav);
 });
 after(async () => { assert.equal(path.dirname(directory), base); await fs.rm(directory, { recursive: true, force: true }); });
-const asset = { id: 1, file: 'assets/1.bin', kind: 'audio', duration: 1, status: 'listo', audio_codec: 'pcm_f32le' };
+const asset = { id: '01938900-0000-7000-8000-000000000001', index: 1, file: 'assets/1.bin', kind: 'audio', duration: 1, status: 'listo', audio_codec: 'pcm_f32le' };
 const plan = color => compileAudiovisual({ schema_version: 2, width: 64, height: 48, timeline: { fps: 12,
-    audio_tracks: [{ id: 'music', asset_id: 1, start: 0, duration: 0.25 }] },
+    audio_tracks: [{ id: 'music', asset_id: '01938900-0000-7000-8000-000000000001', start: 0, duration: 0.25 }] },
     pages: [{ id: 'p', duration: 0.25, background: color, elements: [] }] }, [asset]);
 const hash = async file => createHash('sha256').update(await fs.readFile(path.join(directory, file))).digest('hex');
 
@@ -43,7 +43,7 @@ test('PCM and mixed audio checkpoints keep independent lease identities and reje
     const namespace = randomUUID(), late = randomUUID(), compiled = plan('#ff0000');
     const a = await prepareAudioSource({ directory, asset, namespace });
     const b = await prepareAudioSource({ directory, asset, namespace: late });
-    assert.equal(a.file, `audio-sources/${namespace}/1.pcm`); assert.notEqual(a.file, b.file);
+    assert.equal(a.file, `audio-sources/${namespace}/01938900-0000-7000-8000-000000000001.pcm`); assert.notEqual(a.file, b.file);
     assert.equal(await hash(a.file), a.sha256); assert.equal(await hash(b.file), b.sha256);
     assert.equal(await pcmFile(directory, a), path.join(directory, a.file));
     await assert.rejects(pcmFile(directory, { ...a, file: b.file }), /perfil/i);

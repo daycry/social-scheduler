@@ -77,12 +77,12 @@ test.describe('Exportaciones nativas del Estudio', { tag: '@responsive' }, () =>
             await gifRow.scrollIntoViewIfNeeded();
             await page.screenshot({ path: info.outputPath('native-export-ready.png'), fullPage: true });
             await row.getByRole('button', { name: 'Crear borrador', exact: true }).click();
-            await expect(page).toHaveURL(/\/posts\/\d+\/edit$/);
-            const brandCheck = artisan(`echo json_encode(App\\Models\\Post::withoutUserScope()->latest('id')->first(['brand_id','status']));`);
+            await expect(page).toHaveURL(/\/posts\/[a-f0-9-]{36}\/edit$/);
+            const brandCheck = artisan(`$p = App\\Models\\Post::withoutUserScope()->latest('id')->firstOrFail(); echo json_encode(['brand_id' => $p->brand()->firstOrFail()->uuid, 'status' => $p->status->value]);`);
             expect(JSON.parse(brandCheck)).toMatchObject({ brand_id: brand.id, status: 'borrador' });
 
             const postPath = new URL(page.url()).pathname;
-            const postId = Number(postPath.match(/\/posts\/(\d+)\/edit$/)?.[1]);
+            const postId = postPath.match(/\/posts\/([a-f0-9-]{36})\/edit$/)?.[1];
             await page.getByRole('link', { name: 'Editar en el Estudio' }).click();
             await page.getByRole('button', { name: 'Actualizar publicación', exact: true }).click();
             await dialog.getByLabel('Formato', { exact: true }).selectOption('gif');
@@ -94,11 +94,11 @@ test.describe('Exportaciones nativas del Estudio', { tag: '@responsive' }, () =>
             expect(update.status()).toBe(200);
             expect(update.request().postDataJSON()).toEqual({ post_id: postId });
             await expect(page).toHaveURL(url => url.pathname === postPath);
-            const model = artisan(String.raw`$post = App\Models\Post::withoutUserScope()->findOrFail(${postId});
-                $export = App\Models\Studio\DesignExport::withoutUserScope()->findOrFail(${Number(gif.id)});
-                echo json_encode([$post->design_export_id, $post->media->modelKeys(), $export->media_ids]);`);
+            const model = artisan(String.raw`$post = App\Models\Post::withoutUserScope()->where('uuid', '${postId}')->firstOrFail();
+                $export = App\Models\Studio\DesignExport::withoutUserScope()->where('uuid', '${gif.id}')->firstOrFail();
+                echo json_encode([App\Models\Studio\DesignExport::withoutUserScope()->findOrFail($post->design_export_id)->uuid, $post->media->pluck('uuid')->all(), $export->media_ids]);`);
             const [originId, attachedFiles, exportedFiles] = JSON.parse(model);
-            expect(originId).toBe(Number(gif.id));
+            expect(originId).toBe(gif.id);
             expect(attachedFiles).toEqual(exportedFiles);
             await expectNoOverflow(page); expect(errors).toEqual([]);
         } finally { cleanComposerBrands(user.email); }
@@ -109,7 +109,7 @@ test.describe('Exportaciones nativas del Estudio', { tag: '@responsive' }, () =>
         cleanComposerBrands(user.email);
         const brand = seedComposerBrand(user.email, `studio-export-history-${stamp()}-${info.project.name}`);
         try {
-            const design = JSON.parse(artisan(`$b=App\\Models\\Brand::withoutUserScope()->findOrFail(${brand.id}); $u=App\\Models\\User::findOrFail($b->user_id); $d=app(App\\Services\\Studio\\StudioService::class)->create($u,$b,['name'=>'Historial audiovisual','document'=>['schema_version'=>1,'width'=>100,'height'=>80,'pages'=>[['id'=>'one','name'=>'Una','background'=>'#ffffff','elements'=>[]]]]]); for($i=0;$i<55;$i++){App\\Models\\Studio\\DesignExport::create(['user_id'=>$u->id,'brand_id'=>$b->id,'design_id'=>$d->id,'revision'=>1,'format'=>'png','pages'=>['one'],'options'=>[],'media_ids'=>[],'status'=>'ready']);} echo json_encode(['id'=>$d->id]);`));
+            const design = JSON.parse(artisan(`$b=App\\Models\\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail(); $u=App\\Models\\User::findOrFail($b->user_id); $d=app(App\\Services\\Studio\\StudioService::class)->create($u,$b,['name'=>'Historial audiovisual','document'=>['schema_version'=>1,'width'=>100,'height'=>80,'pages'=>[['id'=>'one','name'=>'Una','background'=>'#ffffff','elements'=>[]]]]]); for($i=0;$i<55;$i++){App\\Models\\Studio\\DesignExport::create(['user_id'=>$u->id,'brand_id'=>$b->id,'design_id'=>$d->id,'revision'=>1,'format'=>'png','pages'=>['one'],'options'=>[],'media_ids'=>[],'status'=>'ready']);} echo json_encode(['id'=>$d->uuid]);`));
             await loginAs(page, user); await page.goto(`/studio/designs/${design.id}/edit`);
             const reads: string[] = [], writes: string[] = [];
             page.on('request', request => {
@@ -119,7 +119,7 @@ test.describe('Exportaciones nativas del Estudio', { tag: '@responsive' }, () =>
             await page.getByRole('button', { name: 'Exportar', exact: true }).click();
             const dialog = page.getByRole('dialog', { name: 'Exportar diseño', exact: true });
             await dialog.getByLabel('Formato', { exact: true }).selectOption('mp4');
-            const rows = dialog.getByRole('region', { name: /^Exportación \d+$/ });
+            const rows = dialog.getByRole('region', { name: /^Exportación [a-f0-9-]{36}$/ });
             const pager = dialog.getByRole('navigation', { name: 'Páginas de exportaciones', exact: true });
             await expect(rows).toHaveCount(50); await expect(pager).toContainText('Página 1 de 2');
             await pager.getByRole('button', { name: 'Siguiente', exact: true }).click();

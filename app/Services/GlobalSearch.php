@@ -49,7 +49,7 @@ class GlobalSearch
     private const MEDIA_LABELS = [MediaAsset::KIND_IMAGE => 'Imagen', MediaAsset::KIND_VIDEO => 'Vídeo', MediaAsset::KIND_PDF => 'PDF'];
 
     /**
-     * @return list<array{type: string, id: int, title: string, brand: ?string, date: ?string, status: ?string, url: string, external: bool}>
+     * @return list<array{type: string, id: string, title: string, brand: ?string, date: ?string, status: ?string, url: string, external: bool}>
      */
     public function search(User $user, string $term): array
     {
@@ -106,11 +106,11 @@ class GlobalSearch
                 ->orWhere(fn (Builder $q) => $q->where('posts.approval_status', Post::APPROVAL_PENDING)->whereIn('posts.brand_id', $approverBrands)))
             ->whereLikeEscaped('posts.text', $term)
             ->orderByDesc('posts.id')->limit(self::PER_TYPE)
-            ->get(['posts.id', 'posts.user_id', 'posts.text', 'posts.status', 'posts.scheduled_at', 'brands.name as brand_name', 'brands.timezone as brand_timezone'])
+            ->get(['posts.id', 'posts.uuid', 'posts.user_id', 'posts.text', 'posts.status', 'posts.scheduled_at', 'brands.name as brand_name', 'brands.uuid as brand_uuid', 'brands.timezone as brand_timezone'])
             ->map(function (Post $post) use ($user) {
                 $own = $post->user_id === $user->id;
 
-                return $this->row('post', $post->id, $this->title((string) $post->text), $own ? route('posts.edit', $post, false) : route('approvals.index', absolute: false), [
+                return $this->row('post', $post->uuid, $this->title((string) $post->text), $own ? route('posts.edit', $post, false) : route('approvals.index', absolute: false), [
                     'brand' => $post->brand_name,
                     'date' => $post->scheduled_at?->copy()->setTimezone($post->brand_timezone ?: 'UTC')->format('Y-m-d H:i'),
                     'status' => $own ? $post->status->label() : 'Pendiente de aprobar',
@@ -121,8 +121,8 @@ class GlobalSearch
     /** @return list<array<string, mixed>> */
     private function brands(User $user, string $term): array
     {
-        return Brand::ownedBy($user)->whereLikeEscaped('name', $term)->orderBy('name')->orderBy('id')->limit(self::PER_TYPE)->get(['id', 'name'])
-            ->map(fn (Brand $brand) => $this->row('brand', $brand->id, $brand->name, route('brands.show', $brand, false)))->all();
+        return Brand::ownedBy($user)->whereLikeEscaped('name', $term)->orderBy('name')->orderBy('id')->limit(self::PER_TYPE)->get(['id', 'uuid', 'name'])
+            ->map(fn (Brand $brand) => $this->row('brand', $brand->uuid, $brand->name, route('brands.show', $brand, false)))->all();
     }
 
     /** @return list<array<string, mixed>> */
@@ -137,8 +137,8 @@ class GlobalSearch
                 ->orWhereExists(Design::brandApproverGrant($user->id)->selectRaw('1')))
             ->whereLikeEscaped('studio_designs.name', $term)
             ->orderByDesc('studio_designs.id')->limit(self::PER_TYPE)
-            ->get(['studio_designs.id', 'studio_designs.user_id', 'studio_designs.name', 'studio_designs.is_template', 'studio_designs.updated_at', 'brands.name as brand_name', 'brands.timezone as brand_timezone'])
-            ->map(fn (Design $design) => $this->row('design', $design->id, $design->name, route('studio.designs.edit', $design, false), [
+            ->get(['studio_designs.id', 'studio_designs.uuid', 'studio_designs.user_id', 'studio_designs.name', 'studio_designs.is_template', 'studio_designs.updated_at', 'brands.name as brand_name', 'brands.uuid as brand_uuid', 'brands.timezone as brand_timezone'])
+            ->map(fn (Design $design) => $this->row('design', $design->uuid, $design->name, route('studio.designs.edit', $design, false), [
                 'brand' => $design->brand_name,
                 'date' => $design->updated_at?->copy()->setTimezone($design->brand_timezone ?: 'UTC')->format('Y-m-d H:i'),
                 'status' => $design->is_template ? 'Plantilla' : ($design->user_id === $user->id ? null : 'Compartido'),
@@ -149,8 +149,8 @@ class GlobalSearch
     private function media(User $user, string $term): array
     {
         return MediaAsset::ownedBy($user)->where('status', MediaAsset::STATUS_READY)->whereIn('kind', self::MEDIA_KINDS)
-            ->whereLikeEscaped('original_name', $term)->orderByDesc('id')->limit(self::PER_TYPE)->get(['id', 'original_name', 'kind'])
-            ->map(fn (MediaAsset $asset) => $this->row('media', $asset->id, $asset->original_name, route('media.file', $asset, false), [
+            ->whereLikeEscaped('original_name', $term)->orderByDesc('id')->limit(self::PER_TYPE)->get(['id', 'uuid', 'original_name', 'kind'])
+            ->map(fn (MediaAsset $asset) => $this->row('media', $asset->uuid, $asset->original_name, route('media.file', $asset, false), [
                 'status' => self::MEDIA_LABELS[$asset->kind] ?? null,
                 'external' => true,
             ]))->all();
@@ -161,8 +161,8 @@ class GlobalSearch
     {
         return Campaign::ownedBy($user)->leftJoin('brands', 'brands.id', '=', 'campaigns.brand_id')
             ->whereLikeEscaped('campaigns.name', $term)->orderByDesc('campaigns.id')->limit(self::PER_TYPE)
-            ->get(['campaigns.id', 'campaigns.name', 'campaigns.starts_on', 'campaigns.archived_at', 'brands.name as brand_name'])
-            ->map(fn (Campaign $campaign) => $this->row('campaign', $campaign->id, $campaign->name, route('campaigns.show', $campaign->id, false), [
+            ->get(['campaigns.id', 'campaigns.uuid', 'campaigns.name', 'campaigns.starts_on', 'campaigns.archived_at', 'brands.name as brand_name', 'brands.uuid as brand_uuid'])
+            ->map(fn (Campaign $campaign) => $this->row('campaign', $campaign->uuid, $campaign->name, route('campaigns.show', $campaign->uuid, false), [
                 'brand' => $campaign->brand_name,
                 'date' => $campaign->starts_on?->format('Y-m-d'),
                 'status' => $campaign->archived_at === null ? null : 'Archivada',
@@ -174,8 +174,8 @@ class GlobalSearch
     {
         return PostTemplate::ownedBy($user)->leftJoin('brands', 'brands.id', '=', 'post_templates.brand_id')
             ->whereLikeEscaped('post_templates.name', $term)->orderByDesc('post_templates.id')->limit(self::PER_TYPE)
-            ->get(['post_templates.id', 'post_templates.brand_id', 'post_templates.name', 'brands.name as brand_name'])
-            ->map(fn (PostTemplate $template) => $this->row('template', $template->id, $template->name, route('library.index', ['brand_id' => $template->brand_id], false), ['brand' => $template->brand_name]))->all();
+            ->get(['post_templates.id', 'post_templates.uuid', 'post_templates.brand_id', 'post_templates.name', 'brands.name as brand_name', 'brands.uuid as brand_uuid'])
+            ->map(fn (PostTemplate $template) => $this->row('template', $template->uuid, $template->name, route('library.index', ['brand_id' => $template->brand_uuid], false), ['brand' => $template->brand_name]))->all();
     }
 
     /** @return list<array<string, mixed>> */
@@ -183,8 +183,8 @@ class GlobalSearch
     {
         return Site::ownedBy($user)->leftJoin('brands', 'brands.id', '=', 'sites.brand_id')
             ->whereLikeEscaped('sites.title', $term)->orderByDesc('sites.id')->limit(self::PER_TYPE)
-            ->get(['sites.id', 'sites.title', 'sites.is_published', 'brands.name as brand_name'])
-            ->map(fn (Site $site) => $this->row('site', $site->id, $site->title, route('sites.edit', $site, false), [
+            ->get(['sites.id', 'sites.uuid', 'sites.title', 'sites.is_published', 'brands.name as brand_name', 'brands.uuid as brand_uuid'])
+            ->map(fn (Site $site) => $this->row('site', $site->uuid, $site->title, route('sites.edit', $site, false), [
                 'brand' => $site->brand_name,
                 'status' => $site->is_published ? 'Publicado' : 'Borrador',
             ]))->all();
@@ -195,8 +195,8 @@ class GlobalSearch
     {
         return SmartLink::ownedBy($user)->leftJoin('brands', 'brands.id', '=', 'smart_links.brand_id')
             ->whereLikeEscaped('smart_links.title', $term)->orderByDesc('smart_links.id')->limit(self::PER_TYPE)
-            ->get(['smart_links.id', 'smart_links.brand_id', 'smart_links.title', 'smart_links.published', 'brands.name as brand_name'])
-            ->map(fn (SmartLink $link) => $this->row('smartlink', $link->id, $link->title, route('smartlinks.index', ['brand_id' => $link->brand_id], false), [
+            ->get(['smart_links.id', 'smart_links.uuid', 'smart_links.brand_id', 'smart_links.title', 'smart_links.published', 'brands.name as brand_name', 'brands.uuid as brand_uuid'])
+            ->map(fn (SmartLink $link) => $this->row('smartlink', $link->uuid, $link->title, route('smartlinks.index', ['brand_id' => $link->brand_uuid], false), [
                 'brand' => $link->brand_name,
                 'status' => $link->published ? 'Publicado' : 'Sin publicar',
             ]))->all();
@@ -210,9 +210,9 @@ class GlobalSearch
 
     /**
      * @param  array{brand?: ?string, date?: ?string, status?: ?string, external?: bool}  $context
-     * @return array{type: string, id: int, title: string, brand: ?string, date: ?string, status: ?string, url: string, external: bool}
+     * @return array{type: string, id: string, title: string, brand: ?string, date: ?string, status: ?string, url: string, external: bool}
      */
-    private function row(string $type, int $id, string $title, string $url, array $context = []): array
+    private function row(string $type, string $id, string $title, string $url, array $context = []): array
     {
         return ['type' => $type, 'id' => $id, 'title' => $title, 'brand' => $context['brand'] ?? null, 'date' => $context['date'] ?? null,
             'status' => $context['status'] ?? null, 'url' => $url, 'external' => $context['external'] ?? false];

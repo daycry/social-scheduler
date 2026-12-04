@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed — Public resource identifiers
 
 - **Breaking change.** Web routes, the API, MCP, webhook payloads, and Studio document references use UUID v7 strings for public resource identifiers. Integer identifiers are no longer accepted. Old email links and bookmarks that contain an integer identifier stop working.
+- The remaining web and API routes that expect a UUID return 404 for malformed identifiers before checking authentication. This includes the route for marking a notification as read.
 
 ### Added — Studio masks and perspective
 

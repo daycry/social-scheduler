@@ -1,7 +1,7 @@
 ---
 spec: public-uuid
 descripcion: Que los identificadores visibles en URL web, API, MCP y webhooks sean UUID v7; el id entero queda como PK y FK internas.
-estado: borrador
+estado: implementada
 creado: 2026-12-03
 plan: improvement-plan.md
 ---

@@ -18,7 +18,7 @@ generacion:
 | | |
 |---|---|
 | **Fecha** | 2026-12-03 |
-| **Estado** | borrador |
+| **Estado** | completado |
 | **Tipo** | Refactor transversal / seguridad |
 | **Prioridad** | Media (se ejecuta al cerrar studio-canva-parity: ambas tocan las herramientas MCP) |
 | **Responsable** | daycry |

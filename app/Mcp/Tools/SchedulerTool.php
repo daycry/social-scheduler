@@ -21,6 +21,7 @@ use InvalidArgumentException;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Sanctum\Exceptions\MissingAbilityException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
 
@@ -88,6 +89,11 @@ abstract class SchedulerTool extends Tool
 
         try {
             $result = $this->run($request, $user);
+        } catch (MissingAbilityException $e) {
+            $reason = 'Falta el permiso '.implode(', ', $e->abilities());
+            $audit->record($user, $action, AuditLog::DENIED, $this->resource(), $resourceId, $reason);
+
+            return Response::error('403: '.$reason.'.');
         } catch (NotOwned $e) {
             $audit->record($user, $action, AuditLog::DENIED, $e->resource, $e->id, $e->crossUser ? 'Recurso de otro usuario' : 'Recurso inexistente');
 

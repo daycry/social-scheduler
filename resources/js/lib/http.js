@@ -11,7 +11,7 @@ const defaultAppUrl = 'http://localhost/';
 /** @typedef {(data: HttpErrorData | null, status: number) => string | null | undefined} ErrorMessage */
 /** @typedef {{json?: unknown, body?: BodyInit, signal?: AbortSignal, headers?: HeadersInit, csrf?: () => string, fetchImpl?: typeof fetch}} SessionOptions */
 /** @typedef {{headers?: HeadersInit, session?: boolean, csrf: () => string, fetchImpl: typeof fetch, signal?: AbortSignal, onProgress?: (bytes: number) => void}} PutOptions */
-/** @typedef {Omit<SessionOptions, 'body' | 'headers' | 'json'> & {storeUrl?: string, completeUrl?: (id: string) => string, onProgress?: (loaded: number, size: number) => void, onStatus?: (status: string) => void, errorDetails?: (data: HttpErrorData | null) => string}} UploadOptions */
+/** @typedef {Omit<SessionOptions, 'body' | 'headers' | 'json'> & {storeUrl?: string, completeUrl?: (id: string) => string, onProgress?: (loaded: number, size: number) => void, onStatus?: (status: string) => void, onInitiated?: (id: string) => void, errorDetails?: (data: HttpErrorData | null) => string}} UploadOptions */
 
 export class HttpError extends Error {
     /**
@@ -31,7 +31,10 @@ export class HttpError extends Error {
 
 export function readXsrfCookie(cookie = globalThis.document?.cookie ?? '') {
     const prefix = xsrfCookieName + '=';
-    const token = cookie.split(';').map(part => part.trimStart()).find(part => part.startsWith(prefix));
+    const token = cookie
+        .split(';')
+        .map((part) => part.trimStart())
+        .find((part) => part.startsWith(prefix));
     if (!token) return '';
     try {
         return decodeURIComponent(token.slice(prefix.length));
@@ -60,7 +63,11 @@ function sessionHeaders(headers, csrf) {
 }
 
 /** @param {string} method @param {string | URL} url @param {SessionOptions} [options] */
-export async function sessionFetch(method, url, { json, body, signal, headers, csrf = readXsrfCookie, fetchImpl = globalThis.fetch } = {}) {
+export async function sessionFetch(
+    method,
+    url,
+    { json, body, signal, headers, csrf = readXsrfCookie, fetchImpl = globalThis.fetch } = {},
+) {
     if (!sameOrigin(url)) throw new Error('La petición de sesión debe usar el origen de la aplicación.');
     if (json !== undefined && body !== undefined) throw new TypeError('Usa un solo cuerpo por petición.');
     const outgoing = sessionHeaders(headers, csrf);
@@ -87,7 +94,10 @@ export async function readJson(response) {
 
 /** @param {HttpErrorData | null | undefined} data */
 export function fieldErrorDetails(data) {
-    return Object.values(data?.errors ?? {}).flat().filter(value => typeof value === 'string').join(' ');
+    return Object.values(data?.errors ?? {})
+        .flat()
+        .filter((value) => typeof value === 'string')
+        .join(' ');
 }
 
 /** @param {JsonResponse} response @param {ErrorMessage} [errorMessage] */
@@ -119,22 +129,25 @@ function putWithProgress(url, body, headers, signal, onProgress) {
         const xhr = new XMLHttpRequest();
         const abort = () => xhr.abort();
         /** @param {() => void} callback */
-        const finish = callback => {
+        const finish = (callback) => {
             signal?.removeEventListener('abort', abort);
             xhr.upload.onprogress = null;
             callback();
         };
         xhr.open('PUT', url);
         for (const [name, value] of headers) xhr.setRequestHeader(name, value);
-        xhr.upload.onprogress = event => {
+        xhr.upload.onprogress = (event) => {
             if (event.lengthComputable) onProgress(event.loaded);
         };
-        xhr.onload = () => finish(() => resolve({
-            ok: xhr.status >= 200 && xhr.status < 300,
-            status: xhr.status,
-            headers: { get: name => xhr.getResponseHeader(name) },
-            json: async () => JSON.parse(xhr.responseText),
-        }));
+        xhr.onload = () =>
+            finish(() =>
+                resolve({
+                    ok: xhr.status >= 200 && xhr.status < 300,
+                    status: xhr.status,
+                    headers: { get: (name) => xhr.getResponseHeader(name) },
+                    json: async () => JSON.parse(xhr.responseText),
+                }),
+            );
         xhr.onerror = () => finish(() => reject(new TypeError('Error de red durante la subida.')));
         xhr.onabort = () => finish(() => reject(signal?.reason ?? new DOMException('Subida cancelada.', 'AbortError')));
         signal?.addEventListener('abort', abort, { once: true });
@@ -161,49 +174,67 @@ async function putMedia(url, body, { headers, session = false, csrf, fetchImpl, 
         return putWithProgress(url, body, outgoing, signal, onProgress);
     }
     const response = await fetchImpl(url, {
-        method: 'PUT', body, headers: outgoing, signal,
-        credentials: session ? 'same-origin' : 'omit', redirect: 'error',
+        method: 'PUT',
+        body,
+        headers: outgoing,
+        signal,
+        credentials: session ? 'same-origin' : 'omit',
+        redirect: 'error',
     });
     if (response.ok) onProgress?.(body.size);
     return response;
 }
 
 /** @param {File} file @param {UploadOptions} [options] */
-export async function uploadMedia(file, {
-    storeUrl = route('media.store'),
-    completeUrl = id => route('media.complete', id),
-    signal,
-    onProgress,
-    onStatus = () => {},
-    errorDetails,
-    csrf = readXsrfCookie,
-    fetchImpl = globalThis.fetch,
-} = {}) {
+export async function uploadMedia(
+    file,
+    {
+        storeUrl = route('media.store'),
+        completeUrl = (id) => route('media.complete', id),
+        signal,
+        onProgress,
+        onStatus = () => {},
+        onInitiated,
+        errorDetails,
+        csrf = readXsrfCookie,
+        fetchImpl = globalThis.fetch,
+    } = {},
+) {
     const transport = { signal, csrf, fetchImpl };
     /** @type {((bytes: number) => void) | undefined} */
-    const report = onProgress ? bytes => onProgress(bytes, file.size) : undefined;
+    const report = onProgress ? (bytes) => onProgress(bytes, file.size) : undefined;
     /** @param {string} fallback @returns {ErrorMessage} */
-    const mediaError = fallback => data => errorDetails?.(data) || data?.message || data?.asset?.error || fallback;
+    const mediaError = (fallback) => (data) => errorDetails?.(data) || data?.message || data?.asset?.error || fallback;
     onStatus('Preparando el archivo…');
-    const { asset, upload } = /** @type {MediaUploadStart} */ (await requestJson('POST', storeUrl, {
-        ...transport,
-        json: { name: file.name, mime: file.type, size: file.size },
-        errorMessage: mediaError('No se pudo preparar la subida.'),
-    }));
+    const { asset, upload } = /** @type {MediaUploadStart} */ (
+        await requestJson('POST', storeUrl, {
+            ...transport,
+            json: { name: file.name, mime: file.type, size: file.size },
+            errorMessage: mediaError('No se pudo preparar la subida.'),
+        })
+    );
 
+    onInitiated?.(asset.id);
     let ready;
     if (upload.mode === 'local') {
         onStatus('Subiendo el archivo…');
         const response = await putMedia(upload.url, file, {
-            ...transport, session: true, headers: file.type ? { 'Content-Type': file.type } : undefined, onProgress: report,
+            ...transport,
+            session: true,
+            headers: file.type ? { 'Content-Type': file.type } : undefined,
+            onProgress: report,
         });
         await assertOk(response, mediaError('La subida fue rechazada.'));
-        ready = (/** @type {MediaUploadResult | null} */ (await readJson(response)))?.asset;
+        ready = /** @type {MediaUploadResult | null} */ (await readJson(response))?.asset;
     } else {
         const parts = [];
         if (upload.mode === 'single') {
             onStatus('Subiendo el archivo…');
-            const response = await putMedia(upload.url, file, { ...transport, headers: upload.headers, onProgress: report });
+            const response = await putMedia(upload.url, file, {
+                ...transport,
+                headers: upload.headers,
+                onProgress: report,
+            });
             if (!response.ok) throw new HttpError('El almacenamiento rechazó la subida.', response.status);
         } else if (upload.mode === 'multipart') {
             let done = 0;
@@ -212,10 +243,12 @@ export async function uploadMedia(file, {
                 const body = file.slice(start, Math.min(start + upload.part_size, file.size));
                 onStatus(`Subiendo parte ${part.number} de ${upload.parts.length}…`);
                 const response = await putMedia(part.url, body, {
-                    ...transport, onProgress: report ? bytes => report(done + bytes) : undefined,
+                    ...transport,
+                    onProgress: report ? (bytes) => report(done + bytes) : undefined,
                 });
                 const etag = response.headers.get('ETag');
-                if (!response.ok || !etag) throw new HttpError('No se pudo confirmar una parte de la subida.', response.status);
+                if (!response.ok || !etag)
+                    throw new HttpError('No se pudo confirmar una parte de la subida.', response.status);
                 parts.push({ number: part.number, etag });
                 done += body.size;
             }
@@ -223,13 +256,17 @@ export async function uploadMedia(file, {
             throw new HttpError('El modo de subida no está disponible.', 422);
         }
         onStatus('Validando el archivo…');
-        const data = /** @type {MediaUploadResult | null} */ (await requestJson('POST', completeUrl(asset.id), {
-            ...transport, json: upload.mode === 'multipart' ? { parts } : {},
-            errorMessage: mediaError('No se pudo completar la subida.'),
-        }));
+        const data = /** @type {MediaUploadResult | null} */ (
+            await requestJson('POST', completeUrl(asset.id), {
+                ...transport,
+                json: upload.mode === 'multipart' ? { parts } : {},
+                errorMessage: mediaError('No se pudo completar la subida.'),
+            })
+        );
         ready = data?.asset;
     }
 
-    if (ready?.status !== 'listo') throw new HttpError(ready?.error || 'El fichero no es válido.', 422, { asset: ready });
+    if (ready?.status !== 'listo')
+        throw new HttpError(ready?.error || 'El fichero no es válido.', 422, { asset: ready });
     return ready;
 }

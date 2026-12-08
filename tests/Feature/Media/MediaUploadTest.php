@@ -10,6 +10,7 @@ use Aws\CommandInterface;
 use Aws\MockHandler;
 use Aws\Result;
 use Aws\S3\S3Client;
+use GuzzleHttp\Promise\FulfilledPromise;
 use Illuminate\Support\Facades\Storage;
 use Psr\Http\Message\RequestInterface;
 
@@ -226,4 +227,33 @@ test('MediaUpload: ffprobe real extrae duracion, dimensiones y fps de un video g
 
     expect($done->status)->toBe('listo')->and($done->width)->toBe(320)->and($done->height)->toBe(240)
         ->and($done->fps)->toBe(25.0)->and($done->duration)->toBeGreaterThan(1.9)->and($done->codec)->toBe('h264');
+});
+
+test('MediaUpload: al rotar el disco cancela el multipart en su bucket original', function () {
+    config(['filesystems.disks.local.bucket' => 'original', 'filesystems.disks.nuevo.bucket' => 'nuevo']);
+    $calls = new ArrayObject;
+    $client = new S3Client(['region' => 'auto', 'version' => 'latest', 'credentials' => ['key' => 'test', 'secret' => 'test'],
+        'handler' => function (CommandInterface $command) use ($calls) {
+            $calls[] = [$command->getName(), $command['Bucket'], $command['Key'], $command['UploadId']];
+
+            return new FulfilledPromise(new Result);
+        }]);
+    app()->instance(MediaStorage::class, new class($client) extends MediaStorage
+    {
+        public function __construct(private S3Client $s3) {}
+
+        public function client(): S3Client
+        {
+            return $this->s3;
+        }
+
+        public function isS3(): bool
+        {
+            return $this->diskName() === 'local';
+        }
+    });
+    $media = MediaAsset::factory()->for($this->user)->create(['disk' => 'local', 'upload_id' => 'pendiente']);
+    config(['filesystems.media' => 'nuevo']);
+    app(MediaUploadService::class)->delete($media);
+    expect($calls->getArrayCopy())->toBe([['AbortMultipartUpload', 'original', $media->path, 'pendiente']]);
 });

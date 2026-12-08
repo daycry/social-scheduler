@@ -2,19 +2,22 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\CompleteMediaRequest;
+use App\Http\Requests\DestroyMediaRequest;
+use App\Http\Requests\ImportDriveMediaRequest;
+use App\Http\Requests\ImportMediaUrlRequest;
+use App\Http\Requests\ListMediaRequest;
+use App\Http\Requests\StoreMediaRequest;
 use App\Models\MediaAsset;
-use App\Services\Media\DriveFileSource;
 use App\Services\Media\UnsafeUrlException;
 use App\Services\MediaListing;
 use App\Services\MediaStorage;
 use App\Services\MediaUploadService;
 use App\Services\Studio\StudioAudioProbeUnavailable;
-use App\Support\CursorPage;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -29,21 +32,17 @@ class MediaController extends Controller
     ) {}
 
     /** Media lista del usuario (selector del compositor y biblioteca), con el contrato de cursor comun de la API v1. */
-    public function index(Request $request, MediaListing $listing): JsonResponse
+    public function index(ListMediaRequest $request, MediaListing $listing): JsonResponse
     {
-        $data = $request->validate(CursorPage::RULES + ['status' => ['nullable', Rule::in(MediaListing::STATUSES)], 'kind' => ['nullable', Rule::in(MediaListing::KINDS)]]);
+        $data = $request->validated();
 
         return response()->json($listing->page($request->user(), $data['status'] ?? null, $data['limit'] ?? null, $data['cursor'] ?? null, web: true, kind: $data['kind'] ?? null));
     }
 
     /** Registra el asset y devuelve las URLs prefirmadas (single/multipart) o el modo local. */
-    public function store(Request $request): JsonResponse
+    public function store(StoreMediaRequest $request): JsonResponse
     {
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'mime' => ['required', 'string', 'max:100'],
-            'size' => ['required', 'integer', 'min:1'],
-        ]);
+        $data = $request->validated();
 
         try {
             $result = $this->uploads->initiate($request->user(), $data['name'], $data['mime'], (int) $data['size']);
@@ -60,9 +59,9 @@ class MediaController extends Controller
     }
 
     /** Importa media desde una URL publica (C-04a): valida con `UrlGuard`, responde 202 con el asset `pendiente` y descarga en la cola `media`. */
-    public function importUrl(Request $request): JsonResponse
+    public function importUrl(ImportMediaUrlRequest $request): JsonResponse
     {
-        $data = $request->validate(['url' => ['required', 'string', 'max:2048']]);
+        $data = $request->validated();
 
         try {
             $asset = $this->uploads->importFromUrl($request->user(), $data['url']);
@@ -77,14 +76,9 @@ class MediaController extends Controller
      * Importa un fichero de Google Drive (C-04b) con el token del Picker. Solo se acepta si el Picker esta configurado (clave, app id y client id).
      * El token no se guarda: viaja cifrado en el job y caduca en 1 h.
      */
-    public function importDrive(Request $request): JsonResponse
+    public function importDrive(ImportDriveMediaRequest $request): JsonResponse
     {
-        abort_unless(DriveFileSource::pickerConfigured(), 404);
-
-        $data = $request->validate([
-            'file_id' => ['required', 'string', 'regex:/^[A-Za-z0-9_-]{1,128}$/'],
-            'access_token' => ['required', 'string', 'max:4096'],
-        ]);
+        $data = $request->validated();
 
         try {
             $asset = $this->uploads->importFromDrive($request->user(), $data['file_id'], $data['access_token']);
@@ -119,11 +113,9 @@ class MediaController extends Controller
     }
 
     /** Cierra la subida (multipart) y extrae los metadatos. */
-    public function complete(Request $request, MediaAsset $asset): JsonResponse
+    public function complete(CompleteMediaRequest $request, MediaAsset $asset): JsonResponse
     {
-        $this->authorize('update', $asset);
-
-        $data = $request->validate(MediaUploadService::COMPLETE_RULES);
+        $data = $request->validated();
 
         try {
             $asset = $this->uploads->completeClientUpload($asset, $data['parts'] ?? []);
@@ -172,12 +164,12 @@ class MediaController extends Controller
         return response()->download($disk->path($asset->path), $asset->original_name, ['Content-Type' => $asset->mime, 'X-Content-Type-Options' => 'nosniff'])->setPrivate();
     }
 
-    public function destroy(MediaAsset $asset): JsonResponse
+    public function destroy(DestroyMediaRequest $request, MediaAsset $asset): JsonResponse
     {
-        $this->authorize('delete', $asset);
-
+        $data = $request->validated();
+        $brand = isset($data['brand_id']) ? $this->uploads->brandFor($request->user(), $data['brand_id']) : null;
         try {
-            $this->uploads->delete($asset);
+            $this->uploads->delete($asset, $brand);
         } catch (\DomainException $e) {
             return response()->json(['message' => $e->getMessage()], 409);
         } catch (StudioAudioProbeUnavailable $e) {

@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\Http\Requests\BrandRequest;
 use App\Models\Brand;
 use App\Models\MediaAsset;
+use App\Models\Studio\BrandKit;
 use App\Services\BrandService;
 use App\Services\Studio\StudioEditor;
+use App\Services\Studio\StudioWatermark;
 use App\Support\PublicId;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\RedirectResponse;
@@ -52,7 +54,7 @@ class BrandController extends Controller
         return Inertia::render('Brands/Show', [
             'brand' => $brand,
             'activeTab' => $identity ? 'identity' : 'overview',
-            'identity' => $identity ? $editor->identityProps($request->user(), $brand) : null,
+            'identity' => $identity ? $editor->identityProps($request->user(), $brand) + ['maxLogos' => BrandKit::MAX_LOGOS, 'imageUploadMimes' => config('media.allowed_mimes.image'), 'watermarkLimits' => StudioWatermark::logoLimits()] : null,
         ]);
     }
 

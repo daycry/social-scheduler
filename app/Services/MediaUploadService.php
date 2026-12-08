@@ -3,7 +3,11 @@
 namespace App\Services;
 
 use App\Jobs\ImportRemoteMedia;
+use App\Models\Brand;
 use App\Models\MediaAsset;
+use App\Models\Studio\DesignExport;
+use App\Models\Studio\DesignRevision;
+use App\Models\Studio\StudioAsset;
 use App\Models\User;
 use App\Services\Media\DriveFileSource;
 use App\Services\Media\GiphySource;
@@ -12,10 +16,12 @@ use App\Services\Media\UrlSource;
 use App\Services\Studio\StudioAudioFiles;
 use App\Services\Studio\StudioAudioProbe;
 use App\Services\Studio\StudioAudioProbeUnavailable;
+use App\Services\Studio\StudioCollab;
 use Aws\Exception\AwsException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use RuntimeException;
@@ -375,6 +381,11 @@ class MediaUploadService
         return $meta + ['size' => $size, 'status' => MediaAsset::STATUS_READY, 'upload_id' => null, 'error' => null];
     }
 
+    public function brandFor(User $user, string $uuid): Brand
+    {
+        return Brand::ownedBy($user)->where('uuid', $uuid)->firstOrFail();
+    }
+
     /**
      * Borra el registro y despues el fichero (cancela el multipart pendiente si lo hubiera). La comprobacion de
      * «sin publicaciones» y el borrado de la fila van en UNA transaccion con la fila bloqueada: una publicacion que
@@ -383,24 +394,41 @@ class MediaUploadService
      *
      * @throws \DomainException si la media la usa alguna publicacion.
      */
-    public function delete(MediaAsset $asset): void
+    public function delete(MediaAsset $asset, ?Brand $fromBrand = null): void
     {
         $this->guardStudioRender($asset, pendingOnly: true);
-        if ($asset->kind === MediaAsset::KIND_AUDIO && ! $asset->isReady()) {
+        if ($fromBrand === null && $asset->kind === MediaAsset::KIND_AUDIO && ! $asset->isReady()) {
             $this->audioFiles->deletePending($asset);
 
             return;
         }
+        // La revisión crece en serie por diseño. Un máximo global de IDs podría saltarse una
+        // inserción de otro diseño que recibiera un ID menor pero confirmara más tarde.
+        $heads = $fromBrand ? $this->revisionHeads($fromBrand) : [];
+        $matches = $heads ? $this->referencingRevisions($asset, $fromBrand) : [];
+
         try {
-            DB::transaction(function () use ($asset) {
+            DB::transaction(function () use ($asset, $fromBrand, $heads, $matches) {
+                if ($fromBrand !== null) {
+                    Brand::ownedBy($asset->user_id)->lockForUpdate()->findOrFail($fromBrand->id);
+                }
                 $locked = MediaAsset::withoutUserScope()->lockForUpdate()->find($asset->id);
 
                 if ($locked === null) {
                     return; // ya borrada por otra peticion
                 }
 
-                if (($reason = $locked->usageReason()) !== null) {
+                if ($fromBrand !== null) {
+                    // Si cualquier comprobación falla, el rollback también conserva el vínculo.
+                    abort_unless($locked->isReady(), 404);
+                    StudioAsset::ownedBy($locked->user_id)->where('brand_id', $fromBrand->id)->where('media_asset_id', $locked->id)
+                        ->lockForUpdate()->firstOrFail()->delete();
+                }
+                if (($reason = $locked->usageReason($fromBrand)) !== null) {
                     throw new \DomainException($reason);
+                }
+                if ($fromBrand !== null) {
+                    $this->assertUnusedByDesigns($locked, $fromBrand, $heads, $matches);
                 }
 
                 $locked->releasePublishedTargetMedia();
@@ -411,6 +439,48 @@ class MediaUploadService
         }
 
         $this->removeObject($asset);
+    }
+
+    private function revisionHeads(Brand $brand): array
+    {
+        // Incluye los diseños archivados: sus versiones también se pueden restaurar.
+        return DB::table('studio_designs')->where('user_id', $brand->user_id)->where('brand_id', $brand->id)->pluck('revision', 'id')->all();
+    }
+
+    private function referencingRevisions(MediaAsset $asset, Brand $brand, ?int $designId = null, int $after = 0): array
+    {
+        $query = DesignRevision::ownedBy($asset->user_id);
+        if ($designId === null) {
+            $query->whereIn('design_id', DB::table('studio_designs')->where('brand_id', $brand->id)->select('id'));
+        } else {
+            $query->where('design_id', $designId)->where('revision', '>', $after);
+        }
+        $matches = [];
+        foreach ($query->where('document', 'like', '%"'.$asset->uuid.'"%')->select('id', 'document')->lazyById(10) as $revision) {
+            if (in_array($asset->uuid, StudioCollab::assetIds($revision->document), true)) {
+                $matches[] = $revision->id;
+            }
+        }
+
+        return $matches;
+    }
+
+    private function assertUnusedByDesigns(MediaAsset $asset, Brand $brand, array $heads, array $matches): void
+    {
+        $reason = 'El archivo se usa en un diseño de la marca o en su historial.';
+        if ($matches && DesignRevision::ownedBy($asset->user_id)->whereIntegerInRaw('id', $matches)->exists()) {
+            throw new \DomainException($reason);
+        }
+        foreach ($this->revisionHeads($brand) as $id => $revision) {
+            $previous = $heads[$id] ?? 0;
+            if ($revision > $previous && $this->referencingRevisions($asset, $brand, $id, $previous)) {
+                throw new \DomainException($reason);
+            }
+        }
+        if (DesignExport::ownedBy($asset->user_id)->where('brand_id', $brand->id)->whereIn('status', ['pending', 'processing', 'failed'])
+            ->where('options->watermark->logo_id', $asset->uuid)->exists()) {
+            throw new \DomainException('La imagen se usa como marca de agua en una exportación pendiente.');
+        }
     }
 
     /**
@@ -494,15 +564,16 @@ class MediaUploadService
             $files->discardSnapshot($asset);
             $files->deleteStaging($asset);
         }
-        if ($asset->upload_id && $this->storage->isS3()) {
+        $storage = $this->storage->for($asset->disk);
+        if ($asset->upload_id && $storage->isS3()) {
             try {
-                $this->storage->client()->abortMultipartUpload(['Bucket' => $this->storage->bucket(), 'Key' => $asset->path, 'UploadId' => $asset->upload_id]);
-            } catch (\Throwable) {
-                // el multipart ya no existe: nada que cancelar
+                $storage->client()->abortMultipartUpload(['Bucket' => $storage->bucket(), 'Key' => $asset->path, 'UploadId' => $asset->upload_id]);
+            } catch (\Throwable $e) {
+                Log::warning('media.multipart_abort_failed', ['media_id' => $asset->id, 'exception' => $e::class]);
             }
         }
 
-        $this->storage->disk()->delete($asset->path);
+        $storage->disk()->delete($asset->path);
     }
 
     public function invalidate(MediaAsset $asset, string $reason): MediaAsset

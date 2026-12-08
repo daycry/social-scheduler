@@ -312,7 +312,7 @@ class StudioService
         $data = Validator::make($data, ['palette' => ['sometimes', 'array', 'max:50'], 'palette.*' => ['required', 'string'],
             'fonts' => ['sometimes', 'array', 'max:50'], 'fonts.*' => ['required', 'string', 'max:100'],
             'font_ids' => ['sometimes', 'array', 'max:50'], 'font_ids.*' => ['nullable', PublicId::FORMAT],
-            'logos' => ['sometimes', 'array', 'max:30'], 'logos.*' => ['required', PublicId::FORMAT, 'distinct'],
+            'logos' => ['sometimes', 'array', 'list', 'max:'.BrandKit::MAX_LOGOS], 'logos.*' => ['required', PublicId::FORMAT, 'distinct'],
             'guidelines' => ['sometimes', 'nullable', 'string', 'max:10000'], 'voice' => ['sometimes', 'nullable', 'string', 'max:5000'],
             'watermark' => ['sometimes', 'array']])->validate();
         foreach ($data['palette'] ?? [] as $color) {
@@ -325,17 +325,27 @@ class StudioService
                 throw ValidationException::withMessages(['fonts' => ['Indica familias tipográficas sin CSS ni URLs.']]);
             }
         }
+
+        return DB::transaction(function () use ($user, $brand, $data) {
+            Brand::ownedBy($user->id)->lockForUpdate()->findOrFail($brand->id);
+
+            return $this->persistKit($user, $brand, $data);
+        });
+    }
+
+    private function persistKit(User $user, Brand $brand, array $data): array
+    {
+        $current = $this->kit($user, $brand);
         foreach ($data['logos'] ?? [] as $mediaId) {
             try {
                 $asset = $this->assets->ownedByUuid($user, $brand, $mediaId);
             } catch (ModelNotFoundException) {
                 throw ValidationException::withMessages(['logos' => ['Los logos deben estar registrados en esta marca.']]);
             }
-            if ($asset->kind !== 'image') {
-                throw ValidationException::withMessages(['logos' => ['Los logos deben ser imágenes.']]);
+            if ($asset->kind !== MediaAsset::KIND_IMAGE) {
+                throw ValidationException::withMessages(['logos' => ['Elige imágenes de Recursos de esta marca.']]);
             }
         }
-        $current = $this->kit($user, $brand);
         if (! array_key_exists('font_ids', $data) && isset($data['fonts']) && $data['fonts'] !== $current['fonts']) {
             $data['font_ids'] = array_fill(0, count($data['fonts']), null);
         }
@@ -345,22 +355,20 @@ class StudioService
             throw ValidationException::withMessages(['font_ids' => ['Los identificadores deben estar alineados con las familias.']]);
         }
         $ids = array_values(array_unique(array_filter($merged['font_ids'] ?? [], fn ($id) => $id !== null)));
-        DB::transaction(function () use ($user, $brand, $merged, $ids): void {
-            $fonts = StudioFont::ownedBy($user->id)->where('brand_id', $brand->id)->where('status', 'ready')->whereIn('uuid', $ids)->lockForUpdate()->get()->keyBy('uuid');
-            if ($fonts->count() !== count($ids)) {
-                throw ValidationException::withMessages(['font_ids' => ['Las tipografías deben pertenecer a esta marca.']]);
+        $fonts = StudioFont::ownedBy($user->id)->where('brand_id', $brand->id)->where('status', 'ready')->whereIn('uuid', $ids)->lockForUpdate()->get()->keyBy('uuid');
+        if ($fonts->count() !== count($ids)) {
+            throw ValidationException::withMessages(['font_ids' => ['Las tipografías deben pertenecer a esta marca.']]);
+        }
+        foreach ($merged['font_ids'] ?? [] as $index => $id) {
+            if ($id !== null && $fonts[$id]->family !== $merged['fonts'][$index]) {
+                throw ValidationException::withMessages(['font_ids' => ['La familia debe corresponder a la tipografía seleccionada.']]);
             }
-            foreach ($merged['font_ids'] ?? [] as $index => $id) {
-                if ($id !== null && $fonts[$id]->family !== $merged['fonts'][$index]) {
-                    throw ValidationException::withMessages(['font_ids' => ['La familia debe corresponder a la tipografía seleccionada.']]);
-                }
-            }
-            $kit = BrandKit::withoutUserScope()->updateOrCreate(['user_id' => $user->id, 'brand_id' => $brand->id], $merged);
-            DB::table('studio_brand_kit_fonts')->where('kit_id', $kit->id)->delete();
-            foreach ($fonts as $font) {
-                DB::table('studio_brand_kit_fonts')->insert(['kit_id' => $kit->id, 'font_id' => $font->id]);
-            }
-        });
+        }
+        $kit = BrandKit::withoutUserScope()->updateOrCreate(['user_id' => $user->id, 'brand_id' => $brand->id], $merged);
+        DB::table('studio_brand_kit_fonts')->where('kit_id', $kit->id)->delete();
+        foreach ($fonts as $font) {
+            DB::table('studio_brand_kit_fonts')->insert(['kit_id' => $kit->id, 'font_id' => $font->id]);
+        }
 
         return $this->kit($user, $brand);
     }
@@ -433,6 +441,7 @@ class StudioService
      */
     private function snapshot(Design $design, ?int $authorId = null, bool $autosave = false, ?int $kitRevision = null): void
     {
+        $this->assets->lockReferences($design->user_id, $design->brand_id, StudioCollab::assetIds($design->document), 'document');
         $ids = array_unique(array_merge(
             $this->fonts->resolvedIdsFromDocument($design->user_id, $design->brand_id, $design->document),
             array_filter($design->kit_reference['font_ids'] ?? [], fn ($id) => $id !== null),

@@ -10,6 +10,11 @@ use InvalidArgumentException;
 /** Listado de la media de un usuario con el contrato de cursor comun: lo comparten la web, la API v1 y el MCP. */
 class MediaListing
 {
+    public function owned(User $user, string $uuid): MediaAsset
+    {
+        return MediaAsset::ownedBy($user)->where('uuid', $uuid)->firstOrFail();
+    }
+
     public const STATUSES = [MediaAsset::STATUS_READY, MediaAsset::STATUS_PENDING, MediaAsset::STATUS_INVALID, 'todos'];
 
     /** Filtro por tipo. Sin él se listan solo los publicables (imagen y video); `pdf` es la biblioteca de documentos de Canva, que no se publica en ninguna red. */

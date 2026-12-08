@@ -26,6 +26,7 @@ Los cuerpos de los webhooks incluyen UUID v7 en los campos de los recursos, como
 | `POST /posts/{post}/cancel`, `POST /posts/{post}/publish` | `posts:write` | Cancelar la programación (vuelve a borrador) y publicar ya (202). |
 | `GET /media`, `GET /media/{asset}` | `media:read` | Cursor; `status` (`listo` por defecto) y `kind` (`image`, `video`, `pdf`; sin él, solo lo publicable). |
 | `POST /media`, `PUT /media/{asset}/upload`, `POST /media/{asset}/complete`, `POST /media/import-url`, `DELETE /media/{asset}` | `media:write` | Subida en dos pasos (con disco local el binario va a `upload.url`) o importación por URL pública. No devuelve URLs de sesión web; borrar responde `{id, deleted}`. |
+| `DELETE /media/{asset}?brand_id={brand}` | `media:write` y `designs:write` | Borra desde Recursos de esa marca. Si el kit usa la imagen como logotipo o marca de agua, responde 409 con el motivo y conserva el fichero. |
 | `GET /brands/{brand}/comments` | `inbox:read` | Cursor; filtros `network`, `status`, `label`, `assigned`, `unread`. El texto y el autor son de terceros (`untrusted`). |
 | `POST /comments/{comment}/reply` | `inbox:write` | Publica en la red; irreversible. |
 | `POST /brands/{brand}/reports`, `GET /reports/{report}` | `reports:write` | Se encola (202) y se consulta; la descarga es una URL firmada que caduca. |

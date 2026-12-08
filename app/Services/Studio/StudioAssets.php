@@ -77,6 +77,20 @@ class StudioAssets
             + ($asset->source === 'ai' ? ['ai' => $this->aiMeta($asset)] : []);
     }
 
+    /** Mantiene los vínculos hasta confirmar la transacción que guarda una revisión o encola una exportación. */
+    public function lockReferences(int $ownerId, int $brandId, array $uuids, string $field): void
+    {
+        if ($uuids === []) {
+            return;
+        }
+        $links = StudioAsset::ownedBy($ownerId)->where('brand_id', $brandId)
+            ->whereIn('media_asset_id', MediaAsset::ownedBy($ownerId)->whereIn('uuid', $uuids)->select('id'))
+            ->orderBy('media_asset_id')->sharedLock()->pluck('media_asset_id');
+        if ($links->count() !== count($uuids)) {
+            throw ValidationException::withMessages([$field => ['El recurso ha dejado de estar disponible en esta marca.']]);
+        }
+    }
+
     /** Proveedor, modelo y prompt con los que se genero un recurso de IA (T-14); sin datos si el registro no es legible. */
     private function aiMeta(MediaAsset $asset): array
     {

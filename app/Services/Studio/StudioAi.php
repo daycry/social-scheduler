@@ -2,11 +2,11 @@
 
 namespace App\Services\Studio;
 
+use App\Exceptions\OwnershipException;
 use App\Jobs\Studio\RunStudioAiJob;
 use App\Models\Brand;
 use App\Models\MediaAsset;
 use App\Models\Studio\StudioAiJob;
-use App\Models\Studio\StudioAsset;
 use App\Models\User;
 use App\Services\AiAssistant;
 use App\Services\JobFailureNotifier;
@@ -17,6 +17,7 @@ use App\Services\Studio\Ai\AiProviders;
 use App\Services\Studio\Ai\ImageCanvas;
 use App\Services\Studio\Ai\ImageProvider;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -209,7 +210,10 @@ class StudioAi
                         $item['preview_url'] = route('api.studio.assets.file', ['brand' => $brand->uuid, 'media' => $media->uuid], absolute: false);
                     }
                     $outputs[] = $item;
-                } catch (\Throwable) { // Un resultado eliminado de la biblioteca simplemente deja de listarse.
+                } catch (ModelNotFoundException|OwnershipException) {
+                    continue; // El medio ya no está disponible en esta marca.
+                } catch (\Throwable $e) {
+                    Log::warning('studio.ai_output_unavailable', ['media_id' => $id, 'exception' => $e::class]);
                 }
             }
         }
@@ -247,10 +251,10 @@ class StudioAi
             }
             if ($done !== 1) {
                 // Otro proceso (failed() del worker) ya cerro el trabajo como error: no dejar recursos huerfanos.
-                $this->discard($created);
+                $this->discard($created, $brand);
             }
         } catch (\Throwable $e) {
-            $this->discard($created);
+            $this->discard($created, $brand ?? null);
             $code = $e instanceof AiProviderException ? $e->errorCode : ($e instanceof ValidationException ? 'source_unavailable' : 'processing_failed');
             if (! $e instanceof AiProviderException) {
                 Log::warning('studio.ai_job_failed', ['job' => $id, 'exception' => $e::class]);
@@ -264,13 +268,13 @@ class StudioAi
     }
 
     /** @param list<MediaAsset> $media */
-    private function discard(array $media): void
+    private function discard(array $media, ?Brand $brand): void
     {
         foreach ($media as $item) {
             try {
-                StudioAsset::withoutUserScope()->where('media_asset_id', $item->id)->delete();
-                $this->media->delete($item);
-            } catch (\Throwable) { // Conserva lo que ya use una publicacion.
+                $this->media->delete($item, $brand);
+            } catch (\Throwable $e) {
+                Log::warning('studio.ai_discard_failed', ['media_id' => $item->id, 'exception' => $e::class]);
             }
         }
     }
@@ -377,10 +381,7 @@ class StudioAi
             }
             $this->assets->attach($user, $brand, $media->id);
         } catch (\Throwable $e) {
-            try {
-                $this->media->delete($media);
-            } catch (\Throwable) {
-            }
+            $this->discard([$media], null);
 
             throw $e;
         }

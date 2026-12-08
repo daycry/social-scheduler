@@ -348,7 +348,11 @@ curl --fail "$BASE$FILE_URL" -H "Authorization: Bearer $TOKEN" \
 
 `file_url` es una ruta relativa de API que necesita Bearer con `designs:read`. `preview_url` corresponde a la sesión web del editor. El proxy transmite bytes desde el almacenamiento, incluidos recursos R2, sin depender de CORS; admite `Range: bytes=inicio-fin`, rangos abiertos y sufijos. No pegues estas rutas en el documento: usa un elemento como `{"id":"photo","type":"image","asset_id":"01938900-0000-7000-8000-000000000701","x":0,"y":0,"width":1080,"height":1080}` con el ID devuelto.
 
-El kit admite `palette`, `fonts`, `logos`, `guidelines` y `voice`; los campos omitidos se conservan. `guidelines` y `voice` pueden ser `null` para vaciarlos. Los logos son UUID de imágenes propias ya registradas en esa marca.
+El kit admite `palette`, `fonts`, `font_ids`, `logos`, `watermark`, `guidelines` y `voice`. Los campos omitidos se conservan. `guidelines` y `voice` pueden ser `null` para vaciarlos.
+
+Para elegir imágenes existentes, consulta `GET /brands/{brand}/design-assets` y envía sus UUID en `logos` en el orden deseado (hasta 30 imágenes). Incluye el UUID de la marca de agua en esa lista y en `watermark.logo_id`. Para la marca de agua, elige un PNG, JPEG o WebP de hasta 8 MiB y, con la configuración predeterminada, 16 megapíxeles. Identidad muestra el límite de píxeles configurado. La web, el PUT y `manage_brand_kit` guardan la misma identidad. En MCP puedes enviar `{"brand_id":"<UUID de marca>","kit":{"logos":["<UUID de imagen>"],"watermark":{"enabled":true,"logo_id":"<UUID de imagen>"}}}`.
+
+Para borrar una imagen desde Recursos, usa `DELETE /media/{asset}?brand_id={brand}` o la herramienta `delete_media` con `media_id` y `brand_id`. Por API y MCP se necesitan `media:write` y `designs:write`. El conflicto 409 indica si la imagen es logotipo o marca de agua. Retírala de `logos` y, si era la marca de agua, guarda también `watermark.enabled=false` y `watermark.logo_id=null`. Podrás borrarla cuando esté libre en los demás usos. Omitir `brand_id` conserva la protección de los vínculos a Recursos en la biblioteca general.
 
 ```bash
 curl --fail -X PUT "$BASE/api/v1/brands/$BRAND_ID/brand-kit" \
@@ -409,7 +413,7 @@ MP4 y GIF se solicitan por API/MCP y se procesan en la cola database/studio, des
 
 ## MCP: herramientas de diseño y flujo de trabajo
 
-El servidor registra 65 herramientas, incluidas las sociales. `tools/list` devuelve 30 por página por defecto. Si el cliente indica `params.per_page`, el servidor limita la página a 50. Envía cada `nextCursor` como `params.cursor` y acumula las herramientas hasta la respuesta que ya no incluya cursor.
+El servidor registra 66 herramientas, incluidas las sociales. `tools/list` devuelve 30 por página por defecto. Si el cliente indica `params.per_page`, el servidor limita la página a 50. Envía cada `nextCursor` como `params.cursor` y acumula las herramientas hasta la respuesta que ya no incluya cursor.
 
 ```bash
 curl --fail "$BASE/mcp" \

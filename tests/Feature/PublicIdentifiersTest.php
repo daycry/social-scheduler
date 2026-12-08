@@ -173,7 +173,7 @@ test('public identifiers cover the MCP read catalogue and every API v1 GET route
         array_push($tools, ...$page['tools']);
         $cursor = $page['nextCursor'] ?? null;
     } while ($cursor !== null);
-    expect(array_unique(array_column($tools, 'name')))->toHaveCount(65);
+    expect(array_unique(array_column($tools, 'name')))->toHaveCount(66);
     foreach ($tools as $tool) {
         assertModelUuidSchema($tool['inputSchema'], $tool['name']);
     }

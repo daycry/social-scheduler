@@ -3,7 +3,11 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import BaseDialog from '@/Components/BaseDialog.vue';
 import { studioRequest } from '@/Studio/api';
 
-const props = defineProps({ brandId: String, selectedIds: Array, returnFocusTo: Object });
+const props = defineProps({
+    brandId: String, selectedIds: Array, returnFocusTo: Object,
+    filterAsset: Function,
+    emptyMessage: { type: String, default: 'La marca todavía no tiene imágenes ni vídeos en Recursos.' },
+});
 const emit = defineEmits(['select', 'close']);
 const assets = ref([]);
 const query = ref('');
@@ -14,7 +18,8 @@ let request = null;
 
 const visibleAssets = computed(() => {
     const search = query.value.trim().toLocaleLowerCase();
-    return assets.value.filter(asset => ['image', 'video'].includes(asset.kind) && asset.name.toLocaleLowerCase().includes(search));
+    return assets.value.filter(asset => ['image', 'video'].includes(asset.kind)
+        && (!props.filterAsset || props.filterAsset(asset)) && asset.name.toLocaleLowerCase().includes(search));
 });
 
 async function load() {
@@ -68,8 +73,8 @@ onBeforeUnmount(() => request?.abort());
             <p role="alert" class="text-sm text-danger">{{ error }}</p>
             <button type="button" class="btn-secondary mt-2" @click="retry">Reintentar</button>
         </div>
-        <p v-else-if="!visibleAssets.length" class="mt-3 text-sm text-foreground-muted">
-            {{ query ? 'No hay archivos con ese nombre.' : 'La marca todavía no tiene imágenes ni vídeos en Recursos.' }}
+        <p v-else-if="!visibleAssets.length" role="status" class="mt-3 text-sm text-foreground-muted">
+            {{ query ? 'No hay archivos con ese nombre.' : emptyMessage }}
         </p>
         <ul v-else class="mt-3 grid max-h-72 grid-cols-2 gap-3 overflow-y-auto sm:grid-cols-3">
             <li v-for="asset in visibleAssets" :key="asset.id" class="min-w-0">

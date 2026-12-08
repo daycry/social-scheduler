@@ -5,6 +5,7 @@ use App\Models\Brand;
 use App\Models\MediaAsset;
 use App\Models\Studio\Design;
 use App\Models\Studio\StudioAiJob;
+use App\Models\Studio\StudioAsset;
 use App\Models\User;
 use App\Services\Studio\StudioAi;
 use App\Services\Studio\StudioAssets;
@@ -443,4 +444,41 @@ test('el editor solo anuncia la IA al propietario y con algun proveedor configur
     $this->actingAs($this->user)->get('/studio/designs/'.$design->uuid.'/edit')->assertInertia(fn ($page) => $page->where('ai_configured', true));
     config(['studio.ai.providers.openai.key' => '', 'studio.ai.providers.google.key' => '']);
     $this->get('/studio/designs/'.$design->uuid.'/edit')->assertInertia(fn ($page) => $page->where('ai_configured', false));
+});
+
+test('si falla el descarte de IA registra el medio y la clase de excepción', function () {
+    Log::spy();
+    $job = $this->actingAs($this->user)->postJson($this->url, ['kind' => 'generate', 'provider' => 'openai', 'prompt' => 'Un faro'])->assertAccepted()->json('job.id');
+    $id = StudioAiJob::withoutUserScope()->where('uuid', $job)->value('id');
+    Http::fake(['api.openai.com/*' => function () use ($id) {
+        (new RunStudioAiJob($id))->failed(new RuntimeException('timeout'));
+
+        return Http::response(openAiOk());
+    }]);
+    MediaAsset::deleting(fn () => throw new RuntimeException('detalle privado'));
+    app(StudioAi::class)->process($id);
+    $media = MediaAsset::withoutUserScope()->where('source', 'ai')->sole();
+    Log::shouldHaveReceived('warning')->with('studio.ai_discard_failed', ['media_id' => $media->id, 'exception' => RuntimeException::class])->once();
+});
+
+test('el fallo de descarte al registrar la salida también deja contexto sin ocultar el error inicial', function () {
+    Log::spy();
+    Http::fake(['api.openai.com/*' => Http::response(openAiOk())]);
+    StudioAsset::creating(fn () => throw new LogicException('fallo al vincular'));
+    MediaAsset::deleting(fn () => throw new RuntimeException('fallo al borrar'));
+    $job = ($this->run)(['kind' => 'generate', 'provider' => 'openai', 'prompt' => 'Un faro']);
+    $media = MediaAsset::withoutUserScope()->where('source', 'ai')->sole();
+    expect($job->status)->toBe('failed');
+    Log::shouldHaveReceived('warning')->with('studio.ai_job_failed', ['job' => $job->id, 'exception' => LogicException::class])->once();
+    Log::shouldHaveReceived('warning')->with('studio.ai_discard_failed', ['media_id' => $media->id, 'exception' => RuntimeException::class])->once();
+});
+
+test('la lectura de resultados de IA registra un fallo de disco y conserva la lista disponible', function () {
+    Log::spy();
+    Http::fake(['api.openai.com/*' => Http::response(openAiOk(2))]);
+    $job = ($this->run)(['kind' => 'generate', 'provider' => 'openai', 'prompt' => 'Un faro', 'count' => 2]);
+    [$broken, $ready] = $job->output_media_ids;
+    MediaAsset::withoutUserScope()->where('uuid', $broken)->update(['disk' => 'disco-ausente']);
+    $this->getJson($this->url.'/'.$job->uuid)->assertOk()->assertJsonCount(1, 'job.output_assets')->assertJsonPath('job.output_assets.0.id', $ready);
+    Log::shouldHaveReceived('warning')->with('studio.ai_output_unavailable', ['media_id' => $broken, 'exception' => InvalidArgumentException::class])->once();
 });

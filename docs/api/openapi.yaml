@@ -1106,7 +1106,12 @@ paths:
     delete:
       operationId: deleteMedia
       tags: [Media]
-      description: "media:write. Borra un fichero propio que no esté en uso (en uso responde 409)."
+      description: "media:write. Borra un fichero propio libre. Desde Recursos, indica la marca y concede también designs:write. El error 409 identifica el uso en Identidad como logotipo o marca de agua y conserva el fichero."
+      parameters:
+        - in: query
+          name: brand_id
+          description: Marca desde cuyos Recursos se borra el fichero. Un vínculo con otra marca impide el borrado.
+          schema: { type: string, format: uuid }
       responses:
         '200': { description: Borrado, content: { application/json: { schema: { type: object, properties: { id: { type: string, format: uuid }, deleted: { type: boolean } } } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -2279,12 +2284,12 @@ components:
         palette: { type: array, maxItems: 50, items: { type: string } }
         fonts: { type: array, maxItems: 50, items: { type: string, maxLength: 100 } }
         font_ids: { type: array, maxItems: 50, description: UUID alineados con fonts; null indica familia local, items: { type: string, format: uuid, nullable: true } }
-        logos: { type: array, maxItems: 30, items: { type: string, format: uuid } }
+        logos: { type: array, maxItems: 30, uniqueItems: true, description: UUID de imágenes existentes en Recursos de esta marca en el orden del kit, items: { type: string, format: uuid } }
         guidelines: { type: string, nullable: true, maxLength: 10000 }
         voice: { type: string, nullable: true, maxLength: 5000 }
         watermark:
           type: object
-          description: Marca de agua automática de las exportaciones de imagen. `logo_id` debe ser uno de `logos`
+          description: Marca de agua automática de las exportaciones de imagen. `logo_id` debe ser uno de `logos` y ser PNG, JPEG o WebP de hasta 8 MiB y 16 megapíxeles por defecto
           properties:
             enabled: { type: boolean }
             logo_id: { type: string, format: uuid, nullable: true }

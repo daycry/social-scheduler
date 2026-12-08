@@ -258,6 +258,7 @@ function setIdentity(object, element) {
     object.studioTiming = element.timing == null ? null : clone(element.timing);
     object.studioAnimation = element.animation == null ? null : clone(element.animation);
     object.studioAssetId = element.asset_id;
+    object.studioTemplatePhoto = element.template_photo;
     object.studioFontId = element.font_id;
     object.studioFontFamily = element.fontFamily;
     object.studioFontWeight = element.fontWeight;
@@ -321,6 +322,10 @@ export function studioObjectToElement(object, { absolute = false } = {}) {
     if (type === 'line') Object.assign(element, { x1: object.x1, y1: object.y1, x2: object.x2, y2: object.y2 });
     if (type === 'path') element.path = clone(object.path);
     if (type === 'image' || type === 'video') Object.assign(element, { asset_id: object.studioAssetId, cropX: object.cropX ?? 0, cropY: object.cropY ?? 0, filters: clone(object.studioFilters ?? {}) });
+    if (object.studioTemplatePhoto) {
+        delete element.asset_id;
+        element.template_photo = object.studioTemplatePhoto;
+    }
     if (object.studioMask != null) element.mask = clone(object.studioMask);
     if (object.studioPerspective != null) element.perspective = clone(object.studioPerspective);
     if (type === 'video') Object.assign(element, object.studioVideoOptions);
@@ -332,6 +337,14 @@ export function studioObjectToElement(object, { absolute = false } = {}) {
     }
     if (type === 'group') element.elements = object.getObjects().map(child => studioObjectToElement(child));
     return element;
+}
+
+async function imageSource(photo, asset) {
+    // Bundle both sample photos so isolated exports use the same pixels as the editor.
+    if (photo === 'stoneware-cup') return (await import('./template-catalog/stoneware-cup.webp?inline')).default;
+    if (photo === 'desk-before') return (await import('./template-catalog/desk-before.webp?inline')).default;
+    if (photo === 'desk-after') return (await import('./template-catalog/desk-after.webp?inline')).default;
+    return sourceForAsset(asset);
 }
 
 function sourceForAsset(asset) {
@@ -370,7 +383,7 @@ async function videoElement(asset, element, signal) {
     await new Promise((resolve, reject) => {
         const cleanup = () => { clearTimeout(timer); video.removeEventListener('loadeddata', ready); video.removeEventListener('error', failed); signal?.removeEventListener('abort', cancelled); };
         const ready = () => { cleanup(); resolve(); };
-        const failed = () => { cleanup(); reject(new StudioDocumentError(`No se pudo cargar el vídeo ${asset.name ?? asset.id}.`)); };
+        const failed = () => { cleanup(); reject(new StudioDocumentError(`No se pudo cargar el vídeo ${asset?.name ?? photo ?? asset?.id}.`)); };
         const cancelled = () => { cleanup(); video.pause(); video.removeAttribute('src'); reject(new DOMException('Carga cancelada', 'AbortError')); };
         const timer = setTimeout(failed, 20000);
         video.addEventListener('loadeddata', ready, { once: true });
@@ -416,7 +429,8 @@ export async function elementToFabric(element, { assets = new Map(), signal, vid
         case 'image':
         case 'video': {
             const asset = assetMap(assets).get(element.asset_id);
-            if (!asset || asset.status === 'invalido' || asset.status === 'pendiente') throw new StudioDocumentError(`El recurso ${element.asset_id} ya no está disponible en esta marca.`);
+            const photo = element.template_photo;
+            if (!photo && (!asset || asset.status === 'invalido' || asset.status === 'pendiente')) throw new StudioDocumentError(`El recurso ${element.asset_id} ya no está disponible en esta marca.`);
             if (element.type === 'video') {
                 const video = await videoElement(asset, element, signal);
                 videos.push(video);
@@ -427,8 +441,10 @@ export async function elementToFabric(element, { assets = new Map(), signal, vid
                 const timer = setTimeout(() => timeout.abort(), 20000);
                 const cancel = () => timeout.abort();
                 signal?.addEventListener('abort', cancel, { once: true });
-                try { object = await StudioImage.fromURL(sourceForAsset(asset), { signal: timeout.signal }, options); }
-                catch (error) { if (signal?.aborted) throw error; throw new StudioDocumentError(`No se pudo cargar la imagen ${asset.name ?? asset.id}.`); }
+                try {
+                    object = await StudioImage.fromURL(await imageSource(photo, asset), { signal: timeout.signal }, options);
+                }
+                catch (error) { if (signal?.aborted) throw error; throw new StudioDocumentError(`No se pudo cargar la imagen ${asset?.name ?? photo ?? asset?.id}.`); }
                 finally { clearTimeout(timer); signal?.removeEventListener('abort', cancel); }
             }
             try { checkMediaCrop(element, object.getElement()); }
@@ -749,6 +765,36 @@ export async function createStudioCanvas(canvasElement, { document: initialDocum
             try { if (!await commitNextBudget(() => [...serialize(), element], request, () => { canvas.add(object); choose([object]); changed('add'); })) { object.dispose(); return; } }
             catch (error) { object.dispose(); throw error; }
             return element.id;
+        },
+        async replacePhoto(asset) {
+            ready();
+            const [target] = selectedObjects();
+            if (selectedObjects().length !== 1 || target.studioType !== 'image' || target.studioLocked || asset.kind !== 'image') return;
+            const source = studioObjectToElement(target);
+            const { width, height } = asset;
+            if (!(width > 0 && height > 0)) throw new StudioDocumentError('Faltan las dimensiones de la fotografía.');
+            const frameWidth = source.width * source.scaleX, frameHeight = source.height * source.scaleY;
+            const scale = Math.max(frameWidth / width, frameHeight / height);
+            const cropWidth = frameWidth / scale, cropHeight = frameHeight / scale;
+            delete source.template_photo;
+            const next = checked({ ...source, asset_id: asset.id, width: cropWidth, height: cropHeight,
+                cropX: Math.max(0, (width - cropWidth) / 2),
+                cropY: Math.max(0, (height - cropHeight) / 2), scaleX: scale, scaleY: scale });
+            const request = generation, version = mutationVersion;
+            resources.set(asset.id, asset);
+            const replacement = await elementToFabric(next, { assets: resources, signal: controller?.signal });
+            try {
+                const committed = await commitNextBudget(() => serialize().map(item => item.id === next.id ? next : item), request, () => {
+                    const index = canvas.getObjects().indexOf(target);
+                    canvas.discardActiveObject();
+                    canvas.remove(target);
+                    canvas.insertAt(index, replacement);
+                    choose([replacement]);
+                    target.dispose();
+                    changed('replace');
+                }, () => mutationVersion === version && selectedObjects()[0] === target && selectedObjects().length === 1);
+                if (!committed) replacement.dispose();
+            } catch (error) { replacement.dispose(); throw error; }
         },
         async addAsset(asset, patch = {}) {
             ready(); resources.set(asset.id, asset);

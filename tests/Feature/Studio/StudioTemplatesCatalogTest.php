@@ -7,15 +7,15 @@ use App\Services\Studio\StudioTemplatePalette;
 use App\Services\Studio\StudioTemplates;
 use App\Services\Studio\StudioTemplateTheme;
 
-test('el servidor valida los 40 documentos del catálogo compilado sin recursos externos', function () {
+test('el servidor valida los 42 documentos del catálogo compilado sin recursos externos', function () {
     $user = new User;
     $user->id = 1;
     $brand = new Brand;
     $brand->user_id = $user->id;
     $validator = app(StudioDocument::class);
     $catalog = app(StudioTemplates::class)->all();
-    expect($catalog)->toHaveCount(40);
-    expect(array_unique(array_column($catalog, 'name')))->toHaveCount(40);
+    expect($catalog)->toHaveCount(42);
+    expect(array_unique(array_column($catalog, 'name')))->toHaveCount(42);
 
     $ids = [];
     $pages = 0;
@@ -34,7 +34,7 @@ test('el servidor valida los 40 documentos del catálogo compilado sin recursos 
             }
         }
     }
-    expect($pages)->toBe(46);
+    expect($pages)->toBe(53);
     expect(array_unique($ids))->toHaveCount(count($ids));
 });
 

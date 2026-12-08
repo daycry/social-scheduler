@@ -255,7 +255,7 @@ const commonKeys = ['id', 'type', 'name', 'x', 'y', 'width', 'height', 'scaleX',
 const typeKeys = {
     text: ['text', 'fontFamily', 'font_id', 'fontSize', 'fontWeight', 'fontStyle', 'textAlign', 'underline', 'lineHeight', 'charSpacing', 'perspective'],
     rect: ['radius', 'mask', 'perspective'], ellipse: ['mask'], triangle: ['mask'], line: ['x1', 'y1', 'x2', 'y2'], path: ['path', 'mask'], chart: ['chart'], table: ['table'], connector: ['from', 'to', 'route', 'arrow', 'points'],
-    image: ['asset_id', 'cropX', 'cropY', 'filters', 'mask', 'perspective'], video: ['asset_id', 'cropX', 'cropY', 'filters', 'trimStart', 'trimEnd', 'volume', 'muted', 'mask'], group: ['elements'],
+    image: ['template_photo', 'asset_id', 'cropX', 'cropY', 'filters', 'mask', 'perspective'], video: ['asset_id', 'cropX', 'cropY', 'filters', 'trimStart', 'trimEnd', 'volume', 'muted', 'mask'], group: ['elements'],
 };
 export const STUDIO_MASK_ELEMENT_TYPES = Object.freeze(ELEMENT_TYPES.filter(type => typeKeys[type].includes('mask')));
 export const STUDIO_PERSPECTIVE_ELEMENT_TYPES = Object.freeze(ELEMENT_TYPES.filter(type => typeKeys[type].includes('perspective')));
@@ -349,10 +349,18 @@ function normalizeElement(value, path, ids, count, depth) {
         });
     }
     if (type === 'image' || type === 'video') {
-        if (!isPublicId(value.asset_id)) fail(`${path}.asset_id`, 'debe ser un UUID.');
-        result.asset_id = value.asset_id;
+        if (type === 'image' && value.template_photo !== undefined) {
+            if (value.asset_id != null) fail(`${path}.asset_id`, 'selecciona una sola fuente de imagen.');
+            result.template_photo = oneOf(value.template_photo, ['desk-before', 'desk-after', 'stoneware-cup'], `${path}.template_photo`);
+        } else {
+            if (!isPublicId(value.asset_id)) fail(`${path}.asset_id`, 'debe ser un UUID.');
+            result.asset_id = value.asset_id;
+        }
         result.cropX = number(value.cropX, 0, 32000, `${path}.cropX`, 0);
         result.cropY = number(value.cropY, 0, 32000, `${path}.cropY`, 0);
+        if (result.template_photo && (result.cropX >= 768 || result.cropY >= 768)) {
+            fail(path, 'el origen del recorte queda fuera de la fotografía.');
+        }
         // PHP's associative JSON roundtrip represents an empty filter object as an empty list.
         const filters = Array.isArray(value.filters) && value.filters.length === 0 && Object.keys(value.filters).length === 0 ? {} : value.filters ?? {};
         keys(filters, ['brightness', 'contrast', 'saturation', 'blur', 'grayscale', 'sepia', 'invert'], `${path}.filters`);

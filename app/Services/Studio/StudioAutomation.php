@@ -318,7 +318,7 @@ class StudioAutomation
                 $element['fontFamily'] = $fontMap[$element['fontFamily'] ?? 'Arial'];
                 unset($element['font_id']);
             }
-            if ($element['type'] === 'image' && isset($logoMap[$element['asset_id']])) {
+            if ($element['type'] === 'image' && isset($element['asset_id'], $logoMap[$element['asset_id']])) {
                 $asset = $logoMap[$element['asset_id']];
                 if (! $asset->width || ! $asset->height) {
                     throw ValidationException::withMessages(['apply_brand_kit' => ['El logo no tiene dimensiones válidas.']]);

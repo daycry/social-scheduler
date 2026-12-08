@@ -1,4 +1,4 @@
-import { accent, arrow, caps, centered, display, ink, lift, linear, paper, pop, white } from './composition.js';
+import { accent, caps, centered, display, ink, lift, paper, pop, white } from './composition.js';
 
 const listLayouts = {
     square: {
@@ -147,84 +147,24 @@ function poll(page, format) {
 }
 
 const comparisonLayouts = {
-    square: {
-        title: [84, 90, 912, 140],
-        support: [88, 444, 904, 42],
-        panels: [
-            [86, 530, 390, 370],
-            [604, 530, 390, 370],
-        ],
-        arrow: [495, 692, 90, 46],
-        action: [86, 943, 860, 32],
-    },
-    feed: {
-        title: [84, 118, 912, 145],
-        support: [88, 487, 904, 45],
-        panels: [
-            [86, 565, 405, 420],
-            [602, 635, 392, 490],
-        ],
-        arrow: [492, 724, 106, 52],
-        action: [89, 1215, 890, 34],
-    },
-    story: {
-        title: [90, 330, 900, 180],
-        support: [90, 1400, 900, 58],
-        panels: [
-            [90, 790, 392, 532],
-            [598, 850, 392, 532],
-        ],
-        arrow: [501, 990, 78, 42],
-        action: [90, 1522, 900, 40],
-    },
+    square: { title: [84, 76, 912, 128], photosY: 355, support: [84, 865, 900, 42], actionY: 942 },
+    feed: { title: [84, 122, 912, 148], photosY: 478, support: [84, 1040, 900, 48], actionY: 1190 },
+    story: { title: [90, 328, 900, 180], photosY: 779, support: [90, 1390, 900, 58], actionY: 1522 },
 };
 
 function comparison(page, format) {
-    const layout = comparisonLayouts[format];
+    const { title, photosY, support, actionY } = comparisonLayouts[format];
     const draw = page('Antes y después');
     const story = format === 'story';
-    for (const [index, [x, y, w, h]] of layout.panels.entries()) {
-        const after = index === 1;
-        const name = after ? 'Después' : 'Antes';
-        draw.rect(
-            `Panel ${name.toLowerCase()}`,
-            [x, y, w, h],
-            after ? linear(pop, accent, 35) : linear(paper, accent, 140),
-            { shadow: lift },
-        );
-        // El gesto representa los mismos tres objetos en desorden y luego ordenados.
-        const objects = after
-            ? [
-                  [0.56, 0.45, 0],
-                  [0.56, 0.61, 0],
-                  [0.56, 0.77, 0],
-              ]
-            : [
-                  [0.44, 0.44, -15],
-                  [0.56, 0.61, 12],
-                  [0.29, 0.76, -8],
-              ];
-        for (const [left, top, rotation] of objects) {
-            draw.rect('Objeto de la mesa', [x + w * left - 60, y + h * top - 15, 120, 32], after ? white : ink, {
-                rotation,
-                radius: 4,
-                opacity: 0.8,
-            });
-        }
-        draw.rect('Etiqueta girada', [x + 23, y + 31, story ? 254 : 220, story ? 76 : 65], white, {
-            rotation: after ? 4 : -5,
-        });
-        draw.text(name, name.toUpperCase(), [x + 43, y + 42, story ? 232 : 188, story ? 38 : 32], {
-            ...caps,
-            surface: white,
-            rotation: after ? 4 : -5,
-        });
-    }
-    arrow(draw, layout.arrow, ink);
     if (story) draw.text('Antetítulo', 'ORDEN EN CASA', [90, 254, 900, 40], caps);
-    draw.text('Titular', 'Mesa lista', layout.title, { ...display, charSpacing: -45 });
-    draw.text('Apoyo', 'Un cambio en tres gestos.', layout.support);
-    draw.text('Llamada a la acción', 'DESLIZA PARA VER EL CAMBIO', layout.action, { ...caps, color: accent });
+    draw.text('Titular', 'Mesa lista', title, { ...display, charSpacing: -45 });
+    for (const [name, source, x] of [['Antes', 'desk-before', 50], ['Después', 'desk-after', 550]]) {
+        draw.photo('Foto · ' + name, source, x, photosY, 480);
+        draw.rect('Fondo de etiqueta · ' + name, [x + 24, photosY + 388, 310, 72], paper);
+        draw.text(name, name.toUpperCase(), [x + 46, photosY + 400, 263, story ? 38 : 32], caps);
+    }
+    draw.text('Apoyo', 'Un cambio en tres gestos.', support);
+    draw.text('Llamada a la acción', 'GUARDA LA IDEA', [support[0], actionY, 880, story ? 40 : 34], { ...caps, color: accent });
 }
 
 const eventLayouts = {
@@ -317,7 +257,7 @@ export const socialFamilies = [
         key: 'antes-despues',
         family: 'Antes y después',
         category: 'Transformaciones',
-        description: 'Dos estados de una misma escena unidos por una flecha.',
+        description: 'Dos fotos reemplazables con el mismo encuadre y etiquetas editables.',
         palette: ['#173047', '#698da7', '#e8f3f5', '#a8dadd'],
         fonts: { display: 'Space Grotesk', text: 'Inter' },
         weight: 700,

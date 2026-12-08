@@ -109,18 +109,18 @@ test('Studio MCP: native tools are discoverable across tools list pagination', f
         ->and($instructions)->toContain('fontWeight', '100-900', 'preview_design', 'import_url');
 });
 
-test('Studio MCP: create_design creates a three-page system template at revision one', function () {
+test('Studio MCP: create_design creates a multipage system template at revision one', function (string $template, int $pages) {
     [$error, $design] = $this->callTool($this->key, 'create_design', [
-        'brand_id' => $this->brand->uuid, 'name' => 'Ideas de publicación', 'template' => 'educativo-carrusel',
+        'brand_id' => $this->brand->uuid, 'name' => 'Ideas de publicación', 'template' => $template,
     ]);
 
     expect($error)->toBeFalse(is_string($design) ? $design : '')
         ->and($design['revision'])->toBe(1)
         ->and($design['document']['width'])->toBe(1080)
         ->and($design['document']['height'])->toBe(1350)
-        ->and($design['document']['pages'])->toHaveCount(3)
+        ->and($design['document']['pages'])->toHaveCount($pages)
         ->and(array_column($design['document']['pages'][0]['elements'], 'name'))->toContain('Titular', 'Apoyo');
-});
+})->with([['educativo-carrusel', 3], ['resultados-del-mes', 4], ['coleccion-producto', 3]]);
 
 test('Studio MCP: create_design applies the stored brand kit to a system template', function () {
     app(StudioService::class)->updateKit($this->user, $this->brand, [
@@ -272,7 +272,7 @@ test('Studio MCP: create_design advertises preset keys and sizes without relaxin
         ->and($properties['template']['enum'])->toContain('educativo-carrusel')
         ->and($properties['template']['description'])->toContain('educativo-carrusel (Carrusel educativo')
         ->and($create['inputSchema']['required'])->not->toContain('document')
-        ->and($tools)->toHaveCount(65);
+        ->and($tools)->toHaveCount(66);
     $presets = app(StudioPresets::class)->all();
     expect($properties['preset']['enum'])->toBe(array_column($presets, 'key'))
         ->and($properties['document']['required'])->not->toContain('width', 'height')

@@ -18,6 +18,7 @@ use App\Models\SocialAccount;
 use App\Models\User;
 use App\Notifications\FirstCommentFailed;
 use App\Services\SocialAccountService;
+use App\Services\YouTubeDataService;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -128,7 +129,7 @@ class PostFirstComment implements ShouldBeUnique, ShouldQueue
                 $id = $commenter->comment($account, (string) $target->external_id, $text);
             }
 
-            $this->settle($target, FirstCommentStatus::Published, null, $id);
+            YouTubeDataService::whileAuthorized($account, fn () => $this->settle($target, FirstCommentStatus::Published, null, $id));
         } catch (CommentNotAllowedException $e) {
             $this->settle($target, FirstCommentStatus::NotAllowed, $e->getMessage());
         } catch (ScopeMissingException $e) {

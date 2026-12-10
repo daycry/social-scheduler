@@ -210,3 +210,16 @@ for (const [path, prop, method, routeName, args] of [
         assert.deepEqual(panel.requests, []);
     });
 }
+
+test('YouTube explica el borrado y las otras marcas antes de desconectar', async t => {
+    const messages = [];
+    const page = mount(t, 'Pages/Brands/Connections.vue', { brand: { id: 8 } }, {
+        useConfirm: () => ({ message }) => { messages.push(message); return false; },
+    });
+    await page.state.disconnect({ id: 3, name: 'Canal', network: 'youtube', network_label: 'YouTube', shared_channel_brands: ['Taller'] });
+    for (const phrase of ['histórico de estadísticas', 'notas', 'etiquetas', 'respuestas', 'competidores', 'informes', 'exportaciones', 'Reconectar', 'El canal sigue conectado en Taller; para retirar el acceso en Google desconéctalo también allí']) {
+        assert.ok(messages[0].includes(phrase), messages[0]);
+    }
+    await page.state.disconnect({ id: 4, name: 'Cuenta', network: 'tiktok', network_label: 'TikTok' });
+    assert.equal(messages[1], '¿Desconectar TikTok «Cuenta»? Se eliminarán sus credenciales.');
+});

@@ -2,6 +2,7 @@
 @section('title', 'Condiciones del servicio')
 @section('content')
 <h1>Condiciones del servicio</h1>
+<p lang="en"><a href="#youtube-en">Google and YouTube terms in English</a></p>
 <p>{{ config('app.name') }} es una herramienta de uso personal. Al usarla aceptas estas condiciones.</p>
 
 <h2>Uso</h2>
@@ -15,4 +16,5 @@
 
 <h2>Cambios y contacto</h2>
 <p>Estas condiciones pueden actualizarse. Contacto: <a href="mailto:{{ config('legal.contact_email') }}">{{ config('legal.contact_email') }}</a>.</p>
+@include('legal.youtube')
 @endsection

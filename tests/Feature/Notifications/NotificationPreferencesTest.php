@@ -101,7 +101,7 @@ test('respects independent in-app, email and push delivery, including queued not
 test('resolves every app notice type independently at dispatch and at delivery', function () {
     $user = User::factory()->create(['notify_by_mail' => true]);
     $brand = Brand::factory()->for($user)->create();
-    $account = SocialAccount::factory()->for($user)->create(['brand_id' => $brand->id]);
+    $account = SocialAccount::factory()->for($user)->requiresReconnection()->create(['brand_id' => $brand->id]);
     $post = Post::factory()->for($user)->create(['brand_id' => $brand->id]);
     $target = PostTarget::factory()->for($post)->create(['social_account_id' => $account->id]);
     notificationPreferenceDevice($user);

@@ -11,6 +11,7 @@ use App\Models\AccountSnapshot;
 use App\Models\PostMetricSnapshot;
 use App\Models\PostTarget;
 use App\Models\SocialAccount;
+use App\Services\YouTubeDataService;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
@@ -48,8 +49,8 @@ class SnapshotCollector
             $fresh = Metric::blankAccount();
         }
 
-        $snapshot = $this->store($account, $day, $fresh);
-        if ($this->changedForDashboard($snapshot)) {
+        $snapshot = YouTubeDataService::whileAuthorized($account, fn () => $this->store($account, $day, $fresh));
+        if ($snapshot && $this->changedForDashboard($snapshot)) {
             DashboardSnapshotCache::invalidateAfterCommit($account->brand_id);
         }
 
@@ -93,7 +94,10 @@ class SnapshotCollector
         $changed = false;
         try {
             foreach ($pending as $day) {
-                $snapshot = $this->store($account, $day, Metric::clean($byDay[$day->format('Y-m-d')] ?? [], Metric::ACCOUNT));
+                $snapshot = YouTubeDataService::whileAuthorized($account, fn () => $this->store($account, $day, Metric::clean($byDay[$day->format('Y-m-d')] ?? [], Metric::ACCOUNT)));
+                if (! $snapshot) {
+                    break;
+                }
                 $changed = $changed || $this->changedForDashboard($snapshot);
                 $saved++;
             }
@@ -232,18 +236,23 @@ class SnapshotCollector
                 $fresh = Metric::blankPost();
             }
 
-            $existing = PostMetricSnapshot::withoutUserScope()->where('post_target_id', $target->id)->where('date', $today)->first();
+            $stored = YouTubeDataService::whileAuthorized($account, function () use ($account, $target, $today, $fresh) {
+                $existing = PostMetricSnapshot::withoutUserScope()->where('post_target_id', $target->id)->where('date', $today)->first();
 
-            PostMetricSnapshot::withoutUserScope()->updateOrCreate(
-                ['post_target_id' => $target->id, 'date' => $today],
-                [
-                    'user_id' => $target->user_id,
-                    'social_account_id' => $account->id,
-                    'network' => $account->network->value,
-                    'metrics' => self::merge($existing?->metrics ?? [], $fresh, Metric::POST),
-                    'collected_at' => now(),
-                ],
-            );
+                return PostMetricSnapshot::withoutUserScope()->updateOrCreate(
+                    ['post_target_id' => $target->id, 'date' => $today],
+                    [
+                        'user_id' => $target->user_id,
+                        'social_account_id' => $account->id,
+                        'network' => $account->network->value,
+                        'metrics' => self::merge($existing?->metrics ?? [], $fresh, Metric::POST),
+                        'collected_at' => now(),
+                    ],
+                );
+            });
+            if (! $stored) {
+                break;
+            }
             $saved++;
             $slowest = max($slowest, microtime(true) - $t0);
         }

@@ -6,6 +6,7 @@ use App\Models\DataExport;
 use App\Models\MediaAsset;
 use App\Models\Report;
 use App\Models\User;
+use App\Services\ArtifactAccountSources;
 use App\Services\JobFailureNotifier;
 use App\Support\Zip\ZipTooLarge;
 use App\Support\Zip\ZipWriter;
@@ -69,10 +70,18 @@ final class FullExport
      */
     public function run(DataExport $export): void
     {
-        if ($export->status !== DataExport::STATUS_PENDING) {
+        $sources = DB::transaction(function () use ($export) {
+            $sources = ArtifactAccountSources::generations($export->user_id, lock: true);
+            $claimed = DataExport::ownedBy($export->user_id)->whereKey($export->id)->where('status', DataExport::STATUS_PENDING)
+                ->where('in_progress', true)->update(['source_account_ids' => json_encode(array_keys($sources), JSON_THROW_ON_ERROR),
+                    'status' => DataExport::STATUS_PROCESSING, 'started_at' => now(), 'heartbeat_at' => now()]);
+
+            return $claimed ? $sources : null;
+        });
+        if ($sources === null) {
             return;
         }
-        $export->forceFill(['status' => DataExport::STATUS_PROCESSING, 'started_at' => now(), 'heartbeat_at' => now()])->save();
+        $export->refresh();
         try {
             $result = $this->archive($export);
         } catch (ExportAborted) {
@@ -91,11 +100,27 @@ final class FullExport
 
             throw $e;
         }
-        $published = DataExport::withoutUserScope()->whereKey($export->id)->where('in_progress', true)->update($result + [
-            'status' => DataExport::STATUS_READY, 'in_progress' => null, 'error' => null, 'completed_at' => now(), 'expires_at' => now()->addHours((int) config('exports.retention_hours')), 'updated_at' => now(),
-        ]);
-        if ($published === 0) {
-            DataExport::disk()->delete($result['path']);
+        $published = DB::transaction(function () use ($export, $sources, $result) {
+            $current = ArtifactAccountSources::generations($export->user_id, lock: true);
+            $row = DataExport::ownedBy($export->user_id)->whereKey($export->id)->where('in_progress', true);
+            if (array_diff_assoc($sources, $current) !== []) {
+                $active = $row->lockForUpdate()->first();
+                if ($active !== null) {
+                    $this->cancelForSourceChange($active);
+                }
+
+                return false;
+            }
+
+            return $row->update($result + [
+                'status' => DataExport::STATUS_READY, 'in_progress' => null, 'error' => null, 'completed_at' => now(),
+                'expires_at' => now()->addHours((int) config('exports.retention_hours')), 'updated_at' => now(),
+            ]);
+        });
+        if (! $published) {
+            if (! DataExport::disk()->delete($result['path'])) {
+                throw new RuntimeException('No se pudo retirar el ZIP cancelado.');
+            }
 
             return;
         }
@@ -119,6 +144,15 @@ final class FullExport
         @unlink($export->temporaryPath());
         $export->forceFill(['path' => null, 'size' => null, 'file_count' => null, 'completed_at' => now()])->release(DataExport::STATUS_FAILED, $reason);
         $this->notices->fullExport($export, $reason);
+    }
+
+    /** La fila en curso está bloqueada. El generador o la purga se encargan de retirar su fichero. */
+    public function cancelForSourceChange(DataExport $export): void
+    {
+        $reason = 'Una cuenta incluida en la exportación cambió de autorización. Vuelve a solicitar la exportación.';
+        $export->forceFill(['path' => null, 'size' => null, 'file_count' => null, 'completed_at' => now()])
+            ->release(DataExport::STATUS_FAILED, $reason);
+        DB::afterCommit(fn () => $this->notices->fullExport($export, $reason));
     }
 
     private function tooLargeMessage(DataExport $export): string

@@ -5,6 +5,7 @@ namespace App\Connectors\Google;
 use App\Connectors\Data\PublishRequest;
 use App\Connectors\Data\PublishResult;
 use App\Connectors\Exceptions\PublishException;
+use App\Connectors\Exceptions\TransientPublishException;
 use App\Enums\ContentType;
 use App\Models\SocialAccount;
 use Illuminate\Support\Facades\Log;
@@ -70,6 +71,7 @@ class YouTubeVideoStatus
     {
         $tag = YouTubeVideoMetadata::targetTag($request->targetId);
         $found = null;
+        $requireComplete = $request->progress['require_complete_lookup'] ?? false;
 
         try {
             // La lista de subidas de un canal es la playlist cuyo ID sustituye el prefijo UC por UU. Se pagina (de la mas
@@ -117,16 +119,24 @@ class YouTubeVideoStatus
                 $pageToken = $recent['nextPageToken'] ?? null;
 
                 if ($reachedOlder || ! is_string($pageToken) || $pageToken === '') {
+                    $pageToken = null;
                     break;
                 }
             }
         } catch (PublishException $e) {
+            if ($requireComplete) {
+                throw new TransientPublishException('No se pudo comprobar el intento anterior en YouTube.', 'youtube_busqueda_incompleta');
+            }
             Log::notice('youtube.lookup_failed', ['account_id' => $account->id, 'code' => $e->errorCode]);
 
             return null;
         }
 
         if ($found === null) {
+            if ($requireComplete && $pageToken !== null) {
+                throw new TransientPublishException('Quedan vídeos por comprobar en YouTube antes de reintentar.', 'youtube_busqueda_incompleta');
+            }
+
             return null;
         }
 

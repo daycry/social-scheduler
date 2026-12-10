@@ -1,6 +1,6 @@
 # Google Cloud: Picker de Drive y reconexión de YouTube
 
-Guía para activar el botón «Google Drive» del compositor (importar media desde Drive) y para reconectar YouTube con el permiso del primer comentario. El código ya está desplegado: solo faltan los pasos de la consola de Google y las variables de `.env`.
+Guía para activar el botón «Google Drive» del compositor e importar los ficheros que elijas. La solicitud de verificación del cliente de YouTube, los permisos de producción y la migración de cuentas se describen en la [guía de verificación de Google](google-verificacion.md).
 
 Reglas del producto que conviene tener presentes:
 
@@ -43,13 +43,13 @@ Después, `php artisan config:clear` (o `config:cache` en producción). La impor
 
 ## 5. Reconectar YouTube para el primer comentario
 
-El primer comentario de YouTube usa `commentThreads.insert`, que exige el scope `https://www.googleapis.com/auth/youtube.force-ssl`. Los canales conectados antes no lo tienen:
+El primer comentario de YouTube usa `commentThreads.insert`, que exige el permiso `https://www.googleapis.com/auth/youtube.force-ssl`. Si el compositor te pide reconectar para comentar:
 
 1. Entra en *Conexiones* y pulsa **+ Conectar** en la tarjeta de YouTube (el botón «Reconectar» de la cuenta solo aparece si ya figura como no activa; un canal activo sin el permiso nuevo se actualiza con «+ Conectar», que sustituye sus tokens al reconocer la misma cuenta por su identificador).
 2. En la pantalla de Google acepta el permiso nuevo (gestionar comentarios del canal).
-3. **Efecto:** la reconexión sustituye los tokens actuales por unos nuevos con el scope añadido; los anteriores dejan de valer. Las publicaciones ya programadas siguen su curso con la cuenta reconectada.
+3. La aplicación guarda los nuevos tokens en la misma conexión. Las publicaciones programadas siguen asociadas al canal.
 
-Mientras no se reconecte, el control del primer comentario de YouTube avisa «Reconecta el canal para comentar» y el resto de la publicación no se ve afectado. Con la audiencia en *Testing*, los tokens caducan a los 7 días: publica la app («En producción») para que no caduquen.
+Si falta ese permiso, el control del primer comentario avisa «Reconecta el canal para comentar». Para renovar una cuenta que ya tenía los cuatro permisos tras el despliegue, sigue los pasos de [envío, revisión y cuenta ya conectada](google-verificacion.md#4-envío-revisión-y-cuenta-ya-conectada).
 
 ## Comprobación
 

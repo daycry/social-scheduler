@@ -21,6 +21,7 @@ use App\Services\PublishOutcomes;
 use App\Services\PublishRequestFactory;
 use App\Services\QuotaPolicy;
 use App\Services\SocialAccountService;
+use App\Services\YouTubeDataService;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -106,7 +107,7 @@ class PublishPostTarget implements ShouldBeUnique, ShouldQueue
         }
 
         try {
-            $request = $requests->make($target);
+            $request = $requests->make($target, $account);
             $result = null;
 
             // Edicion tras un intento ambiguo: antes de publicar lo nuevo se comprueba si lo VIEJO ya salio (sin duplicar).
@@ -116,8 +117,9 @@ class PublishPostTarget implements ShouldBeUnique, ShouldQueue
                     return;
                 }
 
-                $target->forceFill(['progress' => null]);
-                PostTarget::withoutUserScope()->whereKey($target->id)->update(['progress' => null]);
+                if (! YouTubeDataService::whileAuthorized($account, fn () => $target->forceFill(['progress' => null])->save())) {
+                    return;
+                }
             }
 
             // Idempotencia: si ya hubo un intento (o una referencia externa), la red manda.
@@ -134,15 +136,15 @@ class PublishPostTarget implements ShouldBeUnique, ShouldQueue
 
             $result ??= $publisher->publish($account, $request);
 
-            $this->apply($outcomes, $target, $attempt, $result);
+            YouTubeDataService::whileAuthorized($account, fn () => $this->apply($outcomes, $target, $attempt, $result));
         } catch (ReconnectRequiredException $e) {
-            $this->requireReconnection($accounts, $outcomes, $account, $target, $attempt, $e->getMessage());
+            YouTubeDataService::whileAuthorized($account, fn () => $this->requireReconnection($accounts, $outcomes, $account, $target, $attempt, $e->getMessage()));
         } catch (QuotaExceededException $e) {
-            $quota->apply($target, $e, $attempt);
+            YouTubeDataService::whileAuthorized($account, fn () => $quota->apply($target, $e, $attempt));
         } catch (PermanentPublishException $e) {
-            $outcomes->failed($target, $e->errorCode ?? 'rechazada', $e->getMessage(), $attempt);
+            YouTubeDataService::whileAuthorized($account, fn () => $outcomes->failed($target, $e->errorCode ?? 'rechazada', $e->getMessage(), $attempt));
         } catch (TransientPublishException|ConnectorException $e) {
-            $outcomes->transient($target, $e->getMessage(), $e instanceof TransientPublishException ? $e->errorCode : null, $attempt);
+            YouTubeDataService::whileAuthorized($account, fn () => $outcomes->transient($target, $e->getMessage(), $e instanceof TransientPublishException ? $e->errorCode : null, $attempt));
         } catch (Throwable $e) {
             // Inesperado: no se reintenta en caliente (podria duplicar). Queda `publicando` y lo recupera
             // PublishRecovery, que consulta la red antes de volver a publicar.
@@ -161,6 +163,9 @@ class PublishPostTarget implements ShouldBeUnique, ShouldQueue
         try {
             $found = $publisher->findPublished($account, $requests->makeReconcile($request, $reconcile));
         } catch (PermanentPublishException $e) {
+            if ($reconcile['progress']['require_complete_lookup'] ?? false) {
+                throw $e;
+            }
             Log::notice('publish.reconcile_inconclusive', ['target_id' => $target->id, 'code' => $e->errorCode]);
 
             return false;
@@ -175,12 +180,14 @@ class PublishPostTarget implements ShouldBeUnique, ShouldQueue
         $note = self::EDIT_NOT_APPLIED.($found->note !== null ? ' '.$found->note : '');
         Log::notice('publish.reconciled_before_edit', ['target_id' => $target->id, 'status' => $found->status]);
 
-        if ($found->isPublished()) {
-            $outcomes->published($target, PublishResult::published((string) $found->externalId, $found->url, $found->raw, $note, ($found->progress ?? []) + ['reconciled' => true]), $attempt);
-        } else {
-            $this->startPolling($outcomes, $target, PublishResult::processing((string) $found->reference, $found->raw, $found->progress ?? ['reconciled' => true]), $attempt);
-            PostTarget::withoutUserScope()->whereKey($target->id)->update(['status_note' => mb_substr($note, 0, 300)]);
-        }
+        YouTubeDataService::whileAuthorized($account, function () use ($found, $outcomes, $target, $attempt, $note) {
+            if ($found->isPublished()) {
+                $outcomes->published($target, PublishResult::published((string) $found->externalId, $found->url, $found->raw, $note, ($found->progress ?? []) + ['reconciled' => true]), $attempt);
+            } else {
+                $this->startPolling($outcomes, $target, PublishResult::processing((string) $found->reference, $found->raw, $found->progress ?? ['reconciled' => true]), $attempt);
+                PostTarget::withoutUserScope()->whereKey($target->id)->update(['status_note' => mb_substr($note, 0, 300)]);
+            }
+        });
 
         return true;
     }

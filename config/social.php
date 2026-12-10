@@ -75,11 +75,11 @@ return [
 
     'google' => [
         'scopes' => [
-            'https://www.googleapis.com/auth/youtube',
+            // Data API: publicación, miniaturas, comentarios y lectura del canal.
+            'https://www.googleapis.com/auth/youtube.force-ssl',
+            // Analytics reports.query requiere también acceso de lectura a YouTube.
             'https://www.googleapis.com/auth/youtube.readonly',
             'https://www.googleapis.com/auth/yt-analytics.readonly',
-            /* Primer comentario (commentThreads.insert). Las cuentas conectadas antes deben reconectar. */
-            'https://www.googleapis.com/auth/youtube.force-ssl',
         ],
     ],
 

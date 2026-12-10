@@ -8,7 +8,9 @@ use App\Analytics\Period;
 use App\Connectors\Network;
 use App\Enums\PostStatus;
 use App\Jobs\GenerateReport;
+use App\Models\AccountSnapshot;
 use App\Models\Brand;
+use App\Models\Competitor;
 use App\Models\PostTarget;
 use App\Models\Report;
 use App\Models\ReportTemplate;
@@ -170,32 +172,100 @@ class ReportService
     /** Genera el fichero, lo guarda en el disco de media y marca el informe `ready` (o `failed`). */
     public function generate(Report $report): Report
     {
-        $report->update(['status' => Report::STATUS_PROCESSING, 'error' => null]);
+        $reports = Report::ownedBy($report->user_id)->whereKey($report->id);
+        if (! (clone $reports)->where('status', Report::STATUS_PENDING)->update(['status' => Report::STATUS_PROCESSING, 'source_account_ids' => '[]', 'error' => null])) {
+            return $report;
+        }
 
         try {
             $user = User::findOrFail($report->user_id);
             $brand = Brand::ownedBy($user->id)->findOrFail($report->brand_id);
             $period = Period::make($report->from->format('Y-m-d'), $report->to->format('Y-m-d'));
-            $data = $this->dataset($user, $brand, $period, $period->comparison($report->compare), $report->format === 'pdf' ? $report->blocks : null);
+            $comparison = $period->comparison($report->compare);
+            $data = DB::transaction(function () use ($user, $brand, $period, $comparison, $report, $reports) {
+                $generations = ArtifactAccountSources::generations($user->id, $brand->id);
+                $data = $this->dataset($user, $brand, $period, $comparison, $report->format === 'pdf' ? $report->blocks : null);
+                $ids = $this->sourceAccountIds($user, $brand, $report, $period, $comparison, $data);
+                // Las lecturas del dataset comparten snapshot. Antes de registrar sus fuentes, contrasta la generación vigente.
+                $current = ArtifactAccountSources::generations($user->id, $brand->id, lock: true);
+                if ((clone $reports)->lockForUpdate()->first()?->status !== Report::STATUS_PROCESSING) {
+                    return null;
+                }
+                foreach ($ids as $id) {
+                    if (! isset($current[$id], $generations[$id]) || $current[$id] !== $generations[$id]) {
+                        $report->delete();
+                        Log::notice('report.consent_changed', ['report_id' => $report->id]);
+
+                        return null;
+                    }
+                }
+                $report->forceFill(['source_account_ids' => $ids])->save();
+
+                return $data;
+            });
+            if ($data === null) {
+                return $report;
+            }
 
             $content = $report->format === 'pdf' ? $this->pdf->render($data) : $this->csv($data);
             $path = sprintf('reports/%d/%d.%s', $user->id, $report->id, $report->format);
 
-            if (Storage::disk(config('filesystems.media'))->put($path, $content) === false) {
-                throw new RuntimeException("No se pudo escribir el informe en el disco ({$path}).");
-            }
+            DB::transaction(function () use ($reports, $content, $path, $report) {
+                if ((clone $reports)->lockForUpdate()->first()?->status !== Report::STATUS_PROCESSING) {
+                    return;
+                }
+                if (Storage::disk(config('filesystems.media'))->put($path, $content) === false) {
+                    throw new RuntimeException("No se pudo escribir el informe en el disco ({$path}).");
+                }
 
-            $report->update([
-                'status' => Report::STATUS_READY, 'path' => $path, 'size' => strlen($content), 'generated_at' => now(),
-            ]);
+                $report->forceFill([
+                    'status' => Report::STATUS_READY, 'path' => $path, 'size' => strlen($content), 'generated_at' => now(),
+                ])->save();
+            });
         } catch (\Throwable $e) {
             // El detalle (rutas, SQL, excepciones del render) va al log; el usuario solo ve un mensaje generico.
             Log::error('report.generate_failed', ['report_id' => $report->id, 'error' => $e->getMessage()]);
             report($e);
-            $report->update(['status' => Report::STATUS_FAILED, 'error' => self::GENERIC_ERROR]);
+            (clone $reports)->where('status', Report::STATUS_PROCESSING)->update(['status' => Report::STATUS_FAILED, 'error' => self::GENERIC_ERROR]);
+            $report = $report->fresh() ?? $report;
         }
 
         return $report;
+    }
+
+    /** Procedencia de los bloques que se escriben en el fichero, incluidos los dos periodos de comparación. */
+    private function sourceAccountIds(User $user, Brand $brand, Report $report, Period $period, ?Period $comparison, array $data): array
+    {
+        $classic = $report->format === 'csv' || $report->blocks === null;
+        $sections = $report->format === 'csv' ? PdfRenderer::SECTIONS : (array) config('reports.sections');
+        $types = array_column($report->blocks ?? [], 'type');
+        $metrics = $classic ? array_intersect(['summary', 'networks'], $sections) : array_intersect([ReportBlocks::KPIS, ReportBlocks::EVOLUTION], $types);
+        $ids = collect();
+        if ($metrics !== []) {
+            $snapshots = AccountSnapshot::ownedBy($user->id)->where('brand_id', $brand->id)
+                ->whereIn('network', array_column($data['networks'], 'value'))
+                ->where(function ($dates) use ($period, $comparison) {
+                    $dates->whereBetween('date', [$period->from->toDateString(), $period->to->toDateString()]);
+                    if ($comparison !== null) {
+                        $dates->orWhereBetween('date', [$comparison->from->toDateString(), $comparison->to->toDateString()]);
+                    }
+                });
+            $ids = $snapshots->distinct()->pluck('social_account_id');
+        }
+        if (in_array(ReportBlocks::TOP_POSTS, $classic ? $sections : $types, true)) {
+            $posts = collect($data['networks'])->pluck('posts')->collapse()->pluck('id');
+            $ids = $ids->concat(PostTarget::ownedBy($user->id)->whereIn('uuid', $posts)->distinct()->pluck('social_account_id'));
+        }
+        if (in_array(ReportBlocks::COMPETITORS, $types, true)) {
+            $ids->push($this->competitors->queryAccount($user->id, $brand->id)?->id);
+            $ids = $ids->concat(Competitor::ownedBy($user->id)->where('brand_id', $brand->id)
+                ->where('network', Network::Instagram)->pluck('social_account_id'));
+        }
+        if (in_array(ReportBlocks::ADS, $types, true)) {
+            $ids->push($this->ads->source($user, $brand)?->id);
+        }
+
+        return $ids->filter()->unique()->sort()->values()->all();
     }
 
     /**

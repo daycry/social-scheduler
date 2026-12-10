@@ -3,6 +3,7 @@
 namespace App\Connectors\Google;
 
 use App\Connectors\Contracts\OAuthConnector;
+use App\Connectors\Contracts\RevokesAccessToken;
 use App\Connectors\Data\ConnectionCandidate;
 use App\Connectors\Data\RefreshResult;
 use App\Connectors\Exceptions\ConnectorException;
@@ -18,14 +19,9 @@ use Illuminate\Support\Facades\Log;
 /**
  * Conector de Google para YouTube (Data + Analytics) con cliente HTTP propio.
  *
- * Decision G1 (spike-report.md): consentimiento de Google «En produccion» sin verificar, de modo que
- * el refresh token NO caduca a los 7 dias (el aviso de app no verificada se acepta para uso propio).
- * Si el proyecto siguiera en «Testing», el refresco devolveria `invalid_grant` a los 7 dias y la
- * cuenta pasaria a `requiere_reconexion` (mismo camino que una revocacion).
- *
  * `access_type=offline` + `prompt=consent` son imprescindibles para recibir siempre un refresh token.
  */
-class GoogleConnector implements OAuthConnector
+class GoogleConnector implements OAuthConnector, RevokesAccessToken
 {
     private const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 
@@ -33,11 +29,21 @@ class GoogleConnector implements OAuthConnector
 
     private const CHANNELS_URL = 'https://www.googleapis.com/youtube/v3/channels';
 
-    private const SCOPE_YOUTUBE = 'https://www.googleapis.com/auth/youtube';
-
     public function provider(): string
     {
         return 'google';
+    }
+
+    public function revokeAccessToken(string $accessToken): void
+    {
+        $response = Http::timeout($this->timeout())->asForm()
+            ->post('https://oauth2.googleapis.com/revoke', ['token' => $accessToken]);
+
+        if ($response->successful() || ($response->status() === 400 && $response->json('error') === 'invalid_token')) {
+            return;
+        }
+
+        throw new ConnectorException('Google no pudo revocar el acceso.', $response->status());
     }
 
     public function networks(): array
@@ -73,20 +79,24 @@ class GoogleConnector implements OAuthConnector
             'grant_type' => 'authorization_code',
         ]);
 
-        $scopes = preg_split('/\s+/', trim((string) ($token['scope'] ?? ''))) ?: [];
+        $requested = config('social.google.scopes');
+        // OAuth 2.0 permite omitir scope cuando coincide con la solicitud (RFC 6749, §5.1).
+        $scopes = array_key_exists('scope', $token)
+            ? preg_split('/\s+/', trim((string) $token['scope']), -1, PREG_SPLIT_NO_EMPTY)
+            : $requested;
 
-        if ($scopes !== [''] && $scopes !== [] && ! in_array(self::SCOPE_YOUTUBE, $scopes, true)) {
-            throw new ConnectorException('Falta el permiso de gestion de YouTube. Vuelve a conectar y acepta todos los permisos solicitados.');
+        if (array_diff($requested, $scopes) !== []) {
+            throw new ConnectorException('Faltan permisos de YouTube. Vuelve a conectar el canal y acepta los permisos de publicación, comentarios y estadísticas.');
         }
 
         if (empty($token['refresh_token'])) {
-            throw new ConnectorException('Google no devolvio un token de renovacion. Revoca el acceso de la aplicacion en tu cuenta de Google y vuelve a conectar.');
+            throw new ConnectorException('Google no devolvió un token de renovación. Revoca el acceso de la aplicación en tu cuenta de Google y vuelve a conectar.');
         }
 
         $channels = $this->channels($token['access_token']);
 
         if ($channels === []) {
-            throw new ConnectorException('La cuenta de Google no tiene ningun canal de YouTube. Crea un canal y vuelve a conectar.');
+            throw new ConnectorException('La cuenta de Google no tiene ningún canal de YouTube. Crea un canal y vuelve a conectar.');
         }
 
         $expiresAt = $this->expiry($token);
@@ -99,7 +109,7 @@ class GoogleConnector implements OAuthConnector
             accessToken: $token['access_token'],
             refreshToken: $token['refresh_token'],
             tokenExpiresAt: $expiresAt,
-            scopes: $scopes === [''] ? [] : $scopes,
+            scopes: $scopes,
         ), $channels);
     }
 
@@ -155,6 +165,10 @@ class GoogleConnector implements OAuthConnector
             $response = Http::timeout($this->timeout())->asForm()->acceptJson()->post(self::TOKEN_URL, $form);
         } catch (ConnectionException) {
             throw new ConnectorException('No se pudo contactar con Google. Se reintentara mas tarde.');
+        }
+
+        if ($form['grant_type'] === 'refresh_token' && $response->status() === 400 && $response->json('error') === 'invalid_grant') {
+            throw new YouTubeGrantRevoked('Google ha rechazado el token de renovación (invalid_grant). Reconecta el canal.');
         }
 
         return $this->parse($response);

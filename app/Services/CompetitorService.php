@@ -76,6 +76,11 @@ class CompetitorService
     /** Cuenta propia con la que se consulta a este competidor, o null si su red no la necesita (Bluesky) o no hay ninguna activa. */
     public function accountFor(Competitor $competitor): ?SocialAccount
     {
+        if ($competitor->network === Network::YouTube) {
+            return SocialAccount::ownedBy($competitor->user_id)->where('brand_id', $competitor->brand_id)
+                ->where('network', Network::YouTube)->where('status', SocialAccount::STATUS_ACTIVE)->find($competitor->social_account_id);
+        }
+
         return $this->source($competitor->network)->needsAccount()
             ? $this->queryAccount($competitor->user_id, $competitor->brand_id, $competitor->social_account_id, $competitor->network)
             : null;
@@ -168,9 +173,15 @@ class CompetitorService
         ]);
         $competitor->user_id = $user->id;
         $competitor->brand_id = $brand->id;
-        $competitor->save();
+        $stored = YouTubeDataService::whileAuthorized($account, function () use ($competitor, $profile) {
+            $competitor->save();
+            $this->record($competitor, $profile);
 
-        $this->record($competitor, $profile);
+            return $competitor;
+        });
+        if (! $stored) {
+            throw new PostValidationException(['username' => ['La conexión de YouTube ha cambiado. Vuelve a intentarlo.']]);
+        }
 
         return $competitor;
     }
@@ -226,15 +237,18 @@ class CompetitorService
         }
 
         $rows = $source->media($account, $competitor->username, $competitor->external_id, (int) config('social.competitors.posts_limit', 25));
-        foreach ($rows as $r) {
-            $post = CompetitorPost::withoutUserScope()->firstOrNew(['competitor_id' => $competitor->id, 'external_id' => $r['external_id']]);
-            $post->fill($r);
-            $post->user_id = $competitor->user_id;
-            $post->competitor_id = $competitor->id;
-            $post->save();
-        }
 
-        return count($rows);
+        return (int) YouTubeDataService::whileAuthorized($account, function () use ($competitor, $rows) {
+            foreach ($rows as $r) {
+                $post = CompetitorPost::withoutUserScope()->firstOrNew(['competitor_id' => $competitor->id, 'external_id' => $r['external_id']]);
+                $post->fill($r);
+                $post->user_id = $competitor->user_id;
+                $post->competitor_id = $competitor->id;
+                $post->save();
+            }
+
+            return count($rows);
+        });
     }
 
     /** Actualiza con tope de uso (una vez cada 10 minutos por competidor) y traduce los errores de la red a mensajes legibles. */

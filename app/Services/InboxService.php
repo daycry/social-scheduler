@@ -215,9 +215,14 @@ class InboxService
             }
 
             // `fetch` devuelve lo mas reciente primero; se guarda del mas antiguo al mas nuevo para que los ids crezcan con el tiempo (cursor del MCP).
-            foreach (array_reverse($rows) as $row) {
-                $new += $this->upsert($account, $target, $row) ? 1 : 0;
-            }
+            $new += (int) YouTubeDataService::whileAuthorized($account, function () use ($account, $target, $rows) {
+                $added = 0;
+                foreach (array_reverse($rows) as $row) {
+                    $added += $this->upsert($account, $target, $row) ? 1 : 0;
+                }
+
+                return $added;
+            });
             $slowest = max($slowest, microtime(true) - $t0);
         }
 
@@ -366,7 +371,7 @@ class InboxService
             if ($existing) {
                 return $existing;
             }
-            $reply->save();
+            YouTubeDataService::whileAuthorized($account, fn () => $reply->save());
         } catch (UniqueConstraintViolationException) {
             return InboxComment::withoutUserScope()->where('social_account_id', $account->id)->where('external_id', $id)->first() ?? $reply;
         } catch (Throwable $e) {

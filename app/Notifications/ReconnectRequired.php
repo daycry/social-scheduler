@@ -50,6 +50,12 @@ class ReconnectRequired extends Notification implements ShouldQueue
         return ['database', 'mail'];
     }
 
+    public function shouldSend(object $notifiable, string $channel): bool
+    {
+        return SocialAccount::ownedBy($notifiable->id)->whereKey($this->accountId)
+            ->where('status', SocialAccount::STATUS_RECONNECT)->exists();
+    }
+
     public function toMail(object $notifiable): MailMessage
     {
         $brandUuid = Brand::withoutUserScope()->whereKey($this->brandId)->value('uuid');

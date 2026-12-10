@@ -31,13 +31,15 @@ class DataExport extends Model
 
     public const STATUS_EXPIRED = 'expired';
 
+    protected $hidden = ['source_account_ids'];
+
     protected $fillable = ['user_id', 'status', 'in_progress', 'include_media', 'path', 'size', 'file_count', 'error', 'started_at', 'heartbeat_at', 'completed_at', 'expires_at'];
 
     protected $attributes = ['status' => self::STATUS_PENDING];
 
     protected function casts(): array
     {
-        return ['in_progress' => 'boolean', 'include_media' => 'boolean', 'size' => 'integer', 'file_count' => 'integer', 'started_at' => 'datetime', 'heartbeat_at' => 'datetime', 'completed_at' => 'datetime', 'expires_at' => 'datetime'];
+        return ['source_account_ids' => 'array', 'in_progress' => 'boolean', 'include_media' => 'boolean', 'size' => 'integer', 'file_count' => 'integer', 'started_at' => 'datetime', 'heartbeat_at' => 'datetime', 'completed_at' => 'datetime', 'expires_at' => 'datetime'];
     }
 
     /** Listo y todavía dentro de su plazo de conservación. */

@@ -1,9 +1,12 @@
 <?php
 
+use App\Connectors\Network;
 use App\Jobs\GenerateReport;
+use App\Models\AccountSnapshot;
 use App\Models\AuditLog;
 use App\Models\Brand;
 use App\Models\Report;
+use App\Models\SocialAccount;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Bus;
@@ -131,4 +134,17 @@ it('Reports: limita los informes en curso', function () {
 
     $this->actingAs($this->user)->post(route('reports.store'), ['brand_id' => $this->brand->uuid, 'from' => '2026-10-01', 'to' => '2026-10-31', 'formats' => ['csv']])
         ->assertSessionHasErrors('formats');
+});
+
+test('generated reports record the social accounts included by their blocks', function () {
+    $mine = SocialAccount::factory()->for($this->brand)->network(Network::YouTube)->create();
+    SocialAccount::factory()->for($this->brand)->create(['status' => 'desconectada']);
+    SocialAccount::factory()->for($this->brand)->network(Network::YouTube)->create();
+    AccountSnapshot::withoutUserScope()->create(['user_id' => $mine->user_id, 'brand_id' => $mine->brand_id,
+        'social_account_id' => $mine->id, 'network' => 'youtube', 'date' => '2026-10-19', 'metrics' => ['views' => 42]]);
+    $base = ['brand_id' => $this->brand->uuid, 'from' => '2026-10-01', 'to' => '2026-10-31'];
+    $this->actingAs($this->user)->post(route('reports.store'), $base + ['formats' => ['csv']])->assertSessionHasNoErrors();
+    $this->post(route('reports.store'), $base + ['formats' => ['pdf'], 'blocks' => [['type' => 'text', 'text' => 'Nota']]])->assertSessionHasNoErrors();
+    expect(Report::first()->source_account_ids)->toBe([$mine->id])
+        ->and(Report::latest('id')->first()->source_account_ids)->toBe([]);
 });

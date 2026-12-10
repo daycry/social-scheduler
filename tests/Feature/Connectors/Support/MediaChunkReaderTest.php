@@ -68,7 +68,8 @@ test('MediaChunkReader: en S3/R2 cada trozo es un GetObject con Range; no se des
     expect($ranges[1][1])->toBe('bytes=950-999');
 
     // N4: timeout por peticion (opciones HTTP del comando); sin timeout no se tocan las del disco.
-    expect($http[0])->toBeNull();
+    // El SDK puede añadir sus propias opciones HTTP (p. ej. decode_content); lo que importa es que no ponemos timeout.
+    expect($http[0] ?? [])->not->toHaveKey('timeout');
     $reader->chunk(0, 10, 12.5);
     expect($http[2])->toMatchArray(['timeout' => 12.5]);
 });

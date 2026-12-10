@@ -12,7 +12,7 @@
 #   BACKUP_DIR           carpeta local de respaldos (por defecto: $APP_DIR/storage/backups; fuera de storage/app)
 #   BACKUP_PASSFILE      OBLIGATORIO: fichero (chmod 600, fuera del repo) con la frase de cifrado
 #   BACKUP_DEST          destino externo opcional: ruta montada, usuario@host:ruta (rsync) o rclone:remoto:ruta
-#   BACKUP_KEEP_DAYS     dias que se conservan los respaldos locales (por defecto 14; 0 = no borrar)
+#   BACKUP_KEEP_DAYS     maximo de dias que vive un respaldo local desde su creacion (por defecto 14; 0 = no borrar)
 #   MYSQLDUMP_BIN        binario mysqldump (por defecto: mysqldump)
 # El APP_KEY NO se incluye: guardalo en un gestor de secretos (ver deploy/backup/README.md).
 set -euo pipefail
@@ -143,10 +143,13 @@ mv "$BACKUP_DIR/$MARKER.tmp" "$BACKUP_DIR/$MARKER"
 
 if [ "$BACKUP_KEEP_DAYS" -gt 0 ]; then
     # Rotacion local (y del destino si es una ruta); la del almacenamiento remoto va por su ciclo de vida.
-    find "$BACKUP_DIR" -maxdepth 1 -type f \( -name 'db-*.enc*' -o -name 'media-*.enc*' \) -mtime "+$BACKUP_KEEP_DAYS" -delete
+    # Con la rotacion diaria, borrar lo que supera (N-1) dias asegura que ninguna copia pase de N dias
+    # desde su creacion (`-mtime +N` redondea a dias enteros y las dejaba vivir hasta N+2).
+    ROTATE_MINUTES=$(( (BACKUP_KEEP_DAYS - 1) * 1440 ))
+    find "$BACKUP_DIR" -maxdepth 1 -type f \( -name 'db-*.enc*' -o -name 'media-*.enc*' \) -mmin "+$ROTATE_MINUTES" -delete
     case "${BACKUP_DEST:-}" in
         ""|rclone:*|*:*) ;;
-        *) find "$BACKUP_DEST" -maxdepth 1 -type f \( -name 'db-*.enc*' -o -name 'media-*.enc*' \) -mtime "+$BACKUP_KEEP_DAYS" -delete ;;
+        *) find "$BACKUP_DEST" -maxdepth 1 -type f \( -name 'db-*.enc*' -o -name 'media-*.enc*' \) -mmin "+$ROTATE_MINUTES" -delete ;;
     esac
 fi
 

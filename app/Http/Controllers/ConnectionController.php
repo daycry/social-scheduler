@@ -11,6 +11,9 @@ use App\Connectors\Network;
 use App\Connectors\Pinterest\PinterestConnector;
 use App\Connectors\TikTok\TikTokPublisher;
 use App\Http\Controllers\OAuth\OAuthController;
+use App\Http\Requests\ConnectionPlacesRequest;
+use App\Http\Requests\SelectConnectionsRequest;
+use App\Http\Requests\TikTokDirectPostRequest;
 use App\Models\Brand;
 use App\Models\SocialAccount;
 use App\Services\ConnectionExpiry;
@@ -38,10 +41,14 @@ class ConnectionController extends Controller
 
         $pending = OAuthController::pending($request, $brand);
 
+        $accounts = $this->accounts->listForBrand($request->user(), $brand);
+        $channels = $accounts->where('network', Network::YouTube)->pluck('external_id')->all();
+        $sharedBrands = $this->accounts->sharedChannelBrands($request->user()->id, $brand->id, $channels);
+
         return Inertia::render('Brands/Connections', [
             'brand' => (['id' => $brand->uuid] + $brand->only(['name', 'timezone'])),
             // Lista explicita de campos: los tokens nunca llegan al navegador.
-            'accounts' => $this->accounts->listForBrand($request->user(), $brand)->map(fn (SocialAccount $a) => [
+            'accounts' => $accounts->map(fn (SocialAccount $a) => [
                 'id' => $a->uuid,
                 'network' => $a->network->value,
                 'network_label' => $a->network->label(),
@@ -49,6 +56,7 @@ class ConnectionController extends Controller
                 'auth_kind' => $a->network->authKind(),
                 'name' => $a->name,
                 'username' => $a->username,
+                'shared_channel_brands' => $a->network === Network::YouTube ? ($sharedBrands[$a->external_id] ?? []) : [],
                 'status' => $a->status,
                 'last_error' => $a->last_error,
                 'boards_count' => $a->network === Network::Pinterest ? count((array) ($a->meta['boards'] ?? [])) : null,
@@ -103,11 +111,9 @@ class ConnectionController extends Controller
     }
 
     /** Conecta las cuentas elegidas entre las candidatas pendientes del ultimo OAuth. */
-    public function select(Request $request, Brand $brand): RedirectResponse
+    public function select(SelectConnectionsRequest $request, Brand $brand): RedirectResponse
     {
-        $this->authorize('update', $brand);
-
-        $data = $request->validate(['keys' => ['required', 'array', 'min:1'], 'keys.*' => ['string']]);
+        $data = $request->validated();
         $pending = OAuthController::pending($request, $brand);
 
         if (! $pending) {
@@ -143,13 +149,9 @@ class ConnectionController extends Controller
     }
 
     /** Activa/desactiva Direct Post de una cuenta de TikTok (por defecto desactivado: borrador a la bandeja). */
-    public function directPost(Request $request, Brand $brand, SocialAccount $account): RedirectResponse
+    public function directPost(TikTokDirectPostRequest $request, Brand $brand, SocialAccount $account): RedirectResponse
     {
-        $this->authorize('update', $brand);
-        $this->authorize('disconnect', $account);
-        abort_unless($account->brand_id === $brand->id && $account->network === Network::TikTok, 404);
-
-        $enabled = (bool) $request->validate(['enabled' => ['required', 'boolean']])['enabled'];
+        $enabled = (bool) $request->validated()['enabled'];
         $account->forceFill(['meta' => array_merge($account->meta ?? [], ['direct_post' => $enabled])])->save();
 
         return redirect()->route('brands.connections.index', $brand)->with('success', $enabled
@@ -214,12 +216,9 @@ class ConnectionController extends Controller
      * Busca lugares de Meta para `location_id` (Instagram) y `place` (Facebook) desde el compositor. Con la busqueda restringida o sin
      * permisos responde 422 con el motivo: el compositor deja pegar el id a mano.
      */
-    public function places(Request $request, Brand $brand, SocialAccount $account, PlaceSearch $search): JsonResponse
+    public function places(ConnectionPlacesRequest $request, Brand $brand, SocialAccount $account, PlaceSearch $search): JsonResponse
     {
-        $this->authorize('update', $brand);
-        $this->authorize('disconnect', $account);
-        abort_unless($account->brand_id === $brand->id && in_array($account->network, [Network::Instagram, Network::Facebook], true), 404);
-        $q = trim((string) $request->validate(['q' => ['required', 'string', 'min:2', 'max:100']])['q']);
+        $q = trim((string) $request->validated()['q']);
 
         try {
             return response()->json(['places' => $search->search($account, $q)]);

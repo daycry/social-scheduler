@@ -17,9 +17,8 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Colector de YouTube: YouTube Analytics API v2 (`yt-analytics.readonly`) para flujos diarios del canal y de
- * los videos, y YouTube Data API (`channels.list?part=statistics`, scope `youtube.readonly`) para el numero de
- * suscriptores y videos (stock).
+ * Los informes diarios del canal y de los vídeos (reports.query) requieren yt-analytics.readonly y youtube.readonly.
+ * La Data API (channels.list con part=statistics) devuelve el número de suscriptores y vídeos.
  *
  * Dia: YouTube Analytics agrupa por dia en la zona del Pacifico (America/Los_Angeles); `startDate=endDate=D` ya es el
  * dia D del Pacifico, por eso el ultimo dia cerrado se calcula en esa zona (Analytics\Days) y no en UTC. El historico

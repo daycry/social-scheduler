@@ -6,9 +6,11 @@ use App\Connectors\ConnectorRegistry;
 use App\Connectors\Contracts\PerAccountRefreshMargin;
 use App\Connectors\Exceptions\ConnectorException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
+use App\Connectors\Google\YouTubeGrantRevoked;
+use App\Connectors\Network;
 use App\Models\SocialAccount;
-use App\Notifications\ReconnectRequired;
 use App\Services\SocialAccountService;
+use App\Services\YouTubeDataService;
 use Closure;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -58,6 +60,11 @@ class RefreshSocialAccount implements ShouldBeUnique, ShouldQueue
     /** Criterio unico (despachador y job): ¿hay algo que hacer con esta cuenta ahora? */
     public static function needsWork(SocialAccount $account, ConnectorRegistry $connectors): bool
     {
+        if ($account->network === Network::YouTube && ($account->status === SocialAccount::STATUS_DISCONNECTED
+            || ($account->last_refreshed_at ?? $account->connected_at)?->isBefore(now()->subDay()) !== false)) {
+            return true;
+        }
+
         if (self::permanentReason($account) !== null) {
             return true;
         }
@@ -103,12 +110,22 @@ class RefreshSocialAccount implements ShouldBeUnique, ShouldQueue
         // Job sin usuario autenticado: opta explicitamente por salir del UserScope.
         $account = SocialAccount::withoutUserScope()->find($this->accountId);
 
-        if (! $account || ! $account->isActive()) {
+        if (! $account || (! $account->isActive() && ($account->network !== Network::YouTube || str_starts_with($account->external_id, 'revoked:')))) {
             return; // desconectada, ya marcada o borrada mientras esperaba en la cola
         }
 
+        if ($account->status === SocialAccount::STATUS_DISCONNECTED) {
+            $this->locked(function (SocialAccount $fresh) {
+                if ($fresh->status === SocialAccount::STATUS_DISCONNECTED) {
+                    app(YouTubeDataService::class)->purge($fresh, 'legacy_disconnected');
+                }
+            });
+
+            return;
+        }
+
         if (($reason = self::permanentReason($account)) !== null) {
-            $this->requireReconnection($accounts, $reason, $account->credentialVersion());
+            $accounts->flagReconnection($account, $reason);
 
             return;
         }
@@ -121,8 +138,13 @@ class RefreshSocialAccount implements ShouldBeUnique, ShouldQueue
 
         try {
             $result = $connectors->forNetwork($account->network)->refresh($account);
+        } catch (YouTubeGrantRevoked $e) {
+            Log::notice('youtube.invalid_grant', ['account_id' => $account->id]);
+            $accounts->flagReconnection($account, $e->getMessage(), revoked: true);
+
+            return;
         } catch (ReconnectRequiredException $e) {
-            $this->requireReconnection($accounts, $e->getMessage(), $before);
+            $accounts->flagReconnection($account, $e->getMessage());
 
             return;
         } catch (ConnectorException $e) {
@@ -135,6 +157,11 @@ class RefreshSocialAccount implements ShouldBeUnique, ShouldQueue
             // Si mientras tanto se desconecto o ya se renovo, el resultado se descarta.
             if (self::sameChain($fresh, $before)) {
                 $accounts->applyRefresh($fresh, $result);
+            } elseif ($fresh->network === Network::YouTube && $fresh->needsReconnection() && $fresh->credentialVersion() === $before) {
+                // Una comprobación de consentimiento no rehabilita una conexión marcada por otro motivo.
+                $reason = $fresh->last_error;
+                $accounts->applyRefresh($fresh, $result);
+                $accounts->markRequiresReconnection($fresh, (string) $reason);
             }
         });
     }
@@ -163,32 +190,7 @@ class RefreshSocialAccount implements ShouldBeUnique, ShouldQueue
         });
 
         if ($escalate) {
-            $this->requireReconnection($accounts, 'La renovacion falla desde hace horas: '.$message, $before);
-        }
-    }
-
-    private function requireReconnection(SocialAccountService $accounts, string $reason, string $before): void
-    {
-        // El estado se cambia releyendo con lock: solo UNA transicion notifica (sin avisos duplicados).
-        $account = null;
-        $changed = $this->locked(function (SocialAccount $fresh) use ($accounts, $reason, $before, &$account): bool {
-            if (! self::sameChain($fresh, $before)) {
-                return false;
-            }
-
-            $account = $fresh;
-
-            return $accounts->markRequiresReconnection($fresh, $reason);
-        });
-
-        if (! $changed || ! $account) {
-            return;
-        }
-
-        try {
-            $account->user->notify(new ReconnectRequired($account, $reason));
-        } catch (Throwable $e) {
-            Log::error('social.reconnect_notification_failed', ['account_id' => $account->id, 'exception' => $e::class]);
+            $accounts->flagReconnection($account, 'La renovacion falla desde hace horas: '.$message);
         }
     }
 

@@ -94,6 +94,12 @@
         "allow-plugins": {
             "pestphp/pest-plugin": true,
             "php-http/discovery": true
+        },
+        "audit": {
+            "ignore": {
+                "PKSA-4hy6-m98j-dz9f": "Falso positivo (2026-12-10): CVE-2026-114508 se corrigió en laravel/framework 13.27.0, pero Packagist publica el rango \">=12.45.0|<13.27.0\", que abarca todas las versiones. Quitar cuando Packagist corrija el rango.",
+                "PKSA-8qx3-n5y5-vvnd": "Falso positivo (2026-12-10): CVE-2025-27515 se corrigió en 11.44.1 y 12.1.1, pero Packagist publica el rango \"<11.44.1|>=12|<12.1.1\", que abarca toda la rama 12 y 13. Quitar cuando Packagist corrija el rango."
+            }
         }
     },
     "minimum-stability": "stable",

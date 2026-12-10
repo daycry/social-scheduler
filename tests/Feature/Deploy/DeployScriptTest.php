@@ -243,3 +243,13 @@ it('reejecutar el despliegue tras un fallo conserva el punto de vuelta original'
 
     File::deleteDirectory($sb['root']);
 });
+
+it('la rotacion de respaldos garantiza un maximo de BACKUP_KEEP_DAYS dias desde la creacion', function () {
+    $backup = file_get_contents(base_path('deploy/backup/backup.sh'));
+
+    // `-mtime +N` redondea a dias enteros y deja vivir un fichero hasta N+2 dias con la rotacion diaria;
+    // borrar lo que supera (N-1) dias en minutos asegura que ninguna copia pase de N dias.
+    expect($backup)->not->toMatch('/^\s*(\*\) )?find .*-mtime/m')
+        ->and(substr_count($backup, '-mmin "+$ROTATE_MINUTES"'))->toBe(2)
+        ->and($backup)->toContain('ROTATE_MINUTES=$(( (BACKUP_KEEP_DAYS - 1) * 1440 ))');
+});

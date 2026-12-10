@@ -15,6 +15,7 @@ use App\Services\PublishOutcomes;
 use App\Services\PublishRequestFactory;
 use App\Services\QuotaPolicy;
 use App\Services\SocialAccountService;
+use App\Services\YouTubeDataService;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -98,35 +99,35 @@ class PollPublishStatus implements ShouldBeUnique, ShouldQueue
         }
 
         try {
-            $result = $poller->poll($account, $requests->make($target));
+            $result = $poller->poll($account, $requests->make($target, $account));
         } catch (PermanentPublishException $e) {
-            $outcomes->failed($target, $e->errorCode ?? 'rechazada', $e->getMessage());
+            YouTubeDataService::whileAuthorized($account, fn () => $outcomes->failed($target, $e->errorCode ?? 'rechazada', $e->getMessage()));
 
             return;
         } catch (ReconnectRequiredException $e) {
             // No se pierde el contenido ya enviado: se marca la cuenta y el sondeo se retoma al reconectarla.
             $accounts->flagReconnection($account, $e->getMessage());
-            $this->waitForReconnection($outcomes, $target, $e->getMessage());
+            YouTubeDataService::whileAuthorized($account, fn () => $this->waitForReconnection($outcomes, $target, $e->getMessage()));
 
             return;
         } catch (QuotaExceededException $e) {
             // `media_publish` sin cupo: el contenedor ya existe, se aplica la politica de cuota sin recrearlo.
-            $quota->applyWhileProcessing($target, $e);
+            YouTubeDataService::whileAuthorized($account, fn () => $quota->applyWhileProcessing($target, $e));
 
             return;
         } catch (Throwable $e) {
             Log::notice('publish.poll_error', ['target_id' => $target->id, 'exception' => $e::class]);
-            $outcomes->stillProcessing($target);
+            YouTubeDataService::whileAuthorized($account, fn () => $outcomes->stillProcessing($target));
 
             return;
         }
 
-        match (true) {
+        YouTubeDataService::whileAuthorized($account, fn () => match (true) {
             $result->isPublished() => $outcomes->published($target, $result),
             $result->isFailed() => $outcomes->failed($target, 'rechazada', $result->message ?? 'La red no pudo procesar el contenido.'),
             // Termino la subida y empieza el procesado: el reloj de `poll_max_minutes` arranca ahora.
             default => $outcomes->stillProcessing($target, $result, $uploading && ! PublishResult::isUploadingState($result->reference, $result->progress) ? ['started_at' => now()] : []),
-        };
+        });
     }
 
     /** Cuenta pendiente de reconectar: sigue `procesando` con el reloj del sondeo reiniciado (no vence por tiempo). */

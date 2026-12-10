@@ -284,3 +284,14 @@ test('the client pager exposes its navigation label, current page and unavailabl
     assert.match(html, /aria-disabled="true"[^>]*>\s*Siguiente/);
     assert.match(html, /<span role="status">Página 2 de 2/);
 });
+
+test('un canal de YouTube activo ofrece Reconectar junto a Desconectar', async () => {
+    const html = await render('Brands/Connections.vue', {
+        brand: { id: 'marca', name: 'Taller' }, pending: null,
+        providers: [{ network: 'youtube', label: 'YouTube', provider: 'google', available: true }],
+        accounts: [{ id: 'canal', name: 'Mi canal', network: 'youtube', provider: 'google', auth_kind: 'oauth', status: 'activa' }],
+    });
+    const row = html.match(/<li[^>]*data-account="canal"[^>]*>(.*?)<\/li>/s)?.[1];
+    assert.match(row, />\s*Reconectar\s*<\/button>/);
+    assert.match(row, />\s*Desconectar\s*<\/button>/);
+});

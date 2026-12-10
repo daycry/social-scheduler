@@ -105,7 +105,7 @@ class GoogleConnector implements OAuthConnector, RevokesAccessToken
             network: Network::YouTube,
             externalId: (string) $channel['id'],
             name: $channel['snippet']['title'] ?? 'Canal '.$channel['id'],
-            username: $channel['snippet']['customUrl'] ?? null,
+            username: isset($channel['snippet']['customUrl']) ? ltrim((string) $channel['snippet']['customUrl'], '@') : null,
             accessToken: $token['access_token'],
             refreshToken: $token['refresh_token'],
             tokenExpiresAt: $expiresAt,

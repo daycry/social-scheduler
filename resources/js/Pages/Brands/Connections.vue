@@ -42,7 +42,15 @@ const connect = (provider, rerequest = false) =>
 
 const disconnect = async (account) => {
     const target = route('brands.connections.destroy', { brand: props.brand.id, account: account.id });
-    if (await ask({ message: `¿Desconectar ${account.network_label} «${account.name}»? Se eliminarán sus credenciales.`, confirmLabel: 'Desconectar cuenta' })) router.delete(target);
+    const heading = `¿Desconectar ${account.network_label} «${account.name}»?`;
+    let message = `${heading} Se eliminarán sus credenciales.`;
+    if (account.network === 'youtube') {
+        message = `${heading} Se eliminarán las credenciales, el histórico de estadísticas, los comentarios con sus notas, etiquetas y respuestas, los competidores y los informes y exportaciones que incluyen el canal. Para renovar el acceso sin borrar estos datos, usa «Reconectar».`;
+        if (account.shared_channel_brands?.length) {
+            message += ` El canal sigue conectado en ${account.shared_channel_brands.join(', ')}; para retirar el acceso en Google desconéctalo también allí.`;
+        }
+    }
+    if (await ask({ message, confirmLabel: 'Desconectar cuenta' })) router.delete(target);
 };
 
 const toggleDirectPost = (account, enabled) =>
@@ -226,12 +234,12 @@ const discardPending = () => router.delete(route('brands.connections.pending.dis
                             </div>
                             <div class="flex items-center gap-3 text-sm">
                                 <button
-                                    v-if="a.status !== 'activa' && a.auth_kind !== 'credentials'"
+                                    v-if="(a.network === 'youtube' || a.status !== 'activa') && a.auth_kind !== 'credentials'"
                                     type="button"
                                     class="link"
                                     @click="connect(a.provider, a.provider === 'meta')"
                                 >
-                                    {{ a.status === 'requiere_reconexion' ? 'Reconectar' : 'Conectar de nuevo' }}
+                                    {{ a.network === 'youtube' || a.status === 'requiere_reconexion' ? 'Reconectar' : 'Conectar de nuevo' }}
                                 </button>
                                 <button
                                     v-if="a.status !== 'desconectada'"

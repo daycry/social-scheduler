@@ -1,6 +1,7 @@
 <?php
 
 use App\Connectors\ConnectorRegistry;
+use App\Connectors\Data\ConnectionCandidate;
 use App\Connectors\Data\PublishMedia;
 use App\Connectors\Data\PublishRequest;
 use App\Connectors\Data\PublishResult;
@@ -22,7 +23,9 @@ use App\Models\Post;
 use App\Models\PostTarget;
 use App\Models\SocialAccount;
 use App\Models\User;
+use App\Services\Posts\PostScheduling;
 use App\Services\PostService;
+use App\Services\SocialAccountService;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -670,3 +673,64 @@ test('YouTubePublish: si thumbnails.set falla el video queda publicado igualment
 
     expect($result->isProcessing())->toBeTrue()->and($result->reference)->toBe('VID1');
 });
+
+test('YouTubePublish distingue fallo de caché y retirada de consentimiento', function () {
+    ytHappyUpload($this->http);
+    $cache = Mockery::mock(Cache::getFacadeRoot());
+    Cache::swap($cache);
+    $cache->shouldReceive('put')->with('youtube:upload:77', YT_SESSION, Mockery::any())->andReturn(false);
+    expect(fn () => $this->yt->publish($this->account, ytRequest()))->toThrow(TransientPublishException::class);
+    expect($this->http->callsTo('PUT', '#upload_id=#'))->toBe([]);
+});
+
+test('YouTube retry after consent loss checks the original tag before uploading', function ($lookup) {
+    $this->app->instance(ConnectorRegistry::class, (new ConnectorRegistry)->registerPublisher(Network::YouTube, $this->yt));
+    $post = Post::factory()->for($this->brand)->create(['text' => 'Mi vídeo', 'scheduled_at' => now()->subHour()]);
+    $post->media()->attach($this->asset->id, ['position' => 0]);
+    $target = PostTarget::factory()->for($post)->create(['social_account_id' => $this->account->id,
+        'network' => Network::YouTube, 'content_type' => ContentType::YouTubeVideo, 'status' => PostStatus::Processing, 'attempts' => 1]);
+    $accounts = app(SocialAccountService::class);
+    $accounts->disconnect($this->account);
+    $accounts->connect($this->user, $this->brand, new ConnectionCandidate(Network::YouTube, YT_CHANNEL, 'Canal', '@canal', 'new', 'new-r'));
+    config(['social.youtube.lookup_max_pages' => 1]);
+    $this->http->on('GET', '#playlistItems#', match ($lookup) {
+        'found', 'status_error' => ['json' => ['items' => [['snippet' => ['publishedAt' => now()->subMinute()->toIso8601String(), 'resourceId' => ['videoId' => 'EXISTE']]]]]],
+        'partial' => ['json' => ['nextPageToken' => 'more', 'items' => []]],
+        default => ['status' => 503],
+    })->on('GET', '#part=snippet&id=EXISTE#', ['json' => ['items' => [['id' => 'EXISTE', 'snippet' => ['tags' => [YouTubeVideoMetadata::targetTag($target->id)]]]]]])
+        ->on('GET', '#part=status#', $lookup === 'status_error' ? ['status' => 400] : ['json' => ['items' => [['status' => ['uploadStatus' => 'processed']]]]]);
+    app(PostScheduling::class)->retryFailed($post);
+    app(DispatchDuePosts::class)();
+    expect($this->http->callsTo('GET', '#playlistItems#'))->not->toBeEmpty()
+        ->and($this->http->callsTo('POST', '#uploadType=resumable#'))->toBe([]);
+    if ($lookup === 'found') {
+        expect($target->fresh()->external_id)->toBe('EXISTE');
+    } else {
+        expect($target->fresh()->progress['reconcile']['pending'])->toBeTrue();
+    }
+})->with(['found', 'unavailable', 'partial', 'status_error']);
+
+test('a scheduled YouTube retry checks the channel after purge and reconnection', function (bool $pending) {
+    $this->app->instance(ConnectorRegistry::class, (new ConnectorRegistry)->registerPublisher(Network::YouTube, $this->yt));
+    $post = Post::factory()->for($this->brand)->create(['scheduled_at' => now()->subHour()]);
+    $post->media()->attach($this->asset->id, ['position' => 0]);
+    $since = now()->subDays(2)->toIso8601String();
+    $target = PostTarget::factory()->for($post)->create([
+        'social_account_id' => $this->account->id, 'network' => Network::YouTube, 'content_type' => ContentType::YouTubeVideo,
+        'status' => PostStatus::Scheduled, 'external_reference' => $pending ? null : 'remote-id',
+        'progress' => $pending ? ['reconcile' => ['pending' => true, 'reference' => 'remote-id', 'since' => $since]] : null,
+    ]);
+    $accounts = app(SocialAccountService::class);
+    $accounts->disconnect($this->account);
+    $accounts->connect($this->user, $this->brand, new ConnectionCandidate(Network::YouTube, YT_CHANNEL, 'Canal', '@canal', 'new', 'new-r'));
+    $target->refresh();
+    expect($target->progress)->toBe(['reconcile' => ['pending' => true,
+        'since' => $pending ? $since : $post->scheduled_at->copy()->subMinutes(5)->toIso8601String(),
+        'progress' => ['require_complete_lookup' => true]]])->and($target->external_reference)->toBeNull();
+
+    $this->http->on('GET', '#playlistItems#', ['status' => 503]);
+    app(DispatchDuePosts::class)();
+    expect($this->http->callsTo('GET', '#playlistItems#'))->not->toBeEmpty()
+        ->and($this->http->callsTo('POST', '#uploadType=resumable#'))->toBe([])
+        ->and($target->fresh()->progress['reconcile']['pending'])->toBeTrue();
+})->with([true, false]);

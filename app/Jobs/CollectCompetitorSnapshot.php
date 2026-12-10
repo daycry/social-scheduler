@@ -7,6 +7,7 @@ use App\Jobs\Concerns\GuardsInsightsErrors;
 use App\Models\Competitor;
 use App\Services\CompetitorService;
 use App\Services\SocialAccountService;
+use App\Services\YouTubeDataService;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -70,7 +71,7 @@ class CollectCompetitorSnapshot implements ShouldBeUnique, ShouldQueue
                 return;
             }
 
-            $competitors->record($competitor, $profile);
+            YouTubeDataService::whileAuthorized($account, fn () => $competitors->record($competitor, $profile));
         });
     }
 }

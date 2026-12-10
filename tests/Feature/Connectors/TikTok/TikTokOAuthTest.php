@@ -9,6 +9,7 @@ use App\Models\SocialAccount;
 use App\Models\User;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -120,8 +121,11 @@ test('TikTokOAuth refresh requires reconnection when the refresh token is invali
 });
 
 test('TikTokOAuth controller flow revokes the access token on disconnect and keeps direct_post across reconnection', function () {
+    $baseline = DB::transactionLevel();
+    $level = null;
     $accountAtRevoke = null;
-    tiktokFake([TIKTOK_REVOKE_URL => function () use (&$accountAtRevoke) {
+    tiktokFake([TIKTOK_REVOKE_URL => function () use (&$accountAtRevoke, &$level) {
+        $level = DB::transactionLevel();
         $accountAtRevoke = SocialAccount::first();
 
         return Http::response('', 200);
@@ -144,6 +148,7 @@ test('TikTokOAuth controller flow revokes the access token on disconnect and kee
         && $request->method() === 'POST'
         && $request->hasHeader('Content-Type', 'application/x-www-form-urlencoded')
         && $request->data() === ['client_key' => 'CK', 'client_secret' => 'CS', 'token' => 'T-ACCESS']);
+    expect($level)->toBe($baseline);
     expect($accountAtRevoke->status)->toBe(SocialAccount::STATUS_ACTIVE)
         ->and($accountAtRevoke->access_token)->toBe('T-ACCESS');
     $account->refresh();
@@ -197,4 +202,15 @@ test('TikTokOAuth disconnect treats the v2 success envelope error.code = ok as a
 
     expect($account->refresh()->status)->toBe(SocialAccount::STATUS_DISCONNECTED);
     Log::shouldNotHaveReceived('warning');
+});
+
+test('TikTokOAuth a refresh finishing during revocation still leaves the account disconnected', function () {
+    $account = SocialAccount::factory()->for($this->brand)->network(Network::TikTok)->create();
+    Http::fake([TIKTOK_REVOKE_URL => function () use ($account) {
+        $account->fresh()->update(['access_token' => 'ROTATED', 'last_refreshed_at' => now()]);
+
+        return Http::response(['error' => ['code' => 'ok']]);
+    }]);
+    $this->actingAs($this->user)->delete(route('brands.connections.destroy', [$this->brand, $account], false))->assertRedirect();
+    expect($account->refresh()->status)->toBe(SocialAccount::STATUS_DISCONNECTED)->and($account->access_token)->toBeNull();
 });

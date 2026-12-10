@@ -6,6 +6,7 @@ use App\Connectors\ConnectorRegistry;
 use App\Connectors\Contracts\RevokesAccessToken;
 use App\Connectors\Data\ConnectionCandidate;
 use App\Connectors\Data\RefreshResult;
+use App\Connectors\Network;
 use App\Jobs\BackfillMetrics;
 use App\Models\Brand;
 use App\Models\SocialAccount;
@@ -13,6 +14,7 @@ use App\Models\User;
 use App\Notifications\ReconnectRequired;
 use App\Support\Ownership;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
@@ -51,15 +53,40 @@ class SocialAccountService
     {
         $this->assertOwns($user, $brand);
 
-        $account = SocialAccount::withoutUserScope()->firstOrNew([
-            'brand_id' => $brand->id,
-            'network' => $candidate->network->value,
-            'external_id' => $candidate->externalId,
-        ]);
+        $account = $this->withConnectionLock($user->id, $candidate->network, $candidate->externalId,
+            fn () => DB::transaction(fn () => $this->storeConnection($user, $brand, $candidate)));
 
+        // Historico inicial de metricas (T-36): job en cola `metrics`; un fallo al encolar nunca rompe la conexion.
+        if (config('social.analytics.backfill_on_connect', true)) {
+            try {
+                BackfillMetrics::dispatch($account->id);
+            } catch (Throwable $e) {
+                Log::warning('analytics.backfill_dispatch_failed', ['account_id' => $account->id, 'exception' => $e::class]);
+            }
+        }
+
+        return $account;
+    }
+
+    private function storeConnection(User $user, Brand $brand, ConnectionCandidate $candidate): SocialAccount
+    {
+        $keys = [$candidate->externalId];
+        if ($candidate->network === Network::YouTube) {
+            $keys[] = YouTubeDataService::disconnectedKey($brand->id, $candidate->externalId);
+        }
+
+        $account = SocialAccount::ownedBy($user->id)->where('brand_id', $brand->id)->where('network', $candidate->network)
+            ->whereIn('external_id', $keys)->lockForUpdate()->first() ?? new SocialAccount(['network' => $candidate->network]);
+        if ($account->exists && $account->status === SocialAccount::STATUS_DISCONNECTED) {
+            app(YouTubeDataService::class)->purge($account, 'legacy_disconnected');
+        }
+
+        $continuousGrant = $candidate->network === Network::YouTube && $account->external_id === $candidate->externalId
+            && $account->status !== SocialAccount::STATUS_DISCONNECTED;
         $account->user_id = $user->id;
         $account->brand_id = $brand->id;
         $account->fill([
+            'external_id' => $candidate->externalId,
             'name' => $candidate->name,
             'username' => $candidate->username,
             'status' => SocialAccount::STATUS_ACTIVE,
@@ -74,41 +101,78 @@ class SocialAccountService
             // Conserva opciones por cuenta ya guardadas (p. ej. tiktok.direct_post) al reconectar.
             'meta' => array_merge($account->meta ?? [], $candidate->meta),
             'last_error' => null,
-            'connected_at' => now(),
+            'connected_at' => $continuousGrant ? ($account->connected_at ?? now()) : now(),
             'last_refreshed_at' => now(),
         ]);
         $account->save();
-
-        // Historico inicial de metricas (T-36): job en cola `metrics`; un fallo al encolar nunca rompe la conexion.
-        if (config('social.analytics.backfill_on_connect', true)) {
-            try {
-                BackfillMetrics::dispatch($account->id);
-            } catch (Throwable $e) {
-                Log::warning('analytics.backfill_dispatch_failed', ['account_id' => $account->id, 'exception' => $e::class]);
-            }
+        if ($candidate->network === Network::YouTube && ! $continuousGrant) {
+            ArtifactAccountSources::includeInProcessingExport($account);
         }
 
         return $account;
     }
 
-    /** Desconectar elimina los tokens; la fila se conserva para el historico. */
+    /** Conserva el destino interno de las publicaciones al retirar las credenciales. */
     public function disconnect(SocialAccount $account): SocialAccount
     {
-        $this->revokeAccess($account);
+        $this->withConnectionLock($account->user_id, $account->network, $account->external_id, fn () => $this->disconnectCurrent($account));
 
-        $account->forceFill([
-            'status' => SocialAccount::STATUS_DISCONNECTED,
-            'access_token' => null,
-            'refresh_token' => null,
-            'credential_secret' => null,
-            'token_expires_at' => null,
-            'refresh_expires_at' => null,
-            'data_access_expires_at' => null,
-            'refresh_failures' => 0,
-            'last_error' => null,
-        ])->save();
+        return $account->refresh();
+    }
 
-        return $account;
+    private function withConnectionLock(int $userId, Network $network, string $externalId, \Closure $work, bool $wait = true): mixed
+    {
+        $key = 'social:consent:'.$userId.':'.$network->value.':'.hash('sha256', $externalId);
+
+        $lock = Cache::lock($key, 60 + (int) config('social.http_timeout', 15));
+
+        return $wait ? $lock->block(20, $work) : $lock->get($work);
+    }
+
+    /** @return array<string,list<string>> Nombres de otras marcas propias por canal. */
+    public function sharedChannelBrands(int $userId, int $brandId, array $channels): array
+    {
+        if ($channels === []) {
+            return [];
+        }
+
+        return SocialAccount::ownedBy($userId)->where('social_accounts.brand_id', '!=', $brandId)
+            ->where('network', Network::YouTube)->whereIn('external_id', $channels)
+            ->where('status', '!=', SocialAccount::STATUS_DISCONNECTED)
+            ->join('brands', 'brands.id', '=', 'social_accounts.brand_id')->where('brands.user_id', $userId)
+            ->orderBy('brands.name')->get(['social_accounts.external_id', 'brands.name as brand_name'])
+            ->groupBy('external_id')->map(fn ($rows) => $rows->pluck('brand_name')->all())->all();
+    }
+
+    private function disconnectCurrent(SocialAccount $account): void
+    {
+        $observed = SocialAccount::ownedBy($account->user_id)->findOrFail($account->id);
+        if ($observed->status !== SocialAccount::STATUS_DISCONNECTED) {
+            if ($observed->network === Network::YouTube && $this->sharedChannelBrands($observed->user_id, $observed->brand_id, [$observed->external_id]) !== []) {
+                Log::notice('youtube.shared_channel_retained', ['account_id' => $observed->id]);
+            } elseif ($observed->network !== Network::YouTube || ! str_starts_with($observed->external_id, 'revoked:')) {
+                $this->revokeAccess($observed);
+            }
+        }
+
+        DB::transaction(function () use ($observed) {
+            $current = SocialAccount::ownedBy($observed->user_id)->lockForUpdate()->findOrFail($observed->id);
+            app(YouTubeDataService::class)->purge($current, 'disconnect');
+            $current->user->notifications()->where('type', ReconnectRequired::class)
+                ->where('data->social_account_id', $current->uuid)->delete();
+
+            $current->forceFill([
+                'status' => SocialAccount::STATUS_DISCONNECTED,
+                'access_token' => null,
+                'refresh_token' => null,
+                'credential_secret' => null,
+                'token_expires_at' => null,
+                'refresh_expires_at' => null,
+                'data_access_expires_at' => null,
+                'refresh_failures' => 0,
+                'last_error' => null,
+            ])->save();
+        });
     }
 
     private function revokeAccess(SocialAccount $account): void
@@ -127,7 +191,7 @@ class SocialAccountService
                 return;
             }
 
-            $token = $account->access_token;
+            $token = ($account->network === Network::YouTube ? $account->refresh_token : null) ?: $account->access_token;
             if ($token === null || $token === '') {
                 Log::warning('connections.revoke_failed', $context + ['reason' => 'missing_access_token']);
 
@@ -182,27 +246,32 @@ class SocialAccountService
     }
 
     /**
-     * Marca la cuenta `requiere_reconexion` (bajo lock, una sola vez) y avisa al usuario. Lo usan la publicacion y
-     * el sondeo cuando la red rechaza las credenciales.
+     * La retirada o renovación explícita tiene preferencia sobre un rechazo de las credenciales anteriores.
+     * El refresco, la publicación y el sondeo comparten la transición y el envío del aviso.
      */
-    public function flagReconnection(SocialAccount $account, string $reason): void
+    public function flagReconnection(SocialAccount $account, string $reason, bool $revoked = false): void
     {
-        $observedVersion = $account->credentialVersion();
-        $changed = DB::transaction(function () use ($account, $reason, $observedVersion): bool {
-            $fresh = SocialAccount::withoutUserScope()->lockForUpdate()->find($account->id);
+        $this->withConnectionLock($account->user_id, $account->network, $account->external_id, function () use ($account, $reason, $revoked) {
+            $changed = DB::transaction(function () use ($account, $reason, $revoked) {
+                $fresh = SocialAccount::ownedBy($account->user_id)->lockForUpdate()->find($account->id);
+                if (! $fresh || ! hash_equals($account->credentialVersion(), $fresh->credentialVersion())
+                    || (! $fresh->isActive() && ! ($revoked && $fresh->needsReconnection()))) {
+                    return null;
+                }
+                if ($revoked) {
+                    app(YouTubeDataService::class)->purge($fresh, 'invalid_grant');
+                }
 
-            return $fresh && $fresh->isActive()
-                && hash_equals($observedVersion, $fresh->credentialVersion())
-                && $this->markRequiresReconnection($fresh, $reason);
-        });
-
-        if ($changed) {
-            try {
-                $account->refresh()->user->notify(new ReconnectRequired($account, $reason));
-            } catch (Throwable $e) {
-                Log::error('publish.reconnect_notification_failed', ['account_id' => $account->id, 'exception' => $e::class]);
+                return $this->markRequiresReconnection($fresh, $reason) ? $fresh : null;
+            });
+            if ($changed !== null) {
+                try {
+                    $changed->user->notify(new ReconnectRequired($changed, $reason));
+                } catch (Throwable $e) {
+                    Log::error('social.reconnect_notification_failed', ['account_id' => $changed->id, 'exception' => $e::class]);
+                }
             }
-        }
+        }, wait: false);
     }
 
     private function assertOwns(User $user, Brand $brand): void

@@ -1,5 +1,7 @@
 <?php
 
+use App\Connectors\Data\ConnectionCandidate;
+use App\Connectors\Network;
 use App\Jobs\BuildFullExport;
 use App\Jobs\QueueProbeJob;
 use App\Models\Brand;
@@ -26,6 +28,7 @@ use App\Notifications\AsyncJobDone;
 use App\Notifications\AsyncJobFailed;
 use App\Services\Export\DiskSpace;
 use App\Services\Export\FullExport;
+use App\Services\SocialAccountService;
 use App\Services\Studio\StudioPptxExporter;
 use App\Services\Studio\StudioRenderFailure;
 use App\Support\Zip\ZipSourceFailed;
@@ -37,6 +40,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
@@ -772,4 +776,65 @@ test('el escritor distingue un fallo de escritura de uno de lectura, y el PPTX l
     File::ensureDirectoryExists(config('exports.tmp_dir'));
     $build = fn () => (new StudioPptxExporter)->build(config('exports.tmp_dir').DIRECTORY_SEPARATOR.'x.pptx', [['path' => '/no/existe.png', 'name' => 'a']], 100, 100, 't');
     expect($build)->toThrow(StudioRenderFailure::class, 'No se pudo leer una imagen');
+});
+
+test('a full export records social accounts from all owned brands', function () {
+    $mine = SocialAccount::factory()->for(Brand::factory()->for($this->user))->create();
+    SocialAccount::factory()->for(Brand::factory()->for($this->other))->create();
+    $export = runExport(requestExport($this->user));
+    expect($export->source_account_ids)->toBe([$mine->id]);
+});
+
+test('full export validates only the original sources before publication', function (string $change) {
+    $brand = Brand::factory()->for($this->user)->create();
+    $source = SocialAccount::factory()->for($brand)->create();
+    $export = requestExport($this->user);
+    $changed = false;
+    DB::listen(function ($query) use ($brand, $source, $change, &$changed) {
+        if (! $changed && str_contains($query->sql, 'update "full_exports" set "heartbeat_at"')) {
+            $changed = true;
+            match ($change) {
+                'added' => SocialAccount::factory()->for($brand)->create(),
+                'removed' => $source->delete(),
+                'renewed' => $source->increment('consent_generation'),
+            };
+        }
+    });
+
+    runExport($export);
+    expect($changed)->toBeTrue();
+    if ($change === 'added') {
+        expect($export->isDownloadable())->toBeTrue()->and($export->source_account_ids)->toBe([$source->id]);
+        Storage::disk('local')->assertExists($export->path);
+    } else {
+        expect($export->in_progress)->toBeNull()->and($export->error)->toBeString()->toContain('cuenta');
+        expect(Storage::disk('local')->allFiles('full-exports'))->toBe([]);
+        $notices = $this->user->notifications()->where('data->type', 'job_failed_full_export')->get();
+        expect($notices)->toHaveCount(1)->and($notices->first()->data['message'])->toBe($export->error);
+    }
+})->with(['added', 'removed', 'renewed']);
+
+test('a channel connected while the ZIP is being read can withdraw its exported data', function () {
+    config(['social.analytics.backfill_on_connect' => false]);
+    $brand = Brand::factory()->for($this->user)->create();
+    $export = requestExport($this->user);
+    $accounts = app(SocialAccountService::class);
+    $channel = null;
+    DB::listen(function ($query) use ($accounts, $brand, &$channel) {
+        if ($channel === null && str_contains($query->sql, 'update "full_exports" set "heartbeat_at"')) {
+            $channel = $accounts->connect($this->user, $brand, new ConnectionCandidate(
+                Network::YouTube, 'UC-added', 'Canal añadido durante la lectura', null, 'access', 'refresh',
+            ));
+        }
+    });
+
+    runExport($export);
+    expect($export->isDownloadable())->toBeTrue();
+    $rows = json_decode(zipEntries(exportZip($export))['datos/cuentas-conectadas.json'], true, flags: JSON_THROW_ON_ERROR);
+    expect(array_column($rows, 'id'))->toContain($channel->uuid);
+    $path = $export->path;
+    Http::fake();
+    $accounts->disconnect($channel);
+    expect($export->fresh()->isDownloadable())->toBeFalse();
+    Storage::disk('local')->assertMissing($path);
 });

@@ -22,7 +22,7 @@ function googleFake(array $over = []): void
     Http::fake(array_merge([
         'oauth2.googleapis.com/token' => Http::response([
             'access_token' => 'G-ACCESS', 'refresh_token' => 'G-REFRESH', 'expires_in' => 3599,
-            'scope' => 'https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics.readonly',
+            'scope' => 'https://www.googleapis.com/auth/youtube.force-ssl https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics.readonly',
         ]),
         'www.googleapis.com/youtube/v3/channels*' => Http::response(['items' => [
             ['id' => 'UC123', 'snippet' => ['title' => 'Jordi daycry', 'customUrl' => '@daycry']],
@@ -34,9 +34,14 @@ test('GoogleOAuth authorization URL requests offline access, forced consent and 
     $url = (new GoogleConnector)->authorizationUrl('ST', 'https://app.test/connections/google/callback');
 
     expect($url)->toStartWith('https://accounts.google.com/o/oauth2/v2/auth?')
-        ->toContain('access_type=offline')->toContain('prompt=consent')->toContain('state=ST')
-        ->toContain(urlencode('https://www.googleapis.com/auth/yt-analytics.readonly'))
-        ->toContain(urlencode('https://www.googleapis.com/auth/youtube.readonly'));
+        ->toContain('access_type=offline')->toContain('prompt=consent')->toContain('state=ST');
+
+    parse_str(parse_url($url, PHP_URL_QUERY), $query);
+    expect(explode(' ', $query['scope']))->toEqualCanonicalizing([
+        'https://www.googleapis.com/auth/youtube.force-ssl',
+        'https://www.googleapis.com/auth/youtube.readonly',
+        'https://www.googleapis.com/auth/yt-analytics.readonly',
+    ]);
 });
 
 test('GoogleOAuth exchanges the code and returns the channel with its refresh token', function () {
@@ -54,15 +59,34 @@ test('GoogleOAuth exchanges the code and returns the channel with its refresh to
     Http::assertSent(fn ($r) => str_contains($r->url(), 'youtube/v3/channels') && $r->hasHeader('Authorization', 'Bearer G-ACCESS'));
 });
 
-test('GoogleOAuth fails readably when Google returns no refresh token, no channel or lacks the youtube scope', function () {
-    googleFake(['oauth2.googleapis.com/token' => Http::response(['access_token' => 'A', 'expires_in' => 3600, 'scope' => 'https://www.googleapis.com/auth/youtube'])]);
-    expect(fn () => (new GoogleConnector)->exchangeCode('C', 'https://x/cb'))->toThrow(ConnectorException::class, 'token de renovacion');
+test('GoogleOAuth fails readably when Google returns no refresh token or no channel', function () {
+    googleFake(['oauth2.googleapis.com/token' => Http::response(['access_token' => 'A', 'expires_in' => 3600])]);
+    expect(fn () => (new GoogleConnector)->exchangeCode('C', 'https://x/cb'))->toThrow(ConnectorException::class, 'token de renovación');
 
     googleFake(['www.googleapis.com/youtube/v3/channels*' => Http::response(['items' => []])]);
-    expect(fn () => (new GoogleConnector)->exchangeCode('C', 'https://x/cb'))->toThrow(ConnectorException::class, 'ningun canal');
+    expect(fn () => (new GoogleConnector)->exchangeCode('C', 'https://x/cb'))->toThrow(ConnectorException::class, 'ningún canal');
+});
 
-    googleFake(['oauth2.googleapis.com/token' => Http::response(['access_token' => 'A', 'refresh_token' => 'R', 'scope' => 'https://www.googleapis.com/auth/youtube.readonly'])]);
-    expect(fn () => (new GoogleConnector)->exchangeCode('C', 'https://x/cb'))->toThrow(ConnectorException::class, 'permiso de gestion');
+test('GoogleOAuth rejects incomplete grants before querying the channel', function (string $missing) {
+    $granted = array_diff(['youtube', 'youtube.force-ssl', 'youtube.readonly', 'yt-analytics.readonly'], [$missing]);
+    $scopes = array_map(fn ($name) => 'https://www.googleapis.com/auth/'.$name, $granted);
+    googleFake(['oauth2.googleapis.com/token' => Http::response(['access_token' => 'A', 'refresh_token' => 'R', 'scope' => implode(' ', $scopes)])]);
+
+    expect(fn () => (new GoogleConnector)->exchangeCode('C', 'https://x/cb'))->toThrow(ConnectorException::class, 'permisos');
+    Http::assertSentCount(1);
+})->with(['youtube.force-ssl', 'youtube.readonly', 'yt-analytics.readonly']);
+
+test('GoogleOAuth preserves grants when Google returns the previous four scopes', function () {
+    $scopes = ['https://www.googleapis.com/auth/youtube', ...config('social.google.scopes')];
+    googleFake(['oauth2.googleapis.com/token' => Http::response(['access_token' => 'A', 'refresh_token' => 'R', 'scope' => implode(' ', $scopes)])]);
+
+    expect((new GoogleConnector)->exchangeCode('C', 'https://x/cb')[0]->scopes)->toBe($scopes);
+});
+
+test('GoogleOAuth uses the requested scopes when the token response omits the unchanged scope field', function () {
+    googleFake(['oauth2.googleapis.com/token' => Http::response(['access_token' => 'A', 'refresh_token' => 'R'])]);
+
+    expect((new GoogleConnector)->exchangeCode('C', 'https://x/cb')[0]->scopes)->toBe(config('social.google.scopes'));
 });
 
 test('GoogleOAuth refresh obtains a new access token and keeps the refresh token', function () {

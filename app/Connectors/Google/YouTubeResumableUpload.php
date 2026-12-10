@@ -9,6 +9,7 @@ use App\Connectors\Exceptions\PermanentPublishException;
 use App\Connectors\Exceptions\TransientPublishException;
 use App\Connectors\Support\MediaChunkReader;
 use App\Models\SocialAccount;
+use App\Services\YouTubeDataService;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -80,7 +81,13 @@ class YouTubeResumableUpload
 
             $session = $this->openSession($account, $request, $media, $reader->size);
             $quota->charge($cost); // abrir la sesion ya cuenta como uso: un reintento no debe ignorarlo
-            Cache::put(self::sessionKey($request->targetId), $session, now()->addDays(3));
+            $stored = YouTubeDataService::whileAuthorized($account, fn () => Cache::put(self::sessionKey($request->targetId), $session, now()->addDays(3)));
+            if ($stored === false) {
+                throw new TransientPublishException('No se pudo guardar la sesión de subida a YouTube.', 'cache_subida');
+            }
+            if ($stored === null) {
+                throw new PermanentPublishException('La conexión de YouTube cambió durante la subida.', 'conexion_cambiada');
+            }
 
             return $this->upload($account, $request, $session, $media, $reader, 0);
         } finally {

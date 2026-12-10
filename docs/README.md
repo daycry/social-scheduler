@@ -26,6 +26,7 @@ Aplicación web personal para programar publicaciones y consultar analítica en 
 | Activar el login con Google y Facebook (apps, redirect URIs, modos) | [Guía de login social](guias/login-social-google-meta.md) |
 | Conectar un asistente (Claude, Codex, OpenCode) sin API key y desplegar el OAuth del MCP | [Servidor MCP](modulos/mcp.md#autorización-oauth-21-sin-api-key) y [Despliegue → OAuth del MCP](modulos/despliegue.md#oauth-del-mcp-nginxhestia-y-redirect-uris) |
 | Activar «Google Drive» en el compositor y reconectar YouTube para el primer comentario | [Guía de Google Cloud](guias/google-cloud-picker-drive.md) |
+| Solicitar la verificación OAuth de Google para YouTube | [Permisos, formulario y vídeo de demostración](guias/google-verificacion.md) |
 | Conectar Bluesky con una app password (alta, email verificado para vídeo, revocación) | [Guía de Bluesky](guias/bluesky-app-password.md) |
 | Conectar Mastodon (token personal) y un canal de Telegram (bot), con sus límites | [Guía de Mastodon y Telegram](guias/mastodon-telegram.md) |
 | Conectar Threads con una app de Meta (ID y secreto de Threads, URI de redirección, tester y App Review) | [Guía de Threads](guias/threads-app-meta.md) |

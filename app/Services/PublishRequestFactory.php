@@ -9,6 +9,7 @@ use App\Models\MediaAsset;
 use App\Models\Post;
 use App\Models\PostTarget;
 use App\Models\PublishAttempt;
+use App\Models\SocialAccount;
 use App\Support\TargetMedia;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -16,7 +17,7 @@ use Carbon\CarbonInterface;
 /** Construye la peticion normalizada de un destino (texto, media con URL firmada, opciones). */
 class PublishRequestFactory
 {
-    public function make(PostTarget $target): PublishRequest
+    public function make(PostTarget $target, ?SocialAccount $account = null): PublishRequest
     {
         $post = Post::withoutUserScope()->withTrashed()->findOrFail($target->post_id);
         $ttl = (int) config('publishing.media_url_ttl_minutes', 720);
@@ -38,12 +39,12 @@ class PublishRequestFactory
             // sigue dentro de la ventana y no se duplica.
             since: $this->searchWindowStart($target, $post->scheduled_at),
             progress: array_diff_key((array) ($target->progress ?? []), ['reconcile' => 1]),
-            checkpoint: function (?string $reference, ?array $progress) use ($target): void {
+            checkpoint: function (?string $reference, ?array $progress) use ($target, $account): void {
                 $changes = array_filter(['external_reference' => $reference, 'progress' => $progress], fn ($v) => $v !== null);
                 if ($changes !== []) {
                     // Escritura directa y minima: sin cambio de estado, para sobrevivir a un fallo del paso siguiente.
                     $json = isset($changes['progress']) ? ['progress' => json_encode($changes['progress'])] : [];
-                    PostTarget::withoutUserScope()->whereKey($target->id)->update($json + $changes + ['updated_at' => now()]);
+                    YouTubeDataService::whileAuthorized($account, fn () => PostTarget::withoutUserScope()->whereKey($target->id)->update($json + $changes + ['updated_at' => now()]));
                 }
             },
         );

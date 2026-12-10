@@ -18,6 +18,7 @@ use Illuminate\Notifications\ChannelManager;
 use Illuminate\Notifications\SendQueuedNotifications;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\FakeConnector;
@@ -326,7 +327,7 @@ test('RefreshTokens notification goes through the queue, writes the database cha
 test('RefreshTokens sends one queued job per channel so a failing mail never blocks the database notice', function () {
     Bus::fake();
     Notification::swap(new ChannelManager($this->app)); // notificaciones reales
-    $account = SocialAccount::factory()->for($this->brand)->create();
+    $account = SocialAccount::factory()->for($this->brand)->requiresReconnection()->create();
 
     $this->user->notify(new ReconnectRequired($account, 'Token revocado'));
 
@@ -338,4 +339,19 @@ test('RefreshTokens sends one queued job per channel so a failing mail never blo
     $this->user->notifyNow(new ReconnectRequired($account, 'Token revocado'), ['database']);
     expect($this->user->notifications()->count())->toBe(1)
         ->and($this->user->notifications()->first()->data['social_account_id'])->toBe($account->uuid);
+});
+
+test('RefreshTokens renueva las 201 cuentas de dos redes una sola vez', function () {
+    $accounts = SocialAccount::factory()->for($this->brand)->count(201)
+        ->sequence(['network' => Network::Instagram], ['network' => Network::Facebook])
+        ->create(['token_expires_at' => now()]);
+    $this->fake->refreshResult = new RefreshResult('NEW', 'NEW-R', now()->addDays(60), null, null);
+    $pages = 0;
+    DB::listen(function ($query) use (&$pages) {
+        if (str_contains($query->sql, 'limit 200') && str_contains($query->sql, 'social_accounts') && ++$pages > 2) {
+            throw new RuntimeException('El refresco volvió a leer la primera página.');
+        }
+    });
+    runRefresh();
+    expect($this->fake->refreshed)->toBe($accounts->modelKeys());
 });

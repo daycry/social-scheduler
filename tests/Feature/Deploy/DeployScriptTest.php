@@ -33,14 +33,14 @@ it('el script tiene sintaxis valida', function () {
     }
 });
 
-it('despliega en el orden: fetch, CI, compilar, down, volcado, codigo, migrate, up, smoke', function () {
+it('despliega en el orden: fetch, CI, compilar, Chromium, down, volcado, codigo, migrate, up, smoke', function () {
     if (! bashAvailable()) {
         $this->markTestSkipped('Necesita bash.');
     }
 
     $steps = dryRunSteps();
 
-    $order = ['fetch', 'ci', 'build', 'down', 'dump', 'code', 'swap', 'migrate', 'cache', 'queue', 'up', 'smoke'];
+    $order = ['fetch', 'ci', 'build', 'chromium', 'down', 'dump', 'code', 'swap', 'migrate', 'cache', 'queue', 'up', 'smoke'];
     $positions = array_map(fn ($tag) => array_search($tag, $steps, true), $order);
 
     expect($positions)->each->not->toBeFalse()
@@ -58,6 +58,10 @@ it('compilar y comprobar la CI van antes de artisan down y el volcado antes de m
         ->and(strpos($deploy, 'artisan down'))->toBeLessThan(strpos($deploy, 'backup.sh --db-only'))
         ->and(strpos($deploy, 'backup.sh --db-only'))->toBeLessThan(strpos($deploy, 'artisan migrate'))
         ->and(strpos($deploy, 'artisan migrate'))->toBeLessThan(strpos($deploy, 'artisan up'));
+
+    $chromium = strpos($deploy, '"chromium|verify_chromium"');
+    expect($chromium)->toBeInt()->toBeGreaterThan(strpos($deploy, '"build|build_stage"'))->toBeLessThan(strpos($deploy, 'artisan down'));
+    expect($sh)->toContain('timeout 300 npx playwright install chromium', 'executablePath', 'STUDIO_CHROMIUM_PATH', 'node npx timeout');
 
     expect($sh)->toContain('--force-unverified', 'check-runs', 'trap on_failure ERR', 'public/build/manifest.json', 'set -eEuo pipefail')
         ->and($sh)->not->toContain('reset --hard');
@@ -149,7 +153,15 @@ SH);
 exit 0
 SH);
     file_put_contents("$root/bin/gh", "#!/bin/sh\necho \"\${GH_STATE:-success}\"\n");
-    foreach (['php8.5', 'composer', 'npm', 'gh'] as $bin) {
+    file_put_contents("$root/bin/npx", <<<'SH'
+#!/bin/sh
+test "$(cat node_modules/marker)" = v2 && test "$*" = 'playwright install chromium'
+SH);
+    file_put_contents("$root/bin/node", <<<'SH'
+#!/bin/sh
+test "$(cat node_modules/marker)" = v2 && test "$1" = '-e' && test "${FAIL_BROWSER:-0}" = 0
+SH);
+    foreach (['php8.5', 'composer', 'npm', 'npx', 'node', 'gh'] as $bin) {
         chmod("$root/bin/$bin", 0755);
     }
 
@@ -180,6 +192,11 @@ it('un despliegue correcto limpia bootstrap/cache antes de package:discover y se
     expect($red->successful())->toBeFalse()
         ->and(appHead($sb))->toBe('uno')
         ->and(file_get_contents("{$sb['app']}/vendor/marker"))->toBe('v1');
+
+    $browser = runDeploy($sb, ['FAIL_BROWSER' => '1']);
+    expect($browser->successful())->toBeFalse()
+        ->and(appHead($sb))->toBe('uno')
+        ->and(file_get_contents($sb['root'].'/log'))->not->toContain('artisan down');
 
     $ok = runDeploy($sb);
     expect($ok->successful())->toBeTrue($ok->errorOutput())

@@ -79,7 +79,7 @@ test('McpAuth: los 401 quedan en el log mcp.auth_failed con la IP y sin el token
 });
 
 test('McpAuth: Origin ajeno -> 403; sin Origin o con uno permitido -> pasa', function () {
-    config(['app.url' => 'https://app.example.com', 'services.mcp.allowed_origins' => ['https://claude.ai']]);
+    config(['app.url' => 'https://app.example.com', 'mcp.allowed_origins' => ['https://claude.ai']]);
     $key = $this->mcpKey(User::factory()->create());
     $post = fn (?string $origin) => $this->withHeaders($origin ? ['Origin' => $origin] : [])->rpc($key, 'tools/list');
 

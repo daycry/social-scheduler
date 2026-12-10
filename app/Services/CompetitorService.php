@@ -189,7 +189,12 @@ class CompetitorService
     /** Guarda (upsert) la foto de hoy (UTC) y refresca los datos del perfil. */
     public function record(Competitor $competitor, array $profile): CompetitorSnapshot
     {
-        $competitor->forceFill([
+        // Una lectura pública reemplaza también los campos retirados por el canal.
+        $youtube = $competitor->network === Network::YouTube ? [
+            'username' => $profile['username'], 'name' => $profile['name'] ?? null,
+            'profile_picture_url' => $profile['profile_picture_url'] ?? null, 'youtube_verified_at' => now(),
+        ] : [];
+        $competitor->forceFill($youtube + [
             'name' => $profile['name'] ?? $competitor->name,
             'profile_picture_url' => $profile['profile_picture_url'] ?? $competitor->profile_picture_url,
             'external_id' => $profile['external_id'] ?? $competitor->external_id,
@@ -242,6 +247,10 @@ class CompetitorService
             foreach ($rows as $r) {
                 $post = CompetitorPost::withoutUserScope()->firstOrNew(['competitor_id' => $competitor->id, 'external_id' => $r['external_id']]);
                 $post->fill($r);
+                if ($competitor->network === Network::YouTube) {
+                    // En esta tabla solo el recolector escribe. Incluso una respuesta idéntica verifica el recurso.
+                    $post->updated_at = now();
+                }
                 $post->user_id = $competitor->user_id;
                 $post->competitor_id = $competitor->id;
                 $post->save();

@@ -62,7 +62,7 @@ final class ExportInventory
         'comentarios-propios-del-buzon' => ['table' => 'inbox_comments', 'where' => ['is_own' => 1]],
         'notas-del-buzon' => ['table' => 'inbox_comment_notes'],
         'etiquetas-del-buzon' => ['table' => 'inbox_comment_labels'],
-        'informes' => ['table' => 'reports', 'except' => ['path', 'source_account_ids'], 'json' => ['blocks']],
+        'informes' => ['table' => 'reports', 'except' => ['path', 'source_account_ids', 'highlight_target_uuids', 'competitor_network'], 'json' => ['blocks']],
         'plantillas-de-informe' => ['table' => 'report_templates', 'json' => ['blocks']],
         'programaciones-de-informe' => ['table' => 'report_schedules', 'json' => ['recipients']],
         'biblioteca-de-media' => ['table' => 'media_assets', 'except' => ['disk', 'path', 'upload_id', 'source_ref', 'import_state', 'origin']],

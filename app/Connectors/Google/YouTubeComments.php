@@ -266,7 +266,7 @@ class YouTubeComments implements CommentSource
     }
 
     /** @param array<string, mixed> $c */
-    private function normalize(SocialAccount $account, array $c, ?string $parent): ?array
+    public function normalize(SocialAccount $account, array $c, ?string $parent): ?array
     {
         $s = (array) ($c['snippet'] ?? []);
         if (empty($c['id'])) {

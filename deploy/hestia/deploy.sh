@@ -64,6 +64,7 @@ if [ "$MODE" = "deploy" ]; then
         "fetch|git fetch --prune origin"
         "ci|check_ci"
         "build|build_stage"
+        "chromium|verify_chromium"
         "down|$PHP_BIN artisan down --retry=30 --refresh=15"
     )
     if [ "$SKIP_BACKUP" != "1" ]; then
@@ -170,6 +171,20 @@ build_stage() {
     fi
 }
 
+# El worker del Estudio usa playwright y el navegador de la misma revisión del lock.
+verify_chromium() (
+    if [ "$SKIP_BUILD" != "1" ]; then cd "$STAGE_DIR/tree"; else cd "$APP_DIR"; fi
+    # Conserva también el navegador de la versión en servicio durante la preparación y el rollback.
+    PLAYWRIGHT_SKIP_BROWSER_GC=1 timeout 300 npx playwright install chromium
+    node -e "
+        const { parseEnv } = require('node:util');
+        const { readFileSync } = require('node:fs');
+        const { chromium } = require('playwright');
+        const executablePath = parseEnv(readFileSync(process.argv[1], 'utf8')).STUDIO_CHROMIUM_PATH || process.env.STUDIO_CHROMIUM_PATH;
+        chromium.launch({ executablePath }).then(browser => browser.close()).catch(error => { console.error(error); process.exitCode = 1; });
+    " "$APP_DIR/.env"
+)
+
 # Modo mantenimiento SIN arrancar Laravel (el rollback no puede depender de que la version rota arranque):
 # mismo fichero y formato que escribe `artisan down` (storage/framework/down).
 maintenance_on() {
@@ -250,6 +265,9 @@ preflight() {
         command -v "$bin" >/dev/null 2>&1 || { echo "!! Falta el binario: $bin" >&2; missing=1; }
     done
     if [ "$MODE" = "deploy" ]; then
+        for bin in node npx timeout; do
+            command -v "$bin" >/dev/null 2>&1 || { echo "!! Falta el binario: $bin" >&2; missing=1; }
+        done
         if [ "$SKIP_BUILD" != "1" ]; then
             command -v "$NPM" >/dev/null 2>&1 || { echo "!! Falta el binario: $NPM (o usa SKIP_BUILD=1)" >&2; missing=1; }
         else

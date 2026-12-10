@@ -27,7 +27,11 @@ test.describe('Marca de agua y exportación en lote', { tag: '@responsive' }, ()
             await page.getByRole('main').getByRole('link', { name: 'Identidad de marca', exact: true }).click();
             await expect(page).toHaveURL(`/brands/${brand.id}?tab=identity`);
             const kit = page.getByRole('region', { name: 'Identidad de marca', exact: true });
-            await kit.getByLabel('Logo de marca logo-rojo.png', { exact: true }).check();
+            await kit
+                .getByRole('group', { name: 'Logotipos de marca' })
+                .getByRole('button', { name: 'Elegir de Recursos' })
+                .click();
+            await page.getByRole('dialog').getByRole('button', { name: 'Añadir logo-rojo.png', exact: true }).click();
             await kit.getByLabel('Aplicar marca de agua automáticamente', { exact: true }).check();
             await kit
                 .getByLabel('Logotipo de la marca de agua', { exact: true })

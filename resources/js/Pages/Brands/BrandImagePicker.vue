@@ -1,6 +1,6 @@
 <script setup>
 import { uploadBrandImage } from './brandImageUpload.js';
-import { nextTick, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import MediaLibraryPicker from '@/Components/Composer/MediaLibraryPicker.vue';
 import { fieldErrorDetails, uploadMedia } from '@/lib/http';
 import { attachStudioAsset, studioRequest } from '@/Studio/api';
@@ -15,18 +15,23 @@ const props = defineProps({
     limitHint: String,
     uploadDisabled: Boolean,
     chooseDisabled: Boolean,
+    addBlock: Boolean,
 });
 const emit = defineEmits(['select', 'busy']);
 const open = ref(false);
 const opener = ref(null);
-const status = ref('');
+const progress = ref('');
+const lastChoice = ref(null);
+const status = computed(() => lastChoice.value && props.selectedIds.includes(lastChoice.value.id)
+    ? 'Imagen seleccionada: ' + lastChoice.value.name : progress.value);
 const error = ref('');
 
 function choose(asset) {
     open.value = false;
     error.value = '';
     emit('select', asset);
-    status.value = 'Imagen seleccionada: ' + asset.name;
+    progress.value = '';
+    lastChoice.value = asset;
 }
 
 async function upload(event) {
@@ -34,23 +39,24 @@ async function upload(event) {
     const file = input.files[0];
     input.value = '';
     if (!file) return;
-    status.value = '';
+    lastChoice.value = null;
+    progress.value = '';
     error.value = '';
     emit('busy', true);
     try {
         choose(await uploadBrandImage({
             ...props, file,
             upload: (selected, onInitiated) => uploadMedia(selected, {
-                onInitiated, errorDetails: fieldErrorDetails, onStatus: message => { status.value = message; },
+                onInitiated, errorDetails: fieldErrorDetails, onStatus: message => { progress.value = message; },
             }),
             remove: id => studioRequest('DELETE', route('media.destroy', id)),
             attach: id => {
-                status.value = 'Añadiendo la imagen a Recursos…';
+                progress.value = 'Añadiendo la imagen a Recursos…';
                 return attachStudioAsset(props.brandId, id);
             },
         }));
     } catch (failure) {
-        status.value = '';
+        progress.value = '';
         error.value = failure.message;
     } finally {
         emit('busy', false);
@@ -76,7 +82,13 @@ async function upload(event) {
                     @change="upload"
                 />
             </label>
-            <button ref="opener" type="button" class="btn-secondary" :disabled="chooseDisabled" @click="open = true"
+            <button
+                ref="opener"
+                type="button"
+                class="btn-secondary"
+                :data-add-block="addBlock || undefined"
+                :disabled="chooseDisabled"
+                @click="open = true"
                 >Elegir de Recursos</button
             >
         </div>

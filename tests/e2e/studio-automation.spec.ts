@@ -127,7 +127,8 @@ test('Studio automation: brand styles, proportional resize and independent varia
         await expect(kit.getByRole('group', { name: 'Logotipos de marca', exact: true })).toBeVisible();
         await kit.getByLabel('Paleta de colores').fill('#224466, #cc5500, #fff8ed');
         await kit.getByLabel('Tipografías').fill('Georgia');
-        await kit.getByLabel('Logo de marca logo-marca.png', { exact: true }).check();
+        await kit.getByRole('group', { name: 'Logotipos de marca' }).getByRole('button', { name: 'Elegir de Recursos' }).click();
+        await page.getByRole('dialog').getByRole('button', { name: 'Añadir logo-marca.png', exact: true }).click();
         const updatedKit = page.waitForResponse(response => /\/brands\/[a-f0-9-]{36}\/studio\/brand-kit$/.test(new URL(response.url()).pathname) && response.request().method() === 'PUT');
         await kit.getByRole('button', { name: 'Guardar identidad', exact: true }).click();
         const kitResponse = await updatedKit;

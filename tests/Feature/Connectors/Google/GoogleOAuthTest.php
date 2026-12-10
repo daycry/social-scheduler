@@ -47,7 +47,7 @@ test('GoogleOAuth exchanges the code and returns the channel with its refresh to
     expect($candidates)->toHaveCount(1);
     $c = $candidates[0];
     expect($c->network)->toBe(Network::YouTube)->and($c->externalId)->toBe('UC123')->and($c->name)->toBe('Jordi daycry')
-        ->and($c->username)->toBe('@daycry')->and($c->accessToken)->toBe('G-ACCESS')->and($c->refreshToken)->toBe('G-REFRESH')
+        ->and($c->username)->toBe('daycry')->and($c->accessToken)->toBe('G-ACCESS')->and($c->refreshToken)->toBe('G-REFRESH')
         ->and($c->tokenExpiresAt->isFuture())->toBeTrue();
 
     Http::assertSent(fn ($r) => $r->url() === 'https://oauth2.googleapis.com/token' && $r['grant_type'] === 'authorization_code' && $r['code'] === 'CODE');

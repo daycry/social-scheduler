@@ -236,7 +236,7 @@ class SnapshotCollector
                 $fresh = Metric::blankPost();
             }
 
-            $stored = YouTubeDataService::whileAuthorized($account, function () use ($account, $target, $today, $fresh) {
+            $stored = YouTubeDataService::whileVideoExists($account, $target, function () use ($account, $target, $today, $fresh) {
                 $existing = PostMetricSnapshot::withoutUserScope()->where('post_target_id', $target->id)->where('date', $today)->first();
 
                 return PostMetricSnapshot::withoutUserScope()->updateOrCreate(

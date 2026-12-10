@@ -11,6 +11,7 @@ use App\Connectors\Exceptions\QuotaExceededException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Exceptions\ScopeMissingException;
 use App\Connectors\Exceptions\TransientPublishException;
+use App\Connectors\Network;
 use App\Enums\FirstCommentStatus;
 use App\Enums\PostStatus;
 use App\Models\PostTarget;
@@ -129,7 +130,7 @@ class PostFirstComment implements ShouldBeUnique, ShouldQueue
                 $id = $commenter->comment($account, (string) $target->external_id, $text);
             }
 
-            YouTubeDataService::whileAuthorized($account, fn () => $this->settle($target, FirstCommentStatus::Published, null, $id));
+            YouTubeDataService::whileVideoExists($account, $target, fn () => $this->settle($target, FirstCommentStatus::Published, null, $id));
         } catch (CommentNotAllowedException $e) {
             $this->settle($target, FirstCommentStatus::NotAllowed, $e->getMessage());
         } catch (ScopeMissingException $e) {
@@ -207,7 +208,7 @@ class PostFirstComment implements ShouldBeUnique, ShouldQueue
             'first_comment_status' => $status,
             'first_comment_external_id' => $externalId ?? $target->first_comment_external_id,
             'first_comment_error' => $message !== null ? mb_substr($message, 0, 500) : null,
-        ])->save();
+        ] + ($target->network === Network::YouTube && ($externalId !== null || $message !== null) ? ['youtube_verified_at' => now()] : []))->save();
 
         if ($status === FirstCommentStatus::Failed) {
             $this->notifyFailure($target, (string) $message);

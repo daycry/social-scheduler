@@ -215,7 +215,7 @@ class InboxService
             }
 
             // `fetch` devuelve lo mas reciente primero; se guarda del mas antiguo al mas nuevo para que los ids crezcan con el tiempo (cursor del MCP).
-            $new += (int) YouTubeDataService::whileAuthorized($account, function () use ($account, $target, $rows) {
+            $new += (int) YouTubeDataService::whileVideoExists($account, $target, function () use ($account, $target, $rows) {
                 $added = 0;
                 foreach (array_reverse($rows) as $row) {
                     $added += $this->upsert($account, $target, $row) ? 1 : 0;
@@ -234,9 +234,10 @@ class InboxService
     {
         $existing = InboxComment::withoutUserScope()->where('social_account_id', $account->id)->where('external_id', $row['external_id'])->first();
 
+        $verified = $account->network === Network::YouTube ? ['youtube_verified_at' => now()] : [];
         if ($existing) {
             // Si la fila la creo `reply()` antes que la sincronizacion, esta la reconcilia (autor/propio) sin duplicar.
-            $existing->forceFill(['text' => $row['text'], 'hidden' => $row['hidden'], 'author_name' => $row['author_name'], 'is_own' => $row['is_own']])->save();
+            $existing->forceFill(['text' => $row['text'], 'hidden' => $row['hidden'], 'author_name' => $row['author_name'], 'is_own' => $row['is_own']] + $verified)->save();
 
             return false;
         }
@@ -248,6 +249,7 @@ class InboxService
             // Lo escrito por nosotros nace leido.
             'read_at' => $row['is_own'] ? now() : null,
         ]);
+        $comment->forceFill($verified);
         $comment->user_id = $account->user_id;
         $comment->brand_id = $account->brand_id;
         $comment->social_account_id = $account->id;
@@ -259,7 +261,7 @@ class InboxService
         } catch (UniqueConstraintViolationException) {
             // Carrera con `reply()` u otra sincronizacion: ya existe, se actualiza (idempotente).
             InboxComment::withoutUserScope()->where('social_account_id', $account->id)->where('external_id', $row['external_id'])
-                ->update(['text' => $row['text'], 'hidden' => $row['hidden'], 'author_name' => $row['author_name'], 'is_own' => $row['is_own']]);
+                ->update(['text' => $row['text'], 'hidden' => $row['hidden'], 'author_name' => $row['author_name'], 'is_own' => $row['is_own']] + $verified);
 
             return false;
         }
@@ -355,6 +357,9 @@ class InboxService
             'author_name' => $account->username ?? $account->name, 'text' => $text, 'is_own' => true, 'hidden' => false,
             'commented_at' => now(), 'read_at' => now(),
         ]);
+        if ($account->network === Network::YouTube) {
+            $reply->youtube_verified_at = now();
+        }
         $reply->user_id = $comment->user_id;
         $reply->brand_id = $comment->brand_id;
         $reply->social_account_id = $account->id;
@@ -371,7 +376,11 @@ class InboxService
             if ($existing) {
                 return $existing;
             }
-            YouTubeDataService::whileAuthorized($account, fn () => $reply->save());
+            YouTubeDataService::whileAuthorized($account, function () use ($account, $comment, $reply) {
+                if ($account->network !== Network::YouTube || InboxComment::ownedBy($account->user_id)->whereKey($comment->id)->exists()) {
+                    $reply->save();
+                }
+            });
         } catch (UniqueConstraintViolationException) {
             return InboxComment::withoutUserScope()->where('social_account_id', $account->id)->where('external_id', $id)->first() ?? $reply;
         } catch (Throwable $e) {

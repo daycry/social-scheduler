@@ -90,6 +90,7 @@ return [
     | de YouTube acaba a medianoche de Pacifico.
     */
     'youtube' => [
+        'retention_daily_units' => (int) env('YOUTUBE_RETENTION_DAILY_UNITS', 300),
         'daily_quota' => (int) env('YOUTUBE_DAILY_QUOTA', 10000),
         'upload_cost' => (int) env('YOUTUBE_UPLOAD_COST', 1600),
         /* Trozos de la subida reanudable: multiplo de 256 KiB (requisito de Google). 8 MiB. */

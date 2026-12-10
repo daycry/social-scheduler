@@ -44,6 +44,7 @@ class HealthCheck
         if (! $skipScheduler) {
             $checks['scheduler'] = $this->scheduler();
             $checks['snapshots'] = $this->snapshots();
+            $checks['youtube_retention'] = $this->youtubeRetention();
         }
 
         $checks['config'] = $this->debug();
@@ -184,6 +185,23 @@ class HealthCheck
                 : ['ok' => true, 'detail' => "ultimo snapshot hace {$hours}h"];
         } catch (Throwable $e) {
             return $this->failure('snapshots', $e);
+        }
+    }
+
+    private function youtubeRetention(): array
+    {
+        try {
+            $status = DB::table('youtube_retention_status')->where('id', 1)->firstOrFail();
+            if ($status->first_sweep_at === null) {
+                return ['ok' => true, 'detail' => 'primer barrido pendiente'];
+            }
+            $since = Carbon::parse(max($status->completed_at, $status->first_sweep_at), 'UTC');
+            $ok = $since->gte(now('UTC')->subHours(26));
+            $detail = $status->completed_at ? "último barrido completo: {$since} UTC" : "primer barrido pendiente desde {$since} UTC";
+
+            return ['ok' => $ok, 'detail' => $detail];
+        } catch (Throwable $e) {
+            return $this->failure('youtube_retention', $e);
         }
     }
 

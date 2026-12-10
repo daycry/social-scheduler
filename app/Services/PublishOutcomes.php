@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Connectors\Data\PublishResult;
+use App\Connectors\Network;
 use App\Enums\FirstCommentStatus;
 use App\Enums\PostStatus;
 use App\Jobs\PostFirstComment;
@@ -54,7 +55,8 @@ class PublishOutcomes
             'external_url' => $result->url,
             'external_reference' => $result->reference ?? $target->external_reference,
             'status_note' => $result->note !== null ? mb_substr($result->note, 0, 300) : null,
-        ] + ($result->progress !== null ? ['progress' => $result->progress] : [])
+        ] + $this->verificationTime($target)
+          + ($result->progress !== null ? ['progress' => $result->progress] : [])
           + ($wantsComment ? ['first_comment_status' => FirstCommentStatus::Pending, 'first_comment_attempts' => 0, 'first_comment_error' => null, 'first_comment_at' => null] : []));
 
         if ($wantsComment) {
@@ -72,7 +74,8 @@ class PublishOutcomes
         return $this->posts->transition($target, PostStatus::Processing, [
             'external_reference' => $result->reference,
             'next_attempt_at' => now()->addSeconds((int) config('publishing.poll_interval_seconds', 30)),
-        ] + ($result->progress !== null ? ['progress' => $result->progress] : []));
+        ] + $this->verificationTime($target)
+          + ($result->progress !== null ? ['progress' => $result->progress] : []));
     }
 
     /**
@@ -82,10 +85,19 @@ class PublishOutcomes
      */
     public function stillProcessing(PostTarget $target, ?PublishResult $result = null, array $extra = []): PostTarget
     {
+        if ($result?->reference !== null) {
+            $extra += ['external_reference' => $result->reference];
+        }
+        if ($result?->progress !== null) {
+            $extra += ['progress' => $result->progress];
+        }
+        if ($extra !== []) {
+            $extra += $this->verificationTime($target);
+        }
+
         return $this->posts->transition($target, PostStatus::Processing, $extra + [
             'next_attempt_at' => now()->addSeconds((int) config('publishing.poll_interval_seconds', 30)),
-        ] + ($result?->reference !== null ? ['external_reference' => $result->reference] : [])
-          + ($result?->progress !== null ? ['progress' => $result->progress] : []));
+        ]);
     }
 
     /** Error transitorio: vuelve a `programada` con espera creciente, o falla si se agotaron los intentos. */
@@ -104,7 +116,7 @@ class PublishOutcomes
             'next_attempt_at' => now()->addSeconds(max(1, $seconds)),
             'error_code' => $code ?? 'transitorio',
             'error_message' => mb_substr($message, 0, 500),
-        ]);
+        ] + $this->verificationTime($target));
     }
 
     /** Cuota agotada: se aplaza hasta `$retryAt` (el intento no cuenta). */
@@ -117,7 +129,7 @@ class PublishOutcomes
             'next_attempt_at' => $retryAt,
             'error_code' => 'cuota',
             'error_message' => mb_substr($message, 0, 500),
-        ]);
+        ] + $this->verificationTime($target));
     }
 
     /** Credenciales invalidas: la publicacion se conserva, `programada`, hasta reconectar la cuenta. */
@@ -130,7 +142,7 @@ class PublishOutcomes
             'next_attempt_at' => null,
             'error_code' => 'reconexion',
             'error_message' => mb_substr($message, 0, 500),
-        ]);
+        ] + $this->verificationTime($target));
     }
 
     /** Fallo definitivo con motivo legible. */
@@ -142,11 +154,16 @@ class PublishOutcomes
             'error_code' => $code,
             'error_message' => mb_substr($message, 0, 500),
             'next_attempt_at' => null,
-        ] + $this->scrubbedProgress($target));
+        ] + $this->verificationTime($target) + $this->scrubbedProgress($target));
 
         $this->notifyFailure($failed, $message);
 
         return $failed;
+    }
+
+    private function verificationTime(PostTarget $target): array
+    {
+        return $target->network === Network::YouTube ? ['youtube_verified_at' => now()] : [];
     }
 
     /**

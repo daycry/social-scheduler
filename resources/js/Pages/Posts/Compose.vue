@@ -54,7 +54,11 @@ const { submit, form } = useComposer(props);
                     <PostStatusHeader />
                     <NetworkPicker />
                     <TextSection />
-                    <MediaSection :studio-origin-url="post?.studio_origin_url" :csrf-token="csrfToken" />
+                    <MediaSection
+                        :key="brand.id"
+                        :studio-origin-url="post?.studio_origin_url"
+                        :csrf-token="csrfToken"
+                    />
                     <div class="space-y-3" data-testid="composer-presets">
                         <GlobalPresets />
                         <TargetOptions />

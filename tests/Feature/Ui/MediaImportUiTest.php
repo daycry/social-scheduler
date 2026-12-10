@@ -40,7 +40,13 @@ test('MediaImportUi: el sondeo tiene candado, backoff, tolerancia a errores suel
 });
 
 test('MediaImportUi: sondea hasta «listo» o «invalido» y deja de sondear', function () {
-    expect($this->vue)->toContain("asset.status === 'listo'")->toContain('onUploaded(asset, null)')
+    expect($this->vue)->toContain("asset.status === 'listo'")->toContain('registerUpload(asset, null)')
         ->toContain('stopPolling')->toContain('onBeforeUnmount')
         ->and($this->vue)->toContain('Descartar');
+});
+
+test('MediaImportUi: una entrada accesible reúne las fuentes de archivos', function () {
+    expect($this->vue)->toContain('Añadir archivos')->toContain('aria-expanded')->toContain('aria-controls')
+        ->toContain('Subir desde el dispositivo')->toContain('Elegir de Recursos');
+    expect(file_get_contents(resource_path('js/Components/Composer/EditorToolbar.vue')))->not->toContain('MediaUploader');
 });

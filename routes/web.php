@@ -136,6 +136,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Compositor de publicaciones (T-23).
     Route::get('brands/{brand}/posts/create', [PostController::class, 'create'])->whereUuid('brand')->name('brands.posts.create');
     Route::post('brands/{brand}/posts', [PostController::class, 'store'])->middleware('throttle:publish-now')->whereUuid('brand')->name('brands.posts.store');
+    Route::post('brands/{brand}/posts/resources', [PostController::class, 'linkResource'])->whereUuid('brand')->name('brands.posts.resources.store');
     Route::post('brands/{brand}/posts/validate', [PostController::class, 'validatePost'])->whereUuid('brand')->name('brands.posts.validate');
     // Importacion masiva por CSV (T-83): vista previa sin crear nada y confirmacion de un solo uso.
     Route::get('brands/{brand}/posts/import', [PostImportController::class, 'show'])->whereUuid('brand')->name('brands.posts.import.show');

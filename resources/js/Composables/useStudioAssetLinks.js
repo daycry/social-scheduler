@@ -1,14 +1,19 @@
-import { computed, nextTick, onScopeDispose, reactive, ref } from 'vue';
-import { attachStudioAsset } from '../Studio/api.js';
+import { nextTick, onScopeDispose, reactive, ref } from 'vue';
+import { studioRequest } from '../Studio/api.js';
 
-export function useStudioAssetLinks({ attach = attachStudioAsset, timeoutMs = 15000 } = {}) {
+const attachResource = (brandId, id, options) =>
+    studioRequest('POST', route('brands.posts.resources.store', brandId), { media_id: id }, options);
+
+export function useStudioAssetLinks({ attach = attachResource, timeoutMs = 15000 } = {}) {
     const links = reactive(new Map());
-    const pendingLinks = computed(() => [...links.values()]);
+    const linkFor = (brandId, assetId) => links.get(`${brandId}:${assetId}`);
     const announcement = ref('');
     const announcementBrandId = ref(null);
     let disposed = false;
     // Al cambiar de pantalla, deja que la vinculación ya iniciada termine con su propio plazo.
-    onScopeDispose(() => { disposed = true; });
+    onScopeDispose(() => {
+        disposed = true;
+    });
 
     async function announce(brandId, message) {
         announcement.value = '';
@@ -22,7 +27,8 @@ export function useStudioAssetLinks({ attach = attachStudioAsset, timeoutMs = 15
     async function linkAsset(brandId, asset) {
         const key = `${brandId}:${asset.id}`;
         const previous = links.get(key);
-        if (!brandId || disposed || previous?.state === 'linking') return;
+        if (!brandId || disposed || previous?.state === 'linking' || previous?.state === 'linked' || asset.in_resources)
+            return;
 
         const entry = { key, brandId, asset, state: 'linking', retry: previous?.retry ?? false, error: '' };
         links.set(key, entry);
@@ -31,17 +37,24 @@ export function useStudioAssetLinks({ attach = attachStudioAsset, timeoutMs = 15
         try {
             await attach(brandId, asset.id, { signal: controller.signal });
             if (!disposed) {
-                links.delete(key);
-                if (entry.retry) await announce(brandId, `${asset.name} se añadió a Recursos.`);
+                links.set(key, { ...entry, state: 'linked', retry: false });
+                await announce(brandId, `${asset.name} se añadió a Recursos.`);
             }
         } catch (error) {
             if (disposed) return;
             const status = error?.status;
             const temporary = !status || status >= 500 || [408, 425, 429].includes(status);
-            const errorMessage = status === 419 ? 'La sesión ha caducado. Vuelve a iniciar sesión para añadirlo a Recursos.'
-                : (temporary ? '' : (error?.message ?? ''));
+            const errorMessage =
+                status === 419
+                    ? 'La sesión ha caducado. Vuelve a iniciar sesión para añadirlo a Recursos.'
+                    : temporary
+                      ? ''
+                      : (error?.message ?? '');
             links.set(key, { ...entry, state: 'failed', retry: temporary, error: errorMessage });
-            await announce(brandId, `${asset.name} se subió. No se pudo añadir a Recursos. ${errorMessage}`.trim());
+            await announce(
+                brandId,
+                `${asset.name} sigue en la publicación. No se pudo añadir a Recursos. ${errorMessage}`.trim(),
+            );
         } finally {
             clearTimeout(deadline);
         }
@@ -51,5 +64,5 @@ export function useStudioAssetLinks({ attach = attachStudioAsset, timeoutMs = 15
         if (links.get(key)?.state === 'failed') links.delete(key);
     }
 
-    return { pendingLinks, announcement, announcementBrandId, linkAsset, dismiss };
+    return { linkFor, announcement, announcementBrandId, linkAsset, dismiss };
 }

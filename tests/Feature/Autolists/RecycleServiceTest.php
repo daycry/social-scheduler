@@ -15,6 +15,7 @@ use App\Models\SocialAccount;
 use App\Models\User;
 use App\Services\Autolists\RecycleService;
 use App\Services\Posts\PostDuplicator;
+use App\Services\Studio\StudioAssets;
 use App\Services\TrashService;
 use Illuminate\Database\DeadlockException;
 use Illuminate\Support\Carbon;
@@ -149,6 +150,7 @@ test('Reciclado: reciclar crea un borrador con el mismo contenido y medios vincu
     Queue::fake();
     $media = MediaAsset::factory()->for($this->user)->create();
     $original = publishedPost(40, 1000, 100);
+    app(StudioAssets::class)->attach($this->user, Brand::factory()->for($this->user)->create(), $media->id);
     $original->media()->attach($media->id, ['position' => 0]);
     $original->forceFill(['text' => 'Contenido que funciona'])->save();
 

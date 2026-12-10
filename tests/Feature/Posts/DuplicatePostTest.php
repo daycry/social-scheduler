@@ -13,9 +13,11 @@ use App\Models\Post;
 use App\Models\PostMetricSnapshot;
 use App\Models\PostTarget;
 use App\Models\SocialAccount;
+use App\Models\Studio\StudioAsset;
 use App\Models\User;
 use App\Services\Posts\PostDuplicator;
 use App\Services\PostService;
+use App\Services\Studio\StudioAssets;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -91,12 +93,18 @@ test('DuplicatePost: another owned brand uses only compatible destination accoun
     $origin = Brand::factory()->for($owner)->create();
     $destination = Brand::factory()->for($owner)->create();
     [$source, $originalTarget, $image] = duplicateSource($owner, $origin);
+    app(StudioAssets::class)->attach($owner, $origin, $image->id);
+    $targetImage = MediaAsset::factory()->for($owner)->create();
+    $originalTarget->forceFill(['media' => [['id' => $targetImage->id]]])->save();
     $facebook = SocialAccount::factory()->for($owner)->for($destination)->create(['network' => Network::Facebook]);
     SocialAccount::factory()->for($owner)->for($destination)->create(['network' => Network::Instagram]);
 
     $this->actingAs($owner)->post('/posts/'.$source->uuid.'/duplicate', ['brand_id' => $destination->uuid])->assertRedirect();
     $copy = Post::ownedBy($owner->id)->where('brand_id', $destination->id)->sole();
     $target = $copy->targets()->sole();
+    expect($target->media[0]['id'])->toBe($targetImage->id);
+    $this->assertDatabaseHas('studio_assets', ['brand_id' => $destination->id, 'media_asset_id' => $targetImage->id]);
+    $this->assertDatabaseHas('studio_assets', ['brand_id' => $destination->id, 'media_asset_id' => $image->id]);
     expect($copy->status)->toBe(PostStatus::Draft)
         ->and($copy->scheduled_at)->toBeNull()
         ->and($copy->text)->toBe($source->text)
@@ -105,6 +113,8 @@ test('DuplicatePost: another owned brand uses only compatible destination accoun
         ->and($target->content_type)->toBe(ContentType::FacebookPhoto)
         ->and($target->text)->toBe($originalTarget->text)
         ->and($target->external_id)->toBeNull();
+    $this->post(route('posts.duplicate', $source), ['brand_id' => $destination->uuid])->assertRedirect()->assertSessionHasNoErrors();
+    expect(StudioAsset::ownedBy($owner)->where('brand_id', $destination->id)->count())->toBe(2);
     Queue::assertNothingPushed();
 });
 
@@ -362,3 +372,45 @@ test('DuplicatePost: composer preserves branded drafts and enforces explicit non
     'scheduled missing forbidden' => [true, null, false],
     'scheduled public allowed' => [true, 'PUBLIC_TO_EVERYONE', true],
 ]);
+
+test('DuplicatePost: un borrador sin destinos conserva todos los medios y comparte solo los admitidos', function () {
+    $owner = User::factory()->create();
+    $origin = Brand::factory()->for($owner)->create();
+    $destination = Brand::factory()->for($owner)->create();
+    $draft = Post::factory()->for($owner)->for($origin)->create(['scheduled_at' => null]);
+    $media = MediaAsset::factory()->for($owner);
+    $pending = $media->create(['status' => MediaAsset::STATUS_PENDING]);
+    $ready = $media->create();
+    $pdf = $media->create(['kind' => MediaAsset::KIND_PDF, 'mime' => 'application/pdf']);
+    $invalid = $media->create(['status' => MediaAsset::STATUS_INVALID]);
+    $ids = [$pending->id, $ready->id, $pdf->id, $invalid->id];
+    foreach ($ids as $position => $id) {
+        $draft->media()->attach($id, ['position' => $position]);
+    }
+
+    $response = $this->actingAs($owner)->post(route('posts.duplicate', $draft), ['brand_id' => $destination->uuid]);
+    $response->assertSessionHasNoErrors();
+    $copy = Post::ownedBy($owner)->where('brand_id', $destination->id)->sole();
+    $response->assertRedirect(route('posts.edit', $copy));
+    expect($copy->status)->toBe(PostStatus::Draft)
+        ->and($copy->targets()->count())->toBe(0)
+        ->and($copy->media()->pluck('media_assets.id')->all())->toBe($ids)
+        ->and(StudioAsset::ownedBy($owner)->where('brand_id', $destination->id)->sole()->media_asset_id)->toBe($ready->id);
+});
+
+test('DuplicatePost: un fallo al compartir revierte el borrador y los vínculos anteriores', function () {
+    $owner = User::factory()->create();
+    $origin = Brand::factory()->for($owner)->create();
+    $destination = Brand::factory()->for($owner)->create();
+    [$source] = duplicateSource($owner, $origin);
+    $second = MediaAsset::factory()->for($owner)->create();
+    $source->media()->attach($second->id, ['position' => 1]);
+    StudioAsset::creating(function ($link) use ($second) {
+        if ($link->media_asset_id === $second->id) {
+            abort(503);
+        }
+    });
+    $this->actingAs($owner)->postJson(route('posts.duplicate', $source), ['brand_id' => $destination->uuid])->assertServiceUnavailable();
+    expect(Post::ownedBy($owner)->where('brand_id', $destination->id)->count())->toBe(0);
+    $this->assertDatabaseMissing('studio_assets', ['brand_id' => $destination->id]);
+});

@@ -13,7 +13,15 @@ test.beforeEach(async ({}, info) => {
 const dateAt = (minutes: number) => {
     const date = new Date(Date.now() + minutes * 60_000);
     date.setMinutes(Math.ceil(date.getMinutes() / 5) * 5, 0, 0);
-    const parts = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date);
+    const parts = new Intl.DateTimeFormat('sv-SE', {
+        timeZone: 'Europe/Madrid',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+    }).format(date);
     return parts.replace(' ', 'T');
 };
 
@@ -22,7 +30,10 @@ async function finish(page: Page, info: TestInfo, name: string) {
     await page.mouse.move(0, 0);
     await expect(page.locator('#nprogress')).toHaveCount(0);
     const audit = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
-    expect(audit.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'), name).toEqual([]);
+    expect(
+        audit.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'),
+        name,
+    ).toEqual([]);
     await shot(page, info, name);
 }
 
@@ -36,7 +47,7 @@ async function scheduledTime(page: Page, value: string) {
     await page.locator('#scheduled_at').click();
     const dialog = page.getByRole('dialog', { name: 'Elegir fecha y hora' });
     const date = value.slice(0, 10);
-    for (let i = 0; i < 3 && ! await dialog.locator(`[data-date="${date}"]`).count(); i++) {
+    for (let i = 0; i < 3 && !(await dialog.locator(`[data-date="${date}"]`).count()); i++) {
         await dialog.getByRole('button', { name: 'Mes siguiente' }).click();
     }
     await dialog.locator(`[data-date="${date}"]`).click();
@@ -51,8 +62,13 @@ async function createScheduled(page: Page, seed: Seed, text: string, minutes = 1
     if (imageFile) {
         await page.getByRole('button', { name: /Tipo de contenido en Facebook/ }).click();
         await page.getByRole('option', { name: /^Foto/ }).click();
-        const uploaded = page.waitForResponse((response) => /\/media\/[a-f0-9-]{36}\/upload$/.test(new URL(response.url()).pathname) && response.request().method() === 'PUT');
-        await page.locator('input[type="file"]').setInputFiles(imageFile);
+        const uploaded = page.waitForResponse(
+            (response) =>
+                /\/media\/[a-f0-9-]{36}\/upload$/.test(new URL(response.url()).pathname) &&
+                response.request().method() === 'PUT',
+        );
+        await page.getByRole('button', { name: 'Añadir archivos' }).click();
+        await page.getByLabel('Subir desde el dispositivo').setInputFiles(imageFile);
         expect((await uploaded).status()).toBe(200);
     }
     await page.getByLabel('Texto', { exact: true }).fill(text);
@@ -72,11 +88,22 @@ async function newKey(page: Page, name: string, readOnly = true): Promise<string
 }
 
 async function rpc(page: Page, token: string, method: string, params: object = {}) {
-    const response = await page.request.post('/mcp', { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json, text/event-stream' }, data: { jsonrpc: '2.0', id: 1, method, params } });
+    const response = await page.request.post('/mcp', {
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json, text/event-stream' },
+        data: { jsonrpc: '2.0', id: 1, method, params },
+    });
     const text = await response.text();
-    const payload = text.startsWith('data:') || text.includes('\ndata:')
-        ? JSON.parse(text.split('\n').filter((line) => line.startsWith('data:')).at(-1)!.slice(5).trim())
-        : JSON.parse(text || '{}');
+    const payload =
+        text.startsWith('data:') || text.includes('\ndata:')
+            ? JSON.parse(
+                  text
+                      .split('\n')
+                      .filter((line) => line.startsWith('data:'))
+                      .at(-1)!
+                      .slice(5)
+                      .trim(),
+              )
+            : JSON.parse(text || '{}');
     return { response, payload, text };
 }
 
@@ -113,7 +140,13 @@ test('E2E-01 · registro, verificación, panel vacío, login y recuperación', a
     await page.goto('/forgot-password');
     await page.getByLabel('Correo electrónico').fill(email);
     await page.getByRole('button', { name: 'Enviar enlace de recuperación' }).click();
-    await expect.poll(() => fixture('state', info.project.name).mail.some((mail: any) => mail.email === email && typeof mail.token === 'string' && mail.token.length > 20)).toBe(true);
+    await expect
+        .poll(() =>
+            fixture('state', info.project.name).mail.some(
+                (mail: any) => mail.email === email && typeof mail.token === 'string' && mail.token.length > 20,
+            ),
+        )
+        .toBe(true);
     await shot(page, info, 'e2e-01-recuperacion');
 });
 
@@ -127,7 +160,14 @@ test('E2E-02 · aislamiento de una marca entre dos sesiones reales', async ({ pa
     await page.goto('/brands');
     const href = await page.getByRole('main').getByRole('link', { name, exact: true }).getAttribute('href');
     expect(href).toBeTruthy();
-    const context = await browser.newContext({ baseURL: info.project.use.baseURL, locale: 'es-ES', timezoneId: 'Europe/Madrid', viewport: info.project.use.viewport, isMobile: info.project.use.isMobile, hasTouch: info.project.use.hasTouch });
+    const context = await browser.newContext({
+        baseURL: info.project.use.baseURL,
+        locale: 'es-ES',
+        timezoneId: 'Europe/Madrid',
+        viewport: info.project.use.viewport,
+        isMobile: info.project.use.isMobile,
+        hasTouch: info.project.use.hasTouch,
+    });
     const pageB = await context.newPage();
     try {
         await login(pageB, other);
@@ -137,7 +177,9 @@ test('E2E-02 · aislamiento de una marca entre dos sesiones reales', async ({ pa
         await shot(pageB, info, 'e2e-02-marca-ajena');
         await pageB.goto('/brands');
         await expect(pageB.getByRole('main').getByRole('link', { name, exact: true })).toHaveCount(0);
-    } finally { await context.close(); }
+    } finally {
+        await context.close();
+    }
 });
 
 test('E2E-03 · OAuth local de Instagram, Facebook, YouTube y TikTok y desconexión', async ({ page }, info) => {
@@ -149,25 +191,48 @@ test('E2E-03 · OAuth local de Instagram, Facebook, YouTube y TikTok y desconexi
     for (const checkbox of await page.locator('#eleccion-cuentas').getByRole('checkbox').all()) await checkbox.check();
     await page.getByRole('button', { name: 'Conectar seleccionadas' }).click();
     for (const network of ['youtube', 'tiktok']) {
-        await page.locator(`[data-network="${network}"]`).getByRole('button', { name: '+ Conectar', exact: true }).click();
+        await page
+            .locator(`[data-network="${network}"]`)
+            .getByRole('button', { name: '+ Conectar', exact: true })
+            .click();
         await expect(page.locator(`[data-network="${network}"]`)).toContainText('Conectada');
     }
     const accounts = fixture('state', info.project.name).accounts;
-    expect(accounts.map((account: any) => account.network).sort()).toEqual(['facebook', 'instagram', 'tiktok', 'youtube']);
+    expect(accounts.map((account: any) => account.network).sort()).toEqual([
+        'facebook',
+        'instagram',
+        'tiktok',
+        'youtube',
+    ]);
     expect(accounts.every((account: any) => account.status === 'activa' && account.hasToken)).toBe(true);
     await finish(page, info, 'e2e-03-cuentas-conectadas');
     await page.locator('[data-network="instagram"]').getByRole('button', { name: 'Desconectar', exact: true }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Desconectar cuenta', exact: true }).click();
-    await expect.poll(() => fixture('state', info.project.name).accounts.find((account: any) => account.network === 'instagram')).toMatchObject({ status: 'desconectada', hasToken: false });
-    await expect(page.locator('[data-network="instagram"]').getByRole('button', { name: 'Desconectar', exact: true })).toHaveCount(0);
+    await expect
+        .poll(() =>
+            fixture('state', info.project.name).accounts.find((account: any) => account.network === 'instagram'),
+        )
+        .toMatchObject({ status: 'desconectada', hasToken: false });
+    await expect(
+        page.locator('[data-network="instagram"]').getByRole('button', { name: 'Desconectar', exact: true }),
+    ).toHaveCount(0);
 });
 
 test('E2E-04 · job de renovación y reconexión conserva las publicaciones pendientes', async ({ page }, info) => {
     const seed = fixture<Seed>('seed', info.project.name);
     const pending = fixture('post', info.project.name, { brandId: seed.brandId, accountId: seed.accounts.facebook });
-    expect(fixture('refresh', info.project.name, { accountId: seed.accounts.facebook })).toMatchObject({ status: 'activa', renewed: true });
-    expect(fixture('refresh', info.project.name, { accountId: seed.accounts.facebook, fail: true }).status).toBe('requiere_reconexion');
-    expect(fixture('state', info.project.name).posts.some((post: any) => post.id === pending.postId && post.status === 'programada')).toBe(true);
+    expect(fixture('refresh', info.project.name, { accountId: seed.accounts.facebook })).toMatchObject({
+        status: 'activa',
+        renewed: true,
+    });
+    expect(fixture('refresh', info.project.name, { accountId: seed.accounts.facebook, fail: true }).status).toBe(
+        'requiere_reconexion',
+    );
+    expect(
+        fixture('state', info.project.name).posts.some(
+            (post: any) => post.id === pending.postId && post.status === 'programada',
+        ),
+    ).toBe(true);
     await login(page, user);
     await page.goto(`/brands/${seed.brandId}/connections`);
     const account = page.locator(`[data-account="${seed.accounts.facebook}"]`);
@@ -184,8 +249,13 @@ test('E2E-05 · reel demasiado largo rechazado sin guardar publicación', async 
     await page.getByRole('button', { name: /Tipo de contenido en Instagram/ }).click();
     await page.getByRole('option', { name: /^Reel/ }).click();
     const video = fixture<{ path: string }>('long-video', info.project.name);
-    const uploaded = page.waitForResponse((response) => /\/media\/[a-f0-9-]{36}\/upload$/.test(new URL(response.url()).pathname) && response.request().method() === 'PUT');
-    await page.locator('input[type="file"]').setInputFiles(video.path);
+    const uploaded = page.waitForResponse(
+        (response) =>
+            /\/media\/[a-f0-9-]{36}\/upload$/.test(new URL(response.url()).pathname) &&
+            response.request().method() === 'PUT',
+    );
+    await page.getByRole('button', { name: 'Añadir archivos' }).click();
+    await page.getByLabel('Subir desde el dispositivo').setInputFiles(video.path);
     const uploadResponse = await uploaded;
     expect(uploadResponse.status()).toBe(200);
     const uploadedId = uploadResponse.url().match(/\/media\/([a-f0-9-]{36})\/upload$/)![1];
@@ -198,7 +268,17 @@ test('E2E-05 · reel demasiado largo rechazado sin guardar publicación', async 
     await finish(page, info, 'e2e-05-duracion-rechazada');
     const csrf = (await page.context().cookies()).find((cookie) => cookie.name === 'XSRF-TOKEN');
     expect(csrf).toBeTruthy();
-    const response = await page.request.post(`/brands/${seed.brandId}/posts`, { maxRedirects: 0, headers: { Accept: 'application/json', Referer: page.url(), 'X-XSRF-TOKEN': decodeURIComponent(csrf!.value) }, data: { text: 'e2e t43 reel rechazado', schedule: true, scheduled_at: dateAt(5), media: [asset.id], targets: [{ account_id: seed.accounts.instagram, content_type: 'instagram_reel' }] } });
+    const response = await page.request.post(`/brands/${seed.brandId}/posts`, {
+        maxRedirects: 0,
+        headers: { Accept: 'application/json', Referer: page.url(), 'X-XSRF-TOKEN': decodeURIComponent(csrf!.value) },
+        data: {
+            text: 'e2e t43 reel rechazado',
+            schedule: true,
+            scheduled_at: dateAt(5),
+            media: [asset.id],
+            targets: [{ account_id: seed.accounts.instagram, content_type: 'instagram_reel' }],
+        },
+    });
     expect(response.status()).toBe(302);
     expect(response.headers().location).toContain(`/brands/${seed.brandId}/posts/create`);
     expect(fixture('state', info.project.name).posts).toEqual([]);
@@ -233,11 +313,19 @@ test('E2E-07 · reintento transitorio y timeout tras enviar no duplican la publi
     fixture('due', info.project.name, { minutes: 2 });
     fixture('due', info.project.name, { minutes: 30 });
     const state = fixture('state', info.project.name);
-    await info.attach('reintentos-y-red-externa-simulada', { body: JSON.stringify({ targets: state.targets, externals: state.externals }, null, 2), contentType: 'application/json' });
+    await info.attach('reintentos-y-red-externa-simulada', {
+        body: JSON.stringify({ targets: state.targets, externals: state.externals }, null, 2),
+        contentType: 'application/json',
+    });
     expect(state.targets).toHaveLength(2);
     expect(state.targets.every((target: any) => target.status === 'publicada')).toBe(true);
-    for (const target of state.targets) expect(Object.keys(state.externals.records).filter((id) => id === String(target.id))).toHaveLength(1);
-    expect(Object.keys(state.externals.records).filter((id) => state.targets.some((target: any) => String(target.id) === id))).toHaveLength(2);
+    for (const target of state.targets)
+        expect(Object.keys(state.externals.records).filter((id) => id === String(target.id))).toHaveLength(1);
+    expect(
+        Object.keys(state.externals.records).filter((id) =>
+            state.targets.some((target: any) => String(target.id) === id),
+        ),
+    ).toHaveLength(2);
     const timeoutPost = state.posts.find((post: any) => post.text.includes('t43-timeout'));
     const timeoutTarget = state.targets.find((target: any) => target.postId === timeoutPost.id);
     expect(state.externals.calls[String(timeoutTarget.id)]).toBe(1);
@@ -249,10 +337,24 @@ test('E2E-07 · reintento transitorio y timeout tras enviar no duplican la publi
 
 test('E2E-08 · calendario filtra y reprograma pendientes, bloquea las publicadas', async ({ page }, info) => {
     const seed = fixture<Seed>('seed', info.project.name);
-    const pending = fixture('post', info.project.name, { brandId: seed.brandId, accountId: seed.accounts.facebook, text: 'e2e t43 reprogramar' });
+    const pending = fixture('post', info.project.name, {
+        brandId: seed.brandId,
+        accountId: seed.accounts.facebook,
+        text: 'e2e t43 reprogramar',
+    });
     const otherBrand = fixture<Seed>('seed', info.project.name, { brandName: `e2e-t43-otra-${info.project.name}` });
-    fixture('post', info.project.name, { brandId: otherBrand.brandId, accountId: otherBrand.accounts.facebook, text: 'e2e t43 OTRA MARCA no visible' });
-    fixture('post', info.project.name, { brandId: seed.brandId, accountId: seed.accounts.instagram, text: 'e2e t43 OTRA RED no visible', contentType: 'instagram_image', media: [seed.imageId] });
+    fixture('post', info.project.name, {
+        brandId: otherBrand.brandId,
+        accountId: otherBrand.accounts.facebook,
+        text: 'e2e t43 OTRA MARCA no visible',
+    });
+    fixture('post', info.project.name, {
+        brandId: seed.brandId,
+        accountId: seed.accounts.instagram,
+        text: 'e2e t43 OTRA RED no visible',
+        contentType: 'instagram_image',
+        media: [seed.imageId],
+    });
     await login(page, user);
     await page.goto(`/calendar?view=list&brand_id=${seed.brandId}&network=facebook`);
     await expect(page.getByRole('main')).not.toContainText('OTRA MARCA no visible');
@@ -261,10 +363,24 @@ test('E2E-08 · calendario filtra y reprograma pendientes, bloquea las publicada
     const changed = dateAt(60);
     await input.fill(changed);
     await input.press('Tab');
-    await expect.poll(() => {
-        const iso = fixture('state', info.project.name).posts.find((post: any) => post.id === pending.postId).scheduledAt;
-        return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso)).replace(' ', 'T');
-    }).toBe(changed);
+    await expect
+        .poll(() => {
+            const iso = fixture('state', info.project.name).posts.find(
+                (post: any) => post.id === pending.postId,
+            ).scheduledAt;
+            return new Intl.DateTimeFormat('sv-SE', {
+                timeZone: 'Europe/Madrid',
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit',
+                hour: '2-digit',
+                minute: '2-digit',
+                hourCycle: 'h23',
+            })
+                .format(new Date(iso))
+                .replace(' ', 'T');
+        })
+        .toBe(changed);
     await expect(input).toHaveValue(changed);
     fixture('due', info.project.name, { minutes: 70 });
     await page.reload();
@@ -285,9 +401,23 @@ test('E2E-09 · snapshots reales por job son idempotentes y conservan null', asy
     expect(first.postSnapshots[0].metrics.views).toBeNull();
     fixture('snapshots', info.project.name);
     const second = fixture('state', info.project.name);
-    await info.attach('snapshots-primera-y-segunda-ejecucion', { body: JSON.stringify({ first: { accounts: first.accountSnapshots, posts: first.postSnapshots }, second: { accounts: second.accountSnapshots, posts: second.postSnapshots } }, null, 2), contentType: 'application/json' });
-    expect(second.accountSnapshots.map((snapshot: any) => snapshot.id)).toEqual(first.accountSnapshots.map((snapshot: any) => snapshot.id));
-    expect(second.postSnapshots.map((snapshot: any) => snapshot.id)).toEqual(first.postSnapshots.map((snapshot: any) => snapshot.id));
+    await info.attach('snapshots-primera-y-segunda-ejecucion', {
+        body: JSON.stringify(
+            {
+                first: { accounts: first.accountSnapshots, posts: first.postSnapshots },
+                second: { accounts: second.accountSnapshots, posts: second.postSnapshots },
+            },
+            null,
+            2,
+        ),
+        contentType: 'application/json',
+    });
+    expect(second.accountSnapshots.map((snapshot: any) => snapshot.id)).toEqual(
+        first.accountSnapshots.map((snapshot: any) => snapshot.id),
+    );
+    expect(second.postSnapshots.map((snapshot: any) => snapshot.id)).toEqual(
+        first.postSnapshots.map((snapshot: any) => snapshot.id),
+    );
     await login(page, user);
     await page.goto(`/dashboard/facebook?brand_id=${seed.brandId}`);
     await expect(page.getByRole('main')).toContainText(/No disponible/i);
@@ -302,11 +432,17 @@ test('E2E-10 · dashboard de treinta días cambia red y periodo con gráficos y 
     for (const network of ['instagram', 'facebook', 'youtube', 'tiktok']) {
         await page.goto(`/dashboard/${network}?brand_id=${seed.brandId}`);
         await expect(page.getByRole('heading', { name: 'Crecimiento', exact: true })).toBeVisible();
-        await expect(page.locator('[data-section="growth"]').getByText('Seguidores (último dato conocido)', { exact: true })).toBeVisible();
-        if (network === 'instagram') await expect(page.locator('[data-metric="reach"]').getByText('Alcance', { exact: true })).toBeVisible();
+        await expect(
+            page.locator('[data-section="growth"]').getByText('Seguidores (último dato conocido)', { exact: true }),
+        ).toBeVisible();
+        if (network === 'instagram')
+            await expect(page.locator('[data-metric="reach"]').getByText('Alcance', { exact: true })).toBeVisible();
         await expect(page.getByText('Engagement (cuenta)', { exact: true })).toBeVisible();
         // The canonical views metric replaces the old impressions metric in Meta.
-        if (network !== 'tiktok') await expect(page.locator('[data-metric="views"]').getByText('Visualizaciones', { exact: true })).toBeVisible();
+        if (network !== 'tiktok')
+            await expect(
+                page.locator('[data-metric="views"]').getByText('Visualizaciones', { exact: true }),
+            ).toBeVisible();
         await expect(page.getByRole('main')).toContainText(/No disponible/i);
         await expect(page.getByRole('img', { name: 'Gráfico de evolución' }).first()).toBeVisible();
         await page.getByRole('button', { name: '7 días', exact: true }).click();
@@ -321,13 +457,19 @@ test('E2E-11 · informes PDF y CSV generados por la cola y descargados con datos
     const seed = fixture<Seed>('seed', info.project.name);
     const foreign = fixture<{ marker: string }>('foreign-report-data', info.project.name);
     fixture('history', info.project.name, { views: { facebook: 200 } });
-    fixture('post', info.project.name, { brandId: seed.brandId, accountId: seed.accounts.facebook, text: 'e2e t43 PUBLICACION PROPIA INFORME' });
+    fixture('post', info.project.name, {
+        brandId: seed.brandId,
+        accountId: seed.accounts.facebook,
+        text: 'e2e t43 PUBLICACION PROPIA INFORME',
+    });
     fixture('due', info.project.name, { minutes: 2 });
     fixture('snapshots', info.project.name);
     await login(page, user);
     await page.goto('/reports');
     await page.getByRole('combobox', { name: /^Marca/ }).selectOption(String(seed.brandId));
-    await page.getByLabel('Desde', { exact: true }).fill(new Date(Date.now() - 31 * 86400000).toISOString().slice(0, 10));
+    await page
+        .getByLabel('Desde', { exact: true })
+        .fill(new Date(Date.now() - 31 * 86400000).toISOString().slice(0, 10));
     await page.getByLabel('Hasta', { exact: true }).fill(new Date(Date.now() + 86400000).toISOString().slice(0, 10));
     await page.getByRole('button', { name: 'Generar informe' }).click();
     fixture('worker', info.project.name);
@@ -360,7 +502,10 @@ test('E2E-11 · informes PDF y CSV generados por la cola y descargados con datos
             expect(text).not.toContain(other.email);
             expect(text).not.toContain(foreign.marker);
         }
-        await info.attach(`informe-${report.format}`, { path: file, contentType: report.format === 'pdf' ? 'application/pdf' : 'text/csv' });
+        await info.attach(`informe-${report.format}`, {
+            path: file,
+            contentType: report.format === 'pdf' ? 'application/pdf' : 'text/csv',
+        });
     }
     await finish(page, info, 'e2e-11-informes-listos');
 });
@@ -386,21 +531,44 @@ test('API-01 · initialize, catálogo y flujo completo de herramientas con key v
     fixture('history', info.project.name);
     await login(page, user);
     const key = await newKey(page, 'e2e t43 API initialize', false);
-    const initialized = await rpc(page, key, 'initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 't43', version: '1' } });
+    const initialized = await rpc(page, key, 'initialize', {
+        protocolVersion: '2025-03-26',
+        capabilities: {},
+        clientInfo: { name: 't43', version: '1' },
+    });
     expect(initialized.response.status()).toBe(200);
     expect(initialized.payload.result.protocolVersion).toBeTruthy();
     const list = await rpc(page, key, 'tools/list');
     expect(list.response.status()).toBe(200);
     const names = list.payload.result.tools.map((tool: any) => tool.name);
-    for (const name of ['list_brands', 'create_post', 'get_calendar', 'get_stats', 'get_post_stats', 'generate_report', 'get_report']) expect(names).toContain(name);
+    for (const name of [
+        'list_brands',
+        'create_post',
+        'get_calendar',
+        'get_stats',
+        'get_post_stats',
+        'generate_report',
+        'get_report',
+    ])
+        expect(names).toContain(name);
     const brands = await tool(page, key, 'list_brands');
     expect(JSON.stringify(brands)).toContain(seed.brandName);
     const accounts = await tool(page, key, 'list_accounts', { brand_id: seed.brandId });
     expect(JSON.stringify(accounts)).toContain('T43 Facebook');
-    const content = { text: 'e2e t43 MCP original', schedule: true, scheduled_at: dateAt(5), media_ids: [], targets: [{ account_id: seed.accounts.facebook, content_type: 'facebook_text' }] };
+    const content = {
+        text: 'e2e t43 MCP original',
+        schedule: true,
+        scheduled_at: dateAt(5),
+        media_ids: [],
+        targets: [{ account_id: seed.accounts.facebook, content_type: 'facebook_text' }],
+    };
     const created = await tool(page, key, 'create_post', { brand_id: seed.brandId, ...content });
     expect(created.id).toMatch(/^[a-f0-9-]{36}$/);
-    const updated = await tool(page, key, 'update_post', { post_id: created.id, ...content, text: 'e2e t43 MCP actualizado' });
+    const updated = await tool(page, key, 'update_post', {
+        post_id: created.id,
+        ...content,
+        text: 'e2e t43 MCP actualizado',
+    });
     expect(updated.text).toBe('e2e t43 MCP actualizado');
     const calendar = await tool(page, key, 'get_calendar', { brand_id: seed.brandId });
     expect(JSON.stringify(calendar)).toContain('e2e t43 MCP actualizado');
@@ -433,17 +601,29 @@ test('API-02 · key inválida no devuelve herramientas ni datos', async ({ page 
 
 test('API-03 · MCP rechaza leer una marca ajena sin revelar sus datos', async ({ page, browser }, info) => {
     const seed = fixture<Seed>('seed', info.project.name);
-    const context = await browser.newContext({ baseURL: info.project.use.baseURL, locale: 'es-ES', timezoneId: 'Europe/Madrid', viewport: info.project.use.viewport, isMobile: info.project.use.isMobile, hasTouch: info.project.use.hasTouch });
+    const context = await browser.newContext({
+        baseURL: info.project.use.baseURL,
+        locale: 'es-ES',
+        timezoneId: 'Europe/Madrid',
+        viewport: info.project.use.viewport,
+        isMobile: info.project.use.isMobile,
+        hasTouch: info.project.use.hasTouch,
+    });
     const pageB = await context.newPage();
     try {
         await login(pageB, other);
         const key = await newKey(pageB, 'e2e t43 API isolation');
-        const result = await rpc(pageB, key, 'tools/call', { name: 'list_accounts', arguments: { brand_id: seed.brandId } });
+        const result = await rpc(pageB, key, 'tools/call', {
+            name: 'list_accounts',
+            arguments: { brand_id: seed.brandId },
+        });
         expect(result.response.status()).toBe(200);
         expect(result.payload.result.isError).toBe(true);
         expect(result.text).not.toContain(seed.brandName);
         expect(result.text).not.toContain('T43 Facebook');
         const list = await rpc(pageB, key, 'tools/call', { name: 'list_brands', arguments: {} });
         expect(list.text).not.toContain(seed.brandName);
-    } finally { await context.close(); }
+    } finally {
+        await context.close();
+    }
 });

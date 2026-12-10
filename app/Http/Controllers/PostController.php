@@ -14,12 +14,15 @@ use App\Connectors\Pinterest\PinterestPostOptions;
 use App\Connectors\TikTok\TikTokPublisher;
 use App\Enums\ContentType;
 use App\Exceptions\PostValidationException;
+use App\Http\Requests\DuplicatePostRequest;
+use App\Http\Requests\PostCampaignRequest;
+use App\Http\Requests\PostNotesRequest;
 use App\Http\Requests\PostRequest;
+use App\Http\Requests\Studio\AttachAssetRequest;
+use App\Http\Requests\ValidateComposerPostRequest;
 use App\Models\Brand;
 use App\Models\Campaign;
-use App\Models\MediaAsset;
 use App\Models\Post;
-use App\Models\PostTarget;
 use App\Models\SocialAccount;
 use App\Services\AudioCapabilities;
 use App\Services\CampaignService;
@@ -27,12 +30,13 @@ use App\Services\ComposerPresetService;
 use App\Services\Media\DriveFileSource;
 use App\Services\Media\GiphyClient;
 use App\Services\MediaValidator;
+use App\Services\Posts\ComposerPostDetails;
+use App\Services\Posts\ComposerResources;
 use App\Services\Posts\PostDuplicator;
 use App\Services\PostService;
 use App\Services\SavedTextService;
 use App\Services\SocialAccountService;
 use App\Support\LocalDateTime;
-use App\Support\PublicId;
 use App\Support\TargetMedia;
 use App\Support\TextLength;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
@@ -53,6 +57,7 @@ class PostController extends Controller
 
     public function __construct(
         private readonly PostService $posts,
+        private readonly ComposerPostDetails $details,
         private readonly SocialAccountService $accounts,
         private readonly MediaValidator $validator,
         private readonly ComposerPresetService $presets,
@@ -72,7 +77,7 @@ class PostController extends Controller
         $this->authorize('update', $brand);
 
         try {
-            $post = $this->posts->create($request->user(), $brand, PostRequest::internalPayload($request->user(), $request->validated()));
+            $post = $this->posts->create($request->user(), $brand, $request->composerPayload($brand));
         } catch (PostValidationException $e) {
             return back()->withErrors($e->errors())->withInput();
         }
@@ -83,19 +88,23 @@ class PostController extends Controller
         return $this->afterSave($post, $request->boolean('publish_now') ? $this->publishingMessage($post) : 'Publicacion programada.', $request->boolean('publish_now'));
     }
 
+    public function linkResource(AttachAssetRequest $request, Brand $brand, ComposerResources $resources): JsonResponse
+    {
+        $this->authorize('update', $brand);
+
+        return response()->json(['asset' => $resources->link($request->user(), $brand, $request->validated('media_id'))], 201);
+    }
+
     public function edit(Request $request, Post $post): Response
     {
         $this->authorize('update', $post);
 
-        return $this->compose($request, Brand::withoutUserScope()->findOrFail($post->brand_id), $post);
+        return $this->compose($request, $post->brand, $post);
     }
 
-    public function duplicate(Request $request, Post $post, PostDuplicator $duplicator): RedirectResponse
+    public function duplicate(DuplicatePostRequest $request, Post $post, PostDuplicator $duplicator): RedirectResponse
     {
-        $this->authorize('update', $post);
-        $data = $request->validateWithBag('duplicate', ['brand_id' => ['sometimes', 'required', PublicId::FORMAT]]);
-        $brands = Brand::ownedBy($request->user()->id);
-        $brand = isset($data['brand_id']) ? $brands->where('uuid', $data['brand_id'])->firstOrFail() : $brands->findOrFail($post->brand_id);
+        $brand = $request->destination();
         $this->authorize('update', $brand);
 
         try {
@@ -120,12 +129,12 @@ class PostController extends Controller
         $this->authorize('update', $post);
 
         try {
-            $post = $this->posts->update($request->user(), $post, PostRequest::internalPayload($request->user(), $request->validated()));
+            $post = $this->posts->update($request->user(), $post, $request->composerPayload($post->brand, $post));
         } catch (PostValidationException $e) {
             return back()->withErrors($e->errors())->withInput();
         }
 
-        $this->presets->remember($request->user(), Brand::withoutUserScope()->findOrFail($post->brand_id), $post->targets);
+        $this->presets->remember($request->user(), $post->brand, $post->targets);
 
         return $this->afterSave($post, $request->boolean('publish_now') ? $this->publishingMessage($post) : 'Publicacion actualizada.', $request->boolean('publish_now'));
     }
@@ -164,12 +173,9 @@ class PostController extends Controller
      * Notas internas (C-09): editables aunque el post ya no lo sea. Un post ajeno es un 404 (UserScope + Policy). No toca los destinos
      * ni se audita su contenido.
      */
-    public function updateNotes(Request $request, Post $post): RedirectResponse
+    public function updateNotes(PostNotesRequest $request, Post $post): RedirectResponse
     {
-        $this->authorize('update', $post);
-
-        $data = $request->validate(['notes' => ['nullable', 'string', 'max:'.PostRequest::NOTES_MAX]]);
-        $this->posts->updateNotes($request->user(), $post, $data['notes'] ?? null);
+        $this->posts->updateNotes($request->user(), $post, $request->validated('notes'));
 
         return back()->with('success', 'Notas guardadas.');
     }
@@ -178,14 +184,10 @@ class PostController extends Controller
      * Campaña del post (C-03): metadato como las notas, asignable o quitable aunque el post ya tenga destinos publicados o en
      * vuelo. Misma marca, campaña no archivada; la carrera con un borrado de la campaña vuelve como error de validacion.
      */
-    public function updateCampaign(Request $request, Post $post): RedirectResponse
+    public function updateCampaign(PostCampaignRequest $request, Post $post): RedirectResponse
     {
-        $this->authorize('update', $post);
-
-        $data = $request->validate(['campaign_id' => ['present', 'nullable', PublicId::FORMAT]]);
-
         try {
-            $this->posts->updateCampaign($request->user(), $post, $data['campaign_id'] === null ? null : PublicId::resolve(Campaign::ownedBy($request->user()->id), $data['campaign_id'], 'campaign_id'));
+            $this->posts->updateCampaign($request->user(), $post, $request->campaignId());
         } catch (PostValidationException $e) {
             return back()->withErrors($e->errors());
         }
@@ -200,14 +202,14 @@ class PostController extends Controller
     }
 
     /** Validacion en vivo del formulario (sin guardar): errores de media y limites por red. */
-    public function validatePost(PostRequest $request, Brand $brand): JsonResponse
+    public function validatePost(ValidateComposerPostRequest $request, Brand $brand): JsonResponse
     {
         $this->authorize('update', $brand);
         // Es una consulta en segundo plano: no debe gastar el aviso flash (p. ej. «Plantilla guardada.») que una
         // redirección acaba de dejar para la siguiente página, o el aviso se pierde si esta petición se cuela entre ambas.
         $request->session()->reflash();
 
-        return response()->json(['errors' => $this->posts->validate($request->user(), $brand, PostRequest::internalPayload($request->user(), $request->validated()))]);
+        return response()->json(['errors' => $this->posts->validate($request->user(), $brand, $request->composerPayload($brand, $request->editingPost($brand)))]);
     }
 
     /** Programada -> al calendario, en la semana de la publicacion; borrador -> sigue en el compositor. */
@@ -217,7 +219,7 @@ class PostController extends Controller
             return redirect()->route('posts.edit', $post)->with('success', 'Borrador guardado.');
         }
 
-        $brand = Brand::withoutUserScope()->findOrFail($post->brand_id);
+        $brand = $post->brand;
 
         return redirect()->route('calendar.index', [
             'brand_id' => $brand->uuid,
@@ -324,74 +326,8 @@ class PostController extends Controller
             'campaigns' => $this->campaigns->listForBrand($user, $brand->id)
                 ->filter(fn (Campaign $c) => ! $c->isArchived() || ($post && $c->id === $post->campaign_id))
                 ->map(fn (Campaign $c) => ['id' => $c->uuid, 'name' => $c->name, 'color' => $c->color, 'archived' => $c->isArchived()])->values(),
-            'post' => $post ? $this->postProps($post) : null,
+            'post' => $post ? $this->details->present($post) : null,
             'csrfToken' => fn () => $request->session()->token(),
         ]);
-    }
-
-    private function studioOriginUrl(Post $post): ?string
-    {
-        if ($post->design_export_id === null) {
-            return null;
-        }
-
-        $designId = $post->designExport()->where('user_id', $post->user_id)->where('brand_id', $post->brand_id)
-            ->whereHas('design', fn ($design) => $design->where('user_id', $post->user_id)
-                ->where('brand_id', $post->brand_id)->whereNull('deleted_at'))
-            ->with('design:id,uuid')->first()?->design?->uuid;
-
-        return $designId === null ? null : route('studio.designs.edit', [
-            'design' => $designId, 'brand_id' => $post->brand?->uuid, 'post_id' => $post->uuid,
-        ]);
-    }
-
-    /** @return array<string, mixed> */
-    private function postProps(Post $post): array
-    {
-        $brand = Brand::withoutUserScope()->findOrFail($post->brand_id);
-        $post->loadMissing(['targets.account', 'targets.mediaItems', 'campaign', 'series']);
-        $targets = $post->targets;
-        $assets = MediaAsset::ownedBy($post->user_id)
-            ->whereIn('id', $targets->flatMap(fn (PostTarget $t) => collect($t->media ?? [])->flatMap(fn ($m) => [$m['id'], $m['cover_id']]))->filter()->unique())->get();
-        $mediaUuids = $assets->pluck('uuid', 'id')->all();
-
-        return [
-            'id' => $post->uuid,
-            'text' => $post->text,
-            'notes' => $post->notes,
-            'campaign_id' => $post->campaign?->uuid,
-            'approval_status' => $post->approval_status,
-            'approval_comment' => $post->approval_comment,
-            'series_id' => $post->series?->uuid,
-            'studio_origin_url' => $this->studioOriginUrl($post),
-            'status' => $post->status->value,
-            'status_label' => $post->status->label(),
-            // Valor de <input type="datetime-local"> en la zona de la marca.
-            'scheduled_at' => $post->scheduled_at?->copy()->setTimezone($brand->timezone ?: 'UTC')->format('Y-m-d\TH:i'),
-            'editable' => ! $targets->contains(fn (PostTarget $t) => $t->status->isInFlight() || $t->status->isFinal()),
-            'media' => $post->media()->get()->map->toPublicArray()->values(),
-            // Archivos que usa la media propia de algun destino (y sus portadas): el cliente los resuelve por id para mostrarlos (T-17).
-            'target_media_assets' => $assets->map->toPublicArray()->values(),
-            'targets' => $targets->map(fn (PostTarget $t) => [
-                'id' => $t->uuid,
-                'account_id' => $t->account?->uuid,
-                'content_type' => $t->content_type->value,
-                'text' => $t->text, // texto propio del destino (null = vinculado a la plantilla)
-                'manual' => (bool) $t->manual, // publicacion manual (T-19): no se envia a la red
-                'media' => TargetMedia::publicReferences($t->media, $mediaUuids), // media propia del destino: null = hereda la comun; lista {id, alt, cover_id} (T-17)
-                'options' => $t->options ?? new \stdClass,
-                'status' => $t->status->value,
-                'status_label' => $t->status->label(),
-                'error_message' => $t->error_message,
-                'status_note' => $t->status_note,
-                'external_url' => $t->external_url,
-                // Primer comentario (C-01b) y su estado, independiente del estado de publicacion.
-                'first_comment' => $t->first_comment,
-                'first_comment_status' => $t->first_comment_status?->value,
-                'first_comment_status_label' => $t->first_comment_status?->label(),
-                'first_comment_error' => $t->first_comment_error,
-                'first_comment_may_exist' => $t->first_comment_sent_at !== null,
-            ])->values(),
-        ];
     }
 }

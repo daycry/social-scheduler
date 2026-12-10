@@ -8,13 +8,11 @@ import { uploadMedia } from '@/lib/http';
  * Emite `uploaded` con el asset listo (y el File original, para previsualizar) (metadatos extraidos) o `error` con el motivo.
  */
 const emit = defineEmits(['uploaded', 'error', 'busy']);
-defineProps({ label: { type: String, default: 'Subir imagen o video' } });
+defineProps({ label: { type: String, default: 'Subir imagen o vídeo' } });
 
 const busy = ref(false);
 const progress = ref(0);
 const message = ref('');
-const fileInput = ref(null);
-defineExpose({ focusPicker: () => fileInput.value?.focus() });
 // Quien lo usa (el compositor) se entera de que hay una subida en curso.
 watch(busy, (b) => emit('busy', b));
 
@@ -69,7 +67,6 @@ const onFile = (event) => {
         >
             <span>{{ busy ? `Subiendo… ${progress}%` : label }}</span>
             <input
-                ref="fileInput"
                 type="file"
                 class="sr-only"
                 accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime"

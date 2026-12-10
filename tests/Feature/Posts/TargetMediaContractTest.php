@@ -6,6 +6,7 @@ use App\Models\MediaAsset;
 use App\Models\Post;
 use App\Models\SocialAccount;
 use App\Models\User;
+use App\Services\Studio\StudioAssets;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -196,3 +197,11 @@ test('T-17 API: exige la ability, es solo del usuario de la key y valida la form
     tmcFresh();
     $this->withToken($this->key)->postJson('/api/v1/brands/'.$this->brand->uuid.'/posts', PostInputFixture::forHttp(tmcPayload(['targets' => [0 => ['media' => [['id' => 'x']]]]])))->assertUnprocessable()->assertJsonValidationErrors(['targets.0.media.0.id']);
 });
+
+test('API y MCP crean publicaciones con medios de otra marca propia', function (string $channel) {
+    $other = Brand::factory()->for($this->user)->create();
+    app(StudioAssets::class)->attach($this->user, $other, $this->a->id);
+    $created = tmcCreate($channel, tmcPayload());
+    expect($created['ok'])->toBeTrue(json_encode($created['errors']))
+        ->and(tmcRead($channel, $created['id'])['common'])->toBe([$this->a->uuid]);
+})->with(['api', 'mcp']);

@@ -29,6 +29,14 @@ Reunir la subida desde el dispositivo, la selección de Recursos y las importaci
 
 Revisar juntos la [barra del compositor](../../../resources/js/Components/Composer/EditorToolbar.vue), la [sección multimedia](../../../resources/js/Components/Composer/MediaSection.vue), el [selector de biblioteca](../../../resources/js/Components/Composer/MediaLibraryPicker.vue) y la [gestión de vínculos y reintentos](../../../resources/js/Composables/useStudioAssetLinks.js).
 
+### Decisiones de la revisión de fase 2 (10 de diciembre de 2026)
+
+La restricción por marca se aplica al compositor web al crear, actualizar y validar en vivo. Sus selectores solo listan recursos de la marca activa. En edición, el UUID de la publicación permite conservar sus archivos históricos, incluidas las portadas. Para un adjunto exclusivo de otra marca, la respuesta de edición indica `linkable: false` y la interfaz oculta «Añadir a Recursos».
+
+Conservan el contrato de medios del mismo propietario la API v1, MCP, las plantillas, las autolistas, el reciclado, el duplicado, la creación de publicaciones desde una exportación del Estudio (`StudioController.php:306`) y la creación y actualización de series web (`PostWorkflowController.php:112,119`).
+
+El compositor necesita su propio POST de vinculación. Los archivos que llegan por dispositivo, URL, Drive o GIF se vinculan automáticamente y ese POST rechaza los exclusivos de otra marca. El POST del Estudio representa una decisión explícita de compartir un archivo propio entre marcas. Ambos usan `StudioAssets::attach` para bloquear el medio y crear o recuperar el vínculo. «Duplicar en otra marca» conserva los adjuntos del borrador y, en la misma transacción, comparte en Recursos de la marca destino solo los que admite el Estudio.
+
 ## Propuestas posteriores
 
 3. Biblioteca paginada por marca, filtros, desvinculación y guardado explícito de exportaciones. Retomar [T-10 de la auditoría del Estudio](../2026-12-04-audit-studio-refactor/tasks.md#t-10--recursos-del-estudio-sin-autoadjuntar-desvincular-y-paginar).

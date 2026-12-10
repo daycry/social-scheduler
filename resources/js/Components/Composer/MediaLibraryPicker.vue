@@ -56,8 +56,8 @@ onBeforeUnmount(() => request?.abort());
         @close="emit('close')"
     >
         <header class="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h2 id="media-library-title" class="text-lg font-semibold text-foreground-strong">Desde la biblioteca</h2>
-            <button type="button" class="btn-secondary" @click="emit('close')">Cerrar biblioteca</button>
+            <h2 id="media-library-title" class="text-lg font-semibold text-foreground-strong">Elegir de Recursos</h2>
+            <button type="button" class="btn-secondary" @click="emit('close')">Cerrar Recursos</button>
         </header>
         <label for="media-library-search" class="mb-1 block text-sm font-medium">Buscar archivos</label>
         <input

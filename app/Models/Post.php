@@ -107,6 +107,16 @@ class Post extends Model
             ->withoutGlobalScope(UserScope::class)->withPivot('position')->orderByPivot('position');
     }
 
+    /** Identificadores de todos los archivos adjuntos, incluidas las portadas por destino. */
+    public function attachedMediaIds(): array
+    {
+        $this->loadMissing(['media', 'targets.mediaItems']);
+        $targetIds = $this->targets->flatMap(fn (PostTarget $target) => collect($target->media)
+            ->flatMap(fn (array $item) => [$item['id'], $item['cover_id']]));
+
+        return $this->media->pluck('id')->merge($targetIds)->filter()->unique()->sort()->values()->all();
+    }
+
     /** Fecha programada en la zona horaria de la marca. */
     public function scheduledAtLocal(): ?CarbonInterface
     {

@@ -2,10 +2,13 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Brand;
 use App\Models\Campaign;
 use App\Models\MediaAsset;
+use App\Models\Post;
 use App\Models\SocialAccount;
 use App\Models\User;
+use App\Services\Posts\ComposerResources;
 use App\Support\PublicId;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Validator;
@@ -30,6 +33,14 @@ class PostRequest extends FormRequest
         }
 
         return $rules;
+    }
+
+    public function composerPayload(Brand $brand, ?Post $existing = null): array
+    {
+        $data = self::internalPayload($this->user(), $this->safe()->except('post_id'));
+        app(ComposerResources::class)->validateSelection($brand, $data, $existing);
+
+        return $data;
     }
 
     /** Resolve at the HTTP boundary so publishing services still use their native database keys. */

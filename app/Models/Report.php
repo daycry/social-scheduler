@@ -28,13 +28,13 @@ class Report extends Model
 
     public const STATUS_FAILED = 'failed';
 
-    protected $hidden = ['source_account_ids'];
+    protected $hidden = ['source_account_ids', 'highlight_target_uuids', 'competitor_network'];
 
     protected $fillable = ['user_id', 'brand_id', 'format', 'from', 'to', 'compare', 'status', 'path', 'size', 'error', 'generated_at', 'blocks', 'schedule_id'];
 
     protected function casts(): array
     {
-        return ['source_account_ids' => 'array', 'from' => 'date:Y-m-d', 'to' => 'date:Y-m-d', 'generated_at' => 'datetime', 'size' => 'integer', 'blocks' => 'array'];
+        return ['source_account_ids' => 'array', 'highlight_target_uuids' => 'array', 'from' => 'date:Y-m-d', 'to' => 'date:Y-m-d', 'generated_at' => 'datetime', 'size' => 'integer', 'blocks' => 'array'];
     }
 
     protected static function booted(): void

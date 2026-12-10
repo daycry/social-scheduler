@@ -104,6 +104,9 @@ class SocialAccountService
             'connected_at' => $continuousGrant ? ($account->connected_at ?? now()) : now(),
             'last_refreshed_at' => now(),
         ]);
+        if ($candidate->network === Network::YouTube) {
+            $account->youtube_verified_at = now();
+        }
         $account->save();
         if ($candidate->network === Network::YouTube && ! $continuousGrant) {
             ArtifactAccountSources::includeInProcessingExport($account);

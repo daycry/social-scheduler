@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Connectors\Data\PublishMedia;
 use App\Connectors\Data\PublishRequest;
 use App\Connectors\Exceptions\PermanentPublishException;
+use App\Connectors\Network;
 use App\Models\MediaAsset;
 use App\Models\Post;
 use App\Models\PostTarget;
@@ -42,6 +43,9 @@ class PublishRequestFactory
             checkpoint: function (?string $reference, ?array $progress) use ($target, $account): void {
                 $changes = array_filter(['external_reference' => $reference, 'progress' => $progress], fn ($v) => $v !== null);
                 if ($changes !== []) {
+                    if ($target->network === Network::YouTube) {
+                        $changes['youtube_verified_at'] = now();
+                    }
                     // Escritura directa y minima: sin cambio de estado, para sobrevivir a un fallo del paso siguiente.
                     $json = isset($changes['progress']) ? ['progress' => json_encode($changes['progress'])] : [];
                     YouTubeDataService::whileAuthorized($account, fn () => PostTarget::withoutUserScope()->whereKey($target->id)->update($json + $changes + ['updated_at' => now()]));

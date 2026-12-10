@@ -129,7 +129,10 @@ class YouTubeCompetitors implements CompetitorSource
 
         $out = [];
         foreach ($rows as $id => $row) {
-            $s = $stats[$id] ?? [];
+            if (! array_key_exists($id, $stats)) {
+                continue;
+            }
+            $s = $stats[$id];
             $out[] = [
                 'external_id' => $id,
                 'caption' => $row['title'] !== '' ? mb_substr($row['title'], 0, 300) : null,

@@ -183,15 +183,15 @@ class ReportService
             $period = Period::make($report->from->format('Y-m-d'), $report->to->format('Y-m-d'));
             $comparison = $period->comparison($report->compare);
             $data = DB::transaction(function () use ($user, $brand, $period, $comparison, $report, $reports) {
-                $generations = ArtifactAccountSources::generations($user->id, $brand->id);
+                $generations = ArtifactAccountSources::generations($user->id, $brand->id, lock: true);
                 $data = $this->dataset($user, $brand, $period, $comparison, $report->format === 'pdf' ? $report->blocks : null);
-                $ids = $this->sourceAccountIds($user, $brand, $report, $period, $comparison, $data);
+                $sources = $this->reportSources($user, $brand, $report, $period, $comparison, $data);
                 // Las lecturas del dataset comparten snapshot. Antes de registrar sus fuentes, contrasta la generación vigente.
                 $current = ArtifactAccountSources::generations($user->id, $brand->id, lock: true);
                 if ((clone $reports)->lockForUpdate()->first()?->status !== Report::STATUS_PROCESSING) {
                     return null;
                 }
-                foreach ($ids as $id) {
+                foreach ($sources['source_account_ids'] as $id) {
                     if (! isset($current[$id], $generations[$id]) || $current[$id] !== $generations[$id]) {
                         $report->delete();
                         Log::notice('report.consent_changed', ['report_id' => $report->id]);
@@ -199,7 +199,7 @@ class ReportService
                         return null;
                     }
                 }
-                $report->forceFill(['source_account_ids' => $ids])->save();
+                $report->forceFill($sources)->save();
 
                 return $data;
             });
@@ -234,7 +234,7 @@ class ReportService
     }
 
     /** Procedencia de los bloques que se escriben en el fichero, incluidos los dos periodos de comparación. */
-    private function sourceAccountIds(User $user, Brand $brand, Report $report, Period $period, ?Period $comparison, array $data): array
+    private function reportSources(User $user, Brand $brand, Report $report, Period $period, ?Period $comparison, array $data): array
     {
         $classic = $report->format === 'csv' || $report->blocks === null;
         $sections = $report->format === 'csv' ? PdfRenderer::SECTIONS : (array) config('reports.sections');
@@ -252,20 +252,27 @@ class ReportService
                 });
             $ids = $snapshots->distinct()->pluck('social_account_id');
         }
+        $posts = collect();
         if (in_array(ReportBlocks::TOP_POSTS, $classic ? $sections : $types, true)) {
             $posts = collect($data['networks'])->pluck('posts')->collapse()->pluck('id');
             $ids = $ids->concat(PostTarget::ownedBy($user->id)->whereIn('uuid', $posts)->distinct()->pluck('social_account_id'));
         }
-        if (in_array(ReportBlocks::COMPETITORS, $types, true)) {
-            $ids->push($this->competitors->queryAccount($user->id, $brand->id)?->id);
+        $competitorBlock = collect($data['blocks'] ?? [])->firstWhere('type', ReportBlocks::COMPETITORS);
+        $competitorNetwork = $competitorBlock['data']['network'] ?? null;
+        if ($competitorNetwork !== null) {
+            $ids->push($this->competitors->queryAccount($user->id, $brand->id, network: Network::from($competitorNetwork))?->id);
             $ids = $ids->concat(Competitor::ownedBy($user->id)->where('brand_id', $brand->id)
-                ->where('network', Network::Instagram)->pluck('social_account_id'));
+                ->where('network', $competitorNetwork)->pluck('social_account_id'));
         }
         if (in_array(ReportBlocks::ADS, $types, true)) {
             $ids->push($this->ads->source($user, $brand)?->id);
         }
 
-        return $ids->filter()->unique()->sort()->values()->all();
+        return [
+            'source_account_ids' => $ids->filter()->unique()->sort()->values()->all(),
+            'highlight_target_uuids' => $posts->values()->all(),
+            'competitor_network' => $competitorNetwork,
+        ];
     }
 
     /**
@@ -341,10 +348,11 @@ class ReportService
     /** @return array<string, mixed> */
     private function competitorsBlock(User $user, Brand $brand, Period $period): array
     {
-        $cmp = $this->competitors->comparison($user, $brand, $period->from->format('Y-m-d'), $period->to->format('Y-m-d'));
+        $network = Network::Instagram;
+        $cmp = $this->competitors->comparison($user, $brand, $period->from->format('Y-m-d'), $period->to->format('Y-m-d'), network: $network);
         $pick = fn (array $r) => ['username' => $r['username'], 'followers_end' => $r['followers_end'], 'growth' => $r['growth'], 'growth_pct' => $r['growth_pct'], 'avg_interactions' => $r['avg_interactions'], 'rank' => $r['rank'] ?? null];
 
-        return ['own' => $cmp['own'] ? $pick($cmp['own']) : null, 'competitors' => array_map($pick, $cmp['competitors'])];
+        return ['network' => $network->value, 'own' => $cmp['own'] ? $pick($cmp['own']) : null, 'competitors' => array_map($pick, $cmp['competitors'])];
     }
 
     /** @return array<string, mixed> */

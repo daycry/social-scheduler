@@ -12,6 +12,7 @@ use App\Jobs\RefreshPostMetrics;
 use App\Jobs\RefreshTokens;
 use App\Jobs\SendWeeklyDigest;
 use App\Jobs\SyncInboxComments;
+use App\Services\YouTubeRetentionService;
 use App\Support\HealthCheck;
 use App\Support\Retention;
 use Illuminate\Foundation\Inspiring;
@@ -36,6 +37,12 @@ Schedule::command('app:media-prune')->hourly()->name('media-prune')->withoutOver
 
 // Bounded private Studio recovery; native work stays on its dedicated queue.
 Schedule::command('studio:recover --limit=25')->everyMinute()->name('studio-av-recovery')->withoutOverlapping(2);
+
+Artisan::command('youtube:enforce-retention', function (YouTubeRetentionService $retention) {
+    return $retention->sweep() === 0 ? 0 : 1;
+})->purpose('Verifica y caduca los datos almacenados de YouTube');
+
+Schedule::command('youtube:enforce-retention')->dailyAt('08:15')->timezone('UTC')->withoutOverlapping(120)->runInBackground();
 
 // Renueva tokens de redes sociales antes de caducar; si falla marca la cuenta y avisa (T-16).
 Schedule::job(new RefreshTokens)->everyThirtyMinutes()->name('refresh-social-tokens')->withoutOverlapping();

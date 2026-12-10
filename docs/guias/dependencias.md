@@ -29,3 +29,14 @@ Se mantienen las restricciones vigentes de MCP y Passkeys. Programa sus actualiz
 2. **Tailwind 3 → 4, 16–24 horas orientativas.** Partir de la rama aprobada de Inertia, con su propia línea base visual. Confirmar que el soporte contratado admite Safari 16.4+, Chrome 111+ y Firefox 128+. Migrar el plugin en `vite.config.js` o usar la integración oficial de PostCSS. Sustituir las directivas de `resources/css/app.css` y trasladar colores, tipografía, sombras y formularios de `tailwind.config.js`. Revisar los orígenes de clases en Blade y Vue, las vistas de paginación y las utilidades dinámicas. Comparar formularios, anillos de foco, bordes, diálogos, barras del editor y desbordamiento en escritorio, 375 px y 360 px. Incluir Safari 16.4, Chrome 111 y Firefox 128, como mínimos, además de las versiones que admite el proyecto. [Guía oficial de Tailwind 4](https://tailwindcss.com/docs/upgrade-guide)
 
 Cada rama requiere instalación limpia de sus lockfiles, compilación, tipos, Pest y Playwright de los recorridos afectados. La declaración directa de T-72 conserva las versiones y los metadatos de los 163 paquetes. El único cambio del lockfile es su huella. El filtro Passkey de Pest pasó 77 pruebas y 558 aserciones. El cierre requiere repetir en navegador el alta, acceso y revocación de credenciales. Inertia requiere comparar navegación, visibilidad y cancelación de peticiones. Tailwind requiere conservar capturas antes y después en los tamaños definidos. Si falla un recorrido, revertir conjuntamente los manifiestos, sus lockfiles y la integración que los acompaña.
+
+## Excepciones de `composer audit`
+
+`composer.json` (`config.audit.ignore`) ignora dos avisos de Laravel porque Packagist publica sus rangos mal unidos (un `|` suelto que abarca todas las versiones) y ninguna versión pasaría la auditoría. La base de GitHub confirma que Laravel 13.46.0 no está afectado:
+
+| Identificador | Aviso | Corregido en (GitHub) |
+|---|---|---|
+| `PKSA-4hy6-m98j-dz9f` | CVE-2026-114508 · GHSA-5wcm-3v2w-8362 | 12.68.0 y 13.27.0 |
+| `PKSA-8qx3-n5y5-vvnd` | CVE-2025-27515 · GHSA-78fx-h6xr-vch4 | 10.48.29, 11.44.1 y 12.1.1 |
+
+Cada vez que se actualicen dependencias, quita temporalmente la excepción y ejecuta `composer audit --locked --format=json`. Si el rango de Packagist ya excluye la versión instalada, borra la entrada. Comprueba el rango oficial con `gh api "/advisories?cve_id=<CVE>"`. No añadas otras excepciones sin esta comprobación.

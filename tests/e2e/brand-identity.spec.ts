@@ -45,7 +45,20 @@ test.describe('Identidad de marca', { tag: '@responsive' }, () => {
                         kit.getByRole('group', { name: 'Logotipos de marca', exact: true }),
                         kit.getByRole('group', { name: 'Marca de agua', exact: true }),
                     ];
-                    await expect(kit.getByText('0/30 seleccionados')).toBeVisible();
+                    const logos = groups[0];
+                    const rows = logos.getByRole('listitem');
+                    const status = logos.getByRole('status', { name: 'Cambios en los logotipos' });
+                    const automatic = kit.getByLabel('Aplicar marca de agua automáticamente');
+                    const selectedLogo = kit.getByLabel('Logotipo de la marca de agua').locator('option:checked');
+                    await expect(status).toBeAttached();
+                    await expect(automatic).toBeDisabled();
+                    await expect(logos.getByText('0/30 logotipos')).toBeVisible();
+                    await expect(
+                        logos.getByText('Aún no hay logotipos. Sube una imagen o elígela de Recursos.'),
+                    ).toBeVisible();
+                    await expect(rows).toHaveCount(0);
+                    await expect(logos.getByRole('checkbox')).toHaveCount(0);
+                    for (const name of names) await expect(logos.getByText(name, { exact: true })).toHaveCount(0);
                     if (!existing) {
                         await groups[0].getByRole('button', { name: 'Elegir de Recursos' }).click();
                         const dialog = page.getByRole('dialog');
@@ -70,8 +83,35 @@ test.describe('Identidad de marca', { tag: '@responsive' }, () => {
                                 buffer: Buffer.from(images[i], 'base64'),
                             });
                         }
-                        await expect(kit.getByLabel('Logo de marca ' + names[i], { exact: true })).toBeChecked();
+                        await expect(rows.nth(i)).toContainText(names[i]);
+                        if (i === 0) {
+                            await automatic.check();
+                            await expect(selectedLogo).toHaveText(names[0]);
+                            await automatic.uncheck();
+                        }
                     }
+                    await expect(logos.getByText('2/30 logotipos')).toBeVisible();
+                    await logos.getByRole('button', { name: 'Elegir de Recursos' }).click();
+                    const library = page.getByRole('dialog');
+                    await expect(library.getByRole('button', { name: names[0] + ', ya añadido' })).toBeDisabled();
+                    await library.getByRole('searchbox').press('Escape');
+                    const up = (name: string) => logos.getByRole('button', { name: 'Subir ' + name, exact: true });
+                    const down = (name: string) => logos.getByRole('button', { name: 'Bajar ' + name, exact: true });
+                    await expect(up(names[0])).toBeDisabled();
+                    await expect(down(names[1])).toBeDisabled();
+                    await down(names[0]).focus();
+                    await page.keyboard.press('Enter');
+                    await expect(up(names[0])).toBeFocused();
+                    await expect(status).toHaveText(names[0] + ' en la posición 2');
+                    await expect(rows).toContainText([names[1], names[0]]);
+                    await page.keyboard.press('Space');
+                    await expect(down(names[0])).toBeFocused();
+                    await expect(status).toHaveText(names[0] + ' en la posición 1');
+                    await expect(rows).toContainText(names);
+                    await up(names[1]).focus();
+                    await page.keyboard.press('Enter');
+                    await expect(down(names[1])).toBeFocused();
+                    await expect(rows).toContainText([names[1], names[0]]);
                     const position = kit.getByLabel('Posición de la marca de agua');
                     const opacity = kit.getByLabel('Opacidad de la marca de agua');
                     const size = kit.getByLabel('Tamaño de la marca de agua');
@@ -101,12 +141,10 @@ test.describe('Identidad de marca', { tag: '@responsive' }, () => {
                     await expect(kit.getByText('Identidad guardada.', { exact: true })).toBeVisible();
                     await page.reload();
                     for (const [index, name] of names.entries()) {
-                        const checkbox = kit.getByLabel('Logo de marca ' + name, { exact: true });
-                        await expect(checkbox).toBeChecked();
-                        await expect(checkbox.locator('..').locator('img')).toHaveJSProperty(
-                            'naturalWidth',
-                            index ? 1920 : 64,
-                        );
+                        const row = rows.nth(1 - index);
+                        await expect(row).toContainText(name);
+                        await expect(row).toContainText('Posición ' + (2 - index));
+                        await expect(row.locator('img')).toHaveJSProperty('naturalWidth', index ? 1920 : 64);
                     }
                     await expect(kit.getByLabel('Logotipo de la marca de agua').locator('option:checked')).toHaveText(
                         names[1],
@@ -118,6 +156,28 @@ test.describe('Identidad de marca', { tag: '@responsive' }, () => {
                     await expect(margin).toHaveValue('7');
                     await expect(preview).toBeVisible();
                     await expectNoOverflow(page);
+                    const remove = (name: string) => logos.getByRole('button', { name: 'Quitar ' + name, exact: true });
+                    await remove(names[1]).focus();
+                    await page.keyboard.press('Enter');
+                    await expect(remove(names[0])).toBeFocused();
+                    await expect(rows).toHaveCount(1);
+                    await expect(status).toContainText(names[1] + ' quitado');
+                    await expect(status).toContainText('La marca de agua se ha desactivado');
+                    await expect(kit.getByLabel('Aplicar marca de agua automáticamente')).not.toBeChecked();
+                    await expect(kit.getByLabel('Logotipo de la marca de agua').locator('option:checked')).toHaveText(
+                        'Elige un logotipo',
+                    );
+                    expect(writes.filter((path) => path === kitPath)).toHaveLength(1);
+                    await kit.getByRole('button', { name: 'Guardar identidad' }).click();
+                    await expect(kit.getByText('Identidad guardada.', { exact: true })).toBeVisible();
+                    await page.reload();
+                    await expect(rows).toHaveCount(1);
+                    await expect(rows).toContainText(names[0]);
+                    await expect(kit.getByLabel('Aplicar marca de agua automáticamente')).not.toBeChecked();
+                    await remove(names[0]).focus();
+                    await page.keyboard.press('Space');
+                    await expect(logos.getByRole('button', { name: 'Elegir de Recursos' })).toBeFocused();
+                    await expect(status).toHaveText(names[0] + ' quitado');
                 } finally {
                     cleanComposerBrands(user.email);
                 }

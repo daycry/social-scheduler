@@ -1,11 +1,12 @@
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import FlashBanner from '@/Components/FlashBanner.vue';
 import StudioFontsDialog from '@/Components/Studio/StudioFontsDialog.vue';
 import BrandImagePicker from './BrandImagePicker.vue';
 import BrandWatermarkPreview from './BrandWatermarkPreview.vue';
 import { studioRequest } from '@/Studio/api';
 import { DEFAULT_BRAND_PALETTE } from '@/Studio/document';
+import { focusEditedBlock } from '@/lib/form-errors';
 
 const props = defineProps({
     brand: { type: Object, required: true },
@@ -25,11 +26,15 @@ const fontsOpen = ref(false);
 const localFonts = ref([...props.fonts]);
 const selectedKitFonts = ref((props.kit?.font_ids ?? []).filter((id) => id !== null));
 const kitFontChoices = computed(() => localFonts.value.filter(font => !font.archived_at || selectedKitFonts.value.includes(font.id)));
-const selectedLogos = ref([...(props.kit?.logos ?? [])]);
-const localAssets = ref([...props.assets]);
-const logoLimitReached = computed(() => selectedLogos.value.length >= props.maxLogos);
+const kitLogos = ref((props.kit.logos ?? []).map(id =>
+    props.assets.find(asset => asset.id === id) ?? { id, name: 'Logotipo no disponible' }
+));
+const logoIds = computed(() => kitLogos.value.map(asset => asset.id));
+const logoLimitReached = computed(() => kitLogos.value.length >= props.maxLogos);
+const formElement = ref(null);
+const logoStatus = ref('');
+const watermarkNotice = ref('');
 const isImage = asset => asset.kind === 'image';
-const logoAssets = computed(() => localAssets.value.filter(asset => isImage(asset) || selectedLogos.value.includes(asset.id)));
 const WATERMARK_POSITIONS = [
     { value: 'top-left', label: 'Arriba a la izquierda' }, { value: 'top-right', label: 'Arriba a la derecha' },
     { value: 'bottom-left', label: 'Abajo a la izquierda' }, { value: 'bottom-right', label: 'Abajo a la derecha' }, { value: 'center', label: 'Centro' },
@@ -38,26 +43,55 @@ const watermark = ref({ enabled: false, logo_id: null, position: 'bottom-right',
 function canUseWatermark(asset) {
     return isImage(asset) && props.watermarkLimits.mimes.includes(asset.mime) && asset.size <= props.watermarkLimits.max_bytes
         && asset.width * asset.height <= props.watermarkLimits.max_pixels
-        && (!logoLimitReached.value || selectedLogos.value.includes(asset.id));
+        && (!logoLimitReached.value || logoIds.value.includes(asset.id));
 }
-const watermarkLogos = computed(() => logoAssets.value.filter(asset => selectedLogos.value.includes(asset.id) && canUseWatermark(asset)));
+const watermarkLogos = computed(() => kitLogos.value.filter(canUseWatermark));
 const watermarkAsset = computed(() => watermarkLogos.value.find(asset => asset.id === watermark.value.logo_id));
-watch(selectedLogos, logos => {
-    if (watermark.value.logo_id && !logos.includes(watermark.value.logo_id)) {
-        watermark.value.logo_id = null;
-        watermark.value.enabled = false;
-    }
-    if (!watermarkLogos.value.length) watermark.value.enabled = false;
-});
+if ((watermark.value.logo_id !== null || watermark.value.enabled) && !watermarkLogos.value.some(asset => asset.id === watermark.value.logo_id)) {
+    watermark.value.logo_id = null;
+    watermark.value.enabled = false;
+    watermarkNotice.value = 'La marca de agua ha quedado sin selección porque el logotipo guardado no es apto. El cambio se aplicará al guardar la identidad.';
+}
+function toggleWatermark(enabled) {
+    if (enabled && !watermark.value.logo_id) watermark.value.logo_id = watermarkLogos.value[0]?.id ?? null;
+    watermark.value.enabled = enabled && watermark.value.logo_id !== null;
+    watermarkNotice.value = '';
+}
 function selectImage(asset, forWatermark) {
-    if (!selectedLogos.value.includes(asset.id)) {
+    if (!logoIds.value.includes(asset.id)) {
         if (logoLimitReached.value) return;
-        selectedLogos.value = [...selectedLogos.value, asset.id];
+        kitLogos.value.push(asset);
     }
-    localAssets.value = [asset, ...localAssets.value.filter(item => item.id !== asset.id)];
-    if (forWatermark) watermark.value.logo_id = asset.id;
+    if (forWatermark) {
+        watermark.value.logo_id = asset.id;
+        watermarkNotice.value = '';
+    }
+    logoStatus.value = '';
     message.value = '';
     error.value = '';
+}
+function moveLogo(index, offset) {
+    const target = index + offset;
+    if (target < 0 || target >= kitLogos.value.length) return;
+    const [asset] = kitLogos.value.splice(index, 1);
+    kitLogos.value.splice(target, 0, asset);
+    logoStatus.value = `${asset.name} en la posición ${target + 1}`;
+    focusEditedBlock(formElement.value, target, String(offset));
+    message.value = '';
+}
+function removeLogo(index) {
+    const [removed] = kitLogos.value.splice(index, 1);
+    if (removed.id === watermark.value.logo_id || (watermark.value.enabled && !watermark.value.logo_id)) {
+        const wasEnabled = watermark.value.enabled;
+        watermark.value.logo_id = null;
+        watermark.value.enabled = false;
+        watermarkNotice.value = wasEnabled
+            ? 'La marca de agua se ha desactivado. El cambio se aplicará al guardar la identidad.'
+            : 'La marca de agua ha quedado sin logotipo. El cambio se aplicará al guardar la identidad.';
+    }
+    logoStatus.value = `${removed.name} quitado`;
+    focusEditedBlock(formElement.value, Math.min(index, kitLogos.value.length - 1), 'remove');
+    message.value = '';
 }
 const guidelines = ref(props.kit?.guidelines ?? '');
 const voice = ref(props.kit?.voice ?? '');
@@ -69,10 +103,12 @@ const saveKit = async () => {
         await studioRequest('PUT', route('studio.kit.update', props.brand.id), {
             palette: paletteText.value.split(',').map(s => s.trim()).filter(Boolean), fonts: families,
             font_ids: families.map(family => localFonts.value.find(font => font.family === family && selectedKitFonts.value.includes(font.id))?.id ?? null),
-            logos: selectedLogos.value, guidelines: guidelines.value, voice: voice.value,
-            watermark: { ...watermark.value, logo_id: selectedLogos.value.includes(watermark.value.logo_id) ? watermark.value.logo_id : null },
+            logos: logoIds.value, guidelines: guidelines.value, voice: voice.value,
+            watermark: { ...watermark.value },
         });
         message.value = 'Identidad guardada.';
+        logoStatus.value = '';
+        watermarkNotice.value = '';
     } catch (e) { error.value = e.message; } finally { busy.value = false; }
 };
 function updateFonts({ fonts = [], deletedIds = [] }) {
@@ -97,7 +133,7 @@ function toggleKitFont(font, checked) {
             <h2 id="identidad-marca-title" class="text-lg font-semibold text-foreground-strong">Identidad de marca</h2>
             <button type="button" class="btn-secondary" @click="fontsOpen = true">Tipografías de marca</button>
         </div>
-        <form class="space-y-4" @submit.prevent="saveKit">
+        <form ref="formElement" class="space-y-4" @submit.prevent="saveKit">
             <p class="text-sm text-foreground-subtle"
                 >Los estilos pertenecen a {{ brand?.name }} y se aplican a los diseños de esta marca.</p
             >
@@ -151,14 +187,15 @@ function toggleKitFont(font, checked) {
                 >
                 <fieldset class="min-w-0 space-y-3 rounded-xl border border-border p-4" aria-label="Logotipos de marca">
                     <legend class="px-1 text-sm font-medium">Logotipos de marca</legend>
-                    <p class="text-xs leading-relaxed text-foreground-subtle"
-                        >Selecciona hasta {{ maxLogos }} imágenes de esta marca, en el orden en que quieras vincularlas
-                        al kit. Los cambios se aplican al guardar la identidad.</p
-                    >
+                    <p class="text-xs text-foreground-subtle"
+                        >{{ kitLogos.length }}/{{ maxLogos }} logotipos
+                        <span class="block">Los cambios del kit se aplican al guardar la identidad.</span>
+                    </p>
                     <BrandImagePicker
+                        add-block
                         :brand-id="brand.id"
                         :mimes="imageUploadMimes"
-                        :selected-ids="selectedLogos"
+                        :selected-ids="logoIds"
                         :filter-asset="isImage"
                         :upload-disabled="logoLimitReached"
                         :choose-disabled="logoLimitReached"
@@ -166,41 +203,67 @@ function toggleKitFont(font, checked) {
                         @busy="busy = $event"
                         @select="selectImage($event, false)"
                     />
-                    <div
-                        v-if="logoAssets.length"
-                        class="grid max-h-64 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2"
+                    <p v-if="logoLimitReached" class="text-xs text-foreground-subtle"
+                        >Has alcanzado el límite de {{ maxLogos }} logotipos. Quita un logotipo para añadir otro.</p
                     >
-                        <label
-                            v-for="asset in logoAssets"
+                    <ol v-if="kitLogos.length" class="space-y-2">
+                        <li
+                            v-for="(asset, index) in kitLogos"
                             :key="asset.id"
-                            class="flex min-w-0 cursor-pointer items-center gap-2 rounded-lg border border-border p-2"
-                            :class="selectedLogos.includes(asset.id) ? 'border-accent-border bg-accent-soft' : ''"
-                            ><input
-                                v-model="selectedLogos"
-                                type="checkbox"
-                                :value="asset.id"
-                                :aria-label="`Logo de marca ${asset.name}`"
-                                :disabled="!selectedLogos.includes(asset.id) && logoLimitReached"
-                            /><img
-                                :src="asset.preview_url"
-                                alt=""
-                                class="h-10 w-10 shrink-0 rounded bg-surface object-contain"
-                                loading="lazy"
-                            /><span class="min-w-0 break-words text-xs"
-                                >{{ asset.name
-                                }}<span
-                                    v-if="selectedLogos.includes(asset.id)"
-                                    class="mt-1 block text-[10px] font-medium text-accent-strong"
-                                    >Posición {{ selectedLogos.indexOf(asset.id) + 1 }}</span
-                                ></span
-                            ></label
+                            :data-block-index="index"
+                            class="flex min-w-0 flex-col gap-2 rounded-lg border border-border p-2 sm:flex-row sm:items-center"
                         >
-                    </div>
+                            <div class="flex min-w-0 flex-1 items-center gap-2">
+                                <img
+                                    v-if="asset.preview_url"
+                                    :src="asset.preview_url"
+                                    alt=""
+                                    class="h-10 w-10 shrink-0 rounded bg-surface object-contain"
+                                    loading="lazy"
+                                />
+                                <div class="min-w-0 break-words text-sm"
+                                    >{{ asset.name }}
+                                    <span class="block text-xs text-foreground-subtle">Posición {{ index + 1 }}</span>
+                                </div>
+                            </div>
+                            <div class="flex flex-wrap gap-1">
+                                <button
+                                    type="button"
+                                    class="btn-tool"
+                                    :disabled="index === 0"
+                                    :aria-label="`Subir ${asset.name}`"
+                                    data-block-shift="-1"
+                                    @click="moveLogo(index, -1)"
+                                    >Subir</button
+                                >
+                                <button
+                                    type="button"
+                                    class="btn-tool"
+                                    :disabled="index === kitLogos.length - 1"
+                                    :aria-label="`Bajar ${asset.name}`"
+                                    data-block-shift="1"
+                                    @click="moveLogo(index, 1)"
+                                    >Bajar</button
+                                >
+                                <button
+                                    type="button"
+                                    class="btn-tool"
+                                    :aria-label="`Quitar ${asset.name}`"
+                                    data-block-shift="remove"
+                                    @click="removeLogo(index)"
+                                    >Quitar</button
+                                >
+                            </div>
+                        </li>
+                    </ol>
                     <p v-else class="rounded-lg bg-canvas p-3 text-xs text-foreground-subtle"
-                        >Todavía no hay imágenes para el kit de esta marca.</p
+                        >Aún no hay logotipos. Sube una imagen o elígela de Recursos.</p
                     >
-                    <p class="text-xs text-foreground-subtle"
-                        >{{ selectedLogos.length }}/{{ maxLogos }} seleccionados</p
+                    <p
+                        role="status"
+                        aria-label="Cambios en los logotipos"
+                        class="break-words text-sm text-foreground-muted"
+                        >{{ [logoStatus, watermarkNotice].filter(Boolean).join('. ') }}</p
                     >
                 </fieldset>
                 <fieldset class="min-w-0 space-y-3 rounded-xl border border-border p-4">
@@ -213,6 +276,7 @@ function toggleKitFont(font, checked) {
                         :max-bytes="watermarkLimits.max_bytes"
                         :max-pixels="watermarkLimits.max_pixels"
                         :upload-disabled="logoLimitReached"
+                        :choose-disabled="logoLimitReached && !watermarkLogos.length"
                         :limit-hint="`Elige un PNG, JPEG o WebP de hasta ${watermarkLimits.max_bytes / 1048576} MB y ${watermarkLimits.max_pixels / 1000000} megapíxeles.`"
                         @busy="busy = $event"
                         @select="selectImage($event, true)"
@@ -223,20 +287,31 @@ function toggleKitFont(font, checked) {
                         aplica siempre que lo esté). Se puede desactivar en cada exportación.</p
                     >
                     <label class="flex items-center gap-2 text-sm font-medium"
-                        ><input v-model="watermark.enabled" type="checkbox" :disabled="!watermarkLogos.length" />Aplicar
-                        marca de agua automáticamente</label
+                        ><input
+                            :checked="watermark.enabled"
+                            type="checkbox"
+                            :disabled="!watermarkLogos.length"
+                            @change="toggleWatermark($event.target.checked)"
+                        />Aplicar marca de agua automáticamente</label
                     >
-                    <p v-if="!watermarkLogos.length" class="rounded-lg bg-canvas p-3 text-xs text-foreground-subtle"
+                    <p v-if="logoLimitReached" class="text-xs text-foreground-subtle"
+                        >El kit está completo. Para usar una imagen nueva como marca de agua, quita primero un
+                        logotipo.</p
+                    >
+                    <p
+                        v-if="!watermarkLogos.length && !logoLimitReached"
+                        class="rounded-lg bg-canvas p-3 text-xs text-foreground-subtle"
                         >Sube o elige una imagen para ver la marca de agua. La imagen también se incluirá entre los
                         {{ maxLogos }} logotipos del kit.</p
                     >
-                    <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div v-if="watermarkLogos.length" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <label class="block min-w-0 text-sm font-medium"
                             >Logotipo<select
                                 v-model="watermark.logo_id"
+                                @change="watermarkNotice = ''"
                                 aria-label="Logotipo de la marca de agua"
                                 class="field mt-1"
-                                ><option :value="null">Elige un logotipo</option
+                                ><option :value="null" :disabled="watermark.enabled">Elige un logotipo</option
                                 ><option
                                     v-for="asset in watermarkLogos"
                                     :key="asset.id"

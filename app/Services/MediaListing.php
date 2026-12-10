@@ -53,6 +53,6 @@ class MediaListing
      */
     public static function present(MediaAsset $asset, bool $web = false): array
     {
-        return $web ? $asset->toPublicArray() : array_diff_key($asset->toPublicArray(), ['preview_url' => true, 'download_url' => true]);
+        return $web ? $asset->toPublicArray() : array_diff_key($asset->toPublicArray(), ['preview_url' => true, 'thumbnail_url' => true, 'download_url' => true]);
     }
 }

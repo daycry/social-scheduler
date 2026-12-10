@@ -213,6 +213,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('media/{asset}/complete', [MediaController::class, 'complete'])->whereUuid('asset')->name('media.complete');
     Route::delete('media/{asset}', [MediaController::class, 'destroy'])->whereUuid('asset')->name('media.destroy');
     Route::get('media/{asset}/file', [MediaController::class, 'file'])->whereUuid('asset')->name('media.file');
+    Route::get('media/{asset}/thumbnail', [MediaController::class, 'thumbnail'])->whereUuid('asset')->name('media.thumbnail');
     Route::get('media/{asset}/download', [MediaController::class, 'download'])->whereUuid('asset')->name('media.download');
 });
 

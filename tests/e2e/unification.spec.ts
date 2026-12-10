@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import {
@@ -8,6 +9,7 @@ import {
     e2eUser,
     expectNoOverflow,
     loginAs,
+    postMediaSection,
     seedComposerBrand,
     stamp,
 } from './helpers';
@@ -377,18 +379,38 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
     });
 
     test('T-106 · conserva como independiente un archivo del diseño que se vuelve a elegir', async ({ page }, info) => {
+        test.skip(
+            spawnSync('ffmpeg', ['-version'], { windowsHide: true }).error?.message.includes('ENOENT') === true,
+            'El derivado del diseño exportado necesita ffmpeg.',
+        );
         const owner = e2eUser(info.project.name);
         cleanComposerBrands(owner.email);
         const brand = seedComposerBrand(owner.email, `reattach-design-${stamp()}-${info.project.name}`);
         try {
             await loginAs(page, owner);
             await openNewDesign(page, brand.id, 'Diseño para volver a adjuntar');
+            const registration = page.waitForResponse(
+                (response) =>
+                    response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/exports'),
+            );
             await page.getByRole('button', { name: 'Usar en publicación', exact: true }).click();
             await expect(page).toHaveURL(/\/posts\/[a-f0-9-]{36}\/edit$/);
             const postPath = new URL(page.url()).pathname;
-            const thumbnail = page.locator('aside img');
-            await expect(thumbnail).toBeVisible();
-            const preview = await thumbnail.getAttribute('src');
+            const mediaId = (await (await registration).json()).export.media_ids[0];
+            expect(mediaId).toMatch(/^[a-f0-9-]{36}$/);
+            const preview = `/media/${mediaId}/thumbnail`;
+            const row = postMediaSection(page)
+                .getByRole('listitem')
+                .filter({ hasText: 'Diseño para volver a adjuntar-1.png' });
+            const thumbnail = row.locator('img');
+            await expect(row).toContainText('Imagen no disponible');
+            await expect(thumbnail).toHaveCount(0);
+            artisan(
+                String.raw`Illuminate\Support\Facades\Artisan::call('queue:work', ['connection'=>'database','--queue'=>'media','--stop-when-empty'=>true,'--tries'=>1,'--sleep'=>0]);`,
+            );
+            await page.reload();
+            await expect(thumbnail).toHaveAttribute('src', preview);
+            await expect.poll(() => thumbnail.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
             await page.getByRole('button', { name: 'Añadir archivos' }).click();
             await page.getByRole('button', { name: 'Quitar', exact: true }).click();
             await page.getByRole('button', { name: 'Elegir de Recursos', exact: true }).click();
@@ -397,7 +419,7 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
                 .getByRole('button', { name: 'Añadir Diseño para volver a adjuntar-1.png', exact: true })
                 .click();
             await expect(picker).toBeHidden();
-            await expect(thumbnail).toHaveAttribute('src', preview!);
+            await expect(thumbnail).toHaveAttribute('src', preview);
 
             const saved = page.waitForResponse(
                 (response) =>
@@ -408,6 +430,28 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
             await page.getByRole('menuitem', { name: 'Guardar borrador', exact: true }).click();
             expect((await saved).status()).toBe(303);
             await expect(page.getByRole('status').filter({ hasText: 'Borrador guardado.' })).toBeVisible();
+
+            const postId = postPath.split('/').at(-2);
+            const lookup = String.raw`
+                $asset = App\Models\MediaAsset::withoutUserScope()->where('uuid', '${mediaId}')->sole();
+                $post = App\Models\Post::withoutUserScope()->where('uuid', '${postId}')->sole();
+                $link = App\Models\Studio\StudioAsset::ownedBy($post->user_id)
+                    ->where('brand_id', $post->brand_id)->where('media_asset_id', $asset->id);
+            `;
+            const provenance = String.raw`
+                $pivot = Illuminate\Support\Facades\DB::table('post_media')
+                    ->where('post_id', $post->id)->where('media_asset_id', $asset->id)->sole();
+                echo json_encode([$pivot->design_export_id, $link->count()]);
+            `;
+            expect(JSON.parse(artisan(lookup + provenance))).toEqual([null, 1]);
+            // Una exportación nueva ya figura en Recursos. Simular aquí el estado histórico sin vínculo de marca.
+            artisan(lookup + '$link->delete();');
+            await page.reload();
+            await expect(row).toContainText('Aún no está en Recursos');
+            await expect(thumbnail).toHaveAttribute('src', preview);
+            const response = await page.request.get(preview);
+            expect(response.status()).toBe(200);
+            expect(response.headers()['content-type']).toBe('image/jpeg');
 
             await page.getByRole('link', { name: 'Editar en el Estudio' }).click();
             await page.getByRole('button', { name: 'Actualizar publicación', exact: true }).click();
@@ -420,7 +464,8 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
             await exportDialog.getByRole('button', { name: 'Actualizar publicación', exact: true }).click();
             expect((await updated).status()).toBe(200);
             await expect(page).toHaveURL((url) => url.pathname === postPath);
-            await expect(thumbnail).toHaveAttribute('src', preview!);
+            await expect(thumbnail).toHaveAttribute('src', preview);
+            expect(JSON.parse(artisan(lookup + provenance))).toEqual([null, 0]);
             await expect(page.getByRole('button', { name: 'Quitar', exact: true })).toHaveCount(1);
         } finally {
             cleanComposerBrands(owner.email);

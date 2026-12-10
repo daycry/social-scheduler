@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import {
+    artisan,
     cleanComposerBrands,
     e2eUser,
     expectNoOverflow,
@@ -26,11 +28,13 @@ async function saveDraft(page: Page) {
 
 test.describe('Añadir archivos a una publicación', { tag: '@responsive' }, () => {
     let createUrl: string;
+    let brandId: string;
     let assetsUrl: string;
     test.beforeEach(async ({ page }, info) => {
         const owner = e2eUser(info.project.name);
         cleanComposerBrands(owner.email);
         const brand = seedComposerBrand(owner.email, 'adjuntos-' + stamp());
+        brandId = brand.id;
         createUrl = '/brands/' + brand.id + '/posts/create';
         assetsUrl = '/brands/' + brand.id + '/posts/resources';
         await loginAs(page, owner);
@@ -76,6 +80,92 @@ test.describe('Añadir archivos a una publicación', { tag: '@responsive' }, () 
         await page.reload();
         await expect(rows).toContainText(['1. portada.png', '2. cartel.png']);
         await expect(rows).toContainText([available, available]);
+    });
+
+    test('el selector y los adjuntos muestran el póster derivado y excluyen el audio de la marca', async ({ page }) => {
+        test.skip(
+            spawnSync('ffmpeg', ['-version'], { windowsHide: true }).error?.message.includes('ENOENT') === true,
+            'El fixture de vídeo y audio necesita ffmpeg.',
+        );
+        const fixture = (args: string[]) =>
+            execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', ...args, 'pipe:1'], {
+                timeout: 20000,
+                windowsHide: true,
+            });
+        const clip = fixture([
+            'color=red:size=64x64:rate=10:duration=1',
+            '-c:v',
+            'libx264',
+            '-threads',
+            '1',
+            '-pix_fmt',
+            'yuv420p',
+            '-movflags',
+            'frag_keyframe+empty_moov',
+            '-f',
+            'mp4',
+        ]);
+        const tone = fixture(['sine=frequency=440:duration=1', '-f', 'mp3']);
+        await page.goto('/studio?brand_id=' + brandId);
+        await page.getByRole('button', { name: 'Nuevo diseño', exact: true }).click();
+        await page.getByRole('dialog', { name: 'Nuevo diseño' }).getByRole('button', { name: 'Crear diseño' }).click();
+        await page.getByRole('tab', { name: 'Recursos', exact: true }).click();
+        const uploader = page.getByLabel('Subir recursos de marca', { exact: true });
+        for (const file of [
+            { name: 'clip.mp4', mimeType: 'video/mp4', buffer: clip },
+            { name: 'tono.mp3', mimeType: 'audio/mpeg', buffer: tone },
+        ]) {
+            await uploader.setInputFiles(file);
+            await expect(page.getByRole('button', { name: 'Añadir ' + file.name, exact: true })).toBeVisible();
+        }
+
+        artisan(
+            "Illuminate\\Support\\Facades\\Artisan::call('queue:work', ['connection'=>'database','--queue'=>'media','--stop-when-empty'=>true,'--tries'=>1,'--sleep'=>0]);",
+        );
+        await page.goto(createUrl);
+        await sources(page).click();
+        const choose = page.getByRole('button', { name: 'Elegir de Recursos', exact: true });
+        await choose.click();
+        const picker = page.getByRole('dialog', { name: 'Elegir de Recursos' });
+        const card = picker.getByRole('listitem').filter({ hasText: 'clip.mp4' });
+        const frame = card.locator('img[loading="lazy"]');
+        await expect(frame).toHaveAttribute('src', /\/thumbnail$/);
+        await expect(card).toContainText('Vídeo ·');
+        await expect(picker.locator('video, audio')).toHaveCount(0);
+        await expect(picker.getByText('tono.mp3')).toHaveCount(0);
+        await expect
+            .poll(() =>
+                frame.evaluate((image: HTMLImageElement) => {
+                    if (!image.complete || !image.naturalWidth) return false;
+                    const ctx = document.createElement('canvas').getContext('2d')!;
+                    ctx.drawImage(image, 0, 0, 1, 1);
+                    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+                    return r > 200 && g < 50 && b < 50;
+                }),
+            )
+            .toBe(true);
+        const gridPoster = await frame.getAttribute('src');
+        const posterId = gridPoster?.match(/\/assets\/([\da-f-]{36})\/thumbnail$/)?.[1];
+        expect(posterId).toBeTruthy();
+        const posterUrl = `/media/${posterId}/thumbnail`;
+        await expectNoOverflow(page);
+        await card.getByRole('button', { name: 'Añadir clip.mp4' }).press('Enter');
+        await expect(choose).toBeFocused();
+        const attached = postMediaSection(page).getByRole('listitem').filter({ hasText: 'clip.mp4' });
+        await expect(attached.locator('img')).toHaveAttribute('src', posterUrl);
+        const [resource, attachment] = await Promise.all([page.request.get(gridPoster!), page.request.get(posterUrl)]);
+        for (const response of [resource, attachment]) {
+            expect(response.status()).toBe(200);
+            expect(response.headers()['content-type']).toBe('image/jpeg');
+        }
+        expect(await attachment.body()).toEqual(await resource.body());
+        await page.getByRole('button', { name: /^Instagram: e2e Instagram/ }).click();
+        await page.getByRole('button', { name: 'Editar por red' }).click();
+        await page.getByRole('tab', { name: /Instagram · e2e Instagram/ }).click();
+        await page.getByRole('button', { name: 'Personalizar media para esta red' }).click();
+        const targetClip = page.getByTestId('target-media-item').filter({ hasText: 'clip.mp4' }).locator('img');
+        await expect(targetClip).toHaveAttribute('src', posterUrl);
+        await expectNoOverflow(page);
     });
 
     test('un fallo del vínculo conserva el borrador y reintentar no retransmite el archivo', async ({ page }) => {

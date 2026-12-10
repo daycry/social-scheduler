@@ -32,7 +32,7 @@ export function useComposerMedia({ form, post, brand, mediaMetaSource, altMaxSou
             form.detached_media.push(id);
         }
         const gone = mediaItems.value.find((m) => m.id === id);
-        if (gone && !extraAssets.value.some((m) => m.id === id)) extraAssets.value.push(gone);
+        if (gone) extraAssets.value = [...extraAssets.value.filter((asset) => asset.id !== id), gone];
         mediaItems.value = mediaItems.value.filter((m) => m.id !== id);
         form.media = form.media.filter((m) => m !== id);
     };
@@ -112,6 +112,12 @@ export function useComposerMedia({ form, post, brand, mediaMetaSource, altMaxSou
             libraryItems.value = assets
                 .filter((asset) => ['image', 'video'].includes(asset.kind))
                 .map((asset) => ({ ...asset, in_resources: true }));
+            // El derivado puede haberse generado después de abrir la publicación.
+            const thumbnails = new Map(libraryItems.value.map((asset) => [asset.id, asset.thumbnail_url]));
+            for (const attached of [...mediaItems.value, ...extraAssets.value]) {
+                const url = thumbnails.get(attached.id);
+                if (url) attached.thumbnail_url = url;
+            }
             libraryState.value = 'ready';
         } catch {
             if (!current.signal.aborted) libraryState.value = 'error';

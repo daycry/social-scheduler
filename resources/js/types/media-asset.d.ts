@@ -23,5 +23,9 @@ export interface PublicMediaAsset {
     total: number | null;
     runs: number | null;
     preview_url: string | null;
+    /** Derivado del adjunto, accesible al propietario aunque no esté en Recursos. */
+    thumbnail_url: string | null;
+    /** Derivado del selector de Recursos, autorizado por marca y vínculo. */
+    resource_thumbnail_url?: string | null;
     download_url?: string | null;
 }

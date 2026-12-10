@@ -35,8 +35,9 @@ export function useStudioAssetLinks({ attach = attachResource, timeoutMs = 15000
         const controller = new AbortController();
         const deadline = setTimeout(() => controller.abort(), timeoutMs);
         try {
-            await attach(brandId, asset.id, { signal: controller.signal });
+            const result = await attach(brandId, asset.id, { signal: controller.signal });
             if (!disposed) {
+                if (result?.asset?.thumbnail_url) links.get(key).asset.thumbnail_url = result.asset.thumbnail_url;
                 links.set(key, { ...entry, state: 'linked', retry: false });
                 await announce(brandId, `${asset.name} se añadió a Recursos.`);
             }

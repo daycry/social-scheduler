@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\PostStatus;
+use App\Jobs\GenerateMediaThumbnail;
 use App\Models\Concerns\BelongsToUser;
 use App\Models\Concerns\HasPublicUuid;
 use App\Models\Studio\BrandKit;
@@ -70,6 +71,30 @@ class MediaAsset extends Model
             'import_state' => 'array',
             'origin' => 'array',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::updated(function (self $asset) {
+            if ($asset->wasChanged('status') && $asset->isReady() && in_array($asset->kind, [self::KIND_IMAGE, self::KIND_VIDEO], true)) {
+                GenerateMediaThumbnail::dispatch($asset->id)->afterCommit();
+            }
+        });
+    }
+
+    public function thumbnailPath(): string
+    {
+        return "media-thumbnails/{$this->user_id}/{$this->uuid}.jpg";
+    }
+
+    public function thumbnailUrl(?Brand $brand = null): ?string
+    {
+        if (! $this->isReady() || $this->thumbnail_etag === null) {
+            return null;
+        }
+
+        return $brand === null ? route('media.thumbnail', $this, absolute: false)
+            : route('studio.assets.thumbnail', [$brand->uuid, $this->uuid], absolute: false);
     }
 
     public function posts(): BelongsToMany
@@ -257,6 +282,7 @@ class MediaAsset extends Model
             'runs' => $this->import_state['runs'] ?? null,
             // Para previsualizar la media ya guardada (post reabierto, creado por MCP, elegido de la biblioteca): solo para su dueño.
             'preview_url' => $this->previewable() ? route('media.file', $this, absolute: false) : null,
+            'thumbnail_url' => $this->thumbnailUrl(),
         ] + ($this->isPdf() ? ['download_url' => $this->previewable() ? route('media.download', $this, absolute: false) : null] : []); // solo un PDF se descarga como adjunto
     }
 

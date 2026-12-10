@@ -325,7 +325,7 @@ class MediaUploadService
         }
         $asset->forceFill($this->inspectUploadedObject($asset))->save();
 
-        return $asset;
+        return $asset->refresh();
     }
 
     /** Devuelve los atributos de imagen, vídeo o PDF sin guardar el modelo. Elimina los objetos inválidos. */
@@ -574,6 +574,9 @@ class MediaUploadService
         }
 
         $storage->disk()->delete($asset->path);
+        if (in_array($asset->kind, [MediaAsset::KIND_IMAGE, MediaAsset::KIND_VIDEO], true)) {
+            $storage->disk()->delete($asset->thumbnailPath());
+        }
     }
 
     public function invalidate(MediaAsset $asset, string $reason): MediaAsset

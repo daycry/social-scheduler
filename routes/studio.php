@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Studio\MediaThumbnailController;
 use App\Http\Controllers\Studio\StudioController;
 use App\Http\Controllers\Studio\StudioFontController;
 use Illuminate\Support\Facades\Route;
@@ -34,6 +35,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('brands/{brand}/studio/brand-kit', [StudioController::class, 'updateKit'])->whereUuid('brand')->name('studio.kit.update');
     Route::get('brands/{brand}/studio/assets', [StudioController::class, 'assets'])->whereUuid('brand')->name('studio.assets.index');
     Route::post('brands/{brand}/studio/assets', [StudioController::class, 'attachAsset'])->whereUuid('brand')->name('studio.assets.store');
+    Route::get('brands/{brand}/studio/assets/{media}/thumbnail', MediaThumbnailController::class)->whereUuid(['brand', 'media'])->name('studio.assets.thumbnail');
     Route::get('brands/{brand}/studio/assets/{media}/file', [StudioController::class, 'assetFile'])->whereUuid(['brand', 'media'])->name('studio.assets.file');
     Route::get('brands/{brand}/studio/folders', [StudioController::class, 'folders'])->whereUuid('brand')->name('studio.folders.index');
     Route::post('brands/{brand}/studio/folders', [StudioController::class, 'storeFolder'])->whereUuid('brand')->name('studio.folders.store');

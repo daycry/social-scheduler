@@ -8,7 +8,9 @@ use App\Http\Requests\ImportDriveMediaRequest;
 use App\Http\Requests\ImportMediaUrlRequest;
 use App\Http\Requests\ListMediaRequest;
 use App\Http\Requests\StoreMediaRequest;
+use App\Http\Requests\ViewMediaThumbnailRequest;
 use App\Models\MediaAsset;
+use App\Services\Media\MediaThumbnails;
 use App\Services\Media\UnsafeUrlException;
 use App\Services\MediaListing;
 use App\Services\MediaStorage;
@@ -20,6 +22,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 /** Endpoints JSON de la subida de media (prefirmado, finalizacion, subida local de dev, borrado). */
 class MediaController extends Controller
@@ -146,6 +149,11 @@ class MediaController extends Controller
             'Content-Type' => $asset->mime,
             'X-Content-Type-Options' => 'nosniff',
         ])->setPrivate()->setMaxAge(3600);
+    }
+
+    public function thumbnail(ViewMediaThumbnailRequest $request, MediaThumbnails $thumbnails): Response
+    {
+        return $thumbnails->response($request, $request->media());
     }
 
     /** Descarga de un PDF de la biblioteca (T-27) como adjunto, solo para su dueño. Otro tipo de media no tiene descarga: se previsualiza o se publica. */

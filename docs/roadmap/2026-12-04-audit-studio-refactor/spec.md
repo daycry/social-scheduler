@@ -102,15 +102,15 @@ No hay API oficial para publicar en canales (ver sección F de la auditoría). S
 
 ## Decisiones que necesita el usuario
 
-| # | Decisión | Opción recomendada |
-|---|---|---|
-| D1 | Alcance: todo el plan o por olas | Aprobar la ola A (fases 1 y 2) ya y el resto por olas |
-| D2 | Retención de los ficheros de exportaciones listas | 30 días; la copia de la biblioteca se conserva |
-| D3 | Dejar de adjuntar cada exportación como recurso de la marca | Sí |
-| D4 | WhatsApp como red manual asistida | Sí, tras la prueba de compartir en un móvil |
-| D5 | Fotografías de las plantillas nuevas | Generadas con la IA del Estudio y revisadas a mano; sin bancos de terceros |
-| D6 | Visibilidad del repositorio y datos operativos en `CONTINUE-HERE.md` | Decidir; el plan no lo cambia sin respuesta |
-| D7 | Subir el requisito de PHP a 8.5 | Sí, tras pasar la CI en 8.5 |
+| #                 | Decisión                                                             | Opción recomendada                                                         |
+| ----------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| D1                | Alcance: todo el plan o por olas                                     | Aprobar la ola A (fases 1 y 2) ya y el resto por olas                      |
+| D2                | Retención de los ficheros de exportaciones listas                    | 30 días; la copia de la biblioteca se conserva                             |
+| <a id="D3"></a>D3 | Dejar de adjuntar cada exportación como recurso de la marca          | Sí                                                                         |
+| D4                | WhatsApp como red manual asistida                                    | Sí, tras la prueba de compartir en un móvil                                |
+| D5                | Fotografías de las plantillas nuevas                                 | Generadas con la IA del Estudio y revisadas a mano; sin bancos de terceros |
+| D6                | Visibilidad del repositorio y datos operativos en `CONTINUE-HERE.md` | Decidir; el plan no lo cambia sin respuesta                                |
+| D7                | Subir el requisito de PHP a 8.5                                      | Sí, tras pasar la CI en 8.5                                                |
 
 ## Criterio de cierre
 

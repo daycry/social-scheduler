@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, useId, watch } from 'vue';
 import AttachmentResourceStatus from '@/Components/Composer/AttachmentResourceStatus.vue';
+import MediaThumbnail from '@/Components/MediaThumbnail.vue';
 import AiNotConfigured from '@/Components/AiNotConfigured.vue';
 import InfoNote from '@/Components/InfoNote.vue';
 import { useAiStatus } from '@/Composables/useAiStatus';
@@ -29,7 +30,6 @@ const covers = computed(() => [...form.media, ...(target.value.media ?? []).map(
     .map((id) => mediaById(id)).filter((m, i, all) => m && m.kind === 'image' && all.findIndex((x) => x.id === m.id) === i));
 const idBase = computed(() => `target-media-${props.row.key}`);
 const name = (id) => mediaById(id)?.name ?? `Archivo ${id}`;
-const kindLabel = (id) => (mediaById(id)?.kind === 'video' ? 'vídeo' : 'imagen');
 const isVideo = (id) => mediaById(id)?.kind === 'video';
 watch(own, (value) => { if (value) loadLibrary(); }, { immediate: true });
 
@@ -118,11 +118,9 @@ const onAdd = (e) => {
                     data-testid="target-media-item"
                     :data-media-id="item.id"
                 >
+                    <MediaThumbnail :asset="mediaById(item.id)" class="mb-1 w-16 rounded" />
                     <div class="flex items-center justify-between gap-2">
-                        <span class="min-w-0 break-all"
-                            >{{ i + 1 }}. {{ name(item.id) }}
-                            <span class="text-foreground-muted">({{ kindLabel(item.id) }})</span></span
-                        >
+                        <span class="min-w-0 break-all">{{ i + 1 }}. {{ name(item.id) }}</span>
                         <span v-if="editable" class="shrink-0 space-x-2">
                             <button
                                 type="button"

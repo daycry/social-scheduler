@@ -296,6 +296,8 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 
 ### T-10 — Recursos del Estudio: sin autoadjuntar, desvincular y paginar
 
+El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) absorbe el trabajo pendiente. Su [ledger](../2026-12-10-gestor-de-recursos/tasks.md) registra la consulta en T-03, la desvinculación en T-08 y la integración y el cierre en T-09 y T-10.
+
 - **Descripción**: Cada exportación se adjunta como recurso de la marca, no se puede desvincular y la lista completa viaja en cada apertura del editor y en `get_design`.
 - **Estado**: borrador
 - **Clase**: capacidad nueva (test RED escrito antes del código)

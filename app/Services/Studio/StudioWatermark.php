@@ -26,6 +26,8 @@ final class StudioWatermark
 
     private const LOGO_MIMES = ['image/png', 'image/jpeg', 'image/webp'];
 
+    private const LOGO_MAX_BYTES = 8 * 1024 * 1024;
+
     private const SETTINGS = ['logo_id', 'position', 'opacity', 'size', 'margin'];
 
     public function __construct(private readonly StudioAssets $assets) {}
@@ -34,6 +36,11 @@ final class StudioWatermark
     private static function logoMaxPixels(): int
     {
         return (int) config('studio.watermark.logo_max_pixels', 16_000_000);
+    }
+
+    public static function logoLimits(): array
+    {
+        return ['mimes' => self::LOGO_MIMES, 'max_bytes' => self::LOGO_MAX_BYTES, 'max_pixels' => self::logoMaxPixels()];
     }
 
     /** @return array{enabled: bool, logo_id: ?string, position: string, opacity: int, size: int, margin: int} */
@@ -203,7 +210,7 @@ final class StudioWatermark
         } catch (ModelNotFoundException) {
             throw ValidationException::withMessages([$field => ['El logotipo debe estar registrado en esta marca.']]);
         }
-        if ($media->kind !== 'image' || ! in_array($media->mime, self::LOGO_MIMES, true) || (int) $media->size > 8 * 1024 * 1024
+        if ($media->kind !== 'image' || ! in_array($media->mime, self::LOGO_MIMES, true) || (int) $media->size > self::LOGO_MAX_BYTES
             || (int) $media->width * (int) $media->height > self::logoMaxPixels()) {
             throw ValidationException::withMessages([$field => ['El logotipo de la marca de agua debe ser un PNG, JPEG o WebP de hasta 8 MB y '.(int) (self::logoMaxPixels() / 1_000_000).' megapíxeles.']]);
         }

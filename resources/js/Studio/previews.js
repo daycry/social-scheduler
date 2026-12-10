@@ -14,16 +14,17 @@ const drain = () => {
 };
 
 /** Real document thumbnails, with two temporary canvases at most. */
-export async function templatePreview(key, kit = {}, fonts = []) {
+export async function templatePreview(key, kit = {}, fonts = [], pageIndex = 0) {
     const styles = { palette: kit?.palette ?? [], fonts: kit?.fonts ?? [] };
     const document = createFromTemplate(key, styles, fonts);
-    const fontResources = usedStudioFonts(document.pages[0].elements, fonts);
-    const identity = JSON.stringify([key, styles, fontResources.map(font => [font.id, font.brand_id, font.sha256, font.weight, font.style, font.archived_at])]);
+    const page = document.pages[pageIndex];
+    const fontResources = usedStudioFonts(page.elements, fonts);
+    const identity = JSON.stringify([key, pageIndex, styles, fontResources.map(font => [font.id, font.brand_id, font.sha256, font.weight, font.style, font.archived_at])]);
     if (cache.has(identity)) return cache.get(identity);
     const pending = new Promise((resolve, reject) => {
         waiting.push({ resolve, reject, work: async () => {
             const { exportPage } = await import('./exports.js');
-            return exportPage(document, document.pages[0].id, [], { fonts: fontResources, format: 'webp', scale: Math.max(0.1, Math.min(0.3, 360 / Math.max(document.width, document.height))), quality: 0.85 });
+            return exportPage(document, page.id, [], { fonts: fontResources, format: 'webp', scale: Math.max(0.1, Math.min(0.3, 360 / Math.max(document.width, document.height))), quality: 0.85 });
         } });
         drain();
     });

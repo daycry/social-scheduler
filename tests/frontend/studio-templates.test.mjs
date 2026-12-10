@@ -24,18 +24,35 @@ const families = [
 ];
 
 test('el catálogo cubre las doce familias y sus variantes con claves únicas', () => {
-    assert.equal(STUDIO_TEMPLATES.length, 40);
-    assert.equal(new Set(STUDIO_TEMPLATES.map(({ key }) => key)).size, 40);
+    assert.equal(STUDIO_TEMPLATES.length, 42);
+    assert.equal(new Set(STUDIO_TEMPLATES.map(({ key }) => key)).size, 42);
     for (const family of families) {
         const formats = STUDIO_TEMPLATES.filter((template) => template.family === family).map(({ format }) => format);
         for (const format of ['instagram_square', 'instagram_feed', 'instagram_story']) {
             assert.ok(formats.includes(format), `${family}/${format}`);
         }
     }
+    assert.deepEqual(createFromTemplate('resultados-del-mes').pages.map(page => page.name),
+        ['Portada', 'Evolución', 'Publicación destacada', 'Conclusión']);
     assert.equal(STUDIO_TEMPLATES.find(({ key }) => key === 'educativo-carrusel')?.pages, 3);
     assert.equal(STUDIO_TEMPLATES.find(({ key }) => key === 'educativo-historia')?.pages, 3);
     assert.equal(STUDIO_TEMPLATES.find(({ key }) => key === 'suizo-agenda')?.pages, 3);
     assert.equal(STUDIO_TEMPLATES.filter(({ format }) => format === 'landscape').length, 3);
+});
+
+test('Antes y después ofrece dos marcos iguales y etiquetas independientes en cada formato', () => {
+    for (const format of ['cuadrado', 'feed', 'historia']) {
+        const { elements } = createFromTemplate('antes-despues-' + format).pages[0];
+        const photos = elements.filter(element => element.type === 'image');
+        assert.deepEqual(photos.map(photo => photo.template_photo), ['desk-before', 'desk-after']);
+        assert.deepEqual(photos.map(photo => [photo.width * photo.scaleX, photo.height * photo.scaleY, photo.cropX, photo.cropY]),
+            [[480, 480, 0, 0], [480, 480, 0, 0]]);
+        for (const name of ['Antes', 'Después']) {
+            const label = elements.find(element => element.name === name);
+            assert.equal(label.type, 'text');
+            assert.equal(label.locked, false);
+        }
+    }
 });
 
 test('los documentos tienen capas nombradas, fuentes de biblioteca, márgenes y entrada escalonada vertical', () => {

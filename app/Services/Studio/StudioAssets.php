@@ -7,25 +7,54 @@ use App\Models\MediaAsset;
 use App\Models\Studio\StudioAsset;
 use App\Models\User;
 use App\Support\Ownership;
+use Closure;
 use Illuminate\Filesystem\AwsS3V3Adapter;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class StudioAssets
 {
-    public function attach(User $user, Brand $brand, int $mediaId): MediaAsset
+    public function attach(User $user, Brand $brand, int $mediaId, ?Closure $authorizeAsset = null): MediaAsset
     {
         $this->assertBrand($user, $brand);
-        $asset = MediaAsset::ownedBy($user->id)->findOrFail($mediaId);
+
+        return DB::transaction(function () use ($user, $brand, $mediaId, $authorizeAsset) {
+            $asset = MediaAsset::ownedBy($user->id)->lockForUpdate()->findOrFail($mediaId);
+            $authorizeAsset?->__invoke($asset);
+            if (! $this->linkIfSupported($user, $brand, $asset)) {
+                throw ValidationException::withMessages(['media_id' => ['El archivo debe ser una imagen, vídeo o audio propio validado y listo.']]);
+            }
+
+            return $asset;
+        }, attempts: 3);
+    }
+
+    /** Comparte en Recursos los medios admitidos de una copia entre marcas propias. */
+    public function attachEligible(User $user, Brand $brand, array $mediaIds): void
+    {
+        $this->assertBrand($user, $brand);
+
+        DB::transaction(function () use ($user, $brand, $mediaIds) {
+            $assets = MediaAsset::ownedBy($user)->orderBy('id')->lockForUpdate()->findOrFail($mediaIds);
+            foreach ($assets as $asset) {
+                $this->linkIfSupported($user, $brand, $asset);
+            }
+        }, attempts: 3);
+    }
+
+    private function linkIfSupported(User $user, Brand $brand, MediaAsset $asset): bool
+    {
         if (! $asset->isReady() || ! in_array($asset->kind, [MediaAsset::KIND_IMAGE, MediaAsset::KIND_VIDEO, MediaAsset::KIND_AUDIO], true)
             || ($asset->kind === MediaAsset::KIND_AUDIO && (! filled($asset->audio_codec) || ! is_finite((float) $asset->duration) || $asset->duration <= 0))) {
-            throw ValidationException::withMessages(['media_id' => ['El archivo debe ser una imagen, vídeo o audio propio validado y listo.']]);
+            return false;
         }
-        StudioAsset::withoutUserScope()->firstOrCreate(['brand_id' => $brand->id, 'media_asset_id' => $asset->id], ['user_id' => $user->id]);
 
-        return $asset;
+        StudioAsset::ownedBy($user)->firstOrCreate(['brand_id' => $brand->id, 'media_asset_id' => $asset->id], ['user_id' => $user->id]);
+
+        return true;
     }
 
     public function list(User $user, Brand $brand): Collection
@@ -75,6 +104,20 @@ class StudioAssets
         return array_replace($asset->toPublicArray(), ['preview_url' => route('studio.assets.file', ['brand' => $brand->uuid, 'media' => $asset->uuid], absolute: false)])
             + ($asset->kind === MediaAsset::KIND_AUDIO ? ['audio_codec' => $asset->audio_codec] : [])
             + ($asset->source === 'ai' ? ['ai' => $this->aiMeta($asset)] : []);
+    }
+
+    /** Mantiene los vínculos hasta confirmar la transacción que guarda una revisión o encola una exportación. */
+    public function lockReferences(int $ownerId, int $brandId, array $uuids, string $field): void
+    {
+        if ($uuids === []) {
+            return;
+        }
+        $links = StudioAsset::ownedBy($ownerId)->where('brand_id', $brandId)
+            ->whereIn('media_asset_id', MediaAsset::ownedBy($ownerId)->whereIn('uuid', $uuids)->select('id'))
+            ->orderBy('media_asset_id')->sharedLock()->pluck('media_asset_id');
+        if ($links->count() !== count($uuids)) {
+            throw ValidationException::withMessages([$field => ['El recurso ha dejado de estar disponible en esta marca.']]);
+        }
     }
 
     /** Proveedor, modelo y prompt con los que se genero un recurso de IA (T-14); sin datos si el registro no es legible. */

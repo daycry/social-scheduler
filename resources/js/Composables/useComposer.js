@@ -4,6 +4,7 @@ import { normalizeErrors, useLiveValidation } from '@/Composables/useLiveValidat
 import { countChars, countHashtags } from '@/Composables/textCount';
 import { countText } from '@/Composables/textLength';
 import { MANAGED_KEYS, switchesFor } from '@/Composables/composerOptions';
+import { useStudioAssetLinks } from '@/Composables/useStudioAssetLinks';
 import { useComposerMedia } from '@/Composables/composer/useComposerMedia';
 import { useComposerCampaigns } from '@/Composables/composer/useComposerCampaigns';
 
@@ -71,6 +72,7 @@ export function useComposer(props) {
         loadLibrary,
         libraryState,
     } = useComposerMedia({
+        brand,
         form,
         post,
         mediaMetaSource: toRef(() => props.mediaMeta),
@@ -199,6 +201,7 @@ export function useComposer(props) {
 
     const { liveErrors, errorList: liveErrorList } = useLiveValidation(form, {
         brandId: () => props.brand.id,
+        postId: () => props.post?.id,
         enabled: () => editable.value,
         immediate: !!props.post,
         describeTarget,
@@ -476,6 +479,7 @@ export function useComposer(props) {
         useComposerCampaigns({ form, post, brand, editable, campaignSource: toRef(() => props.campaigns) });
 
     const api = {
+        resourceLinks: useStudioAssetLinks(),
         campaigns,
         creatingCampaign,
         campaignError,

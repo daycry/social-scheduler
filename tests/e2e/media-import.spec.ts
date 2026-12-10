@@ -15,6 +15,7 @@ import {
     watch,
     type ComposerBrand,
 } from './helpers';
+import { seedReadyComposerMedia } from './support/composer-media';
 
 /**
  * Importar media desde una URL (C-04a, E2E-08): usuarios `e2e-sec-*` y marcas `e2e-composer-*`. El rechazo de `UrlGuard` se prueba contra el servidor real:
@@ -67,6 +68,8 @@ test(
         });
 
         await page.goto(`/brands/${brand.id}/posts/create`);
+
+        await page.getByRole('button', { name: 'Añadir archivos', exact: true }).click();
         await settle(page);
 
         const section = page.getByTestId('media-import');
@@ -116,6 +119,7 @@ test(
     { tag: '@responsive' },
     async ({ page }) => {
         await page.goto(`/brands/${brand.id}/posts/create`);
+        await page.getByRole('button', { name: 'Añadir archivos', exact: true }).click();
         await settle(page);
 
         const submit = page.getByTestId('media-import').getByRole('button', { name: 'Importar' });
@@ -156,11 +160,18 @@ type Step = { status?: number; asset?: Record<string, unknown> };
 
 /** Simula la importación: el POST responde 202 y cada GET sigue `steps` (el último se repite). Devuelve los contadores. */
 async function mockImport(page: Page, steps: Step[]) {
+    const mediaId = steps.some((s) => s.asset?.status === 'listo')
+        ? seedReadyComposerMedia(brand.id, 'image')
+        : FAKE_ID;
     const seen = { gets: 0, deletes: 0 };
     await page.route('**/media/import-url', (route) =>
-        route.fulfill({ status: 202, contentType: 'application/json', body: JSON.stringify({ asset: fakeAsset() }) }),
+        route.fulfill({
+            status: 202,
+            contentType: 'application/json',
+            body: JSON.stringify({ asset: fakeAsset({ id: mediaId }) }),
+        }),
     );
-    await page.route(`**/media/${FAKE_ID}`, (route) => {
+    await page.route(`**/media/${mediaId}`, (route) => {
         if (route.request().method() === 'DELETE') {
             seen.deletes++;
             return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) });
@@ -169,7 +180,9 @@ async function mockImport(page: Page, steps: Step[]) {
         return route.fulfill({
             status: step.status ?? 200,
             contentType: 'application/json',
-            body: JSON.stringify(step.status && step.status >= 400 ? { message: 'Error' } : { asset: step.asset }),
+            body: JSON.stringify(
+                step.status && step.status >= 400 ? { message: 'Error' } : { asset: { ...step.asset, id: mediaId } },
+            ),
         });
     });
 
@@ -178,6 +191,7 @@ async function mockImport(page: Page, steps: Step[]) {
 
 async function startFakeImport(page: Page) {
     await page.goto(`/brands/${brand.id}/posts/create`);
+    await page.getByRole('button', { name: 'Añadir archivos', exact: true }).click();
     await settle(page);
     await page.getByLabel('Desde URL').fill('https://cdn.example.com/foto.jpg');
     await page.keyboard.press('Enter');
@@ -205,6 +219,7 @@ test('E2E-08 · el progreso avanza, un fallo suelto del sondeo se tolera y al te
     await expect(item).toHaveCount(0, { timeout: 20_000 });
     await expect(postMediaSection(page).getByText('1. foto.jpg')).toBeVisible();
     await expect(postMediaSection(page).getByText('2. foto.jpg')).toHaveCount(0);
+    await expect(postMediaSection(page).getByRole('listitem')).toContainText('Disponible en Recursos de la marca');
     const getsAtEnd = seen.gets;
     await quietFor(page, 4000); // negativa: el sondeo ya parado no vuelve a consultar
     expect(seen.gets, 'el sondeo se detiene al terminar').toBe(getsAtEnd);
@@ -311,6 +326,7 @@ test(
             if (/accounts\.google\.com|apis\.google\.com/.test(r.url())) google.push(r.url());
         });
         await page.goto(`/brands/${brand.id}/posts/create`);
+        await page.getByRole('button', { name: 'Añadir archivos', exact: true }).click();
         await settle(page);
 
         await expect(page.getByTestId('media-import')).toBeVisible();
@@ -421,22 +437,24 @@ async function enableFakeDrive(
                 mode === 'gapi-error' ? o.onerror() : typeof o === 'function' ? o() : o.callback(),
         };
     }, pick);
+    const mediaId = pick === 'file' ? seedReadyComposerMedia(brand.id, 'video') : FAKE_ID;
     await page.route('**/media/import-drive', (route) => {
         seen.body = route.request().postDataJSON();
         return route.fulfill({
             status: 202,
             contentType: 'application/json',
             body: JSON.stringify({
-                asset: fakeAsset({ name: 'clip.mp4', kind: 'video', mime: 'video/mp4', source: 'drive' }),
+                asset: fakeAsset({ id: mediaId, name: 'clip.mp4', kind: 'video', mime: 'video/mp4', source: 'drive' }),
             }),
         });
     });
-    await page.route(`**/media/${FAKE_ID}`, (route) =>
+    await page.route(`**/media/${mediaId}`, (route) =>
         route.fulfill({
             status: 200,
             contentType: 'application/json',
             body: JSON.stringify({
                 asset: fakeAsset({
+                    id: mediaId,
                     name: 'clip.mp4',
                     kind: 'video',
                     mime: 'video/mp4',
@@ -459,6 +477,7 @@ test(
         const seen = { token: null as string | null, clicks: 0, body: null as Record<string, string> | null };
         await enableFakeDrive(page, seen);
         await page.goto(`/brands/${brand.id}/posts/create`);
+        await page.getByRole('button', { name: 'Añadir archivos', exact: true }).click();
         await settle(page);
 
         const button = page.getByRole('button', { name: 'Google Drive' });
@@ -473,6 +492,7 @@ test(
         await page.keyboard.press('Enter');
 
         await expect(postMediaSection(page).getByText('1. clip.mp4')).toBeVisible({ timeout: 20_000 });
+        await expect(postMediaSection(page).getByRole('listitem')).toContainText('Disponible en Recursos de la marca');
         expect(seen.body).toEqual({ file_id: 'FILE_id-1', access_token: 'ya29.stub-token' });
         // El token no queda en la URL, el almacenamiento ni el DOM.
         expect(page.url()).not.toContain('ya29');
@@ -491,6 +511,7 @@ test('E2E-09 · Drive: cancelar el Picker no importa nada ni muestra error', asy
     const seen = { token: null as string | null, clicks: 0, body: null as Record<string, string> | null };
     await enableFakeDrive(page, seen, 'cancel');
     await page.goto(`/brands/${brand.id}/posts/create`);
+    await page.getByRole('button', { name: 'Añadir archivos', exact: true }).click();
     await settle(page);
 
     await page.getByRole('button', { name: 'Google Drive' }).click();
@@ -504,6 +525,7 @@ test('E2E-09 · Drive (B-2): si falla gapi.load el botón vuelve a su estado y a
     const seen = { token: null as string | null, clicks: 0, body: null as Record<string, string> | null };
     await enableFakeDrive(page, seen, 'gapi-error');
     await page.goto(`/brands/${brand.id}/posts/create`);
+    await page.getByRole('button', { name: 'Añadir archivos', exact: true }).click();
     await settle(page);
 
     const button = page.getByTestId('media-import-drive');
@@ -521,6 +543,7 @@ test('E2E-09 · Drive (B-3): el popup bloqueado se explica y los scripts de Goog
     const seen = { token: null as string | null, clicks: 0, body: null as Record<string, string> | null };
     await enableFakeDrive(page, seen, 'popup-blocked');
     await page.goto(`/brands/${brand.id}/posts/create`);
+    await page.getByRole('button', { name: 'Añadir archivos', exact: true }).click();
     await settle(page);
 
     await page.getByTestId('media-import-drive').click();
@@ -553,6 +576,7 @@ test('E2E-09 · Drive (B-3): pasar el ratón por el botón precarga los scripts 
         new MutationObserver(patch).observe(document, { childList: true, subtree: true, attributes: true });
     });
     await page.goto(`/brands/${brand.id}/posts/create`);
+    await page.getByRole('button', { name: 'Añadir archivos', exact: true }).click();
     await settle(page);
 
     expect(loaded, 'al abrir el compositor no se carga nada de Google').toEqual([]);

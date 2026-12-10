@@ -225,8 +225,9 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
         try {
             await loginAs(page, owner);
             await page.goto(`/brands/${brand.id}/posts/create`);
-            const composerFile = page.getByTestId('editor-toolbar').locator('input[type="file"]');
-            const assetPath = `/brands/${brand.id}/studio/assets`;
+            await page.getByRole('button', { name: 'Añadir archivos' }).click();
+            const composerFile = page.getByLabel('Subir desde el dispositivo');
+            const assetPath = `/brands/${brand.id}/posts/resources`;
             let failFirstLink!: () => void;
             const pendingLink = new Promise<void>((resolve) => {
                 failFirstLink = resolve;
@@ -261,7 +262,7 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
                     response.status() === 201,
             );
             await page
-                .getByRole('button', { name: 'Reintentar vínculo de imagen-del-compositor.png', exact: true })
+                .getByRole('button', { name: 'Reintentar añadir a Recursos imagen-del-compositor.png', exact: true })
                 .click();
             const attachment = await linked;
             expect(attachment.status()).toBe(201);
@@ -300,8 +301,8 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
             }
 
             await page.getByRole('button', { name: 'Quitar', exact: true }).click();
-            await page.getByRole('button', { name: 'Desde la biblioteca', exact: true }).click();
-            const picker = page.getByRole('dialog', { name: 'Desde la biblioteca' });
+            await page.getByRole('button', { name: 'Elegir de Recursos', exact: true }).click();
+            const picker = page.getByRole('dialog', { name: 'Elegir de Recursos' });
             const item = picker.getByRole('button', { name: 'Añadir imagen-del-compositor.png', exact: true });
             await expect(item).toHaveCount(1);
             await item.click();
@@ -388,9 +389,10 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
             const thumbnail = page.locator('aside img');
             await expect(thumbnail).toBeVisible();
             const preview = await thumbnail.getAttribute('src');
+            await page.getByRole('button', { name: 'Añadir archivos' }).click();
             await page.getByRole('button', { name: 'Quitar', exact: true }).click();
-            await page.getByRole('button', { name: 'Desde la biblioteca', exact: true }).click();
-            const picker = page.getByRole('dialog', { name: 'Desde la biblioteca' });
+            await page.getByRole('button', { name: 'Elegir de Recursos', exact: true }).click();
+            const picker = page.getByRole('dialog', { name: 'Elegir de Recursos' });
             await picker
                 .getByRole('button', { name: 'Añadir Diseño para volver a adjuntar-1.png', exact: true })
                 .click();
@@ -425,7 +427,9 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
         }
     });
 
-    test('T-106 · el reintento no recuperable enfoca el aviso y después el cargador', async ({ page }, info) => {
+    test('T-106 · el reintento no recuperable enfoca el aviso y después el estado del adjunto', async ({
+        page,
+    }, info) => {
         const owner = e2eUser(info.project.name);
         cleanComposerBrands(owner.email);
         const brand = seedComposerBrand(owner.email, `shared-upload-focus-${stamp()}`);
@@ -433,31 +437,30 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
             await loginAs(page, owner);
             await page.goto(`/brands/${brand.id}/posts/create`);
             let attempts = 0;
-            await page.route(`**/brands/${brand.id}/studio/assets`, async (route) => {
+            await page.route(`**/brands/${brand.id}/posts/resources`, async (route) => {
                 if (route.request().method() !== 'POST') return route.fallback();
                 attempts++;
                 await route.fulfill({ status: attempts === 1 ? 503 : 419, json: { message: 'Vínculo de prueba' } });
             });
-            const uploader = page.getByTestId('editor-toolbar').locator('input[type="file"]');
+            await page.getByRole('button', { name: 'Añadir archivos' }).click();
+            const uploader = page.getByLabel('Subir desde el dispositivo');
             await uploader.setInputFiles({
                 name: 'aviso-de-vinculo.png',
                 mimeType: 'image/png',
                 buffer: fs.readFileSync(path.resolve('tests/Fixtures/images/astronaut.png')),
             });
-            const retry = page.getByRole('button', { name: 'Reintentar vínculo de aviso-de-vinculo.png', exact: true });
+            const retry = page.getByRole('button', {
+                name: 'Reintentar añadir a Recursos aviso-de-vinculo.png',
+                exact: true,
+            });
             await retry.focus();
             await retry.click();
             const dismiss = page.getByRole('button', { name: 'Descartar aviso de aviso-de-vinculo.png', exact: true });
             await expect(dismiss).toBeFocused();
             await expect(retry).toHaveCount(0);
-            await expect(
-                page
-                    .getByTestId('editor-toolbar')
-                    .getByRole('listitem')
-                    .getByText(/sesión.*caduc/i),
-            ).toBeVisible();
+            await expect(page.getByRole('listitem').getByText(/sesión.*caduc/i)).toBeVisible();
             await dismiss.click();
-            await expect(uploader).toBeFocused();
+            await expect(page.getByText('Adjunto al borrador · Aún no está en Recursos')).toBeFocused();
             await expect(page.getByRole('button', { name: 'Quitar', exact: true })).toHaveCount(1);
             expect(attempts).toBe(2);
         } finally {

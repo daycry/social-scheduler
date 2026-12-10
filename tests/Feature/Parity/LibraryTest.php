@@ -10,6 +10,7 @@ use App\Models\SocialAccount;
 use App\Models\User;
 use App\Services\LibraryService;
 use App\Services\PostService;
+use App\Services\Studio\StudioAssets;
 use Illuminate\Support\Carbon;
 
 beforeEach(function () {
@@ -38,6 +39,7 @@ test('Library: usar la plantilla crea un BORRADOR (no programado) y abre el edit
     $this->actingAs($this->user)->post(route('library.store'), ['name' => 'P', 'post_id' => $this->post->uuid]);
     $t = PostTemplate::query()->firstOrFail();
 
+    app(StudioAssets::class)->attach($this->user, Brand::factory()->for($this->user)->create(), $this->image->id);
     $resp = $this->actingAs($this->user)->post(route('library.use', $t));
     $new = Post::query()->where('id', '!=', $this->post->id)->firstOrFail();
 

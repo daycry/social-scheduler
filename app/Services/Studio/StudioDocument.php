@@ -124,7 +124,7 @@ class StudioDocument
                 'ellipse', 'triangle' => ['mask'],
                 'line' => ['x1', 'y1', 'x2', 'y2'],
                 'path' => ['path', 'mask'],
-                'image' => ['asset_id', 'cropX', 'cropY', 'filters', 'mask', 'perspective'],
+                'image' => ['template_photo', 'asset_id', 'cropX', 'cropY', 'filters', 'mask', 'perspective'],
                 'video' => ['asset_id', 'cropX', 'cropY', 'filters', 'trimStart', 'trimEnd', 'volume', 'muted', 'mask'],
                 'group' => ['elements'],
                 'chart' => ['chart'],
@@ -220,8 +220,15 @@ class StudioDocument
             }
             if (in_array($type, ['image', 'video'], true)) {
                 $id = $element['asset_id'] ?? null;
-                $this->ensure(Str::isUuid($id), $p.'.asset_id', 'Indica el UUID de un recurso registrado en esta marca.');
-                $needed[$id][] = [$type, $p, $element];
+                if ($type === 'image' && array_key_exists('template_photo', $element)) {
+                    $this->ensure($id === null && in_array($element['template_photo'], ['desk-before', 'desk-after', 'stoneware-cup'], true), $p.'.template_photo', 'Selecciona una fotografía de plantilla válida.');
+                    foreach (['cropX', 'cropY'] as $offset) {
+                        $this->ensure(($element[$offset] ?? 0) < 768, $p.'.'.$offset, 'El origen del recorte queda fuera de la fotografía.');
+                    }
+                } else {
+                    $this->ensure(Str::isUuid($id), $p.'.asset_id', 'Indica el UUID de un recurso registrado en esta marca.');
+                    $needed[$id][] = [$type, $p, $element];
+                }
                 foreach (['cropX', 'cropY'] as $key) {
                     $this->optionalNumber($element, $key, 0, 32000, $p);
                 }

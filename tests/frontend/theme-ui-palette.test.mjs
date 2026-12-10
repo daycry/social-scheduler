@@ -87,6 +87,8 @@ const contentColors = {
     'Composables/composer/useComposerCampaigns.js': [/^const DEFAULT_CAMPAIGN_COLOR = '#4f46e5';$/],
     'Pages/Studio/Editor.vue': [/class="m-auto shrink-0 bg-white shadow/],
     'Pages/Studio/Review.vue': [/class="mx-auto h-auto max-w-full bg-white shadow-lg"/],
+    // Neutral light-to-dark sample post behind the watermark preview, independent of theme.
+    'Pages/Brands/BrandWatermarkPreview.vue': [/bg-gradient-to-br from-slate-200 via-slate-400 to-slate-700/],
     'Components/Studio/PresentationDialog.vue': [/state\.value\.blackout|(?:aspect-video).*\bbg-black\b/],
     'Components/Sites/SiteSavedPreview.vue': [/class="mx-auto block h-\[28rem\] max-w-full border-0 bg-white"/],
     'Components/Composer/PreviewPanel.vue': [/class="max-h-72 w-full rounded bg-black object-contain"/],

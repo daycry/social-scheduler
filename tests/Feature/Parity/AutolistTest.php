@@ -14,6 +14,7 @@ use App\Models\SocialAccount;
 use App\Models\User;
 use App\Services\AutolistService;
 use App\Services\LibraryService;
+use App\Services\Studio\StudioAssets;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -63,6 +64,7 @@ test('Autolistas: genera programadas en la hora local de la marca usando PostSer
     $this->svc->addItem($this->user, $list, null, 'Primero', [$this->image->id]);
     $this->svc->addItem($this->user, $list, null, 'Segundo', [$this->image->id]);
 
+    app(StudioAssets::class)->attach($this->user, Brand::factory()->for($this->user)->create(), $this->image->id);
     $res = $this->svc->generate($list, 7);
 
     expect($res)->toBe(['created' => 2, 'skipped' => 0]);

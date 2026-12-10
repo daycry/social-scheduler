@@ -4,15 +4,28 @@ import { requestJson } from '@/lib/http';
 import { nextTick, onBeforeUnmount, ref } from 'vue';
 import { useComposerContext } from '@/Composables/useComposer';
 import { useDrivePicker } from '@/Composables/useDrivePicker';
+import MediaUploader from '@/Components/MediaUploader.vue';
+import AttachmentResourceStatus from '@/Components/Composer/AttachmentResourceStatus.vue';
 import GifPicker from '@/Components/Composer/GifPicker.vue';
 import MediaLibraryPicker from '@/Components/Composer/MediaLibraryPicker.vue';
 import OpenStudioImage from '@/Components/OpenStudioImage.vue';
 
 defineProps({ studioOriginUrl: String, csrfToken: String });
 
-// La subida vive ahora en la barra del editor (`EditorToolbar`); aquí queda la lista ordenable de lo elegido
-// y la importación «Desde URL» (C-04a): el servidor descarga en segundo plano y aquí se sondea hasta `listo` o `invalido`.
-const { brand, form, editable, mediaById, move, removeMedia, onUploaded, drivePicker, giphyEnabled } = useComposerContext();
+const { brand, resourceLinks, form, editable, mediaById, move, removeMedia, onUploaded, uploadingMedia, drivePicker, giphyEnabled } = useComposerContext();
+const { linkAsset, announcement, announcementBrandId } = resourceLinks;
+const filesOpen = ref(false);
+const addButton = ref(null);
+
+function closeSources() {
+    filesOpen.value = false;
+    addButton.value?.focus();
+}
+
+function registerUpload(asset, file) {
+    onUploaded(asset, file);
+    void linkAsset(brand.value.id, asset);
+}
 
 // «Google Drive» (C-04b): solo con el Picker configurado en el servidor. Comparte lista y sondeo con «Desde URL».
 const drive = useDrivePicker(() => drivePicker.value);
@@ -21,7 +34,7 @@ const libraryOpen = ref(false);
 const libraryButton = ref(null);
 function addFromLibrary(asset) {
     if (!editable.value) return;
-    onUploaded({ ...asset, preview_url: route('media.file', asset.id, false) }, null);
+    onUploaded({ ...asset, in_resources: true, preview_url: route('media.file', asset.id, false) }, null);
     libraryOpen.value = false;
 }
 
@@ -85,7 +98,7 @@ const poll = async () => {
                 if (started) item.stalled = false;
 
                 if (asset.status === 'listo') {
-                    onUploaded(asset, null);
+                    registerUpload(asset, null);
                     imports.value = imports.value.filter((i) => i.id !== item.id);
                 } else if (asset.status === 'pendiente' && !started && Date.now() - item.startedAt >= STALL_MS) {
                     item.stalled = true;
@@ -202,21 +215,19 @@ onBeforeUnmount(() => {
 
 <template>
     <!-- Media -->
-    <section class="card p-4">
+    <section class="card min-w-0 p-4">
         <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
             <h2 id="media-title" tabindex="-1" class="font-medium text-foreground-strong">Imágenes y vídeos</h2>
             <Link v-if="studioOriginUrl" :href="studioOriginUrl" class="btn-secondary">Editar en el Estudio</Link>
         </div>
-        <p v-if="!form.media.length" class="text-sm text-foreground-muted"
-            >Todavía no has añadido archivos. Usa «Añadir imagen o vídeo» en la barra del editor.</p
-        >
+        <p v-if="!form.media.length" class="text-sm text-foreground-muted">Todavía no has añadido archivos.</p>
         <ul v-if="form.media.length" class="mb-3 space-y-1">
             <li
                 v-for="(id, i) in form.media"
                 :key="id"
                 class="flex flex-wrap items-center justify-between gap-2 rounded border border-border px-2 py-1 text-sm"
             >
-                <span
+                <span class="min-w-0 break-words"
                     >{{ i + 1 }}. {{ mediaById(id)?.name ?? `Archivo ${id}` }}
                     <span class="text-foreground-subtle"
                         >({{ mediaById(id)?.kind === 'video' ? `vídeo ${mediaById(id)?.duration ?? '?'} s` : 'imagen'
@@ -234,6 +245,7 @@ onBeforeUnmount(() => {
                         >Origen: {{ mediaById(id).origin.label }}</a
                     >
                 </span>
+                <AttachmentResourceStatus :asset="mediaById(id)" />
                 <OpenStudioImage :brand-id="brand.id" :media="mediaById(id)" :csrf-token="csrfToken" />
                 <span v-if="editable" class="space-x-2">
                     <button
@@ -255,15 +267,106 @@ onBeforeUnmount(() => {
             </li>
         </ul>
 
+        <p
+            role="status"
+            class="sr-only"
+            aria-atomic="true"
+            >{{ announcementBrandId === brand.id ? announcement : '' }}</p
+        >
         <button
             v-if="editable"
-            ref="libraryButton"
+            ref="addButton"
             type="button"
             class="btn-secondary mt-2"
-            aria-haspopup="dialog"
-            @click="libraryOpen = true"
-            >Desde la biblioteca</button
+            :aria-expanded="filesOpen"
+            aria-controls="composer-file-sources"
+            @click="filesOpen = !filesOpen"
+            >Añadir archivos</button
         >
+        <div
+            v-if="editable"
+            v-show="filesOpen"
+            id="composer-file-sources"
+            class="mt-3 space-y-3"
+            @keydown.esc="closeSources"
+        >
+            <div class="flex flex-wrap items-start gap-2">
+                <MediaUploader
+                    label="Subir desde el dispositivo"
+                    @uploaded="registerUpload"
+                    @busy="uploadingMedia = $event"
+                />
+                <button
+                    ref="libraryButton"
+                    type="button"
+                    class="btn-secondary"
+                    aria-haspopup="dialog"
+                    @click="libraryOpen = true"
+                    >Elegir de Recursos</button
+                >
+            </div>
+            <!-- Importar desde una URL pública (C-04a) -->
+            <div class="mt-3 border-t border-border pt-3" data-testid="media-import">
+                <div class="flex flex-wrap items-end gap-2">
+                    <div class="min-w-0 flex-1 basis-56">
+                        <label for="media-import-url" class="mb-1 block text-sm font-medium text-foreground-strong"
+                            >Desde URL</label
+                        >
+                        <input
+                            id="media-import-url"
+                            v-model="url"
+                            @keydown.enter.prevent="startImport"
+                            type="url"
+                            inputmode="url"
+                            autocomplete="off"
+                            maxlength="2048"
+                            placeholder="https://…/imagen.jpg"
+                            class="field w-full"
+                            :aria-invalid="error ? 'true' : 'false'"
+                            aria-describedby="media-import-help media-import-error"
+                        />
+                    </div>
+                    <button
+                        type="button"
+                        @click="startImport"
+                        class="btn-secondary"
+                        :disabled="sending || !url.trim()"
+                        >{{ sending ? 'Importando…' : 'Importar' }}</button
+                    >
+                    <button
+                        v-if="drive.available()"
+                        type="button"
+                        class="btn-secondary"
+                        data-testid="media-import-drive"
+                        :disabled="sending || drive.busy.value"
+                        aria-describedby="media-import-help"
+                        @pointerenter="drive.preload()"
+                        @focus="drive.preload()"
+                        @click="importFromDrive"
+                        >{{ drive.busy.value ? 'Abriendo Drive…' : 'Google Drive' }}</button
+                    >
+                    <button
+                        v-if="giphyEnabled"
+                        ref="gifButton"
+                        type="button"
+                        class="btn-secondary"
+                        data-testid="media-import-gif"
+                        aria-haspopup="dialog"
+                        :disabled="sending"
+                        @click="gifOpen = true"
+                        >GIF</button
+                    >
+                </div>
+                <p id="media-import-help" class="mt-1 text-xs text-foreground-muted"
+                    >Enlace público a una imagen JPG, PNG o WebP, o a un vídeo MP4 o MOV.<template
+                        v-if="drive.available()"
+                    >
+                        También puedes elegir un fichero de Google Drive.</template
+                    ><template v-if="giphyEnabled"> O busca un GIF en Giphy.</template></p
+                >
+            </div>
+        </div>
+        <GifPicker v-if="editable && giphyEnabled" :show="gifOpen" @close="gifOpen = false" @pick="importGif" />
         <MediaLibraryPicker
             v-if="libraryOpen && editable"
             :brand-id="brand.id"
@@ -272,124 +375,66 @@ onBeforeUnmount(() => {
             @select="addFromLibrary"
             @close="libraryOpen = false"
         />
+        <p
+            id="media-import-error"
+            role="alert"
+            class="mt-1 text-sm text-danger"
+            data-testid="media-import-error"
+            >{{ error }}</p
+        >
 
-        <!-- Importar desde una URL pública (C-04a) -->
-        <div v-if="editable" class="mt-3 border-t border-border pt-3" data-testid="media-import">
-            <form class="flex flex-wrap items-end gap-2" novalidate @submit.prevent="startImport">
-                <div class="min-w-0 flex-1 basis-56">
-                    <label for="media-import-url" class="mb-1 block text-sm font-medium text-foreground-strong"
-                        >Desde URL</label
+        <ul v-if="imports.length" class="mt-2 space-y-2" aria-live="polite">
+            <li
+                v-for="item in imports"
+                :key="item.id"
+                class="rounded border border-border px-2 py-1 text-sm"
+                data-testid="media-import-item"
+            >
+                <template v-if="item.status === 'pendiente' && !item.stalled">
+                    <span class="break-all"
+                        >Importando {{ item.name }}…
+                        <span
+                            class="text-foreground-muted"
+                            >{{ percent(item) !== null ? `${percent(item)} %` : megabytes(item.bytes) }}</span
+                        >
+                    </span>
+                    <button
+                        type="button"
+                        class="ml-2 text-foreground-secondary underline"
+                        :disabled="item.cancelling"
+                        :aria-label="`Cancelar la importación de ${item.name}`"
+                        @click="cancel(item)"
+                        >Cancelar</button
                     >
-                    <input
-                        id="media-import-url"
-                        v-model="url"
-                        type="url"
-                        inputmode="url"
-                        autocomplete="off"
-                        maxlength="2048"
-                        placeholder="https://…/imagen.jpg"
-                        class="field w-full"
-                        :aria-invalid="error ? 'true' : 'false'"
-                        aria-describedby="media-import-help media-import-error"
+                    <progress
+                        class="mt-1 block h-2 w-full"
+                        :aria-label="`Progreso de ${item.name}`"
+                        :max="item.total || 100"
+                        :value="item.total ? item.bytes : undefined"
                     />
-                </div>
-                <button
-                    type="submit"
-                    class="btn-secondary"
-                    :disabled="sending || !url.trim()"
-                    >{{ sending ? 'Importando…' : 'Importar' }}</button
-                >
-                <button
-                    v-if="drive.available()"
-                    type="button"
-                    class="btn-secondary"
-                    data-testid="media-import-drive"
-                    :disabled="sending || drive.busy.value"
-                    aria-describedby="media-import-help"
-                    @pointerenter="drive.preload()"
-                    @focus="drive.preload()"
-                    @click="importFromDrive"
-                    >{{ drive.busy.value ? 'Abriendo Drive…' : 'Google Drive' }}</button
-                >
-                <button
-                    v-if="giphyEnabled"
-                    ref="gifButton"
-                    type="button"
-                    class="btn-secondary"
-                    data-testid="media-import-gif"
-                    aria-haspopup="dialog"
-                    :disabled="sending"
-                    @click="gifOpen = true"
-                    >GIF</button
-                >
-            </form>
-            <GifPicker v-if="giphyEnabled" :show="gifOpen" @close="gifOpen = false" @pick="importGif" />
-            <p id="media-import-help" class="mt-1 text-xs text-foreground-muted"
-                >Enlace público a una imagen JPG, PNG o WebP, o a un vídeo MP4 o MOV.<template v-if="drive.available()">
-                    También puedes elegir un fichero de Google Drive.</template
-                ><template v-if="giphyEnabled"> O busca un GIF en Giphy.</template></p
-            >
-            <p
-                id="media-import-error"
-                role="alert"
-                class="mt-1 text-sm text-danger"
-                data-testid="media-import-error"
-                >{{ error }}</p
-            >
-
-            <ul v-if="imports.length" class="mt-2 space-y-2" aria-live="polite">
-                <li
-                    v-for="item in imports"
-                    :key="item.id"
-                    class="rounded border border-border px-2 py-1 text-sm"
-                    data-testid="media-import-item"
-                >
-                    <template v-if="item.status === 'pendiente' && !item.stalled">
-                        <span class="break-all"
-                            >Importando {{ item.name }}…
-                            <span
-                                class="text-foreground-muted"
-                                >{{ percent(item) !== null ? `${percent(item)} %` : megabytes(item.bytes) }}</span
-                            >
-                        </span>
-                        <button
-                            type="button"
-                            class="ml-2 text-foreground-secondary underline"
-                            :disabled="item.cancelling"
-                            :aria-label="`Cancelar la importación de ${item.name}`"
-                            @click="cancel(item)"
-                            >Cancelar</button
-                        >
-                        <progress
-                            class="mt-1 block h-2 w-full"
-                            :aria-label="`Progreso de ${item.name}`"
-                            :max="item.total || 100"
-                            :value="item.total ? item.bytes : undefined"
-                        />
-                    </template>
-                    <template v-else-if="item.stalled">
-                        <span class="break-all text-danger" role="alert"
-                            >La cola de importación no está procesando la descarga de {{ item.name }}. Inténtalo de
-                            nuevo más tarde o descártala.</span
-                        >
-                        <button
-                            type="button"
-                            class="ml-2 text-foreground-secondary underline"
-                            :disabled="item.cancelling"
-                            @click="cancel(item)"
-                            >Descartar</button
-                        >
-                    </template>
-                    <template v-else>
-                        <span class="break-all text-danger" role="alert"
-                            >No se pudo importar {{ item.name }}: {{ item.error }}</span
-                        >
-                        <button type="button" class="ml-2 text-foreground-secondary underline" @click="dismiss(item.id)"
-                            >Descartar</button
-                        >
-                    </template>
-                </li>
-            </ul>
-        </div>
+                </template>
+                <template v-else-if="item.stalled">
+                    <span class="break-all text-danger" role="alert"
+                        >La cola de importación no está procesando la descarga de {{ item.name }}. Inténtalo de nuevo
+                        más tarde o descártala.</span
+                    >
+                    <button
+                        type="button"
+                        class="ml-2 text-foreground-secondary underline"
+                        :disabled="item.cancelling"
+                        @click="cancel(item)"
+                        >Descartar</button
+                    >
+                </template>
+                <template v-else>
+                    <span class="break-all text-danger" role="alert"
+                        >No se pudo importar {{ item.name }}: {{ item.error }}</span
+                    >
+                    <button type="button" class="ml-2 text-foreground-secondary underline" @click="dismiss(item.id)"
+                        >Descartar</button
+                    >
+                </template>
+            </li>
+        </ul>
     </section>
 </template>

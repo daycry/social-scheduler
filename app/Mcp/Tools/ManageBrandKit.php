@@ -3,6 +3,7 @@
 namespace App\Mcp\Tools;
 
 use App\Mcp\Abilities;
+use App\Models\Studio\BrandKit;
 use App\Models\User;
 use App\Services\Studio\StudioService;
 use App\Support\PublicId;
@@ -28,9 +29,9 @@ class ManageBrandKit extends SchedulerTool
     public function schema(JsonSchema $schema): array
     {
         return $this->brandSchema($schema) + ['kit' => $schema->object(['palette' => $schema->array()->items($schema->string()),
-            'fonts' => $schema->array()->items($schema->string()), 'font_ids' => $schema->array()->items($schema->string()->format(PublicId::FORMAT)->nullable())->description('UUID de los recursos'), 'logos' => $schema->array()->items($schema->string()->format(PublicId::FORMAT))->description('UUID de los recursos'),
+            'fonts' => $schema->array()->items($schema->string()), 'font_ids' => $schema->array()->items($schema->string()->format(PublicId::FORMAT)->nullable())->description('UUID de los recursos'), 'logos' => $schema->array()->max(BrandKit::MAX_LOGOS)->unique()->items($schema->string()->format(PublicId::FORMAT))->description('Lista ordenada de UUID de imágenes ya registradas en Recursos de esta marca.'),
             'guidelines' => $schema->string(), 'voice' => $schema->string(),
-            'watermark' => $schema->object(['enabled' => $schema->boolean(), 'logo_id' => $schema->string()->format(PublicId::FORMAT)->nullable()->description('UUID del logotipo. ID incluido en logos.'),
+            'watermark' => $schema->object(['enabled' => $schema->boolean(), 'logo_id' => $schema->string()->format(PublicId::FORMAT)->nullable()->description('UUID incluido en logos. La marca de agua admite PNG, JPEG o WebP de hasta 8 MiB y 16 megapíxeles por defecto.'),
                 'position' => $schema->string(), 'opacity' => $schema->integer()->description('Porcentaje de 5 a 100.'),
                 'size' => $schema->integer()->description('De 5 a 50 por ciento del ancho.'),
                 'margin' => $schema->integer()->description('De 0 a 20 por ciento.')])])];

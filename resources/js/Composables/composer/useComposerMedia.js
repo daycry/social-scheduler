@@ -1,9 +1,9 @@
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
-const targetMediaItem = id => ({ id, alt: '', cover_id: null });
+const targetMediaItem = (id) => ({ id, alt: '', cover_id: null });
 
 /** Trabaja con el formulario reactivo del compositor y refs para el post y la configuración de medios. */
-export function useComposerMedia({ form, post, mediaMetaSource, altMaxSource }) {
+export function useComposerMedia({ form, post, brand, mediaMetaSource, altMaxSource }) {
     // Metadatos de la media elegida (para mostrar nombre/duración y la previsualización).
     const mediaItems = ref([...(post.value?.media ?? [])]);
     // Archivos que solo usa un destino o que se quitaron de la media común.
@@ -24,7 +24,11 @@ export function useComposerMedia({ form, post, mediaMetaSource, altMaxSource }) 
         }
     };
     const removeMedia = (id) => {
-        if (post.value?.studio_origin_url && post.value.media?.some(asset => asset.id === id) && !form.detached_media.includes(id)) {
+        if (
+            post.value?.studio_origin_url &&
+            post.value.media?.some((asset) => asset.id === id) &&
+            !form.detached_media.includes(id)
+        ) {
             form.detached_media.push(id);
         }
         const gone = mediaItems.value.find((m) => m.id === id);
@@ -45,22 +49,26 @@ export function useComposerMedia({ form, post, mediaMetaSource, altMaxSource }) 
     const altMax = computed(() => altMaxSource.value ?? 1000);
     const hasOwnMedia = (target) => Array.isArray(target?.media);
     const effectiveMedia = (target) => (hasOwnMedia(target) ? target.media : form.media.map(targetMediaItem));
-    const customizeMedia = (target) => { target.media = form.media.map(targetMediaItem); };
+    const customizeMedia = (target) => {
+        target.media = form.media.map(targetMediaItem);
+    };
     const unlinkRemovedTargetMedia = (target, ids) => {
         if (!post.value?.studio_origin_url) return;
-        const saved = post.value.targets.find(item => item.account_id === target.account_id && item.content_type === target.content_type);
+        const saved = post.value.targets.find(
+            (item) => item.account_id === target.account_id && item.content_type === target.content_type,
+        );
         if (!saved) return;
         const inherited = saved.media ?? post.value.media;
-        const removed = inherited.map(asset => asset.id).filter(id => ids.includes(id));
+        const removed = inherited.map((asset) => asset.id).filter((id) => ids.includes(id));
         if (removed.length) target.detached_media = [...new Set([...(target.detached_media ?? []), ...removed])];
     };
     const resetMedia = (target) => {
         if (post.value?.studio_origin_url) {
             const common = new Set(form.media);
-            const removed = (target.media ?? []).map(asset => asset.id).filter(id => !common.has(id));
+            const removed = (target.media ?? []).map((asset) => asset.id).filter((id) => !common.has(id));
             unlinkRemovedTargetMedia(target, removed);
             // Al volver a heredar, se descartan las marcas de los archivos que siguen en la lista común.
-            target.detached_media = (target.detached_media ?? []).filter(id => !common.has(id));
+            target.detached_media = (target.detached_media ?? []).filter((id) => !common.has(id));
         }
         target.media = null;
     };
@@ -73,34 +81,73 @@ export function useComposerMedia({ form, post, mediaMetaSource, altMaxSource }) 
         const [removed] = target.media.splice(index, 1);
         if (removed) unlinkRemovedTargetMedia(target, [removed.id]);
     };
-    // Biblioteca de media del usuario (la misma lista `media.index` del selector): se carga una vez, al abrir el selector de una red.
+    // La media propia del destino también se elige entre los Recursos de la marca.
     const libraryItems = ref([]);
     const libraryState = ref('idle'); // idle | loading | ready | error
+    let libraryRequest;
+    watch(
+        () => brand.value.id,
+        () => {
+            libraryRequest?.abort();
+            libraryItems.value = [];
+            libraryState.value = 'idle';
+        },
+        { flush: 'sync' },
+    );
+    onBeforeUnmount(() => libraryRequest?.abort());
     const loadLibrary = async () => {
         if (libraryState.value === 'loading' || libraryState.value === 'ready') return;
+        const current = new AbortController();
+        libraryRequest = current;
         libraryState.value = 'loading';
         try {
-            const response = await fetch(route('media.index', { limit: 100 }), { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+            const response = await fetch(route('studio.assets.index', brand.value.id), {
+                signal: current.signal,
+                credentials: 'same-origin',
+                headers: { Accept: 'application/json' },
+            });
             if (!response.ok) throw new Error(String(response.status));
-            libraryItems.value = (await response.json()).media ?? [];
+            const { assets } = await response.json();
+            if (current.signal.aborted) return;
+            libraryItems.value = assets
+                .filter((asset) => ['image', 'video'].includes(asset.kind))
+                .map((asset) => ({ ...asset, in_resources: true }));
             libraryState.value = 'ready';
         } catch {
-            libraryState.value = 'error';
+            if (!current.signal.aborted) libraryState.value = 'error';
         }
     };
     const addTargetMedia = (target, id) => {
         if (!id || target.media.some((m) => m.id === id)) return;
-        const asset = mediaById(id) ?? libraryItems.value.find((m) => m.id === id);
-        if (asset && !mediaById(id)) extraAssets.value.push(asset);
+        const asset = addableMedia(target).find((item) => item.id === id);
+        if (!asset) return;
+        if (!mediaById(id)) extraAssets.value.push(asset);
         target.media.push(targetMediaItem(id));
     };
     // Archivos que se pueden añadir a la media propia de un destino: los de la común y los de la biblioteca que aún no están en su lista.
-    const addableMedia = (target) => [...mediaItems.value, ...libraryItems.value.filter((m) => !mediaItems.value.some((x) => x.id === m.id))]
-        .filter((m) => !target.media?.some((x) => x.id === m.id));
+    const addableMedia = (target) =>
+        [...mediaItems.value, ...libraryItems.value.filter((m) => !mediaItems.value.some((x) => x.id === m.id))].filter(
+            (m) => !target.media?.some((x) => x.id === m.id),
+        );
 
     return {
-        mediaItems, previews, onUploaded, removeMedia, move, mediaById,
-        mediaMeta, altMax, hasOwnMedia, effectiveMedia, customizeMedia, resetMedia,
-        moveTargetMedia, removeTargetMedia, addTargetMedia, addableMedia, loadLibrary, libraryState,
+        mediaItems,
+        previews,
+        onUploaded,
+        removeMedia,
+        move,
+        mediaById,
+        mediaMeta,
+        altMax,
+        hasOwnMedia,
+        effectiveMedia,
+        customizeMedia,
+        resetMedia,
+        moveTargetMedia,
+        removeTargetMedia,
+        addTargetMedia,
+        addableMedia,
+        loadLibrary,
+        libraryState,
     };
 }

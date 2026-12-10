@@ -3,6 +3,8 @@ import presets from './format-presets.json' with { type: 'json' };
 import { campaignFamilies } from './template-catalog/campaigns.js';
 import { composition } from './template-catalog/composition.js';
 import { editorialFamilies } from './template-catalog/editorial.js';
+import { productCollection } from './template-catalog/product-collection.js';
+import { monthlyResults } from './template-catalog/monthly-results.js';
 import { socialFamilies } from './template-catalog/social.js';
 import { deckVariants, swissFamily } from './template-catalog/swiss.js';
 import { materialize, templateTheme } from './template-catalog/theme.js';
@@ -34,6 +36,22 @@ entries.push(
         format: 'instagram_carousel',
         layout: 'carousel',
         family: education,
+        pages: 3,
+    },
+    {
+        key: monthlyResults.key,
+        name: monthlyResults.family,
+        format: 'instagram_carousel',
+        layout: 'carousel',
+        family: monthlyResults,
+        pages: 4,
+    },
+    {
+        key: productCollection.key,
+        name: productCollection.family,
+        format: 'instagram_carousel',
+        layout: 'carousel',
+        family: productCollection,
         pages: 3,
     },
     ...deckVariants.map((entry) => ({ ...entry, format: 'landscape', layout: 'landscape', family: swissFamily })),

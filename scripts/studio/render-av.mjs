@@ -54,7 +54,7 @@ try {
             const from = Math.max(start, timing.start), to = Math.min(end, timing.start + timing.duration);
             if (from >= to) continue;
             if (element.type === 'group') collect(element.elements, from, to, duration);
-            else if (['image', 'video'].includes(element.type)) { assetIds.add(element.asset_id); visualIds.add(element.asset_id); }
+            else if (element.asset_id && ['image', 'video'].includes(element.type)) { assetIds.add(element.asset_id); visualIds.add(element.asset_id); }
             else if (element.type === 'text') collectFont(element);
             else if (element.type === 'chart') collectFont(element.chart.style);
         }

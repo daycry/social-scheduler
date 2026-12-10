@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref, useId, watch } from 'vue';
+import AttachmentResourceStatus from '@/Components/Composer/AttachmentResourceStatus.vue';
 import AiNotConfigured from '@/Components/AiNotConfigured.vue';
 import InfoNote from '@/Components/InfoNote.vue';
 import { useAiStatus } from '@/Composables/useAiStatus';
@@ -146,6 +147,7 @@ const onAdd = (e) => {
                             >
                         </span>
                     </div>
+                    <AttachmentResourceStatus :asset="mediaById(item.id)" :manage="!form.media.includes(item.id)" />
                     <div v-if="meta.alt && !isVideo(item.id)" class="mt-2">
                         <label
                             :for="`${idBase}-alt-${item.id}`"

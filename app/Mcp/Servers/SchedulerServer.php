@@ -10,6 +10,7 @@ use App\Mcp\Tools\CancelPost;
 use App\Mcp\Tools\CompareCompetitors;
 use App\Mcp\Tools\CreateDesign;
 use App\Mcp\Tools\CreatePost;
+use App\Mcp\Tools\DeleteMedia;
 use App\Mcp\Tools\DeletePost;
 use App\Mcp\Tools\ExportDesign;
 use App\Mcp\Tools\GenerateReport;
@@ -165,5 +166,6 @@ class SchedulerServer extends Server
         ManageAutolist::class,
         GetAds::class,
         ManageSmartLink::class,
+        DeleteMedia::class,
     ];
 }

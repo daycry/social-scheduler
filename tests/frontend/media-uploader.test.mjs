@@ -8,8 +8,8 @@ import { useStudioAssetLinks } from '../../resources/js/Composables/useStudioAss
 function uploaderScript() {
     const source = readFileSync(new URL('../../resources/js/Components/MediaUploader.vue', import.meta.url), 'utf8');
     const { descriptor } = parse(source);
-    return compileScript(descriptor, { id: 'media-uploader-test' }).content
-        .replace(/^import .*?;\r?$/gm, '')
+    return compileScript(descriptor, { id: 'media-uploader-test' })
+        .content.replace(/^import .*?;\r?$/gm, '')
         .replace('export default', 'return');
 }
 
@@ -21,8 +21,9 @@ test('media selection keeps a single upload active and cancels it on unmount', a
     const events = [];
     const pending = Promise.withResolvers();
     const dependencies = {
-        ref, watch,
-        onBeforeUnmount: hook => hooks.push(hook),
+        ref,
+        watch,
+        onBeforeUnmount: (hook) => hooks.push(hook),
         uploadMedia: (file, options) => {
             uploads.push({ file, signal: options.signal });
             return pending.promise;
@@ -30,116 +31,214 @@ test('media selection keeps a single upload active and cancels it on unmount', a
     };
     const component = new Function(...Object.keys(dependencies), script)(...Object.values(dependencies));
     const state = scope.run(() => component.setup({}, { expose() {}, emit: (...event) => events.push(event) }));
-    const select = name => state.onFile({ target: { files: [new File(['media'], name)], value: name } });
+    const select = (name) => state.onFile({ target: { files: [new File(['media'], name)], value: name } });
 
     try {
         const first = select('first.png');
         const second = select('second.png');
-        assert.deepEqual(uploads.map(upload => upload.file.name), ['first.png']);
+        assert.deepEqual(
+            uploads.map((upload) => upload.file.name),
+            ['first.png'],
+        );
         assert.equal(state.busy.value, true);
         await nextTick();
-        hooks.forEach(hook => hook());
+        hooks.forEach((hook) => hook());
         scope.stop();
         assert.equal(uploads[0].signal.aborted, true);
         pending.resolve({ id: 7 });
         await Promise.all([first, second]);
-        assert.deepEqual(events, [['busy', true], ['busy', false]]);
+        assert.deepEqual(events, [
+            ['busy', true],
+            ['busy', false],
+        ]);
     } finally {
         pending.resolve();
         scope.stop();
     }
 });
 
-test('the composer releases the upload while the Studio link is still pending', async t => {
+test('the composer releases the upload while the Studio link is still pending', async (t) => {
     const scope = effectScope();
     t.after(() => scope.stop());
-    let finishLink;
-    const linking = new Promise(resolve => { finishLink = resolve; });
+    const linking = Promise.withResolvers();
     const calls = [];
-    const register = scope.run(() => useStudioAssetLinks({
-        attach: async (brandId, assetId) => {
-            calls.push([brandId, assetId]);
-            await linking;
-        },
-    }));
+    const register = scope.run(() =>
+        useStudioAssetLinks({
+            attach: async (brandId, assetId) => {
+                calls.push([brandId, assetId]);
+                if (calls.length === 1) await linking.promise;
+            },
+        }),
+    );
     const dependencies = {
-        ref, watch,
+        ref,
+        watch,
         onBeforeUnmount() {},
-        uploadMedia: async () => ({ id: 7, name: 'imagen.png' }),
+        uploadMedia: t.mock.fn(async () => ({ id: 7, name: 'imagen.png' })),
     };
     const component = new Function(...Object.keys(dependencies), uploaderScript())(...Object.values(dependencies));
     let attaching;
-    const uploader = scope.run(() => component.setup({}, {
-        expose() {},
-        emit: (event, asset) => { if (event === 'uploaded') attaching = register.linkAsset(42, asset); },
-    }));
+    const attachments = [];
+    const uploader = scope.run(() =>
+        component.setup(
+            {},
+            {
+                expose() {},
+                emit: (event, asset) => {
+                    if (event === 'uploaded') {
+                        attachments.push(asset);
+                        attaching = register.linkAsset(42, asset);
+                    }
+                },
+            },
+        ),
+    );
     const file = new File(['media'], 'imagen.png', { type: 'image/png' });
 
     try {
         await uploader.onFile({ target: { files: [file], value: file.name } });
         assert.equal(uploader.busy.value, false);
-        assert.equal(register.pendingLinks.value[0]?.state, 'linking');
+        assert.equal(register.linkFor(42, 7)?.state, 'linking');
         await register.linkAsset(42, { id: 7, name: file.name });
         assert.deepEqual(calls, [[42, 7]]);
     } finally {
-        finishLink();
+        linking.reject(new Error('Conexión interrumpida'));
         await attaching;
     }
-    assert.deepEqual(register.pendingLinks.value, []);
+    assert.equal(register.linkFor(42, 7)?.state, 'failed');
+    assert.equal(attachments.length, 1);
+    await register.linkAsset(42, attachments[0]);
+    assert.equal(register.linkFor(42, 7)?.state, 'linked');
+    assert.equal(attachments.length, 1);
+    assert.equal(dependencies.uploadMedia.mock.callCount(), 1);
+    assert.deepEqual(calls, [
+        [42, 7],
+        [42, 7],
+    ]);
 });
 
 for (const status of [408, 429, 503]) {
-    test(`Studio retries a failed link with status ${status} without uploading again`, async t => {
+    test(`Studio retries a failed link with status ${status} without uploading again`, async (t) => {
         const scope = effectScope();
         t.after(() => scope.stop());
         const requests = [];
-        const state = scope.run(() => useStudioAssetLinks({
-            attach: async (brandId, assetId) => {
-                requests.push([brandId, assetId]);
-                if (requests.length === 1) throw Object.assign(new Error('No se pudo vincular.'), { status });
-            },
-        }));
+        const state = scope.run(() =>
+            useStudioAssetLinks({
+                attach: async (brandId, assetId) => {
+                    requests.push([brandId, assetId]);
+                    if (requests.length === 1) throw Object.assign(new Error('No se pudo vincular.'), { status });
+                },
+            }),
+        );
         const asset = { id: 7, name: 'imagen.png' };
 
         await state.linkAsset(42, asset);
-        assert.equal(state.pendingLinks.value[0]?.retry, true);
+        assert.equal(state.linkFor(42, 7)?.retry, true);
+        await Promise.all([state.linkAsset(42, asset), state.linkAsset(42, asset)]);
         await state.linkAsset(42, asset);
-        assert.deepEqual(state.pendingLinks.value, []);
-        assert.deepEqual(requests, [[42, 7], [42, 7]]);
+        assert.deepEqual(requests, [
+            [42, 7],
+            [42, 7],
+        ]);
+        assert.equal(state.linkFor(42, asset.id)?.state, 'linked');
+        assert.equal(state.linkFor(43, asset.id), undefined);
         assert.match(state.announcement.value, /imagen\.png se añadió/);
     });
 }
 
-test('Studio preserves per-file validation errors and permits a new request after its deadline', async t => {
+test('Studio preserves per-file validation errors and permits a new request after its deadline', async (t) => {
     const scope = effectScope();
     t.after(() => scope.stop());
-    const state = scope.run(() => useStudioAssetLinks({
-        timeoutMs: 25,
-        attach: async (_brandId, id, { signal }) => {
-            if (id === 7) throw Object.assign(new Error('Formato incompatible.'), { status: 422 });
-            await new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
-        },
-    }));
+    const state = scope.run(() =>
+        useStudioAssetLinks({
+            timeoutMs: 25,
+            attach: async (_brandId, id, { signal }) => {
+                if (id === 7) throw Object.assign(new Error('Formato incompatible.'), { status: 422 });
+                await new Promise((_, reject) =>
+                    signal.addEventListener('abort', () => reject(signal.reason), { once: true }),
+                );
+            },
+        }),
+    );
     await state.linkAsset(42, { id: 7, name: 'incompatible.png' });
     await state.linkAsset(42, { id: 8, name: 'lenta.png' });
-    assert.deepEqual(state.pendingLinks.value.map(({ asset, retry, error }) => [asset.id, retry, error]), [
-        [7, false, 'Formato incompatible.'],
-        [8, true, ''],
-    ]);
+    assert.deepEqual(
+        [state.linkFor(42, 7), state.linkFor(42, 8)].map(({ asset, retry, error }) => [asset.id, retry, error]),
+        [
+            [7, false, 'Formato incompatible.'],
+            [8, true, ''],
+        ],
+    );
 });
 
-test('Studio explains an expired session and lets the user dismiss the failed link', async t => {
+test('Studio explains an expired session and lets the user dismiss the failed link', async (t) => {
     const scope = effectScope();
     t.after(() => scope.stop());
-    const state = scope.run(() => useStudioAssetLinks({
-        attach: async () => { throw Object.assign(new Error('Page Expired'), { status: 419 }); },
-    }));
+    const state = scope.run(() =>
+        useStudioAssetLinks({
+            attach: async () => {
+                throw Object.assign(new Error('Page Expired'), { status: 419 });
+            },
+        }),
+    );
 
     await state.linkAsset(42, { id: 7, name: 'imagen.png' });
-    const [link] = state.pendingLinks.value;
+    const link = state.linkFor(42, 7);
     assert.equal(link.retry, false);
     assert.match(state.announcement.value, /vuelve a iniciar sesión/i);
     assert.equal(state.announcementBrandId.value, 42);
     state.dismiss(link.key);
-    assert.deepEqual(state.pendingLinks.value, []);
+    assert.equal(state.linkFor(42, 7), undefined);
+});
+
+test('a completed import remains attached and can retry the same resource link', async (t) => {
+    const scope = effectScope();
+    t.after(() => scope.stop());
+    const asset = { id: 'import-id', name: 'Importado', status: 'listo' };
+    const linked = [];
+    const register = scope.run(() =>
+        useStudioAssetLinks({
+            attach: async (brand, id) => {
+                linked.push([brand, id]);
+                if (linked.length === 1) throw new Error('Temporal');
+            },
+        }),
+    );
+    const uploaded = t.mock.fn();
+    const dependencies = {
+        MediaUploader: {},
+        AttachmentResourceStatus: {},
+        GifPicker: {},
+        MediaLibraryPicker: {},
+        OpenStudioImage: {},
+        Link: {},
+        ref,
+        nextTick,
+        onBeforeUnmount() {},
+        useDrivePicker: () => ({}),
+        route: () => '/media/import-id',
+        useComposerContext: () => ({ brand: ref({ id: 'brand' }), resourceLinks: register, onUploaded: uploaded }),
+        requestJson: async () => ({ asset }),
+    };
+    const source = readFileSync(
+        new URL('../../resources/js/Components/Composer/MediaSection.vue', import.meta.url),
+        'utf8',
+    );
+    const script = compileScript(parse(source).descriptor, { id: 'media-section-test' })
+        .content.replace(/^import .*?;\r?$/gm, '')
+        .replace('export default', 'return');
+    const component = new Function(...Object.keys(dependencies), script)(...Object.values(dependencies));
+    const section = scope.run(() => component.setup({}, { expose() {} }));
+    section.imports.value.push({ id: asset.id, status: 'pendiente' });
+    await section.poll();
+    assert.equal(uploaded.mock.callCount(), 1);
+    assert.deepEqual(uploaded.mock.calls[0].arguments, [asset, null]);
+    assert.equal(register.linkFor('brand', asset.id)?.retry, true);
+    await register.linkAsset('brand', asset);
+    assert.equal(register.linkFor('brand', asset.id)?.state, 'linked');
+    assert.deepEqual(linked, [
+        ['brand', asset.id],
+        ['brand', asset.id],
+    ]);
+    assert.equal(uploaded.mock.callCount(), 1);
 });

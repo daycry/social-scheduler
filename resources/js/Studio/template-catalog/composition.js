@@ -59,6 +59,9 @@ export function composition(document, family, motion, nextId) {
 
         return {
             rect: (name, box, fill, props) => add('rect', name, box, fill, props),
+            photo: (name, source, x, y, size, [cropX, cropY, side] = [0, 0, 768]) => add('image', name, [x, y, side, side], '#ffffff', {
+                template_photo: source, cropX, cropY, scaleX: size / side, scaleY: size / side,
+            }),
             ellipse: (name, box, fill, props) => add('ellipse', name, box, fill, props),
             path: (name, box, path, fill, props = {}) =>
                 add('path', name, box, fill, { path, stroke: '', strokeWidth: 0, ...props }),

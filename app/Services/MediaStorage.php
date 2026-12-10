@@ -13,9 +13,19 @@ use Illuminate\Support\Facades\Storage;
  */
 class MediaStorage
 {
+    private ?string $selectedDisk = null;
+
+    public function for(string $disk): static
+    {
+        $storage = clone $this;
+        $storage->selectedDisk = $disk;
+
+        return $storage;
+    }
+
     public function diskName(): string
     {
-        return (string) config('filesystems.media', 'local');
+        return $this->selectedDisk ?? (string) config('filesystems.media', 'local');
     }
 
     public function disk(): Filesystem

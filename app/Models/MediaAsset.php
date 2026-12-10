@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\PostStatus;
 use App\Models\Concerns\BelongsToUser;
 use App\Models\Concerns\HasPublicUuid;
+use App\Models\Studio\BrandKit;
 use App\Models\Studio\StudioAsset;
 use App\Scopes\UserScope;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -129,10 +130,34 @@ class MediaAsset extends Model
     }
 
     /** Motivo legible por el que no se puede borrar (`null` = libre). */
-    public function usageReason(): ?string
+    public function usageReason(?Brand $fromBrand = null): ?string
     {
-        return $this->publicationUsageReason()
-            ?? ($this->usedByStudio() ? 'El archivo está vinculado a Recursos del Estudio.' : null);
+        $reason = $this->brandKitUsageReason() ?? $this->publicationUsageReason();
+        if ($reason !== null) {
+            return $reason;
+        }
+        if ($fromBrand !== null) {
+            $other = Brand::ownedBy($this->user_id)->whereKeyNot($fromBrand->id)
+                ->whereIn('id', StudioAsset::ownedBy($this->user_id)->where('media_asset_id', $this->id)->select('brand_id'))
+                ->orderBy('id')->value('name');
+
+            return $other !== null ? "Esta imagen está vinculada a Recursos de otra marca («{$other}»)." : null;
+        }
+
+        return $this->usedByStudio() ? 'El archivo está vinculado a Recursos del Estudio.' : null;
+    }
+
+    private function brandKitUsageReason(): ?string
+    {
+        $kits = BrandKit::ownedBy($this->user_id);
+        $brands = Brand::ownedBy($this->user_id)->orderBy('id');
+        $watermark = (clone $brands)->whereIn('id', (clone $kits)->where('watermark->logo_id', $this->uuid)->select('brand_id'))->value('name');
+        if ($watermark !== null) {
+            return "Esta imagen es el logotipo y la marca de agua de la marca «{$watermark}» en Identidad. Quítala de Identidad antes de borrarla.";
+        }
+        $logo = $brands->whereIn('id', $kits->whereJsonContains('logos', $this->uuid)->select('brand_id'))->value('name');
+
+        return $logo !== null ? "Esta imagen es el logotipo de la marca «{$logo}» en Identidad. Quítala de Identidad antes de borrarla." : null;
     }
 
     private function publicationUsageReason(): ?string

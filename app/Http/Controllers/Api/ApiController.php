@@ -45,6 +45,12 @@ abstract class ApiController extends Controller
     protected function ownedBrand(Request $request, string $brand): Brand
     {
         $found = Brand::ownedBy($request->user()->id)->where('uuid', $brand)->first() ?? abort(404);
+
+        return $this->recordBrand($request, $found);
+    }
+
+    protected function recordBrand(Request $request, Brand $found): Brand
+    {
         $brands = $this->auditBrands[$request] ?? [];
         $brands[$found->id] = true;
         $this->auditBrands[$request] = $brands;
@@ -113,10 +119,10 @@ abstract class ApiController extends Controller
         return response()->json($result, $status);
     }
 
-    protected function audit(Request $request, string $action, string $outcome, ?string $resource, int|string|null $id, ?int $brandId = null): void
+    protected function audit(Request $request, string $action, string $outcome, ?string $resource, int|string|null $id, ?int $brandId = null, ?string $detail = null): void
     {
         $brands = $this->auditBrands[$request] ?? [];
         $verifiedBrand = count($brands) === 1 ? array_key_first($brands) : null;
-        $this->auditLog->record($request->user(), $action, $outcome, $resource, $id, null, 'api', brandId: $brandId ?? $verifiedBrand);
+        $this->auditLog->record($request->user(), $action, $outcome, $resource, $id, $detail, 'api', brandId: $brandId ?? $verifiedBrand);
     }
 }

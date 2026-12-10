@@ -9,12 +9,14 @@ use App\Models\Post;
 use App\Models\SocialAccount;
 use App\Models\User;
 use App\Services\PostService;
+use App\Services\Studio\StudioAssets;
 use App\Support\Ownership;
+use Illuminate\Support\Facades\DB;
 
 /** Reconstruye contenido mediante el creador de borradores; nunca replica filas ni historial. */
 final class PostDuplicator
 {
-    public function __construct(private readonly PostService $posts, private readonly PostPlanner $planner) {}
+    public function __construct(private readonly PostService $posts, private readonly PostPlanner $planner, private readonly StudioAssets $assets) {}
 
     public function duplicate(User $user, Post $source, Brand $destination): DuplicatePostResult
     {
@@ -78,6 +80,15 @@ final class PostDuplicator
             $resetOptions += $keys;
         }
 
-        return new DuplicatePostResult($this->posts->create($user, $destination, $data), $omitted, array_keys($resetOptions));
+        $copy = DB::transaction(function () use ($user, $destination, $data, $sameBrand) {
+            $copy = $this->posts->create($user, $destination, $data);
+            if (! $sameBrand) {
+                $this->assets->attachEligible($user, $destination, $copy->attachedMediaIds());
+            }
+
+            return $copy;
+        }, attempts: 3);
+
+        return new DuplicatePostResult($copy, $omitted, array_keys($resetOptions));
     }
 }

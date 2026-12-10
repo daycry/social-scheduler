@@ -898,6 +898,14 @@ const {
                                             >{{ asset.kind === 'audio' ? '♫' : '▶' }}</span
                                         ><span class="block truncate p-2 text-[10px]">{{ asset.name }}</span></button
                                     ><button
+                                        v-if="asset.kind === 'image' && selection.length === 1 && selection[0].type === 'image' && !selection[0].locked"
+                                        type="button"
+                                        class="block w-full border-t border-border px-2 py-2 text-xs font-medium text-accent-strong hover:bg-accent-soft"
+                                        :aria-label="`Reemplazar ${selection[0].name} con ${asset.name}`"
+                                        :disabled="!ready || busy"
+                                        @click="action('replacePhoto', asset)"
+                                        >Reemplazar foto</button
+                                    ><button
                                         v-if="asset.kind === 'image'"
                                         type="button"
                                         class="block w-full border-t border-border px-2 py-2 text-[10px] font-medium text-accent-strong hover:bg-accent-soft disabled:opacity-50"

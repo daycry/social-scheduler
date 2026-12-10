@@ -10,7 +10,7 @@ function mountMedia(input) {
     let media;
     const app = renderer.createApp({
         setup() {
-            media = useComposerMedia({ ...input, mediaMetaSource: ref(), altMaxSource: ref() });
+            media = useComposerMedia({ brand: ref({ id: 1 }), ...input, mediaMetaSource: ref(), altMaxSource: ref() });
             return () => h('div');
         },
     });
@@ -20,18 +20,20 @@ function mountMedia(input) {
 
 function useRouteForTest(context) {
     const original = Object.getOwnPropertyDescriptor(globalThis, 'route');
-    globalThis.route = (name, id) => id === undefined ? name : `${name}/${id}`;
+    globalThis.route = (name, id) => (id === undefined ? name : `${name}/${id}`);
     context.after(() => {
         if (original) Object.defineProperty(globalThis, 'route', original);
         else delete globalThis.route;
     });
 }
 
-test('keeps detached Studio assets available for target preview and revokes temporary previews at unmount', context => {
+test('keeps detached Studio assets available for target preview and revokes temporary previews at unmount', (context) => {
     const common = { id: 1, kind: 'image' };
     const separate = { id: 2, kind: 'video' };
     const post = ref({
-        studio_origin_url: '/studio/1', media: [common], target_media_assets: [separate],
+        studio_origin_url: '/studio/1',
+        media: [common],
+        target_media_assets: [separate],
         targets: [{ account_id: 5, content_type: 'reel', media: [separate] }],
     });
     const form = { media: [1], detached_media: [] };
@@ -40,7 +42,10 @@ test('keeps detached Studio assets available for target preview and revokes temp
     const revoke = context.mock.method(URL, 'revokeObjectURL', () => {});
     context.after(() => {
         unmount();
-        assert.deepEqual(revoke.mock.calls.map(call => call.arguments), [['blob:preview']]);
+        assert.deepEqual(
+            revoke.mock.calls.map((call) => call.arguments),
+            [['blob:preview']],
+        );
     });
     const uploaded = { id: 3, kind: 'image' };
     const file = new Blob(['preview']);
@@ -63,37 +68,68 @@ test('keeps detached Studio assets available for target preview and revokes temp
     assert.equal(target.media, null);
     assert.deepEqual(media.effectiveMedia(target), [{ id: 3, alt: '', cover_id: null }]);
     assert.deepEqual(target.detached_media, [2]);
-
 });
 
-test('the media selector retries an error and reuses the loaded library', async context => {
+test('the media selector retries an error and reuses the loaded library', async (context) => {
     useRouteForTest(context);
-    const { media, unmount } = mountMedia({ form: { media: [] }, post: ref(null) });
+    const { media, unmount } = mountMedia({ form: { media: [] }, post: ref(null), brand: ref({ id: 'mi-marca' }) });
     context.after(unmount);
     const asset = { id: 7, kind: 'image' };
-    const fetch = context.mock.method(globalThis, 'fetch', async () => fetch.mock.callCount() === 0
-        ? new Response('', { status: 503 })
-        : Response.json({ media: [asset] }));
+    const fetch = context.mock.method(globalThis, 'fetch', async () =>
+        fetch.mock.callCount() === 0
+            ? new Response('', { status: 503 })
+            : Response.json({ assets: [asset, { id: 8, kind: 'audio' }] }),
+    );
     await media.loadLibrary();
     assert.equal(media.libraryState.value, 'error');
     await Promise.all([media.loadLibrary(), media.loadLibrary()]);
     assert.equal(media.libraryState.value, 'ready');
     await media.loadLibrary();
     assert.equal(fetch.mock.callCount(), 2);
+    assert.equal(fetch.mock.calls[0].arguments[0], 'studio.assets.index/mi-marca');
     const target = { media: [] };
-    assert.deepEqual(media.addableMedia(target), [asset]);
+    assert.deepEqual(media.addableMedia(target), [{ ...asset, in_resources: true }]);
     media.addTargetMedia(target, asset.id);
-    assert.deepEqual(media.mediaById(asset.id), asset);
+    assert.deepEqual(media.mediaById(asset.id), { ...asset, in_resources: true });
     assert.deepEqual(media.addableMedia(target), []);
 });
 
-test('a campaign on a fixed post rolls back to the last value saved by the server', context => {
+test('a late library response cannot offer files from the previous brand', async (context) => {
+    useRouteForTest(context);
+    const brand = ref({ id: 'primera' });
+    const { media, unmount } = mountMedia({ form: { media: [] }, post: ref(null), brand });
+    context.after(unmount);
+    const first = Promise.withResolvers();
+    context.mock.method(globalThis, 'fetch', async (url) =>
+        url.endsWith('/primera') ? first.promise : Response.json({ assets: [{ id: 'actual', kind: 'image' }] }),
+    );
+    const previous = media.loadLibrary();
+    brand.value = { id: 'segunda' };
+    await media.loadLibrary();
+    first.resolve(Response.json({ assets: [{ id: 'ajeno', kind: 'image' }] }));
+    await previous;
+    const target = { media: [] };
+    assert.deepEqual(
+        media.addableMedia(target).map((item) => item.id),
+        ['actual'],
+    );
+    media.addTargetMedia(target, 'ajeno');
+    assert.deepEqual(target.media, []);
+});
+
+test('a campaign on a fixed post rolls back to the last value saved by the server', (context) => {
     useRouteForTest(context);
     const accepted = [];
     const form = { campaign_id: 2, defaults: (...args) => accepted.push(args) };
     const editable = ref(true);
     const patch = context.mock.method(router, 'patch', (_url, _payload, options) => options.onStart());
-    const campaigns = useComposerCampaigns({ form, post: ref({ id: 9, campaign_id: 1 }), editable, brand: ref(), campaignSource: ref([]) });
+    const campaigns = useComposerCampaigns({
+        form,
+        post: ref({ id: 9, campaign_id: 1 }),
+        editable,
+        brand: ref(),
+        campaignSource: ref([]),
+    });
     campaigns.saveCampaign();
     assert.equal(patch.mock.callCount(), 0);
     editable.value = false;
@@ -116,7 +152,7 @@ test('a campaign on a fixed post rolls back to the last value saved by the serve
     assert.equal(campaigns.campaignError.value, 'Campaña rechazada');
 });
 
-test('creating a campaign uses the current brand and selects the new campaign after reloading the options', context => {
+test('creating a campaign uses the current brand and selects the new campaign after reloading the options', (context) => {
     useRouteForTest(context);
     const form = { campaign_id: 1 };
     const brand = ref({ id: 2 });

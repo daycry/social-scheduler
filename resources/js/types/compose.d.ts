@@ -85,8 +85,8 @@ interface ComposerPost {
     status_label: string;
     scheduled_at: string | null;
     editable: boolean;
-    media: PublicMediaAsset[];
-    target_media_assets: PublicMediaAsset[];
+    media: (PublicMediaAsset & { in_resources: boolean; linkable: boolean })[];
+    target_media_assets: (PublicMediaAsset & { in_resources: boolean; linkable: boolean })[];
     targets: ComposerTarget[];
 }
 

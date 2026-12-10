@@ -13,6 +13,7 @@ import {
     watch,
     type ComposerBrand,
 } from './helpers';
+import { seedReadyComposerMedia } from './support/composer-media';
 
 /**
  * Buscador de GIFs de Giphy (C-04b, E2E-09). El servidor de pruebas no tiene `GIPHY_API_KEY`: sin clave el botón «GIF» no existe. Con clave se
@@ -53,7 +54,6 @@ async function axeNow(page: Page, label: string) {
     expect(bad, `violaciones de accesibilidad en ${label}:\n${detail}`).toEqual([]);
 }
 
-const FAKE_ID = '01938900-0000-7000-8000-000000990002';
 const PIXEL = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
 const MP4 = 'https://media2.giphy.com/media/gato1/giphy.mp4';
 const gif = (n: number, title: string) => ({
@@ -65,7 +65,6 @@ const gif = (n: number, title: string) => ({
     mp4: n === 1 ? MP4 : `https://media2.giphy.com/media/gato${n}/giphy.mp4`,
 });
 const fakeAsset = (over: Record<string, unknown> = {}) => ({
-    id: FAKE_ID,
     name: 'giphy-gato1.mp4',
     kind: 'video',
     mime: 'video/mp4',
@@ -125,20 +124,22 @@ async function enableFakeGiphy(
             body: JSON.stringify(r.body),
         });
     });
+    const mediaId = seedReadyComposerMedia(brand.id, 'video');
     await page.route('**/media/import-gif', (route) => {
         seen.imported = route.request().postDataJSON().url;
         return route.fulfill({
             status: 202,
             contentType: 'application/json',
-            body: JSON.stringify({ asset: fakeAsset() }),
+            body: JSON.stringify({ asset: fakeAsset({ id: mediaId }) }),
         });
     });
-    await page.route(`**/media/${FAKE_ID}`, (route) =>
+    await page.route(`**/media/${mediaId}`, (route) =>
         route.fulfill({
             status: 200,
             contentType: 'application/json',
             body: JSON.stringify({
                 asset: fakeAsset({
+                    id: mediaId,
                     status: 'listo',
                     bytes: 10,
                     total: 10,
@@ -169,6 +170,7 @@ test(
             if (/giphy\.com|\/gifs(\?|$)/.test(r.url())) giphy.push(r.url());
         });
         await page.goto(`/brands/${brand.id}/posts/create`);
+        await page.getByRole('button', { name: 'Añadir archivos', exact: true }).click();
         await settle(page);
 
         await expect(page.getByTestId('media-import')).toBeVisible();
@@ -190,6 +192,7 @@ test(
         const seen = newSeen();
         await enableFakeGiphy(page, seen, catalog);
         await page.goto(`/brands/${brand.id}/posts/create`);
+        await page.getByRole('button', { name: 'Añadir archivos', exact: true }).click();
         await settle(page);
 
         const button = page.getByTestId('media-import-gif');
@@ -223,6 +226,7 @@ test(
 
         // Se importa el MP4 por el servidor, el modal se cierra y la media entra en el post.
         await expect(postMediaSection(page).getByText('1. giphy-gato1.mp4')).toBeVisible({ timeout: 20_000 });
+        await expect(postMediaSection(page).getByRole('listitem')).toContainText('Disponible en Recursos de la marca');
         expect(seen.imported).toBe(MP4);
         await expect(dialog).toBeHidden();
         await expect(button).toBeFocused();
@@ -241,6 +245,7 @@ test('E2E-09 · GIF: Esc cierra el modal y devuelve el foco; sin resultados y er
             : catalog(q),
     );
     await page.goto(`/brands/${brand.id}/posts/create`);
+    await page.getByRole('button', { name: 'Añadir archivos', exact: true }).click();
     await settle(page);
 
     const button = page.getByTestId('media-import-gif');
@@ -286,6 +291,7 @@ test(
         });
         try {
             await page.goto(`/brands/${brand.id}/posts/create`);
+            await page.getByRole('button', { name: 'Añadir archivos', exact: true }).click();
             await settle(page);
             const button = page.getByTestId('media-import-gif');
             await button.click();

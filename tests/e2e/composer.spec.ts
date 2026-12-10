@@ -21,6 +21,7 @@ import {
     watch,
     type ComposerBrand,
 } from './helpers';
+import { seedReadyComposerMedia } from './support/composer-media';
 
 /**
  * Compositor de publicaciones (C-01): pantalla completa, pastillas de red, contadores, barra del editor y salida con cambios.
@@ -223,7 +224,8 @@ test(
         await expect(ia).toBeFocused();
 
         // Media: el control de subida es alcanzable con el teclado y tiene nombre accesible.
-        const media = toolbar.getByLabel('Añadir imagen o vídeo');
+        await page.getByRole('button', { name: 'Añadir archivos' }).press('Enter');
+        const media = page.getByLabel('Subir desde el dispositivo');
         await media.focus();
         await expect(media).toBeFocused();
         const chooser = page.waitForEvent('filechooser');
@@ -764,8 +766,9 @@ test('E2E-05 · con una subida de media en curso se deshabilitan Programar, Guar
             body: JSON.stringify({ message: 'e2e: subida simulada' }),
         });
     });
+    await page.getByRole('button', { name: 'Añadir archivos' }).click();
     await page
-        .locator('input[type="file"]')
+        .getByLabel('Subir desde el dispositivo')
         .setInputFiles({ name: 'e2e.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgo=', 'base64') });
     await expect(page.getByText(/Subiendo…/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Programar' })).toBeDisabled();
@@ -793,7 +796,7 @@ test(
         await open(page);
         // Subida simulada en modo local: el registro y el PUT responden sin tocar el almacenamiento.
         const asset = {
-            id: '01938900-0000-7000-8000-000000990001',
+            id: seedReadyComposerMedia(brand.id, 'video'),
             name: 'e2e.mp4',
             kind: 'video',
             mime: 'video/mp4',
@@ -820,7 +823,8 @@ test(
         await page.route(`**/media/${asset.id}/upload`, (route) =>
             route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ asset }) }),
         );
-        await page.locator('input[type="file"]').setInputFiles({
+        await page.getByRole('button', { name: 'Añadir archivos' }).click();
+        await page.getByLabel('Subir desde el dispositivo').setInputFiles({
             name: 'e2e.mp4',
             mimeType: 'video/mp4',
             buffer: Buffer.from('00000018667479706d703432', 'hex'),
@@ -1140,8 +1144,16 @@ test(
         const borrador = seccion(page, 'TikTok', 'e2e TikTok borrador');
         await expect(borrador.getByRole('switch')).toHaveCount(0);
         // El modo de publicación se avisa junto a cada destino en «Dónde publicar», según su Direct Post.
-        await expect(page.getByText('e2e TikTok borrador · El contenido se envía como borrador a tu bandeja de TikTok. Termina de publicarlo en la app.')).toBeVisible();
-        await expect(page.getByText('e2e TikTok directo · El contenido se publica directamente en tu perfil de TikTok con la visibilidad que elijas.')).toBeVisible();
+        await expect(
+            page.getByText(
+                'e2e TikTok borrador · El contenido se envía como borrador a tu bandeja de TikTok. Termina de publicarlo en la app.',
+            ),
+        ).toBeVisible();
+        await expect(
+            page.getByText(
+                'e2e TikTok directo · El contenido se publica directamente en tu perfil de TikTok con la visibilidad que elijas.',
+            ),
+        ).toBeVisible();
         const directo = seccion(page, 'TikTok', 'e2e TikTok directo');
         // Content Sharing Guidelines de TikTok: cuenta de destino visible, visibilidad sin valor por defecto y solo las que admite la cuenta.
         await expect(directo.getByTestId('tiktok-creator')).toContainText('Marble e2e');

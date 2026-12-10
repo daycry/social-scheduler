@@ -1,17 +1,18 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { templatePreview } from '@/Studio/previews';
-const props = defineProps({ templateKey: { type: String, required: true }, kit: { type: Object, default: () => ({}) }, fonts: { type: Array, default: () => [] } });
+const props = defineProps({ templateKey: { type: String, required: true }, pageIndex: { type: Number, default: 0 }, kit: { type: Object, default: () => ({}) }, fonts: { type: Array, default: () => [] } });
 const container = ref(null), url = ref(''), failed = ref(false);
 let observer, visible = false, generation = 0;
 const load = async () => {
     if (!visible) return;
     const token = ++generation;
     failed.value = false;
+    if (url.value) URL.revokeObjectURL(url.value);
+    url.value = '';
     try {
-        const blob = await templatePreview(props.templateKey, props.kit, props.fonts);
+        const blob = await templatePreview(props.templateKey, props.kit, props.fonts, props.pageIndex);
         if (token !== generation) return;
-        if (url.value) URL.revokeObjectURL(url.value);
         url.value = URL.createObjectURL(blob);
     } catch { if (token === generation) failed.value = true; }
 };
@@ -21,7 +22,7 @@ onMounted(() => {
     }, { rootMargin: '160px' });
     observer.observe(container.value);
 });
-watch(() => [props.templateKey, JSON.stringify(props.kit), props.fonts.map(font => `${font.id}:${font.sha256}`).join(',')], load);
+watch(() => [props.pageIndex, props.templateKey, JSON.stringify(props.kit), props.fonts.map(font => `${font.id}:${font.sha256}`).join(',')], load);
 onBeforeUnmount(() => { generation++; observer?.disconnect(); if (url.value) URL.revokeObjectURL(url.value); });
 </script>
 

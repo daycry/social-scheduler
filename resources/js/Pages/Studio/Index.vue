@@ -10,7 +10,7 @@ import Icon from '@/Components/Icon.vue';
 import EmptyState from '@/Components/EmptyState.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import FlashBanner from '@/Components/FlashBanner.vue';
-import TemplatePreview from '@/Components/Studio/TemplatePreview.vue';
+import TemplateCard from '@/Components/Studio/TemplateCard.vue';
 import StudioDialog from '@/Components/Studio/StudioDialog.vue';
 import FormatPresetSelect from '@/Components/Studio/FormatPresetSelect.vue';
 import TemplateInstanceDialog from '@/Components/Studio/TemplateInstanceDialog.vue';
@@ -531,24 +531,16 @@ const sharedDate = createZonedDateFormatter(designDateOptions);
                         class="text-sm text-foreground-muted"
                         >{{ catalogResults.length === 0 ? 'No se encontraron plantillas.' : catalogResults.length === 1 ? '1 plantilla' : `${catalogResults.length} plantillas` }}</p
                     ><div class="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5"
-                        ><button
+                        ><TemplateCard
                             v-for="template in catalogResults"
                             :key="template.key"
-                            type="button"
-                            class="min-w-0 break-words rounded-xl text-left transition hover:-translate-y-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                            :template="template"
+                            :kit="templateKit"
+                            :fonts="fonts"
                             :disabled="busy || !!createdDesign"
-                            @click="create(template)"
-                            ><TemplatePreview :template-key="template.key" :kit="templateKit" :fonts="fonts" /><span
-                                class="mt-2 block text-sm font-semibold"
-                                >{{ template.name }}</span
-                            ><span class="mt-1 block text-xs text-foreground-subtle"
-                                >{{ template.category }} · {{ template.width }} ×
-                                {{ template.height
-                                }}<span v-if="template.motion"> · Animada</span></span
-                            ></button
-                        ></div
-                    ></section
-                >
+                            @create="create(template)"
+                        /> </div
+                ></section>
             </template>
         </div>
 

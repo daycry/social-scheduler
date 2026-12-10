@@ -5,6 +5,46 @@ import { libraryFontFiles } from '../../scripts/studio/library-font-files.mjs';
 import { cleanComposerBrands, e2eUser, expectNoOverflow, loginAs, seedComposerBrand, stamp } from './helpers';
 
 test.describe('E2E-33 · Catálogo de plantillas del Estudio', { tag: '@responsive' }, () => {
+    test('hojea Resultados del mes y crea sus cuatro páginas', async ({ page }, info) => {
+        const user = e2eUser(info.project.name);
+        cleanComposerBrands(user.email);
+        const brand = seedComposerBrand(user.email, `studio-monthly-${stamp()}-${info.project.name}`);
+        try {
+            await loginAs(page, user);
+            await page.goto(`/studio?brand_id=${brand.id}`);
+            const catalog = page.getByRole('region', { name: 'Una idea para empezar' });
+            await catalog.getByLabel('Buscar plantillas').fill('Resultados del mes');
+            const create = catalog.getByRole('button', { name: /^Resultados del mes/ });
+            const pager = catalog.getByRole('group', { name: 'Páginas de Resultados del mes' });
+            const previous = pager.getByRole('button', { name: 'Página anterior' });
+            const next = pager.getByRole('button', { name: 'Página siguiente' });
+            const preview = create.locator('img');
+            await expect(previous).toBeDisabled();
+            const images = new Set<string>();
+            for (let index = 1; index <= 4; index++) {
+                if (index > 1) await next.click();
+                await expect(pager).toContainText(`${index} de 4`);
+                await expect(preview).toBeVisible();
+                const data = await preview.evaluate(async (img: HTMLImageElement) => {
+                    const bytes = await (await fetch(img.src)).arrayBuffer();
+                    return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))).join(',');
+                });
+                images.add(data);
+            }
+            expect(images.size).toBe(4);
+            await expect(next).toBeDisabled();
+            await previous.focus();
+            await page.keyboard.press('Enter');
+            await expect(pager).toContainText('3 de 4');
+            await expectNoOverflow(page);
+            await create.click();
+            await expect(page).toHaveURL(/\/studio\/designs\/[a-f0-9-]{36}\/edit$/);
+            await expect(page).toHaveTitle(/Resultados del mes/);
+        } finally {
+            cleanComposerBrands(user.email);
+        }
+    });
+
     test('crea un diseño desde una plantilla animada, previsualiza y exporta un fotograma', async ({ page }, info) => {
         const user = e2eUser(info.project.name);
         cleanComposerBrands(user.email);
@@ -88,7 +128,7 @@ test.describe('E2E-33 · Catálogo de plantillas del Estudio', { tag: '@responsi
     });
 });
 
-test('E2E-33 · Chromium renderiza las 46 páginas con la fuente de marca cuando cabe y sin desbordes', async ({
+test('E2E-33 · Chromium renderiza las 53 páginas con la fuente de marca cuando cabe y sin desbordes', async ({
     page,
 }) => {
     const { build } = await import('vite');
@@ -149,7 +189,59 @@ test('E2E-33 · Chromium renderiza las 46 páginas con la fuente de marca cuando
     );
 
     expect([...errors, ...failures]).toEqual([]);
-    expect(templates).toBe(40);
-    expect(renderedPages).toBe(46);
+    expect(templates).toBe(42);
+    expect(renderedPages).toBe(53);
     expect(brandTexts).toBeGreaterThanOrEqual(renderedPages);
+});
+test('Antes y después conserva el encuadre y las etiquetas al guardar una foto de marca', async ({ page }, info) => {
+    const user = e2eUser(info.project.name);
+    cleanComposerBrands(user.email);
+    const brand = seedComposerBrand(user.email, `studio-comparison-${stamp()}`);
+    try {
+        await loginAs(page, user);
+        await page.goto(`/studio?brand_id=${brand.id}`);
+        await page.getByRole('button', { name: /^Antes y después · Feed/ }).click();
+        await expect(page).toHaveURL(/\/studio\/designs\/[a-f0-9-]{36}\/edit$/);
+        const snapshot = async () => {
+            const response = await page.request.get(page.url().replace(/\/edit$/, ''), { headers: { Accept: 'application/json' } });
+            expect(response.ok()).toBe(true);
+            return (await response.json()).design.document.pages[0].elements;
+        };
+        const before = await snapshot();
+        const index = before.findIndex((e: {name: string}) => e.name === 'Foto · Antes');
+        const layers = page.getByRole('tab', { name: 'Capas', exact: true });
+        await layers.click();
+        await page.getByTestId('studio-layer').filter({ hasText: 'Foto · Antes' }).locator('button[aria-pressed]').click();
+        await page.getByRole('tab', { name: 'Recursos', exact: true }).click();
+        const photo = await page.evaluate(() => {
+            const canvas = document.createElement('canvas');
+            canvas.width = 800;
+            canvas.height = 400;
+            const ctx = canvas.getContext('2d')!;
+            ctx.fillStyle = '#357755';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            return canvas.toDataURL('image/png').split(',')[1];
+        });
+        await page.getByLabel('Subir recursos de marca').setInputFiles({
+            name: 'apaisada.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64'),
+        });
+        await page.getByRole('button', { name: /Reemplazar Foto · Antes con/ }).click();
+        await layers.click();
+        await page.getByTestId('studio-layer').filter({has: page.getByText('Antes', {exact: true})}).locator('button[aria-pressed]').click();
+        await page.getByRole('tab', {name: 'Propiedades', exact: true}).click();
+        await page.getByLabel('Contenido del texto', {exact: true}).fill('Original');
+        await page.getByRole('button', {name: 'Guardar ahora', exact: true}).click();
+        await expect(page.getByTestId('studio-save-status')).toHaveText('Guardado');
+        await page.reload();
+        const after = await snapshot();
+        expect(after).toHaveLength(before.length);
+        expect(after[index]).toMatchObject({id: before[index].id, x: before[index].x, y: before[index].y,
+            width: 400, height: 400, cropX: 200, cropY: 0, scaleX: 1.2, scaleY: 1.2});
+        expect(after[index].asset_id).toBeTruthy();
+        expect(after[index].template_photo).toBeUndefined();
+        expect(after.find((e: {name: string}) => e.name === 'Foto · Después').template_photo).toBe('desk-after');
+        expect(after.find((e: {name: string}) => e.name === 'Antes').text).toBe('Original');
+    } finally {
+        cleanComposerBrands(user.email);
+    }
 });

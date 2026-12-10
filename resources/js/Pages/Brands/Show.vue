@@ -36,6 +36,9 @@ defineProps({ brand: Object, activeTab: String, identity: Object });
             :key="brand.id"
             :brand="brand"
             :kit="identity.kit"
+            :watermark-limits="identity.watermarkLimits"
+            :max-logos="identity.maxLogos"
+            :image-upload-mimes="identity.imageUploadMimes"
             :assets="identity.assets"
             :fonts="identity.fonts"
         />

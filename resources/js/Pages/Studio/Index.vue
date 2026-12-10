@@ -539,10 +539,8 @@ const sharedDate = createZonedDateFormatter(designDateOptions);
                             :fonts="fonts"
                             :disabled="busy || !!createdDesign"
                             @create="create(template)"
-                        />
-                        </div
-                    ></section
-                >
+                        /> </div
+                ></section>
             </template>
         </div>
 

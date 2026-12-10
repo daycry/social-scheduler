@@ -12,46 +12,49 @@ La biblioteca paginada corresponde a [T-10 de la auditoría del Estudio](../2026
 
 | Fase | Completadas | Total | Estado |
 | --- | --- | --- | --- |
-| Fase 1 — Identidad de marca | 0 | 4 | en-revision |
+| Fase 1 — Identidad de marca | 4 | 4 | completado |
 | Fase 2 — Añadir archivos en publicaciones | 0 | 4 | borrador |
 
 ## Fase 1 — Identidad de marca
 
 ### T-01 — Subir o elegir de Recursos el logotipo y la marca de agua
 
-- **Estado**: en-revision
+- **Estado**: completado
 - **Verificación**: `pest --compact tests/Feature/BrandIdentityWebTest.php` pasó (2 pruebas, 68 aserciones). Rojo inicial por la ausencia del límite de píxeles en Identidad. Chromium (ejecución comunicada por el orquestador): 9/9 entre `brand-identity.spec.ts` y `studio-watermark-batch.spec.ts` en desktop, mobile y mobile-360, evidencia compartida de T-01 a T-03. La prueba sube ambos PNG, comprueba el kit vacío, reutiliza sus UUID, rechaza un recurso de otra marca del mismo dueño y verifica el número de medios, vínculos y ficheros.
+- RED: BrandIdentityWebTest falló por la ausencia del límite de píxeles en Identidad · 2026-12-08.
 
 **Criterios de aceptación**
 
-- [ ] En una marca vacía se pueden subir dos imágenes distintas, asignarlas y guardar la identidad desde la misma pantalla.
-- [ ] En una marca con archivos previos se pueden elegir un logo y una marca de agua sin volver a subirlos. El caso observado en Marble Party Race utiliza `logo.png` y `watermark-1920x1080.png`. Reproducirlo con una marca local de prueba.
+- [x] En una marca vacía se pueden subir dos imágenes distintas, asignarlas y guardar la identidad desde la misma pantalla.
+- [x] En una marca con archivos previos se pueden elegir un logo y una marca de agua sin volver a subirlos. El caso observado en Marble Party Race utiliza `logo.png` y `watermark-1920x1080.png`. Reproducirlo con una marca local de prueba.
 
 ### T-02 — Vista previa de la marca de agua
 
 - **Descripción**: Mostrar una vista previa que responda a los cambios de posición, tamaño, margen y opacidad.
-- **Estado**: en-revision
+- **Estado**: completado
 - **Verificación**: Rojo de Node al importar el cálculo antes de implementarlo. `node --experimental-test-isolation=none --test tests/frontend/brand-watermark-preview.test.mjs tests/frontend/composer-media-library.test.mjs` pasó (3 pruebas). Se verificaron las cinco posiciones, la opacidad, los redondeos y el encaje de una imagen vertical. El E2E comprueba los cuatro controles sobre un lienzo cuadrado y pasó en los tres tamaños de Chromium de T-01.
+- RED: brand-watermark-preview.test.mjs falló al importar el cálculo de la vista previa antes de implementarlo · 2026-12-08.
 
 **Criterios de aceptación**
 
-- [ ] Tras recargar, las imágenes y los ajustes coinciden con lo guardado. La prueba de exportación existente sigue aplicando la marca seleccionada.
+- [x] Tras recargar, las imágenes y los ajustes coinciden con lo guardado. La prueba de exportación existente sigue aplicando la marca seleccionada.
 
 ### T-03 — Persistencia y pruebas
 
-- **Estado**: en-revision
+- **Estado**: completado
 - **Verificación**: Pest de Identidad, marca de agua, exportación en lote y contexto de marca pasó (54 pruebas, 415 aserciones). `php -d memory_limit=1G vendor/bin/pest --compact` terminó con 5.249 pruebas pasadas, 21 omitidas, 40.032 aserciones y cero fallos. Pasaron 17 pruebas de Node, Pint y ESLint sobre el código de la fase, el tipado y la compilación local de Vite.
+- RED: brand-identity.spec.ts no pudo completarse antes de la implementación (sin selector de Recursos en Identidad); la persistencia la cubre BrandIdentityWebTest · 2026-12-08.
 - **Notas**: `npx playwright test --list` enumera las dos pruebas de Identidad y la de exportación en escritorio, móvil de 375 px y móvil de 360 px. El orquestador confirmó las nueve ejecuciones de Chromium en verde. Prettier pasa sobre los archivos de la fase. `npm run format:check` señala dos archivos con cambios previos del Estudio, `resources/js/Components/Studio/TemplateCard.vue` y `resources/js/Pages/Studio/Index.vue`.
 
 **Criterios de aceptación**
 
-- [ ] En una marca vacía se pueden subir dos imágenes distintas, asignarlas y guardar la identidad desde la misma pantalla.
-- [ ] En una marca con archivos previos se pueden elegir un logo y una marca de agua sin volver a subirlos. El caso observado en Marble Party Race utiliza `logo.png` y `watermark-1920x1080.png`. Reproducirlo con una marca local de prueba.
-- [ ] Tras recargar, las imágenes y los ajustes coinciden con lo guardado. La prueba de exportación existente sigue aplicando la marca seleccionada.
+- [x] En una marca vacía se pueden subir dos imágenes distintas, asignarlas y guardar la identidad desde la misma pantalla.
+- [x] En una marca con archivos previos se pueden elegir un logo y una marca de agua sin volver a subirlos. El caso observado en Marble Party Race utiliza `logo.png` y `watermark-1920x1080.png`. Reproducirlo con una marca local de prueba.
+- [x] Tras recargar, las imágenes y los ajustes coinciden con lo guardado. La prueba de exportación existente sigue aplicando la marca seleccionada.
 
 ### T-08 — Paridad del kit y protección de sus imágenes en Recursos
 
-- **Estado**: en-revision
+- **Estado**: completado
 - **Verificación**: Antes de las correcciones de Opus, Pest focal pasó con 312 pruebas y 3.460 aserciones, incluidas las de `tests/Feature/BrandKitResourcesTest.php`. Las 12 pruebas de Node del editor, la biblioteca y la vista previa pasaron. Pasaron Pint global, ESLint de los archivos afectados, `npm run typecheck` y Redocly 2.77.0 con el perfil `minimal` de CI (135 avisos, cero errores). `npm run format:check` sigue señalando los dos archivos previos del Estudio registrados en T-03. Las seis vistas y componentes Vue revisados en esta fase pasan Prettier. El intento inicial de Chromium devolvió `spawn EPERM`. La ejecución posterior comunicada por el orquestador figura en T-01 a T-03.
 - **Suite completa antes de la revisión**: `php -d memory_limit=1G vendor/bin/pest --compact` terminó con 5.271 pruebas pasadas, 21 omitidas, 40.230 aserciones y cero fallos. `ledger-lint` validó el ledger con cero incoherencias y cero avisos.
 - **Cobertura**: Las pruebas escriben el kit desde los tres canales y lo releen por los otros dos. Verifican el orden y los UUID, las 30 imágenes admitidas, la 31.ª rechazada, la marca propietaria y los límites específicos de la marca de agua. El borrado se prueba con un logotipo, una marca de agua seleccionada aunque esté desactivada y otra imagen libre.
@@ -96,8 +99,10 @@ La suite final `php -d memory_limit=1G vendor/bin/pest --compact` terminó en 45
 
 **Criterios de aceptación**
 
-- [ ] Web, API v1 y MCP asignan imágenes existentes con los mismos UUID, orden de `logos`, `watermark.logo_id`, permisos por marca, tipos y máximo de 30 logotipos.
-- [ ] Borrar una imagen del kit informa de su uso y conserva el vínculo y el fichero en los tres canales. Tras retirarla y guardar, se puede borrar desde Recursos, igual que otra imagen libre.
+- [x] Web, API v1 y MCP asignan imágenes existentes con los mismos UUID, orden de `logos`, `watermark.logo_id`, permisos por marca, tipos y máximo de 30 logotipos.
+- [x] Borrar una imagen del kit informa de su uso y conserva el vínculo y el fichero en los tres canales. Tras retirarla y guardar, se puede borrar desde Recursos, igual que otra imagen libre.
+
+Cierre de la fase 1 (2026-12-10): revisión adversarial con Opus 5.5 (lentes A, B y C) sin bloqueantes; sus 3 mayores y 8 menores corregidos. E2E en Chromium 62/62 en desktop, mobile y mobile-360 (`brand-identity.spec.ts`, `studio-watermark-batch.spec.ts`, `unification.spec.ts`, `media-import.spec.ts`). Commits `111eb8ab`, `a35c08fd` y `cdd667de` en la rama `feat/gestion-recursos-fase-1`.
 
 ## Fase 2 — Añadir archivos en publicaciones
 

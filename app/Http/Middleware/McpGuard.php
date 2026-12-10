@@ -49,7 +49,7 @@ class McpGuard
     private function originAllowed(string $origin): bool
     {
         $allowed = array_filter([
-            ...(array) config('services.mcp.allowed_origins', []),
+            ...(array) config('mcp.allowed_origins', []),
             (string) config('app.url'),
         ]);
 

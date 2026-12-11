@@ -1,4 +1,4 @@
-import { inject, onScopeDispose, provide, reactive } from 'vue';
+import { computed, inject, onScopeDispose, provide, reactive, shallowReactive } from 'vue';
 import { resourceQueue } from '../lib/resourceQueue.js';
 import { uploadMedia, fieldErrorDetails } from '../lib/http.js';
 import { studioRequest } from '../Studio/api.js';
@@ -39,12 +39,13 @@ function brandQueue(brandId) {
         (asset, folder) => listeners.forEach((listener) => listener.linked(asset, folder)),
         () => Promise.all(Array.from(listeners, (listener) => listener.idle())),
     );
-    return { rows, queue, listeners };
+    const uploading = computed(() => rows.some(row => ['pendiente', 'subiendo', 'vinculando'].includes(row.state)));
+    return { rows, queue, listeners, uploading };
 }
 
 // La página mantiene las transferencias incluso cuando desmonta un panel o su diálogo.
 export function providePickerUploads() {
-    const brands = new Map();
+    const brands = shallowReactive(new Map());
     provide(pickerUploads, (brandId) => {
         if (!brands.has(brandId)) brands.set(brandId, brandQueue(brandId));
         return brands.get(brandId);
@@ -52,16 +53,18 @@ export function providePickerUploads() {
     onScopeDispose(() => {
         for (const { rows, queue } of brands.values()) rows.forEach(queue.cancel);
     });
+    return { uploading: computed(() => Array.from(brands.values()).some(brand => brand.uploading.value)) };
 }
 
 export function usePickerUploads(brandId, linked, idle) {
     const getQueue = inject(pickerUploads, null);
-    const { rows, queue, listeners } = getQueue ? getQueue(brandId) : brandQueue(brandId);
+    const { rows, queue, listeners, uploading } = getQueue ? getQueue(brandId) : brandQueue(brandId);
     const listener = { linked, idle };
     listeners.add(listener);
     return {
         rows,
         queue,
+        uploading,
         detach: () => {
             listeners.delete(listener);
             if (!getQueue) rows.forEach(queue.cancel);

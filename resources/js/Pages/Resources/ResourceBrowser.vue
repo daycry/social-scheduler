@@ -43,7 +43,7 @@ const { assets, cursor, loading, error, refresh, more, abort, search } = useReso
     () => ({
         scope: props.scope,
         ...filters,
-        ...(fixedKind.value ? { kind: fixedKind.value } : {}),
+        ...(fixedKind.value ? { context_kind: fixedKind.value } : {}),
         ...(selected.value === 'root' ? {} : { folder_id: selected.value }),
     }),
     {},
@@ -75,12 +75,11 @@ function resetFilters() {
     for (const key of Object.keys(filters)) delete filters[key];
     refresh();
 }
-const { rows, queue, detach } = usePickerUploads(
+const { rows, queue, detach, uploading } = usePickerUploads(
     props.brandId,
     (asset) => uploaded.add(asset.id),
     () => refresh(true, uploaded),
 );
-const uploading = computed(() => rows.some(row => ['pendiente', 'subiendo', 'vinculando'].includes(row.state)));
 defineExpose({ uploading });
 async function upload(event) {
     const files = Array.from(event.target.files);

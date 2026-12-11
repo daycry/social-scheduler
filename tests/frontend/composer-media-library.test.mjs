@@ -131,7 +131,10 @@ test('el selector continúa el cursor una sola vez y elimina UUID repetidos', as
 });
 
 test('identity pickers retain their image filter', async () => {
-    const { state } = await openLibrary((asset) => asset.kind === 'image');
+    const { state, calls } = await openLibrary((asset) => asset.kind === 'image');
+    const query = new URL(calls[0].url, 'https://example.test').searchParams;
+    assert.equal(query.get('context_kind'), 'image');
+    assert.equal(query.has('kind'), false);
     assert.deepEqual(
         state.visibleAssets.value.map((asset) => asset.id),
         [5],
@@ -269,6 +272,7 @@ test('remontar un panel conserva la transferencia, la carpeta y la fila de la co
     let release, current;
     const pending = new Promise(resolve => { release = resolve; });
     const mounted = Vue.ref(true);
+    let uploading;
     const links = [];
     globalThis.route = name => '/' + name;
     t.after(() => { delete globalThis.route; });
@@ -298,13 +302,14 @@ test('remontar un panel conserva la transferencia, la carpeta y la fila de la co
     });
     const app = renderer.createApp({
         setup() {
-            providePickerUploads();
+            ({ uploading } = providePickerUploads() ?? {});
             return () => mounted.value ? Vue.h(panel) : null;
         },
     });
     app.mount({});
     t.after(() => app.unmount());
     const work = current.queue.add([new File(['imagen'], 'cartel.png')], 'subcarpeta');
+    assert.equal(uploading?.value, true);
     mounted.value = false;
     await Vue.nextTick();
     mounted.value = true;
@@ -313,6 +318,25 @@ test('remontar un panel conserva la transferencia, la carpeta y la fila de la co
     release();
     await work;
     assert.equal(current.rows[0].state, 'listo');
+    assert.equal(uploading.value, false);
     assert.deepEqual(received, ['archivo']);
     assert.deepEqual(links, [{action: 'attach', media_id: 'archivo', parent_id: 'subcarpeta'}]);
+});
+
+test('el compositor pide confirmación al salir durante una subida con el formulario limpio', () => {
+    const props = Vue.reactive({ uploading: true });
+    const guard = loadComponent('Composer/UnsavedGuard.vue', {
+        ...Vue, BaseDialog: {}, router: {}, setBackHandler() {}, onMounted() {}, onBeforeUnmount() {},
+        useComposerContext: () => ({ form: { isDirty: false } }),
+        history: { go: delta => assert.equal(delta, 1) },
+        window: { location: new URL('https://example.test/compose') }, document: { activeElement: {} },
+    }).setup(props, { expose() {} });
+    const visit = { detail: { visit: { method: 'get', url: '/studio' } } };
+    const prevented = [];
+    assert.equal(guard.onBefore(visit), false);
+    guard.onBeforeUnload({ preventDefault: () => prevented.push('unload') });
+    guard.onPopState({ stopImmediatePropagation: () => prevented.push('back') });
+    assert.deepEqual(prevented, ['unload', 'back']);
+    props.uploading = false;
+    assert.equal(guard.onBefore(visit), undefined);
 });

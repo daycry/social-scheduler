@@ -8,6 +8,7 @@ use App\Http\Middleware\LimitStudioDatasetPayload;
 use App\Http\Middleware\McpGuard;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\TrustProxiesFromConfig;
+use App\Services\Studio\StudioAudioProbeUnavailable;
 use App\Support\CrossUserAccessLogger;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -19,6 +20,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -66,6 +68,8 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions): void {
         // La web y la API reciben el mismo 404 de un recurso inexistente.
         $exceptions->map(OwnershipException::class, fn () => new NotFoundHttpException);
+
+        $exceptions->map(StudioAudioProbeUnavailable::class, fn ($e) => new ServiceUnavailableHttpException(null, $e->getMessage(), $e));
 
         // Registra el acceso cruzado cuando el binding del UserScope devuelve 404 antes de la Policy.
         $exceptions->render(function (NotFoundHttpException $e): void {

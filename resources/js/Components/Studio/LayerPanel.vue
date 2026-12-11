@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue';
-const props = defineProps({ layers: { type: Array, default: () => [] }, selection: { type: Array, default: () => [] } });
+const props = defineProps({ busy: Boolean, layers: { type: Array, default: () => [] }, selection: { type: Array, default: () => [] } });
 const emit = defineEmits(['select', 'patch', 'action']);
 const selectedIds = computed(() => new Set(props.selection.map(item => item.id)));
 const names = { text: 'Texto', rect: 'Rectángulo', ellipse: 'Elipse', triangle: 'Triángulo', line: 'Línea', path: 'Dibujo', image: 'Imagen', video: 'Vídeo', group: 'Grupo', chart: 'Gráfico', table: 'Tabla', connector: 'Conector' };
@@ -24,9 +24,10 @@ const names = { text: 'Texto', rect: 'Rectángulo', ellipse: 'Elipse', triangle:
             >
                 <button
                     type="button"
+                    :aria-disabled="busy || undefined"
                     class="flex min-w-0 flex-1 items-center gap-2 rounded-lg p-1.5 text-left"
                     :aria-pressed="selectedIds.has(layer.id)"
-                    @click="emit('select', layer.id, $event.ctrlKey || $event.metaKey)"
+                    @click="!busy && emit('select', layer.id, $event.ctrlKey || $event.metaKey)"
                 >
                     <span
                         class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-surface-hover text-xs font-bold text-foreground-subtle"
@@ -42,9 +43,10 @@ const names = { text: 'Texto', rect: 'Rectángulo', ellipse: 'Elipse', triangle:
                 </button>
                 <button
                     type="button"
+                    :aria-disabled="busy || undefined"
                     class="rounded-md p-1.5 text-foreground-subtle hover:bg-surface-hover"
                     :aria-label="`${layer.visible ? 'Ocultar' : 'Mostrar'} ${layer.name}`"
-                    @click="emit('patch', layer.id, { visible: !layer.visible })"
+                    @click="!busy && emit('patch', layer.id, { visible: !layer.visible })"
                     ><svg
                         viewBox="0 0 24 24"
                         fill="none"
@@ -59,9 +61,10 @@ const names = { text: 'Texto', rect: 'Rectángulo', ellipse: 'Elipse', triangle:
                 ></button>
                 <button
                     type="button"
+                    :aria-disabled="busy || undefined"
                     class="rounded-md p-1.5 text-foreground-subtle hover:bg-surface-hover"
                     :aria-label="`${layer.locked ? 'Desbloquear' : 'Bloquear'} ${layer.name}`"
-                    @click="emit('patch', layer.id, { locked: !layer.locked })"
+                    @click="!busy && emit('patch', layer.id, { locked: !layer.locked })"
                     ><svg
                         viewBox="0 0 24 24"
                         fill="none"
@@ -86,19 +89,22 @@ const names = { text: 'Texto', rect: 'Rectángulo', ellipse: 'Elipse', triangle:
                 v-for="item in [{ mode: 'front', label: 'Al frente' }, { mode: 'forward', label: 'Adelantar' }, { mode: 'backward', label: 'Retroceder' }, { mode: 'back', label: 'Al fondo' }]"
                 :key="item.mode"
                 type="button"
+                :aria-disabled="busy || undefined"
                 class="rounded-lg border border-border px-2 py-2 hover:bg-canvas"
-                @click="emit('action', 'reorder', item.mode)"
+                @click="!busy && emit('action', 'reorder', item.mode)"
                 >{{ item.label }}</button
             >
             <button
                 type="button"
+                :aria-disabled="busy || undefined"
                 class="rounded-lg border border-border px-2 py-2 hover:bg-canvas"
-                @click="emit('action', 'group')"
+                @click="!busy && emit('action', 'group')"
                 >Agrupar</button
             ><button
                 type="button"
+                :aria-disabled="busy || undefined"
                 class="rounded-lg border border-border px-2 py-2 hover:bg-canvas"
-                @click="emit('action', 'ungroup')"
+                @click="!busy && emit('action', 'ungroup')"
                 >Desagrupar</button
             >
         </div>

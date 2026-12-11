@@ -8,7 +8,7 @@ Mientras abre el editor, el Estudio informa del progreso. El editor confirma «D
 
 | Pieza | Dónde |
 |---|---|
-| Rutas web | `routes/studio.php`, `studio-images.php`, `studio-audio.php`, `studio-captions.php`, `studio-collab.php`, `studio-datasets.php`, `studio-ai.php` |
+| Rutas web | `routes/studio.php`, `studio-images.php`, `studio-captions.php`, `studio-collab.php`, `studio-datasets.php`, `studio-ai.php` |
 | Rutas API v1 | `routes/studio-api.php` y sus ficheros `*-api.php` ([OpenAPI](../api/openapi.yaml)) |
 | Validación | `app/Http/Requests/Studio/`: los FormRequests que comparten los controladores web y API (`ListDesignsRequest`, `FolderNameRequest`, `EditorRequest`...) |
 | Servicios | `app/Services/Studio/` (`StudioService`, `StudioEditor` con los datos con que se abre un diseño en web y API, `StudioCollab`, `StudioRenderer`, `StudioAi`...) |

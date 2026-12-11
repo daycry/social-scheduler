@@ -59,6 +59,10 @@ class MediaListing
             'studio' => [MediaAsset::KIND_IMAGE, MediaAsset::KIND_VIDEO, MediaAsset::KIND_AUDIO],
             default => $brand || $kind !== null ? self::KINDS : [MediaAsset::KIND_IMAGE, MediaAsset::KIND_VIDEO],
         };
+        $contextKind = $selector ? ($filters['context_kind'] ?? null) : null;
+        if ($contextKind !== null) {
+            $kinds = array_intersect($kinds, [$contextKind]);
+        }
         $query = MediaAsset::ownedBy($user)->whereIn('kind', $kinds);
         if ($kind !== null) {
             $query->where('kind', $kind);
@@ -123,7 +127,7 @@ class MediaListing
         } else {
             $query->latest($orderId);
         }
-        $binding = json_encode([$user->id, $brand?->uuid, $scope, $folder?->uuid, $sort, $kind, $status, $filters['search'] ?? '', ...$criteria, ...($global ? ['all_folders' => true, 'shared' => $allFolders] : [])], JSON_THROW_ON_ERROR);
+        $binding = json_encode([$user->id, $brand?->uuid, $scope, $folder?->uuid, $sort, $kind, $status, $filters['search'] ?? '', ...$criteria, ...($contextKind !== null ? ['context_kind' => $contextKind] : []), ...($global ? ['all_folders' => true, 'shared' => $allFolders] : [])], JSON_THROW_ON_ERROR);
         [$rows, $page] = CursorPage::fetch($query, $limit, $cursor, 'media:'.hash('sha256', $binding));
 
         $media = $rows->map(function (MediaAsset $asset) use ($web, $brand, $scope, $global, $allFolders) {

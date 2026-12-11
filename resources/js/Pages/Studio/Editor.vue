@@ -53,7 +53,7 @@ const props = defineProps({
         }),
     },
 });
-providePickerUploads();
+const { uploading } = providePickerUploads();
 const disposed = ref(false);
 const initialContext = { brandId: props.brand.id, designId: props.design.id };
 const contextActive = computed(
@@ -264,6 +264,7 @@ const {
     automationBusy,
     automationMessage,
     markDirty,
+    requestSave,
     saveNow,
     isSaving,
     onExportConflict,
@@ -450,7 +451,7 @@ function patchPage(patch, ownerId = pageId.value) {
 }
 function beforeUnload(event) {
     if (!contextActive.value) return;
-    if (dirty.value || isSaving() || automationBusy.value || fontBusy.value) {
+    if (uploading.value || dirty.value || isSaving() || automationBusy.value || fontBusy.value) {
         event.preventDefault();
         event.returnValue = '';
     }
@@ -463,7 +464,7 @@ function onKey(event) {
     if (!action) return;
     event.preventDefault();
     if (action === 'save') {
-        if (!busy.value) saveNow();
+        requestSave();
     } else {
         restoreHistory(action);
     }
@@ -480,6 +481,11 @@ onMounted(async () => {
     window.addEventListener('keydown', onKey);
     removeNavigate = router.on('before', (event) => {
         if (!contextActive.value || event.detail.visit.method !== 'get') return;
+        if (uploading.value) {
+            event.preventDefault();
+            error.value = 'Hay archivos subiendo. Espera a que terminen o cancela las subidas antes de salir.';
+            return;
+        }
         if (automationBusy.value || fontBusy.value) {
             event.preventDefault();
             return;
@@ -688,7 +694,7 @@ const {
                 :success="automationMessage"
                 :error="error"
                 :dismissible-error="!conflict"
-                :warning="conflict ? 'Otra sesión ha cambiado este diseño. El guardado automático está detenido para conservar tus cambios locales. Guarda tu versión como copia, descarga una copia local o recupera la versión guardada.' : ''"
+                :warning="conflict ? 'El guardado automático está detenido para conservar tus cambios locales. Guarda tu versión como copia, descarga una copia local o recupera la versión guardada.' : ''"
                 @dismiss="error = ''"
             >
                 <template #warning>
@@ -1132,7 +1138,7 @@ const {
                         ></div
                     >
                     <LayerPanel
-                        :inert="busy"
+                        :busy="busy"
                         v-bind="rightTabs.panelProps('layers')"
                         v-show="panel === 'layers'"
                         :layers="layers"

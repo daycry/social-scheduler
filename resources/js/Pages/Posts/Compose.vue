@@ -22,7 +22,7 @@ import { composeProps } from './compose-props';
 const props = defineProps(composeProps);
 
 // El estado vive en `useComposer` y se comparte con los componentes por provide/inject.
-providePickerUploads();
+const { uploading } = providePickerUploads();
 provideAiStatus();
 const { submit, form } = useComposer(props);
 </script>
@@ -76,6 +76,6 @@ const { submit, form } = useComposer(props);
                 </aside>
             </div>
         </div>
-        <UnsavedGuard />
+        <UnsavedGuard :uploading="uploading" />
     </ComposerLayout>
 </template>

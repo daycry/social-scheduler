@@ -296,7 +296,7 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 
 ### T-10 — Recursos del Estudio: sin autoadjuntar, desvincular y paginar
 
-El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) absorbe el trabajo pendiente. Su [ledger](../2026-12-10-gestor-de-recursos/tasks.md) registra la consulta en T-03, la desvinculación en T-08 y la integración y el cierre en T-09 y T-10.
+El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) completó esta tarea. Su [ledger](../2026-12-10-gestor-de-recursos/tasks.md) registra la consulta en T-03, la desvinculación en T-08 y la integración y el cierre en T-09 y T-10.
 
 - **Descripción**: Cada exportación se adjunta como recurso de la marca, no se puede desvincular y la lista completa viaja en cada apertura del editor y en `get_design`.
 - **Estado**: completado
@@ -310,7 +310,7 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) ab
 - **Tipo**: full-stack
 - **Archivos**: `app/Services/Studio/StudioRenderer.php`, `app/Services/Studio/StudioAvAcceptance.php`, `app/Services/Studio/StudioAssets.php`, `app/Services/Studio/StudioEditor.php`, `routes/studio.php`, `routes/studio-api.php`, `app/Mcp/Tools/AttachDesignAsset.php`, `resources/js/Studio/composables/useEditorLibrary.js`
 - **Cubre (tests)**: Tests de `StudioAssets` (desvincular con y sin uso) y E2E del panel de recursos.
-- **Verificación**: D3 implementada en la [Fase 4 del gestor](../2026-12-10-gestor-de-recursos/tasks.md#t-10--exportación-explícita-y-carga-acotada-del-estudio). T-03 aporta el cursor y T-08 la retirada por marca. ResourceDiscoveryTest comprueba 409 para el diseño vigente y 200 para el recurso libre en web, API y MCP. StudioApiMcpTest prueba dos archivos de 1.000. StudioBridgeTest, StudioRendererTest y StudioAvRegistrationTest verifican exportaciones e idempotencia. Chromium registró 304/314 antes de la corrección. La tarea queda en revisión hasta el cierre del gestor.
+- **Verificación**: D3 implementada en la [Fase 4 del gestor](../2026-12-10-gestor-de-recursos/tasks.md#t-10--exportación-explícita-y-carga-acotada-del-estudio). T-03 aporta el cursor y T-08 la retirada por marca. ResourceDiscoveryTest comprueba 409 para el diseño vigente y 200 para el recurso libre en web, API y MCP. StudioApiMcpTest prueba dos archivos de 1.000. StudioBridgeTest, StudioRendererTest y StudioAvRegistrationTest verifican exportaciones e idempotencia. Chromium pasó 320/320 en la repetición del usuario en escritorio, móvil y móvil de 360 px.
 - RED: 2026-12-11 · El editor y MCP cargaban la marca completa, la biblioteca recibía kit y los tres caminos de exportación creaban un vínculo automáticamente. Para desvinculación, véase el rojo observado de T-08 en el gestor.
 
 **Criterios de aceptación**

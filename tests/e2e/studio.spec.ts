@@ -156,6 +156,25 @@ test('Studio: undo, page ordering and portable JPEG/WebP/SVG/PDF exports retain 
         await expect(page.getByTestId('studio-layer')).toHaveCount(1);
         await page.getByRole('button', { name: 'Rehacer', exact: true }).click();
         await expect(page.getByTestId('studio-layer')).toHaveCount(2);
+        await page.getByRole('tab', { name: 'Capas', exact: true }).click();
+        const topLayer = page.getByTestId('studio-layer').first();
+        for (const [before, after] of [['Ocultar', 'Mostrar'], ['Mostrar', 'Ocultar'], ['Bloquear', 'Desbloquear'], ['Desbloquear', 'Bloquear']]) {
+            const control = topLayer.getByRole('button', { name: new RegExp('^' + before + ' ') });
+            await control.focus();
+            await control.press('Enter');
+            await expect(topLayer.getByRole('button', { name: new RegExp('^' + after + ' ') })).toBeFocused();
+        }
+        await topLayer.locator('button[aria-pressed]').click();
+        const back = page.getByRole('button', { name: 'Al fondo', exact: true });
+        await back.focus();
+        await back.press('Enter');
+        await expect(page.getByTestId('studio-layer').last().locator('button[aria-pressed]')).toHaveAttribute('aria-pressed', 'true');
+        await expect(back).toBeFocused();
+        const front = page.getByRole('button', { name: 'Al frente', exact: true });
+        await front.focus();
+        await front.press('Enter');
+        await expect(topLayer.locator('button[aria-pressed]')).toHaveAttribute('aria-pressed', 'true');
+        await expect(front).toBeFocused();
         await page.getByTestId('studio-layer').nth(0).locator('button[aria-pressed]').click();
         await page.getByRole('tab', { name: 'Propiedades', exact: true }).click();
         await page.getByLabel('Contenido del texto', { exact: true }).fill('Página original');

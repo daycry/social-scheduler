@@ -10,7 +10,6 @@ use App\Models\User;
 use App\Services\Media\ResourceBackfill;
 use App\Services\Media\ResourceLibrary;
 use App\Services\MediaUploadService;
-use App\Services\Studio\StudioAudioProbeUnavailable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -210,6 +209,26 @@ test('las reservas vacías caducan antes que los objetos transferidos', function
     expect($uploads->pruneAbandoned(24))->toBe(1)->and($empty->fresh())->toBeNull()->and($written->fresh())->not->toBeNull();
 });
 
+test('el tipo fijo del selector respeta la carpeta hasta que se busca o filtra', function ($scope, $kind) {
+    $folders = [($this->folder)('Primera'), ($this->folder)('Segunda')];
+    $ids = [];
+    foreach ($folders as $folder) {
+        foreach ([$kind, 'video'] as $type) {
+            $asset = MediaAsset::factory()->for($this->owner)->create(['kind' => $type, 'original_name' => 'Prueba']);
+            StudioAsset::create(['brand_id' => $this->brand->id, 'media_asset_id' => $asset->id]);
+            ($this->action)('move_media', ['media_id' => $asset->uuid, 'parent_id' => $folder])->assertOk();
+            if ($type === $kind) {
+                $ids[] = $asset->uuid;
+            }
+        }
+    }
+    $url = $this->base."?scope=$scope&folder_id=$folders[0]";
+    $this->getJson("$url&context_kind=$kind")->assertOk()->assertJsonCount(1, 'media')->assertJsonPath('media.0.id', $ids[0]);
+    foreach (["context_kind=$kind&search=Prueba", "kind=$kind"] as $query) {
+        expect(array_column($this->getJson("$url&$query")->assertOk()->json('media'), 'id'))->toEqualCanonicalizing($ids);
+    }
+})->with([['studio', 'audio'], ['picker', 'image']]);
+
 test('complete es repetible para audio subido desde recursos', function () {
     Storage::fake('local');
     $bytes = file_get_contents(base_path('tests/Fixtures/audio/tone.wav'));
@@ -223,10 +242,13 @@ test('complete recupera el audio de recursos tras un fallo transitorio del sonde
     $bytes = file_get_contents(base_path('tests/Fixtures/audio/tone.wav'));
     $ticket = $this->postJson($this->base.'/uploads', ['name' => 'tono.wav', 'mime' => 'audio/wav', 'size' => strlen($bytes)])->assertCreated()->json();
     $asset = MediaAsset::where('uuid', $ticket['id'])->firstOrFail();
-    Storage::disk('local')->put($asset->path, $bytes);
     $binary = config('media.ffprobe');
     config(['media.ffprobe' => 'missing-native-probe']);
-    expect(fn () => app(MediaUploadService::class)->completeClientUpload($asset))->toThrow(StudioAudioProbeUnavailable::class);
+    $this->call('PUT', $ticket['upload']['url'], [], [], [], ['HTTP_ACCEPT' => 'application/json'], $bytes)
+        ->assertServiceUnavailable()->assertJsonPath('message', 'El motor de audio no está disponible; conserva el archivo y vuelve a intentarlo.');
+    $this->postJson($ticket['complete_url'])->assertServiceUnavailable();
+    expect($asset->fresh()->status)->toBe(MediaAsset::STATUS_PENDING);
+    Storage::disk('local')->assertExists($asset->path);
     config(['media.ffprobe' => $binary]);
     expect($asset->fresh()->import_state)->toBe(['resource_upload' => true]);
     $this->postJson($ticket['complete_url'])->assertOk()->assertJsonPath('asset.status', 'listo');

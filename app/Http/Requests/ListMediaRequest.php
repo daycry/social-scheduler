@@ -18,6 +18,7 @@ class ListMediaRequest extends FormRequest
     {
         return [
             'brand_id' => ['sometimes', 'uuid'],
+            'context_kind' => ['sometimes', Rule::in(MediaListing::KINDS)],
             'scope' => ['sometimes', 'in:folder,unclassified,picker,studio'],
             'folder_id' => ['nullable', 'uuid'],
             'sort' => ['sometimes', 'in:recent,name'],

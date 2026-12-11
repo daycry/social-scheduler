@@ -2779,6 +2779,22 @@ components:
             template_fields: { type: array, items: { type: string, pattern: '^[A-Za-z_][A-Za-z0-9_]{0,63}$' }, description: Campos ASCII únicos ordenados encontrados en textos anidados; no se incluyen en el listado ligero }
             kit_reference: { type: object, nullable: true, description: Referencia de paleta/fuentes/logos al crear o aplicar el kit; no admite entradas del cliente }
             fonts: { type: array, items: { $ref: '#/components/schemas/StudioFont' }, description: "Tipografías privadas usadas por el documento, incluidas las archivadas; URLs Bearer en API y MCP" }
+            assets:
+              type: array
+              description: Recursos referenciados por el documento. Un recurso que ya no está disponible conserva su UUID.
+              items:
+                oneOf:
+                  - allOf:
+                      - $ref: '#/components/schemas/MediaAsset'
+                      - type: object
+                        properties:
+                          file_url: { type: string }
+                  - type: object
+                    additionalProperties: false
+                    required: [id, unavailable]
+                    properties:
+                      id: { type: string, format: uuid }
+                      unavailable: { type: boolean, enum: [true] }
             exports: { type: array, items: { $ref: '#/components/schemas/Export' } }
             exports_pagination: { $ref: '#/components/schemas/PaginationMeta' }
     DesignFolder:

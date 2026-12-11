@@ -104,13 +104,14 @@ export const MODULES = [
         ],
     },
     {
-        key: 'studio', label: 'Estudio', icon: 'palette', match: ['studio.*', 'canva.*', 'brands.show'],
+        key: 'studio', label: 'Estudio', icon: 'palette', match: ['studio.*', 'canva.*', 'brands.show', 'brands.resources.*'],
         when: (c) => c.has('studio.index'),
         isActive: (c) => !c.is('brands.show') || studioSection(c) === 'brand-kit',
         href: (c) => c.route('studio.index', c.q),
         side: [
             { key: 'designs', label: 'Mis diseños', icon: 'grid', match: ['studio.index', 'studio.designs.*'], isActive: (c) => studioSection(c) === 'designs', href: (c) => c.route('studio.index', c.q) },
             { key: 'templates', label: 'Plantillas de diseño', icon: 'bookmark', match: STUDIO_INDEX, isActive: (c) => studioSection(c) === 'templates', href: (c) => c.route('studio.index', { ...c.q, templates: 1 }) },
+            { key: 'resources', label: 'Recursos', icon: 'folder', match: ['brands.resources.*'], when: (c) => c.has('brands.resources.index'), href: (c) => c.brand ? c.route('brands.resources.index', c.brand.id) : null },
             { key: 'brand-kit', label: 'Identidad de marca', icon: 'palette', match: ['brands.show'], isActive: (c) => studioSection(c) === 'brand-kit', href: (c) => c.brand ? c.route('brands.show', { brand: c.brand.id, tab: 'identity' }) : null },
             { key: 'archived-designs', label: 'Papelera de diseños', icon: 'trash', match: STUDIO_INDEX, isActive: (c) => studioSection(c) === 'archived-designs', href: (c) => c.route('studio.index', { ...c.q, archived: 1 }) },
             { key: 'canva', label: 'Canva', icon: 'palette', match: ['canva.*'], when: (c) => c.has('canva.index'), href: (c) => c.brand ? c.route('canva.index', c.brand.id) : null },

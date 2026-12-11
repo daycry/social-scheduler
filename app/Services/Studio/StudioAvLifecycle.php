@@ -2,6 +2,7 @@
 
 namespace App\Services\Studio;
 
+use App\Exceptions\StorageQuotaExceeded;
 use App\Models\Studio\DesignExport;
 use App\Models\Studio\StudioAvLease;
 use App\Models\Studio\StudioAvStep;
@@ -120,7 +121,7 @@ class StudioAvLifecycle
         });
     }
 
-    public function fail(object $lease, string $code): bool
+    public function fail(object $lease, string|StorageQuotaExceeded $code): bool
     {
         return DB::transaction(function () use ($lease, $code) {
             $this->store->reserveSqliteWriter('studio_av_leases', $lease->id);
@@ -138,7 +139,7 @@ class StudioAvLifecycle
         });
     }
 
-    public function failPosition(int $id, string $generation, int $position, string $code): bool
+    public function failPosition(int $id, string $generation, int $position, string|StorageQuotaExceeded $code): bool
     {
         return DB::transaction(function () use ($id, $generation, $position, $code) {
             $this->store->reserveSqliteWriter('studio_design_exports', $id);
@@ -158,8 +159,12 @@ class StudioAvLifecycle
         });
     }
 
-    private function failureMessage(string $code): string
+    private function failureMessage(string|StorageQuotaExceeded $code): string
     {
+        if ($code instanceof StorageQuotaExceeded) {
+            return $code->getMessage();
+        }
+
         return match ($code) {
             'phase_timeout' => 'La fase superó su tiempo permitido. Reduce el tamaño o reintenta el trabajo.',
             'runtime_unavailable' => 'El entorno audiovisual no está disponible. Revisa Python, Node, Chromium, FFmpeg y los límites del worker Studio.',

@@ -6,6 +6,8 @@ use App\Models\MediaAsset;
 use App\Models\Studio\DesignExport;
 use App\Models\Studio\StudioAvLease;
 use App\Models\Studio\StudioAvWorkspace;
+use App\Models\User;
+use App\Services\MediaUploadService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -19,7 +21,11 @@ class StudioAvRegistrationState
     public function allocateRegistration(StudioAvLease $lease): MediaAsset
     {
         return DB::transaction(function () use ($lease) {
+            $this->store->reserveSqliteWriter('studio_av_leases', $lease->id);
+            $owner = User::where('id', StudioAvWorkspace::withoutUserScope()->select('user_id')->whereKey($lease->workspace_id))
+                ->lockForUpdate()->firstOrFail();
             [$export, $workspace] = $this->lockRegistrationLease($lease);
+            abort_unless($owner->id === $export->user_id, 404);
             $source = $this->registrationSource($export);
             $result = $source->result;
             $kind = $export->format === 'mp4' ? MediaAsset::KIND_VIDEO : MediaAsset::KIND_IMAGE;
@@ -36,6 +42,7 @@ class StudioAvRegistrationState
                 throw ValidationException::withMessages(['export' => ['La copia final supera el presupuesto de almacenamiento del trabajo.']]);
             }
             $disk = (string) config('filesystems.media', 'local');
+            app(MediaUploadService::class)->reserve($owner, $result['size']);
             $media = new MediaAsset;
             $media->forceFill(['user_id' => $export->user_id, 'disk' => $disk,
                 'path' => 'media/'.$export->user_id.'/studio-'.$workspace->uuid.'.'.$export->format,
@@ -56,6 +63,7 @@ class StudioAvRegistrationState
     public function bindRegistrationLocation(StudioAvLease $lease, array $location): void
     {
         DB::transaction(function () use ($lease, $location) {
+            $this->store->reserveSqliteWriter('studio_av_leases', $lease->id);
             [, $workspace] = $this->lockRegistrationLease($lease);
             $receipt = $workspace->media_receipt;
             if (! $receipt || $receipt['media_id'] !== $workspace->media_id || $receipt['state'] !== 'active'
@@ -100,7 +108,6 @@ class StudioAvRegistrationState
     /** @return array{DesignExport, StudioAvWorkspace} */
     private function lockRegistrationLease(StudioAvLease $lease): array
     {
-        $this->store->reserveSqliteWriter('studio_av_leases', $lease->id);
         [$export, $workspace, $current] = $this->store->activeLease($lease);
         if (! $current || $current->phase !== 'register') {
             throw (new ModelNotFoundException)->setModel(StudioAvLease::class, [$lease->id]);

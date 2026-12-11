@@ -45,6 +45,7 @@ use App\Mcp\Tools\ManageDesignCollaboration;
 use App\Mcp\Tools\ManageDesignExport;
 use App\Mcp\Tools\ManageDesignFolder;
 use App\Mcp\Tools\ManagePostSeries;
+use App\Mcp\Tools\ManageResources;
 use App\Mcp\Tools\ManageSavedTexts;
 use App\Mcp\Tools\ManageSite;
 use App\Mcp\Tools\ManageSmartLink;
@@ -167,5 +168,6 @@ class SchedulerServer extends Server
         GetAds::class,
         ManageSmartLink::class,
         DeleteMedia::class,
+        ManageResources::class,
     ];
 }

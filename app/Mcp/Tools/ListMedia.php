@@ -2,10 +2,10 @@
 
 namespace App\Mcp\Tools;
 
+use App\Http\Requests\ListMediaRequest;
 use App\Mcp\Abilities;
 use App\Models\User;
 use App\Services\MediaListing;
-use App\Support\CursorPage;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -30,8 +30,13 @@ class ListMedia extends SchedulerTool
     public function schema(JsonSchema $schema): array
     {
         return [
+            'brand_id' => $schema->string()->format('uuid')->description('Marca propietaria de la biblioteca'),
+            'folder_id' => $schema->string()->format('uuid')->description('Carpeta, en raíz si se omite'),
+            'scope' => $schema->string()->enum(['folder', 'unclassified', 'picker']),
+            'sort' => $schema->string()->enum(['recent', 'name']),
+            'search' => $schema->string(),
             'status' => $schema->string()->enum(['listo', 'pendiente', 'invalido', 'todos'])->description('Estado a listar (por defecto listo). pendiente = importaciones en curso con su progreso; invalido = fallidas con su motivo'),
-            'kind' => $schema->string()->enum(MediaListing::KINDS)->description('Tipo a listar; por defecto imagen y video (lo publicable). pdf = documentos de la biblioteca (no se publican)'),
+            'kind' => $schema->string()->enum(MediaListing::KINDS)->description('Con marca se incluyen imágenes, vídeos, audios y PDF. El selector solo ofrece imágenes y vídeos.'),
             'limit' => $schema->integer()->description('Cuantas devolver (1-100, por defecto 50)'),
             'cursor' => $schema->string()->description('Cursor opaco: el next_cursor de la pagina anterior'),
         ];
@@ -39,8 +44,8 @@ class ListMedia extends SchedulerTool
 
     protected function run(Request $request, User $user): array
     {
-        $request->validate(CursorPage::RULES);
+        $filters = $request->validate(ListMediaRequest::queryRules());
 
-        return app(MediaListing::class)->page($user, $request->get('status'), $request->get('limit'), $request->get('cursor'), kind: $request->get('kind'));
+        return app(MediaListing::class)->page($user, $request->get('status'), $request->get('limit'), $request->get('cursor'), kind: $request->get('kind'), filters: $filters);
     }
 }

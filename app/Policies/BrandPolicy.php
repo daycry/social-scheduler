@@ -5,10 +5,17 @@ namespace App\Policies;
 use App\Models\Brand;
 use App\Models\User;
 use App\Support\Ownership;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Support\Facades\Log;
 
 class BrandPolicy
 {
+    public function manageResources(User $user, Brand $brand): Response
+    {
+        return $this->owns($user, $brand, 'manageResources')
+            ? Response::allow() : Response::denyAsNotFound();
+    }
+
     public function viewAny(User $user): bool
     {
         return true;

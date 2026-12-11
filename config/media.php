@@ -1,6 +1,11 @@
 <?php
 
+$uploadUrlMinutes = (int) env('MEDIA_UPLOAD_URL_TTL', 120);
+
 return [
+    'reservation_ttl_hours' => (int) env('MEDIA_RESERVATION_TTL_HOURS', max(3, (int) ceil($uploadUrlMinutes / 60) + 1)),
+
+    'quota_bytes' => (int) env('MEDIA_QUOTA_BYTES', 20 * 1024 ** 3),
 
     /* Tipos MIME aceptados al subir (se vuelven a comprobar con el contenido real al finalizar). */
     'allowed_mimes' => [
@@ -8,10 +13,10 @@ return [
         'video' => ['video/mp4', 'video/quicktime'],
     ],
 
-    /* PDF: solo entra en la biblioteca desde el export de Canva (T-27); nunca es media publicable en redes. */
+    /* Los PDF de Canva y Recursos se guardan como documentos de la biblioteca. */
     'allowed_pdf_mimes' => ['application/pdf'],
 
-    // Audio is admitted only through the brand-scoped Studio upload service.
+    // El Estudio y Recursos admiten audio en el ámbito de una marca.
     'allowed_audio_mimes' => ['audio/mpeg', 'audio/wav', 'audio/mp4', 'audio/aac', 'audio/ogg'],
 
     /* Tamano maximo de subida (bytes). Los limites por red/tipo viven en config/media_specs.php. */
@@ -38,7 +43,7 @@ return [
     'pending_ttl_hours' => (int) env('MEDIA_PENDING_TTL_HOURS', 24),
 
     /* Vigencia (minutos) de las URLs prefirmadas de subida y de las URLs que reciben las redes. */
-    'upload_url_ttl' => (int) env('MEDIA_UPLOAD_URL_TTL', 120),
+    'upload_url_ttl' => $uploadUrlMinutes,
     'public_url_ttl' => (int) env('MEDIA_PUBLIC_URL_TTL', 720),
 
     /* Binario de ffprobe (requisito de despliegue para leer duracion/fps/codec de los videos). */

@@ -557,3 +557,23 @@ test('la pasada deja un latido (runs) que la UI usa para distinguir una cola par
 
     expect($asset->fresh()->toPublicArray()['runs'])->toBe(1);
 });
+
+test('la importación remota respeta el espacio reservado por otras subidas', function () {
+    $body = importJpeg();
+    config(['media.quota_bytes' => strlen($body)]);
+    app(MediaUploadService::class)->initiate($this->user, 'otra.png', 'image/png', 10);
+    Http::fake(['cdn.example.com/*' => Http::response($body, 200, jpegHeaders(strlen($body)))]);
+    $asset = startImport('https://cdn.example.com/foto.jpg');
+    expect($asset->status)->toBe(MediaAsset::STATUS_INVALID)->and($asset->error)->toContain('GB', 'liberar espacio');
+    expect(Storage::disk('local')->allFiles('media'))->toBe([]);
+});
+
+test('una importación con la cuota agotada se rechaza antes de encolar la descarga', function () {
+    Queue::fake();
+    config(['media.quota_bytes' => 100]);
+    $uploads = app(MediaUploadService::class);
+    $uploads->initiate($this->user, 'pendiente.png', 'image/png', 100);
+    expect(fn () => $uploads->importFromUrl($this->user, 'https://cdn.example.com/foto.jpg'))->toThrow(InvalidArgumentException::class, 'cuota');
+    Queue::assertNotPushed(ImportRemoteMedia::class);
+    expect(MediaAsset::ownedBy($this->user)->count())->toBe(1);
+});

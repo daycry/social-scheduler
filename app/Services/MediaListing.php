@@ -2,9 +2,14 @@
 
 namespace App\Services;
 
+use App\Models\Brand;
 use App\Models\MediaAsset;
+use App\Models\Studio\StudioAsset;
 use App\Models\User;
+use App\Services\Media\ResourceLibrary;
+use App\Services\Studio\StudioAssets;
 use App\Support\CursorPage;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 /** Listado de la media de un usuario con el contrato de cursor comun: lo comparten la web, la API v1 y el MCP. */
@@ -18,14 +23,14 @@ class MediaListing
     public const STATUSES = [MediaAsset::STATUS_READY, MediaAsset::STATUS_PENDING, MediaAsset::STATUS_INVALID, 'todos'];
 
     /** Filtro por tipo. Sin él se listan solo los publicables (imagen y video); `pdf` es la biblioteca de documentos de Canva, que no se publica en ninguna red. */
-    public const KINDS = [MediaAsset::KIND_IMAGE, MediaAsset::KIND_VIDEO, MediaAsset::KIND_PDF];
+    public const KINDS = [MediaAsset::KIND_IMAGE, MediaAsset::KIND_VIDEO, MediaAsset::KIND_PDF, MediaAsset::KIND_AUDIO];
 
     /**
      * @return array{media: list<array<string, mixed>>, has_more: bool, next_cursor: ?string}
      *
      * @throws InvalidArgumentException si `status` no es uno de STATUSES o `kind` no es uno de KINDS
      */
-    public function page(User $user, ?string $status = null, mixed $limit = null, mixed $cursor = null, bool $web = false, ?string $kind = null): array
+    public function page(User $user, ?string $status = null, mixed $limit = null, mixed $cursor = null, bool $web = false, ?string $kind = null, array $filters = []): array
     {
         $status ??= MediaAsset::STATUS_READY;
         if (! in_array($status, self::STATUSES, true)) {
@@ -33,16 +38,63 @@ class MediaListing
         }
 
         if ($kind !== null && ! in_array($kind, self::KINDS, true)) {
-            throw new InvalidArgumentException('kind debe ser image, video o pdf.');
+            throw new InvalidArgumentException('kind debe ser image, video, audio o pdf.');
         }
 
-        $query = MediaAsset::ownedBy($user->id)->whereIn('kind', $kind === null ? [MediaAsset::KIND_IMAGE, MediaAsset::KIND_VIDEO] : [$kind]);
+        $brand = isset($filters['brand_id']) ? Brand::ownedBy($user)->where('uuid', $filters['brand_id'])->firstOrFail() : null;
+        $scope = $filters['scope'] ?? 'folder';
+        if ((! $brand && (isset($filters['scope']) || isset($filters['folder_id']))) || ($scope !== 'folder' && isset($filters['folder_id']))) {
+            throw ValidationException::withMessages(['scope' => ['Elige una marca y usa folder para consultar una carpeta.']]);
+        }
+        $folder = $brand ? app(ResourceLibrary::class)->destination($brand, $filters['folder_id'] ?? null) : null;
+        $sort = $filters['sort'] ?? 'recent';
+        $kinds = $brand && $scope !== 'picker' ? self::KINDS : [MediaAsset::KIND_IMAGE, MediaAsset::KIND_VIDEO];
+        $query = MediaAsset::ownedBy($user)->whereIn('kind', $kind === null ? $kinds : [$kind]);
+        if ($scope === 'picker') {
+            $query->whereIn('kind', [MediaAsset::KIND_IMAGE, MediaAsset::KIND_VIDEO]);
+        }
+        if ($brand) {
+            $links = StudioAsset::ownedBy($user)->select('media_asset_id');
+            if ($scope === 'unclassified') {
+                $query->whereNotIn('id', $links);
+            } else {
+                $links->where('brand_id', $brand->id);
+                if ($scope === 'folder') {
+                    $links->where('folder_id', $folder?->id);
+                }
+                if ($scope !== 'picker' || $sort === 'name') {
+                    $query->whereIn('id', $links);
+                }
+            }
+        }
+        $search = $filters['search'] ?? '';
+        if ($search !== '') {
+            $query->whereRaw("lower(original_name) LIKE ? ESCAPE '!'", ['%'.strtr(mb_strtolower($search), ['!' => '!!', '%' => '!%', '_' => '!_']).'%']);
+        }
         if ($status !== 'todos') {
             $query->where('status', $status);
         }
-        [$rows, $page] = CursorPage::fetch($query->latest('id'), $limit, $cursor, 'media:u'.$user->id);
+        if ($sort === 'name') {
+            $query->orderBy('original_name')->orderBy('id');
+        } elseif ($scope === 'picker') {
+            $query->join('studio_assets as picker_link', 'picker_link.media_asset_id', '=', 'media_assets.id')
+                ->where('picker_link.brand_id', $brand->id)->where('picker_link.user_id', $user->id)
+                ->select('media_assets.*', 'picker_link.id as link_id')->orderByDesc('link_id');
+        } else {
+            $query->latest('id');
+        }
+        $binding = json_encode([$user->id, $brand?->uuid, $scope, $folder?->uuid, $sort, $kind, $status, $filters['search'] ?? ''], JSON_THROW_ON_ERROR);
+        [$rows, $page] = CursorPage::fetch($query, $limit, $cursor, 'media:'.hash('sha256', $binding));
 
-        return ['media' => $rows->map(fn (MediaAsset $m) => self::present($m, $web))->values()->all()] + $page;
+        $media = $rows->map(function (MediaAsset $asset) use ($web, $brand, $scope) {
+            if ($web && $brand && $scope !== 'unclassified') {
+                return app(StudioAssets::class)->present($brand, $asset);
+            }
+
+            return self::present($asset, $web) + ($web && $brand ? ['resource_thumbnail_url' => $asset->thumbnailUrl()] : []);
+        });
+
+        return ['media' => $media->values()->all()] + $page;
     }
 
     /**

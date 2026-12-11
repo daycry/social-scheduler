@@ -1053,6 +1053,282 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /brands/{brand}/resources:
+    parameters:
+      - $ref: "#/components/parameters/Brand"
+    get:
+      operationId: listBrandResources
+      summary: Consultar los recursos y las carpetas de la marca
+      tags:
+        - Media
+      description: media:read. La primera página incluye folders (id, name, parent_id) y quota (used, limit en bytes). La carpeta omitida indica la raíz. En scope=picker se omiten el árbol y la cuota, y recent ordena por el vínculo más reciente.
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+        - name: folder_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: scope
+          in: query
+          schema:
+            type: string
+            enum:
+              - folder
+              - unclassified
+              - picker
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum:
+              - recent
+              - name
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 150
+        - name: kind
+          in: query
+          schema:
+            type: string
+            enum:
+              - image
+              - video
+              - pdf
+              - audio
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum:
+              - listo
+              - pendiente
+              - invalido
+              - todos
+            default: listo
+      responses:
+        "200":
+          description: Primera página con árbol, ruta de ancestros y cuota. Las siguientes contienen solo la página.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/MediaPage"
+                  - type: object
+                    properties:
+                      folders:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/ResourceFolder"
+                      path:
+                        type: array
+                        maxItems: 6
+                        items:
+                          $ref: "#/components/schemas/ResourceFolder"
+                      quota:
+                        type: object
+                        required:
+                          - used
+                          - limit
+                        properties:
+                          used:
+                            type: integer
+                            minimum: 0
+                          limit:
+                            type: integer
+                            minimum: 0
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/MissingAbility"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /brands/{brand}/resources/actions:
+    parameters:
+      - $ref: "#/components/parameters/Brand"
+    post:
+      operationId: manageBrandResources
+      summary: Organizar carpetas y archivos
+      tags:
+        - Media
+      description: resources:write. folder_id o media_id identifica el origen. parent_id indica el destino (null para raíz). Borrar una carpeta ocupada exige confirmed y promueve el contenido directo. attach vincula un archivo sin clasificar y se puede reintentar con el mismo UUID. El nombre cambia en todas las marcas y publicaciones que usan este archivo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - action
+              properties:
+                action:
+                  type: string
+                  enum:
+                    - create_folder
+                    - move_folder
+                    - rename_folder
+                    - delete_folder
+                    - move_media
+                    - rename_media
+                    - attach
+                folder_id:
+                  type: string
+                  format: uuid
+                media_id:
+                  type: string
+                  format: uuid
+                parent_id:
+                  type: string
+                  nullable: true
+                  format: uuid
+                name:
+                  type: string
+                  maxLength: 200
+                  description: Nombre sin barras ni caracteres de control. Para carpetas el máximo es 150.
+                confirmed:
+                  type: boolean
+      responses:
+        "200":
+          description: Cambio guardado
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - id
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+        "403":
+          $ref: "#/components/responses/MissingAbility"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Conflicto al organizar una carpeta
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /brands/{brand}/resources/uploads:
+    parameters:
+      - $ref: "#/components/parameters/Brand"
+    post:
+      operationId: startBrandResourceUpload
+      summary: Reservar espacio para una subida a carpeta
+      tags:
+        - Media
+      description: resources:upload. Reserva la cuota del propietario antes de transferir. Usa el ticket con el transporte de media (media:write en rutas REST). Después de la validación envía attach a resources/actions con resources:write. DELETE /media/{asset} cancela la reserva. Una reserva vacía caduca por defecto a las 3 horas (MEDIA_RESERVATION_TTL_HOURS). El valor predeterminado deja al menos una hora de margen tras la vigencia de la URL de subida. El PUT local reinicia ese plazo al empezar. Las subidas con bytes transferidos siguen el plazo de limpieza de pendientes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+                - mime
+                - size
+              properties:
+                name:
+                  type: string
+                  maxLength: 200
+                  description: Nombre de archivo sin barras ni caracteres de control.
+                mime:
+                  type: string
+                size:
+                  type: integer
+                  minimum: 1
+                folder_id:
+                  type: string
+                  format: uuid
+      responses:
+        "201":
+          description: Reserva aceptada. El vínculo solo se crea al ejecutar attach.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - id
+                  - asset
+                  - upload
+                  - complete_url
+                  - attach
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  asset:
+                    $ref: "#/components/schemas/MediaAsset"
+                  upload:
+                    type: object
+                    required:
+                      - mode
+                    properties:
+                      mode:
+                        type: string
+                        enum:
+                          - local
+                          - single
+                          - multipart
+                      url:
+                        type: string
+                      headers:
+                        type: object
+                        additionalProperties:
+                          type: string
+                      part_size:
+                        type: integer
+                      parts:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                            - number
+                            - url
+                          properties:
+                            number:
+                              type: integer
+                            url:
+                              type: string
+                  complete_url:
+                    type: string
+                  attach:
+                    type: object
+                    required:
+                      - action
+                      - media_id
+                      - parent_id
+                    properties:
+                      action:
+                        type: string
+                        enum:
+                          - attach
+                      media_id:
+                        type: string
+                        format: uuid
+                      parent_id:
+                        type: string
+                        format: uuid
+                        nullable: true
+        "403":
+          $ref: "#/components/responses/MissingAbility"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: La carpeta ha desaparecido
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /media:
     get:
       operationId: listMedia
@@ -1062,11 +1338,46 @@ paths:
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
         - { name: status, in: query, schema: { type: string, enum: [listo, pendiente, invalido, todos], default: listo } }
-        - { name: kind, in: query, schema: { type: string, enum: [image, video, pdf] } }
+        - { name: kind, in: query, schema: { type: string, enum: [image, video, pdf, audio] } }
+        - name: brand_id
+          in: query
+          description: Limita a la biblioteca de una marca propia e incluye todos los tipos
+          schema:
+            type: string
+            format: uuid
+        - name: scope
+          in: query
+          description: "Con marca: folder (raíz por defecto), unclassified (sin vínculos en ninguna marca) o picker (imágenes y vídeos de cualquier carpeta)."
+          schema:
+            type: string
+            enum:
+              - folder
+              - unclassified
+              - picker
+        - name: folder_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: sort
+          in: query
+          description: El cursor queda ligado al orden y los filtros con desempate único
+          schema:
+            type: string
+            enum:
+              - recent
+              - name
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 150
       responses:
         '200': { description: Página de media, content: { application/json: { schema: { $ref: '#/components/schemas/MediaPage' } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/MissingAbility' }
+        '404': { description: La marca indicada por brand_id no existe o pertenece a otro propietario. }
+        '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
     post:
@@ -1578,6 +1889,21 @@ components:
         source: { type: string, nullable: true }
         bytes: { type: integer, nullable: true, description: "Progreso de una importación" }
         total: { type: integer, nullable: true }
+    ResourceFolder:
+      type: object
+      required:
+        - id
+        - name
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        parent_id:
+          type: string
+          format: uuid
+          nullable: true
     MediaPage:
       allOf:
         - $ref: '#/components/schemas/CursorPage'

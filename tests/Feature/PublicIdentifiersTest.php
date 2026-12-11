@@ -173,7 +173,7 @@ test('public identifiers cover the MCP read catalogue and every API v1 GET route
         array_push($tools, ...$page['tools']);
         $cursor = $page['nextCursor'] ?? null;
     } while ($cursor !== null);
-    expect(array_unique(array_column($tools, 'name')))->toHaveCount(66);
+    expect(array_unique(array_column($tools, 'name')))->toHaveCount(67);
     foreach ($tools as $tool) {
         assertModelUuidSchema($tool['inputSchema'], $tool['name']);
     }
@@ -197,6 +197,7 @@ test('public identifiers cover the MCP read catalogue and every API v1 GET route
         'list_comments' => [$brandArg],
         'list_designs' => [$brandArg + ['folder_id' => $folder->uuid]],
         'list_media' => [[]],
+        'manage_resources' => [$brandArg + ['action' => 'list_folders']],
         'list_pending_approvals' => [[]],
         'preview_design' => [['design_id' => $design->uuid]],
         'search_instagram_audio' => [['account_id' => $account->uuid]],

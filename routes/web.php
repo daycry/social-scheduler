@@ -34,12 +34,14 @@ use App\Http\Controllers\PushSubscriptionController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ReportScheduleController;
 use App\Http\Controllers\ReportTemplateController;
+use App\Http\Controllers\ResourceController;
 use App\Http\Controllers\SavedTextController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\Studio\StudioExportDownloadController;
 use App\Http\Controllers\Studio\StudioThumbnailController;
 use App\Http\Controllers\SystemStatusController;
 use App\Http\Controllers\WebhookController;
+use App\Http\Middleware\AuditResourceFailure;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -136,6 +138,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Compositor de publicaciones (T-23).
     Route::get('brands/{brand}/posts/create', [PostController::class, 'create'])->whereUuid('brand')->name('brands.posts.create');
     Route::post('brands/{brand}/posts', [PostController::class, 'store'])->middleware('throttle:publish-now')->whereUuid('brand')->name('brands.posts.store');
+    Route::get('brands/{brand}/resources', [ResourceController::class, 'index'])->whereUuid('brand')->middleware(AuditResourceFailure::class)->name('brands.resources.index');
+    Route::post('brands/{brand}/resources/actions', [ResourceController::class, 'action'])->whereUuid('brand')->middleware(AuditResourceFailure::class)->name('brands.resources.action');
+    Route::post('brands/{brand}/resources/uploads', [ResourceController::class, 'upload'])->whereUuid('brand')->middleware('throttle:api.media.store')->middleware(AuditResourceFailure::class)->name('brands.resources.upload');
+
     Route::post('brands/{brand}/posts/resources', [PostController::class, 'linkResource'])->whereUuid('brand')->name('brands.posts.resources.store');
     Route::post('brands/{brand}/posts/validate', [PostController::class, 'validatePost'])->whereUuid('brand')->name('brands.posts.validate');
     // Importacion masiva por CSV (T-83): vista previa sin crear nada y confirmacion de un solo uso.

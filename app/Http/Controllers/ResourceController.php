@@ -1,0 +1,66 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\ListMediaRequest;
+use App\Http\Requests\ResourceActionRequest;
+use App\Http\Requests\ResourceUploadRequest;
+use App\Models\Brand;
+use App\Services\AuditLog;
+use App\Services\Media\ResourceLibrary;
+use App\Services\Media\ResourceUploads;
+use App\Services\MediaListing;
+use App\Services\MediaUploadService;
+use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
+use Illuminate\Http\JsonResponse;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class ResourceController extends Controller
+{
+    use AuthorizesRequests;
+
+    public function __construct(private ResourceLibrary $library, private AuditLog $audit) {}
+
+    public function index(ListMediaRequest $request, Brand $brand, MediaListing $listing, MediaUploadService $uploads): Response|JsonResponse
+    {
+        $this->authorize('manageResources', $brand);
+        $user = $request->user();
+        $filters = ['brand_id' => $brand->uuid] + $request->validated();
+        $web = ! $request->routeIs('api.*');
+        $page = $listing->page($user, $filters['status'] ?? null, $filters['limit'] ?? null, $filters['cursor'] ?? null, $web, $filters['kind'] ?? null, $filters);
+        if (($filters['scope'] ?? '') !== 'picker' && empty($filters['cursor'])) {
+            $page['path'] = $this->library->ancestors($brand, $this->library->destination($brand, $filters['folder_id'] ?? null));
+            $page['folders'] = $this->library->folders($brand);
+            $page['quota'] = $uploads->quota($user);
+            if (! $web || ! $request->ajax() || $request->header('X-Inertia')) {
+                $this->audit->record($user, 'list_resource_folders', AuditLog::OK, 'brand', $brand->uuid, channel: $web ? 'web' : 'api', brandId: $brand->id);
+            }
+        }
+        if (! $web || $request->expectsJson()) {
+            return response()->json($page);
+        }
+
+        return Inertia::render('Resources/Index', ['brand' => ['id' => $brand->uuid, 'name' => $brand->name], 'initial' => $page, 'filters' => $filters]);
+    }
+
+    public function action(ResourceActionRequest $request, Brand $brand): JsonResponse
+    {
+        $this->authorize('manageResources', $brand);
+        $data = $request->validated();
+        $result = $this->library->change($request->user(), $brand, $data);
+        $this->audit->record($request->user(), $data['action'], AuditLog::OK, 'resource', $result['id'], channel: $request->routeIs('api.*') ? 'api' : 'web', brandId: $brand->id);
+
+        return response()->json($result);
+    }
+
+    public function upload(ResourceUploadRequest $request, Brand $brand, ResourceUploads $uploads): JsonResponse
+    {
+        $this->authorize('manageResources', $brand);
+        $web = ! $request->routeIs('api.*');
+        $result = $uploads->start($request->user(), $brand, $request->validated(), $web);
+        $this->audit->record($request->user(), 'upload_resource', AuditLog::OK, 'media', $result['id'], channel: $web ? 'web' : 'api', brandId: $brand->id);
+
+        return response()->json($result, 201);
+    }
+}

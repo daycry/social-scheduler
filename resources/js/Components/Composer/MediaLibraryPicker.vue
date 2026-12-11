@@ -2,50 +2,53 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import BaseDialog from '@/Components/BaseDialog.vue';
 import MediaThumbnail from '@/Components/MediaThumbnail.vue';
-import { studioRequest } from '@/Studio/api';
+import { useResourcePage } from '@/Composables/useResourcePage';
 
 const props = defineProps({
-    brandId: String, selectedIds: Array, returnFocusTo: Object,
+    brandId: String,
+    selectedIds: Array,
+    returnFocusTo: Object,
     filterAsset: Function,
     emptyMessage: { type: String, default: 'La marca todavía no tiene imágenes ni vídeos en Recursos.' },
 });
 const emit = defineEmits(['select', 'close']);
-const assets = ref([]);
 const query = ref('');
 const searchInput = ref(null);
-const loading = ref(false);
-const error = ref('');
-let request = null;
+const { assets, loading, error, cursor, refresh, more, abort } = useResourcePage(
+    () => route('brands.resources.index', props.brandId),
+    () => ({
+        scope: 'picker',
+        ...(props.filterAsset ? { kind: 'image' } : {}),
+        ...(query.value.trim() ? { search: query.value.trim() } : {}),
+    }),
+);
 
 const visibleAssets = computed(() => {
-    const search = query.value.trim().toLocaleLowerCase();
-    return assets.value.filter(asset => ['image', 'video'].includes(asset.kind)
-        && (!props.filterAsset || props.filterAsset(asset)) && asset.name.toLocaleLowerCase().includes(search));
+    return assets.value.filter(
+        (asset) =>
+            ['image', 'video'].includes(asset.kind) &&
+            (!props.filterAsset || props.filterAsset(asset)),
+    );
 });
-
-async function load() {
-    request?.abort();
-    const current = new AbortController();
-    request = current;
-    loading.value = true;
-    error.value = '';
-    try {
-        const result = await studioRequest('GET', route('studio.assets.index', props.brandId), undefined, { signal: current.signal });
-        if (!current.signal.aborted) assets.value = result.assets;
-    } catch (failure) {
-        if (!current.signal.aborted) error.value = failure.message;
-    } finally {
-        if (!current.signal.aborted) loading.value = false;
-    }
-}
 
 function retry() {
     searchInput.value?.focus();
-    return load();
+    return cursor.value ? more() : refresh();
 }
 
-onMounted(load);
-onBeforeUnmount(() => request?.abort());
+let timer;
+function searchChanged() {
+    clearTimeout(timer);
+    abort();
+    cursor.value = null;
+    loading.value = true;
+    timer = setTimeout(() => refresh(true), 200);
+}
+onMounted(refresh);
+onBeforeUnmount(() => {
+    clearTimeout(timer);
+    abort();
+});
 </script>
 
 <template>
@@ -65,11 +68,14 @@ onBeforeUnmount(() => request?.abort());
             id="media-library-search"
             ref="searchInput"
             v-model="query"
+            @input="searchChanged"
             data-dialog-initial-focus
             type="search"
             class="field w-full"
         />
-        <p v-if="loading" role="status" class="mt-3 text-sm text-foreground-muted">Cargando archivos…</p>
+        <p v-if="loading && !assets.length" role="status" class="mt-3 text-sm text-foreground-muted"
+            >Cargando archivos…</p
+        >
         <div v-else-if="error" class="mt-3">
             <p role="alert" class="text-sm text-danger">{{ error }}</p>
             <button type="button" class="btn-secondary mt-2" @click="retry">Reintentar</button>
@@ -77,7 +83,16 @@ onBeforeUnmount(() => request?.abort());
         <p v-else-if="!visibleAssets.length" role="status" class="mt-3 text-sm text-foreground-muted">
             {{ query ? 'No hay archivos con ese nombre.' : emptyMessage }}
         </p>
-        <ul v-else class="mt-3 grid max-h-72 grid-cols-2 gap-3 overflow-y-auto sm:grid-cols-3">
+        <ul
+            v-if="visibleAssets.length"
+            @scroll="
+                (event) => {
+                    const el = event.currentTarget;
+                    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 16) more();
+                }
+            "
+            class="mt-3 grid max-h-72 grid-cols-2 gap-3 overflow-y-auto sm:grid-cols-3"
+        >
             <li v-for="asset in visibleAssets" :key="asset.id" class="min-w-0">
                 <button
                     type="button"
@@ -91,5 +106,8 @@ onBeforeUnmount(() => request?.abort());
                 </button>
             </li>
         </ul>
+        <button v-if="cursor" type="button" class="btn-secondary mt-3" :disabled="loading" @click="more"
+            >Cargar más</button
+        >
     </BaseDialog>
 </template>

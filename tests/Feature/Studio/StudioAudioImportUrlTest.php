@@ -88,7 +88,7 @@ test('Studio audio preserves the import failure when deleting the failed upload 
     Http::fake([$url => Http::response(file_get_contents(base_path('tests/Fixtures/audio/tone.wav')), 200, ['Content-Type' => 'audio/wav'])]);
     $original = ValidationException::withMessages(['audio' => ['Falló el guardado del audio.']]);
     $cleanup = new RuntimeException('Falló la limpieza del audio.');
-    $this->mock(StudioAudioFiles::class, function ($files) use ($original, $cleanup) {
+    $this->partialMock(StudioAudioFiles::class, function ($files) use ($original, $cleanup) {
         $files->shouldReceive('stageImported')->once()->andThrow($original);
         $files->shouldReceive('deletePending')->once()->andThrow($cleanup);
     });
@@ -192,3 +192,11 @@ test('Studio audio MCP uses a bounded server-side PUT for private R2 imports', f
     expect($data['asset'])->toMatchArray(['status' => MediaAsset::STATUS_READY, 'audio_codec' => 'pcm_s16le'])
         ->and($remote->objects->getArrayCopy())->toBe([$asset->path => $bytes]);
 })->with(['ready' => false, 'storage failure' => true]);
+
+test('la importación de audio rechaza el exceso de cuota sin crear medios', function () {
+    config(['media.quota_bytes' => 100]);
+    $url = 'https://audio.example.test/tone.wav';
+    Http::fake([$url => Http::response(file_get_contents(base_path('tests/Fixtures/audio/tone.wav')), 200, ['Content-Type' => 'audio/wav'])]);
+    [$error, $data] = $this->callTool($this->key, 'manage_studio_audio', ['action' => 'import_url', 'brand_id' => $this->brand->uuid, 'url' => $url]);
+    expect($error)->toBeTrue()->and($data)->toContain('cuota')->and(MediaAsset::count())->toBe(0);
+});

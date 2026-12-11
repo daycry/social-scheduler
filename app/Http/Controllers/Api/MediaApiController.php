@@ -31,7 +31,7 @@ class MediaApiController extends ApiController
     {
         $data = $request->validated();
 
-        return $this->respond($request, 'list_media', 'media', null, fn () => $this->listing->page($request->user(), $data['status'] ?? null, $data['limit'] ?? null, $data['cursor'] ?? null, kind: $data['kind'] ?? null));
+        return $this->respond($request, 'list_media', 'media', null, fn () => $this->listing->page($request->user(), $data['status'] ?? null, $data['limit'] ?? null, $data['cursor'] ?? null, kind: $data['kind'] ?? null, filters: $data));
     }
 
     public function show(Request $request, string $asset): JsonResponse

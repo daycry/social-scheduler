@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
+use Symfony\Component\Yaml\Yaml;
 use Tests\Support\McpClient;
 
 uses(McpClient::class);
@@ -272,7 +273,7 @@ test('Studio MCP: create_design advertises preset keys and sizes without relaxin
         ->and($properties['template']['enum'])->toContain('educativo-carrusel')
         ->and($properties['template']['description'])->toContain('educativo-carrusel (Carrusel educativo')
         ->and($create['inputSchema']['required'])->not->toContain('document')
-        ->and($tools)->toHaveCount(66);
+        ->and($tools)->toHaveCount(67);
     $presets = app(StudioPresets::class)->all();
     expect($properties['preset']['enum'])->toBe(array_column($presets, 'key'))
         ->and($properties['document']['required'])->not->toContain('width', 'height')
@@ -365,21 +366,18 @@ test('Studio API contract: nullable properties emitted by real responses agree w
     $export = $this->postJson('/api/v1/designs/'.$this->design->uuid.'/exports', ['revision' => 1, 'format' => 'png', 'pages' => ['page_1']], studioApiHeaders($this->key))->assertAccepted()->json();
     $kit = $this->putJson('/api/v1/brands/'.$this->brand->uuid.'/brand-kit', ['guidelines' => null, 'voice' => null], studioApiHeaders($this->key))->assertOk()->json();
     $design = $this->getJson('/api/v1/designs/'.$this->design->uuid, studioApiHeaders($this->key))->assertOk()->json();
-    $source = file_get_contents(base_path('docs/api/openapi.yaml'));
-    // Contract regression for nullable fields: inspect the canonical inline property declarations,
-    // then validate the values actually returned by the endpoint, rather than fabricated samples.
+    $schemas = Yaml::parseFile(base_path('docs/api/openapi.yaml'))['components']['schemas'];
     foreach ([['Export', $export, ['media_ids', 'error', 'download_url']], ['BrandKit', $kit, ['guidelines', 'voice']], ['CreateDesign', $design, ['folder_id']]] as [$component, $response, $fields]) {
-        expect(preg_match('/^    '.preg_quote($component, '/').':\R(.*?)(?=^    [A-Za-z]|\z)/ms', $source, $block))->toBe(1);
         foreach ($fields as $field) {
-            expect(array_key_exists($field, $response))->toBeTrue();
-            expect(preg_match('/^        '.preg_quote($field, '/').':\s*\{([^\r\n]+)\}/m', $block[1], $property))->toBe(1);
+            expect($response)->toHaveKey($field);
+            $property = $schemas[$component]['properties'][$field];
             if ($response[$field] === null) {
-                expect(preg_match('/\bnullable:\s*true\b/', $property[1]))->toBe(1, $component.'.'.$field.' rejects a null emitted by the real API');
+                expect($property['nullable'] ?? false)->toBeTrue($component.'.'.$field.' rechaza un null de la API');
             } else {
                 $type = match (true) {
                     is_int($response[$field]) => 'integer', is_array($response[$field]) => 'array', default => 'string'
                 };
-                expect(preg_match('/\btype:\s*'.preg_quote($type, '/').'\b/', $property[1]))->toBe(1);
+                expect($property['type'])->toBe($type);
             }
         }
     }

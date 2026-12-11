@@ -428,3 +428,21 @@ test('Studio audio failed abandoned-file deletion retains the record and snapsho
     expect(app(MediaUploadService::class)->pruneAbandoned(24))->toBe(1);
     expect(isset($remote->objects[$snapshot]))->toBeFalse()->and(isset($remote->objects[$asset->path]))->toBeFalse();
 });
+
+test('Recursos conserva el bloqueo de transferencia y la copia privada del audio al subir a carpeta', function () {
+    $wave = studioAudioWave();
+    $base = '/brands/'.$this->brand->uuid.'/resources';
+    $this->actingAs($this->user);
+    $ticket = $this->postJson($base.'/uploads', ['name' => 'Tono.wav', 'mime' => 'audio/x-wav', 'size' => strlen($wave)])->assertCreated()->json();
+    $asset = MediaAsset::where('uuid', $ticket['id'])->firstOrFail();
+    $lock = Cache::lock('studio.audio.transfer.'.$asset->id, 180);
+    $lock->get();
+    try {
+        $this->call('PUT', $ticket['upload']['url'], [], [], [], [], $wave)->assertConflict();
+    } finally {
+        $lock->release();
+    }
+    $this->call('PUT', $ticket['upload']['url'], [], [], [], [], $wave)->assertOk()->assertJsonPath('asset.status', 'listo');
+    expect($asset->fresh()->path)->not->toBe($asset->path);
+    $this->postJson($base.'/actions', $ticket['attach'])->assertOk();
+});

@@ -77,7 +77,7 @@ final class StudioExportFiles
             'original_name' => Str::limit($designName.'-'.$name, 200, ''), 'mime' => $mime, 'kind' => 'image',
             'declared_size' => $disk->size($path), 'status' => MediaAsset::STATUS_PENDING]);
         $media->user_id = $user->id;
-        $media->save();
+        $this->uploads->saveReserved($user, $media);
         $createdMedia[] = $media;
         $stream = $disk->readStream($path);
         try {

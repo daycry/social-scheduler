@@ -205,16 +205,20 @@ export async function uploadMedia(
     const report = onProgress ? (bytes) => onProgress(bytes, file.size) : undefined;
     /** @param {string} fallback @returns {ErrorMessage} */
     const mediaError = (fallback) => (data) => errorDetails?.(data) || data?.message || data?.asset?.error || fallback;
+    signal?.throwIfAborted();
     onStatus('Preparando el archivo…');
     const { asset, upload } = /** @type {MediaUploadStart} */ (
         await requestJson('POST', storeUrl, {
             ...transport,
+            // Si el cliente gestiona la reserva, necesita su UUID incluso si cancela mientras llega el ticket.
+            signal: onInitiated ? undefined : signal,
             json: { name: file.name, mime: file.type, size: file.size },
             errorMessage: mediaError('No se pudo preparar la subida.'),
         })
     );
 
     onInitiated?.(asset.id);
+    signal?.throwIfAborted();
     let ready;
     if (upload.mode === 'local') {
         onStatus('Subiendo el archivo…');

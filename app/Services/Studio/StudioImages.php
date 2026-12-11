@@ -3,6 +3,7 @@
 namespace App\Services\Studio;
 
 use App\Exceptions\OwnershipException;
+use App\Exceptions\StorageQuotaExceeded;
 use App\Jobs\Studio\ProcessStudioImage;
 use App\Models\Brand;
 use App\Models\MediaAsset;
@@ -40,6 +41,7 @@ class StudioImages
         $inputSha = $this->inputHash($source);
 
         return DB::transaction(function () use ($user, $brand, $source, $data, $model, $sha, $inputSha): StudioImageJob {
+            User::query()->lockForUpdate()->findOrFail($user->id);
             Brand::ownedBy($user->id)->lockForUpdate()->findOrFail($brand->id);
             $existing = StudioImageJob::ownedBy($user->id)->where('brand_id', $brand->id)
                 ->where('source_media_id', $source->id)->where('operation', $data['operation'])->where('model_sha256', $sha)
@@ -185,6 +187,7 @@ class StudioImages
             }
             $code = 'invalid_output';
             DB::transaction(function () use ($job, $user, $brand, $source, $media, &$code): void {
+                User::query()->lockForUpdate()->findOrFail($user->id);
                 Brand::ownedBy($user->id)->lockForUpdate()->findOrFail($brand->id);
                 $locked = StudioImageJob::ownedBy($user->id)->where('brand_id', $brand->id)->where('status', 'processing')->lockForUpdate()->findOrFail($job->id);
                 $current = MediaAsset::ownedBy($user->id)->lockForUpdate()->findOrFail($source->id);
@@ -194,13 +197,14 @@ class StudioImages
                     $code = 'source_changed';
                     throw new \RuntimeException;
                 }
-                $media->save();
+                $this->uploads->saveReserved($user, $media);
                 $this->assets->attach($user, $brand, $media->id);
                 $locked->forceFill(['status' => 'ready', 'output_media_id' => $media->id, 'error_code' => null, 'error' => null])->save();
             });
-        } catch (\Throwable) {
+        } catch (\Throwable $error) {
+            $quotaExceeded = $error instanceof StorageQuotaExceeded;
             try {
-                StudioImageJob::withoutUserScope()->whereKey($id)->where('status', 'processing')->update(['status' => 'failed', 'error_code' => $code, 'error' => $this->errors()[$code]]);
+                StudioImageJob::withoutUserScope()->whereKey($id)->where('status', 'processing')->update(['status' => 'failed', 'error_code' => $quotaExceeded ? 'storage_quota' : $code, 'error' => $quotaExceeded ? $error->getMessage() : $this->errors()[$code]]);
             } finally {
                 if ($media) {
                     $this->discardOutput($media);

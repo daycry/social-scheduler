@@ -45,7 +45,7 @@ class RemoteMediaImporter
             clearstatcache(true, $absolute);
             $offset = (int) filesize($absolute);
             $state = $this->markRunStarted($asset);
-            $policy = $this->sizePolicy($this->allowsDocument($asset));
+            $policy = $this->sizePolicy($asset, $this->allowsDocument($asset));
             $pass = $this->fetchPass($source, $sink, $offset, $policy, $state);
             if ($pass instanceof RemotePass && $pass->restart) {
                 ftruncate($sink, 0);
@@ -64,6 +64,12 @@ class RemoteMediaImporter
         }
         if ($pass->restart) {
             return $this->restartFromZero($asset, $pass, $state, $passStarted);
+        }
+
+        try {
+            $this->reserveSize($asset, $offset + $pass->written);
+        } catch (ImportFailedException $error) {
+            return $this->fail($asset, $error->getMessage());
         }
 
         return $this->settle($asset, $pass, $offset, $absolute, $passStarted, $state);
@@ -152,9 +158,9 @@ class RemoteMediaImporter
      *
      * @return \Closure(?string, ?int): int
      */
-    private function sizePolicy(bool $allowDocument): \Closure
+    private function sizePolicy(MediaAsset $asset, bool $allowDocument): \Closure
     {
-        return function (?string $mime, ?int $total) use ($allowDocument): int {
+        return function (?string $mime, ?int $total) use ($asset, $allowDocument): int {
             try {
                 $kind = $this->uploads->kindFor((string) $mime, allowDocument: $allowDocument);
             } catch (InvalidArgumentException $e) {
@@ -167,8 +173,27 @@ class RemoteMediaImporter
                 throw new ImportFailedException('El fichero supera el tamaño máximo permitido para '.$this->uploads->kindNoun($kind).'.');
             }
 
+            if ($total !== null) {
+                $this->reserveSize($asset, $total);
+            }
+
             return $cap;
         };
+    }
+
+    private function reserveSize(MediaAsset $asset, int $size): void
+    {
+        if ($size <= $asset->declared_size) {
+            return;
+        }
+        try {
+            DB::transaction(function () use ($asset, $size) {
+                $this->uploads->reserve($asset->user, $size - $asset->declared_size);
+                $asset->update(['declared_size' => $size]);
+            }, attempts: 5);
+        } catch (InvalidArgumentException $error) {
+            throw new ImportFailedException($error->getMessage());
+        }
     }
 
     /**

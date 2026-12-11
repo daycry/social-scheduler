@@ -1,4 +1,5 @@
 <script setup>
+import MediaLibraryPicker from '@/Components/Composer/MediaLibraryPicker.vue';
 import BaseDialog from '@/Components/BaseDialog.vue';
 import { nextTick, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { createPresentationPlayer, presentationKey, presentationPreviewScale } from '@/Studio/presentation-player';
@@ -7,8 +8,9 @@ import { createAudienceWindow } from '@/Studio/presentation-audience';
 import { createPresentationTools, presentationPoint, paintPresentationTools, presentationCursorStyle } from '@/Studio/presentation-tools';
 import { createPresentationTimer } from '@/Studio/presentation-timer';
 
-const props = defineProps({ document: { type: Object, required: true }, assets: { type: Array, default: () => [] }, fonts: { type: Array, default: () => [] }, chartResources: Object });
+const props = defineProps({ brandId: String, document: { type: Object, required: true }, assets: { type: Array, default: () => [] }, fonts: { type: Array, default: () => [] }, chartResources: Object });
 const emit = defineEmits(['close']);
+const choosingMusic = ref(false), musicButton = ref(null);
 const presentationOpen = ref(true), currentCanvas = ref(null), nextCanvas = ref(null);
 const state = shallowRef({ pageIds: [], notes: '', nextPageId: null, playing: false });
 const mode = ref('presenter'), busy = ref(true), message = ref(''), musicMessage = ref('');
@@ -96,7 +98,7 @@ function toolAct(command, value) {
 function timerAct(command, value) {
     if (closed) return;
     try {
-        if (command === 'start' || command === 'setMusic') musicMessage.value = '';
+        if (command === 'start' || command === 'setMusic' || command === 'chooseMusic') musicMessage.value = '';
         // Call before awaiting: native play must remain inside the user gesture.
         const pending = timer[command](value);
         Promise.resolve(pending).catch(error => { if (!closed) musicMessage.value = error?.message ?? String(error); });
@@ -340,6 +342,24 @@ const secondaryButtonClass =
                                 ></select
                             ></label
                         >
+                        <button
+                            v-if="brandId"
+                            ref="musicButton"
+                            type="button"
+                            :class="secondaryButtonClass"
+                            @click="choosingMusic = true"
+                            >Elegir música de Recursos</button
+                        >
+                        <MediaLibraryPicker
+                            v-if="choosingMusic"
+                            :brand-id="brandId"
+                            scope="studio"
+                            kind="audio"
+                            :return-focus-to="musicButton"
+                            empty-message="Esta carpeta no contiene audio."
+                            @close="choosingMusic = false"
+                            @select="choosingMusic = false; timerAct('chooseMusic', $event)"
+                        />
                         <label class="flex items-center gap-2"
                             >Volumen<input
                                 aria-label="Volumen de la música"

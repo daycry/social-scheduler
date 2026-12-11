@@ -48,6 +48,7 @@ test('renderer pins old content, validates generated pixels and is idempotent on
     expect($media->isReady())->toBeTrue()->and($media->width)->toBe(100)->and($media->height)->toBe(80);
     app(StudioRenderer::class)->render($export->id);
     Process::assertRanTimes(fn () => true, 1);
+    expect(StudioAsset::withoutUserScope()->count())->toBe(0);
     expect(MediaAsset::withoutUserScope()->count())->toBe(1);
 });
 
@@ -200,6 +201,7 @@ test('renderer packages only referenced private fonts with verified bytes and no
     app(StudioRenderer::class)->render($failed->id);
     expect($failed->refresh()->status)->toBe('failed');
     Process::assertRanTimes(fn () => true, 1);
+    expect(StudioAsset::withoutUserScope()->count())->toBe(0);
 });
 
 test('la cuota de almacenamiento explica el fallo del render', function () {

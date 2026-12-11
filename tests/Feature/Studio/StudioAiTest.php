@@ -108,7 +108,7 @@ test('generar con OpenAI crea un trabajo en cola y al ejecutarlo guarda un recur
     $stored = MediaAsset::withoutUserScope()->where('uuid', $asset['id'])->firstOrFail();
     expect($stored->source)->toBe('ai')->and(Storage::disk('local')->get($stored->path))->toStartWith("\x89PNG");
     // Esta en la biblioteca de la marca.
-    expect(app(StudioAssets::class)->list($this->user, $this->brand)->pluck('uuid')->all())->toContain($asset['id']);
+    expect(collect(app(StudioAssets::class)->page($this->user, $this->brand, [], false)['assets'])->pluck('id')->all())->toContain($asset['id']);
     expect(json_encode($job))->not->toContain('sk-test-secret-openai');
 });
 

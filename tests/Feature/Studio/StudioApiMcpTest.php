@@ -13,6 +13,7 @@ use App\Services\Studio\StudioDocument;
 use App\Services\Studio\StudioPresets;
 use App\Services\Studio\StudioService;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
@@ -91,6 +92,10 @@ test('Studio MCP: native tools are discoverable across tools list pagination', f
         }
         $names = [...$names, ...array_column($page['tools'], 'name')];
         $descriptions += array_column($page['tools'], 'description', 'name');
+        $getDesign = collect($page['tools'])->firstWhere('name', 'get_design');
+        if ($getDesign) {
+            expect($getDesign['inputSchema']['properties'])->toHaveKeys(['sort', 'date_from', 'date_to', 'min_size', 'max_size', 'unused', 'origin']);
+        }
         $collaborators = collect($page['tools'])->firstWhere('name', 'manage_brand_collaborators');
         if ($collaborators !== null) {
             $collaboratorsSchema = $collaborators['inputSchema']['properties']['role']['enum'];
@@ -460,4 +465,47 @@ test('Studio MCP: create update read and kit use explicit token ownership and ab
     expect($foreign)->toBeTrue();
     [$kitError, $kit] = $this->callTool($this->key, 'manage_brand_kit', ['brand_id' => $this->brand->uuid, 'kit' => ['voice' => 'Clara']]);
     expect($kitError)->toBeFalse()->and($kit['voice'])->toBe('Clara');
+});
+
+test('la biblioteca abre sin kit ni assets completos', function () {
+    $this->actingAs($this->user)->getJson(route('studio.designs.index', $this->brand))
+        ->assertOk()->assertJsonMissingPath('kit')->assertJsonMissingPath('assets')->assertJsonStructure(['templateKit', 'fonts']);
+});
+
+test('dos referencias entre mil recursos en editor API y MCP', function () {
+    $media = MediaAsset::factory()->for($this->user)->count(1000)->create();
+    foreach ($media->chunk(100) as $chunk) {
+        DB::table('studio_assets')->insert($chunk->map(fn ($asset) => ['user_id' => $this->user->id, 'brand_id' => $this->brand->id, 'media_asset_id' => $asset->id])->values()->all());
+    }
+    $ids = [$media->first()->uuid, $media->last()->uuid];
+    $document = $this->design->document;
+    $media->last()->update(['kind' => 'audio', 'mime' => 'audio/wav', 'duration' => 12, 'audio_codec' => 'pcm_s16le']);
+    $document['schema_version'] = 2;
+    $document['pages'][0]['elements'][] = ['id' => 'foto', 'type' => 'image', 'asset_id' => $ids[0], 'x' => 0, 'y' => 0, 'width' => 100, 'height' => 100];
+    $document['timeline'] = ['fps' => 30, 'audio_tracks' => [['id' => 'musica', 'asset_id' => $ids[1], 'start' => 0, 'duration' => 3]]];
+    app(StudioService::class)->update($this->user, $this->design, ['name' => 'Foto con música', 'document' => $document, 'revision' => 1]);
+    [$error, $data] = $this->callTool($this->key, 'get_design', ['design_id' => $this->design->uuid]);
+    expect($error)->toBeFalse()->and(array_column($data['assets'], 'id'))->toEqualCanonicalizing($ids);
+    [$error, $firstPage] = $this->callTool($this->key, 'get_design', ['design_id' => $this->design->uuid, 'view' => 'resources']);
+    expect($error)->toBeFalse()->and($firstPage['media'])->toHaveCount(50)->and($firstPage['has_more'])->toBeTrue();
+    [$error, $secondPage] = $this->callTool($this->key, 'get_design', ['design_id' => $this->design->uuid, 'view' => 'resources', 'cursor' => $firstPage['next_cursor']]);
+    expect($error)->toBeFalse()->and($secondPage['media'][0]['id'])->toBe($media[949]->uuid);
+    $this->getJson('/api/v1/designs/'.$this->design->uuid, studioApiHeaders($this->key))->assertOk()->assertJsonCount(2, 'assets');
+    $this->actingAs($this->user)->get(route('studio.designs.edit', $this->design))
+        ->assertInertia(fn ($page) => $page->has('assets', 2)->where('assets', fn ($assets) => collect($assets)->pluck('id')->sort()->values()->all() === collect($ids)->sort()->values()->all()));
+    $first = $this->getJson(route('brands.resources.index', [$this->brand, 'scope' => 'studio']))->assertOk()->assertJsonCount(50, 'media')->json();
+    $this->getJson(route('brands.resources.index', [$this->brand, 'scope' => 'studio', 'cursor' => $first['next_cursor']]))
+        ->assertOk()->assertJsonPath('media.0.id', $media[949]->uuid);
+});
+
+test('una referencia histórica indisponible conserva el diseño en web API y MCP', function () {
+    $asset = MediaAsset::factory()->for($this->user)->create();
+    $design = app(StudioService::class)->createFromImage($this->user, $this->brand, $asset->id);
+    DB::table('studio_assets')->where('media_asset_id', $asset->id)->delete();
+    Log::spy();
+    [$failed, $data] = $this->callTool($this->key, 'get_design', ['design_id' => $design->uuid]);
+    expect($failed)->toBeFalse()->and($data['assets'][0])->toBe(['id' => $asset->uuid, 'unavailable' => true]);
+    $this->getJson('/api/v1/designs/'.$design->uuid, studioApiHeaders($this->key))->assertOk()->assertJsonPath('assets.0.unavailable', true);
+    $this->actingAs($this->user)->get(route('studio.designs.edit', $design))->assertInertia(fn ($page) => $page->where('assets.0.unavailable', true));
+    Log::shouldHaveReceived('warning')->withArgs(fn ($message, $context) => ($context['design_id'] ?? null) === $design->uuid)->atLeast()->once();
 });

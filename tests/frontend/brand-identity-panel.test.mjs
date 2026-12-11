@@ -165,6 +165,7 @@ test('el selector deja de anunciar la imagen al quitarla del kit', async () => {
     const dependencies = {
         ...Vue,
         MediaLibraryPicker: {},
+        providePickerUploads() {},
         fieldErrorDetails: {},
         uploadBrandImage() {},
         uploadMedia() {},

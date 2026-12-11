@@ -16,7 +16,7 @@ use App\Services\PostService;
 
 class StudioPostMedia
 {
-    private const ALREADY_PUBLISHING = 'La publicación ya se ha publicado o se está publicando. La exportación se guardó en la biblioteca.';
+    private const ALREADY_PUBLISHING = 'La publicación ya se ha publicado o se está publicando. La exportación sigue disponible en el historial.';
 
     public function __construct(
         private readonly PostService $posts,

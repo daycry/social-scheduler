@@ -115,12 +115,12 @@ test('Studio automation: brand styles, proportional resize and independent varia
             context.fillStyle = '#cc5500'; context.fillRect(12, 12, 24, 24);
             return canvas.toDataURL('image/png').split(',')[1];
         });
-        const logoRegistered = page.waitForResponse(response => /\/brands\/[a-f0-9-]{36}\/studio\/assets$/.test(new URL(response.url()).pathname) && response.request().method() === 'POST');
+        const logoRegistered = page.waitForResponse(response => /\/brands\/[a-f0-9-]{36}\/resources\/actions$/.test(new URL(response.url()).pathname) && response.request().method() === 'POST');
         await page.getByLabel('Subir recursos de marca', { exact: true }).setInputFiles({ name: 'logo-marca.png', mimeType: 'image/png', buffer: Buffer.from(logoBytes, 'base64') });
         const registered = await logoRegistered;
-        expect(registered.status()).toBe(201);
-        const logo = (await registered.json()).asset;
-        await expect(page.getByText('Recursos añadidos a esta marca.', { exact: true })).toBeVisible();
+        expect(registered.status()).toBe(200);
+        const logo = await registered.json();
+        await expect(page.getByRole('button', {name:'Añadir logo-marca.png',exact:true})).toBeVisible();
         await page.goto(`/studio?brand_id=${brand.id}`);
         await page.getByRole('main').getByRole('link', { name: 'Identidad de marca', exact: true }).click();
         const kit = page.getByRole('region', { name: 'Identidad de marca', exact: true });

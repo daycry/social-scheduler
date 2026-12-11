@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parse, compileScript } from '@vue/compiler-sfc';
-import { ref, watch, reactive, nextTick, effectScope } from 'vue';
+import { ref, watch, reactive, computed, nextTick, effectScope } from 'vue';
 import { createExportMonitor } from '../../resources/js/Studio/export-jobs.js';
 
 function mountPanel(client) {
@@ -43,4 +43,37 @@ test('changing MP4 to GIF fences the previous read before restarting the same de
         requests[1].resolve({ exports: [], pagination: { current_page: 1, last_page: 1 } });
         await new Promise(resolve => setImmediate(resolve));
     } finally { panel.close(); for (const request of requests) request.resolve({ exports: [], pagination: { current_page: 1, last_page: 1 } }); }
+});
+
+test('guardar dos veces o reintentar un vínculo utiliza la misma exportación de esa revisión', async () => {
+    const source = readFileSync(new URL('../../resources/js/Components/Studio/ExportDialog.vue', import.meta.url), 'utf8');
+    const compiled = compileScript(parse(source).descriptor, { id: 'guardar-recursos' }).content
+        .replace(/^import .*?;\r?$/gm, '').replace('export default', 'return');
+    const saves = [], renders = [], uploads = [];
+    let revision = 1;
+    const document = { schema_version: 1, pages: [{ id: 'portada' }] };
+    const props = { modelValue: true, document, designId: 'design', prepare: async () => ({ document, revision, name: 'Diseño' }) };
+    const mocks = {
+        ref, computed, watch, useId: () => 'test', nextTick, EXPORT_FORMATS: [], router: {}, route: String,
+        exportDesign: async () => { renders.push(revision); return [{ blob: new Blob(['x']), extension: 'png', mime: 'image/png' }]; },
+        uploadStudioFile: async () => { uploads.push(revision); return { id: 'imagen' + revision }; },
+        studioRequest: async () => ({ export: { id: 'export' + revision } }),
+        createStudioExportClient: () => ({ saveResources: async id => { saves.push(id); if (saves.length === 1) throw Error('Sin conexión'); } }),
+        exportFailure: error => ({ message: error.message }), StudioDialog: {}, NativeExportJobs: {},
+    };
+    const component = new Function(...Object.keys(mocks), compiled)(...Object.values(mocks));
+    const scope = effectScope();
+    try {
+        const dialog = scope.run(() => component.setup(props, { expose() {}, emit() {} }));
+        await dialog.run('library');
+        assert.equal(dialog.error.value, 'Sin conexión');
+        await dialog.run('library');
+        await dialog.run('library');
+        revision++;
+        await dialog.run('library');
+        assert.deepEqual(renders, [1, 2]);
+        assert.deepEqual(uploads, [1, 2]);
+        assert.deepEqual([...new Set(saves)], ['export1', 'export2']);
+        assert.equal(dialog.status.value, 'Exportación guardada en Recursos.');
+    } finally { scope.stop(); }
 });

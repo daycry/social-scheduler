@@ -119,6 +119,24 @@ test('un lote conserva los protegidos y distingue quitar de borrar', function ()
     expect(MediaAsset::count())->toBe(2)->and(StudioAsset::where('brand_id', $this->brand->id)->pluck('media_asset_id')->all())->toBe([$a->id]);
 });
 
+test('quitar de esta marca conserva el documento vigente y libera el vínculo sin uso por los tres canales', function (string $channel) {
+    $used = ($this->file)();
+    $unused = ($this->file)();
+    app(StudioService::class)->createFromImage($this->user, $this->brand, $used->id);
+    $key = $this->mcpKey($this->user, ['resources:batch']);
+    $payload = ['operation' => 'unlink', 'media_ids' => [$used->uuid, $unused->uuid]];
+    if ($channel === 'mcp') {
+        [$error, $data] = $this->callTool($key, 'manage_resources', ['action' => 'batch', 'brand_id' => $this->brand->uuid] + $payload);
+        expect($error)->toBeFalse();
+    } else {
+        $url = ($channel === 'api' ? '/api/v1' : '').$this->url.'/batch';
+        $data = $this->withToken($key)->postJson($url, $payload)->assertOk()->json();
+    }
+    expect(array_column($data['results'], 'status'))->toBe([409, 200])
+        ->and(StudioAsset::where('brand_id', $this->brand->id)->pluck('media_asset_id')->all())->toBe([$used->id])
+        ->and($unused->fresh())->not->toBeNull();
+})->with(['web', 'api', 'mcp']);
+
 test('el lote limita tamaño y frecuencia en cada canal', function ($channel) {
     $file = ($this->file)();
     $key = $this->mcpKey($this->user);

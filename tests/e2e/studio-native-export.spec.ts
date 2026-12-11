@@ -75,6 +75,12 @@ test.describe('Exportaciones nativas del Estudio', { tag: '@responsive' }, () =>
             expect(gifProbe.streams[0]).toMatchObject({ codec_name: 'gif', width: 100, height: 80 });
             fs.writeFileSync(info.outputPath('media-probe.json'), JSON.stringify({ mp4: probe, gif: gifProbe, first_pixel: [...frame.subarray(0, 3)], later_pixel: [...lastFrame.subarray(0, 3)] }, null, 2));
             await gifRow.scrollIntoViewIfNeeded();
+            const resources = async () => (await (await page.request.get('/brands/'+brand.id+'/resources', {headers:{Accept:'application/json'}})).json()).media;
+            const before = (await resources()).length;
+            expect(before).toBe(0);
+            await gifRow.getByRole('button', {name:'Guardar en Recursos',exact:true}).click();
+            await expect(gifRow.getByRole('button', {name:'Guardado en Recursos'})).toBeDisabled();
+            expect((await resources()).length).toBe(before+1);
             await page.screenshot({ path: info.outputPath('native-export-ready.png'), fullPage: true });
             await row.getByRole('button', { name: 'Crear borrador', exact: true }).click();
             await expect(page).toHaveURL(/\/posts\/[a-f0-9-]{36}\/edit$/);

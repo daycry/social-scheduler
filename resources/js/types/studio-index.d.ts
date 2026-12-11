@@ -1,4 +1,3 @@
-import type { PublicMediaAsset } from './media-asset';
 import type { CursorPage } from './pagination';
 import type { BrandWithTimezone } from './shell';
 
@@ -72,9 +71,7 @@ export interface StudioIndexPageProps {
     brand: BrandWithTimezone | null;
     // Sin marca, designs.designs está vacío y los metadatos de paginación conservan su forma.
     designs: CursorPage & { total: number; designs: DesignListRow[] };
-    kit: StudioKit | null;
     templateKit?: Partial<Pick<StudioKit, 'palette' | 'fonts'>>;
-    assets: (PublicMediaAsset & { preview_url: string })[];
     folders: { id: string; name: string; designs_count: number }[];
     filters: StudioIndexFilters | [];
     // Sin marca se omite y Vue aplica el valor por defecto.

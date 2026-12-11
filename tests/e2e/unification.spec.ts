@@ -290,13 +290,15 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
             expect(repeated).toEqual({ status: 201, id: asset.id });
             await expect(page.getByRole('button', { name: 'Quitar', exact: true })).toHaveCount(1);
 
+            artisan(String.raw`Illuminate\Support\Facades\Artisan::call('queue:work', ['connection'=>'database','--queue'=>'media','--stop-when-empty'=>true,'--tries'=>1,'--sleep'=>0]);`);
             const editor = await context.newPage();
             try {
                 await openNewDesign(editor, brand.id, 'Imagen del compositor');
                 await editor.getByRole('tab', { name: 'Recursos', exact: true }).click();
                 const resource = editor.getByRole('button', { name: 'Añadir imagen-del-compositor.png', exact: true });
                 await expect(resource).toHaveCount(1);
-                await expect(resource.locator('img')).toHaveAttribute('src', new RegExp(`/assets/${asset.id}/file$`));
+                await expect(resource.locator('img')).toHaveAttribute('src', new RegExp(`/assets/${asset.id}/thumbnail$`));
+                await expect.poll(() => resource.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
                 await capture(editor, info, 'recurso-subido-desde-el-compositor');
             } finally {
                 await editor.close();
@@ -412,6 +414,9 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
             await expect(thumbnail).toHaveAttribute('src', preview);
             await expect.poll(() => thumbnail.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
             await page.getByRole('button', { name: 'Añadir archivos' }).click();
+            await expect(row).toContainText('Aún no está en Recursos');
+            await row.getByRole('button', { name: 'Añadir a Recursos Diseño para volver a adjuntar-1.png' }).click();
+            await expect(row).toContainText('Disponible en Recursos de la marca');
             await page.getByRole('button', { name: 'Quitar', exact: true }).click();
             await page.getByRole('button', { name: 'Elegir de Recursos', exact: true }).click();
             const picker = page.getByRole('dialog', { name: 'Elegir de Recursos' });
@@ -444,7 +449,7 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
                 echo json_encode([$pivot->design_export_id, $link->count()]);
             `;
             expect(JSON.parse(artisan(lookup + provenance))).toEqual([null, 1]);
-            // Una exportación nueva ya figura en Recursos. Simular aquí el estado histórico sin vínculo de marca.
+            // Tras la retirada del vínculo, el adjunto independiente sigue disponible en la publicación.
             artisan(lookup + '$link->delete();');
             await page.reload();
             await expect(row).toContainText('Aún no está en Recursos');

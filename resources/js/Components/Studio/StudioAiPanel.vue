@@ -1,4 +1,5 @@
 <script setup>
+import MediaLibraryPicker from '@/Components/Composer/MediaLibraryPicker.vue';
 import AiNotConfigured from '@/Components/AiNotConfigured.vue';
 import { useAiStatus } from '@/Composables/useAiStatus';
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
@@ -17,6 +18,17 @@ const STYLES = { natural: 'Natural', photo: 'Fotografía', illustration: 'Ilustr
 const status = ref(null);
 const loadError = ref('');
 const form = reactive({ kind: 'generate', provider: '', prompt: '', aspect: '1:1', style: 'natural', count: 1, media_id: null, mask: { x: 25, y: 25, width: 50, height: 50 } });
+const pickerField = ref(null), pickerButton = ref(null);
+function openPicker(field, event) {
+    pickerButton.value = event.currentTarget;
+    pickerField.value = field;
+}
+function chooseImage(asset) {
+    emit('ready', asset);
+    if (pickerField.value === 'source') form.media_id = asset.id;
+    else text.altId = asset.id;
+    pickerField.value = null;
+}
 const jobs = ref([]);
 const submitting = ref(false);
 const error = ref('');
@@ -193,6 +205,9 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer); });
                     <select id="ai-source" v-model="form.media_id" class="field text-xs"
                         ><option :value="null" disabled>Elige una imagen de los recursos</option
                         ><option v-for="a in images" :key="a.id" :value="a.id">{{ a.name }}</option></select
+                    >
+                    <button class="btn-secondary mt-2" type="button" @click="openPicker('source', $event)"
+                        >Elegir imagen de Recursos</button
                     >
                 </div>
                 <div v-if="form.kind === 'edit' && source" class="space-y-2">
@@ -452,13 +467,16 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer); });
                             >
                         </ul>
                     </div>
-                    <div v-if="textVision && images.length" class="space-y-2 border-t border-border-subtle pt-3">
+                    <div v-if="textVision" class="space-y-2 border-t border-border-subtle pt-3">
                         <label class="block text-xs font-medium" for="ai-alt-source"
                             >Texto alternativo de una imagen</label
                         >
                         <select id="ai-alt-source" v-model="text.altId" class="field text-xs"
                             ><option :value="null" disabled>Elige una imagen</option
                             ><option v-for="a in images" :key="a.id" :value="a.id">{{ a.name }}</option></select
+                        >
+                        <button class="btn-secondary mt-2" type="button" @click="openPicker('alt', $event)"
+                            >Elegir imagen de Recursos</button
                         >
                         <button
                             type="button"
@@ -492,5 +510,15 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer); });
                 </template>
             </div>
         </template>
+        <MediaLibraryPicker
+            v-if="pickerField"
+            :brand-id="brandId"
+            scope="studio"
+            kind="image"
+            :return-focus-to="pickerButton"
+            empty-message="Esta carpeta no contiene imágenes."
+            @close="pickerField = null"
+            @select="chooseImage"
+        />
     </section>
 </template>

@@ -11,7 +11,9 @@ use App\Models\Studio\DesignRevision;
 use App\Models\Studio\DesignShare;
 use App\Models\Studio\StudioFont;
 use App\Models\User;
+use App\Services\IdempotencyService;
 use App\Services\Media\DesignResourceIndex;
+use App\Services\MediaListing;
 use App\Support\CursorPage;
 use App\Support\Ownership;
 use App\Support\PublicId;
@@ -73,6 +75,24 @@ class StudioService
 
             return $design;
         });
+    }
+
+    public function openFromImage(User $user, Brand $brand, array $data): Design
+    {
+        $mediaId = app(MediaListing::class)->owned($user, $data['media_id'])->id;
+        $result = app(IdempotencyService::class)->run(
+            $user, 'studio.from-image', $data['request_key'] ?? null, ['brand_id' => $brand->id, 'media_id' => $mediaId],
+            fn () => ['design_id' => $this->createFromImage($user, $brand, $mediaId)->id],
+            atomic: true,
+            canReplay: fn (array $result) => Design::ownedBy($user)->where('brand_id', $brand->id)->whereKey($result['design_id'])->exists(),
+        );
+
+        return Design::ownedBy($user)->where('brand_id', $brand->id)->findOrFail($result['result']['design_id']);
+    }
+
+    public function resolveFolder(User $user, int $brandId, array $data): array
+    {
+        return PublicId::resolveFields($data, DesignFolder::ownedBy($user)->where('brand_id', $brandId), ['folder_id']);
     }
 
     public function createFromImage(User $user, Brand $brand, int $mediaId): Design

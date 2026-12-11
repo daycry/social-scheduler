@@ -4,7 +4,6 @@ namespace App\Services\Studio;
 
 use App\Models\MediaAsset;
 use App\Models\Studio\DesignExport;
-use App\Models\Studio\StudioAsset;
 use App\Models\Studio\StudioAvLease;
 use App\Models\Studio\StudioAvStep;
 use App\Models\Studio\StudioAvWorkspace;
@@ -119,7 +118,6 @@ class StudioAvAcceptance
         $media->forceFill(['status' => MediaAsset::STATUS_READY, 'size' => $output['size'], 'width' => $output['width'],
             'height' => $output['height'], 'duration' => $output['duration'], 'fps' => $output['fps'],
             'codec' => $output['videoCodec'], 'audio_codec' => $output['audioCodec'], 'upload_id' => null, 'error' => null])->save();
-        StudioAsset::withoutUserScope()->firstOrCreate(['brand_id' => $export->brand_id, 'media_asset_id' => $mediaId], ['user_id' => $export->user_id]);
         $export->media_ids = [$media->uuid];
         $receipt = $workspace->media_receipt;
         $receipt['state'] = 'published';

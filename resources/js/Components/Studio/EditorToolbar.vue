@@ -79,7 +79,7 @@ defineEmits(['rename', 'undo', 'redo', 'save', 'present', 'export', 'publish']);
             ><button
                 type="button"
                 class="btn-secondary text-xs"
-                :disabled="!active || conflict || automationBusy"
+                :disabled="!active || busy || conflict || automationBusy"
                 @click="$emit('save')"
                 >Guardar ahora</button
             ><button

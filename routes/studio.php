@@ -33,7 +33,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
     }
     Route::get('brands/{brand}/studio/brand-kit', [StudioController::class, 'kit'])->whereUuid('brand')->name('studio.kit.show');
     Route::put('brands/{brand}/studio/brand-kit', [StudioController::class, 'updateKit'])->whereUuid('brand')->name('studio.kit.update');
-    Route::get('brands/{brand}/studio/assets', [StudioController::class, 'assets'])->whereUuid('brand')->name('studio.assets.index');
     Route::post('brands/{brand}/studio/assets', [StudioController::class, 'attachAsset'])->whereUuid('brand')->name('studio.assets.store');
     Route::get('brands/{brand}/studio/assets/{media}/thumbnail', MediaThumbnailController::class)->whereUuid(['brand', 'media'])->name('studio.assets.thumbnail');
     Route::get('brands/{brand}/studio/assets/{media}/file', [StudioController::class, 'assetFile'])->whereUuid(['brand', 'media'])->name('studio.assets.file');
@@ -47,6 +46,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('studio/designs/{design}/render', [StudioController::class, 'renderExport'])->whereUuid('design')->name('studio.exports.render');
     Route::post('studio/designs/{design}/batch-export', [StudioController::class, 'batchExport'])->whereUuid('design')->name('studio.exports.batch');
     Route::get('studio/exports/{export}', [StudioController::class, 'showExport'])->whereUuid('export')->name('studio.exports.show');
+    Route::post('studio/exports/{export}/resources', [StudioController::class, 'saveResources'])->whereUuid('export')->name('studio.exports.resources');
     Route::post('studio/exports/{export}/post', [StudioController::class, 'createPost'])->whereUuid('export')->name('studio.exports.post');
     Route::post('studio/exports/{export}/cancel', [StudioController::class, 'cancelExport'])->whereUuid('export')->name('studio.exports.cancel');
     Route::post('studio/exports/{export}/retry', [StudioController::class, 'retryExport'])->whereUuid('export')->name('studio.exports.retry');
@@ -54,5 +54,4 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
 require __DIR__.'/studio-images.php';
 require __DIR__.'/studio-ai.php';
-require __DIR__.'/studio-audio.php';
 require __DIR__.'/studio-captions.php';

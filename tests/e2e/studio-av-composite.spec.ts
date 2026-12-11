@@ -35,7 +35,7 @@ test.describe('Exportación audiovisual del Estudio', { tag: '@responsive' }, ()
             await page.getByLabel('Subir recursos de marca', { exact: true }).setInputFiles({ name: 'musica-880.wav', mimeType: 'audio/wav', buffer: stereoWave() });
             await expect(page.getByRole('button', { name: 'Añadir musica-880.wav', exact: true })).toBeVisible();
             const design = await page.evaluate(async brandId => {
-                const assets = (await (await fetch(`/brands/${brandId}/studio/assets`, { headers: { Accept: 'application/json' } })).json()).assets;
+                const assets = (await (await fetch(`/brands/${brandId}/resources?scope=studio`, { headers: { Accept: 'application/json' } })).json()).media;
                 const video = assets.find((asset: { name: string }) => asset.name === 'movimiento-440.mp4');
                 const music = assets.find((asset: { name: string }) => asset.name === 'musica-880.wav');
                 if (!video || !music) throw new Error('Publicly uploaded resources are missing');

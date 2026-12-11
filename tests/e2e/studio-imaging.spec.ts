@@ -364,15 +364,21 @@ test.describe('Imágenes y tipografías del Estudio', { tag: '@responsive' }, ()
             await page.getByRole('tab', { name: 'Recursos', exact: true }).click();
             const uploaded = page.waitForResponse(
                 (response) =>
-                    /\/brands\/[a-f0-9-]{36}\/studio\/assets$/.test(new URL(response.url()).pathname) &&
+                    /\/brands\/[a-f0-9-]{36}\/resources\/actions$/.test(new URL(response.url()).pathname) &&
                     response.request().method() === 'POST',
             );
             await page
                 .getByLabel('Subir recursos de marca', { exact: true })
                 .setInputFiles(path.resolve('tests/Fixtures/images/astronaut.png'));
             const upload = await uploaded;
-            expect(upload.status()).toBe(201);
-            const original = (await upload.json()).asset;
+            expect(upload.status()).toBe(200);
+            const { id: mediaId } = await upload.json();
+            const listing = await page.request.get('/brands/' + brand.id + '/resources', {
+                params: { scope: 'studio', search: 'astronaut' }, headers: { Accept: 'application/json' },
+            });
+            expect(listing.ok()).toBe(true);
+            const original = (await listing.json()).media.find((asset: { id: string }) => asset.id === mediaId);
+            expect(original).toBeDefined();
             await page.getByLabel('Buscar recursos', { exact: true }).fill('astronaut');
             await expect(page.getByRole('button', { name: `Añadir ${original.name}`, exact: true })).toBeVisible();
             const started = page.waitForResponse(

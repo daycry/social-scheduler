@@ -45,7 +45,7 @@ El preview no modifica la revisión guardada. La interfaz, API y MCP pueden soli
 
 ## Fotogramas en exportaciones estáticas
 
-En un diseño con línea de tiempo, Exportar muestra «Fotograma de … (s)» para cada página elegida. Al abrirlo, las páginas donde está el cabezal parten de ese instante local; las demás parten de0. Puedes cambiar cada segundo antes de descargar, guardar en biblioteca o crear el borrador asociado. PNG, JPG, WebP, SVG y PDF respetan las ventanas y la fase del vídeo en ese instante, conservando el documento editable.
+En un diseño con línea de tiempo, Exportar muestra «Fotograma de … (s)» para cada página elegida. Al abrirlo, las páginas donde está el cabezal parten de ese instante local; las demás parten de0. Puedes cambiar cada segundo antes de descargar, guardar en Recursos o crear el borrador asociado. PNG, JPG, WebP, SVG y PDF respetan las ventanas y la fase del vídeo en ese instante, conservando el documento editable.
 
 API y MCP `export_design` aceptan `frame_times`, una lista opcional de objetos `{page_id,time}`. Cada ID debe estar seleccionado y aparecer una sola vez; el tiempo es un número finito desde0 y menor que la duración de su página. Una página omitida utiliza0. La selección queda en `options.frame_times` de la exportación. Los documentos antiguos v1 conservan el póster previo; activa Línea de tiempo para elegir instantes temporales desde la interfaz. Una lista no vacía con documento v1 produce422.
 
@@ -65,7 +65,7 @@ Estos son fotogramas locales de páginas. Las transiciones entre páginas y la m
 
 ## API: rutas y respuestas
 
-Para un archivo local, el audio del estudio utiliza tickets por marca (`design-audio` en API, `studio/audio` en web y `manage_studio_audio` en MCP). El ticket devuelve el modo de transferencia y `complete_url`. Transfiere el archivo por PUT binario local o por URLs de almacenamiento prefirmadas. Las URLs externas no reciben la sesión, el token Bearer ni el CSRF de la aplicación. Tras completar la transferencia, un 503 de validación permite repetir `complete` conservando el ticket y las partes confirmadas. El recurso solo aparece listo tras comprobar tamaño, contenido y duración. El catálogo social excluye el audio como adjunto aislado.
+El editor sube el audio local desde Recursos. Los clientes de la API solicitan el ticket de la marca en `design-audio` y los clientes MCP con `manage_studio_audio`. El ticket devuelve el modo de transferencia y `complete_url`. Transfiere el archivo por PUT binario local o por URLs de almacenamiento prefirmadas. Las URLs externas no reciben la sesión, el token Bearer ni el CSRF de la aplicación. Tras completar la transferencia, un 503 de validación permite repetir `complete` conservando el ticket y las partes confirmadas. El recurso solo aparece listo tras comprobar tamaño, contenido y duración. El catálogo social excluye el audio como adjunto aislado.
 
 ### Importar audio y fuentes por URL en MCP
 
@@ -106,7 +106,7 @@ Las respuestas de crear/leer/actualizar un diseño son el objeto de diseño en e
 | `GET /brands/{brand}/design-folders` | `designs:read` | Carpetas de esa marca. |
 | `POST /brands/{brand}/design-folders` | `designs:write` | `201`, crea carpeta con `name`. |
 | `DELETE /design-folders/{folder}` | `designs:write` | Elimina la carpeta y conserva sus diseños. |
-| `GET /brands/{brand}/design-assets` | `designs:read` | Recursos registrados en esa marca. |
+| `GET /brands/{brand}/design-assets` | `designs:read` | Página de imágenes, vídeos y audio de la marca. Acepta carpeta, búsqueda, tipo y cursor. |
 | `POST /brands/{brand}/design-assets` | `designs:write` | Registra `media_id` propio listo de imagen, vídeo o audio validado. |
 | `GET /brands/{brand}/design-assets/{media}/file` | `designs:read` | Bytes privados; admite un rango HTTP simple. |
 | `POST /brands/{brand}/design-audio` | `designs:write` | `201 {asset,upload,complete_url}`, ticket binario local o S3/R2 single/multipart. |
@@ -333,6 +333,14 @@ curl --fail -X DELETE "$BASE/api/v1/design-folders/$FOLDER_ID" \
 
 ## Registrar recursos y consultar el kit
 
+Los archivos de las exportaciones nuevas quedan en **Recursos › Sin clasificar** hasta que el propietario los vincula a la marca con **Guardar en Recursos**. Los vínculos de exportaciones anteriores se conservan.
+
+El editor, la API de diseños y `get_design` entregan los archivos utilizados en las páginas y pistas del documento. Si uno perdió el vínculo o dejó de estar listo, la entrada conserva su UUID y devuelve `unavailable: true`. El resto del documento sigue disponible.
+
+Para explorar la marca, usa `manage_resources(action=list_folders)` y `list_media` con `brand_id`, `scope=studio` y el `folder_id` elegido. En los selectores, una búsqueda por nombre o un filtro de tipo, fecha, tamaño, origen o uso abarca toda la marca. El propietario recibe la carpeta de cada resultado. La primera consulta omite `cursor`. Envía `next_cursor` en la siguiente llamada conservando los filtros. Un editor compartido puede pedir `get_design(design_id, view=resources, limit=50)` o `GET /designs/{design}/shared/resources` con su clave `designs:read`. Ambas entradas devuelven `media` con `file_url` por diseño y `next_cursor`. Solo el propietario recibe `folders` en la primera página. El editor invitado consulta los archivos de toda la marca y la consulta ignora `folder_id`, `unused` y `origin`. Lectores y comentaristas reciben los archivos utilizados al abrir el documento. En REST, `GET /brands/{brand}/design-assets` devuelve `assets`, `has_more` y `next_cursor`.
+
+Una exportación lista conserva sus `media_ids`. Para guardarlos en Recursos, llama a `attach_design_asset` por UUID o a `POST /brands/{brand}/design-assets` con `media_id`. Repetir la acción conserva un solo vínculo. Para quitar hasta 50 vínculos, usa `manage_resources(action=batch, operation=unlink, media_ids=[…])` o `POST /brands/{brand}/resources/batch`. Un diseño vigente que use el recurso bloquea la retirada. Revisa el motivo de cada resultado. Reconecta el cliente MCP para actualizar el contrato.
+
 Primero sube el archivo mediante la biblioteca existente o impórtalo mediante MCP. Espera a que su estado sea `listo`. Registrar un recurso en una marca no transfiere su propiedad; un ID ajeno o pendiente no es utilizable. Para este ejemplo, `MEDIA_ID` debe ser el ID real de una imagen propia lista.
 
 ```bash
@@ -427,7 +435,7 @@ La siguiente llamada tiene la forma `{"jsonrpc":"2.0","id":2,"method":"tools/lis
 | Herramienta | Argumentos y resultado |
 |---|---|
 | `list_designs` | `brand` o `brand_id`; opcionales `query`, `folder_id`, `templates`, `archived`, `limit`, `cursor`. Resúmenes paginados por cursor (24 por defecto; `has_more` y `next_cursor`). `designs:read`. |
-| `get_design` | `design_id`, `exports_page` opcional. Documento completo, revisión, kit, recursos con `file_url` e historial `exports` de 50 por página con `exports_pagination`. `designs:read`. |
+| `get_design` | `design_id`, `exports_page` opcional. Documento completo, revisión, kit, archivos referenciados por el documento con `file_url` e historial `exports` de 50 por página con `exports_pagination`. `designs:read`. |
 | `create_design` | Marca y `name`. Envía `template` o un `document` con dimensiones explícitas o `preset`. Admite `folder_id` e `is_template`. Devuelve el diseño con revisión 1. `designs:write`. |
 | `update_design` | `design_id`, `name`, `document`, `revision`, opcional `is_template` (la carpeta no se cambia al actualizar). Nueva revisión o conflicto 409. `designs:write`. |
 | `preview_design` | Exactamente uno de `design_id` o `export_id`. Devuelve una imagen dentro de la respuesta MCP. `designs:read`. |

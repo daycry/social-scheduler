@@ -11,10 +11,10 @@ beforeEach(function () {
     Storage::fake('local');
     $this->user = User::factory()->create();
     $this->brand = Brand::factory()->for($this->user)->create();
-    $this->actingAs($this->user);
+    $this->withToken($this->user->createToken('audio', ['designs:write'])->plainTextToken);
     $this->remote = new StudioAudioR2;
     config(['media.multipart_threshold' => 1]);
-    $this->upload = $this->postJson('/brands/'.$this->brand->uuid.'/studio/audio', ['name' => 'abandonado.wav', 'mime' => 'audio/wav', 'size' => 200])
+    $this->upload = $this->postJson(route('api.studio.audio.store', $this->brand, false), ['name' => 'abandonado.wav', 'mime' => 'audio/wav', 'size' => 200])
         ->assertCreated()->assertJsonPath('upload.mode', 'multipart')->json();
     $this->asset = MediaAsset::withoutUserScope()->where('uuid', $this->upload['asset']['id'])->firstOrFail();
     $this->asset->forceFill(['created_at' => now()->subHours(25)])->save();

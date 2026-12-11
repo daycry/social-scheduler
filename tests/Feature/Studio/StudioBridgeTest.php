@@ -647,3 +647,16 @@ test('StudioBridge conserva la portada al rechazar un vídeo combinado que cambi
         ->and($item->media_asset_id)->toBe($videos[0]->id)
         ->and($item->cover_id)->toBe($cover->id);
 });
+
+test('guardar una exportación en Recursos es explícito e idempotente', function () {
+    expect(StudioAsset::count())->toBe(0);
+    $url = "/studio/exports/{$this->export}/resources";
+    $this->postJson($url)->assertOk();
+    $this->postJson($url)->assertOk();
+    expect(StudioAsset::count())->toBe(1)->and(StudioAsset::sole()->media_asset_id)->toBe($this->asset->id);
+    $this->actingAs(User::factory()->create())->postJson($url)->assertNotFound();
+});
+
+test('las acciones web de la exportación rechazan campos desconocidos', function ($action) {
+    $this->postJson("/studio/exports/{$this->export}/{$action}", ['other' => 1])->assertUnprocessable();
+})->with(['resources', 'post']);

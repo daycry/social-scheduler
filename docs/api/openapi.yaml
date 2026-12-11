@@ -375,7 +375,7 @@ paths:
           in: query
           schema: { type: integer, minimum: 1, default: 1 }
       responses:
-        '200': { description: "Documento, revisión, recursos privados y exportaciones", content: { application/json: { schema: { $ref: '#/components/schemas/Design' } } } }
+        '200': { description: "Documento, revisión, archivos referenciados en sus páginas y pistas, kit e historial de exportaciones", content: { application/json: { schema: { $ref: '#/components/schemas/Design' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
     patch:
       operationId: updateStudioDesign
@@ -613,11 +613,39 @@ paths:
       - $ref: '#/components/parameters/Brand'
     get:
       operationId: listStudioAssets
+      summary: Explorar los recursos del Estudio por carpeta
+      description: Imágenes, vídeos y audios listos de la carpeta indicada. La carpeta omitida abre la raíz.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - { name: folder_id, in: query, schema: { type: string, format: uuid } }
+        - { name: search, in: query, schema: { type: string, maxLength: 150 } }
+        - { name: kind, in: query, schema: { type: string, enum: [image, video, audio] } }
+        - { name: sort, in: query, schema: { type: string, enum: [recent, name] } }
+        - { name: date_from, in: query, schema: { type: string, format: date } }
+        - { name: date_to, in: query, schema: { type: string, format: date } }
+        - { name: min_size, in: query, schema: { type: integer, minimum: 0 } }
+        - { name: max_size, in: query, schema: { type: integer, minimum: 0 } }
+        - { name: unused, in: query, schema: { type: integer, enum: [0, 1] } }
+        - { name: origin, in: query, schema: { type: string, enum: [export] } }
       responses:
-        '200': { description: Recursos registrados en la marca; las URLs privadas se regeneran al consultar }
+        '200':
+          description: Página de recursos con URL privada de lectura.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [assets, has_more, next_cursor]
+                properties:
+                  assets: { type: array, items: { allOf: [{ $ref: '#/components/schemas/MediaAsset' }, { type: object, properties: { file_url: { type: string } } }] } }
+                  has_more: { type: boolean }
+                  next_cursor: { type: string, nullable: true }
+        '422': { $ref: '#/components/responses/ValidationError' }
         '404': { $ref: '#/components/responses/NotFound' }
     post:
       operationId: attachStudioAsset
+      summary: Guardar un archivo en Recursos de la marca
+      description: Vincula una imagen, vídeo o audio validado. Para guardar una exportación lista, envía cada UUID de media_ids. Repetir el mismo vínculo es idempotente.
       requestBody:
         required: true
         content:
@@ -656,7 +684,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
     post:
       operationId: exportStudioDesign
-      description: Exporta una revisión inmutable. MP4/GIF generan un archivo del proyecto con páginas en el orden indicado; frame_times no vacío y transparencia no se admiten para esos formatos. Los handlers audiovisuales del árbol de trabajo usan la cola studio; el diálogo del editor utiliza esos mismos trabajos y ofrece seguimiento y controles. La QA integral del padre T-11 sigue pendiente.
+      description: Exporta una revisión inmutable. Los media_ids listos pueden guardarse explícitamente mediante POST en design-assets. MP4/GIF generan un archivo del proyecto con páginas en el orden indicado; frame_times no vacío y transparencia no se admiten para esos formatos. Los handlers audiovisuales del árbol de trabajo usan la cola studio; el diálogo del editor utiliza esos mismos trabajos y ofrece seguimiento y controles. La QA integral del padre T-11 sigue pendiente.
       requestBody:
         required: true
         content:
@@ -1061,7 +1089,7 @@ paths:
       summary: Consultar los recursos y las carpetas de la marca
       tags:
         - Media
-      description: media:read. La primera página incluye folders (id, name, parent_id) y quota (used, limit en bytes). La carpeta omitida indica la raíz. En scope=picker se omiten el árbol y la cuota, y recent ordena por el vínculo más reciente.
+      description: media:read. La primera página incluye folders (id, name, parent_id) y, en folder y unclassified, path y quota (used, limit en bytes). La carpeta omitida indica la raíz. Los ámbitos picker (imagen y vídeo) y studio (imagen, vídeo y audio) admiten folder_id. Una búsqueda o filtro activo abarca toda la marca e indica folder_id en los resultados. En picker, recent ordena por el vínculo más reciente.
       parameters:
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Cursor"
@@ -1078,6 +1106,7 @@ paths:
               - folder
               - unclassified
               - picker
+              - studio
         - name: sort
           in: query
           schema:
@@ -1433,13 +1462,14 @@ paths:
             format: uuid
         - name: scope
           in: query
-          description: "Con marca: folder (raíz por defecto), unclassified (sin vínculos en ninguna marca) o picker (imágenes y vídeos de cualquier carpeta)."
+          description: "Con marca: folder (raíz por defecto), unclassified (sin vínculos en ninguna marca) o picker (imagen y vídeo de la carpeta) o studio (imagen, vídeo y audio de la carpeta)."
           schema:
             type: string
             enum:
               - folder
               - unclassified
               - picker
+              - studio
         - name: folder_id
           in: query
           schema:
@@ -1842,6 +1872,42 @@ paths:
   /brands/{brand}/design-assets/{media}/file:
     parameters: [{"$ref": "#/components/parameters/Brand"}, {"$ref": "#/components/parameters/Media"}]
     get: {"operationId": "getDesignAssetFile", "tags": ["Studio"], "description": "designs:read. Bytes de un recurso privado de la marca; admite `Range`.", "responses": {"200": {"description": "Fichero", "content": {"*/*": {"schema": {"type": "string", "format": "binary"}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability designs:read"}, "404": {"$ref": "#/components/responses/NotFound"}, "206": {"description": "Rango parcial"}}}
+  /designs/{design}/shared/resources:
+    parameters:
+      - $ref: '#/components/parameters/Design'
+    get:
+      operationId: listSharedStudioResources
+      summary: Explorar los recursos disponibles para editar un diseño
+      description: Requiere designs:read y rol propietario o editor. Los enlaces de archivo pertenecen al diseño. Solo el propietario recibe carpetas en la primera página. La consulta del invitado abarca toda la marca e ignora folder_id, unused y origin.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - { name: folder_id, in: query, schema: { type: string, format: uuid } }
+        - { name: search, in: query, schema: { type: string, maxLength: 150 } }
+        - { name: kind, in: query, schema: { type: string, enum: [image, video, audio] } }
+        - { name: sort, in: query, schema: { type: string, enum: [recent, name] } }
+        - { name: date_from, in: query, schema: { type: string, format: date } }
+        - { name: date_to, in: query, schema: { type: string, format: date } }
+        - { name: min_size, in: query, schema: { type: integer, minimum: 0 } }
+        - { name: max_size, in: query, schema: { type: integer, minimum: 0 } }
+        - { name: unused, in: query, schema: { type: integer, enum: [0, 1] } }
+        - { name: origin, in: query, schema: { type: string, enum: [export] } }
+      responses:
+        '200':
+          description: Página del catálogo accesible desde el diseño.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [media, next_cursor, has_more]
+                properties:
+                  media: { type: array, items: { allOf: [{ $ref: '#/components/schemas/MediaAsset' }, { type: object, properties: { file_url: { type: string } } }] } }
+                  next_cursor: { type: string, nullable: true }
+                  has_more: { type: boolean }
+                  folders: { type: array, items: { $ref: '#/components/schemas/ResourceFolder' } }
+        '403': { description: El rol permite consultar el documento. Explorar la marca requiere permiso de edición. }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /designs/{design}/shared/assets/{media}:
     parameters: [{"$ref": "#/components/parameters/Design"}, {"$ref": "#/components/parameters/Media"}]
     get: {"operationId": "getSharedDesignAsset", "tags": ["Studio collaboration"], "description": "designs:read. Recurso de un diseño compartido con el usuario; solo si el diseño lo usa. Admite `Range`.", "responses": {"200": {"description": "Fichero", "content": {"*/*": {"schema": {"type": "string", "format": "binary"}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability designs:read"}, "404": {"$ref": "#/components/responses/NotFound"}, "206": {"description": "Rango parcial"}}}
@@ -2713,6 +2779,22 @@ components:
             template_fields: { type: array, items: { type: string, pattern: '^[A-Za-z_][A-Za-z0-9_]{0,63}$' }, description: Campos ASCII únicos ordenados encontrados en textos anidados; no se incluyen en el listado ligero }
             kit_reference: { type: object, nullable: true, description: Referencia de paleta/fuentes/logos al crear o aplicar el kit; no admite entradas del cliente }
             fonts: { type: array, items: { $ref: '#/components/schemas/StudioFont' }, description: "Tipografías privadas usadas por el documento, incluidas las archivadas; URLs Bearer en API y MCP" }
+            assets:
+              type: array
+              description: Recursos referenciados por el documento. Un recurso que ya no está disponible conserva su UUID.
+              items:
+                oneOf:
+                  - allOf:
+                      - $ref: '#/components/schemas/MediaAsset'
+                      - type: object
+                        properties:
+                          file_url: { type: string }
+                  - type: object
+                    additionalProperties: false
+                    required: [id, unavailable]
+                    properties:
+                      id: { type: string, format: uuid }
+                      unavailable: { type: boolean, enum: [true] }
             exports: { type: array, items: { $ref: '#/components/schemas/Export' } }
             exports_pagination: { $ref: '#/components/schemas/PaginationMeta' }
     DesignFolder:

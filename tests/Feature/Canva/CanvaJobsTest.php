@@ -224,13 +224,13 @@ test('el MP4 exportado entra en Recursos de su marca y conserva el recurso al re
         ->and($asset->origin['design_id'])->toBe('DAF123abcde')
         ->and($asset->isReady())->toBeTrue()
         ->and($asset->isVideo())->toBeTrue()
-        ->and(app(StudioAssets::class)->list($this->user, $this->brand)->pluck('id')->all())->toBe([$asset->id]);
+        ->and(array_column(app(StudioAssets::class)->page($this->user, $this->brand, [], false)['assets'], 'id'))->toBe([$asset->uuid]);
 
     $import('reimported');
     $duplicate = MediaAsset::ownedBy($this->user->id)->where('source', 'canva')->whereKeyNot($asset->id)->sole();
     expect($duplicate->isReady())->toBeTrue()
         ->and($duplicate->usedByStudio())->toBeFalse()
-        ->and(app(StudioAssets::class)->list($this->user, $this->brand)->pluck('id')->all())->toBe([$asset->id]);
+        ->and(array_column(app(StudioAssets::class)->page($this->user, $this->brand, [], false)['assets'], 'id'))->toBe([$asset->uuid]);
 });
 
 test('maximo de trabajos en curso por usuario y validacion de entrada', function () {
@@ -304,7 +304,7 @@ test('la importación de Canva añade cada página a Recursos y reutiliza las p�
     $secondBrand = Brand::factory()->for($this->user)->create();
     canvaConnect($this->user, $secondBrand);
 
-    $resourceIds = fn (Brand $brand) => app(StudioAssets::class)->list($this->user, $brand)->pluck('uuid')->sort()->values()->all();
+    $resourceIds = fn (Brand $brand) => collect(app(StudioAssets::class)->page($this->user, $brand, [], false)['assets'])->pluck('id')->sort()->values()->all();
 
     $import = function (Brand $brand, string $version, int $width = 64) use ($client, $resourceIds): array {
         $urls = [
@@ -376,7 +376,7 @@ test('una vinculación fallida deja el archivo de Canva pendiente y permite rean
     app()->call([$job, 'handle']);
 
     expect($asset->fresh()->isReady())->toBeTrue()
-        ->and(app(StudioAssets::class)->list($this->user, $this->brand)->pluck('uuid')->all())->toBe([$id]);
+        ->and(collect(app(StudioAssets::class)->page($this->user, $this->brand, [], false)['assets'])->pluck('id')->all())->toBe([$id]);
 });
 
 test('un archivo compartido por Canva explica el bloqueo de borrado y una copia sin vínculo se puede eliminar', function () {
@@ -397,5 +397,5 @@ test('un archivo compartido por Canva explica el bloqueo de borrado y una copia 
     $this->assertDatabaseMissing('media_assets', ['uuid' => $duplicate]);
 
     $import();
-    expect(app(StudioAssets::class)->list($this->user, $this->brand)->pluck('uuid')->all())->toBe([$linked]);
+    expect(collect(app(StudioAssets::class)->page($this->user, $this->brand, [], false)['assets'])->pluck('id')->all())->toBe([$linked]);
 });

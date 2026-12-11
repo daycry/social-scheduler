@@ -24,7 +24,7 @@ test.afterEach(async ({ page }) => {
     expect(browserErrors.get(page) ?? []).toEqual([]);
 });
 
-test('Studio: fractional exports round to 21 pixels and register PNG JPEG WebP in the brand library', async ({ page }, info) => {
+test('Studio: fractional exports round to 21 pixels and register PNG JPEG WebP in the brand library', {tag:'@responsive'}, async ({ page }, info) => {
     const user = e2eUser(info.project.name);
     cleanComposerBrands(user.email);
     const brand = seedComposerBrand(user.email, `studio-fractional-${stamp()}-${info.project.name}`);
@@ -43,13 +43,14 @@ test('Studio: fractional exports round to 21 pixels and register PNG JPEG WebP i
         for (const format of ['png', 'jpeg', 'webp']) {
             await dialog.getByLabel('Formato', { exact: true }).selectOption(format);
             const registration = page.waitForResponse(response => /\/studio\/designs\/[a-f0-9-]{36}\/exports$/.test(new URL(response.url()).pathname) && response.request().method() === 'POST');
-            await dialog.getByRole('button', { name: 'Guardar en biblioteca', exact: true }).click();
+            await dialog.getByRole('button', { name: 'Guardar en Recursos', exact: true }).click();
             const response = await registration;
             expect(response.status()).toBe(201);
             const result = await response.json();
             expect(result.export.format).toBe(format);
             expect(result.export.media_ids).toHaveLength(1);
-            await expect(dialog.getByRole('status')).toHaveText('Exportación guardada en la biblioteca de esta marca.');
+            await expect.poll(async () => (await (await page.request.get('/brands/'+brand.id+'/resources', {headers:{Accept:'application/json'}})).json()).media.map((asset:{id:string})=>asset.id)).toContain(result.export.media_ids[0]);
+            await expect(dialog.getByRole('status')).toHaveText('Exportación guardada en Recursos.');
         }
     } finally { cleanComposerBrands(user.email); }
 });
@@ -155,6 +156,25 @@ test('Studio: undo, page ordering and portable JPEG/WebP/SVG/PDF exports retain 
         await expect(page.getByTestId('studio-layer')).toHaveCount(1);
         await page.getByRole('button', { name: 'Rehacer', exact: true }).click();
         await expect(page.getByTestId('studio-layer')).toHaveCount(2);
+        await page.getByRole('tab', { name: 'Capas', exact: true }).click();
+        const topLayer = page.getByTestId('studio-layer').first();
+        for (const [before, after] of [['Ocultar', 'Mostrar'], ['Mostrar', 'Ocultar'], ['Bloquear', 'Desbloquear'], ['Desbloquear', 'Bloquear']]) {
+            const control = topLayer.getByRole('button', { name: new RegExp('^' + before + ' ') });
+            await control.focus();
+            await control.press('Enter');
+            await expect(topLayer.getByRole('button', { name: new RegExp('^' + after + ' ') })).toBeFocused();
+        }
+        await topLayer.locator('button[aria-pressed]').click();
+        const back = page.getByRole('button', { name: 'Al fondo', exact: true });
+        await back.focus();
+        await back.press('Enter');
+        await expect(page.getByTestId('studio-layer').last().locator('button[aria-pressed]')).toHaveAttribute('aria-pressed', 'true');
+        await expect(back).toBeFocused();
+        const front = page.getByRole('button', { name: 'Al frente', exact: true });
+        await front.focus();
+        await front.press('Enter');
+        await expect(topLayer.locator('button[aria-pressed]')).toHaveAttribute('aria-pressed', 'true');
+        await expect(front).toBeFocused();
         await page.getByTestId('studio-layer').nth(0).locator('button[aria-pressed]').click();
         await page.getByRole('tab', { name: 'Propiedades', exact: true }).click();
         await page.getByLabel('Contenido del texto', { exact: true }).fill('Página original');
@@ -292,13 +312,18 @@ test('Studio: folders are renamed, designs move between them and deleting a fold
         await page.getByTestId('design-move').click();
         const move = page.getByRole('dialog', { name: 'Mover a carpeta' });
         await move.getByTestId('move-target').selectOption({ label: 'Campañas' });
+        const moved = page.waitForResponse(r => r.request().method() === 'PATCH' && r.url().endsWith('/folder'));
         await move.getByTestId('move-confirm').click();
+        expect((await moved).ok()).toBe(true);
+        await expect(move).toBeHidden();
         await page.locator('#studio-folder-filter').selectOption({ label: 'Campañas' });
+        await expect(page).toHaveURL(/[?&]folder_id=[a-f0-9-]{36}/);
         await expect(page.locator('article')).toHaveCount(1);
 
         // Borrar la carpeta pide confirmación, no pierde el diseño y vuelve a «Todas las carpetas».
         await page.getByTestId('folders-manage').click();
         const deleteFolder = folders.getByRole('button', { name: 'Borrar la carpeta Campañas', exact: true });
+        await expect(folders.getByText('1 diseño', { exact: true })).toBeVisible();
         await deleteFolder.click();
         const confirmation = page.getByRole('alertdialog', { name: 'Borrar carpeta' });
         await expect(confirmation).toContainText('pasa a «Sin carpeta»');

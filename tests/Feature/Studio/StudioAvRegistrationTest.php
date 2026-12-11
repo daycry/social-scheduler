@@ -110,7 +110,7 @@ test('AV registration atomically exposes one verified media and the signed downl
     $export = $this->export->refresh();
     expect($export->status)->toBe('ready')->and($export->media_ids)->toBe([$media->uuid])->and($export->disk)->toBe('local')
         ->and($export->path)->toBe('studio-exports/'.$this->user->id.'/'.$export->id.'/'.$export->render_state['workspace'].'/'.$this->result['file']);
-    expect(StudioAsset::withoutUserScope()->where('brand_id', $this->brand->id)->where('media_asset_id', $media->id)->count())->toBe(1);
+    expect(StudioAsset::withoutUserScope()->where('brand_id', $this->brand->id)->where('media_asset_id', $media->id)->count())->toBe(0);
     expect(app(StudioAvAcceptance::class)->accept($this->lease, ['media_id' => $media->id]))->toBeFalse();
 });
 
@@ -156,10 +156,10 @@ test('AV generic finalization cannot bypass render ownership using a stale model
     expect($media->refresh()->status)->toBe(MediaAsset::STATUS_PENDING);
 });
 
-test('AV registration rolls back media visibility if the brand attachment fails', function () {
+test('AV registration rolls back media visibility if the export cannot be saved', function () {
     $media = app(StudioAvRegistrationState::class)->allocateRegistration($this->lease);
     $media->update(['import_state' => array_replace($media->import_state, ['bytes' => 5, 'verified_bytes' => 5, 'complete' => true])]);
-    $event = 'eloquent.creating: '.StudioAsset::class;
+    $event = 'eloquent.updating: '.get_class($this->export);
     Event::listen($event, fn () => throw new RuntimeException('test interrupted registration'));
     try {
         expect(fn () => app(StudioAvAcceptance::class)->accept($this->lease, ['media_id' => $media->id]))->toThrow(RuntimeException::class);

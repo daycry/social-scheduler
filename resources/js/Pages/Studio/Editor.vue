@@ -1,9 +1,10 @@
 <script setup>
+import { providePickerUploads } from '@/Composables/useResourceUploads';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import Icon from '@/Components/Icon.vue';
-import EmptyState from '@/Components/EmptyState.vue';
+import ResourceBrowser from '@/Pages/Resources/ResourceBrowser.vue';
 import FlashBanner from '@/Components/FlashBanner.vue';
 import EditorToolbar from '@/Components/Studio/EditorToolbar.vue';
 import Inspector from '@/Components/Studio/Inspector.vue';
@@ -52,6 +53,7 @@ const props = defineProps({
         }),
     },
 });
+const { uploading } = providePickerUploads();
 const disposed = ref(false);
 const initialContext = { brandId: props.brand.id, designId: props.design.id };
 const contextActive = computed(
@@ -126,29 +128,22 @@ const {
     },
 });
 const {
-    fileInput,
     localAssets,
     localFonts,
-    assetQuery,
-    visibleAssets,
-    uploadStatus,
-    pendingAudio,
     imageJobSource,
     aiPresetId,
     aiPresetToken,
     imageJobToken,
     imageBusy,
-    upload,
-    retryAudioValidation,
     updateFonts,
-    registerImageResult,
+    registerAsset,
+    ensureAssets,
     removeBackground,
     editWithAi,
 } = useEditorLibrary({
     initialAssets: props.assets,
+    loadDesign: () => studioRequest('GET', route('studio.designs.show', initialContext.designId)),
     initialFonts: props.fonts,
-    brandId: () => initialContext.brandId,
-    busy,
     error,
     leftPanel,
     getAdapter,
@@ -269,6 +264,7 @@ const {
     automationBusy,
     automationMessage,
     markDirty,
+    requestSave,
     saveNow,
     isSaving,
     onExportConflict,
@@ -336,6 +332,7 @@ const {
     fit,
     reloadCanvas,
     updateFonts,
+    ensureAssets,
     revision,
     templateFields,
     conflict,
@@ -381,6 +378,7 @@ const {
 });
 
 function addLibraryAsset(asset) {
+    registerAsset(asset);
     return asset.kind === 'audio' ? addAudioTrack(asset) : action('addAsset', asset);
 }
 
@@ -453,7 +451,7 @@ function patchPage(patch, ownerId = pageId.value) {
 }
 function beforeUnload(event) {
     if (!contextActive.value) return;
-    if (dirty.value || isSaving() || automationBusy.value || fontBusy.value) {
+    if (uploading.value || dirty.value || isSaving() || automationBusy.value || fontBusy.value) {
         event.preventDefault();
         event.returnValue = '';
     }
@@ -465,8 +463,11 @@ function onKey(event) {
     const action = shortcutAction(event, { scope: 'studio-editor', modalOpen: hasOpenModal() });
     if (!action) return;
     event.preventDefault();
-    if (action === 'save') saveNow();
-    else restoreHistory(action);
+    if (action === 'save') {
+        requestSave();
+    } else {
+        restoreHistory(action);
+    }
 }
 async function releaseStage() {
     invalidatePreview();
@@ -480,6 +481,11 @@ onMounted(async () => {
     window.addEventListener('keydown', onKey);
     removeNavigate = router.on('before', (event) => {
         if (!contextActive.value || event.detail.visit.method !== 'get') return;
+        if (uploading.value) {
+            event.preventDefault();
+            error.value = 'Hay archivos subiendo. Espera a que terminen o cancela las subidas antes de salir.';
+            return;
+        }
         if (automationBusy.value || fontBusy.value) {
             event.preventDefault();
             return;
@@ -557,6 +563,7 @@ const {
         v-if="presentationOpen"
         ref="presentationDialog"
         :document="presentationDocument"
+        :brand-id="access.is_owner ? brand.id : undefined"
         :assets="localAssets"
         :fonts="localFonts"
         :chart-resources="chartResources"
@@ -687,7 +694,7 @@ const {
                 :success="automationMessage"
                 :error="error"
                 :dismissible-error="!conflict"
-                :warning="conflict ? 'Otra sesión ha cambiado este diseño. El guardado automático está detenido para conservar tus cambios locales. Guarda tu versión como copia, descarga una copia local o recupera la versión guardada.' : ''"
+                :warning="conflict ? 'El guardado automático está detenido para conservar tus cambios locales. Guarda tu versión como copia, descarga una copia local o recupera la versión guardada.' : ''"
                 @dismiss="error = ''"
             >
                 <template #warning>
@@ -836,100 +843,43 @@ const {
                         >
                     </div>
                     <div v-bind="leftTabs.panelProps('assets')" v-show="leftPanel === 'assets'">
-                        <div v-if="leftPanel === 'assets'" class="space-y-3">
-                            <button
-                                type="button"
-                                class="w-full rounded-xl bg-accent-fill px-3 py-2.5 text-xs font-semibold text-on-accent disabled:opacity-50"
-                                :disabled="busy"
-                                @click="fileInput.click()"
-                                >Subir recursos</button
-                            >
-                            <input
-                                ref="fileInput"
-                                class="sr-only"
-                                type="file"
-                                accept="image/png,image/jpeg,image/webp,video/mp4,video/quicktime,audio/mpeg,audio/wav,audio/mp4,audio/aac,audio/ogg,.mp3,.wav,.m4a,.aac,.ogg"
-                                multiple
-                                aria-label="Subir recursos de marca"
-                                @change="upload"
-                            />
-                            <label class="sr-only" for="studio-asset-query">Buscar recursos</label
-                            ><input
-                                id="studio-asset-query"
-                                v-model="assetQuery"
-                                type="search"
-                                class="field text-xs"
-                                placeholder="Buscar recursos…"
-                            />
-                            <button
-                                v-if="pendingAudio"
-                                type="button"
-                                class="btn-tool"
-                                :disabled="busy"
-                                @click="retryAudioValidation"
-                                >Reintentar validación del audio</button
-                            ><p
-                                v-if="uploadStatus"
-                                role="status"
-                                class="text-xs text-accent-strong"
-                                >{{ uploadStatus }}</p
-                            >
-                            <div class="grid grid-cols-2 gap-2"
-                                ><article
-                                    v-for="asset in visibleAssets"
-                                    :key="asset.id"
-                                    class="min-w-0 overflow-hidden rounded-xl border border-border bg-canvas"
-                                    ><button
-                                        type="button"
-                                        class="block w-full min-w-0 text-left hover:bg-accent-soft"
-                                        :aria-label="`Añadir ${asset.name}`"
-                                        :disabled="!ready || busy"
-                                        @click="addLibraryAsset(asset)"
-                                        ><img
-                                            v-if="asset.kind === 'image'"
-                                            :src="asset.preview_url"
-                                            :alt="asset.name"
-                                            class="aspect-square w-full object-cover"
-                                            loading="lazy"
-                                        /><span
-                                            v-else
-                                            class="flex aspect-square items-center justify-center text-2xl text-accent-strong"
-                                            aria-hidden="true"
-                                            >{{ asset.kind === 'audio' ? '♫' : '▶' }}</span
-                                        ><span class="block truncate p-2 text-[10px]">{{ asset.name }}</span></button
-                                    ><button
-                                        v-if="asset.kind === 'image' && selection.length === 1 && selection[0].type === 'image' && !selection[0].locked"
-                                        type="button"
-                                        class="block w-full border-t border-border px-2 py-2 text-xs font-medium text-accent-strong hover:bg-accent-soft"
-                                        :aria-label="`Reemplazar ${selection[0].name} con ${asset.name}`"
-                                        :disabled="!ready || busy"
-                                        @click="action('replacePhoto', asset)"
-                                        >Reemplazar foto</button
-                                    ><button
-                                        v-if="asset.kind === 'image'"
-                                        type="button"
-                                        class="block w-full border-t border-border px-2 py-2 text-[10px] font-medium text-accent-strong hover:bg-accent-soft disabled:opacity-50"
-                                        :aria-label="`Quitar fondo de ${asset.name}`"
-                                        :disabled="imageBusy"
-                                        @click="removeBackground(asset.id)"
-                                        >Quitar fondo</button
-                                    ><button
-                                        v-if="asset.kind === 'image' && access.is_owner && ai_configured"
-                                        type="button"
-                                        class="block w-full border-t border-border px-2 py-2 text-[10px] font-medium text-accent-strong hover:bg-accent-soft"
-                                        :aria-label="`Editar con IA ${asset.name}`"
-                                        @click="editWithAi(asset.id)"
-                                        >Editar con IA</button
-                                    ></article
-                                ></div
-                            >
-                            <EmptyState
-                                v-if="!visibleAssets.length"
-                                compact
-                                :title="assetQuery ? 'No hay recursos con ese nombre.' : 'Aún no hay recursos'"
-                                :description="assetQuery ? null : 'Sube imágenes, vídeos o audio para usarlos en los diseños de esta marca.'"
-                            />
-                        </div>
+                        <ResourceBrowser
+                            v-if="leftPanel === 'assets' && contextActive"
+                            scope="studio"
+                            :key="initialContext.brandId"
+                            :brand-id="initialContext.brandId"
+                            :disabled="!ready || busy"
+                            :read-url="access.is_owner ? undefined : route('studio.shared.resources', initialContext.designId)"
+                            @select="addLibraryAsset"
+                            @uploaded="registerAsset"
+                        >
+                            <template #actions="{asset}">
+                                <button
+                                    v-if="asset.kind === 'image' && selection.length === 1 && selection[0].type === 'image' && !selection[0].locked"
+                                    type="button"
+                                    class="block w-full border-t border-border px-2 py-2 text-xs font-medium text-accent-strong hover:bg-accent-soft"
+                                    :aria-label="`Reemplazar ${selection[0].name} con ${asset.name}`"
+                                    :disabled="!ready || busy"
+                                    @click="registerAsset(asset); action('replacePhoto', asset)"
+                                    >Reemplazar foto</button
+                                ><button
+                                    v-if="asset.kind === 'image'"
+                                    type="button"
+                                    class="block w-full border-t border-border px-2 py-2 text-[10px] font-medium text-accent-strong hover:bg-accent-soft disabled:opacity-50"
+                                    :aria-label="`Quitar fondo de ${asset.name}`"
+                                    :disabled="imageBusy"
+                                    @click="registerAsset(asset); removeBackground(asset.id)"
+                                    >Quitar fondo</button
+                                ><button
+                                    v-if="asset.kind === 'image' && access.is_owner && ai_configured"
+                                    type="button"
+                                    class="block w-full border-t border-border px-2 py-2 text-[10px] font-medium text-accent-strong hover:bg-accent-soft"
+                                    :aria-label="`Editar con IA ${asset.name}`"
+                                    @click="registerAsset(asset); editWithAi(asset.id)"
+                                    >Editar con IA</button
+                                >
+                            </template>
+                        </ResourceBrowser>
                     </div>
                     <StudioAiPanel
                         v-if="access.is_owner"
@@ -943,7 +893,7 @@ const {
                         :assets="localAssets"
                         :preset-media-id="aiPresetId"
                         :preset-token="aiPresetToken"
-                        @ready="registerImageResult"
+                        @ready="registerAsset"
                         @add="action('addAsset',$event)"
                         @text="addText"
                     />
@@ -955,7 +905,7 @@ const {
                         :source-name="imageJobSource.name"
                         :request-token="imageJobToken"
                         @busy="imageBusy = $event"
-                        @ready="registerImageResult"
+                        @ready="registerAsset"
                         @add="action('addAsset',$event)"
                         @close="imageJobSource = null"
                     />
@@ -1188,6 +1138,7 @@ const {
                         ></div
                     >
                     <LayerPanel
+                        :busy="busy"
                         v-bind="rightTabs.panelProps('layers')"
                         v-show="panel === 'layers'"
                         :layers="layers"

@@ -33,10 +33,12 @@ class ResourceController extends Controller
         $filters = ['brand_id' => $brand->uuid] + $request->validated();
         $web = ! $request->routeIs('api.*');
         $page = $listing->page($user, $filters['status'] ?? null, $filters['limit'] ?? null, $filters['cursor'] ?? null, $web, $filters['kind'] ?? null, $filters);
-        if (($filters['scope'] ?? '') !== 'picker' && empty($filters['cursor'])) {
-            $page['path'] = $this->library->ancestors($brand, $this->library->destination($brand, $filters['folder_id'] ?? null));
+        if (empty($filters['cursor'])) {
             $page['folders'] = $this->library->folders($brand);
-            $page['quota'] = $uploads->quota($user);
+            if (in_array($filters['scope'] ?? 'folder', ['folder', 'unclassified'], true)) {
+                $page['path'] = $this->library->ancestors($brand, $this->library->destination($brand, $filters['folder_id'] ?? null));
+                $page['quota'] = $uploads->quota($user);
+            }
             if (! $web || ! $request->ajax() || $request->header('X-Inertia')) {
                 $this->audit->record($user, 'list_resource_folders', AuditLog::OK, 'brand', $brand->uuid, channel: $web ? 'web' : 'api', brandId: $brand->id);
             }

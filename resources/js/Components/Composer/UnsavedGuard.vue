@@ -1,6 +1,6 @@
 <script setup>
 import BaseDialog from '@/Components/BaseDialog.vue';
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { setBackHandler } from '@/Composables/backGuard';
 import { useComposerContext } from '@/Composables/useComposer';
@@ -11,9 +11,11 @@ import { useComposerContext } from '@/Composables/useComposer';
  *  - botón Atrás / gesto de volver: Inertia gestiona `popstate` sin evento `before`, así que se escucha `popstate` con un listener
  *    instalado antes que el de Inertia (`backGuard.js`), se detiene su propagación, se deshace el retroceso (`history.go(1)`) y se pregunta; confirmar repite `history.back()`;
  *  - cierre o recarga de la pestaña: `beforeunload`.
- * No pregunta sin cambios, ni al guardar o eliminar (visitas que no son GET: el guardado deja el formulario limpio).
+ * Protege los cambios y las subidas activas. Guardar o eliminar la publicación usa una visita distinta de GET.
  */
+const props = defineProps({ uploading: Boolean });
 const { form } = useComposerContext();
+const needsGuard = computed(() => form.isDirty || props.uploading);
 
 const BACK = '__back__';
 const pending = ref(null); // URL a la que se quería ir (o BACK si fue el botón Atrás)
@@ -33,7 +35,7 @@ const samePage = (url) => {
 
 const onBefore = (event) => {
     const visit = event.detail.visit;
-    if (leaving || !form.isDirty || visit.method !== 'get' || samePage(visit.url)) return;
+    if (leaving || !needsGuard.value || visit.method !== 'get' || samePage(visit.url)) return;
     opener = document.activeElement;
     pending.value = visit.url.toString();
     return false; // cancela la visita
@@ -45,7 +47,7 @@ const onPopState = (event) => {
         event.stopImmediatePropagation();
         return;
     }
-    if (leaving || !form.isDirty) return;
+    if (leaving || !needsGuard.value) return;
     event.stopImmediatePropagation(); // Inertia no llega a cambiar de página
     restoring = true;
     history.go(1); // deshace el retroceso: la URL y el formulario siguen como estaban
@@ -54,7 +56,7 @@ const onPopState = (event) => {
 };
 
 const onBeforeUnload = (event) => {
-    if (leaving || !form.isDirty) return;
+    if (leaving || !needsGuard.value) return;
     event.preventDefault();
     event.returnValue = '';
 };
@@ -103,8 +105,10 @@ onBeforeUnmount(() => {
         @close="stay"
     >
         <h2 id="unsaved-title" class="text-lg font-semibold text-foreground-strong">¿Salir sin guardar?</h2>
-        <p id="unsaved-desc" class="mt-2 text-sm text-foreground-secondary"
-            >Tienes cambios sin guardar en esta publicación. Si sales ahora, se perderán.</p
+        <p
+            id="unsaved-desc"
+            class="mt-2 text-sm text-foreground-secondary"
+            >{{ uploading ? 'Hay archivos subiendo. Si sales ahora, se cancelarán las subidas en curso.' : 'Tienes cambios sin guardar en esta publicación. Si sales ahora, se perderán.' }}</p
         >
         <div class="mt-4 flex flex-wrap justify-end gap-2">
             <button data-dialog-initial-focus type="button" class="btn btn-primary" @click="stay"

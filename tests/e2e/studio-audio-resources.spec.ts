@@ -25,13 +25,16 @@ test('Studio audio resources API: private binary upload, byte ranges and native 
         const resource = await page.evaluate(async ({ brandId, bytes }) => {
             const csrf = decodeURIComponent((document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]+)/) ?? [])[1] ?? '');
             const headers = { Accept: 'application/json', 'X-XSRF-TOKEN': csrf, 'Content-Type': 'application/json' };
-            const start = await fetch(`/brands/${brandId}/studio/audio`, { method: 'POST', headers,
+            const start = await fetch(`/brands/${brandId}/resources/uploads`, { method: 'POST', headers,
                 body: JSON.stringify({ name: 'tono-440.wav', mime: 'audio/wav', size: bytes.length }) });
             if (start.status !== 201) throw new Error(`Audio start ${start.status}: ${await start.text()}`);
             const ticket = await start.json();
             const upload = await fetch(ticket.upload.url, { method: 'PUT', headers: { Accept: 'application/json', 'X-XSRF-TOKEN': csrf, 'Content-Type': 'audio/wav' }, body: new Uint8Array(bytes) });
             if (!upload.ok) throw new Error(`Audio upload ${upload.status}: ${await upload.text()}`);
-            const asset = (await upload.json()).asset;
+            const attached = await fetch('/brands/' + brandId + '/resources/actions', {method: 'POST', headers, body: JSON.stringify(ticket.attach)});
+            if (!attached.ok) throw new Error('No se pudo vincular el audio.');
+            const catalog = await (await fetch('/brands/' + brandId + '/resources?scope=studio&kind=audio', {headers})).json();
+            const asset = catalog.media.find((item: {id: string}) => item.id === ticket.id);
             const range = await fetch(asset.preview_url, { headers: { Range: 'bytes=0-31' } });
             const result = { asset, rangeStatus: range.status, range: range.headers.get('Content-Range'),
                 firstBytes: [...new Uint8Array(await range.arrayBuffer())], mime: range.headers.get('Content-Type') };
@@ -59,10 +62,10 @@ test('Studio audio resources API: private binary upload, byte ranges and native 
         await quietFor(page, 100); // negativa: en pausa currentTime no avanza
         expect(await page.locator('#native-resource-probe').evaluate((element: HTMLAudioElement) => element.currentTime)).toBeCloseTo(paused, 2);
         const catalogs = await page.evaluate(async brandId => ({
-            audio: await (await fetch(`/brands/${brandId}/studio/audio`)).json(),
+            audio: await (await fetch(`/brands/${brandId}/resources?scope=studio&kind=audio`, {headers: {Accept: 'application/json'}})).json(),
             social: await (await fetch('/media', { headers: { Accept: 'application/json' } })).json(),
         }), brand.id);
-        expect(catalogs.audio.assets.map((asset: { id: string }) => asset.id)).toContain(resource.asset.id);
+        expect(catalogs.audio.media.map((asset: { id: string }) => asset.id)).toContain(resource.asset.id);
         expect(catalogs.social.media.map((asset: { id: string }) => asset.id)).not.toContain(resource.asset.id);
         await expectNoOverflow(page); expect(errors).toEqual([]);
     } finally {

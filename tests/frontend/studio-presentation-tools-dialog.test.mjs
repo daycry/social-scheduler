@@ -14,7 +14,7 @@ async function compileDialog(file) {
     const source = await readFile(new URL(file, import.meta.url), 'utf8');
     const { descriptor } = parse(source);
     const script = compileScript(descriptor, { id: 'tools-dialog', inlineTemplate: true });
-    const code = script.content.replace(/^import BaseDialog .*?;$/m, 'const { BaseDialog } = imports;')
+    const code = script.content.replace(/^import (BaseDialog|MediaLibraryPicker) from .*?;$/gm, 'const { $1 } = imports;')
         .replace(/import\s*\{([^}]+)\}\s*from\s*['"]([^'"]+)['"];?/g, (_, names) =>
             `const {${names.replace(/\bas\b/g, ':')}} = imports;`).replace('export default', 'return');
     return imports => new Function('imports', code)(imports);
@@ -62,7 +62,7 @@ async function mount({ assets = [], audioPlay, rendererError = '' } = {}) {
             dispose: async () => calls.push(['dispose']),
         }; players.push(player); return player;
     }
-    const component = presentation({ BaseDialog, ...Vue, ...tools, ...timer, createPresentationPlayer, presentationKey, presentationPreviewScale, createTimelinePreview() {}, createAudienceWindow });
+    const component = presentation({ BaseDialog, MediaLibraryPicker: { render: () => null }, ...Vue, ...tools, ...timer, createPresentationPlayer, presentationKey, presentationPreviewScale, createTimelinePreview() {}, createAudienceWindow });
     const renderer = Vue.createRenderer({
         createElement: type => node(type), createText: text => Object.assign(node('text'), { text }), createComment: text => Object.assign(node('comment'), { text }),
         setText(n, text) { n.text = text; }, setElementText(n, text) { n.text = text; n.children = []; },

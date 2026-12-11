@@ -15,6 +15,7 @@ const tracking = ref({ loading: false, paused: false, error: '' });
 const submitting = ref(false);
 const action = ref(null);
 const error = ref('');
+const saved = ref([]);
 let disposed = false;
 let view = 0;
 const current = token => !disposed && props.active && token === view;
@@ -50,6 +51,9 @@ async function control(job, operation) {
         if (operation === 'draft' || operation === 'update') {
             const result = await client.post(job.id, operation === 'update' ? props.sourcePostId : undefined);
             if (current(token)) router.visit(result.post.edit_url);
+        } else if (operation === 'save') {
+            await client.saveResources(job.id);
+            if (current(token)) saved.value.push(job.id);
         } else {
             const current = await client[operation](job.id);
             if (token === view && !disposed && props.active) update(current);
@@ -76,7 +80,7 @@ onBeforeUnmount(() => { disposed = true; view++; monitor.stop(); emit('busy', fa
     <section class="space-y-4" aria-label="Exportación en segundo plano">
         <div class="rounded-xl border border-accent-border bg-accent-soft p-4">
             <p class="text-sm leading-relaxed text-accent-strong"
-                >{{ format === 'pptx' ? 'El archivo se prepara en segundo plano y se descarga desde esta lista; no se guarda en la biblioteca.' : 'El archivo se prepara en segundo plano y se guarda en la biblioteca de esta marca.' }}
+                >{{ format === 'pptx' ? 'Podrás descargar el PowerPoint desde esta lista.' : 'Cuando termine la exportación, podrás descargarla o guardarla en Recursos.' }}
                 Puedes cerrar este diálogo y seguir editando.</p
             >
             <button
@@ -161,6 +165,14 @@ onBeforeUnmount(() => { disposed = true; view++; monitor.stop(); emit('busy', fa
                         class="btn-secondary text-xs"
                         download
                         >Descargar {{ job.format.toUpperCase() }}</a
+                    >
+                    <button
+                        v-if="canUseInPost(job)"
+                        type="button"
+                        class="btn-secondary text-xs"
+                        :disabled="action !== null || submitting || saved.includes(job.id)"
+                        @click="control(job, 'save')"
+                        >{{saved.includes(job.id) ? 'Guardado en Recursos' : 'Guardar en Recursos'}}</button
                     >
                     <button
                         v-if="sourcePostId && canUseInPost(job)"

@@ -50,7 +50,7 @@ test.describe('Añadir archivos a una publicación', { tag: '@responsive' }, () 
         await expect(sources(page)).toHaveAttribute('aria-expanded', 'true');
         await choose.press('Enter');
         await expect(picker.getByRole('searchbox')).toBeFocused();
-        await expect(picker).toContainText('La marca todavía no tiene imágenes ni vídeos en Recursos.');
+        await expect(picker).toContainText('Esta carpeta no contiene imágenes ni vídeos.');
         await picker.getByRole('searchbox').press('Escape');
         await expect(choose).toBeFocused();
         await upload(page, 'cartel.png');

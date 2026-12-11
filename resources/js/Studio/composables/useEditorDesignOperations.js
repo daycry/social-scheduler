@@ -15,6 +15,7 @@ export function useEditorDesignOperations({
     fit,
     reloadCanvas,
     updateFonts,
+    ensureAssets,
     revision,
     templateFields,
     conflict,
@@ -35,8 +36,7 @@ export function useEditorDesignOperations({
     const variantsOpen = ref(false);
     const variantsCreated = ref([]);
 
-    async function acceptDesignMutation(design) {
-        if (design.fonts) await updateFonts({ fonts: design.fonts });
+    function applySavedDesign(design) {
         documentData.value = validateDocument(design.document);
         revision.value = design.revision;
         kitRevision.value = design.revision;
@@ -45,9 +45,29 @@ export function useEditorDesignOperations({
         templateFields.value = design.template_fields ?? [];
         designWidth.value = documentData.value.width;
         designHeight.value = documentData.value.height;
+        dirty.value = false;
+    }
+
+    async function acceptDesignMutation(design) {
+        applySavedDesign(design);
         if (!findPage(documentData.value, pageId.value)) pageId.value = documentData.value.pages[0].id;
         commitHistory();
-        dirty.value = false;
+        try {
+            await ensureAssets(design.document);
+        } catch (failure) {
+            // La mutación ya se guardó. Detener los PATCH hasta recuperar la revisión y sus recursos juntos.
+            conflict.value = true;
+            status.value = 'Recuperando la versión guardada…';
+            try {
+                await loadLatestDesign(design.revision);
+                fit();
+            } catch (retry) {
+                status.value = 'No se pudo recuperar la versión guardada';
+                throw new Error(status.value + ': ' + retry.message, { cause: failure });
+            }
+            return;
+        }
+        if (design.fonts) await updateFonts({ fonts: design.fonts });
         status.value = 'Guardado';
         await reloadCanvas();
         fit();
@@ -107,26 +127,22 @@ export function useEditorDesignOperations({
             `${name.value}-copia-local.json`,
         );
     }
-    async function recover() {
-        await run(async () => {
-            const latest = await request('GET', 'studio.designs.show');
-            if (latest.design.fonts || latest.fonts) await updateFonts({ fonts: latest.design.fonts ?? latest.fonts });
-            documentData.value = validateDocument(latest.design.document);
-            name.value = latest.design.name;
-            revision.value = latest.design.revision;
-            template.value = latest.design.is_template;
-            kitRevision.value = latest.design.revision;
-            templateFields.value = latest.design.template_fields ?? [];
+    async function loadLatestDesign(confirmedRevision) {
+        const latest = await request('GET', 'studio.designs.show');
+        await ensureAssets(latest.design.document, latest.assets);
+        if (latest.design.fonts || latest.fonts) await updateFonts({ fonts: latest.design.fonts ?? latest.fonts });
+        applySavedDesign(latest.design);
+        if (latest.design.revision !== confirmedRevision) {
             pageId.value = documentData.value.pages[0].id;
-            designWidth.value = documentData.value.width;
-            designHeight.value = documentData.value.height;
-            conflict.value = false;
-            dirty.value = false;
-            status.value = 'Guardado';
-            error.value = '';
             resetHistory();
-            await reloadCanvas();
-        });
+        }
+        conflict.value = false;
+        status.value = 'Guardado';
+        error.value = '';
+        await reloadCanvas();
+    }
+    function recover() {
+        return run(loadLatestDesign);
     }
 
     return {

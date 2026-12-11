@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { router } from '@inertiajs/vue3';
 import StudioDialog from './StudioDialog.vue';
 import { studioRequest } from '@/Studio/api';
 import { exportFailure } from '@/Studio/export-conflict';
@@ -22,13 +23,15 @@ const applyWatermark = ref(Boolean(props.watermark?.enabled));
 const busy = ref(false);
 const error = ref('');
 const items = ref([]);
+const saved = ref(new Set());
+const acting = ref(null);
 const tracking = ref({ loading: false, paused: false, error: '' });
 let disposed = false;
 
 const failed = computed(() => items.value.filter(item => ['failed', 'cancelled'].includes(item.export.status)));
 const finished = computed(() => items.value.filter(item => item.export.status === 'ready').length);
 const working = computed(() => items.value.some(item => ['pending', 'processing'].includes(item.export.status)));
-const summary = computed(() => `${finished.value} de ${items.value.length} formatos listos en la biblioteca${failed.value.length ? `, ${failed.value.length} con error` : ''}.`);
+const summary = computed(() => `${finished.value} de ${items.value.length} formatos listos${failed.value.length ? `, ${failed.value.length} con error` : ''}.`);
 const monitor = createExportMonitor({
     load: ({ signal }) => client.list(props.designId, 1, signal),
     onUpdate: data => {
@@ -46,6 +49,25 @@ watch(() => props.modelValue, open => {
     if (open && items.value.length && working.value) monitor.start();
     else if (!open) monitor.stop();
 });
+
+async function useExport(job, publish) {
+    if (acting.value) return;
+    acting.value = job.id;
+    error.value = '';
+    try {
+        if (publish) {
+            const result = await client.post(job.id);
+            if (!disposed && props.modelValue) router.visit(result.post.edit_url);
+        } else {
+            await client.saveResources(job.id);
+            saved.value.add(job.id);
+        }
+    } catch (failure) {
+        error.value = exportFailure(failure).message;
+    } finally {
+        acting.value = null;
+    }
+}
 
 async function start() {
     if (busy.value) return;
@@ -86,8 +108,8 @@ onBeforeUnmount(() => { disposed = true; monitor.stop(); emit('busy', false); })
     >
         <form class="space-y-5" @submit.prevent="start">
             <p class="text-sm leading-relaxed text-foreground-subtle"
-                >Genera de una vez un archivo por formato a partir de este diseño. Cada archivo se prepara en segundo
-                plano y se guarda en la biblioteca de esta marca. Puedes elegir un formato por tamaño.</p
+                >Elige un formato por tamaño. Cuando un archivo esté listo, podrás descargarlo, guardarlo en Recursos o
+                usarlo en una publicación. También estará disponible en el historial de exportaciones.</p
             >
             <fieldset class="min-w-0 space-y-5" :disabled="busy">
                 <fieldset class="space-y-2"
@@ -170,7 +192,30 @@ onBeforeUnmount(() => { disposed = true; monitor.stop(); emit('busy', false); })
                             v-if="item.export.error"
                             class="w-full text-xs text-danger"
                             >{{ item.export.error }}</span
-                        ></li
+                        >
+                        <div v-if="item.export.status === 'ready'" class="flex w-full flex-wrap gap-2">
+                            <button
+                                type="button"
+                                class="btn-secondary"
+                                :disabled="!!acting || saved.has(item.export.id)"
+                                @click="useExport(item.export, false)"
+                                >{{ saved.has(item.export.id) ? 'Guardado en Recursos' : 'Guardar en Recursos' }}</button
+                            >
+                            <button
+                                type="button"
+                                class="btn-secondary"
+                                :disabled="!!acting"
+                                @click="useExport(item.export, true)"
+                                >Usar en publicación</button
+                            >
+                            <a
+                                v-if="item.export.download_url"
+                                :href="item.export.download_url"
+                                class="btn-secondary"
+                                download
+                                >Descargar</a
+                            >
+                        </div></li
                     ></ul
                 >
                 <p v-if="tracking.error" role="alert" class="rounded-xl bg-warning-soft p-3 text-sm text-warning-ink"

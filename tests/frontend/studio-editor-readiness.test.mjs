@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { parse, compileScript, compileTemplate } from '@vue/compiler-sfc';
 import { parse as parseJs } from '@babel/parser';
 import * as vue from 'vue';
+import { shortcutAction } from '../../resources/js/lib/shortcuts.js';
 import * as documentCore from '../../resources/js/Studio/document.js';
 import { useStudioHistory } from '../../resources/js/Studio/composables/useStudioHistory.js';
 import { compileTimeline } from '../../resources/js/Studio/timeline.js';
@@ -34,12 +35,12 @@ function withoutImports(code) {
     return { code, names };
 }
 
-async function mountPendingEditor({ compile = compileTimeline, request, player, media = {} } = {}) {
+async function mountPendingEditor({ compile = compileTimeline, request, player, media = {}, uploading = vue.ref(false) } = {}) {
     const mounted = [], unmounted = [], selections = [], loaded = [], released = [];
     const listeners = new Map();
     let resolveCanvas, canvasOptions;
     const canvasPromise = new Promise(resolve => { resolveCanvas = resolve; });
-    const dependencies = { ...vue, ...documentCore, useStudioHistory, useStudioSave, useTimelineEditing, useEditorDialogs, useEditorPanels, onTabsKeydown, useEditorLibrary,
+    const dependencies = { providePickerUploads: () => ({ uploading }), hasOpenModal: () => false, shortcutAction, ...vue, ...documentCore, useStudioHistory, useStudioSave, useTimelineEditing, useEditorDialogs, useEditorPanels, onTabsKeydown, useEditorLibrary,
         usePresentation, useEditorDesignOperations, studioRequest: request,
         useTimelinePlayback: options => useTimelinePlayback(options, {
             compile, createPreview: player?.create,
@@ -91,7 +92,7 @@ async function mountPendingEditor({ compile = compileTimeline, request, player, 
     const initializing = mounted[0]();
     await vue.nextTick(); await Promise.resolve();
     assert.ok(canvasOptions, 'Initialization must have reached the deferred real factory boundary');
-    const adapter = { canvas: { on() {} }, layers: () => document.pages[0].elements, zoom() {}, destroy: async () => {}, ...media,
+    const adapter = { canvas: { on() {}, getActiveObject() { return null; } }, setAssets() {}, layers: () => document.pages[0].elements, zoom() {}, destroy: async () => {}, ...media,
         async loadDocument(next, pageId) { loaded.push({ next, pageId }); },
         select(ids) { selections.push(ids); const selected = new Set(Array.isArray(ids) ? ids : [ids]); canvasOptions.onSelection(document.pages[0].elements.filter(item => selected.has(item.id))); },
     };
@@ -102,6 +103,24 @@ async function mountPendingEditor({ compile = compileTimeline, request, player, 
     }
     return { state, props, view, complete, selections, loaded, listeners, released, detach, async close() { await complete(); detach(); } };
 }
+
+test('el cambio de capa espera a que termine el reemplazo de la foto', async () => {
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    const editor = await mountPendingEditor({ media: { replacePhoto: () => pending } });
+    try {
+        await editor.complete();
+        const replacement = editor.state.action('replacePhoto', { id: 'foto' });
+        assert.notEqual(editor.view().panel.props.inert, true);
+        assert.equal(editor.view().panel.props.busy, true);
+        release();
+        await replacement;
+        assert.equal(editor.view().panel.props.busy, false);
+    } finally {
+        release();
+        editor.detach();
+    }
+});
 
 test('saved layers remain inaccessible until the canvas adapter is ready, then the same chart is selectable', async () => {
     const editor = await mountPendingEditor();
@@ -558,4 +577,85 @@ test('an error from a disposed canvas keeps the context change message', async (
         reportError({ error: new Error('Disposed error') });
         assert.match(editor.state.error.value, /El contexto del diseño cambió/);
     } finally { await editor.close(); }
+});
+
+test('una subida protege la salida del editor aun con el documento limpio', async () => {
+    const uploading = vue.ref(true);
+    const editor = await mountPendingEditor({ uploading });
+    try {
+        await editor.complete();
+        for (const active of [true, false]) {
+            uploading.value = active;
+            const prevented = [];
+            for (const name of ['beforeunload', 'before']) {
+                editor.listeners.get(name)({ detail: { visit: { method: 'get' } }, preventDefault: () => prevented.push(name) });
+            }
+            assert.deepEqual(prevented, active ? ['beforeunload', 'before'] : []);
+        }
+    } finally { editor.detach(); }
+});
+
+test('Ctrl+S repetido guarda una vez los cambios al terminar la acción del lienzo', async () => {
+    const writes = [];
+    const editor = await mountPendingEditor({ request: async (_method, _url, payload) => {
+        writes.push(payload);
+        return { design: { revision: 5 } };
+    } });
+    try {
+        await editor.complete();
+        editor.state.busy.value = true;
+        const key = { key: 's', ctrlKey: true, metaKey: false, shiftKey: false, composedPath: () => [], preventDefault() {} };
+        for (let i = 0; i < 2; i++) editor.listeners.get('keydown')(key);
+        assert.equal(writes.length, 0);
+        editor.state.name.value = 'Después de la acción';
+        editor.state.commit();
+        editor.state.busy.value = false;
+        await vue.nextTick();
+        assert.deepEqual(writes.map(write => write.name), ['Después de la acción']);
+    } finally { editor.detach(); }
+});
+
+test('una mutación confirmada recupera su revisión si falla la primera lectura de recursos', async () => {
+    const doc = documentCore.blankDocument(1080, 1080);
+    const assetId = '01938900-0000-7000-8000-000000000005';
+    doc.pages[0].elements.push(documentCore.newElement('image', { asset_id: assetId }));
+    const design = { document: doc, name: 'Restaurado', revision: 5 };
+    let reads = 0;
+    const editor = await mountPendingEditor({ request: async () => {
+        if (++reads === 1) throw Error('Lectura interrumpida');
+        return { design, assets: [{ id: assetId }] };
+    } });
+    try {
+        await editor.complete();
+        await editor.state.restoredVersion(design);
+        assert.equal(editor.state.revision.value, 5, editor.state.error.value);
+        assert.equal(reads, 2);
+        assert.equal(editor.state.localAssets.value[0].id, assetId);
+    } finally { editor.detach(); }
+});
+
+test('si también falla la recuperación conserva la mutación confirmada y permite reintentar', async () => {
+    const assetId = '01938900-0000-7000-8000-000000000005';
+    const document = documentCore.blankDocument(1080, 1080);
+    document.pages[0].elements.push(documentCore.newElement('image', { asset_id: assetId }));
+    const design = { document, revision: 5, name: 'Versión confirmada' };
+    let offline = true;
+    const editor = await mountPendingEditor({ request: async () => {
+        if (offline) throw Error('Sin conexión');
+        return { design, assets: [{ id: assetId }] };
+    } });
+    try {
+        await editor.complete();
+        const { state } = editor;
+        await state.restoredVersion(design);
+        assert.equal(state.revision.value, design.revision);
+        assert.equal(state.documentData.value.pages[0].elements[0].asset_id, assetId);
+        assert.equal(state.conflict.value, true);
+        assert.match(state.error.value, /Sin conexión/);
+        assert.equal(await state.saveNow(), false);
+        offline = false;
+        await state.recover();
+        assert.equal(state.conflict.value, false);
+        assert.equal(state.localAssets.value[0].id, assetId);
+    } finally { editor.detach(); }
 });

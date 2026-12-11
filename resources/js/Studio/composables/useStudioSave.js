@@ -1,4 +1,4 @@
-import { getCurrentScope, onScopeDispose, ref } from 'vue';
+import { getCurrentScope, onScopeDispose, ref, watch } from 'vue';
 import { validateDocument } from '../document.js';
 import { nextSave } from '../save-chain.js';
 
@@ -101,6 +101,18 @@ export function useStudioSave({
         return success;
     }
 
+    const saveRequested = ref(false);
+    watch(() => saveRequested.value && !operationBlocked(), (ready) => {
+        if (!ready) return;
+        saveRequested.value = false;
+        void saveNow();
+    });
+
+    function requestSave() {
+        if (operationBlocked()) saveRequested.value = true;
+        else void saveNow();
+    }
+
     function markConflict() {
         conflict.value = true;
         status.value = 'Conflicto de revisión';
@@ -138,6 +150,6 @@ export function useStudioSave({
 
     return {
         revision, templateFields, dirty, status, conflict, automationBusy, automationMessage,
-        markDirty, saveNow, isSaving, onExportConflict, prepareExport, savedOperation,
+        markDirty, requestSave, saveNow, isSaving, onExportConflict, prepareExport, savedOperation,
     };
 }

@@ -13,7 +13,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('attach_design_asset')]
-#[Description('Registra una imagen, vídeo o audio validado de tu biblioteca en la marca. Usa el ID devuelto como asset_id en el documento. Para obtener un ID nuevo usa import_media_from_url seguido de list_media, o manage_studio_audio para audio. Requiere designs:write.')]
+#[Description('Registra una imagen, vídeo o audio validado de tu biblioteca en la marca. También permite guardar explícitamente cada media_id de una exportación lista. Usa el ID devuelto como asset_id en el documento. Para obtener un ID nuevo usa import_media_from_url seguido de list_media, o manage_studio_audio para audio. Requiere designs:write.')]
 class AttachDesignAsset extends SchedulerTool
 {
     protected function ability(): string

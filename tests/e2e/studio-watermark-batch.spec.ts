@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { artisan, cleanComposerBrands, e2eUser, expectNoOverflow, loginAs, seedComposerBrand, stamp } from './helpers';
 
 test.describe('Marca de agua y exportación en lote', { tag: '@responsive' }, () => {
-    // E2E-30 (T-91): marca de agua del kit de marca y exportación en lote, un archivo por formato en la biblioteca.
+    // E2E-30 (T-91): marca de agua del kit de marca y exportación en lote, un archivo por formato en el historial.
     test('Studio watermark and batch export: configure the brand mark, export three formats and find one watermarked file per format', async ({
         page,
     }, info) => {
@@ -96,7 +96,7 @@ test.describe('Marca de agua y exportación en lote', { tag: '@responsive' }, ()
             ).toContainText('3 de 3 formatos listos', { timeout: 20_000 });
             await page.screenshot({ path: info.outputPath('batch-after.png'), fullPage: true });
 
-            // Un archivo por formato en la biblioteca, con sus dimensiones y la marca de agua en la esquina inferior derecha.
+            // Un archivo por formato en el historial, con sus dimensiones y la marca de agua en la esquina inferior derecha.
             const files = JSON.parse(
                 artisan(String.raw`$rows = [];
                 foreach (App\Models\Studio\DesignExport::withoutUserScope()->where('design_id', App\Models\Studio\Design::withoutUserScope()->where('uuid', '${design.id}')->firstOrFail()->id)->orderBy('id')->get() as $export) {
@@ -114,11 +114,20 @@ test.describe('Marca de agua y exportación en lote', { tag: '@responsive' }, ()
                 [1080, 1920],
             ]);
             for (const file of files) {
-                expect(file).toMatchObject({ status: 'ready', library: true });
+                expect(file).toMatchObject({ status: 'ready', library: false });
                 expect(file.corner[0]).toBeGreaterThan(200); // rojo del logotipo
                 expect(file.top[0]).toBeLessThan(60);
                 expect(file.top[1]).toBeGreaterThan(200); // el resto sigue azul
             }
+
+            const row = dialog.getByRole('region', { name: 'Estado del lote' }).getByRole('listitem').nth(1);
+            const linkedFormat = page.waitForResponse(r => r.url().endsWith('/resources') && r.request().method() === 'POST');
+            await row.getByRole('button', { name: 'Guardar en Recursos' }).click();
+            expect((await linkedFormat).ok()).toBe(true);
+            await expect(row.getByRole('button', { name: 'Guardado en Recursos' })).toBeDisabled();
+            expect(artisan(String.raw`$design=App\Models\Studio\Design::withoutUserScope()->where('uuid','${design.id}')->firstOrFail();
+                $exports=App\Models\Studio\DesignExport::withoutUserScope()->where('design_id',$design->id)->orderBy('id')->get();
+                echo $exports->map(fn($export) => (int) App\Models\Studio\StudioAsset::withoutUserScope()->where('brand_id',$design->brand_id)->whereIn('media_asset_id',App\Models\MediaAsset::withoutUserScope()->select('id')->whereIn('uuid',$export->media_ids))->exists())->implode(',');`)).toBe('0,1,0');
 
             // Repetir el lote no duplica nada.
             const again = page.waitForResponse(
@@ -137,7 +146,7 @@ test.describe('Marca de agua y exportación en lote', { tag: '@responsive' }, ()
             await expect(single.getByRole('button', { name: 'Preparar PNG', exact: true })).toBeVisible();
             await single.getByLabel('Aplicar la marca de agua de la marca', { exact: true }).uncheck();
             await expect(single.getByText('La imagen no llevará marca de agua.', { exact: true })).toBeVisible();
-            await expect(single.getByRole('button', { name: 'Guardar en biblioteca', exact: true })).toBeVisible();
+            await expect(single.getByRole('button', { name: 'Guardar en Recursos', exact: true })).toBeVisible();
             await expectNoOverflow(page);
             expect(errors).toEqual([]);
         } finally {

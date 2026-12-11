@@ -7,6 +7,7 @@ defineProps({
     selected: String,
     focused: String,
     draggedOver: String,
+    movable: Boolean,
 });
 const emit = defineEmits(['select', 'focusNode', 'toggle', 'dropNode', 'overNode', 'dragNode']);
 </script>
@@ -33,7 +34,7 @@ const emit = defineEmits(['select', 'focusNode', 'toggle', 'dropNode', 'overNode
                     ? 'bg-accent-soft text-accent-strong'
                     : 'hover:bg-surface-hover'
             "
-            :draggable="!['root', 'unclassified'].includes(node.id)"
+            :draggable="movable && !['root', 'unclassified'].includes(node.id)"
             @dragstart.stop="emit('dragNode', $event, node)"
             @click.stop="emit('select', node.id)"
         >
@@ -60,6 +61,7 @@ const emit = defineEmits(['select', 'focusNode', 'toggle', 'dropNode', 'overNode
                 :selected="selected"
                 :focused="focused"
                 :dragged-over="draggedOver"
+                :movable="movable"
                 @select="(id) => emit('select', id)"
                 @focus-node="(id) => emit('focusNode', id)"
                 @toggle="(id) => emit('toggle', id)"

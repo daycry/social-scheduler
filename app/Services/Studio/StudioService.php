@@ -11,6 +11,7 @@ use App\Models\Studio\DesignRevision;
 use App\Models\Studio\DesignShare;
 use App\Models\Studio\StudioFont;
 use App\Models\User;
+use App\Services\Media\DesignResourceIndex;
 use App\Support\CursorPage;
 use App\Support\Ownership;
 use App\Support\PublicId;
@@ -189,10 +190,17 @@ class StudioService
 
     public function restore(User $user, Design $design): Design
     {
-        $current = $this->owned($user, $design, true);
-        $current->restore();
+        return DB::transaction(function () use ($user, $design) {
+            $brand = Brand::ownedBy($user)->lockForUpdate()->findOrFail($design->brand_id);
+            $current = Design::ownedBy($user)->where('brand_id', $brand->id)->withTrashed()->lockForUpdate()->findOrFail($design->id);
+            if ($current->trashed()) {
+                $ids = DB::table('studio_design_resources')->where('design_id', $current->id)->pluck('media_asset_id')->all();
+                $this->assets->attachEligible($user, $brand, $ids);
+                $current->restore();
+            }
 
-        return $current;
+            return $current;
+        }, attempts: 3);
     }
 
     public function owned(User $user, Design $design, bool $withTrashed = false): Design
@@ -441,7 +449,8 @@ class StudioService
      */
     private function snapshot(Design $design, ?int $authorId = null, bool $autosave = false, ?int $kitRevision = null): void
     {
-        $this->assets->lockReferences($design->user_id, $design->brand_id, StudioCollab::assetIds($design->document), 'document');
+        $mediaIds = $this->assets->lockReferences($design->user_id, $design->brand_id, StudioCollab::assetIds($design->document), 'document');
+        app(DesignResourceIndex::class)->replace($design->id, $mediaIds);
         $ids = array_unique(array_merge(
             $this->fonts->resolvedIdsFromDocument($design->user_id, $design->brand_id, $design->document),
             array_filter($design->kit_reference['font_ids'] ?? [], fn ($id) => $id !== null),
@@ -462,6 +471,7 @@ class StudioService
         $revision = DesignRevision::create(['user_id' => $design->user_id, 'author_id' => $author, 'design_id' => $design->id, 'revision' => $design->revision, 'name' => $design->name,
             'document' => $design->document, 'kit_reference' => $design->kit_reference]
             + ($autosave ? ['autosave' => true] : []) + ($replace !== null ? ['created_at' => $replace->created_at] : []));
+        app(DesignResourceIndex::class)->addRevision($revision->id, $mediaIds);
         if ($replace !== null) {
             $replace->forceFill(['superseded_at' => now()])->save();
             // Tope: una sola sustituida por diseño y autor. La anterior (si no la fija una exportación) se borra con sus usos de tipografía.

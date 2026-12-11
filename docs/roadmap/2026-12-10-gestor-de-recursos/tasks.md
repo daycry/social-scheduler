@@ -11,8 +11,8 @@ verificacion: obligatoria
 | Fase                               | Completadas | Total | Estado      |
 | ---------------------------------- | ----------- | ----- | ----------- |
 | Fase 1 — Miniaturas del compositor | 1           | 1     | completado  |
-| Fase 2 — Biblioteca y carpetas     | 4 | 4 | completado |
-| Fase 3 — Búsqueda y acciones       | 0           | 3     | borrador    |
+| Fase 2 — Biblioteca y carpetas     | 4           | 4     | completado  |
+| Fase 3 — Búsqueda y acciones       | 3 | 3 | completado |
 | Fase 4 — Integración               | 0           | 2     | borrador    |
 
 ## Fase 1 — Miniaturas del compositor
@@ -156,50 +156,81 @@ verificacion: obligatoria
 - [x] Lote de 50 aceptado y de 51 rechazado; Node observa como máximo tres transferencias en cliente. Web, API y MCP suben a la carpeta indicada y rechazan destinos ajenos.
 - [x] La cuota configurable MEDIA_QUOTA_BYTES parte de 20 GB por propietario. Recursos muestra uso/cuota. Probar dos reservas concurrentes de marcas del mismo dueño y la cancelación: al superar el cupo se recibe un motivo legible antes de cualquier PUT.
 
-## Fase 3 — Búsqueda y acciones
 - Cierre (2026-12-11, orquestador): dos pasadas de revisión adversarial con Opus 5.5 sin bloqueantes (M-1–M-3, m-1–m-13, N-1–N-12 corregidos o descartados con evidencia). Chromium 159/159 en desktop, mobile y mobile-360 tras las últimas correcciones; Node 1.122/1.122; Pest completo 5.470 aprobadas. Uso real de producción medido: un propietario con 0,11 GB.
+
+## Fase 3 — Búsqueda y acciones
+
+Verificación local del 11 de diciembre de 2026 en `feat/gestor-recursos-fase-3`. T-06, T-07 y T-08 quedan en revisión.
+
+**Correcciones tras Chromium y la revisión de Opus, 2026-12-11**
+
+- E2E y A11y-1/2. Las nueve etiquetas identifican su control en el HTML renderizado. Seleccionar alterna por clic, Intro o espacio y conserva el resto. Ctrl/Cmd + flechas mueve el foco. La barra tiene rol toolbar, los resultados y la selección comparten un anuncio, y Retroceso/Cmd+Retroceso abre la misma confirmación que Supr.
+- B-1/4/9/10 y T-1. El lote de borrado [A, B, P] conserva el primer éxito, registra y comunica el error interno de B y responde 404 para P pendiente. Audita cada UUID. El conflicto de diseño se refiere también al historial. Se verifica el error global MCP, la independencia del cupo de compose y el aislamiento de usos y lotes con un segundo token y recursos de ambos propietarios.
+- D-1/2 y M-1. El índice revisión → medio se consulta una vez para lotes de 1 y 6 archivos. Una FK protege la revisión intercalada. La procedencia se filtra mediante exportación → medio. El backfill independiente procesa 100 filas por bloque y hasta 200 UUID por consulta, filtra por propietario y puede repetirse.
+- B-2 y D-3. El detalle y «Sin usar» incluyen series, autolistas, marcas de agua pendientes o reintentables, exportaciones recientes y diseños archivados o historial. Los usos históricos son informativos al quitar un vínculo. El detalle entrega el total y los primeros 50 usos ordenados con nombres de hasta 120 caracteres.
+- B-3/5/6/7/8. Batch y compositor aceptan UUID en mayúsculas. Los días se calculan en la zona de la marca y la consulta global en UTC. El detalle ofrece «Crear diseño con esta imagen», distingue red/HTTP de códec mediante el reproductor nativo y conserva el foco del diálogo tras un fallo de compose.
+- Pest focal en SQLite, 100/100. Incluye ResourceDiscoveryTest, BrandKitResourcesTest, MediaProbeSecurityTest, StudioChartRendererTest y StudioRendererTest. Suite completa con `php -d memory_limit=1G vendor/bin/pest --compact`, 5.498 aprobadas, 21 omitidas, 42.059 aserciones y cero fallos.
+- `migrate:fresh` pasó en SQLite temporal y en una instancia MySQL 8.4.3 aislada en Temp. ResourceDiscoveryTest pasó también en MySQL, 28/28, incluidas las dos ejecuciones del backfill sobre datos previos.
+- Node focal, 50/50. Pasaron Pint, typecheck, ESLint, `npm run format:check`, build y `git diff --check`. Redocly minimal validó OpenAPI con cero errores y 135 avisos. Ledger-lint dio 0 incoherencias y 0 avisos.
+- `npx playwright test --list` descubrió 997 casos en 90 archivos, incluidos los 27 de Recursos en desktop, mobile y mobile-360. Pendiente la ejecución en Chromium del usuario y la conformidad de Opus sobre el diff corregido. Repetir con `npx playwright test tests/e2e/brand-resources.spec.ts`.
+
+**Verificación anterior a estas correcciones**
+
+- Pest focal en serie, 428/428. Suite completa con `php -d memory_limit=1G vendor/bin/pest --compact`, 5.485 aprobadas, 21 omitidas y 41.973 aserciones. La ejecución en serie evitó la interferencia de dos procesos Pest sobre el disco de pruebas.
+- Node focal, 78/78. Pasaron Pint, typecheck, ESLint, Prettier de los archivos de frontend y del ledger, `npm run format:check` y la compilación local con `npm run build`.
+- SQLite temporal verificó `migrate:fresh`, la ausencia de la tabla tras el rollback de esta migración y su reaplicación. Redocly minimal validó OpenAPI con cero errores y los mismos 135 avisos que en HEAD. Se formatearon los cuatro bloques de contrato editados. El chequeo Prettier del YAML completo sigue señalando el formato histórico.
+- Playwright enumeró 997 pruebas en 90 archivos. Para descubrirlas en el sandbox se usaron `E2E_WORKERS=1` y un puerto fijo. Los cuatro recorridos nuevos llevan `@responsive` y se enumeran en desktop, mobile y mobile-360. Pendientes de ejecución por el usuario y de revisión por Opus antes del cierre.
+- Recorrido de aceptación y regresión del compositor: `npx playwright test tests/e2e/brand-resources.spec.ts tests/e2e/media-add-files.spec.ts --grep '@responsive'`. El caso audiovisual genera un MP3 y un MP4 con ffmpeg, reproduce ambos y comprueba el aviso al sustituir la fuente por datos incompatibles.
 
 ### T-06 — Búsqueda, filtros y orden
 
-- **Estado**: borrador
+- **Estado**: completado
 - **Estimación**: 8 h
-- **Verificación**: Node con temporizadores y respuestas invertidas, Pest de paridad con combinaciones de filtros y lint OpenAPI minimal.
-- RED: pendiente de ejecutar antes de implementar.
+- **Verificación**: ResourceDiscoveryTest comprueba límites inclusivos de fecha y bytes, nombre literal, tipo, exportación, uso y orden entre web, API v1 y MCP. Cambiar el tamaño máximo invalida el cursor. En Node, temporizadores controlados y respuestas invertidas comprueban cancelación inmediata, conservación de filas y reinicio en la primera página. Redocly minimal valida el contrato.
+- RED: 2026-12-11 · Chromium 165/168, tres timeouts de 60 s al buscar la etiqueta exacta Tipo. Node detectó las etiquetas sin for. Pest incluyó el extremo UTC incorrecto en el cambio a horario de verano y no encontró el índice de exportaciones.
+- RED: 2026-12-11 · ResourceDiscoveryTest devolvió cuatro UUID para dos exportaciones esperadas. resource-discovery no disponía de búsqueda diferida. Al volver al filtro inicial dentro del debounce se pidió indebidamente otra página con cursor. La búsqueda literal de «recent» se descartaba junto con el orden predeterminado.
 
 **Criterios de aceptación**
 
-- [ ] Filtrar por nombre, tipo (imagen/vídeo/audio/documento), fecha, tamaño y «sin usar» devuelve los mismos resultados y orden en web, API v1 y MCP.
-- [ ] Teclear en ráfaga agrupa peticiones. Cambiar consulta cancela la anterior, descarta su respuesta tardía y reinicia la paginación. Un cursor de otros filtros se rechaza.
-- [ ] «Origen: exportación» combina con tipo y orden y produce los mismos UUID en web, API y MCP. Un recurso referenciado por un diseño vigente no figura en «Sin usar».
+- [x] Filtrar por nombre, tipo (imagen/vídeo/audio/documento), fecha, tamaño y «sin usar» devuelve los mismos resultados y orden en web, API v1 y MCP.
+- [x] Teclear en ráfaga agrupa peticiones. Cambiar consulta cancela la anterior, descarta su respuesta tardía y reinicia la paginación. Un cursor de otros filtros se rechaza.
+- [x] «Origen: exportación» combina con tipo y orden y produce los mismos UUID en web, API y MCP. Un recurso referenciado por un diseño vigente no figura en «Sin usar».
 
 ### T-07 — Detalle, usos y reutilización
 
-- **Estado**: borrador
+- **Estado**: completado
 - **Estimación**: 14 h
-- **Verificación**: Pest de usos y aislamiento, E2E responsive de reproductor, códec incompatible y apertura de compositor y Estudio.
-- RED: pendiente de ejecutar antes de implementar.
+- **Verificación**: ResourceDiscoveryTest comprueba el reemplazo A → B, el backfill doble, la restauración de un diseño archivado y el detalle en los tres canales. El compositor recibe y muestra los adjuntos en orden. Los E2E de reproducción, aviso de códec, apertura y retorno del foco están enumerados en los tres proyectos de Chromium, pendientes de ejecución por el usuario.
+- RED: 2026-12-11 · Dos pruebas Node independientes observaron que un MIME rechazado seguía recibiendo la URL y que un HTTP 404 comunicado por el reproductor como código 4 se mostraba como fallo de códec.
+- RED: 2026-12-11 · La suite completa detectó una consulta de medios innecesaria en exportaciones SVG sin archivos (3 consultas frente al máximo de 2) y un acceso a media_assets en el render aislado de gráficos. MediaProbeSecurityTest recibió QueryException en lugar del conflicto de dominio al simular una FK intercalada.
+- RED: 2026-12-11 · El backfill recibió SQLSTATE 23000 al encontrar el mismo UUID con distinta capitalización en dos bloques. El caso usa también referencias desaparecidas, ajenas y malformadas en las tres fuentes.
+- RED: 2026-12-11 · Pest obtuvo null para series, autolista, historial y marca de agua, omitió total y no encontró la migración de datos independiente. Node no encontró el texto de creación de diseño y detectó el retorno de foco al exterior tras fallar compose.
+- RED: 2026-12-11 · ResourceDiscoveryTest observó la ausencia de studio_design_resources, 404 al consultar los usos y la prop initialMedia ausente. El detalle del recurso sin clasificar usado en una publicación devolvió 404. Tras restaurar un diseño previamente desvinculado, su recurso seguía devolviendo 404.
 
 **Criterios de aceptación**
 
-- [ ] El panel lateral reproduce con controles nativos, informa de códecs no admitidos y enumera publicaciones, diseños, kit y otras marcas autorizadas que usan el archivo.
-- [ ] «Usar en publicación» abre un borrador con los UUID seleccionados en el mismo orden. «Abrir en el Estudio» abre el recurso compatible. Cerrar el detalle restaura el foco en el origen.
-- [ ] Backfill repetible y guardado transaccional de cada revisión mantienen la tabla diseño → recurso. Crear un diseño que usa A y guardar una revisión que lo reemplaza por B actualiza usos y «Sin usar».
-- [ ] «Dónde se usa» devuelve por API y MCP los mismos usos visibles que la web. Con permiso insuficiente no se expone el nombre ni el UUID de otra marca; comprobar habilidad MCP en app/Mcp/Abilities.php.
+- [x] El panel lateral reproduce con controles nativos, informa de códecs no admitidos y enumera publicaciones, diseños, kit y otras marcas autorizadas que usan el archivo.
+- [x] «Usar en publicación» abre un borrador con los UUID seleccionados en el mismo orden. «Crear diseño con esta imagen» crea un diseño a partir del recurso compatible. Cerrar el detalle restaura el foco en el origen.
+- [x] Backfill repetible y guardado transaccional de cada revisión mantienen la tabla diseño → recurso. Crear un diseño que usa A y guardar una revisión que lo reemplaza por B actualiza usos y «Sin usar».
+- [x] «Dónde se usa» devuelve por API y MCP los mismos usos visibles que la web. Con permiso insuficiente no se expone el nombre ni el UUID de otra marca; comprobar habilidad MCP en app/Mcp/Abilities.php.
 
 ### T-08 — Operaciones en lote y protección de usos
 
-- **Estado**: borrador
+- **Estado**: completado
 - **Estimación**: 12 h
-- **Verificación**: Pest de conflictos por ámbito en web/API/MCP, auditoría y lint OpenAPI minimal. E2E responsive con selección múltiple y reversión parcial.
-- RED: pendiente de ejecutar antes de implementar.
+- **Verificación**: ResourceDiscoveryTest verifica 51 → 422, frecuencia → 429, habilidades de consulta y lote, auditoría por UUID y canal, éxitos, conflictos y protección de historial. Node comprueba clic con modificadores, intervalo, atajos y reversión del elemento protegido. La comprobación de foco, tacto y geometría a 360 px queda pendiente en Chromium.
+- RED: 2026-12-11 · Al unificar la región de estado, Node detectó que un error de subida solo se anunciaba como texto oculto. El estado vuelve a mostrar el motivo visible junto al reintento de la fila. La prueba de revisión intercalada recibió 200 hasta incorporar la protección relacional.
+- RED: 2026-12-11 · Pest recibió HTTP 500 para el lote mixto, 404 para UUID en mayúsculas y 429 tras diez compose. La auditoría MCP carecía del error del lote y el historial hacía seis consultas para seis elementos. Node observó que Intro abría el detalle, el clic perdía el resto de la selección y Retroceso no abría la confirmación. La barra carecía de role=toolbar.
+- RED: 2026-12-11 · ResourceDiscoveryTest recibió 404 en el lote protegido y al enviar 51 UUID. MCP rechazó la acción batch. Tras desvincular un diseño archivado, borrar desde otra marca devolvió 200 en lugar de 409. MCP marcó como exitoso un lote íntegramente en conflicto. resource-manager no tenía el manejador de atajos y faltaba la selección ordenada por intervalo. Pulsar el nombre de una tarjeta dejaba el foco fuera de la selección. Los 429 de web y API carecían de Retry-After.
 
 **Criterios de aceptación**
 
-- [ ] «Quitar de esta marca» comprueba sus usos y conserva el archivo y los demás vínculos. «Borrar el archivo» comprueba todas las protecciones globales e informa del motivo del conflicto.
-- [ ] Un lote mixto muestra éxitos y conflictos individuales en una región role=status. El cliente revierte solo los fallidos y conserva el foco.
-- [ ] Probar Supr, F2, Ctrl/Cmd+A, flechas, Intro y Esc. La edición de texto conserva sus teclas nativas y las operaciones tienen alternativas táctiles.
-- [ ] Un diseño vivo que usa el recurso impide «Quitar de esta marca». El 409 conserva vínculo y archivo. Verificar que la explicación de cualquier conflicto oculta nombres e identificadores de marcas no visibles.
-- [ ] Los tres canales aplican límite de 50 y throttle por solicitante: 51 devuelve 422 sin cambios y superar el ritmo devuelve 429. Comprobar habilidades MCP y auditoría.
+- [x] «Quitar de esta marca» comprueba sus usos y conserva el archivo y los demás vínculos. «Borrar el archivo» comprueba todas las protecciones globales e informa del motivo del conflicto.
+- [x] Un lote mixto muestra éxitos y conflictos individuales en una región role=status. El cliente revierte solo los fallidos y conserva el foco.
+- [x] Probar Supr, F2, Ctrl/Cmd+A, flechas, Intro y Esc. La edición de texto conserva sus teclas nativas y las operaciones tienen alternativas táctiles.
+- [x] Un diseño vivo que usa el recurso impide «Quitar de esta marca». El 409 conserva vínculo y archivo. Verificar que la explicación de cualquier conflicto oculta nombres e identificadores de marcas no visibles.
+- [x] Los tres canales admiten hasta 50 UUID, con 422 para un lote de 51. Move, unlink y delete comparten un cupo de diez lotes por minuto y solicitante, con 429 al superarlo. Compose queda fuera del cupo. Comprobar habilidades MCP y auditoría.
+- Cierre (2026-12-11, orquestador): revisión adversarial de Opus 5.5 (B-1, D-1, A11y-1 y menores corregidos). Chromium 171/171 en desktop, mobile y mobile-360 (brand-resources, media-add-files, brand-identity, composer, unification, target-media, studio-watermark-batch, media-import); Node 1.139/1.139; Pest completo 5.498 aprobadas; migrate:fresh en SQLite y MySQL 8.4.
 
 ## Fase 4 — Integración
 

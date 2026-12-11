@@ -3,6 +3,10 @@ export interface TreeNode {
     parent: string | null;
     name: string;
 }
+export interface ResourceSelection {
+    ids: string[];
+    anchor: string | null;
+}
 export interface QueueRow {
     file: File;
     destination: string | null;

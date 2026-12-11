@@ -20,6 +20,7 @@ export const composeProps = {
     savedTexts: { type: /** @type {PropType<ComposePageProps['savedTexts']>} */ (Array), default: () => [] },
     campaigns: { type: /** @type {PropType<ComposePageProps['campaigns']>} */ (Array), default: () => [] },
     post: /** @type {PropType<ComposePageProps['post']>} */ (Object),
+    initialMedia: { type: /** @type {PropType<ComposePageProps['initialMedia']>} */ (Array), default: () => [] },
     initialScheduledAt: {
         type: /** @type {PropType<ComposePageProps['initialScheduledAt']>} */ (String),
         default: null,

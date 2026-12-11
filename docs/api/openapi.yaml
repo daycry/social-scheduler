@@ -1085,6 +1085,22 @@ paths:
             enum:
               - recent
               - name
+        - { name: date_from, in: query, description: Fecha inicial incluida (zona de la marca o UTC sin marca), schema: { type: string, format: date } }
+        - { name: date_to, in: query, description: Fecha final incluida (zona de la marca o UTC sin marca), schema: { type: string, format: date } }
+        - { name: min_size, in: query, description: Tamaño mínimo en bytes, schema: { type: integer, minimum: 0 } }
+        - { name: max_size, in: query, description: Tamaño máximo en bytes, schema: { type: integer, minimum: 0 } }
+        - {
+            name: unused,
+            in: query,
+            description: 'Sin usos en publicaciones, series, autolistas, diseños o historial, kits y exportaciones protegidas',
+            schema: { type: integer, enum: [0, 1] },
+          }
+        - {
+            name: origin,
+            in: query,
+            description: Archivo generado por una exportación,
+            schema: { type: string, enum: [export] },
+          }
         - name: search
           in: query
           schema:
@@ -1152,6 +1168,76 @@ paths:
           $ref: "#/components/responses/ValidationError"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /brands/{brand}/resources/{media}/uses:
+    parameters:
+      - $ref: '#/components/parameters/Brand'
+      - { name: media, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      parameters:
+        - { name: scope, in: query, schema: { type: string, enum: [folder, unclassified], default: folder } }
+      operationId: resourceUses
+      summary: Consultar dónde se usa un archivo
+      description: resources:uses. Devuelve el total y los primeros 50 usos visibles, ordenados por tipo y UUID. Incluye series, autolistas, marcas de agua pendientes e historial de diseños.
+      tags: [Media]
+      responses:
+        '200':
+          description: Usos visibles del archivo
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [uses, total]
+                properties:
+                  total: { type: integer, minimum: 0 }
+                  uses:
+                    type: array
+                    maxItems: 50
+                    items:
+                      type: object
+                      required: [type, id, brand_id, brand, name]
+                      properties:
+                        type: { type: string, enum: [post, series, autolist, design, history, watermark, export, kit, brand] }
+                        id: { type: string, format: uuid }
+                        name: { type: string, maxLength: 120, nullable: true }
+                        brand_id: { type: string, format: uuid }
+                        brand: { type: string }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/MissingAbility' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /brands/{brand}/resources/batch:
+    parameters: [{ $ref: '#/components/parameters/Brand' }]
+    post:
+      operationId: batchBrandResources
+      summary: Operar sobre una selección ordenada de archivos
+      description: resources:batch. Hasta diez lotes de move, unlink o delete por minuto y propietario entre los tres canales. Compose queda fuera de ese cupo. Mover exige parent_id (null para raíz). Quitar comprueba usos locales. Borrar aplica las protecciones globales. Compose devuelve la dirección del borrador si todos los archivos son publicables.
+      tags: [Media]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operation, media_ids]
+              properties:
+                operation: { type: string, enum: [move, unlink, delete, compose] }
+                media_ids:
+                  { type: array, uniqueItems: true, minItems: 1, maxItems: 50, items: { type: string, format: uuid } }
+                parent_id: { type: string, format: uuid, nullable: true }
+      responses:
+        '200':
+          description: Resultado por archivo en orden, incluidos los conflictos parciales
+          content: { application/json: { schema: { $ref: '#/components/schemas/ResourceBatchResult' } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/MissingAbility' }
+        '404': { description: Marca o recursos no disponibles }
+        '500':
+          description: Fallo interno por archivo sin éxitos en el lote
+          content: { application/json: { schema: { $ref: '#/components/schemas/ResourceBatchResult' } } }
+        '409':
+          description: Ningún elemento procesado y al menos un conflicto
+          content: { application/json: { schema: { $ref: '#/components/schemas/ResourceBatchResult' } } }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /brands/{brand}/resources/actions:
     parameters:
       - $ref: "#/components/parameters/Brand"
@@ -1367,6 +1453,22 @@ paths:
             enum:
               - recent
               - name
+        - { name: date_from, in: query, description: Fecha inicial incluida (zona de la marca o UTC sin marca), schema: { type: string, format: date } }
+        - { name: date_to, in: query, description: Fecha final incluida (zona de la marca o UTC sin marca), schema: { type: string, format: date } }
+        - { name: min_size, in: query, description: Tamaño mínimo en bytes, schema: { type: integer, minimum: 0 } }
+        - { name: max_size, in: query, description: Tamaño máximo en bytes, schema: { type: integer, minimum: 0 } }
+        - {
+            name: unused,
+            in: query,
+            description: 'Sin usos en publicaciones, series, autolistas, diseños o historial, kits y exportaciones protegidas',
+            schema: { type: integer, enum: [0, 1] },
+          }
+        - {
+            name: origin,
+            in: query,
+            description: Archivo generado por una exportación,
+            schema: { type: string, enum: [export] },
+          }
         - name: search
           in: query
           schema:
@@ -1830,6 +1932,22 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
   schemas:
+    ResourceBatchResult:
+      type: object
+      required: [results, succeeded, failed]
+      properties:
+        succeeded: { type: integer }
+        failed: { type: integer }
+        url: { type: string, description: Ruta web al compositor con la selección ordenada }
+        results:
+          type: array
+          items:
+            type: object
+            required: [id, status, reason]
+            properties:
+              id: { type: string, format: uuid }
+              status: { type: integer, enum: [200, 404, 409, 500] }
+              reason: { type: string, nullable: true }
     BrandSummary:
       type: object
       required: [id, name, timezone]

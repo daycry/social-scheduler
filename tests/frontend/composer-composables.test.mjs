@@ -18,6 +18,20 @@ function mountMedia(input) {
     return { media, unmount: () => app.unmount() };
 }
 
+test('el borrador abre las filas en el orden de los UUID recibidos de Recursos', () => {
+    const initialMedia = [
+        { id: 'b', name: 'Bosque' },
+        { id: 'a', name: 'Alba' },
+    ];
+    const { media, unmount } = mountMedia({ form: { media: ['b', 'a'] }, post: ref(null), initialMedia });
+    assert.deepEqual(
+        media.mediaItems.value.map((item) => item.name),
+        ['Bosque', 'Alba'],
+    );
+    assert.equal(media.mediaById('b').name, 'Bosque');
+    unmount();
+});
+
 function useRouteForTest(context) {
     const original = Object.getOwnPropertyDescriptor(globalThis, 'route');
     globalThis.route = (name, id) => (id === undefined ? name : `${name}/${id}`);

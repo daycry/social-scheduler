@@ -4,11 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\ListMediaRequest;
 use App\Http\Requests\ResourceActionRequest;
+use App\Http\Requests\ResourceBatchRequest;
 use App\Http\Requests\ResourceUploadRequest;
+use App\Http\Requests\ResourceUsesRequest;
 use App\Models\Brand;
 use App\Services\AuditLog;
+use App\Services\Media\ResourceBatch;
 use App\Services\Media\ResourceLibrary;
 use App\Services\Media\ResourceUploads;
+use App\Services\Media\ResourceUsage;
 use App\Services\MediaListing;
 use App\Services\MediaUploadService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
@@ -52,6 +56,23 @@ class ResourceController extends Controller
         $this->audit->record($request->user(), $data['action'], AuditLog::OK, 'resource', $result['id'], channel: $request->routeIs('api.*') ? 'api' : 'web', brandId: $brand->id);
 
         return response()->json($result);
+    }
+
+    public function uses(ResourceUsesRequest $request, Brand $brand, string $media, ResourceUsage $usage): JsonResponse
+    {
+        $this->authorize('manageResources', $brand);
+        $result = $usage->detail($request->user(), $brand, $media, $request->validated('scope', 'folder'));
+        $this->audit->record($request->user(), 'resource_uses', AuditLog::OK, 'media', $media, channel: $request->routeIs('api.*') ? 'api' : 'web', brandId: $brand->id);
+
+        return response()->json($result);
+    }
+
+    public function batch(ResourceBatchRequest $request, Brand $brand, ResourceBatch $batch): JsonResponse
+    {
+        $this->authorize('manageResources', $brand);
+        $result = $batch->run($request->user(), $brand, $request->validated(), $request->routeIs('api.*') ? 'api' : 'web');
+
+        return response()->json($result, $batch::status($result));
     }
 
     public function upload(ResourceUploadRequest $request, Brand $brand, ResourceUploads $uploads): JsonResponse

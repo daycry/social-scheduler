@@ -132,9 +132,10 @@ abstract class SchedulerTool extends Tool
             return Response::error('Error interno al ejecutar la herramienta. Intentalo de nuevo.');
         }
 
-        $audit->record($user, $action, AuditLog::OK, $this->resource(), $result['id'] ?? collect($result)->first(fn ($value) => is_array($value) && isset($value['id']))['id'] ?? $resourceId, brandId: $this->auditBrand());
+        $response = $this->resultResponse($result);
+        $audit->record($user, $action, $response->isError() ? AuditLog::ERROR : AuditLog::OK, $this->resource(), $result['id'] ?? collect($result)->first(fn ($value) => is_array($value) && isset($value['id']))['id'] ?? $resourceId, brandId: $this->auditBrand());
 
-        return $this->resultResponse($result);
+        return $response;
     }
 
     protected function resultResponse(array $result): Response

@@ -140,7 +140,8 @@ class MediaAsset extends Model
         }
 
         return DB::table('studio_design_exports')->where('user_id', $this->user_id)->where('status', 'ready')
-            ->where('created_at', '>=', now()->subDays($days))->whereJsonContains('media_ids', $this->uuid)->exists();
+            ->where('created_at', '>=', now()->subDays($days))
+            ->whereIn('id', DB::table('studio_export_resources')->where('media_asset_id', $this->id)->select('export_id'))->exists();
     }
 
     public function usedByStudio(): bool

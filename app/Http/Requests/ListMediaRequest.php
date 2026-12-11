@@ -21,6 +21,12 @@ class ListMediaRequest extends FormRequest
             'scope' => ['sometimes', 'in:folder,unclassified,picker'],
             'folder_id' => ['nullable', 'uuid'],
             'sort' => ['sometimes', 'in:recent,name'],
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => ['nullable', 'date_format:Y-m-d'],
+            'min_size' => ['nullable', 'integer', 'min:0'],
+            'max_size' => ['nullable', 'integer', 'min:0'],
+            'unused' => ['sometimes', 'boolean'],
+            'origin' => ['sometimes', 'in:export'],
             'search' => ['nullable', 'string', 'max:150'],
         ] + CursorPage::RULES + ['status' => ['nullable', Rule::in(MediaListing::STATUSES)], 'kind' => ['nullable', Rule::in(MediaListing::KINDS)]];
     }

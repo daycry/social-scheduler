@@ -14,6 +14,7 @@ use App\Connectors\Pinterest\PinterestPostOptions;
 use App\Connectors\TikTok\TikTokPublisher;
 use App\Enums\ContentType;
 use App\Exceptions\PostValidationException;
+use App\Http\Requests\ComposeResourcesRequest;
 use App\Http\Requests\DuplicatePostRequest;
 use App\Http\Requests\PostCampaignRequest;
 use App\Http\Requests\PostNotesRequest;
@@ -65,11 +66,11 @@ class PostController extends Controller
         private readonly CampaignService $campaigns,
     ) {}
 
-    public function create(Request $request, Brand $brand): Response
+    public function create(ComposeResourcesRequest $request, Brand $brand, ComposerResources $resources): Response
     {
         $this->authorize('update', $brand);
 
-        return $this->compose($request, $brand, null);
+        return $this->compose($request, $brand, null, $resources->ordered($request->user(), $brand, $request->validated('media_ids', [])));
     }
 
     public function store(PostRequest $request, Brand $brand): RedirectResponse
@@ -228,7 +229,7 @@ class PostController extends Controller
         ])->with('success', $scheduledMessage)->with('publishing_post_id', $publishedNow ? $post->uuid : null);
     }
 
-    private function compose(Request $request, Brand $brand, ?Post $post): Response
+    private function compose(Request $request, Brand $brand, ?Post $post, array $initialMedia = []): Response
     {
         $user = $request->user();
         $initialScheduledAt = null;
@@ -245,6 +246,7 @@ class PostController extends Controller
 
         return Inertia::render('Posts/Compose', [
             'brand' => (['id' => $brand->uuid] + $brand->only(['name', 'timezone'])),
+            'initialMedia' => $initialMedia,
             'initialScheduledAt' => $initialScheduledAt,
             'bestTimeNotice' => $bestTimeNotice,
             'accounts' => $this->accounts->listForBrand($user, $brand)->map(fn (SocialAccount $a) => [

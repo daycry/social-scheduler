@@ -139,6 +139,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('brands/{brand}/posts/create', [PostController::class, 'create'])->whereUuid('brand')->name('brands.posts.create');
     Route::post('brands/{brand}/posts', [PostController::class, 'store'])->middleware('throttle:publish-now')->whereUuid('brand')->name('brands.posts.store');
     Route::get('brands/{brand}/resources', [ResourceController::class, 'index'])->whereUuid('brand')->middleware(AuditResourceFailure::class)->name('brands.resources.index');
+    Route::get('brands/{brand}/resources/{media}/uses', [ResourceController::class, 'uses'])->whereUuid(['brand', 'media'])->middleware(AuditResourceFailure::class)->name('brands.resources.uses');
+    Route::post('brands/{brand}/resources/batch', [ResourceController::class, 'batch'])->whereUuid('brand')->middleware(AuditResourceFailure::class)->name('brands.resources.batch');
     Route::post('brands/{brand}/resources/actions', [ResourceController::class, 'action'])->whereUuid('brand')->middleware(AuditResourceFailure::class)->name('brands.resources.action');
     Route::post('brands/{brand}/resources/uploads', [ResourceController::class, 'upload'])->whereUuid('brand')->middleware('throttle:api.media.store')->middleware(AuditResourceFailure::class)->name('brands.resources.upload');
 

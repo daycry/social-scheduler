@@ -3,9 +3,9 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 const targetMediaItem = (id) => ({ id, alt: '', cover_id: null });
 
 /** Trabaja con el formulario reactivo del compositor y refs para el post y la configuración de medios. */
-export function useComposerMedia({ form, post, brand, mediaMetaSource, altMaxSource }) {
+export function useComposerMedia({ form, post, brand, initialMedia = [], mediaMetaSource, altMaxSource }) {
     // Metadatos de la media elegida (para mostrar nombre/duración y la previsualización).
-    const mediaItems = ref([...(post.value?.media ?? [])]);
+    const mediaItems = ref([...(post.value?.media ?? initialMedia)]);
     // Archivos que solo usa un destino o que se quitaron de la media común.
     const extraAssets = ref([...(post.value?.target_media_assets ?? [])]);
     const objectUrls = [];

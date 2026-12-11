@@ -22,6 +22,10 @@ final class Abilities
 
     public const DESIGNS_WRITE = 'designs:write';
 
+    public const RESOURCES_USES = 'resources:uses';
+
+    public const RESOURCES_BATCH = 'resources:batch';
+
     public const RESOURCES_WRITE = 'resources:write';
 
     public const RESOURCES_UPLOAD = 'resources:upload';
@@ -69,6 +73,8 @@ final class Abilities
             self::STATS_READ => 'Leer estadisticas de marcas, redes y publicaciones',
             self::DESIGNS_READ => 'Leer diseños, recursos, kits y exportaciones de las marcas',
             self::DESIGNS_WRITE => 'Crear y editar diseños, kits y exportaciones de las marcas',
+            self::RESOURCES_USES => 'Consultar dónde se utiliza un recurso',
+            self::RESOURCES_BATCH => 'Mover, retirar, borrar o reutilizar recursos en lote',
             self::RESOURCES_WRITE => 'Organizar carpetas y recursos de marcas propias',
             self::RESOURCES_UPLOAD => 'Reservar espacio y preparar subidas a Recursos',
             self::MEDIA_READ => 'Leer archivos de la biblioteca y consultar su estado',

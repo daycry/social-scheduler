@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
-import { Head } from '@inertiajs/vue3';
+import { Head, router } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import BaseDialog from '@/Components/BaseDialog.vue';
 import MediaThumbnail from '@/Components/MediaThumbnail.vue';
@@ -8,7 +8,9 @@ import { useResourcePage } from '@/Composables/useResourcePage';
 import { studioRequest } from '@/Studio/api';
 import { fieldErrorDetails, uploadMedia } from '@/lib/http';
 import { resourceQueue } from '@/lib/resourceQueue';
-import { treeKey } from '@/lib/resourceTree';
+import { treeKey, selectResources } from '@/lib/resourceTree';
+import ResourceDetail from './ResourceDetail.vue';
+import ResourceFilters from './ResourceFilters.vue';
 import FolderBranch from './FolderBranch.vue';
 
 const props = defineProps({ brand: Object, initial: Object, filters: Object });
@@ -52,16 +54,32 @@ const mode = ref('grid'),
     saving = ref(false);
 const quota = ref(props.initial.quota);
 const url = () => route('brands.resources.index', props.brand.id);
-const { assets, cursor, loading, error, refresh, more, abort } = useResourcePage(
+const filterKeys = ['search', 'kind', 'sort', 'date_from', 'date_to', 'min_size', 'max_size', 'unused', 'origin'];
+const filters = reactive(Object.fromEntries(filterKeys.map((key) => [key, props.filters[key] ?? ''])));
+filters.unused = [true, 1, '1'].includes(filters.unused) ? '1' : '';
+const queryFilters = computed(() =>
+    Object.fromEntries(
+        Object.entries(filters).filter(
+            ([key, value]) => value !== '' && value != null && value !== false && !(key === 'sort' && value === 'recent'),
+        ),
+    ),
+);
+const hasFilters = computed(() => Object.keys(queryFilters.value).length > 0);
+const { assets, cursor, loading, error, refresh, more, abort, search } = useResourcePage(
     url,
-    () =>
-        unclassified.value
+    () => ({
+        ...queryFilters.value,
+        ...(unclassified.value
             ? { scope: 'unclassified' }
             : selectedFolder.value
               ? { folder_id: selectedFolder.value }
-              : {},
+              : {}),
+    }),
     props.initial,
     (result) => {
+        const visible = new Set(assets.value.map((item) => item.id));
+        selection.value.ids = selection.value.ids.filter((id) => visible.has(id));
+        if (!visible.has(selection.value.anchor)) selection.value.anchor = null;
         if (result.folders) {
             folders.value = result.folders;
             if (!nodes.value.some((node) => node.id === focused.value)) focusNode(selected.value);
@@ -100,6 +118,7 @@ function refreshView(retain = false) {
 function select(id) {
     focusNode(id);
     if (selected.value !== id) {
+        clearSelection();
         selected.value = id;
         assets.value = [];
         cursor.value = null;
@@ -132,6 +151,11 @@ function keydown(event) {
 }
 
 const rows = reactive([]);
+const statusText = computed(() => {
+    const listStatus = loading.value ? 'Cargando recursos…' : hasFilters.value ? assets.value.length + ' archivos visibles.' : '';
+    const queueError = rows.findLast((row) => row.error)?.error;
+    return [error.value || message.value || listStatus, queueError].filter(Boolean).join(' ');
+});
 let uploadsChanged = false;
 const queue = resourceQueue(
     rows,
@@ -178,13 +202,29 @@ function uploadInput(event) {
 const nativeFileDrag = ref(false);
 let fileDrag = null;
 function startFileDrag(event, item) {
-    if (nativeFileDrag.value || unclassified.value || saving.value || event.button !== 0 || event.target.closest('button, a, input')) return;
-    fileDrag = { item, pointer: event.pointerId, x: event.clientX, y: event.clientY,
-        opener: event.currentTarget.querySelector('button') };
+    if (
+        nativeFileDrag.value ||
+        unclassified.value ||
+        saving.value ||
+        event.button !== 0 ||
+        event.target.closest('button, a, input')
+    )
+        return;
+    fileDrag = {
+        item,
+        pointer: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        opener: event.currentTarget.querySelector('button'),
+    };
 }
 function dragDestination(event) {
-    if (!fileDrag || fileDrag.pointer !== event.pointerId ||
-        Math.hypot(event.clientX - fileDrag.x, event.clientY - fileDrag.y) < 6) return null;
+    if (
+        !fileDrag ||
+        fileDrag.pointer !== event.pointerId ||
+        Math.hypot(event.clientX - fileDrag.x, event.clientY - fileDrag.y) < 6
+    )
+        return null;
     const element = event.target.ownerDocument?.elementFromPoint(event.clientX, event.clientY) ?? event.target;
     return element.closest('[data-node]')?.dataset.node ?? null;
 }
@@ -208,7 +248,9 @@ function endFileDrag(event) {
 function drag(event, item, folder = false) {
     event.dataTransfer.setData('application/x-resource', JSON.stringify({ id: item.id, folder }));
     event.dataTransfer.effectAllowed = 'move';
-    opener.value = folder ? event.currentTarget.closest('[role="treeitem"]') : document.getElementById('action-' + item.id);
+    opener.value = folder
+        ? event.currentTarget.closest('[role="treeitem"]')
+        : document.getElementById('action-' + item.id);
 }
 function drop(event, id) {
     draggedOver.value = null;
@@ -291,12 +333,15 @@ async function mutate({ action, item, parent, label }) {
         await change(payload);
         if (action === 'create_folder') expanded.add(selected.value);
         if (action === 'delete_folder' && selected.value === item.id) {
+            clearSelection();
             selected.value = item.parent_id ?? 'root';
             focusNode(selected.value);
         }
         if (action === 'move_folder') for (const node of ancestors(parent ?? 'root')) expanded.add(node.id);
         if (action === 'move_folder' || action === 'rename_folder')
             breadcrumb.value = ancestors(selected.value).slice(1);
+        if (remove) selection.value.ids = selection.value.ids.filter((id) => id !== item.id);
+        if (action === 'rename_media' && (filters.search || filters.sort === 'name')) refreshAfterChange = true;
         if (['create_folder', 'delete_folder', 'attach'].includes(action)) refreshAfterChange = true;
         message.value =
             action === 'delete_folder' ? 'Carpeta borrada. Se ha conservado su contenido.' : 'Cambio guardado.';
@@ -316,7 +361,11 @@ async function mutate({ action, item, parent, label }) {
 
     await nextTick();
     if (editor.value || saving.value) return;
-    if (!nodes.value.some((node) => node.id === focused.value) || ['delete_folder', 'move_folder'].includes(action) || selected.value !== source) {
+    if (
+        !nodes.value.some((node) => node.id === focused.value) ||
+        ['delete_folder', 'move_folder'].includes(action) ||
+        selected.value !== source
+    ) {
         focusNode(selected.value);
     } else if (opener.value?.isConnected) {
         const doc = opener.value.ownerDocument;
@@ -333,6 +382,169 @@ function submit() {
         parent: action === 'create_folder' ? selectedFolder.value : target.value || null,
         label: action.startsWith('rename') || action === 'create_folder' ? name.value.trim() : undefined,
     });
+}
+const selection = ref({ ids: [], anchor: null });
+const detail = ref(null),
+    detailOpener = ref(null),
+    batchDialog = ref(null),
+    outcomes = ref([]);
+const batchTitles = {
+    move: 'Mover selección',
+    unlink: 'Quitar de esta marca',
+    delete: 'Borrar el archivo',
+    compose: 'Usar en publicación',
+};
+function clearSelection() {
+    selection.value = { ids: [], anchor: null };
+    outcomes.value = [];
+    message.value = '';
+}
+function filterChanged(key, value) {
+    filters[key] = value;
+    clearSelection();
+    if (saving.value) {
+        abort();
+        cursor.value = null;
+        refreshAfterChange = true;
+    } else search();
+}
+function resetFilters() {
+    for (const key of filterKeys) filters[key] = '';
+    filterChanged('search', '');
+}
+function pick(item, event, toggle = false) {
+    if (unclassified.value || saving.value) return;
+    selection.value = selectResources(
+        selection.value,
+        assets.value.map((a) => a.id),
+        item.id,
+        toggle ? { ctrlKey: true, shiftKey: event.shiftKey } : event,
+    );
+}
+function pickCard(item, event) {
+    if (unclassified.value || saving.value || event.target.closest('button, a, input')) return;
+    pick(item, event);
+    focusFile(item.id);
+}
+function selectAll() {
+    selection.value = { ids: assets.value.map((a) => a.id), anchor: assets.value[0]?.id };
+}
+function openDetail(item, event) {
+    message.value = '';
+    detailOpener.value = event.currentTarget;
+    detail.value = item;
+}
+function studio() {
+    const item = detail.value;
+    if (saving.value || !item) return;
+    saving.value = true;
+    router.post(
+        route('studio.designs.from-image', props.brand.id),
+        { media_id: item.id, request_key: crypto.randomUUID() },
+        {
+            onFinish: () => {
+                saving.value = false;
+            },
+        },
+    );
+}
+function focusFile(id) {
+    const button = document.getElementById('select-' + id);
+    if (button) button.focus();
+    else focusNode(selected.value);
+}
+function fileKey(event, item) {
+    if (event.target.closest('input,textarea,select,[contenteditable="true"]') || saving.value) return;
+    const ids = assets.value.map((a) => a.id);
+    const key = event.key;
+    if (key === 'Enter' && event.target.closest('button, a')) return;
+    if ((event.ctrlKey || event.metaKey) && key.toLowerCase() === 'a') selectAll();
+    else if (key === 'Escape') clearSelection();
+    else if (key === 'F2') openEditor('rename_media', item, { currentTarget: event.target });
+    else if (key === 'Delete' || key === 'Backspace')
+        prepareBatch(
+            'unlink',
+            { currentTarget: event.target },
+            selection.value.ids.length ? selection.value.ids : [item.id],
+        );
+    else if (key.startsWith('Arrow')) {
+        const grid = event.target.closest('ul');
+        const columns =
+            mode.value === 'grid' && grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : 1;
+        const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[key];
+        const id = ids[Math.min(ids.length - 1, Math.max(0, ids.indexOf(item.id) + step))];
+        if (event.shiftKey && !selection.value.anchor) selection.value.anchor = item.id;
+        if ((!event.ctrlKey && !event.metaKey) || event.shiftKey) pick({ id }, event);
+        focusFile(id);
+    } else return;
+    event.preventDefault();
+}
+function prepareBatch(operation, event, ids = selection.value.ids) {
+    if (saving.value || !ids.length) return;
+    if (ids.length > 50) {
+        message.value = 'Selecciona un máximo de 50 archivos por lote.';
+        return;
+    }
+    batchDialog.value = { operation, ids: [...ids], opener: event.currentTarget, parent: '' };
+    if (operation === 'compose') runBatch();
+}
+async function runBatch() {
+    if (saving.value || !batchDialog.value) return;
+    const { operation, ids, parent, opener: trigger } = batchDialog.value;
+    const before = [...assets.value],
+        source = selected.value,
+        query = JSON.stringify(queryFilters.value);
+    const names = new Map(before.map((a) => [a.id, a.name]));
+    if (loading.value) refreshAfterChange = true;
+    abort();
+    saving.value = true;
+    const removes =
+        operation === 'unlink' ||
+        operation === 'delete' ||
+        (operation === 'move' && (parent || null) !== selectedFolder.value);
+    if (removes) assets.value = before.filter((item) => !ids.includes(item.id));
+    outcomes.value = [];
+    batchDialog.value = null;
+    let result;
+    try {
+        result = await studioRequest('POST', route('brands.resources.batch', props.brand.id), {
+            operation,
+            media_ids: ids,
+            ...(operation === 'move' ? { parent_id: parent || null } : {}),
+        });
+    } catch (failure) {
+        result = failure.data?.results ? failure.data : null;
+        if (!result) message.value = failure.message;
+    } finally {
+        saving.value = false;
+    }
+    const here = source === selected.value && query === JSON.stringify(queryFilters.value);
+    const successes = new Set((result?.results ?? []).filter((r) => r.status === 200).map((r) => r.id));
+    if (here) {
+        if (removes) assets.value = before.filter((item) => !successes.has(item.id));
+        if (result) {
+            outcomes.value = result.results.map((r) => ({ ...r, name: names.get(r.id) ?? r.id }));
+            message.value = result.succeeded + ' completados · ' + result.failed + ' fallidos.';
+            selection.value = { ids: ids.filter((id) => !successes.has(id)), anchor: null };
+        }
+    }
+    if (result?.url) {
+        router.visit(result.url);
+        return;
+    }
+    if (refreshAfterChange || removes || !here) {
+        refreshAfterChange = false;
+        await refreshView(here);
+    }
+    await nextTick();
+    if (!here) return;
+    if (detail.value) {
+        if (trigger?.isConnected && trigger.closest?.('dialog')?.open) trigger.focus();
+        return;
+    }
+    if (selection.value.ids.length && removes) focusFile(selection.value.ids[0]);
+    else if (trigger?.isConnected && !trigger.disabled) trigger.focus();
+    else focusFile(selection.value.ids[0] ?? assets.value[0]?.id);
 }
 function scroll(event) {
     const el = event.currentTarget;
@@ -476,11 +688,44 @@ onBeforeUnmount(() => {
                         <button v-if="['error', 'cancelado'].includes(row.state)" class="link" @click="queue.retry(row)"
                             >Reintentar</button
                         >
-                        <span v-if="row.error" role="status" class="w-full break-words text-danger">{{
+                        <span v-if="row.error" class="w-full break-words text-danger">{{
                             row.error
                         }}</span>
                     </li>
                 </ul>
+                <ResourceFilters
+                    :filters="filters"
+                    :active="hasFilters"
+                    @change="filterChanged"
+                    @reset="resetFilters"
+                />
+                <details v-if="!unclassified" class="text-sm"
+                    ><summary class="cursor-pointer">Atajos de teclado y selección</summary>
+                    <p class="mt-2"
+                        >Clic para seleccionar, Mayús para un intervalo y Ctrl/Cmd para añadir o quitar. En pantalla
+                        táctil, pulsa Seleccionar en cada tarjeta. Ctrl/Cmd+A selecciona los archivos cargados. Usa las
+                        flechas para navegar y Ctrl/Cmd + flechas para mover el foco conservando la selección. Intro
+                        activa el botón enfocado. F2 renombra, Supr o Retroceso (también Cmd+Retroceso) quita de esta
+                        marca y Esc limpia la selección.</p
+                    >
+                </details>
+                <div
+                    v-if="selection.ids.length"
+                    class="card flex flex-wrap items-center gap-2 p-3"
+                    role="toolbar"
+                    aria-label="Acciones de selección"
+                >
+                    <strong>{{ selection.ids.length }} seleccionados</strong>
+                    <button
+                        v-for="(label,op) in batchTitles"
+                        :key="op"
+                        class="btn-secondary"
+                        :disabled="saving"
+                        @click="prepareBatch(op,$event)"
+                        >{{label}}</button
+                    >
+                    <button class="link" @click="clearSelection">Limpiar selección</button>
+                </div>
                 <div class="flex flex-wrap gap-2"
                     ><button
                         v-for="view in [
@@ -492,19 +737,34 @@ onBeforeUnmount(() => {
                         :aria-pressed="mode === view[0]"
                         @click="mode = view[0]"
                         >{{ view[1] }}</button
+                    ><button
+                        v-if="!unclassified && assets.length"
+                        class="link text-sm"
+                        :disabled="saving"
+                        @click="selectAll"
+                        >Seleccionar visibles</button
                     ></div
                 >
-                <p role="status" aria-live="polite" class="text-sm text-foreground-secondary">{{
-                    message || (loading ? 'Cargando recursos…' : '')
-                }}</p>
-                <div v-if="error" role="alert"
-                    >{{ error }} <button class="link" @click="cursor ? more() : refresh()">Reintentar</button></div
+                <div :role="detail ? undefined : 'status'" class="text-sm text-foreground-secondary"
+                    >{{ statusText
+                    }}<span v-if="selection.ids.length" class="sr-only">{{ selection.ids.length }} seleccionados.</span>
+                    <ul v-if="outcomes.length" class="max-h-44 overflow-auto"
+                        ><li v-for="row in outcomes" :key="row.id" class="break-words"
+                            >{{row.name}} · {{row.reason || 'Completado'}}</li
+                        ></ul
+                    ></div
+                >
+                <div v-if="error">
+                    <button class="link" @click="cursor ? more() : refresh(true)">Reintentar</button></div
                 >
                 <div v-else-if="!assets.length && !loading" class="card p-6 text-center"
                     ><h3 class="font-semibold">{{
-                        unclassified ? 'No hay archivos sin clasificar' : 'Esta carpeta está vacía'
+                        hasFilters ? 'No hay coincidencias' : unclassified ? 'No hay archivos sin clasificar' : 'Esta carpeta está vacía'
                     }}</h3>
-                    <button v-if="!unclassified" class="link mt-2" @click="input.click()"
+                    <button v-if="hasFilters" class="link mt-2" @click="resetFilters"
+                        >Mostrar todos los archivos</button
+                    >
+                    <button v-else-if="!unclassified" class="link mt-2" @click="input.click()"
                         >Subir el primer archivo</button
                     ><button v-else class="link mt-2" @click="select('root')">Volver a la raíz</button>
                 </div>
@@ -516,12 +776,14 @@ onBeforeUnmount(() => {
                         <li
                             v-for="asset in assets"
                             :key="asset.id"
+                            @keydown="!unclassified && fileKey($event,asset)"
+                            @click="pickCard(asset, $event)"
                             :draggable="nativeFileDrag && !unclassified"
                             @pointerdown="startFileDrag($event, asset)"
                             @dragstart="nativeFileDrag && !unclassified ? drag($event, asset) : $event.preventDefault()"
                             @dragend="cancelFileDrag"
                             class="card min-w-0 select-none p-3"
-                            :class="mode === 'list' ? 'flex flex-wrap items-center gap-3' : ''"
+                            :class="[mode === 'list' ? 'flex flex-wrap items-center gap-3' : '', selection.ids.includes(asset.id) ? 'ring-2 ring-accent bg-accent-soft' : '']"
                         >
                             <MediaThumbnail
                                 :asset="asset"
@@ -544,6 +806,17 @@ onBeforeUnmount(() => {
                             >
                             <div class="mt-2 flex flex-wrap gap-3 text-sm"
                                 ><button
+                                    v-if="!unclassified"
+                                    :id="'select-'+asset.id"
+                                    class="link"
+                                    :aria-label="'Seleccionar '+asset.name"
+                                    :aria-pressed="selection.ids.includes(asset.id)"
+                                    data-select-resource
+                                    @click="pick(asset,$event,true)"
+                                    >Seleccionar</button
+                                >
+                                <button class="link" @click="openDetail(asset,$event)">Ver detalle</button>
+                                <button
                                     v-if="unclassified"
                                     :id="'action-' + asset.id"
                                     class="link"
@@ -577,6 +850,47 @@ onBeforeUnmount(() => {
                 </div>
             </section>
         </div>
+        <ResourceDetail
+            v-if="detail"
+            :key="detail.id"
+            :asset="detail"
+            :brand="brand.id"
+            :linked="!unclassified"
+            :opener="detailOpener"
+            :size="formatBytes(detail.size)"
+            :message="message"
+            :busy="saving"
+            @close="detail=null"
+            @compose="prepareBatch('compose',{currentTarget:$event},[detail.id])"
+            @studio="studio"
+        />
+        <BaseDialog
+            :open="!!batchDialog && batchDialog.operation!=='compose'"
+            :return-focus-to="batchDialog?.opener"
+            aria-labelledby="batch-title"
+            class="card w-full max-w-md p-5"
+            @close="batchDialog=null"
+        >
+            <form v-if="batchDialog" class="space-y-4" @submit.prevent="runBatch">
+                <h2 id="batch-title" class="text-lg font-bold">{{batchTitles[batchDialog.operation]}}</h2>
+                <p>{{batchDialog.ids.length}} archivos seleccionados.</p>
+                <label v-if="batchDialog.operation==='move'"
+                    >Carpeta de destino<select v-model="batchDialog.parent" class="field w-full"
+                        ><option value="">Raíz de la marca</option
+                        ><option v-for="f in folders" :key="f.id" :value="f.id">{{path(f.id)}}</option></select
+                    ></label
+                >
+                <p
+                    v-else
+                    >{{batchDialog.operation==='unlink'?'Se conservarán los originales y sus vínculos en otras marcas.':'Se eliminarán los originales que estén libres de uso. Esta acción es irreversible.'}}</p
+                >
+                <div class="flex flex-wrap justify-end gap-2"
+                    ><button type="button" class="btn-secondary" data-dialog-initial-focus @click="batchDialog=null"
+                        >Cancelar</button
+                    ><button class="btn-primary">Confirmar</button></div
+                >
+            </form>
+        </BaseDialog>
         <BaseDialog
             :open="!!editor"
             :return-focus-to="opener"

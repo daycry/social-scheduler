@@ -7,8 +7,10 @@ use App\Models\MediaAsset;
 use App\Models\Studio\StudioAsset;
 use App\Models\User;
 use App\Services\Media\ResourceLibrary;
+use App\Services\Media\ResourceUsage;
 use App\Services\Studio\StudioAssets;
 use App\Support\CursorPage;
+use Carbon\CarbonImmutable;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
@@ -71,6 +73,31 @@ class MediaListing
         if ($search !== '') {
             $query->whereRaw("lower(original_name) LIKE ? ESCAPE '!'", ['%'.strtr(mb_strtolower($search), ['!' => '!!', '%' => '!%', '_' => '!_']).'%']);
         }
+        $criteria = [];
+        foreach (['date_from' => '>=', 'date_to' => '<'] as $field => $operator) {
+            if (isset($filters[$field])) {
+                $criteria[$field] = $filters[$field];
+                $day = CarbonImmutable::parse($criteria[$field], $brand?->timezone ?: 'UTC')->startOfDay();
+                $boundary = ($field === 'date_to' ? $day->addDay() : $day)->utc();
+                $query->where('media_assets.created_at', $operator, $boundary);
+                $criteria[$field] = $boundary->toIso8601String();
+            }
+        }
+        foreach (['min_size' => '>=', 'max_size' => '<='] as $field => $operator) {
+            if (isset($filters[$field])) {
+                $criteria[$field] = (int) $filters[$field];
+                $query->whereRaw("COALESCE(media_assets.size, media_assets.declared_size) $operator ?", [$criteria[$field]]);
+            }
+        }
+        $usage = app(ResourceUsage::class);
+        if (! empty($filters['unused'])) {
+            $usage->filterUnused($query, $user->id);
+            $criteria['unused'] = true;
+        }
+        if (($filters['origin'] ?? null) === 'export') {
+            $usage->filterExports($query, $user->id);
+            $criteria['origin'] = 'export';
+        }
         if ($status !== 'todos') {
             $query->where('status', $status);
         }
@@ -83,7 +110,7 @@ class MediaListing
         } else {
             $query->latest('id');
         }
-        $binding = json_encode([$user->id, $brand?->uuid, $scope, $folder?->uuid, $sort, $kind, $status, $filters['search'] ?? ''], JSON_THROW_ON_ERROR);
+        $binding = json_encode([$user->id, $brand?->uuid, $scope, $folder?->uuid, $sort, $kind, $status, $filters['search'] ?? '', ...$criteria], JSON_THROW_ON_ERROR);
         [$rows, $page] = CursorPage::fetch($query, $limit, $cursor, 'media:'.hash('sha256', $binding));
 
         $media = $rows->map(function (MediaAsset $asset) use ($web, $brand, $scope) {

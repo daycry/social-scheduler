@@ -7,9 +7,9 @@ use App\Jobs\ImportRemoteMedia;
 use App\Models\Brand;
 use App\Models\MediaAsset;
 use App\Models\Studio\DesignExport;
-use App\Models\Studio\DesignRevision;
 use App\Models\Studio\StudioAsset;
 use App\Models\User;
+use App\Services\Media\DesignResourceIndex;
 use App\Services\Media\DriveFileSource;
 use App\Services\Media\GiphySource;
 use App\Services\Media\UnsafeUrlException;
@@ -17,8 +17,9 @@ use App\Services\Media\UrlSource;
 use App\Services\Studio\StudioAudioFiles;
 use App\Services\Studio\StudioAudioProbe;
 use App\Services\Studio\StudioAudioProbeUnavailable;
-use App\Services\Studio\StudioCollab;
 use Aws\Exception\AwsException;
+use Illuminate\Database\ConcurrencyErrorDetector;
+use Illuminate\Database\DeadlockException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -455,7 +456,25 @@ class MediaUploadService
      *
      * @throws \DomainException si la media la usa alguna publicacion.
      */
-    public function delete(MediaAsset $asset, ?Brand $fromBrand = null, bool $abandonedOnly = false): void
+    public function delete(MediaAsset $asset, ?Brand $fromBrand = null, bool $abandonedOnly = false, ?array $protectedAssets = null): void
+    {
+        try {
+            $this->deleteAsset($asset, $fromBrand, $abandonedOnly, $protectedAssets);
+        } catch (QueryException|DeadlockException $error) {
+            $cause = $error->getPrevious() ?? $error;
+            if ($error instanceof DeadlockException || app(ConcurrencyErrorDetector::class)->causedByConcurrencyError($cause)) {
+                Log::warning('media.delete_lock_conflict', ['media_id' => $asset->id, 'owner_id' => $asset->user_id, 'code' => $error->getCode()]);
+
+                throw new \DomainException('Otro proceso está usando el archivo. Vuelve a intentarlo.', previous: $error);
+            }
+            if (! $abandonedOnly) {
+                Log::error('media.delete_query_failed', ['media_id' => $asset->id, 'owner_id' => $asset->user_id, 'code' => $error->getCode()]);
+            }
+            throw $error;
+        }
+    }
+
+    private function deleteAsset(MediaAsset $asset, ?Brand $fromBrand, bool $abandonedOnly, ?array $protectedAssets): void
     {
         $this->guardStudioRender($asset, pendingOnly: true);
         if ($fromBrand === null && $asset->kind === MediaAsset::KIND_AUDIO && ! $asset->isReady()) {
@@ -463,13 +482,10 @@ class MediaUploadService
 
             return;
         }
-        // La revisión crece en serie por diseño. Un máximo global de IDs podría saltarse una
-        // inserción de otro diseño que recibiera un ID menor pero confirmara más tarde.
-        $heads = $fromBrand ? $this->revisionHeads($fromBrand) : [];
-        $matches = $heads ? $this->referencingRevisions($asset, $fromBrand) : [];
-
+        $index = app(DesignResourceIndex::class);
+        $protectedAssets ??= $asset->isReady() ? $index->protectedAssets($asset->user_id, [$asset->uuid]) : [];
         try {
-            DB::transaction(function () use ($asset, $fromBrand, $heads, $matches, $abandonedOnly) {
+            DB::transaction(function () use ($asset, $fromBrand, $protectedAssets, $abandonedOnly) {
                 if ($fromBrand !== null) {
                     Brand::ownedBy($asset->user_id)->lockForUpdate()->findOrFail($fromBrand->id);
                 }
@@ -491,60 +507,30 @@ class MediaUploadService
                 if (($reason = $locked->usageReason($fromBrand)) !== null) {
                     throw new \DomainException($reason);
                 }
-                if ($fromBrand !== null) {
-                    $this->assertUnusedByDesigns($locked, $fromBrand, $heads, $matches);
+                if (isset($protectedAssets[$locked->uuid])) {
+                    throw new \DomainException($protectedAssets[$locked->uuid]);
+                }
+                if ($locked->isReady() && DesignExport::ownedBy($locked->user_id)->whereIn('status', ['pending', 'processing', 'failed'])
+                    ->where('options->watermark->logo_id', $locked->uuid)->exists()) {
+                    throw new \DomainException('La imagen se usa como marca de agua en una exportación pendiente.');
                 }
 
                 $locked->releasePublishedTargetMedia();
                 $locked->delete();
             });
-        } catch (QueryException) {
+        } catch (QueryException $error) {
+            if ((int) ($error->errorInfo[1] ?? 0) !== 1451 && ! str_contains($error->getPrevious()->getMessage(), 'FOREIGN KEY constraint failed')) {
+                throw $error;
+            }
+            // Una revisión confirmada después de la consulta del lote conserva el archivo por FK.
+            $protected = $index->protectedAssets($asset->user_id, [$asset->uuid]);
+            if (isset($protected[$asset->uuid])) {
+                throw new \DomainException($protected[$asset->uuid]);
+            }
             throw new \DomainException('El archivo se usa en una publicacion; quitalo de ella antes de borrarlo.');
         }
 
         $this->removeObject($asset);
-    }
-
-    private function revisionHeads(Brand $brand): array
-    {
-        // Incluye los diseños archivados: sus versiones también se pueden restaurar.
-        return DB::table('studio_designs')->where('user_id', $brand->user_id)->where('brand_id', $brand->id)->pluck('revision', 'id')->all();
-    }
-
-    private function referencingRevisions(MediaAsset $asset, Brand $brand, ?int $designId = null, int $after = 0): array
-    {
-        $query = DesignRevision::ownedBy($asset->user_id);
-        if ($designId === null) {
-            $query->whereIn('design_id', DB::table('studio_designs')->where('brand_id', $brand->id)->select('id'));
-        } else {
-            $query->where('design_id', $designId)->where('revision', '>', $after);
-        }
-        $matches = [];
-        foreach ($query->where('document', 'like', '%"'.$asset->uuid.'"%')->select('id', 'document')->lazyById(10) as $revision) {
-            if (in_array($asset->uuid, StudioCollab::assetIds($revision->document), true)) {
-                $matches[] = $revision->id;
-            }
-        }
-
-        return $matches;
-    }
-
-    private function assertUnusedByDesigns(MediaAsset $asset, Brand $brand, array $heads, array $matches): void
-    {
-        $reason = 'El archivo se usa en un diseño de la marca o en su historial.';
-        if ($matches && DesignRevision::ownedBy($asset->user_id)->whereIntegerInRaw('id', $matches)->exists()) {
-            throw new \DomainException($reason);
-        }
-        foreach ($this->revisionHeads($brand) as $id => $revision) {
-            $previous = $heads[$id] ?? 0;
-            if ($revision > $previous && $this->referencingRevisions($asset, $brand, $id, $previous)) {
-                throw new \DomainException($reason);
-            }
-        }
-        if (DesignExport::ownedBy($asset->user_id)->where('brand_id', $brand->id)->whereIn('status', ['pending', 'processing', 'failed'])
-            ->where('options->watermark->logo_id', $asset->uuid)->exists()) {
-            throw new \DomainException('La imagen se usa como marca de agua en una exportación pendiente.');
-        }
     }
 
     /**
@@ -588,6 +574,8 @@ class MediaUploadService
                         // se adjunto a una publicacion en el ultimo instante: se conserva
                     } catch (StudioAudioProbeUnavailable) {
                         Log::warning('studio.audio_abandoned_cleanup_deferred', ['media_id' => $asset->id]);
+                    } catch (QueryException $error) {
+                        Log::warning('media.prune_query_failed', ['media_id' => $asset->id, 'owner_id' => $asset->user_id, 'code' => $error->getCode()]);
                     }
                 }
             });

@@ -10,6 +10,7 @@ use App\Scopes\UserScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class DesignExport extends Model
 {
@@ -32,6 +33,21 @@ class DesignExport extends Model
     protected $guarded = ['id'];
 
     protected $hidden = ['disk', 'path', 'render_state', 'render_progress'];
+
+    protected static function booted(): void
+    {
+        static::saved(function (self $export) {
+            if (! $export->isDirty('media_ids') || (! $export->media_ids && ! $export->getOriginal('media_ids'))) {
+                return;
+            }
+            $export->media()->sync(MediaAsset::ownedBy($export->user_id)->whereIn('uuid', $export->media_ids ?? [])->pluck('id'));
+        });
+    }
+
+    public function media(): BelongsToMany
+    {
+        return $this->belongsToMany(MediaAsset::class, 'studio_export_resources', 'export_id', 'media_asset_id');
+    }
 
     /** Ordered foreign keys for relational post media operations. */
     public static function internalMediaIds(int $ownerId, array $uuids): array

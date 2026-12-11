@@ -31,6 +31,20 @@ class ComposerResources
         return $this->resources->present($brand, $asset);
     }
 
+    public function ordered(User $user, Brand $brand, array $ids): array
+    {
+        $media = $this->resources->many($user, $brand, $ids);
+
+        return array_map(function ($uuid) use ($media) {
+            $asset = $media->get($uuid);
+            if (! $this->supports($asset)) {
+                throw ValidationException::withMessages(['media_ids' => ['Solo puedes publicar imágenes y vídeos listos.']]);
+            }
+
+            return $asset->toPublicArray() + ['in_resources' => true, 'linkable' => true];
+        }, $ids);
+    }
+
     public function supports(MediaAsset $asset): bool
     {
         return $asset->isReady() && in_array($asset->kind, [MediaAsset::KIND_IMAGE, MediaAsset::KIND_VIDEO], true);

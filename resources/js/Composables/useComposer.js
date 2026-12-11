@@ -36,7 +36,7 @@ export function useComposer(props) {
         schedule: true,
         // Aprobación (T-19): solo al crear. En un post guardado se pide con su botón (ApprovalPanel).
         requires_approval: false,
-        media: (props.post?.media ?? []).map((m) => m.id),
+        media: (props.post?.media ?? props.initialMedia ?? []).map((m) => m.id),
         detached_media: [],
         targets: (props.post?.targets ?? []).map((t) => ({
             account_id: t.account_id,
@@ -75,6 +75,7 @@ export function useComposer(props) {
         brand,
         form,
         post,
+        initialMedia: props.initialMedia,
         mediaMetaSource: toRef(() => props.mediaMeta),
         altMaxSource: toRef(() => props.altMax),
     });

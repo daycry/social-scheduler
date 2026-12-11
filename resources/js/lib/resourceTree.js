@@ -36,3 +36,23 @@ export function treeKey(nodes, expanded, id, key) {
         }
     }
 }
+
+/** El orden del conjunto es también el orden del borrador.
+ * @param {import('../types/resources').ResourceSelection} selection
+ * @param {string[]} visible
+ * @param {string} id
+ * @param {{ctrlKey?:boolean,metaKey?:boolean,shiftKey?:boolean}} modifiers
+ */
+export function selectResources(selection, visible, id, { ctrlKey, metaKey, shiftKey }) {
+    const toggle = ctrlKey || metaKey;
+    if (shiftKey && selection.anchor !== null && visible.includes(selection.anchor)) {
+        const start = visible.indexOf(selection.anchor),
+            end = visible.indexOf(id);
+        const range = visible.slice(Math.min(start, end), Math.max(start, end) + 1);
+        if (end < start) range.reverse();
+        return { anchor: selection.anchor, ids: [...new Set([...(toggle ? selection.ids : []), ...range])] };
+    }
+    const ids = toggle ? selection.ids.filter((value) => value !== id) : [];
+    if (!toggle || !selection.ids.includes(id)) ids.push(id);
+    return { anchor: id, ids };
+}

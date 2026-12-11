@@ -20,13 +20,15 @@ class AuditResourceFailure
     public function terminate(Request $request, Response $response): void
     {
         $status = $response->getStatusCode();
-        if (! in_array($status, [404, 409, 422], true)) {
+        if (! in_array($status, [404, 409, 422, 429], true)) {
             return;
         }
         $upload = $request->routeIs('*resources.upload');
         $action = $request->input('action');
         $listing = $request->routeIs('*resources.index');
         $action = match (true) {
+            $request->routeIs('*resources.batch') => 'resource_batch',
+            $request->routeIs('*resources.uses') => 'resource_uses',
             $listing => 'list_resource_folders',
             $upload => 'upload_resource',
             in_array($action, ResourceLibrary::ACTIONS, true) => $action,

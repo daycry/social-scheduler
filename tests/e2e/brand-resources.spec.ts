@@ -1,6 +1,16 @@
 import { expect, test, type Page } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { artisan, cleanComposerBrands, e2eUser, expectNoOverflow, loginAs, seedComposerBrand, stamp } from './helpers';
+import {
+    artisan,
+    cleanComposerBrands,
+    e2eUser,
+    expectNoOverflow,
+    loginAs,
+    postMediaSection,
+    seedComposerBrand,
+    stamp,
+} from './helpers';
 
 async function folder(page: Page, name: string) {
     await page.getByRole('button', { name: 'Nueva carpeta' }).click();
@@ -165,6 +175,171 @@ test.describe('Recursos de la marca', { tag: '@responsive' }, () => {
             .setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: Buffer.from('x') });
         await expect(page.getByRole('list', { name: 'Subidas' })).toContainText('Espacio insuficiente');
         expect(transfers).toBe(0);
+    });
+
+    function seedResources() {
+        artisan(
+            '$b=App\\Models\\Brand::withoutUserScope()->where("uuid","' +
+                brand +
+                '")->firstOrFail(); ' +
+                'foreach(["Alba"=>"image","Bosque"=>"image","Canto"=>"audio","Dunas"=>"video"] as $name=>$kind){' +
+                '$m=App\\Models\\MediaAsset::factory()->create(["user_id"=>$b->user_id,"original_name"=>$name,"kind"=>$kind,"width"=>160,"height"=>100]);' +
+                'App\\Models\\Studio\\StudioAsset::create(["user_id"=>$b->user_id,"brand_id"=>$b->id,"media_asset_id"=>$m->id]);' +
+                'if($name==="Alba"){app(App\\Services\\Studio\\StudioService::class)->createFromImage(App\\Models\\User::findOrFail($b->user_id),$b,$m->id);}}',
+        );
+    }
+
+    test('búsqueda, detalle audiovisual, códec y foco', async ({ page }) => {
+        const fixture = (args: string[]) =>
+            execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', ...args, 'pipe:1'], {
+                timeout: 20000,
+                windowsHide: true,
+            });
+        await page.goto(base);
+        const uploader = page.getByLabel('Seleccionar archivos');
+        await uploader.setInputFiles([
+            {
+                name: 'Canto.mp3',
+                mimeType: 'audio/mpeg',
+                buffer: fixture(['sine=frequency=440:duration=1', '-f', 'mp3']),
+            },
+            {
+                name: 'Dunas.mp4',
+                mimeType: 'video/mp4',
+                buffer: fixture([
+                    'color=blue:size=64x64:rate=10:duration=1',
+                    '-c:v',
+                    'libx264',
+                    '-threads',
+                    '1',
+                    '-pix_fmt',
+                    'yuv420p',
+                    '-movflags',
+                    'frag_keyframe+empty_moov',
+                    '-f',
+                    'mp4',
+                ]),
+            },
+        ]);
+        await expect(page.getByRole('list', { name: 'Archivos' }).getByRole('listitem')).toHaveCount(2);
+        const search = page.getByRole('searchbox', { name: 'Buscar por nombre' });
+        for (const [name, tag] of [
+            ['Canto.mp3', 'audio'],
+            ['Dunas.mp4', 'video'],
+        ]) {
+            await search.fill(name);
+            const files = page.getByRole('list', { name: 'Archivos' });
+            await expect(files.getByRole('listitem')).toHaveCount(1);
+            await expect(files.getByRole('listitem')).toContainText(name);
+            const open = files.getByRole('button', { name: 'Ver detalle' });
+            await open.click();
+            const panel = page.getByRole('dialog', { name });
+            await expect(panel.locator(tag + '[controls]')).toBeVisible();
+            const player = panel.locator(tag);
+            await expect.poll(() => player.evaluate((el) => (el as HTMLMediaElement).duration)).toBeGreaterThan(0);
+            await player.evaluate(async (el) => {
+                const media = el as HTMLMediaElement;
+                media.muted = true;
+                await media.play();
+            });
+            await expect.poll(() => player.evaluate((el) => (el as HTMLMediaElement).currentTime)).toBeGreaterThan(0);
+            const mediaUrl = await player.evaluate((el) => (el as HTMLMediaElement).currentSrc);
+            await player.evaluate((el) => {
+                (el as HTMLMediaElement).src = 'data:application/octet-stream;base64,AQID';
+            });
+            await expect(panel.getByRole('status')).toContainText('códec');
+            if (tag === 'audio') {
+                const path = new URL(mediaUrl).pathname;
+                await page.route(
+                    (url) => url.pathname === path,
+                    (route) => route.fulfill({ status: 404, body: '' }),
+                );
+                await player.evaluate((el, url) => {
+                    (el as HTMLMediaElement).src = url;
+                }, mediaUrl + '?missing=1');
+                await expect(panel.getByRole('status')).toContainText('conexión');
+            }
+            await expectNoOverflow(page);
+            await page.keyboard.press('Escape');
+            await expect(open).toBeFocused();
+        }
+    });
+
+    test('combina tipo, uso y origen y recupera la vista vacía', async ({ page }) => {
+        seedResources();
+        await page.goto(base);
+        await expect(page.getByLabel('Buscar por nombre', { exact: true })).toBeVisible();
+        await expect(page.getByLabel('Orden', { exact: true })).toHaveValue('recent');
+        await page.getByLabel('Tipo', { exact: true }).selectOption('image');
+        await page.getByText('Más filtros', { exact: true }).click();
+        for (const label of ['Desde', 'Hasta', 'Tamaño mínimo (bytes)', 'Tamaño máximo (bytes)']) {
+            await expect(page.getByLabel(label, { exact: true })).toBeVisible();
+        }
+        await page.getByLabel('Sin usar', { exact: true }).check();
+        const files = page.getByRole('list', { name: 'Archivos' });
+        await expect(files.getByRole('listitem')).toHaveCount(1);
+        await expect(files).toContainText('Bosque');
+        await page.getByLabel('Origen: exportación', { exact: true }).check();
+        await expect(page.getByRole('heading', { name: 'No hay coincidencias' })).toBeVisible();
+        await page.getByRole('button', { name: 'Mostrar todos los archivos' }).click();
+        await expect(page.getByLabel('Tipo', { exact: true })).toHaveValue('');
+        await expect(page.getByLabel('Sin usar', { exact: true })).not.toBeChecked();
+        await expect(page.getByLabel('Origen: exportación', { exact: true })).not.toBeChecked();
+        await expect(files.getByRole('listitem')).toHaveCount(4);
+        await expectNoOverflow(page);
+    });
+
+    test('selección por teclado, conflicto parcial y apertura del Estudio', async ({ page }) => {
+        seedResources();
+        await page.goto(base);
+        const select = page.getByRole('button', { name: 'Seleccionar Alba', exact: true });
+        const previous = page.getByRole('button', { name: 'Seleccionar Bosque', exact: true });
+        await previous.click();
+        await previous.press('Enter');
+        await expect(previous).toHaveAttribute('aria-pressed', 'false');
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        await previous.press('Enter');
+        await expect(page.getByRole('toolbar', { name: 'Acciones de selección' })).toBeVisible();
+        await previous.press('Shift+ArrowRight');
+        await expect(select).toBeFocused();
+        await expect(select).toHaveAttribute('aria-pressed', 'true');
+        await expect(previous).toHaveAttribute('aria-pressed', 'true');
+        await select.press('Escape');
+        await expect(select).toHaveAttribute('aria-pressed', 'false');
+        await select.press('Control+a');
+        await select.press('Meta+Backspace');
+        await page.getByRole('dialog').getByRole('button', { name: 'Confirmar' }).click();
+        await expect(page.getByRole('status').filter({ hasText: '3 completados' })).toContainText('diseño');
+        await expect(select).toBeFocused();
+        await select.press('F2');
+        const rename = page.getByRole('dialog').getByLabel('Nombre');
+        await rename.press('Control+a');
+        await expect(rename).toHaveValue('Alba');
+        await rename.press('Escape');
+        await page.getByRole('button', { name: 'Ver detalle' }).click();
+        const detail = page.getByRole('dialog', { name: 'Alba' });
+        await expect(detail.getByRole('listitem').filter({ hasText: 'Diseño' })).toContainText('Alba');
+        await page.route('**/resources/batch', (r) =>
+            r.fulfill({ status: 503, json: { message: 'Servicio temporalmente no disponible' } }),
+        );
+        await detail.getByRole('button', { name: 'Usar en publicación' }).click();
+        await expect(detail.getByRole('status')).toContainText('Servicio temporalmente no disponible');
+        await expect.poll(() => detail.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+        await detail.getByRole('button', { name: 'Crear diseño con esta imagen' }).click();
+        await expect(page).toHaveURL(/\/studio\/designs\/[^/?]+/);
+    });
+
+    test('el compositor recibe la selección en el orden de clic', async ({ page }) => {
+        seedResources();
+        await page.goto(base);
+        await page.getByRole('button', { name: 'Seleccionar Bosque', exact: true }).click();
+        await page.getByRole('button', { name: 'Seleccionar Alba', exact: true }).click();
+        await page.getByRole('button', { name: 'Usar en publicación' }).click();
+        await expect(page).toHaveURL(/\/posts\/create\?/);
+        const attachments = postMediaSection(page);
+        await expect(attachments.getByRole('listitem').nth(0)).toContainText('Bosque');
+        await expect(attachments.getByRole('listitem').nth(1)).toContainText('Alba');
+        await expectNoOverflow(page);
     });
 
     test('mil recursos entregan una página al gestor y al selector', async ({ page }) => {

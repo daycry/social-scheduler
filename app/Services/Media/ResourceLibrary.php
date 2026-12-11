@@ -144,7 +144,11 @@ final class ResourceLibrary
             }
         } else {
             abort_unless($local, 404);
-            if ($data['action'] === 'rename_media') {
+            if ($data['action'] === 'unlink') {
+                $reason = app(ResourceUsage::class)->localReason($brand, $asset);
+                abort_if($reason !== null, 409, $reason ?? '');
+                $local->delete();
+            } elseif ($data['action'] === 'rename_media') {
                 $asset->update(['original_name' => $data['name']]);
             } else {
                 $local->update(['folder_id' => $parent?->id, 'resource_backfilled' => false]);

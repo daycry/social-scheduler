@@ -7,10 +7,12 @@ export function useResourcePage(url, parameters, initial = {}, received = () => 
     const loading = ref(false);
     const error = ref('');
     let request;
+    let timer;
     let currentQuery = new URLSearchParams(parameters()).toString();
 
     async function load(append = false, retain = false, added = new Set()) {
         if (append && (loading.value || !cursor.value)) return;
+        clearTimeout(timer);
         request?.abort();
         const current = new AbortController();
         request = current;
@@ -61,6 +63,19 @@ export function useResourcePage(url, parameters, initial = {}, received = () => 
         error,
         refresh: (retain = false, added) => load(false, retain, added),
         more: () => load(true),
-        abort: () => request?.abort(),
+        search: () => {
+            currentQuery = null;
+            clearTimeout(timer);
+            request?.abort();
+            cursor.value = null;
+            loading.value = true;
+            error.value = '';
+            timer = setTimeout(() => load(false, true), 250);
+        },
+        abort: () => {
+            clearTimeout(timer);
+            request?.abort();
+            loading.value = false;
+        },
     };
 }

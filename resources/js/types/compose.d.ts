@@ -130,6 +130,7 @@ export interface ComposePageProps {
     savedTexts: SavedText[];
     campaigns: { id: string; name: string; color: string | null; archived: boolean }[];
     post: ComposerPost | null;
+    initialMedia?: PublicMediaAsset[];
     initialScheduledAt: string | null;
     bestTimeNotice: string | null;
     csrfToken: string;

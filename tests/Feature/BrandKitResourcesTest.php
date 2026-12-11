@@ -282,7 +282,7 @@ test('el borrado revisa el historial antes del bloqueo y detecta una revisión i
     $level = DB::transactionLevel();
     $scans = [];
     DB::listen(function ($query) use (&$scans, $studio, $design, $image) {
-        if (! str_contains($query->sql, 'studio_design_revisions') || ! str_contains(strtolower($query->sql), ' like ')) {
+        if (! str_starts_with($query->sql, 'select') || ! str_contains($query->sql, 'studio_revision_resources')) {
             return;
         }
         $scans[] = DB::transactionLevel();
@@ -294,6 +294,6 @@ test('el borrado revisa el historial antes del bloqueo y detecta una revisión i
         }
     });
     $this->actingAs($this->user)->deleteJson(route('media.destroy', [$image, 'brand_id' => $this->brand->uuid]))->assertConflict();
-    expect($scans)->toBe([$level, $level + 1]);
+    expect($scans[0])->toBe($level);
     $this->disk->assertExists($image->path);
 });

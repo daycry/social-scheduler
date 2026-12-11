@@ -12,6 +12,7 @@ use App\Jobs\RefreshPostMetrics;
 use App\Jobs\RefreshTokens;
 use App\Jobs\SendWeeklyDigest;
 use App\Jobs\SyncInboxComments;
+use App\Services\Media\StudioResourceBackfill;
 use App\Services\YouTubeRetentionService;
 use App\Support\HealthCheck;
 use App\Support\Retention;
@@ -23,6 +24,11 @@ use Illuminate\Support\Facades\Schedule;
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
+
+Artisan::command('studio:reindex-resources', function (StudioResourceBackfill $backfill) {
+    $backfill->run();
+    $this->info('Índices de recursos del Estudio reconstruidos.');
+})->purpose('Reconstruye los índices de recursos de diseños, revisiones y exportaciones');
 
 // Latido del scheduler: lo comprueba `app:health` / `/health` para detectar que el cron esta caido.
 Schedule::call(fn () => Cache::put(HealthCheck::HEARTBEAT_KEY, now()->timestamp, 600))

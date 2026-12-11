@@ -1,0 +1,66 @@
+import { ref } from 'vue';
+import { studioRequest } from '@/Studio/api';
+
+export function useResourcePage(url, parameters, initial = {}, received = () => {}) {
+    const assets = ref(initial.media ?? []);
+    const cursor = ref(initial.next_cursor ?? null);
+    const loading = ref(false);
+    const error = ref('');
+    let request;
+    let currentQuery = new URLSearchParams(parameters()).toString();
+
+    async function load(append = false, retain = false, added = new Set()) {
+        if (append && (loading.value || !cursor.value)) return;
+        request?.abort();
+        const current = new AbortController();
+        request = current;
+        loading.value = true;
+        error.value = '';
+        const params = new URLSearchParams(parameters());
+        const query = params.toString();
+        const previous = new Set(retain && query === currentQuery ? assets.value.map((item) => item.id) : []);
+        let target = previous.size;
+        if (!append && !retain) {
+            assets.value = [];
+            cursor.value = null;
+        }
+        try {
+            const items = append ? [...assets.value] : [];
+            const seen = new Set(items.map((item) => item.id));
+            let next = append ? cursor.value : null;
+            let firstPage;
+            do {
+                if (next) params.set('cursor', next);
+                if (firstPage) params.set('limit', String(Math.min(firstPage.media.length, target - items.length)));
+                const result = await studioRequest('GET', url() + '?' + params, undefined, { signal: current.signal });
+                if (current.signal.aborted) return;
+                firstPage ??= result;
+                for (const item of result.media) {
+                    if (seen.has(item.id)) continue;
+                    if (added.has(item.id) && !previous.has(item.id)) target++;
+                    items.push(item);
+                    seen.add(item.id);
+                }
+                next = result.next_cursor;
+            } while (next && items.length < target);
+            assets.value = items;
+            cursor.value = next;
+            currentQuery = query;
+            received(firstPage);
+        } catch (failure) {
+            if (!current.signal.aborted) error.value = failure.message;
+        } finally {
+            if (!current.signal.aborted) loading.value = false;
+        }
+    }
+
+    return {
+        assets,
+        cursor,
+        loading,
+        error,
+        refresh: (retain = false, added) => load(false, retain, added),
+        more: () => load(true),
+        abort: () => request?.abort(),
+    };
+}

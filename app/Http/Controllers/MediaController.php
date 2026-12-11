@@ -39,7 +39,7 @@ class MediaController extends Controller
     {
         $data = $request->validated();
 
-        return response()->json($listing->page($request->user(), $data['status'] ?? null, $data['limit'] ?? null, $data['cursor'] ?? null, web: true, kind: $data['kind'] ?? null));
+        return response()->json($listing->page($request->user(), $data['status'] ?? null, $data['limit'] ?? null, $data['cursor'] ?? null, web: true, kind: $data['kind'] ?? null, filters: $data));
     }
 
     /** Registra el asset y devuelve las URLs prefirmadas (single/multipart) o el modo local. */

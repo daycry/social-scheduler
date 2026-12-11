@@ -1,0 +1,113 @@
+/** @typedef {import('../types/resources').QueueRow} QueueRow */
+/** @param {QueueRow[]} rows
+ * @param {import('../types/resources').UploadFile} upload
+ * @param {(asset: {id:string}, destination:string|null) => Promise<void>} link
+ * @param {(id:string) => Promise<void>} release
+ * @param {() => void | Promise<void>} onIdle */
+export function resourceQueue(rows, upload, link, release, onIdle = () => {}) {
+    let active = 0;
+    /** @param {QueueRow} row */
+    async function run(row) {
+        const controller = new AbortController();
+        row.controller = controller;
+        row.error = '';
+        try {
+            if (!row.asset) {
+                row.state = 'subiendo';
+                if (row.reserved) {
+                    await release(row.reserved);
+                    row.reserved = null;
+                }
+                row.asset = await upload(
+                    row.file,
+                    {
+                        signal: controller.signal,
+                        onInitiated: (id) => {
+                            row.reserved = id;
+                        },
+                        onProgress: (bytes, total) => {
+                            row.progress = Math.round((bytes * 100) / total);
+                        },
+                    },
+                    row.destination,
+                );
+                row.reserved = null;
+            }
+            controller.signal.throwIfAborted();
+            row.state = 'vinculando';
+            await link(row.asset, row.destination);
+            row.state = 'listo';
+        } catch (failure) {
+            row.state = controller.signal.aborted ? 'cancelado' : 'error';
+            row.error = controller.signal.aborted
+                ? 'Subida cancelada.'
+                : failure instanceof Error
+                  ? failure.message
+                  : String(failure);
+            if (controller.signal.aborted && row.asset) {
+                row.reserved = row.asset.id;
+                row.asset = null;
+            }
+            if (row.reserved) {
+                try {
+                    await release(row.reserved);
+                    row.reserved = null;
+                } catch (cleanup) {
+                    row.error += ' · ' + (cleanup instanceof Error ? cleanup.message : String(cleanup));
+                }
+            }
+        } finally {
+            row.controller = null;
+        }
+    }
+    async function worker() {
+        active++;
+        try {
+            let row;
+            while ((row = rows.find((item) => item.state === 'pendiente'))) await run(row);
+        } finally {
+            active--;
+            if (!active) await onIdle();
+        }
+    }
+    function drain() {
+        return Promise.all(Array.from({ length: 3 - active }, worker));
+    }
+    return {
+        rows,
+        /** @param {File[]} files @param {string|null} destination */
+        add(files, destination) {
+            if (files.length > 50) throw new Error('Elige hasta 50 archivos por lote.');
+            rows.push(
+                ...files.map(
+                    (file) =>
+                        /** @type {QueueRow} */ ({
+                            file,
+                            destination,
+                            state: 'pendiente',
+                            progress: 0,
+                            error: '',
+                            controller: null,
+                            reserved: null,
+                            asset: null,
+                        }),
+                ),
+            );
+            return drain();
+        },
+        /** @param {QueueRow} row */
+        retry(row) {
+            if (!['error', 'cancelado'].includes(row.state) || row.controller) return;
+            row.state = 'pendiente';
+            return drain();
+        },
+        /** @param {QueueRow} row */
+        cancel(row) {
+            if (row.state === 'pendiente') {
+                row.state = 'cancelado';
+                row.error = 'Subida cancelada.';
+            }
+            if (row.state === 'subiendo') row.controller?.abort();
+        },
+    };
+}

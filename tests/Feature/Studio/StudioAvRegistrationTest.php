@@ -10,6 +10,7 @@ use App\Services\Studio\StudioAvAcceptance;
 use App\Services\Studio\StudioAvLeases;
 use App\Services\Studio\StudioAvLifecycle;
 use App\Services\Studio\StudioAvRegistrationState;
+use App\Services\Studio\StudioAvRunner;
 use App\Services\Studio\StudioAvStore;
 use App\Services\Studio\StudioService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -233,3 +234,22 @@ test('AV HTTP upload and completion refuse the reserved destination before touch
         ->and($media->refresh()->import_state)->toBe($journal)->and($media->isReady())->toBeFalse();
     $response->assertStatus(409);
 })->with(['upload', 'complete']);
+
+test('la cuota de almacenamiento explica el fallo de registro audiovisual', function () {
+    config(['media.quota_bytes' => 1]);
+    $this->source->update(['result' => $this->result + ['chunk_size' => 16 * 1024 ** 2, 'chunk_sha256' => [$this->result['sha256']]]]);
+    app(StudioAvRunner::class)->run($this->lease->id);
+    expect($this->export->fresh()->error)->toContain('liberar espacio');
+    expect(MediaAsset::withoutUserScope()->count())->toBe(0);
+});
+
+test('el registro AV toma el usuario antes de la exportación que puede borrar la marca', function () {
+    $tables = [];
+    DB::listen(function ($query) use (&$tables) {
+        if (preg_match('/from ["`](users|studio_design_exports)["`]/i', $query->sql, $match)) {
+            $tables[] = $match[1];
+        }
+    });
+    app(StudioAvRegistrationState::class)->allocateRegistration($this->lease);
+    expect($tables[0])->toBe('users');
+});

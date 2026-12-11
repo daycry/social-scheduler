@@ -2,6 +2,7 @@
 
 namespace App\Services\Studio;
 
+use App\Exceptions\StorageQuotaExceeded;
 use App\Models\Studio\DesignExport;
 use App\Models\Studio\StudioAvLease;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -81,6 +82,7 @@ class StudioAvRunner
         }
 
         $code = match (true) {
+            $error instanceof StorageQuotaExceeded => $error,
             $error instanceof StudioAvProcessFailed => $error->errorCode,
             $error instanceof ProcessTimedOutException => 'phase_timeout',
             $error instanceof ModelNotFoundException => 'missing_resource',

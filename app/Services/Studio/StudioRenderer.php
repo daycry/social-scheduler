@@ -2,6 +2,7 @@
 
 namespace App\Services\Studio;
 
+use App\Exceptions\StorageQuotaExceeded;
 use App\Jobs\Studio\RenderStudioDesign;
 use App\Models\Brand;
 use App\Models\MediaAsset;
@@ -157,7 +158,7 @@ class StudioRenderer
      */
     private function abandon(DesignExport $export, \Throwable $e, array $createdMedia, string $directory): void
     {
-        $export->forceFill(['status' => 'failed', 'error' => $e instanceof StudioRenderFailure ? Str::limit($e->getMessage(), 350) : 'No se pudo renderizar esta revisión. Revisa sus recursos y la configuración del renderizador.'])->save();
+        $export->forceFill(['status' => 'failed', 'error' => ($e instanceof StudioRenderFailure || $e instanceof StorageQuotaExceeded) ? Str::limit($e->getMessage(), 350) : 'No se pudo renderizar esta revisión. Revisa sus recursos y la configuración del renderizador.'])->save();
         $this->notifier->export($export);
         $this->files->discard($createdMedia, $directory);
     }

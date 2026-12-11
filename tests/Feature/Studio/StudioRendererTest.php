@@ -201,3 +201,16 @@ test('renderer packages only referenced private fonts with verified bytes and no
     expect($failed->refresh()->status)->toBe('failed');
     Process::assertRanTimes(fn () => true, 1);
 });
+
+test('la cuota de almacenamiento explica el fallo del render', function () {
+    config(['media.quota_bytes' => 1]);
+    $export = app(StudioRenderer::class)->export($this->user, $this->design, ['revision' => 1, 'format' => 'png', 'pages' => ['page_one']]);
+    Process::fake(function ($process) {
+        imagepng(imagecreatetruecolor(100, 80), $process->command[2].DIRECTORY_SEPARATOR.'page-001.png');
+
+        return Process::result(output: '{"files":[{"name":"page-001.png","mime":"image/png"}]}');
+    });
+    app(StudioRenderer::class)->render($export->id);
+    expect($export->fresh()->error)->toContain('liberar espacio');
+    expect(MediaAsset::withoutUserScope()->count())->toBe(0);
+});

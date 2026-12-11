@@ -369,3 +369,29 @@ test('Studio image jobs fail with a clear error when the current model is not in
     Process::assertNothingRan();
     $this->actingAs($this->user)->getJson($this->url.'/'.$created)->assertOk()->assertJsonPath('job.status', 'failed')->assertJsonPath('job.error_code', 'model_unavailable');
 });
+
+test('la cuota de almacenamiento explica el fallo al quitar el fondo', function () {
+    $job = app(StudioImages::class)->create($this->user, $this->brand, ['media_id' => $this->image->id, 'operation' => 'remove_background']);
+    config(['media.quota_bytes' => $this->image->size]);
+    Process::fake(function ($process) {
+        $payload = json_decode($process->input, true);
+        copy(base_path('tests/Fixtures/images/astronaut.png'), $payload['output']);
+
+        return Process::result(output: json_encode(['ok' => true, 'width' => 512, 'height' => 512, 'format' => 'png', 'model_sha256' => $payload['model_sha256']]));
+    });
+    app(StudioImages::class)->process($job->id);
+    expect($job->fresh()->error)->toContain('liberar espacio')->and($job->fresh()->error_code)->toBe('storage_quota');
+    expect(MediaAsset::withoutUserScope()->count())->toBe(1);
+});
+
+test('el alta de quitar fondo toma primero el usuario y después la marca dentro de la transacción', function () {
+    $tables = [];
+    $level = DB::transactionLevel();
+    DB::listen(function ($query) use ($level, &$tables) {
+        if (DB::transactionLevel() > $level && preg_match('/from ["`](users|brands)["`]/i', $query->sql, $match)) {
+            $tables[] = $match[1];
+        }
+    });
+    app(StudioImages::class)->create($this->user, $this->brand, ['media_id' => $this->image->id, 'operation' => 'remove_background']);
+    expect(array_slice($tables, 0, 2))->toBe(['users', 'brands']);
+});

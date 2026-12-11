@@ -1,0 +1,156 @@
+<?php
+
+namespace App\Services\Media;
+
+use App\Models\Brand;
+use App\Models\MediaAsset;
+use App\Models\ResourceFolder;
+use App\Models\Studio\StudioAsset;
+use App\Models\User;
+use App\Support\Ownership;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+final class ResourceLibrary
+{
+    public const FILE_NAME_RULES = ['required', 'string', 'max:200', 'not_regex:~[/\\\\\p{Cc}]~u', 'not_in:.,..'];
+
+    public const FOLDER_NAME_RULES = [...self::FILE_NAME_RULES, 'max:150'];
+
+    public const ACTIONS = ['create_folder', 'move_folder', 'rename_folder', 'delete_folder', 'move_media', 'rename_media', 'attach'];
+
+    public function folders(Brand $brand): array
+    {
+        $folders = $this->query($brand)->orderBy('name')->orderBy('id')->get()->keyBy('id');
+
+        return $folders->map(fn ($folder) => ['id' => $folder->uuid, 'name' => $folder->name, 'parent_id' => $folders->get($folder->parent_id)?->uuid])->values()->all();
+    }
+
+    private function query(Brand $brand): Builder
+    {
+        return ResourceFolder::ownedBy($brand->user_id)->where('brand_id', $brand->id);
+    }
+
+    public function destination(Brand $brand, ?string $uuid): ?ResourceFolder
+    {
+        if ($uuid === null) {
+            return null;
+        }
+        $folder = $this->query($brand)->withTrashed()->where('uuid', $uuid)->firstOrFail();
+        abort_if($folder->trashed(), 409, 'La carpeta de destino ya no existe.');
+
+        return $folder;
+    }
+
+    /** Consulta como máximo los seis nodos de la rama. */
+    public function ancestors(Brand $brand, ?ResourceFolder $folder): array
+    {
+        $path = [];
+        while ($folder !== null) {
+            abort_if(count($path) >= 6, 409, 'La ruta supera seis niveles.');
+            array_unshift($path, ['id' => $folder->uuid, 'name' => $folder->name]);
+            $folder = $folder->parent_id === null ? null : $this->query($brand)->findOrFail($folder->parent_id);
+        }
+
+        return $path;
+    }
+
+    public function change(User $user, Brand $brand, array $data): array
+    {
+        Ownership::assert($brand, $user);
+
+        if (isset($data['name'])) {
+            $data['name'] = trim($data['name'], ' ');
+            validator($data, ['name' => $data['action'] === 'rename_media' ? self::FILE_NAME_RULES : self::FOLDER_NAME_RULES])->validate();
+        }
+
+        return DB::transaction(function () use ($user, $brand, $data) {
+            // SQLite toma el bloqueo de escritura antes de leer el árbol; InnoDB bloquea la fila de la marca.
+            DB::table('brands')->where('id', $brand->id)->where('user_id', $user->id)->update(['id' => DB::raw('id')]);
+            $parent = $this->destination($brand, $data['parent_id'] ?? null);
+            if (isset($data['media_id'])) {
+                return $this->changeMedia($user, $brand, $data, $parent);
+            }
+            $folder = $data['action'] === 'create_folder' ? new ResourceFolder(['user_id' => $user->id, 'brand_id' => $brand->id])
+                : $this->query($brand)->where('uuid', $data['folder_id'])->firstOrFail();
+            if ($data['action'] === 'delete_folder') {
+                return $this->removeFolder($brand, $folder, $data['confirmed'] ?? false);
+            }
+            if ($data['action'] !== 'rename_folder') {
+                $path = array_column($this->ancestors($brand, $parent), 'id');
+                if (in_array($folder->uuid, $path, true) || count($path) + $this->height($brand, $folder) > 6) {
+                    throw ValidationException::withMessages(['parent_id' => ['El movimiento crea un ciclo o supera seis niveles.']]);
+                }
+                $folder->parent_id = $parent?->id;
+            }
+            $folder->name = $data['name'] ?? $folder->name;
+            $this->uniqueName($brand, $folder->parent_id, $folder->name, $folder->id);
+            $folder->save();
+
+            return ['id' => $folder->uuid];
+        }, attempts: 5);
+    }
+
+    private function height(Brand $brand, ResourceFolder $folder): int
+    {
+        $level = [$folder->id];
+        $height = 1;
+        while ($folder->exists && $height <= 6) {
+            $level = $this->query($brand)->whereIn('parent_id', $level)->pluck('id')->all();
+            if (! $level) {
+                break;
+            }
+            $height++;
+        }
+
+        return $height;
+    }
+
+    private function uniqueName(Brand $brand, ?int $parentId, string $name, ?int $except): void
+    {
+        $names = $this->query($brand)->where('parent_id', $parentId)->when($except, fn ($q) => $q->whereKeyNot($except))->pluck('name');
+        abort_if($names->contains(fn ($other) => mb_strtolower($other) === mb_strtolower($name)), 409, 'Ya existe una carpeta con ese nombre en el destino.');
+    }
+
+    private function removeFolder(Brand $brand, ResourceFolder $folder, bool $confirmed): array
+    {
+        $children = $this->query($brand)->where('parent_id', $folder->id);
+        $links = StudioAsset::ownedBy($brand->user_id)->where('brand_id', $brand->id)->where('folder_id', $folder->id);
+        abort_if(! $confirmed && ($children->exists() || $links->exists()), 409, 'Confirma para subir el contenido a la carpeta superior.');
+        foreach ($children->pluck('name') as $name) {
+            $this->uniqueName($brand, $folder->parent_id, $name, $folder->id);
+        }
+        $children->update(['parent_id' => $folder->parent_id]);
+        $links->update(['folder_id' => $folder->parent_id]);
+        $folder->delete();
+
+        return ['id' => $folder->uuid];
+    }
+
+    private function changeMedia(User $user, Brand $brand, array $data, ?ResourceFolder $parent): array
+    {
+        $asset = MediaAsset::ownedBy($user)->where('uuid', $data['media_id'])->where('status', MediaAsset::STATUS_READY)->lockForUpdate()->firstOrFail();
+        $links = StudioAsset::ownedBy($user)->where('media_asset_id', $asset->id);
+        $current = $links->lockForUpdate()->get();
+        $local = $current->firstWhere('brand_id', $brand->id);
+        if ($data['action'] === 'attach') {
+            if ($local?->resource_backfilled) {
+                $local->update(['resource_backfilled' => false]);
+            }
+            if ($local === null) {
+                abort_if($current->isNotEmpty(), 404);
+                StudioAsset::create(['user_id' => $user->id, 'brand_id' => $brand->id, 'media_asset_id' => $asset->id, 'folder_id' => $parent?->id]);
+            }
+        } else {
+            abort_unless($local, 404);
+            if ($data['action'] === 'rename_media') {
+                $asset->update(['original_name' => $data['name']]);
+            } else {
+                $local->update(['folder_id' => $parent?->id, 'resource_backfilled' => false]);
+            }
+        }
+
+        return ['id' => $asset->uuid];
+    }
+}

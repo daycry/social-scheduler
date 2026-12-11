@@ -482,3 +482,24 @@ test('la lectura de resultados de IA registra un fallo de disco y conserva la li
     $this->getJson($this->url.'/'.$job->uuid)->assertOk()->assertJsonCount(1, 'job.output_assets')->assertJsonPath('job.output_assets.0.id', $ready);
     Log::shouldHaveReceived('warning')->with('studio.ai_output_unavailable', ['media_id' => $broken, 'exception' => InvalidArgumentException::class])->once();
 });
+
+test('la cuota de almacenamiento impide admitir y cobrar un trabajo de IA', function () {
+    config(['media.quota_bytes' => $this->image->size]);
+    Http::fake();
+    $this->actingAs($this->user)->postJson($this->url, ['kind' => 'generate', 'provider' => 'openai', 'prompt' => 'Un faro'])
+        ->assertUnprocessable()->assertSee('liberar espacio');
+    expect(StudioAiJob::withoutUserScope()->count())->toBe(0);
+    $this->getJson('/brands/'.$this->brand->uuid.'/studio/ai')->assertJsonPath('quota.used', 0);
+    Queue::assertNothingPushed();
+    Http::assertNothingSent();
+});
+
+test('el proveedor no recibe el trabajo si el almacenamiento se agota mientras está en cola', function () {
+    Http::fake(['api.openai.com/*' => Http::response(openAiOk())]);
+    $job = app(StudioAi::class)->create($this->user, $this->brand, ['kind' => 'generate', 'provider' => 'openai', 'prompt' => 'Un faro']);
+    config(['media.quota_bytes' => $this->image->size]);
+    app(StudioAi::class)->process($job->id);
+    Http::assertNothingSent();
+    expect($job->fresh()->error_code)->toBe('storage_quota')->and($job->fresh()->error)->toContain('liberar espacio');
+    expect(app(StudioAi::class)->status($this->user)['quota']['used'])->toBe(0);
+});

@@ -19,7 +19,7 @@ function loadComponent(path, dependencies = {}) {
     };
 }
 
-async function openLibrary(filterAsset) {
+async function openLibrary(filterAsset, searchResponse) {
     const mounted = [];
     const beforeUnmount = [];
     const calls = [];
@@ -33,8 +33,11 @@ async function openLibrary(filterAsset) {
         route: (name, brandId) => `${name}/${brandId}`,
         studioRequest: async (method, url, body, { signal }) => {
             calls.push({ method, url, body, signal });
+            if (searchResponse && url.includes('search=')) return searchResponse(url);
             return {
-                assets: [
+                has_more: calls.length === 1,
+                next_cursor: calls.length === 1 ? 'segunda' : null,
+                media: [
                     { id: 5, kind: 'image', name: 'Cartel' },
                     { id: 6, kind: 'audio', name: 'Música', preview_url: '/marca/audio' },
                     {
@@ -51,6 +54,15 @@ async function openLibrary(filterAsset) {
             };
         },
     };
+    const pageSource = readFileSync(
+        new URL('../../resources/js/Composables/useResourcePage.js', import.meta.url),
+        'utf8',
+    );
+    dependencies.useResourcePage = new Function(
+        'ref',
+        'studioRequest',
+        pageSource.replace(/^import .*?;$/gm, '').replace('export function', 'return function'),
+    )(Vue.ref, dependencies.studioRequest);
     const subject = loadComponent('Composer/MediaLibraryPicker.vue', dependencies);
     const state = subject.setup({ brandId: 42, selectedIds: [], filterAsset }, { expose() {}, emit() {} });
     await mounted[0]();
@@ -58,10 +70,17 @@ async function openLibrary(filterAsset) {
 }
 
 test('the composer lists brand previews, searches by name and cancels loading when closed', async () => {
-    const { state, calls, beforeUnmount } = await openLibrary();
+    const pending = new Map();
+    const { state, calls, beforeUnmount } = await openLibrary(
+        undefined,
+        (url) =>
+            new Promise((resolve) =>
+                pending.set(new URL(url, 'https://example.test').searchParams.get('search'), resolve),
+            ),
+    );
     assert.deepEqual(
         calls.map(({ method, url }) => ({ method, url })),
-        [{ method: 'GET', url: 'studio.assets.index/42' }],
+        [{ method: 'GET', url: 'brands.resources.index/42?scope=picker' }],
     );
     assert.deepEqual(
         state.visibleAssets.value.map((asset) => asset.id),
@@ -70,10 +89,40 @@ test('the composer lists brand previews, searches by name and cancels loading wh
     state.query.value = 'cart';
     assert.deepEqual(
         state.visibleAssets.value.map((asset) => asset.id),
-        [5],
+        [5, 7],
+    );
+    state.searchChanged();
+    state.query.value = 'carte';
+    state.searchChanged();
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    assert.equal(calls.length, 2);
+    assert.match(calls[1].url, /search=carte/);
+    assert.deepEqual(
+        state.visibleAssets.value.map((asset) => asset.id),
+        [5, 7],
+    );
+    state.query.value = 'clip';
+    state.searchChanged();
+    assert.equal(calls[1].signal.aborted, true);
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    pending.get('clip')({ media: [{ id: 9, kind: 'video', name: 'Clip' }], next_cursor: null });
+    await new Promise(setImmediate);
+    pending.get('carte')({ media: [{ id: 5, kind: 'image', name: 'Cartel' }], next_cursor: null });
+    await new Promise(setImmediate);
+    assert.deepEqual(
+        state.visibleAssets.value.map((asset) => asset.id),
+        [9],
     );
     beforeUnmount[0]();
-    assert.equal(calls[0].signal.aborted, true);
+    assert.equal(calls.at(-1).signal.aborted, true);
+});
+
+test('el selector continúa el cursor una sola vez y elimina UUID repetidos', async () => {
+    const { state, calls } = await openLibrary();
+    await Promise.all([state.more(), state.more()]);
+    assert.equal(calls.length, 2);
+    assert.match(calls[1].url, /cursor=segunda/);
+    assert.equal(state.assets.value.length, 4);
 });
 
 test('identity pickers retain their image filter', async () => {

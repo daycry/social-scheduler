@@ -29,6 +29,7 @@ defineProps({ brand: Object, activeTab: String, identity: Object });
                 :aria-current="activeTab === 'identity' ? 'page' : undefined"
                 >Identidad</Link
             >
+            <Link :href="route('brands.resources.index', brand.id)" class="btn-secondary">Recursos</Link>
         </nav>
 
         <BrandIdentityPanel

@@ -3,6 +3,7 @@
 namespace App\Services\Studio;
 
 use App\Exceptions\OwnershipException;
+use App\Exceptions\StorageQuotaExceeded;
 use App\Jobs\Studio\RunStudioAiJob;
 use App\Models\Brand;
 use App\Models\MediaAsset;
@@ -161,6 +162,11 @@ class StudioAi
             if ((clone $active)->count() >= (int) config('studio.ai.max_active_jobs', 5)) {
                 throw ValidationException::withMessages(['prompt' => ['Ya hay varias imágenes de IA pendientes. Espera a que terminen antes de pedir otra.']]);
             }
+            try {
+                $this->media->assertQuotaAvailable($user, lock: true);
+            } catch (StorageQuotaExceeded $error) {
+                throw ValidationException::withMessages(['quota' => [$error->getMessage()]]);
+            }
             $at = CarbonImmutable::now('UTC');
             $usage = $this->providers->usage($user, $at);
             $limit = $this->providers->limit($user, $provider->id());
@@ -239,6 +245,7 @@ class StudioAi
                 throw new AiProviderException('not_configured');
             }
             $deadline = microtime(true) + (int) config('studio.ai.budget', 100);
+            $this->media->assertQuotaAvailable($user);
             $request = $this->buildRequest($user, $brand, $job, $deadline);
             $images = $this->callWithRetries($provider, $request, $job, $deadline);
             foreach ($images as $bytes) {
@@ -255,12 +262,18 @@ class StudioAi
             }
         } catch (\Throwable $e) {
             $this->discard($created, $brand ?? null);
-            $code = $e instanceof AiProviderException ? $e->errorCode : ($e instanceof ValidationException ? 'source_unavailable' : 'processing_failed');
-            if (! $e instanceof AiProviderException) {
+            $code = match (true) {
+                $e instanceof AiProviderException => $e->errorCode,
+                $e instanceof StorageQuotaExceeded => 'storage_quota',
+                $e instanceof ValidationException => 'source_unavailable',
+                default => 'processing_failed',
+            };
+            $expected = $e instanceof AiProviderException || $e instanceof StorageQuotaExceeded;
+            if (! $expected) {
                 Log::warning('studio.ai_job_failed', ['job' => $id, 'exception' => $e::class]);
             }
             $closed = StudioAiJob::withoutUserScope()->whereKey($id)->where('status', 'processing')
-                ->update(['status' => 'failed', 'error_code' => $code, 'error' => $e instanceof AiProviderException ? $e->getMessage() : self::errorMessage($code)]);
+                ->update(['status' => 'failed', 'error_code' => $code, 'error' => $expected ? $e->getMessage() : self::errorMessage($code)]);
             if ($closed === 1) {
                 $this->notifier->ai(StudioAiJob::withoutUserScope()->findOrFail($id));
             }
@@ -370,7 +383,7 @@ class StudioAi
             'status' => MediaAsset::STATUS_PENDING, 'source' => 'ai',
             'source_ref' => json_encode(['provider' => $job->provider, 'model' => $job->model, 'prompt' => Str::limit($job->prompt, 150, ''), 'job' => $job->uuid], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
         $media->user_id = $user->id;
-        $media->save();
+        $this->media->saveReserved($user, $media);
         try {
             if (! Storage::disk($media->disk)->put($media->path, $bytes)) {
                 throw new \RuntimeException('No se pudo guardar la imagen.');

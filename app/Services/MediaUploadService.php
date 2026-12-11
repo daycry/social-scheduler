@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\StorageQuotaExceeded;
 use App\Jobs\ImportRemoteMedia;
 use App\Models\Brand;
 use App\Models\MediaAsset;
@@ -45,13 +46,60 @@ class MediaUploadService
      *
      * @return array{asset: MediaAsset, upload: array<string, mixed>}
      */
-    public function initiate(User $user, string $name, string $mime, int $size, bool $allowAudio = false): array
+    public function initiate(User $user, string $name, string $mime, int $size, bool $allowAudio = false, bool $resource = false): array
     {
-        $asset = $this->prepareUpload($user, $name, $mime, $size, $allowAudio);
+        $asset = $this->prepareUpload($user, $name, $mime, $size, $allowAudio || $resource, $resource);
+        if ($resource) {
+            $asset->import_state = ['resource_upload' => true];
+        }
+        $this->saveReserved($user, $asset);
+
+        try {
+            return $this->ticket($asset, $size, $mime);
+        } catch (\Throwable $error) {
+            $this->delete($asset);
+            throw $error;
+        }
+    }
+
+    /** Guarda el registro con su reserva en la misma transacción. */
+    public function saveReserved(User $user, MediaAsset $asset): void
+    {
+        DB::transaction(function () use ($user, $asset) {
+            $this->reserve($user, $asset->declared_size);
+            $asset->save();
+        }, attempts: 5);
+    }
+
+    /** El llamante persiste los bytes reservados antes de confirmar su transacción. */
+    public function reserve(User $user, int $bytes): void
+    {
+        DB::table('users')->where('id', $user->id)->update(['id' => DB::raw('id')]);
+        $this->assertQuotaAvailable($user, $bytes, lock: true);
+    }
+
+    /** Si se desconoce el tamaño de salida, exige al menos un byte libre. */
+    public function assertQuotaAvailable(User $user, int $bytes = 0, bool $lock = false): void
+    {
+        $quota = $this->quota($user, $lock);
+        if ($quota['used'] >= $quota['limit'] || $bytes > $quota['limit'] - $quota['used']) {
+            throw new StorageQuotaExceeded($quota['limit']);
+        }
+    }
+
+    public function quota(User $user, bool $lock = false): array
+    {
+        $used = MediaAsset::ownedBy($user)->whereIn('status', [MediaAsset::STATUS_READY, MediaAsset::STATUS_PENDING])
+            ->when($lock, fn ($query) => $query->lockForUpdate())
+            ->sum(DB::raw("CASE WHEN status = 'pendiente' THEN declared_size ELSE COALESCE(size, declared_size) END"));
+
+        return ['used' => (int) $used, 'limit' => (int) config('media.quota_bytes')];
+    }
+
+    private function ticket(MediaAsset $asset, int $size, string $mime): array
+    {
 
         if (! $this->storage->isS3()) {
-            $asset->save();
-
             return ['asset' => $asset, 'upload' => ['mode' => 'local']];
         }
 
@@ -80,7 +128,6 @@ class MediaUploadService
             return ['asset' => $asset, 'upload' => ['mode' => 'multipart', 'part_size' => $partSize, 'parts' => $parts]];
         }
 
-        $asset->save();
         $cmd = $client->getCommand('PutObject', ['Bucket' => $bucket, 'Key' => $asset->path, 'ContentType' => $mime]);
 
         return ['asset' => $asset, 'upload' => [
@@ -91,12 +138,12 @@ class MediaUploadService
     }
 
     /** Prepara el mismo registro pendiente para subidas de cliente y transferencias desde el servidor. */
-    public function prepareUpload(User $user, string $name, string $mime, int $size, bool $allowAudio = false): MediaAsset
+    public function prepareUpload(User $user, string $name, string $mime, int $size, bool $allowAudio = false, bool $allowDocument = false): MediaAsset
     {
-        $kind = $this->kindFor($mime, $allowAudio);
+        $kind = $this->kindFor($mime, $allowAudio, $allowDocument);
 
         if ($size < 1 || $size > (int) config("media.max_bytes.$kind")) {
-            throw new InvalidArgumentException('El fichero supera el tamano maximo permitido para '.($kind === 'video' ? 'videos' : 'imagenes').'.');
+            throw new InvalidArgumentException('El fichero supera el tamaño máximo permitido para '.$this->kindNoun($kind).'.');
         }
 
         $asset = new MediaAsset([
@@ -234,7 +281,7 @@ class MediaUploadService
             'import_state' => ['bytes' => 0, 'total' => null, 'passes' => 0],
         ]);
         $asset->user_id = $user->id;
-        $asset->save();
+        $this->saveReserved($user, $asset);
 
         return $asset;
     }
@@ -249,6 +296,16 @@ class MediaUploadService
         $this->assertGenericUpload($asset);
         abort_if($this->storage->isS3() || $asset->status !== MediaAsset::STATUS_PENDING, 409, 'La subida local no esta disponible.');
 
+        $asset = DB::transaction(function () use ($asset) {
+            $pending = MediaAsset::ownedBy($asset->user_id)->lockForUpdate()->findOrFail($asset->id);
+            abort_unless($pending->status === MediaAsset::STATUS_PENDING, 409, 'La subida local ya ha terminado.');
+            $pending->touch();
+
+            return $pending;
+        }, attempts: 5);
+        if ($asset->kind === MediaAsset::KIND_AUDIO) {
+            return $this->audioFiles->locked($asset, fn () => $this->audioFiles->receiveLocal($asset->refresh(), $stream));
+        }
         $this->storage->disk()->writeStream($asset->path, $stream);
 
         return $this->finalize($asset);
@@ -263,12 +320,16 @@ class MediaUploadService
     {
         $this->assertGenericUpload($asset);
 
+        if ($asset->kind === MediaAsset::KIND_AUDIO) {
+            return $this->audioFiles->locked($asset, fn () => $this->complete($asset->refresh(), $parts, timeout: 20));
+        }
+
         return $this->complete($asset, $parts);
     }
 
     private function assertGenericUpload(MediaAsset $asset): void
     {
-        abort_if($asset->kind === MediaAsset::KIND_AUDIO, 404);
+        abort_if($asset->kind === MediaAsset::KIND_AUDIO && empty($asset->import_state['resource_upload']), 404);
         abort_if(isset($asset->import_state['studio_av']), 409, 'Este archivo pertenece a una exportación de Studio.');
     }
 
@@ -394,7 +455,7 @@ class MediaUploadService
      *
      * @throws \DomainException si la media la usa alguna publicacion.
      */
-    public function delete(MediaAsset $asset, ?Brand $fromBrand = null): void
+    public function delete(MediaAsset $asset, ?Brand $fromBrand = null, bool $abandonedOnly = false): void
     {
         $this->guardStudioRender($asset, pendingOnly: true);
         if ($fromBrand === null && $asset->kind === MediaAsset::KIND_AUDIO && ! $asset->isReady()) {
@@ -408,7 +469,7 @@ class MediaUploadService
         $matches = $heads ? $this->referencingRevisions($asset, $fromBrand) : [];
 
         try {
-            DB::transaction(function () use ($asset, $fromBrand, $heads, $matches) {
+            DB::transaction(function () use ($asset, $fromBrand, $heads, $matches, $abandonedOnly) {
                 if ($fromBrand !== null) {
                     Brand::ownedBy($asset->user_id)->lockForUpdate()->findOrFail($fromBrand->id);
                 }
@@ -418,6 +479,9 @@ class MediaUploadService
                     return; // ya borrada por otra peticion
                 }
 
+                if ($abandonedOnly && ($locked->isReady() || ! $locked->updated_at->equalTo($asset->updated_at))) {
+                    throw new \DomainException('El archivo ya ha terminado de subirse.');
+                }
                 if ($fromBrand !== null) {
                     // Si cualquier comprobación falla, el rollback también conserva el vínculo.
                     abort_unless($locked->isReady(), 404);
@@ -497,12 +561,28 @@ class MediaUploadService
 
         MediaAsset::withoutUserScope()
             ->whereIn('status', [MediaAsset::STATUS_PENDING, MediaAsset::STATUS_INVALID])
-            ->where('created_at', '<', now()->subHours($hours))
+            ->where(function ($query) use ($hours) {
+                $query->where('created_at', '<', now()->subHours($hours))
+                    ->orWhere(fn ($q) => $q->where('status', MediaAsset::STATUS_PENDING)
+                        ->where('source', MediaAsset::SOURCE_UPLOAD)->whereNull('import_state->studio_av')
+                        ->where('updated_at', '<', now()->subHours(max(1, (int) config('media.reservation_ttl_hours')))));
+            })
             ->whereDoesntHave('posts')
-            ->chunkById(100, function ($assets) use (&$n) {
+            ->chunkById(100, function ($assets) use (&$n, $hours) {
                 foreach ($assets as $asset) {
                     try {
-                        $this->delete($asset);
+                        if ($asset->created_at->gte(now()->subHours($hours))) {
+                            try {
+                                if ($this->hasTransferredBytes($asset)) {
+                                    continue;
+                                }
+                            } catch (\Throwable $error) {
+                                Log::warning('media.reservation_probe_failed', ['media_id' => $asset->id, 'disk' => $asset->disk, 'exception' => $error::class]);
+
+                                continue;
+                            }
+                        }
+                        $this->delete($asset, abandonedOnly: true);
                         $n++;
                     } catch (\DomainException) {
                         // se adjunto a una publicacion en el ultimo instante: se conserva
@@ -513,6 +593,29 @@ class MediaUploadService
             });
 
         return $n;
+    }
+
+    private function hasTransferredBytes(MediaAsset $asset): bool
+    {
+        $disk = Storage::disk($asset->disk);
+        if ($disk->exists($asset->path) && $disk->size($asset->path) > 0) {
+            return true;
+        }
+        if (! $asset->upload_id) {
+            return false;
+        }
+        try {
+            $parts = $this->storage->client()->listParts(['Bucket' => $this->storage->bucket(), 'Key' => $asset->path,
+                'UploadId' => $asset->upload_id, 'MaxParts' => 1]);
+
+            return ! empty($parts['Parts']);
+        } catch (AwsException $error) {
+            if ($error->getAwsErrorCode() !== 'NoSuchUpload') {
+                throw $error;
+            }
+
+            return $disk->exists($asset->path);
+        }
     }
 
     /** Studio owns its pending allocation through cancellation/retry; only its registrar may publish it. */
@@ -597,6 +700,7 @@ class MediaUploadService
         return match ($kind) {
             MediaAsset::KIND_VIDEO => 'vídeos',
             MediaAsset::KIND_PDF => 'PDF',
+            MediaAsset::KIND_AUDIO => 'audio',
             default => 'imágenes',
         };
     }

@@ -13,6 +13,7 @@ use DomainException;
 use Illuminate\Filesystem\AwsS3V3Adapter;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -48,6 +49,56 @@ class StudioAudioFiles
         }
     }
 
+    public function locked(MediaAsset $asset, callable $operation): MediaAsset
+    {
+        $lock = Cache::lock('studio.audio.transfer.'.$asset->id, 180);
+        abort_unless($lock->get(), 409, 'La subida está siendo procesada en otra petición.');
+        try {
+            return $operation();
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /** @param resource $stream */
+    public function receiveLocal(MediaAsset $asset, mixed $stream): MediaAsset
+    {
+        abort_unless($asset->status === MediaAsset::STATUS_PENDING, 409, 'La subida ya terminó; inicia otra para cambiar el archivo.');
+        $disk = Storage::disk($asset->disk);
+        $temporary = $asset->path.'.'.Str::uuid().'.part';
+        $out = null;
+        try {
+            File::ensureDirectoryExists(dirname($disk->path($temporary)), 0700);
+            $out = fopen($disk->path($temporary), 'xb');
+            abort_unless(is_resource($out), 503, 'No se pudo preparar la subida.');
+            $limit = min(StudioAudioProbe::maxBytes(), (int) $asset->declared_size);
+            $bytes = 0;
+            $deadline = microtime(true) + 30;
+            while (! feof($stream)) {
+                abort_if(microtime(true) > $deadline, 503, 'La lectura de la subida agotó su tiempo.');
+                $chunk = fread($stream, min(1024 * 1024, $limit - $bytes + 1));
+                abort_if($chunk === false || ($chunk === '' && ! feof($stream)), 503, 'No se pudo leer el archivo completo.');
+                $bytes += strlen($chunk);
+                if ($bytes > $limit) {
+                    return $this->invalid($asset, 'El audio supera el tamaño declarado o permitido.');
+                }
+                abort_if($chunk !== '' && fwrite($out, $chunk) !== strlen($chunk), 503, 'No se pudo guardar el archivo completo.');
+            }
+            fclose($out);
+            if ($bytes !== (int) $asset->declared_size) {
+                return $this->invalid($asset, 'El tamaño real del audio no coincide con el declarado.');
+            }
+            abort_unless($disk->move($temporary, $asset->path), 503, 'No se pudo confirmar la subida.');
+
+            return $this->finalize($asset);
+        } finally {
+            if (is_resource($out)) {
+                fclose($out);
+            }
+            $disk->delete($temporary);
+        }
+    }
+
     public function finalize(MediaAsset $asset): MediaAsset
     {
         if ($asset->isReady() || $asset->status === MediaAsset::STATUS_INVALID) {
@@ -69,7 +120,7 @@ class StudioAudioFiles
         $snapshot = 'studio-audio/'.$asset->user_id.'/'.$asset->id.'/'.Str::uuid().'.'.$extension;
         // Persist the allocation before I/O so the existing abandoned-upload cleanup owns it after a crash.
         $this->discardSnapshot($asset);
-        $asset->forceFill(['import_state' => ['studio_audio_snapshot' => $snapshot]])->save();
+        $asset->forceFill(['import_state' => ['studio_audio_snapshot' => $snapshot] + ($asset->import_state ?? [])])->save();
         $published = false;
         try {
             try {
@@ -110,7 +161,7 @@ class StudioAudioFiles
                     return $fresh;
                 }
                 abort_unless($fresh->status === MediaAsset::STATUS_PENDING && $fresh->path === $source, 409, 'La subida cambió durante su validación.');
-                $fresh->forceFill($meta + ['path' => $snapshot, 'source_ref' => $source, 'import_state' => null, 'size' => $size,
+                $fresh->forceFill($meta + ['path' => $snapshot, 'source_ref' => $source, 'import_state' => $this->withoutSnapshot($fresh), 'size' => $size,
                     'status' => MediaAsset::STATUS_READY, 'upload_id' => null, 'error' => null])->save();
 
                 return $fresh;
@@ -187,7 +238,15 @@ class StudioAudioFiles
         }
         $this->removeFile($asset, $path);
         MediaAsset::ownedBy($asset->user_id)->whereKey($asset->id)
-            ->where('import_state->studio_audio_snapshot', $path)->update(['import_state' => null]);
+            ->where('import_state->studio_audio_snapshot', $path)->update(['import_state' => $this->withoutSnapshot($asset)]);
+    }
+
+    private function withoutSnapshot(MediaAsset $asset): ?array
+    {
+        $state = $asset->import_state ?? [];
+        unset($state['studio_audio_snapshot']);
+
+        return $state ?: null;
     }
 
     public function deleteStaging(MediaAsset $asset): void

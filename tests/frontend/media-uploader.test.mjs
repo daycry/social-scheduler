@@ -210,6 +210,7 @@ test('a completed import remains attached and can retry the same resource link',
         AttachmentResourceStatus: {},
         GifPicker: {},
         MediaLibraryPicker: {},
+        MediaThumbnail: {},
         OpenStudioImage: {},
         Link: {},
         ref,
@@ -241,4 +242,28 @@ test('a completed import remains attached and can retry the same resource link',
         ['brand', asset.id],
     ]);
     assert.equal(uploaded.mock.callCount(), 1);
+});
+
+test('un vínculo completado publica la URL del adjunto aunque el selector use el proxy de marca', async () => {
+    const asset = { id: 'clip', name: 'Clip', preview_url: '/original' };
+    const scope = effectScope();
+    const links = scope.run(() =>
+        useStudioAssetLinks({
+            attach: async () => ({
+                asset: { thumbnail_url: '/media/clip/thumbnail', resource_thumbnail_url: '/marca/poster' },
+            }),
+        }),
+    );
+    await links.linkAsset('brand', asset);
+    assert.equal(asset.thumbnail_url, '/media/clip/thumbnail');
+    scope.stop();
+});
+
+test('una respuesta de vínculo anterior al derivado conserva la miniatura ya recibida', async () => {
+    const asset = { id: 'clip', name: 'Clip', thumbnail_url: '/media/clip/thumbnail' };
+    const scope = effectScope();
+    const links = scope.run(() => useStudioAssetLinks({ attach: async () => ({ asset: { thumbnail_url: null } }) }));
+    await links.linkAsset('brand', asset);
+    assert.equal(asset.thumbnail_url, '/media/clip/thumbnail');
+    scope.stop();
 });

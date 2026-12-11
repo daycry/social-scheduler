@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import BaseDialog from '@/Components/BaseDialog.vue';
+import MediaThumbnail from '@/Components/MediaThumbnail.vue';
 import { studioRequest } from '@/Studio/api';
 
 const props = defineProps({
@@ -85,14 +86,7 @@ onBeforeUnmount(() => request?.abort());
                     class="w-full overflow-hidden rounded-lg border border-control-border text-left disabled:opacity-60"
                     @click="emit('select', asset)"
                 >
-                    <img
-                        v-if="asset.kind === 'image'"
-                        :src="asset.preview_url"
-                        alt=""
-                        loading="lazy"
-                        class="aspect-video w-full object-cover"
-                    />
-                    <span v-else class="flex aspect-video items-center justify-center bg-canvas text-sm">Vídeo</span>
+                    <MediaThumbnail :asset="asset" resource class="w-full" />
                     <span class="block break-words p-2 text-sm">{{ asset.name }}</span>
                 </button>
             </li>

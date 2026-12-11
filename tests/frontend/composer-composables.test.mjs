@@ -94,6 +94,38 @@ test('the media selector retries an error and reuses the loaded library', async 
     assert.deepEqual(media.addableMedia(target), []);
 });
 
+for (const common of [false, true]) {
+    test(`volver a elegir en una red recoge la miniatura disponible (adjunto común: ${common})`, async (context) => {
+        useRouteForTest(context);
+        const saved = { id: 'clip', kind: 'video', preview_url: '/media/clip/file', thumbnail_url: null };
+        const selected = { ...saved, preview_url: '/marca/clip/file', thumbnail_url: '/media/clip/thumbnail' };
+        const target = { media: [{ id: saved.id }] };
+        const form = { media: common ? [saved.id] : [] };
+        const { media, unmount } = mountMedia({
+            form,
+            post: ref({ media: common ? [saved] : [], target_media_assets: [saved] }),
+        });
+        context.after(unmount);
+        context.mock.method(globalThis, 'fetch', async () => Response.json({ assets: [selected] }));
+        await media.loadLibrary();
+        media.removeTargetMedia(target, 0);
+        media.addTargetMedia(target, selected.id);
+        assert.equal(media.mediaById(saved.id).thumbnail_url, selected.thumbnail_url);
+        media.onUploaded(selected, null);
+        assert.equal(media.mediaById(saved.id).thumbnail_url, selected.thumbnail_url);
+    });
+}
+
+test('quitar el adjunto común conserva su miniatura actualizada en la fila por red', (context) => {
+    const saved = { id: 'clip', kind: 'video', thumbnail_url: null };
+    const { media, unmount } = mountMedia({ form: { media: [] }, post: ref({ target_media_assets: [saved] }) });
+    context.after(unmount);
+    const selected = { ...saved, thumbnail_url: '/media/clip/thumbnail' };
+    media.onUploaded(selected, null);
+    media.removeMedia(saved.id);
+    assert.equal(media.mediaById(saved.id).thumbnail_url, selected.thumbnail_url);
+});
+
 test('a late library response cannot offer files from the previous brand', async (context) => {
     useRouteForTest(context);
     const brand = ref({ id: 'primera' });

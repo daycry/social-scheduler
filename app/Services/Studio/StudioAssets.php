@@ -101,7 +101,7 @@ class StudioAssets
 
     public function present(Brand $brand, MediaAsset $asset): array
     {
-        return array_replace($asset->toPublicArray(), ['preview_url' => route('studio.assets.file', ['brand' => $brand->uuid, 'media' => $asset->uuid], absolute: false)])
+        return array_replace($asset->toPublicArray(), ['resource_thumbnail_url' => $asset->thumbnailUrl($brand), 'preview_url' => route('studio.assets.file', ['brand' => $brand->uuid, 'media' => $asset->uuid], absolute: false)])
             + ($asset->kind === MediaAsset::KIND_AUDIO ? ['audio_codec' => $asset->audio_codec] : [])
             + ($asset->source === 'ai' ? ['ai' => $this->aiMeta($asset)] : []);
     }

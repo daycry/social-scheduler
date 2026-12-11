@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\Studio\StudioAssets;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -25,11 +26,13 @@ beforeEach(function () {
 });
 
 test('la segunda publicación conserva el orden y distingue los adjuntos disponibles en Recursos al editar', function () {
+    Queue::fake();
     $disk = Storage::fake('local');
     config(['filesystems.media' => 'local']);
     $png = UploadedFile::fake()->image('cartel.png')->getContent();
     $registered = $this->postJson(route('media.store'), ['name' => 'cartel.png', 'mime' => 'image/png', 'size' => strlen($png)])->assertCreated();
     $id = $this->call('PUT', $registered->json('upload.url'), [], [], [], [], $png)->assertOk()->json('asset.id');
+    MediaAsset::where('uuid', $id)->update(['thumbnail_etag' => hash('sha256', 'póster de prueba')]);
     ($this->draft)($this->brand, [$id]);
     $this->postJson(route('brands.posts.resources.store', $this->brand), ['media_id' => $id])->assertCreated();
     $this->getJson(route('studio.assets.index', $this->brand))->assertOk()->assertJsonCount(1, 'assets')->assertJsonPath('assets.0.id', $id);
@@ -40,7 +43,31 @@ test('la segunda publicación conserva el orden y distingue los adjuntos disponi
         ->where('post.media.0.id', $previous->uuid)->where('post.media.1.id', $id)
         ->where('post.media.0.in_resources', false)->where('post.media.1.in_resources', true));
     expect($disk->allFiles())->toHaveCount(1);
+    $this->get(route('posts.edit', $second))->assertInertia(fn (Assert $page) => $page
+        ->where('post.media.0.thumbnail_url', null)->where('post.media.1.thumbnail_url', "/media/$id/thumbnail"));
 });
+
+test('el adjunto conserva la URL de su miniatura al verlo antes y después de elegirlo en Recursos', function (string $source) {
+    $disk = Storage::fake('local');
+    $jpeg = UploadedFile::fake()->image('mini.jpg', 10, 8)->getContent();
+    $asset = MediaAsset::factory()->for($this->owner)->create(['source' => $source, 'thumbnail_etag' => hash('sha256', $jpeg)]);
+    $disk->put($asset->thumbnailPath(), $jpeg);
+    $url = "/media/{$asset->uuid}/thumbnail";
+    $draft = ($this->draft)($this->brand, [$asset->uuid]);
+    $this->get(route('posts.edit', $draft))->assertInertia(fn (Assert $page) => $page
+        ->where('post.media.0.in_resources', false)->where('post.media.0.thumbnail_url', $url));
+    $response = $this->get($url)->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+    expect($response->getContent())->toBe($jpeg)->and(StudioAsset::count())->toBe(0);
+    $headers = ['If-None-Match' => $response->headers->get('ETag')];
+    $this->get($url, $headers)->assertStatus(304);
+    $this->getJson(route('media.show', $asset))->assertJsonPath('asset.thumbnail_url', $url);
+    $this->postJson(route('brands.posts.resources.store', $this->brand), ['media_id' => $asset->uuid])
+        ->assertCreated()->assertJsonPath('asset.thumbnail_url', $url);
+    $this->getJson(route('studio.assets.index', $this->brand))->assertJsonPath('assets.0.thumbnail_url', $url);
+    $this->get(route('posts.edit', $draft))->assertInertia(fn (Assert $page) => $page
+        ->where('post.media.0.in_resources', true)->where('post.media.0.thumbnail_url', $url));
+    $this->actingAs(User::factory()->create())->get($url, $headers)->assertNotFound();
+})->with([MediaAsset::SOURCE_UPLOAD, MediaAsset::SOURCE_URL]);
 
 test('un fallo del vínculo permite guardar y reintentar dos veces con el UUID original', function () {
     $asset = MediaAsset::factory()->for($this->owner)->create();

@@ -39,6 +39,6 @@ El compositor necesita su propio POST de vinculación. Los archivos que llegan p
 
 ## Propuestas posteriores
 
-3. Biblioteca paginada por marca, filtros, desvinculación y guardado explícito de exportaciones. Retomar [T-10 de la auditoría del Estudio](../2026-12-04-audit-studio-refactor/tasks.md#t-10--recursos-del-estudio-sin-autoadjuntar-desvincular-y-paginar).
+3. Biblioteca paginada por marca, filtros, desvinculación y guardado explícito de exportaciones. El [plan del gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) absorbe esta propuesta junto con [T-10 de la auditoría del Estudio](../2026-12-04-audit-studio-refactor/tasks.md#t-10--recursos-del-estudio-sin-autoadjuntar-desvincular-y-paginar).
 4. Recuperación de publicaciones fallidas por red con indicación de la acción necesaria y reintento por destino.
 5. Creación de «Resultados del mes» con datos reales de Analítica y tratamiento explícito de periodos incomparables.

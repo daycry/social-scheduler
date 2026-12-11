@@ -8,6 +8,7 @@ import MediaUploader from '@/Components/MediaUploader.vue';
 import AttachmentResourceStatus from '@/Components/Composer/AttachmentResourceStatus.vue';
 import GifPicker from '@/Components/Composer/GifPicker.vue';
 import MediaLibraryPicker from '@/Components/Composer/MediaLibraryPicker.vue';
+import MediaThumbnail from '@/Components/MediaThumbnail.vue';
 import OpenStudioImage from '@/Components/OpenStudioImage.vue';
 
 defineProps({ studioOriginUrl: String, csrfToken: String });
@@ -227,13 +228,11 @@ onBeforeUnmount(() => {
                 :key="id"
                 class="flex flex-wrap items-center justify-between gap-2 rounded border border-border px-2 py-1 text-sm"
             >
+                <MediaThumbnail :asset="mediaById(id)" class="w-16 shrink-0 rounded" />
                 <span class="min-w-0 break-words"
                     >{{ i + 1 }}. {{ mediaById(id)?.name ?? `Archivo ${id}` }}
-                    <span class="text-foreground-subtle"
-                        >({{ mediaById(id)?.kind === 'video' ? `vídeo ${mediaById(id)?.duration ?? '?'} s` : 'imagen'
-                        }}<template v-if="mediaById(id)?.width">
-                            · {{ mediaById(id).width }}×{{ mediaById(id).height }}</template
-                        >)</span
+                    <span v-if="mediaById(id)?.width" class="text-foreground-subtle"
+                        >({{ mediaById(id).width }}×{{ mediaById(id).height }})</span
                     >
                     <a
                         v-if="mediaById(id)?.origin?.url"

@@ -18,7 +18,7 @@ class ListMediaRequest extends FormRequest
     {
         return [
             'brand_id' => ['sometimes', 'uuid'],
-            'scope' => ['sometimes', 'in:folder,unclassified,picker'],
+            'scope' => ['sometimes', 'in:folder,unclassified,picker,studio'],
             'folder_id' => ['nullable', 'uuid'],
             'sort' => ['sometimes', 'in:recent,name'],
             'date_from' => ['nullable', 'date_format:Y-m-d'],

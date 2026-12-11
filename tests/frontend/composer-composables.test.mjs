@@ -84,28 +84,13 @@ test('keeps detached Studio assets available for target preview and revokes temp
     assert.deepEqual(target.detached_media, [2]);
 });
 
-test('the media selector retries an error and reuses the loaded library', async (context) => {
-    useRouteForTest(context);
-    const { media, unmount } = mountMedia({ form: { media: [] }, post: ref(null), brand: ref({ id: 'mi-marca' }) });
+test('los recursos elegidos para una red mantienen su orden y solo se añaden una vez', (context) => {
+    const {media, unmount} = mountMedia({ form: {media: []}, post: ref(null) });
     context.after(unmount);
-    const asset = { id: 7, kind: 'image' };
-    const fetch = context.mock.method(globalThis, 'fetch', async () =>
-        fetch.mock.callCount() === 0
-            ? new Response('', { status: 503 })
-            : Response.json({ assets: [asset, { id: 8, kind: 'audio' }] }),
-    );
-    await media.loadLibrary();
-    assert.equal(media.libraryState.value, 'error');
-    await Promise.all([media.loadLibrary(), media.loadLibrary()]);
-    assert.equal(media.libraryState.value, 'ready');
-    await media.loadLibrary();
-    assert.equal(fetch.mock.callCount(), 2);
-    assert.equal(fetch.mock.calls[0].arguments[0], 'studio.assets.index/mi-marca');
-    const target = { media: [] };
-    assert.deepEqual(media.addableMedia(target), [{ ...asset, in_resources: true }]);
-    media.addTargetMedia(target, asset.id);
-    assert.deepEqual(media.mediaById(asset.id), { ...asset, in_resources: true });
-    assert.deepEqual(media.addableMedia(target), []);
+    const target = {media: []};
+    for (const id of [8, 3, 8]) media.addTargetMedia(target, {id, kind:'image', in_resources:true});
+    assert.deepEqual(target.media.map(item => item.id), [8, 3]);
+    assert.equal(media.mediaById(3).in_resources, true);
 });
 
 for (const common of [false, true]) {
@@ -120,10 +105,8 @@ for (const common of [false, true]) {
             post: ref({ media: common ? [saved] : [], target_media_assets: [saved] }),
         });
         context.after(unmount);
-        context.mock.method(globalThis, 'fetch', async () => Response.json({ assets: [selected] }));
-        await media.loadLibrary();
         media.removeTargetMedia(target, 0);
-        media.addTargetMedia(target, selected.id);
+        media.addTargetMedia(target, selected);
         assert.equal(media.mediaById(saved.id).thumbnail_url, selected.thumbnail_url);
         media.onUploaded(selected, null);
         assert.equal(media.mediaById(saved.id).thumbnail_url, selected.thumbnail_url);
@@ -138,29 +121,6 @@ test('quitar el adjunto común conserva su miniatura actualizada en la fila por 
     media.onUploaded(selected, null);
     media.removeMedia(saved.id);
     assert.equal(media.mediaById(saved.id).thumbnail_url, selected.thumbnail_url);
-});
-
-test('a late library response cannot offer files from the previous brand', async (context) => {
-    useRouteForTest(context);
-    const brand = ref({ id: 'primera' });
-    const { media, unmount } = mountMedia({ form: { media: [] }, post: ref(null), brand });
-    context.after(unmount);
-    const first = Promise.withResolvers();
-    context.mock.method(globalThis, 'fetch', async (url) =>
-        url.endsWith('/primera') ? first.promise : Response.json({ assets: [{ id: 'actual', kind: 'image' }] }),
-    );
-    const previous = media.loadLibrary();
-    brand.value = { id: 'segunda' };
-    await media.loadLibrary();
-    first.resolve(Response.json({ assets: [{ id: 'ajeno', kind: 'image' }] }));
-    await previous;
-    const target = { media: [] };
-    assert.deepEqual(
-        media.addableMedia(target).map((item) => item.id),
-        ['actual'],
-    );
-    media.addTargetMedia(target, 'ajeno');
-    assert.deepEqual(target.media, []);
 });
 
 test('a campaign on a fixed post rolls back to the last value saved by the server', (context) => {

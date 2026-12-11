@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Studio;
 
 use App\Http\Controllers\Controller;
-use App\Models\Brand;
 use App\Services\Studio\StudioAssets;
 use App\Services\Studio\StudioCollab;
 use App\Services\Studio\StudioFonts;
@@ -26,9 +25,9 @@ class StudioLinkController extends Controller
     {
         [$link, $design, $owner] = $this->collab->resolveLink($token);
         $link->forceFill(['last_used_at' => now()])->save();
-        $brand = Brand::ownedBy($owner->id)->findOrFail($design->brand_id);
+        $brand = $this->shared->brand($owner, $design);
         $routes = ['asset' => fn (string $id) => route('studio.link.asset', ['token' => $token, 'media' => $id], false), 'font' => fn (string $id) => route('studio.link.font', ['token' => $token, 'font' => $id], false)];
-        $assets = $this->assets->list($owner, $brand)->map(fn ($asset) => $this->assets->present($brand, $asset))->all();
+        $assets = $this->assets->presented($owner, $brand, $design);
         $rewritten = $this->shared->rewrite($design, $link->role, $assets, $this->fonts->neededFor($owner, $brand, $design->document), $routes);
 
         return Inertia::render('Studio/Review', ['design' => ['id' => $design->uuid, 'name' => $design->name, 'document' => $design->document, 'revision' => $design->revision, 'fonts' => $rewritten['fonts']],

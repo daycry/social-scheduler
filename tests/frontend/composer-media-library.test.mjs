@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { compileScript, parse } from '@vue/compiler-sfc';
+import {useResourceTree} from '../../resources/js/Composables/useResourceTree.js';
 import * as Vue from 'vue';
+import { providePickerUploads, usePickerUploads } from '../../resources/js/Composables/useResourceUploads.js';
+import { mediaMime } from '../../resources/js/lib/http.js';
 import { renderToString } from '@vue/server-renderer';
 
 function loadComponent(path, dependencies = {}) {
@@ -19,13 +22,15 @@ function loadComponent(path, dependencies = {}) {
     };
 }
 
-async function openLibrary(filterAsset, searchResponse) {
+async function openLibrary(filterAsset, searchResponse, brandId = 42) {
     const mounted = [];
     const beforeUnmount = [];
     const calls = [];
     const dependencies = {
+        mediaMime,
         computed: Vue.computed,
         ref: Vue.ref,
+        reactive: Vue.reactive, useResourceTree, ResourceFilters:{}, FolderBranch:{}, ResourceUploadRows:{}, usePickerUploads: () => ({ rows: [], queue: {}, detach() {} }),
         BaseDialog: {},
         MediaThumbnail: {},
         onMounted: (callback) => mounted.push(callback),
@@ -63,8 +68,8 @@ async function openLibrary(filterAsset, searchResponse) {
         'studioRequest',
         pageSource.replace(/^import .*?;$/gm, '').replace('export function', 'return function'),
     )(Vue.ref, dependencies.studioRequest);
-    const subject = loadComponent('Composer/MediaLibraryPicker.vue', dependencies);
-    const state = subject.setup({ brandId: 42, selectedIds: [], filterAsset }, { expose() {}, emit() {} });
+    const subject = loadComponent('../Pages/Resources/ResourceBrowser.vue', dependencies);
+    const state = subject.setup({ scope:'picker', brandId, selectedIds: [], filterAsset }, { expose() {}, emit() {} });
     await mounted[0]();
     return { state, calls, beforeUnmount, render: subject.render };
 }
@@ -86,14 +91,14 @@ test('the composer lists brand previews, searches by name and cancels loading wh
         state.visibleAssets.value.map((asset) => asset.id),
         [5, 7],
     );
-    state.query.value = 'cart';
+    state.filters.search = 'cart';
     assert.deepEqual(
         state.visibleAssets.value.map((asset) => asset.id),
         [5, 7],
     );
-    state.searchChanged();
-    state.query.value = 'carte';
-    state.searchChanged();
+    state.filterChanged('search', state.filters.search);
+    state.filters.search = 'carte';
+    state.filterChanged('search', state.filters.search);
     await new Promise((resolve) => setTimeout(resolve, 350));
     assert.equal(calls.length, 2);
     assert.match(calls[1].url, /search=carte/);
@@ -101,8 +106,8 @@ test('the composer lists brand previews, searches by name and cancels loading wh
         state.visibleAssets.value.map((asset) => asset.id),
         [5, 7],
     );
-    state.query.value = 'clip';
-    state.searchChanged();
+    state.filters.search = 'clip';
+    state.filterChanged('search', state.filters.search);
     assert.equal(calls[1].signal.aborted, true);
     await new Promise((resolve) => setTimeout(resolve, 350));
     pending.get('clip')({ media: [{ id: 9, kind: 'video', name: 'Clip' }], next_cursor: null });
@@ -137,7 +142,7 @@ async function renderLibrary() {
     const { state, render } = await openLibrary();
     const app = Vue.createSSRApp({
         render,
-        setup: () => ({ ...state, selectedIds: [], returnFocusTo: null }),
+        setup: () => ({ ...state, scope:'picker', selectedIds: [], returnFocusTo: null }),
     });
     app.component('BaseDialog', {
         inheritAttrs: false,
@@ -227,3 +232,87 @@ for (const [component, suffix] of [
             assert.ok(html.includes(`aria-label="${action} el archivo 1${suffix}"`));
     });
 }
+
+test('una búsqueda de la marca anterior no entrega resultados al nuevo selector', async () => {
+    let finish;
+    const old = await openLibrary(undefined, () => new Promise(resolve => { finish = resolve; }), 'marca-a');
+    old.state.filterChanged('search', 'pendiente');
+    await new Promise(resolve => setTimeout(resolve, 300));
+    old.beforeUnmount[0]();
+    const current = await openLibrary(undefined, undefined, 'marca-b');
+    finish({ media: [{ id: 'ajeno', kind: 'image' }], next_cursor: null });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(old.calls.at(-1).signal.aborted, true);
+    assert.ok(current.calls[0].url.includes('marca-b'));
+    for (const selector of [old, current]) assert.ok(!selector.state.assets.value.some(asset => asset.id === 'ajeno'));
+    current.beforeUnmount[0]();
+});
+
+test('el selector pide confirmación si se cierra o elige con una subida activa', async () => {
+    let accepted = false;
+    const events = [];
+    const component = loadComponent('Composer/MediaLibraryPicker.vue', {
+        ...Vue, BaseDialog: {}, ResourceBrowser: {}, useConfirm: () => async () => accepted,
+    });
+    const picker = component.setup({}, {expose() {}, emit: (...args) => events.push(args)});
+    assert.equal(typeof picker.finish, 'function');
+    picker.browser.value = { uploading: true };
+    await picker.finish('close');
+    await picker.finish('select', { id: 'elegido' });
+    assert.deepEqual(events, []);
+    accepted = true;
+    await picker.finish('close');
+    assert.deepEqual(events, [['close']]);
+});
+
+test('remontar un panel conserva la transferencia, la carpeta y la fila de la cola de la página', async t => {
+    let release, current;
+    const pending = new Promise(resolve => { release = resolve; });
+    const mounted = Vue.ref(true);
+    const links = [];
+    globalThis.route = name => '/' + name;
+    t.after(() => { delete globalThis.route; });
+    t.mock.method(globalThis, 'fetch', async (url, init) => {
+        if (url === '/brands.resources.upload') {
+            await pending;
+            return Response.json({asset: {id: 'archivo'}, upload: {mode: 'single', url: '/bytes'}});
+        }
+        if (url === '/bytes') return new Response(null);
+        if (url === '/media.complete') return Response.json({asset: {id: 'archivo', status: 'listo'}});
+        assert.equal(url, '/brands.resources.action');
+        links.push(JSON.parse(init.body));
+        return Response.json({});
+    });
+
+    const received = [];
+    const panel = {
+        setup() {
+            current = usePickerUploads('marca', asset => received.push(asset.id), () => {});
+            Vue.onBeforeUnmount(current.detach);
+            return () => Vue.h('div');
+        },
+    };
+    const renderer = Vue.createRenderer({
+        createElement: () => ({}), createComment: () => ({}), insert() {}, remove() {},
+        parentNode: () => null, nextSibling: () => null,
+    });
+    const app = renderer.createApp({
+        setup() {
+            providePickerUploads();
+            return () => mounted.value ? Vue.h(panel) : null;
+        },
+    });
+    app.mount({});
+    t.after(() => app.unmount());
+    const work = current.queue.add([new File(['imagen'], 'cartel.png')], 'subcarpeta');
+    mounted.value = false;
+    await Vue.nextTick();
+    mounted.value = true;
+    await Vue.nextTick();
+    assert.equal(current.rows[0].state, 'subiendo');
+    release();
+    await work;
+    assert.equal(current.rows[0].state, 'listo');
+    assert.deepEqual(received, ['archivo']);
+    assert.deepEqual(links, [{action: 'attach', media_id: 'archivo', parent_id: 'subcarpeta'}]);
+});

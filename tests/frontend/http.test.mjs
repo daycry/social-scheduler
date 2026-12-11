@@ -175,3 +175,18 @@ test('a non-JSON error body still reports the HTTP status', async () => {
         fetchImpl: async () => new Response('Service unavailable', { status: 503 }),
     }), { name: 'HttpError', status: 503, data: null });
 });
+
+test('Windows sin MIME reserva y transfiere cada extensión admitida', async () => {
+    for (const [ext, mime] of Object.entries({ m4a: 'audio/mp4', aac: 'audio/aac', ogg: 'audio/ogg', mp3: 'audio/mpeg', wav: 'audio/wav', mp4: 'video/mp4', mov: 'video/quicktime', PNG: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', pdf: 'application/pdf' })) {
+        await uploadMedia(new File(['contenido'], 'foto.' + ext, { type: '' }), {
+            storeUrl: '/media', fetchImpl: async (url, init) => {
+                if (init.method === 'POST') {
+                    assert.equal(JSON.parse(init.body).mime, mime);
+                    return reply({asset: {id: 7}, upload: {mode: 'local', url: '/put'}});
+                }
+                assert.equal(init.headers.get('Content-Type'), mime);
+                return reply({asset: {id: 7, status: 'listo'}});
+            },
+        });
+    }
+});

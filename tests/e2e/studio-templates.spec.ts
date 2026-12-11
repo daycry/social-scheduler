@@ -225,7 +225,7 @@ test('Antes y después conserva el encuadre y las etiquetas al guardar una foto 
         await page.getByLabel('Subir recursos de marca').setInputFiles({
             name: 'apaisada.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64'),
         });
-        await page.getByRole('button', { name: /Reemplazar Foto · Antes con/ }).click();
+        await page.getByRole('button', { name: 'Reemplazar Foto · Antes con apaisada.png', exact: true }).click();
         await layers.click();
         await page.getByTestId('studio-layer').filter({has: page.getByText('Antes', {exact: true})}).locator('button[aria-pressed]').click();
         await page.getByRole('tab', {name: 'Propiedades', exact: true}).click();

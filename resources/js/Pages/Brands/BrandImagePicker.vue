@@ -1,10 +1,12 @@
 <script setup>
+import { providePickerUploads } from '@/Composables/useResourceUploads';
 import { uploadBrandImage } from './brandImageUpload.js';
 import { computed, nextTick, ref } from 'vue';
 import MediaLibraryPicker from '@/Components/Composer/MediaLibraryPicker.vue';
 import { fieldErrorDetails, uploadMedia } from '@/lib/http';
 import { attachStudioAsset, studioRequest } from '@/Studio/api';
 
+providePickerUploads();
 const props = defineProps({
     brandId: { type: String, required: true },
     mimes: { type: Array, required: true },

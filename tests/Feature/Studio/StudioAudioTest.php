@@ -25,8 +25,9 @@ beforeEach(function () {
     config(['filesystems.media' => 'local']);
     $this->user = User::factory()->create();
     $this->brand = Brand::factory()->for($this->user)->create();
-    $this->actingAs($this->user);
-    $this->audioUrl = '/brands/'.$this->brand->uuid.'/studio/audio';
+    $this->audioKey = $this->mcpKey($this->user);
+    $this->withToken($this->audioKey);
+    $this->audioUrl = route('api.studio.audio.store', $this->brand, false);
 });
 
 /** One second of our own 440 Hz, 16 kHz mono PCM. No third-party recording. */
@@ -103,13 +104,13 @@ test('Studio audio keeps a valid pending file when the native probe is unavailab
 test('Studio audio binary upload becomes playable only after native validation and cannot be overwritten', function () {
     $wave = studioAudioWave();
     $start = $this->postJson($this->audioUrl, ['name' => 'tono.wav', 'mime' => 'audio/wav', 'size' => strlen($wave)])->assertCreated()->json();
-    $this->call('PUT', $start['upload']['url'], [], [], [], ['HTTP_ACCEPT' => 'application/json', 'CONTENT_TYPE' => 'audio/wav'], $wave)
+    $this->call('PUT', $start['upload']['url'], [], [], [], ['HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$this->audioKey, 'CONTENT_TYPE' => 'audio/wav'], $wave)
         ->assertOk()->assertJsonPath('asset.status', 'listo')->assertJsonPath('asset.duration', 1)
         ->assertJsonPath('asset.audio_codec', 'pcm_s16le');
     $asset = MediaAsset::withoutUserScope()->where('uuid', $start['asset']['id'])->firstOrFail();
-    $file = '/brands/'.$this->brand->uuid.'/studio/assets/'.$asset->uuid.'/file';
+    $file = route('api.studio.assets.file', [$this->brand, $asset->uuid], false);
     $this->get($file, ['Range' => 'bytes=0-15'])->assertStatus(206)->assertHeader('Content-Range', 'bytes 0-15/'.strlen($wave));
-    $this->call('PUT', $start['upload']['url'], [], [], [], ['HTTP_ACCEPT' => 'application/json'], 'overwrite')
+    $this->call('PUT', $start['upload']['url'], [], [], [], ['HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$this->audioKey], 'overwrite')
         ->assertConflict();
     expect(Storage::disk('local')->get($asset->path))->toBe($wave);
     $this->postJson($start['complete_url'], [])->assertOk()->assertJsonPath('asset.id', $asset->uuid);
@@ -140,7 +141,7 @@ test('Studio audio ready listing is scoped paginated and treats search wildcards
 test('Studio audio never appears in the social composer media catalog', function () {
     $image = MediaAsset::factory()->for($this->user)->create();
     MediaAsset::factory()->for($this->user)->create(['kind' => 'audio', 'mime' => 'audio/wav', 'duration' => 1, 'audio_codec' => 'pcm_s16le']);
-    $ids = array_column($this->getJson(route('media.index'))->assertOk()->json('media'), 'id');
+    $ids = array_column($this->actingAs($this->user, 'web')->getJson(route('media.index'))->assertOk()->json('media'), 'id');
     expect($ids)->toBe([$image->uuid]);
     [$error, $data] = $this->callTool($this->mcpKey($this->user, ['media:read']), 'list_media');
     expect($error)->toBeFalse()->and(array_column($data['media'], 'id'))->toBe([$image->uuid]);
@@ -170,9 +171,9 @@ test('Studio audio API and MCP enforce mixed abilities and the original brand id
 test('Studio audio can be explicitly attached to another own brand after native validation', function () {
     $wave = studioAudioWave();
     $start = $this->postJson($this->audioUrl, ['name' => 'marca.wav', 'mime' => 'audio/wav', 'size' => strlen($wave)])->assertCreated()->json();
-    $this->call('PUT', $start['upload']['url'], [], [], [], ['HTTP_ACCEPT' => 'application/json'], $wave)->assertOk();
+    $this->call('PUT', $start['upload']['url'], [], [], [], ['HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$this->audioKey], $wave)->assertOk();
     $other = Brand::factory()->for($this->user)->create();
-    $this->postJson('/brands/'.$other->uuid.'/studio/assets', ['media_id' => $start['asset']['id']])
+    $this->actingAs($this->user, 'web')->postJson('/brands/'.$other->uuid.'/studio/assets', ['media_id' => $start['asset']['id']])
         ->assertCreated()->assertJsonPath('asset.kind', 'audio');
     $this->assertDatabaseHas('studio_assets', ['brand_id' => $other->id, 'user_id' => $this->user->id, 'media_asset_id' => DB::table('media_assets')->where('uuid', $start['asset']['id'])->value('id')]);
 });
@@ -191,7 +192,7 @@ test('Studio audio R2 completion seals a validated snapshot away from the upload
     expect($asset->path)->not->toBe($uploadPath);
     $remote->objects[$uploadPath] = 'a replay of the old upload URL';
     expect($remote->objects[$asset->path])->toBe($wave);
-    $this->get('/brands/'.$this->brand->uuid.'/studio/assets/'.$asset->uuid.'/file', ['Range' => 'bytes=0-15'])
+    $this->get(route('api.studio.assets.file', [$this->brand, $asset->uuid], false), ['Range' => 'bytes=0-15'])
         ->assertStatus(206)->assertStreamedContent(substr($wave, 0, 16));
     expect(array_filter(iterator_to_array($remote->calls), fn ($call) => $call['name'] === 'GetObject' && isset($call['args']['Range'])))->not->toBeEmpty();
     $this->travel(181)->minutes();
@@ -203,7 +204,8 @@ test('Studio audio binary transfer cannot bypass its brand-scoped endpoints', fu
     $wave = studioAudioWave();
     $start = $this->postJson($this->audioUrl, ['name' => 'marca.wav', 'mime' => 'audio/wav', 'size' => strlen($wave)])->assertCreated()->json();
     $id = $start['asset']['id'];
-    $this->call('PUT', route('media.upload', $id), [], [], [], ['HTTP_ACCEPT' => 'application/json'], $wave)->assertNotFound();
+    $this->actingAs($this->user, 'web');
+    $this->call('PUT', route('media.upload', $id), [], [], [], ['HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$this->audioKey], $wave)->assertNotFound();
     $this->postJson(route('media.complete', $id), [])->assertNotFound();
     expect(MediaAsset::withoutUserScope()->where('uuid', $id)->firstOrFail()->status)->toBe('pendiente');
 });
@@ -229,7 +231,7 @@ test('Studio audio probes real supported compressed formats', function (string $
     $process->mustRun();
     $bytes = file_get_contents($output);
     $start = $this->postJson($this->audioUrl, ['name' => 'tono.'.$extension, 'mime' => $mime, 'size' => strlen($bytes)])->assertCreated()->json();
-    $result = $this->call('PUT', $start['upload']['url'], [], [], [], ['HTTP_ACCEPT' => 'application/json'], $bytes)
+    $result = $this->call('PUT', $start['upload']['url'], [], [], [], ['HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$this->audioKey], $bytes)
         ->assertOk()->assertJsonPath('asset.status', 'listo')->assertJsonPath('asset.audio_codec', $codec)->json('asset');
     expect((float) $result['duration'])->toBeGreaterThan(0.8)->toBeLessThan(1.4);
     $asset = MediaAsset::withoutUserScope()->where('uuid', $result['id'])->firstOrFail();
@@ -253,7 +255,7 @@ test('Studio audio rejects invalid declarations without allocating media', funct
 
 test('Studio audio rejects playlists and malformed files and cleans their bytes', function (string $bytes, string $mime) {
     $start = $this->postJson($this->audioUrl, ['name' => 'bad.audio', 'mime' => $mime, 'size' => strlen($bytes)])->assertCreated()->json();
-    $this->call('PUT', $start['upload']['url'], [], [], [], ['HTTP_ACCEPT' => 'application/json'], $bytes)
+    $this->call('PUT', $start['upload']['url'], [], [], [], ['HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$this->audioKey], $bytes)
         ->assertStatus(422)->assertJsonPath('asset.status', 'invalido')->assertJsonPath('asset.preview_url', null);
     expect(Storage::disk('local')->allFiles('studio-audio'))->toBe([]);
     Storage::disk('local')->assertMissing(MediaAsset::withoutUserScope()->where('uuid', $start['asset']['id'])->firstOrFail()->path);
@@ -267,11 +269,12 @@ test('Studio audio refuses cross-brand and cross-owner operations including pend
     $start = $this->postJson($this->audioUrl, ['name' => 'marca.wav', 'mime' => 'audio/wav', 'size' => strlen($wave)])->assertCreated()->json();
     $id = $start['asset']['id'];
     $other = Brand::factory()->for($this->user)->create();
-    $base = '/brands/'.$other->uuid.'/studio/audio/'.$id;
+    $base = route('api.studio.audio.show', [$other, $id], false);
     $this->getJson($base)->assertNotFound();
-    $this->call('PUT', $base.'/upload', [], [], [], ['HTTP_ACCEPT' => 'application/json'], $wave)->assertNotFound();
+    $this->call('PUT', $base.'/upload', [], [], [], ['HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$this->audioKey], $wave)->assertNotFound();
     $this->postJson($base.'/complete', [])->assertNotFound();
-    $this->actingAs(User::factory()->create());
+    app('auth')->forgetGuards();
+    $this->withToken($this->mcpKey(User::factory()->create()));
     $this->getJson($this->audioUrl.'/'.$id)->assertNotFound();
     $this->postJson($this->audioUrl.'/'.$id.'/complete', [])->assertNotFound();
     expect(MediaAsset::withoutUserScope()->where('uuid', $id)->firstOrFail()->status)->toBe('pendiente');
@@ -284,11 +287,11 @@ test('Studio audio does not accept a concurrent transfer or a truncated body', f
     $lock = Cache::lock('studio.audio.transfer.'.$asset->id, 180);
     expect($lock->get())->toBeTrue();
     try {
-        $this->call('PUT', $start['upload']['url'], [], [], [], ['HTTP_ACCEPT' => 'application/json'], $wave)->assertConflict();
+        $this->call('PUT', $start['upload']['url'], [], [], [], ['HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$this->audioKey], $wave)->assertConflict();
     } finally {
         $lock->release();
     }
-    $this->call('PUT', $start['upload']['url'], [], [], [], ['HTTP_ACCEPT' => 'application/json'], substr($wave, 0, -1))
+    $this->call('PUT', $start['upload']['url'], [], [], [], ['HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$this->audioKey], substr($wave, 0, -1))
         ->assertStatus(422)->assertJsonPath('asset.status', 'invalido');
     expect(Storage::disk('local')->allFiles('media'))->toBe([]);
 });

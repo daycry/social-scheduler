@@ -138,14 +138,10 @@ class StudioRenderer
             throw new StudioRenderFailure('El renderizador devolvió un número de archivos incorrecto.');
         }
 
-        [$paths, $mediaIds] = $this->files->storeFiles($export, $user, $revision->name, $document, $files, $directory, $createdMedia);
+        [$paths, $mediaUuids] = $this->files->storeFiles($export, $user, $revision->name, $document, $files, $directory, $createdMedia);
         $download = $this->files->packageDownload($export, $revision, $paths, $directory);
 
-        DB::transaction(function () use ($user, $brand, $mediaIds, $export, $download): void {
-            $mediaUuids = [];
-            foreach ($mediaIds as $id) {
-                $mediaUuids[] = $this->assets->attach($user, $brand, $id)->uuid;
-            }
+        DB::transaction(function () use ($mediaUuids, $export, $download): void {
             $export->forceFill(['status' => 'ready', 'disk' => 'local', 'path' => $download, 'media_ids' => $mediaUuids, 'error' => null])->save();
             DB::afterCommit(fn () => $this->notifier->exportDone($export));
         });

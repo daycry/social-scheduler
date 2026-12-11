@@ -7,6 +7,7 @@ use App\Models\Studio\DesignLink;
 use App\Models\Studio\DesignRevision;
 use App\Models\User;
 use App\Notifications\StudioDesignActivity;
+use App\Services\Studio\StudioAssets;
 use App\Services\Studio\StudioDocument;
 use App\Services\Studio\StudioService;
 use Illuminate\Support\Facades\Mail;
@@ -363,6 +364,30 @@ test('Colaboración: los comentarios de otro diseño no se pueden resolver ni le
     $this->postJson($this->base.'/comments', ['body' => 'Cruzado', 'parent_id' => $foreign])->assertUnprocessable();
 });
 
+test('el editor compartido pagina Recursos del diseño con su clave de lectura en API y MCP', function () {
+    $assets = MediaAsset::factory()->for($this->owner)->count(2)->create();
+    foreach ($assets as $asset) {
+        app(StudioAssets::class)->attach($this->owner, $this->brand, $asset->id);
+        Storage::disk('local')->put($asset->path, 'imagen');
+    }
+    collabShare($this, $this->editor, 'editor');
+    collabShare($this, $this->reader, 'reader');
+    $key = $this->mcpKey($this->editor, ['designs:read']);
+    $query = ['design_id' => $this->design->uuid, 'view' => 'resources', 'limit' => 1];
+    [$failed, $page] = $this->callTool($key, 'get_design', $query);
+    expect($failed)->toBeFalse()->and($page)->toHaveKeys(['media', 'next_cursor'])->and($page)->not->toHaveKey('folders')
+        ->and(array_column($page['media'], 'id'))->toBe([$assets->last()->uuid]);
+    $url = '/api/v1/designs/'.$this->design->uuid.'/shared/resources';
+    app('auth')->forgetGuards();
+    $this->withToken($key)->getJson($url.'?limit=1&cursor='.urlencode($page['next_cursor']))
+        ->assertOk()->assertJsonCount(1, 'media')->assertJsonPath('media.0.id', $assets->first()->uuid)->assertJsonMissingPath('folders');
+    $this->withToken($key)->get($page['media'][0]['file_url'])->assertOk();
+    [$failed] = $this->callTool($this->mcpKey($this->reader, ['designs:read']), 'get_design', $query);
+    expect($failed)->toBeTrue();
+    app('auth')->forgetGuards();
+    $this->withToken($this->mcpKey($this->stranger, ['designs:read']))->getJson($url)->assertNotFound();
+});
+
 test('Colaboración: lectores y enlaces solo reciben los recursos que usa el documento', function () {
     $used = MediaAsset::factory()->for($this->owner)->create(['mime' => 'image/png']);
     $unused = MediaAsset::factory()->for($this->owner)->create(['mime' => 'image/png']);
@@ -385,7 +410,8 @@ test('Colaboración: lectores y enlaces solo reciben los recursos que usa el doc
     expect($this->get($this->base.'/shared/assets/'.$used->uuid)->assertOk()->streamedContent())->toBe('imagen-usada');
     $this->get($this->base.'/shared/assets/'.$unused->uuid)->assertNotFound();
     collabAs($this, $this->editor);
-    $this->get($this->base.'/edit')->assertOk()->assertInertia(fn ($page) => $page->component('Studio/Editor')->where('access.role', 'editor')->has('assets', 2));
+    $this->get($this->base.'/edit')->assertOk()->assertInertia(fn ($page) => $page->component('Studio/Editor')->where('access.role', 'editor')->has('assets', 1));
+    $this->getJson($this->base.'/shared/resources?unused=1&origin=export')->assertOk()->assertJsonCount(2, 'media')->assertJsonMissingPath('folders')->assertJsonMissingPath('media.0.folder_id');
     $this->get($this->base.'/shared/assets/'.$unused->uuid)->assertOk();
     collabAs($this, $this->stranger);
     $this->get($this->base.'/shared/assets/'.$used->uuid)->assertNotFound();
@@ -394,6 +420,10 @@ test('Colaboración: lectores y enlaces solo reciben los recursos que usa el doc
     app('auth')->forgetGuards();
     expect($this->get('/d/'.$link.'/assets/'.$used->uuid)->assertOk()->streamedContent())->toBe('imagen-usada');
     $this->get('/d/'.$link.'/assets/'.$unused->uuid)->assertNotFound();
+
+    $used->update(['status' => MediaAsset::STATUS_INVALID]);
+    $this->get('/d/'.$link)->assertOk()->assertInertia(fn ($page) => $page->where('assets.0.id', $used->uuid)
+        ->where('assets.0.unavailable', true)->missing('assets.0.preview_url'));
 });
 
 test('Colaboración: la lista del estudio incluye los diseños compartidos con el usuario y no los revocados', function () {

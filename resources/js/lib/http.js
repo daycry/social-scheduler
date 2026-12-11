@@ -185,6 +185,17 @@ async function putMedia(url, body, { headers, session = false, csrf, fetchImpl, 
     return response;
 }
 
+const extensionMimes = new Map(Object.entries({
+    jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp',
+    mp4: 'video/mp4', mov: 'video/quicktime', m4a: 'audio/mp4', aac: 'audio/aac',
+    ogg: 'audio/ogg', mp3: 'audio/mpeg', wav: 'audio/wav', pdf: 'application/pdf',
+}));
+
+/** @param {File} file */
+export function mediaMime(file) {
+    return file.type || extensionMimes.get(/\.([^.]+)$/.exec(file.name.toLowerCase())?.[1] ?? '') || '';
+}
+
 /** @param {File} file @param {UploadOptions} [options] */
 export async function uploadMedia(
     file,
@@ -200,6 +211,7 @@ export async function uploadMedia(
         fetchImpl = globalThis.fetch,
     } = {},
 ) {
+    const mime = mediaMime(file);
     const transport = { signal, csrf, fetchImpl };
     /** @type {((bytes: number) => void) | undefined} */
     const report = onProgress ? (bytes) => onProgress(bytes, file.size) : undefined;
@@ -212,26 +224,47 @@ export async function uploadMedia(
             ...transport,
             // Si el cliente gestiona la reserva, necesita su UUID incluso si cancela mientras llega el ticket.
             signal: onInitiated ? undefined : signal,
-            json: { name: file.name, mime: file.type, size: file.size },
+            json: { name: file.name, mime, size: file.size },
             errorMessage: mediaError('No se pudo preparar la subida.'),
         })
     );
 
     onInitiated?.(asset.id);
     signal?.throwIfAborted();
+    /** @param {{number:number,etag:string}[]} parts @param {AbortSignal} [retrySignal] */
+    async function complete(parts, retrySignal) {
+        const data = /** @type {MediaUploadResult | null} */ (await requestJson('POST', completeUrl(asset.id), {
+            ...transport, signal: retrySignal, json: parts.length ? {parts} : {},
+            errorMessage: mediaError('No se pudo completar la subida.'),
+        }));
+        return validated(data?.asset);
+    }
+    /** @param {MediaAsset | undefined} ready */
+    function validated(ready) {
+        if (ready?.status !== 'listo') throw new HttpError(ready?.error || 'El fichero no es válido.', 422, { asset: ready });
+        return ready;
+    }
+    /** @type {{number:number,etag:string}[]} */
+    const parts = [];
+    /** @param {unknown} failure */
+    function retryValidation(failure) {
+        if (mime.startsWith('audio/') && (failure instanceof TypeError || (failure instanceof HttpError && failure.status === 503))) {
+            throw Object.assign(failure, {resume: (/** @type {AbortSignal} */ retrySignal) => complete(parts, retrySignal)});
+        }
+        throw failure;
+    }
     let ready;
     if (upload.mode === 'local') {
         onStatus('Subiendo el archivo…');
         const response = await putMedia(upload.url, file, {
             ...transport,
             session: true,
-            headers: file.type ? { 'Content-Type': file.type } : undefined,
+            headers: mime ? { 'Content-Type': mime } : undefined,
             onProgress: report,
         });
-        await assertOk(response, mediaError('La subida fue rechazada.'));
+        await assertOk(response, mediaError('La subida fue rechazada.')).catch(retryValidation);
         ready = /** @type {MediaUploadResult | null} */ (await readJson(response))?.asset;
     } else {
-        const parts = [];
         if (upload.mode === 'single') {
             onStatus('Subiendo el archivo…');
             const response = await putMedia(upload.url, file, {
@@ -260,17 +293,7 @@ export async function uploadMedia(
             throw new HttpError('El modo de subida no está disponible.', 422);
         }
         onStatus('Validando el archivo…');
-        const data = /** @type {MediaUploadResult | null} */ (
-            await requestJson('POST', completeUrl(asset.id), {
-                ...transport,
-                json: upload.mode === 'multipart' ? { parts } : {},
-                errorMessage: mediaError('No se pudo completar la subida.'),
-            })
-        );
-        ready = data?.asset;
+        return complete(parts, signal).catch(retryValidation);
     }
-
-    if (ready?.status !== 'listo')
-        throw new HttpError(ready?.error || 'El fichero no es válido.', 422, { asset: ready });
-    return ready;
+    return validated(ready);
 }

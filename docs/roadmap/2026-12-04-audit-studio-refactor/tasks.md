@@ -34,7 +34,7 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 | Fase | Completadas | Total | Progreso | H. humanas (est) | H. IA (est) | Tokens (est) |
 |------|------------|-------|----------|------------------|-------------|--------------|
 | Fase 1 — Red de seguridad | 0 | 8 | 0% | 24.5h | 3.31h | 992k |
-| Fase 2 — Disco y ciclo de vida del Estudio | 0 | 6 | 0% | 28h | 3.78h | 1134k |
+| Fase 2 — Disco y ciclo de vida del Estudio | 1 | 6 | 17% | 28h | 3.78h | 1134k |
 | Fase 3 — Fiabilidad de la publicación | 0 | 7 | 0% | 35h | 4.73h | 1418k |
 | Fase 4 — WhatsApp como red de publicación manual | 0 | 3 | 0% | 14h | 1.89h | 567k |
 | Fase 5 — CI y verificación más rápidas | 0 | 8 | 0% | 32.5h | 4.39h | 1316k |
@@ -299,7 +299,7 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) absorbe el trabajo pendiente. Su [ledger](../2026-12-10-gestor-de-recursos/tasks.md) registra la consulta en T-03, la desvinculación en T-08 y la integración y el cierre en T-09 y T-10.
 
 - **Descripción**: Cada exportación se adjunta como recurso de la marca, no se puede desvincular y la lista completa viaja en cada apertura del editor y en `get_design`.
-- **Estado**: borrador
+- **Estado**: completado
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Origen**: SB-02, FE-08
 - **Tiempo humano**: est. 7h · real —
@@ -310,18 +310,21 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) ab
 - **Tipo**: full-stack
 - **Archivos**: `app/Services/Studio/StudioRenderer.php`, `app/Services/Studio/StudioAvAcceptance.php`, `app/Services/Studio/StudioAssets.php`, `app/Services/Studio/StudioEditor.php`, `routes/studio.php`, `routes/studio-api.php`, `app/Mcp/Tools/AttachDesignAsset.php`, `resources/js/Studio/composables/useEditorLibrary.js`
 - **Cubre (tests)**: Tests de `StudioAssets` (desvincular con y sin uso) y E2E del panel de recursos.
-- **Verificación**: Pest de Studio y MCP; E2E `studio-assets`.
+- **Verificación**: D3 implementada en la [Fase 4 del gestor](../2026-12-10-gestor-de-recursos/tasks.md#t-10--exportación-explícita-y-carga-acotada-del-estudio). T-03 aporta el cursor y T-08 la retirada por marca. ResourceDiscoveryTest comprueba 409 para el diseño vigente y 200 para el recurso libre en web, API y MCP. StudioApiMcpTest prueba dos archivos de 1.000. StudioBridgeTest, StudioRendererTest y StudioAvRegistrationTest verifican exportaciones e idempotencia. Chromium registró 304/314 antes de la corrección. La tarea queda en revisión hasta el cierre del gestor.
+- RED: 2026-12-11 · El editor y MCP cargaban la marca completa, la biblioteca recibía kit y los tres caminos de exportación creaban un vínculo automáticamente. Para desvinculación, véase el rojo observado de T-08 en el gestor.
 
 **Criterios de aceptación**
-- [ ] Las exportaciones ya no crean un recurso de marca (decisión D3).
-- [ ] Se puede desvincular un recurso que ningún diseño vivo usa, en web, API y MCP.
-- [ ] El editor recibe solo los recursos que usa el documento y pagina el resto por cursor.
-- [ ] La biblioteca del Estudio deja de recibir `kit` y `assets`.
+- [x] Las exportaciones ya no crean un recurso de marca (decisión D3).
+- [x] Se puede desvincular un recurso que ningún diseño vivo usa, en web, API y MCP.
+- [x] El editor recibe solo los recursos que usa el documento y pagina el resto por cursor.
+- [x] La biblioteca del Estudio deja de recibir `kit` y `assets`.
+- [x] Cerrar la revisión y los E2E de integración en el ledger del gestor.
 
 **Subtareas**
-- [ ] Test RED de desvincular
-- [ ] Quitar el autoadjuntado
-- [ ] Paginación por cursor y props mínimas
+- [x] Test RED de desvincular
+- [x] Quitar el autoadjuntado
+- [x] Paginación por cursor y props mínimas
+- Cierre (2026-12-11, orquestador, gestor de Recursos fase 4): revisión adversarial de Opus 5.5 (cinco mayores y nueve menores corregidos). Chromium 320/320 en desktop, mobile y mobile-360 (todos los studio*.spec.ts salvo studio-captions, que requiere pdftoppm no instalado en local, más brand-resources, brand-identity, media-add-files, composer, target-media, unification y media-import); Node 1.143/1.143; Pest completo 5.526 aprobadas.
 
 ### T-11 — Eliminar definitivamente diseños y exportaciones
 

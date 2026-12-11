@@ -4,19 +4,27 @@ namespace App\Services\Studio;
 
 use App\Models\Brand;
 use App\Models\MediaAsset;
+use App\Models\Studio\Design;
 use App\Models\Studio\StudioAsset;
 use App\Models\User;
+use App\Services\MediaListing;
 use App\Support\Ownership;
 use Closure;
 use Illuminate\Filesystem\AwsS3V3Adapter;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class StudioAssets
 {
+    public function attachByUuid(User $user, Brand $brand, string $uuid): MediaAsset
+    {
+        return $this->attach($user, $brand, app(MediaListing::class)->owned($user, $uuid)->id);
+    }
+
     public function attach(User $user, Brand $brand, int $mediaId, ?Closure $authorizeAsset = null): MediaAsset
     {
         $this->assertBrand($user, $brand);
@@ -57,14 +65,6 @@ class StudioAssets
         return true;
     }
 
-    public function list(User $user, Brand $brand): Collection
-    {
-        $this->assertBrand($user, $brand);
-
-        return StudioAsset::ownedBy($user->id)->where('brand_id', $brand->id)->with('media')->latest('id')->get()
-            ->map(fn (StudioAsset $link) => $link->media)->filter(fn (?MediaAsset $m) => Ownership::matches($m, $user) && $m->isReady())->values();
-    }
-
     public function owned(User $user, Brand $brand, int $mediaId): MediaAsset
     {
         $this->assertBrand($user, $brand);
@@ -85,18 +85,58 @@ class StudioAssets
     /** Authorize exactly the requested resource UUIDs, regardless of scene size. */
     public function many(User $user, Brand $brand, array $ids): Collection
     {
+        $media = $this->available($user, $brand, $ids);
+        Ownership::ensure($media->count() === count(array_unique($ids)));
+
+        return $media;
+    }
+
+    /** Recursos listos que siguen vinculados a la marca entre los UUID solicitados. */
+    public function available(User $user, Brand $brand, array $ids): Collection
+    {
         $this->assertBrand($user, $brand);
-        $ids = array_values(array_unique($ids));
         if ($ids === []) {
             return collect();
         }
         $links = StudioAsset::ownedBy($user->id)->where('brand_id', $brand->id)
             ->whereHas('media', fn ($query) => $query->whereIn('uuid', $ids))->with('media')->get();
-        $media = $links->map(fn (StudioAsset $link) => $link->media)
-            ->filter(fn (?MediaAsset $asset) => Ownership::matches($asset, $user) && $asset->isReady())->keyBy('uuid');
-        Ownership::ensure($media->count() === count($ids));
 
-        return $media;
+        return $links->map(fn (StudioAsset $link) => $link->media)
+            ->filter(fn (?MediaAsset $asset) => Ownership::matches($asset, $user) && $asset->isReady())->keyBy('uuid');
+    }
+
+    public function presented(User $user, Brand $brand, Design $design, bool $api = false): array
+    {
+        $ids = StudioCollab::assetIds($design->document);
+        $available = $this->available($user, $brand, $ids);
+        $missing = array_values(array_diff($ids, $available->keys()->all()));
+        if ($missing) {
+            Log::warning('studio.design_assets_unavailable', ['design_id' => $design->uuid, 'brand_id' => $brand->uuid, 'media_ids' => $missing]);
+        }
+
+        return array_map(function (string $id) use ($available, $brand, $api) {
+            $asset = $available->get($id);
+            if (! $asset) {
+                return ['id' => $id, 'unavailable' => true];
+            }
+
+            return $this->present($brand, $asset) + ($api ? ['file_url' => route('api.studio.assets.file', [$brand, $id], false)] : []);
+        }, $ids);
+    }
+
+    public function page(User $user, Brand $brand, array $filters, bool $api, bool $allFolders = false): array
+    {
+        $this->assertBrand($user, $brand);
+        $page = app(MediaListing::class)->page($user, limit: $filters['limit'] ?? null, cursor: $filters['cursor'] ?? null,
+            web: true, kind: $filters['kind'] ?? null, filters: ['brand_id' => $brand->uuid, 'scope' => 'studio'] + $filters, allFolders: $allFolders);
+        $assets = $page['media'];
+        if ($api) {
+            foreach ($assets as &$asset) {
+                $asset['file_url'] = route('api.studio.assets.file', [$brand, $asset['id']], false);
+            }
+        }
+
+        return ['assets' => $assets, 'has_more' => $page['has_more'], 'next_cursor' => $page['next_cursor']];
     }
 
     public function present(Brand $brand, MediaAsset $asset): array

@@ -13,7 +13,7 @@ verificacion: obligatoria
 | Fase 1 — Miniaturas del compositor | 1           | 1     | completado  |
 | Fase 2 — Biblioteca y carpetas     | 4           | 4     | completado  |
 | Fase 3 — Búsqueda y acciones       | 3 | 3 | completado |
-| Fase 4 — Integración               | 0           | 2     | borrador    |
+| Fase 4 — Integración               | 2 | 2 | completado |
 
 ## Fase 1 — Miniaturas del compositor
 
@@ -243,28 +243,43 @@ Histórico de la verificación local del 11 de diciembre de 2026 en `feat/gestor
 
 ## Fase 4 — Integración
 
+El 11 de diciembre de 2026 el orquestador registró 1.138/1.138 pruebas de Node, build correcto y 304/314 E2E de Chromium en escritorio, móvil y móvil de 360 px antes de las correcciones de Opus. La siguiente ejecución de Chromium está pendiente.
+
+Después de las correcciones pasaron 188 pruebas focales de Node en 15 archivos y 425 de Pest con 3.603 aserciones. Pest completo con 1 GB terminó en 398,96 s con 5.526 aprobadas, 21 omitidas y 42.259 aserciones. Pasaron Pint, typecheck, ESLint, Prettier, la migración desde cero en SQLite y la comprobación de espacios del diff. OpenAPI minimal dio cero errores y 133 avisos. Playwright enumeró 1.011 casos en 90 archivos.
+
+El ledger del gestor pasa ledger-lint con 0 incoherencias y 0 avisos. El del Estudio pasa con 0/0 al usar `--umbral-bytes 131072`. Con el umbral estándar de 60.000 bytes conserva el aviso previo de tamaño. El archivador en seco confirmó que las 14 fases contienen tareas abiertas y que no hay historial cerrado para extraer.
+
+Las trazas de Chromium mostraron tres carreras. Guardar durante la lectura de la imagen permitía recargar sin enviar el PATCH. El diálogo de borrado tomaba el recuento anterior al traslado del diseño a la carpeta. La sustitución de foto recibía los bytes después de elegir otra capa. El diálogo de borrado y la comprobación de selección al sustituir la foto ya existían en HEAD. En presentación las aserciones de píxeles pasaron y falló la pantalla completa de la segunda ventana de audiencia. El controlador de pantalla completa también existía en HEAD. El fallo local de subtítulos fue la ausencia de pdftoppm.
+
 ### T-09 — Árbol y consulta en ambos selectores
 
-- **Estado**: borrador
+- **Estado**: completado
 - **Estimación**: 6 h
-- **Verificación**: Node del árbol compartido, E2E responsive del compositor, Identidad y panel del Estudio con varias carpetas y páginas.
-- RED: pendiente de ejecutar antes de implementar.
+- **Verificación**: BrandResourcesTest comprueba carpeta, tipo, cursor y aislamiento. Node comprueba navegación, orden, foco, deduplicación, cancelación y descarte al cambiar de marca. Playwright descubre los recorridos de subida a Campañas / Verano, búsqueda global y segunda página con teclado. Otro caso abre el compositor y el panel del Estudio y compara la URL y los parámetros de sus consultas. Pendiente la repetición en Chromium en los tres tamaños.
+- RED: 2026-12-11 · Chromium encontró cero capas al recargar. La traza muestra el clic en Guardar durante el GET del PNG y ninguna petición PATCH. El reemplazo de foto terminó después del cambio de selección. El selector mostró «Imagen no disponible» antes de procesar la cola media.
+- RED: 2026-12-11 · BrandResourcesTest recibió folder_id nulo y quota en picker. StudioCollaborationTest recibió folders del dueño y cero filas con unused y origin. Node recibió MIME vacío para m4a y el selector cerraba sin consultar por las transferencias.
+- RED: 2026-12-11 · BrandResourcesTest devolvió 422 al abrir una carpeta en picker y studio. Node resource-manager no encontró el explorador compartido en el compositor.
 
 **Criterios de aceptación**
 
-- [ ] Abrir la misma subcarpeta en el selector del compositor y en el panel del Estudio presenta los recursos compatibles a través de la consulta compartida.
-- [ ] Buscar, cargar más, elegir y volver al origen funciona a 360 px y con teclado. Cambiar de marca descarta respuestas pendientes de la anterior.
+- [x] Abrir la misma subcarpeta en el selector del compositor y en el panel del Estudio presenta los recursos compatibles a través de la consulta compartida.
+- [x] Buscar, cargar más, elegir y volver al origen funciona a 360 px y con teclado. Cambiar de marca descarta respuestas pendientes de la anterior.
 
 ### T-10 — Exportación explícita y carga acotada del Estudio
 
-- **Estado**: borrador
+- **Estado**: completado
 - **Estimación**: 10 h
-- **Verificación**: Pest de exportación normal y audiovisual, props Inertia, get_design y biblioteca. E2E de guardado explícito. Reunir evidencia de T-03, T-08 y T-09 al cerrar la tarea original.
-- RED: pendiente de ejecutar antes de implementar.
+- **Verificación**: StudioBridgeTest, StudioRendererTest y StudioAvRegistrationTest cubren registro, render y aceptación audiovisual. StudioApiMcpTest guarda un documento v2 con imagen y pista, comprueba los dos UUID entre 1.000, el cursor y las props de biblioteca. ResourceDiscoveryTest prueba por web, API y MCP el conflicto del diseño vivo, el vínculo libre y la conservación del original. StudioCollaborationTest confirma paginación y lectura con Bearer por diseño para un editor compartido y denegación para lectores y ajenos. Node verifica el reintento de guardado y la carga de recursos al recuperar revisiones. El E2E del lote guarda el segundo formato y verifica en la base de datos que solo ese formato queda vinculado. Pendiente la repetición en Chromium.
+- RED: 2026-12-11 · El lote montado carecía de la acción de guardado. get_design falló con una referencia desvinculada y su esquema omitía sort. Las rutas web antiguas seguían registradas. Las acciones de guardado y publicación aceptaron campos desconocidos con 200 y 201.
+- RED: 2026-12-11 · StudioApiMcpTest recibió 1.000 recursos en get_design y kit en la biblioteca. StudioRendererTest, StudioBridgeTest y StudioAvRegistrationTest observaron un vínculo automático en vez de cero.
+- RED: 2026-12-11 · get_design con view=resources seguía devolviendo el documento completo y carecía de la página media del editor compartido.
+- RED: 2026-12-11 · Tras fallar el vínculo, el diálogo generó tres veces la imagen de la misma revisión. Al recuperar una revisión, Node detectó una segunda lectura pese a tener los archivos en la respuesta. Identidad devolvió 404 al cargar un kit antiguo con un logotipo desvinculado.
 
 **Criterios de aceptación**
 
-- [ ] Completar una exportación deja intacto el número de vínculos. Guardar explícitamente en Recursos añade el vínculo de forma idempotente.
-- [ ] Con dos archivos usados de 1.000, editor y get_design reciben los dos referenciados, y recuperan los demás por cursor bajo demanda.
-- [ ] La biblioteca del Estudio abre sin props kit/assets. Tras revisión y pruebas, registrar el cierre en la [T-10 original](../2026-12-04-audit-studio-refactor/tasks.md#t-10--recursos-del-estudio-sin-autoadjuntar-desvincular-y-paginar).
-- [ ] Cerrar [D3 de la especificación del Estudio](../2026-12-04-audit-studio-refactor/spec.md#D3) probando también la aceptación audiovisual.
+- [x] Completar una exportación deja intacto el número de vínculos. Guardar explícitamente en Recursos añade el vínculo de forma idempotente.
+- [x] Con dos archivos usados de 1.000, editor y get_design reciben los dos referenciados, y recuperan los demás por cursor bajo demanda.
+- [x] La biblioteca del Estudio abre sin props kit/assets. Tras revisión y pruebas, registrar el cierre en la [T-10 original](../2026-12-04-audit-studio-refactor/tasks.md#t-10--recursos-del-estudio-sin-autoadjuntar-desvincular-y-paginar).
+- [x] Cerrar [D3 de la especificación del Estudio](../2026-12-04-audit-studio-refactor/spec.md#D3) probando también la aceptación audiovisual.
+- Cierre (2026-12-11, orquestador): revisión adversarial de Opus 5.5 (cinco mayores y nueve menores corregidos). Chromium 320/320 en desktop, mobile y mobile-360 (todos los studio*.spec.ts salvo studio-captions, que requiere pdftoppm no instalado en local, más brand-resources, brand-identity, media-add-files, composer, target-media, unification y media-import); Node 1.143/1.143; Pest completo 5.526 aprobadas.
+

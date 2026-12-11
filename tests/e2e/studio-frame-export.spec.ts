@@ -28,20 +28,20 @@ test('Studio frame export: choose a local page time, export real pixels and reta
         for (const [second, expected] of [[0, [255, 255, 255, 255]], [1.5, [255, 0, 0, 255]]] as const) {
             await time.fill(String(second));
             const registration = page.waitForResponse(response => response.url().endsWith(`/studio/designs/${design.id}/exports`) && response.request().method() === 'POST');
-            await dialog.getByRole('button', { name: 'Guardar en biblioteca', exact: true }).click();
+            await dialog.getByRole('button', { name: 'Guardar en Recursos', exact: true }).click();
             const response = await registration; expect(response.status()).toBe(201);
             const result = (await response.json()).export;
+            await expect(dialog.getByRole('status')).toHaveText('Exportación guardada en Recursos.');
             expect(result.options.frame_times).toEqual([{ page_id: 'one', time: second }]);
             const pixel = await page.evaluate(async ({ brandId, mediaId }) => {
-                const data = await (await fetch(`/brands/${brandId}/studio/assets`, { headers: { Accept: 'application/json' } })).json();
-                const asset = data.assets.find((asset: {id: string}) => asset.id === mediaId);
+                const data = await (await fetch(`/brands/${brandId}/resources?scope=studio`, { headers: { Accept: 'application/json' } })).json();
+                const asset = data.media.find((asset: {id: string}) => asset.id === mediaId);
                 const bitmap = await createImageBitmap(await (await fetch(asset.preview_url)).blob());
                 try { const canvas = document.createElement('canvas'); canvas.width = canvas.height = 100; const context = canvas.getContext('2d')!;
                     context.drawImage(bitmap, 0, 0); return [...context.getImageData(10, 10, 1, 1).data]; }
                 finally { bitmap.close(); }
             }, { brandId: brand.id, mediaId: result.media_ids[0] });
             expect(pixel).toEqual(expected);
-            await expect(dialog.getByRole('status')).toContainText('biblioteca');
         }
         const heading = dialog.getByRole('heading', { name: 'Exportar diseño', exact: true });
         await heading.scrollIntoViewIfNeeded();

@@ -28,7 +28,7 @@ class StudioAudio
         private readonly StudioAudioFiles $files,
     ) {}
 
-    public function start(User $user, Brand $brand, array $input, bool $api = false): array
+    public function start(User $user, Brand $brand, array $input): array
     {
         $this->assets->assertBrand($user, $brand);
         if (array_diff(array_keys($input), ['name', 'mime', 'size'])) {
@@ -51,12 +51,12 @@ class StudioAudio
         }
         $upload = $result['upload'];
         if ($upload['mode'] === 'local') {
-            $upload['url'] = route(($api ? 'api.' : '').'studio.audio.upload', ['brand' => $brand->uuid, 'media' => $asset->uuid], absolute: false);
+            $upload['url'] = route('api.studio.audio.upload', ['brand' => $brand->uuid, 'media' => $asset->uuid], absolute: false);
             $upload['headers'] = ['Content-Type' => $mime];
         }
 
-        return ['asset' => $this->present($brand, $asset, $api), 'upload' => $upload,
-            'complete_url' => route(($api ? 'api.' : '').'studio.audio.complete', ['brand' => $brand->uuid, 'media' => $asset->uuid], absolute: false)];
+        return ['asset' => $this->present($brand, $asset), 'upload' => $upload,
+            'complete_url' => route('api.studio.audio.complete', ['brand' => $brand->uuid, 'media' => $asset->uuid], absolute: false)];
     }
 
     public function importFromUrl(User $user, Brand $brand, string $url, ?string $name = null): MediaAsset
@@ -137,18 +137,18 @@ class StudioAudio
         throw ValidationException::withMessages(['audio' => ['La URL no devolvió audio válido. Usa un archivo MP3, WAV, M4A, AAC u Ogg.']]);
     }
 
-    public function present(Brand $brand, MediaAsset $asset, bool $api = false): array
+    public function present(Brand $brand, MediaAsset $asset): array
     {
         $data = $asset->toPublicArray();
         $data['audio_codec'] = $asset->audio_codec;
         if ($data['preview_url'] !== null) {
-            $data['preview_url'] = route(($api ? 'api.' : '').'studio.assets.file', ['brand' => $brand->uuid, 'media' => $asset->uuid], absolute: false);
+            $data['preview_url'] = route('api.studio.assets.file', ['brand' => $brand->uuid, 'media' => $asset->uuid], absolute: false);
         }
 
         return $data;
     }
 
-    public function listing(User $user, Brand $brand, array $filters = [], bool $api = false): array
+    public function listing(User $user, Brand $brand, array $filters = []): array
     {
         $this->assets->assertBrand($user, $brand);
         $filters = Validator::make($filters, ['query' => ['sometimes', 'nullable', 'string', 'max:120'],
@@ -161,7 +161,7 @@ class StudioAudio
         }
         $page = $query->orderByDesc('media_assets.id')->paginate($filters['per_page'] ?? 20, ['media_assets.*'], 'page', $filters['page'] ?? 1);
 
-        return ['assets' => $page->getCollection()->map(fn ($asset) => $this->present($brand, $asset, $api))->values()->all(),
+        return ['assets' => $page->getCollection()->map(fn ($asset) => $this->present($brand, $asset))->values()->all(),
             'pagination' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'per_page' => $page->perPage(),
                 'total' => $page->total(), 'next_page' => $page->hasMorePages() ? $page->currentPage() + 1 : null]];
     }

@@ -69,8 +69,6 @@ export function useComposer(props) {
         removeTargetMedia,
         addTargetMedia,
         addableMedia,
-        loadLibrary,
-        libraryState,
     } = useComposerMedia({
         brand,
         form,
@@ -513,8 +511,6 @@ export function useComposer(props) {
         removeTargetMedia,
         addTargetMedia,
         addableMedia,
-        loadLibrary,
-        libraryState,
         previewItems,
         previewTarget,
         targetFor,

@@ -76,6 +76,13 @@ test.describe('IA del Estudio', { tag: '@responsive' }, () => {
         const panel = await openAi(page);
         await expect(panel.getByRole('button', { name: 'Generar imagen', exact: true })).toBeDisabled();
 
+        const imagePicker = panel.getByRole('button', { name: 'Elegir imagen de Recursos', exact: true });
+        await imagePicker.click();
+        const resources = page.getByRole('dialog', { name: 'Elegir de Recursos' });
+        await expect(resources.getByLabel('Tipo', { exact: true })).toHaveValue('image');
+        await resources.getByRole('button', { name: 'Cerrar Recursos' }).click();
+        await expect(imagePicker).toBeFocused();
+
         // 1. Generar: el trabajo queda EN COLA hasta que se ejecuta el job.
         await panel.getByLabel('Descripción').fill('Una taza de café sobre una mesa de madera');
         await panel.getByLabel('Proporción').selectOption('16:9');

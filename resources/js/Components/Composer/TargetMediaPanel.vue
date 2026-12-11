@@ -1,5 +1,6 @@
 <script setup>
-import { computed, ref, useId, watch } from 'vue';
+import { computed, ref, useId } from 'vue';
+import MediaLibraryPicker from './MediaLibraryPicker.vue';
 import AttachmentResourceStatus from '@/Components/Composer/AttachmentResourceStatus.vue';
 import MediaThumbnail from '@/Components/MediaThumbnail.vue';
 import AiNotConfigured from '@/Components/AiNotConfigured.vue';
@@ -20,7 +21,7 @@ import { HttpError } from '@/lib/http';
 const props = defineProps({ row: { type: Object, required: true } });
 const {
     form, editable, mediaById, mediaMeta, altMax, hasOwnMedia, customizeMedia, resetMedia, moveTargetMedia, removeTargetMedia,
-    addTargetMedia, addableMedia, loadLibrary, libraryState,
+    addTargetMedia, addableMedia, brand,
 } = useComposerContext();
 
 const target = computed(() => props.row.target);
@@ -31,7 +32,8 @@ const covers = computed(() => [...form.media, ...(target.value.media ?? []).map(
 const idBase = computed(() => `target-media-${props.row.key}`);
 const name = (id) => mediaById(id)?.name ?? `Archivo ${id}`;
 const isVideo = (id) => mediaById(id)?.kind === 'video';
-watch(own, (value) => { if (value) loadLibrary(); }, { immediate: true });
+const pickerButton = ref(null);
+const pickerOpen = ref(false);
 
 const ask = useConfirm();
 const { enabled, vision, loaded, call } = useAiStatus();
@@ -56,8 +58,12 @@ const generateAlt = async (item) => {
         altBusy.value = null;
     }
 };
+function addFromResources(asset) {
+    addTargetMedia(target.value, { ...asset, in_resources: true, preview_url: route('media.file', asset.id, false) });
+    pickerOpen.value = false;
+}
 const onAdd = (e) => {
-    addTargetMedia(target.value, e.target.value);
+    addTargetMedia(target.value, mediaById(e.target.value));
     e.target.value = '';
 };
 </script>
@@ -225,12 +231,17 @@ const onAdd = (e) => {
                         <option v-for="m in addableMedia(target)" :key="m.id" :value="m.id">{{ m.name }}</option>
                     </select>
                 </template>
-                <span v-else-if="libraryState === 'loading'" class="text-xs text-foreground-secondary" role="status"
-                    >Cargando la biblioteca…</span
+                <button ref="pickerButton" type="button" class="btn-secondary" @click="pickerOpen = true"
+                    >Elegir de Recursos para esta red</button
                 >
-                <span v-else-if="libraryState === 'error'" class="text-xs text-danger" role="alert"
-                    >No se pudo cargar la biblioteca.</span
-                >
+                <MediaLibraryPicker
+                    v-if="pickerOpen"
+                    :brand-id="brand.id"
+                    :selected-ids="target.media.map(item => item.id)"
+                    :return-focus-to="pickerButton"
+                    @close="pickerOpen=false"
+                    @select="addFromResources"
+                />
                 <button
                     type="button"
                     class="btn btn-secondary px-3 py-1 text-sm"

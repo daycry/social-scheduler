@@ -10,6 +10,7 @@ use App\Models\Studio\StudioAsset;
 use App\Models\User;
 use App\Services\Studio\StudioAssets;
 use App\Services\Studio\StudioDocument;
+use App\Services\Studio\StudioEditor;
 use App\Services\Studio\StudioRenderer;
 use App\Services\Studio\StudioService;
 use Illuminate\Support\Facades\DB;
@@ -296,4 +297,15 @@ test('el borrado revisa el historial antes del bloqueo y detecta una revisión i
     $this->actingAs($this->user)->deleteJson(route('media.destroy', [$image, 'brand_id' => $this->brand->uuid]))->assertConflict();
     expect($scans[0])->toBe($level);
     $this->disk->assertExists($image->path);
+});
+
+test('Identidad permite retirar un logotipo antiguo no disponible y solo presenta los vigentes del kit', function () {
+    $logo = ($this->resource)();
+    $removed = ($this->resource)();
+    ($this->resource)();
+    app(StudioService::class)->updateKit($this->user, $this->brand, ['logos' => [$logo->uuid, $removed->uuid]]);
+    StudioAsset::ownedBy($this->user)->where('brand_id', $this->brand->id)->where('media_asset_id', $removed->id)->delete();
+    $props = app(StudioEditor::class)->identityProps($this->user, $this->brand);
+    expect($props['kit']['logos'])->toBe([$logo->uuid, $removed->uuid])
+        ->and(array_column($props['assets'], 'id'))->toBe([$logo->uuid]);
 });

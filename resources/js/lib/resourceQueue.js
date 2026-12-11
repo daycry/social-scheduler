@@ -12,7 +12,12 @@ export function resourceQueue(rows, upload, link, release, onIdle = () => {}) {
         row.controller = controller;
         row.error = '';
         try {
-            if (!row.asset) {
+            if (row.resume) {
+                row.state = 'subiendo';
+                row.asset = await row.resume(controller.signal);
+                row.resume = null;
+                row.reserved = null;
+            } else if (!row.asset) {
                 row.state = 'subiendo';
                 if (row.reserved) {
                     await release(row.reserved);
@@ -44,6 +49,13 @@ export function resourceQueue(rows, upload, link, release, onIdle = () => {}) {
                 : failure instanceof Error
                   ? failure.message
                   : String(failure);
+            if (!controller.signal.aborted && failure instanceof Error && 'resume' in failure && typeof failure.resume === 'function') {
+                row.resume = /** @type {QueueRow['resume']} */ (failure.resume);
+                return;
+            }
+            if (row.resume && !controller.signal.aborted && failure instanceof TypeError) return;
+            if (row.resume && !controller.signal.aborted && failure instanceof Error && 'status' in failure && failure.status === 503) return;
+            row.resume = null;
             if (controller.signal.aborted && row.asset) {
                 row.reserved = row.asset.id;
                 row.asset = null;
@@ -89,6 +101,7 @@ export function resourceQueue(rows, upload, link, release, onIdle = () => {}) {
                             error: '',
                             controller: null,
                             reserved: null,
+                            resume: null,
                             asset: null,
                         }),
                 ),
@@ -102,7 +115,17 @@ export function resourceQueue(rows, upload, link, release, onIdle = () => {}) {
             return drain();
         },
         /** @param {QueueRow} row */
-        cancel(row) {
+        async cancel(row) {
+            if (row.resume && !row.controller && row.reserved) {
+                row.resume = null;
+                row.state = 'cancelado';
+                try {
+                    await release(row.reserved);
+                    row.reserved = null;
+                } catch (failure) {
+                    row.error = failure instanceof Error ? failure.message : String(failure);
+                }
+            }
             if (row.state === 'pendiente') {
                 row.state = 'cancelado';
                 row.error = 'Subida cancelada.';

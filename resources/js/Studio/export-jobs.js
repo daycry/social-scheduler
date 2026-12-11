@@ -28,6 +28,7 @@ export function createStudioExportClient({ request = studioRequest, url = (name,
         async retry(id) {
             return (await request('POST', url('studio.exports.retry', id), {})).export;
         },
+        saveResources: (id) => request('POST', url('studio.exports.resources', id), {}),
         post: (id, postId) => request('POST', url('studio.exports.post', id), postId ? { post_id: postId } : {}),
     };
 }

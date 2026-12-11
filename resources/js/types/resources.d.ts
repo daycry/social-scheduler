@@ -14,6 +14,7 @@ export interface QueueRow {
     progress: number;
     error: string;
     reserved: string | null;
+    resume: ((signal: AbortSignal) => Promise<{id:string}>) | null;
     asset: { id: string } | null;
     controller: AbortController | null;
 }

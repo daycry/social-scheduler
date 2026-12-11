@@ -24,40 +24,28 @@ class StudioEditor
         private readonly AiProviders $ai,
     ) {}
 
-    /**
-     * Propiedades de la marca para la web: kit, recursos, carpetas y tipografias (las de la marca mas las del kit).
-     *
-     * @return array<string, mixed>
-     */
-    public function brandProps(User $user, Brand $brand): array
+    public function brandProps(User $user, Brand $brand, ?array $kit = null): array
     {
-        return ['brand' => (['id' => $brand->uuid] + $brand->only(['name', 'timezone']))]
-            + $this->identityProps($user, $brand)
-            + ['folders' => $this->studio->folders($user, $brand)];
+        return ['brand' => ['id' => $brand->uuid] + $brand->only(['name', 'timezone']),
+            'folders' => $this->studio->folders($user, $brand),
+            'fonts' => $this->brandFonts($user, $brand, $kit ?? $this->studio->kit($user, $brand))];
     }
 
-    /** @return array<string, mixed> */
-    public function identityProps(User $user, Brand $brand): array
+    private function brandFonts(User $user, Brand $brand, array $kit): array
     {
-        $this->assets->assertBrand($user, $brand);
-        $kit = $this->studio->kit($user, $brand);
         $kitFonts = $this->fonts->many($user, $brand, array_values(array_filter($kit['font_ids'] ?? [])))
             ->map(fn ($font) => $this->fonts->present($font))->values()->all();
 
-        return ['kit' => $kit,
-            'assets' => $this->assets->list($user, $brand)->map(fn ($asset) => $this->assets->present($brand, $asset))->all(),
-            'fonts' => collect(array_merge($this->fonts->activeCatalog($user, $brand), $kitFonts))->unique('id')->values()->all()];
+        return collect(array_merge($this->fonts->activeCatalog($user, $brand), $kitFonts))->unique('id')->values()->all();
     }
 
-    /**
-     * Recursos de la marca con la URL de su fichero en la API.
-     *
-     * @return list<array<string, mixed>>
-     */
-    public function apiAssets(User $user, Brand $brand): array
+    public function identityProps(User $user, Brand $brand): array
     {
-        return $this->assets->list($user, $brand)->map(fn ($asset) => $this->assets->present($brand, $asset)
-            + ['file_url' => route('api.studio.assets.file', ['brand' => $brand, 'media' => $asset->uuid], false)])->all();
+        $kit = $this->studio->kit($user, $brand);
+
+        return ['kit' => $kit, 'assets' => $this->assets->available($user, $brand, $kit['logos'] ?? [])
+            ->map(fn ($asset) => $this->assets->present($brand, $asset))->values()->all(),
+            'fonts' => $this->brandFonts($user, $brand, $kit)];
     }
 
     /**
@@ -74,9 +62,10 @@ class StudioEditor
         $brand = Brand::ownedBy($user->id)->findOrFail($design->brand_id);
         $history = $this->exports->paginated($user, $design, $exportsPage);
 
-        $props = $this->brandProps($user, $brand);
-        $ids = array_values(array_filter($this->studio->kit($user, $brand)['font_ids'] ?? []));
-        $needed = array_merge($this->fonts->neededFor($user, $brand, $design->document), $this->fonts->many($user, $brand, $ids)->map(fn ($font) => $this->fonts->present($font))->values()->all());
+        $kit = $this->studio->kit($user, $brand);
+        $props = $this->brandProps($user, $brand, $kit) + ['kit' => $kit];
+        $props['assets'] = $this->assets->presented($user, $brand, $design);
+        $needed = $this->fonts->neededFor($user, $brand, $design->document);
         $props['fonts'] = collect(array_merge($props['fonts'], $needed))->unique('id')->values()->all();
         $presented = $this->studio->present($actor, $design);
 
@@ -110,7 +99,7 @@ class StudioEditor
         $brand = Brand::ownedBy($owner->id)->findOrFail($design->brand_id);
         $history = $this->exports->paginated($owner, $design, $exportsPage);
         $presented = $this->studio->present($actor, $design, true);
-        $assets = $this->apiAssets($owner, $brand);
+        $assets = $this->assets->presented($owner, $brand, $design, true);
         $kit = $this->studio->kit($owner, $brand);
         $exports = $this->exports->presentMany($owner, $history->getCollection());
         $pagination = $this->exports->pageMetadata($history);

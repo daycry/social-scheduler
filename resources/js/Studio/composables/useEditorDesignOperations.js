@@ -15,6 +15,7 @@ export function useEditorDesignOperations({
     fit,
     reloadCanvas,
     updateFonts,
+    ensureAssets,
     revision,
     templateFields,
     conflict,
@@ -36,6 +37,7 @@ export function useEditorDesignOperations({
     const variantsCreated = ref([]);
 
     async function acceptDesignMutation(design) {
+        await ensureAssets(design.document);
         if (design.fonts) await updateFonts({ fonts: design.fonts });
         documentData.value = validateDocument(design.document);
         revision.value = design.revision;
@@ -110,6 +112,7 @@ export function useEditorDesignOperations({
     async function recover() {
         await run(async () => {
             const latest = await request('GET', 'studio.designs.show');
+            await ensureAssets(latest.design.document, latest.assets);
             if (latest.design.fonts || latest.fonts) await updateFonts({ fonts: latest.design.fonts ?? latest.fonts });
             documentData.value = validateDocument(latest.design.document);
             name.value = latest.design.name;

@@ -271,3 +271,36 @@ test('the editor publish action uses the common button and keeps its native beha
     await Vue.nextTick();
     assert.equal(published, 1);
 });
+
+test('Guardar ahora espera a que el lienzo termine de insertar el recurso', t => {
+    const { find } = mount(t, 'Studio/EditorToolbar', { brand: { id: 1 }, active: true, ready: true, busy: true }, {}, instantiate => ({
+        Icon: () => Vue.h('span'), Link: () => Vue.h('a'), PrimaryButton: instantiate('PrimaryButton'),
+    }));
+    const save = find(n => n.tag === 'button' && textContent(n) === 'Guardar ahora');
+    assert.equal(save.props.disabled, true);
+});
+
+test('cada fila lista del lote permite guardar, publicar y descargar su exportación', async t => {
+    const calls = [];
+    const result = ['a', 'b', 'c'].map(id => ({ id, status: 'ready', download_url: '/archivo/' + id }));
+    const doc = { pages: [{ id: 'one' }] };
+    globalThis.route = () => '/lote';
+    t.after(() => { delete globalThis.route; });
+    const { root, find } = mount(t, 'Studio/BatchExportDialog', { document: doc, prepare: async () => ({document: doc, revision: 1}) }, {}, () => ({
+        presets, STUDIO_RESIZE_MODES, StudioDialog: passthroughDialog,
+        studioRequest: async () => ({ exports: result }),
+        createStudioExportClient: () => ({ saveResources: async id => calls.push(id) }),
+        createExportMonitor: () => ({ start() {}, stop() {} }),
+    }));
+    await find(n => n.tag === 'form').props.onSubmit({preventDefault() {}});
+    await Vue.nextTick();
+    const rows = elements(root).filter(n => n.tag === 'li');
+    assert.equal(rows.length, 3);
+    const second = elements(rows[1]);
+    const save = second.find(n => n.tag === 'button' && textContent(n) === 'Guardar en Recursos');
+    assert.ok(save);
+    await save.props.onClick();
+    assert.deepEqual(calls, ['b']);
+    assert.ok(second.some(n => n.tag === 'button' && textContent(n) === 'Usar en publicación'));
+    assert.ok(second.some(n => n.tag === 'a' && n.props.href === '/archivo/b'));
+});

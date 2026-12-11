@@ -3,6 +3,7 @@
 namespace App\Services\Studio;
 
 use App\Exceptions\PostValidationException;
+use App\Http\Requests\PostRequest;
 use App\Models\Brand;
 use App\Models\MediaAsset;
 use App\Models\Post;
@@ -61,24 +62,20 @@ class StudioExports
             throw ValidationException::withMessages(['scale' => ['La exportación supera el tamaño seguro de 64 megapíxeles y 16000 píxeles por lado.']]);
         }
         $mime = ['png' => 'image/png', 'jpeg' => 'image/jpeg', 'webp' => 'image/webp'][$data['format']];
-        $media = MediaAsset::ownedBy($user->id)->whereIn('uuid', $ids)->get()->keyBy('uuid');
-        foreach ($ids as $id) {
-            $asset = $media->get($id);
-            if (! $asset || ! $asset->isReady() || $asset->kind !== 'image' || $asset->mime !== $mime || $asset->width !== $width || $asset->height !== $height) {
-                throw ValidationException::withMessages(['media_ids' => ['Cada archivo debe ser propio, estar listo y coincidir con el formato y dimensiones de la revisión exportada.']]);
-            }
-        }
-        $brand = Brand::ownedBy($user->id)->findOrFail($design->brand_id);
 
-        return DB::transaction(function () use ($user, $brand, $design, $data, $pages, $ids, $media, $frameOptions): DesignExport {
+        return DB::transaction(function () use ($user, $ids, $mime, $width, $height, $design, $data, $pages, $frameOptions) {
+            $media = MediaAsset::ownedBy($user->id)->whereIn('uuid', $ids)->orderBy('id')->lockForUpdate()->get()->keyBy('uuid');
             foreach ($ids as $id) {
-                $this->assets->attach($user, $brand, $media[$id]->id);
+                $asset = $media->get($id);
+                if (! $asset || ! $asset->isReady() || $asset->kind !== 'image' || $asset->mime !== $mime || $asset->width !== $width || $asset->height !== $height) {
+                    throw ValidationException::withMessages(['media_ids' => ['Cada archivo debe ser propio, estar listo y coincidir con el formato y dimensiones de la revisión exportada.']]);
+                }
             }
 
-            return DesignExport::create(['user_id' => $user->id, 'brand_id' => $brand->id, 'design_id' => $design->id,
+            return DesignExport::create(['user_id' => $user->id, 'brand_id' => $design->brand_id, 'design_id' => $design->id,
                 'revision' => (int) $data['revision'], 'format' => $data['format'], 'pages' => $pages, 'media_ids' => $ids,
                 'options' => ['scale' => (float) ($data['scale'] ?? 1), 'transparent' => (bool) ($data['transparent'] ?? false), 'quality' => (float) ($data['quality'] ?? 1)] + $frameOptions, 'status' => 'ready']);
-        });
+        }, attempts: 3);
     }
 
     public function list(User $user, Design $design): Collection
@@ -165,6 +162,43 @@ class StudioExports
         ];
     }
 
+    private function readyMedia(User $user, DesignExport $export): Collection
+    {
+        $ids = $export->media_ids ?? [];
+        $media = MediaAsset::ownedBy($user)->whereIn('uuid', $ids)->where('status', MediaAsset::STATUS_READY)->orderBy('id')->get();
+        Ownership::ensure($media->count() === count($ids));
+
+        return $media;
+    }
+
+    public function saveResources(User $user, DesignExport $export): void
+    {
+        $export = $this->owned($user, $export);
+        if ($export->status !== 'ready' || empty($export->media_ids)) {
+            throw ValidationException::withMessages(['export' => ['La exportación aún no contiene archivos listos para guardar.']]);
+        }
+        $brand = Brand::ownedBy($user)->findOrFail($export->brand_id);
+        DB::transaction(function () use ($user, $brand, $export) {
+            foreach ($this->readyMedia($user, $export) as $asset) {
+                $this->assets->attach($user, $brand, $asset->id);
+            }
+        }, attempts: 3);
+    }
+
+    public function createWebPost(User $user, DesignExport $export, array $data): Post
+    {
+        $data = PublicId::resolveFields($data, Post::ownedBy($user), ['post_id']);
+
+        return $this->createPost($user, $export, PostRequest::internalPayload($user, $data));
+    }
+
+    public function sourcePost(User $user, Design $design, string $postId): ?string
+    {
+        return Post::ownedBy($user)->where('brand_id', $design->brand_id)->where('uuid', $postId)
+            ->whereHas('designExport', fn ($query) => $query->where('design_id', $design->id)->where('brand_id', $design->brand_id))
+            ->value('uuid');
+    }
+
     public function createPost(User $user, DesignExport $export, array $data = []): Post
     {
         $export = $this->owned($user, $export);
@@ -172,9 +206,7 @@ class StudioExports
             throw ValidationException::withMessages(['export' => ['La exportación todavía no contiene archivos publicables listos.']]);
         }
         $brand = Brand::ownedBy($user->id)->findOrFail($export->brand_id);
-        foreach ($export->media_ids as $id) {
-            $this->assets->ownedByUuid($user, $brand, $id);
-        }
+        $this->readyMedia($user, $export);
         $data = Validator::make($data, [
             'text' => ['missing_with:post_id', 'nullable', 'string', 'max:100000'],
             'targets' => ['missing_with:post_id', 'array'],

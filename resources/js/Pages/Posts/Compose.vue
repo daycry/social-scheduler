@@ -1,4 +1,5 @@
 <script setup>
+import { providePickerUploads } from '@/Composables/useResourceUploads';
 import ComposerLayout from '@/Layouts/ComposerLayout.vue';
 import ComposerHeader from '@/Components/Composer/ComposerHeader.vue';
 import NetworkPicker from '@/Components/Composer/NetworkPicker.vue';
@@ -21,6 +22,7 @@ import { composeProps } from './compose-props';
 const props = defineProps(composeProps);
 
 // El estado vive en `useComposer` y se comparte con los componentes por provide/inject.
+providePickerUploads();
 provideAiStatus();
 const { submit, form } = useComposer(props);
 </script>

@@ -8,6 +8,8 @@ use Illuminate\Support\Facades\Route;
 
 // Loaded by routes/studio.php and inherits the web middleware.
 Route::middleware(['auth', 'verified'])->prefix('studio/designs/{design}')->whereUuid('design')->group(function () {
+    Route::get('shared/resources', [StudioController::class, 'sharedResources'])->name('studio.shared.resources');
+    Route::get('shared/assets/{media}/thumbnail', [StudioController::class, 'sharedThumbnail'])->whereUuid('media')->name('studio.shared.thumbnail');
     Route::get('shared/assets/{media}', [StudioController::class, 'sharedAsset'])->whereUuid('media')->name('studio.shared.asset');
     Route::get('shared/fonts/{font}', [StudioController::class, 'sharedFont'])->whereUuid('font')->name('studio.shared.font');
     Route::get('collab', [StudioCollabController::class, 'state'])->name('studio.collab.state');

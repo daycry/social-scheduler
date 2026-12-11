@@ -6,48 +6,22 @@ import BaseDialog from '@/Components/BaseDialog.vue';
 import MediaThumbnail from '@/Components/MediaThumbnail.vue';
 import { useResourcePage } from '@/Composables/useResourcePage';
 import { studioRequest } from '@/Studio/api';
-import { fieldErrorDetails, uploadMedia } from '@/lib/http';
-import { resourceQueue } from '@/lib/resourceQueue';
-import { treeKey, selectResources } from '@/lib/resourceTree';
+import { useResourceUploads } from '@/Composables/useResourceUploads';
+import ResourceUploadRows from './ResourceUploadRows.vue';
+import { useResourceTree } from '@/Composables/useResourceTree';
+import { selectResources } from '@/lib/resourceTree';
 import ResourceDetail from './ResourceDetail.vue';
 import ResourceFilters from './ResourceFilters.vue';
 import FolderBranch from './FolderBranch.vue';
 
 const props = defineProps({ brand: Object, initial: Object, filters: Object });
 const selected = ref(props.filters.scope === 'unclassified' ? 'unclassified' : (props.filters.folder_id ?? 'root'));
-const focused = ref(selected.value);
 const selectedFolder = computed(() => (['root', 'unclassified'].includes(selected.value) ? null : selected.value));
 const unclassified = computed(() => selected.value === 'unclassified');
 const folders = ref(props.initial.folders ?? []);
 const breadcrumb = ref(props.initial.path ?? []);
-const nodes = computed(() => [
-    { id: 'root', name: 'Raíz de la marca', parent: null },
-    ...folders.value.map((f) => ({ id: f.id, name: f.name, parent: f.parent_id ?? 'root' })),
-    { id: 'unclassified', name: 'Sin clasificar', parent: null },
-]);
-const folderName = (id) => nodes.value.find((n) => n.id === (id ?? 'root'))?.name ?? 'Carpeta';
-const ancestors = (id) => {
-    const names = [];
-    let node = nodes.value.find((n) => n.id === id);
-    while (node && names.length < 7) {
-        names.unshift(node);
-        node = nodes.value.find((n) => n.id === node.parent);
-    }
-    return names;
-};
-const path = (id) =>
-    ancestors(id)
-        .map((node) => node.name)
-        .join(' / ');
-const expanded = reactive(new Set(['root']));
-for (
-    let node = nodes.value.find((n) => n.id === selected.value);
-    node?.parent;
-    node = nodes.value.find((n) => n.id === node.parent)
-)
-    expanded.add(node.parent);
-const tree = ref(null),
-    input = ref(null);
+const { nodes, folderName, ancestors, path, expanded, tree, focused, focusNode, toggle, keydown } = useResourceTree(folders, selected, select, true);
+const input = ref(null);
 const mode = ref('grid'),
     draggedOver = ref(null),
     message = ref(''),
@@ -100,10 +74,6 @@ function formatBytes(bytes) {
     return formatter.format(value) + ' ' + units[unit];
 }
 const change = (data) => studioRequest('POST', route('brands.resources.action', props.brand.id), data);
-function focusNode(id) {
-    focused.value = id;
-    nextTick(() => tree.value?.querySelector('[data-node="' + id + '"]')?.focus());
-}
 let refreshAfterChange = false;
 let linkedSinceRefresh = new Set();
 function refreshView(retain = false) {
@@ -126,68 +96,16 @@ function select(id) {
         refreshView();
     }
 }
-function toggle(id) {
-    if (expanded.has(id)) expanded.delete(id);
-    else expanded.add(id);
-    focusNode(id);
-}
-let buffer = '',
-    lastKey = 0;
-function keydown(event) {
-    if (event.ctrlKey || event.altKey || event.metaKey) return;
-    let key = event.key;
-    if (key === 'Enter' || key === ' ') {
-        event.preventDefault();
-        select(focused.value);
-        return;
-    }
-    if (key.length === 1) {
-        buffer = Date.now() - lastKey < 600 ? buffer + key : key;
-        lastKey = Date.now();
-        key = buffer;
-    } else if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(key)) return;
-    event.preventDefault();
-    focusNode(treeKey(nodes.value, expanded, focused.value, key));
-}
-
 const rows = reactive([]);
 const statusText = computed(() => {
     const listStatus = loading.value ? 'Cargando recursos…' : hasFilters.value ? assets.value.length + ' archivos visibles.' : '';
     const queueError = rows.findLast((row) => row.error)?.error;
     return [error.value || message.value || listStatus, queueError].filter(Boolean).join(' ');
 });
-let uploadsChanged = false;
-const queue = resourceQueue(
-    rows,
-    async (file, options, folder) => {
-        const asset = await uploadMedia(file, {
-            ...options,
-            storeUrl: route('brands.resources.upload', {
-                brand: props.brand.id,
-                ...(folder ? { folder_id: folder } : {}),
-            }),
-            errorDetails: fieldErrorDetails,
-        });
-        uploadsChanged = true;
-        return asset;
-    },
-    async (asset, folder) => {
-        await change({ action: 'attach', media_id: asset.id, parent_id: folder });
-        linkedSinceRefresh.add(asset.id);
-        uploadsChanged = true;
-        message.value = 'Archivo añadido a ' + folderName(folder) + '.';
-    },
-    async (id) => {
-        await studioRequest('DELETE', route('media.destroy', id));
-        uploadsChanged = true;
-    },
-    async () => {
-        if (uploadsChanged) {
-            uploadsChanged = false;
-            await refreshView(true);
-        }
-    },
-);
+const queue = useResourceUploads(rows, props.brand.id, (asset, folder) => {
+    linkedSinceRefresh.add(asset.id);
+    message.value = 'Archivo añadido a ' + folderName(folder) + '.';
+}, () => refreshView(true));
 async function enqueue(files, folder) {
     try {
         await queue.add(Array.from(files), folder);
@@ -596,6 +514,7 @@ onBeforeUnmount(() => {
                 <h2 class="mb-2 font-semibold">Carpetas</h2>
                 <ul ref="tree" role="tree" aria-label="Carpetas de Recursos" @keydown="keydown">
                     <FolderBranch
+                        movable
                         :nodes="nodes"
                         :level="1"
                         :expanded="expanded"
@@ -667,32 +586,7 @@ onBeforeUnmount(() => {
                         @change="uploadInput"
                     />
                 </div>
-                <ul v-if="rows.length" aria-label="Subidas" class="card divide-y divide-control-border p-3">
-                    <li v-for="(row, i) in rows" :key="i" class="flex flex-wrap items-center gap-2 py-2 text-sm"
-                        ><span class="min-w-0 flex-1 break-all"
-                            >{{ row.file.name }} · {{ folderName(row.destination) }}</span
-                        ><span>{{ row.state }}</span>
-                        <progress
-                            v-if="row.state === 'subiendo'"
-                            :aria-label="'Progreso de ' + row.file.name"
-                            :value="row.progress"
-                            max="100"
-                            class="max-w-20"
-                        />
-                        <button
-                            v-if="['pendiente', 'subiendo'].includes(row.state)"
-                            class="link"
-                            @click="queue.cancel(row)"
-                            >Cancelar</button
-                        >
-                        <button v-if="['error', 'cancelado'].includes(row.state)" class="link" @click="queue.retry(row)"
-                            >Reintentar</button
-                        >
-                        <span v-if="row.error" class="w-full break-words text-danger">{{
-                            row.error
-                        }}</span>
-                    </li>
-                </ul>
+                <ResourceUploadRows :rows="rows" :folder-name="folderName" :queue="queue" />
                 <ResourceFilters
                     :filters="filters"
                     :active="hasFilters"

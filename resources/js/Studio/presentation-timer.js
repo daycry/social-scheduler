@@ -11,18 +11,20 @@ export function createPresentationTimer({
     let volume = .4, muted = false, visible = true, musicId = null;
     // Copy only the small authorized descriptor needed by this session. Never retain DTOs.
     const music = new Map();
-    for (const asset of Array.isArray(assets) ? assets : []) {
+    function register(asset) {
         if (!asset || !isPublicId(asset.id) || asset.kind !== 'audio'
             || asset.status !== 'listo' || typeof asset.audio_codec !== 'string' || !asset.audio_codec.trim()
-            || !Number.isFinite(asset.duration) || asset.duration <= 0) continue;
+            || !Number.isFinite(asset.duration) || asset.duration <= 0) return false;
         const source = asset.studio_url ?? asset.preview_url;
-        if (typeof source !== 'string') continue;
+        if (typeof source !== 'string') return false;
         const match = /^\/brands\/([^/]+)\/studio\/assets\/([^/]+)\/file(?![\s\S])/.exec(source);
-        if (!match || !isPublicId(match[1]) || match[2] !== asset.id) continue;
+        if (!match || !isPublicId(match[1]) || match[2] !== asset.id) return false;
         if (!music.has(asset.id)) music.set(asset.id, Object.freeze({ id: asset.id,
             name: typeof asset.name === 'string' ? asset.name : `Audio ${asset.id}`, source }));
+        return true;
     }
-    const musicOptions = Object.freeze([...music.values()].map(({ id, name }) => Object.freeze({ id, name })));
+    for (const asset of Array.isArray(assets) ? assets : []) register(asset);
+    const options = () => Object.freeze([...music.values()].map(({ id, name }) => Object.freeze({ id, name })));
     let activeAudio = null, audioGeneration = 0;
     const currentRemaining = () => status === 'running'
         ? Math.max(0, startedRemaining - Math.max(0, now() - startedAt)) : remainingMs;
@@ -33,7 +35,7 @@ export function createPresentationTimer({
             ? `${pad(Math.floor(seconds / 3600))}:${pad(Math.floor(seconds / 60) % 60)}:${pad(seconds % 60)}`
             : `${pad(Math.floor(seconds / 60))}:${pad(seconds % 60)}`;
         return Object.freeze({ durationMs, remainingMs: remaining, elapsedMs: durationMs - remaining,
-            status, label, musicId, musicOptions, volume, muted, visible });
+            status, label, musicId, musicOptions: options(), volume, muted, visible });
     }
     const publish = () => { if (status !== 'disposed') onChange(snapshot()); };
     function release(node, errorListener) {
@@ -118,6 +120,11 @@ export function createPresentationTimer({
             const playing = playMusic(); schedule(); publish(); await playing;
         },
         pause, reset,
+        async chooseMusic(asset) {
+            if (status === 'disposed') return;
+            if (!register(asset)) throw new RangeError('Audio no autorizado.');
+            await this.setMusic(asset.id);
+        },
         async setMusic(id) {
             if (status === 'disposed') return;
             if (id !== null && !music.has(id)) throw new RangeError('Audio no autorizado.');

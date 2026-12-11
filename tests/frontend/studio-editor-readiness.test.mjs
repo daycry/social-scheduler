@@ -39,7 +39,7 @@ async function mountPendingEditor({ compile = compileTimeline, request, player, 
     const listeners = new Map();
     let resolveCanvas, canvasOptions;
     const canvasPromise = new Promise(resolve => { resolveCanvas = resolve; });
-    const dependencies = { ...vue, ...documentCore, useStudioHistory, useStudioSave, useTimelineEditing, useEditorDialogs, useEditorPanels, onTabsKeydown, useEditorLibrary,
+    const dependencies = { providePickerUploads() {}, ...vue, ...documentCore, useStudioHistory, useStudioSave, useTimelineEditing, useEditorDialogs, useEditorPanels, onTabsKeydown, useEditorLibrary,
         usePresentation, useEditorDesignOperations, studioRequest: request,
         useTimelinePlayback: options => useTimelinePlayback(options, {
             compile, createPreview: player?.create,
@@ -102,6 +102,23 @@ async function mountPendingEditor({ compile = compileTimeline, request, player, 
     }
     return { state, props, view, complete, selections, loaded, listeners, released, detach, async close() { await complete(); detach(); } };
 }
+
+test('el cambio de capa espera a que termine el reemplazo de la foto', async () => {
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    const editor = await mountPendingEditor({ media: { replacePhoto: () => pending } });
+    try {
+        await editor.complete();
+        const replacement = editor.state.action('replacePhoto', { id: 'foto' });
+        assert.equal(editor.view().panel.props.inert, true);
+        release();
+        await replacement;
+        assert.equal(editor.view().panel.props.inert, false);
+    } finally {
+        release();
+        editor.detach();
+    }
+});
 
 test('saved layers remain inaccessible until the canvas adapter is ready, then the same chart is selectable', async () => {
     const editor = await mountPendingEditor();

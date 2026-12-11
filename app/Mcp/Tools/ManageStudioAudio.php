@@ -63,15 +63,15 @@ class ManageStudioAudio extends SchedulerTool
         $brand = $this->brandFrom($request, $user);
         $audio = app(StudioAudio::class);
         if ($data['action'] === 'start') {
-            return $audio->start($user, $brand, array_intersect_key($data, array_flip(['name', 'mime', 'size'])), true);
+            return $audio->start($user, $brand, array_intersect_key($data, array_flip(['name', 'mime', 'size'])));
         }
         if ($data['action'] === 'list') {
-            return $audio->listing($user, $brand, array_intersect_key($data, array_flip(['query', 'page', 'per_page'])), true);
+            return $audio->listing($user, $brand, array_intersect_key($data, array_flip(['query', 'page', 'per_page'])));
         }
         if ($data['action'] === 'import_url') {
             $asset = $audio->importFromUrl($user, $brand, $data['url'], $data['name'] ?? null);
 
-            return ['asset' => $audio->present($brand, $asset, true)];
+            return ['asset' => $audio->present($brand, $asset)];
         }
         $mediaId = $this->owned(MediaAsset::class, $user, $data['media_id'], 'media_id', 'Recurso', masculine: true)->id;
         try {
@@ -81,6 +81,6 @@ class ManageStudioAudio extends SchedulerTool
             abort(503, $e->getMessage());
         }
 
-        return ['asset' => $audio->present($brand, $asset, true)];
+        return ['asset' => $audio->present($brand, $asset)];
     }
 }

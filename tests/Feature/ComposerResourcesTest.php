@@ -35,7 +35,7 @@ test('la segunda publicación conserva el orden y distingue los adjuntos disponi
     MediaAsset::where('uuid', $id)->update(['thumbnail_etag' => hash('sha256', 'póster de prueba')]);
     ($this->draft)($this->brand, [$id]);
     $this->postJson(route('brands.posts.resources.store', $this->brand), ['media_id' => $id])->assertCreated();
-    $this->getJson(route('studio.assets.index', $this->brand))->assertOk()->assertJsonCount(1, 'assets')->assertJsonPath('assets.0.id', $id);
+    $this->getJson(route('brands.resources.index', [$this->brand, 'scope' => 'studio']))->assertOk()->assertJsonCount(1, 'media')->assertJsonPath('media.0.id', $id);
     $previous = MediaAsset::factory()->for($this->owner)->create();
     $second = ($this->draft)($this->brand, [$previous->uuid]);
     $this->put(route('posts.update', $second), ['schedule' => false, 'media' => [$previous->uuid, $id]])->assertSessionHasNoErrors();
@@ -63,7 +63,7 @@ test('el adjunto conserva la URL de su miniatura al verlo antes y después de el
     $this->getJson(route('media.show', $asset))->assertJsonPath('asset.thumbnail_url', $url);
     $this->postJson(route('brands.posts.resources.store', $this->brand), ['media_id' => $asset->uuid])
         ->assertCreated()->assertJsonPath('asset.thumbnail_url', $url);
-    $this->getJson(route('studio.assets.index', $this->brand))->assertJsonPath('assets.0.thumbnail_url', $url);
+    $this->getJson(route('brands.resources.index', [$this->brand, 'scope' => 'studio']))->assertJsonPath('media.0.thumbnail_url', $url);
     $this->get(route('posts.edit', $draft))->assertInertia(fn (Assert $page) => $page
         ->where('post.media.0.in_resources', true)->where('post.media.0.thumbnail_url', $url));
     $this->actingAs(User::factory()->create())->get($url, $headers)->assertNotFound();
@@ -92,7 +92,7 @@ test('el compositor rechaza recursos exclusivos de otra marca del mismo propieta
     $other = Brand::factory()->for($this->owner)->create();
     $asset = MediaAsset::factory()->for($this->owner)->create();
     $this->postJson(route('studio.assets.store', $other), ['media_id' => $asset->uuid])->assertCreated();
-    $this->getJson(route('studio.assets.index', $this->brand))->assertJsonCount(0, 'assets');
+    $this->getJson(route('brands.resources.index', [$this->brand, 'scope' => 'studio']))->assertJsonCount(0, 'media');
     $this->getJson(route('studio.assets.file', [$this->brand, $asset->uuid]))->assertNotFound();
     $draft = ($this->draft)($this->brand);
     if ($operation === 'vincular') {
@@ -110,7 +110,7 @@ test('el compositor rechaza recursos exclusivos de otra marca del mismo propieta
     }
     expect($draft->media()->count())->toBe(0)->and(StudioAsset::count())->toBe(1);
     $this->actingAs(User::factory()->create())->postJson(route('brands.posts.resources.store', $this->brand), ['media_id' => $asset->uuid])->assertNotFound();
-    $this->getJson(route('studio.assets.index', $other))->assertNotFound();
+    $this->getJson(route('brands.resources.index', [$other, 'scope' => 'studio']))->assertNotFound();
 })->with(['vincular', 'adjuntar', 'crear', 'destino', 'portada']);
 
 test('al editar, los adjuntos exclusivos de un destino también indican su disponibilidad en Recursos', function () {

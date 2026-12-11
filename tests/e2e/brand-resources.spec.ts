@@ -342,6 +342,103 @@ test.describe('Recursos de la marca', { tag: '@responsive' }, () => {
         await expectNoOverflow(page);
     });
 
+    for (const context of ['compositor', 'Identidad', 'Estudio']) {
+        test(context + ' busca, pagina y elige por teclado en la misma subcarpeta', async ({ page }) => {
+            await page.goto(base);
+            await folder(page, 'Campañas');
+            await page.getByRole('treeitem', { name: 'Campañas', exact: true }).press('Enter');
+            await folder(page, 'Verano');
+            artisan(
+                '$b=App\\Models\\Brand::withoutUserScope()->where("uuid","' + brand + '")->firstOrFail();' +
+                '$folder=App\\Models\\ResourceFolder::ownedBy($b->user_id)->where("brand_id",$b->id)->where("name","Verano")->firstOrFail();' +
+                'foreach(range(1,50) as $i){ $m=App\\Models\\MediaAsset::factory()->create(["user_id"=>$b->user_id,"original_name"=>sprintf("Cartel-%02d.jpg",$i)]);' +
+                'App\\Models\\Studio\\StudioAsset::create(["user_id"=>$b->user_id,"brand_id"=>$b->id,"media_asset_id"=>$m->id,"folder_id"=>$folder->id]); }',
+            );
+            let opener;
+            if (context === 'Estudio') {
+                await page.goto('/studio?brand_id=' + brand);
+                await page.getByRole('button', { name: 'Nuevo diseño', exact: true }).click();
+                const create = page.getByRole('dialog', { name: 'Nuevo diseño' });
+                await create.getByLabel('Nombre', { exact: true }).fill('Verano');
+                await create.getByRole('button', { name: 'Crear diseño' }).click();
+                await page.getByRole('tab', { name: 'Recursos', exact: true }).click();
+            } else if (context === 'Identidad') {
+                await page.goto('/brands/' + brand + '?tab=identity');
+                opener = page.getByRole('group', { name: 'Logotipos de marca' }).getByRole('button', { name: 'Elegir de Recursos' });
+                await opener.click();
+            } else {
+                await page.goto('/brands/' + brand + '/posts/create');
+                await page.getByRole('button', { name: 'Añadir archivos', exact: true }).click();
+                opener = page.getByRole('button', { name: 'Elegir de Recursos', exact: true });
+                await opener.click();
+            }
+            const picker = context === 'Estudio'
+                ? page.getByRole('tabpanel', { name: 'Recursos', exact: true })
+                : page.getByRole('dialog', { name: 'Elegir de Recursos' });
+            const campaign = picker.getByRole('treeitem', { name: 'Campañas', exact: true });
+            await campaign.focus();
+            await campaign.press('ArrowRight');
+            await campaign.press('ArrowRight');
+            const summer = picker.getByRole('treeitem', { name: 'Verano', exact: true });
+            await expect(summer).toBeFocused();
+            await summer.press('Enter');
+            await expect(summer).toHaveAttribute('aria-selected', 'true');
+            const kind = picker.getByLabel('Tipo', { exact: true });
+            const values = await kind.locator('option').evaluateAll(options => options.map(o => (o as HTMLOptionElement).value));
+            expect(values).toEqual(context === 'Estudio' ? ['', 'image', 'video', 'audio'] : context === 'Identidad' ? ['image'] : ['', 'image', 'video']);
+            await picker.getByLabel(context === 'Estudio' ? 'Subir recursos de marca' : 'Subir archivos a la carpeta').setInputFiles({
+                name: 'Cartel-Z.png', mimeType: 'image/png', buffer: readFileSync('tests/Fixtures/images/astronaut.png'),
+            });
+            await expect(picker.getByRole('list', { name: 'Subidas' })).toContainText('listo');
+            await picker.getByLabel('Orden', { exact: true }).selectOption('name');
+            const searched = page.waitForResponse(r => r.url().includes('search=Cartel') && r.ok());
+            await picker.getByRole('searchbox').fill('Cartel');
+            await searched;
+            const choose = picker.getByRole('button', { name: 'Añadir Cartel-Z.png', exact: true });
+            await expect(choose).toHaveCount(0);
+            await picker.getByRole('button', { name: 'Cargar más' }).press('Enter');
+            await expect(choose).toBeVisible();
+            await expectNoOverflow(page);
+            await choose.press('Enter');
+            if (opener) await expect(opener).toBeFocused();
+            if (context === 'compositor') await expect(postMediaSection(page)).toContainText('Cartel-Z.png');
+            if (context === 'Identidad') await expect(page.getByRole('group', { name: 'Logotipos de marca' })).toContainText('Cartel-Z.png');
+            if (context === 'Estudio') {
+                await expect(page.getByTestId('studio-layer')).toContainText('Cartel-Z.png');
+                await page.getByRole('button', { name: 'Guardar ahora', exact: true }).click();
+                await expect(page.getByTestId('studio-save-status')).toHaveText('Guardado');
+                await page.reload();
+                await expect(page.getByTestId('studio-layer')).toHaveCount(1);
+            }
+        });
+    }
+
+    test('el compositor y el panel del Estudio consultan la misma URL de Recursos con los mismos filtros', async ({ page }) => {
+        const queries: URL[] = [];
+        for (const scope of ['picker', 'studio']) {
+            if (scope === 'picker') {
+                await page.goto('/brands/' + brand + '/posts/create');
+                await page.getByRole('button', { name: 'Añadir archivos', exact: true }).click();
+                await page.getByRole('button', { name: 'Elegir de Recursos', exact: true }).click();
+            } else {
+                await page.goto('/studio?brand_id=' + brand);
+                await page.getByRole('button', { name: 'Nuevo diseño', exact: true }).click();
+                await page.getByRole('dialog', { name: 'Nuevo diseño' }).getByRole('button', { name: 'Crear diseño' }).click();
+                await page.getByRole('tab', { name: 'Recursos', exact: true }).click();
+            }
+            const panel = scope === 'picker' ? page.getByRole('dialog', {name: 'Elegir de Recursos'}) : page.getByRole('tabpanel', {name: 'Recursos'});
+            await panel.getByLabel('Tipo', {exact: true}).selectOption('image');
+            const query = page.waitForResponse(r => new URL(r.url()).searchParams.get('search') === 'Cartel' && r.ok());
+            await panel.getByRole('searchbox').fill('Cartel');
+            const url = new URL((await query).url());
+            expect(url.pathname).toBe('/brands/' + brand + '/resources');
+            expect(Object.fromEntries(url.searchParams)).toEqual({scope, kind: 'image', search: 'Cartel'});
+            url.searchParams.delete('scope');
+            queries.push(url);
+        }
+        expect(queries[0].href).toBe(queries[1].href);
+    });
+
     test('mil recursos entregan una página al gestor y al selector', async ({ page }) => {
         artisan(
             ' $b=App\\Models\\Brand::withoutUserScope()->where("uuid","' +
@@ -362,10 +459,10 @@ test.describe('Recursos de la marca', { tag: '@responsive' }, () => {
         await page.getByRole('button', { name: 'Añadir archivos', exact: true }).click();
         await page.getByRole('button', { name: 'Elegir de Recursos', exact: true }).click();
         const dialog = page.getByRole('dialog', { name: 'Elegir de Recursos' });
-        await expect(dialog.getByRole('listitem')).toHaveCount(50);
+        await expect(dialog.getByRole('list', { name: 'Archivos de la carpeta' }).getByRole('listitem')).toHaveCount(50);
         await dialog.getByRole('button', { name: 'Cargar más' }).click();
-        await expect(dialog.getByRole('listitem')).toHaveCount(100);
-        expect(new Set(await dialog.getByRole('listitem').allTextContents()).size).toBe(100);
+        await expect(dialog.getByRole('list', { name: 'Archivos de la carpeta' }).getByRole('listitem')).toHaveCount(100);
+        expect(new Set(await dialog.getByRole('list', { name: 'Archivos de la carpeta' }).getByRole('listitem').allTextContents()).size).toBe(100);
         await expectNoOverflow(page);
     });
 });

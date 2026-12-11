@@ -1,9 +1,9 @@
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 
 const targetMediaItem = (id) => ({ id, alt: '', cover_id: null });
 
 /** Trabaja con el formulario reactivo del compositor y refs para el post y la configuración de medios. */
-export function useComposerMedia({ form, post, brand, initialMedia = [], mediaMetaSource, altMaxSource }) {
+export function useComposerMedia({ form, post, initialMedia = [], mediaMetaSource, altMaxSource }) {
     // Metadatos de la media elegida (para mostrar nombre/duración y la previsualización).
     const mediaItems = ref([...(post.value?.media ?? initialMedia)]);
     // Archivos que solo usa un destino o que se quitaron de la media común.
@@ -82,59 +82,14 @@ export function useComposerMedia({ form, post, brand, initialMedia = [], mediaMe
         if (removed) unlinkRemovedTargetMedia(target, [removed.id]);
     };
     // La media propia del destino también se elige entre los Recursos de la marca.
-    const libraryItems = ref([]);
-    const libraryState = ref('idle'); // idle | loading | ready | error
-    let libraryRequest;
-    watch(
-        () => brand.value.id,
-        () => {
-            libraryRequest?.abort();
-            libraryItems.value = [];
-            libraryState.value = 'idle';
-        },
-        { flush: 'sync' },
-    );
-    onBeforeUnmount(() => libraryRequest?.abort());
-    const loadLibrary = async () => {
-        if (libraryState.value === 'loading' || libraryState.value === 'ready') return;
-        const current = new AbortController();
-        libraryRequest = current;
-        libraryState.value = 'loading';
-        try {
-            const response = await fetch(route('studio.assets.index', brand.value.id), {
-                signal: current.signal,
-                credentials: 'same-origin',
-                headers: { Accept: 'application/json' },
-            });
-            if (!response.ok) throw new Error(String(response.status));
-            const { assets } = await response.json();
-            if (current.signal.aborted) return;
-            libraryItems.value = assets
-                .filter((asset) => ['image', 'video'].includes(asset.kind))
-                .map((asset) => ({ ...asset, in_resources: true }));
-            // El derivado puede haberse generado después de abrir la publicación.
-            const thumbnails = new Map(libraryItems.value.map((asset) => [asset.id, asset.thumbnail_url]));
-            for (const attached of [...mediaItems.value, ...extraAssets.value]) {
-                const url = thumbnails.get(attached.id);
-                if (url) attached.thumbnail_url = url;
-            }
-            libraryState.value = 'ready';
-        } catch {
-            if (!current.signal.aborted) libraryState.value = 'error';
-        }
+    const addTargetMedia = (target, asset) => {
+        if (!asset || target.media.some(item => item.id === asset.id)) return;
+        const known = mediaById(asset.id);
+        if (known) Object.assign(known, asset);
+        else extraAssets.value.push(asset);
+        target.media.push(targetMediaItem(asset.id));
     };
-    const addTargetMedia = (target, id) => {
-        if (!id || target.media.some((m) => m.id === id)) return;
-        const asset = addableMedia(target).find((item) => item.id === id);
-        if (!asset) return;
-        if (!mediaById(id)) extraAssets.value.push(asset);
-        target.media.push(targetMediaItem(id));
-    };
-    // Archivos que se pueden añadir a la media propia de un destino: los de la común y los de la biblioteca que aún no están en su lista.
-    const addableMedia = (target) =>
-        [...mediaItems.value, ...libraryItems.value.filter((m) => !mediaItems.value.some((x) => x.id === m.id))].filter(
-            (m) => !target.media?.some((x) => x.id === m.id),
-        );
+    const addableMedia = (target) => mediaItems.value.filter(asset => !target.media?.some(item => item.id === asset.id));
 
     return {
         mediaItems,
@@ -153,7 +108,5 @@ export function useComposerMedia({ form, post, brand, initialMedia = [], mediaMe
         removeTargetMedia,
         addTargetMedia,
         addableMedia,
-        loadLibrary,
-        libraryState,
     };
 }

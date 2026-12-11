@@ -270,3 +270,13 @@ for (const action of ['replace', 'reset', 'dispose']) {
         assert.equal(old.src, ''); assert.equal(old.listeners.size, 0); h.timer.dispose();
     });
 }
+
+test('permite elegir audio privado al consultar Recursos durante la presentación', async () => {
+    const { timer } = harness();
+    await timer.chooseMusic(asset(1));
+    assert.deepEqual(timer.snapshot().musicOptions, [{ id: uuid(1), name: 'Track 1' }]);
+    assert.equal(timer.snapshot().musicId, uuid(1));
+    await assert.rejects(timer.chooseMusic(asset(2, { kind: 'video' })));
+    assert.equal(timer.snapshot().musicId, uuid(1));
+    timer.dispose();
+});

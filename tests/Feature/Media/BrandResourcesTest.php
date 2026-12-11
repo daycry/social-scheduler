@@ -95,7 +95,7 @@ test('mil vínculos con empates se recorren entre canales con cursor ligado al �
         StudioAsset::insert($chunk->map(fn ($m) => ['user_id' => $this->owner->id, 'brand_id' => $this->brand->id, 'media_asset_id' => $m->id])->values()->all());
     }
     $this->get($this->base)->assertInertia(fn (AssertableInertia $page) => $page->component('Resources/Index')->has('initial.media', 50)->where('initial.has_more', true));
-    $this->getJson($this->base.'?scope=picker')->assertOk()->assertJsonCount(50, 'media')->assertJsonMissingPath('folders');
+    $this->getJson($this->base.'?scope=picker')->assertOk()->assertJsonCount(50, 'media')->assertJsonStructure(['folders'])->assertJsonMissingPath('quota')->assertJsonMissingPath('path');
     $first = $this->getJson($this->base.'?sort=name')->assertOk()->assertJsonCount(50, 'media')->json();
     $this->withToken($this->owner->createToken('test', ['media:read'])->plainTextToken);
     $api = '/api/v1/media?brand_id='.$this->brand->uuid.'&sort=name';
@@ -153,7 +153,7 @@ test('el backfill es repetible y conserva el vínculo anterior', function () {
         ->and(StudioAsset::where('media_asset_id', $media->id)->value('folder_id'))->not->toBeNull();
 });
 
-test('el selector conserva la vista previa de marca y busca nombres literales en todas las carpetas', function () {
+test('el selector conserva la vista previa de marca y busca nombres literales en todas las carpetas', function (string $scope) {
     foreach (['0_% real', '100 cosas', '0x3'] as $name) {
         $asset = MediaAsset::factory()->for($this->owner)->create(['original_name' => $name]);
         StudioAsset::create(['brand_id' => $this->brand->id, 'media_asset_id' => $asset->id]);
@@ -161,14 +161,15 @@ test('el selector conserva la vista previa de marca y busca nombres literales en
     $asset = MediaAsset::where('original_name', '0_% real')->firstOrFail();
     $folder = ($this->folder)('Históricos');
     ($this->action)('move_media', ['media_id' => $asset->uuid, 'parent_id' => $folder])->assertOk();
-    $this->getJson($this->base.'?scope=picker&search=0_%25')->assertOk()->assertJsonCount(1, 'media')
-        ->assertJsonPath('media.0.preview_url', route('studio.assets.file', [$this->brand, $asset->uuid], false));
-    $this->getJson($this->base.'?scope=picker&search=0')->assertOk()->assertJsonCount(3, 'media');
+    $this->getJson($this->base."?scope=$scope&folder_id=$folder&search=0_%25")->assertOk()->assertJsonCount(1, 'media')
+        ->assertJsonPath('media.0.folder_id', $folder)->assertJsonPath('media.0.preview_url', route('studio.assets.file', [$this->brand, $asset->uuid], false));
+    $this->getJson($this->base."?scope=$scope&search=0")->assertOk()->assertJsonCount(3, 'media');
+    $this->getJson($this->base."?scope=$scope&folder_id=$folder&min_size=0")->assertOk()->assertJsonCount(3, 'media');
     $pdf = MediaAsset::factory()->for($this->owner)->create(['kind' => 'pdf']);
     StudioAsset::create(['brand_id' => $this->brand->id, 'media_asset_id' => $pdf->id]);
-    $this->getJson($this->base.'?scope=picker&kind=pdf')->assertOk()->assertJsonCount(0, 'media');
+    $this->getJson($this->base."?scope=$scope&kind=pdf")->assertOk()->assertJsonCount(0, 'media');
     $this->getJson($this->base.'?scope=unclassified&folder_id='.$folder)->assertUnprocessable();
-});
+})->with(['picker', 'studio']);
 
 test('renombrar un archivo valida el basename y admite doscientos caracteres', function () {
     $media = MediaAsset::factory()->for($this->owner)->create();
@@ -323,5 +324,23 @@ test('un PUT local que llega después de la poda no vuelve a escribir el archivo
         $disk->assertMissing($asset->path);
     } finally {
         fclose($stream);
+    }
+});
+
+test('el panel del Estudio pagina solo imagen vídeo y audio de la carpeta', function () {
+    $folder = ($this->folder)('Campaña');
+    foreach (['image', 'video', 'audio', 'pdf'] as $kind) {
+        $asset = MediaAsset::factory()->for($this->owner)->create(['kind' => $kind]);
+        ($this->action)('attach', ['media_id' => $asset->uuid, 'parent_id' => $folder])->assertOk();
+    }
+    $url = $this->base.'?scope=studio&folder_id='.$folder;
+    $this->getJson($url)->assertOk()->assertJsonCount(3, 'media')->assertJsonStructure(['folders', 'next_cursor']);
+    $this->getJson($url.'&kind=audio')->assertOk()->assertJsonCount(1, 'media')->assertJsonPath('media.0.kind', 'audio');
+    $this->getJson($this->base.'?scope=picker&folder_id='.$folder)->assertOk()->assertJsonCount(2, 'media');
+});
+
+test('las rutas web antiguas de biblioteca desaparecen', function () {
+    foreach (['studio.assets.index', 'studio.audio.index', 'studio.audio.show', 'studio.audio.store', 'studio.audio.upload', 'studio.audio.complete'] as $name) {
+        expect(Route::has($name))->toBeFalse();
     }
 });

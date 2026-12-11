@@ -3,6 +3,7 @@ import test from 'node:test';
 import { compileScript, parse } from '@vue/compiler-sfc';
 import * as Vue from 'vue';
 import { selectResources } from '../../resources/js/lib/resourceTree.js';
+import { useResourceTree } from '../../resources/js/Composables/useResourceTree.js';
 import { resourceQueue } from '../../resources/js/lib/resourceQueue.js';
 import { readFileSync } from 'node:fs';
 import { setImmediate } from 'node:timers/promises';
@@ -57,7 +58,7 @@ test('la navegación de teclado del árbol recorre solo los nodos visibles', asy
 });
 
 test('el gestor y el selector ofrecen carga incremental y miniaturas derivadas', () => {
-    for (const path of ['Pages/Resources/Index.vue', 'Components/Composer/MediaLibraryPicker.vue']) {
+    for (const path of ['Pages/Resources/Index.vue', 'Pages/Resources/ResourceBrowser.vue']) {
         const source = readFileSync(new URL('../../resources/js/' + path, import.meta.url), 'utf8');
         assert.match(source, /Cargar más/);
         assert.match(source, /MediaThumbnail/);
@@ -117,6 +118,10 @@ function openManager(send, refresh = async () => {}, document = { getElementById
     const deps = {
         ...components,
         document,
+        useResourceTree, ResourceUploadRows: {},
+        useResourceUploads: (rows,brand,linked,idle) => resourceQueue(rows, async file=>({id:file.name}), async (asset,folder)=>{
+            await send('POST','brands.resources.action',{action:'attach', media_id:asset.id, parent_id:folder}); linked(asset,folder);
+        }, async()=>{}, idle),
         selectResources,
         ResourceDetail: {},
         ResourceFilters: {},
@@ -528,7 +533,7 @@ test('los nueve filtros renderizan etiquetas exactas unidas a sus controles', as
     const { renderToString } = await import('vue/server-renderer');
     const template = parse(resourceTemplate('ResourceFilters')).descriptor.template.content;
     const html = await renderToString(
-        Vue.createSSRApp({ template, setup: () => ({ filters: {}, active: false, emit() {} }) }),
+        Vue.createSSRApp({ template, setup: () => ({ fieldId: Vue.useId(), filters: {}, active: false, emit() {} }) }),
     );
     const expected = {
         search: 'Buscar por nombre',
@@ -542,7 +547,8 @@ test('los nueve filtros renderizan etiquetas exactas unidas a sus controles', as
         origin: 'Origen: exportación',
     };
     for (const [field, label] of Object.entries(expected)) {
-        const id = 'resource-' + field;
+        const id = html.match(new RegExp('<label for="([^"]+-' + field + ')">'))?.[1];
+        assert.ok(id, field);
         assert.ok(html.includes('<label for="' + id + '">' + label + '</label>'), label);
         assert.equal(html.match(new RegExp('<(?:input|select) [^>]*\\bid="' + id + '"', 'g'))?.length, 1, id);
     }
@@ -627,4 +633,18 @@ test('el diagnóstico pide solo el primer byte y descarta el cuerpo aunque el se
     assert.equal(new Headers(request.headers).get('Range'), 'bytes=0-0');
     assert.equal(cancelled, true);
     assert.match(vm.playback.value, /códec/);
+});
+
+test('un fallo temporal de validación conserva el audio y reintenta sin subir sus bytes', async () => {
+    let transfers = 0, released = 0;
+    const queue = resourceQueue([], async (_file, options) => {
+        transfers++;
+        options.onInitiated('audio');
+        throw Object.assign(new Error('Validación pendiente'), {resume: async () => ({id:'audio'})});
+    }, async () => {}, async () => { released++; });
+    await queue.add([{name:'voz.wav'}], 'campaña');
+    await queue.retry(queue.rows[0]);
+    assert.equal(queue.rows[0].state,'listo');
+    assert.equal(transfers,1);
+    assert.equal(released,0);
 });

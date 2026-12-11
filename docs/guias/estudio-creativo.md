@@ -3,7 +3,7 @@
 Abre **Estudio** y selecciona la marca en la cabecera. Cada marca conserva sus diseños, carpetas, kit y recursos registrados. Cambiar de marca desde un diseño vuelve al catálogo de la marca elegida.
 
 1. Pulsa **Nuevo diseño**, elige nombre y tamaño, o parte de una de las 14 plantillas originales. Las miniaturas muestran el documento que se creará.
-2. Añade texto, formas o archivos. **Subidos** registra la media en esta marca; un archivo pendiente o ajeno no se puede utilizar.
+2. Añade texto, formas o archivos. En **Recursos**, abre una carpeta de la marca, busca por nombre o filtra por tipo. **Cargar más** continúa la lista. Puedes subir archivos directamente a la carpeta abierta.
 3. Selecciona un objeto en el lienzo o en **Capas**. **Propiedades** permite editar texto, geometría, rellenos, sombras, recorte y filtros. Los grupos y bloqueos se conservan al guardar.
 4. Añade, duplica y ordena páginas. Deshacer/rehacer conserva el documento completo. Los atajos evitan interferir cuando estás escribiendo en un campo o editando texto.
 5. Comprueba **Guardado** antes de cerrar. Si otra sesión adelantó la revisión, se conserva tu trabajo: descarga una copia local o recupera la versión guardada; no se sobrescribe silenciosamente.
@@ -32,7 +32,7 @@ En **Página**, indica el ancho y alto y elige cómo adaptar el contenido: **Aju
 
 **Exportar** permite seleccionar páginas, formato y opciones. PNG/JPEG/WebP generan imágenes reales; SVG incorpora los píxeles de los medios, y PDF reúne las páginas como imágenes de alta calidad. El PDF actual es rasterizado, no un documento vectorial editable.
 
-**Guardar en biblioteca** sube y valida las imágenes. **Usar en publicación** crea un borrador en la marca del diseño con los archivos adjuntos; continúa editándolo en el compositor. No publica automáticamente. La exportación queda vinculada a la revisión que se guardó, aunque el diseño cambie después.
+**Guardar en Recursos** añade las imágenes exportadas a la marca. Para un vídeo o GIF, espera a que el trabajo aparezca como **Lista** y pulsa **Guardar en Recursos** en esa exportación. **Usar en publicación** crea un borrador en la marca del diseño con los archivos adjuntos; continúa editándolo en el compositor. No publica automáticamente. La exportación queda vinculada a la revisión que se guardó, aunque el diseño cambie después.
 
 Vídeos en el lienzo pueden reproducirse y recortarse para preparar un fotograma. Además de los cinco formatos estáticos, hay timeline con mezcla de audio, subtítulos manuales y exportación **MP4 y GIF**. También están hechos la colaboración ([compartir, enlaces, comentarios y versiones](../modulos/estudio.md#colaboración-t-13)), las tipografías propias, la IA creativa ([IA del estudio](../modulos/estudio-ia.md)), los [sitios](../modulos/sitios.md) y la integración de [Canva](../modulos/canva.md). Consulta el [inventario completo](../roadmap/2026-11-03-creative-social-suite/reference-inventory.md), que no declara paridad total, y el [mapa del módulo](../modulos/estudio.md).
 

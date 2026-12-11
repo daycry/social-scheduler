@@ -32,7 +32,7 @@ class ListMedia extends SchedulerTool
         return [
             'brand_id' => $schema->string()->format('uuid')->description('Marca propietaria de la biblioteca'),
             'folder_id' => $schema->string()->format('uuid')->description('Carpeta, en raíz si se omite'),
-            'scope' => $schema->string()->enum(['folder', 'unclassified', 'picker']),
+            'scope' => $schema->string()->enum(['folder', 'unclassified', 'picker', 'studio']),
             'sort' => $schema->string()->enum(['recent', 'name']),
             'date_from' => $schema->string()->format('date')->description('Fecha inicial incluida en la zona de la marca (UTC sin marca)'),
             'date_to' => $schema->string()->format('date')->description('Fecha final incluida en la zona de la marca (UTC sin marca)'),

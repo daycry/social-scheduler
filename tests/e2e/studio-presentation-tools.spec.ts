@@ -124,6 +124,9 @@ test('E2E-29 P3 paused laser pen erase TTL page and blackout compose actual pixe
         await popup.close(); const againPending = page.waitForEvent('popup'); await button(page, 'Abrir audiencia').click();
         const secondPopup = await againPending;
         const secondAudience = secondPopup.locator('body > canvas');
+        await secondPopup.bringToFront();
+        await secondAudience.focus();
+        await expect.poll(() => secondPopup.evaluate(() => document.hasFocus())).toBe(true);
         await secondAudience.dblclick();
         await expect.poll(() => secondAudience.evaluate(n => document.fullscreenElement === n)).toBe(true);
         await secondPopup.screenshot({ path: info.outputPath('tools-fullscreen-audience.png') });
@@ -150,7 +153,12 @@ test('E2E-29 P3 timer uses a real own WAV with native start pause resume reset v
         for (let i = 0; i < count; i++) bytes.writeInt16LE(Math.round(10000 * Math.sin(2 * Math.PI * 440 * i / 16000)), 44 + i * 2);
         await deck(page, id); await musicUpload(page, info, bytes); await observe(page);
         page.on('response', response => { if (/\/studio\/assets\/[a-f0-9-]{36}\/file/.test(response.url())) { const index = responses.length; const entry: any = { url: response.url(), status: response.status() }; responses.push(entry); responseWrites.push((async () => { const data = await response.body(); const file = `timer-response-${index}.bin`; fs.writeFileSync(info.outputPath(file), data); Object.assign(entry, { file, bytes: data.length, sha256: crypto.createHash('sha256').update(data).digest('hex'), headers: await response.allHeaders() }); })()); } });
-        await open(page); const music = modal(page).getByLabel('Música del temporizador', { exact: true });
+        await page.reload();
+        await observe(page);
+        await open(page);
+        await modal(page).getByRole('button', { name: 'Elegir música de Recursos' }).click();
+        await page.getByRole('dialog', { name: 'Elegir de Recursos' }).getByRole('button', { name: 'Añadir own-timer.wav' }).click();
+        const music = modal(page).getByLabel('Música del temporizador', { exact: true });
         const own = music.getByRole('option', { name: 'own-timer.wav', exact: true }); const ownId = await own.getAttribute('value'); expect(ownId).toMatch(/^[a-f0-9-]{36}$/); await music.selectOption(ownId!);
         expect((await nativeSnapshot(page)).media).toEqual([]); await setSeconds(page, 30); await button(page, 'Iniciar temporizador').click();
         await expect.poll(() => page.evaluate(() => (window as any).__presentationProbe.events.some((e: any) => e.kind === 'AUDIO' && e.event === 'playing'))).toBe(true);

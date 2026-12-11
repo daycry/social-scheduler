@@ -24,7 +24,7 @@ final class StudioExportFiles
      * @param  array<string, mixed>  $document  el documento que se renderizó (su ancho y alto por la escala son las dimensiones esperadas)
      * @param  list<array<string, mixed>>  $files
      * @param  list<MediaAsset>  $createdMedia
-     * @return array{0: list<string>, 1: list<int>} rutas relativas del disco `local` e ids de media creados
+     * @return array{0: list<string>, 1: list<string>} rutas relativas del disco `local` e ids de media creados
      */
     public function storeFiles(DesignExport $export, User $user, string $designName, array $document, array $files, string $directory, array &$createdMedia): array
     {
@@ -68,7 +68,7 @@ final class StudioExportFiles
      *
      * @param  list<MediaAsset>  $createdMedia
      */
-    private function importImage(DesignExport $export, User $user, string $designName, array $document, string $path, string $name, string $extension, array &$createdMedia): int
+    private function importImage(DesignExport $export, User $user, string $designName, array $document, string $path, string $name, string $extension, array &$createdMedia): string
     {
         $disk = Storage::disk('local');
         $mime = ['png' => 'image/png', 'jpeg' => 'image/jpeg', 'webp' => 'image/webp'][$export->format];
@@ -95,7 +95,7 @@ final class StudioExportFiles
             throw new StudioRenderFailure('La imagen generada no coincide con el formato y las dimensiones de la revisión.');
         }
 
-        return $media->id;
+        return $media->uuid;
     }
 
     /**

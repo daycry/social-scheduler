@@ -316,10 +316,10 @@ test('Studio index preserves the empty listing when a user without a brand has a
         ->get('/studio?folder_id=abc')
         ->assertOk()
         ->assertInertia(fn ($page) => $page->component('Studio/Index')
-            ->where('brand', null)->where('kit', null)->where('filters', [])
+            ->where('brand', null)->missing('kit')->where('filters', [])
             ->has('designs.designs', 0)->where('designs.total', 0)
             ->where('designs.has_more', false)->where('designs.next_cursor', null)
-            ->has('assets', 0)->has('folders', 0)->has('shared', 0)->missing('fonts'));
+            ->missing('assets')->has('folders', 0)->has('shared', 0)->missing('fonts'));
 });
 
 test('Studio index still validates the filters for a user with a brand', function () {

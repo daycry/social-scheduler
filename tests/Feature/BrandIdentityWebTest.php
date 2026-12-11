@@ -51,8 +51,8 @@ test('Identidad reutiliza los archivos de Recursos de su marca y conserva ambas 
     $mark = $resource($brand, 'watermark-1920x1080.png', 1920, 1080);
     $foreign = $resource($other, 'otra.png', 32, 32);
     $files = $disk->allFiles();
-    $this->getJson(route('studio.assets.index', $brand))->assertOk()
-        ->assertJsonCount(2, 'assets')->assertJsonFragment(['id' => $logo])->assertJsonFragment(['id' => $mark]);
+    $this->getJson(route('brands.resources.index', [$brand, 'scope' => 'studio']))->assertOk()
+        ->assertJsonCount(2, 'media')->assertJsonFragment(['id' => $logo])->assertJsonFragment(['id' => $mark]);
     $this->getJson(route('studio.kit.show', $brand))->assertOk()->assertJsonCount(0, 'kit.logos')->assertJsonPath('kit.watermark.logo_id', null);
     $settings = ['enabled' => true, 'logo_id' => $mark, 'position' => 'top-left', 'size' => 33, 'opacity' => 55, 'margin' => 7];
     $logos = [$logo, $mark];

@@ -25,6 +25,7 @@ const busy = ref(false);
 const status = ref('');
 const error = ref('');
 const savedExportId = ref(null);
+let resourceExport = null;
 const draftAction = ref(null);
 const raster = computed(() => ['png', 'jpeg', 'webp'].includes(format.value));
 // Con la marca de agua del kit, la imagen se renderiza en el servidor (el mismo camino que el lote y la API) y no en el navegador.
@@ -75,7 +76,7 @@ function initializeFrames() {
 }
 watch(() => props.modelValue, open => {
     if (open) initializeFrames();
-    else savedExportId.value = null;
+    else { savedExportId.value = null; resourceExport = null; }
 }, { immediate: true });
 
 async function openPublication(exportId, postId) {
@@ -84,11 +85,16 @@ async function openPublication(exportId, postId) {
     router.visit(publication.post.edit_url);
 }
 
+async function saveResources(id) {
+    await publicationClient.saveResources(id);
+    status.value = 'Exportación guardada en Recursos.';
+}
+
 async function run(mode) {
     if (busy.value) return;
     const reuse = mode === 'draft' ? savedExportId.value : null;
     if (!reuse && !selectedPages.value.length) { error.value = 'Selecciona al menos una página.'; return; }
-    if (!reuse && mode !== 'download' && !raster.value) { error.value = 'Para la biblioteca y publicaciones elige PNG, JPG o WebP.'; return; }
+    if (!reuse && mode !== 'download' && !raster.value) { error.value = 'Para guardar en Recursos o crear publicaciones elige PNG, JPG o WebP.'; return; }
     let registeredId = null;
     busy.value = true; emit('busy', true); error.value = '';
     try {
@@ -100,6 +106,13 @@ async function run(mode) {
         const snapshot = await props.prepare();
         const pageIds = snapshot.document.pages.filter(page => selectedPages.value.includes(page.id)).map(page => page.id);
         const temporal = explicitFrames(snapshot.document, pageIds);
+        const settings = { revision: snapshot.revision, format: format.value, pages: pageIds, scale: Number(scale.value),
+            quality: Number(quality.value), transparent: transparent.value && format.value !== 'jpeg', ...temporal };
+        const key = JSON.stringify([props.designId, settings]);
+        if (mode === 'library' && resourceExport?.key === key) {
+            await saveResources(resourceExport.id);
+            return;
+        }
         status.value = 'Preparando fuentes, recursos y páginas…';
         const files = await exportDesign(snapshot.document, { format: format.value, pageIds, assets: props.assets, fonts: props.fonts, chartResources: props.chartResources, scale: Number(scale.value), quality: Number(quality.value), transparent: transparent.value && format.value !== 'jpeg', title: snapshot.name, ...temporal, onProgress: ({ completed, total }) => { status.value = `Renderizadas ${completed} de ${total} páginas.`; } });
         if (mode === 'download') {
@@ -114,17 +127,20 @@ async function run(mode) {
             ids.push(asset.id);
         }
         status.value = 'Registrando la exportación en esta marca…';
-        const result = await studioRequest('POST', route('studio.exports.store', props.designId), { revision: snapshot.revision, format: format.value, pages: pageIds, media_ids: ids, scale: Number(scale.value), quality: Number(quality.value), transparent: transparent.value && format.value !== 'jpeg', ...temporal });
+        const result = await studioRequest('POST', route('studio.exports.store', props.designId), { ...settings, media_ids: ids });
         emit('registered', result.export);
         registeredId = result.export.id;
         if (mode === 'draft' || mode === 'update') {
             await openPublication(registeredId, mode === 'update' ? props.sourcePostId : undefined);
-        } else status.value = 'Exportación guardada en la biblioteca de esta marca.';
+        } else {
+            resourceExport = { key, id: registeredId };
+            await saveResources(registeredId);
+        }
     } catch (e) {
         const failure = exportFailure(e);
         error.value = failure.message;
         if (mode === 'update' && registeredId && e?.status === 422) savedExportId.value = registeredId;
-        status.value = savedExportId.value ? 'Exportación guardada en la biblioteca de esta marca.' : '';
+        status.value = savedExportId.value ? 'Exportación lista para crear un borrador.' : '';
         if (failure.conflict) emit('conflict', failure.message);
     }
     finally {
@@ -153,7 +169,7 @@ defineExpose({ publish });
         <div class="space-y-5">
             <p
                 class="text-sm leading-relaxed text-foreground-subtle"
-                >{{ native ? (serverImage ? 'Se renderiza en el servidor con la marca de agua de la marca y se guarda en la biblioteca.' : format === 'pptx' ? 'Exporta cada página como una diapositiva de PowerPoint con la imagen del diseño; el texto no es editable en PowerPoint.' : format === 'gif' ? 'Exporta la secuencia de páginas como una animación sin sonido.' : 'Exporta la secuencia de páginas con vídeo, transiciones y mezcla de audio.') : 'Exporta las páginas elegidas. Los elementos de vídeo se incluyen como fotograma estático.' }}</p
+                >{{ native ? (serverImage ? 'Se renderiza en el servidor con la marca de agua de la marca y puedes guardarla en Recursos cuando esté lista.' : format === 'pptx' ? 'Exporta cada página como una diapositiva de PowerPoint con la imagen del diseño; el texto no es editable en PowerPoint.' : format === 'gif' ? 'Exporta la secuencia de páginas como una animación sin sonido.' : 'Exporta la secuencia de páginas con vídeo, transiciones y mezcla de audio.') : 'Exporta las páginas elegidas. Los elementos de vídeo se incluyen como fotograma estático.' }}</p
             >
             <label class="block space-y-1 text-sm font-medium"
                 >Formato<select v-model="format" aria-label="Formato" class="field" :disabled="busy"
@@ -284,7 +300,7 @@ defineExpose({ publish });
                     class="btn-secondary"
                     :disabled="busy"
                     @click="run('library')"
-                    >Guardar en biblioteca</button
+                    >Guardar en Recursos</button
                 ><button
                     v-if="raster && !native && sourcePostId && !savedExportId"
                     type="button"

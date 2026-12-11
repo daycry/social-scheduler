@@ -18,6 +18,8 @@ use App\Services\Studio\StudioAudioFiles;
 use App\Services\Studio\StudioAudioProbe;
 use App\Services\Studio\StudioAudioProbeUnavailable;
 use Aws\Exception\AwsException;
+use Illuminate\Database\ConcurrencyErrorDetector;
+use Illuminate\Database\DeadlockException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -456,6 +458,24 @@ class MediaUploadService
      */
     public function delete(MediaAsset $asset, ?Brand $fromBrand = null, bool $abandonedOnly = false, ?array $protectedAssets = null): void
     {
+        try {
+            $this->deleteAsset($asset, $fromBrand, $abandonedOnly, $protectedAssets);
+        } catch (QueryException|DeadlockException $error) {
+            $cause = $error->getPrevious() ?? $error;
+            if ($error instanceof DeadlockException || app(ConcurrencyErrorDetector::class)->causedByConcurrencyError($cause)) {
+                Log::warning('media.delete_lock_conflict', ['media_id' => $asset->id, 'owner_id' => $asset->user_id, 'code' => $error->getCode()]);
+
+                throw new \DomainException('Otro proceso está usando el archivo. Vuelve a intentarlo.', previous: $error);
+            }
+            if (! $abandonedOnly) {
+                Log::error('media.delete_query_failed', ['media_id' => $asset->id, 'owner_id' => $asset->user_id, 'code' => $error->getCode()]);
+            }
+            throw $error;
+        }
+    }
+
+    private function deleteAsset(MediaAsset $asset, ?Brand $fromBrand, bool $abandonedOnly, ?array $protectedAssets): void
+    {
         $this->guardStudioRender($asset, pendingOnly: true);
         if ($fromBrand === null && $asset->kind === MediaAsset::KIND_AUDIO && ! $asset->isReady()) {
             $this->audioFiles->deletePending($asset);
@@ -464,9 +484,8 @@ class MediaUploadService
         }
         $index = app(DesignResourceIndex::class);
         $protectedAssets ??= $asset->isReady() ? $index->protectedAssets($asset->user_id, [$asset->uuid]) : [];
-        $historyReason = 'El archivo se usa en un diseño o su historial.';
         try {
-            DB::transaction(function () use ($asset, $fromBrand, $protectedAssets, $historyReason, $abandonedOnly) {
+            DB::transaction(function () use ($asset, $fromBrand, $protectedAssets, $abandonedOnly) {
                 if ($fromBrand !== null) {
                     Brand::ownedBy($asset->user_id)->lockForUpdate()->findOrFail($fromBrand->id);
                 }
@@ -489,7 +508,7 @@ class MediaUploadService
                     throw new \DomainException($reason);
                 }
                 if (isset($protectedAssets[$locked->uuid])) {
-                    throw new \DomainException($historyReason);
+                    throw new \DomainException($protectedAssets[$locked->uuid]);
                 }
                 if ($locked->isReady() && DesignExport::ownedBy($locked->user_id)->whereIn('status', ['pending', 'processing', 'failed'])
                     ->where('options->watermark->logo_id', $locked->uuid)->exists()) {
@@ -504,8 +523,9 @@ class MediaUploadService
                 throw $error;
             }
             // Una revisión confirmada después de la consulta del lote conserva el archivo por FK.
-            if ($index->protectedAssets($asset->user_id, [$asset->uuid])) {
-                throw new \DomainException($historyReason);
+            $protected = $index->protectedAssets($asset->user_id, [$asset->uuid]);
+            if (isset($protected[$asset->uuid])) {
+                throw new \DomainException($protected[$asset->uuid]);
             }
             throw new \DomainException('El archivo se usa en una publicacion; quitalo de ella antes de borrarlo.');
         }
@@ -554,6 +574,8 @@ class MediaUploadService
                         // se adjunto a una publicacion en el ultimo instante: se conserva
                     } catch (StudioAudioProbeUnavailable) {
                         Log::warning('studio.audio_abandoned_cleanup_deferred', ['media_id' => $asset->id]);
+                    } catch (QueryException $error) {
+                        Log::warning('media.prune_query_failed', ['media_id' => $asset->id, 'owner_id' => $asset->user_id, 'code' => $error->getCode()]);
                     }
                 }
             });

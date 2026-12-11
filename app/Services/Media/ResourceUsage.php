@@ -36,8 +36,6 @@ final class ResourceUsage
             $base('autolists')->selectRaw("'autolist' as type, src.uuid as id, substr(src.name, 1, 120) as name")
                 ->join('autolist_items as ai', 'ai.autolist_id', '=', 'src.id')->whereColumn('ai.user_id', 'b.user_id')
                 ->join('autolist_item_media as am', 'am.autolist_item_id', '=', 'ai.id')->whereColumn('am.media_asset_id', 'media_assets.id'),
-            $base('studio_design_exports')->selectRaw("'watermark' as type, src.uuid as id, src.format as name")
-                ->whereIn('src.status', ['pending', 'processing', 'failed'])->whereColumn('src.options->watermark->logo_id', 'media_assets.uuid'),
         ];
         if ($includeInformative) {
             $sources[] = $base('studio_designs')->selectRaw("'history' as type, src.uuid as id, substr(src.name, 1, 120) as name")
@@ -71,14 +69,29 @@ final class ResourceUsage
 
     public function filterUnused(Builder $media, int $ownerId): void
     {
+        $media->whereNotIn('media_assets.uuid', $this->watermarkExports($ownerId)
+            ->whereNotNull('src.options->watermark->logo_id')->select('src.options->watermark->logo_id'));
         foreach ($this->sources($ownerId) as $source) {
             $media->whereNotExists($source);
         }
     }
 
+    private function watermarkExports(int $ownerId): Query
+    {
+        return DB::table('studio_design_exports as src')->join('brands as b', 'b.id', '=', 'src.brand_id')
+            ->where('b.user_id', $ownerId)->whereColumn('src.user_id', 'b.user_id')->whereIn('src.status', ['pending', 'processing', 'failed']);
+    }
+
+    private function watermarkUse(int $ownerId): Query
+    {
+        return $this->watermarkExports($ownerId)->select('b.uuid as brand_id', 'b.name as brand')
+            ->selectRaw("'watermark' as type, src.uuid as id, src.format as name")
+            ->whereColumn('src.options->watermark->logo_id', 'media_assets.uuid');
+    }
+
     public function localReason(Brand $brand, MediaAsset $asset): ?string
     {
-        foreach ($this->sources($brand->user_id, includeInformative: false) as $source) {
+        foreach ([...$this->sources($brand->user_id, includeInformative: false), $this->watermarkUse($brand->user_id)] as $source) {
             $use = $this->forAsset($source, $asset)->where('b.id', $brand->id)->first();
             if ($use) {
                 return match ($use->type) {
@@ -103,6 +116,7 @@ final class ResourceUsage
     public function detail(User $user, Brand $brand, string $uuid, string $scope = 'folder'): array
     {
         Ownership::assert($brand, $user);
+        $uuid = strtolower($uuid);
         $asset = $scope === 'unclassified'
             ? MediaAsset::ownedBy($user)->where('uuid', $uuid)->where('status', MediaAsset::STATUS_READY)
                 ->whereNotIn('id', StudioAsset::ownedBy($user)->select('media_asset_id'))->firstOrFail()
@@ -110,7 +124,7 @@ final class ResourceUsage
         $uses = DB::table('studio_assets as a')->join('brands as b', 'b.id', '=', 'a.brand_id')
             ->where('a.user_id', $user->id)->where('b.user_id', $user->id)->where('a.media_asset_id', $asset->id)->where('b.id', '!=', $brand->id)
             ->selectRaw("b.uuid as brand_id, b.name as brand, 'brand' as type, b.uuid as id, substr(b.name, 1, 120) as name");
-        foreach ($this->sources($user->id) as $source) {
+        foreach ([...$this->sources($user->id), $this->watermarkUse($user->id)] as $source) {
             $uses->union($this->forAsset($source, $asset));
         }
         $query = DB::query()->fromSub($uses, 'visible_uses');

@@ -65,7 +65,12 @@ async function mediaError(event) {
 
     // SRC_NOT_SUPPORTED también puede indicar que la URL devolvió 404.
     try {
-        const response = await fetch(props.asset.preview_url, { method: 'HEAD', signal: request.signal });
+        const response = await fetch(props.asset.preview_url, {
+            method: 'GET',
+            headers: { Range: 'bytes=0-0' },
+            signal: request.signal,
+        });
+        await response.body?.cancel();
         playback.value = response.ok ? codecMessage : networkMessage;
     } catch {
         if (!request.signal.aborted) playback.value = networkMessage;

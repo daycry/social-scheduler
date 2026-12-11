@@ -5,6 +5,7 @@ namespace App\Services\Studio;
 use App\Models\Studio\DesignExport;
 use App\Models\Studio\StudioAvLease;
 use App\Models\Studio\StudioAvWorkspace;
+use App\Services\Media\DesignResourceIndex;
 use Closure;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +23,8 @@ class StudioDocumentMigration
     {
         $flags = JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION;
         $hasThumbnails = Schema::hasColumn('studio_designs', 'thumbnail_revision');
+        $indexDesigns = Schema::hasTable('studio_design_resources');
+        $indexRevisions = Schema::hasTable('studio_revision_resources');
         // Rewrite history before appending checkpoints so each document is converted once.
         foreach (['studio_design_revisions', 'studio_designs'] as $table) {
             $current = $table === 'studio_designs';
@@ -30,9 +33,9 @@ class StudioDocumentMigration
                 foreach ($properties as $property) {
                     $query->orWhere('document', 'like', '%'.$property.'%');
                 }
-            })->chunkById(100, function ($rows) use ($table, $convert, $flags, $restartMessage, $restartAll, $refreshThumbnail, $current, $createRevision): void {
+            })->chunkById(100, function ($rows) use ($table, $convert, $flags, $restartMessage, $restartAll, $refreshThumbnail, $current, $createRevision, $indexDesigns, $indexRevisions): void {
                 foreach ($rows as $row) {
-                    DB::transaction(function () use ($table, $row, $convert, $flags, $restartMessage, $restartAll, $refreshThumbnail, $current, $createRevision): void {
+                    DB::transaction(function () use ($table, $row, $convert, $flags, $restartMessage, $restartAll, $refreshThumbnail, $current, $createRevision, $indexDesigns, $indexRevisions): void {
                         $query = DB::table($table)->where('id', $row->id);
                         $record = (clone $query)->lockForUpdate()->first();
                         if (! $record) {
@@ -56,13 +59,27 @@ class StudioDocumentMigration
                         if ($refreshThumbnail) {
                             $changes['thumbnail_revision'] = null;
                         }
+                        $index = app(DesignResourceIndex::class);
+                        $mediaIds = [];
+                        if (($current && $indexDesigns) || ($indexRevisions && (! $current || $createRevision))) {
+                            $mediaIds = $index->documentMediaIds($record->user_id, json_decode($after, true, flags: JSON_THROW_ON_ERROR));
+                        }
+                        if ($current && $indexDesigns) {
+                            $index->replace($record->id, $mediaIds);
+                        }
                         if ($current && $createRevision) {
-                            $this->checkpoint($query, $record, $changes);
+                            $id = $this->checkpoint($query, $record, $changes);
+                            if ($indexRevisions) {
+                                $index->addRevision($id, $mediaIds);
+                            }
 
                             return;
                         }
                         $query->update($changes);
                         if (! $current) {
+                            if ($indexRevisions) {
+                                $index->replaceRevision($record->id, $mediaIds);
+                            }
                             $stored = json_encode(json_decode($query->value('document'), true, flags: JSON_THROW_ON_ERROR), $flags);
                             $original = json_encode(json_decode($record->document, true, flags: JSON_THROW_ON_ERROR), $flags);
                             $this->rehashExports($record, hash('sha256', $original), hash('sha256', $stored), $restartAll ? null : $restartMessage);
@@ -79,7 +96,7 @@ class StudioDocumentMigration
         }
     }
 
-    private function checkpoint(Builder $design, object $record, array $changes): void
+    private function checkpoint(Builder $design, object $record, array $changes): int
     {
         $revision = $record->revision + 1;
         $design->update($changes + ['revision' => $revision, 'updated_at' => now()]);
@@ -94,6 +111,8 @@ class StudioDocumentMigration
             ->where('revision', $record->revision)->value('id');
         DB::table('studio_font_usages')->insertUsing(['user_id', 'font_id', 'revision_id'],
             DB::table('studio_font_usages')->where('revision_id', $previousId)->select(['user_id', 'font_id'])->selectRaw('?', [$id]));
+
+        return $id;
     }
 
     private function visit(array|stdClass $node, Closure $convert): void

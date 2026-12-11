@@ -129,8 +129,8 @@ class MediaAsset extends Model
     }
 
     /**
-     * Media de un export de diseno listo y reciente (`studio_design_exports.media_ids`): su ventana la fija `studio.export_media_guard_days`
-     * (0 = no bloquea). Los exports historicos no impiden borrar. Una sola consulta filtrada por usuario, estado y fecha, sin cargar filas.
+     * Consulta studio_export_resources para proteger los medios de exportaciones listas del propietario
+     * durante la ventana studio.export_media_guard_days (0 desactiva esta protección).
      */
     public function usedByExport(): bool
     {

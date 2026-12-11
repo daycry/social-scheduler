@@ -10,9 +10,16 @@ use App\Models\Studio\BrandKit;
 use App\Models\Studio\DesignExport;
 use App\Models\Studio\StudioAsset;
 use App\Models\User;
+use App\Services\Media\ResourceUsage;
+use App\Services\MediaUploadService;
+use App\Services\Studio\StudioDocumentMigration;
 use App\Services\Studio\StudioService;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Tests\Support\McpClient;
@@ -145,7 +152,8 @@ test('el historial de otra marca sigue protegido después de quitar allí el ví
     $studio->archive($this->user, $design);
     $data = ['operation' => 'unlink', 'media_ids' => [$file->uuid]];
     $this->postJson("/brands/$other->uuid/resources/batch", $data)->assertOk();
-    $this->postJson($this->url.'/batch', ['operation' => 'delete'] + $data)->assertConflict()->assertJsonPath('results.0.reason', 'El archivo se usa en un diseño o su historial.');
+    $reason = $this->postJson($this->url.'/batch', ['operation' => 'delete'] + $data)->assertConflict()->json('results.0.reason');
+    expect($reason)->toContain('historial del diseño archivado', $design->name, 'Restaura');
     expect($file->fresh())->not->toBeNull();
 });
 
@@ -363,8 +371,111 @@ test('el backfill tolera referencias antiguas, ajenas y repetidas entre bloques'
     DB::table('studio_designs')->where('id', $design->id)->update(['document' => $document]);
     $migration = require database_path('migrations/2026_12_11_230200_backfill_studio_resource_indexes.php');
     $migration->up();
-    $migration->up();
+    foreach (['studio_design_resources', 'studio_revision_resources', 'studio_export_resources'] as $table) {
+        DB::table($table)->delete();
+    }
+    $this->artisan('studio:reindex-resources')->assertSuccessful();
+    $this->artisan('studio:reindex-resources')->assertSuccessful();
     foreach (['studio_design_resources', 'studio_revision_resources', 'studio_export_resources'] as $table) {
         expect(DB::table($table)->pluck('media_asset_id')->all())->toBe([$file->id]);
     }
+});
+
+test('la migración de índices reintenta cada tabla tras una creación parcial', function ($missing) {
+    $original = DB::getDefaultConnection();
+    config(['database.connections.partial' => ['driver' => 'sqlite', 'database' => ':memory:']]);
+    DB::setDefaultConnection('partial');
+    try {
+        $migration = require database_path('migrations/2026_12_11_230100_create_studio_resource_indexes.php');
+        $migration->up();
+        Schema::drop($missing);
+        $migration->up();
+        expect(Schema::hasTable('studio_revision_resources'))->toBeTrue()
+            ->and(Schema::hasTable('studio_export_resources'))->toBeTrue();
+    } finally {
+        DB::setDefaultConnection($original);
+        DB::purge('partial');
+    }
+})->with(['studio_revision_resources', 'studio_export_resources']);
+
+test('el borrado de cuenta libera las revisiones antes de la cascada de medios', function () {
+    foreach (array_unique(['local', config('exports.disk')]) as $disk) {
+        Storage::fake($disk);
+    }
+    $file = ($this->file)();
+    app(StudioService::class)->createFromImage($this->user, $this->brand, $file->id);
+    $refs = DB::table('studio_revision_resources')->where('media_asset_id', $file->id);
+    expect($refs->exists())->toBeTrue();
+    User::deleting(function () use ($refs) {
+        expect($refs->exists())->toBeFalse();
+    });
+    $this->user->delete();
+    $this->assertDatabaseMissing('media_assets', ['id' => $file->id]);
+    $this->assertDatabaseMissing('users', ['id' => $this->user->id]);
+});
+
+test('la reescritura indexa el documento, sus revisiones y el checkpoint', function (bool $checkpoint) {
+    $a = ($this->file)();
+    $b = ($this->file)();
+    $design = app(StudioService::class)->createFromImage($this->user, $this->brand, $a->id);
+    app(StudioDocumentMigration::class)->rewrite(['asset_id'], function ($node) use ($b) {
+        if (isset($node->asset_id)) {
+            $node->asset_id = strtoupper($b->uuid);
+        }
+    }, 'Reinicia la exportación.', createRevision: $checkpoint);
+    $refs = DB::table('studio_revision_resources')->orderBy('revision_id')->pluck('media_asset_id');
+    expect(DB::table('studio_design_resources')->where('design_id', $design->id)->pluck('media_asset_id')->all())->toBe([$b->id])
+        ->and($refs->all())->toBe($checkpoint ? [$b->id, $b->id] : [$b->id]);
+})->with([false, true]);
+
+test('la poda registra el error SQL de un archivo y sigue con el siguiente', function () {
+    Storage::fake('local');
+    $bad = MediaAsset::factory()->for($this->user)->create(['status' => MediaAsset::STATUS_PENDING]);
+    $good = MediaAsset::factory()->for($this->user)->create(['status' => MediaAsset::STATUS_PENDING]);
+    $this->travel(2)->days();
+    MediaAsset::deleting(function ($asset) use ($bad) {
+        if ($asset->is($bad)) {
+            throw new QueryException('sqlite', 'delete', [], new PDOException('disk I/O error'));
+        }
+    });
+    Log::spy();
+    expect(app(MediaUploadService::class)->pruneAbandoned(24))->toBe(1)
+        ->and($bad->fresh())->not->toBeNull()->and($good->fresh())->toBeNull();
+    Log::shouldHaveReceived('warning')->withArgs(fn ($message, $context) => $context['media_id'] === $bad->id)->once();
+});
+
+test('el borrado individual informa del bloqueo y conserva el vínculo', function () {
+    $file = ($this->file)();
+    MediaAsset::deleting(fn () => throw new QueryException('sqlite', 'delete', [], new PDOException('database is locked')));
+    Log::spy();
+    $this->deleteJson(route('media.destroy', $file), ['brand_id' => $this->brand->uuid])->assertConflict()->assertJsonFragment(['message' => 'Otro proceso está usando el archivo. Vuelve a intentarlo.']);
+    $this->assertDatabaseHas('studio_assets', ['brand_id' => $this->brand->id, 'media_asset_id' => $file->id]);
+    Log::shouldHaveReceived('warning')->withArgs(fn ($message, $context) => $context['media_id'] === $file->id)->once();
+});
+
+test('el detalle acepta mayúsculas por los tres canales', function ($channel, $scope) {
+    $asset = $scope === 'folder' ? ($this->file)() : MediaAsset::factory()->for($this->user)->create();
+    $id = strtoupper($asset->uuid);
+    $key = $this->mcpKey($this->user);
+    if ($channel === 'mcp') {
+        [$error, $data] = $this->callTool($key, 'manage_resources', ['action' => 'uses', 'brand_id' => $this->brand->uuid, 'media_id' => $id, 'scope' => $scope]);
+        expect($error)->toBeFalse()->and($data['total'])->toBe(0);
+    } else {
+        $this->withToken($key)->getJson(($channel === 'api' ? '/api/v1' : '').$this->url."/$id/uses?scope=$scope")->assertOk()->assertJsonPath('total', 0);
+    }
+})->with(['web', 'api', 'mcp'])->with(['folder', 'unclassified']);
+
+test('sin usar excluye los logos reintentables sin correlacionar exportaciones por archivo', function () {
+    $logo = ($this->file)();
+    $free = ($this->file)();
+    $design = app(StudioService::class)->createFromImage($this->user, $this->brand, ($this->file)()->id);
+    foreach ([['failed', $logo->uuid], ['pending', null], ['ready', $free->uuid]] as [$status, $uuid]) {
+        DesignExport::create(['brand_id' => $this->brand->id, 'design_id' => $design->id, 'revision' => 1,
+            'format' => 'png', 'pages' => [0], 'status' => $status, 'options' => ['watermark' => ['logo_id' => $uuid]]]);
+    }
+    $query = MediaAsset::ownedBy($this->user);
+    app(ResourceUsage::class)->filterUnused($query, $this->user->id);
+    expect($query->pluck('uuid')->all())->toBe([$free->uuid]);
+    $sql = str_replace(['"', '`'], '', $query->toSql());
+    expect($sql)->toContain('media_assets.uuid not in (select')->not->toContain("'watermark' as type");
 });

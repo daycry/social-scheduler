@@ -160,7 +160,9 @@ verificacion: obligatoria
 
 ## Fase 3 — Búsqueda y acciones
 
-Verificación local del 11 de diciembre de 2026 en `feat/gestor-recursos-fase-3`. T-06, T-07 y T-08 quedan en revisión.
+**Segunda revisión de Opus · 11 de diciembre de 2026.** El detalle de los rojos y su verificación figura en T-06, T-07 y T-08. Pest completo con `php -d memory_limit=1G vendor/bin/pest --compact`: 5.512 aprobadas, 21 omitidas, 42.099 aserciones y cero fallos. Pasaron Pint, typecheck, ESLint, `npm run format:check` y `git diff --check`. Ledger-lint: 0 incoherencias y 0 avisos.
+
+Histórico de la verificación local del 11 de diciembre de 2026 en `feat/gestor-recursos-fase-3`.
 
 **Correcciones tras Chromium y la revisión de Opus, 2026-12-11**
 
@@ -185,6 +187,8 @@ Verificación local del 11 de diciembre de 2026 en `feat/gestor-recursos-fase-3`
 ### T-06 — Búsqueda, filtros y orden
 
 - **Estado**: completado
+- RED: 2026-12-11 · ResourceDiscoveryTest, «sin usar excluye los logos reintentables», encontró una subconsulta de exportaciones correlacionada por UUID para cada archivo.
+- Verificación (segunda revisión de Opus, 2026-12-11): «Sin usar» aplica una subconsulta independiente de logos por propietario. El caso con exportación fallida, logo nulo y exportación lista pasa en SQLite y MySQL 8.4.3.
 - **Estimación**: 8 h
 - **Verificación**: ResourceDiscoveryTest comprueba límites inclusivos de fecha y bytes, nombre literal, tipo, exportación, uso y orden entre web, API v1 y MCP. Cambiar el tamaño máximo invalida el cursor. En Node, temporizadores controlados y respuestas invertidas comprueban cancelación inmediata, conservación de filas y reinicio en la primera página. Redocly minimal valida el contrato.
 - RED: 2026-12-11 · Chromium 165/168, tres timeouts de 60 s al buscar la etiqueta exacta Tipo. Node detectó las etiquetas sin for. Pest incluyó el extremo UTC incorrecto en el cambio a horario de verano y no encontró el índice de exportaciones.
@@ -199,6 +203,8 @@ Verificación local del 11 de diciembre de 2026 en `feat/gestor-recursos-fase-3`
 ### T-07 — Detalle, usos y reutilización
 
 - **Estado**: completado
+- RED: 2026-12-11 · ResourceDiscoveryTest observó «table already exists» en los dos reintentos parciales, la ausencia de studio:reindex-resources y el ID antiguo después de rewrite con y sin checkpoint. Los UUID en mayúsculas devolvieron 404 en web/API y error MCP en carpeta y sin clasificar. En resource-manager.test.mjs el diagnóstico envió HEAD en lugar de GET.
+- Verificación (segunda revisión de Opus, 2026-12-11): pasan los dos reintentos parciales, dos ejecuciones consecutivas del comando sobre datos antiguos, rewrite con y sin checkpoint y los seis casos de UUID en mayúsculas. ResourceDiscoveryTest en MySQL 8.4.3: 42/42. Node focal: 32/32, incluidos GET con Range y cancelación del cuerpo. migrate:fresh pasó en SQLite y MySQL temporales.
 - **Estimación**: 14 h
 - **Verificación**: ResourceDiscoveryTest comprueba el reemplazo A → B, el backfill doble, la restauración de un diseño archivado y el detalle en los tres canales. El compositor recibe y muestra los adjuntos en orden. Los E2E de reproducción, aviso de códec, apertura y retorno del foco están enumerados en los tres proyectos de Chromium, pendientes de ejecución por el usuario.
 - RED: 2026-12-11 · Dos pruebas Node independientes observaron que un MIME rechazado seguía recibiendo la URL y que un HTTP 404 comunicado por el reproductor como código 4 se mostraba como fallo de códec.
@@ -217,6 +223,9 @@ Verificación local del 11 de diciembre de 2026 en `feat/gestor-recursos-fase-3`
 ### T-08 — Operaciones en lote y protección de usos
 
 - **Estado**: completado
+- Pendiente en la [T-11 del Estudio](../2026-12-04-audit-studio-refactor/tasks.md#t-11--eliminar-definitivamente-diseños-y-exportaciones): el borrado definitivo de un diseño archivado deberá liberar también sus referencias históricas.
+- RED: 2026-12-11 · ResourceDiscoveryTest encontró la revisión aún indexada inmediatamente antes de la cascada de cuenta, un 409 sin nombre ni instrucción para el diseño archivado, una poda interrumpida por «disk I/O error» y HTTP 500 al simular un bloqueo en el borrado individual.
+- Verificación (segunda revisión de Opus, 2026-12-11): el borrado de cuenta libera la FK antes de la cascada. El 409 del historial identifica el diseño archivado y cómo liberar el archivo. Una excepción SQL conserva el archivo afectado y permite podar el siguiente. El bloqueo en destroy devuelve 409 y conserva el vínculo. Las cuatro suites focales de medios pasaron en SQLite (100/100).
 - **Estimación**: 12 h
 - **Verificación**: ResourceDiscoveryTest verifica 51 → 422, frecuencia → 429, habilidades de consulta y lote, auditoría por UUID y canal, éxitos, conflictos y protección de historial. Node comprueba clic con modificadores, intervalo, atajos y reversión del elemento protegido. La comprobación de foco, tacto y geometría a 360 px queda pendiente en Chromium.
 - RED: 2026-12-11 · Al unificar la región de estado, Node detectó que un error de subida solo se anunciaba como texto oculto. El estado vuelve a mostrar el motivo visible junto al reintento de la fila. La prueba de revisión intercalada recibió 200 hasta incorporar la protección relacional.

@@ -567,7 +567,7 @@ test('un fallo de subida queda visible en la región de estado', async () => {
     assert.ok(vm.statusText.value.includes('Conflicto de prueba'));
 });
 
-function mountDetail(supported, httpOk = true) {
+function mountDetail(supported, httpOk = true, fetch = async () => ({ ok: httpOk })) {
     const source = resourceTemplate('ResourceDetail');
     const script = compileScript(parse(source).descriptor, { id: 'resource-detail' })
         .content.replace(/^import .*?;$/gm, '')
@@ -580,7 +580,7 @@ function mountDetail(supported, httpOk = true) {
         ref: Vue.ref,
         onBeforeUnmount() {},
         onMounted: (cb) => (mounted = cb),
-        fetch: async () => ({ ok: httpOk }),
+        fetch,
     };
     const vm = new Function(...Object.keys(deps), script)(...Object.values(deps)).setup(
         { asset: { mime: 'audio/mpeg', preview_url: '/archivo.mp3' } },
@@ -613,4 +613,18 @@ test('el reproductor distingue un error HTTP de un formato que no puede decodifi
     assert.match(intact.playback.value, /códec/);
     await intact.mediaError({ target: { error: { code: 2 } } });
     assert.match(intact.playback.value, /conexión/);
+});
+
+test('el diagnóstico pide solo el primer byte y descarta el cuerpo aunque el servidor ignore Range', async () => {
+    let request, cancelled = false;
+    const vm = mountDetail('probably', true, async (url, options) => {
+        request = { url, ...options };
+        return { ok: true, body: { cancel: async () => { cancelled = true; } } };
+    });
+    await vm.mediaError({ target: { error: { code: 4 } } });
+    assert.equal(request.url, '/archivo.mp3');
+    assert.equal(request.method, 'GET');
+    assert.equal(new Headers(request.headers).get('Range'), 'bytes=0-0');
+    assert.equal(cancelled, true);
+    assert.match(vm.playback.value, /códec/);
 });

@@ -53,15 +53,13 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     }
 
     /**
-     * Las FK `restrict` de las referencias a media (`post_media`, `post_target_media`, `post_series_media`, `autolist_item_media`) no
-     * dependen del orden de las cascadas de InnoDB al borrar la cuenta: se vacian explicitamente ANTES de que caiga el usuario
-     * (y con el, sus posts, destinos, series, autolistas y media).
+     * Libera las FK restrictivas a los medios de la cuenta antes de que InnoDB ejecute sus cascadas.
      */
     private function purgeMediaReferences(): void
     {
         DB::transaction(function () {
             $media = DB::table('media_assets')->where('user_id', $this->id)->select('id');
-            foreach (['post_media', 'post_target_media', 'post_series_media', 'autolist_item_media'] as $table) {
+            foreach (['post_media', 'post_target_media', 'post_series_media', 'autolist_item_media', 'studio_revision_resources'] as $table) {
                 DB::table($table)->whereIn('media_asset_id', $media)->delete();
             }
             DB::table('post_target_media')->whereIn('cover_id', $media)->delete();

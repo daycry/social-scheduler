@@ -206,7 +206,7 @@ return [
         'enabled' => (bool) env('PINTEREST_ENABLED', true),
         'auth_host' => env('PINTEREST_AUTH_HOST', 'https://www.pinterest.com'),
         'api_host' => env('PINTEREST_API_HOST', 'https://api.pinterest.com'),
-        'scopes' => ['boards:read', 'pins:read', 'pins:write', 'user_accounts:read'],
+        'scopes' => ['boards:read', 'boards:write', 'pins:read', 'pins:write', 'user_accounts:read'],
         'title_max' => 100,
         'description_max' => 800,
         'alt_max' => 500,

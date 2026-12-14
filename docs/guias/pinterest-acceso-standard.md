@@ -1,6 +1,6 @@
 # Pinterest: solicitud de acceso Standard
 
-La app de Pinterest Developers «Social Scheduler Aipocalipsis» (ID `1649328`) tiene **acceso Trial**, que ya permite conectar la cuenta, leer tableros y crear pines. El acceso **Standard** amplía los límites de uso de la API y es el que Pinterest exige para un uso continuado por más usuarios; se pide en el portal: ficha de la app → **Actualizar acceso** (`/apps/1649328/upgrade/`).
+La app de Pinterest Developers «Social Scheduler Aipocalipsis» (ID `1649328`) tiene **acceso Trial**: conecta la cuenta y lee tableros en producción. Si Trial permite además crear pines en producción se comprobará al reintentar el pin de prueba tras reconectar con `boards:write`. El acceso **Standard** es el que Pinterest concede para el uso general de la API, con límites mayores; se pide en el portal: ficha de la app → **Actualizar acceso** (`/apps/1649328/upgrade/`).
 
 **Corrección (2026-12-14).** El primer pin de prueba falló con `401` «Missing: ['boards:write']». No era una limitación de Trial: la app no pedía `boards:write`, que Pinterest exige para crear pines. Ya lo pide; las cuentas conectadas antes deben **reconectar** para conceder el permiso.
 

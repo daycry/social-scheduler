@@ -222,3 +222,7 @@ test('contrato de error de pinterest', function () {
 
     FixtureRecorder::assertRecorded('pinterest/error');
 })->group('provider-contracts');
+
+it('pide boards:write al conectar, que Pinterest exige para crear pines', function () {
+    expect(config('social.pinterest.scopes'))->toBe(['boards:read', 'boards:write', 'pins:read', 'pins:write', 'user_accounts:read']);
+});

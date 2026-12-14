@@ -32,6 +32,7 @@ Aplicación web personal para programar publicaciones y consultar analítica en 
 | Conectar Threads con una app de Meta (ID y secreto de Threads, URI de redirección, tester y App Review) | [Guía de Threads](guias/threads-app-meta.md) |
 | Activar el buscador de GIFs (clave de Giphy, límites, atribución «Powered by GIPHY» y términos) | [Guía de Giphy](guias/giphy-api-key.md) |
 | Conectar LinkedIn (perfil y páginas) y Pinterest (tablero obligatorio) | [LinkedIn y Pinterest](guias/linkedin-pinterest.md) |
+| Pedir el acceso Standard de Pinterest (publicar pines en producción) | [Pinterest: acceso Standard](guias/pinterest-acceso-standard.md) |
 | Conectar Canva a una marca, exportar a la biblioteca y entender sus límites | [Canva](modulos/canva.md) |
 | Generar imágenes con IA en el estudio (OpenAI y Google, cuotas) | [IA del estudio](modulos/estudio-ia.md) |
 | Aprobaciones, series, lotes, colaboradores, publicación manual y reintento | [Flujo de trabajo](modulos/workflow-publicaciones.md) |

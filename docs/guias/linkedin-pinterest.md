@@ -28,7 +28,7 @@ Opciones por destino: `linkedin_visibility` (`PUBLIC` o `CONNECTIONS`; las pági
 
 ## Pinterest
 
-**App.** En Pinterest Developers, crea la app (API v5). Las apps nuevas empiezan con acceso de prueba (sandbox) hasta que Pinterest las aprueba. Scopes: `boards:read`, `pins:read`, `pins:write` y `user_accounts:read`. Redirect URI: `<APP_URL>/connections/pinterest/callback`. Define `PINTEREST_APP_ID` y `PINTEREST_APP_SECRET`.
+**App.** En Pinterest Developers, crea la app (API v5). Las apps nuevas empiezan con acceso de prueba (sandbox) hasta que Pinterest las aprueba. Scopes: `boards:read`, `boards:write`, `pins:read`, `pins:write` y `user_accounts:read` (`boards:write` es obligatorio para crear pines: sin él `POST /v5/pins` responde 401 «Missing: ['boards:write']»). Redirect URI: `<APP_URL>/connections/pinterest/callback`. Define `PINTEREST_APP_ID` y `PINTEREST_APP_SECRET`.
 
 **Analítica (T-21).** `PinterestInsightsReader` lee `GET /v5/user_account/analytics` (scope `user_accounts:read`) y `GET /v5/pins/{id}/analytics` (`pins:read` + `boards:read`); los cuatro scopes ya se piden al conectar, así que las cuentas existentes no necesitan reconectar. Alimenta el panel de la red, las mejores horas, los informes y el top de publicaciones. Todo lo que Pinterest no da (alcance, comparticiones, minutos reproducidos) es «no disponible», nunca 0.
 

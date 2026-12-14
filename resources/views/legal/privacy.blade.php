@@ -3,7 +3,7 @@
 @section('content')
 <h1>Política de privacidad</h1>
 <p lang="en"><a href="#youtube-en">Google and YouTube data use in English</a></p>
-<p>{{ config('app.name') }} es una herramienta de uso personal para programar publicaciones y consultar estadísticas de las cuentas de redes sociales que su titular conecta voluntariamente (Facebook, Instagram, YouTube y TikTok).</p>
+<p>{{ config('app.name') }} es una aplicación web para planificar, programar y publicar contenido y consultar estadísticas de las cuentas de redes sociales que cada usuario conecta voluntariamente (Facebook, Instagram, Threads, YouTube, TikTok, Pinterest, LinkedIn, Bluesky, Mastodon y Telegram). Cada usuario solo conecta cuentas propias o que gestiona, y la aplicación nunca accede a cuentas de terceros.</p>
 
 <h2>Qué datos tratamos</h2>
 <ul>

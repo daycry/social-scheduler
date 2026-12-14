@@ -3,7 +3,7 @@
 @section('content')
 <h1>Condiciones del servicio</h1>
 <p lang="en"><a href="#youtube-en">Google and YouTube terms in English</a></p>
-<p>{{ config('app.name') }} es una herramienta de uso personal. Al usarla aceptas estas condiciones.</p>
+<p>{{ config('app.name') }} es una aplicación web para planificar, programar y publicar contenido en las redes sociales que cada usuario conecta. Al usarla aceptas estas condiciones.</p>
 
 <h2>Uso</h2>
 <p>Solo puedes conectar cuentas de redes sociales de las que seas titular o estés autorizado a gestionar, y eres responsable del contenido que programas y publicas, que debe cumplir las normas de cada red.</p>

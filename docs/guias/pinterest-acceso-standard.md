@@ -19,7 +19,7 @@ La API Sandbox (`https://api-sandbox.pinterest.com`) acepta los mismos tokens y 
 
 - **Sus datos son aparte.** El sandbox empieza sin tableros, y los pines que se crean ahí no aparecen en el perfil real. Para la demo se creó por la API el tablero «Aipocalipsis (sandbox)».
 - **Los tableros guardados en la app son los de producción.** Tras cambiar de host hay que reconectar la cuenta o pulsar **Actualizar tableros** en Conexiones, y elegir el tablero del sandbox al crear la publicación.
-- **Las estadísticas del sandbox no son reales.** El panel de Pinterest puede mostrar métricas como no disponibles.
+- **El sandbox no tiene analítica.** `user_account/analytics` y `pins/{id}/analytics` no están disponibles allí, así que el panel de Pinterest muestra las métricas como «no disponible» ([guía de LinkedIn y Pinterest](linkedin-pinterest.md)).
 
 Pasar producción al sandbox (en el servidor, desde la raíz de la app):
 

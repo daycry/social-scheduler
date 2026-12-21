@@ -3,8 +3,8 @@
 namespace App\Connectors\Google;
 
 use App\Connectors\Exceptions\QuotaExceededException;
+use App\Support\DailyQuota;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\Cache;
 
 /**
  * Presupuesto diario de cupo de YouTube que pueden gastar los COMPETIDORES (T-25), en dos niveles para repartirlo:
@@ -20,6 +20,8 @@ class YouTubeCompetitorBudget
 {
     private const ZONE = 'America/Los_Angeles';
 
+    private const COUNTER = 'youtube:competitors';
+
     public function limit(): int
     {
         return max(0, (int) config('social.competitors.youtube_daily_units', 300));
@@ -32,12 +34,12 @@ class YouTubeCompetitorBudget
 
     public function used(): int
     {
-        return (int) Cache::get($this->key(), 0);
+        return DailyQuota::used(self::COUNTER, $this->day());
     }
 
     public function usedBy(int $userId): int
     {
-        return (int) Cache::get($this->key($userId), 0);
+        return DailyQuota::used(self::COUNTER.':u'.$userId, $this->day());
     }
 
     /** @throws QuotaExceededException */
@@ -53,9 +55,8 @@ class YouTubeCompetitorBudget
 
     public function charge(int $cost, int $userId): void
     {
-        foreach ([$this->key(), $this->key($userId)] as $key) {
-            Cache::add($key, 0, $this->resetsAt()->addDay());
-            Cache::increment($key, $cost);
+        foreach ([self::COUNTER, self::COUNTER.':u'.$userId] as $counter) {
+            DailyQuota::add($counter, $this->day(), $cost);
         }
     }
 
@@ -64,8 +65,8 @@ class YouTubeCompetitorBudget
         return CarbonImmutable::now(self::ZONE)->addDay()->startOfDay()->addMinutes(5)->setTimezone('UTC');
     }
 
-    private function key(?int $userId = null): string
+    private function day(): string
     {
-        return 'youtube:competitors:'.CarbonImmutable::now(self::ZONE)->format('Y-m-d').($userId === null ? '' : ':u'.$userId);
+        return CarbonImmutable::now(self::ZONE)->format('Y-m-d');
     }
 }

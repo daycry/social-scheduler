@@ -12,6 +12,7 @@ use App\Connectors\Exceptions\TransientPublishException;
 use App\Connectors\Exceptions\UnverifiablePublishException;
 use App\Connectors\Google\YouTubePublisher;
 use App\Connectors\Google\YouTubeQuota;
+use App\Connectors\Google\YouTubeResumableUpload;
 use App\Connectors\Google\YouTubeVideoMetadata;
 use App\Connectors\Network;
 use App\Enums\ContentType;
@@ -52,6 +53,7 @@ beforeEach(function () {
     ]);
     $this->http = new FakeHttp;
     $this->yt = new YouTubePublisher;
+    $this->progress = []; // el `progress` guardado del destino 77, compartido por las peticiones de un mismo test
 
     $this->asset = MediaAsset::factory()->video(duration: 45)->for($this->user)->create(['size' => YT_SIZE]);
     Storage::disk('local')->put($this->asset->path, str_repeat('v', YT_SIZE));
@@ -66,7 +68,15 @@ function ytMedia(): PublishMedia
 
 function ytRequest(ContentType $type = ContentType::YouTubeVideo, ?string $text = "Mi titulo\nDescripcion del video", array $options = [], ?string $reference = null): PublishRequest
 {
-    return new PublishRequest(77, $type, $text, [ytMedia()], $options, $reference, now()->subMinutes(5));
+    return new PublishRequest(77, $type, $text, [ytMedia()], $options, $reference, now()->subMinutes(5), test()->progress, function (?string $reference, ?array $progress) {
+        test()->progress = $progress ?? test()->progress;
+    });
+}
+
+/** `progress` de un destino con la subida a medias. */
+function ytUploading(): array
+{
+    return ['phase' => 'uploading', YouTubeResumableUpload::SESSION => YT_SESSION];
 }
 
 /** Rutas felices de una subida de 3 trozos que termina con el video `VID1`. */
@@ -268,8 +278,7 @@ test('YouTubePublish: sin presupuesto de tiempo la subida se corta y el sondeo l
     expect($second->reference)->toBe(PublishResult::UPLOADING);
 
     $third = $this->yt->poll($this->account, ytRequest(reference: PublishResult::UPLOADING));
-    expect($third->reference)->toBe('VID3');
-    expect(Cache::get('youtube:upload:77'))->toBeNull();
+    expect($third->reference)->toBe('VID3')->and($this->progress)->toBe([]); // sesion borrada
     // Cada pasada sigue leyendo por trozos: nada supera un trozo.
     expect(max(array_column($this->http->callsTo('PUT', '#upload_id=SESS1$#'), 'body_length')))->toBeLessThanOrEqual(YT_CHUNK);
 });
@@ -406,22 +415,21 @@ test('YouTubePublish: la subida repartida en varias pasadas de sondeo persiste l
     expect($done->status)->toBe(PostStatus::Published)->and($done->external_id)->toBe('VID1')->and($done->error_code)->toBeNull();
 });
 
-test('YouTubePublish: reprogramar un destino fallido olvida la referencia, los intentos y la sesion de subida cacheada (revision F3 #3 / F4-5)', function () {
+test('YouTubePublish: reprogramar un destino fallido olvida la referencia, los intentos y la sesion de subida guardada (revision F3 #3 / F4-5)', function () {
     $post = Post::factory()->create(['brand_id' => $this->brand->id, 'user_id' => $this->user->id, 'text' => 'Mi titulo', 'scheduled_at' => now()->subMinute(), 'status' => PostStatus::Failed]);
     $post->media()->attach($this->asset->id, ['position' => 0]);
     $target = PostTarget::factory()->create([
         'post_id' => $post->id, 'user_id' => $this->user->id, 'social_account_id' => $this->account->id, 'network' => Network::YouTube,
-        'content_type' => ContentType::YouTubeVideo, 'status' => PostStatus::Failed, 'attempts' => 4, 'external_reference' => 'subiendo',
+        'content_type' => ContentType::YouTubeVideo, 'status' => PostStatus::Failed, 'attempts' => 4, 'external_reference' => 'subiendo', 'progress' => ytUploading(),
         'error_code' => 'sesion_perdida', 'error_message' => 'x',
     ]);
-    Cache::put('youtube:upload:'.$target->id, YT_SESSION, now()->addDay());
 
     app(PostService::class)->reschedule($this->user, $post->fresh(), now()->addMinutes(5));
 
     $fresh = $target->fresh();
     expect($fresh->status)->toBe(PostStatus::Scheduled)->and($fresh->external_reference)->toBeNull()->and($fresh->attempts)->toBe(0)
         ->and($fresh->error_code)->toBeNull()->and($fresh->started_at)->toBeNull();
-    expect(Cache::has('youtube:upload:'.$target->id))->toBeFalse();
+    expect((string) json_encode($fresh->progress))->not->toContain('SESS1');
 });
 
 test('YouTubePublish N7: la sesion marca el video con un tag OPACO por destino que no expone el id secuencial (revision F4-5 i2 N7)', function () {
@@ -478,20 +486,18 @@ test('YouTubePublish: la consulta de offset con 200/201 toma el id del cuerpo, s
             ['status' => 201, 'json' => ['id' => 'VIDQ', 'status' => ['uploadStatus' => 'uploaded']]], // sondeo: la consulta ya devuelve el video
         ));
     $saved = [];
-    $req = new PublishRequest(77, ContentType::YouTubeVideo, 'Mi titulo', [ytMedia()], [], PublishResult::UPLOADING, now()->subMinutes(5), [], function ($ref) use (&$saved) {
-        $saved[] = $ref;
+    $this->yt->publish($this->account, ytRequest());
+    $req = new PublishRequest(77, ContentType::YouTubeVideo, 'Mi titulo', [ytMedia()], [], PublishResult::UPLOADING, now()->subMinutes(5), $this->progress, function ($ref, $progress) use (&$saved) {
+        $saved[] = [$ref, $progress];
     });
 
-    $this->yt->publish($this->account, ytRequest());
     $r = $this->yt->poll($this->account, $req);
 
-    expect($r->isProcessing())->toBeTrue()->and($r->reference)->toBe('VIDQ')->and($saved)->toBe(['VIDQ']); // ID guardado en el acto (checkpoint)
+    expect($r->isProcessing())->toBeTrue()->and($r->reference)->toBe('VIDQ')->and($saved)->toBe([['VIDQ', []]]); // ID guardado en el acto (checkpoint) y sesion borrada
     expect($this->http->callsTo('GET', '#playlistItems#'))->toBe([]); // ni se mira la playlist
-    expect(Cache::get('youtube:upload:77'))->toBeNull();
 });
 
 test('YouTubePublish: recupera la referencia del destino desde la lista si el offset ya finalizado no trae ID', function () {
-    Cache::put('youtube:upload:77', YT_SESSION, now()->addDays(3));
     $this->http->on('PUT', '#upload_id=SESS1$#', ['status' => 200, 'json' => []])
         ->on('GET', '#youtube/v3/playlistItems\?#', ['json' => ['items' => [
             ['snippet' => ['publishedAt' => '2026-11-01T11:59:30Z', 'resourceId' => ['videoId' => 'RECOVERED']]],
@@ -504,8 +510,8 @@ test('YouTubePublish: recupera la referencia del destino desde la lista si el of
         ]]]);
 
     $saved = [];
-    $request = new PublishRequest(77, ContentType::YouTubeShort, 'Mi titulo', [ytMedia()], [], PublishResult::UPLOADING, now()->subMinutes(5), [], function ($reference) use (&$saved) {
-        $saved[] = $reference;
+    $request = new PublishRequest(77, ContentType::YouTubeShort, 'Mi titulo', [ytMedia()], [], PublishResult::UPLOADING, now()->subMinutes(5), ytUploading(), function ($reference, $progress) use (&$saved) {
+        $saved[] = [$reference, $progress];
     });
 
     $result = $this->yt->poll($this->account, $request);
@@ -513,13 +519,12 @@ test('YouTubePublish: recupera la referencia del destino desde la lista si el of
     expect($result->isPublished())->toBeTrue()
         ->and($result->externalId)->toBe('RECOVERED')
         ->and($result->url)->toBe('https://www.youtube.com/shorts/RECOVERED')
-        ->and($saved)->toBe(['RECOVERED'])
-        ->and(Cache::get('youtube:upload:77'))->toBeNull();
+        ->and($saved)->toBe([['RECOVERED', []]]);
     expect($this->http->callsTo('PUT', '#upload_id=SESS1$#'))->toHaveCount(1);
     expect($this->http->callsTo('POST', '#uploadType=resumable#'))->toBe([]);
 });
 
-test('YouTubePublish: un reintento de publish reutiliza la sesion cacheada: no abre otra ni vuelve a cobrar cuota (revision F4-5 #5)', function () {
+test('YouTubePublish: un reintento de publish reutiliza la sesion guardada: no abre otra ni vuelve a cobrar cuota (revision F4-5 #5)', function () {
     config(['social.youtube.upload_budget_seconds' => 0]);
     $this->http->on('POST', '#uploadType=resumable#', ['status' => 200, 'headers' => ['Location' => YT_SESSION]])
         ->on('PUT', '#upload_id=SESS1$#', FakeHttp::seq(
@@ -536,8 +541,8 @@ test('YouTubePublish: un reintento de publish reutiliza la sesion cacheada: no a
     expect($ranges[1])->toBe('bytes */'.YT_SIZE)->and($ranges[2])->toBe('bytes 262144-524287/'.YT_SIZE); // continua, no re-sube desde 0
 });
 
-test('YouTubePublish: si la sesion cacheada caduco, el reintento abre una nueva (y esta si cuesta cuota)', function () {
-    Cache::put('youtube:upload:77', YT_SESSION, now()->addDay());
+test('YouTubePublish: si la sesion guardada caduco, el reintento abre una nueva (y esta si cuesta cuota)', function () {
+    $this->progress = ytUploading();
     $this->http->on('POST', '#uploadType=resumable#', ['status' => 200, 'headers' => ['Location' => 'https://www.googleapis.com/upload/youtube/v3/videos?upload_id=NEW']])
         ->on('PUT', '#upload_id=SESS1$#', ['status' => 404])
         ->on('PUT', '#upload_id=NEW$#', FakeHttp::seq(
@@ -591,10 +596,9 @@ test('YouTubePublish: la fase de subida tiene plazo propio y poll_max_minutes cu
     $post->media()->attach($this->asset->id, ['position' => 0]);
     $target = PostTarget::factory()->create([
         'post_id' => $post->id, 'user_id' => $this->user->id, 'social_account_id' => $this->account->id, 'network' => Network::YouTube,
-        'content_type' => ContentType::YouTubeVideo, 'status' => PostStatus::Processing, 'external_reference' => 'subiendo',
+        'content_type' => ContentType::YouTubeVideo, 'status' => PostStatus::Processing, 'external_reference' => 'subiendo', 'progress' => ytUploading(),
         'started_at' => now()->subMinutes(100), 'next_attempt_at' => now()->subSecond(),
     ]);
-    Cache::put('youtube:upload:'.$target->id, YT_SESSION, now()->addDay());
     // Tras 100 min SUBIENDO (> poll_max_minutes) sigue vivo; esta pasada termina la subida y devuelve el ID.
     $this->http->on('PUT', '#upload_id=SESS1$#', FakeHttp::seq(
         ['status' => 308, 'headers' => ['Range' => 'bytes=0-'.(2 * YT_CHUNK - 1)]],
@@ -613,7 +617,7 @@ test('YouTubePublish: la fase de subida tiene plazo propio y poll_max_minutes cu
     expect($target->fresh()->status)->toBe(PostStatus::Failed)->and($target->fresh()->error_code)->toBe('timeout_procesado');
 });
 
-test('YouTubePublish N1: editar la privacidad de un destino programado con sesion cacheada abre una sesion NUEVA con private; solo la fecha la conserva', function () {
+test('YouTubePublish N1: editar la privacidad de un destino programado con la subida a medias abre una sesion NUEVA con private; solo la fecha la conserva', function () {
     $service = app(PostService::class);
     $post = $service->create($this->user, $this->brand, [
         'text' => 'Mi titulo', 'scheduled_at' => now()->addHour(), 'schedule' => true, 'media' => [$this->asset->id],
@@ -624,15 +628,14 @@ test('YouTubePublish N1: editar la privacidad de un destino programado con sesio
         'text' => 'Mi titulo', 'scheduled_at' => $post->fresh()->scheduled_at, 'schedule' => true, 'media' => [$this->asset->id],
         'targets' => [['account_id' => $this->account->id, 'content_type' => 'youtube_video', 'options' => ['privacy' => 'public']]],
     ], $over));
-    $target->forceFill(['external_reference' => 'subiendo', 'progress' => ['phase' => 'uploading'], 'attempts' => 1])->save();
-    Cache::put('youtube:upload:'.$target->id, YT_SESSION, now()->addDay());
+    $target->forceFill(['external_reference' => 'subiendo', 'progress' => ytUploading(), 'attempts' => 1])->save();
 
     $edit(['scheduled_at' => now()->addHours(5)]); // solo la fecha
-    expect(Cache::has('youtube:upload:'.$target->id))->toBeTrue()->and($target->fresh()->external_reference)->toBe('subiendo');
+    expect($target->fresh()->progress)->toBe(ytUploading())->and($target->fresh()->external_reference)->toBe('subiendo');
 
     $edit(['targets' => [['account_id' => $this->account->id, 'content_type' => 'youtube_video', 'options' => ['privacy' => 'private']]]]);
     $t = $target->fresh();
-    expect(Cache::has('youtube:upload:'.$target->id))->toBeFalse()->and($t->external_reference)->toBeNull()->and($t->progress['phase'] ?? null)->toBeNull()->and($t->progress['upload_url'] ?? null)->toBeNull()->and($t->attempts)->toBe(0);
+    expect((string) json_encode($t->progress))->not->toContain('SESS1')->and($t->external_reference)->toBeNull()->and($t->progress['phase'] ?? null)->toBeNull()->and($t->progress['upload_url'] ?? null)->toBeNull()->and($t->attempts)->toBe(0);
 
     ytHappyUpload($this->http);
     $this->yt->publish($this->account, new PublishRequest($target->id, ContentType::YouTubeVideo, 'Mi titulo', [ytMedia()], ['privacy' => 'private'], null, now()->subMinutes(5)));
@@ -690,12 +693,11 @@ test('YouTubePublish: si thumbnails.set falla el video queda publicado igualment
     expect($result->isProcessing())->toBeTrue()->and($result->reference)->toBe('VID1');
 });
 
-test('YouTubePublish distingue fallo de caché y retirada de consentimiento', function () {
+test('YouTubePublish: si se retira el consentimiento al abrir la sesion no se envia el video', function () {
     ytHappyUpload($this->http);
-    $cache = Mockery::mock(Cache::getFacadeRoot());
-    Cache::swap($cache);
-    $cache->shouldReceive('put')->with('youtube:upload:77', YT_SESSION, Mockery::any())->andReturn(false);
-    expect(fn () => $this->yt->publish($this->account, ytRequest()))->toThrow(TransientPublishException::class);
+    $request = new PublishRequest(77, ContentType::YouTubeVideo, 'Titulo', [ytMedia()], [], null, now()->subMinutes(5), checkpoint: fn () => false);
+
+    expect(fn () => $this->yt->publish($this->account, $request))->toThrow(PermanentPublishException::class, 'cambió durante la subida');
     expect($this->http->callsTo('PUT', '#upload_id=#'))->toBe([]);
 });
 

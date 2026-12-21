@@ -19,6 +19,7 @@ final class PublishRequest
      * @param  array<string, mixed>  $progress  Progreso reanudable de publicaciones de varios pasos (carrusel de IG).
      * @param  ?\Closure  $checkpoint  `fn(?string $reference, ?array $progress)`: persiste la referencia/progreso EN EL ACTO,
      *                                 antes del siguiente paso irreversible (no perder un contenedor si el siguiente paso falla).
+     *                                 Devuelve `false` si no se pudo guardar.
      */
     public function __construct(
         public readonly int $targetId,
@@ -42,12 +43,13 @@ final class PublishRequest
         return $this->budget ??= StepBudget::start();
     }
 
-    /** Guarda ya la referencia externa y/o el progreso (si quien llama lo permite). */
-    public function checkpoint(?string $reference, ?array $progress = null): void
+    /**
+     * Guarda ya la referencia externa y/o el progreso (si quien llama lo permite). `null` no cambia el valor guardado; un progreso `[]` lo borra.
+     * Devuelve `false` si no se guardo porque se retiro la autorizacion de la cuenta (YouTube).
+     */
+    public function checkpoint(?string $reference, ?array $progress = null): bool
     {
-        if ($this->checkpoint !== null) {
-            ($this->checkpoint)($reference, $progress);
-        }
+        return $this->checkpoint === null || ($this->checkpoint)($reference, $progress) !== false;
     }
 
     public function firstMedia(): ?PublishMedia

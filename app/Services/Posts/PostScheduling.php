@@ -2,7 +2,6 @@
 
 namespace App\Services\Posts;
 
-use App\Connectors\Google\YouTubeResumableUpload;
 use App\Enums\PostStatus;
 use App\Exceptions\PostValidationException;
 use App\Jobs\DispatchDuePosts;
@@ -38,7 +37,6 @@ class PostScheduling
                 if ($target->status !== PostStatus::Draft) {
                     // Al volver a borrador el estado residual del intento anterior se descarta (el contenido puede cambiar).
                     $this->transitions->apply($target, PostStatus::Draft, $this->transitions->repeatAttempt($target, $post, $post->scheduled_at));
-                    YouTubeResumableUpload::forgetSession($target->id);
                 }
             }
             $post->syncStatus();
@@ -77,7 +75,6 @@ class PostScheduling
             $targets->filter(fn (PostTarget $t) => $t->status === PostStatus::Failed)
                 ->each(function (PostTarget $t) use ($post, $oldScheduledAt) {
                     $this->transitions->transition($t, PostStatus::Scheduled, $this->transitions->repeatAttempt($t, $post, $oldScheduledAt));
-                    YouTubeResumableUpload::forgetSession($t->id); // la sesion de subida del intento anterior no se reutiliza
                 });
             $post->syncStatus();
         });
@@ -98,7 +95,6 @@ class PostScheduling
                     $this->transitions->apply($target, PostStatus::Failed, ['error_code' => 'cuenta_no_disponible', 'error_message' => 'Enviada a la papelera: la cuenta ya no estaba disponible.']);
                 } elseif ($target->status === PostStatus::Scheduled) {
                     $this->transitions->apply($target, PostStatus::Draft, $this->transitions->repeatAttempt($target, $post, $post->scheduled_at));
-                    YouTubeResumableUpload::forgetSession($target->id);
                 }
             }
             $post->syncStatus();
@@ -147,7 +143,6 @@ class PostScheduling
                 }
                 $attempt = $force ? $this->transitions->forcedAttempt() : $this->transitions->repeatAttempt($target, $locked, $locked->scheduled_at);
                 $this->transitions->apply($target, PostStatus::Scheduled, $attempt + ['manual_notified_at' => null, 'manual_reminded_at' => null]);
-                YouTubeResumableUpload::forgetSession($target->id);
                 $retried[] = $target->id;
             }
             if ($retried !== []) {

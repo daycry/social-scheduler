@@ -6,6 +6,7 @@ use App\Models\Brand;
 use App\Models\SocialAccount;
 use App\Models\User;
 use App\Services\AiAssistant;
+use App\Support\DailyQuota;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -21,7 +22,16 @@ beforeEach(function () {
     config(['social.ai' => ['enabled' => true, 'api_key' => 'sk-ant-TEST', 'model' => 'claude-sonnet-5-5', 'max_tokens' => 600, 'timeout' => 30, 'daily_limit' => 20, 'global_daily_limit' => 0]]);
     $this->user = User::factory()->create();
     $this->ai = app(AiAssistant::class);
-    $this->global = fn () => (int) Cache::get('ai:global:'.now('UTC')->toDateString());
+    $this->global = fn () => DailyQuota::used('ai:global', now('UTC')->toDateString());
+});
+
+test('vaciar la caché no devuelve los usos ya gastados', function () {
+    Http::fake(['api.anthropic.com/*' => Http::response(['content' => [['type' => 'text', 'text' => 'cortado']]])]);
+    $this->ai->complete($this->user, 'items', 'sistema', 'contenido', 100);
+
+    Cache::flush();
+
+    expect($this->ai->remaining($this->user))->toBe(19)->and(($this->global)())->toBe(1);
 });
 
 test('un timeout no devuelve ninguna cuota', function () {

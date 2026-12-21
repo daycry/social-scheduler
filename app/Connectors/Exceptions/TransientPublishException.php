@@ -11,7 +11,7 @@ class TransientPublishException extends PublishException
      */
     private const NOT_SENT = [
         'rate_limit', 'rate_limit_exceeded', 'youtube_limite_ritmo', 'limite_temporal', 'youtube_token_caducado', 'renovacion_credenciales',
-        'sin_tiempo', 'lectura_media', 'media_ocupada', 'media_no_lista', 'imagen_procesando', 'cache_subida',
+        'sin_tiempo', 'lectura_media', 'media_ocupada', 'media_no_lista', 'imagen_procesando',
     ];
 
     public function mayHaveBeenSent(): bool

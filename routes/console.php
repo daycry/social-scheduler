@@ -14,6 +14,7 @@ use App\Jobs\SendWeeklyDigest;
 use App\Jobs\SyncInboxComments;
 use App\Services\Media\StudioResourceBackfill;
 use App\Services\YouTubeRetentionService;
+use App\Support\DailyQuota;
 use App\Support\HealthCheck;
 use App\Support\Retention;
 use Illuminate\Support\Facades\Artisan;
@@ -105,6 +106,7 @@ Schedule::command('mcp:oauth-prune')->dailyAt('04:40')->name('mcp-oauth-prune')-
 // revisiones del estudio) y las notificaciones leidas antiguas.
 Schedule::command('model:prune')->dailyAt('04:50')->name('model-prune')->withoutOverlapping()->runInBackground();
 Schedule::call(fn () => Retention::pruneNotifications())->dailyAt('04:55')->name('notifications-prune')->withoutOverlapping();
+Schedule::call(fn () => DailyQuota::prune())->dailyAt('04:56')->name('daily-quotas-prune')->withoutOverlapping();
 
 // Sonda de colas (A-09): un job de prueba por cola; si ningun worker lo coge, `app:health` ve la cola atrasada.
 Schedule::command('app:queue-probe')->everyFifteenMinutes()->name('queue-probe')->withoutOverlapping();

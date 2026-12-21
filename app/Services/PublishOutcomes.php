@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Connectors\Data\PublishResult;
+use App\Connectors\Google\YouTubeResumableUpload;
 use App\Connectors\Network;
 use App\Enums\FirstCommentStatus;
 use App\Enums\PostStatus;
@@ -22,8 +23,8 @@ use Throwable;
  */
 class PublishOutcomes
 {
-    /** Claves de `progress` con URLs firmadas de subida (Pinterest `pinterest_upload`, TikTok `upload_url`, LinkedIn `linkedin_upload`). */
-    private const SENSITIVE_PROGRESS_KEYS = ['pinterest_upload', 'upload_url', 'linkedin_upload'];
+    /** Claves de `progress` con URLs firmadas de subida (Pinterest `pinterest_upload`, TikTok `upload_url`, LinkedIn `linkedin_upload`, YouTube `youtube_session`). */
+    private const SENSITIVE_PROGRESS_KEYS = ['pinterest_upload', 'upload_url', 'linkedin_upload', YouTubeResumableUpload::SESSION];
 
     public function __construct(private readonly PostService $posts) {}
 

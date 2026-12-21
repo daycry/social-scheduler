@@ -3,6 +3,7 @@
 use App\Analytics\SnapshotCollector;
 use App\Connectors\ConnectorRegistry;
 use App\Connectors\Data\ConnectionCandidate;
+use App\Connectors\Google\YouTubeResumableUpload;
 use App\Connectors\Network;
 use App\Enums\PostStatus;
 use App\Jobs\DeleteWithdrawnArtifact;
@@ -31,7 +32,6 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Notifications\ChannelManager;
 use Illuminate\Notifications\SendQueuedNotifications;
 use Illuminate\Support\Facades\Bus;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -128,7 +128,7 @@ test('loss of YouTube consent erases API data and keeps the original publishing 
     DB::table('competitor_posts')->insert(['user_id' => $account->user_id, 'competitor_id' => $competitor, 'uuid' => (string) Str::uuid7(), 'external_id' => 'rival-video']);
     $report = Report::factory()->for($this->brand)->create(['user_id' => $account->user_id, 'path' => 'reports/mixed.csv']);
     Storage::disk(config('filesystems.media'))->put($report->path, 'counts');
-    Cache::put('youtube:upload:'.$target->id, 'session', 3600);
+    $target->forceFill(['progress' => ['phase' => 'uploading', YouTubeResumableUpload::SESSION => 'session']])->save();
 
     if ($trigger === 'disconnect') {
         Http::fake(['*' => Http::response('', 200)]);
@@ -153,7 +153,6 @@ test('loss of YouTube consent erases API data and keeps the original publishing 
         ->assertOk()->assertInertia(fn ($page) => $page->component('Reports/Index')->has('reports', 0));
     $this->assertModelMissing($report);
     Storage::disk(config('filesystems.media'))->assertMissing('reports/mixed.csv');
-    expect(Cache::has('youtube:upload:'.$target->id))->toBeFalse();
     $this->assertModelExists($post);
     $this->assertDatabaseHas('post_media', ['post_id' => $post->id, 'media_asset_id' => $asset->id]);
     Storage::disk($asset->disk)->assertExists($asset->path);

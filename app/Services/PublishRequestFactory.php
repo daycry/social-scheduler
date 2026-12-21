@@ -41,16 +41,20 @@ class PublishRequestFactory
             // sigue dentro de la ventana y no se duplica.
             since: $this->searchWindowStart($target, $post->scheduled_at),
             progress: array_diff_key((array) ($target->progress ?? []), ['reconcile' => 1]),
-            checkpoint: function (?string $reference, ?array $progress) use ($target, $account): void {
-                $changes = array_filter(['external_reference' => $reference, 'progress' => $progress], fn ($v) => $v !== null);
-                if ($changes !== []) {
-                    if ($target->network === Network::YouTube) {
-                        $changes['youtube_verified_at'] = now();
-                    }
-                    // Escritura directa y minima: sin cambio de estado, para sobrevivir a un fallo del paso siguiente.
-                    $json = isset($changes['progress']) ? ['progress' => json_encode($changes['progress'])] : [];
-                    YouTubeDataService::whileAuthorized($account, fn () => PostTarget::withoutUserScope()->whereKey($target->id)->update($json + $changes + ['updated_at' => now()]));
+            checkpoint: function (?string $reference, ?array $progress) use ($target, $account): bool {
+                $changes = $reference !== null ? ['external_reference' => $reference] : [];
+                if ($progress !== null) {
+                    $changes['progress'] = $progress === [] ? null : json_encode($progress);
                 }
+                if ($changes === []) {
+                    return true;
+                }
+                if ($target->network === Network::YouTube) {
+                    $changes['youtube_verified_at'] = now();
+                }
+
+                // Escritura directa y minima: sin cambio de estado, para sobrevivir a un fallo del paso siguiente.
+                return YouTubeDataService::whileAuthorized($account, fn () => PostTarget::withoutUserScope()->whereKey($target->id)->update($changes + ['updated_at' => now()])) !== null;
             },
             budget: $budget,
         );

@@ -2,7 +2,6 @@
 
 namespace App\Services\Posts;
 
-use App\Connectors\Google\YouTubeResumableUpload;
 use App\Connectors\LinkedIn\LinkedInPostOptions;
 use App\Connectors\LinkedIn\LinkedInPublisher;
 use App\Connectors\Mastodon\MastodonPostOptions;
@@ -490,7 +489,6 @@ class PostPlanner
             }
             if ($fresh) {
                 $attributes = $this->transitions->keepRatePause($current, $attributes);
-                YouTubeResumableUpload::forgetSession($current->id);
             }
 
             if ($provenance !== null) {

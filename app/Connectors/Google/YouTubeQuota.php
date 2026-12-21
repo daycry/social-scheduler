@@ -3,17 +3,19 @@
 namespace App\Connectors\Google;
 
 use App\Connectors\Exceptions\QuotaExceededException;
+use App\Support\DailyQuota;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\Cache;
 
 /**
  * Cupo diario de la API de YouTube Data (10.000 ud/dia por PROYECTO de Google, ~1.600 por subida). Se lleva una
- * cuenta local en cache para no intentar subidas que la API rechazaria. El dia de cuota acaba a medianoche
- * de Pacifico; el contador caduca solo. La decision de reprogramar o fallar es de `QuotaPolicy`.
+ * cuenta local (`DailyQuota`) para no intentar subidas que la API rechazaria. El dia de cuota acaba a medianoche
+ * de Pacifico. La decision de reprogramar o fallar es de `QuotaPolicy`.
  */
 class YouTubeQuota
 {
     private const ZONE = 'America/Los_Angeles';
+
+    private const COUNTER = 'youtube:quota';
 
     public function limit(): int
     {
@@ -22,7 +24,7 @@ class YouTubeQuota
 
     public function used(): int
     {
-        return (int) Cache::get($this->key(), 0);
+        return DailyQuota::used(self::COUNTER, $this->day());
     }
 
     /** @throws QuotaExceededException si `$cost` no cabe en lo que queda del dia. */
@@ -38,14 +40,13 @@ class YouTubeQuota
 
     public function charge(int $cost): void
     {
-        Cache::add($this->key(), 0, $this->resetsAt()->addDay());
-        Cache::increment($this->key(), $cost);
+        DailyQuota::add(self::COUNTER, $this->day(), $cost);
     }
 
     /** Marca el dia como agotado (la propia API dijo `quotaExceeded`). */
     public function markExhausted(): void
     {
-        Cache::put($this->key(), $this->limit(), $this->resetsAt()->addDay());
+        DailyQuota::set(self::COUNTER, $this->day(), $this->limit());
     }
 
     /** Proxima medianoche de Pacifico (+5 min de margen). */
@@ -54,8 +55,8 @@ class YouTubeQuota
         return CarbonImmutable::now(self::ZONE)->addDay()->startOfDay()->addMinutes(5)->setTimezone('UTC');
     }
 
-    private function key(): string
+    private function day(): string
     {
-        return 'youtube:quota:'.CarbonImmutable::now(self::ZONE)->format('Y-m-d');
+        return CarbonImmutable::now(self::ZONE)->format('Y-m-d');
     }
 }

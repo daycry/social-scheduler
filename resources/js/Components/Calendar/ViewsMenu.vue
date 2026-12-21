@@ -3,13 +3,16 @@
 import FormField from '@/Components/FormField.vue';
 import { nextTick, ref } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
+import { useNetworks } from '@/Composables/useNetworks';
+import { postStatusLabel } from '@/lib/postStatus';
 import { useConfirm } from '@/Composables/useConfirm';
 
 const ask = useConfirm();
+const networks = useNetworks();
 
 /**
  * Vistas guardadas del calendario (C-03a): elegir aplica marca, red, estado y vista; «Guardar vista» guarda los filtros actuales con
- * un nombre; cada vista se puede renombrar, fijar como predeterminada y borrar. Panel accesible: Escape lo cierra y el foco vuelve al botón.
+ * un nombre; cada vista se puede renombrar, fijar como predeterminada y eliminar. Panel accesible: Escape lo cierra y el foco vuelve al botón.
  */
 const props = defineProps({
     views: { type: /** @type {import('vue').PropType<SavedCalendarView[]>} */ (Array), default: () => [] },
@@ -80,13 +83,13 @@ const doRename = (v) =>
 const toggleDefault = (v) => router.put(route('calendar-views.update', v.id), { is_default: !v.is_default }, { preserveScroll: true });
 /** @param {SavedCalendarView} v */
 const remove = async (v) => {
-    if (await ask({ message: `¿Borrar la vista «${v.name}»?`, confirmLabel: 'Borrar vista' })) {
+    if (await ask({ message: `¿Eliminar la vista «${v.name}»?`, confirmLabel: 'Eliminar vista' })) {
         router.delete(route('calendar-views.destroy', v.id), { preserveScroll: true, onSuccess: () => button.value?.focus() });
     }
 };
 /** @param {SavedCalendarView} v */
 const summary = (v) =>
-    [v.filters.network, v.filters.status, v.filters.view && { week: 'semana', month: 'mes', list: 'lista' }[v.filters.view]].filter(Boolean).join(' · ') || 'Sin filtros';
+    [v.filters.network && networks.label(v.filters.network), v.filters.status && postStatusLabel(v.filters.status), v.filters.view && { week: 'semana', month: 'mes', list: 'lista' }[v.filters.view]].filter(Boolean).join(' · ') || 'Sin filtros';
 </script>
 
 <template>
@@ -182,7 +185,7 @@ const summary = (v) =>
                                 class="text-danger underline"
                                 data-testid="view-delete"
                                 @click="remove(v)"
-                                >Borrar<span class="sr-only"> {{ v.name }}</span></button
+                                >Eliminar<span class="sr-only"> {{ v.name }}</span></button
                             >
                         </span>
                     </template>

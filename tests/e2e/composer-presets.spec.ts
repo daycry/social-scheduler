@@ -92,7 +92,7 @@ test('Presets: validation opens a collapsed global panel and focuses its date fi
         await expectNoOverflow(page);
         await global.locator('summary').click();
         await expect(date).toBeHidden();
-        await page.getByRole('button', { name: /Ir al control con el error: La fecha de publicacion debe ser futura/ }).click();
+        await page.getByRole('button', { name: /Ir al control con el error: La fecha de publicación debe ser futura/ }).click();
         await expect(date).toBeVisible();
         await expect(date).toBeFocused();
         await expectNoOverflow(page);

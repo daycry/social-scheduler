@@ -69,7 +69,7 @@ const remove = async (note) => {
                     data-testid="comment-note-delete"
                     @click="remove(n)"
                 >
-                    Borrar<span class="sr-only"> nota</span>
+                    Eliminar<span class="sr-only"> nota</span>
                 </button>
             </li>
         </ul>

@@ -38,7 +38,7 @@ function rasterBlob(canvas, mime, quality) {
                 else resolve(blob);
             }, mime, quality);
         } catch {
-            reject(new StudioDocumentError('Un recurso impide exportar el diseño. Vuelve a cargarlo desde la biblioteca de esta marca.'));
+            reject(new StudioDocumentError('Un recurso impide exportar el diseño. Vuelve a cargarlo desde los Recursos de esta marca.'));
         }
     });
 }
@@ -61,7 +61,7 @@ export function exportSvg(canvas, { width, height, fontFaces = [] } = {}) {
         context.drawImage(source, 0, 0);
         let data;
         try { data = pixels.toDataURL('image/png'); }
-        catch { throw new StudioDocumentError('Un recurso no permite incluir sus píxeles en el SVG. Usa la biblioteca de esta marca.'); }
+        catch { throw new StudioDocumentError('Un recurso no permite incluir sus píxeles en el SVG. Usa los Recursos de esta marca.'); }
         const old = object.getSrc;
         object.getSrc = () => data;
         restorations.push(() => { object.getSrc = old; });

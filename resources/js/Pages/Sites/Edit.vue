@@ -58,7 +58,7 @@ watch(
     },
 );
 
-const TYPE_LABELS = { heading: 'Título', text: 'Texto', image: 'Imagen', gallery: 'Galería', button: 'Botón o enlace', youtube: 'Video de YouTube', contact: 'Formulario de contacto', design: 'Diseño del estudio', faq: 'Preguntas frecuentes (acordeón)', poll: 'Encuesta' };
+const TYPE_LABELS = { heading: 'Título', text: 'Texto', image: 'Imagen', gallery: 'Galería', button: 'Botón o enlace', youtube: 'Vídeo de YouTube', contact: 'Formulario de contacto', design: 'Diseño del estudio', faq: 'Preguntas frecuentes (acordeón)', poll: 'Encuesta' };
 const TYPES = Object.keys(TYPE_LABELS);
 const blank = (type) => {
     switch (type) {
@@ -557,7 +557,7 @@ const pageTitle = (key) => props.site.pages.find((p) => p.key === key)?.title ??
                                                     v-model="b.url"
                                                     type="url"
                                                     class="field"
-                                                    :aria-label="`URL del video ${i + 1}`"
+                                                    :aria-label="`URL del vídeo ${i + 1}`"
                                                     placeholder="https://www.youtube.com/watch?v=…"
                                                 />
                                             </FormField>
@@ -567,8 +567,8 @@ const pageTitle = (key) => props.site.pages.find((p) => p.key === key)?.title ??
                                             type="text"
                                             maxlength="100"
                                             class="field"
-                                            :aria-label="`Título del video ${i + 1}`"
-                                            placeholder="Título del video"
+                                            :aria-label="`Título del vídeo ${i + 1}`"
+                                            placeholder="Título del vídeo"
                                         />
                                     </div>
                                     <div v-if="b.type === 'contact'" class="mt-2 grid gap-2 sm:grid-cols-3">

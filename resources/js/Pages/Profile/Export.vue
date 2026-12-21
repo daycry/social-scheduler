@@ -70,9 +70,9 @@ async function request() {
                 >
                 <p class="text-sm text-foreground-muted"
                     >Descarga un ZIP con todos tus datos: marcas, publicaciones con sus destinos y textos, campañas,
-                    informes y sus PDF, la biblioteca de media (los ficheros originales), los diseños del Estudio y sus
-                    exportaciones, sitios, smart links, plantillas, objetivos y textos guardados. Los datos van en JSON
-                    legible, un fichero por tipo, y un manifiesto con el SHA-256 de cada fichero.</p
+                    informes y sus PDF, los archivos de Recursos (los ficheros originales), los diseños del Estudio y
+                    sus exportaciones, sitios, smart links, plantillas, objetivos y textos guardados. Los datos van en
+                    JSON legible, un fichero por tipo, y un manifiesto con el SHA-256 de cada fichero.</p
                 >
                 <InfoNote title="Qué no incluye">
                     <ul class="list-disc space-y-1 pl-5">

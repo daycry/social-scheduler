@@ -148,7 +148,7 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
                 );
                 await page
                     .getByTestId('canva-design-DAFe2eRebaj1')
-                    .getByRole('button', { name: 'Exportar a la biblioteca' })
+                    .getByRole('button', { name: 'Exportar a Recursos' })
                     .click();
                 const { job } = await (await start).json();
                 const card = page.getByTestId(`canva-job-${job.id}`);

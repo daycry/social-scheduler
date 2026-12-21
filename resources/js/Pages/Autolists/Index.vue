@@ -110,7 +110,7 @@ const fmtDate = computed(() => createDateFormatter(props.brand?.timezone, { date
                 description="Crea una marca para programar colas de contenido con franjas semanales."
                 :cards="[
                     { title: 'Franjas semanales', text: 'Elige día y hora, en la zona horaria de tu marca.', kind: 'calendar' },
-                    { title: 'Cola de contenido', text: 'Plantillas de la Biblioteca o textos con archivos.', kind: 'report' },
+                    { title: 'Cola de contenido', text: 'Plantillas de publicación o textos con archivos.', kind: 'report' },
                     { title: 'Reciclado', text: 'Al acabar la cola, vuelve a empezar si quieres.', kind: 'chart' },
                 ]"
             />
@@ -302,7 +302,7 @@ const fmtDate = computed(() => createDateFormatter(props.brand?.timezone, { date
                         <form class="flex items-end gap-2" @submit.prevent="addTemplate(l)">
                             <label class="block flex-1 text-sm">
                                 <span class="block text-xs font-medium text-foreground-subtle"
-                                    >Plantilla de la Biblioteca</span
+                                    >Plantilla de publicación</span
                                 >
                                 <select v-model="itemForm[l.id].template" class="field">
                                     <option value="">Elige una…</option>

@@ -42,7 +42,7 @@ onBeforeUnmount(() => unregisterField(self));
     <div v-if="target && max !== null" class="space-y-1" data-testid="first-comment">
         <InputLabel :for="id" value="Primer comentario (opcional)" />
         <p :id="`${id}-hint`" class="text-xs text-foreground-muted"
-            >Se publica como comentario de la cuenta justo después de publicar. No se guarda en la biblioteca.</p
+            >Se publica como comentario de la cuenta justo después de publicar. No se guarda en las plantillas.</p
         >
         <p
             v-if="blocked"

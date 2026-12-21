@@ -11,6 +11,7 @@ import FeatureEmpty from '@/Components/FeatureEmpty.vue';
 import { computed, ref } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 
+import { useNetworks } from '@/Composables/useNetworks';
 import { useConfirm } from '@/Composables/useConfirm';
 
 const ask = useConfirm();
@@ -44,7 +45,10 @@ const serverFields = () => ({
 });
 const form = useForm(serverFields());
 
-const TYPE_LABELS = { link: 'Botón', header: 'Título', image: 'Imagen con enlace', youtube: 'Video de YouTube', divider: 'Separador', social: 'Iconos sociales', email: 'Formulario de correo', posts: 'Posts recientes' };
+const TYPE_LABELS = { link: 'Botón', header: 'Título', image: 'Imagen con enlace', youtube: 'Vídeo de YouTube', divider: 'Separador', social: 'Iconos sociales', email: 'Formulario de correo', posts: 'Posts recientes' };
+const networks = useNetworks();
+const OTHER_SOCIAL = { x: 'X', web: 'Sitio web' }; // iconos que no son redes de publicación
+const socialLabel = (n) => OTHER_SOCIAL[n] ?? networks.label(n);
 const typeLabel = (t) => TYPE_LABELS[t] ?? t;
 const NEEDS_URL = ['link', 'image', 'youtube'];
 const defaultsFor = (type) => ({
@@ -360,7 +364,7 @@ const hexDraft = computed({
                                         </div>
                                         <label v-if="b.type === 'image'" class="mt-2 block text-sm">
                                             <span class="block text-xs font-medium text-foreground-muted"
-                                                >Imagen (de tu biblioteca)</span
+                                                >Imagen (de Recursos)</span
                                             >
                                             <select
                                                 v-model="b.media_id"
@@ -396,7 +400,7 @@ const hexDraft = computed({
                                                         v-for="n in social_networks"
                                                         :key="n"
                                                         :value="n"
-                                                        >{{ n }}</option
+                                                        >{{ socialLabel(n) }}</option
                                                     >
                                                 </select>
                                                 <input

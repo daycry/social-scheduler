@@ -52,7 +52,7 @@ const readyImages = template => template.media.filter(asset => asset.kind === 'i
                 description="Guarda plantillas con texto, recursos y redes para usarlas en nuevas publicaciones."
                 :cards="[
                     { title: 'Plantillas reutilizables', text: 'Guarda tus mejores textos y vuelve a publicarlos en un clic.', kind: 'report' },
-                    { title: 'Archivos incluidos', text: 'Las plantillas conservan imágenes y vídeos de tu biblioteca.', kind: 'link' },
+                    { title: 'Archivos incluidos', text: 'Las plantillas conservan imágenes y vídeos de Recursos.', kind: 'link' },
                     { title: 'Borradores al instante', text: '«Usar» crea un borrador listo para programar.', kind: 'calendar' },
                 ]"
             >

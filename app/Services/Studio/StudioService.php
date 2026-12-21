@@ -297,6 +297,15 @@ class StudioService
         return $current;
     }
 
+    /** Una plantilla propia vuelve a ser un diseño. No cambia su contenido: no crea revisión, y repetirlo no hace nada. */
+    public function releaseTemplate(User $user, Design $design): Design
+    {
+        $current = $this->owned($user, $design);
+        $current->forceFill(['is_template' => false])->save();
+
+        return $current;
+    }
+
     public function createFolder(User $user, Brand $brand, string $name): DesignFolder
     {
         $this->assets->assertBrand($user, $brand);

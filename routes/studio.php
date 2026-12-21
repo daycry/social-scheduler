@@ -28,6 +28,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('studio/designs/{design}', [StudioController::class, 'destroy'])->whereUuid('design')->name('studio.designs.destroy');
     Route::post('studio/designs/{design}/duplicate', [StudioController::class, 'duplicate'])->whereUuid('design')->name('studio.designs.duplicate');
     Route::post('studio/designs/{design}/restore', [StudioController::class, 'restore'])->withTrashed()->whereUuid('design')->name('studio.designs.restore');
+    Route::delete('studio/designs/{design}/template', [StudioController::class, 'releaseTemplate'])->whereUuid('design')->name('studio.designs.template.destroy');
     foreach (['template', 'instantiate', 'resize', 'variants', 'apply-kit'] as $operation) {
         Route::post('studio/designs/{design}/'.$operation, [StudioController::class, 'automation'])
             ->defaults('operation', $operation)->whereUuid('design')->name('studio.designs.'.$operation);

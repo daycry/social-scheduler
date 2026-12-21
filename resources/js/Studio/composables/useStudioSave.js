@@ -67,7 +67,6 @@ export function useStudioSave({
                     name: saved.name.trim() || 'Diseño sin título',
                     document: validateDocument(saved.document),
                     revision: revision.value,
-                    is_template: saved.is_template,
                     kit_revision: saved.kit_revision,
                     autosave: autosave === true,
                 });

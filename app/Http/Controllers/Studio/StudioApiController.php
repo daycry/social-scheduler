@@ -107,6 +107,11 @@ class StudioApiController extends Controller
         return response()->json($this->studio->present($request->user(), $this->studio->restore($request->user(), $design), true));
     }
 
+    public function releaseTemplate(Request $request, Design $design): JsonResponse
+    {
+        return response()->json(['design' => $this->studio->present($request->user(), $this->studio->releaseTemplate($request->user(), $design), true)]);
+    }
+
     public function automation(Request $request, Design $design, string $operation, StudioAutomation $automation): JsonResponse
     {
         return response()->json($automation->perform($request->user(), $design, $operation, $request->all(), true),

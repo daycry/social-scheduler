@@ -418,6 +418,12 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: Revisión desactualizada }
         '422': { $ref: '#/components/responses/ValidationError' }
+    delete:
+      operationId: releaseStudioTemplate
+      description: Requiere designs:write. La plantilla vuelve a ser un diseño con el mismo contenido. No crea revisión y repetirlo no hace nada.
+      responses:
+        '200': { description: Diseño que ya no es plantilla, content: { application/json: { schema: { $ref: '#/components/schemas/DesignResult' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
   /designs/{design}/instantiate:
     parameters:
       - $ref: '#/components/parameters/Design'

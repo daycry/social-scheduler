@@ -205,6 +205,11 @@ class StudioController extends Controller
             : redirect()->route('studio.index', ['brand_id' => $design->brand?->uuid]);
     }
 
+    public function releaseTemplate(Request $request, Design $design): JsonResponse
+    {
+        return response()->json(['design' => $this->studio->present($request->user(), $this->studio->releaseTemplate($request->user(), $design))]);
+    }
+
     public function automation(Request $request, Design $design, string $operation, StudioAutomation $automation): JsonResponse
     {
         return response()->json($automation->perform($request->user(), $design, $operation, $request->all()),

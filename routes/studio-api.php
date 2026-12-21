@@ -40,6 +40,7 @@ Route::prefix('api/v1')->name('api.')->middleware(['auth:sanctum', 'throttle:api
         Route::delete('designs/{design}', [StudioApiController::class, 'destroy'])->whereUuid('design')->name('studio.designs.destroy');
         Route::post('designs/{design}/duplicate', [StudioApiController::class, 'duplicate'])->whereUuid('design')->name('studio.designs.duplicate');
         Route::post('designs/{design}/restore', [StudioApiController::class, 'restore'])->withTrashed()->whereUuid('design')->name('studio.designs.restore');
+        Route::delete('designs/{design}/template', [StudioApiController::class, 'releaseTemplate'])->whereUuid('design')->name('studio.designs.template.destroy');
         foreach (['template', 'instantiate', 'resize', 'variants', 'apply-kit'] as $operation) {
             Route::post('designs/{design}/'.$operation, [StudioApiController::class, 'automation'])
                 ->defaults('operation', $operation)->whereUuid('design')->name('studio.designs.'.$operation);

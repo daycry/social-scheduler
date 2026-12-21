@@ -20,7 +20,7 @@ const busy = defineModel('busy', { type: Boolean, required: true });
 
 const {
     instanceOpen, instanceTemplate, moving, moveOpen, moveTarget,
-    archive, restore, duplicate, requestApproval, useTemplate, instantiateTemplate, askMove, moveDesign,
+    archive, releaseTemplate, restore, duplicate, requestApproval, useTemplate, instantiateTemplate, askMove, moveDesign,
 } = useDesignActions({ error, busy });
 useThumbnailPolling(() => props.designs);
 
@@ -41,6 +41,7 @@ defineExpose({ dialogOpen: computed(() => moveOpen.value || instanceOpen.value) 
             @duplicate="duplicate(design)"
             @approval="requestApproval(design)"
             @move="askMove(design)"
+            @release="releaseTemplate(design)"
             @archive="archive(design)"
             @restore="restore(design)"
         />

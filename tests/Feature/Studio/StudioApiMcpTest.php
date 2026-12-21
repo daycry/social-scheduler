@@ -313,6 +313,15 @@ test('Studio MCP: a brand approver reads its design without owner resources', fu
     expect($error)->toBeTrue();
 });
 
+test('Studio MCP: una plantilla propia deja de serlo', function () {
+    $template = app(StudioService::class)->create($this->user, $this->brand, ['name' => 'Tarifa', 'document' => StudioDocument::blank(), 'is_template' => true]);
+    [$foreign] = $this->callTool($this->mcpKey(User::factory()->create()), 'manage_design', ['action' => 'untemplate', 'design_id' => $template->uuid]);
+    expect($foreign)->toBeTrue()->and($template->refresh()->is_template)->toBeTrue();
+
+    [$error, $result] = $this->callTool($this->key, 'manage_design', ['action' => 'untemplate', 'design_id' => $template->uuid]);
+    expect($error)->toBeFalse()->and($result['design']['is_template'])->toBeFalse()->and($result['design']['revision'])->toBe(1);
+});
+
 test('Studio MCP: management duplicates independent revisions and restores only the owned archived design', function () {
     [$copyError, $copy] = $this->callTool($this->key, 'manage_design', ['action' => 'duplicate', 'design_id' => $this->design->uuid, 'name' => 'Copia MCP']);
     expect($copyError)->toBeFalse()->and($copy['id'])->not->toBe($this->design->id)->and($copy['revision'])->toBe(1);

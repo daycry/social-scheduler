@@ -252,7 +252,6 @@ const {
 const snapshot = () => ({
     document: cloneDocument(documentData.value),
     name: name.value,
-    is_template: template.value,
     kit_revision: kitRevision.value,
 });
 const {
@@ -292,7 +291,6 @@ const { canUndo, canRedo, commitHistory, resetHistory, restore } = useStudioHist
     applySnapshot: async (state) => {
         documentData.value = state.document;
         name.value = state.name;
-        template.value = state.is_template;
         kitRevision.value = state.kit_revision;
         if (!findPage(documentData.value, pageId.value)) pageId.value = documentData.value.pages[0].id;
         designWidth.value = documentData.value.width;

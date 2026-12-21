@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { effectScope, ref } from 'vue';
+import { blankDocument } from '../../resources/js/Studio/document.js';
 import { nextSave } from '../../resources/js/Studio/save-chain.js';
+import { useStudioSave } from '../../resources/js/Studio/composables/useStudioSave.js';
 
 // Decides what to send once a save has finished: pending edits keep the origin of the save that asked for them,
 // and an explicit save requested while an autosave was in flight must still produce its own checkpoint (A-07).
@@ -18,6 +21,18 @@ test('an explicit save that waited for an autosave sends its own checkpoint even
 test('nothing is sent when there is nothing new to persist', () => {
     assert.equal(nextSave({ requested: true, inflight: true, dirty: false }).send, false);
     assert.equal(nextSave({ requested: false, inflight: false, dirty: false }).send, false);
+});
+
+test('guardar no envía la condición de plantilla: solo cambia con su propia acción', async () => {
+    const payloads = [];
+    const design = { revision: 3, is_template: true };
+    const { saveNow } = effectScope().run(() => useStudioSave({
+        initialDesign: design, snapshot: () => ({ document: blankDocument(), name: 'Tarifa', kit_revision: 3 }),
+        notesError: ref(''), error: ref(''), isActive: () => true, operationBlocked: () => false, beforeExport() {}, closeExport() {},
+        persist: async (payload) => { payloads.push(payload); return { design }; },
+    }));
+    assert.equal(await saveNow(false, true), true);
+    assert.deepEqual(Object.keys(payloads[0]).sort(), ['autosave', 'document', 'kit_revision', 'name', 'revision']);
 });
 
 test('the editor uses the save composable, which preserves both save origins', () => {

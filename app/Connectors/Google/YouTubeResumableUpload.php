@@ -59,7 +59,7 @@ class YouTubeResumableUpload
         }
 
         $reader = MediaChunkReader::for($media);
-        $this->client->pass()->begin();
+        $this->client->pass()->begin($request->budget()->startedAt);
 
         try {
             if ($reader->size <= 0) {
@@ -106,7 +106,7 @@ class YouTubeResumableUpload
 
         $media = YouTubeVideoMetadata::videoOf($request);
         $reader = MediaChunkReader::for($media);
-        $this->client->pass()->begin();
+        $this->client->pass()->begin($request->budget()->startedAt);
 
         try {
             return $this->continueUpload($account, $request, $session, $media, $reader);

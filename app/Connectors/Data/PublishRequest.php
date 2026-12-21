@@ -34,8 +34,8 @@ final class PublishRequest
     ) {}
 
     /**
-     * Presupuesto de tiempo de ESTE job: lo comparten `findPublished` y `publish`/`poll` (el reloj empieza en la primera llamada
-     * de red del job), para que la suma de todas las llamadas quepa en el `$timeout`.
+     * Presupuesto de tiempo de ESTE job: lo comparten `findPublished` y `publish`/`poll`, y las dos vueltas si hay que renovar las
+     * credenciales (el job lo arranca y lo pasa), para que la suma de todas las llamadas quepa en el `$timeout`.
      */
     public function budget(): StepBudget
     {

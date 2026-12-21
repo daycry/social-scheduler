@@ -1,11 +1,14 @@
 <?php
 
 use App\Connectors\ConnectorRegistry;
+use App\Connectors\Data\PublishRequest;
+use App\Connectors\Data\PublishResult;
 use App\Connectors\Data\RefreshResult;
 use App\Connectors\Exceptions\ConnectorException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Exceptions\ScopeMissingException;
 use App\Connectors\Network;
+use App\Connectors\Support\StepBudget;
 use App\Enums\FirstCommentStatus;
 use App\Enums\PostStatus;
 use App\Jobs\CollectAccountSnapshot;
@@ -156,4 +159,78 @@ test('un permiso opcional que falta no renueva nada', function () {
 
     expect(fn () => app(CredentialRenewal::class)->attempt($this->account, $work))->toThrow(ScopeMissingException::class);
     expect($calls)->toBe(1)->and($this->connector->refreshed)->toBe([]);
+});
+
+test('las dos vueltas de una pasada comparten el presupuesto de tiempo, al publicar y al sondear', function (string $script, array $attrs, string $job) {
+    $this->publisher = new class extends FakePublisher
+    {
+        /** @var list<StepBudget> */
+        public array $budgets = [];
+
+        public function publish(SocialAccount $account, PublishRequest $request): PublishResult
+        {
+            $this->budgets[] = $request->budget();
+
+            return parent::publish($account, $request);
+        }
+
+        public function poll(SocialAccount $account, PublishRequest $request): PublishResult
+        {
+            $this->budgets[] = $request->budget();
+
+            return parent::poll($account, $request);
+        }
+    };
+    $this->app->instance(ConnectorRegistry::class, (new ConnectorRegistry)->register($this->connector)->registerPublisher(Network::Instagram, $this->publisher));
+    $this->publisher->{$script} = [$this->rejected, 'done'];
+    $target = renewalTarget($attrs);
+
+    runCredentialJob(new $job($target->id));
+
+    expect($target->fresh()->status)->toBe(PostStatus::Published)->and($this->publisher->budgets)->toHaveCount(2)
+        ->and($this->publisher->budgets[1])->toBe($this->publisher->budgets[0]);
+})->with([
+    'publicar' => ['script', [], PublishPostTarget::class],
+    'sondear' => ['pollScript', ['status' => PostStatus::Processing, 'external_reference' => 'ref'], PollPublishStatus::class],
+]);
+
+test('el sondeo repetido tras renovar parte del progreso que guardó la primera vuelta', function () {
+    $this->publisher = new class extends FakePublisher
+    {
+        /** @var list<array<string, mixed>> */
+        public array $seen = [];
+
+        public function poll(SocialAccount $account, PublishRequest $request): PublishResult
+        {
+            $this->seen[] = $request->progress;
+            $request->checkpoint(null, ['children' => ['A']]);
+
+            return parent::poll($account, $request);
+        }
+    };
+    $this->app->instance(ConnectorRegistry::class, (new ConnectorRegistry)->register($this->connector)->registerPublisher(Network::Instagram, $this->publisher));
+    $this->publisher->pollScript = [$this->rejected, 'done'];
+    $target = renewalTarget(['status' => PostStatus::Processing, 'external_reference' => 'ref']);
+
+    runCredentialJob(new PollPublishStatus($target->id));
+
+    expect($this->publisher->seen)->toBe([[], ['children' => ['A']]]);
+});
+
+test('si tras renovar no queda tiempo para otra llamada, la segunda vuelta espera al siguiente intento', function () {
+    config(['publishing.step_budget_seconds' => 5, 'social.http_timeout' => 15]);
+    $this->publisher->script = [$this->rejected];
+    $this->publisher->pollScript = [$this->rejected];
+    $published = renewalTarget();
+    $polled = renewalTarget(['status' => PostStatus::Processing, 'attempts' => 1, 'external_reference' => 'ref', 'started_at' => now()]);
+
+    runCredentialJob(new PublishPostTarget($published->id));
+    $this->account->forceFill(['access_token' => 'viejo'])->save();
+    $this->connector->refreshResult = new RefreshResult('nuevo-2', 'renovar-2');
+    runCredentialJob(new PollPublishStatus($polled->id));
+
+    expect($this->publisher->publishCalls)->toBe(1)->and($this->publisher->pollCalls)->toBe(1)
+        ->and($published->fresh()->status)->toBe(PostStatus::Scheduled)->and($published->fresh()->delivery_uncertain)->toBeFalse()
+        ->and($polled->fresh()->status)->toBe(PostStatus::Processing)
+        ->and($this->account->fresh()->status)->toBe(SocialAccount::STATUS_ACTIVE);
 });

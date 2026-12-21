@@ -8,6 +8,7 @@ use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Exceptions\ScopeMissingException;
 use App\Connectors\Exceptions\TransientPublishException;
 use App\Connectors\Google\YouTubeGrantRevoked;
+use App\Connectors\Support\StepBudget;
 use App\Models\SocialAccount;
 use Closure;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -26,14 +27,15 @@ class CredentialRenewal
 
     /**
      * Ejecuta `$work` y, si la red rechaza las credenciales, las renueva y lo repite una vez con `true` como argumento. `$account` se
-     * actualiza en el sitio, asi que `$work` debe usar ese mismo objeto.
+     * actualiza en el sitio, asi que `$work` debe usar ese mismo objeto. Con `$budget` (el del job, que cuenta tambien la renovacion), la
+     * repeticion se deja para el siguiente intento si ya no cabe otra llamada.
      *
      * @template T
      *
      * @param  Closure(bool $renewed): T  $work
      * @return T
      */
-    public function attempt(SocialAccount $account, Closure $work): mixed
+    public function attempt(SocialAccount $account, Closure $work, ?StepBudget $budget = null): mixed
     {
         try {
             return $work(false);
@@ -43,6 +45,9 @@ class CredentialRenewal
             if (! $this->renew($account)) {
                 throw $e;
             }
+        }
+        if ($budget !== null && ! $budget->hasRoom()) {
+            throw new TransientPublishException('Las credenciales de la cuenta se han renovado; la publicación sigue en el siguiente intento.', 'sin_tiempo');
         }
 
         return $work(true);

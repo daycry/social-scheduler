@@ -32,7 +32,7 @@ Clasificación de errores (`app/Connectors/Exceptions/`):
 | `TransientPublishException` | vuelve a `programada` con backoff `[60, 300, 900]` s; hasta `PUBLISH_MAX_ATTEMPTS` (4) |
 | `PermanentPublishException` | `fallida` con motivo y aviso `PublishFailed` (una sola vez) |
 | `QuotaExceededException` | según `PUBLISH_QUOTA_POLICY` |
-| `ReconnectRequiredException` | se renuevan las credenciales una vez (`CredentialRenewal`); si la red insiste, el destino espera la reconexión; se conserva |
+| `ReconnectRequiredException` | se renuevan las credenciales una vez (`CredentialRenewal`); si la red insiste, el destino espera la reconexión; se conserva. Las dos vueltas y la propia renovación comparten el presupuesto de tiempo del job: si no cabe otra llamada, la segunda queda para el siguiente intento |
 
 Un fallo inesperado deja el destino `publicando`; `PublishRecovery` lo retoma tras `PUBLISH_STUCK_AFTER_MINUTES` (10).
 

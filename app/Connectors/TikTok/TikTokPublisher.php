@@ -183,7 +183,7 @@ class TikTokPublisher implements Publisher, StatusPoller
         }
 
         $reader = MediaChunkReader::for($media);
-        $this->pass->begin();
+        $this->pass->begin($request->budget()->startedAt);
 
         try {
             if ($reader->size <= 0) {
@@ -272,7 +272,7 @@ class TikTokPublisher implements Publisher, StatusPoller
         }
 
         $reader = MediaChunkReader::for($media);
-        $this->pass->begin();
+        $this->pass->begin($request->budget()->startedAt);
 
         try {
             if ($reader->size !== (int) ($progress['size'] ?? -1)) {

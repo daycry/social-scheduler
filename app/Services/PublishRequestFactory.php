@@ -6,6 +6,7 @@ use App\Connectors\Data\PublishMedia;
 use App\Connectors\Data\PublishRequest;
 use App\Connectors\Exceptions\PermanentPublishException;
 use App\Connectors\Network;
+use App\Connectors\Support\StepBudget;
 use App\Models\MediaAsset;
 use App\Models\Post;
 use App\Models\PostTarget;
@@ -18,7 +19,7 @@ use Carbon\CarbonInterface;
 /** Construye la peticion normalizada de un destino (texto, media con URL firmada, opciones). */
 class PublishRequestFactory
 {
-    public function make(PostTarget $target, ?SocialAccount $account = null): PublishRequest
+    public function make(PostTarget $target, ?SocialAccount $account = null, ?StepBudget $budget = null): PublishRequest
     {
         $post = Post::withoutUserScope()->withTrashed()->findOrFail($target->post_id);
         $ttl = (int) config('publishing.media_url_ttl_minutes', 720);
@@ -51,6 +52,7 @@ class PublishRequestFactory
                     YouTubeDataService::whileAuthorized($account, fn () => PostTarget::withoutUserScope()->whereKey($target->id)->update($json + $changes + ['updated_at' => now()]));
                 }
             },
+            budget: $budget,
         );
     }
 

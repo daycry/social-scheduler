@@ -13,6 +13,7 @@ use App\Connectors\Exceptions\QuotaExceededException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Exceptions\TransientPublishException;
 use App\Connectors\Exceptions\UnverifiablePublishException;
+use App\Connectors\Support\StepBudget;
 use App\Enums\PostStatus;
 use App\Models\Post;
 use App\Models\PostTarget;
@@ -110,8 +111,10 @@ class PublishPostTarget implements ShouldBeUnique, ShouldQueue
             return;
         }
 
+        $budget = StepBudget::start();
+
         try {
-            $result = $renewal->attempt($account, fn (bool $renewed): ?PublishResult => $this->send($publisher, $account, $requests, $outcomes, $target, $attempt, $exhausted, $renewed));
+            $result = $renewal->attempt($account, fn (bool $renewed): ?PublishResult => $this->send($publisher, $account, $requests, $outcomes, $target, $attempt, $budget, $exhausted, $renewed), $budget);
             if ($result === null) {
                 return;
             }
@@ -140,12 +143,12 @@ class PublishPostTarget implements ShouldBeUnique, ShouldQueue
      *
      * Con `$renewed` es la segunda vuelta de la misma pasada, con credenciales nuevas: parte de lo que la primera dejo guardado.
      */
-    private function send(Publisher $publisher, SocialAccount $account, PublishRequestFactory $requests, PublishOutcomes $outcomes, PostTarget $target, PublishAttempt $attempt, bool $exhausted, bool $renewed): ?PublishResult
+    private function send(Publisher $publisher, SocialAccount $account, PublishRequestFactory $requests, PublishOutcomes $outcomes, PostTarget $target, PublishAttempt $attempt, StepBudget $budget, bool $exhausted, bool $renewed): ?PublishResult
     {
         if ($renewed) {
             $target->refresh();
         }
-        $request = $requests->make($target, $account);
+        $request = $requests->make($target, $account, $budget);
         $result = null;
 
         // Edicion tras un intento ambiguo: antes de publicar lo nuevo se comprueba si lo VIEJO ya salio (sin duplicar).

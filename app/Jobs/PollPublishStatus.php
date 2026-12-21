@@ -9,6 +9,7 @@ use App\Connectors\Exceptions\ConnectorException;
 use App\Connectors\Exceptions\PermanentPublishException;
 use App\Connectors\Exceptions\QuotaExceededException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
+use App\Connectors\Support\StepBudget;
 use App\Enums\PostStatus;
 use App\Models\PostTarget;
 use App\Models\SocialAccount;
@@ -100,8 +101,11 @@ class PollPublishStatus implements ShouldBeUnique, ShouldQueue
             return;
         }
 
+        $budget = StepBudget::start();
+
         try {
-            $result = $renewal->attempt($account, fn (): PublishResult => $poller->poll($account, $requests->make($target, $account)));
+            // La segunda vuelta (credenciales renovadas) parte de la referencia y el progreso que la primera dejo guardados.
+            $result = $renewal->attempt($account, fn (bool $renewed): PublishResult => $poller->poll($account, $requests->make($renewed ? $target->refresh() : $target, $account, $budget)), $budget);
         } catch (PermanentPublishException $e) {
             YouTubeDataService::whileAuthorized($account, fn () => $outcomes->failed($target, $e->errorCode ?? 'rechazada', $e->getMessage()));
 

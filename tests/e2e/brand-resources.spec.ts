@@ -176,6 +176,28 @@ test.describe('Recursos de la marca', { tag: '@responsive' }, () => {
         await expect(uploads).toContainText('Tres.png');
     });
 
+    test('un archivo se añade a otra marca y sigue en la actual', async ({ page }, info) => {
+        const other = seedComposerBrand(e2eUser(info.project.name).email, 'segunda-' + stamp());
+        await page.goto(base);
+        await page.getByLabel('Seleccionar archivos').setInputFiles({
+            name: 'Logotipo.png',
+            mimeType: 'image/png',
+            buffer: readFileSync('tests/Fixtures/images/astronaut.png'),
+        });
+        const files = page.getByRole('list', { name: 'Archivos', exact: true });
+        const panel = await detail(page, 'Logotipo.png');
+        await panel.getByRole('button', { name: 'Añadir a otra marca' }).click();
+        const dialog = page.getByRole('dialog', { name: 'Añadir a otra marca' });
+        await dialog.getByLabel('Marca').selectOption(other.id);
+        await expectNoOverflow(page);
+        await dialog.getByRole('button', { name: 'Confirmar' }).click();
+        await expect(panel.getByRole('status').filter({ hasText: '1 archivo añadido a' })).toBeVisible();
+        await panel.getByRole('button', { name: 'Cerrar' }).click();
+        await expect(files).toContainText('Logotipo.png');
+        await page.goto('/brands/' + other.id + '/resources');
+        await expect(files).toContainText('Logotipo.png');
+    });
+
     test('soltar archivos sobre una carpeta y mover por arrastre en tema oscuro y movimiento reducido', async ({
         page,
         isMobile,

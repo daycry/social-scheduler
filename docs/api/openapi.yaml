@@ -1242,7 +1242,7 @@ paths:
     post:
       operationId: batchBrandResources
       summary: Operar sobre una selección ordenada de archivos
-      description: resources:batch. Hasta treinta lotes de move, attach, unlink o delete por minuto y propietario entre los tres canales. Compose queda fuera de ese cupo. Mover y añadir (attach, para archivos sin clasificar) exigen parent_id (null para raíz). Quitar comprueba usos locales. Borrar aplica las protecciones globales y admite scope=unclassified para archivos sin clasificar. Un archivo que solo aparece en publicaciones ya publicadas se puede borrar. Compose devuelve la dirección del borrador si todos los archivos son publicables.
+      description: resources:batch. Hasta treinta lotes de move, attach, unlink o delete por minuto y propietario entre los tres canales. Compose queda fuera de ese cupo. Mover y añadir (attach) exigen parent_id (null para raíz). attach añade archivos propios a los Recursos de la marca de la ruta, aunque ya estén en otra marca; el archivo sigue siendo uno. Quitar comprueba usos locales. Borrar aplica las protecciones globales y admite scope=unclassified para archivos sin clasificar. Un archivo que solo aparece en publicaciones ya publicadas se puede borrar. Compose devuelve la dirección del borrador si todos los archivos son publicables.
       tags: [Media]
       requestBody:
         required: true
@@ -1280,7 +1280,7 @@ paths:
       summary: Organizar carpetas y archivos
       tags:
         - Media
-      description: resources:write. folder_id o media_id identifica el origen. parent_id indica el destino (null para raíz). Borrar una carpeta ocupada exige confirmed y promueve el contenido directo. attach vincula un archivo sin clasificar y se puede reintentar con el mismo UUID. El nombre cambia en todas las marcas y publicaciones que usan este archivo.
+      description: resources:write. folder_id o media_id identifica el origen. parent_id indica el destino (null para raíz). Borrar una carpeta ocupada exige confirmed y promueve el contenido directo. attach añade un archivo propio a los Recursos de la marca de la ruta, aunque ya esté en otra marca, y se puede reintentar con el mismo UUID. El nombre cambia en todas las marcas y publicaciones que usan este archivo.
       requestBody:
         required: true
         content:

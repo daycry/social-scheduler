@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
-import { Head, router } from '@inertiajs/vue3';
+import { Head, router, usePage } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import BaseDialog from '@/Components/BaseDialog.vue';
 import FlashBanner from '@/Components/FlashBanner.vue';
@@ -367,8 +367,15 @@ const detail = ref(null);
 const detailOpener = ref(null);
 const batchDialog = ref(null);
 const batchOpener = ref(null); // sobrevive al diálogo: se lee al cerrarlo
+// Las demás marcas propias, que pueden compartir un archivo sin duplicarlo.
+const page = usePage();
+const otherBrands = computed(() => (page.props.shell?.brands ?? []).filter((brand) => brand.id !== props.brand.id));
 const batches = {
     compose: { title: 'Usar en publicación' },
+    share: {
+        title: 'Añadir a otra marca', one: 'archivo añadido', many: 'archivos añadidos',
+        help: 'Quedarán en la raíz de los Recursos de la marca que elijas y seguirán en esta. El archivo es el mismo y cuenta una sola vez en tu espacio.',
+    },
     attach: { title: 'Añadir a esta marca', one: 'archivo añadido', many: 'archivos añadidos', help: '' },
     move: { title: 'Mover a…', one: 'archivo movido', many: 'archivos movidos', help: '' },
     unlink: {
@@ -381,7 +388,9 @@ const batches = {
     },
 };
 const batchTitle = (operation, ids) => (operation === 'delete' && ids.length > 1 ? 'Borrar los archivos' : batches[operation].title);
-const operations = computed(() => (unclassified.value ? ['attach', 'delete'] : ['compose', 'move', 'unlink', 'delete']));
+const operations = computed(() =>
+    unclassified.value ? ['attach', 'delete'] : ['compose', 'move', ...(otherBrands.value.length ? ['share'] : []), 'unlink', 'delete'],
+);
 const selectedText = computed(() => count(selection.value.ids.length, 'seleccionado', 'seleccionados'));
 const statusText = computed(() => {
     if (loading.value) return 'Cargando recursos…';
@@ -474,13 +483,13 @@ function prepareBatch(operation, event, ids = selection.value.ids) {
         problem.value = 'Selecciona un máximo de 50 archivos por lote.';
         return;
     }
-    const batch = { operation, ids: [...ids], opener: event.currentTarget, parent: '', error: '' };
+    const batch = { operation, ids: [...ids], opener: event.currentTarget, parent: '', brand: '', error: '' };
     batchOpener.value = batch.opener;
     if (operation === 'compose') runBatch(batch);
     else batchDialog.value = batch;
 }
 /** Lo que pasó con el lote: los fallos se listan con su motivo, salvo en un solo archivo, donde el motivo basta. */
-function report(operation, results) {
+function report(operation, results, brand) {
     const failures = results.filter((row) => row.status !== 200);
     const { one, many } = batches[operation];
     if (results.length === 1 && failures.length) {
@@ -489,13 +498,13 @@ function report(operation, results) {
     }
     if (operation === 'compose') problem.value = count(failures.length, 'archivo no se puede usar en una publicación:', 'archivos no se pueden usar en una publicación:');
     else {
-        message.value = count(results.length - failures.length, one, many) + '.';
+        message.value = count(results.length - failures.length, one, many) + (operation === 'share' ? ` a ${brand}` : '') + '.';
         if (!failures.length) return;
         problem.value = count(failures.length, 'archivo no ha cambiado:', 'archivos no han cambiado:');
     }
     outcomes.value = failures;
 }
-async function runBatch({ operation, ids, parent, opener: trigger }) {
+async function runBatch({ operation, ids, parent, brand, opener: trigger }) {
     if (saving.value) return;
     const before = [...assets.value];
     const source = JSON.stringify(parameters.value);
@@ -509,10 +518,10 @@ async function runBatch({ operation, ids, parent, opener: trigger }) {
     let result;
     let failureText = '';
     try {
-        result = await studioRequest('POST', route('brands.resources.batch', props.brand.id), {
-            operation,
+        result = await studioRequest('POST', route('brands.resources.batch', brand || props.brand.id), {
+            operation: operation === 'share' ? 'attach' : operation,
             media_ids: ids,
-            ...(['move', 'attach'].includes(operation) ? { parent_id: parent || null } : {}),
+            ...(['move', 'attach', 'share'].includes(operation) ? { parent_id: parent || null } : {}),
             ...(operation === 'delete' && unclassified.value ? { scope: 'unclassified' } : {}),
         });
     } catch (failure) {
@@ -541,15 +550,19 @@ async function runBatch({ operation, ids, parent, opener: trigger }) {
         return;
     }
     if (here) {
-        report(operation, result.results.map((row) => ({ ...row, name: names.get(row.id) ?? row.id })));
+        report(
+            operation,
+            result.results.map((row) => ({ ...row, name: names.get(row.id) ?? row.id })),
+            otherBrands.value.find((item) => item.id === brand)?.name,
+        );
         // Tras un cambio queda seleccionado lo que falló; para publicar, lo que sirve.
         const composing = operation === 'compose' && successes.size > 0;
         selection.value = { ids: ids.filter((id) => successes.has(id) === composing), anchor: null };
-        if (detail.value && successes.has(detail.value.id)) detail.value = null;
+        if (operation !== 'share' && detail.value && successes.has(detail.value.id)) detail.value = null;
     }
     const stale = refreshAfterChange || result.results.some((row) => [404, 409].includes(row.status));
     refreshAfterChange = false;
-    if (stale || (successes.size && operation !== 'compose') || !here) await refreshView(here);
+    if (stale || (successes.size && !['compose', 'share'].includes(operation)) || !here) await refreshView(here);
     await nextTick();
     if (!here || detail.value) return;
     if (selection.value.ids.length) focusFile(selection.value.ids[0]);
@@ -851,6 +864,7 @@ onBeforeUnmount(() => {
             :asset="detail"
             :brand="brand.id"
             :linked="!unclassified"
+            :shareable="otherBrands.length > 0"
             :opener="detailOpener"
             :folder="unclassified ? undefined : path('folder_id' in detail ? (detail.folder_id ?? 'root') : selected)"
             :message="message"
@@ -890,7 +904,20 @@ onBeforeUnmount(() => {
                         ></select
                     ></label
                 >
-                <p v-else class="text-sm text-foreground-secondary">{{ batches[batchDialog.operation].help }}</p>
+                <template v-else>
+                    <label v-if="batchDialog.operation === 'share'" class="block"
+                        >Marca<select v-model="batchDialog.brand" class="field w-full" required
+                            ><option value="" disabled>Elige una marca</option
+                            ><option
+                                v-for="item in otherBrands"
+                                :key="item.id"
+                                :value="item.id"
+                                >{{ item.name }}</option
+                            ></select
+                        ></label
+                    >
+                    <p class="text-sm text-foreground-secondary">{{ batches[batchDialog.operation].help }}</p>
+                </template>
                 <p
                     v-if="batchDialog.error"
                     role="alert"

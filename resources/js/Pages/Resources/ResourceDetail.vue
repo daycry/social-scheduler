@@ -12,6 +12,8 @@ const props = defineProps({
     opener: Object,
     folder: String,
     linked: Boolean,
+    /** Hay otra marca propia a la que añadirlo. */
+    shareable: Boolean,
     busy: Boolean,
     message: String,
     problem: String,
@@ -198,6 +200,14 @@ async function mediaError(event) {
                             :disabled="busy"
                             @click="$emit('edit', 'rename_media', $event)"
                             >Renombrar</button
+                        >
+                        <button
+                            v-if="shareable"
+                            type="button"
+                            class="btn-secondary"
+                            :disabled="busy"
+                            @click="$emit('batch', 'share', $event)"
+                            >Añadir a otra marca</button
                         >
                         <button
                             type="button"

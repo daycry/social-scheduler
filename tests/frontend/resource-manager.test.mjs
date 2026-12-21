@@ -132,6 +132,7 @@ function openManager(send, refresh = async () => {}, document = { getElementById
         useMediaImports: () => ({ track() {} }),
         MediaImportSources: {},
         MediaImportStatus: {},
+        usePage: () => ({ props: { shell: { brands: [] } } }),
         useResourceUploads: (rows, brand, linked, idle) =>
             resourceQueue(
                 rows,

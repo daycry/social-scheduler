@@ -177,15 +177,12 @@ final class ResourceLibrary
     {
         $asset = MediaAsset::ownedBy($user)->where('uuid', $data['media_id'])->where('status', MediaAsset::STATUS_READY)->lockForUpdate()
             ->firstOr(fn () => abort(404, 'Este archivo ya no está disponible.'));
-        $links = StudioAsset::ownedBy($user)->where('media_asset_id', $asset->id);
-        $current = $links->lockForUpdate()->get();
-        $local = $current->firstWhere('brand_id', $brand->id);
+        $local = StudioAsset::ownedBy($user)->where('media_asset_id', $asset->id)->where('brand_id', $brand->id)->lockForUpdate()->first();
         if ($data['action'] === 'attach') {
             if ($local?->resource_backfilled) {
                 $local->update(['resource_backfilled' => false]);
             }
             if ($local === null) {
-                abort_if($current->isNotEmpty(), 404, 'Este archivo ya no está disponible.');
                 StudioAsset::create(['user_id' => $user->id, 'brand_id' => $brand->id, 'media_asset_id' => $asset->id, 'folder_id' => $parent?->id]);
             }
         } else {

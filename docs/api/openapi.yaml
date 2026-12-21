@@ -756,7 +756,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/StudioBulkInput' }
       responses:
-        '200': { description: Huecos, mapeo, problemas y primeras filas resueltas, content: { application/json: { schema: { $ref: '#/components/schemas/StudioBulkPreview' } } } }
+        '200': { description: 'Huecos, mapeo, problemas y primeras filas resueltas', content: { application/json: { schema: { $ref: '#/components/schemas/StudioBulkPreview' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationError' }
   /studio/designs/{design}/bulk:
@@ -2230,7 +2230,7 @@ components:
                 start_date: { type: string, format: date }
                 time: { type: string, example: '10:30', description: Hora en la zona de la marca }
                 every_days: { type: integer, minimum: 1, maximum: 365 }
-                weekdays: { type: array, items: { type: integer, minimum: 1, maximum: 7 }, description: 1 lunes, 7 domingo }
+                weekdays: { type: array, items: { type: integer, minimum: 1, maximum: 7 }, description: '1 lunes, 7 domingo' }
         export: { type: boolean, default: true, description: false crea solo los diseños }
         format: { type: string, nullable: true, enum: [png, jpeg, webp] }
         quality: { type: number, nullable: true, minimum: 0.1, maximum: 1 }

@@ -34,7 +34,7 @@ beforeEach(function () {
 });
 
 test('G1: una media usada solo por la lista propia de un destino no se puede borrar', function () {
-    expect(fn () => app(MediaUploadService::class)->delete($this->b))->toThrow(DomainException::class, 'El archivo se usa en una publicacion');
+    expect(fn () => app(MediaUploadService::class)->delete($this->b))->toThrow(DomainException::class, 'El archivo se usa en una publicación');
     expect(MediaAsset::withoutUserScope()->find($this->b->id))->not->toBeNull();
 });
 

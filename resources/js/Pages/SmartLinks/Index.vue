@@ -2,6 +2,7 @@
 import BlockCard from '@/Components/BlockCard.vue';
 import FormField from '@/Components/FormField.vue';
 import { createBlockKey, focusEditedBlock, focusFirstFormError } from '@/lib/form-errors';
+import ResourceField from '@/Components/ResourceField.vue';
 import SmartLinkPreview from '@/Components/SmartLinks/SmartLinkPreview.vue';
 import ShortLinks from '@/Components/SmartLinks/ShortLinks.vue';
 import SmartLinkSubscribers from '@/Components/SmartLinks/SmartLinkSubscribers.vue';
@@ -12,7 +13,9 @@ import FeatureEmpty from '@/Components/FeatureEmpty.vue';
 import { computed, ref } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 
+import { useChosenAssets } from '@/Composables/useChosenAssets';
 import { useNetworks } from '@/Composables/useNetworks';
+import { providePickerUploads } from '@/Composables/useResourceUploads';
 import { useConfirm } from '@/Composables/useConfirm';
 
 const ask = useConfirm();
@@ -45,6 +48,8 @@ const serverFields = () => ({
     blocks: JSON.parse(JSON.stringify(props.link?.blocks ?? [])),
 });
 const form = useForm(serverFields());
+const { assetOf, choose } = useChosenAssets(() => props.images);
+const { uploading } = providePickerUploads();
 
 const TYPE_LABELS = { link: 'Botón', header: 'Título', image: 'Imagen con enlace', youtube: 'Vídeo de YouTube', divider: 'Separador', social: 'Iconos sociales', email: 'Formulario de correo', posts: 'Posts recientes' };
 const networks = useNetworks();
@@ -235,15 +240,19 @@ const hexDraft = computed({
                             </label>
                         </FormField>
                         <div class="grid gap-4 sm:grid-cols-3">
-                            <FormField :error="form.errors.avatar_media_id" v-slot="{ control }">
-                                <label class="block text-sm">
-                                    <span class="block text-xs font-medium text-foreground-muted">Avatar</span>
-                                    <select v-bind="control" v-model="form.avatar_media_id" class="field">
-                                        <option :value="null">Sin avatar</option>
-                                        <option v-for="m in images" :key="m.id" :value="m.id">{{ m.name }}</option>
-                                    </select>
-                                </label>
-                            </FormField>
+                            <div class="block text-sm">
+                                <span class="block text-xs font-medium text-foreground-muted" aria-hidden="true"
+                                    >Avatar</span
+                                >
+                                <ResourceField
+                                    label="Avatar"
+                                    kind="image"
+                                    :brand-id="brand.id"
+                                    :asset="assetOf(form.avatar_media_id)"
+                                    :error="form.errors.avatar_media_id"
+                                    @select="form.avatar_media_id = choose($event)"
+                                />
+                            </div>
                             <div class="block text-sm">
                                 <FormField id="sl-hex" :error="form.errors.theme_color" v-slot="{ control }">
                                     <label for="sl-hex" class="block text-xs font-medium text-foreground-muted"
@@ -331,20 +340,15 @@ const hexDraft = computed({
                                             />
                                         </FormField>
                                     </div>
-                                    <label v-if="b.type === 'image'" class="mt-2 block text-sm">
-                                        <span class="block text-xs font-medium text-foreground-muted"
-                                            >Imagen (de Recursos)</span
-                                        >
-                                        <select
-                                            v-model="b.media_id"
-                                            class="field"
-                                            :aria-label="`Imagen del bloque ${i + 1}`"
-                                            data-testid="block-media"
-                                        >
-                                            <option :value="null">Elegir imagen…</option>
-                                            <option v-for="m in images" :key="m.id" :value="m.id">{{ m.name }}</option>
-                                        </select>
-                                    </label>
+                                    <ResourceField
+                                        v-if="b.type === 'image'"
+                                        class="mt-2"
+                                        kind="image"
+                                        :label="`Imagen del bloque ${i + 1}`"
+                                        :brand-id="brand.id"
+                                        :asset="assetOf(b.media_id)"
+                                        @select="b.media_id = choose($event)"
+                                    />
                                     <div v-if="b.type === 'social'" class="mt-2 space-y-2" data-testid="social-items">
                                         <div
                                             v-for="(it, k) in b.data.items"
@@ -493,12 +497,21 @@ const hexDraft = computed({
                         :subscribers="subscribers"
                     />
 
-                    <SmartLinkPreview :draft="form" :images="images" :default-color="defaults.theme_color" />
+                    <SmartLinkPreview
+                        :draft="form"
+                        :avatar="assetOf(form.avatar_media_id)"
+                        :default-color="defaults.theme_color"
+                    />
                 </div>
             </template>
 
             <ShortLinks :links="short_links" />
         </div>
-        <UnsavedGuard :dirty="form.isDirty" place="en tu SmartLink" />
+        <UnsavedGuard
+            :dirty="form.isDirty"
+            :transferring="uploading"
+            place="en tu SmartLink"
+            transfer-warning="Hay archivos subiendo a Recursos. Si sales ahora, se cancelarán."
+        />
     </AuthenticatedLayout>
 </template>

@@ -3,6 +3,8 @@ import BlockCard from '@/Components/BlockCard.vue';
 import FormField from '@/Components/FormField.vue';
 import InputError from '@/Components/InputError.vue';
 import { createBlockKey, focusEditedBlock, focusFirstFormError } from '@/lib/form-errors';
+import ResourceField from '@/Components/ResourceField.vue';
+import ResourcePickerButton from '@/Components/ResourcePickerButton.vue';
 import SiteAccessPanel from '@/Components/Sites/SiteAccessPanel.vue';
 import SiteContactInbox from '@/Components/Sites/SiteContactInbox.vue';
 import SiteSavedPreview from '@/Components/Sites/SiteSavedPreview.vue';
@@ -12,6 +14,8 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import { computed, ref, useId, watch } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 
+import { useChosenAssets } from '@/Composables/useChosenAssets';
+import { providePickerUploads } from '@/Composables/useResourceUploads';
 import { useConfirm } from '@/Composables/useConfirm';
 
 const ask = useConfirm();
@@ -47,6 +51,8 @@ const form = useForm({
     theme_mode: props.site.theme_mode,
     pages: clone(props.site.pages),
 });
+const { assetOf, choose } = useChosenAssets(() => props.images);
+const { uploading } = providePickerUploads();
 const current = ref(0);
 const page = computed(() => form.pages[current.value] ?? form.pages[0]);
 
@@ -66,7 +72,7 @@ const blank = (type) => {
         case 'heading': return { type, text: '', level: 2 };
         case 'text': return { type, body: '' };
         case 'image': return { type, media_id: null, alt: '', caption: '' };
-        case 'gallery': return { type, items: [{ media_id: null, alt: '' }] };
+        case 'gallery': return { type, items: [] };
         case 'button': return { type, label: '', kind: 'url', url: 'https://', page: null };
         case 'contact': return { type, title: 'Escríbenos', cta: 'Enviar', consent: '' };
         case 'design': return { type, export_id: null, page: 0, alt: '' };
@@ -99,6 +105,13 @@ const movePage = (i, d) => {
 };
 const addBlock = (type) => {
     if (page.value.blocks.length < props.limits.blocks) page.value.blocks.push(blank(type));
+};
+const GALLERY_MAX = 12;
+const leftOut = ref({ gallery: null, count: 0 });
+const addToGallery = (gallery, assets) => {
+    const room = GALLERY_MAX - gallery.items.length;
+    for (const asset of assets.slice(0, room)) gallery.items.push({ media_id: choose(asset), alt: '' });
+    leftOut.value = { gallery, count: Math.max(0, assets.length - room) };
 };
 const formElement = ref(null);
 const blockListErrorId = useId();
@@ -146,7 +159,6 @@ const destroy = async () => {
     const target = route('sites.destroy', props.site.id);
     if (await ask({ message: '¿Eliminar el sitio? Su dirección pública dejará de existir.', confirmLabel: 'Eliminar sitio' })) router.delete(target);
 };
-const imageUrl = (id) => props.images.find((m) => m.id === id)?.url ?? null;
 const pageTitle = (key) => props.site.pages.find((p) => p.key === key)?.title ?? key;
 </script>
 
@@ -394,19 +406,14 @@ const pageTitle = (key) => props.site.pages.find((p) => p.key === key)?.title ??
                                         *cursiva* y [texto](https://enlace). No se admite HTML.</p
                                     >
                                 </div>
-                                <div v-if="b.type === 'image'" class="mt-2 grid gap-2 sm:grid-cols-3">
-                                    <select
-                                        v-model="b.media_id"
-                                        class="field"
-                                        :aria-label="`Imagen del bloque ${i + 1}`"
-                                        ><option :value="null">Elegir imagen…</option
-                                        ><option
-                                            v-for="m in images"
-                                            :key="m.id"
-                                            :value="m.id"
-                                            >{{ m.name }}</option
-                                        ></select
-                                    >
+                                <div v-if="b.type === 'image'" class="mt-2 grid items-center gap-2 sm:grid-cols-3">
+                                    <ResourceField
+                                        kind="image"
+                                        :label="`Imagen del bloque ${i + 1}`"
+                                        :brand-id="brand.id"
+                                        :asset="assetOf(b.media_id)"
+                                        @select="b.media_id = choose($event)"
+                                    />
                                     <div class="min-w-0">
                                         <FormField :error="blockFieldError(i, 'alt')" v-slot="{ control }">
                                             <input
@@ -433,20 +440,16 @@ const pageTitle = (key) => props.site.pages.find((p) => p.key === key)?.title ??
                                     <div
                                         v-for="(it, k) in b.items"
                                         :key="k"
-                                        class="grid gap-2 sm:grid-cols-[1fr_1fr_auto]"
+                                        class="grid items-center gap-2 sm:grid-cols-[1fr_1fr_auto]"
                                     >
-                                        <select
-                                            v-model="it.media_id"
-                                            class="field"
-                                            :aria-label="`Imagen ${k + 1} de la galería ${i + 1}`"
-                                            ><option :value="null">Elegir imagen…</option
-                                            ><option
-                                                v-for="m in images"
-                                                :key="m.id"
-                                                :value="m.id"
-                                                >{{ m.name }}</option
-                                            ></select
-                                        >
+                                        <ResourceField
+                                            kind="image"
+                                            required
+                                            :label="`Imagen ${k + 1} de la galería ${i + 1}`"
+                                            :brand-id="brand.id"
+                                            :asset="assetOf(it.media_id)"
+                                            @select="it.media_id = choose($event)"
+                                        />
                                         <input
                                             v-model="it.alt"
                                             type="text"
@@ -457,18 +460,26 @@ const pageTitle = (key) => props.site.pages.find((p) => p.key === key)?.title ??
                                         />
                                         <button
                                             type="button"
-                                            class="text-xs font-medium text-danger underline"
+                                            class="justify-self-start text-xs font-medium text-danger underline"
                                             :aria-label="`Quitar la imagen ${k + 1} del bloque ${i + 1}`"
                                             @click="b.items.splice(k, 1)"
                                             >Quitar imagen</button
                                         >
                                     </div>
-                                    <button
-                                        type="button"
-                                        class="btn btn-secondary"
-                                        :disabled="b.items.length >= 12"
-                                        @click="b.items.push({ media_id: null, alt: '' })"
-                                        >Añadir imagen<span class="sr-only"> al bloque {{ i + 1 }}</span></button
+                                    <p role="status" class="text-xs text-foreground-muted">{{
+                                        `${b.items.length} de ${GALLERY_MAX} imágenes` +
+                                        (leftOut.gallery === b && leftOut.count ? `. No caben ${leftOut.count} de las elegidas.` : '')
+                                    }}</p>
+                                    <ResourcePickerButton
+                                        kind="image"
+                                        multiple
+                                        :brand-id="brand.id"
+                                        :selected-ids="b.items.map((it) => it.media_id)"
+                                        :disabled="b.items.length >= GALLERY_MAX"
+                                        @select="addToGallery(b, $event)"
+                                        >Añadir imágenes<span class="sr-only">
+                                            al bloque {{ i + 1 }}</span
+                                        ></ResourcePickerButton
                                     >
                                 </div>
                                 <div v-if="b.type === 'button'" class="mt-2 grid gap-2 sm:grid-cols-3">
@@ -778,6 +789,11 @@ const pageTitle = (key) => props.site.pages.find((p) => p.key === key)?.title ??
 
             <SiteSavedPreview :site="site" :active-page="current" />
         </div>
-        <UnsavedGuard :dirty="form.isDirty" place="en este sitio" />
+        <UnsavedGuard
+            :dirty="form.isDirty"
+            :transferring="uploading"
+            place="en este sitio"
+            transfer-warning="Hay archivos subiendo a Recursos. Si sales ahora, se cancelarán."
+        />
     </AuthenticatedLayout>
 </template>

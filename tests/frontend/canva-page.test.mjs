@@ -10,7 +10,7 @@ test('los campos de una plantilla de Canva que llegan tarde no sustituyen a los 
     const slow = Promise.withResolvers();
     const dataset = name => ({ fields: [{ name, type: 'text', supported: true }] });
     mockApi(t, {
-        'canva.designs.index': { items: [], continuation: null }, 'media.index': { media: [] },
+        'canva.designs.index': { items: [], continuation: null },
         'canva.templates.index': { items: [{ id: 'A', title: 'Plantilla A' }, { id: 'B', title: 'Plantilla B' }], continuation: null },
         'canva.templates.dataset': ({ url }) => url.endsWith('/A') ? slow.promise : dataset('titular_b'),
     });

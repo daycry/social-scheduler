@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { axeSeriousCritical, cleanComposerBrands, e2eUser, expectNoOverflow, loginAs, seedComposerBrand, settle, stamp, watch, type ComposerBrand } from './helpers';
+import { axeSeriousCritical, chooseResource, cleanComposerBrands, e2eUser, expectNoOverflow, loginAs, seedComposerBrand, seedResourceImage, settle, stamp, watch, type ComposerBrand } from './helpers';
 
 /**
  * T-20 · SmartLinks: bloques enriquecidos (botón, video de YouTube validado, separador, iconos, formulario de email y posts),
@@ -40,6 +40,48 @@ test('SmartLinks conserva la identidad de un bloque nuevo al reordenar', { tag: 
     await expect(page.getByRole('group', { name: 'Bloque 1', exact: true })).toBeFocused();
     await page.getByRole('group', { name: 'Bloque 1', exact: true }).getByRole('button', { name: 'Quitar bloque 1', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Añadir enlace', exact: true })).toBeFocused();
+});
+
+test('SmartLinks y la marca eligen su imagen en Recursos y la conservan al volver', { tag: '@responsive' }, async ({ page }) => {
+    const w = watch(page);
+    const image = 'e2e-avatar.jpg';
+    seedResourceImage(brand.id, image);
+    await page.goto(`/smartlinks?brand_id=${brand.id}`);
+    await settle(page);
+    await page.locator('#sl-slug').fill(slug);
+    await chooseResource(page, 'Avatar', image);
+    const preview = page.getByTestId('smartlink-preview').locator('img');
+    await preview.scrollIntoViewIfNeeded();
+    await expect.poll(() => preview.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    await page.getByRole('button', { name: 'Añadir imagen con enlace' }).click();
+    await page.getByLabel('Texto del bloque 1').fill('Oferta');
+    await page.getByLabel('URL del bloque 1').fill('https://example.com/oferta');
+    await chooseResource(page, 'Imagen del bloque 1', image);
+    await expectNoOverflow(page);
+    await axeSeriousCritical(page, 'SmartLinks (imágenes de Recursos)');
+    await page.getByRole('button', { name: 'Guardar' }).click();
+    await expect(page.getByText(/SmartLink guardado/)).toBeVisible();
+    await page.reload();
+    await settle(page);
+    for (const field of ['Avatar', 'Imagen del bloque 1']) await expect(page.getByRole('group', { name: field, exact: true })).toContainText(image);
+
+    await page.goto(`/brands/${brand.id}/edit`);
+    await settle(page);
+    await chooseResource(page, 'Imagen de la marca', image);
+    await page.getByRole('button', { name: 'Guardar' }).click();
+    await page.waitForURL(/\/brands$/);
+    // Cambiar otro campo no quita la imagen.
+    await page.goto(`/brands/${brand.id}/edit`);
+    await settle(page);
+    await expect(page.getByRole('group', { name: 'Imagen de la marca', exact: true })).toContainText(image);
+    await page.getByLabel('Descripción').fill('Con imagen');
+    await page.getByRole('button', { name: 'Guardar' }).click();
+    await page.waitForURL(/\/brands$/);
+    await page.goto(`/brands/${brand.id}/edit`);
+    await settle(page);
+    await expect(page.getByRole('group', { name: 'Imagen de la marca', exact: true })).toContainText(image);
+    await expectNoOverflow(page);
+    expect(w.errors).toEqual([]);
 });
 
 test('E2E-20e · SmartLinks: bloques enriquecidos, reordenar, programar, formulario público y clics por bloque', { tag: '@responsive' }, async ({ page }) => {

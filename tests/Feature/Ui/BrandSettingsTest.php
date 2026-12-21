@@ -34,13 +34,6 @@ test('no se puede usar como avatar la media de otro usuario', function () {
     expect($this->brand->fresh()->avatar_media_id)->toBeNull();
 });
 
-test('el formulario de edición ofrece las imágenes del usuario', function () {
-    MediaAsset::factory()->for($this->user)->create();
-
-    $this->actingAs($this->user)->get(route('brands.edit', $this->brand))
-        ->assertInertia(fn ($page) => $page->component('Brands/Form')->has('images', 1));
-});
-
 test('no se puede usar como avatar una imagen que aun no esta lista', function () {
     $processing = MediaAsset::factory()->for($this->user)->create(['status' => MediaAsset::STATUS_PENDING]);
 

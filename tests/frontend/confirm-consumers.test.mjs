@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { babelParse, compileScript, parse } from '@vue/compiler-sfc';
-import { computed, effectScope, nextTick, reactive, ref, watch } from 'vue';
+import { computed, effectScope, nextTick, reactive, ref, shallowRef, watch } from 'vue';
 import { postLabel } from '../../resources/js/lib/postLabel.js';
 import { firstGroupError } from '../../resources/js/lib/form-errors.js';
 
@@ -22,10 +22,11 @@ function mount(t, path, initialProps, extra = {}) {
     const requests = [];
     const props = reactive(initialProps);
     const dependencies = {
-        computed, reactive, ref, watch, onMounted() {}, useForm: data => data, AuthenticatedLayout: {},
+        computed, reactive, ref, shallowRef, watch, onMounted() {}, useForm: data => data, AuthenticatedLayout: {},
         PrimaryButton: {}, SecondaryButton: {}, StatusBadge: {}, CredentialsForm: {}, NetworkIcon: {}, Head: {}, Link: {},
         useId: () => 'fixture-id', focusFirstFormError() {}, focusEditedBlock() {}, createBlockKey: key => key,
         createDateFormatter: () => () => '', endOfDay: day => day, firstGroupError, postLabel,
+        useChosenAssets: () => ({ assetOf() {}, choose() {} }), providePickerUploads: () => ({ uploading: ref(false) }),
         useNetworks: () => ({ label: value => value }),
         useConfirm: () => () => answer.promise, nextTick,
         onTabsKeydown() {}, useTabs: () => ({ tabProps: () => ({}), panelProps: () => ({}) }),

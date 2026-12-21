@@ -1,17 +1,20 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, shallowRef } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
+import ResourceField from '@/Components/ResourceField.vue';
 import PdfAsset from '@/Components/PdfAsset.vue';
 import InfoNote from '@/Components/InfoNote.vue';
+import { providePickerUploads } from '@/Composables/useResourceUploads';
 import { usePolling } from '@/Composables/usePolling';
 import { studioRequest } from '@/Studio/api';
 
 import { useConfirm } from '@/Composables/useConfirm';
 
 const ask = useConfirm();
+providePickerUploads();
 
 const props = defineProps({ brand: Object, canva: Object, focus: { type: String, default: null } });
 
@@ -51,8 +54,7 @@ const createTitle = ref('');
 const created = ref(null);
 const exportFormat = ref({});
 const transparent = ref({});
-const library = ref([]);
-const sendId = ref('');
+const sending = shallowRef(null);
 const busy = ref(false);
 
 const formatOf = id => exportFormat.value[id] ?? 'png';
@@ -166,15 +168,11 @@ async function startExport(design) {
     } catch (e) { fail(e); } finally { busy.value = false; }
 }
 
-async function loadLibrary() {
-    try { library.value = (await studioRequest('GET', route('media.index', { limit: 100 }))).media; } catch { library.value = []; }
-}
-
 async function sendToCanva() {
-    if (!sendId.value) return;
+    if (!sending.value) return;
     busy.value = true; error.value = ''; notice.value = '';
     try {
-        const data = await studioRequest('POST', route('canva.uploads.store', props.brand.id), { media_id: sendId.value });
+        const data = await studioRequest('POST', route('canva.uploads.store', props.brand.id), { media_id: sending.value.id });
         track(data.job);
         restartPolling();
         notice.value = 'Recurso enviándose a Canva.';
@@ -208,7 +206,6 @@ const disconnect = async () => {
 onMounted(() => {
     if (connected.value) {
         loadDesigns();
-        if (features.value.send?.available) loadLibrary();
         if (features.value.brand_templates?.available) loadTemplates();
         jobs.value.forEach(linkDesign);
     }
@@ -555,14 +552,19 @@ onMounted(() => {
                         >{{ features.send?.reason }}</p
                     >
                     <form v-else class="flex flex-wrap items-end gap-2" @submit.prevent="sendToCanva">
-                        <label class="min-w-0 flex-1 basis-56 text-sm font-medium text-foreground-strong"
-                            >Archivo de Recursos
-                            <select v-model="sendId" class="field mt-1 w-full">
-                                <option value="">Elige un archivo…</option>
-                                <option v-for="m in library" :key="m.id" :value="m.id">{{ m.name }}</option>
-                            </select>
-                        </label>
-                        <SecondaryButton type="submit" :disabled="busy || !sendId">Enviar a Canva</SecondaryButton>
+                        <div class="min-w-0 flex-1 basis-56 text-sm">
+                            <span class="block font-medium text-foreground-strong" aria-hidden="true"
+                                >Archivo de Recursos</span
+                            >
+                            <ResourceField
+                                class="mt-1"
+                                label="Archivo de Recursos"
+                                :brand-id="brand.id"
+                                :asset="sending"
+                                @select="sending = $event"
+                            />
+                        </div>
+                        <SecondaryButton type="submit" :disabled="busy || !sending">Enviar a Canva</SecondaryButton>
                     </form>
                 </section>
 

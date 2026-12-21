@@ -22,6 +22,18 @@ class MediaListing
         return MediaAsset::ownedBy($user)->where('uuid', $uuid)->firstOrFail();
     }
 
+    /**
+     * Archivos que una pantalla ya tiene puestos, para pintarlos con su miniatura y su nombre. Los demás se eligen en el selector de Recursos.
+     *
+     * @param  array<int, mixed>  $uuids
+     * @return list<array<string, mixed>>
+     */
+    public function chosen(User $user, array $uuids): array
+    {
+        return MediaAsset::ownedBy($user)->whereIn('uuid', array_filter($uuids))->get()
+            ->map(fn (MediaAsset $asset) => self::present($asset, true))->values()->all();
+    }
+
     public const STATUSES = [MediaAsset::STATUS_READY, MediaAsset::STATUS_PENDING, MediaAsset::STATUS_INVALID, 'todos'];
 
     /** Filtro por tipo. Sin él se listan solo los publicables (imagen y video); `pdf` es la biblioteca de documentos de Canva, que no se publica en ninguna red. */

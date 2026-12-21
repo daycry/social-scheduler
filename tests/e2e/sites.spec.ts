@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
-import { artisan, axeSeriousCritical, cleanComposerBrands, e2eUser, expectNoOverflow, loginAs, quietFor, seedComposerBrand, settle, stamp, watch, type ComposerBrand } from './helpers';
+import { artisan, axeSeriousCritical, chooseResource, cleanComposerBrands, e2eUser, expectNoOverflow, loginAs, quietFor, seedComposerBrand, settle, stamp, watch, type ComposerBrand } from './helpers';
 
 /**
  * T-15 · Sitios: construir un sitio de 2 páginas con navegación y bloques (incluido uno interactivo), vista previa en
@@ -19,6 +19,7 @@ function seedMedia(email: string, brandId: string) {
             String.raw`$a = App\Models\MediaAsset::factory()->for($u)->create(['original_name' => '${IMAGE}', 'mime' => 'image/jpeg', 'path' => 'media/e2e/sitio-' . uniqid() . '.jpg', 'width' => 300, 'height' => 200]); ` +
             String.raw`$im = imagecreatetruecolor(300, 200); imagefill($im, 0, 0, imagecolorallocate($im, 30, 90, 200)); ob_start(); imagejpeg($im); $bytes = ob_get_clean(); ` +
             String.raw`Illuminate\Support\Facades\Storage::disk($a->disk)->put($a->path, $bytes); $a->forceFill(['size' => strlen($bytes)])->save(); ` +
+            String.raw`App\Models\Studio\StudioAsset::create(['user_id' => $u->id, 'brand_id' => App\Models\Brand::withoutUserScope()->where('uuid', '${brandId}')->firstOrFail()->id, 'media_asset_id' => $a->id]); ` +
             String.raw`$d = App\Models\Studio\Design::unguarded(fn () => App\Models\Studio\Design::create(['user_id' => $u->id, 'brand_id' => App\Models\Brand::withoutUserScope()->where('uuid', '${brandId}')->firstOrFail()->id, 'name' => 'Cartel E2E', 'document' => ['pages' => []], 'width' => 300, 'height' => 200, 'page_count' => 1, 'revision' => 1])); ` +
             String.raw`App\Models\Studio\DesignExport::create(['user_id' => $u->id, 'brand_id' => App\Models\Brand::withoutUserScope()->where('uuid', '${brandId}')->firstOrFail()->id, 'design_id' => $d->id, 'revision' => 1, 'format' => 'jpeg', 'pages' => ['p1'], 'media_ids' => [$a->uuid], 'status' => 'ready']); echo 'OK';`,
     );
@@ -37,6 +38,10 @@ async function anonymous(browser: Browser, info: TestInfo): Promise<BrowserConte
     await ctx.route('https://www.youtube-nocookie.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>video simulado</title><p>video simulado</p>' }));
     return ctx;
 }
+
+/** Guarda el acceso y espera a la respuesta: la página pública cambia en cuanto el servidor contesta. */
+const saveAccess = (page: Page) =>
+    Promise.all([page.waitForResponse((r) => r.request().method() !== 'GET' && r.url().endsWith('/access')), page.getByTestId('access-save').click()]);
 
 const imageLoaded = (page: Page, alt: string) => page.getByAltText(alt).evaluate((el) => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0);
 
@@ -89,9 +94,14 @@ test('E2E-15 · Sitios: construir, previsualizar, publicar, editar sin tocar lo 
     await page.getByLabel('Texto del botón 3', { exact: true }).fill('Ir a contacto');
     await page.getByLabel('Destino del botón 3', { exact: true }).selectOption('page');
     await page.getByLabel('Página del botón 3', { exact: true }).selectOption({ label: 'Contacto' });
-    await page.getByLabel('Imagen del bloque 4', { exact: true }).selectOption({ label: IMAGE });
+    await chooseResource(page, 'Imagen del bloque 4', IMAGE);
     await page.getByLabel('Texto alternativo del bloque 4', { exact: true }).fill('Foto azul principal');
-    await page.getByLabel('Imagen 1 de la galería 5', { exact: true }).selectOption({ label: IMAGE });
+    await page.getByRole('button', { name: 'Añadir imágenes al bloque 5', exact: true }).click();
+    const picker = page.getByRole('dialog', { name: 'Elegir de Recursos' });
+    await picker.getByRole('button', { name: `Seleccionar ${IMAGE}`, exact: true }).click();
+    await expectNoOverflow(page);
+    await picker.getByRole('button', { name: 'Añadir 1 archivo', exact: true }).click();
+    await expect(page.getByRole('group', { name: 'Imagen 1 de la galería 5', exact: true })).toContainText(IMAGE);
     await page.getByLabel('Texto alternativo de la imagen 1 de la galería 5', { exact: true }).fill('Foto azul de galería');
     await page.getByLabel('URL del vídeo 6', { exact: true }).fill('https://youtube.com.evil.test/watch?v=dQw4w9WgXcQ');
     await page.getByLabel('Título del vídeo 6', { exact: true }).fill('Video de presentación');
@@ -239,8 +249,7 @@ test('E2E-15 · Sitios: construir, previsualizar, publicar, editar sin tocar lo 
     // 6) Proteger con contraseña.
     await page.getByTestId('access-mode').selectOption('password');
     await page.getByTestId('access-password').fill('clave-e2e-segura');
-    await page.getByTestId('access-save').click();
-    await settle(page);
+    await saveAccess(page);
     await expect(page.getByTestId('flash')).toContainText('Acceso actualizado');
     const gate = (await pub.goto(`/s/${slug}`))!;
     expect(gate.status()).toBe(401);
@@ -258,8 +267,7 @@ test('E2E-15 · Sitios: construir, previsualizar, publicar, editar sin tocar lo 
 
     // 7) Por enlace con token: cambiar el modo cierra la sesión; el token se canjea sin quedar en la URL; revocar es inmediato.
     await page.getByTestId('access-mode').selectOption('token');
-    await page.getByTestId('access-save').click();
-    await settle(page);
+    await saveAccess(page);
     expect((await pub.goto(`/s/${slug}/contacto`))!.status()).toBe(403);
     await page.getByTestId('token-label').fill('Cliente E2E');
     await page.getByTestId('token-create').click();
@@ -290,8 +298,7 @@ test('E2E-15 · Sitios: construir, previsualizar, publicar, editar sin tocar lo 
     // 8) Despublicar: 404 inmediato.
     await page.getByTestId('access-mode').selectOption('public');
     await page.getByTestId('access-noindex').check();
-    await page.getByTestId('access-save').click();
-    await settle(page);
+    await saveAccess(page);
     const noindexed = await pub.goto(`/s/${slug}`);
     expect(noindexed!.status()).toBe(200);
     await expect(pub.locator('meta[name=robots]')).toHaveAttribute('content', 'noindex, nofollow');

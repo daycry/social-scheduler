@@ -722,6 +722,27 @@ export async function axeSeriousCritical(page: Page, label: string) {
     expect(bad, `violaciones de accesibilidad en ${label}: ${detail}`).toEqual([]);
 }
 
+/** Imagen azul de 300x200, con su fichero, en la carpeta raíz de los Recursos de la marca. */
+export function seedResourceImage(brandId: string, name: string) {
+    artisan(
+        String.raw`$b = App\Models\Brand::withoutUserScope()->where('uuid', '${brandId}')->firstOrFail(); ` +
+            String.raw`$a = App\Models\MediaAsset::factory()->for($b->user)->create(['original_name' => ${q(name)}, 'mime' => 'image/jpeg', 'path' => 'media/e2e/recurso-' . uniqid() . '.jpg', 'width' => 300, 'height' => 200]); ` +
+            String.raw`$im = imagecreatetruecolor(300, 200); imagefill($im, 0, 0, imagecolorallocate($im, 30, 90, 200)); ob_start(); imagejpeg($im); $bytes = ob_get_clean(); ` +
+            String.raw`Illuminate\Support\Facades\Storage::disk($a->disk)->put($a->path, $bytes); $a->forceFill(['size' => strlen($bytes)])->save(); ` +
+            String.raw`App\Models\Studio\StudioAsset::create(['user_id' => $b->user_id, 'brand_id' => $b->id, 'media_asset_id' => $a->id]);`,
+    );
+}
+
+/** Elige un archivo en el campo de Recursos con ese nombre accesible (`ResourceField.vue`). */
+export async function chooseResource(page: Page, field: string, name: string) {
+    const group = page.getByRole('group', { name: field, exact: true });
+    await group.getByRole('button', { name: /^(Elegir de Recursos|Cambiar)/ }).click();
+    const picker = page.getByRole('dialog', { name: 'Elegir de Recursos' });
+    await picker.getByRole('button', { name: `Añadir ${name}`, exact: true }).click();
+    await expect(picker).toBeHidden();
+    await expect(group).toContainText(name);
+}
+
 /** Elige el tipo de publicación de una cuenta con el desplegable junto a su pastilla (`account` = id de la cuenta o texto de la etiqueta). */
 export async function chooseContentType(page: Page, account: string | RegExp, label: string) {
     const button =

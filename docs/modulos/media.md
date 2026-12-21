@@ -30,6 +30,7 @@ A partir de `MEDIA_MULTIPART_THRESHOLD` (32 MiB) se usa multipart con partes de 
 
 `Pages/Resources/Index.vue` es el gestor (`/brands/{marca}/resources`) y `ResourceBrowser.vue` su versión reducida: la usan el diálogo **Elegir de Recursos** y el panel **Recursos** del Estudio. Los dos comparten árbol (`useResourceTree`), filtros (`useResourceFilters`), página (`useResourcePage`) y cola de subidas (`resourceQueue`).
 
+- **Campos de formulario.** `ResourceField.vue` pone un archivo de Recursos en un formulario: lo usan SmartLinks (avatar y bloques), Sitios (imagen y galería), la imagen de la marca y el envío a Canva. El servidor solo manda los archivos ya elegidos (`MediaListing::chosen()`); los demás se buscan en el selector. Al crear una marca todavía no hay Recursos, así que su imagen se elige al editarla.
 - **Búsqueda.** Sin carpeta elegida, buscar o filtrar abarca toda la marca y cada resultado dice en qué carpeta está. **Solo en X** lo limita a la carpeta abierta. La dirección guarda carpeta y filtros. La vista de cuadrícula o lista se recuerda en el navegador.
 - **Subidas.** Se transfieren tres archivos a la vez. Si el servidor responde 429, la cola espera lo que indica `Retry-After` y sigue sola. Salir con transferencias en curso pide confirmación.
 - **Lotes.** Hasta 50 archivos y 30 lotes por minuto entre la web, la API y MCP. Cada archivo que no cambia aparece con su motivo. En **Sin clasificar** se pueden añadir a la marca o borrar.

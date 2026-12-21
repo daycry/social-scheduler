@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Illuminate\Http\Request;
+use App\Http\IncomingRequest;
 
 require __DIR__.'/bootstrap.php';
 if (PHP_SAPI !== 'cli-server' || ! in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)) {
@@ -22,4 +22,4 @@ if (parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) === '/__general-isolation-p
 
     return;
 }
-$app->handleRequest(Request::capture());
+$app->handleRequest(IncomingRequest::capture());

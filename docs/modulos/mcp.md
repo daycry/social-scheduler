@@ -32,6 +32,8 @@ La cuenta de la key debe tener el correo verificado: si no lo tiene (o cambia de
 
 Límites: `throttle:mcp-ip` (120/min, antes de auth, frena la adivinación de keys) y `throttle:mcp` (60/min por key). Algunas acciones tienen además su propio cupo por usuario, el mismo que en la web y la API (`ServiceThrottle`): publicar ahora y responder comentarios (30/min), compartir un diseño y crear un enlace (10/min), y subir tipografías (20/min).
 
+El cuerpo de `/mcp` y de los datasets no se lee al capturar la petición (`App\Http\IncomingRequest`, usado en `public/index.php`): `LimitStudioDatasetPayload` lo lee después del límite por IP, acotado, y solo si llega un Bearer; sin él la respuesta es 401 sin leerlo, y un `Content-Length` mayor que el máximo da 413.
+
 ## Autorización OAuth 2.1 (sin API key)
 
 Además de las API keys, la app es un servidor de autorización OAuth 2.1 propio ([ADR-004](../knowledge/adr/ADR-004-oauth-mcp-propio-sobre-sanctum-y-login-social-socialite.md)): un cliente MCP se autoriza con el navegador, sin que el usuario pegue ninguna clave. Sanctum sigue verificando: el token emitido es un `msk_` más, con las mismas abilities.

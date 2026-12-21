@@ -275,7 +275,7 @@ final class StudioDatasetApiTest extends TestCase
         $response = app(\Illuminate\Contracts\Http\Kernel::class)->handle($request);
         $this->assertSame(422, $response->getStatusCode());
         fclose($stream);
-        $probe = Request::create($this->url(), 'POST', [], [], [], ['CONTENT_TYPE' => 'application/json'], '{"a":" b "}');
+        $probe = Request::create($this->url(), 'POST', [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$this->key], '{"a":" b "}');
         $probe->setUserResolver(fn () => $this->owner);
         $probe->setRouteResolver(fn () => 'route-sentinel');
         $probe->headers->set('X-Test-Header', 'sentinel');
@@ -447,7 +447,7 @@ final class StudioDatasetApiTest extends TestCase
         $observed = [];
         foreach (['text/plain', 'application/JSON', null, 'application/json'] as $mime) {
             foreach ([null, '1'] as $length) {
-                $server = ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/mcp', 'HTTP_HOST' => 'localhost', 'HTTP_ACCEPT' => 'application/json, text/event-stream'];
+                $server = ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/mcp', 'HTTP_HOST' => 'localhost', 'HTTP_ACCEPT' => 'application/json, text/event-stream', 'HTTP_AUTHORIZATION' => 'Bearer '.$this->key];
                 if ($mime !== null) {
                     $server['CONTENT_TYPE'] = $mime;
                 }

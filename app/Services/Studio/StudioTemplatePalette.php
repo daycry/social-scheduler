@@ -7,10 +7,10 @@ final class StudioTemplatePalette
 {
     private const DARK_LUMINANCE = 0.1;
 
+    /** @return array{ink: string, accent: string, paper: string, pop: string, card: string} */
     public static function resolve(array $defaults, array $colors, ?string $darkPaper = null): array
     {
         [$defaultInk, $defaultAccent, $defaultPaper, $defaultPop] = $defaults;
-        $paperFallback = $darkPaper ?? $defaultPaper;
         $entries = [];
         foreach ($colors as $color) {
             if (StudioDocument::color($color)) {
@@ -20,38 +20,67 @@ final class StudioTemplatePalette
             }
         }
         if ($entries === []) {
-            return ['ink' => $defaultInk, 'accent' => $defaultAccent, 'paper' => $paperFallback, 'pop' => $defaultPop];
+            return self::withCard($defaultInk, $defaultAccent, $darkPaper ?? $defaultPaper, $defaultPop);
         }
 
-        $neutrals = array_filter($entries, fn (array $entry) => $entry['neutral']);
-        usort($neutrals, fn (array $a, array $b) => $a['light'] <=> $b['light']);
+        $byLight = $entries;
+        usort($byLight, fn (array $a, array $b) => $a['light'] <=> $b['light']);
+        $neutrals = array_values(array_filter($byLight, fn (array $entry) => $entry['neutral']));
         $darkest = $neutrals[0] ?? null;
-        $lightest = $neutrals[array_key_last($neutrals)] ?? null;
-        $dark = $darkPaper !== null || $entries[0]['light'] < self::DARK_LUMINANCE;
-        $lightPaper = ($lightest['light'] ?? 0) >= self::DARK_LUMINANCE ? $lightest['color'] : $paperFallback;
-        $paper = $darkPaper ?? ($dark ? ($darkest['color'] ?? $paperFallback) : $lightPaper);
-        $ink = $dark ? ($lightest['color'] ?? '#ffffff') : ($darkest['color'] ?? $defaultInk);
+        $lightest = $neutrals === [] ? null : $neutrals[array_key_last($neutrals)];
+        // Solo un neutro oscuro sirve de papel. Un color de marca oscuro (azul marino, verde botella) pasa a ser la tinta.
+        $dark = $darkPaper !== null || ($entries[0]['neutral'] && $entries[0]['light'] < self::DARK_LUMINANCE);
+        $paper = $darkPaper ?? match (true) {
+            $dark => $darkest['color'],
+            $lightest !== null && $lightest['light'] >= 0.5 => $lightest['color'],
+            default => $defaultPaper,
+        };
+        $brandInk = $byLight[0]['light'] < self::DARK_LUMINANCE ? $byLight[0]['color'] : null;
+        $inks = $dark ? [$lightest['color'] ?? null, '#ffffff'] : [$darkest['color'] ?? null, $brandInk, $defaultInk, '#000000'];
+        $ink = array_find($inks, fn (?string $color) => $color !== null && self::contrast($color, $paper) >= 4.5);
 
-        $surface = self::luminance($paper) + 0.05;
+        $vivid = [];
+        foreach ($entries as ['color' => $color, 'neutral' => $neutral]) {
+            if (! $neutral) {
+                $vivid[] = ['color' => $color, 'contrast' => self::contrast($color, $paper)];
+            }
+        }
+        usort($vivid, fn (array $a, array $b) => $b['contrast'] <=> $a['contrast']);
+        // Un vivo claro (amarillo sobre blanco) sigue siendo el color de la marca si no hay otro que contraste más.
         $ranked = [];
-        foreach ($entries as ['color' => $color, 'light' => $light, 'neutral' => $neutral]) {
-            $ratio = max($light + 0.05, $surface) / min($light + 0.05, $surface);
-            if (! $neutral && $ratio >= 3) {
-                $ranked[] = ['color' => $color, 'contrast' => $ratio];
-            }
+        foreach ([3, 1.3] as $minimum) {
+            $ranked = $ranked ?: array_values(array_filter($vivid, fn (array $entry) => $entry['contrast'] >= $minimum));
         }
-        usort($ranked, fn (array $a, array $b) => $b['contrast'] <=> $a['contrast']);
-        $accent = $ranked[0]['color'] ?? $defaultAccent;
+        $accent = $ranked[0]['color'] ?? (self::contrast($defaultAccent, $paper) >= 3 ? $defaultAccent : $ink);
         $accentKey = strtolower(self::expanded($accent));
-        $pop = $accent;
-        foreach ($ranked as ['color' => $color]) {
-            if (strtolower(self::expanded($color)) !== $accentKey) {
-                $pop = $color;
-                break;
-            }
-        }
+        $pop = array_find($ranked, fn (array $entry) => strtolower(self::expanded($entry['color'])) !== $accentKey)['color'] ?? $accent;
 
-        return compact('ink', 'accent', 'paper', 'pop');
+        return self::withCard($ink, $accent, $paper, $pop);
+    }
+
+    /** Las tarjetas son blancas salvo que desaparezcan sobre el papel; entonces se tiñen con la tinta. */
+    private static function withCard(string $ink, string $accent, string $paper, string $pop): array
+    {
+        $dark = self::luminance($paper) < self::DARK_LUMINANCE;
+        $card = ! $dark && self::contrast('#ffffff', $paper) >= 1.08 ? '#ffffff' : self::mix($paper, $ink, $dark ? 0.12 : 0.07);
+
+        return compact('ink', 'accent', 'paper', 'pop', 'card');
+    }
+
+    public static function contrast(string $first, string $second): float
+    {
+        [$a, $b] = [self::luminance($first) + 0.05, self::luminance($second) + 0.05];
+
+        return max($a, $b) / min($a, $b);
+    }
+
+    private static function mix(string $from, string $to, float $amount): string
+    {
+        return '#'.implode('', array_map(
+            fn (int $channel, int $target) => sprintf('%02x', (int) round($channel * (1 - $amount) + $target * $amount)),
+            self::channels($from),
+            self::channels($to),
+        ));
     }
 
     public static function expanded(string $color): string

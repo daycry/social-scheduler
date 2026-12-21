@@ -47,6 +47,16 @@ test('el servidor asigna las ranuras del kit con los mismos casos que el editor'
     }
 });
 
+test('un kit sin neutros se resuelve sin avisos de PHP', function () {
+    set_error_handler(fn (int $level, string $message) => throw new ErrorException($message, 0, $level));
+    try {
+        $roles = StudioTemplatePalette::resolve(['#252017', '#8e431d', '#faf1dd', '#bd5b30'], ['#ff2d9b', '#bf0050']);
+    } finally {
+        restore_error_handler();
+    }
+    expect($roles['paper'])->toBe('#faf1dd');
+});
+
 test('la proyección de marca mantiene válido cada documento con tres kits', function (array $kit) {
     $user = new User;
     $user->id = 1;

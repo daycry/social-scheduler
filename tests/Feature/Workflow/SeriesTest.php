@@ -264,7 +264,7 @@ test('adelantar la hora de una serie cambia el texto de la publicación de hoy y
 
     $service->update($this->user, $series, ['text' => 'Nuevo', 'time_local' => '09:00']);
 
-    $posts = Post::withoutUserScope()->where('series_id', $series->id)->orderBy('scheduled_at')->get();
+    $posts = Post::withoutUserScope()->with('brand')->where('series_id', $series->id)->orderBy('scheduled_at')->get();
     expect($posts->pluck('text')->unique()->all())->toBe(['Nuevo'])
         ->and($posts[0]->scheduledAtLocal()->format('Y-m-d H:i'))->toBe('2026-11-09 18:00')
         ->and($posts[1]->scheduledAtLocal()->format('Y-m-d H:i'))->toBe('2026-11-11 09:00')

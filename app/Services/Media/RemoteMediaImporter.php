@@ -170,7 +170,7 @@ class RemoteMediaImporter
             $cap = (int) config("media.max_bytes.$kind");
 
             if ($total !== null && $total > $cap) {
-                throw new ImportFailedException('El fichero supera el tamaño máximo permitido para '.$this->uploads->kindNoun($kind).'.');
+                throw new ImportFailedException($this->uploads->tooLarge($kind));
             }
 
             if ($total !== null) {

@@ -123,6 +123,10 @@ class MediaListing
             $usage->filterExports($query, $user->id);
             $criteria['origin'] = 'export';
         }
+        if (isset($filters['ids'])) {
+            $criteria['ids'] = $filters['ids'];
+            $query->whereIn('media_assets.uuid', $filters['ids']);
+        }
         if ($status !== 'todos') {
             $query->where('status', $status);
         }
@@ -149,6 +153,10 @@ class MediaListing
     private function filtered(array $filters, ?string $kind): bool
     {
         $criteria = array_intersect_key($filters, array_flip(['search', 'date_from', 'date_to', 'min_size', 'max_size', 'origin', 'status']));
+
+        if (($criteria['status'] ?? null) === MediaAsset::STATUS_READY) {
+            unset($criteria['status']); // el estado por defecto no filtra nada
+        }
 
         return $kind !== null || ! empty($filters['unused']) || array_filter($criteria, fn ($value) => $value !== null && $value !== '') !== [];
     }

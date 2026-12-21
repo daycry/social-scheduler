@@ -292,7 +292,7 @@ test('las carpetas y subidas rechazan separadores y controles', function ($name,
 test('el exceso de tamaño identifica el tipo de archivo', function ($kind, $mime, $noun) {
     config(["media.max_bytes.$kind" => 1]);
     $this->postJson($this->base.'/uploads', ['name' => 'prueba', 'mime' => $mime, 'size' => 2])
-        ->assertUnprocessable()->assertJsonPath('errors.size.0', 'El fichero supera el tamaño máximo permitido para '.$noun.'.');
+        ->assertUnprocessable()->assertJsonPath('errors.size.0', 'El fichero supera el tamaño máximo permitido para '.$noun.': 1 B.');
 })->with([['audio', 'audio/wav', 'audio'], ['pdf', 'application/pdf', 'PDF']]);
 
 test('la reserva vacía predeterminada supera la vigencia del ticket con margen', function () {

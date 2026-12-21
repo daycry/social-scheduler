@@ -50,7 +50,7 @@ class ManageResources extends SchedulerTool
             'action' => $schema->string()->enum([...ResourceLibrary::ACTIONS, 'list_folders', 'upload', 'uses', 'batch'])->required(),
             'scope' => $schema->string()->enum(['folder', 'unclassified'])->description('Ámbito de la consulta de usos y del borrado en lote'),
             'operation' => $schema->string()->enum(ResourceBatchRequest::OPERATIONS),
-            'media_ids' => $schema->array()->items($schema->string()->format('uuid'))->description('Hasta 50 archivos en orden. Diez lotes de move, unlink o delete por minuto por solicitante. Compose queda fuera de ese cupo.'),
+            'media_ids' => $schema->array()->items($schema->string()->format('uuid'))->description('Hasta 50 archivos en orden. Hasta 30 lotes por minuto por solicitante entre move, attach, unlink y delete. Compose queda fuera de ese cupo.'),
             'folder_id' => $schema->string()->format('uuid'),
             'parent_id' => $schema->string()->format('uuid')->nullable(),
             'media_id' => $schema->string()->format('uuid'),

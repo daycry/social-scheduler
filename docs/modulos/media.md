@@ -32,10 +32,10 @@ A partir de `MEDIA_MULTIPART_THRESHOLD` (32 MiB) se usa multipart con partes de 
 
 - **Campos de formulario.** `ResourceField.vue` pone un archivo de Recursos en un formulario: lo usan SmartLinks (avatar y bloques), Sitios (imagen y galería), la imagen de la marca y el envío a Canva. El servidor solo manda los archivos ya elegidos (`MediaListing::chosen()`); los demás se buscan en el selector. Al crear una marca todavía no hay Recursos, así que su imagen se elige al editarla.
 - **Búsqueda.** Sin carpeta elegida, buscar o filtrar abarca toda la marca y cada resultado dice en qué carpeta está. **Solo en X** lo limita a la carpeta abierta. La dirección guarda carpeta y filtros. La vista de cuadrícula o lista se recuerda en el navegador.
-- **Subidas.** Se transfieren tres archivos a la vez. Si el servidor responde 429, la cola espera lo que indica `Retry-After` y sigue sola. Salir con transferencias en curso pide confirmación.
+- **Subidas.** La página dice el tamaño máximo de cada tipo y la reserva lo repite al rechazar un archivo mayor. Se transfieren tres archivos a la vez. Si el servidor responde 429, la cola espera lo que indica `Retry-After` y sigue sola. Salir con transferencias en curso pide confirmación.
 - **Lotes.** Hasta 50 archivos y 30 lotes por minuto entre la web, la API y MCP. Cada archivo que no cambia aparece con su motivo. En **Sin clasificar** se pueden añadir a la marca o borrar.
 - **Borrado.** Bloquean los diseños vigentes, las plantillas, las publicaciones pendientes, las autolistas, los SmartLinks, los sitios y el avatar o la identidad de una marca. Una publicación ya publicada no bloquea: deja de mostrar el archivo en la aplicación y sigue igual en la red. `ResourceUsage` es la única fuente de estos usos.
-- **Miniaturas.** `media:thumbnails --cooldown` vuelve a encolar cada 10 minutos las que faltan. Mientras tanto el archivo indica «Generando vista previa…» y la página las consulta.
+- **Miniaturas.** `media:thumbnails --cooldown` vuelve a encolar cada 10 minutos las que faltan. Mientras tanto el archivo indica «Generando vista previa…» y la página consulta solo esos archivos (`ids[]`).
 
 ## Importar desde una URL (C-04a)
 
@@ -83,7 +83,7 @@ La validación en vivo del compositor usa `POST brands/{brand}/posts/validate`. 
 | Variable | Defecto |
 |---|---|
 | `MEDIA_MAX_IMAGE_BYTES` | 30 MiB |
-| `MEDIA_MAX_VIDEO_BYTES` | 4 GiB |
+| `MEDIA_MAX_VIDEO_BYTES` | 512 MiB con `MEDIA_DISK=local` (el límite de Nginx y PHP); 4 GiB con R2 |
 | `MEDIA_MAX_PDF_BYTES` | 50 MiB |
 | `MEDIA_PENDING_TTL_HOURS` | 24 |
 | `MEDIA_IMPORT_BUDGET_SECONDS` | 80 |

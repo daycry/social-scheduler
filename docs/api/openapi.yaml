@@ -624,6 +624,7 @@ paths:
         - { name: sort, in: query, schema: { type: string, enum: [recent, name] } }
         - { name: date_from, in: query, schema: { type: string, format: date } }
         - { name: date_to, in: query, schema: { type: string, format: date } }
+        - { name: 'ids[]', in: query, description: Solo estos archivos (hasta 50) dentro del listado pedido, schema: { type: array, maxItems: 50, items: { type: string, format: uuid } } }
         - { name: min_size, in: query, schema: { type: integer, minimum: 0 } }
         - { name: max_size, in: query, schema: { type: integer, minimum: 0 } }
         - { name: unused, in: query, schema: { type: integer, enum: [0, 1] } }
@@ -1116,6 +1117,7 @@ paths:
               - name
         - { name: date_from, in: query, description: Fecha inicial incluida (zona de la marca o UTC sin marca), schema: { type: string, format: date } }
         - { name: date_to, in: query, description: Fecha final incluida (zona de la marca o UTC sin marca), schema: { type: string, format: date } }
+        - { name: 'ids[]', in: query, description: Solo estos archivos (hasta 50) dentro del listado pedido, schema: { type: array, maxItems: 50, items: { type: string, format: uuid } } }
         - { name: min_size, in: query, description: Tamaño mínimo en bytes, schema: { type: integer, minimum: 0 } }
         - { name: max_size, in: query, description: Tamaño máximo en bytes, schema: { type: integer, minimum: 0 } }
         - {
@@ -1488,6 +1490,7 @@ paths:
               - name
         - { name: date_from, in: query, description: Fecha inicial incluida (zona de la marca o UTC sin marca), schema: { type: string, format: date } }
         - { name: date_to, in: query, description: Fecha final incluida (zona de la marca o UTC sin marca), schema: { type: string, format: date } }
+        - { name: 'ids[]', in: query, description: Solo estos archivos (hasta 50) dentro del listado pedido, schema: { type: array, maxItems: 50, items: { type: string, format: uuid } } }
         - { name: min_size, in: query, description: Tamaño mínimo en bytes, schema: { type: integer, minimum: 0 } }
         - { name: max_size, in: query, description: Tamaño máximo en bytes, schema: { type: integer, minimum: 0 } }
         - {
@@ -1891,6 +1894,7 @@ paths:
         - { name: sort, in: query, schema: { type: string, enum: [recent, name] } }
         - { name: date_from, in: query, schema: { type: string, format: date } }
         - { name: date_to, in: query, schema: { type: string, format: date } }
+        - { name: 'ids[]', in: query, description: Solo estos archivos (hasta 50) dentro del listado pedido, schema: { type: array, maxItems: 50, items: { type: string, format: uuid } } }
         - { name: min_size, in: query, schema: { type: integer, minimum: 0 } }
         - { name: max_size, in: query, schema: { type: integer, minimum: 0 } }
         - { name: unused, in: query, schema: { type: integer, enum: [0, 1] } }

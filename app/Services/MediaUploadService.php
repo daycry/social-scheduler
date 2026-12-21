@@ -24,6 +24,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Number;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use RuntimeException;
@@ -144,7 +145,7 @@ class MediaUploadService
         $kind = $this->kindFor($mime, $allowAudio, $allowDocument);
 
         if ($size < 1 || $size > (int) config("media.max_bytes.$kind")) {
-            throw new InvalidArgumentException('El fichero supera el tamaño máximo permitido para '.$this->kindNoun($kind).'.');
+            throw new InvalidArgumentException($this->tooLarge($kind));
         }
 
         $asset = new MediaAsset([
@@ -225,7 +226,7 @@ class MediaUploadService
         $kind = $this->kindFor($meta['mime']);
 
         if ($meta['size'] !== null && $meta['size'] > (int) config("media.max_bytes.$kind")) {
-            throw new InvalidArgumentException('El fichero supera el tamaño máximo permitido para '.($kind === 'video' ? 'vídeos' : 'imágenes').'.');
+            throw new InvalidArgumentException($this->tooLarge($kind));
         }
 
         $asset = $this->beginLimited($user, MediaAsset::SOURCE_DRIVE, $source->reference(), $meta['name']);
@@ -683,14 +684,17 @@ class MediaUploadService
     }
 
     /** Lo que el usuario ve en «el fichero supera el maximo para {tipo}». */
-    public function kindNoun(string $kind): string
+    /** Motivo de rechazo de un fichero grande, con el máximo de esta instalación. */
+    public function tooLarge(string $kind): string
     {
-        return match ($kind) {
+        $noun = match ($kind) {
             MediaAsset::KIND_VIDEO => 'vídeos',
             MediaAsset::KIND_PDF => 'PDF',
             MediaAsset::KIND_AUDIO => 'audio',
             default => 'imágenes',
         };
+
+        return "El fichero supera el tamaño máximo permitido para $noun: ".str_replace('.', ',', Number::fileSize((int) config("media.max_bytes.$kind"), maxPrecision: 1)).'.';
     }
 
     /**

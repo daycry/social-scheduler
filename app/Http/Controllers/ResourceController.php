@@ -47,7 +47,7 @@ class ResourceController extends Controller
             return response()->json($page);
         }
 
-        return Inertia::render('Resources/Index', ['brand' => ['id' => $brand->uuid, 'name' => $brand->name], 'initial' => $page, 'filters' => $filters]);
+        return Inertia::render('Resources/Index', ['brand' => ['id' => $brand->uuid, 'name' => $brand->name], 'initial' => $page, 'filters' => $filters, 'limits' => config('media.max_bytes')]);
     }
 
     public function action(ResourceActionRequest $request, Brand $brand): JsonResponse

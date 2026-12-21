@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import { artisan, cleanComposerBrands, e2eUser, expectNoOverflow, loginAs, seedComposerBrand, stamp } from './helpers';
+import { artisan, cleanComposerBrands, e2eUser, expectNoOverflow, loginAs, runStudioWorker, seedComposerBrand, stamp } from './helpers';
 import { stereoWave, measureCompositeAudio, assertCompositeAudio } from './support/studio-composite-audio.mjs';
 
 function native(command: string, args: string[]) {
@@ -72,7 +72,7 @@ test.describe('Exportación audiovisual del Estudio', { tag: '@responsive' }, ()
                 if (!response.ok) throw new Error(await response.text()); return (await response.json()).design;
             }, { design });
             expect(changed.revision).toBe(design.revision + 1);
-            artisan("Illuminate\\Support\\Facades\\Artisan::call('queue:work',['connection'=>'database','--queue'=>'studio','--stop-when-empty'=>true,'--tries'=>1,'--timeout'=>100,'--sleep'=>0]);");
+            runStudioWorker();
             await dialog.getByRole('button', { name: 'Actualizar exportaciones', exact: true }).click();
             const row = dialog.getByRole('region', { name: `Exportación ${exported.id}`, exact: true });
             await expect(row).toContainText('Lista');
@@ -99,7 +99,7 @@ test.describe('Exportación audiovisual del Estudio', { tag: '@responsive' }, ()
             const gifResponse = page.waitForResponse(response => new URL(response.url()).pathname === `/studio/designs/${design.id}/render` && response.request().method() === 'POST');
             await dialog.getByRole('button', { name: 'Preparar GIF', exact: true }).click();
             const gifJob = (await (await gifResponse).json()).export; expect(gifJob.revision).toBe(design.revision);
-            artisan("Illuminate\\Support\\Facades\\Artisan::call('queue:work',['connection'=>'database','--queue'=>'studio','--stop-when-empty'=>true,'--tries'=>1,'--timeout'=>100,'--sleep'=>0]);");
+            runStudioWorker();
             await dialog.getByRole('button', { name: 'Actualizar exportaciones', exact: true }).click();
             const gifRow = dialog.getByRole('region', { name: `Exportación ${gifJob.id}`, exact: true }); await expect(gifRow).toContainText('Lista');
             const [gifDownload] = await Promise.all([page.waitForEvent('download'), gifRow.getByRole('link', { name: 'Descargar GIF', exact: true }).click()]);

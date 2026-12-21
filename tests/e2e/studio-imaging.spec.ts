@@ -20,7 +20,6 @@ import {
 // Explicit disposable native settings; no environment file or private helper imports.
 osEnvironment.applyTo(environment);
 Object.assign(environment, {
-    STUDIO_PYTHON_BINARY: path.resolve('storage/framework/studio-python/Scripts/python.exe'),
     STUDIO_BACKGROUND_MODEL_PATH: path.resolve('storage/app/private/studio-models/isnet-general-use.onnx'),
     STUDIO_BACKGROUND_MODEL_SHA256: '60920e99c45464f2ba57bee2ad08c919a52bbf852739e96947fbb4358c0d964a',
 });

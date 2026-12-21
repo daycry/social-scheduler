@@ -384,6 +384,29 @@ it('si git se niega a cambiar el codigo la app se levanta y se conserva el punto
     File::deleteDirectory($sb['root']);
 });
 
+it('si la app ya estaba en mantenimiento, un despliegue que no cambia el codigo la deja como estaba', function () {
+    if (! bashAvailable()) {
+        $this->markTestSkipped('Necesita bash.');
+    }
+    $sb = deploySandbox();
+    $down = "{$sb['app']}/storage/framework/down";
+    File::ensureDirectoryExists(dirname($down));
+    // Como la deja `restore.sh`: parada a proposito, con su propio contenido.
+    file_put_contents($down, '{"secret":"de-antes"}');
+    file_put_contents("{$sb['app']}/f.txt", "cambio local\n");
+
+    $failed = runDeploy($sb);
+    expect($failed->successful())->toBeFalse()
+        ->and(appHead($sb))->toBe('uno')
+        ->and(file_get_contents($down))->toBe('{"secret":"de-antes"}')
+        ->and($failed->output().$failed->errorOutput())->toContain('ya estaba en MANTENIMIENTO')->not->toContain('se vuelve a levantar');
+
+    Process::path($sb['app'])->run(['git', 'checkout', '--', 'f.txt'])->throw();
+    expect(runDeploy($sb)->successful())->toBeTrue()->and(appHead($sb))->toBe('dos')->and(file_exists($down))->toBeFalse();
+
+    File::deleteDirectory($sb['root']);
+});
+
 it('el rollback sin despliegue previo se niega sin parar la app', function () {
     if (! bashAvailable()) {
         $this->markTestSkipped('Necesita bash.');

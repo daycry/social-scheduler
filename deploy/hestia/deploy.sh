@@ -62,6 +62,7 @@ TARGET_REV="origin/$BRANCH"
 DUMP_DIR="${BACKUP_DIR:-$APP_DIR/storage/backups}"
 CODE_CHANGED=0
 DOWN=0
+WAS_DOWN=0
 
 # ---------------------------------------------------------------- pasos (cada uno: "etiqueta|orden")
 # check_ci, build_stage, maintenance_on, drain_jobs, change_code, swap_build y rollback_code son funciones de este script (abajo).
@@ -204,8 +205,10 @@ verify_chromium() (
 
 # Modo mantenimiento SIN arrancar Laravel: ni el rollback ni el reintento de un despliegue a medias pueden depender de que la version
 # actual arranque. Mismo fichero y formato que escribe `artisan down` (storage/framework/down).
+# Si ya estaba (p. ej. tras `restore.sh`), se respeta su contenido y un fallo sin cambios la deja parada.
 maintenance_on() {
     DOWN=1
+    [ "$WAS_DOWN" -eq 0 ] || return 0
     mkdir -p "$(dirname "$DOWN_FILE")"
     printf '%s\n' '{"except":[],"redirect":null,"retry":30,"refresh":15,"secret":null,"status":503,"template":null}' > "$DOWN_FILE"
 }
@@ -395,6 +398,7 @@ exec 9> "$STATE_DIR/lock"
 flock -n 9 || { echo "!! Hay otro despliegue en marcha en $APP_DIR: espera a que termine (mira $LOG_FILE)." >&2; exit 3; }
 
 PREV_REV="$(git rev-parse HEAD)"
+if [ -f "$DOWN_FILE" ]; then WAS_DOWN=1; fi
 # Un despliegue anterior quedo a medias: el codigo ya cambio, asi que si esta ejecucion falla no se puede levantar la app.
 if [ "$(state_get status)" = "incomplete" ]; then
     CODE_CHANGED=1
@@ -406,7 +410,9 @@ on_failure() {
     trap - ERR
     trap '' INT TERM
     echo "!! $MODE fallido (exit $code) en: ${CURRENT_STEP:-?}" >&2
-    if [ "$DOWN" -eq 1 ] && [ "$CODE_CHANGED" -eq 0 ]; then
+    if [ "$DOWN" -eq 1 ] && [ "$CODE_CHANGED" -eq 0 ] && [ "$WAS_DOWN" -eq 1 ]; then
+        echo "!! El codigo no llego a cambiar. La app ya estaba en MANTENIMIENTO y se deja asi." >&2
+    elif [ "$DOWN" -eq 1 ] && [ "$CODE_CHANGED" -eq 0 ]; then
         echo "!! El codigo no llego a cambiar: se vuelve a levantar la app." >&2
         maintenance_off
     elif [ "$DOWN" -eq 1 ] && [ "$MODE" = "deploy" ]; then

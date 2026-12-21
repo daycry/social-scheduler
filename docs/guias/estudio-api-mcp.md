@@ -304,7 +304,7 @@ Las carpetas están aisladas por marca y usuario. Crear una devuelve `{"folder":
 
 ## Plantillas y automatización por marca
 
-El detalle añade `template_fields`, una lista de los campos `{{nombre}}` presentes en textos, incluidos grupos. Guardar una plantilla requiere `revision` y admite `name`; la fuente se conserva. La instancia requiere la revisión de la plantilla y todos y solo sus campos, con valores de texto literales. `apply_brand_kit: true` solicita aplicar los estilos actuales de la marca; no instala fuentes. El nuevo diseño tiene IDs y revisiones independientes.
+El detalle añade `template_fields`, una lista de los campos `{{nombre}}` presentes en textos y celdas de tabla, incluidos los de grupos. Un nombre de campo empieza por letra o guion bajo, admite tildes, eñes y cifras, no lleva espacios interiores y tiene hasta 64 caracteres; `{{ nombre }}` equivale a `{{nombre}}`. `unrecognized_fields` enumera las llaves dobles que no forman un campo válido y que se quedarían tal cual. Guardar una plantilla requiere `revision` y admite `name`; la fuente se conserva. La instancia requiere la revisión de la plantilla y todos y solo sus campos, con valores de texto literales. `apply_brand_kit: true` solicita aplicar los estilos actuales de la marca; no instala fuentes. El nuevo diseño tiene IDs y revisiones independientes.
 
 ```json
 {"revision":3,"name":"Saludo de noviembre","fields":{"nombre":"Aipocalipsis"},"apply_brand_kit":true}

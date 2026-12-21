@@ -2798,7 +2798,8 @@ components:
             id: { type: string, format: uuid }
             brand_id: { type: string, format: uuid }
             revision: { type: integer, minimum: 1 }
-            template_fields: { type: array, items: { type: string, pattern: '^[A-Za-z_][A-Za-z0-9_]{0,63}$' }, description: Campos ASCII únicos ordenados encontrados en textos anidados; no se incluyen en el listado ligero }
+            template_fields: { type: array, items: { type: string, pattern: '^[\p{L}_][\p{L}\p{M}\p{N}_]{0,63}$' }, description: 'Campos únicos ordenados de los textos y las celdas de tabla, incluidos los de grupos; no se incluyen en el listado ligero' }
+            unrecognized_fields: { type: array, items: { type: string }, description: 'Llaves dobles que no forman un campo válido, por ejemplo {{dos palabras}}; se quedan tal cual al usar la plantilla' }
             kit_reference: { type: object, nullable: true, description: Referencia de paleta/fuentes/logos al crear o aplicar el kit; no admite entradas del cliente }
             fonts: { type: array, items: { $ref: '#/components/schemas/StudioFont' }, description: "Tipografías privadas usadas por el documento, incluidas las archivadas; URLs Bearer en API y MCP" }
             assets:

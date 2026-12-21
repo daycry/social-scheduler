@@ -253,7 +253,7 @@ class StudioService
             $data['folder_id'] = null;
         }
 
-        return $data + ['role' => $role, 'template_fields' => StudioAutomation::fields($current->document), 'fonts' => $this->fonts->neededFor($user, Brand::withoutUserScope()->findOrFail($current->brand_id), $current->document, $api)];
+        return $data + ['role' => $role, 'template_fields' => StudioTemplateFields::names($current->document), 'unrecognized_fields' => StudioTemplateFields::unrecognized($current->document), 'fonts' => $this->fonts->neededFor($user, Brand::withoutUserScope()->findOrFail($current->brand_id), $current->document, $api)];
     }
 
     /** Preserve legacy meaning without recapturing a newer brand kit or serializing an empty list. */

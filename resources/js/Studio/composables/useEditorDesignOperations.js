@@ -19,6 +19,7 @@ export function useEditorDesignOperations({
     ensureAssets,
     revision,
     templateFields,
+    unrecognizedFields,
     conflict,
     dirty,
     status,
@@ -44,6 +45,7 @@ export function useEditorDesignOperations({
         name.value = design.name;
         template.value = design.is_template;
         templateFields.value = design.template_fields ?? [];
+        unrecognizedFields.value = design.unrecognized_fields ?? [];
         designWidth.value = documentData.value.width;
         designHeight.value = documentData.value.height;
         dirty.value = false;

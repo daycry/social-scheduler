@@ -1,0 +1,23 @@
+{
+    "tildes, eñes y espacios exteriores": {
+        "texts": ["{{título}} {{año}} {{ nombre }} {{precio}} {{Ñandú_2}}"],
+        "names": ["nombre", "precio", "título", "año", "Ñandú_2"],
+        "unrecognized": []
+    },
+    "celdas de tabla": {
+        "texts": ["Tarifa"],
+        "cells": [["Concepto", "{{precio2}}"], ["{{ día }}", "{{precio2}} €"]],
+        "names": ["precio2", "día"],
+        "unrecognized": []
+    },
+    "llaves que no forman un campo": {
+        "texts": ["{{nombre del cliente}} {{2x1}} {{precio} {{}} {{ok}}"],
+        "names": ["ok"],
+        "unrecognized": ["{{nombre del cliente}}", "{{2x1}}", "{{precio}", "{{}}"]
+    },
+    "llaves triples y texto sin campos": {
+        "texts": ["{{{nombre}}}", "{ nombre } }}"],
+        "names": ["nombre"],
+        "unrecognized": []
+    }
+}

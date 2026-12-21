@@ -55,6 +55,12 @@ function create() {
                     :names="template?.template_fields ?? []"
                     title="Contenido de la plantilla"
                 />
+                <p
+                    v-if="template?.unrecognized_fields?.length"
+                    class="break-words rounded-xl bg-warning-soft p-3 text-sm text-warning-ink"
+                    >Estas llaves no son campos y saldrán tal cual: {{ template.unrecognized_fields.join(', ') }}.
+                    Corrígelas en «Editar plantilla».</p
+                >
                 <FormatPresetSelect v-model:width="width" v-model:height="height" class="text-sm font-medium" />
                 <ResizeModeSelect v-if="resized" v-model="mode" />
                 <label class="flex items-start gap-3 text-sm"

@@ -258,6 +258,7 @@ const snapshot = () => ({
 const {
     revision,
     templateFields,
+    unrecognizedFields,
     dirty,
     status,
     conflict,
@@ -335,6 +336,7 @@ const {
     ensureAssets,
     revision,
     templateFields,
+    unrecognizedFields,
     conflict,
     dirty,
     status,
@@ -1256,9 +1258,15 @@ const {
                         <div class="space-y-2 border-t border-border-subtle pt-4"
                             ><p class="font-medium">{{ template ? 'Plantilla de marca' : 'Contenido reutilizable' }}</p
                             ><p class="leading-relaxed text-foreground-subtle"
-                                >Para crear campos sustituibles, escribe un nombre entre llaves dobles en un texto, por
-                                ejemplo <code class="rounded bg-surface-hover px-1" v-text="'{{nombre}}'" />. Guarda una
-                                copia como plantilla para reutilizarla.</p
+                                >Para crear campos sustituibles, escribe un nombre entre llaves dobles en un texto o una
+                                celda, por ejemplo <code class="rounded bg-surface-hover px-1" v-text="'{{nombre}}'" />.
+                                Guarda una copia como plantilla para reutilizarla.</p
+                            ><p
+                                v-if="unrecognizedFields.length"
+                                role="status"
+                                class="break-words rounded-lg bg-warning-soft px-3 py-2 leading-relaxed text-warning-ink"
+                                >No son campos: {{ unrecognizedFields.join(', ') }}. El nombre empieza por letra y no
+                                lleva espacios interiores ni símbolos.</p
                             ></div
                         >
                     </section>

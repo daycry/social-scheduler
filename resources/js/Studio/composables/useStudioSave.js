@@ -8,6 +8,7 @@ export function useStudioSave({
 }) {
     const revision = ref(initialDesign.revision);
     const templateFields = ref(initialDesign.template_fields ?? []);
+    const unrecognizedFields = ref(initialDesign.unrecognized_fields ?? []);
     const dirty = ref(false);
     const status = ref('Guardado');
     const conflict = ref(false);
@@ -73,6 +74,7 @@ export function useStudioSave({
                 if (disposed || !isActive()) return false;
                 revision.value = result.design.revision;
                 templateFields.value = result.design.template_fields ?? [];
+                unrecognizedFields.value = result.design.unrecognized_fields ?? [];
                 if (version === changeVersion) {
                     dirty.value = false;
                     status.value = 'Guardado';
@@ -149,7 +151,7 @@ export function useStudioSave({
     }
 
     return {
-        revision, templateFields, dirty, status, conflict, automationBusy, automationMessage,
+        revision, templateFields, unrecognizedFields, dirty, status, conflict, automationBusy, automationMessage,
         markDirty, requestSave, saveNow, isSaving, onExportConflict, prepareExport, savedOperation,
     };
 }

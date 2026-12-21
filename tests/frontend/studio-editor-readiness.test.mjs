@@ -211,7 +211,7 @@ test('a manual editor save waits for an in-flight autosave and still forces a re
         assert.equal(method, 'PATCH');
         assert.equal(url, '/fixture/studio.designs.update/1');
         writes.push(payload);
-        return payload.autosave ? inFlight : Promise.resolve({ design: { revision: 6, template_fields: ['Title'] } });
+        return payload.autosave ? inFlight : Promise.resolve({ design: { revision: 6, template_fields: ['Title'], unrecognized_fields: ['{{dos palabras}}'] } });
     } });
 
     try {
@@ -231,6 +231,7 @@ test('a manual editor save waits for an in-flight autosave and still forces a re
         ]);
         assert.equal(state.revision.value, 6);
         assert.deepEqual(state.templateFields.value, ['Title']);
+        assert.deepEqual(state.unrecognizedFields.value, ['{{dos palabras}}']);
         assert.equal(state.status.value, 'Guardado');
         assert.equal(state.dirty.value, false);
     } finally { acknowledge({ design: { revision: 5 } }); await editor.close(); }

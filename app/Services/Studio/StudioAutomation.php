@@ -13,28 +13,7 @@ use Illuminate\Validation\ValidationException;
 /** Shared template and transform operations; no renderer-specific executable data. */
 class StudioAutomation
 {
-    private const FIELD = '/\{\{([A-Za-z_][A-Za-z0-9_]{0,63})\}\}/u';
-
     public function __construct(private readonly StudioService $studio, private readonly StudioDocument $documents, private readonly StudioAssets $assets, private readonly StudioFonts $fonts) {}
-
-    public static function fields(array $document): array
-    {
-        $keys = [];
-        self::visit($document, function (array $element) use (&$keys): array {
-            if ($element['type'] === 'text') {
-                preg_match_all(self::FIELD, $element['text'], $matches);
-                foreach ($matches[1] as $key) {
-                    $keys[$key] = true;
-                }
-            }
-
-            return $element;
-        });
-        $keys = array_keys($keys);
-        sort($keys, SORT_STRING);
-
-        return $keys;
-    }
 
     /** @return array{design?: array, designs?: array, kit?: array{changed: bool, kept_fonts: int}} */
     public function perform(User $user, Design $design, string $action, array $data, bool $api = false): array
@@ -54,7 +33,7 @@ class StudioAutomation
                 }
             }
             if (in_array($action, ['instantiate', 'variants'], true)) {
-                $document = $this->substitute($document, $data['fields'] ?? []);
+                $document = StudioTemplateFields::substitute($document, $data['fields'] ?? []);
             }
             $applied = [];
             if ($action === 'apply-kit' || ($data['apply_brand_kit'] ?? false)) {
@@ -143,51 +122,6 @@ class StudioAutomation
         }
 
         return $data;
-    }
-
-    private function substitute(array $document, array $values): array
-    {
-        $required = self::fields($document);
-        $provided = array_keys($values);
-        if (array_diff($required, $provided) !== [] || array_diff($provided, $required) !== []) {
-            throw ValidationException::withMessages(['fields' => ['Indica todos y solo los campos de la plantilla: '.implode(', ', $required).'.']]);
-        }
-
-        // Validate the expansion mathematically before allocating any expanded text. Inputs can be
-        // small while repeated fields would produce hundreds of megabytes before document validation.
-        $flags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_LINE_TERMINATORS;
-        $bytes = strlen(json_encode($document, $flags));
-        $sizes = [];
-        foreach ($values as $key => $value) {
-            $sizes[$key] = ['characters' => mb_strlen($value), 'bytes' => strlen(json_encode($value, $flags)) - 2];
-        }
-        self::visit($document, function (array $element) use ($sizes, &$bytes): array {
-            if ($element['type'] === 'text') {
-                preg_match_all(self::FIELD, $element['text'], $matches);
-                $characters = mb_strlen($element['text']);
-                foreach (array_count_values($matches[1]) as $key => $count) {
-                    $tokenLength = strlen($key) + 4;
-                    $characters += $count * ($sizes[$key]['characters'] - $tokenLength);
-                    $bytes += $count * ($sizes[$key]['bytes'] - $tokenLength);
-                }
-                if ($characters > 10000) {
-                    throw ValidationException::withMessages(['fields' => ['La sustitución supera 10000 caracteres en un elemento de texto.']]);
-                }
-            }
-
-            return $element;
-        });
-        if ($bytes > 2 * 1024 * 1024) {
-            throw ValidationException::withMessages(['fields' => ['La sustitución supera el límite de documento de 2 MiB.']]);
-        }
-
-        return self::visit($document, function (array $element) use ($values): array {
-            if ($element['type'] === 'text') {
-                $element['text'] = preg_replace_callback(self::FIELD, fn (array $match) => $values[$match[1]], $element['text']);
-            }
-
-            return $element;
-        });
     }
 
     /** Copia con identificadores nuevos: cada diseño guardado es independiente de su origen. */

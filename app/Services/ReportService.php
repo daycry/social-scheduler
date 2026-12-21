@@ -182,9 +182,16 @@ class ReportService
             $brand = Brand::ownedBy($user->id)->findOrFail($report->brand_id);
             $period = Period::make($report->from->format('Y-m-d'), $report->to->format('Y-m-d'));
             $comparison = $period->comparison($report->compare);
-            $data = DB::transaction(function () use ($user, $brand, $period, $comparison, $report, $reports) {
+            $blocks = $report->format === 'pdf' ? $report->blocks : null;
+            // Los anuncios se piden a Meta: antes de la transaccion, que tiene bloqueadas las cuentas de la marca.
+            $adsSource = in_array(ReportBlocks::ADS, array_column($blocks ?? [], 'type'), true) ? $this->ads->source($user, $brand)?->id : null;
+            $ads = $adsSource === null ? null : $this->adsBlock($user, $brand, $period);
+            $data = DB::transaction(function () use ($user, $brand, $period, $comparison, $report, $reports, $blocks, $ads, $adsSource) {
                 $generations = ArtifactAccountSources::generations($user->id, $brand->id, lock: true);
-                $data = $this->dataset($user, $brand, $period, $comparison, $report->format === 'pdf' ? $report->blocks : null);
+                if ($ads !== null && $this->ads->source($user, $brand)?->id !== $adsSource) {
+                    throw new RuntimeException('La conexion de Meta Ads cambio mientras se generaba el informe.');
+                }
+                $data = $this->dataset($user, $brand, $period, $comparison, $blocks, $ads);
                 $sources = $this->reportSources($user, $brand, $report, $period, $comparison, $data);
                 // Las lecturas del dataset comparten snapshot. Antes de registrar sus fuentes, contrasta la generación vigente.
                 $current = ArtifactAccountSources::generations($user->id, $brand->id, lock: true);
@@ -278,9 +285,10 @@ class ReportService
     /**
      * Conjunto de datos del informe: resumen (tarjetas con comparacion), desglose por red y publicaciones destacadas.
      *
+     * @param  ?array<string, mixed>  $ads  bloque de anuncios ya pedido a Meta; sin el, se pide aqui
      * @return array<string, mixed>
      */
-    public function dataset(User $user, Brand $brand, Period $period, ?Period $compare = null, ?array $blocks = null): array
+    public function dataset(User $user, Brand $brand, Period $period, ?Period $compare = null, ?array $blocks = null, ?array $ads = null): array
     {
         $summary = $this->analytics->summary($user, $brand, $period, $compare);
         $top = $this->topPosts($user, $brand, $period, max(1, (int) config('reports.top_posts', 5)));
@@ -316,7 +324,7 @@ class ReportService
         ];
 
         if ($blocks !== null) {
-            $data['blocks'] = $this->resolveBlocks($user, $brand, $period, $blocks, $data);
+            $data['blocks'] = $this->resolveBlocks($user, $brand, $period, $blocks, $ads);
         }
 
         return $data;
@@ -327,12 +335,12 @@ class ReportService
      * con la marca del informe (nunca otra del usuario); los estados «no disponible» se muestran, no se rellenan.
      *
      * @param  list<array{type: string, title: ?string, text: ?string}>  $blocks
-     * @param  array<string, mixed>  $data
+     * @param  ?array<string, mixed>  $ads
      * @return list<array<string, mixed>>
      */
-    private function resolveBlocks(User $user, Brand $brand, Period $period, array $blocks, array $data): array
+    private function resolveBlocks(User $user, Brand $brand, Period $period, array $blocks, ?array $ads): array
     {
-        $memo = []; // un bloque repetido no vuelve a pedir competidores ni Ads en el mismo informe
+        $memo = ['a' => $ads]; // un bloque repetido no vuelve a pedir competidores ni Ads en el mismo informe
 
         return array_map(function (array $b) use ($user, $brand, $period, &$memo) {
             $payload = match ($b['type']) {

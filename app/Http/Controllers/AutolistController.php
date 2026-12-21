@@ -117,8 +117,6 @@ class AutolistController extends Controller
 
         $rss = isset($result['rss']) ? " Feed: {$result['rss']['added']} ".($result['rss']['added'] === 1 ? 'entrada nueva' : 'entradas nuevas').'.' : '';
 
-        $failed = ($result['rss']['error'] ?? null) !== null ? $result['rss']['error'] : null;
-
-        return back()->with('error', $failed)->with('success', "Generadas {$result['created']} publicaciones programadas".($result['skipped'] ? " ({$result['skipped']} franjas omitidas por contenido no válido)" : '').'.'.$rss);
+        return back()->with('error', $result['blocked'] ?? $result['rss']['error'] ?? null)->with('success', "Generadas {$result['created']} publicaciones programadas".($result['skipped'] ? " ({$result['skipped']} franjas omitidas por contenido no válido)" : '').'.'.$rss);
     }
 }

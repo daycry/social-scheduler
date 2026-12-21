@@ -15,7 +15,7 @@ class Autolist extends Model
     use BelongsToUser;
     use HasPublicUuid;
 
-    protected $fillable = ['name', 'active', 'recycle', 'targets', 'slots', 'cursor', 'last_position', 'last_item_id', 'last_generated_at', 'rss_url', 'rss_checked_at', 'rss_error'];
+    protected $fillable = ['name', 'active', 'recycle', 'targets', 'slots', 'cursor', 'last_position', 'last_item_id', 'last_generated_at', 'rss_url', 'rss_checked_at', 'rss_error', 'last_error'];
 
     protected function casts(): array
     {

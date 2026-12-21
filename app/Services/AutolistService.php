@@ -14,6 +14,7 @@ use App\Models\Post;
 use App\Models\PostTemplate;
 use App\Models\SocialAccount;
 use App\Models\User;
+use App\Notifications\AutolistGenerationFailed;
 use App\Services\Media\UnsafeUrlException;
 use App\Services\Media\UrlGuard;
 use App\Services\Rss\RssException;
@@ -23,6 +24,8 @@ use App\Support\Ownership;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -43,6 +46,11 @@ class AutolistService
 
     /** Reglas de la URL del feed (la validacion de red la hace UrlGuard al guardarla). */
     public const RSS_URL_RULES = ['nullable', 'string', 'url:http,https', 'max:2048'];
+
+    /** Franjas omitidas que se muestran en la pagina de la lista, y durante cuantos dias desde su hora. */
+    private const SKIPPED_VISIBLE = 5;
+
+    private const SKIPPED_VISIBLE_DAYS = 7;
 
     /** Margen minimo (min) entre ahora y una franja generada. */
     private const LEAD_MINUTES = 5;
@@ -103,6 +111,7 @@ class AutolistService
     public function present(Autolist $l): array
     {
         $l->loadMissing(['brand:id,uuid', 'items.template:id,name,text']);
+        $next = $this->following($l, $l->items->reject(fn (AutolistItem $i) => $i->isEmpty()));
         $targetUuids = SocialAccount::ownedBy($l->user_id)->where('brand_id', $l->brand_id)
             ->whereIn('id', array_column($l->targets, 'account_id'))->pluck('uuid', 'id');
 
@@ -114,11 +123,15 @@ class AutolistService
             'recycle' => $l->recycle,
             'slots' => $l->slots,
             'targets' => array_map(fn ($target) => ['account_id' => $targetUuids[$target['account_id']] ?? null] + $target, $l->targets),
-            'cursor' => $l->cursor,
+            'next_item_id' => $next?->uuid,
             'last_generated_at' => $l->last_generated_at?->toIso8601String(),
             'rss_url' => $l->rss_url,
             'rss_checked_at' => $l->rss_checked_at?->toIso8601String(),
             'rss_error' => $l->rss_error,
+            'last_error' => $l->last_error,
+            'skipped' => AutolistSlot::withoutUserScope()->where('autolist_id', $l->id)->whereNotNull('skipped_reason')
+                ->where('slot_at', '>=', now()->subDays(self::SKIPPED_VISIBLE_DAYS))->orderByDesc('slot_at')->limit(self::SKIPPED_VISIBLE)->get()
+                ->map(fn (AutolistSlot $s) => ['at' => $s->slot_at->toIso8601String(), 'reason' => $s->skipped_reason])->all(),
             'items' => $l->items->map(fn (AutolistItem $i) => [
                 'id' => $i->uuid,
                 'label' => $i->template?->name ?? mb_substr((string) $i->text, 0, 80),
@@ -225,7 +238,7 @@ class AutolistService
         $item = new AutolistItem(['post_template_id' => $templateId, 'text' => $templateId ? null : $text, 'media' => $media ?: null]);
         $item->user_id = $user->id;
         $item->autolist_id = $autolist->id;
-        $item->position = (int) AutolistItem::withoutUserScope()->where('autolist_id', $autolist->id)->max('position') + 1;
+        $item->position = $this->lastPosition($autolist) + 1;
         DB::transaction(fn () => $item->save()); // elemento + indice de media en una transaccion
 
         return $item;
@@ -234,9 +247,10 @@ class AutolistService
     /**
      * Genera las publicaciones programadas de los proximos `$days` dias. Idempotente.
      *
+     * `blocked` = motivo por el que la lista esta parada (una cuenta de destino que ya no sirve): no se gasta ni franja ni contenido.
      * Con feed RSS, antes sondea el feed y anade `rss` = ['added' => entradas nuevas, 'error' => motivo legible o null]; un feed roto no impide generar.
      *
-     * @return array{created: int, skipped: int, rss?: array{added: int, error: ?string}}
+     * @return array{created: int, skipped: int, deferred?: int, blocked?: string, rss?: array{added: int, error: ?string}}
      */
     public function generate(Autolist $autolist, ?int $days = null, ?CarbonImmutable $now = null): array
     {
@@ -254,21 +268,52 @@ class AutolistService
             $result['rss'] = $this->syncFeed($autolist, $now);
         }
 
+        $blocked = $this->unusableTarget($autolist);
+        $skippedReason = null;
         foreach ($this->upcomingSlots($autolist, $brand, $days, $now) as $at) {
-            $outcome = $this->fillSlot($autolist->id, $user, $brand, $at);
+            $outcome = $this->fillSlot($autolist->id, $user, $brand, $at, $blocked !== null, $skippedReason);
             if ($outcome === null) {
                 break; // cola agotada (sin reciclado): no hay mas contenido
             }
             if ($outcome === 'deferred') {
                 $result['deferred'] = ($result['deferred'] ?? 0) + 1; // causa temporal: la franja no se registra y se reintenta
+            } elseif ($outcome === 'blocked') {
+                $result['blocked'] = $blocked;
             } elseif (isset($result[$outcome])) {
                 $result[$outcome]++;
             }
         }
 
-        $autolist->forceFill(['last_generated_at' => $now])->save();
+        $this->notifyProblems($autolist, $user, $brand, $result, $skippedReason);
+        $autolist->forceFill(['last_generated_at' => $now, 'last_error' => $result['blocked'] ?? null])->save();
 
         return $result;
+    }
+
+    /**
+     * Avisa de lo que el usuario tiene que arreglar: la lista parada (solo cuando el motivo es nuevo, como en las series) y las franjas omitidas
+     * por su contenido (cada franja se procesa una sola vez, asi que el aviso no se repite).
+     *
+     * @param  array{created: int, skipped: int, blocked?: string}  $result
+     */
+    private function notifyProblems(Autolist $autolist, User $user, Brand $brand, array $result, ?string $skippedReason): void
+    {
+        $messages = [];
+        if (isset($result['blocked']) && $result['blocked'] !== $autolist->last_error) {
+            $messages[] = $result['blocked'];
+        }
+        if ($result['skipped'] > 0) {
+            $messages[] = ($result['skipped'] === 1 ? 'Se ha omitido una franja' : "Se han omitido {$result['skipped']} franjas").' por su contenido: '.$skippedReason;
+        }
+        foreach ($messages as $message) {
+            $user->notify(new AutolistGenerationFailed($brand->uuid, (string) $brand->name, (string) $autolist->name, $message));
+        }
+    }
+
+    /** Ultima posicion ocupada O ya recorrida: lo que se anade va siempre detras del cursor, aunque los elementos usados se hayan quitado. */
+    private function lastPosition(Autolist $autolist): int
+    {
+        return max((int) AutolistItem::withoutUserScope()->where('autolist_id', $autolist->id)->max('position'), (int) $autolist->last_position);
     }
 
     /**
@@ -316,7 +361,7 @@ class AutolistService
         }
         $feed = hash('sha256', $url);
         $room = self::MAX_ITEMS - AutolistItem::withoutUserScope()->where('autolist_id', $autolistId)->count();
-        $position = (int) AutolistItem::withoutUserScope()->where('autolist_id', $autolistId)->max('position');
+        $position = $this->lastPosition($autolist);
         $added = 0;
 
         $seen = DB::table('autolist_rss_entries')->where('autolist_id', $autolistId)->where('feed_hash', $feed)->whereIn('entry_key', array_column($entries, 'key'))->pluck('entry_key')->flip();
@@ -401,15 +446,15 @@ class AutolistService
         return array_values($out);
     }
 
-    /** @return 'created'|'skipped'|'existing'|'deferred'|null null = cola agotada */
-    private function fillSlot(int $autolistId, User $user, Brand $brand, CarbonImmutable $at): ?string
+    /** @return 'created'|'skipped'|'existing'|'deferred'|'blocked'|null null = cola agotada */
+    private function fillSlot(int $autolistId, User $user, Brand $brand, CarbonImmutable $at, bool $blocked, ?string &$skippedReason): ?string
     {
         $local = $at->setTimezone($brand->timezone ?: 'UTC');
         $localDate = $local->format('Y-m-d');
         $localTime = $local->format('H:i');
 
         try {
-            return DB::transaction(function () use ($autolistId, $user, $brand, $at, $localDate, $localTime) {
+            return DB::transaction(function () use ($autolistId, $user, $brand, $at, $localDate, $localTime, $blocked, &$skippedReason) {
                 // Bloquea la lista: dos ejecuciones simultaneas no se pisan el cursor.
                 $autolist = Autolist::withoutUserScope()->lockForUpdate()->findOrFail($autolistId);
 
@@ -434,6 +479,9 @@ class AutolistService
                 if ($item === null) {
                     return null;
                 }
+                if ($blocked) {
+                    return 'blocked'; // la causa es de la lista, no del contenido: cambiar de elemento no la arregla
+                }
 
                 $slot = new AutolistSlot(['slot_at' => $at, 'local_date' => $localDate, 'local_time' => $localTime]);
                 $slot->user_id = $user->id;
@@ -444,8 +492,9 @@ class AutolistService
                     $slot->post_id = $post->id;
                     $outcome = 'created';
                 } catch (PostValidationException $e) {
-                    // Media borrada, cuenta desconectada...: se omite la franja (queda registrada) y la cola avanza.
+                    // Contenido no valido (media borrada, texto largo...): se omite la franja (queda registrada) y la cola avanza.
                     $slot->skipped_reason = mb_substr(collect($e->errors())->flatten()->implode(' '), 0, 255);
+                    $skippedReason ??= $slot->skipped_reason;
                     $outcome = 'skipped';
                 }
                 $slot->save();
@@ -455,7 +504,7 @@ class AutolistService
 
                 return $outcome;
             });
-        } catch (QueryException) {
+        } catch (UniqueConstraintViolationException) {
             // Carrera con otra ejecucion que reservo la misma franja (unique): idempotente.
             Log::notice('autolist.slot_race', ['autolist_id' => $autolistId]);
 
@@ -503,49 +552,51 @@ class AutolistService
         return $ids !== [] && SocialAccount::withoutUserScope()->whereIn('id', $ids)->where('status', SocialAccount::STATUS_RECONNECT)->exists();
     }
 
+    /** Motivo por el que la lista no puede publicar hasta que el usuario haga algo con sus destinos; null = todos sirven. */
+    private function unusableTarget(Autolist $autolist): ?string
+    {
+        $accounts = SocialAccount::ownedBy($autolist->user_id)->whereIn('id', array_column($autolist->targets, 'account_id'))->get()->keyBy('id');
+
+        foreach ($autolist->targets as $target) {
+            $account = $accounts->get($target['account_id']);
+            if ($account === null) {
+                return 'Una cuenta de destino de la autolista ya no existe: crea otra autolista con una cuenta conectada.';
+            }
+            if ($account->status === SocialAccount::STATUS_DISCONNECTED) {
+                return "La cuenta «{$account->name}» está desconectada: vuelve a conectarla para que la autolista siga generando publicaciones.";
+            }
+            if (ContentType::tryFrom($target['content_type'])?->isOffered() !== true) {
+                return "El tipo de contenido elegido para la cuenta «{$account->name}» ya no está disponible: crea otra autolista con otro tipo.";
+            }
+        }
+
+        return null;
+    }
+
     /**
      * Siguiente elemento de la cola tras el ultimo usado (por posicion/id, no por indice: borrar elementos no desplaza la cola).
      * Un elemento sin contenido (su plantilla se borro y no tenia texto/media propios) se elimina de la cola.
      */
     private function nextItem(Autolist $autolist): ?AutolistItem
     {
-        for ($guard = 0; $guard < self::MAX_ITEMS + 1; $guard++) {
-            $query = AutolistItem::withoutUserScope()->where('autolist_id', $autolist->id)->orderBy('position')->orderBy('id');
-            $item = (clone $query)
-                ->when($autolist->last_position !== null, fn ($q) => $q->where(fn ($q) => $q->where('position', '>', $autolist->last_position)
-                    ->orWhere(fn ($q) => $q->where('position', $autolist->last_position)->where('id', '>', (int) $autolist->last_item_id))))
-                ->first();
+        [$empty, $items] = $autolist->items()->with('template:id')->get()->partition(fn (AutolistItem $i) => $i->isEmpty());
+        $empty->each(fn (AutolistItem $i) => $i->delete());
 
-            if ($item === null) {
-                if (! $autolist->recycle && $autolist->last_position !== null) {
-                    return null; // sin reciclado la cola termino
-                }
-                $item = $query->first();
-                if ($item === null) {
-                    return null;
-                }
-            }
-
-            if ($this->isEmptyItem($item)) {
-                $autolist->forceFill(['last_position' => $item->position, 'last_item_id' => $item->id]);
-                $item->delete();
-
-                continue;
-            }
-
-            return $item;
-        }
-
-        return null;
+        return $this->following($autolist, $items);
     }
 
-    private function isEmptyItem(AutolistItem $item): bool
+    /**
+     * El que sale despues del ultimo usado; con reciclado, o si aun no salio ninguno, se vuelve al principio. Unico criterio de «siguiente»:
+     * lo usan la generacion y la pagina.
+     *
+     * @param  Collection<int, AutolistItem>  $items  En el orden de la cola.
+     */
+    private function following(Autolist $autolist, Collection $items): ?AutolistItem
     {
-        if ($item->post_template_id !== null) {
-            return ! PostTemplate::withoutUserScope()->whereKey($item->post_template_id)->exists();
-        }
+        $cursor = [(int) $autolist->last_position, (int) $autolist->last_item_id];
 
-        return trim((string) $item->text) === '' && (array) $item->media === [];
+        return $items->first(fn (AutolistItem $i) => $autolist->last_position === null || [$i->position, $i->id] > $cursor)
+            ?? ($autolist->recycle ? $items->first() : null);
     }
 
     /** @return array<string, mixed> */

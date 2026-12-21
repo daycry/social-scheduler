@@ -244,6 +244,12 @@ const fmtDate = computed(() => createDateFormatter(props.brand?.timezone, { date
                             <p v-if="l.rss_error" class="mt-1 text-xs text-danger"
                                 >Último sondeo con error: {{ l.rss_error }}</p
                             >
+                            <p v-if="l.last_error" class="mt-1 text-xs text-danger">Lista parada: {{ l.last_error }}</p>
+                            <ul v-if="l.skipped.length" class="mt-1 space-y-0.5 text-xs text-danger">
+                                <li v-for="s in l.skipped" :key="s.at"
+                                    >Franja omitida ({{ fmtDate(s.at) }}): {{ s.reason }}</li
+                                >
+                            </ul>
                             <p class="mt-1 flex items-center gap-1 text-xs text-foreground-subtle">
                                 <template v-for="t in l.targets" :key="t.account_id + t.content_type">
                                     <NetworkIcon
@@ -281,7 +287,7 @@ const fmtDate = computed(() => createDateFormatter(props.brand?.timezone, { date
                                 <span class="me-2 text-xs text-foreground-subtle">{{ idx + 1 }}.</span
                                 >{{ it.label || '(solo archivos)' }}
                                 <span v-if="it.is_template" class="ms-2 text-xs text-accent">plantilla</span>
-                                <span v-if="idx === l.cursor % l.items.length" class="ms-2 text-xs text-success-ink"
+                                <span v-if="it.id === l.next_item_id" class="ms-2 text-xs text-success-ink"
                                     >siguiente</span
                                 >
                             </span>

@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Notifications\AsyncJobDone;
 use App\Notifications\AsyncJobFailed;
 use App\Notifications\AsyncJobFailureSummary;
+use App\Notifications\AutolistGenerationFailed;
 use App\Notifications\ConnectionExpiring;
 use App\Notifications\FirstCommentFailed;
 use App\Notifications\GoalAlert;
@@ -115,6 +116,7 @@ test('resolves every app notice type independently at dispatch and at delivery',
         'first_comment_failed' => [new FirstCommentFailed($target, 'Fallo')],
         'media_missing' => [new PostMediaMissing($post->id, [1])],
         'series_failed' => [new SeriesGenerationFailed(1, $brand->id, $brand->name, 'Fallo')],
+        'autolist_failed' => [new AutolistGenerationFailed($brand->uuid, $brand->name, 'Lista', 'Fallo')],
         'connection_expiring' => [new ConnectionExpiring($account, 'Caduca', '30 de noviembre')],
         'reconnect_required' => [new ReconnectRequired($account, 'Reconecta')],
         'job_done' => [new AsyncJobDone('canva', 'Completado', 'Listo')],

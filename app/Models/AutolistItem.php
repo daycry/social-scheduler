@@ -52,6 +52,16 @@ class AutolistItem extends Model
         return $this->belongsTo(Autolist::class)->withoutGlobalScope(UserScope::class);
     }
 
+    /** Sin nada que publicar: su plantilla se borro, o no tiene texto ni media propios. */
+    public function isEmpty(): bool
+    {
+        if ($this->post_template_id !== null) {
+            return $this->template === null;
+        }
+
+        return trim((string) $this->text) === '' && (array) $this->media === [];
+    }
+
     public function template(): BelongsTo
     {
         return $this->belongsTo(PostTemplate::class, 'post_template_id')->withoutGlobalScope(UserScope::class);

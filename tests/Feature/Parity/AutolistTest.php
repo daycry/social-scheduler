@@ -12,12 +12,17 @@ use App\Models\Post;
 use App\Models\PostTemplate;
 use App\Models\SocialAccount;
 use App\Models\User;
+use App\Notifications\AutolistGenerationFailed;
 use App\Services\AutolistService;
 use App\Services\LibraryService;
 use App\Services\Studio\StudioAssets;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 
 beforeEach(function () {
     Http::preventStrayRequests();
@@ -285,4 +290,117 @@ test('Autolistas: una plantilla sin texto propio (o con texto vacio) deja el des
     $this->svc->generate($list->fresh(), 7);
 
     expect(Post::withoutUserScope()->firstOrFail()->targets->sole()->text)->toBeNull();
+});
+
+const AL_THREE_SLOTS = [['day' => 2, 'time' => '10:00'], ['day' => 4, 'time' => '10:00'], ['day' => 6, 'time' => '10:00']];
+
+test('Autolistas: tras quitar los elementos usados, lo que se añade (a mano o desde el feed) sale en la siguiente franja (N-BE-02)', function (bool $viaFeed) {
+    $list = autolistMake(false, AL_THREE_SLOTS);
+    $used = collect(['A', 'B', 'C'])->map(fn ($text) => $this->svc->addItem($this->user, $list, null, $text, [$this->image->id]));
+    $this->svc->generate($list, 7);
+    $used->each(fn (AutolistItem $i) => $this->svc->removeItem($list->fresh(), $i->id));
+
+    if ($viaFeed) {
+        $ingest = new ReflectionMethod(AutolistService::class, 'ingest');
+        $list->forceFill(['rss_url' => 'https://blog.test/feed'])->save();
+        $error = null;
+        DB::transaction(fn () => $ingest->invokeArgs($this->svc, [$list->id, 'https://blog.test/feed', [['key' => 'd', 'title' => 'D', 'link' => null, 'summary' => '']], &$error]));
+        AutolistItem::withoutUserScope()->where('text', 'D')->update(['media' => [$this->image->id]]);
+        $list->fresh()->forceFill(['rss_url' => null])->save();
+    } else {
+        $this->svc->addItem($this->user, $list->fresh(), null, 'D', [$this->image->id]);
+    }
+
+    Carbon::setTestNow('2026-11-08 12:00:00');
+    expect($this->svc->generate($list->fresh(), 7)['created'])->toBe(1)
+        ->and(Post::withoutUserScope()->orderByDesc('scheduled_at')->first()->text)->toBe('D');
+})->with(['a mano' => false, 'desde el feed' => true]);
+
+test('Autolistas: «siguiente» lo dice el servidor con el mismo criterio que la generación (N-BE-02)', function () {
+    $list = autolistMake(false, [['day' => 2, 'time' => '10:00']]);
+    $next = fn () => collect($this->svc->present($list->fresh())['items'])->firstWhere('id', $this->svc->present($list->fresh())['next_item_id'])['label'] ?? null;
+    expect($next())->toBeNull();
+
+    [$a, $b] = collect(['A', 'B'])->map(fn ($text) => $this->svc->addItem($this->user, $list, null, $text, [$this->image->id]))->all();
+    expect($next())->toBe('A');
+
+    $this->svc->generate($list, 7);
+    expect($next())->toBe('B');
+
+    // Quitar un usado no mueve el siguiente; agotada la cola no hay siguiente, salvo que la lista recicle.
+    $this->svc->removeItem($list, $a->id);
+    expect($next())->toBe('B');
+    Carbon::setTestNow('2026-11-08 12:00:00');
+    $this->svc->generate($list->fresh(), 7);
+    expect($next())->toBeNull();
+    $this->svc->update($list->fresh(), ['recycle' => true]);
+    expect($next())->toBe('B');
+});
+
+test('Autolistas: la migración devuelve a la cola los elementos que quedaron detrás del cursor, en su orden (N-BE-02)', function () {
+    $list = autolistMake(false, AL_THREE_SLOTS);
+    $healthy = autolistMake(false, AL_THREE_SLOTS);
+    $make = fn (Autolist $l, string $text, int $position, int $used) => AutolistItem::withoutUserScope()->findOrFail(DB::table('autolist_items')->insertGetId([
+        'uuid' => (string) Str::uuid7(), 'user_id' => $this->user->id, 'autolist_id' => $l->id, 'position' => $position, 'text' => $text, 'times_used' => $used, 'created_at' => now(), 'updated_at' => now(),
+    ]));
+    $make($list, 'D', 1, 0);
+    $make($list, 'E', 2, 0);
+    $usedLast = $make($list, 'C', 3, 1);
+    $make($list, 'F', 4, 0);
+    $list->forceFill(['cursor' => 3, 'last_position' => 3, 'last_item_id' => $usedLast->id])->save();
+    $first = $make($healthy, 'X', 1, 1);
+    $make($healthy, 'Y', 2, 0);
+    $healthy->forceFill(['cursor' => 1, 'last_position' => 1, 'last_item_id' => $first->id])->save();
+
+    (include database_path('migrations/2026_12_21_100100_requeue_stranded_autolist_items.php'))->up();
+
+    expect($list->fresh()->items->pluck('position', 'text')->all())->toBe(['C' => 3, 'D' => 4, 'E' => 5, 'F' => 6])
+        ->and($healthy->fresh()->items->pluck('position', 'text')->all())->toBe(['X' => 1, 'Y' => 2]);
+});
+
+test('Autolistas: con una cuenta desconectada o eliminada no se gasta contenido y se avisa una sola vez (N-BE-08)', function (bool $deleted) {
+    Notification::fake();
+    $list = autolistMake();
+    $this->svc->addItem($this->user, $list, null, 'Uno', [$this->image->id]);
+    $deleted ? $this->ig->delete() : $this->ig->forceFill(['status' => SocialAccount::STATUS_DISCONNECTED])->save();
+
+    $res = $this->svc->generate($list, 7);
+    $this->svc->generate($list->fresh(), 7);
+
+    expect($res)->toMatchArray(['created' => 0, 'skipped' => 0])->and($res['blocked'])->toContain('cuenta')
+        ->and(AutolistSlot::withoutUserScope()->count())->toBe(0)
+        ->and($list->fresh()->cursor)->toBe(0)->and($list->fresh()->items[0]->times_used)->toBe(0)
+        ->and($this->svc->present($list->fresh())['last_error'])->toBe($res['blocked']);
+    Notification::assertSentToTimes($this->user, AutolistGenerationFailed::class, 1);
+    $this->actingAs($this->user)->post(route('autolists.generate', $list))->assertSessionHas('error', $res['blocked']);
+
+    if (! $deleted) {
+        $this->ig->forceFill(['status' => SocialAccount::STATUS_ACTIVE])->save();
+        expect($this->svc->generate($list->fresh(), 7)['created'])->toBe(1)->and($list->fresh()->last_error)->toBeNull();
+    }
+})->with(['desconectada' => false, 'eliminada' => true]);
+
+test('Autolistas: una franja omitida por su contenido se avisa y su motivo se ve en la página (N-BE-08)', function () {
+    Notification::fake();
+    $list = autolistMake();
+    $item = $this->svc->addItem($this->user, $list, null, 'Roto', [$this->image->id]);
+    $this->svc->addItem($this->user, $list, null, 'Bueno', [$this->image->id]);
+    $item->forceFill(['text' => str_repeat('a', 3000)])->save();
+
+    expect($this->svc->generate($list, 7))->toBe(['created' => 1, 'skipped' => 1]);
+    $this->svc->generate($list->fresh(), 7);
+
+    $skipped = $this->svc->present($list->fresh())['skipped'];
+    expect($skipped)->toHaveCount(1)->and($skipped[0]['at'])->toBe('2026-11-03T09:00:00+00:00')->and($skipped[0]['reason'])->not->toBe('');
+    Notification::assertSentToTimes($this->user, AutolistGenerationFailed::class, 1);
+    $this->actingAs($this->user)->get(route('autolists.index', ['brand_id' => $this->brand->uuid]))
+        ->assertInertia(fn ($page) => $page->where('autolists.0.skipped.0.reason', $skipped[0]['reason']));
+});
+
+test('Autolistas: un error de base de datos al rellenar una franja no se da por franja existente (N-BE-13)', function () {
+    $list = autolistMake();
+    $this->svc->addItem($this->user, $list, null, 'Uno', [$this->image->id]);
+    AutolistSlot::creating(fn () => throw new QueryException('sqlite', 'insert into autolist_slots', [], new PDOException('disk I/O error')));
+
+    expect(fn () => $this->svc->generate($list, 7))->toThrow(QueryException::class);
 });

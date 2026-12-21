@@ -84,12 +84,13 @@ grep -h fastcgi_pass /home/<USUARIO>/conf/web/<DOMINIO>/nginx*.conf   # p. ej. u
 
 Repite la sustitución si cambias la versión de PHP del dominio: el socket lleva el número. Un `try_files … /index.php` en una ubicación grande no funciona: la redirección interna vuelve a comprobar el tamaño con el valor por defecto y responde 413.
 
-**Pendiente de aplicar en el VPS.** Comprobación, sin sesión ni clave (deben dar 413 la primera y otro código las demás):
+**Pendiente de aplicar en el VPS.** Comprobación, sin sesión ni clave (deben dar 413 las dos de `login` y otro código las demás):
 
 ```bash
 head -c 11000000 /dev/zero > /tmp/11mb
 for ruta in login mcp media/x/upload brands/x/studio/datasets; do
   curl -s -o /dev/null -w "%{http_code} $ruta\n" -X PUT --data-binary @/tmp/11mb https://<DOMINIO>/$ruta
+  curl -s -o /dev/null -w "%{http_code} $ruta (sin Content-Length)\n" -X PUT -H "Transfer-Encoding: chunked" --data-binary @/tmp/11mb https://<DOMINIO>/$ruta
 done
 ```
 

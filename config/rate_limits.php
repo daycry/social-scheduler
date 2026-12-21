@@ -37,6 +37,8 @@ return [
     // Subidas e importaciones de tipografías (web, API y MCP): cada una lanza un proceso que ocupa un worker.
     'studio_fonts' => 20,
     'studio_link_comments' => 10,
+    // Cambios de correo por persona: cada uno envía mensajes.
+    'email_change' => 5,
     // Feed .ics del calendario (T-90): peticiones por minuto por token y, como respaldo, por IP.
     'calendar_feed' => ['per_token' => 30, 'per_ip' => 600],
     // Registro, recuperación y restablecimiento de contraseña sin sesión: por minuto y por IP.

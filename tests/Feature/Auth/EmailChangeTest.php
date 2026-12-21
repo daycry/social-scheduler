@@ -66,3 +66,20 @@ test('el perfil lleva a confirmar y vuelve al campo del correo', function () {
     $this->get('/profile/email')->assertRedirect(route('profile.edit', ['email' => 'change']));
     $this->get('/profile')->assertInertia(fn (Assert $page) => $page->where('passkeys.confirmed', true));
 });
+
+test('solo se avisa a una dirección que era suya, y el cambio de correo tiene tope', function () {
+    $this->actingAs($this->user)->withSession(['auth.password_confirmed_at' => time()]);
+    $this->patch('/profile', ($this->data)(['email' => 'ajena@example.org']))->assertSessionHasNoErrors();
+    Notification::assertSentOnDemandTimes(AccountEmailChanged::class, 1);
+
+    // `ajena@example.org` nunca se verificó: quien la escribió por error, o a propósito, no puede llenarle el buzón.
+    foreach (range(2, config('rate_limits.email_change')) as $turn) {
+        $this->patch('/profile', ($this->data)(['email' => $turn % 2 === 0 ? 'ana@example.com' : 'ajena@example.org']))->assertSessionHasNoErrors();
+    }
+    Notification::assertSentOnDemandTimes(AccountEmailChanged::class, 1);
+
+    $email = $this->user->fresh()->email;
+    $this->patch('/profile', ($this->data)(['email' => 'otra@example.org']))->assertStatus(429);
+    expect($this->user->fresh()->email)->toBe($email);
+    $this->patch('/profile', ($this->data)(['name' => 'Ana María', 'email' => $email]))->assertSessionHasNoErrors();
+});

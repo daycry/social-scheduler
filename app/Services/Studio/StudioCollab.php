@@ -133,11 +133,11 @@ class StudioCollab
                 throw ValidationException::withMessages(['email' => ['Este diseño ya está compartido con el máximo de personas.']]);
             }
             $share = $existing ?? new DesignShare(['design_id' => $design->id, 'owner_id' => $actor->id, 'user_id' => $guest->id]);
-            $changed = $existing === null || $existing->role !== $data['role'];
+            $previous = $existing?->role;
             $share->role = $data['role'];
             $share->save();
-            $this->capCopies($design, $share);
-            if ($changed) {
+            $this->capCopies($design, $share, $previous);
+            if ($previous !== $data['role']) {
                 $guest->notify(new StudioDesignActivity('shared', $design->uuid, $design->name, $actor->name.' ha compartido contigo «'.$design->name.'» como '.mb_strtolower(self::LABELS[$data['role']]).'.'));
             }
 
@@ -152,8 +152,9 @@ class StudioCollab
         [$share, $changed] = DB::transaction(function () use ($design, $shareId, $data): array {
             Design::withoutUserScope()->whereKey($design->id)->lockForUpdate()->first();
             $share = DesignShare::query()->where('design_id', $design->id)->where('uuid', $shareId)->firstOrFail();
+            $previous = $share->role;
             $share->update(['role' => $data['role']]);
-            $this->capCopies($design, $share);
+            $this->capCopies($design, $share, $previous);
 
             return [$share, $share->wasChanged('role')];
         });
@@ -178,14 +179,15 @@ class StudioCollab
         User::query()->find($share->user_id)?->notify(new StudioDesignActivity('revoked', $design->uuid, $design->name, 'Ya no tienes acceso a «'.$design->name.'».'));
     }
 
-    /** En las copias que esa persona sacó del diseño no conserva un rol mayor que el que tiene en él. Subirlo en el original no las cambia. */
-    private function capCopies(Design $design, DesignShare $share): void
+    /** Al bajar de rol, esa persona no conserva uno mayor en las copias que sacó del diseño. Subirlo o repetirlo no las cambia. */
+    private function capCopies(Design $design, DesignShare $share, ?string $previous): void
     {
-        $higher = array_filter(self::ROLES, fn (string $role) => self::RANK[$role] > self::RANK[$share->role]);
-        if ($higher !== []) {
-            DesignShare::query()->whereIn('design_id', $this->copiesBy($design, $share->user_id))->where('user_id', $share->user_id)
-                ->whereIn('role', $higher)->update(['role' => $share->role]);
+        if ($previous === null || self::RANK[$share->role] >= self::RANK[$previous]) {
+            return;
         }
+        $higher = array_filter(self::ROLES, fn (string $role) => self::RANK[$role] > self::RANK[$share->role]);
+        DesignShare::query()->whereIn('design_id', $this->copiesBy($design, $share->user_id))->where('user_id', $share->user_id)
+            ->whereIn('role', $higher)->update(['role' => $share->role]);
     }
 
     /**

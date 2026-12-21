@@ -315,6 +315,14 @@ test('Colaboración: bajar de rol en el original lo baja también en las copias 
     // La propietaria decide qué hacer con cada copia: devolver el rol en el original no se lo devuelve en ellas.
     $change('editor');
     expect($roles())->toEqual([[$this->editor->id => 'editor'] + $others, $low, $low, $others]);
+
+    // Tampoco se pierde el rol que la propietaria puso a mano en una copia al subir, o repetir, el del original.
+    $change('reader');
+    DesignShare::query()->where('user_id', $this->editor->id)->where('design_id', Design::withoutUserScope()->where('uuid', $nested)->value('id'))->update(['role' => 'editor']);
+    $change('reader');
+    $change('commenter');
+    $reader = [$this->editor->id => 'reader'];
+    expect($roles())->toEqual([$low + $others, $reader, [$this->editor->id => 'editor'], $others]);
 })->with(['cambiar el rol', 'invitar de nuevo']);
 
 test('Colaboración: la persona propietaria recibe un aviso cuando un invitado crea una copia, y no por las suyas', function () {

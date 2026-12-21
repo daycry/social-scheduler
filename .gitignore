@@ -35,6 +35,10 @@ node_modules/
 .cache/
 /storage/framework/studio-python/
 
+# Los prototipos de spike/ ya no están en el repo, pero las copias locales conservan sus tokens reales
+# (.tokens-*.json, .results-*.json, .env): no deben poder versionarse.
+/spike/
+
 # Configuración local de herramientas del agente (no versionar)
 /.claude/
 

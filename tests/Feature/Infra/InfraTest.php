@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 
@@ -271,3 +272,9 @@ test('systemd unit is a template with recycling and restart policy', function ()
         ->toContain('NoNewPrivileges=true', 'PrivateTmp=true', 'ProtectSystem=strict', 'ReadWritePaths=')
         ->toContain('ProtectHome=read-only', 'Environment=PHP_BIN=', '${PHP_BIN} artisan queue:work');
 });
+
+it('los tokens y resultados que dejaron los spikes en copias locales siguen ignorados por git', function (string $file) {
+    $ignored = Process::path(base_path())->run(['git', 'check-ignore', '--no-index', $file]);
+
+    expect(trim($ignored->output()))->toBe($file);
+})->with(['spike/.env', 'spike/.tokens-meta.json', 'spike/.results-meta.json']);

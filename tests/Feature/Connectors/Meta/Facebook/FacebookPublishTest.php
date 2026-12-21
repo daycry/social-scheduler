@@ -191,3 +191,9 @@ test('FacebookPublish: de extremo a extremo por la cola los 4 tipos quedan publi
         ['GET', '#^4$#', ['status' => ['video_status' => 'ready'], 'permalink_url' => '/reel/4']],
     ]],
 ]);
+
+test('un vídeo listo cuya publicación no ha empezado sigue en proceso', function () {
+    $this->graph->on('GET', '#^8009$#', ['status' => ['video_status' => 'ready', 'publishing_phase' => ['status' => 'not_started']], 'permalink_url' => '/reel/8009']);
+
+    expect($this->fb->poll($this->account, new PublishRequest(1, ContentType::FacebookReel, 'x', [], reference: '8009'))->isProcessing())->toBeTrue();
+});

@@ -151,7 +151,8 @@ class FacebookPublisher implements FirstCommenter, Publisher, StatusPoller
         $video = (string) ($status['video_status'] ?? '');
         $publishing = (string) ($status['publishing_phase']['status'] ?? '');
 
-        if ($video === 'ready' || $publishing === 'complete') {
+        // Para Meta `ready` es «lista para publicarse» (guia de Reels), no publicada; y el fin de la fase es `complete` o `completed` segun la guia.
+        if (in_array($publishing, ['complete', 'completed'], true) || ($video === 'ready' && ! in_array($publishing, ['not_started', 'error'], true))) {
             return PublishResult::published($videoId, $this->url($data['permalink_url'] ?? null));
         }
 
@@ -280,7 +281,9 @@ class FacebookPublisher implements FirstCommenter, Publisher, StatusPoller
     {
         $status = $this->graph->get($videoId, ['fields' => 'status,permalink_url'], (string) $account->access_token);
         $result = $this->statusResult($videoId, $status);
-        $started = array_filter(['processing_phase', 'publishing_phase'], fn (string $phase) => ! in_array($status['status'][$phase]['status'] ?? 'not_started', ['', 'not_started'], true));
+        // Con el video ya procesado (`ready`) lo unico que dice si llego el cierre es la fase de publicacion.
+        $phases = ($status['status']['video_status'] ?? null) === 'ready' ? ['publishing_phase'] : ['processing_phase', 'publishing_phase'];
+        $started = array_filter($phases, fn (string $phase) => ! in_array($status['status'][$phase]['status'] ?? 'not_started', ['', 'not_started'], true));
 
         return $result->isProcessing() && $started === [] ? null : $result;
     }

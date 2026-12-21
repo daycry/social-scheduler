@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Connectors\Data\PublishResult;
 use App\Connectors\Exceptions\UnverifiablePublishException;
 use App\Connectors\Network;
 use App\Enums\ContentType;
@@ -110,7 +111,9 @@ class PostTarget extends Model
     public function mayBePublished(): bool
     {
         return $this->status === PostStatus::Failed && ! $this->manual
-            && ($this->delivery_uncertain || $this->error_code === UnverifiablePublishException::CODE || isset($this->progress['reconcile']));
+            && ($this->delivery_uncertain || $this->error_code === UnverifiablePublishException::CODE || isset($this->progress['reconcile'])
+                // La red acepto el contenido y nunca dijo como acabo.
+                || ($this->error_code === 'timeout_procesado' && ! PublishResult::isUploadingState($this->external_reference, $this->progress)));
     }
 
     public function mediaItems(): HasMany

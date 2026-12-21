@@ -127,6 +127,8 @@ test('Facebook: un reel sin texto cuya fase final se pierde no se sube otra vez 
         ->and($target->fresh()->external_id ?? $target->fresh()->external_reference)->toBe('V1');
 })->with([
     'ya publicado' => [['status' => ['video_status' => 'ready']], PostStatus::Published, 1],
+    'procesado pero sin publicar: se cierra el mismo vídeo' => [['status' => ['video_status' => 'ready', 'processing_phase' => ['status' => 'complete'], 'publishing_phase' => ['status' => 'not_started']]], PostStatus::Processing, 2],
+    'publicado según la guía de Reels («completed»)' => [['status' => ['video_status' => 'processing', 'publishing_phase' => ['status' => 'completed']]], PostStatus::Published, 1],
     'aceptado y procesándose' => [['status' => ['video_status' => 'processing', 'processing_phase' => ['status' => 'in_progress']]], PostStatus::Processing, 1],
     'subido pero sin cerrar: se cierra el mismo vídeo' => [['status' => ['video_status' => 'upload_complete', 'processing_phase' => ['status' => 'not_started'], 'publishing_phase' => ['status' => 'not_started']]], PostStatus::Processing, 2],
 ]);

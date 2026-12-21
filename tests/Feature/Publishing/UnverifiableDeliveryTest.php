@@ -200,3 +200,9 @@ test('un fallo sin dudas no se puede dar por publicado y la publicación dice cu
     expect($this->callTool($key, 'get_post', ['post_id' => $doubtful->post->uuid])[1]['targets'][0]['may_be_published'])->toBeTrue()
         ->and($this->callTool($key, 'get_post', ['post_id' => $clear->post->uuid])[1]['targets'][0]['may_be_published'])->toBeFalse();
 });
+
+test('un vídeo aceptado que nunca termina de procesarse también deja decidir al usuario', function (string $reference, bool $offered) {
+    $target = udTarget(attrs: ['status' => PostStatus::Failed, 'error_code' => 'timeout_procesado', 'external_reference' => $reference]);
+
+    expect($target->mayBePublished())->toBe($offered);
+})->with(['aceptado' => ['V1', true], 'subida a medias' => ['subiendo', false]]);

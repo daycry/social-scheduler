@@ -61,6 +61,8 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Laravel\Passkeys\Events\PasskeyDeleted;
 use Laravel\Passkeys\Events\PasskeyRegistered;
 use Laravel\Passkeys\Events\PasskeyVerified;
@@ -248,6 +250,21 @@ class AppServiceProvider extends ServiceProvider
             ->by('mcp-oauth-register:'.self::ipKey($request->ip())));
         RateLimiter::for('two-factor-manage', fn (Request $request) => Limit::perMinute((int) config('rate_limits.two_factor_manage'))
             ->by('2fa-manage:'.($request->user()?->id ?? $request->ip())));
+        // Un contador por ruta. El aviso sale como error del correo en el propio formulario (429 en JSON).
+        RateLimiter::for('guest-auth', function (Request $request) {
+            $route = $request->route()?->uri();
+            $email = is_string($request->input('email')) ? Str::lower(trim($request->input('email'))) : '';
+            $blocked = function (Request $request, array $headers): never {
+                $seconds = (int) ($headers['Retry-After'] ?? 60);
+                throw ValidationException::withMessages(['email' => trans('auth.throttle', ['seconds' => $seconds, 'minutes' => (int) ceil($seconds / 60)])])->status(429);
+            };
+
+            return [
+                Limit::perMinute((int) config('rate_limits.guest_auth.per_ip'))->by("guest-auth:{$route}:ip:".self::ipKey($request->ip()))->response($blocked),
+                Limit::perMinute((int) config('rate_limits.guest_auth.per_email'))->response($blocked)
+                    ->by("guest-auth:{$route}:email:".hash('sha256', $email)),
+            ];
+        });
 
         // Los límites que ya tienen configuración de dominio conservan sus claves y variables de entorno.
         RateLimiter::for('giphy', fn (Request $request) => Limit::perMinute((int) config('social.giphy.per_user_per_minute', 20))

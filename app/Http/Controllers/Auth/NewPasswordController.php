@@ -53,8 +53,9 @@ class NewPasswordController extends Controller
             return redirect()->route('login')->with('status', __($status));
         }
 
+        // El mismo error si la cuenta no existe o si el enlace no vale: no se dice qué correos están registrados.
         throw ValidationException::withMessages([
-            'email' => [trans($status)],
+            'email' => [__('passwords.token')],
         ]);
     }
 }

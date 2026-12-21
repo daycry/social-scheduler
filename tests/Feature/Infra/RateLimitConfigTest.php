@@ -71,7 +71,7 @@ test('named limits have distinct registrations', function () {
         ...array_keys(config('rate_limits.limits')),
         ...array_keys(config('rate_limits.groups')),
         ...array_keys(config('rate_limits.per_ip')),
-        'publish-now', 'studio-link-comments', 'mcp-oauth-register', 'two-factor-manage', 'giphy', 'mcp', 'mcp-ip',
+        'publish-now', 'studio-link-comments', 'mcp-oauth-register', 'guest-auth', 'two-factor-manage', 'giphy', 'mcp', 'mcp-ip',
     ];
 
     expect(array_values(array_unique($names)))->toBe($names);

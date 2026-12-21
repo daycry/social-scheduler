@@ -19,6 +19,9 @@ use App\Services\Studio\StudioAudioFiles;
 use App\Services\Studio\StudioAudioProbe;
 use App\Services\Studio\StudioAudioProbeUnavailable;
 use Aws\Exception\AwsException;
+use GuzzleHttp\Psr7\LimitStream;
+use GuzzleHttp\Psr7\Stream;
+use GuzzleHttp\Psr7\StreamWrapper;
 use Illuminate\Database\ConcurrencyErrorDetector;
 use Illuminate\Database\DeadlockException;
 use Illuminate\Database\QueryException;
@@ -311,7 +314,9 @@ class MediaUploadService
         if ($asset->kind === MediaAsset::KIND_AUDIO) {
             return $this->audioFiles->locked($asset, fn () => $this->audioFiles->receiveLocal($asset->refresh(), $stream));
         }
-        $this->storage->disk()->writeStream($asset->path, $stream);
+        // La cuota se reservó con el tamaño declarado: no se escribe más. El byte de más deja que `finalize` vea el exceso y lo rechace.
+        // `new Stream` y no `Utils::streamFor`, que copiaría antes todo `php://input` a un temporal.
+        $this->storage->disk()->writeStream($asset->path, StreamWrapper::getResource(new LimitStream(new Stream($stream), $asset->declared_size + 1)));
 
         return $this->finalize($asset);
     }

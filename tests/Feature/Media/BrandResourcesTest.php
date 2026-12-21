@@ -311,7 +311,27 @@ test('la transferencia local renueva la reserva antes de escribir', function () 
         throw new RuntimeException('transferencia interrumpida');
     });
     Storage::set('local', $observed);
-    expect(fn () => $uploads->receiveLocal($asset, null))->toThrow(RuntimeException::class, 'transferencia interrumpida');
+    expect(fn () => $uploads->receiveLocal($asset, fopen('php://temp', 'r+b')))->toThrow(RuntimeException::class, 'transferencia interrumpida');
+});
+
+// N-SG-15: la cuota se reserva con el tamaño declarado, así que no se escribe más que eso (y un byte para detectar el exceso).
+test('la transferencia local corta la copia en el tamaño declarado y rechaza el exceso', function () {
+    $disk = Storage::fake('local');
+    $asset = app(MediaUploadService::class)->initiate($this->owner, 'foto.png', 'image/png', 1000)['asset'];
+    $written = null;
+    $observed = Mockery::mock($disk)->makePartial();
+    $observed->shouldReceive('writeStream')->once()->andReturnUsing(function (string $path, $stream) use ($disk, &$written) {
+        $disk->writeStream($path, $stream);
+        $written = $disk->size($path);
+
+        return true;
+    });
+    Storage::set('local', $observed);
+
+    $this->call('PUT', '/media/'.$asset->uuid.'/upload', server: ['CONTENT_TYPE' => 'image/png'], content: str_repeat('x', 300_000))
+        ->assertOk()->assertJsonPath('asset.status', MediaAsset::STATUS_INVALID)->assertJsonPath('asset.error', 'El fichero pesa mas de lo declarado al iniciar la subida.');
+    expect($written)->toBe(1001);
+    $disk->assertMissing($asset->path);
 });
 
 test('la poda conserva el objeto de disco incierto y sigue con las reservas posteriores', function () {

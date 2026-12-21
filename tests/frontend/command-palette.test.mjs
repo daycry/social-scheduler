@@ -10,6 +10,7 @@ import {
     queryLength,
     restoreIndex,
 } from '../../resources/js/lib/commandPalette.js';
+import { ACCOUNT_MODULE, sideItems } from '../../resources/js/navigation.js';
 import { HttpError } from '../../resources/js/lib/http.js';
 
 /** Contexto mínimo del menú: `has` decide qué rutas opcionales existen y `brand` si hay marca elegida. */
@@ -41,6 +42,20 @@ test('pages and actions come from navigation.js and keep its conditions', () => 
     assert.ok(!titles(withoutBrand).includes('Competidores'), 'una ruta no registrada no aparece');
     assert.ok(!titles(withoutBrand).includes('Mis diseños'), 'un módulo opcional ausente no aparece');
     assert.ok(titles(withoutBrand).includes('Perfil'), 'las secciones de la cuenta siempre');
+});
+
+test('las páginas de la cuenta están en el menú y marcan su entrada', () => {
+    const account = ['Objetivos', 'Webhooks', 'Textos guardados', 'Exportar mis datos'];
+    for (const label of account) assert.ok(titles(pageCommands(context())).includes(label), label);
+    assert.ok(!titles(pageCommands(context())).includes('Estado del sistema'), 'solo para quien puede verlo');
+    const operator = context();
+    operator.page.props.canViewSystemStatus = true;
+    assert.ok(titles(pageCommands(operator)).includes('Estado del sistema'));
+    for (const [routeName, key] of [['goals.*', 'goals'], ['webhooks.*', 'webhooks'], ['saved-texts.*', 'saved-texts'], ['system.*', 'system']]) {
+        const current = context({ current: [routeName] });
+        current.page.props.canViewSystemStatus = true;
+        assert.deepEqual(sideItems(ACCOUNT_MODULE, current).filter((item) => item.active).map((item) => item.key), [key]);
+    }
 });
 
 test('page entries are unique and carry their module as context', () => {

@@ -38,8 +38,10 @@ return [
     'studio_link_comments' => 10,
     // Feed .ics del calendario (T-90): peticiones por minuto por token y, como respaldo, por IP.
     'calendar_feed' => ['per_token' => 30, 'per_ip' => 600],
-    // Registro, recuperación y restablecimiento de contraseña sin sesión: por minuto, por IP y por correo.
-    'guest_auth' => ['per_ip' => 10, 'per_email' => 5],
+    // Registro, recuperación y restablecimiento de contraseña sin sesión: por minuto y por IP.
+    'guest_auth' => 10,
+    // Enlaces de restablecimiento por minuto y correo: pasado el tope no se envían más, con la misma respuesta.
+    'password_reset_links' => 5,
     'two_factor_manage' => 10,
     // Registro OAuth por hora, agrupado por /64 para IPv6.
     'mcp_oauth_register' => 10,

@@ -4,8 +4,8 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\PasswordResetLinkRequest;
+use App\Services\Auth\PasswordResetLink;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Support\Facades\Password;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -27,10 +27,10 @@ class PasswordResetLinkController extends Controller
      * Pide el enlace de restablecimiento. La respuesta es siempre la misma y sale antes de buscar la cuenta y enviar el correo: ni el
      * texto ni el tiempo dicen si la dirección está registrada.
      */
-    public function store(PasswordResetLinkRequest $request): RedirectResponse
+    public function store(PasswordResetLinkRequest $request, PasswordResetLink $link): RedirectResponse
     {
-        $credentials = $request->validated();
-        defer(fn () => Password::sendResetLink($credentials));
+        $email = $request->validated('email');
+        defer(fn () => $link->send($email));
 
         return back()->with('status', __('passwords.sent'));
     }

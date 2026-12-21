@@ -47,7 +47,7 @@ test('restablecer con un enlace inválido responde lo mismo exista o no la cuent
 });
 
 test('registro, recuperación y restablecimiento tienen un límite por IP', function (string $url) {
-    config(['rate_limits.guest_auth' => ['per_ip' => 3, 'per_email' => 100]]);
+    config(['rate_limits.guest_auth' => 3]);
     foreach (range(1, 3) as $i) {
         $this->post($url, ['email' => "persona{$i}@example.com"]);
     }
@@ -58,12 +58,34 @@ test('registro, recuperación y restablecimiento tienen un límite por IP', func
     $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.9'])->postJson($url, ['email' => 'otra@example.com'])->assertStatus($url === '/forgot-password' ? 302 : 422);
 })->with(['/register', '/forgot-password', '/reset-password']);
 
-test('el límite por correo no se esquiva cambiando de IP ni las mayúsculas', function () {
-    config(['rate_limits.guest_auth' => ['per_ip' => 100, 'per_email' => 2]]);
-    foreach (['ana@example.com', 'ANA@example.com '] as $i => $email) {
-        $this->withServerVariables(['REMOTE_ADDR' => "203.0.113.{$i}"])->post('/forgot-password', ['email' => $email])->assertSessionHasNoErrors();
+test('superado el tope por correo la respuesta sigue siendo la misma, pero no se envía nada', function () {
+    config(['rate_limits.password_reset_links' => 2]);
+    $sent = 0;
+    Password::shouldReceive('sendResetLink')->andReturnUsing(function () use (&$sent) {
+        $sent++;
+    });
+    $answers = [];
+    foreach (['ana@example.com', 'ANA@example.com', 'ana@example.com', 'ana@example.com'] as $i => $email) {
+        $this->withServerVariables(['REMOTE_ADDR' => "203.0.113.{$i}"]); // ni cambiando de IP
+        $answers[] = ($this->outcome)('/forgot-password', ['email' => $email]);
     }
-    $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.7'])->post('/forgot-password', ['email' => 'ana@example.com'])->assertSessionHasErrors('email');
-    $this->post('/forgot-password', ['email' => 'otra@example.com'])->assertSessionHasNoErrors();
+
+    expect($sent)->toBe(2)->and($answers[3])->toBe($answers[0])->and($answers[0][2])->toContain('Si existe una cuenta');
+    ($this->outcome)('/forgot-password', ['email' => 'otra@example.com']);
+    expect($sent)->toBe(3);
     $this->post('/forgot-password', ['email' => ['no', 'es', 'texto']])->assertSessionHasErrors('email');
+});
+
+test('un visitante no puede impedir que otra persona recupere o cree su cuenta gastando intentos con su correo', function () {
+    config(['rate_limits.guest_auth' => 4, 'rate_limits.password_reset_links' => 2]);
+    foreach (['/forgot-password', '/reset-password', '/register'] as $url) {
+        foreach (range(1, 6) as $_) {
+            $this->post($url, ['email' => 'ana@example.com', 'token' => 'inventado', 'password' => 'clave-nueva-22', 'password_confirmation' => 'clave-nueva-22']);
+        }
+    }
+
+    $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.7']);
+    $this->post('/reset-password', ['token' => Password::createToken($this->user), 'email' => 'ana@example.com', 'password' => 'clave-nueva-22', 'password_confirmation' => 'clave-nueva-22'])
+        ->assertRedirect('/login')->assertSessionHasNoErrors();
+    $this->postJson('/register', ['name' => 'Ana', 'email' => 'ana@example.com'])->assertStatus(422);
 });

@@ -236,6 +236,7 @@ test('Inbox: el job sincroniza y un fallo transitorio de Meta no rompe (se liber
     $this->graph->on('GET', '#/comments$#', new TransientPublishException('red', 'red'));
 
     $queueJob = Mockery::mock(Job::class);
+    $queueJob->shouldReceive('attempts')->andReturn(1);
     $queueJob->shouldReceive('release')->once()->with(120);
     $job = new SyncAccountComments($this->ig->id);
     $job->setJob($queueJob);
@@ -370,6 +371,7 @@ test('Inbox: N4 el reencolado con offset tiene unicidad propia y dos pasadas de 
     expect($lock->get())->toBeTrue();
 
     $queued = Mockery::mock(Job::class);
+    $queued->shouldReceive('attempts')->andReturn(1);
     $queued->shouldReceive('release')->once()->with(30);
     $job = new SyncAccountComments($this->ig->id, 25);
     $job->setJob($queued);

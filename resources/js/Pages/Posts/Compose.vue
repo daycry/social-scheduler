@@ -12,7 +12,7 @@ import ActionBar from '@/Components/Composer/ActionBar.vue';
 import PostStatusHeader from '@/Components/Composer/PostStatusHeader.vue';
 import PreviewPanel from '@/Components/Composer/PreviewPanel.vue';
 import TargetStatusPanel from '@/Components/Composer/TargetStatusPanel.vue';
-import UnsavedGuard from '@/Components/Composer/UnsavedGuard.vue';
+import UnsavedGuard from '@/Components/UnsavedGuard.vue';
 import DuplicatePost from '@/Components/Composer/DuplicatePost.vue';
 import { provideAiStatus } from '@/Composables/useAiStatus';
 import { useComposer } from '@/Composables/useComposer';
@@ -76,6 +76,6 @@ const { submit, form } = useComposer(props);
                 </aside>
             </div>
         </div>
-        <UnsavedGuard :uploading="uploading" />
+        <UnsavedGuard :dirty="form.isDirty" :transferring="uploading" place="en esta publicación" />
     </ComposerLayout>
 </template>

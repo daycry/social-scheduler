@@ -56,7 +56,7 @@ function canvaConnect(User $user, Brand $brand, array $scopes = [], array $capab
 function canvaKeyPair(string $kid = 'kid-1'): array
 {
     // Configuracion minima propia: en Windows/Laragon OpenSSL puede no encontrar su `openssl.cnf` y `openssl_pkey_new` falla.
-    $config = sys_get_temp_dir().DIRECTORY_SEPARATOR.'canva-test-openssl.cnf';
+    $config = tempnam(sys_get_temp_dir(), 'canva-openssl-');
     file_put_contents($config, '[req]
 distinguished_name = dn
 [dn]

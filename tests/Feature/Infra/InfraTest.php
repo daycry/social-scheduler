@@ -258,7 +258,7 @@ test('deploy script builds before going down and gates on the manifest', functio
     $sh = file_get_contents(base_path('deploy/hestia/deploy.sh'));
 
     // El orden de los pasos (compilar antes de `down`, volcado antes de migrate) lo cubre DeployScriptTest.
-    expect($sh)->toContain('$NPM ci', '$NPM run build', 'public/build/manifest.json', 'trap on_failure ERR', 'PHP_BIN', 'test -f "$stage/$MANIFEST"');
+    expect($sh)->toContain('$NPM ci', '$NPM run build', 'public/build/manifest.json', "trap 'on_failure \$?' ERR", 'PHP_BIN', 'test -f "$stage/$MANIFEST"');
 });
 
 test('systemd unit is a template with recycling and restart policy', function () {

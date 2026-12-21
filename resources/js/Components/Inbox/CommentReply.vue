@@ -1,23 +1,27 @@
 <script setup>
 /** @import { InboxComment, SavedReply } from '@/types/inbox' */
-import { ref, useId } from 'vue';
+import { ref, useId, watch } from 'vue';
 import { useForm } from '@inertiajs/vue3';
 import FormField from '@/Components/FormField.vue';
 
 /**
  * Respuesta pública a un comentario del inbox. Cada comentario tiene su formulario: el borrador, los errores y el envío no se mezclan
- * con los de otra caja abierta. Cerrar la caja conserva el borrador; se vacía al enviarlo.
+ * con los de otra caja abierta. La página guarda el borrador (`v-model:draft`), que se conserva al cerrar la caja o filtrar la bandeja
+ * y se vacía al enviarlo.
  */
 const props = defineProps({
     comment: { type: /** @type {import('vue').PropType<Pick<InboxComment, 'id' | 'author'>>} */ (Object), required: true },
+    draft: { type: String, default: '' },
+    busy: Boolean, // otra acción de la bandeja en curso: enviar ahora la interrumpiría
     savedReplies: { type: /** @type {import('vue').PropType<SavedReply[]>} */ (Array), required: true },
 });
-const emit = defineEmits(['save-text']);
+const emit = defineEmits(['save-text', 'update:draft']);
 
-const open = ref(false);
+const open = ref(props.draft !== '');
 const formId = useId();
 // El servidor puede devolver errors.account, aunque la cuenta no es un campo editable.
-const form = useForm(/** @type {{ text: string; account?: never }} */ ({ text: '' }));
+const form = useForm(/** @type {{ text: string; account?: never }} */ ({ text: props.draft }));
+watch(() => form.text, (text) => emit('update:draft', text));
 
 const toggle = () => {
     open.value = !open.value;
@@ -28,7 +32,7 @@ const send = () =>
         preserveScroll: true,
         onSuccess: () => {
             open.value = false;
-            form.reset();
+            form.text = '';
         },
     });
 /** @param {Event} event */
@@ -62,13 +66,14 @@ const applySaved = (event) => {
                         maxlength="2200"
                         required
                         class="field"
+                        :readonly="form.processing"
                         placeholder="Escribe tu respuesta…"
                     ></textarea>
                 </label>
             </FormField>
             <FormField :error="form.errors.account" />
             <div class="flex flex-wrap items-center gap-2">
-                <button type="submit" class="btn btn-primary" :disabled="form.processing">Enviar respuesta</button>
+                <button type="submit" class="btn btn-primary" :disabled="busy">Enviar respuesta</button>
                 <label v-if="savedReplies.length" class="flex items-center gap-1 text-xs">
                     <span class="text-foreground-muted">Respuesta guardada</span>
                     <select class="field w-auto py-1 text-xs" data-testid="saved-select" @change="applySaved">
@@ -80,7 +85,7 @@ const applySaved = (event) => {
                     type="button"
                     class="text-xs underline"
                     data-testid="save-current"
-                    :disabled="!form.text.trim()"
+                    :disabled="busy || !form.text.trim()"
                     @click="emit('save-text', form.text)"
                     >Guardar como respuesta</button
                 >

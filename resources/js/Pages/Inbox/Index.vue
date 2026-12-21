@@ -11,9 +11,11 @@ import FeatureEmpty from '@/Components/FeatureEmpty.vue';
 import PermissionNotice from '@/Components/PermissionNotice.vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { computed, reactive, ref, watch } from 'vue';
+import { useActionLock } from '@/Composables/useActionLock';
 import { useConfirm } from '@/Composables/useConfirm';
 
 const ask = useConfirm();
+const busy = useActionLock(); // enviar una respuesta y, antes de que termine, otra: la primera quedaría publicada pero sin confirmar
 
 /** Inbox (PA-10, T-20): comentarios de publicaciones propias de Instagram, Facebook, Threads, Bluesky y YouTube. Sin mensajes directos. */
 const props = defineProps({
@@ -90,6 +92,8 @@ const assign = (c, event) => {
         router.post(route('inbox.assign', c.id), { assigned_user_id: event.currentTarget.value || null }, { preserveScroll: true });
     }
 };
+/** Respuestas a medio escribir, por comentario: sobreviven a filtrar y a cambiar de página en la lista. */
+const drafts = reactive(/** @type {Partial<Record<string, string>>} */ ({}));
 const newLabel = reactive(/** @type {Partial<Record<string, string>>} */ ({}));
 /** @param {InboxComment} c */
 const addLabel = (c) => {
@@ -163,6 +167,7 @@ const fmt = computed(() => createDateFormatter(props.brand?.timezone, { dateStyl
                             class="field w-auto"
                             data-testid="filter-network"
                             :value="filters.network ?? ''"
+                            :disabled="busy"
                             @change="filterBySelect('network', $event)"
                         >
                             <option value="">Todas</option>
@@ -175,6 +180,7 @@ const fmt = computed(() => createDateFormatter(props.brand?.timezone, { dateStyl
                             class="field w-auto"
                             data-testid="filter-status"
                             :value="filters.status ?? ''"
+                            :disabled="busy"
                             @change="filterBySelect('status', $event)"
                         >
                             <option value="">Todos</option>
@@ -188,6 +194,7 @@ const fmt = computed(() => createDateFormatter(props.brand?.timezone, { dateStyl
                             class="field w-auto"
                             data-testid="filter-assigned"
                             :value="filters.assigned ?? ''"
+                            :disabled="busy"
                             @change="filterBySelect('assigned', $event)"
                         >
                             <option value="">Todos</option>
@@ -201,6 +208,7 @@ const fmt = computed(() => createDateFormatter(props.brand?.timezone, { dateStyl
                             class="field w-auto"
                             data-testid="filter-label"
                             :value="filters.label ?? ''"
+                            :disabled="busy"
                             @change="filterBySelect('label', $event)"
                         >
                             <option value="">Todas</option>
@@ -208,13 +216,19 @@ const fmt = computed(() => createDateFormatter(props.brand?.timezone, { dateStyl
                         </select>
                     </label>
                     <label class="flex items-center gap-2">
-                        <input type="checkbox" :checked="filters.unread" @change="filterByCheckbox('unread', $event)" />
+                        <input
+                            type="checkbox"
+                            :checked="filters.unread"
+                            :disabled="busy"
+                            @change="filterByCheckbox('unread', $event)"
+                        />
                         Solo no leídos ({{ unread_count }})
                     </label>
                     <label class="flex items-center gap-2">
                         <input
                             type="checkbox"
                             :checked="filters.hidden === true"
+                            :disabled="busy"
                             @change="filterByCheckbox('hidden', $event)"
                         />
                         Solo ocultos
@@ -224,13 +238,18 @@ const fmt = computed(() => createDateFormatter(props.brand?.timezone, { dateStyl
                             type="checkbox"
                             :checked="filters.has_notes === true"
                             data-testid="filter-has-notes"
+                            :disabled="busy"
                             @change="filterByCheckbox('has_notes', $event)"
                         />
                         Solo con nota
                     </label>
                     <span class="ms-auto flex items-center gap-2">
-                        <button type="button" class="btn btn-secondary" @click="readAll">Marcar todo como leído</button>
-                        <button type="button" class="btn btn-secondary" @click="sync">Actualizar</button>
+                        <button type="button" class="btn btn-secondary" :disabled="busy" @click="readAll"
+                            >Marcar todo como leído</button
+                        >
+                        <button type="button" class="btn btn-secondary" :disabled="busy" @click="sync"
+                            >Actualizar</button
+                        >
                     </span>
                 </div>
 
@@ -248,7 +267,7 @@ const fmt = computed(() => createDateFormatter(props.brand?.timezone, { dateStyl
                         type="button"
                         class="btn btn-secondary"
                         data-testid="batch-read"
-                        :disabled="!selected.length"
+                        :disabled="busy || !selected.length"
                         @click="batch('read')"
                         >Marcar leídos</button
                     >
@@ -256,7 +275,7 @@ const fmt = computed(() => createDateFormatter(props.brand?.timezone, { dateStyl
                         type="button"
                         class="btn btn-secondary"
                         data-testid="batch-close"
-                        :disabled="!selected.length"
+                        :disabled="busy || !selected.length"
                         @click="batch('close')"
                         >Cerrar</button
                     >
@@ -264,7 +283,7 @@ const fmt = computed(() => createDateFormatter(props.brand?.timezone, { dateStyl
                         type="button"
                         class="btn btn-secondary"
                         data-testid="batch-reopen"
-                        :disabled="!selected.length"
+                        :disabled="busy || !selected.length"
                         @click="batch('reopen')"
                         >Reabrir</button
                     >
@@ -340,7 +359,7 @@ const fmt = computed(() => createDateFormatter(props.brand?.timezone, { dateStyl
                                     </div>
                                 </div>
                                 <div class="flex items-center gap-3 text-xs">
-                                    <button type="button" class="underline" @click="toggleRead(c)"
+                                    <button type="button" class="underline" :disabled="busy" @click="toggleRead(c)"
                                         >{{ c.read ? 'Marcar no leído' : 'Marcar leído'
                                         }}<span class="sr-only">
                                             (comentario de {{ c.author || 'Anónimo' }})</span
@@ -350,6 +369,7 @@ const fmt = computed(() => createDateFormatter(props.brand?.timezone, { dateStyl
                                         type="button"
                                         class="underline"
                                         data-testid="toggle-close"
+                                        :disabled="busy"
                                         @click="toggleClose(c)"
                                         >{{ c.closed ? 'Reabrir' : 'Cerrar'
                                         }}<span class="sr-only">
@@ -360,6 +380,7 @@ const fmt = computed(() => createDateFormatter(props.brand?.timezone, { dateStyl
                                         v-if="c.can_hide"
                                         type="button"
                                         class="text-danger underline"
+                                        :disabled="busy"
                                         @click="toggleHide(c)"
                                         >{{ c.hidden ? 'Mostrar' : 'Ocultar'
                                         }}<span class="sr-only">
@@ -388,6 +409,7 @@ const fmt = computed(() => createDateFormatter(props.brand?.timezone, { dateStyl
                                         type="button"
                                         class="font-bold"
                                         :aria-label="`Quitar etiqueta ${l} del comentario de ${c.author || 'Anónimo'}`"
+                                        :disabled="busy"
                                         @click="removeLabel(c, l)"
                                         >×</button
                                     >
@@ -404,7 +426,7 @@ const fmt = computed(() => createDateFormatter(props.brand?.timezone, { dateStyl
                                             class="field w-28 py-1 text-xs"
                                         />
                                     </label>
-                                    <button type="submit" class="underline" data-testid="label-add"
+                                    <button type="submit" class="underline" data-testid="label-add" :disabled="busy"
                                         >Añadir<span class="sr-only">
                                             etiqueta al comentario de {{ c.author || 'Anónimo' }}</span
                                         ></button
@@ -416,6 +438,7 @@ const fmt = computed(() => createDateFormatter(props.brand?.timezone, { dateStyl
                                         class="field w-auto py-1 text-xs"
                                         data-testid="assign-select"
                                         :value="c.assigned_user_id ?? ''"
+                                        :disabled="busy"
                                         @change="assign(c, $event)"
                                     >
                                         <option value="">Nadie</option>
@@ -424,9 +447,15 @@ const fmt = computed(() => createDateFormatter(props.brand?.timezone, { dateStyl
                                 </label>
                             </div>
 
-                            <CommentReply :comment="c" :saved-replies="saved_replies" @save-text="saveText" />
+                            <CommentReply
+                                v-model:draft="drafts[c.id]"
+                                :comment="c"
+                                :saved-replies="saved_replies"
+                                :busy="busy"
+                                @save-text="saveText"
+                            />
 
-                            <CommentNotes :comment="c" :note-max="note_max" :timezone="brand?.timezone" />
+                            <CommentNotes :comment="c" :busy="busy" :note-max="note_max" :timezone="brand?.timezone" />
                         </li>
                     </ul>
                     <nav
@@ -438,6 +467,9 @@ const fmt = computed(() => createDateFormatter(props.brand?.timezone, { dateStyl
                             v-if="comments.prev_page_url"
                             :href="comments.prev_page_url"
                             preserve-scroll
+                            preserve-state
+                            :aria-disabled="busy || undefined"
+                            @before="() => !busy"
                             class="underline"
                             >Anteriores</Link
                         >
@@ -446,6 +478,9 @@ const fmt = computed(() => createDateFormatter(props.brand?.timezone, { dateStyl
                             v-if="comments.next_page_url"
                             :href="comments.next_page_url"
                             preserve-scroll
+                            preserve-state
+                            :aria-disabled="busy || undefined"
+                            @before="() => !busy"
                             class="underline"
                             >Siguientes</Link
                         >
@@ -469,6 +504,7 @@ const fmt = computed(() => createDateFormatter(props.brand?.timezone, { dateStyl
                                 type="button"
                                 class="text-xs text-danger underline"
                                 :aria-label="`Eliminar la respuesta guardada ${r.title}`"
+                                :disabled="busy"
                                 @click="removeSaved(r)"
                                 >Eliminar</button
                             >
@@ -506,11 +542,7 @@ const fmt = computed(() => createDateFormatter(props.brand?.timezone, { dateStyl
                                 ></textarea>
                             </label>
                         </FormField>
-                        <button
-                            type="submit"
-                            class="btn btn-secondary"
-                            data-testid="saved-add"
-                            :disabled="savedForm.processing"
+                        <button type="submit" class="btn btn-secondary" data-testid="saved-add" :disabled="busy"
                             >Guardar respuesta</button
                         >
                     </form>

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { load, visitPage } from './support/inertia-app.mjs';
+import { load, settle, visitPage } from './support/inertia-app.mjs';
 
 const modules = await load({ page: 'Pages/Inbox/Index.vue' });
 const comment = (id, author) => ({
@@ -10,7 +10,7 @@ const comment = (id, author) => ({
 const pageProps = {
     brand: { id: 'marca-1', name: 'Marca uno', timezone: 'Europe/Madrid' }, unread_count: 0,
     filters: { network: null, status: null, assigned: null, label: null, unread: false, hidden: null, has_notes: false },
-    comments: { data: [comment('c1', 'Ana'), comment('c2', 'Berto')], prev_page_url: null, next_page_url: null },
+    comments: { data: [comment('c1', 'Ana'), comment('c2', 'Berto')], prev_page_url: null, next_page_url: '/inbox?page=2' },
     accounts: [{ id: 'a1', brand_id: 'marca-1', network: 'instagram', name: 'Cuenta', can_read: true }],
     saved_replies: [{ id: 'r1', title: 'Gracias', body: 'Gracias por escribir' }],
 };
@@ -74,4 +74,52 @@ test('la selección para acciones en lote se limita a los comentarios visibles',
     assert.match(view.find('[data-testid="batch-bar"]').textContent, /1 seleccionados/);
     await view.click('[data-testid="batch-close"]');
     assert.deepEqual(view.requests.at(-1).data, { action: 'close', ids: ['c2'] });
+});
+
+test('mientras se envía una respuesta no se puede lanzar otra acción que la interrumpa', async t => {
+    const pending = Promise.withResolvers();
+    const view = await open(t, () => pending.promise);
+    for (const author of ['Ana', 'Berto']) {
+        await view.click(answer(view, author));
+        await view.fill(box(view, author), `Respuesta para ${author}`);
+    }
+    await view.click(row(view, 'Berto').querySelector('[data-testid="select-comment"]'));
+    const send = author => [...row(view, author).querySelectorAll('button')].find(button => button.textContent.startsWith('Enviar respuesta'));
+    send('Ana').focus();
+    await view.click(send('Ana'));
+    await view.click(send('Berto'));
+    // Todo lo que inicia una visita queda deshabilitado; lo que solo cambia la pantalla, no.
+    const local = /^(Responder|Añadir nota interna)/;
+    const enabled = view.all('main button, main select, main input[type="checkbox"]').filter(node => !node.disabled && !local.test(node.textContent.trim()));
+    assert.deepEqual([...new Set(enabled.map(node => node.dataset.testid))].sort(), ['saved-select', 'select-all', 'select-comment']);
+    assert.equal(box(view, 'Berto').disabled, false, 'se puede seguir escribiendo');
+    await view.click('Siguientes');
+    assert.deepEqual(view.requests.map(({ url }) => new URL(url).pathname), ['/inbox.reply/c1']);
+
+    pending.resolve({});
+    await settle();
+    assert.equal(box(view, 'Ana'), null);
+    await view.click(send('Berto'));
+    assert.deepEqual(view.requests.map(({ url }) => new URL(url).pathname), ['/inbox.reply/c1', '/inbox.reply/c2']);
+});
+
+test('al terminar una acción el foco sigue en el control que la lanzó', async t => {
+    const view = await open(t);
+    const button = row(view, 'Ana').querySelector('[data-testid="toggle-close"]');
+    button.focus();
+    await view.click(button);
+    assert.equal(document.activeElement, row(view, 'Ana').querySelector('[data-testid="toggle-close"]'));
+});
+
+test('filtrar la bandeja conserva los borradores de los comentarios que dejan de verse', async t => {
+    const only = (...authors) => ({ props: { comments: { data: pageProps.comments.data.filter(c => authors.includes(c.author)), prev_page_url: null, next_page_url: null } } });
+    const answers = [only('Berto'), only('Ana', 'Berto')];
+    const view = await open(t, () => answers.shift());
+    await view.click(answer(view, 'Ana'));
+    await view.fill(box(view, 'Ana'), 'A medias');
+    const unread = () => view.find('[data-testid="filter-has-notes"]');
+    await view.click(unread());
+    assert.equal(row(view, 'Ana'), undefined);
+    await view.click(unread());
+    assert.equal(box(view, 'Ana').value, 'A medias');
 });

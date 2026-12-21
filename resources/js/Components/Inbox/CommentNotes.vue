@@ -15,6 +15,7 @@ const ask = useConfirm();
 const props = defineProps({
     comment: { type: /** @type {import('vue').PropType<Pick<InboxComment, 'id' | 'author' | 'notes'>>} */ (Object), required: true },
     noteMax: { type: Number, default: 2000 },
+    busy: Boolean, // otra acción de la bandeja en curso
     timezone: { type: /** @type {import('vue').PropType<string | null>} */ (String), default: null },
 });
 
@@ -68,6 +69,7 @@ const remove = async (note) => {
                     type="button"
                     class="shrink-0 text-xs text-danger underline"
                     data-testid="comment-note-delete"
+                    :disabled="busy"
                     @click="remove(n)"
                 >
                     Eliminar<span class="sr-only"> la nota «{{ n.body }}»</span>
@@ -110,7 +112,7 @@ const remove = async (note) => {
             <button
                 type="submit"
                 class="btn btn-primary"
-                :disabled="form.processing || tooLong || !form.body.trim()"
+                :disabled="busy || tooLong || !form.body.trim()"
                 data-testid="comment-note-save"
                 >Guardar nota</button
             >

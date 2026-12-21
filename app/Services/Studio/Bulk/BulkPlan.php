@@ -12,6 +12,9 @@ use Illuminate\Validation\ValidationException;
  */
 final readonly class BulkPlan
 {
+    /** @var array<string, array> elementos del diseño por id */
+    private array $elements;
+
     /**
      * @param  list<string>  $columns
      * @param  list<array{key: string, kind: string, label: string, column: int}>  $slots  huecos con columna y su índice
@@ -34,7 +37,9 @@ final readonly class BulkPlan
         private array $photosById,
         private array $photosByName,
         private BulkTargets $rules,
-    ) {}
+    ) {
+        $this->elements = BulkDocument::elements($document);
+    }
 
     /**
      * @param  list<string>  $values  celdas en el orden de las columnas
@@ -52,7 +57,13 @@ final readonly class BulkPlan
             } elseif ($slot['kind'] !== 'image') {
                 $content[$slot['key']] = $value;
             } elseif (is_array($photo = $this->photo($value))) {
-                $content[$slot['key']] = $photo;
+                $scale = BulkDocument::scale($this->elements[substr($slot['key'], strlen('image:'))], $photo);
+                if ($scale >= BulkDocument::MIN_SCALE && $scale <= BulkDocument::MAX_SCALE) {
+                    $content[$slot['key']] = $photo;
+                } else {
+                    [$size, $fix] = $scale < BulkDocument::MIN_SCALE ? ['grande', 'pequeña'] : ['pequeña', 'grande'];
+                    $problems[$slot['column'].'scale'] = ['code' => 'image_scale', 'column' => $column, 'message' => "La imagen «{$value}» es demasiado {$size} para su hueco (más de 100 veces). Usa una más {$fix}."];
+                }
             } else {
                 $problems[$slot['column'].'image'] = ['code' => $photo === 0 ? 'image_missing' : 'image_ambiguous', 'column' => $column, 'message' => $photo === 0
                     ? "No hay ninguna imagen «{$value}» en los recursos de la marca."
@@ -80,6 +91,9 @@ final readonly class BulkPlan
                 : $this->schedule->at($position, $dateColumn === null ? '' : $values[array_search($dateColumn, $this->columns, true)]);
             if ($problem !== null) {
                 $problems[] = $problem;
+            } elseif ($scheduledAt->gte(BulkSchedule::LIMIT)) {
+                $problems[] = ['code' => 'date_too_far', 'column' => $dateColumn, 'message' => 'La fecha de publicación debe ser anterior a '.substr(BulkSchedule::LIMIT, 0, 4).'.'];
+                $scheduledAt = null;
             } elseif ($scheduledAt->lte(now())) {
                 $problems[] = ['code' => 'date_past', 'column' => $dateColumn, 'message' => 'La fecha de publicación ya ha pasado.'];
             }

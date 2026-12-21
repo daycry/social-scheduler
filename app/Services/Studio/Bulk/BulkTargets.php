@@ -50,16 +50,23 @@ final class BulkTargets
         }, $targets);
     }
 
-    /** JPEG si alguno de los destinos no admite PNG; todos los tipos de imagen admiten JPEG. */
-    public function format(array $targets): string
+    /**
+     * Sin publicaciones, PNG. Con ellas, JPEG, que pesa mucho menos: PNG solo si algún destino no admite JPEG o si el fondo es
+     * transparente y todos admiten PNG.
+     */
+    public function format(array $targets, array $document): string
     {
-        foreach ($targets as $target) {
-            if ($target['type'] !== null && ! in_array('image/png', $this->validator->spec($target['type'], MediaAsset::KIND_IMAGE, $target['account'])['image']['mimes'] ?? [], true)) {
-                return 'jpeg';
-            }
-        }
+        $accept = fn (string $mime): bool => array_all($targets, fn (array $target) => $target['type'] === null || in_array($mime, $this->image($target)['mimes'], true));
 
-        return 'png';
+        return $targets === [] || ! $accept('image/jpeg') || (self::isTransparent($document) && $accept('image/png')) ? 'png' : 'jpeg';
+    }
+
+    /** Lo que admite como máximo por imagen el más estricto de los destinos, o null si ninguno pone límite. */
+    public function maxBytes(array $targets): ?int
+    {
+        $limits = array_filter(array_map(fn (array $target) => $this->image($target)['max_bytes'] ?? null, $targets));
+
+        return $limits === [] ? null : min($limits);
     }
 
     /**
@@ -90,6 +97,18 @@ final class BulkTargets
     {
         // Un texto vacío es válido: la publicación lleva la imagen y el borrador se completa después.
         return $text === '' ? [] : array_map(fn (string $error) => "{$target['account']->name}: {$error}", $this->validator->textErrors($target['type'], $text, $target['account']));
+    }
+
+    private function image(array $target): array
+    {
+        return $this->validator->spec($target['type'], MediaAsset::KIND_IMAGE, $target['account'])['image'];
+    }
+
+    private static function isTransparent(array $document): bool
+    {
+        $colors = array_merge(...array_map(fn (array $page) => is_array($page['background']) ? array_column($page['background']['stops'], 'color') : [$page['background']], $document['pages']));
+
+        return array_any($colors, fn (string $color) => preg_match('/^#(?:.{3}[^fF]|.{6}(?![fF]{2}).{2})$/', $color) === 1);
     }
 
     /** @return list<ContentType> tipos que admiten ese número de imágenes, con el de uso más general primero */

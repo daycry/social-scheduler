@@ -11,6 +11,9 @@ use Carbon\CarbonImmutable;
  */
 final readonly class BulkSchedule
 {
+    /** Las fechas se guardan en columnas TIMESTAMP, que en MySQL terminan en enero de 2038. */
+    public const LIMIT = '2038-01-01T00:00:00Z';
+
     /** @param array{mode: string, column?: string, start_date?: string, time?: string, every_days?: int, weekdays?: list<int>} $schedule */
     public function __construct(private array $schedule, private string $timezone) {}
 

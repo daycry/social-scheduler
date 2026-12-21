@@ -66,22 +66,11 @@ final class BulkRuns
         $table = BulkTable::from($user, $brand->id, $data['source']);
         $mapping = isset($data['mapping']) ? BulkInput::mapping($data['mapping']) : BulkSlots::propose($slots, $table->columns);
         $plan = $this->planner->plan($user, $brand, $design->document, $table->columns, $table->rows, $mapping, BulkInput::publication($data['publication'] ?? null), BulkInput::export($data), $this->name($design, $data));
-        $issues = $plan->issues;
-        $rows = $previews = [];
-        foreach ($table->rows as $index => $values) {
-            $row = $plan->row($index + 1, $values);
-            $rows[] = ['position' => $row->position, 'name' => $row->name, 'scheduled_at' => $row->scheduledAt?->toIso8601String(), 'problems' => $row->problems];
-            // Las llaves de un campo sin columna no se pueden rellenar: hasta elegirla no hay nada real que enseñar.
-            if ($row->isValid() && $issues === [] && count($previews) < self::PREVIEWS) {
-                $document = $this->validated($user, $brand, $plan->document($row), $issues);
-                if ($document !== null) {
-                    $previews[] = ['position' => $row->position, 'name' => $row->name, 'document' => $document];
-                }
-            }
-        }
-        $ready = count(array_filter($rows, fn (array $row) => $row['problems'] === []));
+        [$rows, $previews] = $this->rows($user, $brand, $plan, $table);
+        $ready = count(array_filter($rows, fn (BulkRow $row) => $row->isValid()));
 
-        return $result + ['columns' => $table->columns, 'mapping' => $mapping, 'issues' => $issues, 'rows' => $rows,
+        return $result + ['columns' => $table->columns, 'mapping' => $mapping, 'issues' => $plan->issues,
+            'rows' => array_map(fn (BulkRow $row) => ['position' => $row->position, 'name' => $row->name, 'scheduled_at' => $row->scheduledAt?->toIso8601String(), 'problems' => $row->problems], $rows),
             'summary' => ['total' => count($rows), 'ready' => $ready, 'with_problems' => count($rows) - $ready], 'format' => $plan->format,
             'previews' => $previews, 'assets' => $this->previewAssets($user, $brand, $previews)];
     }
@@ -108,17 +97,12 @@ final class BulkRuns
         $export = BulkInput::export($data);
         $name = $this->name($design, $data);
         $plan = $this->planner->plan($user, $brand, $design->document, $table->columns, $table->rows, $mapping, $publication, $export, $name);
-        $issues = $plan->issues;
-        $rows = array_map(fn (array $values, int $index) => $plan->row($index + 1, $values), $table->rows, array_keys($table->rows));
-        $first = collect($rows)->first(fn (BulkRow $row) => $row->isValid());
-        if ($first !== null && $issues === []) {
-            $this->validated($user, $brand, $plan->document($first), $issues);
+        if ($plan->issues !== []) {
+            throw ValidationException::withMessages(collect($plan->issues)->groupBy('field')->map(fn ($group) => $group->pluck('message')->all())->all());
         }
-        if ($issues !== []) {
-            throw ValidationException::withMessages(collect($issues)->groupBy('field')->map(fn ($group) => $group->pluck('message')->all())->all());
-        }
-        if ($first === null) {
-            throw ValidationException::withMessages(['source' => ['Ninguna fila se puede crear. La primera dice: '.$rows[0]->reason()]]);
+        [$rows] = $this->rows($user, $brand, $plan, $table);
+        if (! array_any($rows, fn (BulkRow $row) => $row->isValid())) {
+            throw ValidationException::withMessages(['source' => ['Ninguna fila se puede crear. La fila 1 dice: '.$rows[0]->reason()]]);
         }
 
         return DB::transaction(function () use ($user, $brand, $design, $data, $hash, $table, $mapping, $publication, $export, $plan, $name, $rows): array {
@@ -316,16 +300,30 @@ final class BulkRuns
         return $name !== '' ? $name : mb_substr($design->name, 0, 248).' (lote)';
     }
 
-    /** @param  list<array{field: string, message: string}>  $issues */
-    private function validated(User $user, Brand $brand, array $document, array &$issues): ?array
+    /**
+     * Todas las filas comprobadas y los primeros diseños resueltos. Un diseño que no se puede guardar es un problema de su fila.
+     *
+     * @return array{list<BulkRow>, list<array{position: int, name: string, document: array}>}
+     */
+    private function rows(User $user, Brand $brand, BulkPlan $plan, BulkTable $table): array
     {
-        try {
-            return $this->documents->validate($user, $brand, $document);
-        } catch (ValidationException $e) {
-            $issues[] = ['field' => 'design', 'message' => 'El diseño no se puede usar tal como está: '.$e->getMessage()];
-
-            return null;
+        $rows = $previews = [];
+        $resolved = 0;
+        foreach ($table->rows as $index => $values) {
+            $row = $plan->row($index + 1, $values);
+            // Las llaves de un campo sin columna no se pueden rellenar: hasta elegirla no hay nada real que enseñar.
+            if ($row->isValid() && $plan->issues === [] && $resolved < self::PREVIEWS) {
+                $resolved++;
+                try {
+                    $previews[] = ['position' => $row->position, 'name' => $row->name, 'document' => $this->documents->validate($user, $brand, $plan->document($row))];
+                } catch (ValidationException $e) {
+                    $row = $row->with(['code' => 'design_invalid', 'column' => null, 'message' => 'El diseño de esta fila no se puede guardar: '.$e->getMessage()]);
+                }
+            }
+            $rows[] = $row;
         }
+
+        return [$rows, $previews];
     }
 
     private function previewAssets(User $user, Brand $brand, array $previews): array

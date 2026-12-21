@@ -5,6 +5,7 @@ use App\Enums\PostStatus;
 use App\Jobs\PublishPostTarget;
 use App\Jobs\Studio\AdvanceStudioBulkRun;
 use App\Models\Brand;
+use App\Models\MediaAsset;
 use App\Models\Post;
 use App\Models\SocialAccount;
 use App\Models\Studio\Design;
@@ -270,7 +271,7 @@ test('un error inesperado en una fila se registra y no detiene las demás', func
     expect($run->items()->pluck('status')->all())->toBe(['ready', 'failed', 'ready'])->and($run->items()->where('position', 2)->value('error'))->toContain('error inesperado');
 });
 
-test('dos pasadas a la vez no crean nada dos veces', function () {
+test('repetir una pasada no crea nada dos veces', function () {
     fakeBulkRenderer();
     $run = ($this->create)(($this->payload)(['publication' => ($this->publication)(['mode' => 'cadence', 'start_date' => '2026-03-25', 'time' => '10:00', 'every_days' => 1])]));
     bulkPass($run);
@@ -429,3 +430,162 @@ test('los lotes terminados caducan sin llevarse los diseños', function () {
     $this->artisan('model:prune', ['--model' => [StudioBulkRun::class]])->assertSuccessful();
     expect(StudioBulkRun::query()->pluck('id')->all())->toBe([$active->id])->and(Design::query()->count())->toBe(4);
 });
+
+test('cancelar justo cuando empieza una pasada deja el lote cancelado y no crea nada', function () {
+    $run = ($this->create)(($this->payload)());
+    $cancelled = false;
+    StudioBulkRun::retrieved(function (StudioBulkRun $read) use (&$cancelled, $run) {
+        if (! $cancelled && $read->is($run)) {
+            $cancelled = true;
+            DB::table('studio_bulk_items')->where('run_id', $run->id)->update(['status' => 'cancelled']);
+            DB::table('studio_bulk_runs')->where('id', $run->id)->update(['status' => 'cancelled', 'finished_at' => now()]);
+        }
+    });
+
+    expect(app(BulkProcessor::class)->advance($run->id))->toBeFalse()->and($run->refresh()->status)->toBe('cancelled')->and(Design::query()->count())->toBe(1);
+});
+
+test('un diseño editado a mano se vuelve a exportar antes de dejar su borrador', function (bool $cancel) {
+    fakeBulkRenderer();
+    $run = ($this->create)(($this->payload)(['publication' => ['targets' => [['account_id' => $this->account->uuid]], 'text_column' => 'Texto']]));
+    bulkPass($run);
+    if ($cancel) {
+        $this->postJson(route('studio.bulk.cancel', $run))->assertOk();
+    }
+    $item = $run->items()->first();
+    $document = $item->design->document;
+    $document['pages'][0]['elements'][0]['text'] = 'Editado a mano';
+    app(StudioService::class)->update($this->user, $item->design, ['revision' => 1, 'name' => 'Pan', 'document' => $document]);
+    if ($cancel) {
+        $this->postJson(route('studio.bulk.retry', $run))->assertOk();
+    }
+    finishBulk($run);
+
+    expect($item->refresh()->status)->toBe('ready')->and($item->export->revision)->toBe(2)->and($item->post->media->pluck('uuid')->all())->toBe($item->export->media_ids)
+        ->and(DesignExport::query()->count())->toBe(4)->and(Post::query()->count())->toBe(3);
+})->with(['mientras se exporta' => false, 'tras cancelar' => true]);
+
+test('una exportación cuya imagen ya no está se repite en vez de fallar sin salida', function () {
+    fakeBulkRenderer();
+    $run = ($this->create)(($this->payload)(['publication' => ['targets' => [['account_id' => $this->account->uuid]]]]));
+    bulkPass($run);
+    $item = $run->items()->first();
+    MediaAsset::query()->where('uuid', $item->export->media_ids[0])->forceDelete();
+    finishBulk($run);
+
+    expect($run->items()->pluck('error', 'status')->all())->toBe(['ready' => null])->and(DesignExport::query()->count())->toBe(4)->and(Post::query()->count())->toBe(3);
+});
+
+test('una exportación sin cambios en una hora hace fallar su fila, se cancela y se puede reintentar', function () {
+    $run = ($this->create)(($this->payload)());
+    app(BulkProcessor::class)->advance($run->id);
+    DesignExport::query()->first()->update(['status' => 'processing']);
+    $this->travel(59)->minutes();
+    expect(app(BulkProcessor::class)->advance($run->id))->toBeTrue();
+    $this->travel(2)->minutes();
+
+    expect(app(BulkProcessor::class)->advance($run->id))->toBeFalse()->and($run->refresh()->status)->toBe('completed')
+        ->and($run->items()->pluck('error', 'status')->all())->toBe(['failed' => 'La exportación de esta fila lleva más de una hora sin avanzar. Vuelve a intentarlo.'])
+        ->and(DesignExport::query()->pluck('status')->unique()->all())->toBe(['cancelled']);
+    fakeBulkRenderer();
+    $this->postJson(route('studio.bulk.retry', $run))->assertOk();
+    expect(finishBulk($run)->items()->pluck('status')->unique()->all())->toBe(['ready'])->and(Design::query()->where('folder_id', $run->folder_id)->count())->toBe(3);
+});
+
+test('una foto que no encaja en su hueco es un problema de su fila, esté donde esté', function () {
+    bulkPhoto($this->user, $this->brand, 'enorme.jpg', 12000, 12000);
+    $document = bulkDocument($this->original->uuid);
+    $document['pages'][0]['elements'][2] = ['width' => 60, 'height' => 60] + $document['pages'][0]['elements'][2];
+    app(StudioService::class)->update($this->user, $this->design, ['revision' => 1, 'name' => 'Oferta', 'document' => $document]);
+    $this->rows = [['A', '1', 'enorme.jpg', ''], ...$this->rows, ['E', '1', 'enorme.jpg', '']];
+
+    $preview = $this->postJson(route('studio.bulk.preview', $this->design), ($this->payload)())->assertOk()->assertJsonPath('issues', [])->assertJsonCount(3, 'previews')
+        ->assertJsonPath('summary', ['total' => 5, 'ready' => 3, 'with_problems' => 2]);
+    foreach ([0, 4] as $index) {
+        expect($preview->json("rows.{$index}.problems"))->toBe([['code' => 'image_scale', 'column' => 'Foto', 'message' => 'La imagen «enorme.jpg» es demasiado grande para su hueco (más de 100 veces). Usa una más pequeña.']]);
+    }
+    $run = ($this->create)(($this->payload)());
+    expect($run->items()->pluck('status')->all())->toBe(['failed', 'pending', 'pending', 'pending', 'failed']);
+});
+
+test('un diseño de fila que no se puede guardar es un problema de esa fila, no del lote', function () {
+    // La foto de la segunda fila desaparece después de comprobar las filas y antes de comprobar su diseño.
+    $lost = $this->photos[1];
+    $reads = 0;
+    DB::listen(function ($query) use (&$reads, $lost) {
+        if (str_contains($query->sql, 'studio_assets') && $reads++ === 1) {
+            DB::table('studio_assets')->where('media_asset_id', $lost->id)->delete();
+        }
+    });
+    $preview = $this->postJson(route('studio.bulk.preview', $this->design), ($this->payload)())->assertOk()->assertJsonPath('issues', [])->assertJsonPath('summary.ready', 2)->assertJsonCount(2, 'previews');
+
+    expect($preview->json('rows.1.problems.0.code'))->toBe('design_invalid')->and($preview->json('rows.1.problems.0.message'))->toStartWith('El diseño de esta fila no se puede guardar: ');
+});
+
+test('una fecha que la base de datos no puede guardar es un problema de fila', function () {
+    $this->rows = array_map(fn (int $i) => ['Fila '.$i, '1', 'uno.jpg', ''], range(1, 13));
+    $publication = ($this->publication)(['mode' => 'cadence', 'start_date' => '2026-04-01', 'time' => '10:00', 'every_days' => 365]);
+    $problem = ['code' => 'date_too_far', 'column' => null, 'message' => 'La fecha de publicación debe ser anterior a 2038.'];
+    $this->postJson(route('studio.bulk.preview', $this->design), ($this->payload)(['publication' => $publication]))->assertOk()
+        ->assertJsonPath('rows.11.problems', [])->assertJsonPath('rows.12.problems', [$problem])->assertJsonPath('rows.12.scheduled_at', null);
+
+    $run = ($this->create)(($this->payload)(['publication' => $publication]));
+    $last = $run->items()->where('position', 13)->sole();
+    expect($last->status)->toBe('failed')->and($last->scheduled_at)->toBeNull();
+    $this->postJson(route('studio.bulk.cancel', $run))->assertOk();
+    $this->postJson(route('studio.bulk.retry', $run), ['items' => [['id' => $last->uuid, 'scheduled_at' => '2040-01-01T10:00']]])->assertOk()->assertJsonPath('run.items.12.error', $problem['message']);
+    $this->postJson(route('studio.bulk.retry', $run), ['items' => [['id' => $last->uuid, 'scheduled_at' => '2037-12-31T10:00']]])->assertOk()->assertJsonPath('run.items.12.status', 'pending');
+});
+
+test('las imágenes se encuentran aunque el nombre llegue con las tildes separadas', function () {
+    $composed = 'Jamón ibérico.jpg';
+    $decomposed = Normalizer::normalize($composed, Normalizer::FORM_D);
+    bulkPhoto($this->user, $this->brand, $decomposed);
+    $this->rows = [['A', '1', $composed, ''], [Normalizer::normalize('Jamón', Normalizer::FORM_D), '1', $decomposed, '']];
+
+    $this->postJson(route('studio.bulk.preview', $this->design), ($this->payload)())->assertOk()->assertJsonPath('summary.ready', 2)->assertJsonPath('previews.1.document.pages.0.elements.0.text', 'Jamón');
+});
+
+test('los borradores llevan JPEG salvo que el diseño tenga fondo transparente y la red admita PNG', function (string|array $background, Network $network, string $format) {
+    $document = bulkDocument($this->original->uuid);
+    $document['pages'][0]['background'] = $background;
+    app(StudioService::class)->update($this->user, $this->design, ['revision' => 1, 'name' => 'Oferta', 'document' => $document]);
+    $this->account->update(['network' => $network]);
+
+    $this->postJson(route('studio.bulk.preview', $this->design), ($this->payload)(['publication' => ['targets' => [['account_id' => $this->account->uuid]]]]))->assertOk()->assertJsonPath('format', $format);
+    $this->postJson(route('studio.bulk.preview', $this->design), ($this->payload)())->assertOk()->assertJsonPath('format', 'png');
+})->with([
+    'fondo opaco' => ['#ffffff', Network::Facebook, 'jpeg'],
+    'opaco con alfa' => ['#ffffffFF', Network::Facebook, 'jpeg'],
+    'fondo transparente' => ['#ffffff00', Network::Facebook, 'png'],
+    'corto con alfa' => ['#fff8', Network::Facebook, 'png'],
+    'degradado con transparencia' => [['type' => 'linear', 'angle' => 0, 'stops' => [['offset' => 0, 'color' => '#ffffff'], ['offset' => 1, 'color' => '#ffffff00']]], Network::Facebook, 'png'],
+    'transparente en una red sin PNG' => ['#ffffff00', Network::Instagram, 'jpeg'],
+]);
+
+test('una imagen que pesa más de lo que admite la red se exporta una vez más con menos calidad antes de fallar', function (bool $fits) {
+    fakeBulkRenderer();
+    $run = ($this->create)(($this->payload)(['publication' => ['targets' => [['account_id' => $this->account->uuid]]]]));
+    $grow = fn () => MediaAsset::query()->whereIn('uuid', DesignExport::query()->get()->flatMap->media_ids)->update(['size' => 12 * 1024 * 1024]);
+    bulkPass($run);
+    $grow();
+    config(['studio.batch.max_active' => 2]);
+    bulkPass($run);
+    expect(DesignExport::query()->count())->toBe(5)->and($run->items()->pluck('status')->unique()->all())->toBe(['exporting']);
+    if (! $fits) {
+        $grow();
+    }
+    bulkPass($run);
+    if (! $fits) {
+        $grow();
+    }
+    finishBulk($run);
+
+    expect(DesignExport::query()->where('format', 'jpeg')->get()->map(fn (DesignExport $export) => $export->options['quality'])->sort()->values()->all())->toBe([0.7, 0.7, 0.7, 0.94, 0.94, 0.94])
+        ->and($run->items()->pluck('error', 'status')->all())->toBe($fits ? ['ready' => null] : ['failed' => 'La imagen pesa 12 MB y una foto de Facebook admite como maximo 10 MB.']);
+    if (! $fits) {
+        $this->postJson(route('studio.bulk.retry', $run))->assertOk();
+        finishBulk($run);
+        expect(DesignExport::query()->count())->toBe(6);
+    }
+})->with(['y así cabe' => true, 'y ni así cabe' => false]);

@@ -38,7 +38,7 @@ final class BulkPlanner
         $slots = $this->slots($document, $columns, $mapping, $issues);
         $pages = count($document['pages']);
         $targets = $publication === null ? [] : $this->targets->resolve($user, $brand, $publication['targets'], $pages);
-        $format = $export['format'] ?? $this->targets->format($targets);
+        $format = $export['format'] ?? $this->targets->format($targets, $document);
         foreach ($targets as $index => $target) {
             foreach ($this->targets->errors($target, $pages, $document['width'], $document['height'], $format) as $message) {
                 $issues[] = ['field' => 'publication.targets.'.$index, 'message' => $message];
@@ -120,7 +120,7 @@ final class BulkPlanner
             if (isset($wanted[$row->uuid])) {
                 $byId[$row->uuid] = $photo;
             }
-            $name = mb_strtolower(trim($row->original_name));
+            $name = mb_strtolower(trim(BulkTable::composed($row->original_name)));
             if (isset($wanted[$name])) {
                 $byName[$name][] = $photo;
             }

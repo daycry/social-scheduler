@@ -24,6 +24,12 @@ final readonly class BulkRow
         return $this->problems === [];
     }
 
+    /** @param array{code: string, column: ?string, message: string} $problem */
+    public function with(array $problem): self
+    {
+        return new self($this->position, $this->name, $this->scheduledAt, $this->content, [...$this->problems, $problem]);
+    }
+
     public function reason(): string
     {
         return implode(' ', array_column($this->problems, 'message'));

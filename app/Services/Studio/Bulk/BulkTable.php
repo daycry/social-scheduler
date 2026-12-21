@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\Studio\StudioDatasets;
 use App\Support\PublicId;
 use Illuminate\Validation\ValidationException;
+use Normalizer;
 
 /** La tabla de un lote: nombres de columna únicos y filas de texto en ese mismo orden. Las filas en blanco no cuentan. */
 final readonly class BulkTable
@@ -89,6 +90,12 @@ final readonly class BulkTable
         return (int) config('studio.bulk.max_rows', 100);
     }
 
+    /** Las tildes, siempre unidas a su letra: macOS las guarda separadas en los nombres de archivo y un mismo nombre no coincidiría. */
+    public static function composed(string $text): string
+    {
+        return Normalizer::normalize($text, Normalizer::FORM_C) ?: $text;
+    }
+
     private static function column(mixed $name, int $number): string
     {
         $name = is_scalar($name) ? trim((string) preg_replace('/\s+/u', ' ', (string) $name)) : '';
@@ -107,7 +114,7 @@ final readonly class BulkTable
         if ($cell !== null && ! is_string($cell) && ! is_int($cell) && ! is_float($cell)) {
             self::reject(($row === null ? 'La corrección' : 'La fila '.$row).' contiene una celda que no es texto ni número.', $row === null ? 'items' : 'source');
         }
-        $text = trim(str_replace(["\r\n", "\r"], "\n", (string) $cell));
+        $text = trim(str_replace(["\r\n", "\r"], "\n", self::composed((string) $cell)));
         if (mb_strlen($text) > self::MAX_CELL) {
             self::reject(($row === null ? 'La corrección' : 'La fila '.$row).' contiene una celda de más de '.self::MAX_CELL.' caracteres.', $row === null ? 'items' : 'source');
         }

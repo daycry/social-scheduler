@@ -7,6 +7,11 @@ use App\Services\Studio\StudioTemplateFields;
 /** Aplica al documento los valores de una fila. No valida ni consulta la base de datos. */
 final class BulkDocument
 {
+    /** Escalas que admite `StudioDocument`. */
+    public const MIN_SCALE = 0.01;
+
+    public const MAX_SCALE = 100;
+
     /**
      * @param  array<string, string|array{id: string, width: int, height: int}>  $values  contenido por clave de hueco
      */
@@ -48,15 +53,34 @@ final class BulkDocument
      */
     public static function cover(array $element, array $photo): array
     {
-        $frameWidth = $element['width'] * ($element['scaleX'] ?? 1);
-        $frameHeight = $element['height'] * ($element['scaleY'] ?? 1);
-        $scale = max($frameWidth / $photo['width'], $frameHeight / $photo['height']);
-        $width = $frameWidth / $scale;
-        $height = $frameHeight / $scale;
+        $scale = self::scale($element, $photo);
+        $width = $element['width'] * ($element['scaleX'] ?? 1) / $scale;
+        $height = $element['height'] * ($element['scaleY'] ?? 1) / $scale;
         unset($element['template_photo']);
 
         return array_replace($element, ['asset_id' => $photo['id'], 'width' => $width, 'height' => $height,
             'cropX' => max(0, ($photo['width'] - $width) / 2), 'cropY' => max(0, ($photo['height'] - $height) / 2),
             'scaleX' => $scale, 'scaleY' => $scale]);
+    }
+
+    /** @param  array{id: string, width: int, height: int}  $photo */
+    public static function scale(array $element, array $photo): float
+    {
+        return max($element['width'] * ($element['scaleX'] ?? 1) / $photo['width'], $element['height'] * ($element['scaleY'] ?? 1) / $photo['height']);
+    }
+
+    /** @return array<string, array> elementos por id, también los de dentro de los grupos */
+    public static function elements(array $document): array
+    {
+        $found = [];
+        $walk = function (array $elements) use (&$walk, &$found): void {
+            foreach ($elements as $element) {
+                $found[$element['id']] = $element;
+                $walk($element['elements'] ?? []);
+            }
+        };
+        array_walk($document['pages'], fn (array $page) => $walk($page['elements']));
+
+        return $found;
     }
 }

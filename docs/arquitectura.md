@@ -50,6 +50,8 @@ Las transiciones válidas están en `App\Enums\PostStatus::allowedNext()`. `publ
 
 ## Tareas programadas (`routes/console.php`)
 
+`schedule:run` las ejecuta en el orden del fichero y espera a cada una: publicar va justo después del latido y el mantenimiento por comandos corre en segundo plano (`runInBackground()`).
+
 | Tarea | Frecuencia | Qué hace |
 |---|---|---|
 | `health-heartbeat` | cada minuto | Latido que lee `app:health` |
@@ -57,7 +59,7 @@ Las transiciones válidas están en `App\Enums\PostStatus::allowedNext()`. `publ
 | `refresh-social-tokens` | cada 30 min | Renueva tokens antes de caducar |
 | `media-prune` | cada hora | Borra subidas abandonadas |
 | `collect-snapshots` | diaria, 12:00 UTC (`SOCIAL_ANALYTICS_DAILY_AT`) | Snapshot por cuenta |
-| `refresh-post-metrics` | `15 */6 * * *` | Métricas de publicaciones recientes |
+| `refresh-post-metrics` | `15 */6 * * *` (`SOCIAL_ANALYTICS_REFRESH_HOURS`) | Métricas de publicaciones recientes |
 | `reports:prune` | diaria 04:10 | Purga informes pasada la retención |
 | `queue:prune-failed` | diaria | Elimina jobs fallidos de más de 720 h |
 

@@ -35,7 +35,7 @@ El resumen por marca y el detalle por red reutilizan los cálculos de snapshots 
 
 Un snapshot se da por asentado (`settled_at`) cuando tiene los flujos diarios esperados. Si falta algo (latencia de YouTube de 1–3 días, caídas, límites de uso), se reintenta durante `SOCIAL_ANALYTICS_SETTLE_DAYS` (3) días. Pasada la ventana se acepta incompleto.
 
-Las publicaciones se refrescan cada 6 h (`15 */6 * * *`) durante las primeras 72 h (`SOCIAL_ANALYTICS_REFRESH_WINDOW`) y en el job diario para las de los últimos 30 días (`SOCIAL_ANALYTICS_RECENT_POST_DAYS`).
+Las publicaciones se refrescan cada 6 h (`15 */6 * * *`; `SOCIAL_ANALYTICS_REFRESH_HOURS`) durante las primeras 72 h (`SOCIAL_ANALYTICS_REFRESH_WINDOW`) y en el job diario para las de los últimos 30 días (`SOCIAL_ANALYTICS_RECENT_POST_DAYS`).
 
 ## Histórico inicial al conectar
 

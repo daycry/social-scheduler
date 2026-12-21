@@ -24,6 +24,8 @@ Mcp::web('/mcp', SchedulerServer::class)->middleware(['auth:sanctum', 'verified.
 
 El Bearer es una API key personal con prefijo `msk_`, creada a mano en **API keys** o emitida por el flujo OAuth de la sección siguiente. Sanctum corre con `guard=[]`: una sesión web **no** autentica `/mcp`. La key se muestra una sola vez al crearla; en la base solo queda el hash. Caduca a los 365 días por defecto (`MCP_KEY_DEFAULT_DAYS`) con tope de 730 (`MCP_KEY_MAX_DAYS`). Crear y revocar quedan en `audit_logs` sin el secreto. Restablecer la contraseña por correo revoca todas las keys, los tokens OAuth y los códigos sin canjear; cambiarla desde el perfil solo lo hace si se marca la casilla (`App\Services\Auth\PasswordChange`).
 
+**Contraseña confirmada.** Crear una key y autorizar un cliente OAuth exigen haber confirmado la contraseña en las últimas 3 h (`password.confirm`, `AUTH_PASSWORD_TIMEOUT`): una sesión abierta en un equipo ajeno no se convierte en un acceso de un año. **API keys** la pide antes de enseñar el formulario. En `/oauth/authorize`, tras confirmarla se vuelve a la misma petición con todos sus parámetros. Revocar no la pide. Quien entra con Google, Facebook o una passkey y no la recuerda puede restablecerla desde la pantalla de acceso.
+
 El flash temporal de la key creada se cifra explícitamente antes de persistirlo en la sesión, también con `SESSION_ENCRYPT=false`. Solo se descifra para mostrar `newKey`; un flash antiguo o manipulado se descarta. Las regresiones usan el handler de sesiones de BD y comprueban que el bearer no aparece en el payload decodificado, se muestra una vez y conserva la revocación.
 
 La cuenta de la key debe tener el correo verificado: si no lo tiene (o cambia de dirección y aún no la ha verificado), `/mcp` y `api/v1` responden 403 en JSON con el motivo (`RequireVerifiedEmail`, alias `verified.api`).
@@ -39,7 +41,7 @@ Además de las API keys, la app es un servidor de autorización OAuth 2.1 propio
 | Metadatos del recurso protegido (RFC 9728) | `GET /.well-known/oauth-protected-resource` y `/.well-known/oauth-protected-resource/mcp` |
 | Metadatos del servidor de autorización (RFC 8414) | `GET /.well-known/oauth-authorization-server` (y `/mcp`) |
 | Registro dinámico de clientes (RFC 7591) | `POST /oauth/register` (10/h por IP y tope global de 200/h, `MCP_OAUTH_REGISTER_GLOBAL_PER_HOUR`) |
-| Consentimiento | `GET/POST /oauth/authorize` (tras iniciar sesión, 2FA incluido) |
+| Consentimiento | `GET/POST /oauth/authorize` (tras iniciar sesión, 2FA incluido, y con la contraseña confirmada) |
 | Canje del código | `POST /oauth/token` (30/min por IP) |
 
 - Solo `authorization_code` con PKCE `S256`, clientes públicos (`token_endpoint_auth_method=none`) y sin refresh token. La redirección debe ser loopback (`localhost`, `127.0.0.1`, `[::1]`), un callback de Claude o un prefijo `https://` de `MCP_OAUTH_REDIRECT_ALLOWED`.

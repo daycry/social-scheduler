@@ -245,6 +245,7 @@ test.describe('axe · login social, cuentas vinculadas y consentimiento', { tag:
         expect(registered.status()).toBe(201);
         const client = await registered.json();
         await loginAs(page, user);
+        await confirmPassword(page, user.password);
 
         const query = new URLSearchParams({
             response_type: 'code',
@@ -344,7 +345,8 @@ test.describe('E2E-12 · pestañas del área autenticada', { tag: '@responsive' 
         await expect(page.getByRole('tabpanel', { name: 'Claude Code' })).toBeFocused();
     });
 
-    test('API keys enfoca el grupo de permisos rechazado por el servidor', async ({ page }) => {
+    test('API keys enfoca el grupo de permisos rechazado por el servidor', async ({ page }, info) => {
+        await confirmPassword(page, e2eUser(info.project.name).password);
         await page.goto('/api-keys');
         await page.getByLabel('Nombre (p. ej. Claude Desktop)').fill('Permisos no válidos');
         await page.route('**/api-keys', async route => {

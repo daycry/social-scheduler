@@ -4,7 +4,7 @@ import FormField from '@/Components/FormField.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, Link, useForm } from '@inertiajs/vue3';
 
 const form = useForm({
     password: '',
@@ -50,5 +50,12 @@ const submit = () => {
                 </PrimaryButton>
             </div>
         </form>
+
+        <p class="mt-6 border-t border-border pt-4 text-sm text-foreground-muted">
+            ¿Entras con Google, Facebook o una passkey y no recuerdas tu contraseña?
+            <Link :href="route('logout')" method="post" as="button" class="link">Cierra la sesión</Link>
+            y usa «¿Has olvidado tu contraseña?» en la pantalla de acceso. Al restablecerla se cierran todas tus
+            sesiones, las claves de API y los asistentes conectados.
+        </p>
     </GuestLayout>
 </template>

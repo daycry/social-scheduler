@@ -185,9 +185,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('reports/{report}/link', [ReportController::class, 'link'])->whereUuid('report')->name('reports.link');
     Route::delete('reports/{report}', [ReportController::class, 'destroy'])->whereUuid('report')->name('reports.destroy');
 
-    // Consentimiento OAuth del MCP (ADR-004): `auth` guarda url.intended y vuelve tras el login (2FA incluido).
-    Route::get('oauth/authorize', [AuthorizeController::class, 'show'])->middleware('throttle:mcp-oauth-authorize')->name('mcp.oauth.authorize');
-    Route::post('oauth/authorize', [AuthorizeController::class, 'decide'])->middleware('throttle:mcp-oauth-authorize')->name('mcp.oauth.authorize.decide');
+    // Consentimiento OAuth del MCP (ADR-004): `auth` guarda url.intended y vuelve tras el login (2FA incluido). El GET también pide la
+    // contraseña confirmada: así se confirma antes de decidir y se vuelve con todos los parámetros de la petición.
+    Route::get('oauth/authorize', [AuthorizeController::class, 'show'])->middleware(['throttle:mcp-oauth-authorize', 'password.confirm'])->name('mcp.oauth.authorize');
+    Route::post('oauth/authorize', [AuthorizeController::class, 'decide'])->middleware(['throttle:mcp-oauth-authorize', 'password.confirm'])->name('mcp.oauth.authorize.decide');
 
     // Ajustes · Textos guardados (C-01a). `{id}` a mano: el texto de otro usuario responde 403, no 404.
     Route::get('settings/saved-texts', [SavedTextController::class, 'index'])->name('saved-texts.index');
@@ -205,7 +206,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // API keys personales para el MCP (T-28).
     Route::get('api-keys', [ApiKeyController::class, 'index'])->name('api-keys.index');
-    Route::post('api-keys', [ApiKeyController::class, 'store'])->name('api-keys.store');
+    // Crear una exige la contraseña confirmada hace poco: una sesión robada no se convierte en un acceso de un año.
+    Route::get('api-keys/confirm', [ApiKeyController::class, 'confirm'])->middleware('password.confirm')->name('api-keys.confirm');
+    Route::post('api-keys', [ApiKeyController::class, 'store'])->middleware('password.confirm')->name('api-keys.store');
     Route::delete('api-keys/{key}', [ApiKeyController::class, 'destroy'])->whereUuid('key')->name('api-keys.destroy');
 
     // Media (T-17): prefirmado/finalizacion JSON; el binario va directo a R2 (o a `upload` en dev).

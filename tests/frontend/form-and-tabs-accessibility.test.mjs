@@ -94,7 +94,7 @@ test('the login input points at its rendered validation error', async () => {
 
 test('installation tabs give a single tab stop and connect the visible panel to that tab', async () => {
     const html = await render('ApiKeys/Index.vue', {
-        keys: [], abilities: {}, presets: {}, endpoint: 'http://localhost/mcp',
+        keys: [], abilities: {}, presets: {}, endpoint: 'http://localhost/mcp', passwordConfirmed: true,
     });
     const tabs = html.match(/<button\b[^>]+role="tab"[^>]*>/g) ?? [];
     assert.ok(tabs.length > 1, 'the installation client has multiple tabs');
@@ -108,9 +108,15 @@ test('installation tabs give a single tab stop and connect the visible panel to 
     assert.match(panel, /tabindex="0"/);
 });
 
+test('API keys asks for the password before showing the creation form', async () => {
+    const html = await render('ApiKeys/Index.vue', { keys: [], abilities: {}, presets: {}, endpoint: 'http://localhost/mcp', passwordConfirmed: false });
+    assert.match(html, />\s*Confirmar contraseña\s*<\/button>/);
+    assert.doesNotMatch(html, /<form\b/);
+});
+
 test('permissions associate validation errors beyond the first array entry', async () => {
     const html = await render('ApiKeys/Index.vue', {
-        keys: [], abilities: { 'posts:read': 'Publicaciones', 'brands:read': 'Marcas' }, presets: {}, endpoint: 'http://localhost/mcp',
+        keys: [], abilities: { 'posts:read': 'Publicaciones', 'brands:read': 'Marcas' }, presets: {}, endpoint: 'http://localhost/mcp', passwordConfirmed: true,
     });
     const fieldset = html.match(/<fieldset\b[^>]*>/)?.[0] ?? '';
     const errorId = fieldset.match(/aria-describedby="([^"]+)"/)?.[1];

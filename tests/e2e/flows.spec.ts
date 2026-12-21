@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { axeSeriousCritical, borrarMarcasE2e, e2eUser, expectNoOverflow, loginAs, settle, stamp, watch } from './helpers';
+import { axeSeriousCritical, borrarMarcasE2e, confirmPasswordIfAsked, e2eUser, expectNoOverflow, loginAs, settle, stamp, watch } from './helpers';
 
 /**
  * (b) Flujos de usuario de punta a punta. Todo lo que se crea lleva el prefijo `e2e-` y se limpia al terminar.
@@ -165,8 +165,15 @@ test.describe('con sesión de un usuario e2e-sec-*', () => {
         const w = watch(page);
         aceptarDialogos(page);
         const name = `e2e-key-${stamp()}-${info.project.name}`;
-
+        // Una sesión abierta no basta para crear una key: la página pide la contraseña antes del formulario.
         await page.goto('/api-keys');
+        await expect(page.getByLabel(/Nombre \(p\. ej\./)).toHaveCount(0);
+        await expectNoOverflow(page);
+        await page.getByRole('button', { name: 'Confirmar contraseña' }).click();
+        await page.waitForURL(/\/confirm-password/);
+        await confirmPasswordIfAsked(page, e2eUser(info.project.name).password);
+        await expect(page).toHaveURL(/\/api-keys$/);
+
         await page.getByLabel(/Nombre \(p\. ej\./).fill(name);
         // Atajo «Solo lectura»: deja marcadas solo las casillas *:read.
         await page.getByRole('button', { name: 'Solo lectura' }).click();

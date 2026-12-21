@@ -7,11 +7,11 @@ use App\Http\Requests\Auth\ConfirmPasswordRequest;
 use App\Http\Requests\ProfileUpdateRequest;
 use App\Services\TwoFactor\TotpService;
 use App\Support\EncryptedHistory;
+use App\Support\PasswordConfirmation;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Redirect;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -28,8 +28,7 @@ class ProfileController extends Controller
         $pending = $user->two_factor_secret !== null && ! $user->hasTwoFactorEnabled();
         // El secreto pendiente solo se sirve con la contrasena confirmada hace poco (como las rutas de gestion, bajo
         // `password.confirm`): una sesion robada o abierta en otro dispositivo no puede leer la semilla de la activacion.
-        $passwordConfirmed = Date::now()->unix() - (int) $request->session()->get('auth.password_confirmed_at', 0)
-            < (int) config('auth.password_timeout', 10800);
+        $passwordConfirmed = PasswordConfirmation::isRecent($request);
         $revealSetup = $pending && $passwordConfirmed;
 
         // El historial del navegador guarda las props cifradas (secreto QR / codigos). El cifrado usa crypto.subtle, que

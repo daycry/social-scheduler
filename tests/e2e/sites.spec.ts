@@ -296,6 +296,7 @@ test('E2E-15 · Sitios: construir, previsualizar, publicar, editar sin tocar lo 
     expect(noindexed!.status()).toBe(200);
     await expect(pub.locator('meta[name=robots]')).toHaveAttribute('content', 'noindex, nofollow');
     await page.getByTestId('unpublish').click();
+    await page.getByTestId('confirm-dialog').getByRole('button', { name: 'Despublicar sitio' }).click();
     await settle(page);
     await expect(page.getByTestId('site-state')).toHaveText('Borrador');
     expect((await pub.goto(`/s/${slug}`))!.status()).toBe(404);

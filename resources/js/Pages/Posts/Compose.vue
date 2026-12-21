@@ -12,7 +12,7 @@ import ActionBar from '@/Components/Composer/ActionBar.vue';
 import PostStatusHeader from '@/Components/Composer/PostStatusHeader.vue';
 import PreviewPanel from '@/Components/Composer/PreviewPanel.vue';
 import TargetStatusPanel from '@/Components/Composer/TargetStatusPanel.vue';
-import UnsavedGuard from '@/Components/Composer/UnsavedGuard.vue';
+import UnsavedGuard from '@/Components/UnsavedGuard.vue';
 import DuplicatePost from '@/Components/Composer/DuplicatePost.vue';
 import { provideAiStatus } from '@/Composables/useAiStatus';
 import { useComposer } from '@/Composables/useComposer';
@@ -24,7 +24,7 @@ const props = defineProps(composeProps);
 // El estado vive en `useComposer` y se comparte con los componentes por provide/inject.
 const { uploading } = providePickerUploads();
 provideAiStatus();
-const { submit, form } = useComposer(props);
+const { submit, form, uploadingMedia } = useComposer(props);
 </script>
 
 <template>
@@ -76,6 +76,6 @@ const { submit, form } = useComposer(props);
                 </aside>
             </div>
         </div>
-        <UnsavedGuard :uploading="uploading" />
+        <UnsavedGuard :dirty="form.isDirty" :transferring="uploading || uploadingMedia" place="en esta publicación" />
     </ComposerLayout>
 </template>

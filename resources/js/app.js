@@ -8,10 +8,12 @@ import { createApp, h, provide } from 'vue';
 import { ZiggyVue } from '../../vendor/tightenco/ziggy';
 
 import ConfirmDialog from './Components/ConfirmDialog.vue';
+import ServerFailureDialog from './Components/ServerFailureDialog.vue';
 import { confirmKey, createConfirmState } from './Composables/useConfirm';
 import { themeKey, useTheme } from './Composables/useTheme';
 import { installBackGuard } from './Composables/backGuard';
 import { installNavigationProgress } from './Composables/navigationProgress';
+import { installServerErrors } from './Composables/serverErrors';
 
 import { registerPushWorker } from './lib/push';
 
@@ -19,6 +21,7 @@ void registerPushWorker().catch(() => {});
 
 installBackGuard(); // antes que Inertia: ver backGuard.js
 installNavigationProgress(); // sustituye a la barra de Inertia (role="bar" invalido): ver navigationProgress.js
+installServerErrors({ showTraces: import.meta.env.DEV });
 
 const appName = import.meta.env.VITE_APP_NAME || 'Social Scheduler';
 
@@ -31,7 +34,7 @@ createInertiaApp({
                 const page = usePage();
                 provide(themeKey, useTheme(() => (page.props ?? props.initialPage.props).auth?.user?.theme));
 
-                return () => [h(App, props), h(ConfirmDialog)];
+                return () => [h(App, props), h(ConfirmDialog), h(ServerFailureDialog)];
             },
         })
             .provide(confirmKey, createConfirmState())

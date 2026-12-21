@@ -359,7 +359,7 @@ test('E2E-08 · calendario filtra y reprograma pendientes, bloquea las publicada
     await page.goto(`/calendar?view=list&brand_id=${seed.brandId}&network=facebook`);
     await expect(page.getByRole('main')).not.toContainText('OTRA MARCA no visible');
     await expect(page.getByRole('main')).not.toContainText('OTRA RED no visible');
-    const input = page.getByLabel(`Fecha de la publicación ${pending.postId}`, { exact: true });
+    const input = page.getByLabel('Fecha de «e2e t43 reprogramar»');
     const changed = dateAt(60);
     await input.fill(changed);
     await input.press('Tab');
@@ -385,7 +385,7 @@ test('E2E-08 · calendario filtra y reprograma pendientes, bloquea las publicada
     fixture('due', info.project.name, { minutes: 70 });
     await page.reload();
     await expect(page.getByRole('row').filter({ hasText: 'e2e t43 reprogramar' })).toContainText('Publicada');
-    await expect(page.getByLabel(`Fecha de la publicación ${pending.postId}`, { exact: true })).toHaveCount(0);
+    await expect(page.getByLabel('Fecha de «e2e t43 reprogramar»')).toHaveCount(0);
     await finish(page, info, 'e2e-08-calendario');
 });
 

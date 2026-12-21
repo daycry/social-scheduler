@@ -34,14 +34,15 @@ test('MediaImportUi: es accesible — etiqueta, ayuda, error anunciado y progres
 });
 
 test('MediaImportUi: el sondeo tiene candado, backoff, tolerancia a errores sueltos, cancelacion y aviso de atasco (revision F5)', function () {
-    // El comportamiento real se ejecuta en Playwright (media-import.spec.ts, con page.route): aqui solo se fija que las piezas existen.
-    expect($this->vue)->toContain('if (polling) return')->toContain('POLL_MAX_MS')->toContain('MAX_POLL_FAILURES')
+    // El comportamiento real se ejecuta en Playwright (media-import.spec.ts, con page.route) y el candado, la espera creciente y la pausa
+    // en pestaña oculta, en use-polling.test.mjs: aqui solo se fija que las piezas existen.
+    expect($this->vue)->toContain('usePolling(')->toContain('maxDelay: 15000')->toContain('MAX_POLL_FAILURES')
         ->toContain("route('media.destroy'")->toContain('La cola de importación no está procesando');
 });
 
 test('MediaImportUi: sondea hasta «listo» o «invalido» y deja de sondear', function () {
     expect($this->vue)->toContain("asset.status === 'listo'")->toContain('registerUpload(asset, null)')
-        ->toContain('stopPolling')->toContain('onBeforeUnmount')
+        ->toContain('usePolling(() => imports.value.some(active)')->toContain('onBeforeUnmount')
         ->and($this->vue)->toContain('Descartar');
 });
 

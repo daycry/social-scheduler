@@ -6,10 +6,11 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import FormField from '@/Components/FormField.vue';
 import NetworkIcon from '@/Components/NetworkIcon.vue';
 import CommentNotes from '@/Components/Inbox/CommentNotes.vue';
+import CommentReply from '@/Components/Inbox/CommentReply.vue';
 import FeatureEmpty from '@/Components/FeatureEmpty.vue';
 import PermissionNotice from '@/Components/PermissionNotice.vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { useConfirm } from '@/Composables/useConfirm';
 
 const ask = useConfirm();
@@ -69,6 +70,8 @@ const filterByCheckbox = (key, event) => {
 };
 
 const selected = ref(/** @type {string[]} */ ([]));
+// Una acción en lote solo alcanza a lo que se ve: al filtrar o paginar se descarta lo que ya no está en la lista.
+watch(list, (visible) => { selected.value = selected.value.filter((id) => visible.some((c) => c.id === id)); });
 const allSelected = computed(() => list.value.length > 0 && list.value.every((c) => selected.value.includes(c.id)));
 /** @param {Event} event */
 const toggleAll = (event) => {
@@ -107,37 +110,12 @@ const removeSaved = async (r) => {
         router.delete(route('inbox.saved-replies.destroy', r.id), { preserveScroll: true });
     }
 };
-/** @param {Event} event */
-const applySavedReply = (event) => {
-    const select = event.currentTarget;
-    if (!(select instanceof HTMLSelectElement)) return;
-    const r = props.saved_replies.find((x) => String(x.id) === select.value);
-    if (r) form.text = r.body;
-};
-const saveCurrent = () => {
-    savedForm.body = form.text;
-    savedForm.title = (form.text.split(/\s+/).slice(0, 4).join(' ') || 'Respuesta').slice(0, 60);
+/** @param {string} text */
+const saveText = (text) => {
+    savedForm.body = text;
+    savedForm.title = (text.split(/\s+/).slice(0, 4).join(' ') || 'Respuesta').slice(0, 60);
     saveReply();
 };
-
-const replying = reactive(/** @type {Partial<Record<string, boolean>>} */ ({}));
-// El servidor puede devolver errors.account, aunque la cuenta no es un campo editable.
-const form = useForm(/** @type {{ text: string; account?: never }} */ ({ text: '' }));
-/** @param {InboxComment} c */
-const openReply = (c) => {
-    replying[c.id] = !replying[c.id];
-    form.reset();
-    form.clearErrors();
-};
-/** @param {InboxComment} c */
-const sendReply = (c) =>
-    form.post(route('inbox.reply', c.id), {
-        preserveScroll: true,
-        onSuccess: () => {
-            replying[c.id] = false;
-            form.reset();
-        },
-    });
 /** @param {InboxComment} c */
 const toggleRead = (c) => router.post(route('inbox.read', c.id), { read: !c.read }, { preserveScroll: true });
 /** @param {InboxComment} c */
@@ -362,9 +340,6 @@ const fmt = computed(() => createDateFormatter(props.brand?.timezone, { dateStyl
                                     </div>
                                 </div>
                                 <div class="flex items-center gap-3 text-xs">
-                                    <button type="button" class="btn btn-secondary" @click="openReply(c)"
-                                        >Responder</button
-                                    >
                                     <button
                                         type="button"
                                         class="underline"
@@ -439,54 +414,9 @@ const fmt = computed(() => createDateFormatter(props.brand?.timezone, { dateStyl
                                 </label>
                             </div>
 
-                            <CommentNotes :comment="c" :note-max="note_max" />
+                            <CommentReply :comment="c" :saved-replies="saved_replies" @save-text="saveText" />
 
-                            <form v-if="replying[c.id]" class="ms-8 space-y-2" @submit.prevent="sendReply(c)">
-                                <FormField :error="form.errors.text" v-slot="{ control }">
-                                    <label class="block">
-                                        <span class="sr-only">Respuesta</span>
-                                        <textarea
-                                            v-bind="control"
-                                            v-model="form.text"
-                                            rows="2"
-                                            maxlength="2200"
-                                            required
-                                            class="field"
-                                            placeholder="Escribe tu respuesta…"
-                                        ></textarea>
-                                    </label>
-                                </FormField>
-                                <FormField :error="form.errors.account" />
-                                <div class="flex flex-wrap items-center gap-2">
-                                    <button type="submit" class="btn btn-primary" :disabled="form.processing"
-                                        >Enviar respuesta</button
-                                    >
-                                    <label v-if="saved_replies.length" class="flex items-center gap-1 text-xs">
-                                        <span class="text-foreground-muted">Respuesta guardada</span>
-                                        <select
-                                            class="field w-auto py-1 text-xs"
-                                            data-testid="saved-select"
-                                            @change="applySavedReply"
-                                        >
-                                            <option value="">Elegir…</option>
-                                            <option
-                                                v-for="r in saved_replies"
-                                                :key="r.id"
-                                                :value="r.id"
-                                                >{{ r.title }}</option
-                                            >
-                                        </select>
-                                    </label>
-                                    <button
-                                        type="button"
-                                        class="text-xs underline"
-                                        data-testid="save-current"
-                                        :disabled="!form.text.trim()"
-                                        @click="saveCurrent"
-                                        >Guardar como respuesta</button
-                                    >
-                                </div>
-                            </form>
+                            <CommentNotes :comment="c" :note-max="note_max" />
                         </li>
                     </ul>
                     <nav

@@ -6,6 +6,7 @@ import SiteAccessPanel from '@/Components/Sites/SiteAccessPanel.vue';
 import SiteContactInbox from '@/Components/Sites/SiteContactInbox.vue';
 import SiteSavedPreview from '@/Components/Sites/SiteSavedPreview.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import UnsavedGuard from '@/Components/UnsavedGuard.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import { computed, ref, useId, watch } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
@@ -136,7 +137,10 @@ const save = () => form.put(route('sites.update', props.site.id), {
 
 // Publicación.
 const publish = () => router.post(route('sites.publish', props.site.id), {}, { preserveScroll: true });
-const unpublish = () => router.post(route('sites.unpublish', props.site.id), {}, { preserveScroll: true });
+const unpublish = async () => {
+    const target = route('sites.unpublish', props.site.id);
+    if (await ask({ title: 'Despublicar el sitio', message: 'Su dirección pública dejará de funcionar ahora mismo. El borrador se conserva y puedes volver a publicarlo cuando quieras.', confirmLabel: 'Despublicar sitio' })) router.post(target, {}, { preserveScroll: true });
+};
 const destroy = async () => {
     const target = route('sites.destroy', props.site.id);
     if (await ask({ message: '¿Eliminar el sitio? Su dirección pública dejará de existir.', confirmLabel: 'Eliminar sitio' })) router.delete(target);
@@ -785,7 +789,6 @@ const pageTitle = (key) => props.site.pages.find((p) => p.key === key)?.title ??
                         <p v-if="form.isDirty" class="text-xs text-foreground-muted"
                             >Guarda el borrador antes de publicar.</p
                         >
-                        <FormField :error="form.errors.access" />
                     </section>
 
                     <SiteAccessPanel :site="site" :tokens="tokens" :new-token="new_token" />
@@ -813,5 +816,6 @@ const pageTitle = (key) => props.site.pages.find((p) => p.key === key)?.title ??
 
             <SiteSavedPreview :site="site" :active-page="current" />
         </div>
+        <UnsavedGuard :dirty="form.isDirty" place="en este sitio" />
     </AuthenticatedLayout>
 </template>

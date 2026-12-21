@@ -237,7 +237,7 @@ export function useComposer(props) {
         );
         const nowLocal = `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
         return at.slice(0, 16) <= nowLocal
-            ? normalizeErrors({ scheduled_at: ['La fecha de publicacion debe ser futura.'] })
+            ? normalizeErrors({ scheduled_at: ['La fecha de publicación debe ser futura.'] })
             : [];
     });
     const errorList = computed(() => {
@@ -246,8 +246,10 @@ export function useComposer(props) {
             (e) => !seen.has(e.id) && seen.add(e.id),
         );
     });
-    // Subida de media en curso (la reporta el uploader): no se programa, publica ni guarda en la biblioteca con la media a medias.
-    const uploadingMedia = ref(false);
+    // Subida o importación de media en curso (las reporta `MediaSection`): no se programa, publica ni guarda con la media a medias.
+    const uploadingFile = ref(false);
+    const importingMedia = ref(false);
+    const uploadingMedia = computed(() => uploadingFile.value || importingMedia.value);
     const hasBlockingErrors = computed(() => liveErrorList.value.length > 0 || uploadingMedia.value);
     const scheduleBlocked = computed(() => hasBlockingErrors.value || dateErrorList.value.length > 0);
     watch(
@@ -525,6 +527,8 @@ export function useComposer(props) {
         hasBlockingErrors,
         scheduleBlocked,
         dateErrorList,
+        uploadingFile,
+        importingMedia,
         uploadingMedia,
         submit,
         publishNow,

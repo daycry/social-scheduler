@@ -24,15 +24,12 @@ const props = defineProps({
 const form = useForm({ name: '', text: '', brand_id: props.brand?.id ?? '' });
 
 const submit = () => form.post(route('library.store'), { preserveScroll: true, onSuccess: () => form.reset('name', 'text') });
-// «Usar» crea el borrador en el servidor: si no se puede (plantilla ajena, datos que ya no valen), el motivo se muestra aquí.
-const useError = ref('');
+// «Usar» crea el borrador en el servidor: mientras responde no se puede repetir, o quedarían dos.
+const using = ref('');
 const use = (t) => {
-    useError.value = '';
-    router.post(route('library.use', t.id), {}, {
-        onError: (errors) => {
-            useError.value = Object.values(errors).flat()[0] || 'No se pudo crear el borrador desde la plantilla.';
-        },
-    });
+    if (using.value) return;
+    using.value = t.id;
+    router.post(route('library.use', t.id), {}, { onFinish: () => { using.value = ''; } });
 };
 const remove = async (t) => {
     if (await ask({ message: `¿Eliminar la plantilla «${t.name}»?`, confirmLabel: 'Eliminar plantilla' })) router.delete(route('library.destroy', t.id), { preserveScroll: true });
@@ -49,14 +46,6 @@ const readyImages = template => template.media.filter(asset => asset.kind === 'i
         </template>
 
         <div class="space-y-5">
-            <p
-                v-if="useError"
-                class="text-sm text-danger"
-                role="alert"
-                data-testid="library-use-error"
-                >{{ useError }}</p
-            >
-
             <FeatureEmpty
                 v-if="!brand"
                 title="Crea una marca para usar plantillas de publicación"
@@ -142,9 +131,12 @@ const readyImages = template => template.media.filter(asset => asset.kind === 'i
                             </li>
                         </ul>
                         <div class="flex items-center gap-3">
-                            <button type="button" class="btn btn-secondary" @click="use(t)">Usar</button>
+                            <button type="button" class="btn btn-secondary" :disabled="Boolean(using)" @click="use(t)"
+                                >{{ using === t.id ? 'Creando…' : 'Usar'
+                                }}<span class="sr-only"> la plantilla {{ t.name }}</span></button
+                            >
                             <button type="button" class="text-xs font-medium text-danger underline" @click="remove(t)"
-                                >Eliminar</button
+                                >Eliminar<span class="sr-only"> la plantilla {{ t.name }}</span></button
                             >
                         </div>
                     </li>

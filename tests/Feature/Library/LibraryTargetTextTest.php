@@ -132,9 +132,3 @@ test('LibraryArchivedCampaign (revision F3-4 i2): una plantilla cuya campaña se
         ->and($post->targets)->toHaveCount(1)->and($post->media->pluck('id')->all())->toBe([$this->image->id])
         ->and($campaign->fresh()->archived_at)->not->toBeNull(); // no se desarchiva sola
 });
-
-test('LibraryArchivedCampaign: Library/Index.vue muestra el error de «Usar» (el borrador no se pudo crear)', function () {
-    $vue = file_get_contents(resource_path('js/Pages/Library/Index.vue'));
-
-    expect($vue)->toContain('onError')->toContain('useError')->toContain('data-testid="library-use-error"');
-});

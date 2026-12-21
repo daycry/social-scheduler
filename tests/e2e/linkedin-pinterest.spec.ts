@@ -125,6 +125,7 @@ test('T-18 · compositor: opciones de LinkedIn y Pinterest, errores del tablero 
         // Publicar ahora: la red simulada recibe tipo, texto y opciones de cada destino.
         await page.getByRole('button', { name: 'Más acciones de publicación' }).click();
         await page.getByRole('menuitem', { name: 'Publicar ahora', exact: true }).click();
+        await page.getByRole('alertdialog', { name: '¿Publicar ahora?' }).getByRole('button', { name: 'Publicar ahora' }).click();
         await page.waitForURL(/\/calendar/);
         artisan(
             "Illuminate\\Support\\Facades\\Artisan::call('queue:work',['connection'=>'database','--queue'=>'publish','--stop-when-empty'=>true,'--tries'=>1,'--timeout'=>100,'--sleep'=>0]);",

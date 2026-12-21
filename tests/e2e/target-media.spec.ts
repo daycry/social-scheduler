@@ -158,6 +158,7 @@ test(
 
         // 6. Publicar ahora: la red simulada recibe exactamente lo del destino.
         await menuAction(page, 'Publicar ahora');
+        await page.getByRole('alertdialog', { name: '¿Publicar ahora?' }).getByRole('button', { name: 'Publicar ahora' }).click();
         await page.waitForURL(/\/calendar/);
         artisan(
             "Illuminate\\Support\\Facades\\Artisan::call('queue:work',['connection'=>'database','--queue'=>'publish','--stop-when-empty'=>true,'--tries'=>1,'--timeout'=>100,'--sleep'=>0]);",

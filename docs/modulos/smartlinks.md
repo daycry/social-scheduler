@@ -11,7 +11,7 @@ Una página pública por marca en `/l/{slug}` con título, bio, avatar, bloques 
 
 En `resources/js/Components/SmartLinks/`, `SmartLinkPreview` muestra los cambios del formulario conforme se editan. `SmartLinkSubscribers` reúne el listado, la descarga CSV y las acciones de borrado.
 
-Un error de validación o una acción en otra parte de la página conservan los bloques que se están editando: el formulario solo adopta los datos del servidor al guardar. Salir con cambios sin guardar pide confirmación.
+Un error de validación o una acción en otra parte de la página conservan los bloques que se están editando: el formulario solo adopta los datos del servidor al guardar, y entonces respeta los campos que se hayan cambiado mientras se guardaba (`adoptSaved()`, común con Sitios). Salir con cambios sin guardar pide confirmación.
 
 Las visitas y los clics se agrupan por día UTC. `DailyCounter` suma cada evento a su fila de estadísticas.
 

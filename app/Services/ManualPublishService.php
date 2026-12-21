@@ -107,6 +107,7 @@ class ManualPublishService
                     (string) $post->text,
                 ));
             } catch (Throwable $e) {
+                report($e);
                 Log::error('manual_publish.reminder_failed', ['post_id' => $post->id, 'exception' => $e::class]);
             }
         }

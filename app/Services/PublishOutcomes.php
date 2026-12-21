@@ -190,6 +190,7 @@ class PublishOutcomes
             User::find($target->user_id)?->notify(new PublishFailed($target, $message));
         } catch (Throwable $e) {
             // El aviso nunca debe impedir que el estado quede registrado.
+            report($e);
             Log::error('publish.failure_notification_failed', ['target_id' => $target->id, 'exception' => $e::class]);
         }
     }

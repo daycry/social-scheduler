@@ -135,6 +135,7 @@ class JobFailureNotifier
 
             $user->notify(new AsyncJobDone($kind, $title, $message, $url, $subject, $brandId));
         } catch (Throwable $e) {
+            report($e);
             Log::error('jobs.done_notification_failed', ['kind' => $kind, 'exception' => $e::class]);
         }
     }
@@ -161,6 +162,7 @@ class JobFailureNotifier
             Cache::put($jobKey, 1, now()->addDay());
             $user->notify(new AsyncJobFailed($kind, $title, $reason, $url, $subject, $brandId));
         } catch (Throwable $e) {
+            report($e);
             Log::error('jobs.failure_notification_failed', ['kind' => $kind, 'exception' => $e::class]);
         }
     }

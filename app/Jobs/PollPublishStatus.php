@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Connectors\ConnectorRegistry;
 use App\Connectors\Contracts\StatusPoller;
 use App\Connectors\Data\PublishResult;
+use App\Connectors\Exceptions\ConnectorException;
 use App\Connectors\Exceptions\PermanentPublishException;
 use App\Connectors\Exceptions\QuotaExceededException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
@@ -117,6 +118,9 @@ class PollPublishStatus implements ShouldBeUnique, ShouldQueue
 
             return;
         } catch (Throwable $e) {
+            if (! $e instanceof ConnectorException) {
+                report($e);
+            }
             Log::notice('publish.poll_error', ['target_id' => $target->id, 'exception' => $e::class]);
             YouTubeDataService::whileAuthorized($account, fn () => $outcomes->stillProcessing($target));
 

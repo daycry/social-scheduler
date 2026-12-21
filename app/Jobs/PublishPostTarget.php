@@ -129,6 +129,7 @@ class PublishPostTarget implements ShouldBeUnique, ShouldQueue
         } catch (Throwable $e) {
             // Inesperado: no se reintenta en caliente (podria duplicar). Queda `publicando` y lo recupera
             // PublishRecovery, que consulta la red antes de volver a publicar.
+            report($e);
             Log::error('publish.unexpected_error', ['target_id' => $target->id, 'exception' => $e::class]);
         }
     }

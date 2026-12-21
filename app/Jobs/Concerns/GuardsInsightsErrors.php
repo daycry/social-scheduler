@@ -49,8 +49,9 @@ trait GuardsInsightsErrors
 
             $this->release($delay);
         } catch (ConnectorException $e) {
-            Log::warning('analytics.error', ['account_id' => $account?->id, 'exception' => $e::class]);
+            Log::warning('analytics.error', ['account_id' => $account?->id, 'network' => $account?->network->value, 'exception' => $e::class, 'message' => $e->getMessage()]);
         } catch (Throwable $e) {
+            report($e);
             Log::error('analytics.unexpected', ['account_id' => $account?->id, 'exception' => $e::class]);
         }
 

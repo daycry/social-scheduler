@@ -415,6 +415,7 @@ class InboxService
         } catch (UniqueConstraintViolationException) {
             return InboxComment::withoutUserScope()->where('social_account_id', $account->id)->where('external_id', $id)->first() ?? $reply;
         } catch (Throwable $e) {
+            report($e);
             Log::error('inbox.reply_persist_failed', ['comment_id' => $comment->id, 'exception' => $e::class]);
         }
 

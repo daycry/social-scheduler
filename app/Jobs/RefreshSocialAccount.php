@@ -102,6 +102,7 @@ class RefreshSocialAccount implements ShouldBeUnique, ShouldQueue
         } catch (Throwable $e) {
             // Un fallo inesperado no debe reintentarse en caliente (podria repetir una rotacion de token):
             // se registra y la siguiente pasada vuelve a intentarlo.
+            report($e);
             Log::error('social.refresh_unexpected_error', ['account_id' => $this->accountId, 'exception' => $e::class]);
         }
     }

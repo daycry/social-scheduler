@@ -149,6 +149,7 @@ class PostFirstComment implements ShouldBeUnique, ShouldQueue
             // Inesperado: no se reintenta en caliente (podria duplicar). Queda `comentando` y lo recupera PublishRecovery,
             // que busca el comentario propio antes de volver a crearlo. Tope: si ya es la pasada agotada (los intentos de
             // `comment_max_attempts` se consumieron) NO se deja colgado otra vez: se cierra en `fallido` con motivo y aviso.
+            report($e);
             Log::error('first_comment.unexpected_error', ['target_id' => $target->id, 'exception' => $e::class, 'exhausted' => $exhausted]);
 
             if ($exhausted) {
@@ -222,6 +223,7 @@ class PostFirstComment implements ShouldBeUnique, ShouldQueue
         try {
             User::find($target->user_id)?->notify(new FirstCommentFailed($target, $message));
         } catch (Throwable $e) {
+            report($e);
             Log::error('first_comment.failure_notification_failed', ['target_id' => $target->id, 'exception' => $e::class]);
         }
     }

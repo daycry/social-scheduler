@@ -210,6 +210,9 @@ class PublishRecovery
         try {
             $fn();
         } catch (Throwable $e) {
+            if (! $e instanceof InvalidPostTransition) {
+                report($e); // no es la carrera esperada con el usuario o con otro worker
+            }
             Log::warning('publish.recovery_target_failed', ['target_id' => $target->id, 'exception' => $e::class, 'message' => $e->getMessage()]);
         }
     }

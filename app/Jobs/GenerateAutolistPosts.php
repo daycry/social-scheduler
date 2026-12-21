@@ -54,6 +54,7 @@ class GenerateAutolistPosts implements ShouldBeUnique, ShouldQueue
         try {
             $service->generate($list);
         } catch (Throwable $e) {
+            report($e);
             Log::error('autolist.generate_failed', ['autolist_id' => $list->id, 'exception' => $e::class]);
         }
     }

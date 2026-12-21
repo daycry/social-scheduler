@@ -114,3 +114,22 @@ test('vaciar la búsqueda con la «×» quita el filtro', async t => {
     assert.equal(view.requests.length, 1);
     assert.doesNotMatch(view.requests[0].url, /q=/);
 });
+
+test('el menú de vistas atrapa el foco y se cierra con un clic fuera, salvo en su propia confirmación', async t => {
+    const view = await open(t, 'list', [post(1)], { views: [{ id: 'v1', name: 'Fallos', filters: { view: 'list' }, is_default: false }] });
+    const menu = () => view.find('[data-testid="views-menu"]');
+    const pointer = target => event(target, 'pointerdown');
+    await view.click('[data-testid="views-open"]');
+    assert.ok(menu().contains(document.activeElement));
+    const items = [...menu().querySelectorAll('button, input')].filter(el => !el.disabled);
+    items.at(-1).focus();
+    items.at(-1).dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    assert.equal(document.activeElement, items[0]);
+    const confirmation = document.body.appendChild(document.createElement('dialog'));
+    t.after(() => confirmation.remove());
+    confirmation.setAttribute('open', '');
+    await pointer(confirmation);
+    assert.ok(menu(), 'responder a «¿Eliminar la vista?» no cierra el menú');
+    await pointer(document.body);
+    assert.equal(menu(), null);
+});

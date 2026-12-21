@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { inertia, load, settle, visitPage } from './support/inertia-app.mjs';
+import { inertia, load, settle, visitPage, window } from './support/inertia-app.mjs';
 import { composerProps, mockApi } from './support/composer.mjs';
 
 const modules = await load({ page: 'Pages/Posts/Compose.vue' });
@@ -70,4 +70,49 @@ test('«Ir» abre el texto común aunque esté abierta la pestaña de una red', 
     await new Promise(resolve => setTimeout(resolve, 600));
     await view.click('Ir al control con el error: El texto no puede quedar vacío.');
     assert.equal(document.activeElement.id, 'text');
+});
+
+const press = async (target, key, options = {}) => { target.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...options })); await settle(); };
+const pointer = async target => { target.dispatchEvent(new window.MouseEvent('pointerdown', { bubbles: true, cancelable: true })); await settle(); };
+
+for (const [name, opener, dialog] of [
+    ['emoji', 'Insertar emoji', 'Selector de emoji'],
+    ['textos guardados', 'Textos guardados', 'Textos guardados'],
+    ['hashtags', 'Hashtags', 'Hashtags sugeridos'],
+    ['fecha y hora', 'Elegir fecha y hora', 'Elegir fecha y hora'],
+]) {
+    test(`el desplegable de ${name} atrapa el foco, y Escape y un clic fuera lo cierran`, async t => {
+        mockApi(t, { 'brands.posts.validate': { ok: true }, 'brands.hashtags': { available: false, reason: 'Sin histórico', min_uses: 2, tags: [] } });
+        const view = await open(t);
+        const panel = () => view.find(`[role="dialog"][aria-label="${dialog}"]`);
+        await view.click(opener);
+        assert.ok(panel().contains(document.activeElement), 'el foco entra');
+        const items = [...panel().querySelectorAll('a[href], button, input, select')].filter(el => !el.disabled && el.tabIndex >= 0);
+        items.at(-1).focus();
+        await press(items.at(-1), 'Tab');
+        assert.equal(document.activeElement, items[0]);
+        await press(items[0], 'Tab', { shiftKey: true });
+        assert.equal(document.activeElement, items.at(-1));
+        await press(document.activeElement, 'Escape');
+        assert.equal(panel(), null);
+        assert.equal(document.activeElement, view.button(opener), 'el foco vuelve al botón');
+
+        await view.click(opener);
+        await pointer(panel());
+        assert.ok(panel(), 'un clic dentro no lo cierra');
+        await pointer(view.find('#text'));
+        assert.equal(panel(), null, 'un clic fuera lo cierra');
+    });
+}
+
+test('un emoji se inserta en el cursor del texto', async t => {
+    mockApi(t, { 'brands.posts.validate': { ok: true } });
+    const view = await open(t);
+    await view.fill('#text', 'Hola mundo');
+    view.find('#text').setSelectionRange(4, 4);
+    await view.click('Insertar emoji');
+    await view.fill('#emoji-search', 'fuego');
+    await view.click('Fuego');
+    assert.equal(view.find('#text').value, 'Hola🔥 mundo');
+    assert.equal(view.find('[data-testid="emoji-picker"]'), null);
 });

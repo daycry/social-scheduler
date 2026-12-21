@@ -1,7 +1,8 @@
 <script setup>
 /** @import { CalendarFilters, CalendarViewMode, SavedCalendarView } from '@/types/calendar' */
 import FormField from '@/Components/FormField.vue';
-import { nextTick, ref } from 'vue';
+import PopoverPanel from '@/Components/PopoverPanel.vue';
+import { ref } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
 import { useNetworks } from '@/Composables/useNetworks';
 import { postStatusLabel } from '@/lib/postStatus';
@@ -12,7 +13,7 @@ const networks = useNetworks();
 
 /**
  * Vistas guardadas del calendario (C-03a): elegir aplica marca, red, estado y vista; «Guardar vista» guarda los filtros actuales con
- * un nombre; cada vista se puede renombrar, fijar como predeterminada y eliminar. Panel accesible: Escape lo cierra y el foco vuelve al botón.
+ * un nombre; cada vista se puede renombrar, fijar como predeterminada y eliminar. El panel es `PopoverPanel`.
  */
 const props = defineProps({
     views: { type: /** @type {import('vue').PropType<SavedCalendarView[]>} */ (Array), default: () => [] },
@@ -25,8 +26,6 @@ const props = defineProps({
 const open = ref(false);
 /** @type {import('vue').Ref<HTMLButtonElement | null>} */
 const button = ref(null);
-/** @type {import('vue').Ref<HTMLElement | null>} */
-const panel = ref(null);
 /** @type {import('vue').Ref<string | null>} */
 const editing = ref(null);
 const editName = ref('');
@@ -36,22 +35,6 @@ const rename = useForm({ name: '' });
 const close = () => {
     open.value = false;
     editing.value = null;
-    nextTick(() => button.value?.focus());
-};
-const toggle = async () => {
-    open.value = !open.value;
-    if (open.value) {
-        await nextTick();
-        /** @type {HTMLElement | null | undefined} */ (panel.value?.querySelector('button, input'))?.focus();
-    }
-};
-/** @param {KeyboardEvent} e */
-const onKeydown = (e) => {
-    if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        close();
-    }
 };
 
 const current = () => ({
@@ -101,20 +84,19 @@ const summary = (v) =>
             aria-haspopup="dialog"
             :aria-expanded="open"
             data-testid="views-open"
-            @click="toggle"
+            @click="open ? close() : (open = true)"
         >
             Vistas<span v-if="activeView" class="sr-only"> (hay una vista aplicada)</span
             ><span v-if="activeView" aria-hidden="true"> ●</span>
         </button>
 
-        <div
-            v-if="open"
-            ref="panel"
-            role="dialog"
-            aria-label="Vistas guardadas"
-            class="absolute inset-x-3 z-30 mt-1 rounded-lg border border-border bg-surface p-3 text-sm shadow-lg sm:inset-x-auto sm:right-0 sm:top-full sm:w-96"
+        <PopoverPanel
+            :open="open"
+            :trigger="button"
+            label="Vistas guardadas"
+            class="inset-x-3 text-sm sm:inset-x-auto sm:right-0 sm:top-full sm:w-96"
             data-testid="views-menu"
-            @keydown="onKeydown"
+            @close="close"
         >
             <p v-if="views.length === 0" class="text-foreground-muted" data-testid="views-empty"
                 >Aún no tienes vistas guardadas. Filtra el calendario y pulsa «Guardar vista».</p
@@ -223,6 +205,6 @@ const summary = (v) =>
                     >Guardar vista</button
                 >
             </form>
-        </div>
+        </PopoverPanel>
     </div>
 </template>

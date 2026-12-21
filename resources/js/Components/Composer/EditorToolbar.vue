@@ -42,7 +42,7 @@ const hashtags = computed(() => countHashtags(form.text));
             >
             <EmojiPicker
                 :open="emojiOpen"
-                :return-focus-to="emojiButton"
+                :trigger="emojiButton"
                 @pick="(c) => emit('emoji', c)"
                 @close="emojiOpen = false"
             />

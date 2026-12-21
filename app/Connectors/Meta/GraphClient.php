@@ -74,13 +74,12 @@ class GraphClient
     }
 
     /** @param \Closure(PendingRequest): Response $call */
-    private function send(\Closure $call, bool $read = false): array
+    protected function send(\Closure $call, bool $read = false): array
     {
         try {
             $response = $call(Http::timeout((int) config('social.http_timeout', 15))->acceptJson());
         } catch (ConnectionException) {
-            // Puede que Meta haya recibido la peticion: el reintento consulta antes de publicar.
-            throw new TransientPublishException('No se pudo contactar con Meta (tiempo agotado o red).', 'red');
+            throw $this->unreachable();
         }
 
         return $this->parse($response, $read);
@@ -98,19 +97,32 @@ class GraphClient
         $error = $json['error'] ?? [];
         $code = (int) ($error['code'] ?? 0);
         $sub = (int) ($error['error_subcode'] ?? 0);
-        $message = (string) ($error['error_user_msg'] ?? $error['message'] ?? 'respuesta inesperada');
 
         if ($read) {
             Log::debug('meta.read_error', ['status' => $response->status(), 'code' => $code, 'subcode' => $sub]);
         } else {
-            Log::warning('meta.publish_error', ['status' => $response->status(), 'code' => $code, 'subcode' => $sub]);
+            Log::warning($this->logEvent(), ['status' => $response->status(), 'code' => $code, 'subcode' => $sub]);
         }
 
-        throw $this->exceptionFor($response, $code, $sub, $message);
+        throw $this->exceptionFor($response, $code, $sub, $error);
     }
 
-    private function exceptionFor(Response $response, int $code, int $sub, string $message): ConnectorException
+    /** Puede que Meta haya recibido la peticion: el reintento consulta antes de publicar. */
+    protected function unreachable(): ConnectorException
     {
+        return new TransientPublishException('No se pudo contactar con Meta (tiempo agotado o red).', 'red');
+    }
+
+    protected function logEvent(): string
+    {
+        return 'meta.publish_error';
+    }
+
+    /** @param  array<string, mixed>  $error */
+    protected function exceptionFor(Response $response, int $code, int $sub, array $error): ConnectorException
+    {
+        $message = (string) ($error['error_user_msg'] ?? $error['message'] ?? 'respuesta inesperada');
+
         if (GraphErrors::needsReconnect($code)) {
             return new ReconnectRequiredException('Meta rechazo las credenciales ('.$message.'). Reconecta la cuenta.');
         }
@@ -133,18 +145,18 @@ class GraphClient
             return new TransientPublishException('La media aun no esta lista para publicarse en Instagram.', 'media_no_lista');
         }
 
-        if (in_array($code, [3, 10, 200, 299], true) || str_starts_with($message, '(#10)') || str_starts_with($message, '(#200)')) {
+        if (GraphErrors::isPermission($code, $message)) {
             return new PermanentPublishException('Faltan permisos en Meta para publicar ('.$message.'). Revisa los permisos concedidos y vuelve a conectar la cuenta.', 'permisos');
         }
 
-        if ($response->serverError() || in_array($code, [1, 2], true)) {
+        if ($response->serverError() || GraphErrors::isUnavailable($code)) {
             return new TransientPublishException('Meta no esta disponible temporalmente ('.$message.').', 'meta_no_disponible');
         }
 
         return new PermanentPublishException('Meta rechazo la publicacion: '.$message, 'rechazada');
     }
 
-    private function url(string $path): string
+    protected function url(string $path): string
     {
         return 'https://graph.facebook.com/'.($this->version ?? config('social.meta.graph_version', 'v23.0')).'/'.ltrim($path, '/');
     }

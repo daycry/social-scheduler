@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * Cliente HTTP de la Threads API (host `social.threads.graph_host`, `graph.threads.com`; versionado `social.threads.api_version`).
- * Propio y separado de `GraphClient` (T1): comparte con el solo la tabla de codigos de credencial y de limite (`GraphErrors`).
+ * Propio y separado de `GraphClient` (T1): comparte con el solo la tabla de codigos (`GraphErrors`).
  *
  * El token viaja como documenta Meta: en el CUERPO en los POST y en la query en los GET (nunca se registra). Con `THREADS_TOKEN_HEADER=true`
  * va en `Authorization: Bearer` (fuera de la URL y de los registros de proxy); la documentacion no lo describe, asi que es opt-in hasta
@@ -127,7 +127,7 @@ class ThreadsClient
             return new TransientPublishException('Threads limito temporalmente las peticiones ('.$message.').', 'rate_limit');
         }
 
-        if (in_array($code, [3, 10, 200, 299], true) || str_starts_with($message, '(#10)') || str_starts_with($message, '(#200)')) {
+        if (GraphErrors::isPermission($code, $message)) {
             // Un rechazo de permisos puede ser de la CUENTA (el token no tiene el permiso: codigo 10, o 3/200/299 que nombran el permiso)
             // o de UN objeto concreto (publicacion borrada, ajena o no visible). Solo el primero justifica retirar el scope y pedir reconectar.
             if (self::aboutObject($code, $message)) {
@@ -137,7 +137,7 @@ class ThreadsClient
             return new PermanentPublishException('Faltan permisos en Threads para publicar ('.$message.'). Revisa los permisos concedidos y vuelve a conectar la cuenta.', 'permisos');
         }
 
-        if ($response->serverError() || in_array($code, [1, 2], true)) {
+        if ($response->serverError() || GraphErrors::isUnavailable($code)) {
             return new TransientPublishException('Threads no esta disponible temporalmente ('.$message.').', 'threads_no_disponible');
         }
 

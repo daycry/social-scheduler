@@ -9,6 +9,7 @@ use App\Models\Studio\DesignLink;
 use App\Models\Studio\DesignShare;
 use App\Models\User;
 use App\Notifications\StudioDesignActivity;
+use App\Services\ServiceThrottle;
 use App\Support\Ownership;
 use App\Support\PublicId;
 use Illuminate\Support\Carbon;
@@ -116,6 +117,7 @@ class StudioCollab
     public function share(User $actor, Design $design, mixed $email, mixed $role): ?DesignShare
     {
         $this->authorize($actor, $design, 'manage');
+        ServiceThrottle::hit($actor, 'studio-shares', (int) config('rate_limits.groups.studio-shares'));
         $data = validator(['email' => $email, 'role' => $role], ['email' => ['required', 'string', 'email', 'max:255'], 'role' => ['required', 'in:'.implode(',', self::ROLES)]],
             ['email.required' => 'Indica el email de la persona.', 'email.email' => 'Indica un email válido.', 'role.in' => 'El rol debe ser lector, comentarista o editor.'])->validate();
         $guest = User::query()->where('email', Str::lower(trim($data['email'])))->whereNotNull('email_verified_at')->first();
@@ -224,6 +226,7 @@ class StudioCollab
     public function createLink(User $actor, Design $design, mixed $role, mixed $expiresAt = null): array
     {
         $this->authorize($actor, $design, 'manage');
+        ServiceThrottle::hit($actor, 'studio-links', (int) config('rate_limits.groups.studio-links'));
         $data = validator(['role' => $role, 'expires_at' => $expiresAt], ['role' => ['required', 'in:'.implode(',', self::LINK_ROLES)], 'expires_at' => ['nullable', 'date', 'after:now', 'before:'.now()->addYear()->toDateTimeString()]],
             ['role.in' => 'Un enlace solo puede ser de lectura o de comentario.', 'expires_at.after' => 'La caducidad debe ser futura.', 'expires_at.before' => 'La caducidad no puede superar un año.', 'expires_at.date' => 'Indica una fecha de caducidad válida.'])->validate();
 

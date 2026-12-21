@@ -343,6 +343,23 @@ test('Colaboración: validación y límite de la creación de enlaces', function
     $this->postJson($this->base.'/links', ['role' => 'reader'])->assertStatus(429);
 });
 
+// N-SG-11: el límite vive en el servicio, así que MCP no lo esquiva y comparte el cupo con la web y la API.
+test('Colaboración: compartir y crear enlaces por MCP tienen el mismo límite por minuto que en la web y la API', function (string $path, array $web, array $mcp) {
+    config(['rate_limits.groups.studio-shares' => 2, 'rate_limits.groups.studio-links' => 2]);
+    $key = $this->mcpKey($this->owner);
+    $call = fn () => $this->callTool($key, 'manage_design_collaboration', ['design_id' => $this->design->uuid] + $mcp);
+
+    expect($call()[0])->toBeFalse()->and($call()[0])->toBeFalse();
+    [$isError, $message] = $call();
+    expect($isError)->toBeTrue()->and($message)->toContain('Demasiadas peticiones');
+    $this->actingAs($this->owner)->postJson($this->base.$path, $web)->assertTooManyRequests();
+    // Otra persona no gasta ese cupo, tampoco sobre un diseño que no puede gestionar.
+    expect($this->callTool($this->mcpKey($this->stranger), 'manage_design_collaboration', ['design_id' => $this->design->uuid] + $mcp)[1])->not->toContain('Demasiadas');
+})->with([
+    'compartir' => ['/shares', ['email' => 'nadie@example.test', 'role' => 'reader'], ['action' => 'share', 'email' => 'nadie@example.test', 'role' => 'reader']],
+    'enlace' => ['/links', ['role' => 'reader'], ['action' => 'create_link', 'link_role' => 'reader']],
+]);
+
 test('Colaboración: un enlace de comentario permite comentar con nombre y uno de lectura no', function () {
     $this->actingAs($this->owner);
     $read = $this->postJson($this->base.'/links', ['role' => 'reader'])->json('link.token');

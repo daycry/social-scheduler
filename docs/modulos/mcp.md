@@ -30,7 +30,7 @@ El flash temporal de la key creada se cifra explícitamente antes de persistirlo
 
 La cuenta de la key debe tener el correo verificado: si no lo tiene (o cambia de dirección y aún no la ha verificado), `/mcp` y `api/v1` responden 403 en JSON con el motivo (`RequireVerifiedEmail`, alias `verified.api`).
 
-Límites: `throttle:mcp-ip` (120/min, antes de auth, frena la adivinación de keys) y `throttle:mcp` (60/min por key).
+Límites: `throttle:mcp-ip` (120/min, antes de auth, frena la adivinación de keys) y `throttle:mcp` (60/min por key). Algunas acciones tienen además su propio cupo por usuario, el mismo que en la web y la API (`ServiceThrottle`): publicar ahora y responder comentarios (30/min), compartir un diseño y crear un enlace (10/min), y subir tipografías (20/min).
 
 ## Autorización OAuth 2.1 (sin API key)
 

@@ -333,6 +333,7 @@ class InboxService
     public function reply(User $user, InboxComment $comment, string $text): InboxComment
     {
         $this->assertOwns($user, $comment);
+        ServiceThrottle::hit($user, 'inbox-reply', (int) config('rate_limits.limits')['inbox.reply']);
         $text = trim($text);
         $max = (int) config('social.inbox.reply_max_chars', 2200);
         if ($text === '' || mb_strlen($text) > $max) {

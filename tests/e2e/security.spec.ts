@@ -391,7 +391,7 @@ test.describe('passkey · alta, login y avisos', () => {
         await page.goto('/profile');
         const correo = page.getByLabel('Correo electrónico', { exact: true });
         await expect(correo).not.toBeEditable();
-        await page.getByRole('button', { name: 'Guardar', exact: true }).first().click();
+        await page.locator('form', { has: correo }).getByRole('button', { name: 'Guardar', exact: true }).click();
         await expect(page.getByText('Guardado.')).toBeVisible();
         await shot(page, info, 'perfil-correo-sin-confirmar');
 

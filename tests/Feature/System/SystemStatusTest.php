@@ -147,7 +147,7 @@ test('SystemStatus: the navigation permission follows the same verified server a
 
 test('SystemStatus: changing a profile to an operator address does not bypass email verification', function () {
     $user = User::factory()->create();
-    $this->actingAs($user)->patch(route('profile.update'), [
+    $this->actingAs($user)->withSession(['auth.password_confirmed_at' => time()])->patch(route('profile.update'), [
         'name' => $user->name, 'email' => 'operator@example.test', 'is_admin' => true,
     ])->assertSessionHasNoErrors();
     expect($user->fresh()->email_verified_at)->toBeNull()

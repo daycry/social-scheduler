@@ -149,3 +149,13 @@ it('el nocturno trae el modelo de imagen y ejecuta el audio y video dentro del c
         ->and($native->pluck('continue-on-error')->filter())->toBeEmpty()
         ->and(file_get_contents(base_path('scripts/ci/delegated-cgroup.sh')))->toContain('MemoryMax=3G', 'MemorySwapMax=0', 'Delegate=yes');
 });
+
+it('Pint tiene su propio job y composer check pasa las comprobaciones estaticas de la CI', function () {
+    $jobs = ciWorkflow('ci')['jobs'];
+    $runs = fn (string $job) => collect($jobs[$job]['steps'])->pluck('run')->implode("\n");
+    $check = implode("\n", json_decode(File::get(base_path('composer.json')), true)['scripts']['check']);
+
+    expect($runs('pint'))->toContain('vendor/bin/pint --test')
+        ->and($runs('php'))->not->toContain('pint')
+        ->and($check)->toContain('pint --test', 'npm run lint', 'npm run format:check', 'npm run typecheck');
+});

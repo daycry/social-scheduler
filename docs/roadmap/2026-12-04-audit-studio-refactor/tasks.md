@@ -721,14 +721,14 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 - [ ] Ninguna función global de test vive en un fichero de test.
 - [ ] Los tests con estado compartido están en el grupo `serial`.
 - [ ] La CI ejecuta la suite en paralelo y luego el grupo `serial`.
-- [ ] Pint corre en un job propio.
+- [x] Pint corre en un job propio.
 
 **Subtareas**
 - [ ] Mover funciones globales a `tests/Support`
 - [ ] Marcar el grupo `serial`
 - [ ] Ajustar la CI y medir
 
-**Notas (2026-12-21)**: Rama `fix/procesos-auditoria`. No hace falta grupo `serial`: cada proceso tiene su carpeta temporal y su entorno, y la suite entera pasa en paralelo (5.583 aprobados, 9 omitidos, PHP 8.3 y 8.5). `wfSig()`, la única función que usaban dos ficheros, está en `tests/Pest.php`. Pendiente: medir en la CI y sacar Pint a su propio job.
+**Notas (2026-12-21)**: Rama `fix/procesos-auditoria`. No hace falta grupo `serial`: cada proceso tiene su carpeta temporal y su entorno, y la suite entera pasa en paralelo (5.583 aprobados, 9 omitidos, PHP 8.3 y 8.5). `wfSig()`, la única función que usaban dos ficheros, está en `tests/Pest.php`. Pint tiene su propio job (`pint`). Pendiente: medir en la CI.
 
 ### T-26 — Saltar la suite en PR solo de documentación
 
@@ -812,7 +812,7 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-29 — Comando único de verificación local
 
 - **Descripción**: No hay un comando ni un hook que diga qué ejecutar antes del PR, y `composer test` agota la memoria.
-- **Estado**: borrador
+- **Estado**: en-progreso
 - **Clase**: proceso (sin código de aplicación)
 - **Origen**: PR-11
 - **Tiempo humano**: est. 2h · real —
@@ -826,14 +826,16 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 - **Verificación**: `composer check` y `composer test` terminan en local sin opciones extra.
 
 **Criterios de aceptación**
-- [ ] `composer test` funciona con el límite de memoria en `phpunit.xml`.
-- [ ] `composer check` ejecuta Pint, lint, formato y typecheck.
+- [x] `composer test` funciona con el límite de memoria en `phpunit.xml`.
+- [x] `composer check` ejecuta Pint, lint, formato y typecheck.
 - [ ] `CLAUDE.md` dice qué ejecutar antes de abrir un PR.
 - [ ] Un `pre-push` versionado llama a `composer check`.
 
 **Subtareas**
-- [ ] Script y límite de memoria
+- [x] Script y límite de memoria
 - [ ] Hook y documentación
+
+**Notas (2026-12-22)**: Rama `fix/procesos-auditoria`. `composer check` existe y está documentado en `docs/guias/testing.md`. Sin hook `pre-push`, por decisión de la revisión. Pendiente: la línea de `CLAUDE.md`.
 
 ### T-30 — ESLint y Prettier sobre todo el JavaScript
 

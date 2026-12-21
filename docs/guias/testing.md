@@ -50,12 +50,17 @@ Con 2 workers el reparto es por ficheros, y `a11y.spec.ts` (66 casos) domina; co
   - Si un test cambia el entorno (`putenv`, `$_ENV`, `$_SERVER`), lo restaura.
   - `Storage::fake` aísla los discos por proceso **solo con `--parallel`**: no lances dos suites en serie a la vez sobre la misma carpeta.
 
+## Antes de abrir una PR
+
+`composer check` ejecuta en local las comprobaciones estáticas de la CI: Pint, `npm run lint`, `npm run format:check` y `npm run typecheck`. No modifica ningún fichero y se detiene en el primer fallo. Los tests van aparte (`composer test`).
+
 ## CI (`.github/workflows/`)
 
 | Workflow / job | Cuándo | Qué ejecuta |
 |---|---|---|
 | `ci.yml` · `changes` | PR y push a `main` | `scripts/ci/docs-only.sh`: dice si la PR solo toca documentación |
-| `ci.yml` · `php` | ídem | `vendor/bin/pint --test` y Pest completo en paralelo (`composer test -- --parallel --processes=4`); caché de `vendor` |
+| `ci.yml` · `pint` | ídem | `vendor/bin/pint --test` |
+| `ci.yml` · `php` | ídem | Pest completo en paralelo (`composer test -- --parallel --processes=4`); caché de `vendor` |
 | `ci.yml` · `node` | ídem | `npm run test:unit` (incluye el arnés E2E) y `npm run build`; instala `ffmpeg` |
 | `ci.yml` · `node-browser` | ídem | `npm run test:browser` con Chromium (`scripts/ci/chromium-install.sh`, con caché del navegador por versión de Playwright y de los paquetes de apt) y `ffmpeg` |
 | `ci.yml` · `typecheck` | ídem | `npm run typecheck` comprueba Playwright con `tsc`, genera los tipos de rutas con Ziggy y ejecuta `vue-tsc` con `checkJs` sobre el alcance de `tsconfig.frontend.json` |
@@ -65,7 +70,7 @@ Con 2 workers el reparto es por ficheros, y `a11y.spec.ts` (66 casos) domina; co
 | `ci.yml` · `audit` | ídem | `composer audit --locked` y `npm audit --omit=dev`. Corre también en las PR de documentación |
 | `ci.yml` · `tests` | ídem | agregador: pasa si pasan todos los anteriores; es el **check requerido** de `main` |
 | `nightly.yml` · `e2e` | cron diario 02:17 UTC y a mano | `npx playwright test --shard=i/4` en matriz (`E2E_WORKERS=2`), con el modelo de quitar fondo y el worker de audio y vídeo en su cgroup (`E2E_AV_CGROUP=1`); sube `storage/framework/testing/t43/` y `test-results/` como artefacto si falla |
-| `nightly.yml` · `native-av` | cron diario 02:17 UTC y a mano | dentro de un cgroup delegado de 3 GiB (`scripts/ci/delegated-cgroup.sh`), `test_av_linux.py` y `STUDIO_AV_NATIVE_TEST=1 php artisan test --filter=StudioAv` con ffmpeg, Chromium (con caché) y el runtime del estudio: los 8 casos nativos MP4/GIF (más el sondeo de 51 MB del dataset MCP); falla si queda alguno omitido; sube logs y `storage/framework/testing/` si falla |
+| `nightly.yml` · `native-av` | cron diario 02:17 UTC y a mano | dentro de un cgroup delegado de 3 GiB (`scripts/ci/delegated-cgroup.sh`), `test_av_linux.py` y `STUDIO_AV_NATIVE_TEST=1 php artisan test --filter=StudioAv` con ffmpeg, Chromium (con caché) y el runtime del estudio: los 8 casos nativos MP4/GIF (más el sondeo de 51 MB del dataset MCP); `scripts/ci/none-skipped.sh` falla si el informe JUnit de Pest o el resumen de `unittest` tienen algún omitido o ningún test; sube logs y `storage/framework/testing/` si falla |
 
 - Una ejecución por commit: `push` solo a `main` (las ramas se prueban por su PR) y `concurrency` cancela las ejecuciones obsoletas de la misma rama/PR (en `main` no cancela). Cada job lleva `timeout-minutes`. Todos usan el PHP de producción (`PHP_VERSION` al principio de cada workflow).
 - **PR solo de documentación:** si todos los ficheros son `.md` o imágenes de `docs/` y ningún test los nombra, los jobs se omiten y `tests` pasa. Un push a `main` ejecuta siempre todo, porque `deploy.sh` se fía del check de ese commit.

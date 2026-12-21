@@ -58,6 +58,14 @@ test.afterEach(async ({}, info) => {
     cleanMedia(email);
 });
 
+/** Guarda el acceso y espera su respuesta: la red puede seguir «inactiva» un instante tras el clic y `settle` volvería antes de tiempo. */
+async function saveAccess(page: Page) {
+    const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith('/access'));
+    await page.getByTestId('access-save').click();
+    await saved;
+    await settle(page);
+}
+
 test('E2E-15 · Sitios: construir, previsualizar, publicar, editar sin tocar lo publicado, proteger y revocar', { tag: '@responsive' }, async ({ page, browser }, info) => {
     test.setTimeout(240_000);
     const w = watch(page);
@@ -239,8 +247,7 @@ test('E2E-15 · Sitios: construir, previsualizar, publicar, editar sin tocar lo 
     // 6) Proteger con contraseña.
     await page.getByTestId('access-mode').selectOption('password');
     await page.getByTestId('access-password').fill('clave-e2e-segura');
-    await page.getByTestId('access-save').click();
-    await settle(page);
+    await saveAccess(page);
     await expect(page.getByTestId('flash')).toContainText('Acceso actualizado');
     const gate = (await pub.goto(`/s/${slug}`))!;
     expect(gate.status()).toBe(401);
@@ -258,8 +265,7 @@ test('E2E-15 · Sitios: construir, previsualizar, publicar, editar sin tocar lo 
 
     // 7) Por enlace con token: cambiar el modo cierra la sesión; el token se canjea sin quedar en la URL; revocar es inmediato.
     await page.getByTestId('access-mode').selectOption('token');
-    await page.getByTestId('access-save').click();
-    await settle(page);
+    await saveAccess(page);
     expect((await pub.goto(`/s/${slug}/contacto`))!.status()).toBe(403);
     await page.getByTestId('token-label').fill('Cliente E2E');
     await page.getByTestId('token-create').click();
@@ -290,8 +296,7 @@ test('E2E-15 · Sitios: construir, previsualizar, publicar, editar sin tocar lo 
     // 8) Despublicar: 404 inmediato.
     await page.getByTestId('access-mode').selectOption('public');
     await page.getByTestId('access-noindex').check();
-    await page.getByTestId('access-save').click();
-    await settle(page);
+    await saveAccess(page);
     const noindexed = await pub.goto(`/s/${slug}`);
     expect(noindexed!.status()).toBe(200);
     await expect(pub.locator('meta[name=robots]')).toHaveAttribute('content', 'noindex, nofollow');

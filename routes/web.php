@@ -42,6 +42,7 @@ use App\Http\Controllers\Studio\StudioThumbnailController;
 use App\Http\Controllers\SystemStatusController;
 use App\Http\Controllers\WebhookController;
 use App\Http\Middleware\AuditResourceFailure;
+use App\Http\Middleware\ConfirmEmailChange;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -230,7 +231,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
-    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::patch('/profile', [ProfileController::class, 'update'])->middleware(ConfirmEmailChange::class)->name('profile.update');
+    Route::get('/profile/email', [ProfileController::class, 'changeEmail'])->middleware('password.confirm')->name('profile.email');
     Route::patch('/profile/theme', [ProfileController::class, 'updateTheme'])->name('profile.theme');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
     Route::patch('/profile/shortcuts', [GettingStartedController::class, 'shortcuts'])->name('profile.shortcuts');

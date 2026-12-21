@@ -376,6 +376,36 @@ test.describe('passkey · alta, login y avisos', () => {
         await shot(page, info, 'e2e-06-passkey-borrada');
     });
 
+    test('passkey · confirma la identidad para cambiar el correo y vuelve al campo', { tag: '@responsive' }, async ({ page, context }, info) => {
+        await sinAutocompletado(page);
+        await virtualAuthenticator(context, page);
+        await loginAs(page, user);
+        await confirmPassword(page, user.password);
+        await page.goto('/profile');
+        await addPasskey(page, 'Portátil', 'Añadir passkey');
+        await expect(page.getByRole('list', { name: 'Tus passkeys' }).getByText('Portátil')).toBeVisible();
+
+        // Sesión nueva, sin confirmar: el correo es de solo lectura y el nombre se guarda sin pedir nada.
+        await logout(page);
+        await loginAs(page, user);
+        await page.goto('/profile');
+        const correo = page.getByLabel('Correo electrónico', { exact: true });
+        await expect(correo).not.toBeEditable();
+        await page.getByRole('button', { name: 'Guardar', exact: true }).first().click();
+        await expect(page.getByText('Guardado.')).toBeVisible();
+        await shot(page, info, 'perfil-correo-sin-confirmar');
+
+        await page.getByRole('button', { name: 'Cambiar correo' }).click();
+        await page.waitForURL(/\/confirm-password/);
+        await shot(page, info, 'confirmar-identidad-passkey');
+        await page.getByRole('button', { name: 'Usar una passkey' }).click();
+        await page.waitForURL(/\/profile\?email=change$/);
+        await expect(correo).toBeEditable();
+        await expect(correo).toBeFocused();
+        await expectNoOverflow(page);
+        await shot(page, info, 'perfil-correo-confirmado');
+    });
+
     test('passkey · el autocompletado de /login entra solo o, si no, con el botón (E2E-05/E2E-06)', async ({ page, context }) => {
         const autenticador = await virtualAuthenticator(context, page);
         await loginAs(page, user);

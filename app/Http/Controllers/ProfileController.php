@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Auth\SocialLoginController;
 use App\Http\Requests\Auth\ConfirmPasswordRequest;
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Services\Auth\ProfileUpdate;
 use App\Services\TwoFactor\TotpService;
 use App\Support\EncryptedHistory;
 use App\Support\PasswordConfirmation;
@@ -67,7 +68,7 @@ class ProfileController extends Controller
                 ];
             })->all(),
             // Passkeys: solo lo que pinta la lista (nada de credential_id, clave publica ni contador). `confirmed` dice si
-            // el alta/renombrado/borrado pasan ya por `password.confirm` o hay que pedir la contrasena antes (sin 423 visible).
+            // el alta/renombrado/borrado (y el cambio de correo) pasan ya por `password.confirm` o hay que confirmar antes (sin 423 visible).
             'passkeys' => [
                 'confirmed' => $passwordConfirmed,
                 'items' => $user->passkeys()->orderBy('created_at')->orderBy('id')->get(['id', 'uuid', 'name', 'created_at', 'last_used_at'])
@@ -84,17 +85,17 @@ class ProfileController extends Controller
     /**
      * Update the user's profile information.
      */
-    public function update(ProfileUpdateRequest $request): RedirectResponse
+    public function update(ProfileUpdateRequest $request, ProfileUpdate $profile): RedirectResponse
     {
-        $request->user()->fill($request->validated());
-
-        if ($request->user()->isDirty('email')) {
-            $request->user()->email_verified_at = null;
-        }
-
-        $request->user()->save();
+        $profile->apply($request->user(), $request->validated(), $request->ip());
 
         return Redirect::route('profile.edit');
+    }
+
+    /** Pide confirmar la identidad (la ruta va tras `password.confirm`) y vuelve al perfil, al campo del correo. */
+    public function changeEmail(): RedirectResponse
+    {
+        return Redirect::route('profile.edit', ['email' => 'change']);
     }
 
     public function updateTheme(Request $request): RedirectResponse

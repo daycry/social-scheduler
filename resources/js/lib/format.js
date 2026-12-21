@@ -25,6 +25,14 @@ export function createDateFormatter(timeZone, options, fallback = '') {
 }
 
 /**
+ * Fecha `YYYY-MM-DD` de un instante en una zona (o en la del navegador si no hay).
+ * @param {string | null | undefined} timeZone
+ * @param {Date} [instant]
+ */
+export const dateIn = (timeZone, instant = new Date()) =>
+    new Intl.DateTimeFormat('en-CA', { timeZone: timeZone || undefined, year: 'numeric', month: '2-digit', day: '2-digit' }).format(instant);
+
+/**
  * Último segundo del día `YYYY-MM-DD` en una zona, en UTC (ISO). Sin zona válida se usa la del navegador.
  * @param {string} day
  * @param {string | null | undefined} timeZone

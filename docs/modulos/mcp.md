@@ -17,7 +17,7 @@ El aviso de la página confirma la creación y la revocación de una API key. Al
 | Auditoría | `app/Services/AuditLog.php`, tabla `audit_logs` |
 
 ```php
-Mcp::web('/mcp', SchedulerServer::class)->middleware(['auth:sanctum', 'throttle:mcp']);
+Mcp::web('/mcp', SchedulerServer::class)->middleware(['auth:sanctum', 'verified.api', 'throttle:mcp']);
 ```
 
 ## Autenticación
@@ -25,6 +25,8 @@ Mcp::web('/mcp', SchedulerServer::class)->middleware(['auth:sanctum', 'throttle:
 El Bearer es una API key personal con prefijo `msk_`, creada a mano en **API keys** o emitida por el flujo OAuth de la sección siguiente. Sanctum corre con `guard=[]`: una sesión web **no** autentica `/mcp`. La key se muestra una sola vez al crearla; en la base solo queda el hash. Caduca a los 365 días por defecto (`MCP_KEY_DEFAULT_DAYS`) con tope de 730 (`MCP_KEY_MAX_DAYS`). Crear y revocar quedan en `audit_logs` sin el secreto.
 
 El flash temporal de la key creada se cifra explícitamente antes de persistirlo en la sesión, también con `SESSION_ENCRYPT=false`. Solo se descifra para mostrar `newKey`; un flash antiguo o manipulado se descarta. Las regresiones usan el handler de sesiones de BD y comprueban que el bearer no aparece en el payload decodificado, se muestra una vez y conserva la revocación.
+
+La cuenta de la key debe tener el correo verificado: si no lo tiene (o cambia de dirección y aún no la ha verificado), `/mcp` y `api/v1` responden 403 en JSON con el motivo (`RequireVerifiedEmail`, alias `verified.api`).
 
 Límites: `throttle:mcp-ip` (120/min, antes de auth, frena la adivinación de keys) y `throttle:mcp` (60/min por key).
 

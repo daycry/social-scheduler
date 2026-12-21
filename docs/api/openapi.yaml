@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Social Scheduler API v1
   version: 1.0.0
-  description: "API v1 única de la aplicación (publicaciones, marcas, cuentas, media, buzón, informes, estadísticas, SmartLinks, sitios, diseños nativos por marca, IA, Canva y flujo de trabajo). Convenciones comunes: la marca va siempre en la ruta (`/brands/{brand}/…`), los recursos se identifican con UUID y los listados nuevos usan cursores opacos (`limit`, `cursor`, `has_more`, `next_cursor`), los errores son JSON (`message` y, en validación, `errors`) y el 429 va en castellano con `Retry-After`. Contrato de diseños nativos por marca, IA, Canva, publicaciones y flujo de trabajo (aprobaciones, series, lotes, colaboradores, publicación manual y reintento). UI y MCP usan los mismos servicios. Las exportaciones identifican una revisión concreta."
+  description: "API v1 única de la aplicación (publicaciones, marcas, cuentas, media, buzón, informes, estadísticas, SmartLinks, sitios, diseños nativos por marca, IA, Canva y flujo de trabajo). Convenciones comunes: la marca va siempre en la ruta (`/brands/{brand}/…`), los recursos se identifican con UUID y los listados nuevos usan cursores opacos (`limit`, `cursor`, `has_more`, `next_cursor`), los errores son JSON (`message` y, en validación, `errors`) y el 429 va en castellano con `Retry-After`. La cuenta de la clave debe tener el correo verificado: si no, cualquier operación responde 403 con el motivo en `message`. Contrato de diseños nativos por marca, IA, Canva, publicaciones y flujo de trabajo (aprobaciones, series, lotes, colaboradores, publicación manual y reintento). UI y MCP usan los mismos servicios. Las exportaciones identifican una revisión concreta."
 servers:
   - url: /api/v1
 security:

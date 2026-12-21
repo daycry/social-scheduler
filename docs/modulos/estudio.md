@@ -87,7 +87,7 @@ El listado de carpetas incluye `designs_count` (diseños activos) y el borrado d
 
 En las pestañas de colaboración, las flechas mueven el foco y cambian de panel. Inicio y Fin llevan a la primera y la última pestaña. Tab entra en la pestaña seleccionada.
 
-Roles `reader`, `commenter` y `editor` por invitación por email a un usuario registrado, o enlaces de lectura o comentario con token revocable (SHA-256 en base de datos, caducidad opcional de hasta un año). Comentarios en hilo, historial de versiones con restauración y copia propia. No hay edición en tiempo real: un conflicto se resuelve recargando o guardando como copia. Los invitados no exportan ni aplican el kit; solo el propietario. Sin acceso la respuesta es 404; con acceso insuficiente, 403. API: `/api/v1/designs/{design}/shares|links|comments|versions|copies`; MCP: `manage_design_collaboration`.
+Roles `reader`, `commenter` y `editor` por invitación por email a un usuario registrado y con el correo verificado (sin verificar, la invitación no concede nada y un acceso previo queda en suspenso), o enlaces de lectura o comentario con token revocable (SHA-256 en base de datos, caducidad opcional de hasta un año). Comentarios en hilo, historial de versiones con restauración y copia propia. No hay edición en tiempo real: un conflicto se resuelve recargando o guardando como copia. Los invitados no exportan ni aplican el kit; solo el propietario. Sin acceso la respuesta es 404; con acceso insuficiente, 403. API: `/api/v1/designs/{design}/shares|links|comments|versions|copies`; MCP: `manage_design_collaboration`.
 
 ## Tipografías (T-10)
 

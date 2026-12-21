@@ -6,6 +6,7 @@ use App\Http\Controllers\HealthController;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LimitStudioDatasetPayload;
 use App\Http\Middleware\McpGuard;
+use App\Http\Middleware\RequireVerifiedEmail;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\TrustProxiesFromConfig;
 use App\Services\Studio\StudioAudioProbeUnavailable;
@@ -54,6 +55,8 @@ return Application::configure(basePath: dirname(__DIR__))
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
         ]);
+
+        $middleware->alias(['verified.api' => RequireVerifiedEmail::class]);
 
         // Detras de un proxy TLS (ngrok) route() generaria http:// y el redirect_uri de OAuth no
         // coincidiria. Los proxies salen de config('app.trusted_proxies') (TRUSTED_PROXIES) en cada

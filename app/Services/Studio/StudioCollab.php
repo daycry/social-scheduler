@@ -59,7 +59,7 @@ class StudioCollab
             return ['role' => null, 'can_approve' => false];
         }
 
-        $sharedRole = DesignShare::query()->where('design_id', $design->id)->where('user_id', $user->id)->value('role');
+        $sharedRole = DesignShare::query()->inForceFor($user->id)->where('design_id', $design->id)->value('role');
         $approver = BrandCollaborator::query()->approverFor($user->id)
             ->where('brand_id', $design->brand_id)->where('owner_id', $design->user_id)->exists();
 
@@ -112,13 +112,13 @@ class StudioCollab
             ->map(fn (DesignShare $share) => $this->presentShare($share))->all();
     }
 
-    /** Respuesta uniforme: nada distingue un email registrado de uno que no lo está (devuelve null y no crea nada). */
+    /** Respuesta uniforme: nada distingue un email registrado y verificado de uno que no lo está (devuelve null y no crea nada). */
     public function share(User $actor, Design $design, mixed $email, mixed $role): ?DesignShare
     {
         $this->authorize($actor, $design, 'manage');
         $data = validator(['email' => $email, 'role' => $role], ['email' => ['required', 'string', 'email', 'max:255'], 'role' => ['required', 'in:'.implode(',', self::ROLES)]],
             ['email.required' => 'Indica el email de la persona.', 'email.email' => 'Indica un email válido.', 'role.in' => 'El rol debe ser lector, comentarista o editor.'])->validate();
-        $guest = User::query()->where('email', Str::lower(trim($data['email'])))->first();
+        $guest = User::query()->where('email', Str::lower(trim($data['email'])))->whereNotNull('email_verified_at')->first();
         if ($guest === null || $guest->id === $actor->id) {
             return null;
         }
@@ -171,6 +171,9 @@ class StudioCollab
     /** Diseños que otros usuarios han compartido con este usuario (no archivados), del más reciente al más antiguo. */
     public function sharedWith(User $user): array
     {
+        if (! $user->hasVerifiedEmail()) {
+            return [];
+        }
         $brandGrants = BrandCollaborator::query()->approverFor($user->id)->select(['id', 'brand_id', 'owner_id']);
 
         return Design::withoutUserScope()

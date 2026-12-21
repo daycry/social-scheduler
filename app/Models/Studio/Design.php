@@ -76,7 +76,7 @@ class Design extends Model
 
         return parent::resolveRouteBindingQuery($query->withoutGlobalScope(UserScope::class), $value, $field)
             ->where(fn (Builder $scope) => $scope->where($this->qualifyColumn('user_id'), $userId)
-                ->orWhereIn($this->qualifyColumn('id'), DesignShare::query()->where('user_id', $userId)->select('design_id'))
+                ->orWhereIn($this->qualifyColumn('id'), DesignShare::query()->inForceFor((int) $userId)->select('design_id'))
                 ->orWhereExists(self::brandApproverGrant((int) $userId)->selectRaw('1')));
     }
 }

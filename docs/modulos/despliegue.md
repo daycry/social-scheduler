@@ -294,8 +294,8 @@ T-104 añade la tabla `studio_ai_deleted_brand_usage`. Ejecuta las migraciones a
 La CI estuvo 6 días en rojo en `main` sin verse (A-02). Guía: [`deploy/github/README.md`](../../deploy/github/README.md).
 
 - `bash deploy/github/protect-main.sh` (lo ejecuta el usuario con permisos de administrador; `--dry-run` primero) deja `main` con PR obligatoria (también para administradores: `ENFORCE_ADMINS=true`; para un hotfix, `ENFORCE_ADMINS=false` o `--revert`), check requerido `tests` (se muestra como `CI / tests`: workflow `CI`, job agregador `tests`) y rama al día. Es idempotente, imprime lo que va a hacer y pide confirmación explícita; `--revert` la quita.
-- **Estructura de la CI (T-15).** `.github/workflows/ci.yml` corre solo en `pull_request` y en `push` a `main` (una ejecución por commit), con `concurrency` por rama/PR (cancela las obsoletas; en `main` no cancela) y `timeout-minutes` en cada job. Jobs en paralelo: `php` (Pint y Pest; caché de `vendor` por `composer.lock`), `node` (`npm run test:unit`, sin navegador, y `npm run build`), `node-browser` (`npm run test:browser` con Chromium cacheado), `typecheck` (`npm run typecheck`), `studio-runtime` (todos los `tests/studio_runtime/test_*.py`; los de cgroup, `test_av_linux.py`, se omiten solos porque exigen `STUDIO_AV_CGROUP_TEST=1` en un cgroup delegado), `openapi` (`@redocly/cli@2.77.0 lint --extends minimal` sobre `docs/api/openapi.yaml`), `audit` (`composer audit --locked` y `npm audit --omit=dev`) y el agregador **`tests`** (el check requerido). Fuera de la CI: `ledger-lint` (vive en el plugin de agentes, no en el repo). `.github/workflows/nightly.yml` (cron 02:17 UTC y `workflow_dispatch`) ejecuta el E2E en 4 shards con `--shard` y sube como artefacto `storage/framework/testing/t43/` si falla. Detalle en [`docs/guias/testing.md`](../guias/testing.md).
-- `.github/workflows/ci-failure-notify.yml` abre una issue «CI en rojo en main» cuando `CI` falla en un push a `main` y la cierra al volver a verde.
+- **Estructura de la CI (T-15).** `.github/workflows/ci.yml` corre solo en `pull_request` y en `push` a `main` (una ejecución por commit), con `concurrency` por rama/PR (cancela las obsoletas; en `main` no cancela) y `timeout-minutes` en cada job. Jobs en paralelo: `changes` (en una PR solo de documentación se omiten los demás), `php` (Pint y Pest en paralelo; caché de `vendor` por `composer.lock`), `node` (`npm run test:unit`, sin navegador, y `npm run build`), `node-browser` (`npm run test:browser` con Chromium cacheado), `typecheck` (`npm run typecheck`), `studio-runtime` (todos los `tests/studio_runtime/test_*.py`; los de cgroup, `test_av_linux.py`, se omiten solos porque exigen `STUDIO_AV_CGROUP_TEST=1` en un cgroup delegado), `openapi` (`@redocly/cli@2.77.0 lint --extends minimal` sobre `docs/api/openapi.yaml`), `migrations-mysql` (las migraciones sobre MySQL 8.0) y el agregador **`tests`** (el check requerido). `audit` (`composer audit --locked` y `npm audit --omit=dev`) es un check aparte: un aviso nuevo se ve en la PR y abre la issue en `main`, pero no impide fusionar ni desplegar. Fuera de la CI: `ledger-lint` (vive en el plugin de agentes, no en el repo). `.github/workflows/nightly.yml` (cron 02:17 UTC y `workflow_dispatch`) ejecuta el E2E en 4 shards con `--shard` y sube como artefacto `storage/framework/testing/t43/` si falla. Detalle en [`docs/guias/testing.md`](../guias/testing.md).
+- `.github/workflows/ci-failure-notify.yml` abre una issue «CI en rojo en main» cuando `CI` falla en un push a `main`, y «Nightly E2E en rojo en main» cuando falla la ejecución programada del nocturno. Las cierra al volver a verde.
 - `deploy.sh` se niega a desplegar un commit sin CI verde (`--force-unverified` lo salta de forma explícita).
 
 ## Copias de seguridad
@@ -380,6 +380,11 @@ php artisan tinker --execute='echo config("filesystems.media");'   # local
 ```
 
 Sube una imagen desde el compositor y comprueba que aparece en `storage/app/private/media/<usuario>/`.
+
+## Ficheros del servidor que no están en git
+
+- `public/tiktok*.txt`: verificación de la URL en TikTok. No se borra: sin él, TikTok deja de aceptar el dominio.
+- `.env`: tras editarlo, `php8.5 artisan config:cache && php8.5 artisan queue:restart`. Sin `config:cache` el cambio no se aplica.
 
 ## TikTok: media pública
 

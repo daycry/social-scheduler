@@ -5,6 +5,7 @@ import {
     AUTH_PAGES,
     animationsDone,
     PUBLIC_PAGES,
+    READONLY,
     confirmPassword,
     e2eUser,
     enableTwoFactorDirect,
@@ -345,8 +346,8 @@ test.describe('E2E-12 · pestañas del área autenticada', { tag: '@responsive' 
         await expect(page.getByRole('tabpanel', { name: 'Claude Code' })).toBeFocused();
     });
 
-    test('API keys enfoca el grupo de permisos rechazado por el servidor', async ({ page }, info) => {
-        await confirmPassword(page, e2eUser(info.project.name).password);
+    test('API keys enfoca el grupo de permisos rechazado por el servidor', async ({ page }) => {
+        await confirmPassword(page, READONLY.password);
         await page.goto('/api-keys');
         await page.getByLabel('Nombre (p. ej. Claude Desktop)').fill('Permisos no válidos');
         await page.route('**/api-keys', async route => {

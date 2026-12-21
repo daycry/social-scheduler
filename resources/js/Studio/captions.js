@@ -5,10 +5,10 @@ import { FONT_WEIGHT_MESSAGE, STUDIO_FONT_WEIGHTS } from './font-weights.js';
 export const CAPTION_LIMITS = Object.freeze({ cues: 5000, overlap: 8, text: 500, importBytes: 512 * 1024 });
 const plain = value => value && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 const fail = message => { throw new Error(`Subtítulos: ${message}`); };
-export function captionKeys(value, allowed, name) {
+function captionKeys(value, allowed, name) {
     if (!plain(value) || Object.keys(value).some(key => !allowed.includes(key))) fail(`${name} contiene propiedades no admitidas.`);
 }
-export function captionNumber(value, min, max, name) {
+function captionNumber(value, min, max, name) {
     if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) fail(`${name} fuera de rango.`);
     return value;
 }

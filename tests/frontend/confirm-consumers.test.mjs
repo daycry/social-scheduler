@@ -26,6 +26,7 @@ function mount(t, path, initialProps, extra = {}) {
         PrimaryButton: {}, SecondaryButton: {}, StatusBadge: {}, CredentialsForm: {}, NetworkIcon: {}, Head: {}, Link: {},
         useId: () => 'fixture-id', focusFirstFormError() {}, focusEditedBlock() {}, createBlockKey: key => key,
         createDateFormatter: () => () => '', endOfDay: day => day, firstGroupError, postLabel,
+        useNetworks: () => ({ label: value => value }),
         useConfirm: () => () => answer.promise, nextTick,
         onTabsKeydown() {}, useTabs: () => ({ tabProps: () => ({}), panelProps: () => ({}) }),
         route: (name, params) => JSON.stringify({ name, params }),

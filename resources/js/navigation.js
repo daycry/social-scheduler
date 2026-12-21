@@ -66,7 +66,7 @@ function studioSection(context) {
 }
 
 /** @type {NavigationModule[]} */
-export const MODULES = [
+const MODULES = [
     {
         key: 'analytics',
         label: 'Analítica',

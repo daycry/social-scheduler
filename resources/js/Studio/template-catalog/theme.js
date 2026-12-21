@@ -5,7 +5,7 @@ import { brandPalette, expanded, luminance } from './palette.js';
 const fontName = /^(?!StudioFont_)[\p{L}\p{N}][\p{L}\p{N} ._-]{0,99}(?![\s\S])/iu;
 
 // Conserva la tinta de marca cuando alcanza el contraste de texto normal.
-export function readableInk(background, preferred) {
+function readableInk(background, preferred) {
     const bg = luminance(background) + 0.05;
     const ink = luminance(preferred) + 0.05;
     if (Math.max(bg, ink) / Math.min(bg, ink) >= 4.5) return preferred;
@@ -19,7 +19,7 @@ export function templateTheme(defaults, kit, privateFonts) {
     return { palette, fonts: defaults.fonts, brandFonts: Array.isArray(kit?.fonts) ? kit.fonts : [], activeFamilies };
 }
 
-export function resolveStyle(expression, theme) {
+function resolveStyle(expression, theme) {
     if (typeof expression === 'string') return expression;
     if (expression.slot) return theme.palette[expression.slot];
     if (expression.alpha) return '#' + expanded(resolveStyle(expression.alpha, theme)) + expression.opacity;

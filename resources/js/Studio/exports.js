@@ -44,7 +44,7 @@ function rasterBlob(canvas, mime, quality) {
 }
 
 /** Portable SVG: include pixel bytes, never private/expiring asset URLs or video URLs. */
-export function exportSvg(canvas, { width, height, fontFaces = [] } = {}) {
+function exportSvg(canvas, { width, height, fontFaces = [] } = {}) {
     const logicalWidth = width ?? Math.round(canvas.width / canvas.getZoom());
     const logicalHeight = height ?? Math.round(canvas.height / canvas.getZoom());
     const restorations = [];

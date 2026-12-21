@@ -16,14 +16,14 @@ import { HttpError, requestJson } from './http.js';
  */
 
 export const MIN_LENGTH = 2;
-export const MAX_LENGTH = 100;
-export const DEBOUNCE_MS = 250;
+const MAX_LENGTH = 100;
+const DEBOUNCE_MS = 250;
 export const PAGE_LIMIT = 8;
 
 const PAGE_TYPE = 'page';
 
 /** Encabezado de cada grupo, en el orden en que se muestran. */
-export const GROUP_LABELS = /** @type {const} */ ({
+const GROUP_LABELS = /** @type {const} */ ({
     page: 'Páginas y acciones',
     post: 'Publicaciones',
     brand: 'Marcas',
@@ -36,7 +36,7 @@ export const GROUP_LABELS = /** @type {const} */ ({
 });
 
 /** Icono de cada tipo de resultado del servidor. */
-export const TYPE_ICONS = /** @type {Record<string, string>} */ ({
+const TYPE_ICONS = /** @type {Record<string, string>} */ ({
     post: 'doc',
     brand: 'tag',
     design: 'palette',
@@ -48,7 +48,7 @@ export const TYPE_ICONS = /** @type {Record<string, string>} */ ({
 });
 
 /** Minúsculas y sin tildes, para comparar «Campañas» con «campanas». @param {string} text */
-export function fold(text) {
+function fold(text) {
     return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }
 
@@ -124,7 +124,7 @@ export function formatLocalDate(value) {
  * @param {SearchResult} result
  * @returns {PaletteEntry}
  */
-export function resultEntry(result) {
+function resultEntry(result) {
     return {
         key: `${result.type}-${result.id}`,
         type: result.type,

@@ -105,6 +105,12 @@ class BackfillMetrics implements ShouldBeUniqueUntilProcessing, ShouldQueue
         }
     }
 
+    /** Ninguna pasada posterior repite el historico inicial: si se agotan los intentos tiene que verse en los trabajos fallidos. */
+    protected function retryLater(int $delay): void
+    {
+        $this->release($delay);
+    }
+
     /** Reloj del presupuesto (segundos con fraccion). Pasa por `now()` para que los tests lo avancen con `Carbon::setTestNow` en vez de dormir. */
     private function clock(): float
     {

@@ -84,7 +84,7 @@ it('RefreshPostMetrics: una cuota agotada libera el job y no lee mas pines', fun
     expect($this->fake->postCalls)->toBe(1);
 });
 
-it('un límite de la red que dura más que los reintentos no acaba en trabajos fallidos ni gasta el aviso de salud (BE-08)', function (Throwable $error, string $jobClass) {
+it('un límite de la red que dura más que los reintentos solo queda como fallido si ninguna pasada posterior lo repite (BE-08)', function (Throwable $error, string $jobClass, int $failed) {
     config(['queue.default' => 'database', 'health.alert_email' => 'admin@example.com']);
     $this->fake->error = $error;
     $jobClass === BackfillMetrics::class ? BackfillMetrics::dispatch($this->account->id) : CollectAccountSnapshot::dispatch($this->account->id, '2026-10-31');
@@ -95,9 +95,12 @@ it('un límite de la red que dura más que los reintentos no acaba en trabajos f
     }
 
     expect($this->fake->accountCalls)->toBe((new ReflectionClass($jobClass))->getDefaultProperties()['tries'])
-        ->and(DB::table('jobs')->count())->toBe(0)->and(DB::table('failed_jobs')->count())->toBe(0)
-        ->and(Cache::has('health:failed-job-alert'))->toBeFalse();
+        ->and(DB::table('jobs')->count())->toBe(0)->and(DB::table('failed_jobs')->count())->toBe($failed)
+        ->and(Cache::has('health:failed-job-alert'))->toBe($failed > 0);
 })->with([
     'cuota' => fn () => new QuotaExceededException('limite', null, 'rate_limit'),
     'transitorio' => fn () => new TransientPublishException('red', 'red'),
-])->with([BackfillMetrics::class, CollectAccountSnapshot::class]);
+])->with([
+    'histórico inicial, que nadie repite' => [BackfillMetrics::class, 1],
+    'captura diaria' => [CollectAccountSnapshot::class, 0],
+]);

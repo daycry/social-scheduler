@@ -20,7 +20,7 @@ use Throwable;
  *  - transitorios (red, 5xx, limite) -> el job se libera y reintenta tras `$backoff`;
  *  - cuota agotada (429, limites de la red) -> tambien se libera, con backoff exponencial por intento y respetando `Retry-After`/`retryAt`
  *    (tope de una hora): no es un fallo definitivo, asi el backfill y el refresco de publicaciones no se abandonan;
- *  - agotados los `$tries`, el trabajo termina sin contar como fallido: la siguiente pasada empieza de cero;
+ *  - agotados los `$tries`, el trabajo termina sin contar como fallido: la siguiente pasada empieza de cero (salvo `BackfillMetrics`, que nadie repite);
  *  - cualquier otro fallo se registra sin datos sensibles y no tumba la cola (la siguiente pasada reintenta).
  * Una metrica no admitida NO es un fallo: ya llega como `null` ("no disponible").
  */

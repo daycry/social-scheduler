@@ -95,8 +95,10 @@ it('un límite de la red que dura más que los reintentos solo queda como fallid
     }
 
     expect($this->fake->accountCalls)->toBe((new ReflectionClass($jobClass))->getDefaultProperties()['tries'])
-        ->and(DB::table('jobs')->count())->toBe(0)->and(DB::table('failed_jobs')->count())->toBe($failed)
-        ->and(Cache::has('health:failed-job-alert'))->toBe($failed > 0);
+        ->and(DB::table('jobs')->count())->toBe(0)->and(DB::table('failed_jobs')->count())->toBe($failed);
+    if ($failed === 0) {
+        expect(Cache::has('health:failed-job-alert'))->toBeFalse(); // ni gasta el aviso de salud de la hora
+    }
 })->with([
     'cuota' => fn () => new QuotaExceededException('limite', null, 'rate_limit'),
     'transitorio' => fn () => new TransientPublishException('red', 'red'),

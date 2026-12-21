@@ -78,7 +78,7 @@ async function mountPendingEditor({ compile = compileTimeline, request, player, 
         let grid, panel, layout;
         function walk(node) {
             if (!node || typeof node !== 'object') return;
-            if (typeof node.props?.class === 'string' && node.props.class.includes('190px_minmax')) grid = node;
+            if (typeof node.props?.class === 'string' && node.props.class.includes('232px_minmax')) grid = node;
             if (node.type?.name === 'LayerPanel') panel = node;
             if (node.type?.name === 'AuthenticatedLayout') layout = node;
             if (Array.isArray(node.children)) node.children.forEach(walk);

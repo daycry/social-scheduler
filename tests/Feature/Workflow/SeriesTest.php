@@ -9,6 +9,7 @@ use App\Models\MediaAsset;
 use App\Models\Post;
 use App\Models\PostSeries;
 use App\Models\PostSeriesOccurrence;
+use App\Models\PostTarget;
 use App\Models\SocialAccount;
 use App\Models\User;
 use App\Notifications\SeriesGenerationFailed;
@@ -254,4 +255,42 @@ test('una serie rota no impide generar las demás y su error se registra (BE-07)
 
     Exceptions::assertReported(QueryException::class);
     expect(PostSeriesOccurrence::query()->where('series_id', $healthy->id)->count())->toBeGreaterThan($before);
+});
+
+test('adelantar la hora de una serie cambia el texto de la publicación de hoy y conserva su hora', function () {
+    $service = app(SeriesService::class);
+    // Lunes 9 a las 13:00 de Madrid: la de hoy sale a las 18:00.
+    $series = $service->create($this->user, $this->brand, seriesInput(['starts_on' => '2026-11-09', 'time_local' => '18:00']));
+
+    $service->update($this->user, $series, ['text' => 'Nuevo', 'time_local' => '09:00']);
+
+    $posts = Post::withoutUserScope()->where('series_id', $series->id)->orderBy('scheduled_at')->get();
+    expect($posts->pluck('text')->unique()->all())->toBe(['Nuevo'])
+        ->and($posts[0]->scheduledAtLocal()->format('Y-m-d H:i'))->toBe('2026-11-09 18:00')
+        ->and($posts[1]->scheduledAtLocal()->format('Y-m-d H:i'))->toBe('2026-11-11 09:00')
+        ->and($posts[0]->fresh()->series_exception)->toBeFalse();
+});
+
+test('una publicación de la serie que no admite el cambio se cuenta en el aviso', function () {
+    $service = app(SeriesService::class);
+    $series = $service->create($this->user, $this->brand, seriesInput());
+    $rejected = Post::withoutUserScope()->where('series_id', $series->id)->orderBy('scheduled_at')->first();
+    Post::updating(function (Post $post) use ($rejected) {
+        if ($post->id === $rejected->id) {
+            throw new PostValidationException(['targets' => ['La cuenta ya no admite este contenido.']]);
+        }
+    });
+
+    expect(fn () => $service->update($this->user, $series, ['text' => 'Nuevo']))->toThrow(PostValidationException::class, '1 publicación futura no se ha podido actualizar');
+});
+
+test('una publicación de la serie que ya se está publicando no cuenta como fallo', function () {
+    $service = app(SeriesService::class);
+    $series = $service->create($this->user, $this->brand, seriesInput());
+    $first = Post::withoutUserScope()->where('series_id', $series->id)->orderBy('scheduled_at')->first();
+    PostTarget::withoutUserScope()->where('post_id', $first->id)->update(['status' => PostStatus::Publishing]);
+
+    $service->update($this->user, $series, ['text' => 'Nuevo']);
+
+    expect($first->fresh()->text)->toBe('Serie');
 });

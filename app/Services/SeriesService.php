@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\PostStatus;
 use App\Exceptions\InvalidPostTransition;
+use App\Exceptions\PostStateConflict;
 use App\Exceptions\PostValidationException;
 use App\Http\Requests\PostRequest;
 use App\Models\Brand;
@@ -174,14 +175,14 @@ class SeriesService
     }
 
     /**
-     * Cambia una ocurrencia sin cortar las demas. Que ya no se pueda tocar (en vuelo, publicada, fecha pasada) es lo esperado y se deja como
-     * esta; cualquier otro error se registra y devuelve `false` para que quien llama lo diga.
+     * Cambia una ocurrencia sin cortar las demas. Que ya no se pueda tocar (en vuelo o publicada) es lo esperado y se deja como esta;
+     * cualquier otro error se registra y devuelve `false` para que quien llama lo diga.
      */
     private function attempt(\Closure $change): bool
     {
         try {
             $change();
-        } catch (InvalidPostTransition|PostValidationException) {
+        } catch (InvalidPostTransition|PostStateConflict) {
             return true;
         } catch (Throwable $e) {
             report($e);
@@ -586,6 +587,9 @@ class SeriesService
                     $row?->delete(); // la fecha deja de ser de la serie: si vuelve a serlo, se podra regenerar
                 } else {
                     $at = CarbonImmutable::parse($date.' '.$series->time_local, $tz);
+                    if ($at->lte(now())) {
+                        $at = $post->scheduled_at->copy()->setTimezone($tz); // la hora nueva de hoy ya paso: sale a la suya, con el contenido nuevo
+                    }
                     // Una ocurrencia que espera aprobacion se queda como borrador: solo se programa la que ya es publicable.
                     $this->posts->update($user, $post, $series->payload + ['schedule' => $post->isPublishable(), 'scheduled_at' => $at->format('Y-m-d\TH:i')]);
                     Post::withoutUserScope()->whereKey($post->id)->update(['series_exception' => false]);

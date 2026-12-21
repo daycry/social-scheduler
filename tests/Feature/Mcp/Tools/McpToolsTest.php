@@ -147,7 +147,7 @@ test('McpTools: 31 hashtags en Instagram se rechazan con el mismo mensaje que en
     [$err, $msg] = $this->callTool($this->key, 'create_post', mcpPostArgs(['text' => $text]));
 
     expect($err)->toBeTrue()
-        ->and($msg)->toContain('El texto tiene 31 hashtags y una publicacion de imagen de Instagram admite como maximo 30.')
+        ->and($msg)->toContain('El texto tiene 31 hashtags y una publicación de imagen de Instagram admite como máximo 30.')
         ->and(Post::withoutUserScope()->count())->toBe(0);
 });
 

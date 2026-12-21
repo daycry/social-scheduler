@@ -61,7 +61,7 @@ test('McpOptions: una opcion con forma invalida da error de validacion, igual qu
 
 test('McpOptions: una opcion que la cuenta no admite da error del destino (TikTok en modo borrador, YouTube en TikTok)', function () {
     [$err, $msg] = $this->callTool($this->key, 'create_post', moArgs([moTt(['disable_duet' => true])]));
-    expect($err)->toBeTrue()->and(json_encode($msg, JSON_UNESCAPED_UNICODE))->toContain('publicacion directa');
+    expect($err)->toBeTrue()->and(json_encode($msg, JSON_UNESCAPED_UNICODE))->toContain('publicación directa');
 
     [$err, $msg] = $this->callTool($this->key, 'create_post', moArgs([moTt(['notify_subscribers' => true])]));
     expect($err)->toBeTrue()->and(json_encode($msg))->toContain('solo existe en YouTube');

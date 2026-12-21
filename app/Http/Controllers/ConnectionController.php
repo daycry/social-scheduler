@@ -118,7 +118,7 @@ class ConnectionController extends Controller
 
         if (! $pending) {
             return redirect()->route('brands.connections.index', $brand)
-                ->with('error', 'No hay una conexion pendiente de confirmar. Vuelve a conectar la red.');
+                ->with('error', 'No hay una conexión pendiente de confirmar. Vuelve a conectar la red.');
         }
 
         $connected = 0;
@@ -133,7 +133,7 @@ class ConnectionController extends Controller
 
         return redirect()->route('brands.connections.index', $brand)->with(
             $connected > 0 ? 'success' : 'error',
-            $connected > 0 ? "$connected cuenta(s) conectada(s)." : 'Ninguna de las cuentas elegidas es valida.',
+            $connected > 0 ? "$connected cuenta(s) conectada(s)." : 'Ninguna de las cuentas elegidas es válida.',
         );
     }
 
@@ -145,7 +145,7 @@ class ConnectionController extends Controller
         $request->session()->forget(OAuthController::PENDING_KEY.".{$brand->id}");
 
         return redirect()->route('brands.connections.index', $brand)
-            ->with('success', 'Conexion descartada: no se ha conectado ninguna cuenta.');
+            ->with('success', 'Conexión descartada: no se ha conectado ninguna cuenta.');
     }
 
     /** Activa/desactiva Direct Post de una cuenta de TikTok (por defecto desactivado: borrador a la bandeja). */
@@ -155,8 +155,8 @@ class ConnectionController extends Controller
         $account->forceFill(['meta' => array_merge($account->meta ?? [], ['direct_post' => $enabled])])->save();
 
         return redirect()->route('brands.connections.index', $brand)->with('success', $enabled
-            ? 'Direct Post activado: TikTok publicara directamente (requiere auditoria aprobada).'
-            : 'Direct Post desactivado: los videos se enviaran como borrador a la bandeja de TikTok.');
+            ? 'Direct Post activado: TikTok publicará directamente (requiere auditoría aprobada).'
+            : 'Direct Post desactivado: los videos se enviarán como borrador a la bandeja de TikTok.');
     }
 
     /** Vuelve a leer los tableros de una cuenta de Pinterest (paginados con `bookmark`) y guarda la lista para el compositor. */

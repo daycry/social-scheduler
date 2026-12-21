@@ -78,7 +78,7 @@ class PostTransitions
      *
      * @return Collection<string, PostTarget>
      */
-    public function lockEditable(Post $post, string $message = 'La publicacion ya se ha publicado o se esta publicando y no se puede modificar.', bool $allowOrphans = false): Collection
+    public function lockEditable(Post $post, string $message = 'La publicación ya se ha publicado o se está publicando y no se puede modificar.', bool $allowOrphans = false): Collection
     {
         $targets = PostTarget::withoutUserScope()->where('post_id', $post->id)->orderBy('id')->lockForUpdate()->get();
 

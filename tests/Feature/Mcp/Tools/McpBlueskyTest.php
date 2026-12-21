@@ -36,7 +36,7 @@ function bskyArgs(string $text): array
 
 test('A-6: create_post rechaza 301 grafemas en Bluesky y acepta 300 (cuentan grafemas, no code points)', function () {
     [$err, $msg] = $this->callTool($this->key, 'create_post', bskyArgs(str_repeat('a', 301)));
-    expect($err)->toBeTrue()->and($msg)->toContain('301')->toContain('Bluesky admite como maximo 300');
+    expect($err)->toBeTrue()->and($msg)->toContain('301')->toContain('Bluesky admite como máximo 300');
 
     // 300 grafemas pero 600 code points: cada e + acento combinante son 2 code points y un grafema.
     [$err, $post] = $this->callTool($this->key, 'create_post', bskyArgs(str_repeat("e\u{0301}", 300)));
@@ -57,7 +57,7 @@ test('B-4: con BLUESKY_ENABLED=false list_accounts marca Bluesky como no disponi
         ->and($byNetwork['instagram']['available'])->toBeTrue();
 
     [$err, $msg] = $this->callTool($this->key, 'create_post', bskyArgs('Hola'));
-    expect($err)->toBeTrue()->and($msg)->toContain('Bluesky no esta disponible');
+    expect($err)->toBeTrue()->and($msg)->toContain('Bluesky no está disponible');
     expect(Post::withoutUserScope()->count())->toBe(0);
 });
 
@@ -83,7 +83,7 @@ test('B-4: con BLUESKY_ENABLED=false el compositor no ofrece los tipos de Bluesk
     // Y la web tampoco deja guardar un destino de Bluesky.
     $this->actingAs($this->user)->postJson(route('brands.posts.validate', $this->brand), [
         'text' => 'Hola', 'schedule' => false, 'media' => [], 'targets' => [['account_id' => $this->bsky->uuid, 'content_type' => 'bluesky_post']],
-    ])->assertOk()->assertExactJson(['errors' => ['targets.0' => ['Bluesky no esta disponible en esta instalacion.']]]);
+    ])->assertOk()->assertExactJson(['errors' => ['targets.0' => ['Bluesky no está disponible en esta instalación.']]]);
 });
 
 test('N2: reschedule rechaza un destino de una red apagada y no mueve la fecha', function () {
@@ -93,7 +93,7 @@ test('N2: reschedule rechaza un destino de una red apagada y no mueve la fecha',
     config(['social.bluesky.enabled' => false]);
 
     expect(fn () => app(PostService::class)->reschedule($this->user, $post, '2026-11-05 18:30'))
-        ->toThrow(PostValidationException::class, 'Bluesky no esta disponible');
+        ->toThrow(PostValidationException::class, 'Bluesky no está disponible');
     expect($post->fresh()->scheduled_at)->toBeNull();
 
     config(['social.bluesky.enabled' => true]);

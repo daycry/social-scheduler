@@ -184,10 +184,10 @@ class AutolistService
         }
         $name = trim($name);
         if ($name === '' || mb_strlen($name) > 120) {
-            throw new PostValidationException(['name' => ['El nombre es obligatorio (maximo 120 caracteres).']]);
+            throw new PostValidationException(['name' => ['El nombre es obligatorio (máximo 120 caracteres).']]);
         }
         if (Autolist::ownedBy($user->id)->count() >= self::MAX_PER_USER) {
-            throw new PostValidationException(['name' => ['Has alcanzado el maximo de autolistas.']]);
+            throw new PostValidationException(['name' => ['Has alcanzado el máximo de autolistas.']]);
         }
 
         $autolist = new Autolist([
@@ -212,7 +212,7 @@ class AutolistService
             throw new PostValidationException(['autolist' => ['La autolista no pertenece al usuario.']]);
         }
         if (AutolistItem::withoutUserScope()->where('autolist_id', $autolist->id)->count() >= self::MAX_ITEMS) {
-            throw new PostValidationException(['item' => ['La cola alcanzo el maximo de elementos.']]);
+            throw new PostValidationException(['item' => ['La cola alcanzó el máximo de elementos.']]);
         }
 
         $media = [];
@@ -226,7 +226,7 @@ class AutolistService
             $ids = array_values(array_unique(array_map('intval', $mediaIds)));
             $owned = $ids === [] ? collect() : MediaAsset::ownedBy($user->id)->whereIn('id', $ids)->get();
             if ($owned->count() !== count($ids)) {
-                throw new PostValidationException(['media' => ['Algun archivo no existe.']]);
+                throw new PostValidationException(['media' => ['Algún archivo no existe.']]);
             }
             $this->mediaValidator->assertPublishable($owned);
             $media = $ids;
@@ -674,7 +674,7 @@ class AutolistService
                 ->where('status', '!=', SocialAccount::STATUS_DISCONNECTED)->find((int) ($t['account_id'] ?? 0));
             $type = ContentType::tryFrom((string) ($t['content_type'] ?? ''));
             if (! $account || ! $type || $type->network() !== $account->network || ! $type->isOffered()) {
-                throw new PostValidationException(["targets.$i" => ['Destino no valido: elige una cuenta de la marca y un tipo de contenido de su red.']]);
+                throw new PostValidationException(["targets.$i" => ['Destino no válido: elige una cuenta de la marca y un tipo de contenido de su red.']]);
             }
             if (isset($seen[$account->id.'|'.$type->value])) {
                 continue;
@@ -700,15 +700,15 @@ class AutolistService
             $day = (int) ($s['day'] ?? 0);
             $time = (string) ($s['time'] ?? '');
             if ($day < 1 || $day > 7 || preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time) !== 1) {
-                throw new PostValidationException(['slots' => ['Cada franja necesita un dia (lunes a domingo) y una hora HH:MM valida.']]);
+                throw new PostValidationException(['slots' => ['Cada franja necesita un día (lunes a domingo) y una hora HH:MM válida.']]);
             }
             $out["$day $time"] = ['day' => $day, 'time' => $time];
         }
         if ($out === []) {
-            throw new PostValidationException(['slots' => ['Anade al menos una franja semanal.']]);
+            throw new PostValidationException(['slots' => ['Añade al menos una franja semanal.']]);
         }
         if (count($out) > self::MAX_SLOTS) {
-            throw new PostValidationException(['slots' => ['Maximo '.self::MAX_SLOTS.' franjas por autolista.']]);
+            throw new PostValidationException(['slots' => ['Máximo '.self::MAX_SLOTS.' franjas por autolista.']]);
         }
         ksort($out);
 

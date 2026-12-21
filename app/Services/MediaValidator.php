@@ -38,20 +38,20 @@ class MediaValidator
         $max = $spec['media']['max'];
 
         if ($max === 0 && $count > 0) {
-            $errors[] = ucfirst($label).' no admite imagenes ni videos.';
+            $errors[] = ucfirst($label).' no admite imágenes ni videos.';
         } elseif ($count < $min) {
             $errors[] = $min === 1
                 ? ucfirst($label).' necesita al menos un archivo de media.'
                 : ucfirst($label)." necesita al menos $min archivos (hay $count).";
         } elseif ($count > $max) {
-            $errors[] = ucfirst($label)." admite como maximo $max archivo".($max === 1 ? '' : 's')." (hay $count).";
+            $errors[] = ucfirst($label)." admite como máximo $max archivo".($max === 1 ? '' : 's')." (hay $count).";
         }
 
         foreach ($media as $i => $asset) {
             $prefix = $count > 1 ? 'Archivo '.($i + 1).' ("'.$asset->original_name.'"): ' : '';
 
             if (! $asset->isReady()) {
-                $errors[] = $prefix.'el archivo aun no esta subido o no es valido.';
+                $errors[] = $prefix.'el archivo aún no está subido o no es válido.';
 
                 continue;
             }
@@ -97,13 +97,13 @@ class MediaValidator
             $capKey = $spec[$asset->kind]['recompress_to_config'] ?? null;
             $size = (int) ($asset->size ?? $asset->declared_size);
             if ($capKey !== null && ! $asset->isVideo() && $size > (int) config($capKey)) {
-                $out[] = 'La imagen pesa '.$this->mb($size).' y '.$spec['label'].' admite '.$this->mb((int) config($capKey)).': se publicara una copia recomprimida (la original no se modifica).';
+                $out[] = 'La imagen pesa '.$this->mb($size).' y '.$spec['label'].' admite '.$this->mb((int) config($capKey)).': se publicará una copia recomprimida (la original no se modifica).';
             }
 
             foreach ([['width', 'ancho'], ['height', 'alto']] as [$field, $word]) {
                 $min = $rules["min_$field"] ?? null;
                 if ($min !== null && $asset->{$field} !== null && $asset->{$field} < $min) {
-                    $out[] = "$noun mide {$asset->{$field}} px de $word; se recomiendan al menos $min px en {$spec['label']} (se publicara, pero puede verse con menos calidad).";
+                    $out[] = "$noun mide {$asset->{$field}} px de $word; se recomiendan al menos $min px en {$spec['label']} (se publicará, pero puede verse con menos calidad).";
                 }
             }
         }
@@ -169,17 +169,17 @@ class MediaValidator
         }
 
         if ($length > $spec['text']['max']) {
-            return ["El texto tiene $length caracteres y $label admite como maximo ".$spec['text']['max'].'.'];
+            return ["El texto tiene $length caracteres y $label admite como máximo ".$spec['text']['max'].'.'];
         }
 
         $maxBytes = $spec['text']['max_bytes'] ?? null;
         if ($maxBytes !== null && strlen(trim((string) $text)) > $maxBytes) {
-            return ['El texto pesa '.strlen(trim((string) $text))." bytes y $label admite como maximo $maxBytes bytes."];
+            return ['El texto pesa '.strlen(trim((string) $text))." bytes y $label admite como máximo $maxBytes bytes."];
         }
 
         $maxHashtags = $spec['text']['max_hashtags'] ?? null;
         if ($maxHashtags !== null && ($hashtags = self::countHashtags((string) $text)) > $maxHashtags) {
-            return ["El texto tiene $hashtags hashtags y $label admite como maximo $maxHashtags."];
+            return ["El texto tiene $hashtags hashtags y $label admite como máximo $maxHashtags."];
         }
 
         return [];
@@ -211,7 +211,7 @@ class MediaValidator
         if ($maxBytes !== null && ($asset->size ?? $asset->declared_size) > $maxBytes) {
             $e[] = isset($rules['too_big_message'])
                 ? strtr($rules['too_big_message'], [':max' => $this->mb($maxBytes), ':size' => $this->mb($asset->size ?? $asset->declared_size)])
-                : "$noun pesa ".$this->mb($asset->size ?? $asset->declared_size)." y $label admite como maximo ".$this->mb($maxBytes).'.';
+                : "$noun pesa ".$this->mb($asset->size ?? $asset->declared_size)." y $label admite como máximo ".$this->mb($maxBytes).'.';
         }
 
         // Imagen por encima del tope de la red: se publica una copia recomprimida (la hace la cola al publicar, NUNCA esta peticion).
@@ -221,16 +221,16 @@ class MediaValidator
             $cap = (int) config($rules['recompress_to_config']);
             $size = (int) ($asset->size ?? $asset->declared_size);
             if ($size > $cap && ImageDownscaler::exceedsPixelCap($asset->width, $asset->height)) {
-                $e[] = "$noun pesa ".$this->mb($size)." y mide {$asset->width} x {$asset->height} px: es demasiado grande para reducirla hasta los ".$this->mb($cap)." que admite $label. Usa una imagen mas pequena.";
+                $e[] = "$noun pesa ".$this->mb($size)." y mide {$asset->width} x {$asset->height} px: es demasiado grande para reducirla hasta los ".$this->mb($cap)." que admite $label. Usa una imagen más pequeña.";
             }
         }
 
         if (isset($rules['min_duration']) || isset($rules['max_duration'])) {
             if ($needsMeta('duration')) {
-                $e[] = 'No se pudo leer la duracion del video.';
+                $e[] = 'No se pudo leer la duración del video.';
             } else {
                 if (isset($rules['max_duration']) && $asset->duration > $rules['max_duration']) {
-                    $e[] = 'El video dura '.$this->seconds($asset->duration)." y $label admite como maximo ".$this->seconds($rules['max_duration']).'.';
+                    $e[] = 'El video dura '.$this->seconds($asset->duration)." y $label admite como máximo ".$this->seconds($rules['max_duration']).'.';
                 }
                 if (isset($rules['min_duration']) && $asset->duration < $rules['min_duration']) {
                     $e[] = 'El video dura '.$this->seconds($asset->duration)." y $label necesita al menos ".$this->seconds($rules['min_duration']).'.';
@@ -246,7 +246,7 @@ class MediaValidator
                     $e[] = 'El video va a '.$this->num($asset->fps)." fps y $label necesita al menos ".$rules['min_fps'].' fps.';
                 }
                 if (isset($rules['max_fps']) && $asset->fps > $rules['max_fps']) {
-                    $e[] = 'El video va a '.$this->num($asset->fps)." fps y $label admite como maximo ".$rules['max_fps'].' fps.';
+                    $e[] = 'El video va a '.$this->num($asset->fps)." fps y $label admite como máximo ".$rules['max_fps'].' fps.';
                 }
             }
         }
@@ -261,7 +261,7 @@ class MediaValidator
                     $e[] = "$noun mide {$asset->{$field}} px de $word y $label necesita al menos $limit px.";
                 }
                 if ($bound === 'max' && $asset->{$field} > $limit) {
-                    $e[] = "$noun mide {$asset->{$field}} px de $word y $label admite como maximo $limit px.";
+                    $e[] = "$noun mide {$asset->{$field}} px de $word y $label admite como máximo $limit px.";
                 }
             }
         }
@@ -269,7 +269,7 @@ class MediaValidator
         if (isset($rules['aspect']) && $asset->width && $asset->height) {
             $ratio = $asset->width / $asset->height;
             if ($ratio < $rules['aspect']['min'] - 0.005 || $ratio > $rules['aspect']['max'] + 0.005) {
-                $e[] = "$noun tiene proporcion ".$this->num($ratio)." (ancho/alto) y $label exige entre ".$this->num($rules['aspect']['min']).' y '.$this->num($rules['aspect']['max']).'.';
+                $e[] = "$noun tiene proporción ".$this->num($ratio)." (ancho/alto) y $label exige entre ".$this->num($rules['aspect']['min']).' y '.$this->num($rules['aspect']['max']).'.';
             }
         }
 

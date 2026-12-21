@@ -31,7 +31,7 @@ class SmartLinkService
 {
     public const MAX_BLOCKS = 30;
 
-    public const MESSAGES = ['slug.regex' => 'Usa de 3 a 40 caracteres: minusculas, numeros y guiones (sin guion al principio ni al final).'];
+    public const MESSAGES = ['slug.regex' => 'Usa de 3 a 40 caracteres: minúsculas, números y guiones (sin guion al principio ni al final).'];
 
     public function __construct(private readonly DailyCounter $counter) {}
 
@@ -120,7 +120,7 @@ class SmartLinkService
         $errors = [];
 
         if (count($blocks) > self::MAX_BLOCKS) {
-            $errors['blocks'][] = 'Maximo '.self::MAX_BLOCKS.' bloques.';
+            $errors['blocks'][] = 'Máximo '.self::MAX_BLOCKS.' bloques.';
         }
         $existing = SmartLink::ownedBy($user->id)->where('brand_id', $brand->id)->first();
         $saved = $existing?->blocks()->get()->keyBy('id') ?? collect();
@@ -244,7 +244,7 @@ class SmartLinkService
         $type = $b['type'] ?? null;
         $errors = [];
         if (! in_array($type, SmartLinkBlock::TYPES, true)) {
-            return [['type' => null], ['type' => ['Tipo de bloque no valido.']]];
+            return [['type' => null], ['type' => ['Tipo de bloque no válido.']]];
         }
 
         $label = self::clean($b['label'] ?? '');

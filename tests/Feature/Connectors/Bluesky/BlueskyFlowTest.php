@@ -108,7 +108,7 @@ test('CA-02/CA-03: texto con facets e imagenes, programado y publicado por el jo
 test('CA-02: 301 grafemas se rechaza al validar y al programar, con el mismo mensaje', function () {
     $account = flowConnect();
     $body = ['text' => str_repeat('a', 301), 'scheduled_at' => now()->addHour()->toIso8601String(), 'schedule' => true, 'media' => [], 'targets' => [['account_id' => $account->uuid, 'content_type' => 'bluesky_post']]];
-    $message = 'El texto tiene 301 caracteres y una publicacion de Bluesky admite como maximo 300.';
+    $message = 'El texto tiene 301 caracteres y una publicación de Bluesky admite como máximo 300.';
 
     $this->postJson(route('brands.posts.validate', $this->brand), $body)->assertOk()->assertJsonPath('errors', ['targets.0' => [$message]]);
     $this->post(route('brands.posts.store', $this->brand), $body)->assertSessionHasErrors(['targets.0' => $message]);
@@ -183,7 +183,7 @@ test('CA-04 literal: el segundo job recupera la rkey persistida tras timeout y u
         'pds.example.com/xrpc/com.atproto.repo.createRecord' => function ($request) use (&$createCalls, &$externals) {
             $createCalls++;
             $externals[$request['rkey']] = ['uri' => FLOW_URI.$request['rkey'], 'cid' => 'created-before-timeout', 'value' => $request['record']];
-            throw new ConnectionException('Respuesta perdida despues de crear el registro.');
+            throw new ConnectionException('Respuesta perdida después de crear el registro.');
         },
         'pds.example.com/xrpc/com.atproto.repo.getRecord*' => function ($request) use (&$lookupCalls, &$externals) {
             $lookupCalls++;
@@ -194,7 +194,7 @@ test('CA-04 literal: el segundo job recupera la rkey persistida tras timeout y u
             return Http::response($externals[$request['rkey']]);
         },
     ]);
-    $targetId = flowSchedule($account, 'bluesky_post', 'Una sola publicacion entre dos jobs');
+    $targetId = flowSchedule($account, 'bluesky_post', 'Una sola publicación entre dos jobs');
     Carbon::setTestNow('2026-11-01 13:01:00');
     expect(app(DispatchDuePosts::class)())->toBe(1);
 

@@ -201,7 +201,7 @@ class PostService
 
         $notes = PostPlanner::normalizeNotes($notes);
         if (mb_strlen((string) $notes) > PostRequest::NOTES_MAX) {
-            throw new PostValidationException(['notes' => ['Las notas admiten como maximo '.PostRequest::NOTES_MAX.' caracteres.']]);
+            throw new PostValidationException(['notes' => ['Las notas admiten como máximo '.PostRequest::NOTES_MAX.' caracteres.']]);
         }
 
         $post->forceFill(['notes' => $notes])->save();
@@ -368,7 +368,7 @@ class PostService
     private function assertOwns(User $user, Post $post): void
     {
         if (! Ownership::matches($post, $user)) {
-            throw new PostValidationException(['post' => ['La publicacion no pertenece al usuario.']]);
+            throw new PostValidationException(['post' => ['La publicación no pertenece al usuario.']]);
         }
     }
 }

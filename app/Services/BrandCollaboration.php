@@ -38,7 +38,7 @@ class BrandCollaboration
         $data = validator(['email' => $email, 'role' => $role ?: BrandCollaborator::ROLE_APPROVER], [
             'email' => ['required', 'string', 'email', 'max:255'],
             'role' => ['required', 'in:'.implode(',', self::ROLES)],
-        ], ['email.required' => 'Indica el email de la persona.', 'email.email' => 'Indica un email valido.', 'role.in' => 'El rol debe ser aprobador.'])->validate();
+        ], ['email.required' => 'Indica el email de la persona.', 'email.email' => 'Indica un email válido.', 'role.in' => 'El rol debe ser aprobador.'])->validate();
 
         $guest = User::query()->where('email', Str::lower(trim($data['email'])))->first();
         if ($guest === null || $guest->id === $actor->id) {
@@ -49,7 +49,7 @@ class BrandCollaboration
             Brand::withoutUserScope()->whereKey($brand->id)->lockForUpdate()->first();
             $existing = BrandCollaborator::query()->where('brand_id', $brand->id)->where('user_id', $guest->id)->lockForUpdate()->first();
             if ($existing === null && BrandCollaborator::query()->where('brand_id', $brand->id)->count() >= BrandCollaborator::MAX_PER_BRAND) {
-                throw ValidationException::withMessages(['email' => ['Esta marca ya tiene el maximo de colaboradores.']]);
+                throw ValidationException::withMessages(['email' => ['Esta marca ya tiene el máximo de colaboradores.']]);
             }
             $collab = $existing ?? new BrandCollaborator(['brand_id' => $brand->id, 'owner_id' => $actor->id, 'user_id' => $guest->id]);
             $isNew = $existing === null;

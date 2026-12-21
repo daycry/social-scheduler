@@ -216,8 +216,8 @@ test('el validador aplica los limites de ESA cuenta: texto, numero de imagenes, 
     expect($validator->validate(ContentType::MastodonPost, [], str_repeat('a', 300), $account))->toBe([])
         ->and($validator->validate(ContentType::MastodonPost, [], str_repeat('a', 301), $account))->toHaveCount(1)
         ->and($validator->validate(ContentType::MastodonPost, [$image(), $image()], 'hola', $account))->toBe([])
-        ->and(implode(' ', $validator->validate(ContentType::MastodonPost, [$image(), $image(), $image()], 'hola', $account)))->toContain('como maximo 2')
-        ->and(implode(' ', $validator->validate(ContentType::MastodonPost, [$image(['size' => 3_000_000])], 'hola', $account)))->toContain('como maximo')
+        ->and(implode(' ', $validator->validate(ContentType::MastodonPost, [$image(), $image(), $image()], 'hola', $account)))->toContain('como máximo 2')
+        ->and(implode(' ', $validator->validate(ContentType::MastodonPost, [$image(['size' => 3_000_000])], 'hola', $account)))->toContain('como máximo')
         ->and(implode(' ', $validator->validate(ContentType::MastodonPost, [$image(['mime' => 'image/webp'])], 'hola', $account)))->toContain('solo admite');
 });
 

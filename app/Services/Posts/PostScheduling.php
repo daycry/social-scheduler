@@ -22,7 +22,7 @@ class PostScheduling
     /** `error_code` de un destino al que le falta un archivo de su media (migracion T-06): no se reintenta hasta editar su media. */
     public const MEDIA_MISSING = 'media_inexistente';
 
-    public const MEDIA_MISSING_RETRY = 'A un destino le falta un archivo de su media: editalo y vuelve a elegir la media antes de reintentar.';
+    public const MEDIA_MISSING_RETRY = 'A un destino le falta un archivo de su media: edítalo y vuelve a elegir la media antes de reintentar.';
 
     public function __construct(private readonly PostPlanner $planner, private readonly PostTransitions $transitions) {}
 
@@ -33,7 +33,7 @@ class PostScheduling
             foreach ($this->transitions->lockEditable($post, allowOrphans: true) as $target) {
                 if ($this->transitions->isOrphanedProcessing($target)) {
                     // Cancelar un destino atascado `procesando` (cuenta no activa): se cierra como fallido y vuelve a borrador.
-                    $this->transitions->apply($target, PostStatus::Failed, ['error_code' => 'cuenta_no_disponible', 'error_message' => 'Cancelada por el usuario: la cuenta ya no esta disponible.']);
+                    $this->transitions->apply($target, PostStatus::Failed, ['error_code' => 'cuenta_no_disponible', 'error_message' => 'Cancelada por el usuario: la cuenta ya no está disponible.']);
                 }
                 if ($target->status !== PostStatus::Draft) {
                     // Al volver a borrador el estado residual del intento anterior se descarta (el contenido puede cambiar).
@@ -68,7 +68,7 @@ class PostScheduling
             // Un destino de una red apagada en esta instalacion (p. ej. BLUESKY_ENABLED=false) no se reprograma: volveria a fallar.
             $off = $targets->first(fn (PostTarget $t) => ! $t->content_type->network()->isAvailable());
             if ($off !== null) {
-                throw new PostValidationException(['post' => [$off->content_type->network()->label().' no esta disponible en esta instalacion: quita ese destino antes de reprogramar.']]);
+                throw new PostValidationException(['post' => [$off->content_type->network()->label().' no está disponible en esta instalación: quita ese destino antes de reprogramar.']]);
             }
 
             // Mover una ocurrencia a mano la saca de la serie: `reconcile()` no la devuelve a su fecha.
@@ -89,7 +89,7 @@ class PostScheduling
     public function delete(Post $post): void
     {
         DB::transaction(function () use ($post) {
-            $targets = $this->transitions->lockEditable($post, 'No se puede borrar una publicacion que ya se ha publicado o se esta publicando.', allowOrphans: true);
+            $targets = $this->transitions->lockEditable($post, 'No se puede borrar una publicación que ya se ha publicado o se está publicando.', allowOrphans: true);
 
             // Nada pendiente sobrevive en la papelera: un `procesando` huerfano se cierra como fallido y lo programado vuelve a
             // borrador (restaurar nunca reactiva una publicacion; el usuario la reprograma).
@@ -116,7 +116,7 @@ class PostScheduling
     public function retryFailed(Post $post): array
     {
         if (! $post->isPublishable()) {
-            throw new PostValidationException(['approval' => ['La publicacion requiere aprobacion antes de publicarse.']]);
+            throw new PostValidationException(['approval' => ['La publicación requiere aprobación antes de publicarse.']]);
         }
 
         $retried = [];

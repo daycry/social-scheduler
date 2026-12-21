@@ -229,7 +229,7 @@ test('una sola foto de hasta 10 MB; varias, otra clase de media o mas peso se re
     $validator = app(MediaValidator::class);
     $photo = fn (array $over = []) => MediaAsset::factory()->for($this->user)->create($over);
 
-    expect(implode(' ', $validator->validate(ContentType::TelegramPhoto, [$photo(), $photo()], 'x')))->toContain('como maximo 1')
+    expect(implode(' ', $validator->validate(ContentType::TelegramPhoto, [$photo(), $photo()], 'x')))->toContain('como máximo 1')
         ->and($validator->validate(ContentType::TelegramPhoto, [], 'x'))->not->toBeEmpty()
         ->and($validator->validate(ContentType::TelegramPhoto, [$photo(['size' => 11 * 1024 * 1024])], 'x'))->not->toBeEmpty()
         ->and($validator->validate(ContentType::TelegramPhoto, [$photo(['width' => 100, 'height' => 3000])], 'x'))->not->toBeEmpty()
@@ -434,9 +434,9 @@ test('G3: un timeout tras enviar (resultado incierto) no se reintenta: falla pid
     }
 })->with([
     'timeout' => 'cURL error 28: Operation timed out after 15001 milliseconds with 0 bytes received',
-    'respuesta vacia' => 'cURL error 52: Empty reply from server',
+    'respuesta vacía' => 'cURL error 52: Empty reply from server',
     'corte de lectura' => 'cURL error 56: Recv failure: Connection reset by peer',
-    'sin codigo' => 'Connection failed',
+    'sin código' => 'Connection failed',
 ]);
 
 test('G3: el job no vuelve a enviar tras un timeout ambiguo: queda fallido con el motivo y un solo envio', function () {

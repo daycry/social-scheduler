@@ -95,11 +95,11 @@ it('ReportCsv: la inyeccion con ; no se cuela en Excel es-ES (CWE-1236)', functi
 
 it('ReportCsv: separador y decimal segun locale y texto siempre entre comillas', function () {
     $service = app(ReportService::class);
-    expect($service->csv(csvData(0.5, comparison: true)))->toContain('"Tasa de interaccion (%)";"";0,5;');
+    expect($service->csv(csvData(0.5, comparison: true)))->toContain('"Tasa de interacción (%)";"";0,5;');
 
     config(['reports.csv_locale' => 'en']);
     $csv = $service->csv(csvData(0.5, comparison: true));
-    expect($csv)->toContain('"Tasa de interaccion (%)","",0.5,')->and($csv)->not->toContain(';');
+    expect($csv)->toContain('"Tasa de interacción (%)","",0.5,')->and($csv)->not->toContain(';');
 });
 
 it('ReportCsv: distingue "sin comparacion" (vacio) de "no disponible"', function () {
@@ -114,7 +114,7 @@ it('ReportCsv: distingue "sin comparacion" (vacio) de "no disponible"', function
 it('ReportCsv: incluye tasa de interaccion y notas de metricas no disponibles', function () {
     $csv = Storage::disk('local')->get(generateReport($this->user, $this->brand)->path);
 
-    expect($csv)->toContain('"Tasa de interaccion (%)"')->toContain('"nota";"Instagram"')->toContain('"Cuentas que interactuaron"');
+    expect($csv)->toContain('"Tasa de interacción (%)"')->toContain('"nota";"Instagram"')->toContain('"Cuentas que interactuaron"');
 });
 
 it('ReportCsv: aislamiento, no se crea informe de una marca ajena', function () {

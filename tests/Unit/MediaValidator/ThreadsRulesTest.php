@@ -44,7 +44,7 @@ test('Threads tiene sus cuatro tipos de contenido y ninguno cae en otra red', fu
 test('texto de 500 caracteres se acepta y 501 se rechaza; el modo de conteo es el de Threads', function () {
     expect(config('media_specs.types.threads_text.text.count'))->toBe(TextLength::THREADS)
         ->and(thCheck(ContentType::ThreadsText, [], str_repeat('a', 500)))->toBe([])
-        ->and(thCheck(ContentType::ThreadsText, [], str_repeat('a', 501))[0])->toBe('El texto tiene 501 caracteres y una publicacion de texto de Threads admite como maximo 500.');
+        ->and(thCheck(ContentType::ThreadsText, [], str_repeat('a', 501))[0])->toBe('El texto tiene 501 caracteres y una publicación de texto de Threads admite como máximo 500.');
 });
 
 test('cada emoji cuenta sus bytes UTF-8 en el limite de 500', function () {
@@ -68,16 +68,16 @@ test('imagen: JPEG o PNG de hasta 8 MB y proporcion hasta 10:1', function () {
         ->and(thCheck(ContentType::ThreadsImage, [thImage(['size' => 8 * 1024 * 1024])], 'x'))->toBe([])
         ->and(thCheck(ContentType::ThreadsImage, [thImage(['size' => 8 * 1024 * 1024 + 1])], 'x')[0])->toContain('8 MB')
         ->and(thCheck(ContentType::ThreadsImage, [thImage(['mime' => 'image/webp'])], 'x')[0])->toContain('solo admite JPEG, PNG')
-        ->and(thCheck(ContentType::ThreadsImage, [thImage(['width' => 5000, 'height' => 400])], 'x')[0])->toContain('proporcion')
+        ->and(thCheck(ContentType::ThreadsImage, [thImage(['width' => 5000, 'height' => 400])], 'x')[0])->toContain('proporción')
         ->and(thCheck(ContentType::ThreadsImage, [], 'x')[0])->toContain('necesita al menos un archivo');
 });
 
 test('video: MP4 o MOV, H.264/HEVC, 23-60 fps, hasta 300 s y 1 GB', function () {
     expect(thCheck(ContentType::ThreadsVideo, [thVideo(['duration' => 300])], 'x'))->toBe([])
         ->and(thCheck(ContentType::ThreadsVideo, [thVideo(['mime' => 'video/quicktime', 'codec' => 'hevc', 'fps' => 60.0])], 'x'))->toBe([])
-        ->and(thCheck(ContentType::ThreadsVideo, [thVideo(['duration' => 300.5])], 'x')[0])->toContain('como maximo 5 min')
+        ->and(thCheck(ContentType::ThreadsVideo, [thVideo(['duration' => 300.5])], 'x')[0])->toContain('como máximo 5 min')
         ->and(thCheck(ContentType::ThreadsVideo, [thVideo(['fps' => 22.0])], 'x')[0])->toContain('al menos 23 fps')
-        ->and(thCheck(ContentType::ThreadsVideo, [thVideo(['fps' => 61.0])], 'x')[0])->toContain('como maximo 60 fps')
+        ->and(thCheck(ContentType::ThreadsVideo, [thVideo(['fps' => 61.0])], 'x')[0])->toContain('como máximo 60 fps')
         ->and(thCheck(ContentType::ThreadsVideo, [thVideo(['codec' => 'vp9'])], 'x')[0])->toContain('codec vp9')
         ->and(thCheck(ContentType::ThreadsVideo, [thVideo(['mime' => 'video/webm'])], 'x')[0])->toContain('solo admite MP4, MOV')
         ->and(thCheck(ContentType::ThreadsVideo, [thVideo(['size' => 1024 ** 3 + 1])], 'x')[0])->toContain('1 GB')
@@ -90,7 +90,7 @@ test('carrusel: de 2 a 20 elementos, mezcla de imagenes y videos', function () {
         ->and(thCheck(ContentType::ThreadsCarousel, array_fill(0, 20, thImage()), 'x'))->toBe([])
         ->and(thCheck(ContentType::ThreadsCarousel, [thImage(), thVideo()], 'x'))->toBe([])
         ->and(thCheck(ContentType::ThreadsCarousel, [thImage()], 'x')[0])->toContain('necesita al menos 2 archivos')
-        ->and(thCheck(ContentType::ThreadsCarousel, array_fill(0, 21, thImage()), 'x')[0])->toContain('como maximo 20 archivos');
+        ->and(thCheck(ContentType::ThreadsCarousel, array_fill(0, 21, thImage()), 'x')[0])->toContain('como máximo 20 archivos');
 });
 
 test('el tipo de Threads solo se ofrece con la red disponible', function () {

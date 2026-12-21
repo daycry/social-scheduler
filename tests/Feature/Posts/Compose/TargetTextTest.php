@@ -86,7 +86,7 @@ test('TargetText: la validacion en vivo y el guardado aplican el maximo y los ha
     $errors = $this->actingAs($this->user)->postJson(route('brands.posts.validate', $this->brand), $body)->assertOk()->json('errors');
 
     // Facebook no limita los hashtags; Instagram (30) si: el error es del destino 1 (y el de falta de media, tambien suyo).
-    expect($errors)->not->toHaveKey('targets.0')->and($errors['targets.1'])->toContain('El texto tiene 31 hashtags y una publicacion de imagen de Instagram admite como maximo 30.');
+    expect($errors)->not->toHaveKey('targets.0')->and($errors['targets.1'])->toContain('El texto tiene 31 hashtags y una publicación de imagen de Instagram admite como máximo 30.');
 
     $this->actingAs($this->user)->post(route('brands.posts.store', $this->brand), $body)->assertSessionHasErrors('targets.1');
     expect(Post::withoutUserScope()->count())->toBe(0);

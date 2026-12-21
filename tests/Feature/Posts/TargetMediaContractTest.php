@@ -26,7 +26,7 @@ beforeEach(function () {
     $this->user = User::factory()->create();
     $this->brand = Brand::factory()->for($this->user)->create(['timezone' => 'UTC']);
     $this->ig = SocialAccount::factory()->for($this->user)->create(['brand_id' => $this->brand->id, 'network' => Network::Instagram, 'name' => 'ana_ig']);
-    $this->fb = SocialAccount::factory()->for($this->user)->create(['brand_id' => $this->brand->id, 'network' => Network::Facebook, 'name' => 'Pagina Ana']);
+    $this->fb = SocialAccount::factory()->for($this->user)->create(['brand_id' => $this->brand->id, 'network' => Network::Facebook, 'name' => 'Página Ana']);
     $mk = fn (string $n) => MediaAsset::factory()->for($this->user)->create(['original_name' => "$n.jpg", 'width' => 400, 'height' => 400]);
     [$this->a, $this->b, $this->c] = [$mk('A'), $mk('B'), $mk('C')];
     $this->key = $this->mcpKey($this->user);
@@ -164,7 +164,7 @@ test('T-17 contrato: los tres canales rechazan con el mismo error en espanol que
     $result = tmcCreate($channel, $payload);
 
     expect($result['ok'])->toBeFalse()
-        ->and(json_encode($result['errors'], JSON_UNESCAPED_UNICODE))->toContain('Media propia de Pagina Ana (Facebook)')->toContain('admite como maximo 1 archivo');
+        ->and(json_encode($result['errors'], JSON_UNESCAPED_UNICODE))->toContain('Media propia de Página Ana (Facebook)')->toContain('admite como máximo 1 archivo');
     expect(Post::withoutUserScope()->count())->toBe(0);
 })->with(['web', 'api', 'mcp']);
 

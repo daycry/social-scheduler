@@ -96,7 +96,7 @@ class MediaApiController extends ApiController
 
         $done = $response->getData(true)['asset'] ?? null;
 
-        return $done !== null && ($done['status'] ?? null) !== MediaAsset::STATUS_READY ? response()->json($response->getData(true) + ['message' => $done['error'] ?? 'El fichero no es valido.'], 422) : $response;
+        return $done !== null && ($done['status'] ?? null) !== MediaAsset::STATUS_READY ? response()->json($response->getData(true) + ['message' => $done['error'] ?? 'El fichero no es válido.'], 422) : $response;
     }
 
     public function destroy(DestroyMediaRequest $request): JsonResponse

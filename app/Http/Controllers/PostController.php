@@ -52,9 +52,9 @@ class PostController extends Controller
 {
     use AuthorizesRequests;
 
-    private const PUBLISHING_MESSAGE = 'Publicando ahora: se enviara en unos segundos.';
+    private const PUBLISHING_MESSAGE = 'Publicando ahora: se enviará en unos segundos.';
 
-    private const PAUSED_MESSAGE = 'Hay destinos en pausa por la cuota o el limite de ritmo de la red: se enviaran cuando se libere, no ahora.';
+    private const PAUSED_MESSAGE = 'Hay destinos en pausa por la cuota o el límite de ritmo de la red: se enviarán cuando se libere, no ahora.';
 
     public function __construct(
         private readonly PostService $posts,
@@ -86,7 +86,7 @@ class PostController extends Controller
         // Interruptores recordados por (marca, red): solo desde el compositor web (el MCP no los escribe).
         $this->presets->remember($request->user(), $brand, $post->targets);
 
-        return $this->afterSave($post, $request->boolean('publish_now') ? $this->publishingMessage($post) : 'Publicacion programada.', $request->boolean('publish_now'));
+        return $this->afterSave($post, $request->boolean('publish_now') ? $this->publishingMessage($post) : 'Publicación programada.', $request->boolean('publish_now'));
     }
 
     public function linkResource(AttachAssetRequest $request, Brand $brand, ComposerResources $resources): JsonResponse
@@ -137,7 +137,7 @@ class PostController extends Controller
 
         $this->presets->remember($request->user(), $post->brand, $post->targets);
 
-        return $this->afterSave($post, $request->boolean('publish_now') ? $this->publishingMessage($post) : 'Publicacion actualizada.', $request->boolean('publish_now'));
+        return $this->afterSave($post, $request->boolean('publish_now') ? $this->publishingMessage($post) : 'Publicación actualizada.', $request->boolean('publish_now'));
     }
 
     public function destroy(Request $request, Post $post): RedirectResponse
@@ -150,7 +150,7 @@ class PostController extends Controller
             return back()->withErrors($e->errors());
         }
 
-        return redirect()->route('brands.show', $post->brand)->with('success', 'Publicacion eliminada.');
+        return redirect()->route('brands.show', $post->brand)->with('success', 'Publicación eliminada.');
     }
 
     /**

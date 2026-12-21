@@ -113,7 +113,7 @@ test('Bluesky: las publicaciones se leen de getAuthorFeed (sin reposts), con me 
         '*/xrpc/app.bsky.feed.getAuthorFeed*' => Http::response(['feed' => [
             ['post' => ['uri' => 'at://did:plc:rival1234567890abcdefgh/app.bsky.feed.post/3kaaa', 'author' => ['handle' => 'rival.bsky.social'], 'record' => ['text' => 'Hola mundo', 'createdAt' => '2026-10-30T10:00:00.000Z'], 'likeCount' => 12, 'replyCount' => 3, 'embed' => ['$type' => 'app.bsky.embed.images#view']]],
             ['post' => ['uri' => 'at://did:plc:otro/app.bsky.feed.post/3kbbb', 'author' => ['handle' => 'otro.bsky.social'], 'record' => ['text' => 'repost']], 'reason' => ['$type' => 'app.bsky.feed.defs#reasonRepost']],
-            ['post' => ['uri' => 'at://did:plc:rival1234567890abcdefgh/app.bsky.feed.post/3kccc', 'author' => ['handle' => 'rival.bsky.social'], 'record' => ['text' => 'Sin metricas', 'createdAt' => '2026-10-29T10:00:00.000Z']]],
+            ['post' => ['uri' => 'at://did:plc:rival1234567890abcdefgh/app.bsky.feed.post/3kccc', 'author' => ['handle' => 'rival.bsky.social'], 'record' => ['text' => 'Sin métricas', 'createdAt' => '2026-10-29T10:00:00.000Z']]],
         ]]),
     ]);
     $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->uuid, 'network' => 'bluesky', 'username' => 'rival.bsky.social']);
@@ -200,7 +200,7 @@ test('YouTube: sin presupuesto diario no se llama a la API y el alta explica la 
     Http::fake();
 
     $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->uuid, 'network' => 'youtube', 'username' => '@canalrival'])
-        ->assertSessionHasErrors(['username' => 'La cuota diaria de YouTube para competidores esta agotada. Se libera pronto; intentalo mas tarde.']);
+        ->assertSessionHasErrors(['username' => 'La cuota diaria de YouTube para competidores está agotada. Se libera pronto; inténtalo más tarde.']);
 
     Http::assertNothingSent();
     expect(Competitor::query()->count())->toBe(0);

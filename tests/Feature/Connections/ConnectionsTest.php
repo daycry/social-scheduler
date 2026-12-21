@@ -109,7 +109,7 @@ test('Connections select ignores keys that were not offered and needs a pending 
         ->post(route('brands.connections.select', $this->brand, false), ['keys' => ['facebook:1']])
         ->assertRedirect($this->url);
 
-    expect(session('error'))->toContain('No hay una conexion pendiente')->and(SocialAccount::count())->toBe(0);
+    expect(session('error'))->toContain('No hay una conexión pendiente')->and(SocialAccount::count())->toBe(0);
 });
 
 test('Connections a user cannot see, connect or disconnect on another user brand', function () {

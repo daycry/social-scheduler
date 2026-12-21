@@ -64,8 +64,8 @@ test('reprogramar desplazando dias y horas: resultado por elemento, parcial y si
     expect($by[$a->uuid]['ok'])->toBeTrue()->and($by[$b->uuid]['ok'])->toBeTrue()
         ->and($by[$published->uuid]['ok'])->toBeFalse()->and($by[$published->uuid]['error'])->not->toBe('')
         // El ajeno y el inexistente son indistinguibles.
-        ->and($by[$foreign->uuid])->toBe(['post_id' => $foreign->uuid, 'ok' => false, 'error' => 'Publicacion no encontrada.'])
-        ->and($by[$missing]['error'])->toBe('Publicacion no encontrada.');
+        ->and($by[$foreign->uuid])->toBe(['post_id' => $foreign->uuid, 'ok' => false, 'error' => 'Publicación no encontrada.'])
+        ->and($by[$missing]['error'])->toBe('Publicación no encontrada.');
     expect($a->fresh()->scheduled_at->format('Y-m-d H:i'))->toBe('2026-11-14 13:00')->and($b->fresh()->scheduled_at->format('Y-m-d H:i'))->toBe('2026-11-15 13:00')
         ->and($foreign->fresh()->scheduled_at->format('Y-m-d H:i'))->toBe('2026-11-12 10:00');
 });

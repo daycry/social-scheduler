@@ -57,7 +57,7 @@ class SeriesService
         $payload = $this->validatedPayload($user, $brand, $data, $rule['time_local']);
 
         if (PostSeries::ownedBy($user->id)->where('status', PostSeries::ACTIVE)->count() >= self::MAX_ACTIVE_SERIES) {
-            throw new PostValidationException(['series' => ['Has alcanzado el maximo de series activas.']]);
+            throw new PostValidationException(['series' => ['Has alcanzado el máximo de series activas.']]);
         }
 
         $series = new PostSeries($rule + ['payload' => $payload, 'status' => PostSeries::ACTIVE]);
@@ -139,7 +139,7 @@ class SeriesService
         }
         $brand = Brand::withoutUserScope()->find($series->brand_id);
         $count = count($postIds);
-        $message = $count.($count === 1 ? ' publicacion' : ' publicaciones').' de la serie de «'.$brand?->name.'» pendientes de aprobacion.';
+        $message = $count.($count === 1 ? ' publicación' : ' publicaciones').' de la serie de «'.$brand?->name.'» pendientes de aprobación.';
         foreach ($this->collaboration->approvers((int) $series->brand_id) as $approver) {
             $approver->notify(new PostWorkflowActivity('approval_requested', null, $brand?->uuid, (string) $brand?->name, $message, (string) ($series->payload['text'] ?? '')));
         }
@@ -289,7 +289,7 @@ class SeriesService
         // Un lock por serie: dos recuperaciones a la vez (doble clic, web + API) no escalonan sobre las mismas horas ni se pisan.
         $lock = Cache::lock('series-recover:'.$series->id, 30);
         if (! $lock->get()) {
-            throw new PostValidationException(['series' => ['Ya hay una recuperacion en curso para esta serie.']]);
+            throw new PostValidationException(['series' => ['Ya hay una recuperación en curso para esta serie.']]);
         }
 
         try {
@@ -504,7 +504,7 @@ class SeriesService
             'frequency.in' => 'La frecuencia debe ser diaria, semanal o mensual.',
             'time_local.regex' => 'La hora debe tener el formato HH:MM.',
             'ends_on.after_or_equal' => 'El fin no puede ser anterior al inicio.',
-            'starts_on.after_or_equal' => 'El inicio no puede ser de hace mas de un anio.',
+            'starts_on.after_or_equal' => 'El inicio no puede ser de hace más de un año.',
         ]);
         $clean = $v->validate();
 

@@ -156,7 +156,7 @@ class ReportService
         }
 
         if (! in_array($compare, Period::COMPARE_MODES, true)) {
-            throw new InvalidArgumentException('Modo de comparacion no valido.');
+            throw new InvalidArgumentException('Modo de comparación no válido.');
         }
 
         $period->comparison($compare); // valida el rango de comparacion ya (lanza InvalidArgumentException)
@@ -189,7 +189,7 @@ class ReportService
             $data = DB::transaction(function () use ($user, $brand, $period, $comparison, $report, $reports, $blocks, $ads, $adsSource) {
                 $generations = ArtifactAccountSources::generations($user->id, $brand->id, lock: true);
                 if ($ads !== null && $this->ads->source($user, $brand)?->id !== $adsSource) {
-                    throw new RuntimeException('La conexion de Meta Ads cambio mientras se generaba el informe.');
+                    throw new RuntimeException('La conexión de Meta Ads cambió mientras se generaba el informe.');
                 }
                 $data = $this->dataset($user, $brand, $period, $comparison, $blocks, $ads);
                 $sources = $this->reportSources($user, $brand, $report, $period, $comparison, $data);
@@ -530,7 +530,7 @@ class ReportService
                 }
             }
 
-            $rows[] = ['red', $n['label'], '', 'Tasa de interaccion (%)', '', $this->num($n['engagement_rate']), '', ''];
+            $rows[] = ['red', $n['label'], '', 'Tasa de interacción (%)', '', $this->num($n['engagement_rate']), '', ''];
 
             foreach ($n['posts'] as $p) {
                 $date = substr((string) $p['published_at'], 0, 10);
@@ -544,7 +544,7 @@ class ReportService
         }
 
         foreach ($data['notes'] as $note) {
-            $rows[] = ['nota', $note['network'], 'La API de la red no ofrece esta metrica', $note['metric'], '', self::UNAVAILABLE, '', ''];
+            $rows[] = ['nota', $note['network'], 'La API de la red no ofrece esta métrica', $note['metric'], '', self::UNAVAILABLE, '', ''];
         }
 
         $csv = CsvWriter::BOM;

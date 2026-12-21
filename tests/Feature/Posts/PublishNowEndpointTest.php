@@ -144,7 +144,7 @@ test('PublishNowEndpoint: con next_attempt_at en el futuro (reintento transitori
     $target->forceFill(['next_attempt_at' => now()->addMinutes(20), 'error_code' => 'transitorio'])->save();
 
     $this->actingAs($this->user)->post(route('posts.publish-now', $post))
-        ->assertSessionHas('success', 'Publicando ahora: se enviara en unos segundos.');
+        ->assertSessionHas('success', 'Publicando ahora: se enviará en unos segundos.');
 
     expect($target->fresh()->next_attempt_at)->toBeNull();
     Queue::assertPushed(PublishPostTarget::class, 1);

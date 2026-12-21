@@ -110,7 +110,7 @@ test('Compose: un video fuera de los limites de un reel se rechaza indicando el 
         ->assertRedirect(route('brands.posts.create', $this->brand))
         ->assertSessionHasErrors('targets.0');
 
-    expect(session('errors')->get('targets.0')[0])->toContain('dura 20 min')->toContain('admite como maximo 15 min');
+    expect(session('errors')->get('targets.0')[0])->toContain('dura 20 min')->toContain('admite como máximo 15 min');
     expect(Post::withoutUserScope()->count())->toBe(0);
 });
 
@@ -119,7 +119,7 @@ test('Compose: la validacion en vivo devuelve los errores sin guardar nada', fun
 
     $response = $this->actingAs($this->user)->postJson(route('brands.posts.validate', $this->brand), ['text' => 'x', 'schedule' => false, 'media' => [$long->uuid], 'targets' => [['account_id' => $this->ig->uuid, 'content_type' => 'instagram_reel']]])
         ->assertOk();
-    expect($response->json('errors')['targets.0'][0])->toContain('admite como maximo 15 min');
+    expect($response->json('errors')['targets.0'][0])->toContain('admite como máximo 15 min');
 
     $this->actingAs($this->user)->postJson(route('brands.posts.validate', $this->brand), composeBody(['schedule' => false]))
         ->assertOk()->assertExactJson(['errors' => []]);
@@ -201,7 +201,7 @@ test('Compose: sin sesion se redirige al login', function () {
 test('Compose: 31 hashtags en Instagram se rechazan al programar y en la validacion en vivo, con el mismo mensaje', function () {
     $text = 'Lanzamiento '.implode(' ', array_map(fn ($i) => "#t$i", range(1, 31)));
     $body = composeBody(['text' => $text, 'media' => [$this->image->id], 'targets' => [['account_id' => $this->ig->id, 'content_type' => 'instagram_image']]]);
-    $mensaje = 'El texto tiene 31 hashtags y una publicacion de imagen de Instagram admite como maximo 30.';
+    $mensaje = 'El texto tiene 31 hashtags y una publicación de imagen de Instagram admite como máximo 30.';
 
     $this->actingAs($this->user)->from(route('brands.posts.create', $this->brand))
         ->post(route('brands.posts.store', $this->brand), $body)
@@ -256,7 +256,7 @@ test('Compose: YouTube sin el permiso de comentarios llega con can_comment a fal
 
 test('Compose: el destino editado lleva su primer comentario, su estado y el motivo del fallo (C-01b)', function () {
     $post = app(PostService::class)->create($this->user, $this->brand, composeBody([
-        'targets' => [['account_id' => $this->ig->id, 'content_type' => 'instagram_image', 'first_comment' => 'Mas info en el enlace']],
+        'targets' => [['account_id' => $this->ig->id, 'content_type' => 'instagram_image', 'first_comment' => 'Más info en el enlace']],
     ], forHttp: false));
     $target = $post->targets()->first();
     $target->forceFill(['first_comment_status' => FirstCommentStatus::Failed, 'first_comment_error' => 'Comentarios cerrados'])->save();
@@ -264,7 +264,7 @@ test('Compose: el destino editado lleva su primer comentario, su estado y el mot
     $this->actingAs($this->user)->get(route('posts.edit', $post))
         ->assertInertia(fn (Assert $page) => $page
             ->where('post.targets.0.id', $target->uuid)
-            ->where('post.targets.0.first_comment', 'Mas info en el enlace')
+            ->where('post.targets.0.first_comment', 'Más info en el enlace')
             ->where('post.targets.0.first_comment_status', 'fallido')
             ->where('post.targets.0.first_comment_status_label', 'Fallido')
             ->where('post.targets.0.first_comment_error', 'Comentarios cerrados'));

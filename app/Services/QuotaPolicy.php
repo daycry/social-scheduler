@@ -37,17 +37,17 @@ class QuotaPolicy
     public function applyWhileProcessing(PostTarget $target, QuotaExceededException $e): PostTarget
     {
         $retryAt = $e->retryAt ?? now()->addHour();
-        $fail = fn (string $why) => $this->outcomes->failed($target, 'cuota', $why.' Reprograma la publicacion para otro momento.');
+        $fail = fn (string $why) => $this->outcomes->failed($target, 'cuota', $why.' Reprograma la publicación para otro momento.');
 
         if ($this->policy() === self::FAIL) {
-            return $fail('Cuota de publicacion agotada: '.$e->getMessage());
+            return $fail('Cuota de publicación agotada: '.$e->getMessage());
         }
 
         $post = Post::withoutUserScope()->find($target->post_id);
         $deadline = $post?->scheduled_at?->copy()->addHours((int) config('publishing.max_lateness_hours', 24));
 
         if ($deadline !== null && $retryAt->gt($deadline)) {
-            return $fail('Cuota de publicacion agotada y no se libera a tiempo: '.$e->getMessage());
+            return $fail('Cuota de publicación agotada y no se libera a tiempo: '.$e->getMessage());
         }
 
         return $this->outcomes->stillProcessing($target, null, [
@@ -63,14 +63,14 @@ class QuotaPolicy
         $retryAt = $e->retryAt ?? now()->addHour();
 
         if ($this->policy() === self::FAIL) {
-            return $this->outcomes->failed($target, 'cuota', 'Cuota de publicacion agotada: '.$e->getMessage().' Reprograma la publicacion para otro momento.', $attempt);
+            return $this->outcomes->failed($target, 'cuota', 'Cuota de publicación agotada: '.$e->getMessage().' Reprograma la publicación para otro momento.', $attempt);
         }
 
         $post = Post::withoutUserScope()->find($target->post_id);
         $deadline = $post?->scheduled_at?->copy()->addHours((int) config('publishing.max_lateness_hours', 24));
 
         if ($deadline !== null && $retryAt->gt($deadline)) {
-            return $this->outcomes->failed($target, 'cuota', 'Cuota de publicacion agotada y no se libera a tiempo: '.$e->getMessage().' Reprograma la publicacion para otro momento.', $attempt);
+            return $this->outcomes->failed($target, 'cuota', 'Cuota de publicación agotada y no se libera a tiempo: '.$e->getMessage().' Reprograma la publicación para otro momento.', $attempt);
         }
 
         return $this->outcomes->quota($target, $e->getMessage(), $retryAt, $attempt);

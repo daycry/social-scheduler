@@ -28,7 +28,7 @@ class LibraryService
     public function saveFromPost(User $user, Post $post, string $name): PostTemplate
     {
         if (! Ownership::matches($post, $user)) {
-            throw new PostValidationException(['post' => ['La publicacion no pertenece al usuario.']]);
+            throw new PostValidationException(['post' => ['La publicación no pertenece al usuario.']]);
         }
 
         $targets = $post->targets()->whereNotNull('social_account_id')->get()
@@ -75,13 +75,13 @@ class LibraryService
 
         $name = trim($name);
         if ($name === '' || mb_strlen($name) > 120) {
-            throw new PostValidationException(['name' => ['El nombre es obligatorio (maximo 120 caracteres).']]);
+            throw new PostValidationException(['name' => ['El nombre es obligatorio (máximo 120 caracteres).']]);
         }
         if ($campaignId !== null && ! Campaign::ownedBy($user->id)->where('brand_id', $brand->id)->whereKey($campaignId)->exists()) {
             throw new PostValidationException(['campaign_id' => ['La campaña no existe en esta marca.']]);
         }
         if (PostTemplate::ownedBy($user->id)->count() >= self::MAX_PER_USER) {
-            throw new PostValidationException(['name' => ['Has alcanzado el maximo de plantillas.']]);
+            throw new PostValidationException(['name' => ['Has alcanzado el máximo de plantillas.']]);
         }
 
         $this->mediaValidator->assertPublishable(MediaAsset::ownedBy($user->id)->whereIn('id', $mediaIds)->get());

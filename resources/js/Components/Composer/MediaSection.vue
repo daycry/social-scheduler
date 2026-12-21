@@ -34,9 +34,9 @@ const drive = useDrivePicker(() => drivePicker.value);
 
 const libraryOpen = ref(false);
 const libraryButton = ref(null);
-function addFromLibrary(asset) {
+function addFromLibrary(chosen) {
     if (!editable.value) return;
-    onUploaded({ ...asset, in_resources: true, preview_url: route('media.file', asset.id, false) }, null);
+    for (const asset of chosen) onUploaded({ ...asset, in_resources: true, preview_url: route('media.file', asset.id, false) }, null);
     libraryOpen.value = false;
 }
 
@@ -343,6 +343,7 @@ onBeforeUnmount(() => {
         <GifPicker v-if="editable && giphyEnabled" :show="gifOpen" @close="gifOpen = false" @pick="importGif" />
         <MediaLibraryPicker
             v-if="libraryOpen && editable"
+            multiple
             :brand-id="brand.id"
             :selected-ids="form.media"
             :return-focus-to="libraryButton"

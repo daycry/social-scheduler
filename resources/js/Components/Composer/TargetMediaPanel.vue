@@ -58,8 +58,8 @@ const generateAlt = async (item) => {
         altBusy.value = null;
     }
 };
-function addFromResources(asset) {
-    addTargetMedia(target.value, { ...asset, in_resources: true, preview_url: route('media.file', asset.id, false) });
+function addFromResources(chosen) {
+    for (const asset of chosen) addTargetMedia(target.value, { ...asset, in_resources: true, preview_url: route('media.file', asset.id, false) });
     pickerOpen.value = false;
 }
 const onAdd = (e) => {
@@ -236,6 +236,7 @@ const onAdd = (e) => {
                 >
                 <MediaLibraryPicker
                     v-if="pickerOpen"
+                    multiple
                     :brand-id="brand.id"
                     :selected-ids="target.media.map(item => item.id)"
                     :return-focus-to="pickerButton"

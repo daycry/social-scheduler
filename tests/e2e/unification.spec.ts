@@ -307,9 +307,10 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
             await page.getByRole('button', { name: 'Quitar', exact: true }).click();
             await page.getByRole('button', { name: 'Elegir de Recursos', exact: true }).click();
             const picker = page.getByRole('dialog', { name: 'Elegir de Recursos' });
-            const item = picker.getByRole('button', { name: 'Añadir imagen-del-compositor.png', exact: true });
+            const item = picker.getByRole('button', { name: 'Seleccionar imagen-del-compositor.png', exact: true });
             await expect(item).toHaveCount(1);
             await item.click();
+            await picker.getByRole('button', { name: 'Añadir 1 archivo', exact: true }).click();
             await expect(picker).toBeHidden();
             await expect(page.getByRole('button', { name: 'Quitar', exact: true })).toHaveCount(1);
             await capture(page, info, 'archivo-seleccionado-de-la-biblioteca');
@@ -405,7 +406,7 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
                 .getByRole('listitem')
                 .filter({ hasText: 'Diseño para volver a adjuntar-1.png' });
             const thumbnail = row.locator('img');
-            await expect(row).toContainText('Imagen no disponible');
+            await expect(row).toContainText('Generando vista previa…');
             await expect(thumbnail).toHaveCount(0);
             artisan(
                 String.raw`Illuminate\Support\Facades\Artisan::call('queue:work', ['connection'=>'database','--queue'=>'media','--stop-when-empty'=>true,'--tries'=>1,'--sleep'=>0]);`,
@@ -421,8 +422,9 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
             await page.getByRole('button', { name: 'Elegir de Recursos', exact: true }).click();
             const picker = page.getByRole('dialog', { name: 'Elegir de Recursos' });
             await picker
-                .getByRole('button', { name: 'Añadir Diseño para volver a adjuntar-1.png', exact: true })
+                .getByRole('button', { name: 'Seleccionar Diseño para volver a adjuntar-1.png', exact: true })
                 .click();
+            await picker.getByRole('button', { name: 'Añadir 1 archivo', exact: true }).click();
             await expect(picker).toBeHidden();
             await expect(thumbnail).toHaveAttribute('src', preview);
 

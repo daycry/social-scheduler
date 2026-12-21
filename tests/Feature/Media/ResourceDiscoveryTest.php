@@ -159,7 +159,7 @@ test('el lote limita tamaño y frecuencia en cada canal', function ($channel) {
         }
     };
     $send(array_map(fn () => (string) Str::uuid7(), range(1, 51)), 422);
-    foreach (range(1, 10) as $i) {
+    foreach (range(1, 30) as $i) {
         $send([$file->uuid], 200);
     }
     $send([$file->uuid], 429);
@@ -342,7 +342,7 @@ test('los UUID en mayúsculas se normalizan en el lote', function () {
 
 test('componer no consume el cupo destructivo', function () {
     $a = ($this->file)();
-    foreach (range(1, 10) as $i) {
+    foreach (range(1, 30) as $i) {
         $this->postJson($this->url.'/batch', ['operation' => 'compose', 'media_ids' => [$a->uuid]])->assertOk();
     }
     $this->postJson($this->url.'/batch', ['operation' => 'unlink', 'media_ids' => [$a->uuid]])->assertOk();

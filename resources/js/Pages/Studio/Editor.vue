@@ -715,7 +715,7 @@ const {
             <FlashBanner :info="fontBusy ? 'Cargando la tipografía antes de actualizar el texto…' : ''" />
 
             <div
-                class="grid min-w-0 items-start gap-3 xl:grid-cols-[190px_minmax(240px,1fr)_260px]"
+                class="grid min-w-0 items-start gap-3 xl:grid-cols-[220px_minmax(240px,1fr)_260px]"
                 :inert="!ready || automationBusy || fontBusy || undefined"
             >
                 <aside

@@ -1240,7 +1240,7 @@ paths:
     post:
       operationId: batchBrandResources
       summary: Operar sobre una selección ordenada de archivos
-      description: resources:batch. Hasta diez lotes de move, attach, unlink o delete por minuto y propietario entre los tres canales. Compose queda fuera de ese cupo. Mover y añadir (attach, para archivos sin clasificar) exigen parent_id (null para raíz). Quitar comprueba usos locales. Borrar aplica las protecciones globales y admite scope=unclassified para archivos sin clasificar. Un archivo que solo aparece en publicaciones ya publicadas se puede borrar. Compose devuelve la dirección del borrador si todos los archivos son publicables.
+      description: resources:batch. Hasta treinta lotes de move, attach, unlink o delete por minuto y propietario entre los tres canales. Compose queda fuera de ese cupo. Mover y añadir (attach, para archivos sin clasificar) exigen parent_id (null para raíz). Quitar comprueba usos locales. Borrar aplica las protecciones globales y admite scope=unclassified para archivos sin clasificar. Un archivo que solo aparece en publicaciones ya publicadas se puede borrar. Compose devuelve la dirección del borrador si todos los archivos son publicables.
       tags: [Media]
       requestBody:
         required: true

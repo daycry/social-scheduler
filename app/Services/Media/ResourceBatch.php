@@ -23,7 +23,7 @@ final class ResourceBatch
     {
         Ownership::assert($brand, $user);
         $key = 'resource-batch:'.$user->id;
-        if ($data['operation'] !== 'compose' && RateLimiter::hit($key, 60) > 10) {
+        if ($data['operation'] !== 'compose' && RateLimiter::hit($key, 60) > 30) {
             $seconds = max(1, RateLimiter::availableIn($key));
             abort(429, "Espera {$seconds} s antes de enviar otro lote.", ['Retry-After' => $seconds]);
         }

@@ -108,7 +108,8 @@ test(
         await expect(page.getByTestId('target-media-own')).toBeVisible();
         expect(await ids(items(page))).toEqual([A.id, B.id]);
         await page.getByRole('button', {name:'Elegir de Recursos para esta red'}).click();
-        await page.getByRole('dialog').getByRole('button',{name:'Añadir C.jpg', exact:true}).click();
+        await page.getByRole('dialog').getByRole('button',{name:'Seleccionar C.jpg', exact:true}).click();
+        await page.getByRole('dialog').getByRole('button',{name:'Añadir 1 archivo', exact:true}).click();
         await expect(items(page).nth(2)).toContainText('Disponible en Recursos de la marca');
         await page.getByRole('button', { name: 'Subir el archivo 3 de Bluesky · e2e Bluesky' }).click();
         await page.getByRole('button', { name: 'Subir el archivo 2 de Bluesky · e2e Bluesky' }).click();

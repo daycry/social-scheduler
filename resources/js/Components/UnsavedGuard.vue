@@ -16,7 +16,8 @@ import { setBackHandler } from '@/Composables/backGuard';
 const props = defineProps({
     dirty: Boolean,
     transferring: Boolean, // archivos subiendo o importándose
-    place: { type: String, required: true }, // «en esta publicación», «en este sitio»…
+    place: { type: String, default: 'en esta página' }, // «en esta publicación», «en este sitio»…
+    transferWarning: { type: String, default: 'Hay archivos subiendo o importándose. Si sales ahora, no se añadirán a la publicación.' },
 });
 const needsGuard = computed(() => props.dirty || props.transferring);
 
@@ -111,7 +112,7 @@ onBeforeUnmount(() => {
         <p
             id="unsaved-desc"
             class="mt-2 text-sm text-foreground-secondary"
-            >{{ transferring ? 'Hay archivos subiendo o importándose. Si sales ahora, no se añadirán a la publicación.' : `Tienes cambios sin guardar ${place}. Si sales ahora, se perderán.` }}</p
+            >{{ transferring ? transferWarning : `Tienes cambios sin guardar ${place}. Si sales ahora, se perderán.` }}</p
         >
         <div class="mt-4 flex flex-wrap justify-end gap-2">
             <button data-dialog-initial-focus type="button" class="btn btn-primary" @click="stay"

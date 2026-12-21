@@ -17,6 +17,7 @@ use App\Services\Webhooks\WebhookSubscriptions;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Inertia\Testing\AssertableInertia;
 use Tests\Support\FakeGraph;
 
 beforeEach(function () {
@@ -76,4 +77,14 @@ test('WebhookDomain: an event persistence failure rolls back inbox insertion so 
     $breakOutbox = false;
     expect(app(InboxService::class)->sync($account))->toBe(1);
     Queue::assertPushed(DeliverWebhook::class, 1);
+});
+
+test('la página de webhooks recibe la zona de cada marca para mostrar las entregas', function () {
+    $brand = Brand::factory()->create(['timezone' => 'Pacific/Auckland']);
+
+    $this->actingAs($brand->user)->get(route('webhooks.index', ['brand_id' => $brand->uuid]))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->component('Webhooks/Index')
+            ->where('brand.timezone', 'Pacific/Auckland')
+            ->where('brands.0.timezone', 'Pacific/Auckland'));
 });

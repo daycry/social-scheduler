@@ -3,6 +3,7 @@
 import { computed, ref } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
 import FormField from '@/Components/FormField.vue';
+import { createDateFormatter } from '@/lib/format';
 import { useConfirm } from '@/Composables/useConfirm';
 
 const ask = useConfirm();
@@ -14,6 +15,7 @@ const ask = useConfirm();
 const props = defineProps({
     comment: { type: /** @type {import('vue').PropType<Pick<InboxComment, 'id' | 'author' | 'notes'>>} */ (Object), required: true },
     noteMax: { type: Number, default: 2000 },
+    timezone: { type: /** @type {import('vue').PropType<string | null>} */ (String), default: null },
 });
 
 const open = ref(false);
@@ -21,8 +23,7 @@ const form = useForm({ body: '' });
 // El contador y el límite cuentan code points, igual que `max:` del servidor; `maxlength` (UTF-16) los desalinearía con emojis.
 const length = computed(() => [...form.body].length);
 const tooLong = computed(() => length.value > props.noteMax);
-/** @param {string | null} iso */
-const fmt = (iso) => (iso ? new Intl.DateTimeFormat('es-ES', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso)) : '');
+const fmt = computed(() => createDateFormatter(props.timezone, { dateStyle: 'medium', timeStyle: 'short' }));
 
 const toggle = () => {
     open.value = !open.value;

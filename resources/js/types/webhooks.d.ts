@@ -1,4 +1,4 @@
-import type { BrandRef } from './shell';
+import type { BrandWithTimezone } from './shell';
 import type { CursorPage } from './pagination';
 
 export type WebhookEventName = 'post.published' | 'post.failed' | 'comment.created';
@@ -25,8 +25,8 @@ export interface WebhookView extends Omit<WebhookInput, 'secret'> {
 }
 
 export interface WebhooksPageProps {
-    brands: BrandRef[];
-    brand: BrandRef | null;
+    brands: BrandWithTimezone[];
+    brand: BrandWithTimezone | null;
     webhooks: WebhookView[];
     events: Record<WebhookEventName, string>;
     delivery_states: Record<DeliveryState, string>;

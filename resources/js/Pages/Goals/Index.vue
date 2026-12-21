@@ -1,8 +1,11 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue';
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, router, useForm } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import BrandSwitch from '@/Components/BrandSwitch.vue';
+import EmptyState from '@/Components/EmptyState.vue';
 import Pagination from '@/Components/Pagination.vue';
+import { createDateFormatter } from '@/lib/format';
 import { useConfirm } from '@/Composables/useConfirm';
 
 /** @import { GoalInput, GoalView, GoalsPageProps } from '@/types/goals' */
@@ -20,7 +23,6 @@ const ask = useConfirm();
 const editing = ref(/** @type {string | null} */ (null));
 const deleting = ref(/** @type {string | null} */ (null));
 const navigating = ref(false);
-const selectedBrand = ref(props.brand?.id ?? null);
 const nameInput = ref(/** @type {HTMLInputElement | null} */ (null));
 const numbers = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 4 });
 /** @returns {GoalInput} */
@@ -43,13 +45,8 @@ const errors = computed(() => Object.entries(form.errors));
 const unavailableAccount = computed(() => editing.value !== null && form.social_account_id !== null
     && !props.accounts.some((account) => account.id === form.social_account_id)
     ? props.goals.find((goal) => goal.id === editing.value) : null);
-const dates = computed(() => {
-    try {
-        return new Intl.DateTimeFormat('es-ES', { dateStyle: 'medium', timeStyle: 'short', timeZone: props.brand?.timezone || 'UTC' });
-    } catch {
-        return new Intl.DateTimeFormat('es-ES', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
-    }
-});
+const zone = computed(() => props.brand?.timezone || 'UTC');
+const dates = computed(() => createDateFormatter(zone.value, { dateStyle: 'medium', timeStyle: 'short' }));
 
 /** @param {GoalView} goal */
 function tokenObservation(goal) {
@@ -58,7 +55,7 @@ function tokenObservation(goal) {
     const expiry = Date.parse(goal.last_expires_at);
     const label = goal.last_value !== null && goal.last_value < 0 ? 'Caducó el' : 'Caducidad conocida:';
     return Number.isFinite(observed) && Number.isFinite(expiry)
-        ? `${label} ${dates.value.format(expiry)} (${dates.value.resolvedOptions().timeZone}) · observada el ${dates.value.format(observed)}.`
+        ? `${label} ${dates.value(expiry)} (${zone.value}) · observada el ${dates.value(observed)}.`
         : 'Caducidad no disponible.';
 }
 const ruleHint = computed(() => {
@@ -75,12 +72,6 @@ function ruleDescription(goal) {
     return `Hito de ${threshold} · ${goal.metric ? props.metrics[goal.metric] : ''}`;
 }
 
-watch(
-    () => props.brand?.id,
-    (id) => {
-        selectedBrand.value = id ?? null;
-    },
-);
 watch(
     () => form.kind,
     (kind) => {
@@ -124,27 +115,6 @@ function submit() {
     else form.post(route('brands.goals.store', props.brand.id), options);
 }
 
-async function changeBrand() {
-    if (busy.value || selectedBrand.value === props.brand?.id) return;
-    if (form.isDirty && !(await ask('¿Descartar los cambios pendientes y cambiar de marca?'))) {
-        selectedBrand.value = props.brand?.id ?? null;
-        return;
-    }
-    router.get(
-        route('goals.index'),
-        { brand_id: selectedBrand.value },
-        {
-            preserveState: false,
-            onStart: () => {
-                navigating.value = true;
-            },
-            onFinish: () => {
-                navigating.value = false;
-            },
-        },
-    );
-}
-
 /** @param {GoalView} goal */
 async function remove(goal) {
     if (
@@ -176,31 +146,22 @@ async function remove(goal) {
     <AuthenticatedLayout>
         <template #header><h1 class="text-xl font-semibold text-foreground-strong">Objetivos y alertas</h1></template>
         <div class="space-y-6">
-            <div v-if="brands.length" class="max-w-md space-y-1">
-                <label for="goals-brand" class="block text-sm font-medium text-foreground">Marca</label>
-                <select
-                    id="goals-brand"
-                    v-model="selectedBrand"
-                    class="field w-full"
-                    :disabled="busy"
-                    @change="changeBrand"
-                >
-                    <option v-for="option in brands" :key="option.id" :value="option.id">{{ option.name }}</option>
-                </select>
-            </div>
-            <p v-if="!brand" class="rounded-lg border border-border bg-surface p-4 text-sm text-foreground-secondary"
-                >Crea una marca para configurar objetivos.
-                <Link :href="route('brands.create')" class="link">Crear marca</Link></p
-            >
-            <template v-else>
+            <BrandSwitch
+                id="goals-brand"
+                v-model:navigating="navigating"
+                :brands="brands"
+                :current="brand?.id"
+                route-name="goals.index"
+                empty-description="Los objetivos se configuran por marca."
+                :dirty="form.isDirty"
+                :disabled="busy"
+            />
+            <template v-if="brand">
                 <p class="text-sm text-foreground-muted"
                     >Evaluación diaria con la última fecha cerrada en la marca ({{ brand.timezone || 'UTC' }}) y sus
                     redes. Sin datos suficientes no se genera una alerta.</p
                 >
-                <form
-                    class="grid gap-4 rounded-lg border border-border bg-surface p-4 sm:grid-cols-2"
-                    @submit.prevent="submit"
-                >
+                <form class="grid gap-4 card p-4 sm:grid-cols-2" @submit.prevent="submit">
                     <h2
                         class="text-lg font-semibold text-foreground-strong sm:col-span-2"
                         >{{ editing === null ? 'Nuevo objetivo' : 'Editar objetivo' }}</h2
@@ -350,12 +311,17 @@ async function remove(goal) {
                     <h2 id="goals-list-title" class="text-lg font-semibold text-foreground-strong"
                         >Objetivos de la marca</h2
                     >
-                    <p v-if="!goals.length" class="text-sm text-foreground-muted">No hay objetivos en esta página.</p>
+                    <EmptyState
+                        v-if="!goals.length"
+                        compact
+                        title="Aún no hay objetivos"
+                        description="Crea el primero con el formulario y te avisaremos cuando se cumpla."
+                    />
                     <article
                         v-for="goal in goals"
                         :key="goal.id"
                         :aria-labelledby="'goal-title-' + goal.id"
-                        class="space-y-2 rounded-lg border border-border bg-surface p-4"
+                        class="space-y-2 card p-4"
                     >
                         <div class="flex flex-wrap items-start justify-between gap-3">
                             <div class="min-w-0">
@@ -379,7 +345,7 @@ async function remove(goal) {
                                     >Editar</button
                                 ><button
                                     type="button"
-                                    class="btn-secondary"
+                                    class="btn-danger-outline"
                                     :disabled="busy"
                                     :aria-label="`Eliminar «${goal.name}»`"
                                     @click="remove(goal)"

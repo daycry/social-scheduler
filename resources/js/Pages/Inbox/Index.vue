@@ -416,7 +416,7 @@ const fmt = computed(() => createDateFormatter(props.brand?.timezone, { dateStyl
 
                             <CommentReply :comment="c" :saved-replies="saved_replies" @save-text="saveText" />
 
-                            <CommentNotes :comment="c" :note-max="note_max" />
+                            <CommentNotes :comment="c" :note-max="note_max" :timezone="brand?.timezone" />
                         </li>
                     </ul>
                     <nav

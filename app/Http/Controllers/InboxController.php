@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Connectors\Network;
 use App\Exceptions\PostValidationException;
+use App\Http\Requests\InboxFiltersRequest;
+use App\Http\Requests\InboxLabelRequest;
 use App\Jobs\SyncInboxComments;
 use App\Models\InboxComment;
 use App\Models\InboxCommentLabel;
@@ -18,7 +20,6 @@ use App\Support\PublicId;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -31,30 +32,15 @@ class InboxController extends Controller
     public function __construct(private readonly InboxService $inbox, private readonly InboxNoteService $notes) {}
 
     /** @return list<string> Redes que el buzon lee (las que tienen `CommentSource` registrada). */
-    private function checkAssignedFilter(mixed $value, \Closure $fail): void
-    {
-        if (! in_array($value, ['me', 'none'], true) && ! Str::isUuid($value)) {
-            $fail('validation.uuid')->translate();
-        }
-    }
-
     private function networkValues(): array
     {
         return array_map(fn (Network $n) => $n->value, $this->inbox->networks());
     }
 
-    public function index(Request $request): Response
+    public function index(InboxFiltersRequest $request): Response
     {
         $user = $request->user();
-        $filters = $request->validate([
-            'network' => ['nullable', Rule::in($this->networkValues())],
-            'status' => ['nullable', 'in:open,closed'],
-            'assigned' => ['nullable', 'string', 'max:36', fn ($attribute, $value, $fail) => $this->checkAssignedFilter($value, $fail)],
-            'label' => ['nullable', 'string', 'max:40'],
-            'unread' => ['nullable', 'boolean'],
-            'hidden' => ['nullable', 'boolean'],
-            'has_notes' => ['nullable', 'boolean'],
-        ]);
+        $filters = $request->validated();
         $brand = CurrentBrand::resolve($request);
         $hidden = isset($filters['hidden']) ? (bool) $filters['hidden'] : null;
         $assigned = $filters['assigned'] ?? null;
@@ -177,15 +163,15 @@ class InboxController extends Controller
         return back()->with('success', $closed ? 'Comentario cerrado.' : 'Comentario reabierto.');
     }
 
-    public function label(Request $request, InboxComment $comment): RedirectResponse
+    public function label(InboxLabelRequest $request, InboxComment $comment): RedirectResponse
     {
         $this->authorize('update', $comment);
-        $data = $request->validate(['label' => ['required', 'string', 'max:60'], 'remove' => ['nullable', 'boolean']]);
+        $label = $request->validated('label');
 
         try {
             $request->boolean('remove')
-                ? $this->inbox->removeLabel($request->user(), $comment, $data['label'])
-                : $this->inbox->addLabel($request->user(), $comment, $data['label']);
+                ? $this->inbox->removeLabel($request->user(), $comment, $label)
+                : $this->inbox->addLabel($request->user(), $comment, $label);
         } catch (PostValidationException $e) {
             return back()->withErrors($e->errors());
         }

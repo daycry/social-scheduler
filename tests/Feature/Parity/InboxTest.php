@@ -414,3 +414,23 @@ test('Inbox: una publicación que no se puede leer se salta y queda registrada (
     Log::shouldHaveReceived('warning')->withArgs(fn ($message, $context = []) => $message === 'inbox.post_skipped'
         && $context['account_id'] === $this->ig->id && $context['target_id'] === $target->id && $context['network'] === 'instagram' && ($context['code'] ?? null) !== null)->once();
 });
+
+test('la etiqueta admite la misma longitud en la web, la API y el MCP, al filtrar y al ponerla (BE-17)', function () {
+    $target = inboxPublishedTarget($this->ig, '17900000000000001');
+    $comment = InboxComment::factory()->create(['user_id' => $this->user->id, 'brand_id' => $this->brand->id, 'social_account_id' => $this->ig->id, 'post_target_id' => $target->id]);
+    $key = $this->mcpKey($this->user);
+    $api = fn (string $label) => $this->withToken($key)->getJson('/api/v1/brands/'.$this->brand->uuid.'/comments?label='.$label);
+    [$fits, $long] = [str_repeat('a', InboxService::LABEL_MAX), str_repeat('a', InboxService::LABEL_MAX + 1)];
+
+    $api($fits)->assertOk();
+    $api($long)->assertUnprocessable()->assertJsonValidationErrors('label');
+    [$err] = $this->callTool($key, 'triage_comments', ['action' => 'label', 'comment_id' => $comment->uuid, 'label' => $long]);
+    expect($err)->toBeTrue();
+    app('auth')->forgetGuards();
+
+    $this->actingAs($this->user)->get(route('inbox.index', ['label' => $fits]))->assertOk();
+    $this->get(route('inbox.index', ['label' => $long]))->assertSessionHasErrors('label');
+    $this->post(route('inbox.label', $comment), ['label' => $long])->assertSessionHasErrors('label');
+    $this->post(route('inbox.label', $comment), ['label' => $fits])->assertSessionHasNoErrors();
+    expect($comment->labels()->pluck('label')->all())->toBe([$fits]);
+});

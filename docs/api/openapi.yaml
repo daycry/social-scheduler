@@ -1599,7 +1599,7 @@ paths:
         - $ref: '#/components/parameters/Cursor'
         - { name: network, in: query, schema: { type: string, enum: [instagram, facebook, threads, bluesky, youtube] } }
         - { name: status, in: query, schema: { type: string, enum: [open, closed] } }
-        - { name: label, in: query, schema: { type: string, maxLength: 50 } }
+        - { name: label, in: query, schema: { type: string, maxLength: 40 } }
         - { name: assigned, in: query, description: "none, me o el id de un usuario", schema: { type: string, maxLength: 20 } }
         - { name: unread, in: query, schema: { type: boolean } }
       responses:

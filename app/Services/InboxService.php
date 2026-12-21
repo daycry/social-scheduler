@@ -40,6 +40,9 @@ use Throwable;
  */
 class InboxService
 {
+    /** Longitud maxima de una etiqueta: la misma al ponerla y al filtrar, en la web, la API y el MCP. */
+    public const LABEL_MAX = 40;
+
     /** Notas de las redes con una fuente registrada. Las capacidades salen del registro. */
     private const COVERAGE_NOTES = [
         'instagram' => 'Comentarios de publicaciones propias. Los mensajes directos requieren la revisión de la app de Meta.',
@@ -507,8 +510,8 @@ class InboxService
     public function normalizeLabel(string $label): string
     {
         $label = mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $label)));
-        if ($label === '' || mb_strlen($label) > 40 || preg_match('/[\p{Cc}\p{Cf}<>]/u', $label) === 1) {
-            throw new PostValidationException(['label' => ['La etiqueta tiene de 1 a 40 caracteres, sin símbolos < o >.']]);
+        if ($label === '' || mb_strlen($label) > self::LABEL_MAX || preg_match('/[\p{Cc}\p{Cf}<>]/u', $label) === 1) {
+            throw new PostValidationException(['label' => ['La etiqueta tiene de 1 a '.self::LABEL_MAX.' caracteres, sin símbolos < o >.']]);
         }
 
         return $label;

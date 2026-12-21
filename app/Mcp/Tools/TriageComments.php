@@ -48,7 +48,7 @@ class TriageComments extends SchedulerTool
             'comment_ids' => ['nullable', 'array', 'max:'.(int) config('social.inbox.batch_max', 100)],
             'comment_ids.*' => [PublicId::FORMAT],
             'comment_id' => ['nullable', PublicId::FORMAT],
-            'label' => ['nullable', 'string', 'max:60'],
+            'label' => ['nullable', 'string', 'max:'.InboxService::LABEL_MAX],
             'assigned_user_id' => ['nullable', PublicId::FORMAT],
         ]);
         $inbox = app(InboxService::class);

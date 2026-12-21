@@ -2,16 +2,13 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Connectors\Network;
+use App\Http\Requests\InboxCommentsPageRequest;
 use App\Models\InboxComment;
 use App\Models\User;
 use App\Services\AuditLog;
 use App\Services\InboxService;
-use App\Support\CursorPage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
 
 /**
  * Buzon de comentarios de la API v1 (los mismos servicios que `list_comments` y `reply_comment` del MCP). El texto y el autor de cada
@@ -24,20 +21,10 @@ class InboxApiController extends ApiController
         parent::__construct($auditLog);
     }
 
-    public function index(Request $request, string $brand): JsonResponse
+    public function index(InboxCommentsPageRequest $request, string $brand): JsonResponse
     {
         $brand = $this->ownedBrand($request, $brand);
-        $f = $request->validate(CursorPage::RULES + [
-            'network' => ['nullable', Rule::in(array_map(fn (Network $n) => $n->value, $this->inbox->networks()))],
-            'status' => ['nullable', Rule::in(['open', 'closed'])],
-            'label' => ['nullable', 'string', 'max:50'],
-            'assigned' => ['nullable', 'string', 'max:36', static function ($attribute, $value, $fail): void {
-                if (! in_array($value, ['me', 'none'], true) && ! Str::isUuid($value)) {
-                    $fail('validation.uuid')->translate();
-                }
-            }],
-            'unread' => ['nullable', 'boolean'],
-        ]);
+        $f = $request->validated();
         $assigned = $f['assigned'] ?? null;
 
         return $this->respond($request, 'list_comments', 'brand', $brand->id, fn () => $this->inbox->page($request->user(), [

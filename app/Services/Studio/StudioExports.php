@@ -146,14 +146,14 @@ class StudioExports
         $designUuids = Design::ownedBy($user->id)->withTrashed()->whereIn('id', $exports->pluck('design_id'))->pluck('uuid', 'id');
         $mediaUuids = MediaAsset::ownedBy($user->id)->whereIn('uuid', $exports->pluck('media_ids')->flatten()->filter()->unique())->pluck('uuid')->flip();
 
-        $ready = fn () => DesignExport::ownedBy($user->id)->whereKey($exports->where('status', 'ready')->pluck('id'));
         $days = DesignExport::downloadDays();
-        $expiring = $days > 0 ? $ready()->whereNotNull('path')->recoverable()->pluck('id')->flip() : collect();
-        $inLibrary = $ready()->inLibrary()->pluck('id')->flip();
+        $downloadable = $days > 0 ? $exports->where('status', 'ready')->whereNotNull('path')->pluck('id') : collect();
+        $expiring = $downloadable->isEmpty() ? collect() : DesignExport::ownedBy($user->id)->whereKey($downloadable)->recoverable()->pluck('id')->flip();
 
-        return $exports->map(function (DesignExport $export) use ($user, $brandUuids, $designUuids, $mediaUuids, $expiring, $inLibrary, $days) {
+        return $exports->map(function (DesignExport $export) use ($user, $brandUuids, $designUuids, $mediaUuids, $expiring, $days) {
             $expiresAt = $expiring->has($export->id) ? $export->ready_at->addDays($days) : null;
-            $notice = $export->downloadNotice($expiresAt, $inLibrary->has($export->id));
+            $media = collect($export->media_ids);
+            $notice = $export->downloadNotice($expiresAt, $media->isNotEmpty() && $media->every(fn ($id) => $mediaUuids->has($id)));
 
             return $this->serialize($user, $export, $brandUuids[$export->brand_id], $designUuids[$export->design_id] ?? null, $mediaUuids->all())
                 + $this->download($user, $export, $expiresAt, $notice);

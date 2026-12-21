@@ -72,6 +72,7 @@ final class StudioChartRendererTest extends TestCase
             $t->string('disk')->nullable();
             $t->string('path')->nullable();
             $t->text('error')->nullable();
+            $t->timestamp('ready_at')->nullable();
             $t->text('render_state')->nullable();
             $t->text('render_progress')->nullable();
             $t->timestamps();

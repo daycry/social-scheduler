@@ -1,6 +1,6 @@
 # Despliegue: HestiaCP, systemd y almacenamiento de media
 
-Fuente de verdad operativa: `deploy/hestia/README.md` y `deploy/systemd/README.md`. Esta página resume y enlaza. Todo lo marcado **[VPS]** requiere acceso root y sigue pendiente (M-04).
+Fuente de verdad operativa: `deploy/hestia/README.md` y `deploy/systemd/README.md`. Esta página resume y enlaza. Lo marcado **[VPS]** requiere acceso al servidor; lo ya comprobado allí consta en [su estado de verificación](../../deploy/hestia/README.md#estado-de-verificacion).
 
 ## Pantalla de estado del sistema
 
@@ -38,7 +38,7 @@ Con la URL de ngrok de desarrollo ya registrada, añade estas **sin quitar** las
 
 ## Requisitos del servidor
 
-- HestiaCP con Nginx + PHP-FPM 8.4/8.5 y MariaDB >= 10.6 / MySQL >= 8.0 (`SKIP LOCKED` para varios workers).
+- HestiaCP con Nginx + PHP-FPM 8.5 y MariaDB >= 10.6 / MySQL >= 8.0 (`SKIP LOCKED` para varios workers).
 - Extensiones PHP: `mbstring intl pdo_mysql bcmath gd curl xml zip` y, para las passkeys, `openssl` y `sodium` (ver [Seguridad de cuenta](#seguridad-de-cuenta-2fa-y-passkeys)). Composer 2 y Node 22. En el PHP de **consola**, `pcntl` sin desactivar (lo necesita `queue:work`; ver [Cron y workers](#cron-y-workers)).
 - `ffprobe` en el PATH de PHP-FPM y de los workers (`FFPROBE_BINARY`). `ffmpeg` (`FFMPEG_BINARY`) es **recomendado**: recomprime con poca memoria las fotos de más de 2 MB para Bluesky; sin él se usa GD, que carga la imagen entera.
 - **Runtime del Estudio** (render, quitar fondo y MP4/GIF; detalle en la [guía del estudio](../guias/estudio-api-mcp.md) y en [Estudio](estudio.md)):
@@ -58,7 +58,7 @@ Con la URL de ngrok de desarrollo ya registrada, añade estas **sin quitar** las
 6. Despliegues repetibles: `bash deploy/hestia/deploy.sh` (`--dry-run` lista pasos).
 7. Primer usuario por consola (el registro público está cerrado): ver [Primer usuario](#primer-usuario).
 
-`deploy.sh` ejecuta: fetch → comprobación de CI → compilar aparte (composer, `npm ci && npm run build`; exige `public/build/manifest.json`) → `artisan down` → volcado previo → código y cambio de vendor, build y `node_modules` (lo usa el render del Estudio en tiempo de ejecución) → migrate → caches → `queue:restart` → `up` → reinicio de `WORKER_UNITS` → smoke con `app:health --skip-scheduler`. Si falla antes de cambiar el código, la app vuelve a subir; si falla después, se queda en mantenimiento.
+`deploy.sh` ejecuta: fetch → comprobación de CI → compilar aparte (composer, `npm ci && npm run build`; exige `public/build/manifest.json`) → instalar y abrir Chromium → mantenimiento → `queue:restart` y espera a los trabajos en curso → volcado previo → código y cambio de vendor, build y `node_modules` (lo usa el render del Estudio en tiempo de ejecución) → migrate → caches → `queue:restart` → `up` → reinicio de `WORKER_UNITS` → smoke con `app:health --skip-scheduler`. Si falla antes de cambiar el código, la app vuelve a subir; si falla después, se queda en mantenimiento.
 
 ## Cambios incompatibles de API y MCP (`audit-hardening`, T-28/T-29)
 
@@ -135,8 +135,8 @@ En **Hestia → usuario → CRON → Añadir tarea**, configura cinco tareas. Su
 **Antes de crear los workers: `pcntl` en el PHP de consola.** `queue:work` usa `pcntl_signal` para cortar un job colgado (`--timeout`) y pararse limpio. Hestia lo deja en `disable_functions`, y el worker falla con `Call to undefined function Illuminate\Queue\pcntl_signal()`. Se habilita **solo en el PHP de consola** (`cli`), no en el de la web (PHP-FPM), como root:
 
 ```bash
-php --ini | grep "Loaded Configuration"                          # p. ej. /etc/php/8.4/cli/php.ini
-sed -i -E '/^disable_functions/ s/pcntl_[a-z_]+,?//g' /etc/php/8.4/cli/php.ini
+php --ini | grep "Loaded Configuration"                          # p. ej. /etc/php/8.5/cli/php.ini
+sed -i -E '/^disable_functions/ s/pcntl_[a-z_]+,?//g' /etc/php/8.5/cli/php.ini
 php -r 'var_dump(function_exists("pcntl_signal"));'              # bool(true)
 ```
 
@@ -211,7 +211,7 @@ systemd-analyze verify /etc/systemd/system/scheduler-studio.service
 sudo systemctl daemon-reload && sudo systemctl enable --now scheduler-studio
 ```
 
-La unidad ejecuta `queue:work database --queue=studio --tries=1 --timeout=120`, con `MemoryMax=3G`, `OOMPolicy=kill`, `KillMode=control-group` y `Delegate=yes`. Está **preparada y sin instalar** en el VPS (CS-M-07 en [pendientes manuales](../referencia/pendientes-manuales.md)). Detalle y requisitos en `deploy/systemd/README.md`.
+La unidad ejecuta `queue:work database --queue=studio --tries=1 --timeout=120`, con `MemoryMax=3G`, `OOMPolicy=kill`, `KillMode=control-group` y `Delegate=yes`. Está instalada en el VPS desde el 2026-12-03. Detalle y requisitos en `deploy/systemd/README.md`.
 
 Si omites la unidad, quita `studio` de `QUEUE_NAMES` y fija `STUDIO_THUMBNAILS=false`. El scheduler deja de sondear esa cola y el listado deja de generar miniaturas. Las exportaciones MP4/GIF que se soliciten quedarán en cola y los trabajos ya pendientes podrán generar avisos de salud.
 
@@ -283,7 +283,7 @@ Si sigue en «no disponible», en este orden:
 
 ## Despliegue sin parada larga
 
-Detalle en [`deploy/hestia/README.md`](../../deploy/hestia/README.md#6-despliegue-repetible-un-comando). `deploy.sh` comprueba con `gh` que el commit tiene el check `tests` en verde (`--force-unverified` para saltarlo), **compila en una carpeta aparte antes de `artisan down`**, hace el volcado previo (`backup.sh --db-only`), intercambia `vendor` y `public/build` con `mv` y migra; solo `down` -> `up` es mantenimiento. `deploy.sh rollback` (ensayable con `--dry-run`) vuelve a la revisión, `vendor` y build anteriores; la BD se restaura a mano desde el volcado previo.
+Detalle en [`deploy/hestia/README.md`](../../deploy/hestia/README.md#6-despliegue-repetible-un-comando). `deploy.sh` comprueba con `gh` que el commit tiene el check `tests` en verde (`--force-unverified` para saltarlo), **compila en una carpeta aparte antes del mantenimiento**, espera a los trabajos en curso, hace el volcado previo (`backup.sh --db-only`), intercambia `vendor`, `public/build` y `node_modules` con `mv` y migra; solo `down` -> `up` es mantenimiento. `deploy.sh rollback` (ensayable con `--dry-run`) vuelve a la revisión, `vendor`, build y `node_modules` anteriores; la BD se restaura a mano desde el volcado previo.
 
 Para volver a una revisión anterior a T-108, pon primero la aplicación en mantenimiento y revierte `database/migrations/2026_11_17_185100_separate_media_and_design_ai_abilities.php` con `php artisan migrate:rollback --path=database/migrations/2026_11_17_185100_separate_media_and_design_ai_abilities.php --force` mientras el archivo todavía esté disponible y pertenezca al último lote. Comprueba que salió del historial del lote antes de revertir el código. Consulta la [migración de permisos](mcp.md#actualizar-permisos-de-claves-y-oauth-t-108).
 
@@ -305,7 +305,7 @@ Guía completa (configuración, rotación, restauración y `APP_KEY`): [`deploy/
 - **Qué se respalda:** `mysqldump` de la BD y `storage/app` (media y adjuntos con disco local), comprimidos y cifrados (AES-256, PBKDF2 600000 iteraciones, con HMAC verificado en la restauración) con una frase guardada fuera del repo. El `.env` y la `APP_KEY` **no** van en el respaldo: guárdalos en un gestor de secretos; sin la misma `APP_KEY`, los tokens y secretos 2FA restaurados son ilegibles.
 - **Destino externo (`BACKUP_DEST`):** ruta montada, `usuario@host:ruta` (rsync) o `rclone:remoto:ruta` (R2/S3). Cron diario del usuario del dominio con `bash deploy/backup/backup.sh`.
 - **Rotación:** máximo de 14 días locales desde la creación de cada copia (`BACKUP_KEEP_DAYS`; borra lo que supera N-1 días en minutos); en remoto, regla de ciclo de vida del bucket (el script no borra en remoto).
-- **Restaurar:** `deploy/backup/restore.sh --db … --media …` sobre una BD vacía, con confirmación explícita; ensayado con una BD de prueba (`BackupVerifyTest`). La prueba contra MySQL real y el destino externo siguen pendientes (M-04).
+- **Restaurar:** `deploy/backup/restore.sh --db … --media …` sobre una BD vacía (`--force` la vacía antes), con confirmación explícita; ensayado con una BD de prueba (`BackupVerifyTest`). La prueba contra MySQL real y el destino externo siguen pendientes (M-04).
 - **Frescura:** `php artisan app:backup-verify` (exit 1 con más de 26 h, `BACKUP_MAX_AGE_HOURS`) y, con `BACKUP_HEALTH=true`, el check `backup` de `app:health` (solo WARN).
 - `deploy.sh` reutiliza `backup.sh --db-only` antes de `migrate` (ver [Despliegue sin parada larga](../../deploy/hestia/README.md#6-despliegue-repetible-un-comando)).
 
@@ -566,12 +566,12 @@ El comando solo desactiva el 2FA (no cambia la contraseña ni las API keys del M
 | Elemento | Estado |
 |---|---|
 | `deploy.sh --dry-run`, `app:health`, `app:queue-probe` | verificado en local |
-| Dominio/TLS/BD/cron/Nginx en Hestia | pendiente (M-04) |
+| Dominio/TLS/BD/cron/Nginx en Hestia | verificado en el VPS (2026-12-03) |
 | `sodium` en el PHP de Hestia, RP ID/orígenes y passkey real en producción | pendiente (M-04 de seguridad de cuenta) |
 | `sodium` en el PHP local | verificado (`php -m`) |
 | `Authorization` y `/.well-known/oauth-*` en Nginx/Hestia (el `curl` de arriba) | pendiente (M-07 del plan de pruebas de login social y OAuth) |
 | Redirect URIs y login real con Google y Facebook | pendiente (M-01 y M-02 del mismo plan) |
 | Redirect URIs, OAuth y publicación real en Threads, LinkedIn, Pinterest y Canva | pendiente (P3-M-02 y CS-M-01..03); solo probado con simulaciones |
-| Worker `studio`, Chromium/Playwright, Python con modelo de fondos y cgroupv2 en el VPS | pendiente (CS-M-07, CS-M-08) |
+| Worker `studio`, Chromium/Playwright, Python con modelo de fondos y cgroupv2 en el VPS | verificado en el VPS (2026-12-03): `app:health` → `native OK` |
 | `systemd-analyze verify` y reinicio del worker | pendiente (VPS) |
 | Disco `r2` contra Cloudflare R2 real | pendiente (credenciales) |

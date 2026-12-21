@@ -62,7 +62,7 @@ Laravel 13 + Inertia (Vue 3), cola `database`, workers systemd y media en Cloudf
 
 ## Requisitos
 
-- PHP ≥ 8.3 (producción 8.4/8.5) con `sodium`, Composer 2, Node 22.
+- PHP ≥ 8.3 (producción y CI: 8.5) con `sodium`, Composer 2, Node 22.
 - MySQL ≥ 8.0 o MariaDB ≥ 10.6 (la cola `database` necesita `SKIP LOCKED`). Local verificado: MySQL 8.4.3 (Laragon).
 
 ## Puesta en marcha local (Laragon, `https://metricool.test`)

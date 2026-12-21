@@ -4,7 +4,7 @@ import { load, runtime, settle, visitPage, inertia } from './support/inertia-app
 
 const modules = await load({
     layout: 'Layouts/AuthenticatedLayout.vue', composer: 'Layouts/ComposerLayout.vue', dialog: 'Components/ServerFailureDialog.vue',
-    errors: 'Composables/serverErrors.js', polling: 'Composables/reloadProps.js', library: 'Pages/Library/Index.vue',
+    errors: 'Composables/serverErrors.js', polling: 'Composables/reloadProps.js', creation: 'Composables/useStudioCreation.js', library: 'Pages/Library/Index.vue',
 });
 const { router, useForm } = inertia;
 let uninstall;
@@ -107,6 +107,22 @@ for (const [name, answer, detail] of [['un error interno', { status: 500, html: 
         const view = await open(t, () => answer);
         await view.click('Actualizar estado');
         assert.match(dialog().textContent, detail);
+    });
+}
+
+for (const [name, answer] of [['un corte de red', { offline: true }], ['un error interno', { status: 500, html: '<h1>Error</h1>' }]]) {
+    test(`abrir un diseño recién creado explica ${name} en su propio aviso, sin un diálogo encima`, async t => {
+        let creation;
+        const page = { setup() {
+            creation = modules.creation.useStudioCreation({
+                getBrandId: () => 'marca-1', save: async () => ({ href: '/editor', message: 'Diseño creado.' }), router, busy: runtime.ref(false), error: runtime.ref(''),
+            });
+            return () => runtime.h('button', { onClick: () => creation.create() }, 'Crear');
+        } };
+        const view = await open(t, () => answer, { page });
+        await view.click('Crear');
+        assert.match(creation.openDesignError.value, /No se pudo abrir el editor/);
+        assert.equal(dialog(), null);
     });
 }
 

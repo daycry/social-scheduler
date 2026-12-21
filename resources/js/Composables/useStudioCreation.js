@@ -1,5 +1,6 @@
 import { computed, nextTick, onScopeDispose, ref, watch } from 'vue';
 import { HttpError } from '../lib/http.js';
+import { silent } from './serverErrors.js';
 
 const defaultName = 'Diseño sin título';
 const defaultSize = 1080;
@@ -50,7 +51,7 @@ export function useStudioCreation({ getBrandId, save, router, busy, error, getLo
         const saved = createdDesign.value;
         if (!saved || busy.value) return;
         let opened = false;
-        router.visit(saved.href, {
+        router.visit(saved.href, silent({
             onStart() {
                 stopWatching();
                 opening.value = true;
@@ -82,7 +83,7 @@ export function useStudioCreation({ getBrandId, save, router, busy, error, getLo
                     openDesignError.value = 'No se pudo abrir el editor. Inténtalo de nuevo.';
                 }
             },
-        });
+        }));
     }
 
     async function startAnotherDesign() {

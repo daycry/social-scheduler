@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/vue3';
-import { background } from './serverErrors.js';
+import { silent } from './serverErrors.js';
 
 /**
  * Recarga parcial para `usePolling`, sin que la pida nadie: sus fallos no interrumpen (`serverErrors.js`). Termina con la visita y se cancela con la señal (pestaña oculta o componente desmontado).
@@ -11,7 +11,7 @@ export const reloadProps = (only) => (signal) => new Promise((resolve) => {
     let cancel;
     const abort = () => cancel?.();
     signal.addEventListener('abort', abort, { once: true });
-    router.reload(background({
+    router.reload(silent({
         only,
         /** @param {{ cancel: () => void }} token */
         onCancelToken: (token) => {

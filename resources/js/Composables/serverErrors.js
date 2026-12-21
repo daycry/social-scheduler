@@ -49,21 +49,22 @@ export const announceDownload = (download) => download.catch((error) => {
 });
 
 /**
- * Marca una visita como sondeo: nadie la ha pedido, así que sus fallos no se anuncian y su siguiente vuelta lo vuelve a intentar.
+ * Opciones de una visita cuyos fallos no se anuncian: un sondeo, que lo vuelve a intentar en su siguiente vuelta, o una visita que
+ * explica sus propios fallos en la página.
  * Inertia conserva en la visita las opciones propias, aunque su tipo no las declare.
  * @template {object} T
  * @param {T} options
  */
-export const background = (options) => ({ ...options, background: true });
+export const silent = (options) => ({ ...options, silent: true });
 /** @param {object} visit */
-const isBackground = (visit) => 'background' in visit;
+const isSilent = (visit) => 'silent' in visit;
 
 /**
  * Un solo sitio para los fallos del servidor en las visitas de Inertia:
  *  - `page.props.errors` de una acción sin `onError` (los formularios tienen el suyo y pintan cada error junto a su campo);
  *  - respuestas que no son de Inertia, que si no abrirían la página de error dentro de un modal sin nombre;
  *  - cortes de red.
- * Los sondeos (`background`) no interrumpen; una recarga que ha pedido la persona sí avisa.
+ * Las visitas `silent` no interrumpen; una recarga que ha pedido la persona sí avisa.
  * @param {{ showTraces?: boolean }} [options] En desarrollo interesa ver la traza de Laravel de un error interno.
  */
 export function installServerErrors({ showTraces = false } = {}) {
@@ -77,8 +78,8 @@ export function installServerErrors({ showTraces = false } = {}) {
             ownErrors = visit.method === 'get' || Boolean(/** @type {{ onError?: unknown }} */ (visit).onError);
             actionError.value = '';
         }),
-        router.on('start', ({ detail: { visit } }) => { if (!isBackground(visit)) inFlight++; }),
-        router.on('finish', ({ detail: { visit } }) => { if (!isBackground(visit)) inFlight--; }),
+        router.on('start', ({ detail: { visit } }) => { if (!isSilent(visit)) inFlight++; }),
+        router.on('finish', ({ detail: { visit } }) => { if (!isSilent(visit)) inFlight--; }),
         // El aviso es de la página donde se pulsó: al cambiar de dirección (también con Atrás) ya no procede.
         router.on('navigate', () => { actionError.value = ''; }),
         router.on('error', ({ detail: { errors } }) => {

@@ -29,6 +29,11 @@ function close(restoreFocus = false) {
     }
 }
 
+/** Devuelve el foco al botón antes de que actúe la opción: si abre un diálogo, al cerrarlo se vuelve a ese botón y no a una opción oculta. */
+function closeOnChoice() {
+    close(true);
+}
+
 /** @param {Event} event */
 function isOutside(event) {
     return open.value && root.value !== null && !event.composedPath().includes(root.value);
@@ -125,7 +130,7 @@ const alignmentClasses = computed(() => {
                 :class="[widthClass, alignmentClasses]"
                 style="display: none"
                 :inert="!open || undefined"
-                @click="close()"
+                @click.capture="closeOnChoice"
             >
                 <div class="rounded-lg ring-1 ring-border" :class="contentClasses">
                     <slot name="content" />

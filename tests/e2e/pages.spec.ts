@@ -301,7 +301,8 @@ test('E2E-08 · sitio y diseño usan la confirmación compartida @responsive', a
         await expect(dialog).toContainText('Podrás restaurarlo después.');
         await page.keyboard.press('Escape');
         await expect(dialog).toHaveCount(0);
-        await expect(archiveDesign).toBeFocused();
+        await expect(options).toBeFocused();
+        await options.press('Enter');
         await archiveDesign.click();
         await dialog.getByRole('button', { name: 'Mover a papelera', exact: true }).press('Enter');
         await expect(page.getByRole('heading', { name: 'Diseño de la prueba' })).toHaveCount(0);

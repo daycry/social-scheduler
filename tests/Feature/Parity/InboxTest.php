@@ -404,6 +404,28 @@ test('Inbox: una respuesta sin confirmar avisa de que puede estar publicada y re
         ->and($c2->fresh()->read_at)->not->toBeNull();
 })->with(['llegó' => true, 'no llegó' => false]);
 
+test('Inbox: la respuesta dudosa a un comentario anidado se busca en su hilo, aunque la red junte los espacios (N-BE-14)', function (string $network) {
+    $isIg = $network === 'instagram';
+    $account = $isIg ? $this->ig : $this->fb;
+    inboxPublishedTarget($account, '17900000000000001');
+    $row = fn (string $id, string $text, bool $own, string $at): array => $isIg
+        ? ['id' => $id, 'text' => $text, 'username' => $own ? 'mi_cuenta' : 'ana', 'timestamp' => $at]
+        : ['id' => $id, 'message' => $text, 'from' => $own ? ['id' => '555', 'name' => 'Mi Pagina'] : ['id' => '9', 'name' => 'Ana'], 'created_time' => $at];
+    $thread = fn (array ...$replies): array => ['data' => [$row('c1', 'Hola', false, '2026-10-31T10:00:00+0000') + [$isIg ? 'replies' : 'comments' => ['data' => $replies]]]];
+    $nested = $row('c1r1', '¿Precio?', false, '2026-10-31T11:00:00+0000');
+    $edge = $isIg ? 'replies' : 'comments';
+    // Meta cuelga la respuesta del comentario raíz del hilo, no del anidado.
+    $this->graph->on('GET', '#^17900000000000001/comments$#', FakeGraph::seq($thread($nested), $thread($nested, $row('c1r2', 'Son 20 € con envío', true, '2026-11-01T12:00:05+0000'))));
+    $this->graph->on('POST', "#^c1r1/$edge$#", FakeGraph::seq(FakeGraph::error(2, 'Servicio no disponible', status: 503), ['id' => 'duplicada']));
+    app(InboxService::class)->syncBatch($account, 0, 60);
+    $comment = InboxComment::withoutUserScope()->where('external_id', 'c1r1')->first();
+
+    $this->actingAs($this->user)->post(route('inbox.reply', $comment), ['text' => "Son 20 €\n\ncon envío"])->assertSessionHasErrors('text');
+    $this->post(route('inbox.reply', $comment), ['text' => "Son 20 €\n\ncon envío"])->assertSessionHasNoErrors();
+
+    expect($this->graph->callsTo('POST', "#^c1r1/$edge$#"))->toHaveCount(1);
+})->with(['instagram', 'facebook']);
+
 test('Inbox: una publicación que no se puede leer se salta y queda registrada (N-BE-15)', function () {
     $target = inboxPublishedTarget($this->ig, '17900000000000001');
     $this->graph->on('GET', '#/comments$#', FakeGraph::error(10, 'Permission denied'));

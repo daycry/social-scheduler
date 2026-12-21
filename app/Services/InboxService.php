@@ -10,6 +10,7 @@ use App\Connectors\Exceptions\PublishException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Exceptions\ScopeMissingException;
 use App\Connectors\Exceptions\TransientPublishException;
+use App\Connectors\Meta\Comments;
 use App\Connectors\Network;
 use App\Enums\PostStatus;
 use App\Exceptions\PostValidationException;
@@ -338,11 +339,14 @@ class InboxService
 
         $account = $this->moderationAccount($comment);
         // YouTube solo admite respuestas a comentarios de primer nivel: responder a una respuesta cuelga del comentario raiz del hilo.
-        $parentId = $comment->network === Network::YouTube ? ($comment->parent_external_id ?? $comment->external_id) : $comment->external_id;
+        $threadId = $comment->parent_external_id ?? $comment->external_id;
+        $parentId = $comment->network === Network::YouTube ? $threadId : $comment->external_id;
+        // Meta admite responder a una respuesta, pero la devuelve colgada del comentario raiz.
+        $listedUnder = in_array($comment->network, [Network::Instagram, Network::Facebook], true) ? $threadId : $parentId;
 
         // La vez anterior la red no confirmo esta misma respuesta: antes de repetirla se mira si llego.
         $doubtKey = 'inbox:reply-doubt:'.$comment->id.':'.hash('sha256', $text);
-        if (($doubt = Cache::get($doubtKey)) !== null && ($sent = $this->findOwnReply($account, $comment, $parentId, $text, Carbon::createFromTimestamp($doubt)))) {
+        if (($doubt = Cache::get($doubtKey)) !== null && ($sent = $this->findOwnReply($account, $comment, $listedUnder, $text, Carbon::createFromTimestamp($doubt)))) {
             Cache::forget($doubtKey);
             $comment->forceFill(['read_at' => $comment->read_at ?? now()])->save();
 
@@ -424,7 +428,7 @@ class InboxService
         // Margen por la diferencia de reloj con la red.
         return InboxComment::ownedBy($comment->user_id)->where('social_account_id', $account->id)->where('parent_external_id', $parentId)
             ->where('is_own', true)->where('commented_at', '>=', $since->copy()->subMinutes(2))->get()
-            ->first(fn (InboxComment $c): bool => trim((string) $c->text) === $text);
+            ->first(fn (InboxComment $c): bool => Comments::canon((string) $c->text) === Comments::canon($text));
     }
 
     public function setHidden(User $user, InboxComment $comment, bool $hidden): InboxComment

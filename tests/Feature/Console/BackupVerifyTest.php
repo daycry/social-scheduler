@@ -119,14 +119,18 @@ for a in "$@"; do case "$a" in -*) ;; *) n=$((n+1));; esac; done
 [ "$1" = copyto ] || exit 3
 cp "$2" "$FAKE_RCLONE_DEST/$(basename "$3")"
 SH);
-    foreach (['mysqldump', 'mysql', 'rclone'] as $bin) {
+    // openssl y php anotan sus argumentos (los ve cualquiera en la lista de procesos) y ejecutan el de verdad.
+    file_put_contents("$root/bin/openssl", "#!/bin/sh\necho \"openssl \$*\" >> \"\$FAKE_ARGS\"\nPATH=\"\$REAL_PATH\" exec openssl \"\$@\"\n");
+    file_put_contents("$root/bin/php8.5", "#!/bin/sh\necho \"php \$*\" >> \"\$FAKE_ARGS\"\ncase \"\$*\" in *artisan*) exit 0 ;; esac\nexec \"\$REAL_PHP\" \"\$@\"\n");
+    foreach (['mysqldump', 'mysql', 'rclone', 'openssl', 'php8.5'] as $bin) {
         chmod("$root/bin/$bin", 0755);
     }
 
     return ['root' => $root, 'env' => [
         'APP_DIR' => "$root/app", 'BACKUP_PASSFILE' => "$root/pass", 'MYSQLDUMP_BIN' => "$root/bin/mysqldump", 'MYSQL_BIN' => "$root/bin/mysql",
         'FAKE_OUT' => "$root/restored.sql", 'FAKE_CNF' => "$root/cnf.copy", 'FAKE_TABLES' => "$root/tables", 'FAKE_RCLONE_LOG' => "$root/rclone.log", 'FAKE_RCLONE_DEST' => "$root/remote",
-        'PATH' => "$root/bin".PATH_SEPARATOR.getenv('PATH'),
+        'FAKE_ARGS' => "$root/args.log", 'REAL_PHP' => str_replace('\\', '/', PHP_BINARY),
+        'PATH' => "$root/bin".PATH_SEPARATOR.getenv('PATH'), 'REAL_PATH' => trim(Process::run(['bash', '-c', 'printf %s "$PATH"'])->output()),
     ]];
 }
 
@@ -337,6 +341,89 @@ it('un respaldo no borra los parciales de otro en marcha ni, con BACKUP_KEEP_DAY
     $marker = parse_ini_file("$dir/last-backup");
     expect(file_exists("$dir/".$marker['db']))->toBeTrue()
         ->and(file_exists("$dir/".$marker['media']))->toBeTrue();
+
+    File::deleteDirectory($root);
+});
+
+it('el volcado previo al despliegue no borra la media, y nunca se borra lo que cita last-backup', function () {
+    needsBash();
+    ['root' => $root, 'env' => $env] = backupSandbox();
+    $dir = "$root/app/storage/backups";
+    $env['BACKUP_KEEP_DAYS'] = '1';
+    Process::env($env)->run(['bash', base_path('deploy/backup/backup.sh')])->throw();
+    $marker = parse_ini_file("$dir/last-backup");
+    $full = [$marker['db'], $marker['db'].'.hmac', $marker['media'], $marker['media'].'.hmac'];
+    file_put_contents("$dir/media-20200101T000000Z.tar.gz.enc", 'otra copia de media');
+    file_put_contents("$dir/db-20200101T000000Z.sql.gz.enc", 'viejo');
+    foreach ([...$full, 'media-20200101T000000Z.tar.gz.enc', 'db-20200101T000000Z.sql.gz.enc'] as $file) {
+        touch("$dir/$file", time() - 7200);
+    }
+
+    sleep(1);
+    Process::env($env)->run(['bash', base_path('deploy/backup/backup.sh'), '--db-only'])->throw();
+
+    foreach ([...$full, 'media-20200101T000000Z.tar.gz.enc'] as $file) {
+        expect(file_exists("$dir/$file"))->toBeTrue($file);
+    }
+    expect(file_exists("$dir/db-20200101T000000Z.sql.gz.enc"))->toBeFalse();
+
+    // El siguiente respaldo completo si rota la media.
+    sleep(1);
+    Process::env($env)->run(['bash', base_path('deploy/backup/backup.sh')])->throw();
+    expect(glob("$dir/media-*.enc"))->toHaveCount(1)
+        ->and(file_exists("$dir/".parse_ini_file("$dir/last-backup")['media']))->toBeTrue();
+
+    File::deleteDirectory($root);
+});
+
+it('la clave del HMAC no sale en los argumentos y los .hmac de la version anterior siguen valiendo', function () {
+    needsBash();
+    ['root' => $root, 'env' => $env] = backupSandbox();
+    $key = hash('sha256', "backup-hmac-v1:frase\n");
+    Process::env($env)->run(['bash', base_path('deploy/backup/backup.sh'), '--db-only'])->throw();
+    $db = "$root/app/storage/backups/".parse_ini_file("$root/app/storage/backups/last-db-backup")['db'];
+
+    // Asi se calculaba antes, con la clave en la linea de comandos.
+    $old = trim(Process::env(['KEY' => $key, 'FILE' => $db])->run(['bash', '-c', 'openssl dgst -sha256 -mac HMAC -macopt "hexkey:$KEY" -r < "$FILE" | cut -d" " -f1'])->throw()->output());
+    expect($old)->toHaveLength(64)->and(trim(file_get_contents("$db.hmac")))->toBe($old);
+    file_put_contents("$db.hmac", "$old\r\n");
+    $restore = Process::env($env)->run(['bash', base_path('deploy/backup/restore.sh'), '--db', $db, '--yes']);
+    expect($restore->successful())->toBeTrue($restore->errorOutput());
+
+    expect(file_get_contents("$root/args.log"))->toContain('openssl enc')->not->toContain($key)->not->toContain('frase');
+
+    File::deleteDirectory($root);
+});
+
+it('restaurar sobre la BD de la app la deja en mantenimiento y avisa a los workers; sobre otra BD no la toca', function () {
+    needsBash();
+    ['root' => $root, 'env' => $env] = backupSandbox();
+    Process::env($env)->run(['bash', base_path('deploy/backup/backup.sh'), '--db-only'])->throw();
+    $db = "$root/app/storage/backups/".parse_ini_file("$root/app/storage/backups/last-db-backup")['db'];
+    $down = "$root/app/storage/framework/down";
+    file_put_contents("$root/tables", "BASE TABLE t\n");
+    // El mysql falso anota si la app estaba parada cuando recibe SQL.
+    file_put_contents("$root/bin/mysql", str_replace('*) cat >>', '*) [ -f "$APP_DIR/storage/framework/down" ] && echo "-- parada" >> "$FAKE_OUT"; cat >>', file_get_contents("$root/bin/mysql")));
+    $restore = fn (array $extra, string ...$args) => Process::env($extra + $env)->run(['bash', base_path('deploy/backup/restore.sh'), '--db', $db, '--yes', ...$args]);
+
+    // Si se niega porque la BD tiene tablas, la app sigue en marcha.
+    expect($restore([])->successful())->toBeFalse()->and(file_exists($down))->toBeFalse();
+
+    // Ensayo en otra BD: no afecta a la app.
+    file_put_contents("$root/pruebas.env", str_replace('DB_DATABASE=d', 'DB_DATABASE=pruebas', file_get_contents("$root/app/.env")));
+    expect($restore(['ENV_FILE' => "$root/pruebas.env"], '--force')->successful())->toBeTrue()
+        ->and(file_exists($down))->toBeFalse()
+        ->and(file_get_contents("$root/args.log"))->not->toContain('queue:restart');
+
+    // Con otro fichero de entorno que apunta a la misma BD, tambien se para.
+    unlink("$root/restored.sql");
+    copy("$root/app/.env", "$root/copia.env");
+    $ok = $restore(['ENV_FILE' => "$root/copia.env"], '--force');
+    expect($ok->successful())->toBeTrue($ok->errorOutput())
+        ->and(json_decode(file_get_contents($down), true)['status'])->toBe(503)
+        ->and(file_get_contents("$root/restored.sql"))->toStartWith('-- parada')
+        ->and(file_get_contents("$root/args.log"))->toContain('artisan queue:restart')
+        ->and($ok->output())->toContain('MANTENIMIENTO', 'artisan up', 'deploy.sh rollback');
 
     File::deleteDirectory($root);
 });

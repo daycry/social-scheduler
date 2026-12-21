@@ -14,7 +14,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('mark_post_published')]
-#[Description('Marca como publicado un destino manual (targets[].manual=true) que ya publicaste a mano. url es opcional y debe empezar por https://. Idempotente. target_id sale en get_post.')]
+#[Description('Marca como publicado un destino que ya está en la red: uno manual (targets[].manual=true) que publicaste a mano, o uno fallido cuyo envío no se pudo comprobar (targets[].may_be_published=true). url es opcional y debe empezar por https://. Idempotente. target_id sale en get_post.')]
 class MarkPostPublished extends SchedulerTool
 {
     protected function ability(): string

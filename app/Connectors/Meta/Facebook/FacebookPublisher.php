@@ -10,6 +10,7 @@ use App\Connectors\Data\PublishResult;
 use App\Connectors\Exceptions\PermanentPublishException;
 use App\Connectors\Exceptions\PublishException;
 use App\Connectors\Exceptions\TransientPublishException;
+use App\Connectors\Exceptions\UnverifiablePublishException;
 use App\Connectors\Meta\Comments;
 use App\Connectors\Meta\GraphClient;
 use App\Enums\ContentType;
@@ -165,6 +166,15 @@ class FacebookPublisher implements FirstCommenter, Publisher, StatusPoller
 
     public function findPublished(SocialAccount $account, PublishRequest $request): ?PublishResult
     {
+        try {
+            return $this->search($account, $request);
+        } catch (PermanentPublishException $e) {
+            throw $e instanceof UnverifiablePublishException ? $e : new UnverifiablePublishException('Facebook', $e->getMessage(), $e);
+        }
+    }
+
+    private function search(SocialAccount $account, PublishRequest $request): ?PublishResult
+    {
         // Un video/reel ya creado se resuelve por su ID: nunca se crea otro.
         if ($request->reference !== null) {
             return $this->poll($account, $request);
@@ -204,8 +214,8 @@ class FacebookPublisher implements FirstCommenter, Publisher, StatusPoller
     }
 
     /**
-     * Lo ultimo publicado en la Pagina. Si no se puede leer NO se sabe si el intento anterior salio: es transitorio (se vuelve a
-     * preguntar), nunca «no publicada».
+     * Lo ultimo publicado en la Pagina. Si no se puede leer NO se sabe si el intento anterior salio: se vuelve a preguntar, o decide el
+     * usuario si Facebook rechaza la lectura; nunca «no publicada».
      *
      * @return list<array<string, mixed>>
      */
@@ -213,6 +223,8 @@ class FacebookPublisher implements FirstCommenter, Publisher, StatusPoller
     {
         try {
             return $this->graph->get("{$account->external_id}/$edge", ['fields' => $fields, 'limit' => self::RECENT], (string) $account->access_token)['data'] ?? [];
+        } catch (PermanentPublishException $e) {
+            throw $e;
         } catch (PublishException $e) {
             Log::notice('facebook.lookup_failed', ['account_id' => $account->id, 'code' => $e->errorCode]);
 
@@ -230,7 +242,7 @@ class FacebookPublisher implements FirstCommenter, Publisher, StatusPoller
 
     /**
      * Video sin texto: se reconoce por no tener descripcion y durar lo mismo que el archivo. Mientras Facebook no de la duracion de un
-     * candidato (aun lo procesa) no se sabe si es el nuestro: transitorio.
+     * candidato (aun lo procesa) no se sabe si es el nuestro: transitorio. Si la que falta es la del archivo, esperar no la trae.
      */
     private function findVideoWithoutText(SocialAccount $account, PublishRequest $request): ?PublishResult
     {
@@ -240,7 +252,10 @@ class FacebookPublisher implements FirstCommenter, Publisher, StatusPoller
             if (trim((string) ($item['description'] ?? '')) !== '' || ! $this->inWindow($item, $request)) {
                 continue;
             }
-            if ($duration === null || (float) ($item['length'] ?? 0) <= 0) {
+            if ($duration === null) {
+                throw new UnverifiablePublishException('Facebook', 'hay un vídeo reciente sin texto en la página y no se conoce la duración del tuyo para compararlos');
+            }
+            if ((float) ($item['length'] ?? 0) <= 0) {
                 throw new TransientPublishException('Hay un vídeo reciente sin texto en la página y aún no se puede saber si es este; se reintenta sin volver a publicar.', self::LOOKUP_FAILED);
             }
             if (abs((float) $item['length'] - $duration) <= 1) {
@@ -368,6 +383,8 @@ class FacebookPublisher implements FirstCommenter, Publisher, StatusPoller
 
         try {
             $data = $this->graph->get("{$account->external_id}/stories", ['fields' => 'post_id,media_id,status,creation_time,url', 'limit' => self::RECENT], (string) $account->access_token);
+        } catch (PermanentPublishException $e) {
+            throw $e;
         } catch (PublishException $e) {
             Log::notice('facebook.lookup_failed', ['account_id' => $account->id, 'code' => $e->errorCode]);
 

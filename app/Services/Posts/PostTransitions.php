@@ -136,6 +136,16 @@ class PostTransitions
         return $attributes;
     }
 
+    /**
+     * Intento nuevo de un destino cuyo envio anterior no se pudo comprobar: el usuario acepta el posible duplicado («Publicar igualmente»).
+     *
+     * @return array<string, mixed>
+     */
+    public function forcedAttempt(): array
+    {
+        return self::FRESH_ATTEMPT;
+    }
+
     /** Texto efectivo de un destino con el texto de plantilla indicado (el propio si lo tiene; `null` = vinculado). */
     public function effectiveText(PostTarget $target, ?string $templateText): ?string
     {

@@ -114,6 +114,42 @@ test('a possible duplicate comment waits for explicit confirmation before postin
     assert.deepEqual(mutations, [[{ name: 'posts.first-comment.retry', params: [8, 3] }, { force: true }]]);
 });
 
+test('publishing an unverified target anyway waits for confirmation and names only that target', async t => {
+    const target = { id: 3, may_be_published: true };
+    const post = ref({ id: 8, targets: [target, { id: 4, may_be_published: true }] });
+    const calls = [];
+    const panel = mount(t, 'Components/Composer/TargetStatusPanel.vue', {}, {
+        useComposerContext: () => ({ post, accountName() {}, firstCommentMax: ref({}) }),
+        countChars: text => text.length,
+        workflowRequest: async (method, url, body) => {
+            calls.push([method, JSON.parse(url), body]);
+            return { ok: true };
+        },
+        router: { reload() {} },
+    });
+    const action = panel.state.askForceTarget(target);
+    assert.deepEqual(calls, []);
+    panel.answer.resolve(true);
+    await action;
+    assert.deepEqual(calls, [['POST', { name: 'workflow.retry', params: 8 }, { target_id: 3, force: true }]]);
+});
+
+test('an unverified target that got published during the confirmation is not published again', async t => {
+    const target = { id: 3, may_be_published: true };
+    const post = ref({ id: 8, targets: [target] });
+    const calls = [];
+    const panel = mount(t, 'Components/Composer/TargetStatusPanel.vue', {}, {
+        useComposerContext: () => ({ post, accountName() {}, firstCommentMax: ref({}) }),
+        countChars: text => text.length,
+        workflowRequest: async (...args) => calls.push(args),
+    });
+    const action = panel.state.askForceTarget(target);
+    post.value.targets = [{ ...target, may_be_published: false }];
+    panel.answer.resolve(true);
+    await action;
+    assert.deepEqual(calls, []);
+});
+
 for (const [path, prop, otherProps, method, routeName, args = []] of [
     ['Pages/Sites/Edit.vue', 'site', { pages: [] }, 'destroy', 'sites.destroy'],
     ['Components/Sites/SiteAccessPanel.vue', 'site', {}, 'revokeAll', 'sites.revoke-access'],

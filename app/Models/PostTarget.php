@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Connectors\Exceptions\UnverifiablePublishException;
 use App\Connectors\Network;
 use App\Enums\ContentType;
 use App\Enums\FirstCommentStatus;
@@ -103,6 +104,13 @@ class PostTarget extends Model
                 return ['has_own_media' => $this->pendingMedia !== null];
             },
         );
+    }
+
+    /** Destino fallido del que no se sabe si llego a la red: el usuario puede darlo por publicado o publicarlo igualmente. */
+    public function mayBePublished(): bool
+    {
+        return $this->status === PostStatus::Failed && ! $this->manual
+            && ($this->delivery_uncertain || $this->error_code === UnverifiablePublishException::CODE || isset($this->progress['reconcile']));
     }
 
     public function mediaItems(): HasMany

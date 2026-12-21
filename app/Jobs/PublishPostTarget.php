@@ -12,6 +12,7 @@ use App\Connectors\Exceptions\PublishException;
 use App\Connectors\Exceptions\QuotaExceededException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Exceptions\TransientPublishException;
+use App\Connectors\Exceptions\UnverifiablePublishException;
 use App\Enums\PostStatus;
 use App\Models\Post;
 use App\Models\PostTarget;
@@ -161,7 +162,14 @@ class PublishPostTarget implements ShouldBeUnique, ShouldQueue
 
         // Idempotencia: si ya hubo un intento (o una referencia externa), la red manda.
         if ($renewed || $exhausted || $target->attempts > 1 || $target->delivery_uncertain || $target->external_reference !== null) {
-            $result = $publisher->findPublished($account, $request);
+            try {
+                $result = $publisher->findPublished($account, $request);
+            } catch (UnverifiablePublishException $e) {
+                if ($exhausted || $target->delivery_uncertain || $target->external_reference !== null || $request->progress !== []) {
+                    throw $e;
+                }
+                // Los intentos anteriores se rechazaron antes de enviar nada: no hay nada que duplicar.
+            }
         }
 
         if ($exhausted && $result === null) {
@@ -185,6 +193,7 @@ class PublishPostTarget implements ShouldBeUnique, ShouldQueue
     /**
      * Reconcilia el intento previo a una edicion. Devuelve `true` si la red ya tenia el contenido viejo (el destino queda
      * `publicada`/`procesando` con la nota «la edicion no se aplico») y `false` si no hay constancia (se limpia el marcador y se publica).
+     * Si la red rechaza la consulta no se sabe: no se publica y decide el usuario.
      *
      * @param  array<string, mixed>  $reconcile
      */
@@ -193,12 +202,7 @@ class PublishPostTarget implements ShouldBeUnique, ShouldQueue
         try {
             $found = $publisher->findPublished($account, $requests->makeReconcile($request, $reconcile));
         } catch (PermanentPublishException $e) {
-            if ($reconcile['progress']['require_complete_lookup'] ?? false) {
-                throw $e;
-            }
-            Log::notice('publish.reconcile_inconclusive', ['target_id' => $target->id, 'code' => $e->errorCode]);
-
-            return false;
+            throw $e instanceof UnverifiablePublishException ? $e : new UnverifiablePublishException($target->network->label(), $e->getMessage(), $e);
         }
 
         $sent = $found !== null && ($found->isPublished() || ($found->isProcessing() && ! ($found->raw['not_published'] ?? false)));

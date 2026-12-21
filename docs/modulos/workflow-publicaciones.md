@@ -46,7 +46,7 @@ curl -X POST "$BASE/api/v1/posts/batch" \
 
 ## Reintento
 
-`POST /posts/{post}/retry` (`retry_post`) reintenta los destinos con error de una publicación propia. Es idempotente: lo que está en curso, programado o publicado no se toca, así que nunca publica dos veces.
+`POST /posts/{post}/retry` (`retry_post`) reintenta los destinos con error de una publicación propia. Es idempotente: lo que está en curso, programado o publicado no se toca. Si un envío anterior pudo salir, se comprueba en la red antes de repetirlo; cuando la red no deja comprobarlo, `force` con `target_id` publica ese destino igualmente (ver «Comprobación imposible» en [publicacion.md](publicacion.md)).
 
 ## Pantallas
 

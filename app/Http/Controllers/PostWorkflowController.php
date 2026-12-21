@@ -7,6 +7,7 @@ use App\Exceptions\OwnershipException;
 use App\Exceptions\PostStateConflict;
 use App\Exceptions\PostValidationException;
 use App\Http\Requests\PostRequest;
+use App\Http\Requests\RetryPostRequest;
 use App\Models\Brand;
 use App\Models\BrandCollaborator;
 use App\Models\Post;
@@ -63,9 +64,9 @@ class PostWorkflowController extends Controller
         });
     }
 
-    public function retry(Request $request, string $post): JsonResponse
+    public function retry(RetryPostRequest $request, string $post): JsonResponse
     {
-        return $this->guardPost($request, 'retry_post', $post, fn (int $id) => $this->actions->retry($request->user(), $id));
+        return $this->guardPost($request, 'retry_post', $post, fn (int $id) => $this->actions->retry($request->user(), $id, $request->validated()));
     }
 
     public function batch(Request $request): JsonResponse

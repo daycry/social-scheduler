@@ -13,6 +13,7 @@ use App\Connectors\Exceptions\ConnectorException;
 use App\Connectors\Exceptions\PermanentPublishException;
 use App\Connectors\Exceptions\PublishException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
+use App\Connectors\Exceptions\UnverifiablePublishException;
 use App\Enums\ContentType;
 use App\Models\SocialAccount;
 use Illuminate\Support\Facades\Storage;
@@ -149,7 +150,7 @@ class LinkedInPublisher implements FirstCommenter, Publisher
     private function unverifiable(PublishRequest $request): ?PublishResult
     {
         if (($request->progress['posting'] ?? false) === true) {
-            throw new PermanentPublishException('No se puede comprobar en LinkedIn si la publicacion ya salio (falta el permiso de lectura) y un intento anterior pudo enviarla. Comprueba tu perfil: si esta publicada, marca «Ya esta publicada»; si no, publica de nuevo.', 'no_verificable');
+            throw new UnverifiablePublishException('LinkedIn', 'falta el permiso de lectura y un intento anterior pudo enviarla');
         }
 
         return null;

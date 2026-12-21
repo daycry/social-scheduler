@@ -154,7 +154,8 @@ class ManualPublishService
     }
 
     /**
-     * El usuario confirma que ya publico a mano. Idempotente: un destino ya publicado se devuelve tal cual. `url` es opcional y debe ser https.
+     * El usuario confirma que un destino ya esta en la red: uno manual que publico a mano, o uno fallido cuyo envio no se pudo comprobar.
+     * Idempotente: un destino ya publicado se devuelve tal cual. `url` es opcional y debe ser https.
      */
     public function markPublished(User $actor, Post $post, PostTarget $target, mixed $url = null): PostTarget
     {
@@ -171,11 +172,16 @@ class ManualPublishService
 
         return DB::transaction(function () use ($post, $target, $url): PostTarget {
             $locked = PostTarget::withoutUserScope()->lockForUpdate()->findOrFail($target->id);
-            if (! $locked->manual) {
-                throw new PostValidationException(['target' => ['Este destino no es de publicación manual.']]);
-            }
             if ($locked->status === PostStatus::Published) {
                 return $locked; // idempotente
+            }
+            if ($locked->mayBePublished()) {
+                $note = 'Confirmaste que ya estaba publicada en la red.'.(trim((string) $locked->first_comment) !== '' ? ' El primer comentario no se ha enviado: publícalo tú.' : '');
+
+                return $this->posts->transition($locked, PostStatus::Published, ['external_url' => $url, 'progress' => null, 'status_note' => $note]);
+            }
+            if (! $locked->manual) {
+                throw new PostValidationException(['target' => ['Este destino no es de publicación manual ni tiene un envío por confirmar.']]);
             }
             if ($locked->status !== PostStatus::Scheduled) {
                 throw new PostValidationException(['target' => ['Solo se puede marcar como publicado un destino programado.']]);

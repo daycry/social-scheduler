@@ -4,9 +4,11 @@ namespace App\Connectors\Google;
 
 use App\Connectors\Data\PublishRequest;
 use App\Connectors\Data\PublishResult;
+use App\Connectors\Exceptions\PermanentPublishException;
 use App\Connectors\Exceptions\PublishException;
 use App\Connectors\Exceptions\QuotaExceededException;
 use App\Connectors\Exceptions\TransientPublishException;
+use App\Connectors\Exceptions\UnverifiablePublishException;
 use App\Enums\ContentType;
 use App\Models\SocialAccount;
 use Illuminate\Support\Facades\Log;
@@ -136,6 +138,9 @@ class YouTubeVideoStatus
                 return null; // un canal sin ninguna subida aun no tiene la lista: respuesta completa
             }
             Log::notice('youtube.lookup_failed', ['account_id' => $account->id, 'code' => $e->errorCode]);
+            if ($e instanceof PermanentPublishException) {
+                throw new UnverifiablePublishException('YouTube', $e->getMessage(), $e);
+            }
 
             throw new TransientPublishException('No se pudo comprobar el intento anterior en YouTube.', self::LOOKUP_INCOMPLETE);
         }

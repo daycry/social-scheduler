@@ -9,6 +9,7 @@ use App\Connectors\Exceptions\PermanentPublishException;
 use App\Connectors\Exceptions\QuotaExceededException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Exceptions\TransientPublishException;
+use App\Connectors\Exceptions\UnverifiablePublishException;
 use App\Connectors\Google\YouTubePublisher;
 use App\Connectors\Google\YouTubeQuota;
 use App\Connectors\Google\YouTubeVideoMetadata;
@@ -297,13 +298,13 @@ test('YouTubePublish: findPublished localiza SU video por el tag del destino (no
     expect($this->yt->findPublished($this->account, $other))->toBeNull();
 });
 
-test('YouTubePublish: si la consulta de idempotencia no termina es inconcluso (transitorio), nunca «no publicado» (N-BE-04)', function (array $response, string $exception) {
+test('YouTubePublish: si la consulta de idempotencia no termina es inconcluso, nunca «no publicado»; un rechazo permanente dice la causa (N-BE-04)', function (array $response, string $exception) {
     $this->http->on('GET', '#playlistItems#', $response);
 
     expect(fn () => $this->yt->findPublished($this->account, ytRequest()))->toThrow($exception);
 })->with([
     'red o 5xx' => [['status' => 500], TransientPublishException::class],
-    'permiso denegado' => [['status' => 403, 'json' => ['error' => ['errors' => [['reason' => 'forbidden']]]]], TransientPublishException::class],
+    'permiso denegado' => [['status' => 403, 'json' => ['error' => ['errors' => [['reason' => 'forbidden']]]]], UnverifiablePublishException::class],
     // Sin cupo se aplaza hasta que se libere, sin gastar un intento.
     'sin cupo' => [['status' => 403, 'json' => ['error' => ['errors' => [['reason' => 'quotaExceeded']]]]], QuotaExceededException::class],
 ]);

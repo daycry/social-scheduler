@@ -313,11 +313,11 @@ class PostService
      *
      * @return array{post: Post, retried: int, skipped: int}
      */
-    public function retryFailed(User $user, Post $post): array
+    public function retryFailed(User $user, Post $post, ?PostTarget $only = null, bool $force = false): array
     {
         $this->assertOwns($user, $post);
 
-        return $this->scheduling->retryFailed($post);
+        return $this->scheduling->retryFailed($post, $only, $force);
     }
 
     /**

@@ -24,7 +24,8 @@ enum PostStatus: string
             // `publicando` -> `programada`: reintento diferido (error transitorio, cuota agotada).
             self::Publishing => [self::Processing, self::Published, self::Failed, self::Scheduled],
             self::Processing => [self::Published, self::Failed, self::Processing],
-            self::Failed => [self::Scheduled, self::Draft],
+            // `fallida` -> `publicada`: el usuario confirma que un envio dudoso si llego a la red.
+            self::Failed => [self::Scheduled, self::Draft, self::Published],
             self::Published => [],
         };
     }

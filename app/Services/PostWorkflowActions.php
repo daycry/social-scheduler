@@ -8,6 +8,7 @@ use App\Models\PostSeries;
 use App\Models\PostTarget;
 use App\Models\User;
 use App\Support\Ownership;
+use App\Support\PublicId;
 
 /**
  * Acciones del flujo de publicacion (T-19) con UNA sola forma de entrada y de salida: web, API REST y MCP las llaman aqui, asi
@@ -15,6 +16,14 @@ use App\Support\Ownership;
  */
 class PostWorkflowActions
 {
+    /** Publicar igualmente puede duplicar: exige decir que destino. */
+    public const RETRY_RULES = [
+        'force' => ['sometimes', 'boolean'],
+        'target_id' => ['nullable', PublicId::FORMAT, 'required_if_accepted:force'],
+    ];
+
+    public const RETRY_MESSAGES = ['target_id.required_if_accepted' => 'Indica qué destino quieres publicar igualmente (target_id).'];
+
     public function __construct(
         private readonly ApprovalService $approvals,
         private readonly PostService $posts,
@@ -69,10 +78,19 @@ class PostWorkflowActions
         return ['post' => $this->presenter->present($model->fresh()), 'target' => ['id' => $done->uuid, 'status' => $done->status->value, 'external_url' => $done->external_url]];
     }
 
-    /** @return array<string, mixed> */
-    public function retry(User $user, int $post): array
+    /**
+     * @param  array{target_id?: ?string, force?: bool}  $data  validado con `RETRY_RULES`: solo ese destino, y «Publicar igualmente» (sin comprobar el envio anterior)
+     * @return array<string, mixed>
+     */
+    public function retry(User $user, int $post, array $data): array
     {
-        $result = $this->posts->retryFailed($user, $this->owned($user, $post));
+        $model = $this->owned($user, $post);
+        $only = null;
+        if (isset($data['target_id'])) {
+            $only = PostTarget::withoutUserScope()->where('post_id', $model->id)->where('uuid', $data['target_id'])->first();
+            Ownership::ensure($only !== null);
+        }
+        $result = $this->posts->retryFailed($user, $model, $only, (bool) ($data['force'] ?? false));
 
         return ['post' => $this->presenter->present($result['post']), 'retried' => $result['retried'], 'skipped' => $result['skipped']];
     }

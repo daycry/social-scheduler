@@ -5,6 +5,7 @@ import StatusBadge from '@/Components/StatusBadge.vue';
 import { useComposerContext } from '@/Composables/useComposer';
 import { countChars } from '@/Composables/textCount';
 import { useConfirm } from '@/Composables/useConfirm';
+import { workflowError, workflowRequest } from '@/Composables/useWorkflow';
 
 const { post, accountName, firstCommentMax } = useComposerContext();
 const ask = useConfirm();
@@ -73,6 +74,31 @@ const askForce = async (target) => {
     const current = post.value.targets.find(item => item.id === target.id);
     if (current?.first_comment_status === 'fallido' && current.first_comment_may_exist) retry(current, true);
 };
+
+// Destino fallido cuyo envío no se pudo comprobar en la red: se vuelve a comprobar, se da por publicado o se publica igualmente.
+const delivery = reactive({}); // id de destino -> { busy, error }
+const resolveDelivery = async (t, url, body) => {
+    if (delivery[t.id]?.busy) return;
+    delivery[t.id] = { busy: true, error: '' };
+    const result = await workflowRequest('POST', url, body);
+    delivery[t.id] = { busy: false, error: result.ok ? '' : workflowError(result) };
+    if (result.ok) router.reload({ preserveScroll: true });
+};
+const retryTarget = (t, force = false) =>
+    resolveDelivery(t, route('workflow.retry', post.value.id), { target_id: t.id, force });
+const confirmPublished = t => resolveDelivery(t, route('workflow.manual.published', [post.value.id, t.id]), {});
+const askForceTarget = async (target) => {
+    const postId = post.value.id;
+    if (delivery[target.id]?.busy) return;
+    const confirmed = await ask({
+        title: 'Posible publicación duplicada',
+        message: 'Si la publicación ya está en la red, quedará duplicada. Compruébalo antes.',
+        confirmLabel: 'Publicar igualmente',
+    });
+    if (!confirmed || post.value?.id !== postId) return;
+    const current = post.value.targets.find(item => item.id === target.id);
+    if (current?.may_be_published) retryTarget(current, true);
+};
 </script>
 
 <template>
@@ -85,6 +111,36 @@ const askForce = async (target) => {
                 <a v-if="t.external_url" :href="t.external_url" target="_blank" rel="noopener" class="link ml-2">Ver</a>
                 <p v-if="t.status_note" class="text-xs text-warning-ink">{{ t.status_note }}</p>
                 <p v-if="t.error_message" class="text-xs text-danger">{{ t.error_message }}</p>
+                <div
+                    v-if="t.may_be_published"
+                    role="group"
+                    :aria-label="`Resolver el envío a ${accountName(t.account_id)}`"
+                    class="mt-1 flex flex-wrap gap-2"
+                    data-testid="delivery-actions"
+                >
+                    <button
+                        type="button"
+                        class="btn btn-primary px-3 py-1 text-sm"
+                        :disabled="delivery[t.id]?.busy"
+                        @click="retryTarget(t)"
+                        >Reintentar</button
+                    >
+                    <button
+                        type="button"
+                        class="btn btn-secondary px-3 py-1 text-sm"
+                        :disabled="delivery[t.id]?.busy"
+                        @click="confirmPublished(t)"
+                        >Ya está publicado</button
+                    >
+                    <button
+                        type="button"
+                        class="btn btn-secondary px-3 py-1 text-sm"
+                        :disabled="delivery[t.id]?.busy"
+                        @click="askForceTarget(t)"
+                        >Publicar igualmente</button
+                    >
+                </div>
+                <p v-if="delivery[t.id]?.error" role="alert" class="text-xs text-danger">{{ delivery[t.id].error }}</p>
 
                 <!-- Primer comentario (C-01b) -->
                 <div

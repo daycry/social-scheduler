@@ -111,10 +111,16 @@ class PostScheduling
      * esta en vuelo, programado o publicado no se toca, asi que repetir la accion (o pulsarla con el job en curso) nunca publica dos veces;
      * el `claim()` de `PublishPostTarget` y su `ShouldBeUnique` son la segunda defensa. Exige que el post pueda publicarse (aprobado).
      *
+     * Con `$only` se reintenta solo ese destino. `$force` («Publicar igualmente») lo publica sin comprobar si el envio anterior salio.
+     *
      * @return array{post: Post, retried: int, skipped: int}
      */
-    public function retryFailed(Post $post): array
+    public function retryFailed(Post $post, ?PostTarget $only = null, bool $force = false): array
     {
+        if ($force && $only === null) {
+            throw new \InvalidArgumentException('Publicar igualmente exige un destino.');
+        }
+
         if (! $post->isPublishable()) {
             throw new PostValidationException(['approval' => ['La publicación requiere aprobación antes de publicarse.']]);
         }
@@ -122,8 +128,9 @@ class PostScheduling
         $retried = [];
         $skipped = 0;
         $blocked = 0;
-        DB::transaction(function () use ($post, &$retried, &$skipped, &$blocked) {
-            $targets = PostTarget::withoutUserScope()->where('post_id', $post->id)->orderBy('id')->lockForUpdate()->get();
+        DB::transaction(function () use ($post, $only, $force, &$retried, &$skipped, &$blocked) {
+            $targets = PostTarget::withoutUserScope()->where('post_id', $post->id)->orderBy('id')->lockForUpdate()->get()
+                ->filter(fn (PostTarget $target): bool => $only === null || $target->is($only));
             $locked = Post::withoutUserScope()->lockForUpdate()->findOrFail($post->id);
             foreach ($targets as $target) {
                 if ($target->status !== PostStatus::Failed || ! $target->content_type->network()->isAvailable()) {
@@ -138,7 +145,8 @@ class PostScheduling
 
                     continue;
                 }
-                $this->transitions->apply($target, PostStatus::Scheduled, $this->transitions->freshAttempt($target, $this->transitions->effectiveText($target, $locked->text), $locked->scheduled_at) + ['manual_notified_at' => null, 'manual_reminded_at' => null]);
+                $attempt = $force ? $this->transitions->forcedAttempt() : $this->transitions->freshAttempt($target, $this->transitions->effectiveText($target, $locked->text), $locked->scheduled_at);
+                $this->transitions->apply($target, PostStatus::Scheduled, $attempt + ['manual_notified_at' => null, 'manual_reminded_at' => null]);
                 YouTubeResumableUpload::forgetSession($target->id);
                 $retried[] = $target->id;
             }

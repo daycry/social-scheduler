@@ -8,6 +8,7 @@ import InfoNote from '@/Components/InfoNote.vue';
 import { useAiStatus } from '@/Composables/useAiStatus';
 import { useConfirm } from '@/Composables/useConfirm';
 import { useComposerContext } from '@/Composables/useComposer';
+import { focusEditedBlock } from '@/lib/form-errors';
 import { HttpError } from '@/lib/http';
 
 /**
@@ -32,6 +33,11 @@ const covers = computed(() => [...form.media, ...(target.value.media ?? []).map(
 const idBase = computed(() => `target-media-${props.row.key}`);
 const name = (id) => mediaById(id)?.name ?? `Archivo ${id}`;
 const isVideo = (id) => mediaById(id)?.kind === 'video';
+const ownList = ref(null);
+const moveOwn = (index, delta) => {
+    moveTargetMedia(target.value, index, delta);
+    focusEditedBlock(ownList.value, index + delta, delta);
+};
 const pickerButton = ref(null);
 const pickerOpen = ref(false);
 
@@ -116,12 +122,13 @@ const onAdd = (e) => {
                 data-testid="target-media-empty"
                 >Esta red no publicará ningún archivo.</p
             >
-            <ul v-else class="mt-2 space-y-2">
+            <ul v-else ref="ownList" class="mt-2 space-y-2">
                 <li
                     v-for="(item, i) in target.media"
                     :key="item.id"
                     class="rounded border border-border p-2 text-sm"
                     data-testid="target-media-item"
+                    :data-block-index="i"
                     :data-media-id="item.id"
                 >
                     <MediaThumbnail :asset="mediaById(item.id)" class="mb-1 w-16 rounded" />
@@ -130,16 +137,20 @@ const onAdd = (e) => {
                         <span v-if="editable" class="shrink-0 space-x-2">
                             <button
                                 type="button"
-                                class="text-foreground-secondary"
+                                class="text-foreground-secondary disabled:opacity-40"
                                 :aria-label="`Subir el archivo ${i + 1} de ${row.label}`"
-                                @click="moveTargetMedia(target, i, -1)"
+                                data-block-shift="-1"
+                                :disabled="i === 0"
+                                @click="moveOwn(i, -1)"
                                 >↑</button
                             >
                             <button
                                 type="button"
-                                class="text-foreground-secondary"
+                                class="text-foreground-secondary disabled:opacity-40"
                                 :aria-label="`Bajar el archivo ${i + 1} de ${row.label}`"
-                                @click="moveTargetMedia(target, i, 1)"
+                                data-block-shift="1"
+                                :disabled="i === target.media.length - 1"
+                                @click="moveOwn(i, 1)"
                                 >↓</button
                             >
                             <button

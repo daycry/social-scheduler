@@ -70,7 +70,7 @@ const remove = async (note) => {
                     data-testid="comment-note-delete"
                     @click="remove(n)"
                 >
-                    Eliminar<span class="sr-only"> nota</span>
+                    Eliminar<span class="sr-only"> la nota «{{ n.body }}»</span>
                 </button>
             </li>
         </ul>
@@ -82,7 +82,8 @@ const remove = async (note) => {
             data-testid="comment-note-toggle"
             @click="toggle"
         >
-            {{ open ? 'Cancelar nota' : 'Añadir nota interna' }}
+            {{ open ? 'Cancelar nota' : 'Añadir nota interna'
+            }}<span class="sr-only"> al comentario de {{ comment.author || 'Anónimo' }}</span>
         </button>
 
         <form v-if="open" class="space-y-2" @submit.prevent="add">

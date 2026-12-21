@@ -109,7 +109,7 @@ test.describe('Editor del Estudio', { tag: '@responsive' }, () => {
             await page.reload();
             await page.getByRole('button', { name: 'Usar en publicación', exact: true }).click();
             await expect(page).toHaveURL(/\/posts\/[a-f0-9-]{36}\/edit$/);
-            await expect(page.getByRole('button', { name: 'Quitar', exact: true })).toHaveCount(1);
+            await expect(page.getByRole('button', { name: 'Quitar el archivo 1', exact: true })).toHaveCount(1);
             await expect(page.locator('aside img')).toBeVisible();
         } finally {
             cleanComposerBrands(user.email);

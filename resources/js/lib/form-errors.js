@@ -40,16 +40,16 @@ export async function focusFirstFormError(form) {
 
 /**
  * Conserva un destino de foco cuando se mueve o se elimina el bloque editado.
- * @param {HTMLFormElement | null | undefined} form
+ * @param {HTMLElement | null | undefined} container Formulario o lista con los bloques (`data-block-index`).
  * @param {number} index
- * @param {string | null | undefined} direction
+ * @param {string | number | null | undefined} direction
  */
-export async function focusEditedBlock(form, index, direction) {
+export async function focusEditedBlock(container, index, direction) {
     await nextTick();
-    const block = form?.querySelector(`[data-block-index="${index}"]`);
+    const block = container?.querySelector(`[data-block-index="${index}"]`);
     const preferred = direction && block?.querySelector(`[data-block-shift="${direction}"]:not(:disabled)`);
     const other = direction && block?.querySelector('[data-block-shift]:not(:disabled)');
-    (/** @type {HTMLElement | null | undefined} */ (preferred || other || block || form?.querySelector('[data-add-block]:not(:disabled)')))?.focus();
+    (/** @type {HTMLElement | null | undefined} */ (preferred || other || block || container?.querySelector('[data-add-block]:not(:disabled)')))?.focus();
 }
 
 /**

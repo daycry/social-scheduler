@@ -36,9 +36,9 @@ test('SmartLinks conserva la identidad de un bloque nuevo al reordenar', { tag: 
     await expect(page.getByLabel('Texto del bloque 1')).toHaveValue('Cabecera nueva');
     await expect(page.getByRole('group', { name: 'Bloque 1', exact: true })).toHaveAttribute('id', id!);
     await expect(page.getByRole('button', { name: 'Bajar bloque 1', exact: true })).toBeFocused();
-    await page.getByRole('group', { name: 'Bloque 1', exact: true }).getByRole('button', { name: 'Quitar', exact: true }).click();
+    await page.getByRole('group', { name: 'Bloque 1', exact: true }).getByRole('button', { name: 'Quitar bloque 1', exact: true }).click();
     await expect(page.getByRole('group', { name: 'Bloque 1', exact: true })).toBeFocused();
-    await page.getByRole('group', { name: 'Bloque 1', exact: true }).getByRole('button', { name: 'Quitar', exact: true }).click();
+    await page.getByRole('group', { name: 'Bloque 1', exact: true }).getByRole('button', { name: 'Quitar bloque 1', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Añadir enlace', exact: true })).toBeFocused();
 });
 

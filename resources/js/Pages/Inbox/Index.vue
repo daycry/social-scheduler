@@ -340,25 +340,31 @@ const fmt = computed(() => createDateFormatter(props.brand?.timezone, { dateStyl
                                     </div>
                                 </div>
                                 <div class="flex items-center gap-3 text-xs">
-                                    <button
-                                        type="button"
-                                        class="underline"
-                                        @click="toggleRead(c)"
-                                        >{{ c.read ? 'Marcar no leído' : 'Marcar leído' }}</button
+                                    <button type="button" class="underline" @click="toggleRead(c)"
+                                        >{{ c.read ? 'Marcar no leído' : 'Marcar leído'
+                                        }}<span class="sr-only">
+                                            (comentario de {{ c.author || 'Anónimo' }})</span
+                                        ></button
                                     >
                                     <button
                                         type="button"
                                         class="underline"
                                         data-testid="toggle-close"
                                         @click="toggleClose(c)"
-                                        >{{ c.closed ? 'Reabrir' : 'Cerrar' }}</button
+                                        >{{ c.closed ? 'Reabrir' : 'Cerrar'
+                                        }}<span class="sr-only">
+                                            (comentario de {{ c.author || 'Anónimo' }})</span
+                                        ></button
                                     >
                                     <button
                                         v-if="c.can_hide"
                                         type="button"
                                         class="text-danger underline"
                                         @click="toggleHide(c)"
-                                        >{{ c.hidden ? 'Mostrar' : 'Ocultar' }}</button
+                                        >{{ c.hidden ? 'Mostrar' : 'Ocultar'
+                                        }}<span class="sr-only">
+                                            (comentario de {{ c.author || 'Anónimo' }})</span
+                                        ></button
                                     >
                                 </div>
                             </div>
@@ -381,7 +387,7 @@ const fmt = computed(() => createDateFormatter(props.brand?.timezone, { dateStyl
                                     <button
                                         type="button"
                                         class="font-bold"
-                                        :aria-label="`Quitar etiqueta ${l}`"
+                                        :aria-label="`Quitar etiqueta ${l} del comentario de ${c.author || 'Anónimo'}`"
                                         @click="removeLabel(c, l)"
                                         >×</button
                                     >
@@ -398,7 +404,11 @@ const fmt = computed(() => createDateFormatter(props.brand?.timezone, { dateStyl
                                             class="field w-28 py-1 text-xs"
                                         />
                                     </label>
-                                    <button type="submit" class="underline" data-testid="label-add">Añadir</button>
+                                    <button type="submit" class="underline" data-testid="label-add"
+                                        >Añadir<span class="sr-only">
+                                            etiqueta al comentario de {{ c.author || 'Anónimo' }}</span
+                                        ></button
+                                    >
                                 </form>
                                 <label v-if="assignees.length" class="flex items-center gap-1">
                                     <span class="text-foreground-muted">Asignado a</span>

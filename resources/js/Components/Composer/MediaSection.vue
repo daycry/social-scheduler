@@ -4,6 +4,7 @@ import { requestJson } from '@/lib/http';
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useComposerContext } from '@/Composables/useComposer';
 import { useDrivePicker } from '@/Composables/useDrivePicker';
+import { focusEditedBlock } from '@/lib/form-errors';
 import { usePolling } from '@/Composables/usePolling';
 import MediaUploader from '@/Components/MediaUploader.vue';
 import AttachmentResourceStatus from '@/Components/Composer/AttachmentResourceStatus.vue';
@@ -15,6 +16,12 @@ import OpenStudioImage from '@/Components/OpenStudioImage.vue';
 defineProps({ studioOriginUrl: String, csrfToken: String });
 
 const { brand, resourceLinks, form, editable, mediaById, move, removeMedia, onUploaded, uploadingFile, importingMedia, drivePicker, giphyEnabled } = useComposerContext();
+const mediaList = ref(null);
+// El foco sigue al archivo movido, también cuando llega a un extremo y su flecha se desactiva.
+const moveMedia = (index, delta) => {
+    move(index, delta);
+    focusEditedBlock(mediaList.value, index + delta, delta);
+};
 const { linkAsset, announcement, announcementBrandId } = resourceLinks;
 const filesOpen = ref(false);
 const addButton = ref(null);
@@ -197,9 +204,10 @@ onBeforeUnmount(() => {
             <Link v-if="studioOriginUrl" :href="studioOriginUrl" class="btn-secondary">Editar en el Estudio</Link>
         </div>
         <p v-if="!form.media.length" class="text-sm text-foreground-muted">Todavía no has añadido archivos.</p>
-        <ul v-if="form.media.length" class="mb-3 space-y-1">
+        <ul v-if="form.media.length" ref="mediaList" class="mb-3 space-y-1">
             <li
                 v-for="(id, i) in form.media"
+                :data-block-index="i"
                 :key="id"
                 class="flex flex-wrap items-center justify-between gap-2 rounded border border-border px-2 py-1 text-sm"
             >
@@ -224,19 +232,29 @@ onBeforeUnmount(() => {
                 <span v-if="editable" class="space-x-2">
                     <button
                         type="button"
-                        class="text-foreground-muted"
+                        class="text-foreground-muted disabled:opacity-40"
+                        data-block-shift="-1"
+                        :disabled="i === 0"
                         :aria-label="`Subir el archivo ${i + 1}`"
-                        @click="move(i, -1)"
+                        @click="moveMedia(i, -1)"
                         >↑</button
                     >
                     <button
                         type="button"
-                        class="text-foreground-muted"
+                        class="text-foreground-muted disabled:opacity-40"
+                        data-block-shift="1"
+                        :disabled="i === form.media.length - 1"
                         :aria-label="`Bajar el archivo ${i + 1}`"
-                        @click="move(i, 1)"
+                        @click="moveMedia(i, 1)"
                         >↓</button
                     >
-                    <button type="button" class="text-danger" @click="removeMedia(id)">Quitar</button>
+                    <button
+                        type="button"
+                        class="text-danger"
+                        :aria-label="`Quitar el archivo ${i + 1}`"
+                        @click="removeMedia(id)"
+                        >Quitar</button
+                    >
                 </span>
             </li>
         </ul>

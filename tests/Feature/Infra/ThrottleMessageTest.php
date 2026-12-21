@@ -2,7 +2,12 @@
 
 use App\Models\User;
 use App\Services\Media\UrlGuard;
+use App\Services\ServiceThrottle;
 use App\Support\RouteLimits;
+use Illuminate\Cache\RateLimiter as Limiter;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 
 // Un 429 de `throttle` sale en castellano y con el tiempo de espera, en la web (JSON), la API y MCP; las cabeceras se conservan.
@@ -48,4 +53,36 @@ test('Throttle: los contadores por ruta de un usuario se vacian con RouteLimits:
     RouteLimits::forget($user->id);
 
     $this->actingAs($user)->postJson(route('media.import-url'), ['url' => 'https://cdn.example.com/a.jpg'])->assertStatus(422);
+});
+
+// Límites que viven en el servicio (web, API y MCP): mismo aviso y misma cabecera que los de ruta.
+test('Throttle: el tope de un servicio responde con Retry-After y el tiempo de espera, también en el mensaje que lee MCP', function () {
+    $user = User::factory()->create();
+    Route::middleware('api')->get('/api/v1/_service-throttle', fn () => ServiceThrottle::hit($user, 'prueba', 2) ?? 'ok');
+
+    $this->get('/api/v1/_service-throttle')->assertOk();
+    $this->get('/api/v1/_service-throttle')->assertOk();
+    $this->travel(20)->seconds();
+    $this->get('/api/v1/_service-throttle')->assertStatus(429)->assertHeader('Retry-After', 40)
+        ->assertJsonPath('message', 'Demasiados intentos. Espera 40 segundos y vuelve a probar.');
+    // Es el texto que devuelve `SchedulerTool` a un cliente MCP.
+    expect(fn () => ServiceThrottle::hit($user, 'prueba', 2))->toThrow(ThrottleRequestsException::class, 'Demasiadas peticiones. Espera 40 segundos y vuelve a probar.');
+
+    $this->travel(41)->seconds();
+    $this->get('/api/v1/_service-throttle')->assertOk();
+});
+
+test('Throttle: el tope de un servicio cuenta antes de decidir, así una ráfaga simultánea no lo supera', function () {
+    // Otra petición llega justo entre la consulta y el apunte: con dos pasos, ambas pasarían.
+    $user = User::factory()->create();
+    RateLimiter::swap(new class(Cache::store()) extends Limiter
+    {
+        public function tooManyAttempts($key, $maxAttempts): bool
+        {
+            return false;
+        }
+    });
+    ServiceThrottle::hit($user, 'rafaga', 1);
+
+    expect(fn () => ServiceThrottle::hit($user, 'rafaga', 1))->toThrow(ThrottleRequestsException::class);
 });

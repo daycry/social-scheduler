@@ -59,3 +59,15 @@ test('«Publicar ahora» pide confirmación antes de enviar', async t => {
     assert.equal(view.requests.length, 1);
     assert.equal(view.requests[0].data.publish_now, true);
 });
+
+test('«Ir» abre el texto común aunque esté abierta la pestaña de una red', async t => {
+    mockApi(t, { 'brands.posts.validate': { status: 422, errors: { text: ['El texto no puede quedar vacío.'] } } });
+    const view = await open(t);
+    await view.click(network(view));
+    await view.click('Editar por red');
+    await view.click(view.all('[role="tab"]').at(-1));
+    assert.equal(view.find('#text'), null);
+    await new Promise(resolve => setTimeout(resolve, 600));
+    await view.click('Ir al control con el error: El texto no puede quedar vacío.');
+    assert.equal(document.activeElement.id, 'text');
+});

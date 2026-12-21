@@ -10,9 +10,9 @@ use Illuminate\Console\Command;
 
 class MediaThumbnailsCommand extends Command
 {
-    protected $signature = 'media:thumbnails {--brand= : UUID de la marca} {--limit=100 : Máximo de archivos por ejecución}';
+    protected $signature = 'media:thumbnails {--brand= : UUID de la marca} {--limit=100 : Máximo de archivos por ejecución} {--cooldown=0 : Minutos que se espera antes de repetir un archivo fallido}';
 
-    protected $description = 'Encola en media miniaturas de imágenes y pósteres de vídeos históricos pendientes';
+    protected $description = 'Encola en media las miniaturas de imágenes y vídeos que faltan';
 
     public function handle(): int
     {
@@ -22,8 +22,15 @@ class MediaThumbnailsCommand extends Command
 
             return self::INVALID;
         }
+        $cooldown = filter_var($this->option('cooldown'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+        if ($cooldown === false) {
+            $this->error('La espera debe ser un número de minutos.');
+
+            return self::INVALID;
+        }
         $query = MediaAsset::withoutUserScope()->where('status', MediaAsset::STATUS_READY)
-            ->whereIn('kind', [MediaAsset::KIND_IMAGE, MediaAsset::KIND_VIDEO])->whereNull('thumbnail_etag');
+            ->whereIn('kind', [MediaAsset::KIND_IMAGE, MediaAsset::KIND_VIDEO])->whereNull('thumbnail_etag')
+            ->where(fn ($q) => $q->whereNull('thumbnail_failed_at')->orWhere('thumbnail_failed_at', '<=', now()->subMinutes($cooldown)));
         if ($this->option('brand') !== null) {
             $brand = Brand::withoutUserScope()->where('uuid', $this->option('brand'))->first();
             if ($brand === null) {

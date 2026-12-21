@@ -37,7 +37,7 @@ final class ResourceLibrary
         if ($uuid === null) {
             return null;
         }
-        $folder = $this->query($brand)->withTrashed()->where('uuid', $uuid)->firstOrFail();
+        $folder = $this->query($brand)->withTrashed()->where('uuid', $uuid)->firstOr(fn () => abort(404, 'La carpeta no está disponible.'));
         abort_if($folder->trashed(), 409, 'La carpeta de destino ya no existe.');
 
         return $folder;
@@ -54,6 +54,13 @@ final class ResourceLibrary
         }
 
         return $path;
+    }
+
+    /** Archivo listo del propietario que ninguna marca tiene en sus Recursos. */
+    public function unclassified(User $user, string $uuid): MediaAsset
+    {
+        return MediaAsset::ownedBy($user)->where('uuid', strtolower($uuid))->where('status', MediaAsset::STATUS_READY)
+            ->whereNotIn('id', StudioAsset::ownedBy($user)->select('media_asset_id'))->firstOr(fn () => abort(404, 'Este archivo ya no está disponible.'));
     }
 
     public function change(User $user, Brand $brand, array $data): array
@@ -73,7 +80,7 @@ final class ResourceLibrary
                 return $this->changeMedia($user, $brand, $data, $parent);
             }
             $folder = $data['action'] === 'create_folder' ? new ResourceFolder(['user_id' => $user->id, 'brand_id' => $brand->id])
-                : $this->query($brand)->where('uuid', $data['folder_id'])->firstOrFail();
+                : $this->query($brand)->where('uuid', $data['folder_id'])->firstOr(fn () => abort(404, 'La carpeta no está disponible.'));
             if ($data['action'] === 'delete_folder') {
                 return $this->removeFolder($brand, $folder, $data['confirmed'] ?? false);
             }
@@ -130,7 +137,8 @@ final class ResourceLibrary
 
     private function changeMedia(User $user, Brand $brand, array $data, ?ResourceFolder $parent): array
     {
-        $asset = MediaAsset::ownedBy($user)->where('uuid', $data['media_id'])->where('status', MediaAsset::STATUS_READY)->lockForUpdate()->firstOrFail();
+        $asset = MediaAsset::ownedBy($user)->where('uuid', $data['media_id'])->where('status', MediaAsset::STATUS_READY)->lockForUpdate()
+            ->firstOr(fn () => abort(404, 'Este archivo ya no está disponible.'));
         $links = StudioAsset::ownedBy($user)->where('media_asset_id', $asset->id);
         $current = $links->lockForUpdate()->get();
         $local = $current->firstWhere('brand_id', $brand->id);
@@ -139,11 +147,11 @@ final class ResourceLibrary
                 $local->update(['resource_backfilled' => false]);
             }
             if ($local === null) {
-                abort_if($current->isNotEmpty(), 404);
+                abort_if($current->isNotEmpty(), 404, 'Este archivo ya no está disponible.');
                 StudioAsset::create(['user_id' => $user->id, 'brand_id' => $brand->id, 'media_asset_id' => $asset->id, 'folder_id' => $parent?->id]);
             }
         } else {
-            abort_unless($local, 404);
+            abort_unless($local, 404, 'Este archivo ya no está disponible.');
             if ($data['action'] === 'unlink') {
                 $reason = app(ResourceUsage::class)->localReason($brand, $asset);
                 abort_if($reason !== null, 409, $reason ?? '');

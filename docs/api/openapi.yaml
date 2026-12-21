@@ -1089,7 +1089,7 @@ paths:
       summary: Consultar los recursos y las carpetas de la marca
       tags:
         - Media
-      description: media:read. La primera página incluye folders (id, name, parent_id) y, en folder y unclassified, path y quota (used, limit en bytes). La carpeta omitida indica la raíz. Los ámbitos picker (imagen y vídeo) y studio (imagen, vídeo y audio) admiten folder_id. Una búsqueda o filtro activo abarca toda la marca e indica folder_id en los resultados. En picker, recent ordena por el vínculo más reciente.
+      description: media:read. La primera página incluye folders (id, name, parent_id) y, en folder y unclassified, path y quota (used, limit en bytes). La carpeta omitida indica la raíz. Los ámbitos folder, picker (imagen y vídeo) y studio (imagen, vídeo y audio) admiten folder_id. Con folder_id, la búsqueda y los filtros se limitan a esa carpeta. Sin él abarcan toda la marca y cada resultado indica su folder_id. recent ordena por la fecha en que el archivo se añadió a la marca.
       parameters:
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Cursor"
@@ -1121,7 +1121,7 @@ paths:
         - {
             name: unused,
             in: query,
-            description: 'Sin usos en publicaciones, series, autolistas, diseños o historial, kits y exportaciones protegidas',
+            description: 'Sin usos en publicaciones, series, autolistas, plantillas, SmartLinks, sitios, imagen de marca, diseños o historial, kits y exportaciones protegidas',
             schema: { type: integer, enum: [0, 1] },
           }
         - {
@@ -1238,7 +1238,7 @@ paths:
     post:
       operationId: batchBrandResources
       summary: Operar sobre una selección ordenada de archivos
-      description: resources:batch. Hasta diez lotes de move, unlink o delete por minuto y propietario entre los tres canales. Compose queda fuera de ese cupo. Mover exige parent_id (null para raíz). Quitar comprueba usos locales. Borrar aplica las protecciones globales. Compose devuelve la dirección del borrador si todos los archivos son publicables.
+      description: resources:batch. Hasta diez lotes de move, attach, unlink o delete por minuto y propietario entre los tres canales. Compose queda fuera de ese cupo. Mover y añadir (attach, para archivos sin clasificar) exigen parent_id (null para raíz). Quitar comprueba usos locales. Borrar aplica las protecciones globales y admite scope=unclassified para archivos sin clasificar. Un archivo que solo aparece en publicaciones ya publicadas se puede borrar. Compose devuelve la dirección del borrador si todos los archivos son publicables.
       tags: [Media]
       requestBody:
         required: true
@@ -1248,7 +1248,8 @@ paths:
               type: object
               required: [operation, media_ids]
               properties:
-                operation: { type: string, enum: [move, unlink, delete, compose] }
+                operation: { type: string, enum: [move, attach, unlink, delete, compose] }
+                scope: { type: string, enum: [folder, unclassified], default: folder, description: Solo con delete }
                 media_ids:
                   { type: array, uniqueItems: true, minItems: 1, maxItems: 50, items: { type: string, format: uuid } }
                 parent_id: { type: string, format: uuid, nullable: true }
@@ -1490,7 +1491,7 @@ paths:
         - {
             name: unused,
             in: query,
-            description: 'Sin usos en publicaciones, series, autolistas, diseños o historial, kits y exportaciones protegidas',
+            description: 'Sin usos en publicaciones, series, autolistas, plantillas, SmartLinks, sitios, imagen de marca, diseños o historial, kits y exportaciones protegidas',
             schema: { type: integer, enum: [0, 1] },
           }
         - {

@@ -6,6 +6,7 @@ use App\Models\BrandCollaborator;
 use App\Models\MediaAsset;
 use App\Models\User;
 use App\Services\Studio\StudioAssets;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
@@ -113,4 +114,39 @@ test('el histórico respeta la marca y el límite y permite reintentar un fallo 
     Queue::assertPushed(GenerateMediaThumbnail::class, fn ($job) => $job->assetId === $ids[2]);
     $this->artisan('media:thumbnails', ['--brand' => $this->brand->uuid, '--limit' => 2])->assertSuccessful();
     Queue::assertPushed(GenerateMediaThumbnail::class, fn ($job) => $job->assetId === $ids[1]);
+});
+
+test('la transparencia se compone sobre un fondo claro y una imagen opaca no cambia', function () {
+    if ((new Process([config('media.ffmpeg'), '-version']))->run() !== 0) {
+        $this->markTestSkipped('La generación del JPEG necesita ffmpeg.');
+    }
+    $image = imagecreatetruecolor(200, 200);
+    imagesavealpha($image, true);
+    imagealphablending($image, false);
+    imagefill($image, 0, 0, imagecolorallocatealpha($image, 0, 0, 0, 127));
+    imagefilledrectangle($image, 60, 60, 140, 140, imagecolorallocatealpha($image, 20, 20, 20, 0));
+    ob_start();
+    imagepng($image);
+    $asset = MediaAsset::factory()->for($this->owner)->create(['mime' => 'image/png']);
+    $this->disk->put($asset->path, ob_get_clean());
+    GenerateMediaThumbnail::dispatchSync($asset->id);
+
+    $thumbnail = imagecreatefromstring($this->disk->get($asset->fresh()->thumbnailPath()));
+    $level = fn (int $x, int $y) => imagecolorsforindex($thumbnail, imagecolorat($thumbnail, $x, $y))['green'];
+    expect($level(6, 6))->toBeGreaterThan(200)->and($level(18, 6))->toBeGreaterThan(200)->and($level(100, 100))->toBeLessThan(40);
+});
+
+test('la recuperación programada espera antes de repetir un archivo fallido', function () {
+    Queue::fake();
+    $new = MediaAsset::factory()->for($this->owner)->create();
+    MediaAsset::factory()->for($this->owner)->create()->forceFill(['thumbnail_failed_at' => now()->subHour()])->save();
+    $old = tap(MediaAsset::factory()->for($this->owner)->create())->forceFill(['thumbnail_failed_at' => now()->subHours(7)]);
+    $old->save();
+    $this->artisan('media:thumbnails', ['--cooldown' => 360])->assertSuccessful();
+    Queue::assertPushed(GenerateMediaThumbnail::class, 2);
+    foreach ([$new, $old] as $asset) {
+        Queue::assertPushed(GenerateMediaThumbnail::class, fn ($job) => $job->assetId === $asset->id);
+    }
+    expect($new->toPublicArray()['thumbnail_pending'])->toBeTrue()->and($old->toPublicArray()['thumbnail_pending'])->toBeFalse();
+    expect(collect(app(Schedule::class)->events())->contains(fn ($event) => str_contains((string) $event->command, 'media:thumbnails')))->toBeTrue();
 });

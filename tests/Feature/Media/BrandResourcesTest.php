@@ -160,10 +160,10 @@ test('el selector conserva la vista previa de marca y busca nombres literales en
     $asset = MediaAsset::where('original_name', '0_% real')->firstOrFail();
     $folder = ($this->folder)('Históricos');
     ($this->action)('move_media', ['media_id' => $asset->uuid, 'parent_id' => $folder])->assertOk();
-    $this->getJson($this->base."?scope=$scope&folder_id=$folder&search=0_%25")->assertOk()->assertJsonCount(1, 'media')
+    $this->getJson($this->base."?scope=$scope&search=0_%25")->assertOk()->assertJsonCount(1, 'media')
         ->assertJsonPath('media.0.folder_id', $folder)->assertJsonPath('media.0.preview_url', route('studio.assets.file', [$this->brand, $asset->uuid], false));
     $this->getJson($this->base."?scope=$scope&search=0")->assertOk()->assertJsonCount(3, 'media');
-    $this->getJson($this->base."?scope=$scope&folder_id=$folder&min_size=0")->assertOk()->assertJsonCount(3, 'media');
+    $this->getJson($this->base."?scope=$scope&min_size=0")->assertOk()->assertJsonCount(3, 'media');
     $pdf = MediaAsset::factory()->for($this->owner)->create(['kind' => 'pdf']);
     StudioAsset::create(['brand_id' => $this->brand->id, 'media_asset_id' => $pdf->id]);
     $this->getJson($this->base."?scope=$scope&kind=pdf")->assertOk()->assertJsonCount(0, 'media');
@@ -209,7 +209,7 @@ test('las reservas vacías caducan antes que los objetos transferidos', function
     expect($uploads->pruneAbandoned(24))->toBe(1)->and($empty->fresh())->toBeNull()->and($written->fresh())->not->toBeNull();
 });
 
-test('el tipo fijo del selector respeta la carpeta hasta que se busca o filtra', function ($scope, $kind) {
+test('el tipo fijo del selector no cuenta como filtro y la carpeta elegida acota la búsqueda', function ($scope, $kind) {
     $folders = [($this->folder)('Primera'), ($this->folder)('Segunda')];
     $ids = [];
     foreach ($folders as $folder) {
@@ -225,7 +225,8 @@ test('el tipo fijo del selector respeta la carpeta hasta que se busca o filtra',
     $url = $this->base."?scope=$scope&folder_id=$folders[0]";
     $this->getJson("$url&context_kind=$kind")->assertOk()->assertJsonCount(1, 'media')->assertJsonPath('media.0.id', $ids[0]);
     foreach (["context_kind=$kind&search=Prueba", "kind=$kind"] as $query) {
-        expect(array_column($this->getJson("$url&$query")->assertOk()->json('media'), 'id'))->toEqualCanonicalizing($ids);
+        expect(array_column($this->getJson("$url&$query")->assertOk()->json('media'), 'id'))->toBe([$ids[0]]);
+        expect(array_column($this->getJson($this->base."?scope=$scope&$query")->assertOk()->json('media'), 'id'))->toEqualCanonicalizing($ids);
     }
 })->with([['studio', 'audio'], ['picker', 'image']]);
 

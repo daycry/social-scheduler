@@ -40,6 +40,8 @@ Schedule::command('queue:prune-failed --hours=720')->daily();
 
 // Limpia subidas de media abandonadas (pendientes/invalidas) y aborta sus multiparts abiertos (T-17).
 Schedule::command('app:media-prune')->hourly()->name('media-prune')->withoutOverlapping();
+// Recupera las miniaturas que no llegaron a generarse; un archivo que falla se repite cada seis horas.
+Schedule::command('media:thumbnails --cooldown=360')->everyTenMinutes()->name('media-thumbnails')->withoutOverlapping();
 
 // Bounded private Studio recovery; native work stays on its dedicated queue.
 Schedule::command('studio:recover --limit=25')->everyMinute()->name('studio-av-recovery')->withoutOverlapping(2);

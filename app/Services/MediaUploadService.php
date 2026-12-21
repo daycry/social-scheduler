@@ -402,7 +402,7 @@ class MediaUploadService
         $disk = $this->storage->disk();
 
         if (! $disk->exists($asset->path)) {
-            return $this->invalidUploadAttributes('El fichero no llego al almacenamiento.');
+            return $this->invalidUploadAttributes('El fichero no llegó al almacenamiento.');
         }
 
         $size = (int) $disk->size($asset->path);
@@ -410,7 +410,7 @@ class MediaUploadService
         if ($size > (int) config("media.max_bytes.{$asset->kind}")) {
             $disk->delete($asset->path);
 
-            return $this->invalidUploadAttributes('El fichero supera el tamano maximo permitido.');
+            return $this->invalidUploadAttributes('El fichero supera el tamaño máximo permitido.');
         }
 
         // La URL prefirmada no puede limitar el tamano del PUT: se comprueba aqui el objeto REAL contra lo declarado
@@ -418,7 +418,7 @@ class MediaUploadService
         if ($size > $asset->declared_size) {
             $disk->delete($asset->path);
 
-            return $this->invalidUploadAttributes('El fichero pesa mas de lo declarado al iniciar la subida.');
+            return $this->invalidUploadAttributes('El fichero pesa más de lo declarado al iniciar la subida.');
         }
 
         try {
@@ -515,7 +515,7 @@ class MediaUploadService
                     throw new \DomainException('La imagen se usa como marca de agua en una exportación pendiente.');
                 }
 
-                $locked->releasePublishedTargetMedia();
+                $locked->releasePublishedMedia();
                 $locked->delete();
             });
         } catch (QueryException $error) {
@@ -527,7 +527,7 @@ class MediaUploadService
             if (isset($protected[$asset->uuid])) {
                 throw new \DomainException($protected[$asset->uuid]);
             }
-            throw new \DomainException('El archivo se usa en una publicacion; quitalo de ella antes de borrarlo.');
+            throw new \DomainException('El archivo se usa en una publicación; quítalo de ella antes de borrarlo.');
         }
 
         $this->removeObject($asset);

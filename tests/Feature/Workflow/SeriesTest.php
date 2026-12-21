@@ -182,14 +182,14 @@ test('la media de una serie activa cuenta como en uso y la de una cancelada ya n
     $media = MediaAsset::factory()->for($this->user)->create();
     $cover = MediaAsset::factory()->for($this->user)->create();
     $free = MediaAsset::factory()->for($this->user)->create();
-    expect($media->usedByPosts())->toBeFalse();
+    expect($media->usageReason())->toBeNull();
 
     $series = PostSeries::withoutUserScope()->create([
         'user_id' => $this->user->id, 'brand_id' => $this->brand->id, 'frequency' => 'diaria', 'time_local' => '10:00', 'starts_on' => '2026-11-10', 'status' => PostSeries::ACTIVE,
         'payload' => ['text' => 'x', 'media' => [$media->id], 'targets' => [['account_id' => $this->fb->id, 'content_type' => 'facebook_text', 'media' => [['id' => $cover->id, 'cover_id' => $cover->id]]]]],
     ]);
 
-    expect($media->usedByPosts())->toBeTrue()->and($cover->usedByPosts())->toBeTrue()->and($free->usedByPosts())->toBeFalse();
+    expect($media->usageReason())->toContain('serie')->and($cover->usageReason())->toContain('serie')->and($free->usageReason())->toBeNull();
     $series->forceFill(['status' => PostSeries::CANCELLED])->save();
-    expect($media->usedByPosts())->toBeFalse();
+    expect($media->usageReason())->toBeNull();
 });

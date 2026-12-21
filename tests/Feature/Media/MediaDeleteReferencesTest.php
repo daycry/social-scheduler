@@ -76,7 +76,7 @@ test('la comprobacion de uso no carga filas de destinos en PHP', function () {
     PostTarget::retrieved(function () use (&$hydrated) {
         $hydrated++;
     });
-    expect($a->usedByPosts())->toBeTrue()->and($hydrated)->toBe(0);
+    expect($a->usageReason())->not->toBeNull()->and($hydrated)->toBe(0);
 });
 
 test('una media de un destino publicado se puede borrar y los destinos pendientes siguen protegidos', function () {
@@ -100,9 +100,9 @@ test('la FK restrict impide borrar la fila de una media referenciada aunque se s
 test('una serie cancelada y un item de autolista borrado dejan de bloquear', function () {
     $m = ($this->asset)();
     $s = PostSeries::withoutUserScope()->create(['user_id' => $this->user->id, 'brand_id' => $this->brand->id, 'frequency' => 'diaria', 'time_local' => '10:00', 'starts_on' => '2026-11-10', 'status' => PostSeries::ACTIVE, 'payload' => ['media' => [$m->id]]]);
-    expect($m->usedByPosts())->toBeTrue();
+    expect($m->usageReason())->toContain('serie');
     $s->forceFill(['status' => PostSeries::CANCELLED])->save();
-    expect($m->usedByPosts())->toBeFalse();
+    expect($m->usageReason())->toBeNull();
     app(MediaUploadService::class)->delete($m);
     expect(MediaAsset::withoutUserScope()->find($m->id))->toBeNull();
 });
@@ -152,7 +152,7 @@ test('la media de un export listo reciente bloquea el borrado; la de uno antiguo
     mdrExport($this->user, $this->brand, $failed, 'failed');
 
     expect(fn () => app(MediaUploadService::class)->delete($recent))->toThrow(DomainException::class, 'El archivo se usa en');
-    expect($recent->usedByPosts())->toBeTrue()->and($old->usedByPosts())->toBeFalse()->and($failed->usedByPosts())->toBeFalse();
+    expect($recent->usageReason())->toContain('30 días')->and($old->usageReason())->toBeNull()->and($failed->usageReason())->toBeNull();
 });
 
 test('la migracion no descarta en silencio la media huerfana de un destino sin publicar: lo marca fallido', function () {
@@ -257,7 +257,7 @@ test('el error de borrado distingue el motivo', function () {
     $item->position = 1;
     $item->save();
 
-    expect(fn () => $svc->delete($exp))->toThrow(DomainException::class, 'exportacion reciente del estudio')
+    expect(fn () => $svc->delete($exp))->toThrow(DomainException::class, 'exportación reciente del Estudio')
         ->and(fn () => $svc->delete($ser))->toThrow(DomainException::class, 'serie')
         ->and(fn () => $svc->delete($aut))->toThrow(DomainException::class, 'autolista');
 });

@@ -49,10 +49,10 @@ class MediaListing
             throw ValidationException::withMessages(['scope' => ['Elige una marca para consultar su carpeta. Sin clasificar se consulta sin carpeta.']]);
         }
         $selector = in_array($scope, ['picker', 'studio'], true);
-        $filterFields = ['date_from', 'date_to', 'min_size', 'max_size', 'origin', 'status'];
-        $global = $selector && ($allFolders || $kind !== null || filled($filters['search'] ?? null)
-            || ! empty($filters['unused']) || array_intersect_key(array_filter($filters, fn ($value) => $value !== null), array_flip($filterFields)));
-        $folder = $brand && ! $global ? app(ResourceLibrary::class)->destination($brand, $filters['folder_id'] ?? null) : null;
+        $linked = $brand !== null && $scope !== 'unclassified';
+        $folder = $linked && ! $allFolders ? app(ResourceLibrary::class)->destination($brand, $filters['folder_id'] ?? null) : null;
+        // Sin carpeta elegida, buscar o filtrar abarca toda la marca; con ella, se queda en la carpeta.
+        $global = $linked && $folder === null && ($allFolders || $this->filtered($filters, $kind));
         $sort = $filters['sort'] ?? 'recent';
         $kinds = match ($scope) {
             'picker' => [MediaAsset::KIND_IMAGE, MediaAsset::KIND_VIDEO],
@@ -67,25 +67,20 @@ class MediaListing
         if ($kind !== null) {
             $query->where('kind', $kind);
         }
-        if ($selector) {
-            $query->join('studio_assets as picker_link', 'picker_link.media_asset_id', '=', 'media_assets.id')
-                ->where('picker_link.brand_id', $brand->id)->where('picker_link.user_id', $user->id)
-                ->select('media_assets.*', 'picker_link.id as link_id');
+        if ($linked) {
+            $query->join('studio_assets as link', 'link.media_asset_id', '=', 'media_assets.id')
+                ->where('link.brand_id', $brand->id)->where('link.user_id', $user->id)
+                ->select('media_assets.*', 'link.id as link_id');
             if (! $global) {
-                $query->where('picker_link.folder_id', $folder?->id);
+                $query->where('link.folder_id', $folder?->id);
             } elseif (! $allFolders) {
                 $query->leftJoin('resource_folders as location', function ($join) {
-                    $join->on('location.id', '=', 'picker_link.folder_id')->on('location.brand_id', '=', 'picker_link.brand_id')
-                        ->on('location.user_id', '=', 'picker_link.user_id');
+                    $join->on('location.id', '=', 'link.folder_id')->on('location.brand_id', '=', 'link.brand_id')
+                        ->on('location.user_id', '=', 'link.user_id');
                 })->addSelect('location.uuid as resource_folder_uuid');
             }
         } elseif ($brand) {
-            $links = StudioAsset::ownedBy($user)->select('media_asset_id');
-            if ($scope === 'unclassified') {
-                $query->whereNotIn('id', $links);
-            } else {
-                $query->whereIn('id', $links->where('brand_id', $brand->id)->where('folder_id', $folder?->id));
-            }
+            $query->whereNotIn('id', StudioAsset::ownedBy($user)->select('media_asset_id'));
         }
         $search = $filters['search'] ?? '';
         if ($search !== '') {
@@ -119,20 +114,17 @@ class MediaListing
         if ($status !== 'todos') {
             $query->where('status', $status);
         }
-        $orderId = $selector ? 'media_assets.id' : 'id';
         if ($sort === 'name') {
-            $query->orderBy('original_name')->orderBy($orderId);
-        } elseif ($scope === 'picker') {
-            $query->orderByDesc('link_id');
+            $query->orderBy('original_name')->orderBy($linked ? 'media_assets.id' : 'id');
         } else {
-            $query->latest($orderId);
+            $query->orderByDesc($linked ? 'link_id' : 'id');
         }
         $binding = json_encode([$user->id, $brand?->uuid, $scope, $folder?->uuid, $sort, $kind, $status, $filters['search'] ?? '', ...$criteria, ...($contextKind !== null ? ['context_kind' => $contextKind] : []), ...($global ? ['all_folders' => true, 'shared' => $allFolders] : [])], JSON_THROW_ON_ERROR);
         [$rows, $page] = CursorPage::fetch($query, $limit, $cursor, 'media:'.hash('sha256', $binding));
 
-        $media = $rows->map(function (MediaAsset $asset) use ($web, $brand, $scope, $global, $allFolders) {
+        $media = $rows->map(function (MediaAsset $asset) use ($web, $brand, $linked, $global, $allFolders) {
             $location = $global && ! $allFolders ? ['folder_id' => $asset->resource_folder_uuid] : [];
-            if ($web && $brand && $scope !== 'unclassified') {
+            if ($web && $linked) {
                 return app(StudioAssets::class)->present($brand, $asset) + $location;
             }
 
@@ -140,6 +132,13 @@ class MediaListing
         });
 
         return ['media' => $media->values()->all()] + $page;
+    }
+
+    private function filtered(array $filters, ?string $kind): bool
+    {
+        $criteria = array_intersect_key($filters, array_flip(['search', 'date_from', 'date_to', 'min_size', 'max_size', 'origin', 'status']));
+
+        return $kind !== null || ! empty($filters['unused']) || array_filter($criteria, fn ($value) => $value !== null && $value !== '') !== [];
     }
 
     /**
@@ -150,6 +149,6 @@ class MediaListing
      */
     public static function present(MediaAsset $asset, bool $web = false): array
     {
-        return $web ? $asset->toPublicArray() : array_diff_key($asset->toPublicArray(), ['preview_url' => true, 'thumbnail_url' => true, 'download_url' => true]);
+        return $web ? $asset->toPublicArray() : array_diff_key($asset->toPublicArray(), ['preview_url' => true, 'thumbnail_url' => true, 'thumbnail_pending' => true, 'download_url' => true]);
     }
 }

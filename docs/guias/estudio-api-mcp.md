@@ -124,6 +124,12 @@ Las respuestas de crear/leer/actualizar un diseño son el objeto de diseño en e
 | `GET /brands/{brand}/image-jobs/{job}` | `designs:read` | `{job}` con estado real y `output_asset` cuando termina. |
 | `GET /designs/{design}/exports` | `designs:read` | Historial de exportaciones, `page` y `per_page` (50 por defecto, máximo 100). |
 | `POST /designs/{design}/exports` | `designs:write` | `202`, trabajo de render con su estado real. |
+| `GET /brands/{brand}/studio/bulk` | `designs:read` | `{runs,has_more,next_cursor,total}`, lotes de la marca, 20 por página. |
+| `POST /studio/designs/{design}/bulk/preview` | `designs:read` | Huecos del diseño, mapeo propuesto y problemas por fila. No crea nada. |
+| `POST /studio/designs/{design}/bulk` | `designs:write` (+ `posts:write` con borradores) | `201 {run}`; `200` con el mismo lote si se repite `request_key`. |
+| `GET /studio/bulk/{run}` | `designs:read` | `{run}` con el estado de cada fila. |
+| `POST /studio/bulk/{run}/cancel` | `designs:write` | `{run}`; detiene lo que falta y conserva lo creado. |
+| `POST /studio/bulk/{run}/retry` | `designs:write` (+ `posts:write` con borradores) | `{run}`; reintenta las filas indicadas o todas las que no terminaron. |
 | `GET /design-exports/{export}` | `designs:read` | Estado, progreso y descarga temporal si está lista. |
 | `POST /design-exports/{export}/cancel` | `designs:write` | Cancelación audiovisual idempotente; 409 ready/failed, 422 estático, 503 si queda pendiente la señal nativa. |
 | `POST /design-exports/{export}/retry` | `designs:write` | 202 desde failed/cancelled; conserva ID, revisión y opciones, generación nueva. |
@@ -421,7 +427,7 @@ MP4 y GIF se solicitan por API/MCP y se procesan en la cola database/studio, des
 
 ## MCP: herramientas de diseño y flujo de trabajo
 
-El servidor registra 66 herramientas, incluidas las sociales. `tools/list` devuelve 30 por página por defecto. Si el cliente indica `params.per_page`, el servidor limita la página a 50. Envía cada `nextCursor` como `params.cursor` y acumula las herramientas hasta la respuesta que ya no incluya cursor.
+El servidor registra 68 herramientas, incluidas las sociales. `tools/list` devuelve 30 por página por defecto. Si el cliente indica `params.per_page`, el servidor limita la página a 50. Envía cada `nextCursor` como `params.cursor` y acumula las herramientas hasta la respuesta que ya no incluya cursor.
 
 ```bash
 curl --fail "$BASE/mcp" \
@@ -444,6 +450,7 @@ La siguiente llamada tiene la forma `{"jsonrpc":"2.0","id":2,"method":"tools/lis
 | `manage_brand_kit` | Marca; `kit` omitido consulta y, si está presente, actualiza sus campos. Requiere `designs:write` en ambos casos; `get_design` permite leer el kit con `designs:read`. |
 | `attach_design_asset` | Marca y `media_id` propio listo. Registra el recurso y devuelve sus metadatos. `designs:write`. |
 | `manage_design` | `design_id` y una acción. `duplicate` crea una copia independiente. `archive` y `restore` conservan revisiones y exportaciones. `template`, `instantiate`, `resize`, `variants` y `apply-kit` requieren la revisión actual. `designs:write`. |
+| `batch_designs` | `action: slots\|preview\|create\|list\|get\|cancel\|retry`. Un diseño por fila de una tabla y, si se pide, un borrador por diseño. Las lecturas requieren `designs:read`; los cambios, `designs:write`, y también `posts:write` si hay borradores. Ver [Crear diseños en lote](#crear-diseños-en-lote). |
 | `manage_design_folder` | Marca y `action: list\|create\|rename\|move\|delete`; `name` obligatorio al crear y renombrar, `folder_id` al renombrar y eliminar, `design_id` (y `folder_id`, vacío = «Sin carpeta») al mover. `list` requiere `designs:read`; el resto, `designs:write`. Eliminar pasa los diseños a «Sin carpeta». |
 | `manage_studio_font` | Marca y acción. Para fuentes remotas, prefiere `import_url`. `list` y `get` requieren `designs:read`. Los cambios requieren `designs:write`. |
 | `manage_studio_audio` | Marca y acción. `import_url` devuelve audio listo. Para archivos locales, usa el ticket de `start` y valida con `complete`. `list` y `get` requieren `designs:read`. Los cambios requieren `designs:write`. |
@@ -585,6 +592,31 @@ Este fragmento del elemento hace que el texto suba al entrar y siga subiendo al 
 
 Para revisar el movimiento, exporta a MP4 y consulta `preview_design` con el `export_id` listo. Si el clip empieza en t = 0 y no tiene retardo, compara `at_ms: 200` y `at_ms: 800` para ver cómo el texto sube hasta su posición.
 
+### Crear diseños en lote
+
+API y MCP comparten el cuerpo y las reglas de la web. Parte de un diseño o plantilla propios sin línea de tiempo.
+
+1. **Huecos.** `batch_designs({"action":"slots","design_id":"…"})`, o `bulk/preview` con el cuerpo vacío, devuelve `slots[].key` y las cuentas de la marca con sus tipos de contenido.
+2. **Revisión.** `preview` recibe la tabla en `source`: `dataset_id` de una tabla guardada, o `columns` y `rows` con texto. Sin `mapping` propone uno por nombre, sin distinguir mayúsculas ni acentos. Devuelve `issues` (del lote) y `rows[].problems` (de cada fila).
+3. **Creación.** `create` exige `request_key`, `source` y `mapping`. Repite la misma clave si no recibes respuesta: obtendrás el mismo lote. Con otro contenido, la clave responde `409`.
+4. **Seguimiento.** `get` hasta que `status` sea `completed` o `cancelled`. Cada fila trae `status`, `error`, `design_id`, `export_id` y `post_id`.
+5. **Corrección.** `retry` con `items:[{"id":"…","values":[{"column":"Foto","value":"pan.jpg"}]}]` corrige y reintenta esa fila sin repetir las demás.
+
+```bash
+curl --fail -X POST "$BASE/api/v1/studio/designs/$DESIGN_ID/bulk" \
+  -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json' -H 'Content-Type: application/json' \
+  --data '{
+    "request_key": "ofertas-2027-03",
+    "name": "Ofertas de marzo",
+    "source": {"columns": ["Título", "Foto", "Texto"], "rows": [["Pan de pueblo", "pan.jpg", "Recién hecho"], ["Leche fresca", "leche.jpg", "De granja"]]},
+    "mapping": {"slots": [{"slot": "CLAVE_DEL_TITULO", "column": "Título"}, {"slot": "CLAVE_DE_LA_FOTO", "column": "Foto"}], "name_column": "Título"},
+    "publication": {"targets": [{"account_id": "01938900-0000-7000-8000-000000000031"}], "text_column": "Texto",
+      "schedule": {"mode": "cadence", "start_date": "2027-03-01", "time": "10:30", "every_days": 7}}
+  }'
+```
+
+`schedule.mode` admite `column` (fecha en una columna: `AAAA-MM-DD HH:MM` o `DD/MM/AAAA HH:MM`), `cadence` y `weekdays` (1 lunes, 7 domingo). Las horas son las de la marca, también al cambiar la hora oficial. La fecha es una propuesta: los borradores no se programan ni se publican solos. Una imagen se cita por el nombre o el UUID de un archivo de los recursos de la marca.
+
 ### Vista previa de un diseño o una exportación
 
 - Con `design_id`, puedes previsualizar un diseño propio o compartido que puedas abrir con `get_design`. Indica el `page_id` del documento o deja que se use la primera página. `revision` apunta a una revisión guardada y, si se omite, se usa la actual. La página se renderiza como JPEG en el instante 0.
@@ -683,6 +715,7 @@ El renderer abre un navegador aislado con tráfico de red bloqueado. PHP lee los
 | HTTP `422` | Revisar `errors`: documento tipado, recurso no listo, formato, páginas, dimensiones o periodo de métricas. |
 | HTTP `429` | Respetar `Retry-After`; las rutas API usan el throttle configurado de 120 solicitudes/minuto. MCP tiene sus límites propios. |
 | Exportación `pending` persistente | Comprobar `media` para estáticos y `database/studio` para MP4/GIF; revisar también el scheduler studio:recover. |
+| Lote `pending` o `processing` que no avanza | Comprobar los workers de las colas `studio` y `studio-render` y el scheduler, que ejecuta `studio:recover-bulk` cada minuto. |
 | Exportación `failed` | Leer `error`; comprobar `studio-renderer.js`, Node, Playwright/Chromium, permisos de Storage, fuentes y límites. Corregir la causa; en MP4/GIF puede usarse retry desde failed/cancelled, conservando la revisión. |
 | Tipografía distinta | Comparar las fuentes realmente instaladas en cliente y worker. |
 | Descarga caducada | Obtener otra `download_url` consultando el estado autenticado. |

@@ -28,6 +28,16 @@ En **Página**, indica el ancho y alto y elige cómo adaptar el contenido: **Aju
 
 **Crear variantes** permite seleccionar varios formatos y un tamaño personalizado. Cada resultado es un diseño independiente de la misma marca, listo para abrir, editar y exportar. El original se conserva. Estas operaciones guardan antes los cambios pendientes; un conflicto detiene la operación y conserva el trabajo local.
 
+## Crear muchos diseños desde una tabla
+
+1. En **Mis diseños** abre el menú de un diseño y elige **Crear en lote**. También está en tus plantillas y en el editor.
+2. Pega las celdas de tu hoja de cálculo, con los nombres de columna en la primera fila. También puedes subir un CSV o usar una tabla de la marca.
+3. Comprueba qué columna rellena cada texto e imagen. Para cambiar una imagen, escribe en su celda el nombre del archivo tal como aparece en **Recursos**.
+4. Si quieres, prepara también un borrador de publicación por diseño, con sus cuentas, su texto y una fecha propuesta.
+5. Revisa las primeras filas, corrige las que tengan un problema y pulsa **Crear**.
+
+El lote sigue aunque cierres la página: lo encontrarás en **Lotes**. Las filas que fallen se corrigen ahí sin repetir las demás. Los borradores no se publican solos: revísalos y prográmalos desde el calendario.
+
 ## Exportar y crear una publicación
 
 **Exportar** permite seleccionar páginas, formato y opciones. PNG/JPEG/WebP generan imágenes reales; SVG incorpora los píxeles de los medios, y PDF reúne las páginas como imágenes de alta calidad. El PDF actual es rasterizado, no un documento vectorial editable.

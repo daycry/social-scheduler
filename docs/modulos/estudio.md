@@ -8,14 +8,14 @@ Mientras abre el editor, el Estudio informa del progreso. El editor confirma «D
 
 | Pieza | Dónde |
 |---|---|
-| Rutas web | `routes/studio.php`, `studio-images.php`, `studio-captions.php`, `studio-collab.php`, `studio-datasets.php`, `studio-ai.php` |
+| Rutas web | `routes/studio.php`, `studio-images.php`, `studio-captions.php`, `studio-collab.php`, `studio-datasets.php`, `studio-ai.php`, `studio-bulk.php` |
 | Rutas API v1 | `routes/studio-api.php` y sus ficheros `*-api.php` ([OpenAPI](../api/openapi.yaml)) |
 | Validación | `app/Http/Requests/Studio/`: los FormRequests que comparten los controladores web y API (`ListDesignsRequest`, `FolderNameRequest`, `EditorRequest`...) |
 | Servicios | `app/Services/Studio/` (`StudioService`, `StudioEditor` con los datos con que se abre un diseño en web y API, `StudioCollab`, `StudioRenderer`, `StudioAi`...) |
 | Modelos | `app/Models/Studio/` |
-| Jobs | `app/Jobs/Studio/` (`RenderStudioDesign`, `ProcessStudioImage`, `RunStudioAiJob` en la cola `studio-render`; `ProcessStudioAvPhase` en la cola `studio`) |
+| Jobs | `app/Jobs/Studio/` (`RenderStudioDesign`, `ProcessStudioImage`, `RunStudioAiJob` en la cola `studio-render`; `ProcessStudioAvPhase` y `AdvanceStudioBulkRun` en la cola `studio`) |
 | Configuración | `config/studio.php` |
-| MCP | `list_designs`, `get_design`, `create_design`, `update_design`, `manage_design`, `manage_design_folder`, `attach_design_asset`, `manage_brand_kit`, `export_design`, `manage_design_export`, `manage_design_captions`, `manage_design_collaboration`, `manage_studio_font`, `manage_studio_audio`, `manage_studio_dataset`, `process_studio_image` y `generate_studio_image` ([MCP](mcp.md)) |
+| MCP | `list_designs`, `get_design`, `create_design`, `update_design`, `manage_design`, `batch_designs`, `manage_design_folder`, `attach_design_asset`, `manage_brand_kit`, `export_design`, `manage_design_export`, `manage_design_captions`, `manage_design_collaboration`, `manage_studio_font`, `manage_studio_audio`, `manage_studio_dataset`, `process_studio_image` y `generate_studio_image` ([MCP](mcp.md)) |
 
 ## Editor
 
@@ -151,6 +151,22 @@ Las imágenes y los vídeos subidos desde el compositor aparecen en **Recursos**
 **Exportación en lote.** **Exportar en lote** (editor, propietario) o `POST studio/designs/{design}/batch-export` (`StudioBatchExport`) crea **una exportación de imagen por formato** (hasta `studio.batch.max_formats`, 8): cuadrado, 4:5, 3:4, historia, horizontal… o cualquier tamaño entre 40 y 8000 px. Cada una guarda `options.fit` y se renderiza con el mismo `RenderStudioDesign`, en la cola `studio-render` (sin worker nuevo): el documento de la revisión se ajusta al lienzo con la misma lógica que **Cambiar tamaño** (`StudioAutomation::resize`, modos `contain`, `cover` y `canvas`) sin crear diseños ni revisiones. Cada fichero queda en el historial con las dimensiones pedidas y lleva la marca de agua si está activa. El propietario puede añadirlo a la marca con **Guardar en Recursos**. Con varias páginas, cada formato genera un fichero por página.
 
 **Idempotencia y recuperación.** Cada exportación lleva una huella en `options.batch` (diseño, revisión, páginas, tipo de archivo, formato, modo, calidad y marca de agua). Repetir el lote (doble clic, reintento tras un corte) **reutiliza** las exportaciones en curso o listas cuyos ficheros siguen en la biblioteca y solo crea las que fallaron, se cancelaron o cuyo fichero se borró: no hay duplicados ni ficheros huérfanos (un fallo de render limpia lo que generó ese intento, igual que cualquier exportación). La creación es atómica: si un formato no valida, no se crea ninguno. Los lotes del mismo diseño se serializan con un bloqueo del diseño, y un usuario no puede tener más de `studio.batch.max_active` (24) exportaciones pendientes. La API responde 202 con `exports` (en el orden de los formatos pedidos), `created` y `reused`; el diálogo consulta el historial hasta que terminan y ofrece **Reintentar los fallidos**.
+
+## Creación en lote
+
+**Crear en lote** convierte una tabla en un diseño por fila y, si se pide, en un borrador de publicación por diseño. Se abre desde el menú de un diseño o de una plantilla propia y desde el editor; los lotes ya creados están en **Lotes**, en la portada del Estudio.
+
+**Los cuatro pasos.** *Datos*: pegar celdas, subir un CSV o elegir una tabla de la marca, de 1 a 100 filas (`STUDIO_BULK_MAX_ROWS`). *Qué cambia*: qué columna rellena cada texto, campo `{{así}}` o imagen; el servidor propone las parejas por nombre. *Publicaciones*, opcional: cuentas, columna del texto y fecha propuesta por columna, cada N días o en días de la semana. *Revisión*: las tres primeras filas dibujadas de verdad y los problemas de cada fila, que se corrigen ahí mismo. Una recarga recupera el trabajo en esa pestaña.
+
+**Qué se crea.** Los diseños van a una carpeta nueva con el nombre del lote y salen de la revisión vigente al confirmar. La imagen nueva cubre el hueco como **Reemplazar foto**. Los borradores llevan la imagen exportada, el texto y la fecha en la hora de la marca; nada se programa ni se publica solo. El formato es PNG, o JPEG si lo exige alguna de las redes elegidas.
+
+**Estados.** El lote pasa por `pending`, `processing` y `completed` o `cancelled`. Cada fila, por `pending`, `exporting`, `ready`, `failed` o `cancelled`. Una fila con problemas no detiene al resto: queda `failed` con su motivo y se corrige o reintenta desde el lote. Cancelar detiene lo que falta y conserva lo creado.
+
+**Sin duplicados.** `request_key` identifica la petición: repetirla devuelve el mismo lote. Cada fila guarda el diseño, la exportación y el borrador que ya tiene, y un reintento sigue desde ahí.
+
+**Proceso.** `AdvanceStudioBulkRun` avanza el lote en la cola `studio` y las imágenes se exportan en `studio-render`, respetando el tope de exportaciones activas de la cuenta: si está lleno, el lote espera. `studio:recover-bulk` reanuda cada minuto los lotes parados. Cada cuenta puede tener 3 lotes activos (`STUDIO_BULK_MAX_ACTIVE_RUNS`). Los lotes terminados se borran a los 90 días (`RETENTION_STUDIO_BULK_RUNS_DAYS`); sus diseños y borradores se conservan.
+
+**Límites.** No admite diseños con línea de tiempo, ni rellena tablas o gráficos por fila. El código está en `app/Services/Studio/Bulk/`, y en la web en `resources/js/Studio/bulk.js` y `resources/js/Pages/Studio/Bulk/`. El contrato de API y MCP está en la [guía](../guias/estudio-api-mcp.md#crear-diseños-en-lote).
 
 ## Traducción de subtítulos (T-35)
 

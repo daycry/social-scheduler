@@ -718,6 +718,124 @@ paths:
       responses:
         '202': { description: Trabajo de render aceptado, content: { application/json: { schema: { $ref: '#/components/schemas/Export' } } } }
         '422': { $ref: '#/components/responses/ValidationError' }
+  /brands/{brand}/studio/bulk:
+    parameters:
+      - $ref: '#/components/parameters/Brand'
+    get:
+      operationId: listStudioBulkRuns
+      summary: Lotes de una marca
+      description: designs:read. Del más reciente al más antiguo, 20 por página y sin sus filas.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Página de lotes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [runs, has_more, next_cursor, total]
+                properties:
+                  runs: { type: array, items: { $ref: '#/components/schemas/StudioBulkRun' } }
+                  has_more: { type: boolean }
+                  next_cursor: { type: string, nullable: true }
+                  total: { type: integer, minimum: 0 }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /studio/designs/{design}/bulk/preview:
+    parameters:
+      - $ref: '#/components/parameters/Design'
+    post:
+      operationId: previewStudioBulkRun
+      summary: Revisar un lote sin crear nada
+      description: designs:read. Con un cuerpo vacío devuelve los huecos del diseño y las cuentas; con source propone el mapeo que falte y señala los problemas de cada fila. previews trae los tres primeros documentos ya resueltos. Un diseño con línea de tiempo responde 422.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StudioBulkInput' }
+      responses:
+        '200': { description: Huecos, mapeo, problemas y primeras filas resueltas, content: { application/json: { schema: { $ref: '#/components/schemas/StudioBulkPreview' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /studio/designs/{design}/bulk:
+    parameters:
+      - $ref: '#/components/parameters/Design'
+    post:
+      operationId: createStudioBulkRun
+      summary: Crear un diseño por fila
+      description: designs:write; con publication, también posts:write. La cola crea los diseños en una carpeta nueva con el nombre del lote y, si se piden, sus borradores con fecha propuesta. Nunca programa ni publica. Las filas con problemas quedan failed con su motivo y no detienen a las demás.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/StudioBulkInput'
+                - type: object
+                  required: [request_key, source, mapping]
+                  properties:
+                    request_key: { type: string, maxLength: 120, description: 'Clave única de la petición (letras, números y . _ : -). Repetirla con el mismo contenido devuelve el mismo lote' }
+      responses:
+        '201': { description: Lote aceptado, content: { application/json: { schema: { $ref: '#/components/schemas/StudioBulkRunResponse' } } } }
+        '200': { description: Petición repetida; se devuelve el lote que ya existía, content: { application/json: { schema: { $ref: '#/components/schemas/StudioBulkRunResponse' } } } }
+        '403': { description: Falta designs:write o posts:write }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: El diseño ya no está en la revisión indicada o la clave se usó con otro contenido }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /studio/bulk/{run}:
+    parameters:
+      - { name: run, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getStudioBulkRun
+      summary: Estado de un lote y de cada fila
+      description: designs:read. Consúltalo hasta que status sea completed o cancelled.
+      responses:
+        '200': { description: Lote con sus filas, content: { application/json: { schema: { $ref: '#/components/schemas/StudioBulkRunResponse' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /studio/bulk/{run}/cancel:
+    parameters:
+      - { name: run, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: cancelStudioBulkRun
+      summary: Detener lo que falta de un lote
+      description: designs:write. Conserva los diseños y borradores ya creados. Repetirlo no cambia nada.
+      responses:
+        '200': { description: Lote cancelado, content: { application/json: { schema: { $ref: '#/components/schemas/StudioBulkRunResponse' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /studio/bulk/{run}/retry:
+    parameters:
+      - { name: run, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: retryStudioBulkRun
+      summary: Reintentar las filas que no terminaron
+      description: designs:write; si el lote crea borradores, también posts:write. Sin items reintenta todas las fallidas y canceladas. Una fila conserva el diseño, la exportación y el borrador que ya tuviera.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                items:
+                  type: array
+                  items:
+                    type: object
+                    required: [id]
+                    properties:
+                      id: { type: string, format: uuid }
+                      values:
+                        type: array
+                        description: Celdas corregidas
+                        items: { type: object, required: [column, value], properties: { column: { type: string }, value: { type: string } } }
+                      scheduled_at: { type: string, description: 'Fecha en la hora de la marca, AAAA-MM-DDTHH:MM' }
+      responses:
+        '200': { description: Filas de nuevo en cola, content: { application/json: { schema: { $ref: '#/components/schemas/StudioBulkRunResponse' } } } }
+        '403': { description: Falta designs:write o posts:write }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Alguna de esas filas ya se está creando o ya está lista }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /design-exports/{export}:
     parameters:
       - name: export
@@ -2064,6 +2182,115 @@ components:
           required: [designs]
           properties:
             designs: { type: array, description: "Resúmenes sin documento", items: { type: object, additionalProperties: true } }
+    StudioBulkInput:
+      type: object
+      properties:
+        revision: { type: integer, minimum: 1, description: Revisión del diseño que se ha revisado; por defecto la actual }
+        name: { type: string, nullable: true, maxLength: 255, description: Nombre del lote y de su carpeta }
+        source:
+          type: object
+          description: Una tabla guardada (dataset_id) o las celdas (columns y rows). De 1 a 100 filas.
+          properties:
+            dataset_id: { type: string, format: uuid }
+            revision: { type: integer, minimum: 1 }
+            columns: { type: array, items: { type: string } }
+            rows: { type: array, items: { type: array, items: { type: string, nullable: true } } }
+        mapping:
+          type: object
+          required: [slots]
+          properties:
+            slots:
+              type: array
+              items: { type: object, required: [slot, column], properties: { slot: { type: string, description: key del hueco }, column: { type: string } } }
+            name_column: { type: string, nullable: true }
+        publication:
+          type: object
+          nullable: true
+          required: [targets]
+          properties:
+            targets:
+              type: array
+              minItems: 1
+              maxItems: 20
+              items:
+                type: object
+                required: [account_id]
+                properties:
+                  account_id: { type: string, format: uuid }
+                  content_type: { type: string, nullable: true }
+                  options: { type: object, nullable: true, properties: { pinterest_board_id: { type: string } } }
+            text_column: { type: string, nullable: true }
+            schedule:
+              type: object
+              nullable: true
+              required: [mode]
+              properties:
+                mode: { type: string, enum: [column, cadence, weekdays] }
+                column: { type: string }
+                start_date: { type: string, format: date }
+                time: { type: string, example: '10:30', description: Hora en la zona de la marca }
+                every_days: { type: integer, minimum: 1, maximum: 365 }
+                weekdays: { type: array, items: { type: integer, minimum: 1, maximum: 7 }, description: 1 lunes, 7 domingo }
+        export: { type: boolean, default: true, description: false crea solo los diseños }
+        format: { type: string, nullable: true, enum: [png, jpeg, webp] }
+        quality: { type: number, nullable: true, minimum: 0.1, maximum: 1 }
+    StudioBulkPreview:
+      type: object
+      properties:
+        design: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string }, revision: { type: integer }, pages: { type: integer } } }
+        slots: { type: array, items: { type: object, properties: { key: { type: string }, kind: { type: string }, label: { type: string }, page: { type: string, nullable: true }, sample: { type: string, nullable: true } } } }
+        accounts: { type: array, items: { type: object } }
+        columns: { type: array, items: { type: string } }
+        mapping: { type: object, nullable: true }
+        issues: { type: array, items: { type: object, properties: { field: { type: string }, message: { type: string } } } }
+        rows:
+          type: array
+          items:
+            type: object
+            properties:
+              position: { type: integer }
+              name: { type: string }
+              scheduled_at: { type: string, nullable: true }
+              problems: { type: array, items: { type: object, properties: { code: { type: string }, column: { type: string, nullable: true }, message: { type: string } } } }
+        summary: { type: object, nullable: true, properties: { total: { type: integer }, ready: { type: integer }, with_problems: { type: integer } } }
+        format: { type: string, nullable: true }
+        previews: { type: array, maxItems: 3, items: { type: object, properties: { position: { type: integer }, name: { type: string }, document: { type: object } } } }
+        assets: { type: array, items: { type: object } }
+    StudioBulkRunResponse:
+      type: object
+      required: [run]
+      properties:
+        run: { $ref: '#/components/schemas/StudioBulkRun' }
+    StudioBulkRun:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        brand_id: { type: string, format: uuid }
+        name: { type: string }
+        status: { type: string, enum: [pending, processing, completed, cancelled] }
+        design: { type: object, nullable: true, properties: { id: { type: string, format: uuid }, name: { type: string }, revision: { type: integer } } }
+        folder_id: { type: string, format: uuid, nullable: true }
+        with_posts: { type: boolean }
+        total: { type: integer }
+        counts: { type: object, additionalProperties: { type: integer } }
+        created_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time, nullable: true }
+        items:
+          type: array
+          description: Solo al consultar un lote
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              position: { type: integer }
+              name: { type: string }
+              status: { type: string, enum: [pending, exporting, ready, failed, cancelled] }
+              error: { type: string, nullable: true }
+              values: { type: array, description: En el orden de columns, items: { type: string, nullable: true } }
+              scheduled_at: { type: string, nullable: true }
+              design_id: { type: string, format: uuid, nullable: true }
+              export_id: { type: string, format: uuid, nullable: true }
+              post_id: { type: string, format: uuid, nullable: true }
     MediaAsset:
       type: object
       additionalProperties: true

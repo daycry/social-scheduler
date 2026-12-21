@@ -15,10 +15,12 @@ export function useResourceFilters(selected, initial = {}) {
         ),
     );
     const everywhere = ref(!initial.folder_id);
-    const active = computed(() => criteria.some((key) => filters[key] !== '' && filters[key] !== false));
+    // Un tamaño de 0 no filtra nada.
+    const applied = computed(() => criteria.filter((key) => filters[key] && filters[key] !== '0'));
+    const active = computed(() => applied.value.length > 0);
     const folder = computed(() => (['root', 'unclassified'].includes(selected.value) ? null : selected.value));
     const parameters = computed(() => ({
-        ...Object.fromEntries(criteria.filter((key) => filters[key]).map((key) => [key, filters[key]])),
+        ...Object.fromEntries(applied.value.map((key) => [key, filters[key]])),
         ...(filters.sort && filters.sort !== 'recent' ? { sort: filters.sort } : {}),
         ...(selected.value === 'unclassified'
             ? { scope: 'unclassified' }

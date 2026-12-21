@@ -1,4 +1,5 @@
 <script setup>
+import { ref } from 'vue';
 import Dropdown from '@/Components/Dropdown.vue';
 import Icon from '@/Components/Icon.vue';
 import MediaThumbnail from '@/Components/MediaThumbnail.vue';
@@ -13,8 +14,9 @@ defineProps({
     /** Ruta de la carpeta, cuando el resultado puede venir de cualquiera. */
     location: String,
 });
-// `event` lleva el botón que abre cada diálogo, para devolverle el foco.
+// `event` lleva el botón que abre cada diálogo, para devolverle el foco: desde el menú, el que lo despliega.
 const emit = defineEmits(['toggle', 'open', 'edit', 'batch']);
+const actions = ref(null);
 </script>
 <template>
     <li
@@ -54,9 +56,10 @@ const emit = defineEmits(['toggle', 'open', 'edit', 'batch']);
                 <p v-if="location" class="break-words text-xs text-foreground-muted">{{ location }}</p>
             </div>
             <!-- En pantallas estrechas las mismas acciones están en el detalle, que se abre con el nombre. -->
-            <Dropdown class="hidden shrink-0 sm:block">
+            <Dropdown data-actions class="hidden shrink-0 sm:block">
                 <template #trigger="{ open }">
                     <button
+                        ref="actions"
                         type="button"
                         class="grid h-9 w-9 place-items-center rounded-lg text-foreground-secondary hover:bg-surface-hover"
                         :aria-label="'Acciones de ' + asset.name"
@@ -65,28 +68,30 @@ const emit = defineEmits(['toggle', 'open', 'edit', 'batch']);
                     /></button>
                 </template>
                 <template #content>
-                    <button type="button" class="dropdown-item" @click="emit('open', $event)">Ver detalle</button>
-                    <a v-if="asset.download_url" :href="asset.download_url" class="dropdown-item">Descargar</a>
+                    <button type="button" class="dropdown-item" @click="emit('open', { currentTarget: actions })"
+                        >Ver detalle</button
+                    >
+                    <a v-if="asset.download_url" :href="asset.download_url" download class="dropdown-item">Descargar</a>
                     <template v-if="linked">
                         <button
                             type="button"
                             class="dropdown-item"
                             :disabled="busy"
-                            @click="emit('edit', 'move_media', $event)"
+                            @click="emit('edit', 'move_media', { currentTarget: actions })"
                             >Mover a…</button
                         >
                         <button
                             type="button"
                             class="dropdown-item"
                             :disabled="busy"
-                            @click="emit('edit', 'rename_media', $event)"
+                            @click="emit('edit', 'rename_media', { currentTarget: actions })"
                             >Renombrar</button
                         >
                         <button
                             type="button"
                             class="dropdown-item"
                             :disabled="busy"
-                            @click="emit('batch', 'unlink', $event)"
+                            @click="emit('batch', 'unlink', { currentTarget: actions })"
                             >Quitar de esta marca</button
                         >
                     </template>
@@ -95,14 +100,14 @@ const emit = defineEmits(['toggle', 'open', 'edit', 'batch']);
                         type="button"
                         class="dropdown-item"
                         :disabled="busy"
-                        @click="emit('batch', 'attach', $event)"
+                        @click="emit('batch', 'attach', { currentTarget: actions })"
                         >Añadir a esta marca</button
                     >
                     <button
                         type="button"
                         class="dropdown-item text-danger"
                         :disabled="busy"
-                        @click="emit('batch', 'delete', $event)"
+                        @click="emit('batch', 'delete', { currentTarget: actions })"
                         >Borrar el archivo</button
                     >
                 </template>

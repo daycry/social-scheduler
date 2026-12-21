@@ -7,11 +7,11 @@ import FlashBanner from '@/Components/FlashBanner.vue';
 import Icon from '@/Components/Icon.vue';
 import UnsavedGuard from '@/Components/UnsavedGuard.vue';
 import { useLoadMore } from '@/Composables/useLoadMore';
-import { usePolling } from '@/Composables/usePolling';
 import { useResourceFilters } from '@/Composables/useResourceFilters';
 import { useResourcePage } from '@/Composables/useResourcePage';
 import { useResourceTree } from '@/Composables/useResourceTree';
 import { useResourceUploads } from '@/Composables/useResourceUploads';
+import { useThumbnailPolling } from '@/Composables/useThumbnailPolling';
 import { count, formatBytes, resourceTypes } from '@/lib/media';
 import { selectResources } from '@/lib/resourceTree';
 import { studioRequest } from '@/Studio/api';
@@ -21,7 +21,7 @@ import ResourceDetail from './ResourceDetail.vue';
 import ResourceFilters from './ResourceFilters.vue';
 import ResourceUploadRows from './ResourceUploadRows.vue';
 
-const props = defineProps({ brand: Object, initial: Object, filters: Object });
+const props = defineProps({ brand: Object, initial: Object, filters: Object, limits: Object });
 const url = () => route('brands.resources.index', props.brand.id);
 
 // Carpetas y filtros
@@ -69,9 +69,7 @@ const { assets, cursor, loading, error, refresh, more, abort, search, updateThum
     },
 );
 const sentinel = useLoadMore(() => (error.value || saving.value ? undefined : more()));
-usePolling(() => assets.value.some((asset) => asset.thumbnail_pending), updateThumbnails, {
-    initialDelay: 4000, maxDelay: 30000, maxAttempts: 10,
-});
+useThumbnailPolling(assets, updateThumbnails);
 const saving = ref(false);
 let refreshAfterChange = false;
 let linkedSinceRefresh = new Set();
@@ -119,7 +117,8 @@ function searchIn(all) {
     reload();
 }
 
-// La dirección guarda la carpeta y los filtros para poder recargar o volver atrás; la vista se recuerda en el navegador.
+// La dirección guarda la carpeta y los filtros para poder recargar o volver atrás, y nunca el listado, que al volver se pide de
+// nuevo. La vista se recuerda en el navegador.
 let addressTimer;
 function rememberAddress() {
     const query = new URLSearchParams(parameters.value).toString();
@@ -183,10 +182,13 @@ function overNode(event, id) {
     clearTimeout(unfold);
     unfold = setTimeout(() => expanded.add(id), 700);
 }
-function endDrag() {
+function leaveNode() {
     clearTimeout(unfold);
-    dragged = null;
     draggedOver.value = null;
+}
+function endDrag() {
+    leaveNode();
+    dragged = null;
     incoming.value = false;
 }
 function drop(event, destination) {
@@ -212,13 +214,17 @@ function drop(event, destination) {
     if (content.ids.length === 1 && !unclassified.value) return mutate({ action: 'move_media', item: assets.value.find((asset) => asset.id === id), parent });
     return runBatch({ operation: unclassified.value ? 'attach' : 'move', ids: content.ids, parent, opener: opener.value });
 }
-function fileDragover(event) {
+function windowDragover(event) {
+    // Las carpetas aceptan el arrastre (`overNode`); fuera de ellas ya no hay ninguna de destino.
+    if (!event.defaultPrevented) leaveNode();
     if (!carriesFiles(event)) return;
     event.preventDefault();
     incoming.value = !unclassified.value;
 }
-function fileDragleave(event) {
-    if (!event.relatedTarget) endDrag();
+function windowDragleave(event) {
+    if (event.relatedTarget) return;
+    leaveNode();
+    incoming.value = false;
 }
 function fileDrop(event) {
     if (event.defaultPrevented || !event.dataTransfer?.files.length) return endDrag();
@@ -345,6 +351,7 @@ const selection = ref({ ids: [], anchor: null });
 const detail = ref(null);
 const detailOpener = ref(null);
 const batchDialog = ref(null);
+const batchOpener = ref(null); // sobrevive al diálogo: se lee al cerrarlo
 const batches = {
     compose: { title: 'Usar en publicación' },
     attach: { title: 'Añadir a esta marca', one: 'archivo añadido', many: 'archivos añadidos', help: '' },
@@ -420,6 +427,8 @@ function focusFile(id) {
 }
 function fileKey(event, item) {
     if (event.target.closest('input,textarea,select,[contenteditable="true"]') || saving.value) return;
+    // Con el menú del archivo abierto, las teclas son del menú.
+    if (event.target.closest('[data-actions]')?.querySelector('[aria-expanded="true"]')) return;
     const ids = assets.value.map((asset) => asset.id);
     const key = event.key;
     if (key === 'Enter' && event.target.closest('button, a')) return;
@@ -451,6 +460,7 @@ function prepareBatch(operation, event, ids = selection.value.ids) {
         return;
     }
     const batch = { operation, ids: [...ids], opener: event.currentTarget, parent: '', error: '' };
+    batchOpener.value = batch.opener;
     if (operation === 'compose') runBatch(batch);
     else batchDialog.value = batch;
 }
@@ -462,9 +472,12 @@ function report(operation, results) {
         problem.value = failures[0].reason;
         return;
     }
-    message.value = count(results.length - failures.length, one, many) + '.';
-    if (!failures.length) return;
-    problem.value = count(failures.length, 'archivo no ha cambiado:', 'archivos no han cambiado:');
+    if (operation === 'compose') problem.value = count(failures.length, 'archivo no se puede usar en una publicación:', 'archivos no se pueden usar en una publicación:');
+    else {
+        message.value = count(results.length - failures.length, one, many) + '.';
+        if (!failures.length) return;
+        problem.value = count(failures.length, 'archivo no ha cambiado:', 'archivos no han cambiado:');
+    }
     outcomes.value = failures;
 }
 async function runBatch({ operation, ids, parent, opener: trigger }) {
@@ -514,11 +527,14 @@ async function runBatch({ operation, ids, parent, opener: trigger }) {
     }
     if (here) {
         report(operation, result.results.map((row) => ({ ...row, name: names.get(row.id) ?? row.id })));
-        selection.value = { ids: ids.filter((id) => !successes.has(id)), anchor: null };
+        // Tras un cambio queda seleccionado lo que falló; para publicar, lo que sirve.
+        const composing = operation === 'compose' && successes.size > 0;
+        selection.value = { ids: ids.filter((id) => successes.has(id) === composing), anchor: null };
         if (detail.value && successes.has(detail.value.id)) detail.value = null;
     }
+    const stale = refreshAfterChange || result.results.some((row) => [404, 409].includes(row.status));
     refreshAfterChange = false;
-    if (successes.size || !here) await refreshView(here);
+    if (stale || (successes.size && operation !== 'compose') || !here) await refreshView(here);
     await nextTick();
     if (!here || detail.value) return;
     if (selection.value.ids.length) focusFile(selection.value.ids[0]);
@@ -526,10 +542,11 @@ async function runBatch({ operation, ids, parent, opener: trigger }) {
     else focusFile(assets.value[0]?.id);
 }
 
-const listeners = { dragover: fileDragover, dragleave: fileDragleave, drop: fileDrop, dragend: endDrag };
+const listeners = { dragover: windowDragover, dragleave: windowDragleave, drop: fileDrop, dragend: endDrag };
 onMounted(() => {
     if (localStorage.getItem(viewKey) === 'list') mode.value = 'list';
-    if (!props.initial.media) refresh(); // al volver atrás, el listado se vuelve a pedir
+    if (props.initial.media) rememberAddress();
+    else refresh();
     for (const [type, listener] of Object.entries(listeners)) window.addEventListener(type, listener);
 });
 onBeforeUnmount(() => {
@@ -569,6 +586,10 @@ onBeforeUnmount(() => {
                 </div>
             </div>
         </template>
+        <p v-if="!unclassified" class="mb-3 text-sm text-foreground-secondary"
+            >Imágenes hasta {{ formatBytes(limits.image) }}, vídeos hasta {{ formatBytes(limits.video) }}, audios hasta
+            {{ formatBytes(limits.audio) }} y PDF hasta {{ formatBytes(limits.pdf) }}.</p
+        >
         <div class="grid min-w-0 gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
             <aside class="card min-w-0 self-start p-3">
                 <h2 class="mb-2 font-semibold">Carpetas</h2>
@@ -804,7 +825,7 @@ onBeforeUnmount(() => {
         />
         <BaseDialog
             :open="!!batchDialog"
-            :return-focus-to="batchDialog?.opener"
+            :return-focus-to="batchOpener"
             aria-labelledby="batch-title"
             class="m-auto w-[calc(100vw_-_2rem)] max-w-md rounded-xl bg-surface p-5 text-foreground shadow-xl backdrop:bg-overlay-strong/50"
             @close="batchDialog = null"

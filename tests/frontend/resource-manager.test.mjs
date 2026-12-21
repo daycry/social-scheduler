@@ -128,7 +128,7 @@ function openManager(send, refresh = async () => {}, document = { getElementById
         useResourceTree,
         useResourceFilters,
         useLoadMore: () => Vue.ref(null),
-        usePolling() {},
+        useThumbnailPolling() {},
         useResourceUploads: (rows, brand, linked, idle) =>
             resourceQueue(
                 rows,
@@ -162,7 +162,7 @@ function openManager(send, refresh = async () => {}, document = { getElementById
         }),
     };
     const vm = new Function(...Object.keys(deps), script)(...Object.values(deps)).setup(
-        { brand: { id: 'marca' }, filters: {}, initial: { folders: [], media: [] } },
+        { brand: { id: 'marca' }, filters: {}, limits: {}, initial: { folders: [], media: [] } },
         { expose() {} },
     );
     mounts.forEach((fn) => fn());
@@ -187,7 +187,7 @@ test('los atajos seleccionan, respetan Intro en los botones y conservan la edici
     assert.deepEqual(vm.selection.value.ids, []);
     key('ArrowRight');
     assert.deepEqual(vm.selection.value.ids, ['b']);
-    key('Enter', { target: { closest: (selector) => selector === 'button, a' } });
+    key('Enter', { target: { closest: (selector) => (selector === 'button, a' ? {} : null) } });
     assert.equal(vm.detail.value, null);
     key('F2');
     assert.equal(vm.editor.value.action, 'rename_media');

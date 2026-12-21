@@ -183,7 +183,7 @@ async function mediaError(event) {
                         @click="$emit('batch', 'attach', $event)"
                         >Añadir a esta marca</button
                     >
-                    <a v-if="asset.download_url" :href="asset.download_url" class="btn-secondary">Descargar</a>
+                    <a v-if="asset.download_url" :href="asset.download_url" download class="btn-secondary">Descargar</a>
                     <template v-if="linked">
                         <button
                             type="button"

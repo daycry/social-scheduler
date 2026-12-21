@@ -32,7 +32,7 @@ async function openLibrary(filterAsset, searchResponse, brandId = 42) {
         mediaMime,
         computed: Vue.computed,
         ref: Vue.ref,
-        reactive: Vue.reactive, watch: Vue.watch, Icon: {}, useResourceTree, useResourceFilters, usePolling() {}, ...media, ResourceFilters:{}, FolderBranch:{}, ResourceUploadRows:{}, usePickerUploads: () => ({ rows: [], queue: {}, detach() {} }),
+        reactive: Vue.reactive, watch: Vue.watch, Icon: {}, useResourceTree, useResourceFilters, useThumbnailPolling() {}, ...media, ResourceFilters:{}, FolderBranch:{}, ResourceUploadRows:{}, usePickerUploads: () => ({ rows: [], queue: {}, detach() {} }),
         BaseDialog: {},
         MediaThumbnail: {},
         onMounted: (callback) => mounted.push(callback),

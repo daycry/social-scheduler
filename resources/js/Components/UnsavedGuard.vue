@@ -11,7 +11,8 @@ import { setBackHandler } from '@/Composables/backGuard';
  *    instalado antes que el de Inertia (`backGuard.js`), se detiene su propagación, se deshace el retroceso (`history.go(1)`) y se pregunta; confirmar repite `history.back()`;
  *  - cierre o recarga de la pestaña: `beforeunload`.
  * Protege los cambios y las subidas activas. Guardar, publicar o eliminar usan una visita distinta de GET, y una recarga parcial
- * que conserva el estado (paginar una lista de la misma pantalla) no saca de la página.
+ * que conserva el estado (paginar una lista de la misma pantalla) no saca de la página. Volver a pedir la misma dirección monta la
+ * página de nuevo: conserva los datos del servidor, pero cancela las subidas.
  */
 const props = defineProps({
     dirty: Boolean,
@@ -39,7 +40,8 @@ const samePage = (url) => {
 
 const onBefore = (event) => {
     const visit = event.detail.visit;
-    if (leaving || !needsGuard.value || visit.method !== 'get' || samePage(visit.url) || (visit.only.length && visit.preserveState === true)) return;
+    if (leaving || !needsGuard.value || visit.method !== 'get') return;
+    if (visit.preserveState === true ? visit.only.length || samePage(visit.url) : !props.transferring && samePage(visit.url)) return;
     opener = document.activeElement;
     pending.value = visit.url.toString();
     return false; // cancela la visita

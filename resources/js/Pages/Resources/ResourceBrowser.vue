@@ -9,13 +9,13 @@ import ResourceFilters from './ResourceFilters.vue';
 import ResourceUploadRows from './ResourceUploadRows.vue';
 import Icon from '@/Components/Icon.vue';
 import MediaThumbnail from '@/Components/MediaThumbnail.vue';
-import { usePolling } from '@/Composables/usePolling';
 import { useResourceFilters } from '@/Composables/useResourceFilters';
 import { useResourceTree } from '@/Composables/useResourceTree';
 import { useResourcePage } from '@/Composables/useResourcePage';
 import { mediaMime } from '@/lib/http';
 import { count, resourceTypes } from '@/lib/media';
 import { usePickerUploads } from '@/Composables/useResourceUploads';
+import { useThumbnailPolling } from '@/Composables/useThumbnailPolling';
 
 const props = defineProps({
     brandId: String,
@@ -77,9 +77,7 @@ const visibleAssets = computed(() =>
 watch(loading, (busy) => {
     if (!busy && !error.value && cursor.value && !visibleAssets.value.length) more();
 });
-usePolling(() => assets.value.some((asset) => asset.thumbnail_pending), updateThumbnails, {
-    initialDelay: 4000, maxDelay: 30000, maxAttempts: 10,
-});
+useThumbnailPolling(assets, updateThumbnails);
 function select(id) {
     focusNode(id);
     const narrowed = active.value && everywhere.value;
@@ -251,7 +249,7 @@ onBeforeUnmount(() => {
             v-if="multiple"
             class="sticky -bottom-5 -mx-5 -mb-5 flex flex-wrap items-center justify-end gap-3 border-t border-border bg-surface px-5 py-3"
         >
-            <p role="status" class="min-w-0 flex-1 text-sm text-foreground-secondary">{{
+            <p role="status" class="min-w-0 basis-full text-sm text-foreground-secondary sm:flex-1 sm:basis-0">{{
                 chosen.length ? count(chosen.length, 'archivo seleccionado', 'archivos seleccionados') : 'Elige uno o varios archivos.'
             }}</p>
             <button v-if="chosen.length" type="button" class="link text-sm" @click="chosen = []"

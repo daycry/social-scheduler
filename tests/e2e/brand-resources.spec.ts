@@ -135,6 +135,47 @@ test.describe('Recursos de la marca', { tag: '@responsive' }, () => {
         await expectNoOverflow(page);
     });
 
+    test('volver atrás enseña lo subido, «Recursos» avisa con una subida en curso y el foco vuelve al menú', async ({ page, isMobile }) => {
+        const image = (name: string) => ({ name, mimeType: 'image/png', buffer: readFileSync('tests/Fixtures/images/astronaut.png') });
+        const files = page.getByRole('list', { name: 'Archivos', exact: true });
+        await page.goto(base);
+        await page.getByLabel('Seleccionar archivos').setInputFiles([image('Uno.png'), image('Dos.png')]);
+        await expect(files.getByRole('listitem')).toHaveCount(2);
+        await files.getByRole('button', { name: 'Seleccionar Uno.png' }).click();
+        await page.getByRole('button', { name: 'Usar en publicación' }).click();
+        await page.waitForURL(/posts\/create/);
+        await expect(postMediaSection(page)).toContainText('Uno.png');
+        await page.goBack();
+        await expect(files.getByRole('listitem')).toHaveCount(2);
+
+        if (!isMobile) {
+            const actions = files.getByRole('button', { name: 'Acciones de Uno.png' });
+            await files.getByRole('button', { name: 'Seleccionar Uno.png' }).click();
+            await actions.click();
+            await page.keyboard.press('Tab');
+            await page.keyboard.press('Escape');
+            await expect(actions).toBeFocused();
+            await expect(actions).toHaveAttribute('aria-expanded', 'false');
+            await expect(files.getByRole('button', { name: 'Seleccionar Uno.png' })).toHaveAttribute('aria-pressed', 'true');
+            await actions.click();
+            await files.getByRole('listitem').filter({ has: actions }).getByRole('button', { name: 'Quitar de esta marca' }).click();
+            await page.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click();
+            await expect(actions).toBeFocused();
+        }
+
+        await page.route('**/media/*/upload', () => {}); // la transferencia no termina
+        await page.getByLabel('Seleccionar archivos').setInputFiles(image('Tres.png'));
+        const uploads = page.getByRole('region', { name: 'Estado de las subidas' });
+        await expect(uploads).toContainText('Tres.png');
+        // Con el menú de la marca plegado en el móvil, el enlace se activa desde el teclado: es la misma visita.
+        await page.locator(`nav a[href$="${base}"]`).filter({ hasText: 'Recursos' }).last().dispatchEvent('click');
+        const guard = page.getByTestId('unsaved-guard');
+        await expect(guard).toContainText('Hay archivos subiendo');
+        await expectNoOverflow(page);
+        await guard.getByRole('button', { name: 'Seguir editando' }).click();
+        await expect(uploads).toContainText('Tres.png');
+    });
+
     test('soltar archivos sobre una carpeta y mover por arrastre en tema oscuro y movimiento reducido', async ({
         page,
         isMobile,

@@ -4,6 +4,7 @@ namespace App\Services\Studio;
 
 use App\Models\Brand;
 use App\Models\User;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\File;
 use Illuminate\Validation\ValidationException;
 
@@ -16,6 +17,12 @@ class StudioTemplates
     public function all(): array
     {
         return array_values($this->entries());
+    }
+
+    /** Catálogo sin los documentos, para elegir una plantilla. */
+    public function catalog(): array
+    {
+        return array_map(fn (array $template) => Arr::only($template, ['key', 'name', 'family', 'category', 'description', 'format', 'width', 'height', 'pages', 'motion']), $this->all());
     }
 
     public function keys(): array

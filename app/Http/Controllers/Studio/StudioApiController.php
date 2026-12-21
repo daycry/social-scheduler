@@ -13,6 +13,7 @@ use App\Http\Requests\Studio\FolderNameRequest;
 use App\Http\Requests\Studio\ListDesignsApiRequest;
 use App\Http\Requests\Studio\ListExportsRequest;
 use App\Http\Requests\Studio\MoveDesignRequest;
+use App\Http\Requests\Studio\StoreDesignApiRequest;
 use App\Http\Requests\Studio\UpdateDesignRequest;
 use App\Models\Brand;
 use App\Models\Studio\Design;
@@ -28,6 +29,7 @@ use App\Services\Studio\StudioFrames;
 use App\Services\Studio\StudioRenderer;
 use App\Services\Studio\StudioService;
 use App\Services\Studio\StudioSharedFiles;
+use App\Services\Studio\StudioTemplates;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -41,9 +43,19 @@ class StudioApiController extends Controller
         return response()->json($this->studio->designs($request->user(), $brand, $this->studio->resolveFolder($request->user(), $brand->id, $request->validated())));
     }
 
-    public function store(Request $request, Brand $brand): JsonResponse
+    public function templates(StudioTemplates $templates): JsonResponse
     {
-        return response()->json($this->studio->present($request->user(), $this->studio->create($request->user(), $brand, $this->studio->resolveFolder($request->user(), $brand->id, $request->all())), true), 201);
+        return response()->json(['templates' => $templates->catalog()]);
+    }
+
+    public function store(StoreDesignApiRequest $request, Brand $brand, StudioTemplates $templates): JsonResponse
+    {
+        $data = $this->studio->resolveFolder($request->user(), $brand->id, $request->all());
+        if ($request->has('template')) {
+            $data['document'] = $templates->document($request->user(), $brand, $request->validated('template'));
+        }
+
+        return response()->json($this->studio->present($request->user(), $this->studio->create($request->user(), $brand, $data), true), 201);
     }
 
     public function show(EditorRequest $request, Design $design): JsonResponse

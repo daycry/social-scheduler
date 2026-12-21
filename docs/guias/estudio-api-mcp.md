@@ -486,6 +486,8 @@ Llama a `create_design` con `brand_id`, `name` y la clave `template`. La plantil
 }
 ```
 
+Por REST, `GET /api/v1/design-templates` lista las mismas claves con su familia, categoría, descripción, formato y tamaño (requiere `designs:read`). Para usar una, envía `{"name":"Guía de luz","template":"educativo-carrusel"}` a `POST /api/v1/brands/{brand}/designs`, sin `document`.
+
 Busca capas por su `name` en la respuesta, por ejemplo `Titular`, `Apoyo` o `Llamada a la acción`. Cambia el valor `text`, conserva los IDs de las capas y envía el documento completo a `update_design` con la revisión devuelta. Usa `preview_design` con el ID de la página para revisar el resultado. La variante de historia también sirve para Reel y conserva el movimiento al exportar en vídeo.
 
 El Estudio parte de la paleta y las fuentes de cada familia. El fondo (`paper`) y la tinta (`ink`) se eligen entre los neutros y los colores oscuros del kit, y la plantilla es oscura solo si el fondo elegido lo es. Los colores vivos se reservan para los acentos (`accent` y `pop`), ordenados por contraste con el fondo con un mínimo de 3:1. Si faltan colores aptos, se usan los valores de la plantilla según el rol. Neón conserva su degradado oscuro.

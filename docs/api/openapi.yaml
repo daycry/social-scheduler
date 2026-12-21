@@ -361,10 +361,19 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/CreateDesign' }
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/CreateDesign'
+                - $ref: '#/components/schemas/CreateDesignFromTemplate'
       responses:
         '201': { description: Diseño creado con revisión inicial, content: { application/json: { schema: { $ref: '#/components/schemas/Design' } } } }
         '422': { $ref: '#/components/responses/ValidationError' }
+  /design-templates:
+    get:
+      operationId: listStudioSystemTemplates
+      description: Catálogo completo de plantillas de sistema, igual para todas las marcas. Requiere designs:read.
+      responses:
+        '200': { description: Plantillas de sistema, content: { application/json: { schema: { type: object, required: [templates], properties: { templates: { type: array, items: { $ref: '#/components/schemas/SystemTemplate' } } } } } } }
   /designs/{design}:
     parameters:
       - $ref: '#/components/parameters/Design'
@@ -2772,6 +2781,28 @@ components:
         document: { $ref: '#/components/schemas/Document' }
         folder_id: { type: string, format: uuid, nullable: true }
         is_template: { type: boolean }
+    CreateDesignFromTemplate:
+      type: object
+      required: [name, template]
+      properties:
+        name: { type: string, maxLength: 255 }
+        template: { type: string, description: 'Clave de GET /design-templates. El diseño nace con la identidad de la marca; no admite document' }
+        folder_id: { type: string, format: uuid, nullable: true }
+        is_template: { type: boolean }
+    SystemTemplate:
+      type: object
+      required: [key, name, family, category, description, format, width, height, pages, motion]
+      properties:
+        key: { type: string }
+        name: { type: string }
+        family: { type: string, description: Diseño al que pertenece; sus formatos comparten este valor }
+        category: { type: string }
+        description: { type: string }
+        format: { type: string }
+        width: { type: integer }
+        height: { type: integer }
+        pages: { type: integer, minimum: 1 }
+        motion: { type: boolean }
     UpdateDesign:
       allOf:
         - $ref: '#/components/schemas/CreateDesign'

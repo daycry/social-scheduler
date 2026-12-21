@@ -21,6 +21,7 @@ Route::prefix('api/v1')->name('api.')->middleware(['auth:sanctum', 'throttle:api
         Route::get('brands/{brand}/design-fonts/{font}', [StudioFontController::class, 'show'])->whereUuid(['brand', 'font'])->name('studio.fonts.show');
         Route::get('brands/{brand}/design-fonts/{font}/file', [StudioFontController::class, 'file'])->whereUuid(['brand', 'font'])->name('studio.fonts.file');
         Route::get('brands/{brand}/designs', [StudioApiController::class, 'index'])->whereUuid('brand')->name('studio.designs.index');
+        Route::get('design-templates', [StudioApiController::class, 'templates'])->name('studio.templates.index');
         Route::get('designs/{design}', [StudioApiController::class, 'show'])->whereUuid('design')->name('studio.designs.show');
         Route::get('brands/{brand}/brand-kit', [StudioApiController::class, 'kit'])->whereUuid('brand')->name('studio.kit.show');
         Route::get('brands/{brand}/design-folders', [StudioApiController::class, 'folders'])->whereUuid('brand')->name('studio.folders.index');

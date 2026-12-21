@@ -9,6 +9,7 @@ use App\Models\Report;
 use App\Models\SocialAccount;
 use App\Models\User;
 use App\Services\ReportService;
+use App\Support\CsvWriter;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 
@@ -59,9 +60,9 @@ it('ReportCsv: genera un CSV con los datos del rango en el disco de media (CA-11
 
 it('ReportCsv: neutraliza la inyeccion de formulas (=, +, -, @)', function () {
     foreach (['=1+1', '+SUM(A1)', '-2+3', '@cmd', "\tTAB"] as $payload) {
-        expect(ReportService::cell($payload))->toBe("'".$payload);
+        expect(CsvWriter::cell($payload))->toBe("'".$payload);
     }
-    expect(ReportService::cell(-5))->toBe(-5)->and(ReportService::cell('normal'))->toBe('normal');
+    expect(CsvWriter::cell(-5))->toBe(-5)->and(CsvWriter::cell('normal'))->toBe('normal');
 
     $csv = Storage::disk('local')->get(generateReport($this->user, $this->brand)->path);
     expect($csv)->toContain('"informe";"";"\'=HYPERLINK(""x"")";"periodo"');
@@ -70,9 +71,9 @@ it('ReportCsv: neutraliza la inyeccion de formulas (=, +, -, @)', function () {
 
 it('ReportCsv: la inyeccion con ; no se cuela en Excel es-ES (CWE-1236)', function () {
     $payload = "x;=cmd|'/Ccalc'!A0;";
-    expect(ReportService::cell($payload))->toBe("x;'=cmd|'/Ccalc'!A0;")
-        ->and(ReportService::cell('a, -b'))->toBe("a, '-b")
-        ->and(ReportService::cell("a\t@b"))->toBe("a\t'@b");
+    expect(CsvWriter::cell($payload))->toBe("x;'=cmd|'/Ccalc'!A0;")
+        ->and(CsvWriter::cell('a, -b'))->toBe("a, '-b")
+        ->and(CsvWriter::cell("a\t@b"))->toBe("a\t'@b");
 
     $this->brand->update(['name' => $payload]);
     $csv = Storage::disk('local')->get(generateReport($this->user, $this->brand)->path);

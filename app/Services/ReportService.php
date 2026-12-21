@@ -556,12 +556,6 @@ class ReportService
         return $csv;
     }
 
-    /** Neutraliza una celda contra inyeccion de formulas (CWE-1236); ver `CsvWriter::cell()`. */
-    public static function cell(mixed $value): int|float|string
-    {
-        return CsvWriter::cell($value);
-    }
-
     private function num(int|float|null $value): int|float|string
     {
         return $value ?? self::UNAVAILABLE;

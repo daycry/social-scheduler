@@ -157,24 +157,6 @@ class InboxService
     }
 
     /**
-     * Sincroniza los comentarios de las publicaciones recientes de UNA cuenta (sin limite de tiempo: uso fuera de cola).
-     * Devuelve cuantos comentarios nuevos entraron.
-     */
-    public function sync(SocialAccount $account): int
-    {
-        $new = 0;
-        $offset = 0;
-
-        do {
-            $r = $this->syncBatch($account, $offset, PHP_FLOAT_MAX);
-            $new += $r['new'];
-            $offset = $r['next'];
-        } while ($offset !== null);
-
-        return $new;
-    }
-
-    /**
      * Un bloque de publicaciones con presupuesto de tiempo (`$budgetSeconds`): lee desde `$offset` mientras quepa otra de la
      * duracion de la mas lenta; si no caben todas devuelve el desplazamiento por donde continuar (`next`), que el job reencola.
      * Los errores de una publicacion concreta (borrada en la red...) se saltan; credenciales y transitorios suben al job.

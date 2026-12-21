@@ -24,9 +24,4 @@ class OAuthClient extends Model
     {
         return $this->hasMany(PersonalAccessToken::class, 'oauth_client_id');
     }
-
-    public function authCodes(): HasMany
-    {
-        return $this->hasMany(OAuthAuthCode::class, 'client_id');
-    }
 }

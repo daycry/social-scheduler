@@ -53,8 +53,8 @@ function webhookCommentFixture(): array
 
 test('WebhookDomain: repeated real inbox sync emits only the new third-party comment and no sensitive text', function () {
     [$owner, $account] = webhookCommentFixture();
-    expect(app(InboxService::class)->sync($account))->toBe(1)
-        ->and(app(InboxService::class)->sync($account))->toBe(0);
+    expect(app(InboxService::class)->syncBatch($account, 0, PHP_FLOAT_MAX)['new'])->toBe(1)
+        ->and(app(InboxService::class)->syncBatch($account, 0, PHP_FLOAT_MAX)['new'])->toBe(0);
     Queue::assertPushed(DeliverWebhook::class, 1);
     $event = WebhookEvent::ownedBy($owner->id)->sole();
     expect($event->event)->toBe('comment.created')->and($event->body)->not->toContain('COMMENT-PRIVATE-TEXT')
@@ -69,11 +69,11 @@ test('WebhookDomain: an event persistence failure rolls back inbox insertion so 
             throw new RuntimeException('test outbox write failure');
         }
     });
-    expect(fn () => app(InboxService::class)->sync($account))->toThrow(RuntimeException::class, 'test outbox write failure');
+    expect(fn () => app(InboxService::class)->syncBatch($account, 0, PHP_FLOAT_MAX)['new'])->toThrow(RuntimeException::class, 'test outbox write failure');
     expect(InboxComment::ownedBy($owner->id)->where('is_own', false)->count())->toBe(0)
         ->and(WebhookEvent::ownedBy($owner->id)->count())->toBe(0);
     Queue::assertNothingPushed();
     $breakOutbox = false;
-    expect(app(InboxService::class)->sync($account))->toBe(1);
+    expect(app(InboxService::class)->syncBatch($account, 0, PHP_FLOAT_MAX)['new'])->toBe(1);
     Queue::assertPushed(DeliverWebhook::class, 1);
 });

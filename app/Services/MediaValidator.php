@@ -111,16 +111,6 @@ class MediaValidator
         return $out;
     }
 
-    /** Lanza `InvalidArgumentException` con todos los motivos si algo no cumple. */
-    public function assertValid(ContentType $type, iterable $media, ?string $text = null): void
-    {
-        $errors = $this->validate($type, $media, $text);
-
-        if ($errors !== []) {
-            throw new InvalidArgumentException(implode(' ', $errors));
-        }
-    }
-
     /** Aviso comun de «un PDF no es media publicable»: lo usan el validador, las autolistas y las plantillas de la biblioteca. */
     public function pdfNotice(MediaAsset $asset): string
     {

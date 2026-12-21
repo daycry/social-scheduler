@@ -40,14 +40,14 @@ beforeEach(function () {
 });
 
 test('CA-17: la nota sobrevive a dos resincronizaciones, sin pérdida ni duplicados', function () {
-    app(InboxService::class)->sync($this->ig);
+    app(InboxService::class)->syncBatch($this->ig, 0, PHP_FLOAT_MAX);
     $comment = InboxComment::withoutUserScope()->where('external_id', 'c1')->firstOrFail();
 
     $this->actingAs($this->user)->post(route('inbox.notes.store', $comment->uuid), ['body' => 'Pasar a ventas'])->assertRedirect();
 
     // El upsert actualiza la fila existente (mismo external_id), no la sustituye.
-    app(InboxService::class)->sync($this->ig);
-    app(InboxService::class)->sync($this->ig);
+    app(InboxService::class)->syncBatch($this->ig, 0, PHP_FLOAT_MAX);
+    app(InboxService::class)->syncBatch($this->ig, 0, PHP_FLOAT_MAX);
 
     $after = InboxComment::withoutUserScope()->where('external_id', 'c1')->firstOrFail();
     expect(InboxComment::withoutUserScope()->count())->toBe(1)
@@ -56,13 +56,13 @@ test('CA-17: la nota sobrevive a dos resincronizaciones, sin pérdida ni duplica
 });
 
 test('CA-17: list_comments devuelve la nota tras el resync y add_comment_note añade otra', function () {
-    app(InboxService::class)->sync($this->ig);
+    app(InboxService::class)->syncBatch($this->ig, 0, PHP_FLOAT_MAX);
     $comment = InboxComment::withoutUserScope()->where('external_id', 'c1')->firstOrFail();
     $key = $this->mcpKey($this->user);
 
     $this->actingAs($this->user)->post(route('inbox.notes.store', $comment->uuid), ['body' => 'Primera'])->assertRedirect();
-    app(InboxService::class)->sync($this->ig);
-    app(InboxService::class)->sync($this->ig);
+    app(InboxService::class)->syncBatch($this->ig, 0, PHP_FLOAT_MAX);
+    app(InboxService::class)->syncBatch($this->ig, 0, PHP_FLOAT_MAX);
 
     [, $list] = $this->callTool($key, 'list_comments');
     expect(collect($list['comments'][0]['notes'])->pluck('body')->all())->toBe(['Primera']);

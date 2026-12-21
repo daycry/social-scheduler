@@ -159,9 +159,4 @@ class PostTarget extends Model
     {
         return $this->belongsTo(SocialAccount::class, 'social_account_id')->withoutGlobalScope(UserScope::class);
     }
-
-    public function attemptLog(): HasMany
-    {
-        return $this->hasMany(PublishAttempt::class)->withoutGlobalScope(UserScope::class)->orderBy('attempt_no');
-    }
 }

@@ -97,12 +97,6 @@ class TotpService
         return $plain;
     }
 
-    /** Cuantos codigos de recuperacion quedan sin usar. */
-    public function remainingRecoveryCodes(User $user): int
-    {
-        return count($user->two_factor_recovery_codes ?? []);
-    }
-
     /**
      * Consume un codigo de recuperacion (un solo uso). Devuelve cuantos quedan, o null si no es valido.
      */

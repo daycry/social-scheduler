@@ -117,11 +117,10 @@ test('MediaValidator: una media sin subir o sin metadatos de video se rechaza', 
     expect(implode(' ', checkMedia(ContentType::TikTokVideo, [vidAsset(['fps' => null])])))->toContain('tasa de fotogramas');
 });
 
-test('MediaValidator: la historia resuelve su regla segun la media y assertValid lanza con todos los motivos', function () {
+test('MediaValidator: la historia resuelve su regla segun la media y se devuelven todos los motivos', function () {
     expect(ContentType::InstagramStory->specKey('video'))->toBe('instagram_story_video')
         ->and(ContentType::InstagramStory->specKey('image'))->toBe('instagram_story_image');
 
-    $v = app(MediaValidator::class);
-    expect(fn () => $v->assertValid(ContentType::InstagramReel, [vidAsset(['duration' => 1200, 'fps' => 10.0])], 'x'))
-        ->toThrow(InvalidArgumentException::class, 'admite como maximo 15 min');
+    expect(implode(' ', app(MediaValidator::class)->validate(ContentType::InstagramReel, [vidAsset(['duration' => 1200, 'fps' => 10.0])], 'x')))
+        ->toContain('admite como maximo 15 min')->toContain('necesita al menos 23 fps');
 });

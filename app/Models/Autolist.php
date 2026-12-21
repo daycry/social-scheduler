@@ -39,9 +39,4 @@ class Autolist extends Model
     {
         return $this->hasMany(AutolistItem::class)->withoutGlobalScope(UserScope::class)->orderBy('position')->orderBy('id');
     }
-
-    public function slotLog(): HasMany
-    {
-        return $this->hasMany(AutolistSlot::class)->withoutGlobalScope(UserScope::class);
-    }
 }

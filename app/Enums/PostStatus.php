@@ -34,12 +34,6 @@ enum PostStatus: string
         return in_array($next, $this->allowedNext(), true);
     }
 
-    /** Pendiente de publicar: todavia se puede editar, reprogramar o borrar sin consecuencias en la red. */
-    public function isPending(): bool
-    {
-        return $this === self::Draft || $this === self::Scheduled;
-    }
-
     /** Un destino en vuelo o publicado nunca se borra por debajo: hay rastro externo que perder. */
     public function canBeDeleted(): bool
     {

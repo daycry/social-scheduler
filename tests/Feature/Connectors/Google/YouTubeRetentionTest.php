@@ -264,7 +264,7 @@ test('a late post analytics response cannot recreate statistics for a video remo
 
         return Http::response(['items' => []]);
     });
-    app(SnapshotCollector::class)->collectPosts($this->channel->fresh(), 800);
+    app(SnapshotCollector::class)->collectPostsBatch($this->channel->fresh(), 800, 0, PHP_FLOAT_MAX);
     $this->assertDatabaseMissing('post_metric_snapshots', ['post_target_id' => $this->target->id]);
 });
 

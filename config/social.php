@@ -193,8 +193,6 @@ return [
         // idempotencia ni primer comentario en perfiles personales.
         'member_read' => (bool) env('LINKEDIN_R_MEMBER_SOCIAL', false),
         'text_max' => 3000,
-        'image_max_bytes' => 36152320,
-        'video_max_bytes' => 500 * 1024 * 1024,
         // Tamano de cada parte de una subida de video (LinkedIn la fija en 4 MB; se respeta firstByte/lastByte de la respuesta).
         'upload_timeout' => (int) env('LINKEDIN_UPLOAD_TIMEOUT', 60),
     ],
@@ -209,7 +207,6 @@ return [
         'scopes' => ['boards:read', 'boards:write', 'pins:read', 'pins:write', 'user_accounts:read'],
         'title_max' => 100,
         'description_max' => 800,
-        'alt_max' => 500,
         'link_max' => 2048,
         /* Segundos de UNA subida de video en streaming: dentro de los 110 s del job (el tope de `media_specs.pinterest_video` esta calculado para ello). */
         'upload_timeout' => (int) env('PINTEREST_UPLOAD_TIMEOUT', 100),

@@ -24,10 +24,4 @@ enum FirstCommentStatus: string
             self::NotAllowed => 'No admitido',
         };
     }
-
-    /** Estado final: el job no vuelve a actuar sin una accion del usuario. */
-    public function isSettled(): bool
-    {
-        return in_array($this, [self::Published, self::Failed, self::NotAllowed], true);
-    }
 }

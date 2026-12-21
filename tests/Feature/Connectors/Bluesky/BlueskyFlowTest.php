@@ -19,6 +19,7 @@ use App\Models\User;
 use App\Services\PostService;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\BlueskyFake;
@@ -201,8 +202,8 @@ test('CA-04 literal: el segundo job recupera la rkey persistida tras timeout y u
     $savedRkey = $first->progress['rkey'];
     expect($first->status)->toBe(PostStatus::Scheduled)->and($first->attempts)->toBe(1)
         ->and($first->next_attempt_at->isFuture())->toBeTrue()->and($first->external_id)->toBeNull()
-        ->and($first->attemptLog()->count())->toBe(1)
-        ->and($first->attemptLog()->first()->outcome)->toBe(PublishAttempt::OUTCOME_TRANSIENT)
+        ->and(flowAttempts($first)->count())->toBe(1)
+        ->and(flowAttempts($first)->first()->outcome)->toBe(PublishAttempt::OUTCOME_TRANSIENT)
         ->and(array_keys($externals))->toBe([$savedRkey])->and($createCalls)->toBe(1)->and($lookupCalls)->toBe(1);
 
     Carbon::setTestNow($first->next_attempt_at->copy()->addSecond());
@@ -210,8 +211,8 @@ test('CA-04 literal: el segundo job recupera la rkey persistida tras timeout y u
     $second = bskyFlowTarget($targetId);
     expect($second->status)->toBe(PostStatus::Published)->and($second->attempts)->toBe(2)
         ->and($second->progress['rkey'])->toBe($savedRkey)->and($second->external_id)->toBe(FLOW_URI.$savedRkey)
-        ->and($second->attemptLog()->count())->toBe(2)
-        ->and($second->attemptLog()->pluck('outcome')->all())->toBe([PublishAttempt::OUTCOME_TRANSIENT, PublishAttempt::OUTCOME_PUBLISHED])
+        ->and(flowAttempts($second)->count())->toBe(2)
+        ->and(flowAttempts($second)->pluck('outcome')->all())->toBe([PublishAttempt::OUTCOME_TRANSIENT, PublishAttempt::OUTCOME_PUBLISHED])
         ->and($createCalls)->toBe(1)->and($lookupCalls)->toBe(2)->and($externals)->toHaveCount(1);
 });
 
@@ -279,10 +280,16 @@ test('CA-06: metricas de cuenta y de post, con views nulo', function () {
     ]);
     $collector = app(SnapshotCollector::class);
     $collector->collectAccount($account->fresh(), Days::closed($account->network));
-    $collector->collectPosts($account->fresh(), 48);
+    $collector->collectPostsBatch($account->fresh(), 48, 0, PHP_FLOAT_MAX);
 
     $snapshot = AccountSnapshot::withoutUserScope()->where('social_account_id', $account->id)->first();
     expect($snapshot->metrics[Metric::FOLLOWERS])->toBe(321)->and($snapshot->metrics[Metric::POST_COUNT])->toBe(45)->and($snapshot->metrics[Metric::VIEWS])->toBeNull();
     $post = PostMetricSnapshot::withoutUserScope()->where('post_target_id', $targetId)->first();
     expect($post->metrics[Metric::LIKES])->toBe(7)->and($post->metrics[Metric::COMMENTS])->toBe(1)->and($post->metrics[Metric::SHARES])->toBe(2)->and($post->metrics[Metric::INTERACTIONS])->toBe(10)->and($post->metrics[Metric::VIEWS])->toBeNull();
 });
+
+/** Intentos de publicacion registrados de un destino, en orden. */
+function flowAttempts(PostTarget $target): Collection
+{
+    return PublishAttempt::withoutUserScope()->where('post_target_id', $target->id)->orderBy('attempt_no')->get();
+}

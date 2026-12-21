@@ -213,7 +213,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // Media (T-17): prefirmado/finalizacion JSON; el binario va directo a R2 (o a `upload` en dev).
     Route::get('media', [MediaController::class, 'index'])->name('media.index');
-    Route::post('media', [MediaController::class, 'store'])->name('media.store');
+    Route::post('media', [MediaController::class, 'store'])->middleware('throttle:api.media.store')->name('media.store');
     // Importacion remota (C-04a). `import-url` antes que `{asset}` para que no lo capture el comodin.
     Route::post('media/import-url', [MediaController::class, 'importUrl'])->middleware('throttle:media.import-url')->name('media.import-url');
     Route::get('gifs', [GifController::class, 'search'])->middleware('throttle:giphy')->name('gifs.search');

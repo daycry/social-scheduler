@@ -281,6 +281,8 @@ function normalizeFontRole(role, path) {
 
 /** Papeles de tema de una página o capa: qué color o fuente de la marca sigue cada propiedad y el último valor que recibió. */
 function normalizeTheme(theme, node, path) {
+    // PHP guarda un objeto vacío como una lista vacía.
+    if (theme === undefined || (Array.isArray(theme) && theme.length === 0)) return {};
     if (!plain(theme)) fail(path, 'debe ser un objeto.');
     return Object.fromEntries(Object.entries(theme).map(([property, role]) => {
         const where = `${path}.${property}`;
@@ -357,7 +359,8 @@ function normalizeElement(value, path, ids, count, depth) {
         flipX: bool(value.flipX, `${path}.flipX`), flipY: bool(value.flipY, `${path}.flipY`),
     };
     if (value.shadow != null) result.shadow = normalizeShadow(value.shadow, `${path}.shadow`);
-    if (value.theme !== undefined) result.theme = normalizeTheme(value.theme, 'element', `${path}.theme`);
+    const theme = normalizeTheme(value.theme, 'element', `${path}.theme`);
+    if (Object.keys(theme).length) result.theme = theme;
     if (type === 'text') {
         const family = text(value.fontFamily, 100, `${path}.fontFamily`, 'Arial');
         if (!/^[\p{L}\p{N}][\p{L}\p{N} .,_-]{0,99}$/u.test(family) || /[\r\n]/.test(family)) fail(`${path}.fontFamily`, 'familia tipográfica inválida.');
@@ -483,7 +486,8 @@ export function validateDocument(document) {
             if (typeof page.notes !== 'string') fail(`${path}.notes`, 'debe ser texto de hasta 20000 caracteres.');
             result.notes = text(page.notes, 20000, `${path}.notes`);
         }
-        if (page.theme !== undefined) result.theme = normalizeTheme(page.theme, 'page', `${path}.theme`);
+        const theme = normalizeTheme(page.theme, 'page', `${path}.theme`);
+        if (Object.keys(theme).length) result.theme = theme;
         return result;
     });
     const result = { schema_version: 1, width, height, pages };

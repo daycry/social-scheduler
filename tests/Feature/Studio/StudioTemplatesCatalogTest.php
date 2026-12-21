@@ -3,6 +3,7 @@
 use App\Models\Brand;
 use App\Models\MediaAsset;
 use App\Models\Studio\BrandKit;
+use App\Models\Studio\StudioFont;
 use App\Models\User;
 use App\Services\Studio\StudioAssets;
 use App\Services\Studio\StudioDocument;
@@ -52,6 +53,11 @@ test('el servidor asigna las ranuras del kit con los mismos casos que el editor'
     }
 });
 
+test('la mezcla de colores redondea como el editor', function () {
+    // 23 × 0,93 + 73 × 0,07 da 26,499999999999996: `Math.round` devuelve 26 y `round()` de PHP 8.3, 27.
+    expect(StudioTemplatePalette::mix('#171717', '#494949', 0.07))->toBe('#1a1a1a');
+});
+
 test('un kit sin neutros se resuelve sin avisos de PHP', function () {
     set_error_handler(fn (int $level, string $message) => throw new ErrorException($message, 0, $level));
     try {
@@ -62,32 +68,41 @@ test('un kit sin neutros se resuelve sin avisos de PHP', function () {
     expect($roles['paper'])->toBe('#faf1dd');
 });
 
-test('el servidor aplica cada kit con el mismo resultado que el editor', function () {
+test('el servidor crea con cada kit el mismo documento completo que el editor', function () {
     $fixture = json_decode(file_get_contents(base_path('tests/Fixtures/studio/template-themes.json')), true, flags: JSON_THROW_ON_ERROR);
-    $user = new User;
-    $user->id = 1;
-    $brand = new Brand;
-    $brand->user_id = $user->id;
-    $validator = app(StudioDocument::class);
-    $lines = function (array $node, string $place): array {
-        $value = fn (array $role): string => is_string($role['value']) ? $role['value'] : implode('|', $role['value']);
+    $user = User::factory()->create();
+    $brand = Brand::factory()->for($user)->create();
+    foreach ($fixture['private_fonts'] as $font) {
+        StudioFont::create($font + ['user_id' => $user->id, 'brand_id' => $brand->id, 'name' => $font['family'], 'mime' => 'font/woff2', 'format' => 'woff2', 'size' => 20,
+            'sha256' => str_repeat('a', 64), 'source_sha256' => str_repeat('a', 64), 'disk' => 'local', 'path' => 'font.woff2']);
+    }
+    $templates = app(StudioTemplates::class);
+    $canonical = function (mixed $value) use (&$canonical): mixed {
+        if (! is_array($value)) {
+            return $value;
+        }
+        if (! array_is_list($value)) {
+            unset($value['id']);
+            ksort($value, SORT_STRING);
+        }
 
-        return array_map(fn (string $path) => $place.'.'.$path.'='.$value($node['theme'][$path]), array_keys($node['theme'] ?? []));
+        return array_map($canonical, $value);
     };
+    $digest = fn (string $key): string => substr(sha1(json_encode($canonical($templates->document($user, $brand, $key)), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_LINE_TERMINATORS | JSON_THROW_ON_ERROR)), 0, 12);
+    $brandKit = BrandKit::create(['user_id' => $user->id, 'brand_id' => $brand->id, 'logos' => []]);
+    $choose = fn (array $kit) => $brandKit->forceFill(['palette' => $kit['palette'] ?? null, 'fonts' => $kit['fonts'] ?? null])->save();
 
     foreach ($fixture['kits'] as $name => $kit) {
-        foreach (app(StudioTemplates::class)->all() as $template) {
-            ['document' => $document, 'kept_fonts' => $kept] = StudioTemplateTheme::apply($template['document'], $kit, array_column($fixture['private_fonts'], 'family'));
-            expect($validator->validate($user, $brand, $document))->toBe($document, $template['key']);
-            $values = [];
-            foreach ($document['pages'] as $index => $page) {
-                array_push($values, ...$lines($page, (string) $index));
-                foreach ($page['elements'] as $position => $element) {
-                    array_push($values, ...$lines($element, $index.'.'.$position));
-                }
-            }
-            expect(substr(sha1(implode("\n", $values)), 0, 12).' '.$kept)->toBe($fixture['digests'][$name][$template['key']], $name.' · '.$template['key']);
+        $choose($kit);
+        foreach ($templates->all() as ['key' => $key, 'document' => $document]) {
+            ['document' => $themed, 'kept_fonts' => $kept] = StudioTemplateTheme::apply($document, $kit, array_column($fixture['private_fonts'], 'family'));
+            expect(app(StudioDocument::class)->validate($user, $brand, $themed))->toBe($themed, $key)
+                ->and($digest($key).' '.$kept)->toBe($fixture['digests']['kits'][$name][$key], $name.' · '.$key);
         }
+    }
+    foreach ($fixture['samples'] as $index => $kit) {
+        $choose($kit);
+        expect(substr(sha1(implode("\n", array_map($digest, $templates->keys()))), 0, 12))->toBe($fixture['digests']['samples'][$index], json_encode($kit));
     }
 });
 

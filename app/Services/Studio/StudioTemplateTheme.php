@@ -39,7 +39,7 @@ final class StudioTemplateTheme
             return false;
         }
 
-        return $path === 'font' ? ($node['fontFamily'] ?? null) === $role['value']['family'] : data_get($node, $path) === $role['value'];
+        return $path === 'font' ? ($node['fontFamily'] ?? StudioDocument::DEFAULT_FONT) === $role['value']['family'] : data_get($node, $path) === $role['value'];
     }
 
     private function elements(array $elements): array
@@ -106,21 +106,24 @@ final class StudioTemplateTheme
             return $element;
         }
         $role = $element['theme']['font'];
-        if ($element['fontSize'] != $role['value']['size']) {
-            $role['size'] = $element['fontSize'];
-        }
-        if ($element['fontWeight'] != $role['value']['weight']) {
-            $role['weight'] = $element['fontWeight'];
+        $current = [
+            'family' => $element['fontFamily'] ?? StudioDocument::DEFAULT_FONT,
+            'weight' => $element['fontWeight'] ?? StudioDocument::DEFAULT_FONT_WEIGHT,
+            'size' => $element['fontSize'] ?? StudioDocument::DEFAULT_FONT_SIZE,
+        ];
+        foreach (['size', 'weight'] as $property) {
+            if ($current[$property] != $role['value'][$property]) {
+                $role[$property] = $current[$property];
+            }
         }
 
         $style = $element['fontStyle'] ?? 'normal';
-        $next = ['family' => $role['family'], 'weight' => $role['weight'], 'size' => $role['size']];
+        // La fuente propia puede no tener el grosor que la plantilla pide a la de la marca.
+        $own = $current['family'] === $role['family'] ? $current['weight'] : self::nearestWeight($role['weight'], StudioFontLibrary::find($role['family'])['weights'] ?? []);
+        $next = ['family' => $role['family'], 'weight' => $own, 'size' => $role['size']];
         $brand = $this->brandFont($role['role']);
         if ($brand !== null && $brand['family'] !== $role['family']) {
-            // Las fuentes de un solo grosor de los titulares ya pesan mucho: su equivalente es una negrita.
-            $single = $role['role'] === 'display' && count(StudioFontLibrary::find($role['family'])['weights'] ?? []) === 1;
-            $wanted = $single && $role['weight'] == 400 ? 800 : $role['weight'];
-            $weight = min($brand['weights'][array_key_last($brand['weights'])], max($brand['weights'][0], $wanted));
+            $weight = self::nearestWeight($role['weight'], $brand['weights']);
             $size = StudioTextFit::size(
                 $element['text'],
                 $element['width'],
@@ -135,13 +138,19 @@ final class StudioTemplateTheme
                 $next = ['family' => $brand['family'], 'weight' => $weight, 'size' => $size];
             }
         }
-        if ($next['family'] !== $element['fontFamily']) {
+        if ($next['family'] !== $current['family']) {
             unset($element['font_id']);
         }
         ['family' => $element['fontFamily'], 'weight' => $element['fontWeight'], 'size' => $element['fontSize']] = $next;
         $element['theme']['font'] = array_replace($role, ['value' => $next]);
 
         return $element;
+    }
+
+    /** @param list<int> $weights de menor a mayor; vacío si no se conocen */
+    private static function nearestWeight(int|float $weight, array $weights): int|float
+    {
+        return $weights === [] ? $weight : min($weights[array_key_last($weights)], max($weights[0], $weight));
     }
 
     /** @return array{family: string, weights: list<int>}|null */

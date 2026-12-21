@@ -12,7 +12,7 @@ class StudioTemplates
 {
     private ?array $entries = null;
 
-    public function __construct(private StudioService $studio, private StudioAutomation $automation) {}
+    public function __construct(private StudioService $studio, private StudioAutomation $automation, private StudioFonts $fonts) {}
 
     public function all(): array
     {
@@ -37,13 +37,11 @@ class StudioTemplates
             throw ValidationException::withMessages(['template' => 'Claves válidas: '.implode(', ', $this->keys()).'.']);
         }
 
-        $document = $template['document'];
+        // Igual que `createFromTemplate` en el editor: la plantilla ya garantiza la lectura de sus textos, así que solo hay que aplicar su tema.
         $kit = $this->studio->systemTemplateKit($user, $brand);
-        if ($kit !== []) {
-            $document = $this->automation->applyKit($user, $brand, $document, [], $kit)['document'];
-        }
+        $families = $this->fonts->activeFamilies($user, $brand, array_slice($kit['fonts'] ?? [], 0, 2));
 
-        return $this->automation->independent($document);
+        return $this->automation->independent(StudioTemplateTheme::apply($template['document'], $kit, $families)['document']);
     }
 
     private function entries(): array

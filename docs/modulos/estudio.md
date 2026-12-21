@@ -91,7 +91,7 @@ Roles `reader`, `commenter` y `editor` por invitación por email a un usuario re
 
 ## Tipografías (T-10)
 
-Se suben TTF, OTF, WOFF o WOFF2 de hasta 8 MiB a una marca (`design-fonts`, `manage_studio_font`) y se normalizan con fontTools. Quedan en el disco `STUDIO_FONT_DISK` (por defecto `local`) y se pueden archivar, restaurar o borrar (si ningún diseño las referencia). El render usa también las fuentes instaladas en el servidor; escribir un nombre de familia no la instala.
+Se suben TTF, OTF, WOFF o WOFF2 de hasta 8 MiB a una marca (`design-fonts`, `manage_studio_font`) y se normalizan con fontTools. Quedan en el disco `STUDIO_FONT_DISK` (por defecto `local`) y se pueden archivar, restaurar o borrar (si ningún diseño las referencia). Límites compartidos por la web, la API y MCP: 20 subidas o importaciones por minuto y usuario, `STUDIO_FONTS_MAX_PER_BRAND` (100) tipografías por marca contando las archivadas, y su tamaño suma en la cuota `MEDIA_QUOTA_BYTES`. El render usa también las fuentes instaladas en el servidor; escribir un nombre de familia no la instala.
 
 Al borrar una tipografía, la transacción comprueba las referencias y elimina la fila. El almacenamiento borra los bytes tras confirmar la transacción externa. Si el disco falla, la cola `media` reintenta la limpieza. Un rollback conserva la fila y su archivo.
 

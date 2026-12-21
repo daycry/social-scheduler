@@ -813,7 +813,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
     post:
       operationId: uploadStudioFont
-      description: Requiere designs:write. Parsea bytes TTF/OTF/WOFF/WOFF2 y normaliza WOFF2 privado; máximo 8 MiB de entrada y 32 MiB sfnt declarado. No acepta URL.
+      description: Requiere designs:write. Parsea bytes TTF/OTF/WOFF/WOFF2 y normaliza WOFF2 privado; máximo 8 MiB de entrada y 32 MiB sfnt declarado. No acepta URL. Hasta 20 subidas por minuto y usuario; el máximo de tipografías por marca y la cuota de almacenamiento devuelven 422.
       requestBody:
         required: true
         content:
@@ -828,6 +828,7 @@ paths:
       responses:
         '201': { description: Fuente validada y almacenada, content: { application/json: { schema: { $ref: '#/components/schemas/StudioFontResult' } } } }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
         '503': { description: Ejecutor tipográfico no disponible }
   /brands/{brand}/design-fonts/{font}:
     parameters:

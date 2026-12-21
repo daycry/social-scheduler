@@ -8,6 +8,7 @@ use App\Models\Brand;
 use App\Models\MediaAsset;
 use App\Models\Studio\DesignExport;
 use App\Models\Studio\StudioAsset;
+use App\Models\Studio\StudioFont;
 use App\Models\User;
 use App\Services\Media\DesignResourceIndex;
 use App\Services\Media\DriveFileSource;
@@ -88,13 +89,16 @@ class MediaUploadService
         }
     }
 
+    /** Espacio ocupado: los archivos de Recursos (con las subidas en curso) y las tipografías propias. */
     public function quota(User $user, bool $lock = false): array
     {
-        $used = MediaAsset::ownedBy($user)->whereIn('status', [MediaAsset::STATUS_READY, MediaAsset::STATUS_PENDING])
+        $media = MediaAsset::ownedBy($user)->whereIn('status', [MediaAsset::STATUS_READY, MediaAsset::STATUS_PENDING])
             ->when($lock, fn ($query) => $query->lockForUpdate())
             ->sum(DB::raw("CASE WHEN status = 'pendiente' THEN declared_size ELSE COALESCE(size, declared_size) END"));
 
-        return ['used' => (int) $used, 'limit' => (int) config('media.quota_bytes')];
+        $fonts = StudioFont::ownedBy($user->id)->sum('size');
+
+        return ['used' => (int) $media + (int) $fonts, 'limit' => (int) config('media.quota_bytes')];
     }
 
     private function ticket(MediaAsset $asset, int $size, string $mime): array

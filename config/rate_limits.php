@@ -33,6 +33,8 @@ return [
 
     // Publicar ahora consume cupo solo si se solicita. Los comentarios comparten cupo por enlace.
     'publish_now' => 30,
+    // Subidas e importaciones de tipografías (web, API y MCP): cada una lanza un proceso que ocupa un worker.
+    'studio_fonts' => 20,
     'studio_link_comments' => 10,
     // Feed .ics del calendario (T-90): peticiones por minuto por token y, como respaldo, por IP.
     'calendar_feed' => ['per_token' => 30, 'per_ip' => 600],

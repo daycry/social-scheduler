@@ -2,13 +2,17 @@
 
 namespace App\Services\Studio;
 
+use App\Exceptions\StorageQuotaExceeded;
 use App\Jobs\Studio\DeleteStudioFontFile;
 use App\Models\Brand;
 use App\Models\Studio\Design;
 use App\Models\Studio\DesignRevision;
 use App\Models\Studio\StudioFont;
 use App\Models\User;
+use App\Services\MediaUploadService;
+use App\Services\ServiceThrottle;
 use App\Support\Ownership;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
@@ -26,7 +30,7 @@ use Throwable;
 
 class StudioFonts
 {
-    public function __construct(private readonly StudioUrlImport $urlImport) {}
+    public function __construct(private readonly StudioUrlImport $urlImport, private readonly MediaUploadService $uploads) {}
 
     public function listing(User $user, Brand $brand, array $filters = [], bool $api = false): array
     {
@@ -58,6 +62,8 @@ class StudioFonts
             throw ValidationException::withMessages(['weight' => ['Indica un peso tipográfico entero entre 100 y 900.']]);
         }
 
+        $this->assertRoom($user, $brand);
+
         return $this->urlImport->run($user, $url, $this->maxBytes(),
             fn (array $file): StudioFont => $this->register($user, $brand, new UploadedFile($file['path'], $file['name'], test: true), family: $family, weight: $weight));
     }
@@ -65,8 +71,34 @@ class StudioFonts
     public function upload(User $user, Brand $brand, UploadedFile $file, ?string $name = null): StudioFont
     {
         $this->assertBrand($user, $brand);
+        $this->assertRoom($user, $brand);
 
         return $this->register($user, $brand, $file, $name);
+    }
+
+    /** Antes de descargar o sondear el archivo, que ocupa un proceso: ritmo por usuario (web, API y MCP), máximo por marca y espacio libre. */
+    private function assertRoom(User $user, Brand $brand): void
+    {
+        ServiceThrottle::hit($user, 'studio-fonts', (int) config('rate_limits.studio_fonts'));
+        $this->assertBelowMaximum($user, $brand);
+        $this->withinQuota(fn () => $this->uploads->assertQuotaAvailable($user));
+    }
+
+    private function assertBelowMaximum(User $user, Brand $brand): void
+    {
+        $max = (int) config('studio.fonts.max_per_brand');
+        if (StudioFont::ownedBy($user->id)->where('brand_id', $brand->id)->count() >= $max) {
+            throw ValidationException::withMessages(['file' => ["Esta marca ya tiene {$max} tipografías, el máximo. Elimina alguna que no uses, también entre las archivadas."]]);
+        }
+    }
+
+    private function withinQuota(Closure $reserve): void
+    {
+        try {
+            $reserve();
+        } catch (StorageQuotaExceeded $e) {
+            throw ValidationException::withMessages(['file' => [$e->getMessage()]]);
+        }
     }
 
     private function register(User $user, Brand $brand, UploadedFile $file, ?string $name = null, ?string $family = null, ?int $weight = null): StudioFont
@@ -107,9 +139,15 @@ class StudioFonts
             try {
                 abort_unless(Storage::disk($disk)->put($path, $bytes), 503, 'No se pudo guardar la tipografía.');
 
-                return DB::transaction(fn () => StudioFont::create(['user_id' => $user->id, 'brand_id' => $brand->id, 'name' => filled($name) ? trim($name) : mb_substr($file->getClientOriginalName(), 0, 255),
-                    'family' => $family ?? $info['family'], 'style' => $info['style'], 'weight' => $weight ?? $info['weight'], 'format' => 'woff2', 'mime' => 'font/woff2',
-                    'size' => strlen($bytes), 'sha256' => hash('sha256', $bytes), 'source_sha256' => hash('sha256', $input), 'disk' => $disk, 'path' => $path, 'status' => 'ready']));
+                return DB::transaction(function () use ($user, $brand, $file, $name, $family, $weight, $info, $bytes, $input, $disk, $path): StudioFont {
+                    // La reserva bloquea la fila del usuario: dos subidas a la vez no superan la cuota ni el máximo por marca.
+                    $this->withinQuota(fn () => $this->uploads->reserve($user, strlen($bytes)));
+                    $this->assertBelowMaximum($user, $brand);
+
+                    return StudioFont::create(['user_id' => $user->id, 'brand_id' => $brand->id, 'name' => filled($name) ? trim($name) : mb_substr($file->getClientOriginalName(), 0, 255),
+                        'family' => $family ?? $info['family'], 'style' => $info['style'], 'weight' => $weight ?? $info['weight'], 'format' => 'woff2', 'mime' => 'font/woff2',
+                        'size' => strlen($bytes), 'sha256' => hash('sha256', $bytes), 'source_sha256' => hash('sha256', $input), 'disk' => $disk, 'path' => $path, 'status' => 'ready']);
+                });
             } catch (Throwable $e) {
                 try {
                     Storage::disk($disk)->delete($path);

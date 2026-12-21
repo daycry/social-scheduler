@@ -12,6 +12,7 @@ import { createConnectorFabric, createTableFabric } from './board-objects.js';
 import { anchorPoints, normalizeConnector, rerouteConnector, routePoints } from './board.js';
 import { shortcutAction } from '../lib/shortcuts.js';
 import { createStudioMask } from './masks.js';
+import { coverPhoto } from './photo-cover.js';
 import { withStudioPerspective } from './perspective.js';
 
 const StudioRect = withStudioPerspective(Rect);
@@ -766,15 +767,7 @@ export async function createStudioCanvas(canvasElement, { document: initialDocum
             const [target] = selectedObjects();
             if (selectedObjects().length !== 1 || target.studioType !== 'image' || target.studioLocked || asset.kind !== 'image') return;
             const source = studioObjectToElement(target);
-            const { width, height } = asset;
-            if (!(width > 0 && height > 0)) throw new StudioDocumentError('Faltan las dimensiones de la fotografía.');
-            const frameWidth = source.width * source.scaleX, frameHeight = source.height * source.scaleY;
-            const scale = Math.max(frameWidth / width, frameHeight / height);
-            const cropWidth = frameWidth / scale, cropHeight = frameHeight / scale;
-            delete source.template_photo;
-            const next = checked({ ...source, asset_id: asset.id, width: cropWidth, height: cropHeight,
-                cropX: Math.max(0, (width - cropWidth) / 2),
-                cropY: Math.max(0, (height - cropHeight) / 2), scaleX: scale, scaleY: scale });
+            const next = checked(coverPhoto(source, asset));
             const request = generation, version = mutationVersion;
             resources.set(asset.id, asset);
             const replacement = await elementToFabric(next, { assets: resources, signal: controller?.signal });

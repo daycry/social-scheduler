@@ -26,15 +26,8 @@ class PostTransitions
     /** Estado de un destino que empieza un intento NUEVO (tras un error o una edicion): nada del intento anterior sobrevive. */
     private const FRESH_ATTEMPT = [
         'external_id' => null, 'external_url' => null, 'external_reference' => null, 'attempts' => 0,
-        'progress' => null, 'error_code' => null, 'error_message' => null, 'status_note' => null, 'started_at' => null, 'next_attempt_at' => null,
+        'progress' => null, 'delivery_uncertain' => false, 'error_code' => null, 'error_message' => null, 'status_note' => null, 'started_at' => null, 'next_attempt_at' => null,
     ];
-
-    /**
-     * Errores que NO dejan duda de que la red no recibio nada (rechazo, medio invalido...): el resto puede haber salido.
-     * `red` (timeout o corte de conexion) y `meta_no_disponible` (5xx) son los MAS ambiguos: la red pudo crear la publicacion y
-     * perderse la respuesta, asi que tras editar el texto hay que reconciliar lo viejo (T-20, CA-11).
-     */
-    private const AMBIGUOUS_ERRORS = [null, 'transitorio', 'reintentos_agotados', 'red', 'meta_no_disponible'];
 
     /**
      * Pausas impuestas por la RED (cuota diaria y limites de ritmo transitorios de Meta, YouTube y TikTok): ni «Publicar ahora» ni
@@ -71,7 +64,7 @@ class PostTransitions
 
         $extra = match ($to) {
             PostStatus::Publishing => ['started_at' => now()],
-            PostStatus::Published => ['published_at' => now(), 'error_code' => null, 'error_message' => null, 'next_attempt_at' => null],
+            PostStatus::Published => ['published_at' => now(), 'delivery_uncertain' => false, 'error_code' => null, 'error_message' => null, 'next_attempt_at' => null],
             PostStatus::Draft => ['started_at' => null, 'next_attempt_at' => null],
             default => [],
         };
@@ -110,8 +103,8 @@ class PostTransitions
     }
 
     /**
-     * Atributos de un destino que empieza un intento NUEVO. Si el intento anterior pudo haber salido (referencia/contenedor,
-     * progreso o intentos con un error ambiguo), la prueba de idempotencia NO se pierde: se guarda en `progress.reconcile`
+     * Atributos de un destino que empieza un intento NUEVO. Si algun intento anterior pudo haber salido (referencia/contenedor,
+     * progreso o `delivery_uncertain`, que ningun error posterior borra), la prueba de idempotencia NO se pierde: se guarda en `progress.reconcile`
      * (referencia, progreso, texto y ventana del contenido viejo) y el siguiente claim la consulta en la red ANTES de publicar
      * (revision F3 i3 R1).
      *
@@ -189,6 +182,6 @@ class PostTransitions
     {
         return $target->external_reference !== null
             || (array) ($target->progress ?? []) !== []
-            || ($target->attempts > 0 && in_array($target->error_code, self::AMBIGUOUS_ERRORS, true));
+            || $target->delivery_uncertain;
     }
 }

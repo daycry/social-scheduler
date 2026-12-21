@@ -8,6 +8,7 @@ use App\Connectors\Data\PublishRequest;
 use App\Connectors\Data\PublishResult;
 use App\Connectors\Exceptions\ConnectorException;
 use App\Connectors\Exceptions\PermanentPublishException;
+use App\Connectors\Exceptions\PublishException;
 use App\Connectors\Exceptions\QuotaExceededException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Exceptions\TransientPublishException;
@@ -123,7 +124,7 @@ class PublishPostTarget implements ShouldBeUnique, ShouldQueue
             }
 
             // Idempotencia: si ya hubo un intento (o una referencia externa), la red manda.
-            if ($exhausted || $target->attempts > 1 || $target->external_reference !== null) {
+            if ($exhausted || $target->attempts > 1 || $target->delivery_uncertain || $target->external_reference !== null) {
                 $result = $publisher->findPublished($account, $request);
             }
 
@@ -142,13 +143,23 @@ class PublishPostTarget implements ShouldBeUnique, ShouldQueue
         } catch (QuotaExceededException $e) {
             YouTubeDataService::whileAuthorized($account, fn () => $quota->apply($target, $e, $attempt));
         } catch (PermanentPublishException $e) {
+            $this->rememberDoubt($target, $e);
             YouTubeDataService::whileAuthorized($account, fn () => $outcomes->failed($target, $e->errorCode ?? 'rechazada', $e->getMessage(), $attempt));
         } catch (TransientPublishException|ConnectorException $e) {
+            $this->rememberDoubt($target, $e);
             YouTubeDataService::whileAuthorized($account, fn () => $outcomes->transient($target, $e->getMessage(), $e instanceof TransientPublishException ? $e->errorCode : null, $attempt));
         } catch (Throwable $e) {
             // Inesperado: no se reintenta en caliente (podria duplicar). Queda `publicando` y lo recupera
             // PublishRecovery, que consulta la red antes de volver a publicar.
             Log::error('publish.unexpected_error', ['target_id' => $target->id, 'exception' => $e::class]);
+        }
+    }
+
+    /** Un error que no descarta el envio marca el destino; la marca sobrevive a cualquier error posterior (solo la quita publicar o comprobar). */
+    private function rememberDoubt(PostTarget $target, ConnectorException $e): void
+    {
+        if (! $e instanceof PublishException || $e->mayHaveBeenSent()) {
+            PostTarget::withoutUserScope()->whereKey($target->id)->update(['delivery_uncertain' => true]);
         }
     }
 
@@ -231,7 +242,8 @@ class PublishPostTarget implements ShouldBeUnique, ShouldQueue
                 }
 
                 $exhausted = $target->attempts >= (int) config('publishing.max_attempts', 4);
-                $target->forceFill($exhausted ? ['started_at' => now()] : ['attempts' => $target->attempts + 1, 'started_at' => now()])->save();
+                // El worker murio con el intento abierto: no se sabe si llego a enviar.
+                $target->forceFill(['delivery_uncertain' => true, 'started_at' => now()] + ($exhausted ? [] : ['attempts' => $target->attempts + 1]))->save();
             } else {
                 return null;
             }

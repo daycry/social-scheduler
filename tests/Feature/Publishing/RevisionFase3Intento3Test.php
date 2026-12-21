@@ -112,7 +112,7 @@ test('R1: contenedor viejo que NO salio (FINISHED): la edicion se aplica y se pu
 });
 
 test('R1: intento ambiguo SIN referencia (timeout tras enviar, attempts>0) tambien se reconcilia por el texto viejo', function () {
-    [$post, $target] = i3Scheduled(['attempts' => 1, 'error_code' => 'transitorio']);
+    [$post, $target] = i3Scheduled(['attempts' => 1, 'error_code' => 'transitorio', 'delivery_uncertain' => true]);
     $this->graph->on('GET', '#/media$#', ['data' => [['id' => '19001', 'caption' => 'Texto viejo', 'timestamp' => now()->addHour()->toIso8601String()]]])
         ->on('POST', '#^'.I3_IG.'/media$#', ['id' => 'C_NEW'])->on('POST', '#/media_publish$#', ['id' => '19002']);
 

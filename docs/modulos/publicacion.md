@@ -20,6 +20,10 @@ Un `Post` tiene uno o varios `PostTarget` (uno por cuenta/red). Cada destino se 
 
 `PublishPostTarget` implementa `ShouldBeUnique` por destino y reclama la fila con `lockForUpdate`. Persiste el estado `publicando` **antes** de llamar a la red. Antes de reintentar, o si ya hay referencia externa, llama a `Publisher::findPublished()` y solo publica si la red no tiene constancia. Así un timeout no produce duplicados.
 
+- **Duda sobre un envío** (`post_targets.delivery_uncertain`): se marca cuando un error no descarta que la red recibiera el contenido (`PublishException::mayHaveBeenSent()`: red, 5xx o cualquier código que no conste como previo al envío) o cuando el worker muere publicando. Ningún error posterior la borra (vencida, reconexión…): solo publicar o comprobarlo. Con la marca, «Reintentar», reprogramar o editar guardan en `progress.reconcile` lo que se envió y el siguiente intento lo busca en la red antes de publicar.
+- **Comprobación fallida ≠ no publicada**: si Facebook o YouTube no responden a la búsqueda, o quedan páginas por mirar, el intento es transitorio (`facebook_busqueda_incompleta`, `youtube_busqueda_incompleta`) y no se publica nada. Sin cupo de YouTube se aplaza.
+- **Reels e historias de vídeo de Facebook**: el `video_id` se guarda antes del cierre (`finish`); un reintento consulta y cierra ese mismo vídeo. Un vídeo sin texto se reconoce por no tener descripción y durar lo mismo que el archivo.
+
 Clasificación de errores (`app/Connectors/Exceptions/`):
 
 | Excepción | Efecto |

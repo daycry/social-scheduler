@@ -3,8 +3,9 @@
 namespace App\Services\Studio;
 
 use Illuminate\Validation\ValidationException;
+use Normalizer;
 
-/** Campos `{{nombre}}` de los textos y las celdas de una plantilla. */
+/** Campos `{{nombre}}` de los textos y las celdas de una plantilla. Los nombres se comparan en NFC: una tilde puede venir junta o separada de su letra. */
 final class StudioTemplateFields
 {
     private const FIELD = '/\{\{ *([\p{L}_][\p{L}\p{M}\p{N}_]{0,63}) *\}\}/u';
@@ -25,7 +26,7 @@ final class StudioTemplateFields
         $names = [];
         self::mapTexts($document, function (string $text) use (&$names): string {
             preg_match_all(self::FIELD, $text, $matches);
-            $names += array_fill_keys($matches[1], true);
+            $names += array_fill_keys(array_map(self::name(...), $matches[1]), true);
 
             return $text;
         });
@@ -57,13 +58,14 @@ final class StudioTemplateFields
     public static function substitute(array $document, array $values): array
     {
         $required = self::names($document);
-        $provided = array_keys($values);
-        if (array_diff($required, $provided) !== [] || array_diff($provided, $required) !== []) {
+        $provided = array_map(self::name(...), array_keys($values));
+        if (count(array_unique($provided)) !== count($provided) || array_diff($required, $provided) !== [] || array_diff($provided, $required) !== []) {
             self::reject('Indica todos y solo los campos de la plantilla: '.implode(', ', $required).'.');
         }
+        $values = array_combine($provided, $values);
         self::ensureExpansionFits($document, $values);
 
-        return self::mapTexts($document, fn (string $text) => preg_replace_callback(self::FIELD, fn (array $match) => $values[$match[1]], $text));
+        return self::mapTexts($document, fn (string $text) => preg_replace_callback(self::FIELD, fn (array $match) => $values[self::name($match[1])], $text));
     }
 
     /**
@@ -79,7 +81,7 @@ final class StudioTemplateFields
             $characters = mb_strlen($text);
             preg_match_all(self::FIELD, $text, $matches);
             foreach ($matches[0] as $index => $token) {
-                $size = $sizes[$matches[1][$index]];
+                $size = $sizes[self::name($matches[1][$index])];
                 $characters += $size['characters'] - mb_strlen($token);
                 $bytes += $size['bytes'] - strlen($token);
             }
@@ -115,6 +117,11 @@ final class StudioTemplateFields
         }
 
         return $document;
+    }
+
+    private static function name(int|string $name): string
+    {
+        return Normalizer::normalize((string) $name, Normalizer::FORM_C);
     }
 
     private static function reject(string $message): never

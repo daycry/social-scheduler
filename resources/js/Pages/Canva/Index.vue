@@ -5,6 +5,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import ResourceField from '@/Components/ResourceField.vue';
+import UnsavedGuard from '@/Components/UnsavedGuard.vue';
 import PdfAsset from '@/Components/PdfAsset.vue';
 import InfoNote from '@/Components/InfoNote.vue';
 import { providePickerUploads } from '@/Composables/useResourceUploads';
@@ -14,7 +15,7 @@ import { studioRequest } from '@/Studio/api';
 import { useConfirm } from '@/Composables/useConfirm';
 
 const ask = useConfirm();
-providePickerUploads();
+const { uploading } = providePickerUploads();
 
 const props = defineProps({ brand: Object, canva: Object, focus: { type: String, default: null } });
 
@@ -671,5 +672,9 @@ onMounted(() => {
                 </section>
             </template>
         </div>
+        <UnsavedGuard
+            :transferring="uploading"
+            transfer-warning="Hay archivos subiendo a Recursos. Si sales ahora, se cancelarán."
+        />
     </AuthenticatedLayout>
 </template>

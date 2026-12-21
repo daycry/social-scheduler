@@ -125,6 +125,24 @@ test('un lote que falla entero no pierde la recarga pendiente ni deja a la vista
     assert.match(view.text(), /Recurso o carpeta no disponible/);
 });
 
+test('un lote que falla con un 500 hace la recarga que quedó pendiente mientras se enviaba', async t => {
+    const answer = Promise.withResolvers();
+    const calls = mockApi(t, { 'brands.resources.batch': () => answer.promise, 'brands.resources.index': { media: [asset('a', 'a.png'), asset('n', 'nueva.png')], folders, imports: [], has_more: false, next_cursor: null } });
+    const view = await open(t, [asset('a', 'a.png')]);
+    await view.click('Seleccionar a.png');
+    await view.click('Quitar de esta marca');
+    await view.click(view.button('Confirmar', dialog()));
+    const sort = [...view.all('select')].find(node => [...node.options].some(option => option.value === 'name'));
+    const before = sort.value;
+    await view.fill(sort, 'name');
+    await view.fill(sort, before);
+    assert.equal(calls.some(call => call.name === 'brands.resources.index'), false);
+    answer.resolve({ status: 500, results: [{ id: 'a', status: 500, reason: 'Error interno al procesar el archivo.' }], succeeded: 0, failed: 1 });
+    await settle(12);
+    assert.equal(calls.filter(call => call.name === 'brands.resources.index').length, 1);
+    assert.ok(view.button('Seleccionar nueva.png'));
+});
+
 test('las vistas previas pendientes se consultan por archivo y una nueva reinicia los intentos', async t => {
     const requests = [];
     mockApi(t, { recursos: ({ url }) => { requests.push(url); return { media: [asset('b', 'b.png')] }; } });

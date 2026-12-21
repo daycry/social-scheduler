@@ -48,3 +48,15 @@ test('las importaciones que ya conoce el servidor se ven con su motivo y se pued
     assert.deepEqual(calls.filter((call) => call.method === 'DELETE').map((call) => call.url), ['/media.destroy/i2']);
     assert.equal(document.querySelectorAll('[data-testid="media-import-item"]').length, 1);
 });
+
+test('una importación descartada no reaparece con una recarga pedida antes', async t => {
+    const refreshed = Promise.withResolvers();
+    mockApi(t, { 'brands.resources.index': () => refreshed.promise });
+    const broken = { ...pending, status: 'invalido', error: 'El servidor respondió 404.', folder_id: null };
+    const view = await open(t, pageProps([broken]));
+    await view.fill('select[id$="-sort"]', 'name');
+    await view.click('Descartar');
+    refreshed.resolve({ media, folders, imports: [broken], next_cursor: null });
+    await settle(12);
+    assert.equal(view.find('[data-testid="media-import-item"]'), null);
+});

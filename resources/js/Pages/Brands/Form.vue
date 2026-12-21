@@ -5,6 +5,7 @@ import InputLabel from '@/Components/InputLabel.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import ResourceField from '@/Components/ResourceField.vue';
+import UnsavedGuard from '@/Components/UnsavedGuard.vue';
 import { useChosenAssets } from '@/Composables/useChosenAssets';
 import { providePickerUploads } from '@/Composables/useResourceUploads';
 import { Head, useForm } from '@inertiajs/vue3';
@@ -19,7 +20,7 @@ const form = useForm({
 });
 
 const { assetOf, choose } = useChosenAssets(() => (props.avatar ? [props.avatar] : []));
-providePickerUploads();
+const { uploading } = providePickerUploads();
 
 const submit = () => {
     if (props.brand) {
@@ -84,9 +85,13 @@ const submit = () => {
                                 : 'Podrás elegir su imagen al editarla: cada marca tiene sus propios Recursos.'
                         }}</p>
                     </div>
-                    <PrimaryButton :disabled="form.processing">Guardar</PrimaryButton>
+                    <PrimaryButton :disabled="form.processing || uploading">Guardar</PrimaryButton>
                 </form>
             </div>
         </div>
+        <UnsavedGuard
+            :transferring="uploading"
+            transfer-warning="Hay archivos subiendo a Recursos. Si sales ahora, se cancelarán."
+        />
     </AuthenticatedLayout>
 </template>

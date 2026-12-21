@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { load, settle, visitPage } from './support/inertia-app.mjs';
+import { inertia, load, settle, visitPage, window } from './support/inertia-app.mjs';
 import { mockApi } from './support/composer.mjs';
 
 // SmartLinks, Sitios, el avatar de la marca y Canva eligen archivos con el mismo selector de Recursos (N-RE-15).
@@ -108,3 +108,29 @@ test('Canva envía el archivo elegido en Recursos', async t => {
     await view.submit(view.button('Enviar a Canva').closest('form'));
     assert.deepEqual(calls.find(call => call.name === 'canva.uploads.store').body, { media_id: 'v1' });
 });
+
+for (const [name, options, field] of [
+    ['la edición de la marca', () => ({ page: modules.brand.default, routeName: 'brands.edit', props: { brand: { ...brand, description: '' }, avatar: null } }), 'Imagen de la marca'],
+    ['Canva', () => ({ page: modules.canva.default, routeName: 'canva.index', routeParams: { brand: 'marca-1' }, props: { brand, focus: null, canva: { configured: true, connected: true, status: 'active', jobs: [], features: [{ key: 'send', label: 'Enviar', available: true, reason: null }] } } }), 'Archivo de Recursos'],
+]) {
+    test(`salir de ${name} con una subida del selector en curso pregunta antes de cancelarla`, async t => {
+        const upload = Promise.withResolvers();
+        mockApi(t, { 'canva.designs.index': { items: [], continuation: null }, 'brands.resources.index': page(), 'brands.resources.upload': () => upload.promise });
+        const view = await visitPage(t, { modules, ...options() });
+        await view.click(inside(view, field, 'Elegir de Recursos'));
+        await settle(12);
+        const input = document.querySelector('dialog input[type="file"]');
+        Object.defineProperty(input, 'files', { value: [new File(['a'], 'b.png', { type: 'image/png' })] });
+        input.dispatchEvent(new window.Event('change', { bubbles: true }));
+        await settle();
+        const save = view.button('Guardar');
+        if (save) assert.equal(save.disabled, true);
+        inertia.router.visit('/dashboard');
+        await settle();
+        assert.match(document.querySelector('[data-testid="unsaved-guard"]')?.textContent ?? '', /archivos subiendo/);
+        assert.equal(view.requests.length, 0);
+        upload.resolve({ status: 422, message: 'No' });
+        await settle();
+        if (save) assert.equal(save.disabled, false);
+    });
+}

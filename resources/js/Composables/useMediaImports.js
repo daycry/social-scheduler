@@ -25,7 +25,10 @@ export function useMediaImports({ onReady, destination = () => ({}) }) {
     let alive = true;
 
     const tracked = (id) => items.value.some((item) => item.id === id);
+    // Una recarga pedida antes de quitarla aún puede traerla.
+    const dropped = new Set();
     const drop = (id) => {
+        dropped.add(id);
         items.value = items.value.filter((item) => item.id !== id);
     };
 
@@ -67,7 +70,7 @@ export function useMediaImports({ onReady, destination = () => ({}) }) {
     /** Añade a la lista las importaciones en curso o fallidas que ya conoce el servidor. */
     function track(assets) {
         for (const asset of assets) {
-            if (tracked(asset.id)) continue;
+            if (tracked(asset.id) || dropped.has(asset.id)) continue;
             items.value.push({
                 id: asset.id, name: asset.name, bytes: asset.bytes ?? 0, total: asset.total ?? null, status: asset.status, error: asset.error,
                 folder_id: asset.folder_id ?? null, startedAt: Date.parse(asset.created_at) || Date.now(), stalled: false, cancelling: false, failures: 0,

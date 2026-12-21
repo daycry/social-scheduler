@@ -46,10 +46,10 @@ async function importFile(event) {
     error.value = ''; warnings.value = [];
     const request = ++generation;
     try {
-        if (file.size > CAPTION_LIMITS.importBytes || !/\.(?:srt|vtt)$/i.test(file.name)) throw new Error('Elige un archivo SRT o VTT de hasta512KiB.');
+        if (file.size > CAPTION_LIMITS.importBytes || !/\.(?:srt|vtt)$/i.test(file.name)) throw new Error('Elige un archivo SRT o VTT de hasta 512 KiB.');
         const bytes = await file.arrayBuffer();
         if (request !== generation) return;
-        if (bytes.byteLength > CAPTION_LIMITS.importBytes) throw new Error('El archivo supera512KiB.');
+        if (bytes.byteLength > CAPTION_LIMITS.importBytes) throw new Error('El archivo supera los 512 KiB.');
         const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes), format = /\.vtt$/i.test(file.name) ? 'vtt' : 'srt';
         const parsed = parseCaptionFile(text, format);
         await apply({ action: 'import', format, text, mode: mode.value });

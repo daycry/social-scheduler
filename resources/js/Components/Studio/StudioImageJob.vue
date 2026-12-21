@@ -1,67 +1,58 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { usePolling } from '@/Composables/usePolling';
 import { studioRequest } from '@/Studio/api';
 
 const props = defineProps({ brandId: String, sourceId: String, sourceName: String, requestToken: Number });
 const emit = defineEmits(['busy', 'ready', 'add', 'close']);
 const job = ref(null);
 const error = ref('');
-const paused = ref(false);
+const stopped = ref(false); // un error detiene la consulta hasta que se pide otra vez
 const requesting = ref(false);
 const status = computed(() => job.value?.status === 'ready' ? 'Imagen sin fondo preparada.' : job.value?.status === 'failed' ? 'No se ha podido quitar el fondo.' : job.value?.status === 'processing' ? 'Separando el sujeto y el fondo…' : 'Imagen en cola para quitar el fondo…');
 let disposed = false;
 let generation = 0;
-let timer;
-let controller;
-let startedAt = 0;
 
-function stop() { clearTimeout(timer); controller?.abort(); }
+const waiting = computed(() => ['queued', 'processing'].includes(job.value?.status) || (job.value?.status === 'ready' && !job.value.output_asset));
+const { exhausted, restart } = usePolling(() => waiting.value && !stopped.value, check, { initialDelay: 1500, maxDelay: 10000, maxAttempts: 35 });
+const paused = computed(() => stopped.value || exhausted.value);
+
 function accept(result) {
     job.value = result;
     if (result.status === 'ready') {
-        if (!result.output_asset) { error.value = 'El trabajo terminó sin un archivo disponible. Vuelve a consultar el resultado.'; paused.value = true; return; }
+        if (!result.output_asset) { error.value = 'El trabajo terminó sin un archivo disponible. Vuelve a consultar el resultado.'; stopped.value = true; return; }
         emit('ready', result.output_asset); emit('busy', false);
     } else if (result.status === 'failed') {
         error.value = result.error || 'No se pudo procesar esta imagen. El original se conserva.';
         emit('busy', false);
     }
 }
-async function check(token) {
-    if (disposed || token !== generation || !job.value || requesting.value) return;
-    if (performance.now() - startedAt > 5 * 60 * 1000) { paused.value = true; return; }
-    requesting.value = true; controller = new AbortController();
+async function check(signal) {
     try {
-        const response = await fetch(route('studio.image-jobs.show', { brand: props.brandId, job: job.value.id }), { credentials: 'same-origin', headers: { Accept: 'application/json' }, signal: controller.signal });
-        const result = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(result.message || 'No se pudo consultar el trabajo de imagen.');
-        if (disposed || token !== generation) return;
-        accept(result.job);
-        if (['queued', 'processing'].includes(result.job.status)) timer = setTimeout(() => check(token), 1500);
-    } catch (e) { if (!disposed && token === generation && e.name !== 'AbortError') { error.value = e.message; paused.value = true; } }
-    finally { if (!disposed && token === generation) requesting.value = false; }
+        const result = await studioRequest('GET', route('studio.image-jobs.show', { brand: props.brandId, job: job.value.id }), undefined, { signal });
+        if (!signal.aborted) accept(result.job);
+    } catch (e) {
+        if (!signal.aborted) { error.value = e.message; stopped.value = true; }
+    }
 }
 async function begin() {
-    stop();
     const token = ++generation;
-    job.value = null; error.value = ''; paused.value = false; requesting.value = true;
+    job.value = null; error.value = ''; stopped.value = false; requesting.value = true;
     emit('busy', true);
     try {
         const result = await studioRequest('POST', route('studio.image-jobs.store', props.brandId), { media_id: props.sourceId, operation: 'remove_background' });
         if (disposed || token !== generation) return;
         accept(result.job);
-        startedAt = performance.now();
-        if (['queued', 'processing'].includes(result.job.status)) timer = setTimeout(() => check(token), 1500);
     } catch (e) { if (!disposed && token === generation) { error.value = e.message; emit('busy', false); } }
     finally { if (!disposed && token === generation) requesting.value = false; }
 }
 function resume() {
-    if (requesting.value || !job.value) return;
-    error.value = ''; paused.value = false; startedAt = performance.now();
-    check(generation);
+    error.value = ''; stopped.value = false;
+    restart();
 }
-function close() { stop(); generation++; emit('busy', false); emit('close'); }
+function close() { generation++; job.value = null; emit('busy', false); emit('close'); }
 watch(() => [props.sourceId, props.requestToken], () => { if (props.sourceId) begin(); }, { immediate: true });
-onBeforeUnmount(() => { disposed = true; generation++; stop(); });
+onBeforeUnmount(() => { disposed = true; generation++; });
 </script>
 
 <template>
@@ -92,7 +83,7 @@ onBeforeUnmount(() => { disposed = true; generation++; stop(); });
             >La consulta automática se ha detenido. El trabajo puede continuar en el servidor; puedes volver a consultar
             sin crear otro.</p
         >
-        <button v-if="paused && job" type="button" class="btn-secondary text-xs" :disabled="requesting" @click="resume"
+        <button v-if="paused && job" type="button" class="btn-secondary text-xs" @click="resume"
             >Volver a consultar imagen</button
         >
         <template v-if="job?.status === 'ready' && job.output_asset">

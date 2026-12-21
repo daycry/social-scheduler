@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createDateFormatter, createZonedDateFormatter } from '../../resources/js/lib/format.js';
+import { createDateFormatter, createZonedDateFormatter, endOfDay } from '../../resources/js/lib/format.js';
 
 const options = { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' };
 
@@ -52,4 +52,11 @@ test('the shared row formatter caches constructors independently per zone', t =>
     assert.equal(format(at, 'Invalid/Zone'), '17/11/2026, 20:30');
     assert.equal(format(at, 'Invalid/Zone'), '17/11/2026, 20:30');
     assert.equal(constructors.mock.callCount(), 5);
+});
+
+test('el final del día se calcula en la zona de la marca, también en los cambios de hora', () => {
+    assert.equal(endOfDay('2026-12-20', 'Europe/Madrid'), '2026-12-20T22:59:59.000Z');
+    assert.equal(endOfDay('2026-03-29', 'Europe/Madrid'), '2026-03-29T21:59:59.000Z');
+    assert.equal(endOfDay('2026-10-25', 'Europe/Madrid'), '2026-10-25T22:59:59.000Z');
+    assert.equal(endOfDay('2026-12-20', 'America/Los_Angeles'), '2026-12-21T07:59:59.000Z');
 });

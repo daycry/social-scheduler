@@ -98,7 +98,16 @@ function backupSandbox(string $password = 'clave-secreta-xyz'): array
     file_put_contents("$root/pass", "frase\n");
     // El mysqldump falso guarda una copia del fichero de opciones (para comprobar el escapado) y vuelca SQL.
     file_put_contents("$root/bin/mysqldump", "#!/bin/sh\ncp \"\${1#--defaults-extra-file=}\" \"\$FAKE_CNF\"\necho 'CREATE TABLE t (id int);'\n");
-    file_put_contents("$root/bin/mysql", "#!/bin/sh\ncase \"\$*\" in *information_schema*) echo 0;; *) cat > \"\$FAKE_OUT\";; esac\n");
+    // mysql falso: cuenta las tablas de FAKE_TABLES (una por linea, `BASE TABLE nombre` o `VIEW nombre`), genera sus DROP y guarda el SQL que recibe.
+    file_put_contents("$root/bin/mysql", <<<'SH'
+#!/bin/sh
+cp "${1#--defaults-extra-file=}" "$FAKE_CNF"
+case "$*" in
+  *"SELECT COUNT"*) if [ -f "$FAKE_TABLES" ]; then grep -c . "$FAKE_TABLES"; else echo 0; fi ;;
+  *"CONCAT('DROP"*) [ "${FAIL_DROP_LIST:-0}" = 0 ] || exit 1; sed -e 's/^BASE TABLE \(.*\)$/DROP TABLE IF EXISTS `\1`;/' -e 's/^VIEW \(.*\)$/DROP VIEW IF EXISTS `\1`;/' "$FAKE_TABLES" ;;
+  *) cat >> "$FAKE_OUT" ;;
+esac
+SH);
     // rclone falso: solo admite `copyto origen destino` (2 posicionales tras el subcomando), como el real; registra cada llamada.
     file_put_contents("$root/bin/rclone", <<<'SH'
 #!/bin/sh
@@ -116,7 +125,7 @@ SH);
 
     return ['root' => $root, 'env' => [
         'APP_DIR' => "$root/app", 'BACKUP_PASSFILE' => "$root/pass", 'MYSQLDUMP_BIN' => "$root/bin/mysqldump", 'MYSQL_BIN' => "$root/bin/mysql",
-        'FAKE_OUT' => "$root/restored.sql", 'FAKE_CNF' => "$root/cnf.copy", 'FAKE_RCLONE_LOG' => "$root/rclone.log", 'FAKE_RCLONE_DEST' => "$root/remote",
+        'FAKE_OUT' => "$root/restored.sql", 'FAKE_CNF' => "$root/cnf.copy", 'FAKE_TABLES' => "$root/tables", 'FAKE_RCLONE_LOG' => "$root/rclone.log", 'FAKE_RCLONE_DEST' => "$root/remote",
         'PATH' => "$root/bin".PATH_SEPARATOR.getenv('PATH'),
     ]];
 }
@@ -215,14 +224,119 @@ it('--db-only usa una marca aparte y no pisa la del respaldo completo', function
     File::deleteDirectory($root);
 });
 
-it('escapa comillas y barras invertidas de la contrasena en el fichero de opciones de MySQL', function () {
+it('backup.sh y restore.sh escapan igual comillas y barras invertidas de la contrasena en el fichero de opciones de MySQL (N-PR-02)', function () {
     needsBash();
     ['root' => $root, 'env' => $env] = backupSandbox('pa"ss\\w');
 
     $r = Process::env($env)->run(['bash', base_path('deploy/backup/backup.sh'), '--db-only']);
     expect($r->successful())->toBeTrue($r->errorOutput());
+    $written = file_get_contents("$root/cnf.copy");
+    expect($written)->toContain('password="pa\\"ss\\\\w"');
 
-    expect(file_get_contents("$root/cnf.copy"))->toContain('password="pa\\"ss\\\\w"');
+    unlink("$root/cnf.copy");
+    $db = "$root/app/storage/backups/".parse_ini_file("$root/app/storage/backups/last-db-backup")['db'];
+    $restore = Process::env($env)->run(['bash', base_path('deploy/backup/restore.sh'), '--db', $db, '--yes']);
+    expect($restore->successful())->toBeTrue($restore->errorOutput())
+        ->and(file_get_contents("$root/cnf.copy"))->toBe($written);
+
+    File::deleteDirectory($root);
+});
+
+it('restore.sh --force vacia la BD antes de importar, y solo tras verificar el HMAC (N-PR-04)', function () {
+    needsBash();
+    ['root' => $root, 'env' => $env] = backupSandbox();
+    Process::env($env)->run(['bash', base_path('deploy/backup/backup.sh'), '--db-only'])->throw();
+    $db = "$root/app/storage/backups/".parse_ini_file("$root/app/storage/backups/last-db-backup")['db'];
+    file_put_contents("$root/tables", "BASE TABLE t\nBASE TABLE creada_por_el_despliegue\nVIEW resumen\n");
+    $restore = fn (array $extra, string ...$args) => Process::env($extra + $env)->run(['bash', base_path('deploy/backup/restore.sh'), '--db', $db, '--yes', ...$args]);
+
+    // Sin --force, una BD con tablas no se toca.
+    expect($restore([])->successful())->toBeFalse()->and(file_exists("$root/restored.sql"))->toBeFalse();
+
+    // Si no se puede saber que borrar, no se importa encima.
+    expect($restore(['FAIL_DROP_LIST' => '1'], '--force')->successful())->toBeFalse()->and(file_exists("$root/restored.sql"))->toBeFalse();
+
+    $ok = $restore([], '--force');
+    expect($ok->successful())->toBeTrue($ok->errorOutput());
+    $sql = file_get_contents("$root/restored.sql");
+    expect($sql)->toContain('SET FOREIGN_KEY_CHECKS=0', 'DROP TABLE IF EXISTS `t`', 'DROP TABLE IF EXISTS `creada_por_el_despliegue`', 'DROP VIEW IF EXISTS `resumen`')
+        ->and(strpos($sql, 'DROP VIEW'))->toBeLessThan(strpos($sql, 'CREATE TABLE t'));
+
+    // Un respaldo alterado no llega a vaciar nada.
+    unlink("$root/restored.sql");
+    file_put_contents($db, 'x', FILE_APPEND);
+    expect($restore([], '--force')->successful())->toBeFalse()->and(file_exists("$root/restored.sql"))->toBeFalse();
+
+    File::deleteDirectory($root);
+});
+
+it('un fichero que cambia durante la copia avisa sin tirar el respaldo; un error real de tar si lo tira (N-PR-05)', function () {
+    needsBash();
+    ['root' => $root, 'env' => $env] = backupSandbox();
+    // tar falso: hace la copia de verdad y termina con el codigo pedido (1 = algun fichero cambio mientras se leia; 2 = error).
+    file_put_contents("$root/bin/tar", "#!/bin/sh\n/usr/bin/tar \"\$@\" || exit \$?\nexit \"\${TAR_EXIT:-0}\"\n");
+    chmod("$root/bin/tar", 0755);
+
+    $changed = Process::env($env + ['TAR_EXIT' => '1'])->run(['bash', base_path('deploy/backup/backup.sh')]);
+    expect($changed->successful())->toBeTrue($changed->errorOutput())
+        ->and($changed->errorOutput())->toContain('cambio mientras se copiaba')
+        ->and(file_exists("$root/app/storage/backups/last-backup"))->toBeTrue();
+
+    File::deleteDirectory("$root/app/storage/backups");
+    $broken = Process::env($env + ['TAR_EXIT' => '2'])->run(['bash', base_path('deploy/backup/backup.sh')]);
+    expect($broken->successful())->toBeFalse()
+        ->and(file_exists("$root/app/storage/backups/last-backup"))->toBeFalse();
+
+    File::deleteDirectory($root);
+});
+
+it('la copia de storage/app deja fuera el modelo descargable y los temporales, y conserva lo demas (N-PR-05)', function () {
+    needsBash();
+    ['root' => $root, 'env' => $env] = backupSandbox();
+    $files = [
+        'private/studio-models/isnet.onnx' => false,
+        'private/studio-audio-probe/a.bin' => false,
+        'exports-tmp/1-2.zip.part' => false,
+        'private/studio-exports/1/2/uuid/work/lease.json' => false,
+        'private/studio-exports/1/2/uuid/salida.mp4' => true,
+        'private/media/1/foto.jpg' => true,
+        'private/media/1/work/nota.txt' => true,
+    ];
+    foreach (array_keys($files) as $file) {
+        File::ensureDirectoryExists(dirname("$root/app/storage/app/$file"));
+        file_put_contents("$root/app/storage/app/$file", 'x');
+    }
+
+    Process::env($env)->run(['bash', base_path('deploy/backup/backup.sh')])->throw();
+    $media = "$root/app/storage/backups/".parse_ini_file("$root/app/storage/backups/last-backup")['media'];
+    Process::env($env)->run(['bash', base_path('deploy/backup/restore.sh'), '--media', $media, '--media-target', "$root/out", '--yes'])->throw();
+
+    foreach ($files as $file => $kept) {
+        expect(file_exists("$root/out/$file"))->toBe($kept, $file);
+    }
+
+    File::deleteDirectory($root);
+});
+
+it('un respaldo no borra los parciales de otro en marcha ni, con BACKUP_KEEP_DAYS=1, su propia copia (N-PR-06, N-PR-07)', function () {
+    needsBash();
+    ['root' => $root, 'env' => $env] = backupSandbox();
+    $dir = "$root/app/storage/backups";
+    File::makeDirectory($dir);
+    file_put_contents("$dir/db-20200101T000000Z.sql.gz.enc.part", 'otro respaldo en marcha');
+    file_put_contents("$dir/db-20200101T000000Z.sql.gz.enc", 'viejo');
+    touch("$dir/db-20200101T000000Z.sql.gz.enc", time() - 7200);
+    // La copia de media tarda: el volcado de la BD de este mismo respaldo ya tiene mas de un minuto cuando toca rotar.
+    file_put_contents("$root/bin/tar", "#!/bin/sh\n/usr/bin/tar \"\$@\"\ntouch -d '5 minutes ago' \"\$APP_DIR\"/storage/backups/db-*.enc\n");
+    chmod("$root/bin/tar", 0755);
+
+    $r = Process::env($env + ['BACKUP_KEEP_DAYS' => '1'])->run(['bash', base_path('deploy/backup/backup.sh')]);
+    expect($r->successful())->toBeTrue($r->errorOutput())
+        ->and(file_exists("$dir/db-20200101T000000Z.sql.gz.enc.part"))->toBeTrue()
+        ->and(file_exists("$dir/db-20200101T000000Z.sql.gz.enc"))->toBeFalse();
+    $marker = parse_ini_file("$dir/last-backup");
+    expect(file_exists("$dir/".$marker['db']))->toBeTrue()
+        ->and(file_exists("$dir/".$marker['media']))->toBeTrue();
 
     File::deleteDirectory($root);
 });

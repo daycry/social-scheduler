@@ -5,7 +5,7 @@
 #   bash deploy/backup/restore.sh --media media-....tar.gz.enc [--media-target DIR]
 #
 # Variables: APP_DIR, ENV_FILE, BACKUP_PASSFILE (la misma frase que cifro el respaldo), MYSQL_BIN (por defecto: mysql).
-# Por seguridad la BD de destino debe estar VACIA (--force para sobrescribir). Sin --yes pide escribir "restaurar".
+# Por seguridad la BD de destino debe estar VACIA; con --force se borran antes TODAS sus tablas y vistas. Sin --yes pide escribir "restaurar".
 # Para probar sin tocar produccion: ENV_FILE con una BD de pruebas y --media-target en una carpeta temporal.
 set -euo pipefail
 umask 077
@@ -47,8 +47,9 @@ env_get() {
     value="${value%\"}"; value="${value#\"}"; value="${value%\'}"; value="${value#\'}"
     printf '%s' "$value"
 }
+# Igual que en backup.sh: dentro de comillas dobles de un fichero de opciones de MySQL se escapan \ y ".
 cnf_escape() {
-    local v="${1//\/\\}"
+    local v="${1//\\/\\\\}"
     printf '%s' "${v//\"/\\\"}"
 }
 HMAC_KEY="$({ printf 'backup-hmac-v1:'; cat "$BACKUP_PASSFILE"; } | openssl dgst -sha256 -r | cut -d' ' -f1 | tr -d '\r')"
@@ -99,6 +100,12 @@ if [ -n "$DB" ]; then
     if [ "${tables:-0}" != "0" ] && [ "$FORCE" -ne 1 ]; then
         echo "!! La BD de destino no esta vacia ($tables tablas). Vaciala o usa --force." >&2
         exit 1
+    fi
+    if [ "${tables:-0}" != "0" ]; then
+        # El volcado solo recrea las tablas que contiene: las que creo un despliegue fallido quedarian y `migrate` fallaria al repetirlo.
+        echo "-> vaciando la BD ($tables tablas)"
+        mysql_run -N -e "SELECT CONCAT('DROP ', IF(table_type = 'VIEW', 'VIEW', 'TABLE'), ' IF EXISTS \`', REPLACE(table_name, '\`', '\`\`'), '\`;') FROM information_schema.tables WHERE table_schema = DATABASE()" "$(env_get DB_DATABASE)" > "$WORK/drops.sql"
+        { echo "SET FOREIGN_KEY_CHECKS=0;"; cat "$WORK/drops.sql"; } | mysql_run "$(env_get DB_DATABASE)"
     fi
     echo "-> restaurando la BD"
     decrypt < "$DB" | gunzip -c | mysql_run "$(env_get DB_DATABASE)"

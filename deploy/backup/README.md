@@ -5,7 +5,7 @@ Sin respaldos, perder el VPS o la BD borra publicaciones, cuentas y tokens cifra
 | Fichero | Qué hace |
 |---|---|
 | `backup.sh` | `mysqldump` + copia de `storage/app`, ambos comprimidos y **cifrados** (AES-256-CBC, PBKDF2 de 600000 iteraciones) con una frase que vive fuera del repo; copia opcional a un destino externo; rotación local |
-| `restore.sh` | Descifra y restaura sobre una BD **vacía** (con confirmación explícita) y/o `storage/app` |
+| `restore.sh` | Descifra y restaura sobre una BD **vacía** (con confirmación explícita; `--force` la vacía antes) y/o `storage/app` |
 | `php artisan app:backup-verify` | Falla (exit 1) si el último respaldo falta, está incompleto o tiene más de 26 h (`BACKUP_MAX_AGE_HOURS`) |
 
 ## Configuración [VPS]
@@ -25,9 +25,11 @@ Sin respaldos, perder el VPS o la BD borra publicaciones, cuentas y tokens cifra
 
 Variables del script (`backup.sh --help`): `BACKUP_DIR` (por defecto `storage/backups`, fuera de `storage/app`), `BACKUP_KEEP_DAYS` (14), `MYSQLDUMP_BIN`, `ENV_FILE`. La contraseña de la BD se lee de `.env` y pasa a `mysqldump` por un fichero temporal `600`; los scripts no la imprimen ni la registran.
 
+**Qué no se copia de `storage/app`:** el modelo de quitar fondo (`private/studio-models`, ~170 MiB; se vuelve a descargar con `python scripts/studio/setup-runtime.py --download-model`) y los temporales (`exports-tmp`, `private/studio-audio-probe` y las carpetas `work` de las exportaciones del Estudio). Si un fichero cambia mientras se copia, el respaldo avisa y sigue; un error de lectura sí lo detiene.
+
 ## Rotación
 
-- **Local:** `backup.sh` borra los `db-*.enc` y `media-*.enc` con más de `BACKUP_KEEP_DAYS` días (14). El destino que es una ruta se poda igual.
+- **Local:** `backup.sh` borra los `db-*.enc` y `media-*.enc` con más de `BACKUP_KEEP_DAYS` días (14), nunca los de la copia que acaba de hacer. El destino que es una ruta se poda igual.
 - **Remoto (R2/S3/B2/rsync):** no se borra desde el script (una clave de solo escritura no debe poder borrar). Pon una regla de ciclo de vida en el bucket: p. ej. 30 días de diarios; guarda un mensual 12 meses copiándolo a otro prefijo.
 - **Integridad:** cada fichero cifrado lleva un `.hmac` (HMAC-SHA256 con una subclave derivada de la frase; CBC solo no autentica). `restore.sh` lo verifica **antes** de descifrar y se niega si no coincide (fichero alterado, corrupto o frase equivocada). Un fichero sin `.hmac` tampoco se restaura.
 - **Marcas de frescura:** `last-backup` (respaldo completo; es la que mira `app:backup-verify`) se escribe **solo cuando todo, incluida la copia externa, ha ido bien**; si la copia externa falla, `backup.sh` sale con código distinto de 0 y `app:backup-verify` acaba avisando por antigüedad. `backup.sh --db-only` (volcado previo de `deploy.sh`) escribe su propia marca `last-db-backup` y no pisa la del completo.
@@ -38,7 +40,7 @@ Variables del script (`backup.sh --help`): `BACKUP_DIR` (por defecto `storage/ba
 ```bash
 export BACKUP_PASSFILE=$HOME/.backup-passphrase
 # 1. Trae los ficheros del destino externo (rclone copyto / rsync / cp) a una carpeta local.
-# 2. BD vacía (la restauración se niega si tiene tablas; --force para sobrescribir) y el mismo APP_KEY en .env.
+# 2. BD vacía (la restauración se niega si tiene tablas; --force borra antes TODAS sus tablas y vistas) y el mismo APP_KEY en .env.
 bash deploy/backup/restore.sh --db db-AAAAMMDDTHHMMSSZ.sql.gz.enc --media media-AAAAMMDDTHHMMSSZ.tar.gz.enc
 php artisan migrate --force && php artisan app:health
 ```

@@ -86,7 +86,8 @@ case "$(env_get DB_CONNECTION)" in
 esac
 
 WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"; rm -f "$BACKUP_DIR"/*.part' EXIT
+# Solo los parciales propios: el diario y el previo al despliegue pueden coincidir en la misma carpeta.
+trap 'rm -rf "$WORK"; rm -f "$BACKUP_DIR/$DB_FILE.part" "$BACKUP_DIR/$MEDIA_FILE.part"' EXIT
 # La contrasena viaja en un fichero 600 temporal, no en la linea de comandos (se veria en `ps`).
 {
     echo "[client]"
@@ -103,6 +104,21 @@ encrypt() { openssl enc -aes-256-cbc -pbkdf2 -iter "$KDF_ITER" -salt -pass "file
 HMAC_KEY="$({ printf 'backup-hmac-v1:'; cat "$BACKUP_PASSFILE"; } | openssl dgst -sha256 -r | cut -d' ' -f1 | tr -d '\r')"
 write_hmac() { openssl dgst -sha256 -mac HMAC -macopt "hexkey:$HMAC_KEY" -r < "$1" | cut -d' ' -f1 | tr -d '\r' > "$1.hmac"; }
 
+# storage/app sin lo que se vuelve a descargar (el modelo de quitar fondo) ni los temporales. tar sale con 1 si un fichero cambia
+# mientras lo lee (la app sigue en marcha): la copia vale y se avisa. Con 2 o mas la copia no es fiable y el respaldo falla.
+media_tar() {
+    local code=0
+    tar -C "$APP_DIR/storage/app" \
+        --exclude='./private/studio-models' --exclude='./private/studio-audio-probe' \
+        --exclude='./private/studio-exports/*/*/*/work' --exclude='./exports-tmp' \
+        -cf - . || code=$?
+    if [ "$code" -eq 1 ]; then
+        echo "!! Algun fichero de storage/app cambio mientras se copiaba: esa copia puede llevarlo a medias." >&2
+        return 0
+    fi
+    return "$code"
+}
+
 echo "-> volcado de la BD -> $DB_FILE"
 "$MYSQLDUMP_BIN" --defaults-extra-file="$WORK/my.cnf" --single-transaction --quick --routines --no-tablespaces     "$(env_get DB_DATABASE)" | gzip -c | encrypt > "$BACKUP_DIR/$DB_FILE.part"
 mv "$BACKUP_DIR/$DB_FILE.part" "$BACKUP_DIR/$DB_FILE"
@@ -111,7 +127,7 @@ files=("$BACKUP_DIR/$DB_FILE" "$BACKUP_DIR/$DB_FILE.hmac")
 
 if [ "$DB_ONLY" -eq 0 ]; then
     echo "-> copia de storage/app -> $MEDIA_FILE"
-    tar -C "$APP_DIR/storage/app" -cf - . | gzip -c | encrypt > "$BACKUP_DIR/$MEDIA_FILE.part"
+    media_tar | gzip -c | encrypt > "$BACKUP_DIR/$MEDIA_FILE.part"
     mv "$BACKUP_DIR/$MEDIA_FILE.part" "$BACKUP_DIR/$MEDIA_FILE"
     write_hmac "$BACKUP_DIR/$MEDIA_FILE"
     files+=("$BACKUP_DIR/$MEDIA_FILE" "$BACKUP_DIR/$MEDIA_FILE.hmac")
@@ -145,11 +161,16 @@ if [ "$BACKUP_KEEP_DAYS" -gt 0 ]; then
     # Rotacion local (y del destino si es una ruta); la del almacenamiento remoto va por su ciclo de vida.
     # Con la rotacion diaria, borrar lo que supera (N-1) dias asegura que ninguna copia pase de N dias
     # desde su creacion (`-mtime +N` redondea a dias enteros y las dejaba vivir hasta N+2).
+    # Nunca se borra la copia recien hecha, ni un parcial de menos de un dia: puede ser de otro respaldo en marcha.
     ROTATE_MINUTES=$(( (BACKUP_KEEP_DAYS - 1) * 1440 ))
-    find "$BACKUP_DIR" -maxdepth 1 -type f \( -name 'db-*.enc*' -o -name 'media-*.enc*' \) -mmin "+$ROTATE_MINUTES" -delete
+    rotate() {
+        find "$1" -maxdepth 1 -type f \( -name 'db-*.enc*' -o -name 'media-*.enc*' \) ! -name "*-$STAMP.*" \
+            \( ! -name '*.part' -mmin "+$ROTATE_MINUTES" -o -name '*.part' -mmin +1440 \) -delete
+    }
+    rotate "$BACKUP_DIR"
     case "${BACKUP_DEST:-}" in
         ""|rclone:*|*:*) ;;
-        *) find "$BACKUP_DEST" -maxdepth 1 -type f \( -name 'db-*.enc*' -o -name 'media-*.enc*' \) -mmin "+$ROTATE_MINUTES" -delete ;;
+        *) rotate "$BACKUP_DEST" ;;
     esac
 fi
 

@@ -18,7 +18,15 @@ use Tests\TestCase;
     if (realpath(sys_get_temp_dir()) !== realpath($temporary)) {
         throw new RuntimeException('Algo ha usado la carpeta temporal del sistema antes de tests/Pest.php.');
     }
-    register_shutdown_function(fn () => (new Filesystem)->deleteDirectory($temporary));
+    register_shutdown_function(function () use ($temporary) {
+        // Git deja sus objetos en solo lectura y Windows no borra un fichero asi.
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($temporary, FilesystemIterator::SKIP_DOTS)) as $file) {
+            if (! $file->isLink() && ! $file->isWritable()) {
+                chmod($file->getPathname(), 0600);
+            }
+        }
+        (new Filesystem)->deleteDirectory($temporary);
+    });
 })();
 
 pest()->extend(TestCase::class)

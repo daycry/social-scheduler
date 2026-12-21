@@ -388,7 +388,7 @@ test('las páginas de creación, listado y seguimiento reciben lo que muestran',
         ->where('design.id', $this->design->uuid)->has('slots', 3)->where('accounts.0.content_types.0.value', 'facebook_photo')->has('fonts')->where('limits.rows', 100));
     $run = ($this->create)(($this->payload)());
     $this->get(route('studio.bulk.show', $run))->assertOk()->assertInertia(fn ($page) => $page->component('Studio/Bulk/Show', false)->where('run.id', $run->uuid)->has('run.items', 3)->where('run.image_columns', ['Foto']));
-    $this->get(route('studio.bulk.index', $this->brand))->assertOk()->assertInertia(fn ($page) => $page->component('Studio/Bulk/Index', false)->where('runs.data.0.counts.pending', 3));
+    $this->get(route('studio.bulk.index', $this->brand))->assertOk()->assertInertia(fn ($page) => $page->component('Studio/Bulk/Index', false)->where('runs.0.counts.pending', 3)->where('pagination.total', 1));
     assertPublicIdentifiers($this->getJson(route('studio.bulk.show', $run))->assertOk()->json());
 });
 

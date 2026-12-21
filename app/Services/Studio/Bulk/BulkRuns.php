@@ -16,10 +16,10 @@ use App\Services\Studio\StudioDocument;
 use App\Services\Studio\StudioEditor;
 use App\Services\Studio\StudioFonts;
 use App\Services\Studio\StudioService;
+use App\Support\CursorPage;
 use App\Support\LocalDateTime;
 use App\Support\Ownership;
 use Carbon\CarbonImmutable;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -28,8 +28,6 @@ use Illuminate\Validation\ValidationException;
 final class BulkRuns
 {
     private const PREVIEWS = 3;
-
-    private const PER_PAGE = 20;
 
     public function __construct(
         private readonly StudioService $studio,
@@ -153,14 +151,21 @@ final class BulkRuns
         return $current;
     }
 
-    public function list(User $user, Brand $brand, int $page): LengthAwarePaginator
+    /**
+     * Lotes de la marca, los más recientes primero, con el contrato de cursor común.
+     *
+     * @param  array{limit?: mixed, cursor?: mixed}  $filters
+     * @return array{runs: list<array<string, mixed>>, has_more: bool, next_cursor: ?string, total: int}
+     */
+    public function list(User $user, Brand $brand, array $filters): array
     {
         Ownership::assert($brand, $user);
-        $list = StudioBulkRun::ownedBy($user->id)->where('brand_id', $brand->id)->select(['id', 'uuid', 'user_id', 'brand_id', 'design_id', 'design_revision', 'folder_id', 'name', 'status', 'publication', 'finished_at', 'created_at'])
-            ->with(['design:id,uuid,name', 'folder:id,uuid'])->latest('id')->paginate(self::PER_PAGE, page: $page);
-        $counts = $this->counts($list->getCollection()->modelKeys());
+        $query = StudioBulkRun::ownedBy($user->id)->where('brand_id', $brand->id)->select(['id', 'uuid', 'user_id', 'brand_id', 'design_id', 'design_revision', 'folder_id', 'name', 'status', 'publication', 'finished_at', 'created_at'])
+            ->with(['design:id,uuid,name', 'folder:id,uuid'])->latest('id');
+        [$runs, $page] = CursorPage::fetch($query, $filters['limit'] ?? null, $filters['cursor'] ?? null, 'studio-bulk:u'.$user->id.':b'.$brand->id, 20, true);
+        $counts = $this->counts($runs->modelKeys());
 
-        return $list->through(fn (StudioBulkRun $run) => $this->summary($run, $brand, $counts[$run->id] ?? []));
+        return ['runs' => $runs->map(fn (StudioBulkRun $run) => $this->summary($run, $brand, $counts[$run->id] ?? []))->values()->all()] + $page;
     }
 
     public function present(User $user, StudioBulkRun $run): array

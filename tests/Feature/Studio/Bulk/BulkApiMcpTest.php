@@ -60,7 +60,7 @@ test('la API crea un lote con filas en línea y permite seguirlo hasta el final'
     finishBulk(StudioBulkRun::withoutUserScope()->where('uuid', $id)->sole());
     $run = $this->withToken($token)->getJson('/api/v1/studio/bulk/'.$id)->assertOk()->assertJsonPath('run.status', 'completed')->assertJsonPath('run.counts.ready', 2)->json('run');
     expect($run['items'][0]['design_id'])->toBeUuid()->and($run['items'][0]['post_id'])->toBeUuid()->and(Post::withoutUserScope()->count())->toBe(2);
-    $this->withToken($token)->getJson('/api/v1/brands/'.$this->brand->uuid.'/studio/bulk')->assertOk()->assertJsonPath('runs.0.id', $id)->assertJsonPath('pagination.total', 1);
+    $this->withToken($token)->getJson('/api/v1/brands/'.$this->brand->uuid.'/studio/bulk?limit=1')->assertOk()->assertJsonPath('runs.0.id', $id)->assertJsonPath('total', 1)->assertJsonPath('has_more', false);
 });
 
 test('la API exige designs:write para crear y posts:write si deja borradores', function () {

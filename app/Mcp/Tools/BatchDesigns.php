@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\Studio\Bulk\BulkInput;
 use App\Services\Studio\Bulk\BulkRuns;
 use App\Services\Studio\StudioWatermark;
+use App\Support\CursorPage;
 use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Arr;
@@ -54,7 +55,8 @@ class BatchDesigns extends SchedulerTool
             'design_id' => $uuid('slots, preview y create: UUID del diseño o plantilla'),
             'run_id' => $uuid('get, cancel y retry: UUID del lote')]
             + $this->brandSchema($schema, 'list: marca de los lotes') + [
-                'page' => $schema->integer()->min(1)->description('list: página'),
+                'limit' => $schema->integer()->min(1)->max(CursorPage::MAX_LIMIT)->description('list: cuántos devolver (por defecto 20)'),
+                'cursor' => $schema->string()->description('list: el next_cursor de la página anterior'),
                 'revision' => $schema->integer()->min(1)->description('create: revisión revisada; si el diseño cambió, responde 409'),
                 'name' => $schema->string()->max(255)->description('create: nombre del lote y de la carpeta de sus diseños'),
                 'request_key' => $schema->string()->max(120)->description('create: clave única de la petición (letras, números . _ : -). Repetirla con el mismo contenido devuelve el mismo lote'),
@@ -96,10 +98,7 @@ class BatchDesigns extends SchedulerTool
         $action = $request->validate(['action' => ['required', 'in:'.implode(',', self::ACTIONS)]])['action'];
         $runs = app(BulkRuns::class);
         if ($action === 'list') {
-            $page = $request->validate(['page' => ['sometimes', 'integer', 'min:1']])['page'] ?? 1;
-            $list = $runs->list($user, $this->brandFrom($request, $user), page: $page);
-
-            return ['runs' => $list->items(), 'pagination' => ['current_page' => $list->currentPage(), 'last_page' => $list->lastPage(), 'total' => $list->total()]];
+            return $runs->list($user, $this->brandFrom($request, $user), $request->validate(CursorPage::RULES));
         }
         if (in_array($action, ['slots', 'preview', 'create'], true)) {
             $design = $this->owned(Design::class, $user, $request->get('design_id'), 'design_id', 'Diseño', masculine: true);

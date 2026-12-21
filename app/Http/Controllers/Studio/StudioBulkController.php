@@ -16,6 +16,7 @@ use App\Support\CurrentBrand;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -27,11 +28,14 @@ class StudioBulkController extends Controller
 
     public function index(ListBulkRunsRequest $request, Brand $brand): Response|JsonResponse
     {
-        $page = $this->runs->list($request->user(), $brand, (int) $request->validated('page', 1));
+        $filters = $request->validated();
+        $list = $this->runs->list($request->user(), $brand, $filters);
+        if ($request->expectsJson() || $request->routeIs('api.*')) {
+            return response()->json($list);
+        }
 
-        return $request->expectsJson() || $request->routeIs('api.*')
-            ? response()->json(['runs' => $page->items(), 'pagination' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()]])
-            : Inertia::render('Studio/Bulk/Index', ['brand' => ['id' => $brand->uuid] + $brand->only(['name', 'timezone']), 'runs' => $page]);
+        return Inertia::render('Studio/Bulk/Index', ['brand' => ['id' => $brand->uuid] + $brand->only(['name', 'timezone']), 'runs' => $list['runs'],
+            'pagination' => Arr::except($list, 'runs') + ['cursor' => $filters['cursor'] ?? null, 'limit' => $filters['limit'] ?? null]]);
     }
 
     public function create(Request $request, Design $design, StudioEditor $editor): Response|RedirectResponse
@@ -81,6 +85,7 @@ class StudioBulkController extends Controller
 
     private function run(Request $request, StudioBulkRun $run, int $status = 200): JsonResponse
     {
-        return response()->json(['run' => $this->runs->present($request->user(), $run)], $status);
+        // La página del lote consulta su propia dirección: sin `no-store`, el botón Atrás podría enseñar este JSON en su lugar.
+        return response()->json(['run' => $this->runs->present($request->user(), $run)], $status, ['Cache-Control' => 'private, no-store']);
     }
 }

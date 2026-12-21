@@ -22,7 +22,7 @@ use Throwable;
  * del VPS: cierra lo que ya no se puede publicar y retoma lo que quedo a medias.
  *
  *  1. Destinos pendientes cuya cuenta se elimino -> `fallida` (cuenta_no_disponible), con motivo.
- *  2. Destinos vencidos hace mas de `max_lateness_hours` -> `fallida` (vencida): no se publica contenido obsoleto.
+ *  2. Destinos automaticos vencidos hace mas de `max_lateness_hours` -> `fallida` (vencida): no se publica contenido obsoleto.
  *  3. Destinos `publicando` colgados (worker caido) -> se relanzan; el job consulta la red antes de publicar.
  *  4. Destinos `procesando` con sondeo vencido -> se vuelve a sondear.
  *  5. Destinos `procesando` cuya cuenta ya no esta activa: desconectada o borrada -> `fallida` (cuenta_no_disponible);
@@ -106,7 +106,8 @@ class PublishRecovery
         $limit = now()->subHours((int) config('publishing.max_lateness_hours', 24));
         $n = 0;
 
-        PostTarget::withoutUserScope()->where('status', PostStatus::Scheduled->value)
+        // Un destino manual no vence: lo publica el usuario cuando puede y despues lo marca.
+        PostTarget::withoutUserScope()->where('status', PostStatus::Scheduled->value)->where('manual', false)
             ->whereIn('post_id', Post::withoutUserScope()->where('scheduled_at', '<', $limit)->select('id'))
             ->chunkById(100, function ($targets) use (&$n) {
                 foreach ($targets as $target) {

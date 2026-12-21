@@ -83,7 +83,7 @@ Se ejecuta al inicio de cada pasada del despachador:
 
 - `failOrphans`: cuenta eliminada → `fallida`.
 - `failInactiveProcessing`: destino `procesando` con cuenta sin reconectar más de `PUBLISH_RECONNECT_GRACE_HOURS` (72 h) → `fallida` (`cuenta_no_disponible`).
-- `failExpired`: vencidas con más de `PUBLISH_MAX_LATENESS_HOURS` (24 h) de retraso → `fallida` (vencida).
+- `failExpired`: destinos automáticos vencidos con más de `PUBLISH_MAX_LATENESS_HOURS` (24 h) de retraso → `fallida` (vencida). Un destino manual no vence: se puede marcar como publicado cuando se haga.
 - `resumeStuck` y `repoll`: retoma colgadas y procesos asíncronos.
 - `resumeComments` (clave `comments`): relanza los primeros comentarios colgados o pendientes sin job vivo (ver «Primer comentario»).
 

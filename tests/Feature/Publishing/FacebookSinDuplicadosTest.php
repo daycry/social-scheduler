@@ -12,6 +12,7 @@ use App\Models\PostTarget;
 use App\Models\SocialAccount;
 use App\Models\User;
 use App\Services\Posts\PostScheduling;
+use App\Services\PostService;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
@@ -146,3 +147,41 @@ test('Facebook: un vídeo sin texto se reconoce por su duración; si aún no se 
     'otro vídeo' => [['length' => 12.0], PostStatus::Processing, 2],
     'vídeo ajeno con texto' => [['length' => 45.0, 'description' => 'Otro'], PostStatus::Processing, 2],
 ]);
+
+/** Edita la publicación del destino antes de que se reintente. */
+function sdEdit(PostTarget $target, array $changes): void
+{
+    app(PostService::class)->update(test()->user, $target->post->fresh(), $changes + [
+        'text' => $target->post->text, 'scheduled_at' => now()->addMinutes(5), 'schedule' => true, 'media' => $target->post->media->pluck('id')->all(),
+        'targets' => [['account_id' => test()->account->id, 'content_type' => $target->content_type->value]],
+    ]);
+}
+
+test('Facebook: poner texto o cambiar el vídeo antes del reintento no repite el vídeo sin texto que ya salió', function (Closure $changes) {
+    $this->graph->on('POST', '#^'.SD_PAGE.'/videos$#', FakeGraph::seq(new ConnectionException('timeout'), ['id' => 'V2']))
+        ->on('GET', '#^'.SD_PAGE.'/videos$#', ['data' => [['id' => 'V1', 'length' => 45.02, 'created_time' => '2026-11-01T13:01:30+0000']]])
+        ->on('GET', '#^V2$#', ['status' => ['video_status' => 'processing']]);
+    $target = sdTarget('facebook_video', null, MediaAsset::factory()->video(duration: 45)->for($this->user)->create());
+    sdTick('2026-11-01 13:01:00');
+
+    sdEdit($target, $changes->call($this));
+    sdTick('2026-11-01 14:00:00');
+
+    expect($target->fresh()->external_id)->toBe('V1')->and($target->fresh()->status_note)->toContain('La edicion no se aplico')
+        ->and($this->graph->callsTo('POST', '#/videos$#'))->toHaveCount(1);
+})->with([
+    'texto añadido' => [fn () => ['text' => 'Ahora con texto']],
+    'otro vídeo' => [fn () => ['media' => [MediaAsset::factory()->video(duration: 12)->for($this->user)->create()->id]]],
+]);
+
+test('Facebook: quitar el texto antes del reintento no repite lo que ya salió con él', function () {
+    $this->graph->on('POST', '#^'.SD_PAGE.'/videos$#', FakeGraph::seq(new ConnectionException('timeout'), ['id' => 'V2']))
+        ->on('GET', '#^'.SD_PAGE.'/videos$#', ['data' => [['id' => 'V1', 'description' => 'Hola', 'length' => 45.0, 'created_time' => '2026-11-01T13:01:30+0000']]]);
+    $target = sdTarget('facebook_video', 'Hola', MediaAsset::factory()->video(duration: 45)->for($this->user)->create());
+    sdTick('2026-11-01 13:01:00');
+
+    sdEdit($target, ['text' => null]);
+    sdTick('2026-11-01 14:00:00');
+
+    expect($target->fresh()->external_id)->toBe('V1');
+});

@@ -484,7 +484,7 @@ class PostPlanner
             $rescheduled = $before !== null && ! $this->sameInstant($before['scheduled_at'] ?? null, $plan['scheduled_at'] ?? null);
             // El aviso manual se rearma si cambia la hora, el modo manual o el contenido: el usuario volvera a recibirlo.
             $rearm = ($manual !== (bool) $current->manual || $rescheduled || $fresh) ? ['manual_notified_at' => null, 'manual_reminded_at' => null] : [];
-            $attributes = ['options' => $t['options'] ?: null, 'text' => $t['text'], 'media' => $t['media'], 'manual' => $manual, 'first_comment' => $t['first_comment'] ?? null] + $rearm + ($fresh ? $this->transitions->freshAttempt($current, $oldText, $before['scheduled_at'] ?? null) : []);
+            $attributes = ['options' => $t['options'] ?: null, 'text' => $t['text'], 'media' => $t['media'], 'manual' => $manual, 'first_comment' => $t['first_comment'] ?? null] + $rearm + ($fresh ? $this->transitions->freshAttempt($current, $oldText, $before['scheduled_at'] ?? null, $before['media'] ?? $commonIds) : []);
             if (! $fresh) {
                 $attributes += $this->transitions->releaseBackoff($current, (bool) ($plan['publish_now'] ?? false));
             }

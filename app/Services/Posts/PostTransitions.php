@@ -6,10 +6,12 @@ use App\Connectors\Data\PublishResult;
 use App\Enums\PostStatus;
 use App\Exceptions\InvalidPostTransition;
 use App\Exceptions\PostStateConflict;
+use App\Models\MediaAsset;
 use App\Models\Post;
 use App\Models\PostTarget;
 use App\Models\SocialAccount;
 use App\Services\PublishRequestFactory;
+use App\Support\TargetMedia;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -105,12 +107,13 @@ class PostTransitions
     /**
      * Atributos de un destino que empieza un intento NUEVO. Si algun intento anterior pudo haber salido (referencia/contenedor,
      * progreso o `delivery_uncertain`, que ningun error posterior borra), la prueba de idempotencia NO se pierde: se guarda en `progress.reconcile`
-     * (referencia, progreso, texto y ventana del contenido viejo) y el siguiente claim la consulta en la red ANTES de publicar
-     * (revision F3 i3 R1).
+     * (referencia, progreso, texto, duracion del archivo y ventana del contenido viejo) y el siguiente claim la consulta en la red ANTES
+     * de publicar (revision F3 i3 R1).
      *
+     * @param  list<int>  $oldCommonMedia  ids de la media comun del post con la que se hizo el intento anterior
      * @return array<string, mixed>
      */
-    public function freshAttempt(PostTarget $target, ?string $oldText, ?CarbonInterface $oldScheduledAt): array
+    public function freshAttempt(PostTarget $target, ?string $oldText, ?CarbonInterface $oldScheduledAt, array $oldCommonMedia): array
     {
         $attributes = self::FRESH_ATTEMPT;
         $carried = $target->progress['reconcile'] ?? null;
@@ -124,16 +127,38 @@ class PostTransitions
             $carried = array_filter([
                 'reference' => $uploading ? null : $reference,
                 'progress' => $uploading || $progress === [] ? null : $progress,
-                'text' => $oldText,
                 // Ventana desde la hora programada Y el primer intento del destino (la fecha pudo moverse despues de un intento ambiguo):
                 // la misma que usa `PublishRequestFactory::make()`, no solo la fecha vieja (revision F2 i2, N1).
                 'since' => $this->publishRequests->searchWindowStart($target, $oldScheduledAt)?->toIso8601String(),
-            ], fn ($v) => $v !== null) + ['pending' => true];
+            ], fn ($v) => $v !== null) + [
+                // Tambien vacios: «sin texto» o «sin duracion» describen lo que se envio, no un dato que falte aqui.
+                'text' => $oldText,
+                'duration' => $this->firstDuration($target, $oldCommonMedia),
+                'pending' => true,
+            ];
         }
 
         $attributes['progress'] = $carried !== null ? ['reconcile' => $carried] : null;
 
         return $attributes;
+    }
+
+    /**
+     * Intento nuevo de un destino cuyo contenido no se ha editado.
+     *
+     * @return array<string, mixed>
+     */
+    public function repeatAttempt(PostTarget $target, Post $post, ?CarbonInterface $oldScheduledAt): array
+    {
+        return $this->freshAttempt($target, $this->effectiveText($target, $post->text), $oldScheduledAt, $post->media()->pluck('media_assets.id')->map(fn ($id) => (int) $id)->all());
+    }
+
+    /** @param  list<int>  $commonMedia */
+    private function firstDuration(PostTarget $target, array $commonMedia): ?float
+    {
+        $first = TargetMedia::effective($target, $commonMedia)[0]['id'] ?? null;
+
+        return $first === null ? null : MediaAsset::withoutUserScope()->find($first)?->duration;
     }
 
     /**

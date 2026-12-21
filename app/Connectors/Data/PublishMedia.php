@@ -25,6 +25,11 @@ final class PublishMedia
         public readonly ?PublishMedia $cover = null,
     ) {}
 
+    public function withDuration(?float $duration): self
+    {
+        return new self(...['duration' => $duration] + get_object_vars($this));
+    }
+
     public function isVideo(): bool
     {
         return $this->kind === 'video';

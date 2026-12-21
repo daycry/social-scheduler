@@ -212,3 +212,17 @@ test('los fallos transitorios reintentan con backoff creciente y acotado; agotad
     $outcomes->transient($target->fresh(), 'timeout', 'timeout');
     expect($target->fresh()->status)->toBe(PostStatus::Failed)->and($target->fresh()->error_code)->toBe('reintentos_agotados');
 });
+
+test('desplazar por días conserva la hora local al cruzar el cambio de hora; por horas suma horas reales (N-BE-07)', function (array $shift, string $expected) {
+    Carbon::setTestNow('2026-10-20 12:00:00');
+    $this->brand->forceFill(['timezone' => 'Europe/Madrid'])->save();
+    $post = batchPost(['scheduled_at' => '2026-10-24T10:00']);
+
+    $this->actingAs($this->user)->postJson(route('workflow.batch'), ['action' => 'reschedule', 'post_ids' => [$post->uuid]] + $shift)->assertOk()->assertJsonPath('ok', 1);
+
+    expect($post->fresh()->scheduledAtLocal()->format('Y-m-d H:i'))->toBe($expected);
+})->with([
+    '+1 día' => [['shift_days' => 1], '2026-10-25 10:00'],
+    '+24 horas' => [['shift_hours' => 24], '2026-10-25 09:00'],
+    '+1 día y 2 horas' => [['shift_days' => 1, 'shift_hours' => 2], '2026-10-25 12:00'],
+]);

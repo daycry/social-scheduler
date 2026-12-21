@@ -101,7 +101,8 @@ class BatchService
             throw new PostValidationException(['scheduled_at' => ['La publicacion no tiene fecha que desplazar.']]);
         }
 
-        return $this->posts->reschedule($actor, $post, $post->scheduled_at->copy()->addDays($days)->addHours($hours));
+        // Los dias se suman en la zona de la marca (misma hora local tambien al cambiar la hora) y las horas, como tiempo real.
+        return $this->posts->reschedule($actor, $post, $post->scheduledAtLocal()->addDays($days)->utc()->addHours($hours));
     }
 
     private function delete(User $actor, Post $post): ?Post

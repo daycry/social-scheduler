@@ -98,9 +98,22 @@ export async function login(page: Page, email = READONLY.email, password = READO
     await page.waitForURL(/\/dashboard/);
 }
 
-/** Espera a que la red quede en reposo (tras un router.post de Inertia). */
+/**
+ * Espera a que la red quede en reposo tras cargar una página. NO espera a la petición que lanza un clic: si la página ya llegó al reposo,
+ * vuelve al instante. Si después se consulta el servidor (otra página, `page.request`, una recarga), usa saveAndWait().
+ */
 export async function settle(page: Page) {
     await page.waitForLoadState('networkidle');
+}
+
+/** Ejecuta la acción que guarda y espera la respuesta de ESA petición: al volver, el servidor ya tiene el cambio. */
+export async function saveAndWait(page: Page, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: RegExp, action: () => Promise<unknown>) {
+    const saved = page.waitForResponse(
+        (response) => response.request().method() === method && path.test(new URL(response.url()).pathname),
+    );
+    await action();
+    expect((await saved).status(), `${method} ${path}`).toBeLessThan(400);
+    await settle(page);
 }
 
 /**

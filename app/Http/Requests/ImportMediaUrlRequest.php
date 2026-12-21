@@ -2,11 +2,9 @@
 
 namespace App\Http\Requests;
 
-use Illuminate\Foundation\Http\FormRequest;
-
-class ImportMediaUrlRequest extends FormRequest
+class ImportMediaUrlRequest extends ImportMediaRequest
 {
-    public function rules(): array
+    protected function sourceRules(): array
     {
         return ['url' => ['required', 'string', 'max:2048']];
     }

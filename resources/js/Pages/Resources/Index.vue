@@ -5,8 +5,11 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import BaseDialog from '@/Components/BaseDialog.vue';
 import FlashBanner from '@/Components/FlashBanner.vue';
 import Icon from '@/Components/Icon.vue';
+import MediaImportSources from '@/Components/MediaImportSources.vue';
+import MediaImportStatus from '@/Components/MediaImportStatus.vue';
 import UnsavedGuard from '@/Components/UnsavedGuard.vue';
 import { useLoadMore } from '@/Composables/useLoadMore';
+import { useMediaImports } from '@/Composables/useMediaImports';
 import { useResourceFilters } from '@/Composables/useResourceFilters';
 import { useResourcePage } from '@/Composables/useResourcePage';
 import { useResourceTree } from '@/Composables/useResourceTree';
@@ -21,7 +24,7 @@ import ResourceDetail from './ResourceDetail.vue';
 import ResourceFilters from './ResourceFilters.vue';
 import ResourceUploadRows from './ResourceUploadRows.vue';
 
-const props = defineProps({ brand: Object, initial: Object, filters: Object, limits: Object });
+const props = defineProps({ brand: Object, initial: Object, filters: Object, limits: Object, drivePicker: Object, giphy: Object });
 const url = () => route('brands.resources.index', props.brand.id);
 
 // Carpetas y filtros
@@ -61,6 +64,7 @@ const { assets, cursor, loading, error, refresh, more, abort, search, updateThum
             if (!nodes.value.some((node) => node.id === focused.value)) focusNode(selected.value);
         }
         if (result.quota) quota.value = result.quota;
+        if (result.imports) imports.track(result.imports);
     },
     (failure) => {
         if (![404, 409].includes(failure.status) || !selectedFolder.value) return;
@@ -157,6 +161,17 @@ function uploadInput(event) {
     enqueue(event.target.files, selectedFolder.value);
     event.target.value = '';
 }
+
+// Importaciones: siguen en el servidor aunque se salga de la página
+const importing = ref(false);
+const imports = useMediaImports({
+    destination: () => ({ brand_id: props.brand.id, folder_id: selectedFolder.value }),
+    onReady: (asset, { folder_id: folder }) => {
+        linkedSinceRefresh.add(asset.id);
+        message.value = `«${asset.name}» se ha importado en ${folderName(folder)}.`;
+        refreshView(true);
+    },
+});
 
 // Arrastre: archivos del equipo, una carpeta del árbol o los archivos seleccionados
 const incoming = ref(false);
@@ -545,8 +560,10 @@ async function runBatch({ operation, ids, parent, opener: trigger }) {
 const listeners = { dragover: windowDragover, dragleave: windowDragleave, drop: fileDrop, dragend: endDrag };
 onMounted(() => {
     if (localStorage.getItem(viewKey) === 'list') mode.value = 'list';
-    if (props.initial.media) rememberAddress();
-    else refresh();
+    if (props.initial.media) {
+        imports.track(props.initial.imports);
+        rememberAddress();
+    } else refresh();
     for (const [type, listener] of Object.entries(listeners)) window.addEventListener(type, listener);
 });
 onBeforeUnmount(() => {
@@ -570,9 +587,19 @@ onBeforeUnmount(() => {
                     <p v-if="quota" class="text-sm text-foreground-secondary"
                         >{{ formatBytes(quota.used) }} de {{ formatBytes(quota.limit) }} usados</p
                     >
-                    <button v-if="!unclassified" type="button" class="btn-primary" @click="input.click()"
-                        ><Icon name="upload" class="h-4 w-4" />Subir archivos</button
-                    >
+                    <template v-if="!unclassified">
+                        <button type="button" class="btn-primary" @click="input.click()"
+                            ><Icon name="upload" class="h-4 w-4" />Subir archivos</button
+                        >
+                        <button
+                            type="button"
+                            class="btn-secondary"
+                            :aria-expanded="importing"
+                            aria-controls="resource-import"
+                            @click="importing = !importing"
+                            >Importar</button
+                        >
+                    </template>
                     <input
                         ref="input"
                         type="file"
@@ -590,6 +617,17 @@ onBeforeUnmount(() => {
             >Imágenes hasta {{ formatBytes(limits.image) }}, vídeos hasta {{ formatBytes(limits.video) }}, audios hasta
             {{ formatBytes(limits.audio) }} y PDF hasta {{ formatBytes(limits.pdf) }}.</p
         >
+        <div v-show="importing && !unclassified" id="resource-import" class="card mb-3 p-4">
+            <MediaImportSources :imports="imports" :drive-picker="drivePicker" :giphy="giphy.enabled" />
+            <p class="mt-1 text-xs text-foreground-muted"
+                >Se guardará en {{ path(selectedFolder ?? 'root') }}. Puedes salir de la página mientras se descarga.</p
+            >
+        </div>
+        <MediaImportStatus
+            :class="imports.items.value.length || imports.error.value ? 'mb-3' : ''"
+            :imports="imports"
+            :folder-name="folderName"
+        />
         <div class="grid min-w-0 gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
             <aside class="card min-w-0 self-start p-3">
                 <h2 class="mb-2 font-semibold">Carpetas</h2>

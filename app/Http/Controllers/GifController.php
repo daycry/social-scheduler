@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\ImportGifRequest;
 use App\Services\Media\GiphyClient;
 use App\Services\Media\GiphyException;
 use App\Services\Media\UnsafeUrlException;
@@ -38,20 +39,20 @@ class GifController extends Controller
     }
 
     /** Importa el MP4 elegido: solo hosts de Giphy; responde 202 con el asset `pendiente` (descarga en la cola `media`). */
-    public function import(Request $request): JsonResponse
+    public function import(ImportGifRequest $request): JsonResponse
     {
-        abort_unless(GiphyClient::configured(), 404);
-
-        $data = $request->validate(['url' => ['required', 'string', 'max:2048']]);
+        $data = $request->validated();
 
         // Lista cerrada ANTES de pedir nada; luego la URL se RECONSTRUYE pidiendo el GIF a Giphy por su id (con su rating): no se usa la del cliente.
         if (! GiphyClient::allowedMediaUrl($data['url']) || ! preg_match('#^/media/(?:v1\.[^/]+/)?([A-Za-z0-9]+)/#', (string) parse_url($data['url'], PHP_URL_PATH), $m)) {
             return response()->json(['message' => 'Solo se pueden importar GIFs de Giphy.'], 422);
         }
 
+        $destination = $request->destination();
+
         try {
             $url = $this->giphy->mp4ById($m[1], $request->user()->id);
-            $asset = $this->uploads->importFromGiphy($request->user(), $url);
+            $asset = $this->uploads->importFromGiphy($request->user(), $url, $destination);
         } catch (GiphyException $e) {
             return response()->json(['message' => $e->getMessage()], in_array($e->status, [422, 429], true) ? $e->status : 502);
         } catch (UnsafeUrlException|InvalidArgumentException $e) {

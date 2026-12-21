@@ -1533,12 +1533,14 @@ paths:
     post:
       operationId: importMediaFromUrl
       tags: [Media]
-      description: "media:write. Importa media desde una URL pública http/https. Devuelve el asset en estado `pendiente`: la descarga ocurre en segundo plano; consulta `GET /media/{asset}`. Se rechazan direcciones internas y credenciales en la URL. Máximo 3 importaciones en curso."
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [url], properties: { url: { type: string, maxLength: 2048 } } } } } }
+      description: "media:write. Importa media desde una URL pública http/https. Devuelve el asset en estado `pendiente`: la descarga ocurre en segundo plano; consulta `GET /media/{asset}`. Se rechazan direcciones internas y credenciales en la URL. Máximo 3 importaciones en curso. Con `brand_id` queda en los Recursos de esa marca al terminar (en `folder_id`, o en la raíz) y exige además resources:write."
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [url], properties: { url: { type: string, maxLength: 2048 }, brand_id: { type: string, format: uuid, nullable: true, description: Marca propia en cuyos Recursos se guarda }, folder_id: { type: string, format: uuid, nullable: true, description: Carpeta de esa marca. Necesita brand_id } } } } } }
       responses:
         '202': { description: Importación en curso, content: { application/json: { schema: { type: object, required: [asset], properties: { asset: { $ref: '#/components/schemas/MediaAsset' } } } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/MissingAbility' }
+        '404': { description: La marca o la carpeta no existen o pertenecen a otro propietario. }
+        '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
   /media/{asset}:

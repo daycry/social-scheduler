@@ -9,6 +9,8 @@ use App\Http\Requests\ResourceUploadRequest;
 use App\Http\Requests\ResourceUsesRequest;
 use App\Models\Brand;
 use App\Services\AuditLog;
+use App\Services\Media\DriveFileSource;
+use App\Services\Media\GiphyClient;
 use App\Services\Media\ResourceBatch;
 use App\Services\Media\ResourceLibrary;
 use App\Services\Media\ResourceUploads;
@@ -35,6 +37,9 @@ class ResourceController extends Controller
         $page = $listing->page($user, $filters['status'] ?? null, $filters['limit'] ?? null, $filters['cursor'] ?? null, $web, $filters['kind'] ?? null, $filters);
         if (empty($filters['cursor'])) {
             $page['folders'] = $this->library->folders($brand);
+            if ($web) {
+                $page['imports'] = $listing->imports($user, $brand);
+            }
             if (in_array($filters['scope'] ?? 'folder', ['folder', 'unclassified'], true)) {
                 $page['path'] = $this->library->ancestors($brand, $this->library->destination($brand, $filters['folder_id'] ?? null));
                 $page['quota'] = $uploads->quota($user);
@@ -47,7 +52,10 @@ class ResourceController extends Controller
             return response()->json($page);
         }
 
-        return Inertia::render('Resources/Index', ['brand' => ['id' => $brand->uuid, 'name' => $brand->name], 'initial' => $page, 'filters' => $filters, 'limits' => config('media.max_bytes')]);
+        return Inertia::render('Resources/Index', [
+            'brand' => ['id' => $brand->uuid, 'name' => $brand->name], 'initial' => $page, 'filters' => $filters, 'limits' => config('media.max_bytes'),
+            'drivePicker' => DriveFileSource::pickerConfig(), 'giphy' => ['enabled' => GiphyClient::configured()],
+        ]);
     }
 
     public function action(ResourceActionRequest $request, Brand $brand): JsonResponse

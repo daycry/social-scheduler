@@ -64,10 +64,10 @@ class MediaController extends Controller
     /** Importa media desde una URL publica (C-04a): valida con `UrlGuard`, responde 202 con el asset `pendiente` y descarga en la cola `media`. */
     public function importUrl(ImportMediaUrlRequest $request): JsonResponse
     {
-        $data = $request->validated();
+        $destination = $request->destination();
 
         try {
-            $asset = $this->uploads->importFromUrl($request->user(), $data['url']);
+            $asset = $this->uploads->importFromUrl($request->user(), $request->validated('url'), $destination);
         } catch (UnsafeUrlException|InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
@@ -82,9 +82,10 @@ class MediaController extends Controller
     public function importDrive(ImportDriveMediaRequest $request): JsonResponse
     {
         $data = $request->validated();
+        $destination = $request->destination();
 
         try {
-            $asset = $this->uploads->importFromDrive($request->user(), $data['file_id'], $data['access_token']);
+            $asset = $this->uploads->importFromDrive($request->user(), $data['file_id'], $data['access_token'], $destination);
         } catch (UnsafeUrlException|InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }

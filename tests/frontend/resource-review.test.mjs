@@ -10,7 +10,7 @@ const asset = (id, name, extra = {}) => ({
     resource_thumbnail_url: `/mini/${id}`, thumbnail_pending: false, download_url: `/bajar/${id}`, created_at: null, ...extra,
 });
 const folders = [{ id: 'verano', name: 'Verano', parent_id: null, files: 0 }];
-const pageProps = (media) => ({ brand: { id: 'marca-1', name: 'Marca uno' }, initial: { media, folders, has_more: false, next_cursor: null, quota: { used: 1, limit: 10 } }, filters: {}, limits: { image: 1048576, video: 536870912 } });
+const pageProps = (media) => ({ brand: { id: 'marca-1', name: 'Marca uno' }, initial: { media, folders, imports: [], has_more: false, next_cursor: null, quota: { used: 1, limit: 10 } }, filters: {}, limits: { image: 1048576, video: 536870912 }, drivePicker: null, giphy: { enabled: false } });
 const open = (t, media, extra) => visitPage(t, { modules, page: modules.page.default, props: pageProps(media), url: '/brands.resources.index/marca-1', routeName: 'brands.resources.index', routeParams: { brand: 'marca-1' }, ...extra });
 const fire = (target, type, init = {}) => {
     const event = new window.Event(type, { bubbles: true, cancelable: true });

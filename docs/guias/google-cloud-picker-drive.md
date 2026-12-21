@@ -1,6 +1,6 @@
 # Google Cloud: Picker de Drive y reconexión de YouTube
 
-Guía para activar el botón «Google Drive» del compositor e importar los ficheros que elijas. La solicitud de verificación del cliente de YouTube, los permisos de producción y la migración de cuentas se describen en la [guía de verificación de Google](google-verificacion.md).
+Guía para activar el botón «Google Drive» del compositor y de Recursos e importar los ficheros que elijas. La solicitud de verificación del cliente de YouTube, los permisos de producción y la migración de cuentas se describen en la [guía de verificación de Google](google-verificacion.md).
 
 Reglas del producto que conviene tener presentes:
 

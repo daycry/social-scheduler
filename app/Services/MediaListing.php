@@ -17,6 +17,14 @@ use InvalidArgumentException;
 /** Listado de la media de un usuario con el contrato de cursor comun: lo comparten la web, la API v1 y el MCP. */
 class MediaListing
 {
+    /** Importaciones de la marca en curso o fallidas, con su progreso o su motivo y la carpeta de destino. */
+    public function imports(User $user, Brand $brand): array
+    {
+        return MediaAsset::ownedBy($user)->whereIn('status', [MediaAsset::STATUS_PENDING, MediaAsset::STATUS_INVALID])
+            ->where('import_state->resource->brand_id', $brand->uuid)->latest('id')->limit(20)->get()
+            ->map(fn (MediaAsset $asset) => $asset->toPublicArray() + ['folder_id' => $asset->import_state['resource']['folder_id']])->all();
+    }
+
     public function owned(User $user, string $uuid): MediaAsset
     {
         return MediaAsset::ownedBy($user)->where('uuid', $uuid)->firstOrFail();

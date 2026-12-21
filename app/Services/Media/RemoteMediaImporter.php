@@ -16,7 +16,7 @@ use RuntimeException;
  * Una PASADA de la importacion remota (B1). Descarga con `Range` a `media/{user}/{ulid}.part` durante como mucho
  * `media.import_budget_seconds`; el punto de control es el tamano del propio parcial en disco (no hay otro contador que
  * pueda desincronizarse). Devuelve `true` cuando el asset ya esta resuelto (`listo` o `invalido`) y `false` si hace falta otra
- * pasada. Al terminar renombra el parcial y deja la validacion final (tamano, tipo real, metadatos) a `finalize()`.
+ * pasada. Al terminar renombra el parcial y deja la validacion final (tamano, tipo real, metadatos) a `inspectUploadedObject()`.
  */
 class RemoteMediaImporter
 {
@@ -28,6 +28,7 @@ class RemoteMediaImporter
         private readonly MediaUploadService $uploads,
         private readonly JobFailureNotifier $notifier,
         private readonly CanvaStudioResources $canvaResources,
+        private readonly ResourceLibrary $library,
     ) {}
 
     public function run(MediaAsset $asset, RemoteSource $source): bool
@@ -127,7 +128,7 @@ class RemoteMediaImporter
      */
     private function fetchPass(RemoteSource $source, $sink, int $offset, \Closure $policy, array $state): RemotePass|\Throwable
     {
-        // Reserva tiempo para que finalize() compruebe el tipo real, el tamaño y los metadatos con ffprobe.
+        // Reserva tiempo para comprobar al final el tipo real, el tamaño y los metadatos con ffprobe.
         $deadline = $this->now() + SafeRemoteFetcher::passSeconds();
 
         try {
@@ -211,7 +212,7 @@ class RemoteMediaImporter
             });
         }
 
-        $this->save($asset, ['bytes' => 0, 'total' => null, 'validator' => null, 'restarts' => ($state['restarts'] ?? 0) + 1, 'passes' => ($state['passes'] ?? 0) + 1, 'download_seconds' => round(($state['download_seconds'] ?? 0) + ($this->now() - $passStarted), 3)] + $state);
+        $this->save($asset, array_intersect_key($state, ['resource' => true]) + ['bytes' => 0, 'total' => null, 'validator' => null, 'restarts' => ($state['restarts'] ?? 0) + 1, 'passes' => ($state['passes'] ?? 0) + 1, 'download_seconds' => round(($state['download_seconds'] ?? 0) + ($this->now() - $passStarted), 3)] + $state);
 
         return false;
     }
@@ -323,8 +324,8 @@ class RemoteMediaImporter
     }
 
     /**
-     * Renombra el parcial al nombre final y deja a `finalize()` la comprobacion de tamano, tipo real y metadatos. El `path` final
-     * solo se guarda en base de datos cuando `finalize()` lo persiste (o `invalidate()`); si `finalize()` revienta, el fichero vuelve
+     * Renombra el parcial al nombre final y deja a `inspectUploadedObject()` la comprobacion de tamano, tipo real y metadatos. El `path`
+     * final se guarda con el resultado y su vinculo a Recursos en una transaccion; si algo revienta, el fichero vuelve
      * a su nombre de parcial para que el reintento lo reanude sin renombrarlo dos veces.
      */
     private function finish(MediaAsset $asset, array $state, string $mime, int $bytes): bool
@@ -355,19 +356,16 @@ class RemoteMediaImporter
         ]);
 
         try {
-            if ($digest === null) {
-                $result = $this->uploads->finalize($asset);
-            } else {
-                $attributes = $this->uploads->inspectUploadedObject($asset);
-                $result = DB::transaction(function () use ($asset, $attributes, $digest): MediaAsset {
-                    $asset->forceFill($attributes)->save();
-                    if ($asset->isReady()) {
-                        $this->canvaResources->attach($asset, $digest);
-                    }
-
-                    return $asset;
-                });
-            }
+            $attributes = $this->uploads->inspectUploadedObject($asset);
+            DB::transaction(function () use ($asset, $attributes, $digest): void {
+                $asset->forceFill($attributes)->save();
+                if ($asset->isReady() && $digest !== null) {
+                    $this->canvaResources->attach($asset, $digest);
+                }
+                if ($asset->isReady()) {
+                    $this->library->linkImported($asset);
+                }
+            });
         } catch (\Throwable $e) {
             if ($disk->exists($final)) {
                 $disk->move($final, $partial);
@@ -376,10 +374,10 @@ class RemoteMediaImporter
             throw $e;
         }
 
-        if ($result->status === MediaAsset::STATUS_INVALID) {
-            $this->notifier->import($result);
+        if ($asset->status === MediaAsset::STATUS_INVALID) {
+            $this->notifier->import($asset);
         } else {
-            $this->notifier->importDone($result);
+            $this->notifier->importDone($asset);
         }
 
         return true;

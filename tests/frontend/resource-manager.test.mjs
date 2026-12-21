@@ -129,6 +129,9 @@ function openManager(send, refresh = async () => {}, document = { getElementById
         useResourceFilters,
         useLoadMore: () => Vue.ref(null),
         useThumbnailPolling() {},
+        useMediaImports: () => ({ track() {} }),
+        MediaImportSources: {},
+        MediaImportStatus: {},
         useResourceUploads: (rows, brand, linked, idle) =>
             resourceQueue(
                 rows,

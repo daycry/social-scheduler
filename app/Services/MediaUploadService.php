@@ -175,18 +175,18 @@ class MediaUploadService
     /**
      * Importa media desde una URL publica: valida la URL con `UrlGuard` (sin ninguna peticion a destinos internos), aplica el
      * limite de importaciones vivas por usuario, registra el asset `pendiente` y encola la descarga en la cola `media`.
-     * Lo comparten el endpoint web y la herramienta MCP.
+     * Lo comparten el endpoint web y la herramienta MCP. `$resource` es el destino de `ResourceLibrary::importDestination()`.
      *
      * @throws UnsafeUrlException si la URL no es segura.
      * @throws InvalidArgumentException si hay demasiadas importaciones en curso o el almacenamiento no es local.
      */
-    public function importFromUrl(User $user, string $url): MediaAsset
+    public function importFromUrl(User $user, string $url, ?array $resource = null): MediaAsset
     {
         $this->fetcher->validate($url);
 
         $source = new UrlSource($this->fetcher, $url);
 
-        $asset = $this->beginLimited($user, MediaAsset::SOURCE_URL, $source->reference(), $source->name());
+        $asset = $this->beginLimited($user, MediaAsset::SOURCE_URL, $source->reference(), $source->name(), $resource);
 
         ImportRemoteMedia::dispatch($asset->id, $url);
 
@@ -200,12 +200,12 @@ class MediaUploadService
      * @throws InvalidArgumentException si la URL no es de Giphy o hay demasiadas importaciones en curso.
      * @throws UnsafeUrlException si la URL no es segura.
      */
-    public function importFromGiphy(User $user, string $url): MediaAsset
+    public function importFromGiphy(User $user, string $url, ?array $resource = null): MediaAsset
     {
         $source = new GiphySource($this->fetcher, $url); // lanza InvalidArgumentException fuera de la lista
         $this->fetcher->validate($url);
 
-        $asset = $this->beginLimited($user, MediaAsset::SOURCE_GIPHY, $source->reference(), $source->name());
+        $asset = $this->beginLimited($user, MediaAsset::SOURCE_GIPHY, $source->reference(), $source->name(), $resource);
 
         ImportRemoteMedia::dispatch($asset->id, $url);
 
@@ -218,7 +218,7 @@ class MediaUploadService
      *
      * @throws InvalidArgumentException si el fileId, el token, el tipo, el tamano o el limite de importaciones no valen.
      */
-    public function importFromDrive(User $user, string $fileId, #[\SensitiveParameter] string $token): MediaAsset
+    public function importFromDrive(User $user, string $fileId, #[\SensitiveParameter] string $token, ?array $resource = null): MediaAsset
     {
         $source = new DriveFileSource($this->fetcher, $fileId, $token);
         $meta = $source->inspect();
@@ -229,7 +229,7 @@ class MediaUploadService
             throw new InvalidArgumentException($this->tooLarge($kind));
         }
 
-        $asset = $this->beginLimited($user, MediaAsset::SOURCE_DRIVE, $source->reference(), $meta['name']);
+        $asset = $this->beginLimited($user, MediaAsset::SOURCE_DRIVE, $source->reference(), $meta['name'], $resource);
 
         // `dispatch(new ...)` y no `::dispatch($id, $ref, $token)`: los argumentos variadicos de `dispatch` irian en claro en la traza de una excepcion (CWE-532).
         dispatch(new ImportRemoteMedia($asset->id, $fileId, $token));
@@ -241,9 +241,9 @@ class MediaUploadService
      * El recuento y el alta van en UNA transaccion con la fila del usuario bloqueada: dos peticiones simultaneas se serializan
      * en vez de pasar las dos el limite (comprobar y crear por separado dejaba una carrera).
      */
-    private function beginLimited(User $user, string $source, string $reference, string $name): MediaAsset
+    private function beginLimited(User $user, string $source, string $reference, string $name, ?array $resource): MediaAsset
     {
-        return DB::transaction(function () use ($user, $source, $reference, $name) {
+        return DB::transaction(function () use ($user, $source, $reference, $name, $resource) {
             User::query()->whereKey($user->id)->lockForUpdate()->value('id');
 
             $live = MediaAsset::ownedBy($user->id)
@@ -254,7 +254,7 @@ class MediaUploadService
                 throw new InvalidArgumentException('Ya tienes '.self::MAX_LIVE_IMPORTS.' importaciones en curso; espera a que terminen.');
             }
 
-            return $this->beginImport($user, $source, $reference, $name);
+            return $this->beginImport($user, $source, $reference, $name, $resource);
         });
     }
 
@@ -264,7 +264,7 @@ class MediaUploadService
      *
      * @param  'url'|'drive'|'giphy'  $source
      */
-    public function beginImport(User $user, string $source, string $reference, string $name): MediaAsset
+    public function beginImport(User $user, string $source, string $reference, string $name, ?array $resource = null): MediaAsset
     {
         if ($this->storage->isS3()) {
             throw new InvalidArgumentException('La importacion remota necesita el almacenamiento local (MEDIA_DISK=local).');
@@ -280,7 +280,7 @@ class MediaUploadService
             'status' => MediaAsset::STATUS_PENDING,
             'source' => $source,
             'source_ref' => Str::limit($reference, 500, ''),
-            'import_state' => ['bytes' => 0, 'total' => null, 'passes' => 0],
+            'import_state' => ['bytes' => 0, 'total' => null, 'passes' => 0] + ($resource === null ? [] : ['resource' => $resource]),
         ]);
         $asset->user_id = $user->id;
         $this->saveReserved($user, $asset);
@@ -683,7 +683,6 @@ class MediaUploadService
         return ['status' => MediaAsset::STATUS_INVALID, 'error' => $reason, 'upload_id' => null];
     }
 
-    /** Lo que el usuario ve en «el fichero supera el maximo para {tipo}». */
     /** Motivo de rechazo de un fichero grande, con el máximo de esta instalación. */
     public function tooLarge(string $kind): string
     {

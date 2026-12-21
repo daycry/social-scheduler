@@ -20,6 +20,9 @@ final class ResourceLibrary
 
     public const ACTIONS = ['create_folder', 'move_folder', 'rename_folder', 'delete_folder', 'move_media', 'rename_media', 'attach'];
 
+    /** Marca y carpeta opcionales donde guardar una importación. */
+    public const IMPORT_RULES = ['brand_id' => ['nullable', 'uuid', 'required_with:folder_id'], 'folder_id' => ['nullable', 'uuid']];
+
     public function folders(Brand $brand): array
     {
         $folders = $this->query($brand)->orderBy('name')->orderBy('id')->get()->keyBy('id');
@@ -47,6 +50,35 @@ final class ResourceLibrary
         abort_if($folder->trashed(), 409, 'La carpeta de destino ya no existe.');
 
         return $folder;
+    }
+
+    /**
+     * Destino validado de una importación, que espera en `import_state.resource` hasta `linkImported()`.
+     *
+     * @return array{brand_id: string, folder_id: ?string}|null
+     */
+    public function importDestination(User $user, array $data): ?array
+    {
+        if (! isset($data['brand_id'])) {
+            return null;
+        }
+        $brand = Brand::ownedBy($user)->where('uuid', strtolower($data['brand_id']))->firstOr(fn () => abort(404, 'La marca no está disponible.'));
+
+        return ['brand_id' => $brand->uuid, 'folder_id' => $this->destination($brand, $data['folder_id'] ?? null)?->uuid];
+    }
+
+    /** Guarda una importación terminada en su destino: sin la carpeta queda en la raíz y sin la marca, sin clasificar. */
+    public function linkImported(MediaAsset $asset): void
+    {
+        $destination = $asset->import_state['resource'] ?? null;
+        $brand = $destination === null ? null : Brand::ownedBy($asset->user_id)->where('uuid', $destination['brand_id'])->first();
+        if ($brand === null) {
+            return;
+        }
+        StudioAsset::create([
+            'user_id' => $asset->user_id, 'brand_id' => $brand->id, 'media_asset_id' => $asset->id,
+            'folder_id' => $this->query($brand)->where('uuid', $destination['folder_id'])->value('id'),
+        ]);
     }
 
     /** Consulta como máximo los seis nodos de la rama. */

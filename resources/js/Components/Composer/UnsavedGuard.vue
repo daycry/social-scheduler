@@ -14,8 +14,9 @@ import { useComposerContext } from '@/Composables/useComposer';
  * Protege los cambios y las subidas activas. Guardar o eliminar la publicación usa una visita distinta de GET.
  */
 const props = defineProps({ uploading: Boolean });
-const { form } = useComposerContext();
-const needsGuard = computed(() => form.isDirty || props.uploading);
+const { form, uploadingMedia } = useComposerContext();
+const transferring = computed(() => props.uploading || uploadingMedia.value);
+const needsGuard = computed(() => form.isDirty || transferring.value);
 
 const BACK = '__back__';
 const pending = ref(null); // URL a la que se quería ir (o BACK si fue el botón Atrás)
@@ -108,7 +109,7 @@ onBeforeUnmount(() => {
         <p
             id="unsaved-desc"
             class="mt-2 text-sm text-foreground-secondary"
-            >{{ uploading ? 'Hay archivos subiendo. Si sales ahora, se cancelarán las subidas en curso.' : 'Tienes cambios sin guardar en esta publicación. Si sales ahora, se perderán.' }}</p
+            >{{ transferring ? 'Hay archivos subiendo o importándose. Si sales ahora, no se añadirán a la publicación.' : 'Tienes cambios sin guardar en esta publicación. Si sales ahora, se perderán.' }}</p
         >
         <div class="mt-4 flex flex-wrap justify-end gap-2">
             <button data-dialog-initial-focus type="button" class="btn btn-primary" @click="stay"

@@ -2,6 +2,7 @@
 import Pagination from '@/Components/Pagination.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import { useConfirm } from '@/Composables/useConfirm';
+import { reloadProps } from '@/Composables/reloadProps';
 import { usePolling } from '@/Composables/usePolling';
 import { router } from '@inertiajs/vue3';
 
@@ -20,31 +21,10 @@ const STATUS = {
     failed: ['Error', 'bg-danger-soft text-danger'],
 };
 
-/** @param {AbortSignal} signal @returns {Promise<void>} */
-function refreshReports(signal) {
-    return new Promise(resolve => {
-        /** @type {(() => void) | undefined} */
-        let cancel;
-        const abort = () => cancel?.();
-        signal.addEventListener('abort', abort, { once: true });
-        router.reload({
-            // Si cambia la página visible, también cambian su cursor y su total.
-            only: ['reports', 'polling', 'pagination'],
-            onCancelToken: token => {
-                cancel = token.cancel;
-                if (signal.aborted) abort();
-            },
-            onFinish: () => {
-                signal.removeEventListener('abort', abort);
-                resolve();
-            },
-        });
-    });
-}
-
 const { exhausted: pollingExhausted, restart: restartPolling } = usePolling(
     () => props.polling,
-    refreshReports,
+    // Si cambia la página visible, también cambian su cursor y su total.
+    reloadProps(['reports', 'polling', 'pagination']),
     { initialDelay: 4000, maxDelay: 30000, maxAttempts: 40 },
 );
 

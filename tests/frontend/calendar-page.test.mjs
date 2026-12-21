@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { load, runtime, settle, visitPage, window } from './support/inertia-app.mjs';
+
+const modules = await load({ page: 'Pages/Calendar/Index.vue', failures: 'Composables/serverErrors.js' });
+const id = n => `0f3b2c1a-0000-4000-8000-00000000000${n}`;
+const post = (n, extra = {}) => ({
+    id: id(n), brand_id: 'marca-1', brand_name: 'Marca uno', text: `Publicación número ${n}`, has_notes: false, status: 'programada', status_label: 'Programada',
+    editable: true, can_publish_now: true, approval_status: null, approval_signature: null, series_id: null, can_retry: true, retry_blocked: null, has_manual: true, manual_pending: false,
+    targets: [{ network: 'facebook', network_label: 'Facebook', account_name: 'Página', content_type: 'facebook_text', content_label: 'Texto', status: 'programada', status_label: 'Programada', error_message: null, status_note: null, external_url: null, manual: false, manual_pending: false }],
+    scheduled_at: '2026-12-10T09:00:00Z', local_date: `2026-12-1${n}`, local_time: '10:00', local_datetime: `2026-12-1${n}T10:00`, ...extra,
+});
+const props = (view, items, extra = {}) => ({
+    view, date: '2026-12-10', from: '2026-12-01', to: '2026-12-31', timezone: 'Europe/Madrid', prev: '2026-11-10', next: '2027-01-10', today: '2026-12-10',
+    items, undated: [], truncated: false, brands: [{ id: 'marca-1', name: 'Marca uno', timezone: 'Europe/Madrid' }], networks: [{ value: 'facebook', label: 'Facebook' }],
+    filters: { brand_id: 'marca-1', network: null, status: null, q: null }, views: [], active_view: null, marketing_dates: [], feed: { active: false, url: null, generated_at: null }, ...extra,
+});
+const open = (t, view, items, { respond, ...extra } = {}) => visitPage(t, { modules, page: modules.page.default, props: props(view, items, extra), url: '/calendario', routeName: 'calendar.index', respond });
+const publish = async (view, label) => {
+    await view.click(label);
+    await view.click(view.button('Publicar ahora', document.querySelector('[data-testid="publish-now-confirm"]')));
+};
+const sending = view => view.all('[role="status"]').filter(node => node.textContent.trim() === 'Enviando…').length;
+const event = (node, type) => { node.dispatchEvent(new window.Event(type, { bubbles: true, cancelable: true })); return settle(); };
+
+for (const [name, answer] of Object.entries({ 'un error 500': { status: 500, html: '<h1>Error</h1>' }, 'un corte de red': { offline: true } })) {
+    test(`tras ${name} al publicar, la tarjeta deja de decir «Enviando…»`, async t => {
+        const view = await open(t, 'list', [post(1)], { respond: () => answer });
+        t.after(modules.failures.installServerErrors({ showTraces: false }));
+        await publish(view, 'Publicar ahora «Publicación número 1» (2026-12-11 10:00)');
+        assert.equal(new URL(view.requests[0].url).pathname, `/posts.publish-now/${id(1)}`);
+        assert.equal(sending(view), 0);
+    });
+}
+
+test('cada envío estrena sus vueltas de sondeo y al agotarse se libera la tarjeta', async t => {
+    const view = await open(t, 'list', [post(1), post(2)]);
+    const flush = async () => { for (let i = 0; i < 12; i++) await new Promise(resolve => setImmediate(resolve)); await runtime.nextTick(); };
+    t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+    const press = async label => {
+        view.button(label).click();
+        await flush();
+        view.button('Publicar ahora', document.querySelector('[data-testid="publish-now-confirm"]')).click();
+        await flush();
+    };
+    const wait = async rounds => { for (let i = 0; i < rounds; i++) { t.mock.timers.tick(4000); await flush(); } };
+    await press('Publicar ahora «Publicación número 1» (2026-12-11 10:00)');
+    await wait(12);
+    assert.equal(sending(view), 1);
+    await press('Publicar ahora «Publicación número 2» (2026-12-12 10:00)');
+    await wait(12);
+    assert.equal(sending(view), 2);
+    await wait(6);
+    assert.equal(sending(view), 0);
+});
+
+test('la fecha de la lista se aplica al salir del campo, no con cada cambio parcial', async t => {
+    const view = await open(t, 'list', [post(1)]);
+    const field = view.find('input[type="datetime-local"]');
+    for (const value of ['2026-12-02T10:00', '2026-12-21T10:00']) {
+        await view.fill(field, value);
+        await event(field, 'change');
+    }
+    assert.equal(view.requests.length, 0);
+    await event(field, 'blur');
+    assert.deepEqual(view.requests.map(request => request.data), [{ scheduled_at: '2026-12-21T10:00' }]);
+    assert.equal(field.value, '2026-12-11T10:00'); // el servidor no la aceptó: vuelve la guardada
+
+    await view.fill(field, '');
+    await event(field, 'blur');
+    assert.equal(view.requests.length, 1);
+    assert.equal(field.value, '2026-12-11T10:00');
+});
+
+test('una tarjeta soltada fuera del calendario no se reprograma con el siguiente objeto que se suelte', async t => {
+    const view = await open(t, 'month', [post(1)]);
+    const card = view.find('article');
+    await event(card, 'dragstart');
+    await event(card, 'dragend');
+    await event(view.all('.grid-cols-7')[1].children[0], 'drop');
+    assert.equal(view.requests.length, 0);
+
+    await event(card, 'dragstart');
+    await event(view.all('.grid-cols-7')[1].children[0], 'drop');
+    assert.equal(view.requests.length, 1);
+});
+
+for (const view of ['week', 'month', 'list']) {
+    test(`en la vista ${view} ningún control se anuncia con un identificador interno`, async t => {
+        const page = await open(t, view, [post(1)], { undated: [post(2, { local_date: null, local_time: null, local_datetime: null, scheduled_at: null, text: '' })] });
+        const names = page.all('[aria-label]').map(node => node.getAttribute('aria-label'));
+        assert.ok(names.some(name => name.includes('«Publicación número 1» (2026-12-11 10:00)')));
+        if (view === 'list') assert.ok(names.includes('Seleccionar «Sin texto» (Sin fecha)'));
+        assert.deepEqual(names.filter(name => /[0-9a-f]{8}-/.test(name)), []);
+    });
+}

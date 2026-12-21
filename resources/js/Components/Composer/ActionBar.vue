@@ -3,6 +3,7 @@ import BaseDialog from '@/Components/BaseDialog.vue';
 import { BRANDED_CONTENT_URL, MUSIC_USAGE_URL } from '@/Composables/tiktokCreator';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import DangerButton from '@/Components/DangerButton.vue';
+import PublishNowConfirm from '@/Components/PublishNowConfirm.vue';
 import { useComposerContext } from '@/Composables/useComposer';
 
 /**
@@ -11,7 +12,7 @@ import { useComposerContext } from '@/Composables/useComposer';
  * errores en vivo (`ErrorsPanel`); Guardar borrador y Guardar como plantilla siguen disponibles. Enviar a revisión y
  * publicaciones recurrentes quedan fuera del alcance.
  */
-const { post, form, accounts, editable, submit, remove, publishNow, sendingNow, hasBlockingErrors, scheduleBlocked, uploadingMedia, libraryName, savingToLibrary, libraryErrors, saveToLibrary } = useComposerContext();
+const { post, form, accounts, editable, submit, remove, publishNow, sendingNow, hasBlockingErrors, scheduleBlocked, uploadingMedia, importingMedia, libraryName, savingToLibrary, libraryErrors, saveToLibrary } = useComposerContext();
 
 // Consentimiento que TikTok exige mostrar antes de publicar con Direct Post (Content Sharing Guidelines).
 const tiktokDirect = computed(() => form.targets.filter((t) => accounts.value.find((a) => a.id === t.account_id && a.network === 'tiktok' && a.direct_post)));
@@ -31,7 +32,7 @@ const canPublishNow = computed(() => !busy.value && !hasBlockingErrors.value && 
 const items = computed(() => [
     { key: 'draft', label: 'Guardar borrador', disabled: busy.value || uploadingMedia.value, run: () => submit(false) },
     { key: 'library', label: 'Guardar como plantilla', disabled: savingToLibrary.value || uploadingMedia.value, run: () => openLibrary() },
-    { key: 'now', label: 'Publicar ahora', disabled: !canPublishNow.value, run: () => publishNow() },
+    { key: 'now', label: 'Publicar ahora', disabled: !canPublishNow.value, run: () => { confirmingNow.value = true; } },
 ]);
 
 const menuButtons = () => [...(menu.value?.querySelectorAll('[role="menuitem"]:not([disabled])') ?? [])];
@@ -67,6 +68,14 @@ const choose = (item) => {
 const onOutside = (e) => { if (open.value && root.value && !root.value.contains(e.target)) open.value = false; };
 onMounted(() => document.addEventListener('mousedown', onOutside));
 onBeforeUnmount(() => document.removeEventListener('mousedown', onOutside));
+
+// ---- Publicar ahora: la misma confirmación que en el calendario
+const confirmingNow = ref(false);
+const targetNetworks = computed(() => form.targets.map((t) => accounts.value.find((a) => a.id === t.account_id)?.network_label ?? '').filter(Boolean));
+const confirmNow = () => {
+    confirmingNow.value = false;
+    publishNow();
+};
 
 // ---- Guardar como plantilla: pide un nombre (no crea ninguna publicación)
 const libraryOpen = ref(false);
@@ -136,8 +145,12 @@ const confirmLibrary = () => saveToLibrary(libraryName.value, { onSaved: closeLi
                 >Confirmación de uso de música de TikTok (Music Usage Confirmation)</a
             >.
         </p>
-        <p v-if="uploadingMedia" role="status" class="text-sm text-foreground-secondary" data-testid="uploading-note"
-            >Espera a que termine la subida.</p
+        <p
+            v-if="uploadingMedia"
+            role="status"
+            class="text-sm text-foreground-secondary"
+            data-testid="uploading-note"
+            >{{ importingMedia ? 'Espera a que termine la importación o cancélala.' : 'Espera a que termine la subida.' }}</p
         >
         <p v-if="sendingNow" role="status" class="text-sm text-foreground-secondary" data-testid="sending-now"
             >Enviando… no cierres esta página.</p
@@ -145,6 +158,14 @@ const confirmLibrary = () => saveToLibrary(libraryName.value, { onSaved: closeLi
         <DangerButton v-if="post" type="button" class="ml-auto" @click="remove">Eliminar</DangerButton>
     </div>
 
+    <PublishNowConfirm
+        v-if="confirmingNow"
+        :text="form.text"
+        :networks="targetNetworks"
+        :opener="toggle"
+        @confirm="confirmNow"
+        @cancel="confirmingNow = false"
+    />
     <BaseDialog
         v-if="libraryOpen"
         :open="libraryOpen"

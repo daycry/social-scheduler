@@ -5,6 +5,7 @@ import EmptyState from '@/Components/EmptyState.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
 import { workflowError, workflowRequest } from '@/Composables/useWorkflow';
 import { Head, Link, router } from '@inertiajs/vue3';
+import { postLabel } from '@/lib/postLabel';
 import { computed, ref } from 'vue';
 
 import { useConfirm } from '@/Composables/useConfirm';
@@ -485,7 +486,7 @@ const ends = (s) => (s.ends_on ? `hasta el ${s.ends_on}` : s.max_occurrences ? `
                                 type="button"
                                 class="btn btn-secondary px-3 py-1 text-sm"
                                 data-testid="series-cancel"
-                                :aria-label="`Cancelar la serie ${s.id}`"
+                                :aria-label="`Cancelar la serie ${postLabel(s.text)}`"
                                 @click="cancel(s)"
                                 >Cancelar serie</button
                             >

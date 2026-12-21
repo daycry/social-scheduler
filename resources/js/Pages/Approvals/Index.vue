@@ -3,6 +3,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import EmptyState from '@/Components/EmptyState.vue';
 import { workflowError, workflowRequest } from '@/Composables/useWorkflow';
 import { Head, Link, router } from '@inertiajs/vue3';
+import { postLabel } from '@/lib/postLabel';
 import { ref } from 'vue';
 
 import { useConfirm } from '@/Composables/useConfirm';
@@ -145,7 +146,7 @@ const when = (local) => (local ? local.replace('T', ' ') : 'Sin fecha');
                                 type="button"
                                 class="btn btn-primary px-3 py-1 text-sm"
                                 :disabled="busy"
-                                :aria-label="`Aprobar ${labelFor(p)} ${p.id}`"
+                                :aria-label="`Aprobar ${labelFor(p)} ${postLabel(p.text, isDesign(p) ? null : when(p.scheduled_at_local))}`"
                                 data-testid="approve"
                                 @click="approve(p)"
                                 >Aprobar</button
@@ -154,7 +155,7 @@ const when = (local) => (local ? local.replace('T', ' ') : 'Sin fecha');
                                 type="button"
                                 class="btn btn-secondary px-3 py-1 text-sm"
                                 :disabled="busy"
-                                :aria-label="`Rechazar ${labelFor(p)} ${p.id}`"
+                                :aria-label="`Rechazar ${labelFor(p)} ${postLabel(p.text, isDesign(p) ? null : when(p.scheduled_at_local))}`"
                                 data-testid="reject-start"
                                 @click="startReject(p)"
                                 >Rechazar</button

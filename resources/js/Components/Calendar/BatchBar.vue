@@ -1,5 +1,6 @@
 <script setup>
 /** @import { CalendarBatchResult, CalendarItem } from '@/types/calendar' */
+import { postLabel } from '@/lib/postLabel';
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { newIdempotencyKey, workflowError, workflowRequest } from '@/Composables/useWorkflow';
@@ -40,7 +41,7 @@ let lastKey = newIdempotencyKey();
 
 const label = computed(() => ACTIONS.find((a) => a[0] === action.value)?.[1]);
 /** @param {string} id */
-const textOf = (id) => props.items.find((i) => i.id === id)?.text || `Publicación ${id}`;
+const textOf = (id) => postLabel(props.items.find((i) => i.id === id)?.text);
 
 const run = async () => {
     if (busy.value || props.selected.length === 0) return;
@@ -155,7 +156,7 @@ const run = async () => {
                     :data-testid="`batch-item-${r.post_id}`"
                 >
                     <span class="font-medium">{{ r.ok ? 'OK' : 'Error' }}</span> ·
-                    {{ textOf(r.post_id).slice(0, 60)
+                    {{ textOf(r.post_id)
                     }}<span v-if="!r.ok"> — {{ r.error }}</span>
                 </li>
             </ul>

@@ -215,10 +215,12 @@ test('a completed import remains attached and can retry the same resource link',
         Link: {},
         ref,
         nextTick,
+        watch,
+        usePolling: () => ({ restart() {} }),
         onBeforeUnmount() {},
         useDrivePicker: () => ({}),
         route: () => '/media/import-id',
-        useComposerContext: () => ({ brand: ref({ id: 'brand' }), resourceLinks: register, onUploaded: uploaded }),
+        useComposerContext: () => ({ brand: ref({ id: 'brand' }), resourceLinks: register, onUploaded: uploaded, importingMedia: ref(false) }),
         requestJson: async () => ({ asset }),
     };
     const source = readFileSync(

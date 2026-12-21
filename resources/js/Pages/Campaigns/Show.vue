@@ -1,6 +1,7 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link } from '@inertiajs/vue3';
+import { postLabel } from '@/lib/postLabel';
 import { computed } from 'vue';
 import LineChart from '@/Pages/Dashboard/Partials/LineChart.vue';
 import { fmt, TOTAL_COLOR, UNAVAILABLE } from '@/Pages/Dashboard/Partials/format';
@@ -179,7 +180,7 @@ const range = computed(() => {
                                 class="mt-2 overflow-x-auto"
                                 tabindex="0"
                                 role="region"
-                                :aria-label="`Métricas por destino de la publicación ${p.id}`"
+                                :aria-label="`Métricas por destino de ${postLabel(p.text)}`"
                             >
                                 <table class="min-w-full text-xs">
                                     <thead class="text-left text-foreground-muted">

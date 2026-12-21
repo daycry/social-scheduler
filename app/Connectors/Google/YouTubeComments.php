@@ -112,7 +112,7 @@ class YouTubeComments implements CommentSource
         ]));
 
         if (! $response->successful()) {
-            if (in_array((string) ($response->json('error.errors.0.reason') ?? ''), ['commentsDisabled', 'videoNotFound'], true)) {
+            if (YouTubeErrors::commentsClosed($response)) {
                 throw self::commentsClosed();
             }
 
@@ -250,7 +250,7 @@ class YouTubeComments implements CommentSource
         $response = $this->client->send($account, fn (PendingRequest $http) => $http->get(YouTubeClient::API.'/commentThreads', $query), false);
 
         if (! $response->successful()) {
-            if (in_array((string) ($response->json('error.errors.0.reason') ?? ''), ['commentsDisabled', 'videoNotFound'], true)) {
+            if (YouTubeErrors::commentsClosed($response)) {
                 throw self::commentsClosed();
             }
 

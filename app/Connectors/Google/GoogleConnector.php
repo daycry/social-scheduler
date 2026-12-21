@@ -15,7 +15,6 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
 
 /**
  * Conector de Google para YouTube (Data + Analytics) con cliente HTTP propio.
@@ -145,10 +144,7 @@ class GoogleConnector implements OAuthConnector, RevokesAccessToken
         }
 
         if (! $response->successful()) {
-            $reason = $response->json('error.errors.0.reason') ?? $response->json('error.status') ?? (string) $response->status();
-            Log::warning('google.channels_error', ['status' => $response->status(), 'reason' => $reason]);
-
-            throw new ConnectorException('YouTube rechazo la consulta del canal ('.$reason.'). Revisa que la API de YouTube Data este habilitada en el proyecto de Google.');
+            throw YouTubeErrors::readingChannels($response);
         }
 
         return $response->json('items') ?? [];

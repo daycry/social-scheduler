@@ -134,7 +134,7 @@ class YouTubeVideoStatus
         } catch (QuotaExceededException $e) {
             throw $e; // sin cupo se aplaza hasta que se libere, sin gastar un intento
         } catch (PublishException $e) {
-            if ($e->errorCode === YouTubeClient::NO_UPLOADS) {
+            if ($e->errorCode === YouTubeErrors::NO_UPLOADS) {
                 return null; // un canal sin ninguna subida aun no tiene la lista: respuesta completa
             }
             Log::notice('youtube.lookup_failed', ['account_id' => $account->id, 'code' => $e->errorCode]);

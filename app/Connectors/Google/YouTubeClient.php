@@ -2,9 +2,7 @@
 
 namespace App\Connectors\Google;
 
-use App\Connectors\Exceptions\PermanentPublishException;
 use App\Connectors\Exceptions\PublishException;
-use App\Connectors\Exceptions\QuotaExceededException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Exceptions\TransientPublishException;
 use App\Connectors\Network;
@@ -14,7 +12,6 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
 
 /**
  * Cliente HTTP de la Data API v3 de YouTube: peticiones con el token de la cuenta, traduccion de los errores de la API a
@@ -25,9 +22,6 @@ use Illuminate\Support\Facades\Log;
 class YouTubeClient
 {
     public const API = 'https://www.googleapis.com/youtube/v3';
-
-    /** `error_code` de la lista de subidas de un canal que aun no ha subido nada (404 `playlistNotFound`). */
-    public const NO_UPLOADS = 'canal_sin_subidas';
 
     private readonly UploadPassBudget $pass;
 
@@ -83,39 +77,6 @@ class YouTubeClient
 
     public function exceptionFor(Response $response): PublishException|ReconnectRequiredException
     {
-        $status = $response->status();
-        $reason = (string) ($response->json('error.errors.0.reason') ?? $response->json('error.status') ?? '');
-        $message = (string) ($response->json('error.message') ?? 'respuesta inesperada');
-
-        Log::warning('youtube.publish_error', ['status' => $status, 'reason' => $reason]);
-
-        if ($status === 401) {
-            return new ReconnectRequiredException('YouTube rechazo las credenciales ('.($reason ?: $status).'). Reconecta el canal.');
-        }
-
-        // `rateLimitExceeded` es un tope de ritmo POR USUARIO y corto: se reintenta con espera, no agota el cupo del dia.
-        if (in_array($reason, ['rateLimitExceeded', 'userRateLimitExceeded'], true)) {
-            return new TransientPublishException('YouTube limito temporalmente el ritmo de peticiones; se reintentara.', 'youtube_limite_ritmo');
-        }
-
-        if (in_array($reason, ['quotaExceeded', 'dailyLimitExceeded'], true)) {
-            $this->quota->markExhausted();
-
-            return new QuotaExceededException('YouTube informa de que se agoto el cupo de la API ('.$reason.').', $this->quota->resetsAt());
-        }
-
-        if ($reason === 'uploadLimitExceeded') {
-            return new QuotaExceededException('El canal alcanzo su limite diario de subidas de YouTube.', now()->addDay());
-        }
-
-        if ($status === 403) {
-            return new PermanentPublishException('YouTube no permite publicar con esta cuenta ('.($reason ?: $message).'). Revisa los permisos y vuelve a conectar el canal.', 'permisos');
-        }
-
-        if ($status >= 500 || $status === 429) {
-            return new TransientPublishException('YouTube no esta disponible temporalmente ('.($reason ?: $status).').', 'youtube_no_disponible');
-        }
-
-        return new PermanentPublishException('YouTube rechazo la publicacion: '.$message, $reason === 'playlistNotFound' ? self::NO_UPLOADS : 'rechazada');
+        return YouTubeErrors::publishing($response, $this->quota);
     }
 }

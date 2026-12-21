@@ -5,14 +5,20 @@ use App\Connectors\Exceptions\PermanentPublishException;
 use App\Connectors\Exceptions\QuotaExceededException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Exceptions\TransientPublishException;
+use App\Connectors\Google\Analytics;
 use App\Connectors\Google\GoogleConnector;
+use App\Connectors\Google\YouTubeClient;
+use App\Connectors\Google\YouTubeCompetitors;
 use App\Connectors\Google\YouTubeGrantRevoked;
 use App\Connectors\LinkedIn\LinkedInClient;
+use App\Connectors\Meta\CompetitorNotFound;
 use App\Connectors\Meta\MetaConnector;
+use App\Connectors\Network;
 use App\Connectors\Pinterest\PinterestClient;
 use App\Connectors\TikTok\TikTokConnector;
 use App\Models\SocialAccount;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Http;
 
 // Tabla de «respuesta de la red -> excepción» de cada cliente: tipo, mensaje para el usuario y código. Se fijó antes de unificar los
@@ -29,7 +35,7 @@ function connectorError(?array $response, Closure $call): array
     Http::fake(['*' => $response === null ? fn () => throw new ConnectionException('timeout') : Http::response($response[1], $response[0], $response[2] ?? [])]);
     try {
         $call();
-    } catch (ConnectorException $e) {
+    } catch (ConnectorException|CompetitorNotFound $e) {
         return [$e::class, $e->getMessage(), $e->errorCode ?? null];
     }
 
@@ -125,3 +131,73 @@ test('errores de Meta al conectar', function (?array $response, string $class, s
     [[500, []], ConnectorException::class, 'Meta no esta disponible temporalmente (respuesta inesperada).'],
     [[400, ['error' => ['code' => 100, 'message' => 'x', 'error_user_msg' => 'otro']]], ConnectorException::class, 'Meta devolvio un error: x'],
 ]);
+
+// YouTube: la misma respuesta de Google se trata distinto según lo que se esté haciendo. Al publicar, un 401 pide reconectar; al leer
+// competidores o estadísticas es pasajero, porque marcar la cuenta bloquearía sus subidas programadas.
+function youtubeErrorBody(?string $reason, string $message = 'x'): array
+{
+    return ['error' => ['message' => $message] + ($reason === null ? [] : ['errors' => [['reason' => $reason]]])];
+}
+
+test('errores de YouTube al publicar', function (int $status, ?string $reason, string $class, string $message, ?string $code) {
+    $account = new SocialAccount(['access_token' => 'T']);
+    expect(connectorError([$status, youtubeErrorBody($reason)], fn () => (new YouTubeClient)->get($account, 'videos', [])))->toBe([$class, $message, $code]);
+})->with([
+    [401, 'authError', ReconnectRequiredException::class, 'YouTube rechazo las credenciales (authError). Reconecta el canal.', null],
+    [401, null, ReconnectRequiredException::class, 'YouTube rechazo las credenciales (401). Reconecta el canal.', null],
+    [403, 'rateLimitExceeded', TransientPublishException::class, 'YouTube limito temporalmente el ritmo de peticiones; se reintentara.', 'youtube_limite_ritmo'],
+    [403, 'quotaExceeded', QuotaExceededException::class, 'YouTube informa de que se agoto el cupo de la API (quotaExceeded).', 'cuota'],
+    [400, 'uploadLimitExceeded', QuotaExceededException::class, 'El canal alcanzo su limite diario de subidas de YouTube.', 'cuota'],
+    [403, 'forbidden', PermanentPublishException::class, 'YouTube no permite publicar con esta cuenta (forbidden). Revisa los permisos y vuelve a conectar el canal.', 'permisos'],
+    [403, null, PermanentPublishException::class, 'YouTube no permite publicar con esta cuenta (x). Revisa los permisos y vuelve a conectar el canal.', 'permisos'],
+    [503, 'backendError', TransientPublishException::class, 'YouTube no esta disponible temporalmente (backendError).', 'youtube_no_disponible'],
+    [429, 'RESOURCE_EXHAUSTED', TransientPublishException::class, 'YouTube no esta disponible temporalmente (RESOURCE_EXHAUSTED).', 'youtube_no_disponible'],
+    [404, 'playlistNotFound', PermanentPublishException::class, 'YouTube rechazo la publicacion: x', 'canal_sin_subidas'],
+    [400, 'invalidTitle', PermanentPublishException::class, 'YouTube rechazo la publicacion: x', 'rechazada'],
+]);
+
+test('errores de YouTube al leer competidores', function (int $status, ?string $reason, string $class, string $message, ?string $code) {
+    $account = new SocialAccount(['access_token' => 'T', 'user_id' => 1]);
+    expect(connectorError([$status, youtubeErrorBody($reason)], fn () => (new YouTubeCompetitors)->lookup($account, 'canal')))->toBe([$class, $message, $code]);
+})->with([
+    [401, 'authError', TransientPublishException::class, 'YouTube rechazo el token (puede haber caducado); se reintentara tras renovarlo.', 'youtube_token_caducado'],
+    [403, 'quotaExceeded', QuotaExceededException::class, 'YouTube informa de que se agoto el cupo de la API (quotaExceeded).', 'cuota'],
+    [429, 'RESOURCE_EXHAUSTED', QuotaExceededException::class, 'YouTube informa de que se agoto el cupo de la API (RESOURCE_EXHAUSTED).', 'cuota'],
+    [429, null, QuotaExceededException::class, 'YouTube limito temporalmente el ritmo de peticiones; se reintentara.', 'youtube_limite_ritmo'],
+    [403, 'userRateLimitExceeded', QuotaExceededException::class, 'YouTube limito temporalmente el ritmo de peticiones; se reintentara.', 'youtube_limite_ritmo'],
+    [404, 'channelNotFound', CompetitorNotFound::class, 'No encontramos ese canal de YouTube o no tiene videos publicos.', null],
+    [500, null, TransientPublishException::class, 'YouTube no esta disponible temporalmente (500).', 'youtube_no_disponible'],
+    [403, null, PermanentPublishException::class, 'YouTube no permite consultar canales con esta cuenta (prohibido). Revisa los permisos y vuelve a conectar el canal.', 'permisos'],
+    [400, 'invalidFilter', PermanentPublishException::class, 'YouTube rechazo la consulta: x', 'rechazada'],
+]);
+
+test('errores de YouTube al leer estadísticas', function (int $status, ?string $reason, string $class, string $message, ?string $code) {
+    $account = new SocialAccount(['access_token' => 'T', 'external_id' => 'UC1', 'network' => Network::YouTube]);
+    expect(connectorError([$status, youtubeErrorBody($reason)], fn () => (new Analytics)->accountInsights($account, now())))->toBe([$class, $message, $code]);
+})->with([
+    [401, null, TransientPublishException::class, 'YouTube no esta disponible temporalmente (401).', 'youtube_no_disponible'],
+    [403, 'quotaExceeded', TransientPublishException::class, 'YouTube no esta disponible temporalmente (quotaExceeded).', 'youtube_no_disponible'],
+    [429, null, TransientPublishException::class, 'YouTube no esta disponible temporalmente (429).', 'youtube_no_disponible'],
+    [400, 'backendError', TransientPublishException::class, 'YouTube no esta disponible temporalmente (backendError).', 'youtube_no_disponible'],
+    [403, 'insufficientPermissions', 'sin error', '', null],
+]);
+
+test('errores de YouTube al leer los canales de la cuenta que se conecta', function () {
+    $call = function (int $status, array $body): array {
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+        Http::fake(['oauth2.googleapis.com/*' => Http::response(['access_token' => 'A', 'refresh_token' => 'R', 'scope' => implode(' ', config('social.google.scopes'))]), '*' => Http::response($body, $status)]);
+
+        try {
+            (new GoogleConnector)->exchangeCode('c', 'https://app.test/cb');
+        } catch (ConnectorException $e) {
+            return [$e::class, $e->getMessage()];
+        }
+
+        return [];
+    };
+    $text = fn (string $reason) => 'YouTube rechazo la consulta del canal ('.$reason.'). Revisa que la API de YouTube Data este habilitada en el proyecto de Google.';
+
+    expect($call(403, youtubeErrorBody('accessNotConfigured')))->toBe([ConnectorException::class, $text('accessNotConfigured')])
+        ->and($call(500, []))->toBe([ConnectorException::class, $text('500')]);
+});

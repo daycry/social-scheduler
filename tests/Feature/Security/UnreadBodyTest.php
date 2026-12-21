@@ -45,6 +45,24 @@ test('sin Bearer se responde 401 sin leer el cuerpo', function (string $method, 
     'cambiar dataset' => ['PUT', '/api/v1/brands/'.Str::uuid7().'/datasets/'.Str::uuid7()],
 ]);
 
+test('en la web, sin la cookie de sesión se rechaza sin leer el cuerpo', function (string $method, string $uri) {
+    $request = countedRequest($method, $uri, ['HTTP_ACCEPT' => 'application/json']);
+    $status = app(Kernel::class)->handle($request)->getStatusCode();
+
+    expect($status)->toBeIn([401, 419])->and($request->reads)->toBe(0);
+})->with([
+    'crear dataset' => ['POST', '/brands/'.Str::uuid7().'/studio/datasets'],
+    'cambiar dataset' => ['PUT', '/brands/'.Str::uuid7().'/studio/datasets/'.Str::uuid7()],
+]);
+
+test('en la web, con la cookie de sesión el cuerpo llega completo', function () {
+    $user = User::factory()->create();
+    $brand = Brand::factory()->for($user)->create();
+
+    $this->actingAs($user)->withCookie(config('session.cookie'), 'una-sesion')->withCredentials()
+        ->postJson('/brands/'.$brand->uuid.'/studio/datasets', ['name' => 'Datos'])->assertStatus(422)->assertJsonStructure(['errors' => ['table']])->assertJsonMissingPath('errors.name');
+});
+
 test('un Content-Length mayor que el máximo se rechaza sin leer el cuerpo', function (string $uri, int $max) {
     $request = countedRequest('POST', $uri, ['HTTP_AUTHORIZATION' => 'Bearer cualquiera', 'CONTENT_LENGTH' => (string) ($max + 1)]);
 

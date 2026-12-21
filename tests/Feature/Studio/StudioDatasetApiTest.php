@@ -235,6 +235,8 @@ final class StudioDatasetApiTest extends TestCase
         $url = '/brands/'.$this->brand->uuid.'/studio/datasets';
         $this->actingAs($this->owner)->getJson($url)->assertOk();
         $this->app['env'] = 'local';
+        // Sin la cookie de sesión el cuerpo se descarta (LimitStudioDatasetPayload).
+        $this->withCredentials()->withCookie(config('session.cookie'), 'sesion-web');
         $this->postJson($url, ['name' => 'Web', 'table' => $this->table()])->assertStatus(419);
         $this->withSession(['_token' => 'dataset-csrf'])->postJson($url, ['_token' => 'dataset-csrf', 'name' => 'Web', 'table' => $this->table()])->assertCreated();
         $this->owner->forceFill(['email_verified_at' => null])->save();

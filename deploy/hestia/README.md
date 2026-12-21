@@ -62,7 +62,36 @@ Hestia resuelve `../app/public` desde `public_html` del mismo dominio y reconstr
 
 - `nginx-overrides.conf`: `client_max_body_size`, cabeceras de seguridad, bloqueo de ficheros ocultos y `/up` sin logs. Las instrucciones de copia estan en la cabecera del fichero. `nginx-http-map.conf` va aparte, a `/etc/nginx/conf.d/` (nivel http): evita que Nginx duplique la `Referrer-Policy` que ya envia PHP en `/oauth/authorize`.
 - PHP-FPM (pool del dominio, `/etc/php/8.4/fpm/pool.d/<DOMINIO>.conf`): `upload_max_filesize = 512M`, `post_max_size = 512M`, `memory_limit = 256M`, `max_execution_time = 300` (con media local los vídeos pasan por PHP; con R2 bastan 64M y 120). Hestia permite fijarlos desde el panel (Editar dominio -> PHP) o con `v-change-web-domain-backend-tpl`.
-- Tras cambiar: `systemctl reload nginx php8.5-fpm`.
+- Tras cambiar: `nginx -t && systemctl reload nginx php8.5-fpm`.
+
+### Tamaño del cuerpo por ubicación
+
+PHP lee el cuerpo de una petición antes de saber quién la envía. El límite de Nginx es el único que frena a quien manda cuerpos grandes sin identificarse, así que es pequeño por defecto y grande solo donde hace falta:
+
+| Ubicación | Límite | Qué recibe |
+|---|---|---|
+| Todo lo demás | 10m | Formularios y JSON. Lo mayor es una tipografía (8 MiB), un documento del editor (2 MiB) y el CSV de publicaciones (1 MiB) |
+| `PUT media/{asset}/upload`, `PUT api/v1/media/{asset}/upload`, `PUT api/v1/brands/{brand}/design-audio/{media}/upload` | 512m | Fotos, vídeos y audio con `MEDIA_DISK=local`. Con R2 no se usan |
+| `brands/{brand}/studio/datasets…` y `api/v1/brands/{brand}/datasets…` | 54m | JSON de hasta 53 MiB o el fichero que se importa |
+| `/mcp` | 160m | Ficheros en base64 dentro de las herramientas |
+| `/security/csp-report` | 16k | Informes del navegador |
+
+Estas ubicaciones van a PHP-FPM por `@laravel`, que necesita el mismo destino que el `location ~ \.php$` del dominio. Sustituye `<BACKEND_PHP>` en las copias antes del `nginx -t`:
+
+```bash
+grep -h fastcgi_pass /home/<USUARIO>/conf/web/<DOMINIO>/nginx*.conf   # p. ej. unix:/run/php/php8.5-fpm-<DOMINIO>.sock
+```
+
+Repite la sustitución si cambias la versión de PHP del dominio: el socket lleva el número. Un `try_files … /index.php` en una ubicación grande no funciona: la redirección interna vuelve a comprobar el tamaño con el valor por defecto y responde 413.
+
+**Pendiente de aplicar en el VPS.** Comprobación, sin sesión ni clave (deben dar 413 la primera y otro código las demás):
+
+```bash
+head -c 11000000 /dev/zero > /tmp/11mb
+for ruta in login mcp media/x/upload brands/x/studio/datasets; do
+  curl -s -o /dev/null -w "%{http_code} $ruta\n" -X PUT --data-binary @/tmp/11mb https://<DOMINIO>/$ruta
+done
+```
 
 ## 4. Primera instalacion [VPS]
 

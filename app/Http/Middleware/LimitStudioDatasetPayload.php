@@ -37,7 +37,7 @@ final class LimitStudioDatasetPayload
         if (! $mcpPost && ! $datasetJson) {
             return $next($request);
         }
-        if (! $request->is(...self::WEB_DATASETS) && blank($request->bearerToken())) {
+        if (! $this->carriesCredentials($request)) {
             $this->replaceBody($request, '');
 
             return $next($request);
@@ -51,6 +51,14 @@ final class LimitStudioDatasetPayload
         $this->replaceBody($request, $bytes);
 
         return $next($request);
+    }
+
+    /** Only their presence: `auth` checks them later. The web has the session cookie, the API and MCP a Bearer token. */
+    private function carriesCredentials(Request $request): bool
+    {
+        return $request->is(...self::WEB_DATASETS)
+            ? $request->cookies->has(config('session.cookie'))
+            : filled($request->bearerToken());
     }
 
     private function replaceBody(Request $request, string $bytes): void

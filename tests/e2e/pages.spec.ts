@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import {
     artisan,
     cleanComposerBrands,
+    confirmPassword,
     e2eUser,
     loginAs,
     seedComposerBrand,
@@ -312,7 +313,9 @@ test('E2E-08 · sitio y diseño usan la confirmación compartida @responsive', a
 });
 
 test('E2E-09 · los avisos de API keys se muestran al crear y revocar @responsive', async ({ page }, info) => {
-    await loginAs(page, e2eUser(info.project.name));
+    const user = e2eUser(info.project.name);
+    await loginAs(page, user);
+    await confirmPassword(page, user.password);
     const name = `e2e-flash-${stamp()}-${info.project.name}`;
     await page.goto('/api-keys');
     await page.getByLabel(/Nombre \(p\. ej\./).fill(name);

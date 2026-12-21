@@ -27,6 +27,7 @@ final class StudioBatchExport
         private readonly StudioRenderer $renderer,
         private readonly StudioExports $exports,
         private readonly StudioWatermark $watermarks,
+        private readonly StudioExportCapacity $capacity,
     ) {}
 
     /** @return array{exports: list<array<string, mixed>>, created: int, reused: int} en el orden de los formatos pedidos */
@@ -63,9 +64,8 @@ final class StudioBatchExport
                 $plan[$index] = ['fit' => $fit, 'fingerprint' => $fingerprint, 'export' => $this->reusable($user, $design, $fingerprint)];
             }
             $missing = count(array_filter($plan, fn (array $item) => $item['export'] === null));
-            $active = DesignExport::ownedBy($user->id)->whereIn('status', ['pending', 'processing'])->count();
-            if ($missing > 0 && $active + $missing > (int) config('studio.batch.max_active', 24)) {
-                throw ValidationException::withMessages(['formats' => ['Hay demasiadas exportaciones en curso. Espera a que terminen antes de exportar más formatos.']]);
+            if ($missing > 0) {
+                $this->capacity->reserve($user, $missing, 'formats');
             }
             $request = ['revision' => (int) $data['revision'], 'pages' => $data['pages'], 'format' => $format, 'watermark' => $watermark !== null] + Arr::only($data, ['quality']);
             $ids = [];

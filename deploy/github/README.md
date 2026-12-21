@@ -5,11 +5,11 @@
 | Pieza | Qué hace |
 |---|---|
 | `protect-main.sh` | Protege `main` en GitHub: PR obligatoria, check requerido `tests`, rama al día, sin force-push ni borrado |
-| `.github/workflows/ci-failure-notify.yml` | Si el workflow `CI` termina en `failure`, `cancelled`, `timed_out` o `startup_failure` en un push a `main`, abre (o comenta) la issue «CI en rojo en main»; GitHub avisa por correo a quien vigila el repo. La cierra sola cuando vuelve a verde |
+| `.github/workflows/ci-failure-notify.yml` | Si el workflow `CI` termina en `failure`, `cancelled`, `timed_out` o `startup_failure` en un push a `main`, abre (o comenta) la issue «CI en rojo en main»; con la ejecución programada de `Nightly E2E`, «Nightly E2E en rojo en main»; GitHub avisa por correo a quien vigila el repo. La cierra sola cuando ese workflow vuelve a verde |
 
 ## Estado requerido: `CI / tests`
 
-En la lista de checks de una PR se ve como **`CI / tests`** (workflow `CI`, job `tests` de `.github/workflows/ci.yml`). Desde T-15 la CI se reparte en jobs paralelos (`php`, `node`, `node-browser`, `typecheck`, `studio-runtime`, `openapi`, `audit`) y **`tests` es un job agregador** (`needs` de todos ellos, `if: always()`) que solo pasa si pasan todos: así el check requerido sigue siendo uno solo y estable aunque se añadan o renombren jobs. Si añades un job a `ci.yml`, añádelo también a su `needs`; si cambias el nombre de `tests`, cambia `CHECK_CONTEXT` y repite `protect-main.sh`. Los jobs sueltos no son checks requeridos, pero cualquiera que falle hace fallar `tests`. El workflow nocturno `nightly.yml` (E2E troceado) no es un check requerido. La API de protección de ramas usa solo el **nombre del job**: `tests`. Es lo que configura el script (`CHECK_CONTEXT`, por defecto `tests`); comprobado con `gh api repos/<owner>/<repo>/commits/main/check-runs --jq '.check_runs[].name'`.
+En la lista de checks de una PR se ve como **`CI / tests`** (workflow `CI`, job `tests` de `.github/workflows/ci.yml`). Desde T-15 la CI se reparte en jobs paralelos (`changes`, `php`, `node`, `node-browser`, `typecheck`, `studio-runtime`, `migrations-mysql`, `openapi`, `audit`) y **`tests` es un job agregador** (`needs` de todos ellos, `if: always()`) que solo pasa si pasan todos: así el check requerido sigue siendo uno solo y estable aunque se añadan o renombren jobs. Si añades un job a `ci.yml`, añádelo también a su `needs`; si cambias el nombre de `tests`, cambia `CHECK_CONTEXT` y repite `protect-main.sh`. Los jobs sueltos no son checks requeridos, pero cualquiera de esos que falle hace fallar `tests`; en una PR solo de documentación se omiten y `tests` pasa. `audit` no se omite nunca: una vulnerabilidad conocida en una dependencia bloquea el merge (`docs/CONSTITUTION.md`). El workflow nocturno `nightly.yml` (E2E troceado) no es un check requerido. La API de protección de ramas usa solo el **nombre del job**: `tests`. Es lo que configura el script (`CHECK_CONTEXT`, por defecto `tests`); comprobado con `gh api repos/<owner>/<repo>/commits/main/check-runs --jq '.check_runs[].name'`.
 
 ## Aplicarlo (lo hace el usuario, con permisos de administrador del repo)
 
@@ -38,6 +38,6 @@ o, en GitHub, Settings → Branches → regla de `main` → Delete.
 
 ## Avisos de fallos de Actions
 
-- La issue automática solo se crea con fallos del workflow `CI` en push a `main` (no en ramas ni PR, donde el fallo ya se ve en la propia PR).
+- La issue automática solo se crea con fallos de `CI` en push a `main` y de la ejecución programada de `Nightly E2E` (no en ramas ni PR, donde el fallo ya se ve en la propia PR).
 - Complemento sin código: en GitHub → Settings → Notifications → Actions, activa «Send notifications for failed workflows only» (correo/web) para tus propias ejecuciones. Y vigila el repo («Watch» → Custom → Issues) para recibir la issue.
 - El workflow `workflow_run` solo se ejecuta cuando está en la rama por defecto: empieza a funcionar tras fusionarlo en `main`.

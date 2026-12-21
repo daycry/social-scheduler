@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
-import { artisan, axeSeriousCritical, cleanComposerBrands, e2eUser, expectNoOverflow, loginAs, quietFor, seedComposerBrand, settle, stamp, watch, type ComposerBrand } from './helpers';
+import { artisan, axeSeriousCritical, cleanComposerBrands, e2eUser, expectNoOverflow, loginAs, quietFor, saveAndWait, seedComposerBrand, settle, stamp, watch, type ComposerBrand } from './helpers';
 
 /**
  * T-15 · Sitios: construir un sitio de 2 páginas con navegación y bloques (incluido uno interactivo), vista previa en
@@ -57,14 +57,6 @@ test.afterEach(async ({}, info) => {
     cleanComposerBrands(email);
     cleanMedia(email);
 });
-
-/** Guarda el acceso y espera su respuesta: la red puede seguir «inactiva» un instante tras el clic y `settle` volvería antes de tiempo. */
-async function saveAccess(page: Page) {
-    const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith('/access'));
-    await page.getByTestId('access-save').click();
-    await saved;
-    await settle(page);
-}
 
 test('E2E-15 · Sitios: construir, previsualizar, publicar, editar sin tocar lo publicado, proteger y revocar', { tag: '@responsive' }, async ({ page, browser }, info) => {
     test.setTimeout(240_000);
@@ -230,8 +222,7 @@ test('E2E-15 · Sitios: construir, previsualizar, publicar, editar sin tocar lo 
     await pub.goto(`/s/${slug}`);
     await expect(pub.getByRole('heading', { level: 2, name: 'Bienvenida al sitio E2E' })).toBeVisible();
     await expect(pub.getByText('Titular nuevo en el borrador')).toHaveCount(0);
-    await page.getByTestId('publish').click();
-    await settle(page);
+    await saveAndWait(page, 'POST', /\/sites\/[a-f0-9-]{36}\/publish$/, () => page.getByTestId('publish').click());
     await pub.goto(`/s/${slug}`);
     await expect(pub.getByRole('heading', { level: 2, name: 'Titular nuevo en el borrador' })).toBeVisible();
 
@@ -244,10 +235,11 @@ test('E2E-15 · Sitios: construir, previsualizar, publicar, editar sin tocar lo 
     await expect(page.getByTestId('messages')).toContainText('Quiero más información');
     await expectNoOverflow(page);
 
-    // 6) Proteger con contraseña.
+    // 6) Proteger con contraseña. El aviso «Acceso actualizado» del guardado anterior sigue visible: se espera a cada petición.
+    const saveAccess = () => saveAndWait(page, 'PUT', /\/sites\/[a-f0-9-]{36}\/access$/, () => page.getByTestId('access-save').click());
     await page.getByTestId('access-mode').selectOption('password');
     await page.getByTestId('access-password').fill('clave-e2e-segura');
-    await saveAccess(page);
+    await saveAccess();
     await expect(page.getByTestId('flash')).toContainText('Acceso actualizado');
     const gate = (await pub.goto(`/s/${slug}`))!;
     expect(gate.status()).toBe(401);
@@ -265,7 +257,7 @@ test('E2E-15 · Sitios: construir, previsualizar, publicar, editar sin tocar lo 
 
     // 7) Por enlace con token: cambiar el modo cierra la sesión; el token se canjea sin quedar en la URL; revocar es inmediato.
     await page.getByTestId('access-mode').selectOption('token');
-    await saveAccess(page);
+    await saveAccess();
     expect((await pub.goto(`/s/${slug}/contacto`))!.status()).toBe(403);
     await page.getByTestId('token-label').fill('Cliente E2E');
     await page.getByTestId('token-create').click();
@@ -296,7 +288,7 @@ test('E2E-15 · Sitios: construir, previsualizar, publicar, editar sin tocar lo 
     // 8) Despublicar: 404 inmediato.
     await page.getByTestId('access-mode').selectOption('public');
     await page.getByTestId('access-noindex').check();
-    await saveAccess(page);
+    await saveAccess();
     const noindexed = await pub.goto(`/s/${slug}`);
     expect(noindexed!.status()).toBe(200);
     await expect(pub.locator('meta[name=robots]')).toHaveAttribute('content', 'noindex, nofollow');

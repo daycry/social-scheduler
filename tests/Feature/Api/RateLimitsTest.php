@@ -81,3 +81,12 @@ test('el limite de una ruta de la web tampoco comparte contador con otra', funct
     // La otra ruta conserva su cupo.
     $this->actingAs($user)->get(route('exports.posts'))->assertOk();
 });
+
+// N-SG-12
+test('subir media por la web tiene el mismo límite que por la API', function () {
+    config(['rate_limits.limits' => array_merge(config('rate_limits.limits'), ['api.media.store' => 1])]);
+    $this->actingAs(User::factory()->create());
+
+    $this->postJson(route('media.store'), [])->assertUnprocessable();
+    $this->postJson(route('media.store'), [])->assertTooManyRequests();
+});

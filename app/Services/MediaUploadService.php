@@ -8,6 +8,7 @@ use App\Models\Brand;
 use App\Models\MediaAsset;
 use App\Models\Studio\DesignExport;
 use App\Models\Studio\StudioAsset;
+use App\Models\Studio\StudioFont;
 use App\Models\User;
 use App\Services\Media\DesignResourceIndex;
 use App\Services\Media\DriveFileSource;
@@ -18,6 +19,9 @@ use App\Services\Studio\StudioAudioFiles;
 use App\Services\Studio\StudioAudioProbe;
 use App\Services\Studio\StudioAudioProbeUnavailable;
 use Aws\Exception\AwsException;
+use GuzzleHttp\Psr7\LimitStream;
+use GuzzleHttp\Psr7\Stream;
+use GuzzleHttp\Psr7\StreamWrapper;
 use Illuminate\Database\ConcurrencyErrorDetector;
 use Illuminate\Database\DeadlockException;
 use Illuminate\Database\QueryException;
@@ -88,13 +92,16 @@ class MediaUploadService
         }
     }
 
+    /** Espacio ocupado: los archivos de Recursos (con las subidas en curso) y las tipografías propias. */
     public function quota(User $user, bool $lock = false): array
     {
-        $used = MediaAsset::ownedBy($user)->whereIn('status', [MediaAsset::STATUS_READY, MediaAsset::STATUS_PENDING])
+        $media = MediaAsset::ownedBy($user)->whereIn('status', [MediaAsset::STATUS_READY, MediaAsset::STATUS_PENDING])
             ->when($lock, fn ($query) => $query->lockForUpdate())
             ->sum(DB::raw("CASE WHEN status = 'pendiente' THEN declared_size ELSE COALESCE(size, declared_size) END"));
 
-        return ['used' => (int) $used, 'limit' => (int) config('media.quota_bytes')];
+        $fonts = StudioFont::ownedBy($user->id)->sum('size');
+
+        return ['used' => (int) $media + (int) $fonts, 'limit' => (int) config('media.quota_bytes')];
     }
 
     private function ticket(MediaAsset $asset, int $size, string $mime): array
@@ -307,7 +314,9 @@ class MediaUploadService
         if ($asset->kind === MediaAsset::KIND_AUDIO) {
             return $this->audioFiles->locked($asset, fn () => $this->audioFiles->receiveLocal($asset->refresh(), $stream));
         }
-        $this->storage->disk()->writeStream($asset->path, $stream);
+        // La cuota se reservó con el tamaño declarado: no se escribe más. El byte de más deja que `finalize` vea el exceso y lo rechace.
+        // `new Stream` y no `Utils::streamFor`, que copiaría antes todo `php://input` a un temporal.
+        $this->storage->disk()->writeStream($asset->path, StreamWrapper::getResource(new LimitStream(new Stream($stream), $asset->declared_size + 1)));
 
         return $this->finalize($asset);
     }

@@ -732,22 +732,15 @@ test('E2E-04 · si en la zona de la marca no queda ninguna franja hoy, el día d
 }) => {
     const w = watch(page);
     setBrandTimezone(brand.id, 'Pacific/Auckland');
-    const base = new Date();
-    base.setUTCHours(10, 58, 0, 0); // 23:58 en Auckland (UTC+13 en octubre)
-    await page.clock.install({ time: base });
+    // Fecha fija a mitad de enero: en Auckland rige UTC+13 y son las 23:58 (de abril a septiembre es UTC+12 y quedarían franjas libres).
+    await page.clock.install({ time: new Date('2030-01-15T10:58:00Z') });
     await open(page);
     await page.locator('#scheduled_at').click();
     const dialogo = page.getByRole('dialog', { name: 'Elegir fecha y hora' });
-    const hoy = base.toLocaleDateString('en-CA', { timeZone: 'Pacific/Auckland' });
-    const manana = new Date(base.getTime() + 24 * 3600 * 1000).toLocaleDateString('en-CA', {
-        timeZone: 'Pacific/Auckland',
-    });
     await expect(page.getByTestId('datetime-zone')).toContainText('Pacific/Auckland');
-    if (hoy.slice(0, 7) === manana.slice(0, 7)) {
-        await expect(dialogo.locator(`[data-date="${hoy}"]`)).toBeDisabled();
-        await expect(dialogo.locator(`[data-date="${manana}"]`)).toBeEnabled();
-        await expect(dialogo.locator(`[data-date="${manana}"]`)).toBeFocused();
-    }
+    await expect(dialogo.locator('[data-date="2030-01-15"]')).toBeDisabled();
+    await expect(dialogo.locator('[data-date="2030-01-16"]')).toBeEnabled();
+    await expect(dialogo.locator('[data-date="2030-01-16"]')).toBeFocused();
     expect(w.errors).toEqual([]);
 });
 

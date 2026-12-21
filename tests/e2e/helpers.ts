@@ -98,9 +98,22 @@ export async function login(page: Page, email = READONLY.email, password = READO
     await page.waitForURL(/\/dashboard/);
 }
 
-/** Espera a que la red quede en reposo (tras un router.post de Inertia). */
+/**
+ * Espera a que la red quede en reposo tras cargar una página. NO espera a la petición que lanza un clic: si la página ya llegó al reposo,
+ * vuelve al instante. Si después se consulta el servidor (otra página, `page.request`, una recarga), usa saveAndWait().
+ */
 export async function settle(page: Page) {
     await page.waitForLoadState('networkidle');
+}
+
+/** Ejecuta la acción que guarda y espera la respuesta de ESA petición: al volver, el servidor ya tiene el cambio. */
+export async function saveAndWait(page: Page, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: RegExp, action: () => Promise<unknown>) {
+    const saved = page.waitForResponse(
+        (response) => response.request().method() === method && path.test(new URL(response.url()).pathname),
+    );
+    await action();
+    expect((await saved).status(), `${method} ${path}`).toBeLessThan(400);
+    await settle(page);
 }
 
 /**
@@ -162,10 +175,11 @@ export type E2eUser = { email: string; password: string; name: string };
 export const e2eEmail = (project: string) => `e2e-sec-${project}@example.test`;
 
 /** Ejecuta PHP en el contexto de la app (tinker) y devuelve su salida. Solo para preparar/limpiar datos `e2e-`. */
-export function artisan(code: string, env: Record<string, string> = environment): string {
+export function artisan(code: string, env: Record<string, string> = environment, launcher: string[] = []): string {
+    const [command, ...args] = [...launcher, 'php', 'tests/e2e/isolated/cli.php', 'tinker', code];
     let out: string;
     try {
-        out = execFileSync('php', ['tests/e2e/isolated/cli.php', 'tinker', code], {
+        out = execFileSync(command, args, {
             env,
             encoding: 'utf8',
             stdio: ['ignore', 'pipe', 'pipe'],
@@ -178,6 +192,18 @@ export function artisan(code: string, env: Record<string, string> = environment)
     if (/^([A-Za-z]+[\\])*[A-Za-z]*(Error|Exception)\b/m.test(out))
         throw new Error(`artisan tinker falló: ${out.slice(0, 300)}`);
     return out;
+}
+
+/**
+ * Procesa hasta vaciarlas las colas del Estudio (expresión PHP; por defecto, la de audio y vídeo). El render nativo se niega a arrancar en Linux
+ * sin un cgroup propio de 3 GiB como máximo: con E2E_AV_CGROUP=1 (nocturno) este worker, y solo él, corre dentro de uno.
+ */
+export function runStudioWorker(queues = "config('studio.av.queue')") {
+    artisan(
+        `Illuminate\\Support\\Facades\\Artisan::call('queue:work',['connection'=>'database','--queue'=>${queues},'--stop-when-empty'=>true,'--tries'=>1,'--timeout'=>100,'--sleep'=>0]);`,
+        environment,
+        process.env.E2E_AV_CGROUP === '1' ? ['bash', 'scripts/ci/delegated-cgroup.sh'] : [],
+    );
 }
 
 /** Literal PHP entre comillas simples. */
@@ -369,7 +395,7 @@ export async function loginAs(page: Page, user: E2eUser, secret?: string) {
     await page.waitForURL(/\/dashboard/);
 }
 
-/** Si la página cae en «Confirma tu contraseña», la rellena (una confirmación por sesión y ventana de `auth.password_timeout`). */
+/** Si la página cae en «Confirma que eres tú», la rellena (una confirmación por sesión y ventana de `auth.password_timeout`). */
 export async function confirmPasswordIfAsked(page: Page, password: string) {
     await page.waitForLoadState('networkidle');
     if (/confirm-password/.test(page.url())) {

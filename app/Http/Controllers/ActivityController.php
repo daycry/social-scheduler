@@ -75,7 +75,7 @@ final class ActivityController extends Controller
 
         return Inertia::render('Activity/Index', [
             'entries' => $entries->map(fn (AuditLog $entry) => [
-                'id' => $entry->id, 'action' => $entry->action, 'outcome' => $entry->outcome,
+                'action' => $entry->action, 'outcome' => $entry->outcome,
                 'channel' => $entry->channel,
                 'user' => $actorNames[$entry->user_id] ?? 'Cuenta eliminada',
                 'brand' => $brandNames[$entry->brand_id] ?? null,

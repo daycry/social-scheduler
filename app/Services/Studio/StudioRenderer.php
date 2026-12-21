@@ -32,6 +32,7 @@ class StudioRenderer
         private readonly StudioRenderResources $resources,
         private readonly JobFailureNotifier $notifier,
         private readonly StudioWatermark $watermarks,
+        private readonly StudioExportCapacity $capacity,
     ) {}
 
     /**
@@ -82,6 +83,7 @@ class StudioRenderer
         $extra = array_filter(['fit' => $fit, 'batch' => $internal['batch'] ?? null, 'watermark' => $watermark]);
 
         return DB::transaction(function () use ($user, $design, $data, $frameOptions, $native, $extra): DesignExport {
+            $this->capacity->reserve($user);
             $export = DesignExport::create(['user_id' => $user->id, 'brand_id' => $design->brand_id, 'design_id' => $design->id,
                 'revision' => $data['revision'], 'format' => $data['format'], 'pages' => $data['pages'], 'status' => 'pending',
                 'options' => ['scale' => (float) ($data['scale'] ?? 1), 'quality' => (float) ($data['quality'] ?? 0.94), 'transparent' => (bool) ($data['transparent'] ?? false)] + $frameOptions + $extra]);

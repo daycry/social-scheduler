@@ -32,7 +32,7 @@ const submit = () => {
             Indícanos tu correo electrónico y te enviaremos un enlace para elegir una nueva.
         </div>
 
-        <div v-if="status" class="mb-4 text-sm font-medium text-success-ink">
+        <div v-if="status" role="status" class="mb-4 text-sm font-medium text-success-ink">
             {{ status }}
         </div>
 

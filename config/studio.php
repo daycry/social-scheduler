@@ -31,6 +31,8 @@ return [
         'max_bytes' => 8 * 1024 * 1024,
         'max_decoded_bytes' => 32 * 1024 * 1024,
         'probe_timeout' => 20,
+        // Tipografías por marca, archivadas incluidas.
+        'max_per_brand' => (int) env('STUDIO_FONTS_MAX_PER_BRAND', 100),
     ],
     'images' => [
         'model_path' => env('STUDIO_BACKGROUND_MODEL_PATH', storage_path('app/private/studio-models/isnet-general-use.onnx')),

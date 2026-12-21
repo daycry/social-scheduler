@@ -7,6 +7,7 @@ import {
     e2eUser,
     expectNoOverflow,
     loginAs,
+    saveAndWait,
     seedComposerBrand,
     settle,
     stamp,
@@ -48,14 +49,6 @@ async function confirmDialog(page: Page, title: string, button: string) {
     await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: button, exact: true }).click();
     await expect(dialog).toBeHidden();
-    await settle(page);
-}
-
-/** Cambia la casilla y espera su respuesta: la red puede seguir «inactiva» un instante tras el clic y `settle` volvería antes de tiempo. */
-async function toggleDates(page: Page, checked: boolean) {
-    const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().endsWith('/calendar/marketing-dates'));
-    await showDates(page).setChecked(checked);
-    await saved;
     await settle(page);
 }
 
@@ -150,12 +143,13 @@ test.describe('Fechas señaladas y feed .ics', { tag: '@responsive' }, () => {
         expect(unfolded).toContain('SUMMARY:Navidad');
 
         // 3. Con las fechas ocultas, el feed no las lleva (las publicaciones sí).
-        await toggleDates(page, false);
+        const saveDates = (action: () => Promise<unknown>) => saveAndWait(page, 'PATCH', /\/calendar\/marketing-dates$/, action);
+        await saveDates(() => showDates(page).uncheck());
         const hidden = (await (await page.request.get(feedPath(url))).text()).replace(/\r\n[ \t]/g, '');
         expect(hidden).not.toContain('SUMMARY:Navidad');
         expect(hidden).toContain(`e2e ics propia\\, con coma\\; ${word}`);
         await expect(urlField).toBeVisible(); // la URL recién creada sigue en el panel tras cambiar la casilla
-        await toggleDates(page, true);
+        await saveDates(() => showDates(page).check());
 
         // 4. Tras recargar, la URL ya no se muestra (solo el hash está guardado).
         await page.reload();

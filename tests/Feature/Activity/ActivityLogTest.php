@@ -85,18 +85,18 @@ test('Activity: only personal actions and owned brands are visible and no privat
     $foreign = User::factory()->create();
     $brand = Brand::factory()->for($owner)->create();
     $foreignBrand = Brand::factory()->for($foreign)->create();
-    $personal = activityEntry($owner, ['brand_id' => $brand->id, 'detail' => 'private detail', 'ip' => '192.0.2.42', 'token_id' => 876]);
-    $shared = activityEntry($collaborator, ['brand_id' => $brand->id]);
+    activityEntry($owner, ['brand_id' => $brand->id, 'detail' => 'private detail', 'ip' => '192.0.2.42', 'token_id' => 876]);
+    activityEntry($collaborator, ['brand_id' => $brand->id]);
     activityEntry($foreign, ['brand_id' => $foreignBrand->id, 'action' => 'foreign_secret']);
     activityEntry($collaborator, ['action' => 'collaborator_personal']);
     AuditLog::query()->create(['action' => 'anonymous_secret', 'outcome' => 'denied', 'channel' => 'mcp']);
 
     $props = $this->actingAs($owner)->get('/activity')->assertOk()->inertiaPage()['props'];
-    expect(array_column($props['entries'], 'id'))->toBe([$shared->id, $personal->id]);
+    expect(array_column($props['entries'], 'user'))->toBe([$collaborator->name, $owner->name]);
     expect(array_column($props['users'], 'id'))->toEqualCanonicalizing([$owner->uuid, $collaborator->uuid]);
     expect($props['actions'])->toBe(['get_post']);
     expect(array_keys($props['entries'][0]))->toEqualCanonicalizing([
-        'id', 'action', 'outcome', 'channel', 'user', 'brand', 'created_at',
+        'action', 'outcome', 'channel', 'user', 'brand', 'created_at', // sin el id interno del registro (N-SG-10)
     ]);
     expect($props['entries'][0]['brand'])->toBe($brand->name);
     expect(json_encode($props))->not->toContain('private detail', '192.0.2.42', 'foreign_secret', 'anonymous_secret', 'collaborator_personal');
@@ -107,7 +107,7 @@ test('Activity: brand actor and action filters compose without widening authoriz
     $actor = User::factory()->create();
     $brand = Brand::factory()->for($owner)->create();
     $otherBrand = Brand::factory()->for($owner)->create();
-    $target = activityEntry($actor, ['brand_id' => $brand->id, 'action' => 'update_post']);
+    activityEntry($actor, ['brand_id' => $brand->id, 'action' => 'update_post']);
     activityEntry($actor, ['brand_id' => $brand->id, 'action' => 'get_post']);
     activityEntry($owner, ['brand_id' => $brand->id, 'action' => 'update_post']);
     activityEntry($actor, ['brand_id' => $otherBrand->id, 'action' => 'update_post']);
@@ -115,7 +115,7 @@ test('Activity: brand actor and action filters compose without widening authoriz
     $this->actingAs($owner)->get('/activity?'.http_build_query([
         'brand_id' => $brand->uuid, 'user_id' => $actor->uuid, 'action' => 'update_post',
     ]))->assertOk()->assertInertia(fn (Assert $page) => $page
-        ->has('entries', 1)->where('entries.0.id', $target->id)->where('pagination.total', 1)
+        ->has('entries', 1)->where('entries.0.user', $actor->name)->where('entries.0.brand', $brand->name)->where('entries.0.action', 'update_post')->where('pagination.total', 1)
         ->where('filters.brand_id', $brand->uuid)->where('filters.user_id', $actor->uuid));
 });
 
@@ -133,12 +133,12 @@ test('Activity: foreign and nonexistent brand or actor selectors have identical 
 test('Activity: dates cover the complete local day including a 25 hour DST day', function () {
     $owner = User::factory()->create();
     $brand = Brand::factory()->for($owner)->create(['timezone' => 'Europe/Madrid']);
-    $rows = collect(['2026-10-24 21:59:59', '2026-10-24 22:00:00', '2026-10-25 22:59:59', '2026-10-25 23:00:00'])
-        ->map(fn ($time) => activityEntry($owner, ['brand_id' => $brand->id, 'created_at' => $time]));
+    collect(['2026-10-24 21:59:59', '2026-10-24 22:00:00', '2026-10-25 22:59:59', '2026-10-25 23:00:00'])
+        ->each(fn ($time) => activityEntry($owner, ['brand_id' => $brand->id, 'created_at' => $time]));
     $props = $this->actingAs($owner)->get('/activity?'.http_build_query([
         'brand_id' => $brand->uuid, 'from' => '2026-10-25', 'to' => '2026-10-25',
     ]))->assertOk()->inertiaPage()['props'];
-    expect(array_column($props['entries'], 'id'))->toBe([$rows[2]->id, $rows[1]->id]);
+    expect(array_column($props['entries'], 'created_at'))->toBe(['2026-10-25T22:59:59+00:00', '2026-10-24T22:00:00+00:00']);
     expect($props['timezone'])->toBe('Europe/Madrid');
 });
 
@@ -156,20 +156,20 @@ test('Activity: invalid filters are rejected', function (array $query, string $e
 test('Activity: cursor pages are stable and bound to both filters and authenticated user', function () {
     $owner = User::factory()->create();
     $other = User::factory()->create();
-    $rows = collect(range(1, 5))->map(fn () => activityEntry($owner));
+    collect(range(1, 5))->each(fn ($n) => activityEntry($owner, ['action' => 'accion_'.$n]));
     $this->actingAs($owner);
-    $ids = [];
+    $seen = [];
     $cursor = null;
     $firstCursor = null;
     foreach ([2, 2, 1] as $size) {
         $props = $this->get('/activity?'.http_build_query(['limit' => 2, 'cursor' => $cursor]))->assertOk()->inertiaPage()['props'];
         expect($props['pagination']['total'])->toBe(5);
         expect($props['entries'])->toHaveCount($size);
-        array_push($ids, ...array_column($props['entries'], 'id'));
+        array_push($seen, ...array_column($props['entries'], 'action'));
         $cursor = $props['pagination']['next_cursor'];
         $firstCursor ??= $cursor;
     }
-    expect($ids)->toBe($rows->pluck('id')->reverse()->values()->all());
+    expect($seen)->toBe(['accion_5', 'accion_4', 'accion_3', 'accion_2', 'accion_1']);
     expect($cursor)->toBeNull();
     $this->getJson('/activity?'.http_build_query(['cursor' => $firstCursor, 'action' => 'get_post']))
         ->assertUnprocessable()->assertJsonValidationErrors('cursor');
@@ -212,14 +212,14 @@ test('Activity: historical references stay personal because their brand cannot b
     $actor = User::factory()->create();
     $brand = Brand::factory()->for($owner)->create();
     $post = Post::factory()->for($owner)->for($brand)->create();
-    $foreign = activityEntry($actor, ['brand_id' => null, 'resource_id' => $post->id]);
-    $ownError = activityEntry($owner, ['brand_id' => null, 'resource_id' => $post->id, 'outcome' => 'error']);
+    activityEntry($actor, ['brand_id' => null, 'resource_id' => $post->id]);
+    activityEntry($owner, ['brand_id' => null, 'resource_id' => $post->id, 'outcome' => 'error']);
     activityEntry($actor, ['brand_id' => null, 'resource_id' => $post->id, 'outcome' => 'denied']);
-    $missing = activityEntry($owner, ['brand_id' => null, 'resource_id' => 9999999]);
+    activityEntry($owner, ['brand_id' => null, 'resource_id' => 9999999]);
     $props = $this->actingAs($owner)->get('/activity')->assertOk()->inertiaPage()['props'];
-    expect(array_column($props['entries'], 'id'))->toBe([$missing->id, $ownError->id]);
+    expect(array_column($props['entries'], 'outcome'))->toBe(['ok', 'error']);
     expect(array_column($props['entries'], 'brand'))->toBe([null, null]);
-    expect(array_column($props['entries'], 'id'))->not->toContain($foreign->id);
+    expect(array_column($props['entries'], 'user'))->toBe([$owner->name, $owner->name]);
     $this->get('/activity?brand_id='.$brand->uuid)->assertOk()
         ->assertInertia(fn (Assert $page) => $page->has('entries', 0));
 });
@@ -240,11 +240,11 @@ test('Activity: a successful audit with a foreign resource id never discloses it
 
 test('Activity: most recent means the event date with id as a stable tie breaker', function () {
     $owner = User::factory()->create();
-    $newest = activityEntry($owner, ['created_at' => '2026-11-17 12:00:00']);
-    $oldest = activityEntry($owner, ['created_at' => '2026-11-17 10:00:00']);
-    $middle = activityEntry($owner, ['created_at' => '2026-11-17 11:00:00']);
+    activityEntry($owner, ['created_at' => '2026-11-17 12:00:00']);
+    activityEntry($owner, ['created_at' => '2026-11-17 10:00:00']);
+    activityEntry($owner, ['created_at' => '2026-11-17 11:00:00']);
     $props = $this->actingAs($owner)->get('/activity')->assertOk()->inertiaPage()['props'];
-    expect(array_column($props['entries'], 'id'))->toBe([$newest->id, $middle->id, $oldest->id]);
+    expect(array_column($props['entries'], 'created_at'))->toBe(['2026-11-17T12:00:00+00:00', '2026-11-17T11:00:00+00:00', '2026-11-17T10:00:00+00:00']);
 });
 
 test('Activity: MCP attribution uses the verified brand rather than a colliding resource id', function () {

@@ -95,7 +95,7 @@ test('signed downloads expire and bind both export and owner without leaking sto
     $export->update(['path' => 'studio-exports/'.$this->user->id.'/'.$export->id.'/fake/page-001.pdf']);
     Storage::disk('local')->put($export->path, '%PDF-1.7 test');
     $url = app(StudioExports::class)->present($this->user, $export)['download_url'];
-    $this->get($url)->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
+    $this->get($url)->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff')->assertDownload('design-'.$this->design->uuid.'-r1.pdf'); // UUID, no el id interno (N-SG-10)
     $this->get(str_replace('/'.$export->uuid.'/'.$this->user->uuid.'?', '/'.$export->uuid.'/'.(string) Str::uuid7().'?', $url))->assertForbidden();
     $this->travel(11)->minutes();
     $this->get($url)->assertForbidden();

@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 
@@ -258,7 +259,7 @@ test('deploy script builds before going down and gates on the manifest', functio
     $sh = file_get_contents(base_path('deploy/hestia/deploy.sh'));
 
     // El orden de los pasos (compilar antes de `down`, volcado antes de migrate) lo cubre DeployScriptTest.
-    expect($sh)->toContain('$NPM ci', '$NPM run build', 'public/build/manifest.json', 'trap on_failure ERR', 'PHP_BIN', 'test -f "$stage/$MANIFEST"');
+    expect($sh)->toContain('$NPM ci', '$NPM run build', 'public/build/manifest.json', "trap 'on_failure \$?' ERR", 'PHP_BIN', 'test -f "$stage/$MANIFEST"');
 });
 
 test('systemd unit is a template with recycling and restart policy', function () {
@@ -271,3 +272,9 @@ test('systemd unit is a template with recycling and restart policy', function ()
         ->toContain('NoNewPrivileges=true', 'PrivateTmp=true', 'ProtectSystem=strict', 'ReadWritePaths=')
         ->toContain('ProtectHome=read-only', 'Environment=PHP_BIN=', '${PHP_BIN} artisan queue:work');
 });
+
+it('los tokens y resultados que dejaron los spikes en copias locales siguen ignorados por git', function (string $file) {
+    $ignored = Process::path(base_path())->run(['git', 'check-ignore', '--no-index', $file]);
+
+    expect(trim($ignored->output()))->toBe($file);
+})->with(['spike/.env', 'spike/.tokens-meta.json', 'spike/.results-meta.json']);

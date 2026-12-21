@@ -645,6 +645,9 @@ const {
                     @click="batchOpen = true"
                     >Exportar en lote</button
                 >
+                <Link v-if="access.is_owner" :href="route('studio.bulk.create', design.id)" class="btn-tool"
+                    >Crear en lote</Link
+                >
                 <button
                     v-if="access.is_owner"
                     type="button"

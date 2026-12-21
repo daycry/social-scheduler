@@ -204,6 +204,10 @@ const sharedDate = createZonedDateFormatter({ day: 'numeric', month: 'short' });
                                 @click="fontsOpen = true"
                                 >Tipografías de marca</button
                             ><Link
+                                :href="route('studio.bulk.index', brand.id)"
+                                class="text-sm font-medium text-accent-strong"
+                                >Lotes</Link
+                            ><Link
                                 :href="route('brands.show', { brand: brand.id, tab: 'identity' })"
                                 class="inline-flex items-center gap-1 text-sm font-medium text-accent-strong"
                                 >Identidad de marca<Icon name="chevronRight" class="h-4 w-4" /></Link></div

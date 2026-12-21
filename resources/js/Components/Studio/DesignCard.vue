@@ -89,6 +89,7 @@ const opener = computed(() => {
                         <button type="button" class="dropdown-item" :disabled="busy" @click="$emit('duplicate')">{{
                             design.is_template ? 'Duplicar plantilla' : 'Duplicar diseño'
                         }}</button>
+                        <Link :href="route('studio.bulk.create', design.id)" class="dropdown-item">Crear en lote</Link>
                         <button type="button" class="dropdown-item" :disabled="busy" @click="$emit('approval')"
                             >Solicitar aprobación</button
                         >

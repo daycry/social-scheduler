@@ -123,13 +123,29 @@ it('avisa con una issue por workflow cuando fallan la CI de main o el nocturno',
     ['CI', 'success', '', ''],
 ]);
 
+it('el nocturno falla si se omite algun test nativo', function (string $format, string $report, bool $passes) {
+    File::put("$this->sandbox/informe", $report);
+
+    $run = Process::path($this->sandbox)->run(['bash', str_replace('\\', '/', base_path('scripts/ci/none-skipped.sh')), $format, 'informe']);
+
+    expect($run->successful())->toBe($passes, $run->output().$run->errorOutput());
+})->with([
+    'pest: todos' => ['junit', '<testsuites><testsuite tests="2" skipped="0"><testcase name="a"/><testcase name="b"/></testsuite></testsuites>', true],
+    'pest: uno omitido' => ['junit', "<testsuites><testsuite tests=\"2\" skipped=\"1\"><testcase name=\"a\"/><testcase name=\"b\">\n<skipped/></testcase></testsuite></testsuites>", false],
+    'pest: ninguno' => ['junit', '<testsuites/>', false],
+    'python: todos' => ['unittest', "Ran 8 tests in 4.5s\n\nOK\n", true],
+    'python: uno omitido' => ['unittest', "Ran 8 tests in 4.5s\n\nOK (skipped=1)\n", false],
+    'python: ninguno' => ['unittest', "Ran 0 tests in 0.0s\n\nNO TESTS RAN\n", false],
+    'informe vacio' => ['junit', '', false],
+]);
+
 it('el nocturno trae el modelo de imagen y ejecuta el audio y video dentro del cgroup limitado', function () {
     $jobs = ciWorkflow('nightly')['jobs'];
     $native = collect($jobs['native-av']['steps']);
 
     expect(collect($jobs['e2e']['steps'])->pluck('run')->implode("\n"))->toContain('setup-runtime.py --download-model')
         ->and($jobs['e2e']['env']['E2E_AV_CGROUP'])->toBe(1)
-        ->and($native->pluck('run')->implode("\n"))->toContain('delegated-cgroup.sh php artisan test --compact --filter=StudioAv', 'tests/studio_runtime/test_av_linux.py')
+        ->and($native->pluck('run')->implode("\n"))->toContain('delegated-cgroup.sh php artisan test --compact --filter=StudioAv', '--log-junit native-av-junit.xml', 'none-skipped.sh junit native-av-junit.xml', 'tests/studio_runtime/test_av_linux.py', 'none-skipped.sh unittest native-av-cgroup.log')
         ->and($native->pluck('continue-on-error')->filter())->toBeEmpty()
         ->and(file_get_contents(base_path('scripts/ci/delegated-cgroup.sh')))->toContain('MemoryMax=3G', 'MemorySwapMax=0', 'Delegate=yes');
 });

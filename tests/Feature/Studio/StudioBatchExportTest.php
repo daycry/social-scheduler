@@ -131,6 +131,18 @@ test('an export whose library file was deleted is rendered again instead of reus
     expect($second['created'])->toBe(1)->and($second['reused'])->toBe(2);
 });
 
+test('an export whose download has expired is rendered again instead of reused', function () {
+    config(['studio.export.files_days' => 30]);
+    $first = $this->batch->start($this->user, $this->design, $this->request);
+    fakeBatchRenderer();
+    runRenders($first['exports']);
+    DesignExport::withoutUserScope()->where('uuid', $first['exports'][0]['id'])->toBase()->update(['updated_at' => now()->subDays(31)]);
+
+    $second = $this->batch->start($this->user, $this->design, $this->request);
+
+    expect($second['created'])->toBe(1)->and($second['reused'])->toBe(2);
+});
+
 test('a different revision, mode, format or size is a different batch', function () {
     $this->batch->start($this->user, $this->design, $this->request);
     $this->batch->start($this->user, $this->design, ['mode' => 'contain'] + $this->request);

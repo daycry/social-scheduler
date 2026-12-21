@@ -2847,7 +2847,8 @@ components:
         media_ids: { type: array, nullable: true, items: { type: string, format: uuid } }
         options: { type: object, nullable: true }
         error: { type: string, nullable: true }
-        download_url: { type: string, nullable: true, description: URL firmada de descarga válida durante 10 minutos; null hasta disponer de artefacto listo }
+        download_url: { type: string, nullable: true, description: URL firmada de descarga válida durante 10 minutos; null hasta disponer de artefacto listo o si la descarga ha caducado }
+        download_notice: { type: string, nullable: true, description: Motivo por el que una exportación lista ya no se puede descargar; null si no ha caducado }
         progress: { $ref: '#/components/schemas/ExportProgress' }
         can_cancel: { type: boolean, description: Solo audiovisual pending/processing }
         can_retry: { type: boolean, description: Solo audiovisual failed/cancelled }

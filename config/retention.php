@@ -12,7 +12,7 @@ return [
     'studio_ai_jobs_days' => (int) env('RETENTION_STUDIO_AI_JOBS_DAYS', 90),
     'studio_image_jobs_days' => (int) env('RETENTION_STUDIO_IMAGE_JOBS_DAYS', 30),
     'canva_jobs_days' => (int) env('RETENTION_CANVA_JOBS_DAYS', 90),
-    // Solo exportaciones terminadas sin fichero (fallidas o canceladas); las listas conservan su fichero y se gestionan aparte.
+    // Solo exportaciones terminadas sin fichero (fallidas o canceladas); los ficheros de las listas caducan con `studio.export.files_days`.
     'studio_design_exports_days' => (int) env('RETENTION_STUDIO_EXPORTS_DAYS', 30),
     'studio_av_steps_days' => (int) env('RETENTION_STUDIO_AV_STEPS_DAYS', 14),
 

@@ -15,6 +15,7 @@ class StudioExportDownloadController extends Controller
     {
         $ownerId = User::query()->where('uuid', $owner)->firstOrFail()->id;
         $record = DesignExport::ownedBy($ownerId)->where('status', 'ready')->where('uuid', $export)->firstOrFail();
+        abort_if($record->path === null && $record->downloadExpired(), 410, DesignExport::DOWNLOAD_EXPIRED);
         abort_unless($record->disk === 'local' && is_string($record->path)
             && str_starts_with($record->path, 'studio-exports/'.$ownerId.'/'.$record->id.'/')
             && ! str_contains($record->path, '..'), 404);

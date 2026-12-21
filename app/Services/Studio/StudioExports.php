@@ -24,7 +24,7 @@ use Illuminate\Validation\ValidationException;
 
 class StudioExports
 {
-    private const PUBLIC_COLUMNS = ['id', 'uuid', 'user_id', 'brand_id', 'design_id', 'revision', 'format', 'pages', 'media_ids', 'options', 'status', 'error', 'disk', 'path', 'render_progress', 'created_at', 'updated_at'];
+    public const PUBLIC_COLUMNS = ['id', 'uuid', 'user_id', 'brand_id', 'design_id', 'revision', 'format', 'pages', 'media_ids', 'options', 'status', 'error', 'disk', 'path', 'file_expired_at', 'render_progress', 'created_at', 'updated_at'];
 
     public function __construct(
         private readonly StudioService $studio,
@@ -150,12 +150,14 @@ class StudioExports
 
     private function serialize(User $user, DesignExport $current, string $brandUuid, ?string $designUuid, array $mediaUuids): array
     {
+        $expired = $current->downloadExpired();
 
         return $current->only(['revision', 'format', 'pages', 'options', 'status', 'error', 'created_at', 'updated_at']) + [
             'id' => $current->uuid, 'brand_id' => $brandUuid, 'design_id' => $designUuid,
             'media_ids' => $current->media_ids === null ? null : array_values(array_filter($current->media_ids, fn ($id) => isset($mediaUuids[$id]))),
-            'download_url' => $current->status === 'ready' && $current->disk === 'local' && $current->path
+            'download_url' => $current->status === 'ready' && $current->disk === 'local' && $current->path && ! $expired
                 ? URL::temporarySignedRoute('studio.exports.download', now()->addMinutes(10), ['export' => $current->uuid, 'owner' => $user->uuid]) : null,
+            'download_notice' => $expired ? DesignExport::DOWNLOAD_EXPIRED : null,
             'progress' => $current->render_progress,
             'can_cancel' => $current->render_progress !== null && in_array($current->format, ['mp4', 'gif'], true) && in_array($current->status, ['pending', 'processing'], true),
             'can_retry' => $current->render_progress !== null && in_array($current->format, ['mp4', 'gif'], true) && in_array($current->status, ['failed', 'cancelled'], true),

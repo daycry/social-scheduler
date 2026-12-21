@@ -68,6 +68,9 @@ Schedule::call(fn () => RefreshPostMetrics::dispatchDue())->cron('15 */6 * * *')
 // Informes (M-9): expira los atascados y purga ficheros/filas pasada la retencion (reports.retention_days).
 Schedule::command('reports:prune')->dailyAt('04:10')->name('reports-prune')->withoutOverlapping();
 
+// Estudio: borra los ficheros de descarga caducados (studio.export.files_days) y las carpetas de trabajo sin dueño.
+Schedule::command('studio:prune-exports')->dailyAt('04:20')->name('studio-prune-exports')->withoutOverlapping();
+
 // Informes programados (T-21): cada hora encola los envios por email (semanal/mensual) cuya fecha ya paso. Cola `reports`.
 Schedule::command('reports:send-scheduled')->hourly()->name('reports-send-scheduled')->withoutOverlapping();
 

@@ -69,6 +69,7 @@ Las transiciones válidas están en `App\Enums\PostStatus::allowedNext()`. `publ
 | `collect-snapshots` | diaria, 12:00 UTC (`SOCIAL_ANALYTICS_DAILY_AT`) | Snapshot por cuenta |
 | `refresh-post-metrics` | `15 */6 * * *` | Métricas de publicaciones recientes |
 | `reports:prune` | diaria 04:10 | Purga informes pasada la retención |
+| `studio:prune-exports` | diaria 04:20 | Borra las descargas caducadas del Estudio y las carpetas de trabajo sin dueño |
 | `queue:prune-failed` | diaria | Elimina jobs fallidos de más de 720 h |
 
 ## Colas

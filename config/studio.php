@@ -22,8 +22,9 @@ return [
     // Exportación en lote (T-91): formatos por lote y exportaciones en curso por usuario (comparten la cola `studio-render`).
     'batch' => ['max_formats' => (int) env('STUDIO_BATCH_MAX_FORMATS', 8), 'max_active' => (int) env('STUDIO_BATCH_MAX_ACTIVE', 24)],
     // Marca de agua (T-91): la superposición se hace en memoria con GD; las imágenes mayores no la admiten.
-    // Tamaño máximo (bytes) de cada fichero de imagen exportado por el servidor.
-    'export' => ['max_file_bytes' => 64_000_000],
+    // `max_file_bytes`: tamaño máximo de cada fichero de imagen exportado por el servidor. `files_days`: días que se puede descargar una
+    // exportación desde que está lista (0 = siempre); después `studio:prune-exports` borra su fichero.
+    'export' => ['max_file_bytes' => 64_000_000, 'files_days' => (int) env('STUDIO_EXPORT_FILES_DAYS', 30)],
     'watermark' => ['max_pixels' => 25_000_000, 'logo_max_pixels' => 16_000_000],
     'revisions' => ['min_interval_seconds' => (int) env('STUDIO_REVISION_MIN_INTERVAL', 300)],
     'fonts' => [

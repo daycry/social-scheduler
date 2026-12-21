@@ -194,7 +194,7 @@ test('Inbox: un error de Meta al responder se muestra legible y no guarda nada',
     $c->social_account_id = $this->ig->id;
     $c->save();
     $this->graph->on('POST', '#^c9/replies$#', FakeGraph::error(190, 'Invalid OAuth access token', null, 401));
-    $this->graph->on('GET', '#oauth/access_token$#', FakeGraph::error(190, 'Invalid OAuth access token', null, 401)); // tampoco deja renovar
+    $this->graph->on('POST', '#oauth/access_token$#', FakeGraph::error(190, 'Invalid OAuth access token', null, 401)); // tampoco deja renovar
 
     $this->actingAs($this->user)->post(route('inbox.reply', $c), ['text' => 'hola'])->assertSessionHasErrors('account');
     expect($this->ig->fresh()->status)->toBe(SocialAccount::STATUS_RECONNECT)->and(InboxComment::withoutUserScope()->where('is_own', true)->count())->toBe(0);

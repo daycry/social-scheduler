@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Connectors\Network;
-use App\Exceptions\PostValidationException;
 use App\Http\Requests\InboxFiltersRequest;
 use App\Http\Requests\InboxLabelRequest;
 use App\Jobs\SyncInboxComments;
@@ -130,11 +129,7 @@ class InboxController extends Controller
         $this->authorize('update', $comment);
         $data = $request->validate(['text' => ['required', 'string', 'max:'.(int) config('social.inbox.reply_max_chars', 2200)]]);
 
-        try {
-            $this->inbox->reply($request->user(), $comment, $data['text']);
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors());
-        }
+        $this->inbox->reply($request->user(), $comment, $data['text']);
 
         return back()->with('success', 'Respuesta enviada.');
     }
@@ -144,11 +139,7 @@ class InboxController extends Controller
         $this->authorize('update', $comment);
         $hidden = $request->boolean('hidden', true);
 
-        try {
-            $this->inbox->setHidden($request->user(), $comment, $hidden);
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors());
-        }
+        $this->inbox->setHidden($request->user(), $comment, $hidden);
 
         return back()->with('success', $hidden ? 'Comentario ocultado.' : 'Comentario visible de nuevo.');
     }
@@ -168,13 +159,9 @@ class InboxController extends Controller
         $this->authorize('update', $comment);
         $label = $request->validated('label');
 
-        try {
-            $request->boolean('remove')
-                ? $this->inbox->removeLabel($request->user(), $comment, $label)
-                : $this->inbox->addLabel($request->user(), $comment, $label);
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors());
-        }
+        $request->boolean('remove')
+            ? $this->inbox->removeLabel($request->user(), $comment, $label)
+            : $this->inbox->addLabel($request->user(), $comment, $label);
 
         return back();
     }
@@ -184,11 +171,7 @@ class InboxController extends Controller
         $this->authorize('update', $comment);
         $data = $request->validate(['assigned_user_id' => ['nullable', PublicId::FORMAT]]);
 
-        try {
-            $this->inbox->assign($request->user(), $comment, $data['assigned_user_id'] ?? null);
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors());
-        }
+        $this->inbox->assign($request->user(), $comment, $data['assigned_user_id'] ?? null);
 
         return back();
     }
@@ -212,11 +195,7 @@ class InboxController extends Controller
     {
         $data = $request->validate(['title' => ['required', 'string', 'max:'.InboxSavedReply::TITLE_MAX], 'body' => ['required', 'string', 'max:'.InboxSavedReply::BODY_MAX]]);
 
-        try {
-            $this->inbox->saveReply($request->user(), $data['title'], $data['body']);
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors());
-        }
+        $this->inbox->saveReply($request->user(), $data['title'], $data['body']);
 
         return back()->with('success', 'Respuesta guardada.');
     }

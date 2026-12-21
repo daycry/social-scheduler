@@ -98,10 +98,6 @@ abstract class SchedulerTool extends Tool
             $audit->record($user, $action, AuditLog::DENIED, $e->resource, $e->id, $e->crossUser ? 'Recurso de otro usuario' : 'Recurso inexistente');
 
             return Response::error($e->getMessage());
-        } catch (ValidationException $e) {
-            $audit->record($user, $action, AuditLog::ERROR, $this->resource(), $resourceId, 'Validacion', brandId: $this->auditBrand());
-
-            return Response::error('Datos no validos: '.collect($e->errors())->map(fn ($m, $k) => "$k: ".implode(' ', $m))->implode(' | '));
         } catch (ModelNotFoundException $e) {
             $audit->record($user, $action, AuditLog::DENIED, $this->resource(), $resourceId, 'Recurso inexistente o ajeno');
 
@@ -116,7 +112,7 @@ abstract class SchedulerTool extends Tool
             $audit->record($user, $action, AuditLog::ERROR, $this->resource(), $resourceId, 'Conflicto de estado', brandId: $this->auditBrand());
 
             return Response::error('409: '.$e->getMessage());
-        } catch (PostValidationException $e) {
+        } catch (ValidationException|PostValidationException $e) {
             $audit->record($user, $action, AuditLog::ERROR, $this->resource(), $resourceId, 'Validacion', brandId: $this->auditBrand());
 
             return Response::error('Datos no validos: '.collect($e->errors())->map(fn ($m, $k) => "$k: ".implode(' ', $m))->implode(' | '));

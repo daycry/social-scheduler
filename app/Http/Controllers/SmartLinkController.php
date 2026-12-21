@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Exceptions\PostValidationException;
 use App\Models\Brand;
 use App\Models\MediaAsset;
 use App\Models\SmartLink;
@@ -53,11 +52,7 @@ class SmartLinkController extends Controller
         $current = SmartLink::query()->where('brand_id', $brand->id)->first();
         $data = $request->validate(SmartLinkService::rules($current?->id), SmartLinkService::MESSAGES);
 
-        try {
-            $link = $this->links->save($request->user(), $brand, SmartLinkService::internalPayload($request->user(), $current, $data));
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors())->withInput();
-        }
+        $link = $this->links->save($request->user(), $brand, SmartLinkService::internalPayload($request->user(), $current, $data));
 
         return redirect()->route('smartlinks.index', ['brand_id' => $brand->uuid])->with('success', 'SmartLink guardado: '.$link->url());
     }

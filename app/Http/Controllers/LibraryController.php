@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Exceptions\PostValidationException;
 use App\Models\Brand;
 use App\Models\Campaign;
 use App\Models\MediaAsset;
@@ -71,17 +70,13 @@ class LibraryController extends Controller
             'text' => ['nullable', 'string', 'max:10000'],
         ]);
 
-        try {
-            if (! empty($data['post_id'])) {
-                $post = Post::withTrashed()->where('uuid', $data['post_id'])->firstOrFail(); // UserScope: una ajena es 404
-                $this->authorize('view', $post);
-                $this->library->saveFromPost($request->user(), $post, $data['name']);
-            } else {
-                $brand = Brand::query()->where('uuid', $data['brand_id'])->firstOrFail();
-                $this->library->store($request->user(), $brand, $data['name'], $data['text'] ?? null);
-            }
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors());
+        if (! empty($data['post_id'])) {
+            $post = Post::withTrashed()->where('uuid', $data['post_id'])->firstOrFail(); // UserScope: una ajena es 404
+            $this->authorize('view', $post);
+            $this->library->saveFromPost($request->user(), $post, $data['name']);
+        } else {
+            $brand = Brand::query()->where('uuid', $data['brand_id'])->firstOrFail();
+            $this->library->store($request->user(), $brand, $data['name'], $data['text'] ?? null);
         }
 
         return redirect()->route('library.index')->with('success', 'Plantilla guardada.');
@@ -106,16 +101,12 @@ class LibraryController extends Controller
             'targets.*.text' => ['nullable', 'string', 'max:70000'],
         ]);
 
-        try {
-            $user = $request->user();
-            $data = PublicId::resolveFields($data, Campaign::ownedBy($user->id), ['campaign_id']);
-            // A template retains only the accounts and media that still belong to its owner.
-            $data = PublicId::resolveFields($data, SocialAccount::ownedBy($user->id), ['targets.*.account_id'], ignoreMissing: true);
-            $data = PublicId::resolveFields($data, MediaAsset::ownedBy($user->id), ['media.*'], ignoreMissing: true);
-            $this->library->saveFromComposer($user, $brand, $data['name'], $data);
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors());
-        }
+        $user = $request->user();
+        $data = PublicId::resolveFields($data, Campaign::ownedBy($user->id), ['campaign_id']);
+        // A template retains only the accounts and media that still belong to its owner.
+        $data = PublicId::resolveFields($data, SocialAccount::ownedBy($user->id), ['targets.*.account_id'], ignoreMissing: true);
+        $data = PublicId::resolveFields($data, MediaAsset::ownedBy($user->id), ['media.*'], ignoreMissing: true);
+        $this->library->saveFromComposer($user, $brand, $data['name'], $data);
 
         return back()->with('success', 'Plantilla guardada.');
     }
@@ -125,11 +116,7 @@ class LibraryController extends Controller
     {
         $this->authorize('view', $template);
 
-        try {
-            $post = $this->library->use($request->user(), $template, $notice);
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors());
-        }
+        $post = $this->library->use($request->user(), $template, $notice);
 
         return redirect()->route('posts.edit', $post)->with('success', trim('Borrador creado desde la plantilla. '.$notice));
     }

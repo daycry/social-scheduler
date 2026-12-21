@@ -77,11 +77,7 @@ class PostController extends Controller
     {
         $this->authorize('update', $brand);
 
-        try {
-            $post = $this->posts->create($request->user(), $brand, $request->composerPayload($brand));
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors())->withInput();
-        }
+        $post = $this->posts->create($request->user(), $brand, $request->composerPayload($brand));
 
         // Interruptores recordados por (marca, red): solo desde el compositor web (el MCP no los escribe).
         $this->presets->remember($request->user(), $brand, $post->targets);
@@ -129,11 +125,7 @@ class PostController extends Controller
     {
         $this->authorize('update', $post);
 
-        try {
-            $post = $this->posts->update($request->user(), $post, $request->composerPayload($post->brand, $post));
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors())->withInput();
-        }
+        $post = $this->posts->update($request->user(), $post, $request->composerPayload($post->brand, $post));
 
         $this->presets->remember($request->user(), $post->brand, $post->targets);
 
@@ -144,11 +136,7 @@ class PostController extends Controller
     {
         $this->authorize('delete', $post);
 
-        try {
-            $this->posts->delete($request->user(), $post);
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors());
-        }
+        $this->posts->delete($request->user(), $post);
 
         return redirect()->route('brands.show', $post->brand)->with('success', 'Publicación eliminada.');
     }
@@ -187,11 +175,7 @@ class PostController extends Controller
      */
     public function updateCampaign(PostCampaignRequest $request, Post $post): RedirectResponse
     {
-        try {
-            $this->posts->updateCampaign($request->user(), $post, $request->campaignId());
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors());
-        }
+        $this->posts->updateCampaign($request->user(), $post, $request->campaignId());
 
         return back()->with('success', 'Campaña actualizada.');
     }

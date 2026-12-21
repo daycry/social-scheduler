@@ -9,7 +9,9 @@ use App\Connectors\Data\PublishRequest;
 use App\Connectors\Data\PublishResult;
 use App\Connectors\Exceptions\CommentNotAllowedException;
 use App\Connectors\Exceptions\CommentSearchInconclusiveException;
+use App\Connectors\Exceptions\ConnectorException;
 use App\Connectors\Exceptions\PermanentPublishException;
+use App\Connectors\Exceptions\PublishException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Enums\ContentType;
 use App\Models\SocialAccount;
@@ -60,7 +62,15 @@ class LinkedInPublisher implements FirstCommenter, Publisher
             'isReshareDisabledByAuthor' => ($request->options['linkedin_disable_reshare'] ?? false) === true,
         ] + ($content !== null ? ['content' => $content] : []);
 
-        $response = $this->client->api('POST', 'rest/posts', $token, $body);
+        try {
+            $response = $this->client->api('POST', 'rest/posts', $token, $body);
+        } catch (ConnectorException $e) {
+            // LinkedIn la ha rechazado: no se envio nada, y la marca impediria publicarla en el siguiente intento.
+            if (! $e instanceof PublishException || ! $e->mayHaveBeenSent()) {
+                $request->checkpoint(null, ['assets' => $assets]);
+            }
+            throw $e;
+        }
         $urn = $response->header('x-restli-id') ?: (string) ($response->json('id') ?? '');
         if ($urn === '') {
             throw new PermanentPublishException('LinkedIn acepto la publicacion pero no devolvio su identificador.', 'sin_id');

@@ -80,6 +80,13 @@ Route::middleware('auth')->group(function () {
 
     Route::post('confirm-password', [ConfirmablePasswordController::class, 'store']);
 
+    // Otras formas de confirmar la identidad: una passkey de la cuenta o un proveedor ya vinculado.
+    Route::middleware('throttle:identity-confirm')->prefix('confirm-password')->name('password.confirm.')->group(function () {
+        Route::get('passkey', [ConfirmablePasswordController::class, 'passkeyOptions'])->block(5, 5)->name('passkey.options');
+        Route::post('passkey', [ConfirmablePasswordController::class, 'passkey'])->block(5, 5)->name('passkey');
+        Route::post('{provider}', [ConfirmablePasswordController::class, 'social'])->whereIn('provider', SocialLoginController::PROVIDERS)->name('social');
+    });
+
     Route::put('password', [PasswordController::class, 'update'])->name('password.update');
 
     // Gestion del 2FA (perfil): siempre tras confirmar la contrasena recientemente.

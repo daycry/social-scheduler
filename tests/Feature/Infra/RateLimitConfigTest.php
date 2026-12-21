@@ -30,6 +30,7 @@ test('named route groups keep their default limits and windows', function (strin
     ['passkey-login', 10, 60],
     ['passkey-login-options', 30, 60],
     ['passkey-manage', 20, 60],
+    ['identity-confirm', 20, 60],
     ['social-login', 20, 60],
     ['mcp-oauth-register', 10, 3600],
     ['mcp-oauth-authorize', 30, 60],

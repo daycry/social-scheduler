@@ -165,11 +165,11 @@ test.describe('con sesión de un usuario e2e-sec-*', () => {
         const w = watch(page);
         aceptarDialogos(page);
         const name = `e2e-key-${stamp()}-${info.project.name}`;
-        // Una sesión abierta no basta para crear una key: la página pide la contraseña antes del formulario.
+        // Una sesión abierta no basta para crear una key: la página pide confirmar la identidad antes del formulario.
         await page.goto('/api-keys');
         await expect(page.getByLabel(/Nombre \(p\. ej\./)).toHaveCount(0);
         await expectNoOverflow(page);
-        await page.getByRole('button', { name: 'Confirmar contraseña' }).click();
+        await page.getByRole('button', { name: 'Confirmar identidad' }).click();
         await page.waitForURL(/\/confirm-password/);
         await confirmPasswordIfAsked(page, e2eUser(info.project.name).password);
         await expect(page).toHaveURL(/\/api-keys$/);

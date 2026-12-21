@@ -222,10 +222,10 @@ const fmt = computed(() => createDateFormatter(page.props.shell?.currentBrand?.t
                     <h2 class="text-lg font-medium text-foreground-strong">Nueva API key</h2>
                     <div v-if="!passwordConfirmed" class="mt-2 max-w-xl" data-testid="confirm-password-notice">
                         <p class="text-sm text-foreground-muted">
-                            Una API key da acceso a tu cuenta sin iniciar sesión. Confirma tu contraseña para crear una.
+                            Una API key da acceso a tu cuenta sin iniciar sesión. Confirma que eres tú para crear una.
                         </p>
                         <PrimaryButton type="button" class="mt-4" @click="router.visit(route('api-keys.confirm'))"
-                            >Confirmar contraseña</PrimaryButton
+                            >Confirmar identidad</PrimaryButton
                         >
                     </div>
                     <form v-else ref="formElement" class="mt-4 max-w-xl space-y-4" @submit.prevent="create">

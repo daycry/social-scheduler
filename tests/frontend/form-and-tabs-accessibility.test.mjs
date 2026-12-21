@@ -108,9 +108,9 @@ test('installation tabs give a single tab stop and connect the visible panel to 
     assert.match(panel, /tabindex="0"/);
 });
 
-test('API keys asks for the password before showing the creation form', async () => {
+test('API keys asks to confirm the identity before showing the creation form', async () => {
     const html = await render('ApiKeys/Index.vue', { keys: [], abilities: {}, presets: {}, endpoint: 'http://localhost/mcp', passwordConfirmed: false });
-    assert.match(html, /<button[^>]*type="button"[^>]*>(?:<!--\[-->)?Confirmar contraseña/);
+    assert.match(html, /<button[^>]*type="button"[^>]*>(?:<!--\[-->)?Confirmar identidad/);
     assert.doesNotMatch(html, /<form\b/);
 });
 

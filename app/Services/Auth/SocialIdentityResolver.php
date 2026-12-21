@@ -128,6 +128,23 @@ class SocialIdentityResolver
         return self::LINKED;
     }
 
+    public function isLinked(User $user, string $provider): bool
+    {
+        return $user->socialIdentities()->where('provider', $provider)->whereNull('blocked_at')->exists();
+    }
+
+    /** Es la cuenta del proveedor que esta persona tiene vinculada? Solo mira el identificador (nunca el email) y no cambia nada. */
+    public function confirms(User $user, string $provider, SocialUser $social): bool
+    {
+        $providerId = trim((string) $social->getId());
+        $identity = $user->socialIdentities()->where('provider', $provider)->whereNull('blocked_at')->get()
+            ->first(fn (SocialIdentity $identity) => hash_equals((string) $identity->provider_user_id, $providerId));
+        $this->audit->record($user, 'auth.social.confirmed', $identity !== null ? AuditLog::OK : AuditLog::DENIED, 'social_identity', $identity?->id,
+            'provider='.$provider.($identity !== null ? '' : ';motivo=other_identity'), 'web');
+
+        return $identity !== null;
+    }
+
     private function hasOtherActive(User $user, string $provider, ?int $exceptId = null): bool
     {
         return $user->socialIdentities()->where('provider', $provider)->whereNull('blocked_at')

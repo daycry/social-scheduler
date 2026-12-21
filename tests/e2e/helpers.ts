@@ -369,7 +369,7 @@ export async function loginAs(page: Page, user: E2eUser, secret?: string) {
     await page.waitForURL(/\/dashboard/);
 }
 
-/** Si la página cae en «Confirma tu contraseña», la rellena (una confirmación por sesión y ventana de `auth.password_timeout`). */
+/** Si la página cae en «Confirma que eres tú», la rellena (una confirmación por sesión y ventana de `auth.password_timeout`). */
 export async function confirmPasswordIfAsked(page: Page, password: string) {
     await page.waitForLoadState('networkidle');
     if (/confirm-password/.test(page.url())) {

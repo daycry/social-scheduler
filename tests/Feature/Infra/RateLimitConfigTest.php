@@ -23,6 +23,7 @@ test('named route groups keep their default limits and windows', function (strin
     ['post-batches', 10, 60],
     ['studio-shares', 10, 60],
     ['studio-copies', 10, 60],
+    ['studio-exports', 30, 60],
     ['studio-link-comments', 10, 60],
     ['studio-link-view', 60, 60],
     ['two-factor-manage', 10, 60],

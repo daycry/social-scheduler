@@ -18,6 +18,7 @@ return [
         'post-batches' => 10,
         'studio-shares' => 10,
         'studio-copies' => 10,
+        'studio-exports' => 30,
         'passkey-manage' => 20,
         'mcp-oauth-authorize' => 30,
     ],

@@ -47,10 +47,14 @@ final class StudioKitSubstitution
             $theme['palette'] ?? [$slots['ink'], $slots['accent'] ?? $slots['ink'], $slots['paper'], $slots['pop'] ?? $slots['accent'] ?? $slots['ink']],
             $brand, $theme['darkPaper'] ?? null,
         );
+        $previous = $this->reference['palette'] ?? [];
+        // Nadie eligió el orden de la paleta de muestra: sus colores son el acento, la tinta y el papel del editor.
+        $sample = $previous === StudioService::SAMPLE_KIT['palette'];
+        $target = $sample ? [$resolved['accent'], $resolved['ink'], $resolved['paper']] : $brand;
         $equivalents = [];
-        foreach ($this->reference['palette'] ?? [] as $index => $color) {
-            if (isset($brand[$index])) {
-                $equivalents[StudioTemplatePalette::key($color)] = $brand[$index];
+        foreach ($previous as $index => $color) {
+            if (isset($target[$index])) {
+                $equivalents[StudioTemplatePalette::key($color)] = $target[$index];
             }
         }
         $this->data = new StudioDataIdentity($equivalents, $resolved, $brand);
@@ -62,7 +66,7 @@ final class StudioKitSubstitution
 
             return;
         }
-        if (array_diff_key($this->colors, $common) !== []) {
+        if (! $sample && array_diff_key($this->colors, $common) !== []) {
             return;
         }
         $this->colors = [];

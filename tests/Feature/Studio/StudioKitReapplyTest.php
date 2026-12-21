@@ -210,6 +210,14 @@ function dataDocument(): array
     return $document;
 }
 
+/** El gráfico necesita un conjunto de datos guardado; el resto se puede crear tal cual. */
+function dataDocumentWithoutChart(array $document): array
+{
+    $document['pages'][0]['elements'] = array_values(array_filter($document['pages'][0]['elements'], fn (array $element) => $element['type'] !== 'chart'));
+
+    return $document;
+}
+
 /** @return array{table: array, chart: array, stroke: string} */
 function dataIdentity(array $document): array
 {
@@ -255,4 +263,32 @@ test('un diseño con solo un fondo no lo cambia por el color de la tinta', funct
     $document['pages'][0]['background'] = '#ffffff';
 
     expect(StudioKitSubstitution::apply($document, [], LIGHT_KIT)['document']['pages'][0]['background'])->toBe('#ffffff');
+});
+
+test('los colores por defecto del editor se traducen por función, no por el orden de la paleta elegida', function () {
+    $document = dataDocument();
+    $document['pages'][0]['elements'][0]['table'] += ['headerFill' => '#7c3aed', 'headerColor' => '#ffffff', 'textColor' => '#111827'];
+    $document['pages'][0]['elements'][] = ['id' => 'titular', 'type' => 'text', 'x' => 0, 'y' => 900, 'width' => 900, 'height' => 80, 'text' => 'Tarifas', 'fontSize' => 56, 'fill' => '#111827'];
+    $design = $this->studio->create($this->user, $this->brand, ['name' => 'Antes del kit', 'document' => dataDocumentWithoutChart($document)]);
+    $this->studio->updateKit($this->user, $this->brand, ['palette' => ['#fff7ed', '#ea580c', '#1c1917', '#0f766e']]);
+    $page = $this->postJson('/studio/designs/'.$design->uuid.'/apply-kit', ['revision' => 1])->assertOk()->json('design.document.pages.0');
+    [$table, $connector, $title] = $page['elements'];
+
+    expect($page['background'])->toBe('#fff7ed')
+        ->and($title['fill'])->toBe('#1c1917')
+        ->and($connector['stroke'])->toBe('#0f766e')
+        ->and($table['table'])->toMatchArray(['headerFill' => '#0f766e', 'textColor' => '#1c1917']);
+});
+
+test('un diseño oscuro hecho con los colores por defecto sigue siendo oscuro', function () {
+    $document = StudioDocument::blank(1080, 1080);
+    $document['pages'][0]['background'] = '#111827';
+    $document['pages'][0]['elements'] = [
+        ['id' => 'titular', 'type' => 'text', 'x' => 90, 'y' => 90, 'width' => 900, 'height' => 80, 'text' => 'Tarifas', 'fontSize' => 56, 'fill' => '#ffffff'],
+        ['id' => 'boton', 'type' => 'rect', 'x' => 90, 'y' => 500, 'width' => 400, 'height' => 90, 'fill' => '#7c3aed'],
+    ];
+    $page = StudioKitSubstitution::apply($document, StudioService::SAMPLE_KIT, ['palette' => ['#0b1120', '#f97316', '#ffffff']])['document']['pages'][0];
+
+    expect($page['background'])->toBe('#0b1120')
+        ->and(array_column($page['elements'], 'fill'))->toBe(['#ffffff', '#f97316']);
 });

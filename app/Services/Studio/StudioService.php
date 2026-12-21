@@ -26,7 +26,7 @@ use Illuminate\Validation\ValidationException;
 class StudioService
 {
     /** Lo que se muestra mientras la marca no elige colores ni fuentes. Nunca se guarda como identidad propia. */
-    private const SAMPLE_KIT = ['palette' => ['#7c3aed', '#111827', '#ffffff'], 'fonts' => ['Arial'], 'logos' => [], 'guidelines' => '', 'voice' => ''];
+    public const SAMPLE_KIT = ['palette' => ['#7c3aed', '#111827', '#ffffff'], 'fonts' => ['Arial'], 'logos' => [], 'guidelines' => '', 'voice' => ''];
 
     public function __construct(private readonly StudioDocument $documents, private readonly StudioAssets $assets, private readonly StudioCollab $collab, private readonly StudioFonts $fonts, private readonly StudioWatermark $watermark) {}
 

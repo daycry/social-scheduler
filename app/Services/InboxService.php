@@ -6,6 +6,7 @@ use App\Connectors\ConnectorRegistry;
 use App\Connectors\Contracts\CommentSource;
 use App\Connectors\Contracts\HidesComments;
 use App\Connectors\Exceptions\ConnectorException;
+use App\Connectors\Exceptions\PublishException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Exceptions\ScopeMissingException;
 use App\Connectors\Exceptions\TransientPublishException;
@@ -22,9 +23,12 @@ use App\Models\User;
 use App\Support\CursorPage;
 use App\Support\Ownership;
 use App\Support\PermissionHelp;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
@@ -208,10 +212,15 @@ class InboxService
                 $rows = $this->source($account->network)->fetch($account, (string) $target->external_id, $deadline);
             } catch (ReconnectRequiredException|TransientPublishException $e) {
                 throw $e;
-            } catch (ConnectorException) {
+            } catch (ConnectorException $e) {
+                // Publicacion borrada o sin permiso sobre ella: se salta, y queda dicho (si no, un permiso perdido parece una bandeja vacia).
+                Log::warning('inbox.post_skipped', [
+                    'account_id' => $account->id, 'network' => $account->network->value, 'target_id' => $target->id,
+                    'exception' => $e::class, 'code' => $e instanceof PublishException ? $e->errorCode : null,
+                ]);
                 $slowest = max($slowest, microtime(true) - $t0);
 
-                continue; // publicacion borrada o sin permiso sobre ella: se salta
+                continue;
             }
 
             // `fetch` devuelve lo mas reciente primero; se guarda del mas antiguo al mas nuevo para que los ids crezcan con el tiempo (cursor del MCP).
@@ -346,7 +355,29 @@ class InboxService
         // YouTube solo admite respuestas a comentarios de primer nivel: responder a una respuesta cuelga del comentario raiz del hilo.
         $parentId = $comment->network === Network::YouTube ? ($comment->parent_external_id ?? $comment->external_id) : $comment->external_id;
 
-        $id = $this->call($account, fn () => $this->source($account->network)->reply($account, $parentId, $text));
+        // La vez anterior la red no confirmo esta misma respuesta: antes de repetirla se mira si llego.
+        $doubtKey = 'inbox:reply-doubt:'.$comment->id.':'.hash('sha256', $text);
+        if (($doubt = Cache::get($doubtKey)) !== null && ($sent = $this->findOwnReply($account, $comment, $parentId, $text, Carbon::createFromTimestamp($doubt)))) {
+            Cache::forget($doubtKey);
+            $comment->forceFill(['read_at' => $comment->read_at ?? now()])->save();
+
+            return $sent;
+        }
+
+        $startedAt = now()->getTimestamp();
+        $id = $this->call($account, function () use ($account, $parentId, $text, $doubtKey, $doubt, $startedAt): string {
+            try {
+                return $this->source($account->network)->reply($account, $parentId, $text);
+            } catch (TransientPublishException $e) {
+                if (! $e->mayHaveBeenSent()) {
+                    throw $e;
+                }
+                Cache::put($doubtKey, $doubt ?? $startedAt, now()->addDay());
+
+                throw new PostValidationException(['text' => ['La red no ha confirmado la respuesta y puede que ya esté publicada. Si la envías otra vez, primero comprobaremos si llegó.']]);
+            }
+        });
+        Cache::forget($doubtKey);
 
         $comment->forceFill(['read_at' => $comment->read_at ?? now()])->save();
 
@@ -388,6 +419,26 @@ class InboxService
         }
 
         return $reply;
+    }
+
+    /** Vuelve a leer la publicacion en la red y devuelve la respuesta propia con ese texto escrita desde `$since`, si esta. */
+    private function findOwnReply(SocialAccount $account, InboxComment $comment, string $parentId, string $text, CarbonInterface $since): ?InboxComment
+    {
+        $target = PostTarget::ownedBy($comment->user_id)->find($comment->post_target_id);
+        if ($target === null) {
+            return null;
+        }
+        $rows = $this->call($account, fn (): array => $this->source($account->network)->fetch($account, (string) $target->external_id, null));
+        YouTubeDataService::whileVideoExists($account, $target, function () use ($account, $target, $rows): void {
+            foreach (array_reverse($rows) as $row) {
+                $this->upsert($account, $target, $row);
+            }
+        });
+
+        // Margen por la diferencia de reloj con la red.
+        return InboxComment::ownedBy($comment->user_id)->where('social_account_id', $account->id)->where('parent_external_id', $parentId)
+            ->where('is_own', true)->where('commented_at', '>=', $since->copy()->subMinutes(2))->get()
+            ->first(fn (InboxComment $c): bool => trim((string) $c->text) === $text);
     }
 
     public function setHidden(User $user, InboxComment $comment, bool $hidden): InboxComment

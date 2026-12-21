@@ -19,6 +19,7 @@ use Illuminate\Contracts\Queue\Job;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\FakeGraph;
 use Tests\Support\McpClient;
@@ -193,6 +194,7 @@ test('Inbox: un error de Meta al responder se muestra legible y no guarda nada',
     $c->social_account_id = $this->ig->id;
     $c->save();
     $this->graph->on('POST', '#^c9/replies$#', FakeGraph::error(190, 'Invalid OAuth access token', null, 401));
+    $this->graph->on('GET', '#oauth/access_token$#', FakeGraph::error(190, 'Invalid OAuth access token', null, 401)); // tampoco deja renovar
 
     $this->actingAs($this->user)->post(route('inbox.reply', $c), ['text' => 'hola'])->assertSessionHasErrors('account');
     expect($this->ig->fresh()->status)->toBe(SocialAccount::STATUS_RECONNECT)->and(InboxComment::withoutUserScope()->where('is_own', true)->count())->toBe(0);
@@ -377,4 +379,36 @@ test('Inbox: N4 el reencolado con offset tiene unicidad propia y dos pasadas de 
     $lock->release();
     (new SyncAccountComments($this->ig->id, 25))->handle(app(InboxService::class), app(SocialAccountService::class));
     expect(Cache::lock('sync-account-comments:'.$this->ig->id, 5)->get())->toBeTrue(); // liberado al terminar
+});
+
+test('Inbox: una respuesta sin confirmar avisa de que puede estar publicada y reenviarla la busca antes de duplicarla (N-BE-14)', function (bool $arrived) {
+    inboxPublishedTarget($this->ig, '17900000000000001');
+    $before = inboxIgComments();
+    $after = $before;
+    if ($arrived) {
+        $after['data'][1]['replies'] = ['data' => [['id' => 'c2r', 'text' => 'Son 20 €', 'username' => 'mi_cuenta', 'timestamp' => '2026-11-01T12:00:05+0000']]];
+    }
+    $this->graph->on('GET', '#/comments$#', FakeGraph::seq($before, $after));
+    $this->graph->on('POST', '#^c2/replies$#', FakeGraph::seq(FakeGraph::error(2, 'Servicio no disponible', status: 503), ['id' => 'nueva']));
+    app(InboxService::class)->syncBatch($this->ig, 0, 60);
+    $c2 = InboxComment::withoutUserScope()->where('external_id', 'c2')->first();
+
+    $this->actingAs($this->user)->post(route('inbox.reply', $c2), ['text' => 'Son 20 €'])
+        ->assertSessionHasErrors(['text' => 'La red no ha confirmado la respuesta y puede que ya esté publicada. Si la envías otra vez, primero comprobaremos si llegó.']);
+    $this->actingAs($this->user)->post(route('inbox.reply', $c2), ['text' => 'Son 20 €'])->assertSessionHasNoErrors();
+
+    expect($this->graph->callsTo('POST', '#^c2/replies$#'))->toHaveCount($arrived ? 1 : 2)
+        ->and(InboxComment::withoutUserScope()->where('parent_external_id', 'c2')->pluck('external_id')->all())->toBe([$arrived ? 'c2r' : 'nueva'])
+        ->and($c2->fresh()->read_at)->not->toBeNull();
+})->with(['llegó' => true, 'no llegó' => false]);
+
+test('Inbox: una publicación que no se puede leer se salta y queda registrada (N-BE-15)', function () {
+    $target = inboxPublishedTarget($this->ig, '17900000000000001');
+    $this->graph->on('GET', '#/comments$#', FakeGraph::error(10, 'Permission denied'));
+    Log::spy();
+
+    expect(app(InboxService::class)->syncBatch($this->ig, 0, 60))->toBe(['new' => 0, 'next' => null]);
+
+    Log::shouldHaveReceived('warning')->withArgs(fn ($message, $context = []) => $message === 'inbox.post_skipped'
+        && $context['account_id'] === $this->ig->id && $context['target_id'] === $target->id && $context['network'] === 'instagram' && ($context['code'] ?? null) !== null)->once();
 });

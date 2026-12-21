@@ -97,9 +97,9 @@ it('el rollback se puede ensayar en seco y no hace nada', function () {
  *
  * @return array{root: string, app: string, env: array<string, string>}
  */
-function deploySandbox(): array
+function deploySandbox(string $name = 'deploy-rt-'): array
 {
-    $root = str_replace('\\', '/', sys_get_temp_dir()).'/deploy-rt-'.uniqid();
+    $root = str_replace('\\', '/', sys_get_temp_dir()).'/'.$name.uniqid();
     $app = "$root/app";
     $git = fn (string $dir, array $args) => Process::path($dir)->run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.autocrlf=false', ...$args])->throw();
 
@@ -132,7 +132,7 @@ function deploySandbox(): array
 
     // php8.5 falso (el PHP_BIN por defecto de deploy.sh): composer instala un vendor con la marca FAKE_VENDOR; con `broken` o sin vendor ninguna orden artisan arranca;
     // `php -r` es la cuenta de trabajos en curso (BUSY_JOBS);
-    // package:discover falla si queda un bootstrap/cache/packages.php obsoleto; migrate falla con FAIL_MIGRATE=1.
+    // package:discover falla si queda un bootstrap/cache/packages.php obsoleto; migrate falla con FAIL_MIGRATE=1 y config:cache con FAIL_CONFIG=1.
     file_put_contents("$root/bin/php8.5", <<<'SH'
 #!/bin/sh
 echo "php $*" >> "$LOG"
@@ -142,6 +142,7 @@ case "$*" in
 esac
 case "$*" in
   *package:discover*) [ -f bootstrap/cache/packages.php ] && { echo "bootstrap/cache obsoleto" >&2; exit 1; } ;;
+  *config:cache*) [ "${FAIL_CONFIG:-0}" = 1 ] && exit 1 ;;
   *migrate*) [ "${KILL_MIGRATE:-0}" = 1 ] && kill -TERM "$PPID"; [ "${FAIL_MIGRATE:-0}" = 1 ] && exit 1 ;;
   "-r "*) printf '%s' "${BUSY_JOBS:-0}" ;;
 esac
@@ -433,6 +434,80 @@ it('no permite dos despliegues a la vez, deja registro y avisa si lo interrumpen
         ->and($killed->output().$killed->errorOutput())->toContain('queda en MANTENIMIENTO')
         ->and(file_exists("{$sb['app']}/storage/framework/down"))->toBeTrue()
         ->and(file_get_contents("{$sb['app']}/storage/logs/deploy.log"))->toContain('-> [migrate]', 'queda en MANTENIMIENTO');
+
+    File::deleteDirectory($sb['root']);
+});
+
+it('si se corta la salida (sesion SSH cerrada) el despliegue termina y el registro queda completo', function () {
+    if (! bashAvailable()) {
+        $this->markTestSkipped('Necesita bash.');
+    }
+    $sb = deploySandbox();
+
+    // `head -n 1` cierra la tuberia tras la primera linea; el codigo de salida que se devuelve es el del despliegue.
+    $cut = Process::path($sb['app'])->env($sb['env'] + ['DEPLOY' => base_path('deploy/hestia/deploy.sh')])->timeout(120)
+        ->run(['bash', '-c', 'bash "$DEPLOY" 2>&1 | head -n 1; exit "${PIPESTATUS[0]}"']);
+
+    expect($cut->exitCode())->toBe(0)
+        ->and(appHead($sb))->toBe('dos')
+        ->and(inService($sb))->toBe(['v2', 'v2', 'v2'])
+        ->and(file_exists("{$sb['app']}/storage/framework/down"))->toBeFalse()
+        ->and(file_get_contents("{$sb['app']}/storage/logs/deploy.log"))->toContain('== deploy completado ==');
+
+    File::deleteDirectory($sb['root']);
+});
+
+it('un rollback a medias seguido de un despliegue fallido no abre la web', function (array $failure) {
+    if (! bashAvailable()) {
+        $this->markTestSkipped('Necesita bash.');
+    }
+    $sb = deploySandbox();
+    $down = "{$sb['app']}/storage/framework/down";
+    runDeploy($sb)->throw();
+
+    expect(runDeploy($sb, $failure, 'rollback')->successful())->toBeFalse()
+        ->and(file_exists($down))->toBeTrue();
+
+    // El volcado falla (la app de prueba no trae backup.sh) antes de llegar al codigo.
+    file_put_contents($sb['root'].'/pass', 'frase');
+    $deploy = runDeploy($sb, ['SKIP_BACKUP' => '0', 'BACKUP_PASSFILE' => $sb['root'].'/pass']);
+    expect($deploy->successful())->toBeFalse()
+        ->and($deploy->output())->toContain('[dump]')->not->toContain('no llego a cambiar')
+        ->and(file_exists($down))->toBeTrue();
+
+    // Repetir el rollback lo termina.
+    $rollback = runDeploy($sb, [], 'rollback');
+    expect($rollback->successful())->toBeTrue($rollback->output())
+        ->and(appHead($sb))->toBe('uno')
+        ->and(inService($sb))->toBe(['v1', 'v1', 'v1'])
+        ->and(file_exists($down))->toBeFalse()
+        ->and(file_get_contents("{$sb['app']}/storage/logs/.deploy/last-deploy"))->toContain('status=rolledback');
+
+    File::deleteDirectory($sb['root']);
+})->with([
+    'al recuperar el build' => [['FAIL_MV' => '.deploy/previous/build']],
+    'al cachear la configuracion' => [['FAIL_CONFIG' => '1']],
+]);
+
+it('tras un fallo indica restaurar el volcado y despues hacer rollback, y admite rutas con espacios', function () {
+    if (! bashAvailable()) {
+        $this->markTestSkipped('Necesita bash.');
+    }
+    $sb = deploySandbox('con espacio ');
+    File::makeDirectory("{$sb['app']}/deploy/backup", 0777, true);
+    file_put_contents("{$sb['app']}/deploy/backup/backup.sh", "mkdir -p storage/backups && echo db=db-previo.enc > storage/backups/last-db-backup\n");
+    file_put_contents($sb['root'].'/pass', 'frase');
+
+    $failed = runDeploy($sb, ['SKIP_BACKUP' => '0', 'BACKUP_PASSFILE' => $sb['root'].'/pass', 'FAIL_MIGRATE' => '1']);
+    $restore = strpos($failed->output(), 'restore.sh --db');
+    expect($failed->successful())->toBeFalse()
+        ->and($restore)->toBeInt($failed->output())
+        ->and($failed->output())->toContain('db-previo.enc')
+        ->and(strrpos($failed->output(), 'deploy.sh rollback'))->toBeGreaterThan($restore);
+
+    // Sin volcado de este despliegue no se ofrece el de otro anterior.
+    runDeploy($sb, [], 'rollback')->throw();
+    expect(runDeploy($sb, ['FAIL_MIGRATE' => '1'])->output())->not->toContain('db-previo.enc')->toContain('No hay volcado previo');
 
     File::deleteDirectory($sb['root']);
 });

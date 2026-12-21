@@ -57,8 +57,9 @@ STATE_FILE="$STATE_DIR/last-deploy"
 LOG_FILE="$APP_DIR/storage/logs/deploy.log"
 DOWN_FILE="$APP_DIR/storage/framework/down"
 # Composer corre con el mismo PHP que la app (su shebang usaria el php por defecto del sistema).
-COMPOSER_RUN="$PHP_BIN \$(command -v $COMPOSER)"
+COMPOSER_RUN="$PHP_BIN \"\$(command -v $COMPOSER)\""
 TARGET_REV="origin/$BRANCH"
+DUMP_DIR="${BACKUP_DIR:-$APP_DIR/storage/backups}"
 CODE_CHANGED=0
 DOWN=0
 
@@ -74,7 +75,7 @@ if [ "$MODE" = "deploy" ]; then
         "drain|drain_jobs"
     )
     if [ "$SKIP_BACKUP" != "1" ]; then
-        STEPS+=("dump|bash $APP_DIR/deploy/backup/backup.sh --db-only")
+        STEPS+=("dump|bash deploy/backup/backup.sh --db-only")
     fi
     STEPS+=(
         "code|change_code"
@@ -100,6 +101,7 @@ else
         "cache|$PHP_BIN artisan optimize:clear && $PHP_BIN artisan config:cache && $PHP_BIN artisan route:cache && $PHP_BIN artisan view:cache && $PHP_BIN artisan event:cache"
         "queue|$PHP_BIN artisan queue:restart"
         "up|maintenance_off"
+        "done|mark_deploy rolledback"
     )
     SMOKE=("$PHP_BIN artisan app:health --skip-scheduler")
 fi
@@ -134,9 +136,10 @@ fi
 
 cd "$APP_DIR"
 
-# Todo lo que se ve por pantalla queda tambien en el registro. tee ignora las senales: debe escribir hasta la ultima linea.
+# Todo lo que se ve por pantalla queda tambien en el registro. tee ignora las senales: debe escribir hasta la ultima linea. Con -p sigue
+# escribiendo el registro aunque se cierre la pantalla (corte de SSH); sin el, moriria y el despliegue detras por SIGPIPE.
 mkdir -p "$STATE_DIR"
-exec > >(trap '' HUP INT TERM; exec tee -a "$LOG_FILE") 2>&1
+exec > >(trap '' HUP INT TERM; exec tee -p -a "$LOG_FILE") 2>&1
 LOG_PID=$!
 trap 'exec >&- 2>&-; wait "$LOG_PID" || true' EXIT
 echo "== $MODE $(date -u +%Y-%m-%dT%H:%M:%SZ) (pid $$) =="
@@ -244,7 +247,7 @@ drain_jobs() {
     done
 }
 
-# Estado del ultimo despliegue (clave=valor). status: incomplete (en curso o fallido), complete, rolledback.
+# Estado del ultimo despliegue (clave=valor). status: incomplete (despliegue o rollback en curso o fallido), complete, rolledback.
 state_get() { sed -n "s/^$1=//p" "$STATE_FILE" 2>/dev/null | tail -n1 || true; }
 mark_deploy() {
     local tmp="$STATE_FILE.tmp"
@@ -257,13 +260,13 @@ mark_deploy() {
 # Si el despliegue anterior quedo INCOMPLETO (fallo y reintento), el punto de vuelta original (revision, volcado y lo ya apartado en
 # $PREV_DIR) se conserva tal cual: lo que hay ahora es del intento fallido.
 record_deploy() {
-    local dump
+    local dump=""
     if [ "$(state_get status)" = "incomplete" ]; then
         PREV_REV="$(state_get prev_rev)"
         dump="$(state_get dump)"
         echo "   despliegue anterior incompleto: se conserva el punto de vuelta original ($PREV_REV)"
-    else
-        dump="$(sed -n 's/^db=//p' "${BACKUP_DIR:-$APP_DIR/storage/backups}/last-db-backup" 2>/dev/null | tail -n1 || true)"
+    elif [ "$SKIP_BACKUP" != "1" ]; then
+        dump="$(sed -n 's/^db=//p' "$DUMP_DIR/last-db-backup" 2>/dev/null | tail -n1 || true)"
     fi
     {
         echo "prev_rev=$PREV_REV"
@@ -331,14 +334,27 @@ rollback_code() {
     local prev_rev
     prev_rev="$(state_get prev_rev)"
     CODE_CHANGED=1
+    # Hasta el ultimo paso el rollback esta a medias: un despliegue posterior que falle no debe levantar la app.
+    mark_deploy incomplete
     echo "   volviendo a $prev_rev (git reset --keep: no pisa cambios locales)"
     git reset --keep "$prev_rev"
     if [ -d "$PREV_DIR/vendor" ]; then rm -rf vendor; mv "$PREV_DIR/vendor" vendor; fi
     if [ -d "$PREV_DIR/build" ]; then rm -rf public/build; mv "$PREV_DIR/build" public/build; fi
     if [ -d "$PREV_DIR/node_modules" ]; then rm -rf node_modules; mv "$PREV_DIR/node_modules" node_modules; fi
-    mark_deploy rolledback
-    echo "   La BD NO se revierte sola. Si el despliegue anadio migraciones incompatibles, restaura el volcado previo:" >&2
-    echo "   Volcado previo: $(state_get dump) (en la carpeta de respaldos; restore.sh sobre BD vacia o con --force; pierde lo escrito desde el despliegue)." >&2
+    echo "   La BD NO se revierte sola. Si el despliegue anadio migraciones incompatibles y aun no has restaurado el volcado previo," >&2
+    echo "   restauralo y repite este rollback:" >&2
+    restore_hint
+}
+
+# Orden para restaurar el volcado previo al despliegue.
+restore_hint() {
+    local dump
+    dump="$(state_get dump)"
+    if [ -n "$dump" ]; then
+        echo "     bash deploy/backup/restore.sh --db \"$DUMP_DIR/$dump\" --force   (pierde lo escrito desde el despliegue)" >&2
+    else
+        echo "     No hay volcado previo de este despliegue: usa un respaldo completo o una migracion correctiva." >&2
+    fi
 }
 
 # ---------------------------------------------------------------- preflight (antes de tocar nada)
@@ -395,8 +411,10 @@ on_failure() {
         maintenance_off
     elif [ "$DOWN" -eq 1 ] && [ "$MODE" = "deploy" ]; then
         echo "!! La app queda en MANTENIMIENTO (codigo nuevo con vendor/esquema posiblemente a medias)." >&2
-        echo "!! Corrige y reejecuta el deploy, o vuelve atras: bash deploy/hestia/deploy.sh rollback" >&2
-        echo "!! Las migraciones ya aplicadas NO se revierten solas (revisa migrate:status; el volcado previo esta en storage/backups)." >&2
+        echo "!! Corrige y reejecuta el deploy, o vuelve atras EN ESTE ORDEN:" >&2
+        echo "!!  1. Si se aplico alguna migracion incompatible (migrate:status; el rollback NO las revierte), restaura el volcado previo:" >&2
+        restore_hint
+        echo "!!  2. Recupera el codigo anterior y levanta la app: bash deploy/hestia/deploy.sh rollback" >&2
     elif [ "$DOWN" -eq 1 ]; then
         echo "!! El rollback no termino: la app sigue en MANTENIMIENTO. Revisa el paso fallido y repite el rollback." >&2
     fi

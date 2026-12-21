@@ -331,13 +331,19 @@ class StudioService
         return $data + ['watermark' => StudioWatermark::resolve($kit?->watermark)];
     }
 
-    /** Solo los colores y fuentes elegidos por la marca, sin la identidad de muestra. */
-    public function systemTemplateKit(User $user, Brand $brand): array
+    /** Solo lo que ha elegido la marca, sin la identidad de muestra. */
+    public function chosenKit(User $user, Brand $brand): array
     {
         $this->assets->assertBrand($user, $brand);
-        $kit = BrandKit::ownedBy($user->id)->where('brand_id', $brand->id)->first(['palette', 'fonts']);
+        $fields = ['palette', 'fonts', 'font_ids', 'logos'];
+        $kit = BrandKit::ownedBy($user->id)->where('brand_id', $brand->id)->first($fields);
 
-        return array_filter($kit?->only(['palette', 'fonts']) ?? [], fn (?array $values) => $values !== null);
+        return array_filter($kit?->only($fields) ?? [], fn (?array $values) => $values !== null);
+    }
+
+    public function systemTemplateKit(User $user, Brand $brand): array
+    {
+        return array_intersect_key($this->chosenKit($user, $brand), array_flip(['palette', 'fonts']));
     }
 
     public function updateKit(User $user, Brand $brand, array $data): array

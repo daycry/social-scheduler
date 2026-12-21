@@ -2,74 +2,160 @@
 
 namespace App\Services\Studio;
 
-/** Evaluates only the bindings emitted with the Studio catalog. */
+/**
+ * Aplica el kit de la marca sobre los roles de tema que cada página y cada capa llevan consigo.
+ * El editor usa las mismas reglas en template-catalog/theme.js.
+ */
 final class StudioTemplateTheme
 {
-    public function apply(array $document, array $reference, array $kit, array $activeFamilies = []): array
-    {
-        $theme = [
-            'palette' => StudioTemplatePalette::resolve($reference['palette'], $kit['palette'] ?? [], $reference['darkPaper'] ?? null),
-            'fonts' => $reference['fonts'],
-            'brandFonts' => $kit['fonts'] ?? [],
-            'activeFamilies' => array_fill_keys($activeFamilies, true),
-        ];
-        foreach ($reference['bindings'] as ['path' => $path, 'expression' => $expression]) {
-            data_set($document, $path, $this->resolve($expression, $theme));
-        }
+    private const MIX_STEPS = 20;
 
-        return $document;
+    private int $keptFonts = 0;
+
+    private function __construct(private readonly array $palette, private readonly array $fonts, private readonly array $activeFamilies) {}
+
+    /** @return array{document: array, kept_fonts: int} kept_fonts cuenta los textos donde la fuente de la marca no cabe */
+    public static function apply(array $document, array $kit, array $activeFamilies = []): array
+    {
+        $theme = new self(
+            StudioTemplatePalette::resolve($document['theme']['palette'], $kit['palette'] ?? [], $document['theme']['darkPaper'] ?? null),
+            $kit['fonts'] ?? [],
+            array_fill_keys($activeFamilies, true),
+        );
+        foreach ($document['pages'] as &$page) {
+            $page = $theme->colors($page);
+            $page['elements'] = $theme->elements($page['elements']);
+        }
+        unset($page);
+
+        return ['document' => $document, 'kept_fonts' => $theme->keptFonts];
     }
 
-    private function resolve(array|string $expression, array $theme): string
+    /** Una capa retocada a mano ya no tiene el valor que puso el tema y conserva su color. */
+    public static function follows(array $node, string $path): bool
     {
-        if (is_string($expression)) {
-            return $expression;
-        }
-        if (isset($expression['slot'])) {
-            return $theme['palette'][$expression['slot']];
-        }
-        if (isset($expression['alpha'])) {
-            return '#'.StudioTemplatePalette::expanded($this->resolve($expression['alpha'], $theme)).$expression['opacity'];
-        }
-        if (isset($expression['readable'])) {
-            ['surface' => $surface, 'color' => $color] = $expression['readable'];
-
-            return $this->readableInk($this->resolve($surface, $theme), $this->resolve($color, $theme));
+        $role = $node['theme'][$path] ?? null;
+        if ($role === null) {
+            return false;
         }
 
-        $role = $expression['font'];
-        $fallback = $theme['fonts'][$expression['fallbackRole'] ?? $role];
-        $candidate = $theme['brandFonts'][$role === 'display' ? 0 : 1] ?? $theme['brandFonts'][0] ?? null;
+        return $path === 'font' ? ($node['fontFamily'] ?? null) === $role['value']['family'] : data_get($node, $path) === $role['value'];
+    }
+
+    private function elements(array $elements): array
+    {
+        return array_map(function (array $element): array {
+            $element = $this->font($this->colors($element));
+            if ($element['type'] === 'group') {
+                $element['elements'] = $this->elements($element['elements']);
+            }
+
+            return $element;
+        }, $elements);
+    }
+
+    private function colors(array $node): array
+    {
+        foreach ($node['theme'] ?? [] as $path => $role) {
+            if ($path !== 'font' && self::follows($node, $path)) {
+                $color = $this->color($role);
+                data_set($node, $path, $color);
+                $node['theme'][$path]['value'] = $color;
+            }
+        }
+
+        return $node;
+    }
+
+    private function color(array $role): string
+    {
+        $slot = $role['slot'] ?? null;
+        $color = $slot === null ? $role['color'] : $this->palette[$slot];
+        if (isset($role['on'])) {
+            $color = $this->legible($color, $this->palette[$role['on']] ?? $role['on'], $role['min'], $slot);
+        }
+
+        return isset($role['alpha']) ? '#'.substr(StudioTemplatePalette::expanded($color), 0, 6).$role['alpha'] : $color;
+    }
+
+    /** Conserva el color si se distingue de su fondo. Los vivos se aclaran u oscurecen; la tinta cambia por otro color de la paleta. */
+    private function legible(string $color, string $surface, int|float $minimum, ?string $slot): string
+    {
+        $reads = fn (string $candidate): bool => StudioTemplatePalette::contrast($candidate, $surface) >= $minimum;
+        if ($reads($color)) {
+            return $color;
+        }
+        $target = StudioTemplatePalette::extreme($surface);
+        if ($slot === 'accent' || $slot === 'pop') {
+            for ($step = 1; $step < self::MIX_STEPS; $step++) {
+                $shade = StudioTemplatePalette::mix($color, $target, $step / self::MIX_STEPS);
+                if ($reads($shade)) {
+                    return $shade;
+                }
+            }
+
+            return $target;
+        }
+
+        return array_find([$this->palette['ink'], $this->palette['paper']], $reads) ?? $target;
+    }
+
+    private function font(array $element): array
+    {
+        if (! self::follows($element, 'font')) {
+            return $element;
+        }
+        $role = $element['theme']['font'];
+        if ($element['fontSize'] != $role['value']['size']) {
+            $role['size'] = $element['fontSize'];
+        }
+        if ($element['fontWeight'] != $role['value']['weight']) {
+            $role['weight'] = $element['fontWeight'];
+        }
+
+        $style = $element['fontStyle'] ?? 'normal';
+        $next = ['family' => $role['family'], 'weight' => $role['weight'], 'size' => $role['size']];
+        $brand = $this->brandFont($role['role']);
+        if ($brand !== null && $brand['family'] !== $role['family']) {
+            // Las fuentes de un solo grosor de los titulares ya pesan mucho: su equivalente es una negrita.
+            $single = $role['role'] === 'display' && count(StudioFontLibrary::find($role['family'])['weights'] ?? []) === 1;
+            $wanted = $single && $role['weight'] == 400 ? 800 : $role['weight'];
+            $weight = min($brand['weights'][array_key_last($brand['weights'])], max($brand['weights'][0], $wanted));
+            $size = StudioTextFit::size(
+                $element['text'],
+                $element['width'],
+                $next + ['style' => $style],
+                ['family' => $brand['family'], 'weight' => $weight, 'style' => $style],
+                $role['size'],
+                $element['charSpacing'] ?? 0,
+            );
+            if ($size === null) {
+                $this->keptFonts++;
+            } else {
+                $next = ['family' => $brand['family'], 'weight' => $weight, 'size' => $size];
+            }
+        }
+        if ($next['family'] !== $element['fontFamily']) {
+            unset($element['font_id']);
+        }
+        ['family' => $element['fontFamily'], 'weight' => $element['fontWeight'], 'size' => $element['fontSize']] = $next;
+        $element['theme']['font'] = array_replace($role, ['value' => $next]);
+
+        return $element;
+    }
+
+    /** @return array{family: string, weights: list<int>}|null */
+    private function brandFont(string $role): ?array
+    {
+        $candidate = $role === 'display' ? ($this->fonts[0] ?? null) : ($this->fonts[1] ?? $this->fonts[0] ?? null);
         if (! StudioDocument::validFont($candidate) || str_contains($candidate, ',')) {
-            return $fallback;
+            return null;
         }
         $bundled = StudioFontLibrary::find($candidate);
-        $category = $bundled['category'] ?? null;
-        if (($expression['requireDisplay'] ?? false) && $bundled !== null && ! in_array($category, ['display', 'condensada'], true)) {
-            return $fallback;
-        }
-        $profile = match (true) {
-            ($bundled['family'] ?? null) === 'Unbounded' => 'wide',
-            $category === 'condensada' => 'condensed',
-            $category === 'mono' => 'mono',
-            default => 'regular',
-        };
-
-        if (isset($bundled['files'][$expression['style']]) && $expression['room'][$profile]) {
-            return $bundled['family'];
+        if ($bundled !== null) {
+            return ['family' => $bundled['family'], 'weights' => $bundled['weights']];
         }
 
-        return isset($theme['activeFamilies'][$candidate]) && $expression['room']['private'] ? $candidate : $fallback;
-    }
-
-    private function readableInk(string $surface, string $preferred): string
-    {
-        $background = StudioTemplatePalette::luminance($surface) + 0.05;
-        $ink = StudioTemplatePalette::luminance($preferred) + 0.05;
-        if (max($background, $ink) / min($background, $ink) >= 4.5) {
-            return $preferred;
-        }
-
-        return $background / 0.05 >= 1.05 / $background ? '#000000' : '#ffffff';
+        return isset($this->activeFamilies[$candidate]) ? ['family' => $candidate, 'weights' => [100, 900]] : null;
     }
 }

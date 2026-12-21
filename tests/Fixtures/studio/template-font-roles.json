@@ -24,10 +24,10 @@
             "expected": { "Titular": ["Orbitron", 700], "Apoyo": ["Inter", 400] }
         },
         {
-            "name": "single family and synthetic bold",
+            "name": "single family in the weight it has",
             "template": "neon-feed",
             "fonts": ["Anton"],
-            "expected": { "Titular": ["Anton", 700], "Apoyo": ["Anton", 400] }
+            "expected": { "Titular": ["Anton", 400], "Apoyo": ["Anton", 400] }
         },
         {
             "name": "unknown display",
@@ -45,13 +45,13 @@
             "name": "condensed figure with a display face",
             "template": "dato-feed",
             "fonts": ["Bebas Neue", "Inter"],
-            "expected": { "Cifra": ["Bebas Neue", 400], "Unidad": ["Bebas Neue", 400], "Apoyo": ["Inter", 400] }
+            "expected": { "Cifra": ["Bebas Neue", 400], "Apoyo": ["Inter", 400] }
         },
         {
             "name": "condensed figure with a text-only kit",
             "template": "dato-feed",
             "fonts": ["Inter"],
-            "expected": { "Cifra": ["Anton", 400], "Unidad": ["Anton", 400], "Apoyo": ["Inter", 400] }
+            "expected": { "Cifra": ["Inter", 800], "Apoyo": ["Inter", 400] }
         }
     ]
 }

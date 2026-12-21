@@ -10,6 +10,7 @@ use App\Services\Studio\StudioService;
 use App\Services\Studio\StudioTemplatePalette;
 use App\Services\Studio\StudioTemplates;
 use App\Services\Studio\StudioTemplateTheme;
+use App\Services\Studio\StudioTextFit;
 
 test('el servidor valida los 42 documentos del catálogo compilado sin recursos externos', function () {
     $user = new User;
@@ -61,24 +62,47 @@ test('un kit sin neutros se resuelve sin avisos de PHP', function () {
     expect($roles['paper'])->toBe('#faf1dd');
 });
 
-test('la proyección de marca mantiene válido cada documento con tres kits', function (array $kit) {
+test('el servidor aplica cada kit con el mismo resultado que el editor', function () {
+    $fixture = json_decode(file_get_contents(base_path('tests/Fixtures/studio/template-themes.json')), true, flags: JSON_THROW_ON_ERROR);
     $user = new User;
     $user->id = 1;
     $brand = new Brand;
     $brand->user_id = $user->id;
     $validator = app(StudioDocument::class);
-    $theme = new StudioTemplateTheme;
+    $lines = function (array $node, string $place): array {
+        $value = fn (array $role): string => is_string($role['value']) ? $role['value'] : implode('|', $role['value']);
 
-    foreach (app(StudioTemplates::class)->all() as $template) {
-        $document = $theme->apply($template['document'], $template['kit'], $kit);
-        expect($validator->validate($user, $brand, $document))->toBe($document, $template['key']);
-        expect($document['pages'])->toHaveCount($template['pages']);
+        return array_map(fn (string $path) => $place.'.'.$path.'='.$value($node['theme'][$path]), array_keys($node['theme'] ?? []));
+    };
+
+    foreach ($fixture['kits'] as $name => $kit) {
+        foreach (app(StudioTemplates::class)->all() as $template) {
+            ['document' => $document, 'kept_fonts' => $kept] = StudioTemplateTheme::apply($template['document'], $kit, array_column($fixture['private_fonts'], 'family'));
+            expect($validator->validate($user, $brand, $document))->toBe($document, $template['key']);
+            $values = [];
+            foreach ($document['pages'] as $index => $page) {
+                array_push($values, ...$lines($page, (string) $index));
+                foreach ($page['elements'] as $position => $element) {
+                    array_push($values, ...$lines($element, $index.'.'.$position));
+                }
+            }
+            expect(substr(sha1(implode("\n", $values)), 0, 12).' '.$kept)->toBe($fixture['digests'][$name][$template['key']], $name.' · '.$template['key']);
+        }
     }
-})->with([
-    'oscuro' => [['palette' => ['#203', '#e396', '#292932', '#fd7'], 'fonts' => ['Space Grotesk', 'DM Sans']]],
-    'claro' => [['palette' => ['#fffff0', '#fac860', '#fff8ef', '#354c9b'], 'fonts' => ['Unbounded']]],
-    'aipocalipsis' => [['palette' => ['#04060f', '#00ff88', '#ff2d9b', '#00d4ff', '#ff6b35', '#7b5ea7', '#ffffff']]],
-]);
+});
+
+test('el servidor ajusta el cuerpo de los textos con los mismos casos que el editor', function () {
+    $fixture = json_decode(file_get_contents(base_path('tests/Fixtures/studio/text-fit.json')), true, flags: JSON_THROW_ON_ERROR);
+    foreach ($fixture['cases'] as $case) {
+        expect(StudioTextFit::lines($case['text'], $case['width'], $case['original'], $case['size'], $case['spacing']))->toBe($case['lines'] ?? INF, $case['name'])
+            ->and(StudioTextFit::size($case['text'], $case['width'], $case['original'], $case['replacement'], $case['size'], $case['spacing']))->toBe($case['fitted'], $case['name']);
+    }
+});
+
+test('las fotos de muestra del servidor y del editor son las mismas', function () {
+    preg_match_all("/^    '([a-z-]+)': \(\) => import/m", file_get_contents(resource_path('js/Studio/template-photos.js')), $matches);
+    expect($matches[1])->toBe(StudioDocument::TEMPLATE_PHOTOS);
+});
 
 test('guardar solo un logotipo no convierte los colores de muestra en colores de la marca', function () {
     $user = User::factory()->create();

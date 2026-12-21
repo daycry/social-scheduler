@@ -1,3 +1,4 @@
+import { kitNotice } from '../kit-notice.js';
 import { ref } from 'vue';
 import { validateDocument, findPage } from '../document.js';
 import { downloadBlob } from '../download.js';
@@ -111,13 +112,14 @@ export function useEditorDesignOperations({
         return savedOperation(async () => {
             const result = await request('POST', 'studio.designs.variants', { ...payload, revision: revision.value });
             variantsCreated.value = result.designs;
+            if (result.kit) automationMessage.value = kitNotice(result.kit);
         });
     }
     function applyBrandKit() {
         return savedOperation(async () => {
             const result = await request('POST', 'studio.designs.apply-kit', { revision: revision.value });
-            await acceptDesignMutation(result.design);
-            automationMessage.value = 'Identidad de marca aplicada. Puedes deshacer el cambio.';
+            if (result.kit.changed) await acceptDesignMutation(result.design);
+            automationMessage.value = kitNotice(result.kit);
         });
     }
 

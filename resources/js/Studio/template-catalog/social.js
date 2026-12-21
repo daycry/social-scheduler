@@ -1,38 +1,41 @@
-import { accent, caps, centered, display, ink, lift, paper, pop, white } from './composition.js';
+import {
+    accent,
+    block,
+    button,
+    caps,
+    card,
+    centered,
+    centeredTop,
+    display,
+    figure,
+    ink,
+    lift,
+    paper,
+    pop,
+    transparent,
+} from './composition.js';
 
 const listLayouts = {
     square: {
-        title: [84, 130, 908, 151],
-        support: [90, 484, 900, 45],
-        action: [90, 934, 900, 33],
-        cards: [
-            [84, 560],
-            [398, 560],
-            [712, 560],
-        ],
-        size: [284, 312],
+        title: [80, 74, 590, 146],
+        photo: [688, 84, 308, 308],
+        support: [84, 412, 912, 44],
+        cards: [84, 396, 708].map((x) => [x, 500, 288, 330]),
+        action: [84, 912, 912, 33],
     },
     feed: {
-        title: [84, 140, 910, 161],
-        support: [90, 516, 900, 45],
-        action: [90, 1214, 880, 33],
-        cards: [
-            [84, 594],
-            [132, 805],
-            [180, 1016],
-        ],
-        size: [816, 174],
+        title: [80, 80, 570, 160],
+        photo: [668, 92, 328, 328],
+        support: [84, 462, 912, 48],
+        cards: [566, 768, 970].map((y) => [84, y, 912, 178]),
+        action: [84, 1212, 912, 35],
     },
     story: {
-        title: [90, 319, 900, 190],
-        support: [90, 1400, 900, 58],
-        action: [90, 1522, 900, 40],
-        cards: [
-            [90, 754],
-            [90, 952],
-            [90, 1150],
-        ],
-        size: [900, 186],
+        title: [86, 312, 592, 190],
+        photo: [700, 340, 290, 290],
+        support: [90, 742, 900, 58],
+        cards: [850, 1058, 1266].map((y) => [90, y, 900, 184]),
+        action: [90, 1518, 900, 40],
     },
 };
 
@@ -40,151 +43,213 @@ function list(page, format) {
     const layout = listLayouts[format];
     const draw = page('Lista con ritmo');
     const columns = format === 'square';
-    const story = format === 'story';
-    const [width, height] = layout.size;
-    for (const [index, [x, y]] of layout.cards.entries()) {
-        draw.rect('Tarjeta de paso', [x, y, width, height], white, { radius: 18, shadow: lift });
-        draw.rect('Marca de paso', [x + 24, y + 23, columns ? 236 : 8, columns ? 4 : height - 46], pop);
+    draw.photo('Foto de la guía', 'desk-after', layout.photo, [0, 0, 768], {
+        mask: { type: 'rounded_rect', radius: 74 },
+    });
+    for (const [index, box] of layout.cards.entries()) {
+        const [x, y, width, height] = box;
+        const middle = y + height / 2;
+        draw.rect('Tarjeta de paso', box, card, { radius: 28, shadow: lift });
         draw.text(
             'Número de paso',
             `0${index + 1}`,
-            [x + 36, y + (story ? 18 : columns ? 54 : 26), columns ? 218 : 208, story ? 132 : columns ? 104 : 97],
-            {
-                ...display,
-                surface: white,
-                color: accent,
-                requireDisplay: true,
-                charSpacing: -42,
-            },
+            columns ? [x + 32, y + 38, 224, 116] : [x + 40, centeredTop(middle, 120), 220, 120],
+            { ...display, surface: card, color: accent, charSpacing: -40 },
         );
         draw.text(
             'Paso ' + (index + 1),
             ['Prioriza', 'Agrupa', 'Revisa'][index],
-            columns ? [x + 34, y + 230, 216, 40] : [x + 284, y + 53, width - 318, story ? 64 : 51],
-            { surface: white, fontWeight: 700 },
+            columns ? [x + 34, y + 226, 224, 44] : [x + 290, centeredTop(middle, 62), width - 330, 62],
+            { surface: card, fontWeight: 700 },
         );
     }
-    if (story) draw.text('Antetítulo', 'GUÍA PRÁCTICA', [90, 254, 900, 40], caps);
-    draw.text('Titular', story ? 'Tres\npasos' : 'Tres pasos', layout.title, {
-        ...display,
-        lineHeight: 0.87,
-        charSpacing: -76,
-    });
-    draw.text('Apoyo', story ? 'Ordena tu semana.' : 'Para ordenar tu semana.', layout.support);
+    if (format === 'story') draw.text('Antetítulo', 'GUÍA PRÁCTICA', [90, 254, 900, 40], caps);
+    draw.text('Titular', 'Tres\npasos', layout.title, { ...display, lineHeight: 0.86, charSpacing: -50 });
+    draw.text('Apoyo', 'Para ordenar tu semana.', layout.support);
     draw.text('Llamada a la acción', 'PRUÉBALO EL LUNES', layout.action, { ...caps, color: accent });
 }
 
 const pollLayouts = {
     square: {
-        title: [82, 96, 912, 154],
-        support: [88, 484, 904, 42],
-        edge: [790, 499],
-        bottom: 1080,
-        first: [88, 552, 420, 116],
-        second: [550, 783, 446, 122],
-        badge: [453, 559, 174, 174],
-        action: [89, 936, 820, 32],
+        title: [82, 72, 914, 156],
+        panels: [404, 850],
+        names: 120,
+        support: [84, 884, 912, 44],
+        action: [84, 966, 912, 32],
     },
     feed: {
-        title: [82, 143, 914, 171],
-        support: [88, 573, 900, 46],
-        edge: [982, 629],
-        bottom: 1350,
-        first: [87, 665, 420, 128],
-        second: [556, 971, 440, 130],
-        badge: [464, 703, 184, 184],
-        action: [88, 1195, 800, 35],
+        title: [82, 78, 914, 200],
+        panels: [510, 1090],
+        names: 150,
+        support: [84, 1132, 912, 48],
+        action: [84, 1222, 912, 35],
     },
     story: {
-        title: [90, 330, 900, 192],
-        support: [90, 1400, 900, 58],
-        edge: [1120, 802],
-        bottom: 1920,
-        first: [90, 805, 426, 180],
-        second: [464, 1050, 526, 180],
-        badge: [462, 809, 236, 236],
-        action: [90, 1522, 900, 40],
+        title: [86, 312, 904, 222],
+        panels: [780, 1350],
+        names: 160,
+        support: [90, 1396, 900, 58],
+        action: [90, 1514, 900, 40],
     },
 };
+
+/** Olas en tres trazos para la primera opción. */
+function waves(draw, [x, y, width], color) {
+    const crest = width / 6;
+    for (const row of [0, 1, 2]) {
+        const path = [['M', 0, crest]];
+        for (let step = 0; step < 3; step++) {
+            const start = step * crest * 2;
+            path.push(
+                ['Q', start + crest / 2, 0, start + crest, crest],
+                ['Q', start + crest * 1.5, crest * 2, start + crest * 2, crest],
+            );
+        }
+        draw.path('Ola', [x, y + row * crest * 1.3, width, crest * 2], path, transparent, {
+            stroke: color,
+            strokeWidth: 12,
+        });
+    }
+}
+
+/** Dos cumbres con nieve para la segunda opción. */
+function mountains(draw, [x, y, width], color, snow) {
+    const height = width * 0.72;
+    draw.path(
+        'Montañas',
+        [x, y, width, height],
+        [
+            ['M', 0, height],
+            ['L', width * 0.38, 0],
+            ['L', width * 0.6, height * 0.42],
+            ['L', width * 0.72, height * 0.2],
+            ['L', width, height],
+            ['Z'],
+        ],
+        color,
+    );
+    draw.path(
+        'Nieve',
+        [x + width * 0.27, y, width * 0.22, height * 0.29],
+        [
+            ['M', 0, height * 0.29],
+            ['L', width * 0.11, 0],
+            ['L', width * 0.22, height * 0.21],
+            ['L', width * 0.13, height * 0.17],
+            ['Z'],
+        ],
+        snow,
+    );
+}
 
 function poll(page, format) {
     const layout = pollLayouts[format];
     const draw = page('¿Cuál gana?');
-    const story = format === 'story';
-    const [left, right] = layout.edge;
+    const [top, bottom] = layout.panels;
+    const height = bottom - top;
+    const slant = 70;
+    const badge = format === 'square' ? 168 : 196;
+    const middle = top + height * 0.44;
+    const nameTop = bottom - layout.names * 1.13 - 14;
     draw.path(
-        'Diagonal',
-        [0, right, 1080, layout.bottom - right],
-        [
-            ['M', 0, left - right],
-            ['L', 1080, 0],
-            ['L', 1080, layout.bottom - right],
-            ['L', 0, layout.bottom - right],
-            ['Z'],
-        ],
-        ink,
+        'Fondo de la opción A',
+        [0, top, 540 + slant, height],
+        [['M', 0, 0], ['L', 540 + slant, 0], ['L', 540 - slant, height], ['L', 0, height], ['Z']],
+        accent,
     );
-    const [x, y, size] = layout.badge;
-    draw.ellipse('Insignia del duelo', layout.badge, accent, { shadow: lift });
-    draw.text('Insignia VS', 'VS', [x + 15, y + (story ? 58 : 38), size - 30, story ? 116 : 82], {
+    draw.path(
+        'Fondo de la opción B',
+        [540 - slant, top, 540 + slant, height],
+        [['M', slant * 2, 0], ['L', 540 + slant, 0], ['L', 540 + slant, height], ['L', 0, height], ['Z']],
+        block,
+    );
+    const art = Math.min(300, height * 0.6);
+    waves(draw, [84, top + 58, art], figure(ink, accent));
+    mountains(draw, [996 - art, top + 58, art], figure(pop, block), figure(paper, block));
+    draw.ellipse('Insignia del duelo', [540 - badge / 2, middle - badge / 2, badge, badge], paper, { shadow: lift });
+    draw.text(
+        'Insignia VS',
+        'VS',
+        [540 - badge / 2 + 10, centeredTop(middle, badge * 0.56), badge - 20, Math.round(badge * 0.56)],
+        { ...display, ...centered },
+    );
+    if (format === 'story') draw.text('Antetítulo', 'MAR O MONTAÑA', [90, 254, 900, 40], caps);
+    draw.text('Titular', '¿Cuál\ngana?', layout.title, { ...display, lineHeight: 0.84, charSpacing: -10 });
+    draw.text('Opción A', 'MAR', [84, nameTop, 350, layout.names], { ...display, surface: accent });
+    draw.text('Opción B', 'MONTE', [596, nameTop, 400, layout.names], {
         ...display,
-        ...centered,
-        surface: accent,
-        requireDisplay: true,
-    });
-    if (story) draw.text('Antetítulo', 'MAR O MONTAÑA', [90, 254, 900, 40], caps);
-    draw.text('Titular', '¿Cuál gana?', layout.title, { ...display, charSpacing: -35 });
-    draw.text('Apoyo', 'Elige tu pausa ideal.', layout.support, story ? { surface: ink, color: white } : {});
-    draw.text('Opción A', 'MAR', layout.first, { ...display, requireDisplay: true, color: accent });
-    draw.text('Opción B', 'MONTE', layout.second, {
-        ...display,
-        requireDisplay: true,
-        surface: ink,
+        surface: block,
         color: pop,
         textAlign: 'right',
     });
-    draw.text('Llamada a la acción', 'VOTA TU FAVORITA', layout.action, { ...caps, surface: ink, color: white });
+    draw.text('Apoyo', 'Elige tu pausa ideal.', layout.support);
+    draw.text('Llamada a la acción', 'VOTA TU FAVORITA', layout.action, { ...caps, color: accent });
 }
 
 const comparisonLayouts = {
-    square: { title: [84, 76, 912, 128], photosY: 355, support: [84, 865, 900, 42], actionY: 942 },
-    feed: { title: [84, 122, 912, 148], photosY: 478, support: [84, 1040, 900, 48], actionY: 1190 },
-    story: { title: [90, 328, 900, 180], photosY: 779, support: [90, 1390, 900, 58], actionY: 1522 },
+    square: { title: [80, 72, 916, 142], photos: [388, 440], support: [84, 866, 912, 44], action: [84, 954, 912, 34] },
+    feed: { title: [80, 78, 916, 190], photos: [502, 560], support: [84, 1106, 912, 50], action: [84, 1212, 912, 35] },
+    story: {
+        title: [86, 312, 904, 214],
+        photos: [776, 560],
+        support: [90, 1384, 900, 58],
+        action: [90, 1512, 900, 40],
+    },
 };
 
 function comparison(page, format) {
-    const { title, photosY, support, actionY } = comparisonLayouts[format];
+    const { title, photos, support, action } = comparisonLayouts[format];
     const draw = page('Antes y después');
     const story = format === 'story';
+    const [top, height] = photos;
+    const [margin, , total] = support;
+    const gap = 24;
+    const width = (total - gap) / 2;
+    const cropWidth = Math.min(768, (768 * width) / height);
+    const labelSize = story ? 38 : 32;
     if (story) draw.text('Antetítulo', 'ORDEN EN CASA', [90, 254, 900, 40], caps);
-    draw.text('Titular', 'Mesa lista', title, { ...display, charSpacing: -45 });
-    for (const [name, source, x] of [['Antes', 'desk-before', 50], ['Después', 'desk-after', 550]]) {
-        draw.photo('Foto · ' + name, source, x, photosY, 480);
-        draw.rect('Fondo de etiqueta · ' + name, [x + 24, photosY + 388, 310, 72], paper);
-        draw.text(name, name.toUpperCase(), [x + 46, photosY + 400, 263, story ? 38 : 32], caps);
+    draw.text('Titular', 'Mesa\nlista', title, { ...display, lineHeight: 0.88, charSpacing: -40 });
+    for (const [name, source, x, surface, color] of [
+        ['Antes', 'desk-before', margin, paper, ink],
+        ['Después', 'desk-after', margin + width + gap, accent, ink],
+    ]) {
+        const labelTop = top + height - 92;
+        draw.photo('Foto · ' + name, source, [x, top, width, height], [(768 - cropWidth) / 2, 0, cropWidth], {
+            mask: { type: 'rounded_rect', radius: (28 * cropWidth) / width },
+        });
+        draw.rect('Fondo de etiqueta · ' + name, [x + 24, labelTop, width - 48, 68], surface, { radius: 34 });
+        draw.text(name, name.toUpperCase(), [x + 40, centeredTop(labelTop + 34, labelSize), width - 80, labelSize], {
+            ...caps,
+            ...centered,
+            surface,
+            color,
+        });
     }
     draw.text('Apoyo', 'Un cambio en tres gestos.', support);
-    draw.text('Llamada a la acción', 'GUARDA LA IDEA', [support[0], actionY, 880, story ? 40 : 34], { ...caps, color: accent });
+    draw.text('Llamada a la acción', 'GUARDA LA IDEA', action, { ...caps, color: accent });
 }
 
 const eventLayouts = {
     square: {
-        title: [82, 95, 916, 159],
-        support: [86, 489, 896, 43],
-        ticket: [86, 550, 908, 380],
-        action: [86, 949, 850, 32],
+        bunting: 96,
+        title: [80, 118, 916, 156],
+        support: [84, 452, 912, 44],
+        ticket: [84, 538, 912, 320],
+        action: [84, 902, 912, 92],
     },
     feed: {
-        title: [82, 155, 916, 181],
-        support: [86, 607, 896, 45],
-        ticket: [86, 689, 908, 478],
-        action: [86, 1202, 850, 35],
+        bunting: 120,
+        title: [80, 158, 916, 206],
+        support: [84, 598, 912, 48],
+        ticket: [84, 700, 912, 400],
+        action: [84, 1158, 912, 100],
     },
     story: {
-        title: [90, 330, 900, 190],
-        support: [90, 1400, 900, 58],
-        ticket: [90, 817, 900, 520],
-        action: [90, 1522, 900, 40],
+        bunting: 170,
+        title: [86, 312, 904, 232],
+        support: [90, 808, 900, 56],
+        ticket: [90, 916, 900, 472],
+        action: [90, 1460, 900, 116],
     },
 };
 
@@ -194,42 +259,61 @@ function event(page, format) {
     const story = format === 'story';
     const [x, y, w, h] = layout.ticket;
     const middle = h / 2;
-    const divider = story ? 422 : 360;
-    const detailsX = x + divider + 50;
+    const divider = 372;
+    const detailsX = x + divider + 52;
+    const detailsWidth = w - divider - 116;
+    for (let index = 0; index < 8; index++) {
+        const [width, height] = [135, layout.bunting];
+        draw.path(
+            'Banderín',
+            [index * width, 0, width, height],
+            [['M', 0, 0], ['L', width, 0], ['L', width / 2, height], ['Z']],
+            figure(index % 2 ? pop : accent, paper),
+        );
+    }
     draw.path(
         'Entrada con muescas',
         layout.ticket,
         [
             ['M', 0, 0],
             ['L', w, 0],
-            ['L', w, middle - 42],
-            ['Q', w - 84, middle, w, middle + 42],
+            ['L', w, middle - 38],
+            ['Q', w - 60, middle, w, middle + 38],
             ['L', w, h],
             ['L', 0, h],
-            ['L', 0, middle + 42],
-            ['Q', 84, middle, 0, middle - 42],
+            ['L', 0, middle + 38],
+            ['Q', 60, middle, 0, middle - 38],
             ['Z'],
         ],
         accent,
         { shadow: lift },
     );
-    for (let offset = 32; offset < h - 26; offset += 26) {
-        draw.rect('Perforación', [x + divider, y + offset, 3, 10], white, { opacity: 0.6 });
+    for (let offset = 28; offset < h - 26; offset += 26) {
+        draw.rect('Perforación', [x + divider, y + offset, 3, 12], figure(paper, accent), { opacity: 0.6 });
     }
-    const onTicket = { surface: accent };
-    draw.text('Día', '24', [x + 55, y + 31, story ? 345 : 280, story ? 290 : 206], {
-        ...display,
+    const onTicket = { surface: accent, color: paper };
+    const daySize = Math.min(224, Math.round(h * 0.52));
+    const small = story ? 44 : 38;
+    draw.text('Día', '24', [x + 60, centeredTop(y + h * 0.37, daySize), 290, daySize], { ...display, ...onTicket });
+    draw.text('Fecha', 'OCTUBRE', [x + 62, centeredTop(y + h * 0.8, small), 296, small], {
+        ...caps,
         ...onTicket,
-        requireDisplay: true,
+        charSpacing: 60,
     });
-    draw.text('Fecha', 'OCTUBRE', [x + 63, y + h - 97, 260, 39], { ...caps, ...onTicket });
-    draw.text('Hora', '18:30 H', [detailsX, y + 70, story ? 378 : 418, 42], { ...caps, ...onTicket });
-    draw.text('Lugar', 'SALA NORTE', [detailsX, y + middle - 22, story ? 358 : 428, 43], { ...caps, ...onTicket });
-    draw.text('Acceso', 'ENTRADA LIBRE', [detailsX, y + h - 93, story ? 378 : 428, story ? 38 : 32], onTicket);
+    draw.text('Hora', '18:30', [detailsX, centeredTop(y + h * 0.27, h * 0.2), detailsWidth, Math.round(h * 0.2)], {
+        ...onTicket,
+        fontWeight: 700,
+    });
+    draw.text('Lugar', 'SALA NORTE', [detailsX, centeredTop(y + h * 0.55, small), detailsWidth, small], {
+        ...caps,
+        ...onTicket,
+        charSpacing: 60,
+    });
+    draw.text('Acceso', 'Entrada libre', [detailsX, centeredTop(y + h * 0.75, small), detailsWidth, small], onTicket);
     if (story) draw.text('Antetítulo', 'ENCUENTRO DE OCTUBRE', [90, 254, 900, 40], caps);
-    draw.text('Titular', 'Patio vivo', layout.title, { ...display, charSpacing: -43 });
+    draw.text('Titular', 'Patio\nvivo', layout.title, { ...display, lineHeight: 0.86, charSpacing: -20 });
     draw.text('Apoyo', 'Una tarde de ideas.', layout.support);
-    draw.text('Llamada a la acción', 'RESERVA TU PLAZA', layout.action, { ...caps, color: accent });
+    button(draw, layout.action, 'RESERVA TU PLAZA', story ? 40 : 34);
 }
 
 export const socialFamilies = [
@@ -237,7 +321,7 @@ export const socialFamilies = [
         key: 'lista',
         family: 'Lista con ritmo',
         category: 'Consejos',
-        description: 'Pasos breves en tarjetas con numeración de impacto.',
+        description: 'Tres pasos breves en tarjetas numeradas, con foto reemplazable.',
         palette: ['#28233b', '#553497', '#eee8fa', '#8054c4'],
         fonts: { display: 'Montserrat', text: 'Inter' },
         weight: 800,
@@ -247,7 +331,7 @@ export const socialFamilies = [
         key: 'versus',
         family: '¿Cuál gana?',
         category: 'Encuestas',
-        description: 'Una diagonal enfrenta dos opciones alrededor de una insignia.',
+        description: 'Una diagonal enfrenta dos opciones ilustradas alrededor de una insignia.',
         palette: ['#1b243e', '#e69d4c', '#f4eddf', '#f5bc68'],
         fonts: { display: 'Bebas Neue', text: 'Inter' },
         weight: 400,
@@ -258,7 +342,7 @@ export const socialFamilies = [
         family: 'Antes y después',
         category: 'Transformaciones',
         description: 'Dos fotos reemplazables con el mismo encuadre y etiquetas editables.',
-        palette: ['#173047', '#698da7', '#e8f3f5', '#a8dadd'],
+        palette: ['#173047', '#2f7d8c', '#e8f3f5', '#a8dadd'],
         fonts: { display: 'Space Grotesk', text: 'Inter' },
         weight: 700,
         compose: comparison,
@@ -267,8 +351,8 @@ export const socialFamilies = [
         key: 'evento',
         family: 'Cartel de evento',
         category: 'Eventos',
-        description: 'Un cartel tipográfico con fecha y una entrada troquelada.',
-        palette: ['#273026', '#284e3e', '#f5ebd2', '#8d472e'],
+        description: 'Un cartel con banderines, fecha y una entrada troquelada.',
+        palette: ['#273026', '#284e3e', '#f5ebd2', '#c8643c'],
         fonts: { display: 'DM Serif Display', text: 'JetBrains Mono' },
         weight: 400,
         compose: event,

@@ -7,7 +7,7 @@ final class StudioTemplatePalette
 {
     private const DARK_LUMINANCE = 0.1;
 
-    /** @return array{ink: string, accent: string, paper: string, pop: string, card: string} */
+    /** @return array{ink: string, accent: string, paper: string, pop: string, card: string, block: string} */
     public static function resolve(array $defaults, array $colors, ?string $darkPaper = null): array
     {
         [$defaultInk, $defaultAccent, $defaultPaper, $defaultPop] = $defaults;
@@ -20,7 +20,7 @@ final class StudioTemplatePalette
             }
         }
         if ($entries === []) {
-            return self::withCard($defaultInk, $defaultAccent, $darkPaper ?? $defaultPaper, $defaultPop);
+            return self::withSurfaces($defaultInk, $defaultAccent, $darkPaper ?? $defaultPaper, $defaultPop);
         }
 
         $byLight = $entries;
@@ -55,16 +55,21 @@ final class StudioTemplatePalette
         $accentKey = strtolower(self::expanded($accent));
         $pop = array_find($ranked, fn (array $entry) => strtolower(self::expanded($entry['color'])) !== $accentKey)['color'] ?? $accent;
 
-        return self::withCard($ink, $accent, $paper, $pop);
+        return self::withSurfaces($ink, $accent, $paper, $pop);
     }
 
-    /** Las tarjetas son blancas salvo que desaparezcan sobre el papel; entonces se tiñen con la tinta. */
-    private static function withCard(string $ink, string $accent, string $paper, string $pop): array
+    /**
+     * Las tarjetas son blancas salvo que desaparezcan sobre el papel; entonces se tiñen con la tinta.
+     * `block` es un segundo bloque junto al acento: la tinta, o su versión aclarada si la marca usa el mismo color para ambos.
+     */
+    private static function withSurfaces(string $ink, string $accent, string $paper, string $pop): array
     {
         $dark = self::luminance($paper) < self::DARK_LUMINANCE;
         $card = ! $dark && self::contrast('#ffffff', $paper) >= 1.08 ? '#ffffff' : self::mix($paper, $ink, $dark ? 0.12 : 0.07);
 
-        return compact('ink', 'accent', 'paper', 'pop', 'card');
+        $block = self::contrast($ink, $accent) >= 1.3 ? $ink : self::mix($ink, $paper, 0.25);
+
+        return compact('ink', 'accent', 'paper', 'pop', 'card', 'block');
     }
 
     public static function contrast(string $first, string $second): float
@@ -74,7 +79,13 @@ final class StudioTemplatePalette
         return max($a, $b) / min($a, $b);
     }
 
-    private static function mix(string $from, string $to, float $amount): string
+    /** Negro o blanco: el que más contrasta con el fondo. */
+    public static function extreme(string $surface): string
+    {
+        return self::contrast('#000000', $surface) >= self::contrast('#ffffff', $surface) ? '#000000' : '#ffffff';
+    }
+
+    public static function mix(string $from, string $to, float $amount): string
     {
         return '#'.implode('', array_map(
             fn (int $channel, int $target) => sprintf('%02x', (int) round($channel * (1 - $amount) + $target * $amount)),
@@ -124,6 +135,13 @@ final class StudioTemplatePalette
         ));
     }
 
+    public static function isNeutral(string $color): bool
+    {
+        $solid = self::opaque($color);
+
+        return self::neutral($solid, self::luminance($solid));
+    }
+
     private static function neutral(string $color, float $light): bool
     {
         $rgb = self::channels($color);
@@ -131,6 +149,7 @@ final class StudioTemplatePalette
         $min = min($rgb);
         $saturation = $max === $min ? 0 : ($max - $min) / (255 - abs($max + $min - 255));
 
-        return $saturation < 0.25 || $light > 0.9 || $light < 0.04;
+        // Un blanco roto tiene mucha saturación con muy poco color.
+        return $saturation < 0.25 || $max - $min < 26 || $light > 0.9 || $light < 0.04;
     }
 }

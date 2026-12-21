@@ -30,4 +30,4 @@ $service = (new ReflectionClass(StudioAutomation::class))->newInstanceWithoutCon
 $started = hrtime(true);
 $result = (new ReflectionMethod($service, 'applyKit'))->invoke($service, $user, $brand, $document, [], ['palette' => ['#111111', '#222222'], 'fonts' => [], 'logos' => []]);
 echo json_encode(['elements' => 3000, 'colors' => 36000, 'source_bytes' => strlen(json_encode($document)),
-    'milliseconds' => (hrtime(true) - $started) / 1000000, 'first_color' => $result['pages'][0]['elements'][0]['fill']['stops'][0]['color']]);
+    'milliseconds' => (hrtime(true) - $started) / 1000000, 'first_color' => $result['document']['pages'][0]['elements'][0]['fill']['stops'][0]['color']]);

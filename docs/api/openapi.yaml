@@ -2694,6 +2694,25 @@ components:
           type: array
           maxItems: 64
           items: { $ref: '#/components/schemas/AudioTrack' }
+    DocumentTheme:
+      type: object
+      additionalProperties: false
+      required: [palette]
+      description: Paleta original de la plantilla. Se usa cuando el kit no define colores.
+      properties:
+        palette: { type: array, minItems: 4, maxItems: 4, items: { type: string }, description: 'Tinta, acento, papel y color secundario' }
+        darkPaper: { type: string, description: Papel oscuro de las plantillas que siempre son oscuras }
+    NodeTheme:
+      type: object
+      description: Papel de marca de cada color y de la fuente. La clave es la ruta del valor (fill, stroke, background, fill.stops.0.color, shadow.color) o font. Un papel solo se aplica mientras el valor actual coincide con value.
+      additionalProperties: { type: object }
+    KitResult:
+      type: object
+      required: [changed, kept_fonts]
+      description: Presente cuando la operación aplica el kit de marca.
+      properties:
+        changed: { type: boolean, description: Es false si el diseño ya tenía la identidad; en apply-kit no se crea una revisión }
+        kept_fonts: { type: integer, minimum: 0, description: Textos que conservan su fuente porque la de la marca no cabe }
     Document:
       type: object
       required: [schema_version, width, height, pages]
@@ -2702,6 +2721,7 @@ components:
         timeline: { $ref: '#/components/schemas/Timeline' }
         width: { type: integer, minimum: 40, maximum: 8000 }
         height: { type: integer, minimum: 40, maximum: 8000 }
+        theme: { $ref: '#/components/schemas/DocumentTheme' }
         pages:
           type: array
           minItems: 1
@@ -2714,6 +2734,7 @@ components:
               name: { type: string, maxLength: 255 }
               notes: { type: string, maxLength: 20000, description: 'Optional plain presenter notes; Unicode codepoints; whitespace and line endings preserved exactly.' }
               background: { oneOf: [{ type: string }, { type: object }] }
+              theme: { $ref: '#/components/schemas/NodeTheme' }
               duration: { type: number, minimum: 0.1, maximum: 3600 }
               transition: { $ref: '#/components/schemas/PageTransition' }
               elements:
@@ -2727,6 +2748,7 @@ components:
                     type: { type: string, enum: [text, rect, ellipse, triangle, line, path, image, video, group, chart] }
                     x: { type: number }
                     y: { type: number }
+                    theme: { $ref: '#/components/schemas/NodeTheme' }
                     timing: { $ref: '#/components/schemas/ElementTiming' }
                     playbackRate: { type: number, minimum: 0.25, maximum: 4 }
                     sourceOffset: { type: number, minimum: 0, maximum: 86400 }
@@ -2896,7 +2918,7 @@ components:
         width: { type: integer, minimum: 40, maximum: 8000 }
         height: { type: integer, minimum: 40, maximum: 8000 }
         mode: { $ref: '#/components/schemas/ResizeMode' }
-      description: Solo plantillas. width y height se proporcionan juntas o se omiten. Copia independiente sin modificar plantilla; IDs nuevos, revisión inicial 1. Kit aplica slots de referencia al actual; si no hay referencias usa primera aparición de colores/fuentes. Logos solo reemplazan IDs que eran logos. Kit vacío solicitado devuelve 422.
+      description: Solo plantillas. width y height se proporcionan juntas o se omiten. Copia independiente sin modificar plantilla; IDs nuevos, revisión inicial 1. El kit se aplica según los papeles guardados en theme; en documentos sin ellos se sustituyen colores y fuentes y se corrigen el contraste y el ancho. Logos solo reemplazan IDs que eran logos. Kit vacío solicitado devuelve 422.
     ResizeDesign:
       type: object
       additionalProperties: false
@@ -2930,11 +2952,13 @@ components:
       required: [design]
       properties:
         design: { $ref: '#/components/schemas/Design' }
+        kit: { $ref: '#/components/schemas/KitResult' }
     DesignResults:
       type: object
       required: [designs]
       properties:
         designs: { type: array, minItems: 1, maxItems: 12, items: { $ref: '#/components/schemas/Design' } }
+        kit: { $ref: '#/components/schemas/KitResult' }
     StudioFont:
       type: object
       required: [id, brand_id, name, family, style, weight, format, mime, size, sha256, status, archived_at, file_url, css_family]

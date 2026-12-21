@@ -4,7 +4,7 @@
     "type": "module",
     "scripts": {
         "build": "npm run studio:templates && vite build && node scripts/studio/build.mjs",
-        "studio:templates": "node scripts/studio/build-templates.mjs",
+        "studio:templates": "node scripts/studio/build-templates.mjs && node scripts/studio/build-template-themes.mjs",
         "dev": "vite",
         "test:e2e": "playwright test",
         "test:e2e:roadmap": "playwright test -c playwright.roadmap.config.ts",

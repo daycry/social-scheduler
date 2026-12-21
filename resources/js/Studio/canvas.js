@@ -3,6 +3,7 @@ import {
     FabricImage, FabricObject, Gradient, Shadow, Color, PencilBrush, Point, LayoutManager, FixedLayout, util, filters,
 } from 'fabric';
 import { blankDocument, cloneDocument, findPage, newElement, newId, normalizeFill, renameElements, validateDocument, StudioDocumentError } from './document.js';
+import { loadTemplatePhoto } from './template-photos.js';
 import { createStudioFontRegistry, ensureStudioFonts } from './fonts.js';
 import { clipMediaState, restrictElementWindow } from './timeline.js';
 import { createChartFabric } from './chart-renderer.js';
@@ -263,6 +264,7 @@ function setIdentity(object, element) {
     object.studioFontFamily = element.fontFamily;
     object.studioFontWeight = element.fontWeight;
     object.studioFontStyle = element.fontStyle;
+    object.studioTheme = element.theme == null ? null : clone(element.theme);
     object.studioMask = element.mask == null ? null : clone(element.mask);
     const perspective = element.perspective;
     if (object.studioPerspective?.rotateX !== perspective?.rotateX || object.studioPerspective?.rotateY !== perspective?.rotateY) {
@@ -314,6 +316,7 @@ export function studioObjectToElement(object, { absolute = false } = {}) {
         fill: objectFill(object), stroke: object.stroke || '', strokeWidth: round(object.strokeWidth), locked: Boolean(object.studioLocked),
     });
     if (object.shadow) element.shadow = object.shadow instanceof StackedShadow ? object.shadow.layers.map(shadowLayer) : shadowLayer(object.shadow);
+    if (object.studioTheme != null) element.theme = clone(object.studioTheme);
     if (object.studioTiming != null) element.timing = clone(object.studioTiming);
     if (object.studioAnimation != null) element.animation = clone(object.studioAnimation);
     if (type === 'text') Object.assign(element, { text: object.text, fontFamily: object.studioFontFamily ?? object.fontFamily, fontSize: object.fontSize, fontWeight: object.studioFontWeight ?? object.fontWeight, fontStyle: object.studioFontStyle ?? object.fontStyle, textAlign: object.textAlign, underline: Boolean(object.underline), lineHeight: object.lineHeight, charSpacing: object.charSpacing });
@@ -337,14 +340,6 @@ export function studioObjectToElement(object, { absolute = false } = {}) {
     }
     if (type === 'group') element.elements = object.getObjects().map(child => studioObjectToElement(child));
     return element;
-}
-
-async function imageSource(photo, asset) {
-    // Bundle both sample photos so isolated exports use the same pixels as the editor.
-    if (photo === 'stoneware-cup') return (await import('./template-catalog/stoneware-cup.webp?inline')).default;
-    if (photo === 'desk-before') return (await import('./template-catalog/desk-before.webp?inline')).default;
-    if (photo === 'desk-after') return (await import('./template-catalog/desk-after.webp?inline')).default;
-    return sourceForAsset(asset);
 }
 
 function sourceForAsset(asset) {
@@ -442,7 +437,7 @@ export async function elementToFabric(element, { assets = new Map(), signal, vid
                 const cancel = () => timeout.abort();
                 signal?.addEventListener('abort', cancel, { once: true });
                 try {
-                    object = await StudioImage.fromURL(await imageSource(photo, asset), { signal: timeout.signal }, options);
+                    object = await StudioImage.fromURL(photo ? await loadTemplatePhoto(photo) : sourceForAsset(asset), { signal: timeout.signal }, options);
                 }
                 catch (error) { if (signal?.aborted) throw error; throw new StudioDocumentError(`No se pudo cargar la imagen ${asset?.name ?? photo ?? asset?.id}.`); }
                 finally { clearTimeout(timer); signal?.removeEventListener('abort', cancel); }

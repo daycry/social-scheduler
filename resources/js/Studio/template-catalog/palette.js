@@ -44,7 +44,8 @@ function neutral(color, light) {
     const max = Math.max(...rgb);
     const min = Math.min(...rgb);
     const saturation = max === min ? 0 : (max - min) / (255 - Math.abs(max + min - 255));
-    return saturation < 0.25 || light > 0.9 || light < 0.04;
+    // Un blanco roto tiene mucha saturación con muy poco color.
+    return saturation < 0.25 || max - min < 26 || light > 0.9 || light < 0.04;
 }
 
 export function isNeutral(color) {
@@ -57,7 +58,7 @@ export function contrast(first, second) {
     return Math.max(a, b) / Math.min(a, b);
 }
 
-function mix(from, to, amount) {
+export function mix(from, to, amount) {
     const target = channels(to);
     return (
         '#' +
@@ -71,18 +72,27 @@ function mix(from, to, amount) {
     );
 }
 
-// Las tarjetas son blancas salvo que desaparezcan sobre el papel; entonces se tiñen con la tinta.
-function withCard({ ink, accent, paper, pop }) {
+/**
+ * Las tarjetas son blancas salvo que desaparezcan sobre el papel; entonces se tiñen con la tinta.
+ * `block` es un segundo bloque junto al acento: la tinta, o su versión aclarada si la marca usa el mismo color para ambos.
+ */
+function withSurfaces({ ink, accent, paper, pop }) {
     const dark = luminance(paper) < darkLuminance;
     const card = !dark && contrast('#ffffff', paper) >= 1.08 ? '#ffffff' : mix(paper, ink, dark ? 0.12 : 0.07);
-    return { ink, accent, paper, pop, card };
+    const block = contrast(ink, accent) >= 1.3 ? ink : mix(ink, paper, 0.25);
+    return { ink, accent, paper, pop, card, block };
 }
 
 // Keep StudioTemplatePalette.php in sync. Both runtimes use the same test fixtures.
 export function brandPalette([defaultInk, defaultAccent, defaultPaper, defaultPop], colors = [], darkPaper = null) {
     const palette = colors.filter((color) => typeof color === 'string' && hex.test(color)).map(opaque);
     if (!palette.length)
-        return withCard({ ink: defaultInk, accent: defaultAccent, paper: darkPaper ?? defaultPaper, pop: defaultPop });
+        return withSurfaces({
+            ink: defaultInk,
+            accent: defaultAccent,
+            paper: darkPaper ?? defaultPaper,
+            pop: defaultPop,
+        });
 
     const entries = palette.map((color) => {
         const light = luminance(color);
@@ -110,5 +120,5 @@ export function brandPalette([defaultInk, defaultAccent, defaultPaper, defaultPo
     const accent = ranked?.[0].color ?? (contrast(defaultAccent, paper) >= 3 ? defaultAccent : ink);
     const accentKey = expanded(accent).toLowerCase();
     const pop = ranked?.find(({ color }) => expanded(color).toLowerCase() !== accentKey)?.color ?? accent;
-    return withCard({ ink, accent, paper, pop });
+    return withSurfaces({ ink, accent, paper, pop });
 }

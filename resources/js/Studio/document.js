@@ -3,6 +3,7 @@ import { normalizeTimelineDocument } from './timeline.js';
 import { normalizeChartSpec } from './chart-spec.js';
 import { FONT_WEIGHT_MESSAGE, STUDIO_FONT_WEIGHTS } from './font-weights.js';
 import { maskPathError } from './mask-path.js';
+import { TEMPLATE_PHOTO_SIZE, TEMPLATE_PHOTOS } from './template-photos.js';
 
 /** The persisted document is application data, never executable Fabric JSON. */
 export const ELEMENT_TYPES = Object.freeze(['text', 'rect', 'ellipse', 'triangle', 'line', 'path', 'image', 'video', 'group', 'chart', 'table', 'connector']);
@@ -251,7 +252,7 @@ function normalizeTable(value, path) {
     return result;
 }
 
-const commonKeys = ['id', 'type', 'name', 'x', 'y', 'width', 'height', 'scaleX', 'scaleY', 'rotation', 'skewX', 'skewY', 'opacity', 'locked', 'visible', 'fill', 'stroke', 'strokeWidth', 'flipX', 'flipY', 'shadow'];
+const commonKeys = ['id', 'type', 'name', 'x', 'y', 'width', 'height', 'scaleX', 'scaleY', 'rotation', 'skewX', 'skewY', 'opacity', 'locked', 'visible', 'fill', 'stroke', 'strokeWidth', 'flipX', 'flipY', 'shadow', 'theme'];
 const typeKeys = {
     text: ['text', 'fontFamily', 'font_id', 'fontSize', 'fontWeight', 'fontStyle', 'textAlign', 'underline', 'lineHeight', 'charSpacing', 'perspective'],
     rect: ['radius', 'mask', 'perspective'], ellipse: ['mask'], triangle: ['mask'], line: ['x1', 'y1', 'x2', 'y2'], path: ['path', 'mask'], chart: ['chart'], table: ['table'], connector: ['from', 'to', 'route', 'arrow', 'points'],
@@ -259,6 +260,55 @@ const typeKeys = {
 };
 export const STUDIO_MASK_ELEMENT_TYPES = Object.freeze(ELEMENT_TYPES.filter(type => typeKeys[type].includes('mask')));
 export const STUDIO_PERSPECTIVE_ELEMENT_TYPES = Object.freeze(ELEMENT_TYPES.filter(type => typeKeys[type].includes('perspective')));
+
+const THEME_SLOTS = ['ink', 'accent', 'paper', 'pop', 'card', 'block'];
+const themePaths = {
+    page: /^background(?:\.stops\.\d{1,2}\.color)?$/,
+    element: /^(?:fill(?:\.stops\.\d{1,2}\.color)?|stroke|shadow(?:\.\d)?\.color)$/,
+};
+
+function normalizeFontRole(role, path) {
+    keys(role, ['role', 'family', 'weight', 'size', 'value'], path);
+    const font = (value, where) => {
+        const family = text(value.family, 100, `${where}.family`);
+        if (family === '') fail(`${where}.family`, 'indica la familia.');
+        if (!STUDIO_FONT_WEIGHTS.includes(value.weight)) fail(`${where}.weight`, FONT_WEIGHT_MESSAGE);
+        return { family, weight: value.weight, size: number(value.size, 1, 1000, `${where}.size`) };
+    };
+    keys(role.value, ['family', 'weight', 'size'], `${path}.value`);
+    return { role: oneOf(role.role, ['display', 'text'], `${path}.role`), ...font(role, path), value: font(role.value, `${path}.value`) };
+}
+
+/** Papeles de tema de una página o capa: qué color o fuente de la marca sigue cada propiedad y el último valor que recibió. */
+function normalizeTheme(theme, node, path) {
+    if (!plain(theme)) fail(path, 'debe ser un objeto.');
+    return Object.fromEntries(Object.entries(theme).map(([property, role]) => {
+        const where = `${path}.${property}`;
+        if (property === 'font' && node === 'element') return [property, normalizeFontRole(role, where)];
+        if (!themePaths[node].test(property)) fail(where, 'propiedad sin tema.');
+        keys(role, ['slot', 'color', 'on', 'min', 'alpha', 'value'], where);
+        const result = role.slot === undefined ? { color: color(role.color, `${where}.color`) } : { slot: oneOf(role.slot, THEME_SLOTS, `${where}.slot`) };
+        if (role.on !== undefined) {
+            result.on = THEME_SLOTS.includes(role.on) ? role.on : color(role.on, `${where}.on`);
+            result.min = number(role.min, 1, 4.5, `${where}.min`);
+        }
+        if (role.alpha !== undefined) {
+            if (typeof role.alpha !== 'string' || !/^[a-f\d]{2}$/i.test(role.alpha)) fail(`${where}.alpha`, 'usa dos cifras hexadecimales.');
+            result.alpha = role.alpha;
+        }
+        result.value = color(role.value, `${where}.value`);
+        return [property, result];
+    }));
+}
+
+/** Paleta propia de la plantilla: se usa donde el kit de la marca no elige colores. */
+function normalizeDocumentTheme(theme) {
+    keys(theme, ['palette', 'darkPaper'], 'theme');
+    if (!Array.isArray(theme.palette) || theme.palette.length !== 4) fail('theme.palette', 'indica tinta, acento, papel y contrapunto.');
+    const result = { palette: theme.palette.map((value, index) => color(value, `theme.palette.${index}`)) };
+    if (theme.darkPaper !== undefined) result.darkPaper = color(theme.darkPaper, 'theme.darkPaper');
+    return result;
+}
 
 const maskKeys = {
     ellipse: [], rounded_rect: ['radius'], path: ['d'], star: ['points', 'innerRadius'], polygon: ['sides'], heart: [],
@@ -307,6 +357,7 @@ function normalizeElement(value, path, ids, count, depth) {
         flipX: bool(value.flipX, `${path}.flipX`), flipY: bool(value.flipY, `${path}.flipY`),
     };
     if (value.shadow != null) result.shadow = normalizeShadow(value.shadow, `${path}.shadow`);
+    if (value.theme !== undefined) result.theme = normalizeTheme(value.theme, 'element', `${path}.theme`);
     if (type === 'text') {
         const family = text(value.fontFamily, 100, `${path}.fontFamily`, 'Arial');
         if (!/^[\p{L}\p{N}][\p{L}\p{N} .,_-]{0,99}$/u.test(family) || /[\r\n]/.test(family)) fail(`${path}.fontFamily`, 'familia tipográfica inválida.');
@@ -351,14 +402,14 @@ function normalizeElement(value, path, ids, count, depth) {
     if (type === 'image' || type === 'video') {
         if (type === 'image' && value.template_photo !== undefined) {
             if (value.asset_id != null) fail(`${path}.asset_id`, 'selecciona una sola fuente de imagen.');
-            result.template_photo = oneOf(value.template_photo, ['desk-before', 'desk-after', 'stoneware-cup'], `${path}.template_photo`);
+            result.template_photo = oneOf(value.template_photo, TEMPLATE_PHOTOS, `${path}.template_photo`);
         } else {
             if (!isPublicId(value.asset_id)) fail(`${path}.asset_id`, 'debe ser un UUID.');
             result.asset_id = value.asset_id;
         }
         result.cropX = number(value.cropX, 0, 32000, `${path}.cropX`, 0);
         result.cropY = number(value.cropY, 0, 32000, `${path}.cropY`, 0);
-        if (result.template_photo && (result.cropX >= 768 || result.cropY >= 768)) {
+        if (result.template_photo && (result.cropX >= TEMPLATE_PHOTO_SIZE || result.cropY >= TEMPLATE_PHOTO_SIZE)) {
             fail(path, 'el origen del recorte queda fuera de la fotografía.');
         }
         // PHP's associative JSON roundtrip represents an empty filter object as an empty list.
@@ -414,7 +465,7 @@ export function validateDocument(document) {
         try { return normalizeTimelineDocument(document, validateDocument); }
         catch (error) { if (error instanceof StudioDocumentError) throw error; throw new StudioDocumentError(error.message); }
     }
-    keys(document, ['schema_version', 'width', 'height', 'pages'], 'document');
+    keys(document, ['schema_version', 'width', 'height', 'pages', 'theme'], 'document');
     if (document.schema_version !== 1) fail('schema_version', 'versión no admitida.');
     const width = integer(document.width, DOCUMENT_LIMITS.minSize, DOCUMENT_LIMITS.maxSize, 'width');
     const height = integer(document.height, DOCUMENT_LIMITS.minSize, DOCUMENT_LIMITS.maxSize, 'height');
@@ -422,7 +473,7 @@ export function validateDocument(document) {
     const ids = new Set();
     const pages = document.pages.map((page, i) => {
         const path = `pages.${i}`;
-        keys(page, ['id', 'name', 'background', 'duration', 'elements', 'notes'], path);
+        keys(page, ['id', 'name', 'background', 'duration', 'elements', 'notes', 'theme'], path);
         const id = identity(page.id, `${path}.id`, ids);
         if (!Array.isArray(page.elements)) fail(`${path}.elements`, 'debe ser una lista.');
         const count = { value: 0 };
@@ -432,9 +483,11 @@ export function validateDocument(document) {
             if (typeof page.notes !== 'string') fail(`${path}.notes`, 'debe ser texto de hasta 20000 caracteres.');
             result.notes = text(page.notes, 20000, `${path}.notes`);
         }
+        if (page.theme !== undefined) result.theme = normalizeTheme(page.theme, 'page', `${path}.theme`);
         return result;
     });
     const result = { schema_version: 1, width, height, pages };
+    if (document.theme !== undefined) result.theme = normalizeDocumentTheme(document.theme);
     if (new TextEncoder().encode(JSON.stringify(result)).byteLength > DOCUMENT_LIMITS.bytes) fail('document', 'supera el tamaño máximo de 2 MiB.');
     return result;
 }

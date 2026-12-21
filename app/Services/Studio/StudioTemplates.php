@@ -5,7 +5,6 @@ namespace App\Services\Studio;
 use App\Models\Brand;
 use App\Models\User;
 use Illuminate\Support\Facades\File;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class StudioTemplates
@@ -34,20 +33,10 @@ class StudioTemplates
         $document = $template['document'];
         $kit = $this->studio->systemTemplateKit($user, $brand);
         if ($kit !== []) {
-            $document = $this->automation->applyKit($user, $brand, $document, $template['kit'], $kit);
+            $document = $this->automation->applyKit($user, $brand, $document, [], $kit)['document'];
         }
 
-        // The build uses reproducible IDs. Each saved design owns an independent copy.
-        foreach ($document['pages'] as &$page) {
-            $page['id'] = 'page_'.Str::uuid();
-            foreach ($page['elements'] as &$element) {
-                $element['id'] = $element['type'].'_'.Str::uuid();
-            }
-            unset($element);
-        }
-        unset($page);
-
-        return $document;
+        return $this->automation->independent($document);
     }
 
     private function entries(): array

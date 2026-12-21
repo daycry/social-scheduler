@@ -1,0 +1,195 @@
+<?php
+
+use App\Models\Brand;
+use App\Models\User;
+use App\Services\Studio\StudioDocument;
+use App\Services\Studio\StudioService;
+use App\Services\Studio\StudioTemplatePalette;
+use App\Services\Studio\StudioTemplates;
+use App\Services\Studio\StudioTemplateTheme;
+
+beforeEach(function () {
+    $this->user = User::factory()->create();
+    $this->brand = Brand::factory()->for($this->user)->create();
+    $this->actingAs($this->user);
+    $this->studio = app(StudioService::class);
+});
+
+/** Crea un diseño desde una plantilla de sistema con el kit que tenga la marca en ese momento. */
+function designFromTemplate(object $test, string $key, array $extra = [])
+{
+    return $test->studio->create($test->user, $test->brand, ['name' => $key,
+        'document' => app(StudioTemplates::class)->document($test->user, $test->brand, $key)] + $extra);
+}
+
+/** Valores que han recibido las capas, sin identificadores. */
+function themedValues(array $document): array
+{
+    $clean = fn (array $elements): array => array_map(fn (array $element) => array_diff_key($element, ['id' => true]), $elements);
+
+    return array_map(fn (array $page) => ['background' => $page['background'], 'elements' => $clean($page['elements'])], $document['pages']);
+}
+
+const DARK_KIT = ['palette' => ['#04060f', '#00ff88', '#ff2d9b', '#ffffff'], 'fonts' => ['Space Grotesk', 'Inter']];
+const LIGHT_KIT = ['palette' => ['#ffffff', '#2563eb', '#111111'], 'fonts' => ['Montserrat', 'DM Sans']];
+
+test('cambiar de kit y reaplicarlo equivale a crear el diseño con el kit nuevo', function (array $from, array $to) {
+    if ($from !== []) {
+        $this->studio->updateKit($this->user, $this->brand, $from);
+    }
+    $designs = array_map(fn (string $key) => designFromTemplate($this, $key), ['versus-feed', 'neon-feed', 'editorial-historia', 'oferta-historia', 'suizo-agenda']);
+    $this->studio->updateKit($this->user, $this->brand, $to);
+    foreach ($designs as $design) {
+        $key = $design->name;
+        $response = $this->postJson('/studio/designs/'.$design->uuid.'/apply-kit', ['revision' => 1])->assertOk()
+            ->assertJsonPath('kit.changed', true);
+        $expected = app(StudioTemplates::class)->document($this->user, $this->brand, $key);
+        expect(themedValues($response->json('design.document')))->toEqual(themedValues($expected), $key);
+    }
+})->with([
+    'de oscuro a claro' => [DARK_KIT, LIGHT_KIT],
+    'de claro a oscuro' => [LIGHT_KIT, DARK_KIT],
+    'sin kit al crear' => [[], LIGHT_KIT],
+]);
+
+test('duplicar, guardar como plantilla, usarla, crear variantes y cambiar de tamaño conservan los roles de tema', function () {
+    $design = designFromTemplate($this, 'editorial-feed');
+    $url = '/studio/designs/'.$design->uuid;
+    $size = ['width' => 1080, 'height' => 1080];
+    $template = $this->postJson($url.'/template', ['revision' => 1])->assertCreated()->json('design');
+    $copies = [
+        'duplicado' => $this->studio->duplicate($this->user, $design)->uuid,
+        'plantilla' => $template['id'],
+        'instancia' => $this->postJson('/studio/designs/'.$template['id'].'/instantiate', ['revision' => 1])->assertCreated()->json('design.id'),
+        'variante' => $this->postJson($url.'/variants', ['revision' => 1, 'variants' => [$size]])->assertCreated()->json('designs.0.id'),
+    ];
+    $this->studio->updateKit($this->user, $this->brand, DARK_KIT);
+    foreach ($copies as $name => $id) {
+        $page = $this->postJson('/studio/designs/'.$id.'/apply-kit', ['revision' => 1])->assertOk()->json('design.document.pages.0');
+        $title = collect($page['elements'])->firstWhere('name', 'Titular');
+        expect([$page['background'], $title['fill'], $title['fontFamily']])->toBe(['#04060f', '#ffffff', 'Space Grotesk'], $name);
+    }
+    $resized = $this->postJson($url.'/resize', ['revision' => 1] + $size)->assertOk()->json('design');
+    $this->postJson($url.'/apply-kit', ['revision' => $resized['revision']])->assertOk()->assertJsonPath('design.document.pages.0.background', '#04060f');
+});
+
+test('usar una plantilla y crear variantes con la identidad de marca reaplican los roles', function () {
+    $template = designFromTemplate($this, 'versus-feed', ['is_template' => true]);
+    $this->studio->updateKit($this->user, $this->brand, DARK_KIT);
+    $expected = themedValues(app(StudioTemplates::class)->document($this->user, $this->brand, 'versus-feed'));
+    $url = '/studio/designs/'.$template->uuid;
+    $instance = $this->postJson($url.'/instantiate', ['revision' => 1, 'apply_brand_kit' => true])->assertCreated()->assertJsonPath('kit.changed', true);
+    expect(themedValues($instance->json('design.document')))->toEqual($expected);
+    $variants = $this->postJson($url.'/variants', ['revision' => 1, 'apply_brand_kit' => true, 'variants' => [['width' => 1080, 'height' => 1350]]])
+        ->assertCreated()->assertJsonPath('kit.changed', true);
+    expect(themedValues($variants->json('designs.0.document')))->toEqual($expected);
+});
+
+test('aplicar una identidad que no cambia nada lo dice y no crea una revisión', function () {
+    $this->studio->updateKit($this->user, $this->brand, LIGHT_KIT);
+    $design = designFromTemplate($this, 'editorial-feed');
+    $this->postJson('/studio/designs/'.$design->uuid.'/apply-kit', ['revision' => 1])->assertOk()
+        ->assertJsonPath('kit', ['changed' => false, 'kept_fonts' => 0])->assertJsonPath('design.revision', 1);
+    expect($design->revisions()->count())->toBe(1);
+});
+
+test('aplicar la identidad avisa de los textos donde la fuente no cabe', function () {
+    $design = designFromTemplate($this, 'versus-historia');
+    $document = $design->document;
+    $index = array_search('Opción B', array_column($document['pages'][0]['elements'], 'name'), true);
+    $document['pages'][0]['elements'][$index]['width'] = 330;
+    $this->studio->update($this->user, $design, ['revision' => 1, 'name' => 'Estrecho', 'document' => $document]);
+    $this->studio->updateKit($this->user, $this->brand, ['fonts' => ['Unbounded']]);
+    $this->postJson('/studio/designs/'.$design->uuid.'/apply-kit', ['revision' => 2])->assertOk()
+        ->assertJsonPath('kit', ['changed' => true, 'kept_fonts' => 1])
+        ->assertJsonPath('design.document.pages.0.elements.'.$index.'.fontFamily', 'Bebas Neue');
+});
+
+test('sin colores ni fuentes elegidos no se aplica la identidad de muestra', function () {
+    $this->studio->updateKit($this->user, $this->brand, ['voice' => 'Cercana']);
+    $design = designFromTemplate($this, 'editorial-feed');
+    $this->postJson('/studio/designs/'.$design->uuid.'/apply-kit', ['revision' => 1])->assertUnprocessable()->assertJsonValidationErrors('apply_brand_kit');
+});
+
+test('un diseño sin roles conserva la lectura de sus textos y figuras al cambiar de kit', function (array $from, array $to) {
+    $this->studio->updateKit($this->user, $this->brand, $from);
+    [$first, $second, $third] = $from['palette'];
+    $layer = fn (string $id, string $type, array $box, string|array $fill, array $extra = []) => ['id' => $id, 'type' => $type, 'x' => $box[0], 'y' => $box[1],
+        'width' => $box[2], 'height' => $box[3]] + (is_array($fill) ? $fill : ['fill' => $fill] + $extra);
+    $text = fn (string $value, int $size) => ['text' => $value, 'fontFamily' => $from['fonts'][0], 'fontSize' => $size, 'fontWeight' => 700];
+    $document = StudioDocument::blank(1080, 1080);
+    $document['pages'][0]['background'] = $first;
+    $document['pages'][0]['elements'] = [
+        $layer('title', 'text', [60, 60, 700, 120], $third, $text('Titular de marca', 80)),
+        $layer('block', 'rect', [0, 400, 1080, 300], $second),
+        $layer('inside', 'text', [60, 500, 700, 80], $first, $text('Sobre el bloque', 60)),
+        $layer('group', 'group', [100, 800, 400, 200], ['elements' => [
+            $layer('card', 'rect', [0, 0, 400, 200], $third),
+            $layer('label', 'text', [20, 60, 360, 60], $first, $text('Etiqueta', 40)),
+        ]]),
+    ];
+    $design = $this->studio->create($this->user, $this->brand, ['name' => 'Sin roles', 'document' => $document]);
+    $this->studio->updateKit($this->user, $this->brand, $to);
+    $page = $this->postJson('/studio/designs/'.$design->uuid.'/apply-kit', ['revision' => 1])->assertOk()->json('design.document.pages.0');
+    [$title, $block, $inside, $group] = $page['elements'];
+    $contrast = StudioTemplatePalette::contrast(...);
+    expect($contrast($title['fill'], $page['background']))->toBeGreaterThanOrEqual(4.5)
+        ->and($contrast($block['fill'], $page['background']))->toBeGreaterThanOrEqual(2)
+        ->and($contrast($inside['fill'], $block['fill']))->toBeGreaterThanOrEqual(4.5)
+        ->and($contrast($group['elements'][1]['fill'], $group['elements'][0]['fill']))->toBeGreaterThanOrEqual(4.5)
+        ->and($page['background'])->toBe($to['palette'][0]);
+})->with([
+    'de oscuro a claro' => [['palette' => ['#04060f', '#00ff88', '#ffffff'], 'fonts' => ['Inter']], ['palette' => ['#ffffff', '#ffe600', '#f4f4f4'], 'fonts' => ['Unbounded']]],
+    'de claro a oscuro' => [['palette' => ['#ffffff', '#1d4ed8', '#111111'], 'fonts' => ['Inter']], ['palette' => ['#101010', '#141414', '#222222'], 'fonts' => ['Caveat']]],
+]);
+
+test('un diseño sin roles creado antes de elegir kit recibe los colores según su función', function () {
+    $document = app(StudioTemplates::class)->document($this->user, $this->brand, 'editorial-feed');
+    unset($document['theme'], $document['pages'][0]['theme']);
+    foreach ($document['pages'][0]['elements'] as &$element) {
+        unset($element['theme']);
+    }
+    unset($element);
+    $design = $this->studio->create($this->user, $this->brand, ['name' => 'Anterior', 'document' => $document]);
+    $this->studio->updateKit($this->user, $this->brand, LIGHT_KIT);
+    $page = $this->postJson('/studio/designs/'.$design->uuid.'/apply-kit', ['revision' => 1])->assertOk()->assertJsonPath('kit.changed', true)->json('design.document.pages.0');
+    $layers = collect($page['elements'])->keyBy('name');
+    expect($page['background'])->toBe('#ffffff')
+        ->and($layers['Titular']['fill'])->toBe('#111111')
+        ->and($layers['Titular']['fontFamily'])->toBe('Montserrat')
+        ->and($layers['Apoyo']['fontFamily'])->toBe('DM Sans')
+        ->and($layers['Llamada a la acción']['fill'])->toBe('#2563eb');
+});
+
+test('un color cambiado a mano sobrevive a la identidad de marca', function () {
+    $design = designFromTemplate($this, 'editorial-feed');
+    $document = $design->document;
+    $index = array_search('Titular', array_column($document['pages'][0]['elements'], 'name'), true);
+    $document['pages'][0]['elements'][$index]['fill'] = '#7a0019';
+    $this->studio->update($this->user, $design, ['revision' => 1, 'name' => 'Retocado', 'document' => $document]);
+    $this->studio->updateKit($this->user, $this->brand, LIGHT_KIT);
+    $this->postJson('/studio/designs/'.$design->uuid.'/apply-kit', ['revision' => 2])->assertOk()
+        ->assertJsonPath('design.document.pages.0.elements.'.$index.'.fill', '#7a0019')
+        ->assertJsonPath('design.document.pages.0.background', '#ffffff');
+});
+
+test('el validador rechaza un tema que no puede reaplicarse', function (array $theme) {
+    $document = app(StudioTemplates::class)->all()[0]['document'];
+    $document['pages'][0]['elements'][2]['theme'] = $theme;
+    $this->postJson('/brands/'.$this->brand->uuid.'/studio/designs', ['name' => 'Tema', 'document' => $document])->assertUnprocessable();
+})->with([
+    'propiedad' => [['text' => ['slot' => 'ink', 'value' => '#000000']]],
+    'papel' => [['fill' => ['slot' => 'fondo', 'value' => '#000000']]],
+    'sin valor' => [['fill' => ['slot' => 'ink']]],
+    'contraste sin mínimo' => [['fill' => ['slot' => 'ink', 'on' => 'paper', 'value' => '#000000']]],
+    'fuente' => [['font' => ['role' => 'display', 'family' => 'Inter', 'weight' => 400, 'size' => 40]]],
+]);
+
+test('los roles de un documento sin tema no rompen la reaplicación', function () {
+    $document = app(StudioTemplates::class)->all()[0]['document'];
+    unset($document['theme']);
+    $design = $this->studio->create($this->user, $this->brand, ['name' => 'Capa pegada', 'document' => $document]);
+    $this->studio->updateKit($this->user, $this->brand, LIGHT_KIT);
+    $this->postJson('/studio/designs/'.$design->uuid.'/apply-kit', ['revision' => 1])->assertOk();
+    expect(StudioTemplateTheme::follows(['fill' => '#111111', 'theme' => ['fill' => ['slot' => 'ink', 'value' => '#111111']]], 'fill'))->toBeTrue();
+});

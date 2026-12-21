@@ -1,10 +1,23 @@
 import { newElement } from '../document.js';
 
+const placeholder = '#000000';
+const readable = 4.5;
+const visible = 2;
+
 export const ink = { slot: 'ink' };
 export const accent = { slot: 'accent' };
 export const paper = { slot: 'paper' };
 export const pop = { slot: 'pop' };
+export const card = { slot: 'card' };
+export const block = { slot: 'block' };
 export const white = '#ffffff';
+export const transparent = '#00000000';
+
+const surfaceName = (surface) => surface.slot ?? surface;
+
+/** Una figura que debe distinguirse del fondo donde va, sea cual sea la paleta de la marca. */
+export const figure = (color, surface) => ({ ...color, on: surfaceName(surface), min: visible });
+export const translucent = (color, alpha) => ({ ...color, alpha });
 
 export const linear = (from, to, angle) => ({
     type: 'linear',
@@ -18,87 +31,95 @@ export const linear = (from, to, angle) => ({
 export const shadow = (color, blur, offsetY = 0, offsetX = 0) => ({ color, blur, offsetX, offsetY });
 export const lift = [shadow('#18132126', 36, 18), shadow('#18132116', 10, 4)];
 
+const isRole = (value) => typeof value === 'object' && ('slot' in value || 'on' in value);
+
+/** Cambia cada color de tema por un valor provisional y anota su papel en la capa. applyTheme pone el color definitivo. */
+function anchorColors(node, properties) {
+    const theme = {};
+    const visit = (value, path) => {
+        if (value === null || typeof value !== 'object') return value;
+        if (isRole(value)) {
+            theme[path.join('.')] = { ...value, value: placeholder };
+            return placeholder;
+        }
+        if (Array.isArray(value)) return value.map((item, index) => visit(item, [...path, index]));
+        return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, visit(item, [...path, key])]));
+    };
+    for (const property of properties) if (property in node) node[property] = visit(node[property], [property]);
+    return Object.keys(theme).length ? { ...node, theme: { ...node.theme, ...theme } } : node;
+}
+
 const entrances = {
     Titular: ['slide_up', 0],
     Apoyo: ['fade', 0.15],
     'Llamada a la acción': ['fade', 0.3],
 };
 
-export function fontRoom(value, width, fontSize, charSpacing = 0) {
-    const lines = value.split('\n').map((line) => [...line.normalize('NFD').replace(/\p{Mark}/gu, '')]);
-    const room = (advance) =>
-        lines.every(
-            (chars) =>
-                (chars.reduce((sum, char) => sum + advance(char), 0) + ((chars.length - 1) * charSpacing) / 1000) *
-                    fontSize <=
-                width * 0.9,
-        );
-    // Conservative advances reserve the authored line breaks when a kit replaces a face.
-    const regular = (char) => {
-        if (/[MWm@%]/.test(char)) return 1.1;
-        if (/[ilIjtf.,:! '′]/.test(char)) return 0.46;
-        if (/[abdeghknopquvxyz]/.test(char)) return 0.73;
-        if (char === 'r') return 0.57;
-        return 0.81;
-    };
-    return {
-        regular: room(regular),
-        wide: room((char) => regular(char) * 1.18),
-        mono: room(() => 0.63),
-        condensed: room((char) => regular(char) * 0.72),
-        private: room((char) => regular(char) * 1.25),
-    };
-}
+// Fabric coloca la línea base a 0,88 em del borde superior; las mayúsculas y cifras quedan centradas a 0,52 em.
+export const centeredTop = (center, fontSize) => Math.round(center - fontSize * 0.52);
 
 export function composition(document, family, motion, nextId) {
     return (name, background = paper) => {
-        const page = { id: nextId('page'), name, background, duration: 5, elements: [] };
+        const page = {
+            ...anchorColors({ id: nextId('page'), name, background }, ['background']),
+            duration: 5,
+            elements: [],
+        };
         document.pages.push(page);
         const add = (type, name, [x, y, width, height], fill, props) =>
-            page.elements.push(newElement(type, { id: nextId(type), name, x, y, width, height, fill, ...props }));
+            page.elements.push(
+                anchorColors(newElement(type, { id: nextId(type), name, x, y, width, height, fill, ...props }), [
+                    'fill',
+                    'stroke',
+                    'shadow',
+                ]),
+            );
 
         return {
             rect: (name, box, fill, props) => add('rect', name, box, fill, props),
-            photo: (name, source, x, y, size, [cropX, cropY, side] = [0, 0, 768]) => add('image', name, [x, y, side, side], '#ffffff', {
-                template_photo: source, cropX, cropY, scaleX: size / side, scaleY: size / side,
-            }),
             ellipse: (name, box, fill, props) => add('ellipse', name, box, fill, props),
             path: (name, box, path, fill, props = {}) =>
                 add('path', name, box, fill, { path, stroke: '', strokeWidth: 0, ...props }),
+            /** `crop` es [x, y, ancho] en píxeles de la foto; el alto sale de la proporción del marco. */
+            photo(name, source, [x, y, width, height], [cropX, cropY, cropWidth], props) {
+                const scale = width / cropWidth;
+                add('image', name, [x, y, cropWidth, height / scale], white, {
+                    template_photo: source,
+                    cropX,
+                    cropY,
+                    scaleX: scale,
+                    scaleY: scale,
+                    ...props,
+                });
+            },
             text(name, value, [x, y, width, fontSize], options = {}) {
                 const {
                     role = 'text',
                     surface = background,
                     color = ink,
-                    lineHeight = 1.02,
-                    fallbackRole = role,
-                    requireDisplay = false,
-                    room = fontRoom(value, width, fontSize, options.charSpacing),
+                    lineHeight = 1.1,
                     fontWeight = role === 'display' ? family.weight : 400,
                     ...props
                 } = options;
+                const lines = value.split('\n').length;
                 // Fabric aplica un multiplicador de fuente al interlineado y a la primera línea.
-                const lines = Math.max(name === 'Titular' ? 2 : 1, value.split('\n').length);
-                const height = Math.ceil(fontSize * 1.18 * (1 + (lines - 1) * lineHeight)) + 4;
+                const height = Math.ceil(fontSize * 1.13 * (1 + (lines - 1) * lineHeight)) + 4;
                 const animation = motion && entrances[name];
+                const font = { family: family.fonts[role], weight: fontWeight, size: fontSize };
+                const base = typeof color === 'string' ? { color } : color;
                 add(
                     'text',
                     name,
                     [x, y, width, height],
-                    { readable: { surface, color } },
+                    { ...base, on: surfaceName(surface), min: readable },
                     {
                         text: value,
                         fontSize,
-                        fontFamily: {
-                            font: role,
-                            style: props.fontStyle ?? 'normal',
-                            room,
-                            ...(fallbackRole !== role && { fallbackRole }),
-                            ...(requireDisplay && { requireDisplay }),
-                        },
+                        fontFamily: font.family,
                         fontWeight,
                         lineHeight,
                         ...props,
+                        theme: { font: { role, ...font, value: font } },
                         ...(animation && {
                             animation: {
                                 in: { type: animation[0], delay: animation[1], duration: 0.55, easing: 'ease_out' },
@@ -111,27 +132,29 @@ export function composition(document, family, motion, nextId) {
     };
 }
 
+/** Llamada a la acción con forma de botón y el texto centrado dentro. */
+export function button(draw, [x, y, width, height], value, fontSize) {
+    draw.rect('Botón', [x, y, width, height], accent, { radius: height / 2 });
+    draw.text('Llamada a la acción', value, [x + 24, centeredTop(y + height / 2, fontSize), width - 48, fontSize], {
+        ...caps,
+        ...centered,
+        surface: accent,
+    });
+}
+
 /**
  * Elementos gráficos reutilizables con coordenadas locales.
  * El texto y el encuadre de cada familia se deciden en su composición.
  */
-export function arrow(draw, [x, y, width, height], color, vertical = false) {
-    const path = vertical
-        ? [
-              ['M', width / 2, 0],
-              ['L', width / 2, height],
-              ['M', 0, height - width / 2],
-              ['L', width / 2, height],
-              ['L', width, height - width / 2],
-          ]
-        : [
-              ['M', 0, height / 2],
-              ['L', width, height / 2],
-              ['M', width - height / 2, 0],
-              ['L', width, height / 2],
-              ['L', width - height / 2, height],
-          ];
-    draw.path('Flecha', [x, y, width, height], path, '#00000000', { stroke: color, strokeWidth: 6 });
+export function arrow(draw, [x, y, width, height], color) {
+    const path = [
+        ['M', 0, height / 2],
+        ['L', width, height / 2],
+        ['M', width - height / 2, 0],
+        ['L', width, height / 2],
+        ['L', width - height / 2, height],
+    ];
+    draw.path('Flecha', [x, y, width, height], path, transparent, { stroke: color, strokeWidth: 6 });
 }
 
 export function starPath(points, inset, size) {
@@ -149,3 +172,4 @@ export function starPath(points, inset, size) {
 export const display = { role: 'display' };
 export const caps = { fontWeight: 700, charSpacing: 110 };
 export const centered = { textAlign: 'center' };
+export const right = { textAlign: 'right' };

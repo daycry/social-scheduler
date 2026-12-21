@@ -1,28 +1,45 @@
-import { accent, caps, display, ink, paper, white } from './composition.js';
+import { accent, caps, display, ink, paper } from './composition.js';
+
+const photo = 'stoneware-cup';
 
 function compose(page) {
     const cover = page('Portada fotográfica');
-    cover.photo('Foto de producto', 'stoneware-cup', 0, 0, 1080);
-    cover.rect('Pie de portada', [0, 836, 1080, 514], paper);
-    cover.text('Colección', 'COLECCIÓN GRES', [84, 880, 900, 32], caps);
-    cover.text('Titular', 'Taza Alba', [84, 952, 900, 106], display);
-    cover.text('Apoyo', 'Cerámica de taller', [84, 1210, 900, 42]);
+    cover.photo('Foto de producto', photo, [0, 0, 1080, 800], [0, 120, 768]);
+    cover.text('Colección', 'COLECCIÓN GRES', [90, 846, 900, 34], caps);
+    cover.text('Titular', 'Taza\nAlba', [86, 892, 560, 168], { ...display, lineHeight: 0.86, charSpacing: -20 });
+    cover.text('Apoyo', 'Cerámica\nde taller', [634, 1112, 356, 50], { textAlign: 'right', lineHeight: 1.12 });
 
     const detail = page('Detalles');
-    detail.text('Titular', 'De cerca', [84, 100, 900, 128], display);
-    detail.photo('Detalle del esmalte', 'stoneware-cup', 50, 490, 480, [160, 240, 300]);
-    detail.photo('Detalle del asa', 'stoneware-cup', 550, 490, 480, [462, 190, 300]);
-    detail.text('Detalle izquierdo', 'Esmalte moteado', [84, 1000, 430, 42]);
-    detail.text('Detalle derecho', 'Asa de gres', [560, 1000, 410, 42]);
-    detail.text('Apoyo', 'Dos detalles de la misma pieza.', [84, 1160, 900, 42]);
+    detail.text('Titular', 'De\ncerca', [86, 76, 524, 194], { ...display, lineHeight: 0.86, charSpacing: -20 });
+    detail.text('Apoyo', 'Dos detalles de\nla misma pieza.', [610, 372, 380, 46], {
+        textAlign: 'right',
+        lineHeight: 1.12,
+    });
+    for (const [name, crop, caption, x] of [
+        ['Detalle del esmalte', [90, 260, 330], 'Esmalte moteado', 90],
+        ['Detalle del asa', [430, 170, 330], 'Asa de gres', 546],
+    ]) {
+        detail.photo(name, photo, [x, 530, 438, 590], crop);
+        detail.text('Pie · ' + name, caption, [x, 1160, 438, 46], { fontWeight: 700 });
+    }
 
-    const offer = page('Oferta', ink);
-    offer.text('Colección', 'TALLER ALBA', [84, 100, 900, 36], { ...caps, color: white });
-    offer.text('Titular', 'Primera\nedición', [84, 240, 900, 140], { ...display, color: white });
-    offer.rect('Oferta de lanzamiento', [0, 740, 1080, 610], accent);
-    offer.text('Precio', '24 €', [84, 790, 900, 168], { ...display, surface: accent });
-    offer.text('Apoyo', 'Precio de lanzamiento', [84, 1030, 900, 48], { surface: accent });
-    offer.text('Llamada a la acción', 'VER LA COLECCIÓN', [84, 1190, 900, 35], { ...caps, surface: accent });
+    const offer = page('Oferta');
+    offer.photo('Foto de la oferta', photo, [540, 0, 540, 700], [330, 40, 438]);
+    offer.text('Colección', 'TALLER ALBA', [90, 92, 420, 34], { ...caps });
+    offer.text('Titular', 'Ya\naquí', [86, 150, 444, 178], {
+        ...display,
+        lineHeight: 0.86,
+        charSpacing: -20,
+    });
+    offer.rect('Oferta de lanzamiento', [0, 700, 1080, 650], accent);
+    offer.text('Precio', '24 €', [84, 726, 906, 290], { ...display, surface: accent, charSpacing: -20 });
+    offer.text('Apoyo', 'Precio de lanzamiento', [90, 1066, 900, 50], { surface: accent });
+    offer.rect('Botón', [90, 1164, 900, 98], paper, { radius: 49 });
+    offer.text('Llamada a la acción', 'VER LA COLECCIÓN', [114, 1195, 852, 35], {
+        ...caps,
+        surface: paper,
+        textAlign: 'center',
+    });
 }
 
 export const productCollection = {

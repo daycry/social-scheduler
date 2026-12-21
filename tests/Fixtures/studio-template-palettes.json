@@ -3,64 +3,68 @@
     "cases": {
         "aipocalipsis": {
             "palette": ["#04060f", "#00ff88", "#ff2d9b", "#00d4ff", "#ff6b35", "#7b5ea7", "#ffffff"],
-            "expected": { "ink": "#ffffff", "accent": "#00ff88", "paper": "#04060f", "pop": "#00d4ff", "card": "#22242c" }
+            "expected": { "ink": "#ffffff", "accent": "#00ff88", "paper": "#04060f", "pop": "#00d4ff", "card": "#22242c", "block": "#ffffff" }
         },
         "marca clara": {
             "palette": ["#eeeeee", "#222222", "#e4e4e4", "#ffa500", "#0066cc", "#a00040"],
-            "expected": { "ink": "#222222", "accent": "#a00040", "paper": "#eeeeee", "pop": "#0066cc", "card": "#ffffff" }
+            "expected": { "ink": "#222222", "accent": "#a00040", "paper": "#eeeeee", "pop": "#0066cc", "card": "#ffffff", "block": "#222222" }
         },
         "marca clara en Neón": {
             "palette": ["#eeeeee", "#222222", "#e4e4e4", "#ffa500", "#0066cc", "#a00040"],
             "darkPaper": "#28213a",
-            "expected": { "ink": "#eeeeee", "accent": "#ffa500", "paper": "#28213a", "pop": "#ffa500", "card": "#403a50" }
+            "expected": { "ink": "#eeeeee", "accent": "#ffa500", "paper": "#28213a", "pop": "#ffa500", "card": "#403a50", "block": "#eeeeee" }
         },
         "solo vivos": {
             "palette": ["#ff2d9b", "#bf0050"],
-            "expected": { "ink": "#252017", "accent": "#bf0050", "paper": "#faf1dd", "pop": "#ff2d9b", "card": "#ffffff" }
+            "expected": { "ink": "#252017", "accent": "#bf0050", "paper": "#faf1dd", "pop": "#ff2d9b", "card": "#ffffff", "block": "#252017" }
         },
         "sin neutro claro": {
             "palette": ["#ff2d9b", "#232323", "#0f0f0f"],
-            "expected": { "ink": "#0f0f0f", "accent": "#ff2d9b", "paper": "#faf1dd", "pop": "#ff2d9b", "card": "#ffffff" }
+            "expected": { "ink": "#0f0f0f", "accent": "#ff2d9b", "paper": "#faf1dd", "pop": "#ff2d9b", "card": "#ffffff", "block": "#0f0f0f" }
         },
         "vivos claros sobre blanco": {
             "palette": ["#fff", "#000", "#FFCD00", "#f80", "#eeeeee"],
-            "expected": { "ink": "#000", "accent": "#f80", "paper": "#fff", "pop": "#FFCD00", "card": "#ededed" }
+            "expected": { "ink": "#000", "accent": "#f80", "paper": "#fff", "pop": "#FFCD00", "card": "#ededed", "block": "#000" }
         },
         "equivalencias hexadecimales": {
             "palette": ["#000f", "#FFF", "#0f8", "#00FF88", "#00ff88ff", "#ff2d9b"],
-            "expected": { "ink": "#FFF", "accent": "#0f8", "paper": "#000000", "pop": "#ff2d9b", "card": "#1f1f1f" }
+            "expected": { "ink": "#FFF", "accent": "#0f8", "paper": "#000000", "pop": "#ff2d9b", "card": "#1f1f1f", "block": "#FFF" }
         },
         "sin paleta": {
             "palette": [],
-            "expected": { "ink": "#252017", "accent": "#8e431d", "paper": "#faf1dd", "pop": "#bd5b30", "card": "#ffffff" }
+            "expected": { "ink": "#252017", "accent": "#8e431d", "paper": "#faf1dd", "pop": "#bd5b30", "card": "#ffffff", "block": "#252017" }
         },
         "azul marino como único color": {
             "palette": ["#0b3d91"],
-            "expected": { "ink": "#0b3d91", "accent": "#0b3d91", "paper": "#faf1dd", "pop": "#0b3d91", "card": "#ffffff" }
+            "expected": { "ink": "#0b3d91", "accent": "#0b3d91", "paper": "#faf1dd", "pop": "#0b3d91", "card": "#ffffff", "block": "#476aa4" }
         },
         "verde oscuro y crema": {
             "palette": ["#14532d", "#fefce8"],
-            "expected": { "ink": "#14532d", "accent": "#14532d", "paper": "#fefce8", "pop": "#14532d", "card": "#eef0db" }
+            "expected": { "ink": "#14532d", "accent": "#14532d", "paper": "#fefce8", "pop": "#14532d", "card": "#eef0db", "block": "#4f7d5c" }
         },
         "negro como único color": {
             "palette": ["#000000"],
-            "expected": { "ink": "#ffffff", "accent": "#ffffff", "paper": "#000000", "pop": "#ffffff", "card": "#1f1f1f" }
+            "expected": { "ink": "#ffffff", "accent": "#ffffff", "paper": "#000000", "pop": "#ffffff", "card": "#1f1f1f", "block": "#bfbfbf" }
         },
         "amarillo como único color": {
             "palette": ["#facc15"],
-            "expected": { "ink": "#252017", "accent": "#facc15", "paper": "#faf1dd", "pop": "#facc15", "card": "#ffffff" }
+            "expected": { "ink": "#252017", "accent": "#facc15", "paper": "#faf1dd", "pop": "#facc15", "card": "#ffffff", "block": "#252017" }
         },
         "gris medio como único color": {
             "palette": ["#888888"],
-            "expected": { "ink": "#252017", "accent": "#8e431d", "paper": "#faf1dd", "pop": "#8e431d", "card": "#ffffff" }
+            "expected": { "ink": "#252017", "accent": "#8e431d", "paper": "#faf1dd", "pop": "#8e431d", "card": "#ffffff", "block": "#252017" }
         },
         "blanco y azul": {
             "palette": ["#ffffff", "#2563eb"],
-            "expected": { "ink": "#252017", "accent": "#2563eb", "paper": "#ffffff", "pop": "#2563eb", "card": "#f0efef" }
+            "expected": { "ink": "#252017", "accent": "#2563eb", "paper": "#ffffff", "pop": "#2563eb", "card": "#f0efef", "block": "#252017" }
+        },
+        "oscuro con blanco roto": {
+            "palette": ["#0b0f14", "#ff3d81", "#f4f1ea"],
+            "expected": { "ink": "#f4f1ea", "accent": "#ff3d81", "paper": "#0b0f14", "pop": "#ff3d81", "card": "#272a2e", "block": "#f4f1ea" }
         },
         "kit estándar": {
             "palette": ["#7c3aed", "#111827", "#ffffff"],
-            "expected": { "ink": "#111827", "accent": "#7c3aed", "paper": "#ffffff", "pop": "#7c3aed", "card": "#eeeff0" }
+            "expected": { "ink": "#111827", "accent": "#7c3aed", "paper": "#ffffff", "pop": "#7c3aed", "card": "#eeeff0", "block": "#111827" }
         }
     }
 }

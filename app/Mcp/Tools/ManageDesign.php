@@ -14,7 +14,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('manage_design')]
-#[Description('Gestiona un diseño propio. duplicate crea una copia independiente. archive/restore conservan revisiones y exportaciones. template guarda una copia como plantilla e instantiate rellena sus campos. resize adapta el lienzo y apply-kit aplica la identidad de marca. variants crea hasta 12 copias en una transacción. Las operaciones de plantilla, tamaño, kit y variantes devuelven {design} o {designs}. Requiere designs:write.')]
+#[Description('Gestiona un diseño propio. duplicate crea una copia independiente. archive/restore conservan revisiones y exportaciones. template guarda una copia como plantilla e instantiate rellena sus campos. resize adapta el lienzo y apply-kit aplica la identidad de marca. variants crea hasta 12 copias en una transacción. Las operaciones de plantilla, tamaño, kit y variantes devuelven {design} o {designs}; si aplican el kit añaden kit {changed, kept_fonts}. Requiere designs:write.')]
 class ManageDesign extends SchedulerTool
 {
     protected function ability(): string

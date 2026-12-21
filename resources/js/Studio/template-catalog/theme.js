@@ -1,64 +1,107 @@
 import { studioFontLibraryFamily } from '../font-library.js';
 import { isActiveStudioFont } from '../fonts.js';
-import { brandPalette, expanded, luminance } from './palette.js';
+import { fittedFontSize } from '../text-fit.js';
+import { brandPalette, contrast, expanded, mix } from './palette.js';
 
+// StudioTemplateTheme.php aplica las mismas reglas. tests/Fixtures/studio/template-themes.json comprueba que coinciden.
 const fontName = /^(?!StudioFont_)[\p{L}\p{N}][\p{L}\p{N} ._-]{0,99}(?![\s\S])/iu;
+const mixSteps = 20;
 
-// Conserva la tinta de marca cuando alcanza el contraste de texto normal.
-export function readableInk(background, preferred) {
-    const bg = luminance(background) + 0.05;
-    const ink = luminance(preferred) + 0.05;
-    if (Math.max(bg, ink) / Math.min(bg, ink) >= 4.5) return preferred;
-    return bg / 0.05 >= 1.05 / bg ? '#000000' : '#ffffff';
-}
-
-export function templateTheme(defaults, kit, privateFonts) {
-    const colors = Array.isArray(kit?.palette) ? kit.palette : [];
-    const palette = brandPalette(defaults.palette, colors, defaults.darkPaper);
-    const activeFamilies = new Set(privateFonts.filter(isActiveStudioFont).map(({ family }) => family));
-    return { palette, fonts: defaults.fonts, brandFonts: Array.isArray(kit?.fonts) ? kit.fonts : [], activeFamilies };
-}
-
-export function resolveStyle(expression, theme) {
-    if (typeof expression === 'string') return expression;
-    if (expression.slot) return theme.palette[expression.slot];
-    if (expression.alpha) return '#' + expanded(resolveStyle(expression.alpha, theme)) + expression.opacity;
-    if (expression.readable) {
-        const { surface, color } = expression.readable;
-        return readableInk(resolveStyle(surface, theme), resolveStyle(color, theme));
+/** Conserva el color si se distingue de su fondo. Los vivos se aclaran u oscurecen; la tinta cambia por otro color de la paleta. */
+function legible(color, surface, minimum, slot, palette) {
+    if (contrast(color, surface) >= minimum) return color;
+    const target = contrast('#000000', surface) >= contrast('#ffffff', surface) ? '#000000' : '#ffffff';
+    if (slot === 'accent' || slot === 'pop') {
+        for (let step = 1; step < mixSteps; step++) {
+            const shade = mix(color, target, step / mixSteps);
+            if (contrast(shade, surface) >= minimum) return shade;
+        }
+        return target;
     }
+    return [palette.ink, palette.paper].find((candidate) => contrast(candidate, surface) >= minimum) ?? target;
+}
 
-    const { font: role, style, room, fallbackRole = role, requireDisplay } = expression;
-    const fallback = theme.fonts[fallbackRole];
-    const [display, text] = theme.brandFonts;
-    const candidate = role === 'display' ? display : (text ?? display);
-    if (typeof candidate !== 'string' || !fontName.test(candidate)) return fallback;
+export function resolveColor({ slot, color, on, min, alpha }, palette) {
+    const base = slot ? palette[slot] : color;
+    const result = on ? legible(base, palette[on] ?? on, min, slot, palette) : base;
+    return alpha ? '#' + expanded(result).slice(0, 6) + alpha : result;
+}
 
+function target(node, path) {
+    const keys = path.split('.');
+    const last = keys.pop();
+    const owner = keys.reduce((value, key) => value?.[key], node);
+    return owner && typeof owner === 'object' && Object.hasOwn(owner, last) ? [owner, last] : null;
+}
+
+/** Una capa retocada a mano ya no tiene el valor que puso el tema y conserva su color. */
+function applyColors(node, palette) {
+    for (const [path, role] of Object.entries(node.theme ?? {})) {
+        if (path === 'font') continue;
+        const place = target(node, path);
+        if (!place || place[0][place[1]] !== role.value) continue;
+        place[0][place[1]] = role.value = resolveColor(role, palette);
+    }
+}
+
+function brandFont(role, fonts, activeFamilies) {
+    const candidate = role === 'display' ? fonts[0] : (fonts[1] ?? fonts[0]);
+    if (typeof candidate !== 'string' || !fontName.test(candidate)) return null;
     const bundled = studioFontLibraryFamily(candidate);
-    if (requireDisplay && bundled && !['display', 'condensada'].includes(bundled.category)) return fallback;
-    const profile =
-        bundled?.family === 'Unbounded'
-            ? 'wide'
-            : bundled?.category === 'condensada'
-              ? 'condensed'
-              : bundled?.category === 'mono'
-                ? 'mono'
-                : 'regular';
-    if (bundled?.files[style] && room[profile]) return bundled.family;
-    if (theme.activeFamilies.has(candidate) && room.private) return candidate;
-    return fallback;
+    if (bundled) return { family: bundled.family, weights: bundled.weights };
+    return activeFamilies.has(candidate) ? { family: candidate, weights: [100, 900] } : null;
 }
 
-const isBinding = (value) => ['slot', 'alpha', 'readable', 'font'].some((key) => Object.hasOwn(value, key));
+/** Devuelve true si la fuente de la marca no cabe y la capa conserva la de la plantilla. */
+function applyFont(element, fonts, activeFamilies) {
+    const role = element.theme?.font;
+    if (!role || element.fontFamily !== role.value.family) return false;
+    if (element.fontSize !== role.value.size) role.size = element.fontSize;
+    if (element.fontWeight !== role.value.weight) role.weight = element.fontWeight;
 
-export function materialize(node, theme, record, path = []) {
-    if (Array.isArray(node)) return node.map((item, index) => materialize(item, theme, record, [...path, index]));
-    if (node === null || typeof node !== 'object') return node;
-    if (isBinding(node)) {
-        record?.(path, node);
-        return resolveStyle(node, theme);
+    const style = element.fontStyle;
+    let next = { family: role.family, weight: role.weight, size: role.size };
+    let kept = false;
+    const brand = brandFont(role.role, fonts, activeFamilies);
+    if (brand && brand.family !== role.family) {
+        // Las fuentes de un solo grosor de los titulares ya pesan mucho: su equivalente es una negrita.
+        const single = role.role === 'display' && studioFontLibraryFamily(role.family)?.weights.length === 1;
+        const wanted = single && role.weight === 400 ? 800 : role.weight;
+        const weight = Math.min(brand.weights.at(-1), Math.max(brand.weights[0], wanted));
+        const size = fittedFontSize(
+            element.text,
+            element.width,
+            { ...next, style },
+            { family: brand.family, weight, style },
+            role.size,
+            element.charSpacing,
+        );
+        kept = size === null;
+        if (!kept) next = { family: brand.family, weight, size };
     }
-    return Object.fromEntries(
-        Object.entries(node).map(([key, value]) => [key, materialize(value, theme, record, [...path, key])]),
-    );
+    if (next.family !== element.fontFamily) delete element.font_id;
+    Object.assign(element, { fontFamily: next.family, fontWeight: next.weight, fontSize: next.size });
+    role.value = next;
+    return kept;
+}
+
+/** Aplica un kit sobre los roles del documento. `keptFonts` cuenta los textos donde la fuente de la marca no cabe. */
+export function applyTheme(document, kit = {}, privateFonts = []) {
+    const { palette: defaults, darkPaper } = document.theme;
+    const palette = brandPalette(defaults, Array.isArray(kit?.palette) ? kit.palette : [], darkPaper);
+    const fonts = Array.isArray(kit?.fonts) ? kit.fonts : [];
+    const activeFamilies = new Set(privateFonts.filter(isActiveStudioFont).map(({ family }) => family));
+    let keptFonts = 0;
+    const visit = (elements) => {
+        for (const element of elements) {
+            applyColors(element, palette);
+            if (applyFont(element, fonts, activeFamilies)) keptFonts++;
+            if (element.type === 'group') visit(element.elements);
+        }
+    };
+    for (const page of document.pages) {
+        applyColors(page, palette);
+        visit(page.elements);
+    }
+    return { document, keptFonts };
 }

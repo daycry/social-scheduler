@@ -6,7 +6,7 @@ name: CI
 # solo afecta al que esta en curso) y al fusionar varios PRs seguidos se perderia el del commit intermedio; ci-failure-notify.yml
 # lo daria por rojo y deploy.sh no lo veria en verde.
 # El check requerido de la proteccion de main (deploy/github/protect-main.sh, CHECK_CONTEXT=tests) es el job
-# agregador `tests` del final: pasa solo si pasan todos los demas jobs salvo `audit`, que es un check aparte.
+# agregador `tests` del final: pasa solo si pasan todos los demas jobs.
 on:
   push:
     branches: [main]
@@ -312,8 +312,7 @@ jobs:
       - name: Lint docs/api/openapi.yaml
         run: npx --yes @redocly/cli@2.77.0 lint --extends minimal docs/api/openapi.yaml
 
-  # Check propio, fuera de `tests`: un aviso nuevo sobre una dependencia no lo causa la PR que lo encuentra ni debe impedir un despliegue
-  # urgente. Sigue dejando la ejecucion en rojo, y en main ci-failure-notify.yml abre la issue. Corre tambien en PR de documentacion.
+  # Cuenta para `tests`: una vulnerabilidad conocida bloquea el merge (docs/CONSTITUTION.md). Corre tambien en PR de documentacion.
   audit:
     name: audit (composer + npm)
     runs-on: ubuntu-latest
@@ -335,7 +334,7 @@ jobs:
   # Check requerido de main (`tests`): agrega el resultado de los demas jobs. Si se anade un job, anadelo a `needs`.
   tests:
     name: tests
-    needs: [changes, php, node, node-browser, typecheck, studio-runtime, migrations-mysql, openapi]
+    needs: [changes, php, node, node-browser, typecheck, studio-runtime, migrations-mysql, openapi, audit]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

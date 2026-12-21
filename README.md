@@ -89,7 +89,7 @@ node scripts/test/purge-testing.mjs --dry-run # limpieza de storage/framework/te
 npm run test:e2e:roadmap # T-43: SQLite desechable en localhost:8081 (E2E_ROADMAP_PORT)
 ```
 
-CI (`.github/workflows/ci.yml`) ejecuta Pint, Pest, los tests de Node y Python, el typecheck y las migraciones en MySQL en cada PR y en cada push a `main`; una PR solo de documentación no lanza la suite. Las vulnerabilidades de dependencias salen en un check aparte, `audit`.
+CI (`.github/workflows/ci.yml`) ejecuta Pint, Pest, los tests de Node y Python, el typecheck y las migraciones en MySQL en cada PR y en cada push a `main`; una PR solo de documentación no lanza la suite. Una vulnerabilidad conocida en una dependencia bloquea el merge.
 
 La batería general (`npm run test:e2e`) usa, por worker de Playwright (`E2E_WORKERS`, 2 por defecto), un servidor propio en un puerto libre elegido por el SO (`E2E_PORT` fija el del primero), SQLite y almacenamiento desechables y cuatro usuarios de prueba; los proyectos móviles solo ejecutan los tests `@responsive` y `--shard` la reparte en CI ([guía](docs/guias/testing.md#e2e-en-paralelo-workers-shard-y-responsive)). La QA de T-77 del 2026-10-31 pasa 502 casos y omite los dos previstos del shell de escritorio en móvil, sin fallos ni flaky. La [guía de T-43](docs/guias/pruebas-t43.md) explica qué configuración elegir y dónde quedan las evidencias.
 

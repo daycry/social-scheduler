@@ -40,10 +40,10 @@ it('la CI y el nocturno usan la version de PHP de produccion', function (string 
     expect($versions)->not->toBeEmpty()->each->toBe('${{ env.PHP_VERSION }}');
 })->with(['ci', 'nightly']);
 
-it('el check requerido espera a todos los jobs menos a la auditoria de dependencias, que es un check propio', function () {
+it('el check requerido espera a todos los jobs, tambien a la auditoria de dependencias', function () {
     $jobs = ciWorkflow('ci')['jobs'];
 
-    expect($jobs['tests']['needs'])->toEqualCanonicalizing(array_keys(collect($jobs)->except('tests', 'audit')->all()))
+    expect($jobs['tests']['needs'])->toEqualCanonicalizing(array_keys(collect($jobs)->except('tests')->all()))
         ->and($jobs['tests']['if'])->toBe('${{ always() }}')
         ->and(collect($jobs['audit']['steps'])->pluck('run')->filter()->values()->all())->toBe(['composer audit --locked', 'npm audit --omit=dev'])
         ->and($jobs['audit'])->not->toHaveKey('continue-on-error');

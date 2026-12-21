@@ -8,13 +8,14 @@ use App\Models\Studio\DesignExport;
 use App\Models\Studio\DesignRevision;
 use App\Models\Studio\StudioAiJob;
 use App\Models\Studio\StudioAvStep;
+use App\Models\Studio\StudioBulkRun;
 use App\Models\Studio\StudioImageJob;
 use App\Models\User;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Eloquent\MassPrunable;
 
-test('the eight tables use MassPrunable and the prune command is scheduled daily', function () {
-    foreach ([AuditLog::class, PublishAttempt::class, StudioAiJob::class, StudioImageJob::class, CanvaJob::class, DesignExport::class, StudioAvStep::class, DesignRevision::class] as $model) {
+test('the nine tables use MassPrunable and the prune command is scheduled daily', function () {
+    foreach ([AuditLog::class, PublishAttempt::class, StudioAiJob::class, StudioImageJob::class, CanvaJob::class, DesignExport::class, StudioAvStep::class, DesignRevision::class, StudioBulkRun::class] as $model) {
         expect(class_uses_recursive($model))->toContain(MassPrunable::class);
     }
     $event = collect(app(Schedule::class)->events())->first(fn ($e) => str_contains((string) $e->command, 'model:prune'));

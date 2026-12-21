@@ -14,6 +14,8 @@ return [
     'canva_jobs_days' => (int) env('RETENTION_CANVA_JOBS_DAYS', 90),
     // Solo exportaciones terminadas sin fichero (fallidas o canceladas); las listas conservan su fichero y se gestionan aparte.
     'studio_design_exports_days' => (int) env('RETENTION_STUDIO_EXPORTS_DAYS', 30),
+    // Lotes terminados o cancelados: se borra el registro del lote, nunca los diseños ni los borradores que creó.
+    'studio_bulk_runs_days' => (int) env('RETENTION_STUDIO_BULK_RUNS_DAYS', 90),
     'studio_av_steps_days' => (int) env('RETENTION_STUDIO_AV_STEPS_DAYS', 14),
 
     // Revisiones del estudio: se conservan las `keep_last` mas recientes de cada diseño y la ultima de cada dia hasta `daily_days`.

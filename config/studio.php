@@ -21,6 +21,8 @@ return [
     'thumbnails' => ['enabled' => (bool) env('STUDIO_THUMBNAILS', true)],
     // Exportación en lote (T-91): formatos por lote y exportaciones en curso por usuario (comparten la cola `studio-render`).
     'batch' => ['max_formats' => (int) env('STUDIO_BATCH_MAX_FORMATS', 8), 'max_active' => (int) env('STUDIO_BATCH_MAX_ACTIVE', 24)],
+    // Creación en lote: filas por lote y lotes en curso por usuario. Las exportaciones que lanza comparten el tope de `batch.max_active`.
+    'bulk' => ['max_rows' => (int) env('STUDIO_BULK_MAX_ROWS', 100), 'max_active_runs' => (int) env('STUDIO_BULK_MAX_ACTIVE_RUNS', 3)],
     // Marca de agua (T-91): la superposición se hace en memoria con GD; las imágenes mayores no la admiten.
     // Tamaño máximo (bytes) de cada fichero de imagen exportado por el servidor.
     'export' => ['max_file_bytes' => 64_000_000],

@@ -51,17 +51,22 @@ export function useCalendarPublishNow({ getItems, getUndated, getFlash }) {
     const publishNow = (item) => {
         confirming.value = null;
         sending.value = new Set(sending.value).add(item.id);
-        let ok = false;
+        let resolved = false;
         router.post(route('posts.publish-now', item.id), {}, {
             preserveScroll: true,
             onSuccess: () => {
-                ok = true;
+                resolved = true;
                 // Si la respuesta ya trae el estado nuevo (o un error), la tarjeta está liberada y no hay nada que sondear.
                 if (sending.value.has(item.id)) track(item.id);
             },
-            // También sin respuesta válida: un error 500, un corte de red o una visita cancelada no pasan por `onError`.
+            // Otra acción ha interrumpido la visita, pero el servidor puede haberla atendido: no se vuelve a ofrecer, se sondea su estado.
+            onCancel: () => {
+                resolved = true;
+                track(item.id);
+            },
+            // También sin respuesta válida: un error 500 o un corte de red no pasan por `onError`.
             onFinish: () => {
-                if (!ok) stopSending(item.id);
+                if (!resolved) stopSending(item.id);
             },
         });
     };

@@ -2,7 +2,7 @@
 /** @import { CalendarFilters, CalendarViewMode, SavedCalendarView } from '@/types/calendar' */
 import FormField from '@/Components/FormField.vue';
 import PopoverPanel from '@/Components/PopoverPanel.vue';
-import { ref } from 'vue';
+import { nextTick, ref } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
 import { useNetworks } from '@/Composables/useNetworks';
 import { postStatusLabel } from '@/lib/postStatus';
@@ -28,7 +28,10 @@ const open = ref(false);
 const button = ref(null);
 /** @type {import('vue').Ref<string | null>} */
 const editing = ref(null);
-const editName = ref('');
+/** @type {import('vue').Ref<HTMLInputElement[]>} El campo de la vista que se está renombrando (dentro de un `v-for`). */
+const renameField = ref([]);
+/** @param {SavedCalendarView} v */
+const renameButtonId = (v) => `view-rename-${v.id}`;
 const form = useForm(/** @type {{ name: string; filters?: SavedCalendarView['filters'] }} */ ({ name: '' }));
 const rename = useForm({ name: '' });
 
@@ -54,14 +57,22 @@ const save = () =>
         onSuccess: () => { form.reset(); },
     });
 /** @param {SavedCalendarView} v */
-const startRename = (v) => {
+const startRename = async (v) => {
     editing.value = v.id;
     rename.name = v.name;
     rename.clearErrors();
+    await nextTick();
+    renameField.value[0]?.focus();
+};
+/** @param {SavedCalendarView} v */
+const stopRename = async (v) => {
+    editing.value = null;
+    await nextTick();
+    document.getElementById(renameButtonId(v))?.focus();
 };
 /** @param {SavedCalendarView} v */
 const doRename = (v) =>
-    rename.put(route('calendar-views.update', v.id), { preserveScroll: true, onSuccess: () => { editing.value = null; } });
+    rename.put(route('calendar-views.update', v.id), { preserveScroll: true, onSuccess: () => stopRename(v) });
 /** @param {SavedCalendarView} v */
 const toggleDefault = (v) => router.put(route('calendar-views.update', v.id), { is_default: !v.is_default }, { preserveScroll: true });
 /** @param {SavedCalendarView} v */
@@ -109,6 +120,7 @@ const summary = (v) =>
                                 <span class="sr-only">Nuevo nombre de la vista {{ v.name }}</span>
                                 <input
                                     v-bind="control"
+                                    ref="renameField"
                                     v-model="rename.name"
                                     type="text"
                                     maxlength="120"
@@ -126,7 +138,7 @@ const summary = (v) =>
                                 data-testid="view-rename-save"
                                 >Guardar nombre</button
                             >
-                            <button type="button" class="btn btn-secondary px-3 py-1 text-xs" @click="editing = null"
+                            <button type="button" class="btn btn-secondary px-3 py-1 text-xs" @click="stopRename(v)"
                                 >Cancelar</button
                             >
                         </span>
@@ -150,7 +162,12 @@ const summary = (v) =>
                             <span class="block truncate text-xs text-foreground-muted">{{ summary(v) }}</span>
                         </button>
                         <span class="mt-1 flex flex-wrap gap-3 px-2 text-xs">
-                            <button type="button" class="underline" data-testid="view-rename" @click="startRename(v)"
+                            <button
+                                :id="renameButtonId(v)"
+                                type="button"
+                                class="underline"
+                                data-testid="view-rename"
+                                @click="startRename(v)"
                                 >Renombrar<span class="sr-only"> {{ v.name }}</span></button
                             >
                             <button

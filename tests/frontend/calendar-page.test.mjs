@@ -133,3 +133,43 @@ test('el menú de vistas atrapa el foco y se cierra con un clic fuera, salvo en 
     await pointer(document.body);
     assert.equal(menu(), null);
 });
+
+test('publicar dos tarjetas seguidas no vuelve a ofrecer la primera, que el servidor puede haber aceptado', async t => {
+    const answers = [Promise.withResolvers(), Promise.withResolvers()];
+    let calls = 0;
+    const view = await open(t, 'list', [post(1), post(2)], { respond: request => request.method === 'post' ? answers[calls++].promise : { props: { items: [post(1, { status: 'publicada', can_publish_now: false }), post(2)] } } });
+    await publish(view, 'Publicar ahora «Publicación número 1» (2026-12-11 10:00)');
+    t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+    const flush = async () => { for (let i = 0; i < 12; i++) await new Promise(resolve => setImmediate(resolve)); await runtime.nextTick(); };
+    view.button('Publicar ahora «Publicación número 2» (2026-12-12 10:00)').click();
+    await flush();
+    view.button('Publicar ahora', document.querySelector('[data-testid="publish-now-confirm"]')).click();
+    await flush();
+    assert.equal(calls, 2);
+    assert.equal(sending(view), 2, 'la primera sigue «Enviando…»');
+    t.mock.timers.tick(4000); // el sondeo trae su estado real
+    await flush();
+    assert.equal(sending(view), 1);
+});
+
+test('Escape cierra el menú de vistas aunque el foco se haya perdido, pero no con un diálogo encima', async t => {
+    const view = await open(t, 'list', [post(1)], { views: [{ id: 'v1', name: 'Fallos', filters: { view: 'list' }, is_default: false }] });
+    const menu = () => view.find('[data-testid="views-menu"]');
+    const escape = async () => { document.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await settle(); };
+    await view.click('[data-testid="views-open"]');
+    await view.click('[data-testid="view-rename"]');
+    assert.equal(document.activeElement, view.find('[data-testid="view-rename-input"]'));
+    await view.click(view.button('Cancelar', menu()));
+    assert.equal(document.activeElement, view.find('[data-testid="view-rename"]'));
+
+    document.activeElement.blur();
+    const modal = document.body.appendChild(document.createElement('dialog'));
+    t.after(() => modal.remove());
+    modal.setAttribute('open', '');
+    await escape();
+    assert.ok(menu());
+    modal.removeAttribute('open');
+    await escape();
+    assert.equal(menu(), null);
+    assert.equal(document.activeElement, view.find('[data-testid="views-open"]'));
+});

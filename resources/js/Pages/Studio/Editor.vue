@@ -16,7 +16,7 @@ import '@/Studio/font-library-assets';
 import { blankDocument, cloneDocument, duplicatePage, findPage, validateDocument } from '@/Studio/document';
 import { useStudioHistory } from '@/Studio/composables/useStudioHistory';
 import { studioRequest } from '@/Studio/api';
-import { layerLabel } from '@/Studio/layers';
+import { commentPages } from '@/Studio/layers';
 import { STUDIO_RESIZE_MODES } from '@/Studio/resize-modes';
 import FormatPresetSelect from '@/Components/Studio/FormatPresetSelect.vue';
 import { useTimelineEditing } from '@/Studio/composables/useTimelineEditing';
@@ -1368,7 +1368,7 @@ const {
                 v-if="collabOpen"
                 :design-id="initialContext.designId"
                 :access="access"
-                :pages="documentData.pages.map((item, index) => ({ id: item.id, name: item.name || `Página ${index + 1}`, elements: item.elements.map(element => ({ id: element.id, label: layerLabel(element) })) }))"
+                :pages="commentPages(documentData)"
                 :timezone="brand.timezone"
                 :page-id="pageId"
                 :element-id="collabElement"

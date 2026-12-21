@@ -308,7 +308,7 @@ test('Studio: folders are renamed, designs move between them and deleting a fold
         await expect(folders).toBeHidden();
 
         // Mover el diseño a la carpeta renombrada y verlo al filtrar por ella.
-        await page.locator('summary[aria-label^="Opciones de"]').click();
+        await page.getByRole('button', { name: /^Opciones de / }).click();
         await page.getByTestId('design-move').click();
         const move = page.getByRole('dialog', { name: 'Mover a carpeta' });
         await move.getByTestId('move-target').selectOption({ label: 'Campañas' });

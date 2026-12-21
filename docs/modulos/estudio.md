@@ -25,6 +25,8 @@ Cada diseño pertenece a una marca y a un usuario. El editor guarda un documento
 
 ### Catálogo de plantillas
 
+**Plantillas de diseño** (`/studio/templates`) es una vista propia del menú del Estudio. Arriba está el catálogo, con una tarjeta por diseño y un selector de formato. La búsqueda mira el nombre, la categoría, la descripción y el formato, sin distinguir tildes, y se combina con el filtro por categoría. Debajo, **Tus plantillas** lista las de la marca. Al pulsar una se abre «Usar plantilla», donde se rellenan los campos, se elige el tamaño y se avisa de los campos vacíos. Para modificarla, usa «Editar plantilla» en su menú. Una plantilla propia se crea en el editor con «Guardar como plantilla».
+
 Hay 42 plantillas integradas de 14 diseños. La mayoría existe en Feed 4:5, Cuadrado 1:1 e Historia 9:16; los carruseles, la portada y la agenda de presentación y el título de vídeo tienen un solo formato. Las fotos de ejemplo se sustituyen por las tuyas.
 
 Al seleccionar una plantilla se abre una copia editable adaptada a la paleta y las tipografías del kit. El primer tipo de letra se usa en los titulares y el segundo en los textos. Si la fuente de marca es más ancha que la original, el cuerpo se reduce hasta un mínimo; si aun así no cabe, ese texto conserva la fuente de la plantilla.

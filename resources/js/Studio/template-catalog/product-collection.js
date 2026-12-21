@@ -45,7 +45,7 @@ function compose(page) {
 export const productCollection = {
     key: 'coleccion-producto',
     family: 'Colección de producto',
-    category: 'Campañas',
+    category: 'Promociones',
     description: 'Carrusel de producto con portada fotográfica, dos detalles reemplazables y oferta final.',
     palette: ['#30221d', '#dda577', '#fcf6eb', '#805839'],
     fonts: { display: 'Fraunces', text: 'Inter' },

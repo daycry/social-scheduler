@@ -23,7 +23,7 @@ const families = [
     'Cartel de evento',
     'Oferta',
     'Reseña',
-    'Carrusel educativo',
+    'Guía educativa',
     'Suizo',
 ];
 
@@ -135,7 +135,7 @@ const storyTitleMinimum = {
     'Antes y después': 180,
     'Cartel de evento': 180,
     Oferta: 176,
-    'Carrusel educativo': 180,
+    'Guía educativa': 180,
     Suizo: 180,
 };
 

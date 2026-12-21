@@ -586,11 +586,11 @@ test.describe('Sistema de diseño y navegación del Estudio', { tag: '@responsiv
             await openMenu();
             await expect(currentLink('Identidad de marca')).toHaveCount(1);
             await expect(currentLink('Estudio')).toHaveCount(1);
-            for (const [query, label] of [
-                ['&templates=1', 'Plantillas de diseño'],
-                ['&archived=1', 'Papelera de diseños'],
+            for (const [url, label] of [
+                [`/studio/templates?brand_id=${brand.id}`, 'Plantillas de diseño'],
+                [`/studio?brand_id=${brand.id}&archived=1`, 'Papelera de diseños'],
             ]) {
-                await page.goto(`/studio?brand_id=${brand.id}${query}`);
+                await page.goto(url);
                 await openMenu();
                 await expect(currentLink(label)).toHaveCount(1);
                 if (label === 'Papelera de diseños') await capture(page, info, 'papelera-activa');

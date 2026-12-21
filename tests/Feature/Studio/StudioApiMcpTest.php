@@ -276,7 +276,7 @@ test('Studio MCP: create_design advertises preset keys and sizes without relaxin
     $properties = $create['inputSchema']['properties'];
     expect($properties)->toHaveKeys(['preset', 'template'])
         ->and($properties['template']['enum'])->toContain('educativo-carrusel')
-        ->and($properties['template']['description'])->toContain('educativo-carrusel (Carrusel educativo')
+        ->and($properties['template']['description'])->toContain('educativo-carrusel (Guía educativa')
         ->and($create['inputSchema']['required'])->not->toContain('document')
         ->and($tools)->toHaveCount(67);
     $presets = app(StudioPresets::class)->all();
@@ -469,7 +469,7 @@ test('Studio MCP: create update read and kit use explicit token ownership and ab
 
 test('la biblioteca abre sin kit ni assets completos', function () {
     $this->actingAs($this->user)->getJson(route('studio.designs.index', $this->brand))
-        ->assertOk()->assertJsonMissingPath('kit')->assertJsonMissingPath('assets')->assertJsonStructure(['templateKit', 'fonts']);
+        ->assertOk()->assertJsonMissingPath('kit')->assertJsonMissingPath('assets')->assertJsonMissingPath('templateKit')->assertJsonStructure(['fonts']);
 });
 
 test('dos referencias entre mil recursos en editor API y MCP', function () {

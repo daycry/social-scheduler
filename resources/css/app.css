@@ -307,6 +307,11 @@
         @apply btn-tool text-danger;
     }
 
+    /* Opción de un grupo excluyente. El estado se anuncia con aria-pressed. */
+    .chip {
+        @apply inline-flex min-h-9 items-center gap-1.5 rounded-full border border-control-border bg-surface px-3 text-sm font-medium text-foreground-secondary transition hover:bg-canvas aria-pressed:border-accent-fill aria-pressed:bg-accent-soft aria-pressed:text-accent-strong;
+    }
+
     .btn-toggle {
         @apply btn-tool aria-pressed:border-focus aria-pressed:bg-accent-marker aria-pressed:text-accent-strong aria-selected:border-focus aria-selected:bg-accent-marker aria-selected:text-accent-strong;
     }

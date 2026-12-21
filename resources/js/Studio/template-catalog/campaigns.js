@@ -341,7 +341,7 @@ export const campaignFamilies = [
     {
         key: 'resena',
         family: 'Reseña',
-        category: 'Testimonios',
+        category: 'Comunidad',
         description: 'Una tarjeta de testimonio con cinco estrellas y avatar con iniciales.',
         palette: ['#25241c', '#9d4b28', '#f4e8d2', '#edbd64'],
         fonts: { display: 'DM Sans', text: 'Lora' },
@@ -350,8 +350,8 @@ export const campaignFamilies = [
     },
     {
         key: 'educativo',
-        family: 'Carrusel educativo',
-        category: 'Guías',
+        family: 'Guía educativa',
+        category: 'Consejos y guías',
         description: 'Una guía de fotografía con fotos reemplazables, paso, progreso y cierre para guardar.',
         palette: ['#193445', '#14687a', '#f3f4e2', '#a8d7c4'],
         fonts: { display: 'Space Grotesk', text: 'Inter' },

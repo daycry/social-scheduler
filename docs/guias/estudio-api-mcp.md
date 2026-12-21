@@ -488,9 +488,9 @@ Llama a `create_design` con `brand_id`, `name` y la clave `template`. La plantil
 
 Busca capas por su `name` en la respuesta, por ejemplo `Titular`, `Apoyo` o `Llamada a la acción`. Cambia el valor `text`, conserva los IDs de las capas y envía el documento completo a `update_design` con la revisión devuelta. Usa `preview_design` con el ID de la página para revisar el resultado. La variante de historia también sirve para Reel y conserva el movimiento al exportar en vídeo.
 
-El Estudio parte de la paleta y las fuentes de cada familia. El primer color del kit indica si la marca es oscura. El fondo (`paper`) y la tinta (`ink`) se eligen entre los neutros. Los colores vivos se reservan para los acentos (`accent` y `pop`), ordenados por contraste con el fondo con un mínimo de 3:1. Si faltan colores aptos, se usan los valores de la plantilla según el rol. Neón conserva su degradado oscuro.
+El Estudio parte de la paleta y las fuentes de cada familia. El fondo (`paper`) y la tinta (`ink`) se eligen entre los neutros y los colores oscuros del kit, y la plantilla es oscura solo si el fondo elegido lo es. Los colores vivos se reservan para los acentos (`accent` y `pop`), ordenados por contraste con el fondo con un mínimo de 3:1. Si faltan colores aptos, se usan los valores de la plantilla según el rol. Neón conserva su degradado oscuro.
 
-`kit.fonts[0]` se destina a titulares, cifras y otros textos de display. `kit.fonts[1] ?? kit.fonts[0]` se destina al resto. El editor y MCP conservan el peso de la capa y aplican la familia si está en la biblioteca o tiene una cara privada activa en la marca. Se mantiene la familia de la plantilla cuando el espacio o el estilo lo requieren, por ejemplo, en una cifra condensada con un kit de tipografía de texto. Una familia de peso regular puede dibujar titulares en negrita sintética. Las plantillas guardan la familia y el peso, de modo que el archivo se resuelve al dibujar.
+`kit.fonts[0]` se destina a titulares, cifras y otros textos de display. `kit.fonts[1] ?? kit.fonts[0]` se destina al resto. El editor y MCP conservan el peso de la capa y aplican la familia si está en la biblioteca o tiene una cara privada activa en la marca. Si la familia de marca es más ancha, el cuerpo se reduce hasta un mínimo; si aun así no cabe, ese texto conserva la familia de la plantilla. Una familia de peso regular puede dibujar titulares en negrita sintética. Las plantillas guardan la familia y el peso, de modo que el archivo se resuelve al dibujar.
 
 | Familia | Cuadrado · 1080 × 1080 | Feed · 1080 × 1350 | Historia · 1080 × 1920 |
 |---|---|---|---|
@@ -504,17 +504,19 @@ El Estudio parte de la paleta y las fuentes de cada familia. El primer color del
 | Cartel de evento | `evento-cuadrado` | `evento-feed` | `evento-historia` |
 | Oferta | `oferta-cuadrado` | `oferta-feed` | `oferta-historia` |
 | Reseña | `resena-cuadrado` | `resena-feed` | `resena-historia` |
-| Carrusel educativo | `educativo-cuadrado` | `educativo-feed` | `educativo-historia` (3 páginas) |
+| Guía educativa | `educativo-cuadrado` | `educativo-feed` | `educativo-historia` (3 páginas) |
 | Suizo | `suizo-cuadrado` | `suizo-feed` | `suizo-historia` |
 
 Las variantes de la tabla tienen una página salvo la historia educativa.
 
 | Clave | Familia | Formato | Páginas |
 |---|---|---|---:|
-| `educativo-carrusel` | Carrusel educativo | `instagram_carousel` · 1080 × 1350 | 3 |
+| `educativo-carrusel` | Guía educativa | `instagram_carousel` · 1080 × 1350 | 3 |
 | `suizo-portada` | Suizo | `landscape` · 1920 × 1080 | 1 |
 | `suizo-agenda` | Suizo | `landscape` · 1920 × 1080 | 3 |
 | `neon-titulo` | Neón | `landscape` · 1920 × 1080 | 1 |
+| `resultados-del-mes` | Resultados del mes | `instagram_carousel` · 1080 × 1350 | 4 |
+| `coleccion-producto` | Colección de producto | `instagram_carousel` · 1080 × 1350 | 3 |
 
 ### Presets de formato por red
 

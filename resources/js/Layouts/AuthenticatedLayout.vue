@@ -43,6 +43,7 @@ const moduleTitle = computed(() => current.value.label);
 /** @param {string} id */
 const switchBrand = (id) => {
     const name = route().current();
+    if (name === 'studio.templates.index') return router.get(route(name, { brand_id: id }));
     if (name?.startsWith('studio.')) return router.get(route('studio.index', { brand_id: id }));
     if (name === 'brands.show') return router.get(route('brands.show', { brand: id, tab: route().params.tab }));
     if (name === 'brands.resources.index' || name === 'brands.connections.index' || name === 'brands.posts.create' || name === 'canva.index') {

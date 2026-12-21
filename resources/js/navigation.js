@@ -58,11 +58,8 @@ const STUDIO_INDEX = ['studio.index', 'studio.designs.index'];
 /** @param {NavigationContext} context */
 function studioSection(context) {
     if (context.is('brands.show')) return context.route().params.tab === 'identity' ? 'brand-kit' : null;
-    if (!context.is(...STUDIO_INDEX)) return 'designs';
-    const params = context.route().params;
-    if (String(params.archived) === '1') return 'archived-designs';
-    if (String(params.templates) === '1') return 'templates';
-    return 'designs';
+    if (context.is('studio.templates.index')) return 'templates';
+    return context.is(...STUDIO_INDEX) && String(context.route().params.archived) === '1' ? 'archived-designs' : 'designs';
 }
 
 /** @type {NavigationModule[]} */
@@ -110,9 +107,9 @@ export const MODULES = [
         href: (c) => c.route('studio.index', c.q),
         side: [
             { key: 'designs', label: 'Mis diseños', icon: 'grid', match: ['studio.index', 'studio.designs.*'], isActive: (c) => studioSection(c) === 'designs', href: (c) => c.route('studio.index', c.q) },
-            { key: 'templates', label: 'Plantillas de diseño', icon: 'bookmark', match: STUDIO_INDEX, isActive: (c) => studioSection(c) === 'templates', href: (c) => c.route('studio.index', { ...c.q, templates: 1 }) },
+            { key: 'templates', label: 'Plantillas de diseño', icon: 'bookmark', match: ['studio.templates.index'], href: (c) => c.route('studio.templates.index', c.q) },
             { key: 'resources', label: 'Recursos', icon: 'folder', match: ['brands.resources.*'], when: (c) => c.has('brands.resources.index'), href: (c) => c.brand ? c.route('brands.resources.index', c.brand.id) : null },
-            { key: 'brand-kit', label: 'Identidad de marca', icon: 'palette', match: ['brands.show'], isActive: (c) => studioSection(c) === 'brand-kit', href: (c) => c.brand ? c.route('brands.show', { brand: c.brand.id, tab: 'identity' }) : null },
+            { key: 'brand-kit', label: 'Identidad de marca', icon: 'tag', match: ['brands.show'], isActive: (c) => studioSection(c) === 'brand-kit', href: (c) => c.brand ? c.route('brands.show', { brand: c.brand.id, tab: 'identity' }) : null },
             { key: 'archived-designs', label: 'Papelera de diseños', icon: 'trash', match: STUDIO_INDEX, isActive: (c) => studioSection(c) === 'archived-designs', href: (c) => c.route('studio.index', { ...c.q, archived: 1 }) },
             { key: 'canva', label: 'Canva', icon: 'palette', match: ['canva.*'], when: (c) => c.has('canva.index'), href: (c) => c.brand ? c.route('canva.index', c.brand.id) : null },
         ],

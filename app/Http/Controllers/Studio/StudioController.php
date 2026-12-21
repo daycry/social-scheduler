@@ -46,13 +46,15 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class StudioController extends Controller
 {
+    private const WITHOUT_BRAND = ['brand' => null, 'designs' => ['designs' => [], 'has_more' => false, 'next_cursor' => null, 'total' => 0], 'folders' => [], 'filters' => []];
+
     public function __construct(private readonly StudioService $studio, private readonly StudioAssets $assets, private readonly StudioExports $exports, private readonly StudioCollab $collab, private readonly StudioSharedFiles $shared, private readonly StudioEditor $editor) {}
 
     public function index(ListDesignsRequest $request, StudioThumbnails $thumbnails): Response|JsonResponse
     {
         $brand = CurrentBrand::resolve($request);
         if ($brand === null) {
-            return Inertia::render('Studio/Index', ['brand' => null, 'designs' => ['designs' => [], 'has_more' => false, 'next_cursor' => null, 'total' => 0], 'folders' => [], 'filters' => [], 'shared' => $this->collab->sharedWith($request->user())]);
+            return Inertia::render('Studio/Index', self::WITHOUT_BRAND + ['shared' => $this->collab->sharedWith($request->user())]);
         }
 
         return $this->indexBrand($request, $brand, $thumbnails);
@@ -60,17 +62,31 @@ class StudioController extends Controller
 
     public function indexBrand(ListDesignsRequest $request, Brand $brand, StudioThumbnails $thumbnails): Response|JsonResponse
     {
-        $filters = $request->validated();
-        $designs = $this->studio->designs($request->user(), $brand, $this->studio->resolveFolder($request->user(), $brand->id, $filters), withTotal: ! $request->expectsJson());
-        $designs['designs'] = $thumbnails->decorate($request->user(), $designs['designs']);
-        $props = $this->editor->brandProps($request->user(), $brand) + [
-            'designs' => $designs,
-            'filters' => $filters,
-            'shared' => $this->collab->sharedWith($request->user()),
-            'templateKit' => (object) $this->studio->systemTemplateKit($request->user(), $brand),
-        ];
+        $filters = $request->expectsJson() ? $request->validated() : $request->safe()->except('templates');
+        $props = $this->listing($request, $brand, $thumbnails, $filters) + ['shared' => $this->collab->sharedWith($request->user())];
 
         return $request->expectsJson() ? response()->json($props) : Inertia::render('Studio/Index', $props);
+    }
+
+    public function templates(ListDesignsRequest $request, StudioThumbnails $thumbnails): Response
+    {
+        $brand = CurrentBrand::resolve($request);
+        if ($brand === null) {
+            return Inertia::render('Studio/Templates', self::WITHOUT_BRAND);
+        }
+
+        return Inertia::render('Studio/Templates', $this->listing($request, $brand, $thumbnails, $request->safe()->only(['query', 'cursor', 'limit']), ['templates' => true])
+            + ['templateKit' => (object) $this->studio->systemTemplateKit($request->user(), $brand)]);
+    }
+
+    /** Listado de la marca con sus filtros visibles; `$fixed` son condiciones propias de la página. */
+    private function listing(Request $request, Brand $brand, StudioThumbnails $thumbnails, array $filters, array $fixed = []): array
+    {
+        $user = $request->user();
+        $designs = $this->studio->designs($user, $brand, $this->studio->resolveFolder($user, $brand->id, $filters + $fixed), withTotal: ! $request->expectsJson());
+        $designs['designs'] = $thumbnails->decorate($user, $designs['designs']);
+
+        return $this->editor->brandProps($user, $brand) + ['designs' => $designs, 'filters' => $filters];
     }
 
     public function store(Request $request, Brand $brand): JsonResponse|RedirectResponse

@@ -24,7 +24,7 @@ test('Estudio sigue a Planificación en la navegación', () => {
 test('cada vista de Estudio activa una sola entrada del lateral', () => {
     for (const [route, params, expected] of [
         ['studio.index', {}, 'designs'],
-        ['studio.index', { templates: '1' }, 'templates'],
+        ['studio.templates.index', {}, 'templates'],
         ['studio.index', { tab: 'brand' }, 'designs'],
         ['studio.designs.index', { archived: '1' }, 'archived-designs'],
         ['studio.designs.edit', { archived: '1' }, 'designs'],
@@ -32,6 +32,12 @@ test('cada vista de Estudio activa una sola entrada del lateral', () => {
         const ctx = context(route, params);
         assert.deepEqual(sideItems(activeModule(ctx), ctx).filter(item => item.active).map(item => item.key), [expected]);
     }
+});
+
+test('las entradas del lateral de Estudio no repiten icono', () => {
+    const ctx = context('studio.index');
+    const icons = sideItems(activeModule(ctx), ctx).map(item => item.icon);
+    assert.equal(new Set(icons).size, icons.length);
 });
 
 test('Canva está bajo Estudio y requiere una marca seleccionada', () => {

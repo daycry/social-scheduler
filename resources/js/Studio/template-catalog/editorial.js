@@ -297,7 +297,7 @@ export const editorialFamilies = [
     {
         key: 'editorial',
         family: 'Portada editorial',
-        category: 'Anuncios',
+        category: 'Portadas y presentaciones',
         description: 'Una portada de revista con serif a gran escala y foto reemplazable.',
         palette: ['#252017', '#8e431d', '#faf1dd', '#bd5b30'],
         fonts: { display: 'Fraunces', text: 'Inter' },
@@ -307,8 +307,8 @@ export const editorialFamilies = [
     {
         key: 'neon',
         family: 'Neón',
-        category: 'Lanzamientos',
-        description: 'Un sol luminoso sobre una rejilla nocturna.',
+        category: 'Promociones',
+        description: 'Lanzamientos y estrenos con un sol luminoso sobre una rejilla nocturna.',
         palette: ['#170f25', '#b25dff', '#eae2f6', '#ff9ad5'],
         darkPaper: neonPaper,
         fonts: { display: 'Unbounded', text: 'Inter' },
@@ -318,7 +318,7 @@ export const editorialFamilies = [
     {
         key: 'cita',
         family: 'Cita',
-        category: 'Citas',
+        category: 'Comunidad',
         description: 'Una frase en itálica con comillas dibujadas, retrato y firma.',
         palette: ['#261927', '#9d294b', '#f9ebee', '#d98aa0'],
         fonts: { display: 'Playfair Display', text: 'Inter' },
@@ -328,7 +328,7 @@ export const editorialFamilies = [
     {
         key: 'dato',
         family: 'El dato',
-        category: 'Estadísticas',
+        category: 'Datos e informes',
         description: 'Una cifra condensada de gran escala con un indicador de progreso.',
         palette: ['#142c21', '#126040', '#edf4db', '#3d8854'],
         fonts: { display: 'Anton', text: 'DM Sans' },

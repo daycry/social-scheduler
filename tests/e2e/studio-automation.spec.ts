@@ -57,8 +57,8 @@ test('Studio automation: own template substitutes literal fields in an independe
         expect(ownTemplate.is_template).toBe(true);
         expect((await readDesign(page, originalId)).is_template).toBe(false);
 
-        await page.goto(`/studio?brand_id=${brand.id}&templates=1`);
-        const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Saludo reutilizable', exact: true }) });
+        await page.goto(`/studio/templates?brand_id=${brand.id}`);
+        const card = page.getByRole('region', { name: 'Tus plantillas', exact: true }).getByRole('article').filter({ has: page.getByRole('heading', { name: 'Saludo reutilizable', exact: true }) });
         await card.getByRole('button', { name: 'Usar plantilla', exact: true }).click();
         const instantiate = page.getByRole('dialog', { name: 'Usar plantilla', exact: true });
         await instantiate.getByLabel('Nombre del nuevo diseño', { exact: true }).fill('Saludo de noviembre');

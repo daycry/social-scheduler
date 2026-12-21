@@ -123,6 +123,6 @@ export function useStudioCreation({ getBrandId, save, router, busy, error, getLo
 
     return {
         createOpen, createError, openDesignError, createdDesign, creationNotice, createName, width, height,
-        createNameInput, openCreatedButton, openCreatedBannerButton, create, visitCreatedDesign, startAnotherDesign,
+        createNameInput, openCreatedButton, openCreatedBannerButton, create, visitCreatedDesign, startAnotherDesign, clearCreatedDesign,
     };
 }

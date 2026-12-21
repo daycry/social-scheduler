@@ -1,7 +1,9 @@
 import { STUDIO_TEMPLATES, createFromTemplate } from './templates.js';
 import { usedStudioFonts } from './fonts.js';
 
-const MAX_CACHED_PREVIEWS = STUDIO_TEMPLATES.length;
+/** Todas las páginas del catálogo: cambiar de formato o de página no vuelve a dibujar lo ya visto. */
+export const MAX_CACHED_PREVIEWS = STUDIO_TEMPLATES.reduce((total, { pages }) => total + pages, 0);
+const PREVIEW_SIZE = 720;
 const cache = new Map();
 const waiting = [];
 let active = 0;
@@ -24,7 +26,7 @@ export async function templatePreview(key, kit = {}, fonts = [], pageIndex = 0) 
     const pending = new Promise((resolve, reject) => {
         waiting.push({ resolve, reject, work: async () => {
             const { exportPage } = await import('./exports.js');
-            return exportPage(document, page.id, [], { fonts: fontResources, format: 'webp', scale: Math.max(0.1, Math.min(0.3, 360 / Math.max(document.width, document.height))), quality: 0.85 });
+            return exportPage(document, page.id, [], { fonts: fontResources, format: 'webp', scale: PREVIEW_SIZE / Math.max(document.width, document.height), quality: 0.85 });
         } });
         drain();
     });

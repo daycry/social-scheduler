@@ -128,7 +128,7 @@ function deckAgenda(page) {
 export const swissFamily = {
     key: 'suizo',
     family: 'Suizo',
-    category: 'Mensajes',
+    category: 'Portadas y presentaciones',
     description: 'Tipografía pesada y un número gigante sobre un bloque de color.',
     palette: ['#171717', '#ff533f', '#fffdf5', '#171717'],
     fonts: { display: 'Inter', text: 'Inter' },
@@ -137,6 +137,6 @@ export const swissFamily = {
 };
 
 export const deckVariants = [
-    { key: 'suizo-portada', name: 'Portada suiza', pages: 1, compose: (page) => deckCover(page) },
-    { key: 'suizo-agenda', name: 'Agenda suiza', pages: 3, compose: deckAgenda },
+    { key: 'suizo-portada', name: 'Portada suiza', label: 'Portada', pages: 1, compose: (page) => deckCover(page) },
+    { key: 'suizo-agenda', name: 'Agenda suiza', label: 'Agenda', pages: 3, compose: deckAgenda },
 ];

@@ -320,7 +320,7 @@ export const socialFamilies = [
     {
         key: 'lista',
         family: 'Lista con ritmo',
-        category: 'Consejos',
+        category: 'Consejos y guías',
         description: 'Tres pasos breves en tarjetas numeradas, con foto reemplazable.',
         palette: ['#28233b', '#553497', '#eee8fa', '#8054c4'],
         fonts: { display: 'Montserrat', text: 'Inter' },
@@ -330,8 +330,8 @@ export const socialFamilies = [
     {
         key: 'versus',
         family: '¿Cuál gana?',
-        category: 'Encuestas',
-        description: 'Una diagonal enfrenta dos opciones ilustradas alrededor de una insignia.',
+        category: 'Comunidad',
+        description: 'Encuesta con dos opciones ilustradas que se enfrentan en diagonal.',
         palette: ['#1b243e', '#e69d4c', '#f4eddf', '#f5bc68'],
         fonts: { display: 'Bebas Neue', text: 'Inter' },
         weight: 400,
@@ -340,7 +340,7 @@ export const socialFamilies = [
     {
         key: 'antes-despues',
         family: 'Antes y después',
-        category: 'Transformaciones',
+        category: 'Consejos y guías',
         description: 'Dos fotos reemplazables con el mismo encuadre y etiquetas editables.',
         palette: ['#173047', '#2f7d8c', '#e8f3f5', '#a8dadd'],
         fonts: { display: 'Space Grotesk', text: 'Inter' },
@@ -350,7 +350,7 @@ export const socialFamilies = [
     {
         key: 'evento',
         family: 'Cartel de evento',
-        category: 'Eventos',
+        category: 'Promociones',
         description: 'Un cartel con banderines, fecha y una entrada troquelada.',
         palette: ['#273026', '#284e3e', '#f5ebd2', '#c8643c'],
         fonts: { display: 'DM Serif Display', text: 'JetBrains Mono' },

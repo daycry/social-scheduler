@@ -20,6 +20,7 @@ const entries = families.flatMap((family) =>
     variants.map(({ layout, format, suffix, label }) => ({
         key: `${family.key}-${suffix}`,
         name: `${family.family} · ${label}`,
+        label,
         format,
         layout,
         family,
@@ -32,7 +33,8 @@ const neon = editorialFamilies.find(({ key }) => key === 'neon');
 entries.push(
     {
         key: 'educativo-carrusel',
-        name: 'Carrusel educativo · Tres páginas',
+        name: 'Guía educativa · Carrusel',
+        label: 'Carrusel',
         format: 'instagram_carousel',
         layout: 'carousel',
         family: education,
@@ -41,6 +43,7 @@ entries.push(
     {
         key: monthlyResults.key,
         name: monthlyResults.family,
+        label: 'Carrusel',
         format: 'instagram_carousel',
         layout: 'carousel',
         family: monthlyResults,
@@ -49,6 +52,7 @@ entries.push(
     {
         key: productCollection.key,
         name: productCollection.family,
+        label: 'Carrusel',
         format: 'instagram_carousel',
         layout: 'carousel',
         family: productCollection,
@@ -58,6 +62,7 @@ entries.push(
     {
         key: 'neon-titulo',
         name: 'Título de vídeo neón',
+        label: 'Título de vídeo',
         format: 'landscape',
         layout: 'landscape',
         family: neon,
@@ -68,6 +73,7 @@ entries.push(
 function metadata({
     key,
     name,
+    label,
     format,
     family,
     pages,
@@ -78,6 +84,7 @@ function metadata({
     return {
         key,
         name,
+        label,
         format,
         family: family.family,
         category: family.category,

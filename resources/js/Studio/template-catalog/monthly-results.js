@@ -84,7 +84,7 @@ function compose(page) {
 export const monthlyResults = {
     key: 'resultados-del-mes',
     family: 'Resultados del mes',
-    category: 'Informes',
+    category: 'Datos e informes',
     description: 'Balance mensual editable con alcance, evolución, publicación destacada y próxima acción.',
     palette: ['#142c31', '#9cda6b', '#f4f3e9', '#147769'],
     fonts: { display: 'Space Grotesk', text: 'DM Sans' },

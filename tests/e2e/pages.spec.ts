@@ -456,7 +456,7 @@ test('E2E-09 · Studio recupera el foco al fallar la apertura de una plantilla e
     const brand = seedComposerBrand(user.email, `studio-inline-retry-${stamp()}-${info.project.name}`);
     try {
         await loginAs(page, user);
-        await page.goto(`/studio?brand_id=${brand.id}`);
+        await page.goto(`/studio/templates?brand_id=${brand.id}`);
         let abortEditor!: () => void;
         const pendingEditor = new Promise<void>((resolve) => {
             abortEditor = resolve;
@@ -478,10 +478,9 @@ test('E2E-09 · Studio recupera el foco al fallar la apertura de una plantilla e
             /\/studio\/designs\/[a-f0-9-]{36}\/edit$/.test(new URL(request.url()).pathname),
         );
         try {
-            await page
-                .getByRole('region', { name: 'Una idea para empezar' })
-                .getByRole('button', { name: /^Portada editorial · Cuadrado/ })
-                .click();
+            const card = page.getByRole('article').filter({ hasText: 'Portada editorial' });
+            await card.getByRole('button', { name: 'Cuadrado', exact: true }).click();
+            await card.getByRole('button', { name: 'Usar plantilla Portada editorial · Cuadrado', exact: true }).click();
             await request;
             await expect(page.getByText('Abriendo el editor…', { exact: true })).toBeVisible();
             await expect(page.getByText('Diseño creado.', { exact: true })).toHaveCount(0);

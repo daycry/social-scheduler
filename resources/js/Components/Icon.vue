@@ -16,6 +16,7 @@ const PATHS = {
     user: 'M12 12a4 4 0 100-8 4 4 0 000 8zm-7 8a7 7 0 0114 0',
     key: 'M15 7a4 4 0 11-3.9 4.9L4 19v-3H2v-2h3l6-6A4 4 0 0115 7zm1 1h.01',
     grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+    more: 'M5 12h.01M12 12h.01M19 12h.01',
     menu: 'M4 6h16M4 12h16M4 18h16',
     x: 'M6 6l12 12M18 6L6 18',
     chevronDown: 'M6 9l6 6 6-6',

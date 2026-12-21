@@ -18,6 +18,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('brands/{brand}/studio/fonts/{font}/restore', [StudioFontController::class, 'restore'])->whereUuid(['brand', 'font'])->name('studio.fonts.restore');
     Route::get('brands/{brand}/studio/fonts/{font}/file', [StudioFontController::class, 'file'])->whereUuid(['brand', 'font'])->name('studio.fonts.file');
     Route::get('studio', [StudioController::class, 'index'])->name('studio.index');
+    Route::get('studio/templates', [StudioController::class, 'templates'])->name('studio.templates.index');
     Route::get('brands/{brand}/studio/designs', [StudioController::class, 'indexBrand'])->whereUuid('brand')->name('studio.designs.index');
     Route::post('brands/{brand}/studio/designs', [StudioController::class, 'store'])->whereUuid('brand')->name('studio.designs.store');
     Route::post('brands/{brand}/studio/designs/from-image', [StudioController::class, 'fromImage'])->whereUuid('brand')->name('studio.designs.from-image');

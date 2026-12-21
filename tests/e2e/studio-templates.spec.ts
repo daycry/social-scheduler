@@ -11,14 +11,16 @@ test.describe('E2E-33 · Catálogo de plantillas del Estudio', { tag: '@responsi
         const brand = seedComposerBrand(user.email, `studio-monthly-${stamp()}-${info.project.name}`);
         try {
             await loginAs(page, user);
-            await page.goto(`/studio?brand_id=${brand.id}`);
-            const catalog = page.getByRole('region', { name: 'Una idea para empezar' });
-            await catalog.getByLabel('Buscar plantillas').fill('Resultados del mes');
-            const create = catalog.getByRole('button', { name: /^Resultados del mes/ });
+            await page.goto(`/studio/templates?brand_id=${brand.id}`);
+            const catalog = page.getByRole('region', { name: 'Elige un diseño', exact: true });
+            await catalog.getByLabel('Buscar plantillas').fill('balance mensual');
+            const card = catalog.getByRole('article');
+            await expect(card).toHaveCount(1);
+            const create = card.getByRole('button', { name: 'Usar plantilla Resultados del mes', exact: true });
             const pager = catalog.getByRole('group', { name: 'Páginas de Resultados del mes' });
             const previous = pager.getByRole('button', { name: 'Página anterior' });
             const next = pager.getByRole('button', { name: 'Página siguiente' });
-            const preview = create.locator('img');
+            const preview = card.locator('img');
             await expect(previous).toBeDisabled();
             const images = new Set<string>();
             for (let index = 1; index <= 4; index++) {
@@ -53,23 +55,23 @@ test.describe('E2E-33 · Catálogo de plantillas del Estudio', { tag: '@responsi
         page.on('pageerror', (error) => errors.push(error.message));
         try {
             await loginAs(page, user);
-            await page.goto(`/studio?brand_id=${brand.id}`);
-            const catalog = page.getByRole('region', { name: 'Una idea para empezar', exact: true });
-            await catalog.getByLabel('Formato de plantilla').selectOption('instagram_story');
-            await catalog.getByLabel('Buscar plantillas').fill('PORTADA EDITORIAL');
-            await expect(catalog.getByRole('status')).toHaveText('1 plantilla');
-            const template = catalog.getByRole('button', {
-                name: /^Portada editorial · Historia.*1080 × 1920.*Animada$/,
-            });
-            await template.scrollIntoViewIfNeeded();
-            await expect(template.locator('img')).toBeVisible();
-            await expect
-                .poll(() => template.locator('img').evaluate((img) => (img as HTMLImageElement).naturalWidth))
-                .toBeGreaterThan(0);
+            await page.goto(`/studio/templates?brand_id=${brand.id}`);
+            const catalog = page.getByRole('region', { name: 'Elige un diseño', exact: true });
+            await expect(catalog.getByRole('article')).toHaveCount(14);
+            await catalog.getByRole('button', { name: 'Portadas y presentaciones', exact: true }).click();
+            await expect(catalog.getByRole('button', { name: 'Todas', exact: true })).toHaveAttribute('aria-pressed', 'false');
+            await catalog.getByLabel('Buscar plantillas').fill('PORTADA DE REVISTA');
+            await expect(catalog.getByRole('status')).toHaveText('1 diseño');
+            const card = catalog.getByRole('article');
+            await card.getByRole('button', { name: 'Historia', exact: true }).click();
+            await expect(card).toContainText('1080 × 1920 · Animada');
+            const image = card.locator('img');
+            await image.scrollIntoViewIfNeeded();
+            await expect.poll(() => image.evaluate((img) => (img as HTMLImageElement).naturalHeight)).toBe(720);
             await expectNoOverflow(page);
             await page.screenshot({ path: info.outputPath('studio-template-initial.png') });
 
-            await template.click();
+            await card.getByRole('button', { name: 'Usar plantilla Portada editorial · Historia', exact: true }).click();
             await expect(page).toHaveURL(/\/studio\/designs\/[a-f0-9-]{36}\/edit$/);
             await expect(page).toHaveTitle(/Portada editorial · Historia/);
             const timeline = page.getByRole('region', { name: 'Línea de tiempo', exact: true });
@@ -126,6 +128,71 @@ test.describe('E2E-33 · Catálogo de plantillas del Estudio', { tag: '@responsi
             cleanComposerBrands(user.email);
         }
     });
+});
+
+test('las plantillas propias tienen su sección, explican cómo crearlas y avisan de los campos vacíos', { tag: '@responsive' }, async ({ page }, info) => {
+    const user = e2eUser(info.project.name);
+    cleanComposerBrands(user.email);
+    const brand = seedComposerBrand(user.email, `studio-own-${stamp()}-${info.project.name}`);
+    try {
+        await loginAs(page, user);
+        await page.goto(`/studio/templates?brand_id=${brand.id}`);
+        const own = page.getByRole('region', { name: 'Tus plantillas', exact: true });
+        await expect(own.getByRole('heading', { name: 'Aún no tienes plantillas propias' })).toBeVisible();
+        await expect(own).toContainText('Guardar como plantilla');
+
+        await page.evaluate(async (brandId) => {
+            const token = decodeURIComponent((document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]+)/) ?? [])[1] ?? '');
+            const text = { id: 't1', type: 'text', x: 100, y: 100, width: 800, height: 80, text: 'Desde {{precio}}', fontSize: 64 };
+            const response = await fetch(`/brands/${brandId}/studio/designs`, {
+                method: 'POST',
+                headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-XSRF-TOKEN': token },
+                body: JSON.stringify({
+                    name: 'Tarifa de temporada',
+                    is_template: true,
+                    document: { schema_version: 1, width: 1080, height: 1080, pages: [{ id: 'p1', background: '#ffffff', elements: [text] }] },
+                }),
+            });
+            if (!response.ok) throw new Error(await response.text());
+        }, brand.id);
+        await page.reload();
+        await own.getByRole('button', { name: 'Opciones de Tarifa de temporada', exact: true }).click();
+        await expect(own.getByRole('link', { name: 'Editar plantilla', exact: true })).toBeVisible();
+        await page.keyboard.press('Escape');
+
+        await own.getByRole('button', { name: 'Usar plantilla Tarifa de temporada', exact: true }).click();
+        const dialog = page.getByRole('dialog', { name: 'Usar plantilla', exact: true });
+        await expect(dialog.getByRole('status')).toContainText('Queda 1 campo sin rellenar');
+        await dialog.getByLabel('Campo precio', { exact: true }).fill('12 €');
+        await expect(dialog.getByRole('status')).toHaveText('Todos los campos tienen contenido.');
+        await dialog.getByRole('combobox', { name: /^Formato/ }).selectOption('instagram_story');
+        await expect(dialog.getByLabel('Adaptación del contenido', { exact: true })).toBeVisible();
+        const created = page.waitForResponse((response) => response.url().endsWith('/instantiate'));
+        await dialog.getByRole('button', { name: 'Crear diseño', exact: true }).click();
+        const { document: result } = (await (await created).json()).design;
+        expect([result.width, result.height, result.pages[0].elements[0].text]).toEqual([1080, 1920, 'Desde 12 €']);
+        await expect(page).toHaveURL(/\/edit$/);
+    } finally {
+        cleanComposerBrands(user.email);
+    }
+});
+
+test('las pestañas de herramientas del editor caben en su panel', { tag: '@responsive' }, async ({ page }, info) => {
+    const user = e2eUser(info.project.name);
+    cleanComposerBrands(user.email);
+    const brand = seedComposerBrand(user.email, `studio-tabs-${stamp()}-${info.project.name}`);
+    try {
+        await loginAs(page, user);
+        await page.goto(`/studio/templates?brand_id=${brand.id}`);
+        await page.getByRole('button', { name: 'Usar plantilla Cita · Feed', exact: true }).click();
+        for (const name of ['Herramientas de diseño', 'Panel de edición']) {
+            const list = page.getByRole('tablist', { name, exact: true });
+            await expect(list).toBeVisible();
+            expect(await list.evaluate((node) => node.scrollWidth - node.clientWidth), name).toBeLessThanOrEqual(0);
+        }
+    } finally {
+        cleanComposerBrands(user.email);
+    }
 });
 
 test('E2E-33 · Chromium renderiza las 53 páginas con la fuente de marca cuando cabe y sin desbordes', async ({
@@ -199,8 +266,8 @@ test('Antes y después conserva el encuadre y las etiquetas al guardar una foto 
     const brand = seedComposerBrand(user.email, `studio-comparison-${stamp()}`);
     try {
         await loginAs(page, user);
-        await page.goto(`/studio?brand_id=${brand.id}`);
-        await page.getByRole('button', { name: /^Antes y después · Feed/ }).click();
+        await page.goto(`/studio/templates?brand_id=${brand.id}`);
+        await page.getByRole('button', { name: 'Usar plantilla Antes y después · Feed', exact: true }).click();
         await expect(page).toHaveURL(/\/studio\/designs\/[a-f0-9-]{36}\/edit$/);
         const snapshot = async () => {
             const response = await page.request.get(page.url().replace(/\/edit$/, ''), { headers: { Accept: 'application/json' } });
@@ -235,8 +302,13 @@ test('Antes y después conserva el encuadre y las etiquetas al guardar una foto 
         await page.reload();
         const after = await snapshot();
         expect(after).toHaveLength(before.length);
-        expect(after[index]).toMatchObject({id: before[index].id, x: before[index].x, y: before[index].y,
-            width: 400, height: 400, cropX: 200, cropY: 0, scaleX: 1.2, scaleY: 1.2});
+        expect(after[index]).toMatchObject({id: before[index].id, x: before[index].x, y: before[index].y, height: 400, cropY: 0});
+        // La foto de 800 × 400 llena el mismo marco, centrada y sin deformarse.
+        const [frame, replaced] = [before[index], after[index]];
+        expect(replaced.scaleX).toBeCloseTo(replaced.scaleY, 4);
+        expect(replaced.width * replaced.scaleX).toBeCloseTo(frame.width * frame.scaleX, 1);
+        expect(replaced.height * replaced.scaleY).toBeCloseTo(frame.height * frame.scaleY, 1);
+        expect(replaced.cropX).toBeCloseTo((800 - replaced.width) / 2, 1);
         expect(after[index].asset_id).toBeTruthy();
         expect(after[index].template_photo).toBeUndefined();
         expect(after.find((e: {name: string}) => e.name === 'Foto · Después').template_photo).toBe('desk-after');

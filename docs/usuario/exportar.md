@@ -14,7 +14,7 @@ Un fichero JSON legible por tipo de dato en `datos/`, los ficheros originales en
 
 | Carpeta o fichero | Contenido |
 |---|---|
-| `datos/` | Tu perfil (nombre, correo, aviso por correo), marcas, cuentas conectadas (solo nombre, red y estado), publicaciones con sus destinos y textos, series, plantillas, campañas, autolistas, objetivos, textos guardados, vistas del calendario, ajustes del compositor, competidores que sigues, tus respuestas, notas y etiquetas del buzón, informes (definiciones, plantillas y programaciones), biblioteca de media (metadatos), diseños del Estudio y sus exportaciones, kits de marca, tipografías, tablas de datos, sitios, smart links y sus bloques, webhooks (nombre y eventos) las visitas y clics de smart links y sitios, y las métricas diarias de cuentas y publicaciones. |
+| `datos/` | Tu perfil (nombre, correo, aviso por correo), marcas, cuentas conectadas (solo nombre, red y estado), publicaciones con sus destinos y textos, series, plantillas, campañas, autolistas, objetivos, textos guardados, vistas del calendario, ajustes del compositor, competidores que sigues, tus respuestas, notas y etiquetas del buzón, informes (definiciones, plantillas y programaciones), biblioteca de media (metadatos), diseños del Estudio, sus exportaciones y los lotes con los que se crearon (la tabla y el resultado de cada fila), kits de marca, tipografías, tablas de datos, sitios, smart links y sus bloques, webhooks (nombre y eventos) las visitas y clics de smart links y sitios, y las métricas diarias de cuentas y publicaciones. |
 | `medios/` | Los ficheros originales de tu biblioteca, como `<uuid>-<nombre>`. |
 | `informes/` | Los informes PDF o CSV que ya estaban generados (los informes se conservan 30 días). |
 | `estudio/` | El documento JSON de cada diseño, sus exportaciones renderizadas, tus tipografías y la versión vigente de tus tablas de datos. |
@@ -30,7 +30,7 @@ En el formato 2, el campo `id` y las referencias a recursos con identificador p�
 - **Comentarios de terceros del buzón:** son datos de quienes los escribieron en tus cuentas. Sí van tus respuestas, tus notas y tus etiquetas.
 - **Comentarios de aprobación** de tus publicaciones y diseños: los escribe un colaborador. Sí va el estado de aprobación.
 - **Datos públicos de los competidores** (publicaciones y seguidores): solo va la lista que has configurado.
-- **Registros técnicos:** intentos de publicación, entregas de webhooks, actividad y auditoría, sesiones, trabajos de IA, imágenes y audio del Estudio, y el historial de revisiones de los diseños (va la versión actual). Las miniaturas se vuelven a generar.
+- **Registros técnicos:** intentos de publicación, entregas de webhooks, actividad y auditoría, sesiones, trabajos de IA, imágenes, audio y vídeo del Estudio, y el historial de revisiones de los diseños y de las tablas de datos con las tipografías que usaba cada una (va la versión actual). Las miniaturas se vuelven a generar.
 
 ## Límites y caducidad
 

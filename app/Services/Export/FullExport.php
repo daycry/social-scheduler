@@ -577,7 +577,7 @@ final class FullExport
             '',
             'NO INCLUIDO (por seguridad y privacidad)',
         ];
-        foreach (ExportInventory::EXCLUDED as $line) {
+        foreach (array_keys(ExportInventory::EXCLUDED) as $line) {
             $lines[] = '  - '.$line;
         }
 

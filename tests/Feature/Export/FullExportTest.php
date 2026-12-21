@@ -19,6 +19,7 @@ use App\Models\SmartLinkBlock;
 use App\Models\SocialAccount;
 use App\Models\Studio\Design;
 use App\Models\Studio\DesignExport;
+use App\Models\Studio\StudioBulkRun;
 use App\Models\Studio\StudioDataset;
 use App\Models\Studio\StudioDatasetRevision;
 use App\Models\Studio\StudioFont;
@@ -27,6 +28,7 @@ use App\Models\Webhook;
 use App\Notifications\AsyncJobDone;
 use App\Notifications\AsyncJobFailed;
 use App\Services\Export\DiskSpace;
+use App\Services\Export\ExportInventory;
 use App\Services\Export\FullExport;
 use App\Services\SocialAccountService;
 use App\Services\Studio\StudioPptxExporter;
@@ -837,4 +839,29 @@ test('a channel connected while the ZIP is being read can withdraw its exported 
     $accounts->disconnect($channel);
     expect($export->fresh()->isDownloadable())->toBeFalse();
     Storage::disk('local')->assertMissing($path);
+});
+
+test('toda tabla con datos de un usuario está en el inventario o excluida con su motivo', function () {
+    $exported = array_column(ExportInventory::ENTITIES, 'table');
+    $excluded = array_merge(...array_values(ExportInventory::EXCLUDED));
+    $owned = array_filter(Schema::getTableListing(schemaQualified: false), fn (string $table) => Schema::hasColumn($table, 'user_id'));
+
+    // Ajenas al Estudio y sin decidir: al declararlas hay que quitarlas de aquí. Una tabla nueva no puede sumarse a esta lista.
+    expect(array_values(array_diff($owned, $exported, $excluded)))->toEqualCanonicalizing(['canva_connections', 'canva_jobs', 'full_exports', 'goal_alert_events', 'resource_folders', 'social_identities'])
+        ->and(array_intersect($exported, $excluded))->toBe([])
+        ->and(array_filter($excluded, fn (string $table) => ! Schema::hasTable($table)))->toBe([]);
+});
+
+test('los lotes de diseños van en el ZIP con sus filas, sin su clave interna ni la copia del documento', function () {
+    $seed = seedExportData($this->user, 'PROPIO');
+    $run = StudioBulkRun::create(['user_id' => $this->user->id, 'brand_id' => $seed['brand']->id, 'design_id' => $seed['design']->id, 'design_revision' => 1, 'name' => 'PROPIO-lote', 'request_key' => 'CLAVE-INTERNA',
+        'request_hash' => hash('sha256', 'x'), 'status' => 'completed', 'document' => ['nota' => 'COPIA-DEL-DOCUMENTO'], 'columns' => ['Título'], 'mapping' => ['slots' => [], 'name_column' => 'Título'], 'export' => ['format' => 'png']]);
+    $run->items()->create(['position' => 1, 'values' => ['PROPIO-celda'], 'status' => 'ready', 'design_id' => $seed['design']->id]);
+    $entries = zipEntries(exportZip(runExport(requestExport($this->user, includeMedia: false))));
+    [$exported] = json_decode($entries['datos/lotes-de-disenos.json'], true, flags: JSON_THROW_ON_ERROR);
+    [$item] = json_decode($entries['datos/filas-de-lotes.json'], true, flags: JSON_THROW_ON_ERROR);
+
+    expect($exported)->toMatchArray(['id' => $run->uuid, 'name' => 'PROPIO-lote', 'design_id' => $seed['design']->uuid, 'columns' => ['Título']])
+        ->and($item)->toMatchArray(['run_id' => $run->uuid, 'values' => ['PROPIO-celda'], 'design_id' => $seed['design']->uuid])
+        ->and(implode($entries))->not->toContain('CLAVE-INTERNA')->not->toContain('COPIA-DEL-DOCUMENTO');
 });

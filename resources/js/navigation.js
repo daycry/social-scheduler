@@ -106,7 +106,7 @@ export const MODULES = [
         isActive: (c) => !c.is('brands.show') || studioSection(c) === 'brand-kit',
         href: (c) => c.route('studio.index', c.q),
         side: [
-            { key: 'designs', label: 'Mis diseños', icon: 'grid', match: ['studio.index', 'studio.designs.*'], isActive: (c) => studioSection(c) === 'designs', href: (c) => c.route('studio.index', c.q) },
+            { key: 'designs', label: 'Mis diseños', icon: 'grid', match: ['studio.index', 'studio.designs.*', 'studio.bulk.*'], isActive: (c) => studioSection(c) === 'designs', href: (c) => c.route('studio.index', c.q) },
             { key: 'templates', label: 'Plantillas de diseño', icon: 'bookmark', match: ['studio.templates.index'], href: (c) => c.route('studio.templates.index', c.q) },
             { key: 'resources', label: 'Recursos', icon: 'folder', match: ['brands.resources.*'], when: (c) => c.has('brands.resources.index'), href: (c) => c.brand ? c.route('brands.resources.index', c.brand.id) : null },
             { key: 'brand-kit', label: 'Identidad de marca', icon: 'tag', match: ['brands.show'], isActive: (c) => studioSection(c) === 'brand-kit', href: (c) => c.brand ? c.route('brands.show', { brand: c.brand.id, tab: 'identity' }) : null },

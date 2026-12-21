@@ -28,6 +28,8 @@ test('cada vista de Estudio activa una sola entrada del lateral', () => {
         ['studio.index', { tab: 'brand' }, 'designs'],
         ['studio.designs.index', { archived: '1' }, 'archived-designs'],
         ['studio.designs.edit', { archived: '1' }, 'designs'],
+        ['studio.bulk.create', { design: 7 }, 'designs'],
+        ['studio.bulk.show', { run: 7 }, 'designs'],
     ]) {
         const ctx = context(route, params);
         assert.deepEqual(sideItems(activeModule(ctx), ctx).filter(item => item.active).map(item => item.key), [expected]);

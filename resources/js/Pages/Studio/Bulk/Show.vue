@@ -87,7 +87,7 @@ const cancel = async () => {
             </div>
         </template>
 
-        <div class="mx-auto max-w-4xl space-y-5">
+        <div class="mx-auto flex max-w-4xl flex-col gap-5">
             <FlashBanner :error="error" />
             <section class="card space-y-4 p-4 sm:p-6" aria-labelledby="bulk-progress-title">
                 <div class="flex flex-wrap items-baseline justify-between gap-2">

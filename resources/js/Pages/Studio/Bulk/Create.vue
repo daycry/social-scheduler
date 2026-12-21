@@ -168,6 +168,7 @@ const create = async () => {
         const { run } = await studioRequest('POST', route('studio.bulk.store', props.design.id), { request_key: draft.request.key, ...payload });
         created.value = true;
         sessionStorage.removeItem(storageKey);
+        await nextTick(); // el aviso de salida ya no tiene nada que proteger
         router.visit(route('studio.bulk.show', run.id), { onFinish: () => (busy.value = '') });
     } catch (failure) {
         busy.value = '';

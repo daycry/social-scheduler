@@ -49,3 +49,39 @@ test('despublicar un sitio pide confirmación', async t => {
     await view.click('Despublicar');
     assert.equal(view.requests.length, 1);
 });
+
+test('lo que se escribe mientras se guarda el sitio no se pierde ni se da por guardado', async t => {
+    const pending = Promise.withResolvers();
+    const view = await open(t, { respond: () => pending.promise });
+    await view.fill('[data-testid="site-title"]', 'Otro título');
+    await view.submit(view.find('form'));
+    const description = view.all('textarea')[0];
+    await view.fill(description, 'Escrita durante el guardado');
+    pending.resolve({ props: { ...structuredClone(pageProps), site: { ...structuredClone(site), title: 'Otro título saneado', revision: 2 } } });
+    await settle();
+    assert.equal(view.find('[data-testid="site-title"]').value, 'Otro título saneado');
+    assert.equal(description.value, 'Escrita durante el guardado');
+    inertia.router.visit('/calendar');
+    await settle();
+    assert.ok(guard(), 'queda pendiente de guardar');
+});
+
+test('una respuesta ajena al guardado no toca lo que se está editando', async t => {
+    const view = await open(t, { respond: () => ({ props: { site: { ...structuredClone(site), revision: 2 } } }) });
+    await view.fill('[data-testid="site-title"]', 'Otro título');
+    await view.click('Despublicar');
+    assert.equal(view.find('[data-testid="site-title"]').value, 'Otro título');
+});
+
+test('«Salir» con cambios sin guardar pide confirmación y, al aceptar, cierra la sesión', async t => {
+    const view = await open(t);
+    await view.fill('[data-testid="site-title"]', 'Otro título');
+    const logout = async () => { await view.click('Menú de usuario'); await view.click('Salir'); };
+    await logout();
+    assert.equal(view.requests.length, 0);
+    await view.click(view.button('Seguir editando', guard()));
+    assert.equal(view.find('[data-testid="site-title"]').value, 'Otro título');
+    await logout();
+    await view.click(view.button('Salir sin guardar', guard()));
+    assert.deepEqual(view.requests.map(({ method, url }) => [method, new URL(url, 'http://localhost').pathname]), [['post', '/logout']]);
+});

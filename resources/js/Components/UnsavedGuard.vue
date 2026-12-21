@@ -10,7 +10,8 @@ import { setBackHandler } from '@/Composables/backGuard';
  *  - botón Atrás / gesto de volver: Inertia gestiona `popstate` sin evento `before`, así que se escucha `popstate` con un listener
  *    instalado antes que el de Inertia (`backGuard.js`), se detiene su propagación, se deshace el retroceso (`history.go(1)`) y se pregunta; confirmar repite `history.back()`;
  *  - cierre o recarga de la pestaña: `beforeunload`.
- * Protege los cambios y las subidas activas. Guardar, publicar o eliminar usan una visita distinta de GET, y una recarga parcial
+ *  - «Salir» (cerrar la sesión), que es un POST: al confirmar se repite con su método.
+ * Protege los cambios y las subidas activas. Guardar, publicar o eliminar usan también una visita distinta de GET, y una recarga parcial
  * que conserva el estado (paginar una lista de la misma pantalla) no saca de la página.
  */
 const props = defineProps({
@@ -21,7 +22,7 @@ const props = defineProps({
 const needsGuard = computed(() => props.dirty || props.transferring);
 
 const BACK = '__back__';
-const pending = ref(null); // URL a la que se quería ir (o BACK si fue el botón Atrás)
+const pending = ref(null); // visita que se quería hacer, { url, method } (o BACK si fue el botón Atrás)
 let leaving = false;
 let opener = null;
 let removeBefore = null;
@@ -36,11 +37,14 @@ const samePage = (url) => {
     }
 };
 
+const isLogout = (visit) => visit.method === 'post' && visit.url.pathname === new URL(route('logout'), window.location.href).pathname;
+const leavesPage = (visit) => isLogout(visit) || (visit.method === 'get' && !samePage(visit.url) && !(visit.only.length && visit.preserveState === true));
+
 const onBefore = (event) => {
     const visit = event.detail.visit;
-    if (leaving || !needsGuard.value || visit.method !== 'get' || samePage(visit.url) || (visit.only.length && visit.preserveState === true)) return;
+    if (leaving || !needsGuard.value || !leavesPage(visit)) return;
     opener = document.activeElement;
-    pending.value = visit.url.toString();
+    pending.value = { url: visit.url.toString(), method: visit.method };
     return false; // cancela la visita
 };
 
@@ -68,15 +72,16 @@ const stay = () => {
     pending.value = null;
 };
 const leave = () => {
-    const url = pending.value;
+    const visit = pending.value;
     leaving = true;
     pending.value = null;
-    if (url === BACK) {
+    if (visit === BACK) {
         history.back();
         return;
     }
     // Si la visita falla o se cancela, `leaving` vuelve a false para seguir protegiendo el formulario.
-    router.visit(url, {
+    router.visit(visit.url, {
+        method: visit.method,
         onCancel: () => (leaving = false),
         onError: () => (leaving = false),
         onFinish: () => (leaving = false),

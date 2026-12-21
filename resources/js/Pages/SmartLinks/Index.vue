@@ -2,6 +2,7 @@
 import BlockCard from '@/Components/BlockCard.vue';
 import FormField from '@/Components/FormField.vue';
 import { createBlockKey, focusEditedBlock, focusFirstFormError } from '@/lib/form-errors';
+import { adoptSaved } from '@/lib/saved-form';
 import SmartLinkPreview from '@/Components/SmartLinks/SmartLinkPreview.vue';
 import ShortLinks from '@/Components/SmartLinks/ShortLinks.vue';
 import SmartLinkSubscribers from '@/Components/SmartLinks/SmartLinkSubscribers.vue';
@@ -104,12 +105,12 @@ const move = (i, d) => {
 const submit = () => form.post(route('smartlinks.save'), {
     preserveScroll: true,
     onError: () => focusFirstFormError(formElement.value),
-    // Solo tras guardar el servidor es la verdad (ids nuevos, visibilidad y orden): cualquier otra respuesta conserva lo que se está editando.
-    onSuccess: () => form.defaults(serverFields()).reset(),
+    // Solo al guardar se adopta lo del servidor (ids nuevos, visibilidad y orden): cualquier otra respuesta conserva lo que se está editando.
+    onSuccess: adoptSaved(form, serverFields),
 });
 const destroy = async () => {
     const target = route('smartlinks.destroy', props.link.id);
-    if (await ask({ message: '¿Eliminar tu SmartLink? La página pública dejará de existir.', confirmLabel: 'Eliminar SmartLink' })) router.delete(target);
+    if (await ask({ message: '¿Eliminar tu SmartLink? La página pública dejará de existir.', confirmLabel: 'Eliminar SmartLink' })) router.delete(target, { onSuccess: () => form.defaults(serverFields()).reset() });
 };
 const clicks = (b) => (b.id ? (props.stats?.by_block?.[b.id] ?? 0) : 0);
 // Cuota de clics de un bloque sobre el total de clics (30 días): da contexto a «N clics».

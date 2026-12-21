@@ -164,7 +164,7 @@ class RemoteMediaImporter
             try {
                 $kind = $this->uploads->kindFor((string) $mime, allowDocument: $allowDocument);
             } catch (InvalidArgumentException $e) {
-                throw new ImportFailedException($mime !== null && in_array($mime, (array) config('media.allowed_pdf_mimes'), true) ? $e->getMessage() : 'Tipo de fichero no admitido. Usa JPG, PNG, WebP, MP4 o MOV.');
+                throw new ImportFailedException($mime !== null && in_array($mime, (array) config('media.allowed_pdf_mimes'), true) ? $e->getMessage() : 'Tipo de archivo no admitido. Usa JPG, PNG, WebP, MP4 o MOV.');
             }
 
             $cap = (int) config("media.max_bytes.$kind");

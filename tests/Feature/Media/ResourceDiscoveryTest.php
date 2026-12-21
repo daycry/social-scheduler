@@ -15,6 +15,7 @@ use App\Services\MediaUploadService;
 use App\Services\Studio\StudioDocumentMigration;
 use App\Services\Studio\StudioService;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Log;
@@ -99,6 +100,8 @@ test('el detalle enumera usos y vínculos visibles con paridad', function () {
     $path = $this->url.'/'.$file->uuid.'/uses';
     $result = $this->getJson($path)->assertOk()->json();
     expect(array_column($result['uses'], 'type'))->toEqualCanonicalizing(['post', 'design', 'kit', 'brand']);
+    // Los enlaces a las páginas solo los recibe la web.
+    $result['uses'] = array_map(fn ($use) => Arr::except($use, 'url'), $result['uses']);
     $key = $this->mcpKey($this->user);
     $this->withToken($key)->getJson('/api/v1'.$path)->assertExactJson($result);
     [$error,$data] = $this->callTool($key, 'manage_resources', ['action' => 'uses', 'brand_id' => $this->brand->uuid, 'media_id' => $file->uuid]);

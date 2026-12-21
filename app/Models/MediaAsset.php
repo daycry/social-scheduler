@@ -225,7 +225,9 @@ class MediaAsset extends Model
             'preview_url' => $this->previewable() ? route('media.file', $this, absolute: false) : null,
             'thumbnail_url' => $this->thumbnailUrl(),
             'thumbnail_pending' => $this->isReady() && in_array($this->kind, [self::KIND_IMAGE, self::KIND_VIDEO], true) && $this->thumbnail_etag === null && $this->thumbnail_failed_at === null,
-        ] + ($this->isPdf() ? ['download_url' => $this->previewable() ? route('media.download', $this, absolute: false) : null] : []); // solo un PDF se descarga como adjunto
+            'download_url' => $this->previewable() ? route('media.download', $this, absolute: false) : null,
+            'created_at' => $this->created_at?->toIso8601String(),
+        ];
     }
 
     /** @return array{provider: string, label: string, design_id: ?string, url: ?string, title: ?string}|null */

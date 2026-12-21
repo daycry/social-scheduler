@@ -105,7 +105,7 @@ class DriveFileSource extends UrlSource
         $mime = strtolower((string) $res->json('mimeType'));
 
         if ($mime === '' || ! in_array($mime, array_merge(...array_values((array) config('media.allowed_mimes'))), true)) {
-            throw new InvalidArgumentException('Tipo de fichero no admitido. Usa JPG, PNG, WebP, MP4 o MOV.');
+            throw new InvalidArgumentException('Tipo de archivo no admitido. Usa JPG, PNG, WebP, MP4 o MOV.');
         }
 
         $size = $res->json('size');

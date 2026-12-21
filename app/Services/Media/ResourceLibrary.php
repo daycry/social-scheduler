@@ -23,8 +23,14 @@ final class ResourceLibrary
     public function folders(Brand $brand): array
     {
         $folders = $this->query($brand)->orderBy('name')->orderBy('id')->get()->keyBy('id');
+        $files = StudioAsset::ownedBy($brand->user_id)->where('brand_id', $brand->id)->whereNotNull('folder_id')
+            ->whereIn('media_asset_id', MediaAsset::ownedBy($brand->user_id)->where('status', MediaAsset::STATUS_READY)->select('id'))
+            ->groupBy('folder_id')->selectRaw('folder_id, count(*) as total')->pluck('total', 'folder_id');
 
-        return $folders->map(fn ($folder) => ['id' => $folder->uuid, 'name' => $folder->name, 'parent_id' => $folders->get($folder->parent_id)?->uuid])->values()->all();
+        return $folders->map(fn ($folder) => [
+            'id' => $folder->uuid, 'name' => $folder->name, 'parent_id' => $folders->get($folder->parent_id)?->uuid,
+            'files' => (int) $files->get($folder->id, 0),
+        ])->values()->all();
     }
 
     private function query(Brand $brand): Builder

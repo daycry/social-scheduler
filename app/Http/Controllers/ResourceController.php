@@ -63,8 +63,14 @@ class ResourceController extends Controller
     public function uses(ResourceUsesRequest $request, Brand $brand, string $media, ResourceUsage $usage): JsonResponse
     {
         $this->authorize('manageResources', $brand);
+        $web = ! $request->routeIs('api.*');
         $result = $usage->detail($request->user(), $brand, $media, $request->validated('scope', 'folder'));
-        $this->audit->record($request->user(), 'resource_uses', AuditLog::OK, 'media', $media, channel: $request->routeIs('api.*') ? 'api' : 'web', brandId: $brand->id);
+        if ($web) {
+            foreach ($result['uses'] as $use) {
+                $use->url = ResourceUsage::url($use);
+            }
+        }
+        $this->audit->record($request->user(), 'resource_uses', AuditLog::OK, 'media', $media, channel: $web ? 'web' : 'api', brandId: $brand->id);
 
         return response()->json($result);
     }

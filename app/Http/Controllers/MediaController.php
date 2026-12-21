@@ -156,11 +156,11 @@ class MediaController extends Controller
         return $thumbnails->response($request, $request->media());
     }
 
-    /** Descarga de un PDF de la biblioteca (T-27) como adjunto, solo para su dueño. Otro tipo de media no tiene descarga: se previsualiza o se publica. */
+    /** Descarga del original como adjunto, solo para su dueño. */
     public function download(MediaAsset $asset): BinaryFileResponse|RedirectResponse
     {
         $this->authorize('view', $asset);
-        abort_unless($asset->isPdf() && $asset->isReady(), 404);
+        abort_unless($asset->isReady(), 404);
 
         if ($this->storage->isS3()) {
             return redirect()->away($asset->downloadUrl(30));

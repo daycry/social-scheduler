@@ -5,11 +5,13 @@ namespace App\Services\Media;
 use App\Enums\PostStatus;
 use App\Models\Brand;
 use App\Models\MediaAsset;
+use App\Models\Post;
 use App\Models\User;
 use App\Services\Studio\StudioAssets;
 use App\Support\Ownership;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as Query;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 final class ResourceUsage
@@ -195,6 +197,42 @@ final class ResourceUsage
         }
         $query = DB::query()->fromSub($uses, 'visible_uses');
 
-        return ['uses' => (clone $query)->orderBy('type')->orderBy('id')->limit(50)->get()->all(), 'total' => $query->count()];
+        $visible = (clone $query)->orderBy('type')->orderBy('id')->limit(50)->get();
+
+        return ['uses' => $this->withPostState($visible, $user)->all(), 'total' => $query->count()];
+    }
+
+    /** Estado y fecha de las publicaciones, para distinguir en la lista las que comparten texto o no lo tienen. */
+    private function withPostState(Collection $uses, User $user): Collection
+    {
+        $posts = Post::withTrashed()->ownedBy($user)->whereIn('uuid', $uses->whereIn('type', ['post', 'published', 'trash'])->pluck('id'))
+            ->get(['uuid', 'status', 'scheduled_at'])->keyBy('uuid');
+
+        return $uses->map(function (object $use) use ($posts) {
+            $post = $posts->get($use->id);
+            $use->status = $post?->status->value;
+            $use->date = $post?->scheduled_at?->toIso8601String();
+
+            return $use;
+        });
+    }
+
+    /** Página de la aplicación donde se ve o se cambia cada uso. */
+    public static function url(object $use): ?string
+    {
+        return match ($use->type) {
+            'post', 'published' => route('posts.edit', $use->id, false),
+            'trash' => route('trash.index', absolute: false),
+            'design' => route('studio.designs.edit', $use->id, false),
+            'template' => route('brands.posts.create', $use->brand_id, false),
+            'kit' => route('brands.show', ['brand' => $use->brand_id, 'tab' => 'identity'], false),
+            'avatar' => route('brands.edit', $use->brand_id, false),
+            'series' => route('series.index', absolute: false),
+            'autolist' => route('autolists.index', absolute: false),
+            'smartlink' => route('smartlinks.index', ['brand' => $use->brand_id], false),
+            'site' => route('sites.edit', $use->id, false),
+            'brand' => route('brands.resources.index', $use->brand_id, false),
+            default => null,
+        };
     }
 }

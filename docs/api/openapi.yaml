@@ -1089,7 +1089,7 @@ paths:
       summary: Consultar los recursos y las carpetas de la marca
       tags:
         - Media
-      description: media:read. La primera página incluye folders (id, name, parent_id) y, en folder y unclassified, path y quota (used, limit en bytes). La carpeta omitida indica la raíz. Los ámbitos folder, picker (imagen y vídeo) y studio (imagen, vídeo y audio) admiten folder_id. Con folder_id, la búsqueda y los filtros se limitan a esa carpeta. Sin él abarcan toda la marca y cada resultado indica su folder_id. recent ordena por la fecha en que el archivo se añadió a la marca.
+      description: media:read. La primera página incluye folders (id, name, parent_id, files) y, en folder y unclassified, path y quota (used, limit en bytes). La carpeta omitida indica la raíz. Los ámbitos folder, picker (imagen y vídeo) y studio (imagen, vídeo y audio) admiten folder_id. Con folder_id, la búsqueda y los filtros se limitan a esa carpeta. Sin él abarcan toda la marca y cada resultado indica su folder_id. recent ordena por la fecha en que el archivo se añadió a la marca.
       parameters:
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Cursor"
@@ -1206,7 +1206,7 @@ paths:
         - { name: scope, in: query, schema: { type: string, enum: [folder, unclassified], default: folder } }
       operationId: resourceUses
       summary: Consultar dónde se usa un archivo
-      description: resources:uses. Devuelve el total y los primeros 50 usos visibles, ordenados por tipo y UUID. Incluye series, autolistas, marcas de agua pendientes e historial de diseños.
+      description: resources:uses. Devuelve el total y los primeros 50 usos visibles, ordenados por tipo y UUID. Incluye series, autolistas, plantillas, SmartLinks, sitios, imagen de marca, marcas de agua pendientes e historial de diseños. published y history informan, pero no impiden borrar el archivo.
       tags: [Media]
       responses:
         '200':
@@ -1225,11 +1225,13 @@ paths:
                       type: object
                       required: [type, id, brand_id, brand, name]
                       properties:
-                        type: { type: string, enum: [post, series, autolist, design, history, watermark, export, kit, brand] }
+                        type: { type: string, enum: [post, published, trash, series, autolist, template, smartlink, site, avatar, design, history, watermark, export, kit, brand] }
                         id: { type: string, format: uuid }
                         name: { type: string, maxLength: 120, nullable: true }
                         brand_id: { type: string, format: uuid }
                         brand: { type: string }
+                        status: { type: string, nullable: true, description: Estado de la publicación }
+                        date: { type: string, format: date-time, nullable: true, description: Fecha prevista de la publicación }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/MissingAbility' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -2072,6 +2074,7 @@ components:
         status: { type: string, enum: [listo, pendiente, invalido] }
         error: { type: string, nullable: true }
         source: { type: string, nullable: true }
+        created_at: { type: string, format: date-time, nullable: true }
         bytes: { type: integer, nullable: true, description: "Progreso de una importación" }
         total: { type: integer, nullable: true }
     ResourceFolder:
@@ -2089,6 +2092,7 @@ components:
           type: string
           format: uuid
           nullable: true
+        files: { type: integer, minimum: 0, description: Archivos listos que hay directamente en la carpeta. Solo en el árbol. }
     MediaPage:
       allOf:
         - $ref: '#/components/schemas/CursorPage'

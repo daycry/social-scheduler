@@ -107,3 +107,33 @@ test('sin clasificar permite borrar y añadir a la marca en lote', function () {
     ($this->batch)('move', [$a], ['scope' => 'unclassified', 'parent_id' => null])->assertUnprocessable();
     expect($a->fresh())->not->toBeNull()->and($foreign->fresh())->not->toBeNull();
 });
+
+test('cada uso enlaza a la página donde se cambia y las publicaciones llevan estado y fecha', function () {
+    $file = ($this->file)();
+    foreach (['template', 'smartlink', 'avatar', 'site'] as $case) {
+        ($this->use[$case])($file);
+    }
+    $post = Post::factory()->for($this->user)->for($this->brand)->create(['status' => PostStatus::Scheduled, 'scheduled_at' => '2026-12-24 10:00:00']);
+    $post->media()->attach($file->id, ['position' => 0]);
+    $uses = collect($this->getJson("{$this->url}/{$file->uuid}/uses")->assertOk()->json('uses'))->keyBy('type');
+
+    expect($uses['post'])->toMatchArray(['url' => "/posts/{$post->uuid}/edit", 'status' => PostStatus::Scheduled->value, 'date' => '2026-12-24T10:00:00+00:00'])
+        ->and($uses['site']['url'])->toBe('/sites/'.Site::query()->value('uuid'))->and($uses['avatar']['url'])->toBe("/brands/{$this->brand->uuid}/edit")
+        ->and($uses['smartlink']['url'])->toBe('/smartlinks?brand='.$this->brand->uuid)->and($uses['template']['url'])->toBe("/brands/{$this->brand->uuid}/posts/create");
+    foreach ($uses as $use) {
+        $this->get($use['url'])->assertOk();
+    }
+});
+
+test('el árbol cuenta los archivos de cada carpeta y cualquier archivo propio se descarga', function () {
+    $folder = $this->postJson($this->url.'/actions', ['action' => 'create_folder', 'name' => 'Logos', 'parent_id' => null])->assertOk()->json('id');
+    $file = ($this->file)();
+    Storage::disk('local')->put($file->path, 'bytes');
+    $this->postJson($this->url.'/actions', ['action' => 'move_media', 'media_id' => $file->uuid, 'parent_id' => $folder])->assertOk();
+    $page = $this->getJson($this->url.'?folder_id='.$folder)->assertOk();
+
+    expect($page->json('folders'))->toBe([['id' => $folder, 'name' => 'Logos', 'parent_id' => null, 'files' => 1]])
+        ->and($page->json('media.0.created_at'))->toBe($file->created_at->toIso8601String());
+    $this->get($page->json('media.0.download_url'))->assertOk()->assertDownload($file->original_name);
+    $this->actingAs(User::factory()->create())->get($page->json('media.0.download_url'))->assertNotFound();
+});

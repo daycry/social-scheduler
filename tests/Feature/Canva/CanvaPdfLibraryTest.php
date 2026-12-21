@@ -103,13 +103,6 @@ test('el PDF se puede ver y descargar solo por su dueño; la descarga fuerza el 
     $this->actingAs(User::factory()->create())->get($media['download_url'])->assertNotFound();
 });
 
-test('una imagen no lleva enlace de descarga y la descarga de una que no es PDF no existe', function () {
-    $image = MediaAsset::factory()->for($this->user)->create();
-
-    expect($image->toPublicArray())->not->toHaveKey('download_url');
-    $this->actingAs($this->user)->get(route('media.download', $image))->assertNotFound();
-});
-
 test('un PDF no se ofrece como media publicable: ni en el selector del compositor, ni en la lista MCP, ni al subirlo desde el compositor', function () {
     canvaPdfExport();
     $pdfId = canvaExportPdf($this)['media'][0]['id'];

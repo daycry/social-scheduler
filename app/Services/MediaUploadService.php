@@ -715,7 +715,7 @@ class MediaUploadService
             }
         }
 
-        throw new InvalidArgumentException('Tipo de fichero no admitido. Usa JPG, PNG, WebP, MP4 o MOV.');
+        throw new InvalidArgumentException('Tipo de archivo no admitido. Usa JPG, PNG, WebP, MP4 o MOV'.($allowAudio ? ', MP3, WAV, M4A, AAC u OGG' : '').($allowDocument ? ', o un PDF' : '').'.');
     }
 
     public function extensionFor(string $mime): string

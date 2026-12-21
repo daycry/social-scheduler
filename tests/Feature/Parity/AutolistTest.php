@@ -397,6 +397,28 @@ test('Autolistas: una franja omitida por su contenido se avisa y su motivo se ve
         ->assertInertia(fn ($page) => $page->where('autolists.0.skipped.0.reason', $skipped[0]['reason']));
 });
 
+test('Autolistas: el mismo motivo de franja omitida no se avisa cada día; uno distinto, sí', function () {
+    Notification::fake();
+    $list = autolistMake(recycle: true, slots: array_map(fn (int $day) => ['day' => $day, 'time' => '10:00'], range(1, 7)));
+    $item = $this->svc->addItem($this->user, $list, null, 'Roto', [$this->image->id]);
+    $this->svc->addItem($this->user, $list, null, 'Bueno', [$this->image->id]);
+    $item->forceFill(['text' => str_repeat('a', 3000)])->save();
+    $notices = fn (): int => Notification::sent($this->user, AutolistGenerationFailed::class)->count();
+
+    foreach (range(0, 4) as $day) {
+        Carbon::setTestNow('2026-11-0'.(1 + $day).' 12:00:00');
+        $this->svc->generate($list->fresh(), 1);
+    }
+    expect(AutolistSlot::withoutUserScope()->whereNotNull('skipped_reason')->count())->toBeGreaterThan(1)->and($notices())->toBe(1);
+
+    $item->forceFill(['text' => 'Corto', 'media' => []])->save();
+    foreach (range(5, 7) as $day) {
+        Carbon::setTestNow('2026-11-0'.(1 + $day).' 12:00:00');
+        $this->svc->generate($list->fresh(), 1);
+    }
+    expect($notices())->toBe(2);
+});
+
 test('Autolistas: un error de base de datos al rellenar una franja no se da por franja existente (N-BE-13)', function () {
     $list = autolistMake();
     $this->svc->addItem($this->user, $list, null, 'Uno', [$this->image->id]);

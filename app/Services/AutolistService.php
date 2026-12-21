@@ -52,6 +52,9 @@ class AutolistService
 
     private const SKIPPED_VISIBLE_DAYS = 7;
 
+    /** Dias durante los que un motivo de franja omitida ya avisado no se repite. */
+    private const NOTICE_DAYS = 30;
+
     /** Margen minimo (min) entre ahora y una franja generada. */
     private const LEAD_MINUTES = 5;
 
@@ -269,9 +272,9 @@ class AutolistService
         }
 
         $blocked = $this->unusableTarget($autolist);
-        $skippedReason = null;
+        $lastSlotId = (int) AutolistSlot::withoutUserScope()->where('autolist_id', $autolist->id)->max('id');
         foreach ($this->upcomingSlots($autolist, $brand, $days, $now) as $at) {
-            $outcome = $this->fillSlot($autolist->id, $user, $brand, $at, $blocked !== null, $skippedReason);
+            $outcome = $this->fillSlot($autolist->id, $user, $brand, $at, $blocked !== null);
             if ($outcome === null) {
                 break; // cola agotada (sin reciclado): no hay mas contenido
             }
@@ -284,26 +287,32 @@ class AutolistService
             }
         }
 
-        $this->notifyProblems($autolist, $user, $brand, $result, $skippedReason);
+        $this->notifyProblems($autolist, $user, $brand, $result, $lastSlotId);
         $autolist->forceFill(['last_generated_at' => $now, 'last_error' => $result['blocked'] ?? null])->save();
 
         return $result;
     }
 
     /**
-     * Avisa de lo que el usuario tiene que arreglar: la lista parada (solo cuando el motivo es nuevo, como en las series) y las franjas omitidas
-     * por su contenido (cada franja se procesa una sola vez, asi que el aviso no se repite).
+     * Avisa de lo que el usuario tiene que arreglar, solo cuando el motivo es nuevo: la lista parada (como en las series) y las franjas omitidas
+     * por su contenido (nuevo = no visto en los ultimos `NOTICE_DAYS`: en una lista con reciclado el mismo elemento vuelve una y otra vez).
      *
      * @param  array{created: int, skipped: int, blocked?: string}  $result
+     * @param  int  $lastSlotId  ultima franja registrada antes de esta pasada
      */
-    private function notifyProblems(Autolist $autolist, User $user, Brand $brand, array $result, ?string $skippedReason): void
+    private function notifyProblems(Autolist $autolist, User $user, Brand $brand, array $result, int $lastSlotId): void
     {
         $messages = [];
         if (isset($result['blocked']) && $result['blocked'] !== $autolist->last_error) {
             $messages[] = $result['blocked'];
         }
         if ($result['skipped'] > 0) {
-            $messages[] = ($result['skipped'] === 1 ? 'Se ha omitido una franja' : "Se han omitido {$result['skipped']} franjas").' por su contenido: '.$skippedReason;
+            $skipped = AutolistSlot::withoutUserScope()->where('autolist_id', $autolist->id)->whereNotNull('skipped_reason');
+            $known = (clone $skipped)->where('id', '<=', $lastSlotId)->where('created_at', '>=', now()->subDays(self::NOTICE_DAYS))->distinct()->pluck('skipped_reason');
+            $new = $skipped->where('id', '>', $lastSlotId)->orderBy('id')->pluck('skipped_reason')->diff($known);
+            if ($new->isNotEmpty()) {
+                $messages[] = ($new->count() === 1 ? 'Se ha omitido una franja' : "Se han omitido {$new->count()} franjas").' por su contenido: '.$new->unique()->implode(' ');
+            }
         }
         foreach ($messages as $message) {
             $user->notify(new AutolistGenerationFailed($brand->uuid, (string) $brand->name, (string) $autolist->name, $message));
@@ -447,14 +456,14 @@ class AutolistService
     }
 
     /** @return 'created'|'skipped'|'existing'|'deferred'|'blocked'|null null = cola agotada */
-    private function fillSlot(int $autolistId, User $user, Brand $brand, CarbonImmutable $at, bool $blocked, ?string &$skippedReason): ?string
+    private function fillSlot(int $autolistId, User $user, Brand $brand, CarbonImmutable $at, bool $blocked): ?string
     {
         $local = $at->setTimezone($brand->timezone ?: 'UTC');
         $localDate = $local->format('Y-m-d');
         $localTime = $local->format('H:i');
 
         try {
-            return DB::transaction(function () use ($autolistId, $user, $brand, $at, $localDate, $localTime, $blocked, &$skippedReason) {
+            return DB::transaction(function () use ($autolistId, $user, $brand, $at, $localDate, $localTime, $blocked) {
                 // Bloquea la lista: dos ejecuciones simultaneas no se pisan el cursor.
                 $autolist = Autolist::withoutUserScope()->lockForUpdate()->findOrFail($autolistId);
 
@@ -494,7 +503,6 @@ class AutolistService
                 } catch (PostValidationException $e) {
                     // Contenido no valido (media borrada, texto largo...): se omite la franja (queda registrada) y la cola avanza.
                     $slot->skipped_reason = mb_substr(collect($e->errors())->flatten()->implode(' '), 0, 255);
-                    $skippedReason ??= $slot->skipped_reason;
                     $outcome = 'skipped';
                 }
                 $slot->save();

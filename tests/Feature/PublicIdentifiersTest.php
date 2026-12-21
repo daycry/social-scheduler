@@ -13,8 +13,10 @@ use App\Models\PostTarget;
 use App\Models\Report;
 use App\Models\SavedText;
 use App\Models\SocialAccount;
+use App\Models\Studio\Design;
 use App\Models\Studio\DesignExport;
 use App\Models\Studio\StudioAiJob;
+use App\Models\Studio\StudioBulkRun;
 use App\Models\Studio\StudioDataset;
 use App\Models\Studio\StudioDatasetRevision;
 use App\Models\Studio\StudioFont;
@@ -155,6 +157,8 @@ test('public identifiers cover the MCP read catalogue and every API v1 GET route
     $ai = StudioAiJob::create($scope + ['kind' => 'generate', 'prompt' => 'Sample', 'provider' => 'openai', 'model' => 'fixture', 'fingerprint' => str_repeat('a', 64), 'status' => 'ready', 'output_media_ids' => [$asset->uuid]]);
     $image = StudioImageJob::create($scope + ['operation' => 'remove_background', 'source_media_id' => $asset->id,
         'output_media_id' => $asset->id, 'model' => 'fixture', 'model_path' => 'fixture', 'model_sha256' => str_repeat('a', 64), 'input_sha256' => str_repeat('a', 64), 'status' => 'ready']);
+    $poster = $studio->create($this->user, $this->brand, ['name' => 'UUID Poster', 'document' => StudioDocument::blank()]);
+    $bulk = bulkRunFixture($scope, $poster);
     Process::fake(function ($process) use ($asset, $font) {
         $input = json_decode($process->input, true, flags: JSON_THROW_ON_ERROR);
         expect(array_column($input['assets'], 'id'))->toBe([$asset->uuid])
@@ -173,7 +177,7 @@ test('public identifiers cover the MCP read catalogue and every API v1 GET route
         array_push($tools, ...$page['tools']);
         $cursor = $page['nextCursor'] ?? null;
     } while ($cursor !== null);
-    expect(array_unique(array_column($tools, 'name')))->toHaveCount(67);
+    expect(array_unique(array_column($tools, 'name')))->toHaveCount(68);
     foreach ($tools as $tool) {
         assertModelUuidSchema($tool['inputSchema'], $tool['name']);
     }
@@ -214,6 +218,7 @@ test('public identifiers cover the MCP read catalogue and every API v1 GET route
         'manage_design_collaboration' => array_map(fn ($action) => ['action' => $action, 'design_id' => $design->uuid], ['list_shares', 'list_links', 'list_comments', 'list_versions']),
         'manage_design_export' => [['action' => 'get', 'export_id' => $export->uuid]],
         'manage_design_folder' => [$brandArg + ['action' => 'list']],
+        'batch_designs' => [['action' => 'slots', 'design_id' => $poster->uuid], $brandArg + ['action' => 'list'], ['action' => 'get', 'run_id' => $bulk->uuid]],
         'manage_post_series' => [['action' => 'list'], ['action' => 'get', 'series_id' => $series->uuid]],
         'manage_saved_texts' => [['action' => 'list']],
         'manage_site' => [$brandArg + ['action' => 'list'], ['action' => 'get_url', 'site_id' => $site->uuid]],
@@ -250,7 +255,7 @@ test('public identifiers cover the MCP read catalogue and every API v1 GET route
 
     $modelParams = ['brand' => $this->brand->uuid, 'post' => $post->uuid, 'site' => $site->uuid, 'series' => $series->uuid,
         'report' => $report->uuid, 'asset' => $asset->uuid, 'media' => $asset->uuid, 'font' => $font->uuid,
-        'design' => $design->uuid, 'export' => $export->uuid, 'dataset' => $dataset->uuid, 'template' => 'BT123abcdef'];
+        'design' => $design->uuid, 'export' => $export->uuid, 'dataset' => $dataset->uuid, 'template' => 'BT123abcdef', 'run' => $bulk->uuid];
     $overrides = [
         'api.studio.audio.show' => ['media' => $audio->uuid],
         'api.studio.ai-jobs.show' => ['job' => $ai->uuid],
@@ -281,11 +286,23 @@ test('public identifiers cover the MCP read catalogue and every API v1 GET route
     }
 });
 
+function bulkRunFixture(array $scope, Design $design): StudioBulkRun
+{
+    $run = StudioBulkRun::create($scope + ['design_id' => $design->id, 'design_revision' => 1, 'name' => 'UUID Run', 'request_key' => 'uuid-run', 'request_hash' => str_repeat('a', 64), 'status' => 'completed',
+        'document' => $design->document, 'columns' => ['Label'], 'mapping' => ['slots' => [], 'name_column' => 'Label']]);
+    $run->items()->create(['position' => 1, 'values' => ['First'], 'status' => 'ready', 'design_id' => $design->id]);
+
+    return $run;
+}
+
 function assertModelUuidSchema(array $schema, string $tool, string $path = ''): void
 {
     $foreign = ['audio_id', 'element_id', 'page_id'];
     if ($tool === 'manage_canva') {
         array_push($foreign, 'design_id', 'template_id');
+    }
+    if ($tool === 'batch_designs') {
+        $foreign[] = 'pinterest_board_id';
     }
     foreach ($schema['properties'] ?? [] as $field => $property) {
         $key = $path.$field;
@@ -370,6 +387,7 @@ test('public identifiers cover the props of authenticated Inertia GET routes', f
         'blocks' => [['type' => 'link', 'label' => 'Example', 'url' => 'https://example.test']]]);
     $design = app(StudioService::class)->create($this->user, $this->brand, ['name' => 'UUID Design', 'document' => StudioDocument::blank()]);
     $fixtures = [
+        'run' => bulkRunFixture($scope, $design)->uuid,
         'brand' => $this->brand->uuid,
         'network' => 'instagram',
         'id' => $campaign->uuid,

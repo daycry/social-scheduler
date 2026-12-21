@@ -385,7 +385,7 @@ test('tools/list incluye las herramientas nuevas y pagina el catalogo completo',
     } while ($cursor !== null);
 
     expect($sizes)->toBe([30, 30, 7]);
-    expect($names)->toHaveCount(67)->and($names->unique())->toHaveCount(67)->and($names)->toContain('manage_resources')
+    expect($names)->toHaveCount(68)->and($names->unique())->toHaveCount(68)->and($names)->toContain('manage_resources')
         ->toContain('manage_smartlink', 'get_ads', 'manage_autolist', 'manage_competitor', 'manage_saved_texts', 'get_composer_presets', 'manage_trash', 'triage_comments', 'preview_design');
 });
 

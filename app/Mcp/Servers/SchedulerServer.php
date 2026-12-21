@@ -5,6 +5,7 @@ namespace App\Mcp\Servers;
 use App\Mcp\Tools\AddCommentNote;
 use App\Mcp\Tools\ApprovePost;
 use App\Mcp\Tools\AttachDesignAsset;
+use App\Mcp\Tools\BatchDesigns;
 use App\Mcp\Tools\BatchPosts;
 use App\Mcp\Tools\CancelPost;
 use App\Mcp\Tools\CompareCompetitors;
@@ -89,7 +90,7 @@ class SchedulerServer extends Server
         .'Usa preview_design para revisar la página guardada o una exportación lista. Actualiza con la revisión de get_design. Ante un 409, recarga y concilia los cambios. En v2 conserva timeline, transiciones y datos temporales de las capas. '
         .'Registra recursos listos con attach_design_asset y usa el UUID del recurso en asset_id dentro del documento. Para imágenes y vídeo, usa import_media_from_url y luego list_media hasta listo. Para fuentes y audio remotos, prefiere import_url de manage_studio_font y manage_studio_audio. Con tickets binarios, envía las peticiones a URLs de almacenamiento sin Bearer. '
         .'Para texto, fontWeight acepta enteros de 100-900 en pasos de 100. Usa las familias del kit o de la biblioteca incluida. font_id indica el UUID de una cara privada. En el kit, alinea font_ids con fonts. '
-        .'export_design encola el render. Consulta manage_design_export hasta ready o failed. La acción post crea un borrador y exige designs:write y posts:write. Usa process_studio_image para quitar fondos. La generación de imágenes requiere designs:ai. Canva tiene su propia conexión y permisos canva:read/canva:write. '
+        .'export_design encola el render. Consulta manage_design_export hasta ready o failed. La acción post crea un borrador y exige designs:write y posts:write. batch_designs crea un diseño (y un borrador con fecha propuesta) por fila de una tabla: slots, preview, create y get. Usa process_studio_image para quitar fondos. La generación de imágenes requiere designs:ai. Canva tiene su propia conexión y permisos canva:read/canva:write. '
         .'manage_smartlink (get, save, stats; smartlinks:read / smartlinks:write) gestiona el microsite de enlaces de la marca; get_ads (stats:read) lee Meta Ads sin modificar nada; manage_autolist gestiona las colas de contenido con franjas semanales; manage_competitor da de alta y baja competidores; manage_saved_texts gestiona los textos guardados (fragmentos y hashtags); get_composer_presets lee los interruptores recordados por marca y red; manage_trash lista, restaura y elimina para siempre las publicaciones de la papelera (lectura posts:read, cambios posts:write); triage_comments tambien oculta y muestra comentarios de {hide_networks} (hide, unhide). Los listados nuevos se paginan con limit y cursor (next_cursor). tools/list devuelve 30 herramientas por defecto. Envía nextCursor como cursor y acumula las páginas hasta el final. Los modelos se identifican con UUID en id, *_id y *_ids. Solo ves y modificas los datos del usuario dueno de la API key.';
 
     protected function boot(): void
@@ -142,6 +143,7 @@ class SchedulerServer extends Server
         AttachDesignAsset::class,
         ManageDesign::class,
         ManageDesignExport::class,
+        BatchDesigns::class,
         ManageDesignFolder::class,
         ManageStudioFont::class,
         ProcessStudioImage::class,

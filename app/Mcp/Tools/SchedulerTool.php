@@ -73,7 +73,7 @@ abstract class SchedulerTool extends Tool
         $audit = app(AuditLog::class);
         $user = $request->user();
         $action = $this->name();
-        $resourceId = collect($request->only(['post_id', 'report_id', 'design_id', 'export_id', 'dataset_id', 'comment_id', 'font_id', 'media_id', 'job_id', 'site_id', 'series_id', 'brand_id']))
+        $resourceId = collect($request->only(['post_id', 'report_id', 'design_id', 'export_id', 'dataset_id', 'comment_id', 'font_id', 'media_id', 'job_id', 'site_id', 'series_id', 'run_id', 'brand_id']))
             ->first(fn ($value) => Str::isUuid($value));
 
         if (! $user instanceof User) {

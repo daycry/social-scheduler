@@ -9,8 +9,8 @@ use App\Connectors\Data\RefreshResult;
 use App\Connectors\Exceptions\ConnectorException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Network;
+use App\Connectors\Support\OAuth2Tokens;
 use App\Models\SocialAccount;
-use Carbon\CarbonImmutable;
 
 /**
  * Conector de LinkedIn (T-18): OAuth 2.0 de tres patas (`/oauth/v2/authorization` + `/oauth/v2/accessToken`). Un mismo login ofrece el
@@ -86,8 +86,8 @@ class LinkedInConnector implements OAuthConnector, PerAccountRefreshMargin
         $common = [
             'accessToken' => $access,
             'refreshToken' => ! empty($token['refresh_token']) ? (string) $token['refresh_token'] : null,
-            'tokenExpiresAt' => $this->expiry($token['expires_in'] ?? null),
-            'refreshExpiresAt' => $this->expiry($token['refresh_token_expires_in'] ?? null),
+            'tokenExpiresAt' => OAuth2Tokens::expiresAt($token['expires_in'] ?? null),
+            'refreshExpiresAt' => OAuth2Tokens::expiresAt($token['refresh_token_expires_in'] ?? null),
             'scopes' => $scopes,
         ];
 
@@ -147,8 +147,8 @@ class LinkedInConnector implements OAuthConnector, PerAccountRefreshMargin
         return new RefreshResult(
             accessToken: (string) $data['access_token'],
             refreshToken: ! empty($data['refresh_token']) ? (string) $data['refresh_token'] : null,
-            tokenExpiresAt: $this->expiry($data['expires_in'] ?? null) ?? $account->token_expires_at,
-            refreshExpiresAt: $this->expiry($data['refresh_token_expires_in'] ?? null),
+            tokenExpiresAt: OAuth2Tokens::expiresAt($data['expires_in'] ?? null) ?? $account->token_expires_at,
+            refreshExpiresAt: OAuth2Tokens::expiresAt($data['refresh_token_expires_in'] ?? null),
         );
     }
 
@@ -191,10 +191,5 @@ class LinkedInConnector implements OAuthConnector, PerAccountRefreshMargin
         }
 
         return $pages;
-    }
-
-    private function expiry(mixed $seconds): ?CarbonImmutable
-    {
-        return is_numeric($seconds) && (int) $seconds > 0 ? CarbonImmutable::now()->addSeconds((int) $seconds) : null;
     }
 }

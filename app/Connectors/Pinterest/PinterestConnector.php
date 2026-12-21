@@ -8,8 +8,8 @@ use App\Connectors\Data\RefreshResult;
 use App\Connectors\Exceptions\ConnectorException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Network;
+use App\Connectors\Support\OAuth2Tokens;
 use App\Models\SocialAccount;
-use Carbon\CarbonImmutable;
 
 /**
  * Conector de Pinterest (T-18, API v5): OAuth 2.0 con codigo (`/oauth/` + `POST /v5/oauth/token` con Basic). El acceso dura ~30 dias y el
@@ -84,8 +84,8 @@ class PinterestConnector implements OAuthConnector
             username: $username,
             accessToken: $access,
             refreshToken: ! empty($token['refresh_token']) ? (string) $token['refresh_token'] : null,
-            tokenExpiresAt: $this->expiry($token['expires_in'] ?? null),
-            refreshExpiresAt: $this->expiry($token['refresh_token_expires_in'] ?? null),
+            tokenExpiresAt: OAuth2Tokens::expiresAt($token['expires_in'] ?? null),
+            refreshExpiresAt: OAuth2Tokens::expiresAt($token['refresh_token_expires_in'] ?? null),
             scopes: $scopes,
             meta: $this->boardsMeta($access),
         )];
@@ -111,8 +111,8 @@ class PinterestConnector implements OAuthConnector
         return new RefreshResult(
             accessToken: (string) $data['access_token'],
             refreshToken: ! empty($data['refresh_token']) ? (string) $data['refresh_token'] : null,
-            tokenExpiresAt: $this->expiry($data['expires_in'] ?? null) ?? $account->token_expires_at,
-            refreshExpiresAt: $this->expiry($data['refresh_token_expires_in'] ?? null),
+            tokenExpiresAt: OAuth2Tokens::expiresAt($data['expires_in'] ?? null) ?? $account->token_expires_at,
+            refreshExpiresAt: OAuth2Tokens::expiresAt($data['refresh_token_expires_in'] ?? null),
         );
     }
 
@@ -186,10 +186,5 @@ class PinterestConnector implements OAuthConnector
         }
 
         return ['boards' => array_values($boards), 'partial' => $partial];
-    }
-
-    private function expiry(mixed $seconds): ?CarbonImmutable
-    {
-        return is_numeric($seconds) && (int) $seconds > 0 ? CarbonImmutable::now()->addSeconds((int) $seconds) : null;
     }
 }

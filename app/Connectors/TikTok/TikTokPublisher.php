@@ -13,6 +13,7 @@ use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Exceptions\TransientPublishException;
 use App\Connectors\Network;
 use App\Connectors\Support\MediaChunkReader;
+use App\Connectors\Support\TrustedUrl;
 use App\Connectors\Support\UploadPassBudget;
 use App\Enums\ContentType;
 use App\Models\SocialAccount;
@@ -372,15 +373,7 @@ class TikTokPublisher implements Publisher, StatusPoller
 
     private function assertUploadHost(string $url): void
     {
-        $host = (string) parse_url($url, PHP_URL_HOST);
-        $ok = parse_url($url, PHP_URL_SCHEME) === 'https' && array_filter(
-            (array) config('social.tiktok.upload_hosts', []),
-            fn ($suffix) => $host === $suffix || str_ends_with($host, '.'.$suffix),
-        ) !== [];
-
-        if (! $ok) {
-            throw new PermanentPublishException('TikTok devolvio una URL de subida no valida.', 'url_subida_invalida');
-        }
+        TrustedUrl::assertUpload($url, (array) config('social.tiktok.upload_hosts', []), 'TikTok devolvio una URL de subida no valida.');
     }
 
     // ------------------------------------------------------------------ fotos

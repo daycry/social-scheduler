@@ -18,11 +18,11 @@ use App\Connectors\Exceptions\TransientPublishException;
 use App\Connectors\Exceptions\UnverifiablePublishException;
 use App\Connectors\Network;
 use App\Connectors\Support\MediaChunkReader;
+use App\Connectors\Support\MediaFile;
 use App\Connectors\Support\UploadPassBudget;
 use App\Enums\ContentType;
 use App\Models\SocialAccount;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * Publicacion en LinkedIn (T-18) con la Posts API (`POST /rest/posts`): texto, una imagen, varias imagenes (`multiImage`, 2 a 20) y video.
@@ -306,12 +306,12 @@ class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
 
     private function uploadImage(PublishMedia $media, string $author, string $token): string
     {
-        $this->assertReadable($media);
+        $bytes = MediaFile::bytes($media->disk, $media->path, 'La imagen no esta disponible en el almacenamiento para subirla a LinkedIn.');
         $init = $this->client->api('POST', 'rest/images', $token, ['initializeUploadRequest' => ['owner' => $author]], ['action' => 'initializeUpload'])->json('value') ?? [];
         if (empty($init['uploadUrl']) || empty($init['image'])) {
             throw new PermanentPublishException('LinkedIn no devolvio donde subir la imagen.', 'sin_subida');
         }
-        $this->client->upload((string) $init['uploadUrl'], (string) Storage::disk($media->disk)->get($media->path), $token);
+        $this->client->upload((string) $init['uploadUrl'], $bytes, $token);
 
         return (string) $init['image'];
     }
@@ -325,7 +325,6 @@ class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
     private function uploadVideo(PublishRequest $request, string $author, string $token): array
     {
         $media = $request->media[0];
-        $this->assertReadable($media);
         $this->pass->begin($request->budget()->startedAt);
 
         try {
@@ -351,7 +350,7 @@ class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
         // Portada propia del destino (T-34): `uploadThumbnail` devuelve `thumbnailUploadUrl`; sin portada LinkedIn genera la miniatura.
         $cover = $request->media[0]->cover;
         if ($cover !== null) {
-            $this->assertReadable($cover);
+            $this->coverBytes($cover); // si no se puede leer, se falla antes de abrir la subida
         }
         $init = $this->client->api('POST', 'rest/videos', $token, ['initializeUploadRequest' => [
             'owner' => $author, 'fileSizeBytes' => $reader->size, 'uploadCaptions' => false, 'uploadThumbnail' => $cover !== null,
@@ -404,7 +403,7 @@ class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
             if ($cover === null) {
                 throw new PermanentPublishException('La portada cambió durante la subida a LinkedIn; reprograma la publicación.', 'media_invalida');
             }
-            $this->client->upload($upload['cover_url'], (string) Storage::disk($cover->disk)->get($cover->path), $token, ['media-type-family' => 'STILLIMAGE'], $this->pass->callTimeout($cap));
+            $this->client->upload($upload['cover_url'], $this->coverBytes($cover), $token, ['media-type-family' => 'STILLIMAGE'], $this->pass->callTimeout($cap));
             $upload['cover_url'] = null;
             $this->saveUpload($request, $upload);
         }
@@ -461,10 +460,8 @@ class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
         return ['phase' => 'uploading', 'linkedin_upload' => $upload];
     }
 
-    private function assertReadable(PublishMedia $media): void
+    private function coverBytes(PublishMedia $cover): string
     {
-        if ($media->disk === null || $media->path === null || ! Storage::disk($media->disk)->exists($media->path)) {
-            throw new PermanentPublishException('La media no esta disponible en el almacenamiento para subirla a LinkedIn.', 'media_no_disponible');
-        }
+        return MediaFile::bytes($cover->disk, $cover->path, 'La portada no esta disponible en el almacenamiento para subirla a LinkedIn.');
     }
 }

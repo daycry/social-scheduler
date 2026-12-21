@@ -9,9 +9,10 @@ use App\Connectors\Data\RefreshResult;
 use App\Connectors\Exceptions\ConnectorException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Network;
+use App\Connectors\Support\OAuth2Tokens;
 use App\Models\SocialAccount;
-use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -99,7 +100,7 @@ class GoogleConnector implements OAuthConnector, RevokesAccessToken
             throw new ConnectorException('La cuenta de Google no tiene ningún canal de YouTube. Crea un canal y vuelve a conectar.');
         }
 
-        $expiresAt = $this->expiry($token);
+        $expiresAt = OAuth2Tokens::expiresAt($token['expires_in'] ?? null);
 
         return array_map(fn (array $channel) => new ConnectionCandidate(
             network: Network::YouTube,
@@ -129,7 +130,7 @@ class GoogleConnector implements OAuthConnector, RevokesAccessToken
         return new RefreshResult(
             accessToken: $token['access_token'],
             refreshToken: $token['refresh_token'] ?? null,
-            tokenExpiresAt: $this->expiry($token),
+            tokenExpiresAt: OAuth2Tokens::expiresAt($token['expires_in'] ?? null) ?? $account->token_expires_at,
         );
     }
 
@@ -159,47 +160,22 @@ class GoogleConnector implements OAuthConnector, RevokesAccessToken
      *
      * @return array<string, mixed>
      */
-    private function token(array $form): array
+    private function token(#[\SensitiveParameter] array $form): array
     {
-        try {
-            $response = Http::timeout($this->timeout())->asForm()->acceptJson()->post(self::TOKEN_URL, $form);
-        } catch (ConnectionException) {
-            throw new ConnectorException('No se pudo contactar con Google. Se reintentara mas tarde.');
-        }
+        return OAuth2Tokens::request(
+            Network::YouTube,
+            fn (PendingRequest $http) => $http->asForm()->post(self::TOKEN_URL, $form),
+            function (Response $response, array $json) use ($form): ConnectorException {
+                $error = (string) ($json['error'] ?? '');
 
-        if ($form['grant_type'] === 'refresh_token' && $response->status() === 400 && $response->json('error') === 'invalid_grant') {
-            throw new YouTubeGrantRevoked('Google ha rechazado el token de renovación (invalid_grant). Reconecta el canal.');
-        }
-
-        return $this->parse($response);
-    }
-
-    /** @return array<string, mixed> */
-    private function parse(Response $response): array
-    {
-        $json = $response->json() ?? [];
-
-        if ($response->successful() && ! empty($json['access_token'])) {
-            return $json;
-        }
-
-        $error = (string) ($json['error'] ?? '');
-        Log::warning('google.token_error', ['status' => $response->status(), 'error' => $error]);
-
-        if ($error === 'invalid_grant' || $error === 'invalid_token' || $error === 'unauthorized_client') {
-            throw new ReconnectRequiredException('Google rechazo la renovacion ('.$error.'): el acceso fue revocado o caduco. Reconecta el canal.');
-        }
-
-        if ($response->serverError()) {
-            throw new ConnectorException('Google no esta disponible temporalmente.');
-        }
-
-        throw new ConnectorException('Google devolvio un error al autorizar'.($error !== '' ? ' ('.$error.')' : '').'. Revisa la configuracion de credenciales y la URI de redireccion.');
-    }
-
-    private function expiry(array $token): ?CarbonImmutable
-    {
-        return isset($token['expires_in']) ? CarbonImmutable::now()->addSeconds((int) $token['expires_in']) : null;
+                return match (true) {
+                    $form['grant_type'] === 'refresh_token' && $response->status() === 400 && $error === 'invalid_grant' => new YouTubeGrantRevoked('Google ha rechazado el token de renovación (invalid_grant). Reconecta el canal.'),
+                    in_array($error, ['invalid_grant', 'invalid_token', 'unauthorized_client'], true) => new ReconnectRequiredException('Google rechazo la renovacion ('.$error.'): el acceso fue revocado o caduco. Reconecta el canal.'),
+                    $response->serverError() => new ConnectorException('Google no esta disponible temporalmente.'),
+                    default => new ConnectorException('Google devolvio un error al autorizar'.($error !== '' ? ' ('.$error.')' : '').'. Revisa la configuracion de credenciales y la URI de redireccion.'),
+                };
+            },
+        );
     }
 
     private function timeout(): int

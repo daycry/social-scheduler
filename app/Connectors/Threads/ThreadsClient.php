@@ -7,6 +7,8 @@ use App\Connectors\Exceptions\PermanentPublishException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Exceptions\TransientPublishException;
 use App\Connectors\Meta\GraphErrors;
+use App\Connectors\Network;
+use App\Connectors\Support\OAuth2Tokens;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -60,43 +62,32 @@ class ThreadsClient
 
     /**
      * Intercambio de tokens, sin version (`oauth/access_token`, `access_token`, `refresh_access_token`). Los fallos son
-     * `ConnectorException` con un mensaje apto para el usuario.
+     * `ConnectorException` con un mensaje apto para el usuario; `$missing` es el de una respuesta correcta que no trae token.
      *
      * @return array<string, mixed>
      */
-    public function exchange(string $method, string $path, array $params): array
+    public function exchange(string $method, string $path, #[\SensitiveParameter] array $params, string $missing): array
     {
-        try {
-            $http = $this->http();
-            $response = strtoupper($method) === 'POST'
-                ? $http->asForm()->post($this->base().'/'.ltrim($path, '/'), $params)
-                : $http->get($this->base().'/'.ltrim($path, '/'), $params);
-        } catch (ConnectionException) {
-            throw new ConnectorException('No se pudo contactar con Threads. Se reintentara mas tarde.');
-        }
+        $url = $this->base().'/'.ltrim($path, '/');
 
-        $json = $response->json() ?? [];
+        return OAuth2Tokens::request(
+            Network::Threads,
+            fn (PendingRequest $http) => strtoupper($method) === 'POST' ? $http->asForm()->post($url, $params) : $http->get($url, $params),
+            function (Response $response, array $json) use ($missing): ConnectorException {
+                if ($response->successful() && ! isset($json['error']) && ! isset($json['error_type'])) {
+                    return new ConnectorException($missing);
+                }
 
-        if ($response->successful() && ! isset($json['error']) && ! isset($json['error_type'])) {
-            return $json;
-        }
+                [$code, , $message] = $this->errorOf($json);
 
-        [$code, $sub, $message] = $this->errorOf($json);
-        Log::warning('threads.oauth_error', ['status' => $response->status(), 'code' => $code, 'subcode' => $sub]);
-
-        if (GraphErrors::needsReconnect($code) || $response->status() === 401) {
-            throw new ReconnectRequiredException('Threads rechazo las credenciales ('.$message.'). Reconecta la cuenta.');
-        }
-
-        if ($response->serverError() || $response->status() === 429 || GraphErrors::isRateLimit($code)) {
-            throw new ConnectorException('Threads no esta disponible temporalmente ('.$message.').');
-        }
-
-        if (self::looksLikeNotTester($message)) {
-            throw new ConnectorException(self::NOT_TESTER_MESSAGE);
-        }
-
-        throw new ConnectorException('Threads rechazo la conexion: '.$message);
+                return match (true) {
+                    GraphErrors::needsReconnect($code), $response->status() === 401 => new ReconnectRequiredException('Threads rechazo las credenciales ('.$message.'). Reconecta la cuenta.'),
+                    $response->serverError(), $response->status() === 429, GraphErrors::isRateLimit($code) => new ConnectorException('Threads no esta disponible temporalmente ('.$message.').'),
+                    self::looksLikeNotTester($message) => new ConnectorException(self::NOT_TESTER_MESSAGE),
+                    default => new ConnectorException('Threads rechazo la conexion: '.$message),
+                };
+            },
+        );
     }
 
     /** @param \Closure(PendingRequest): Response $call */

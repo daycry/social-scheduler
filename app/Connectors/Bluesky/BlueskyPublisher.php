@@ -12,11 +12,11 @@ use App\Connectors\Exceptions\PermanentPublishException;
 use App\Connectors\Exceptions\QuotaExceededException;
 use App\Connectors\Exceptions\TransientPublishException;
 use App\Connectors\Support\MediaChunkReader;
+use App\Connectors\Support\MediaFile;
 use App\Connectors\Support\StepBudget;
 use App\Enums\ContentType;
 use App\Models\SocialAccount;
 use App\Services\Media\ImageDownscaler;
-use Illuminate\Support\Facades\Storage;
 use Throwable;
 
 /**
@@ -345,15 +345,7 @@ class BlueskyPublisher implements FirstCommenter, Publisher, StatusPoller
             throw new PermanentPublishException('La imagen es demasiado grande para Bluesky y no se ha podido reducir.', 'archivo_grande');
         }
 
-        try {
-            $bytes = (string) Storage::disk($fit['disk'])->get($fit['path']);
-        } catch (Throwable) {
-            throw new PermanentPublishException('No se pudo leer una de las imagenes.', 'media_ilegible');
-        }
-
-        if ($bytes === '') {
-            throw new PermanentPublishException('No se pudo leer una de las imagenes.', 'media_ilegible');
-        }
+        $bytes = MediaFile::bytes($fit['disk'], $fit['path'], 'No se pudo leer una de las imagenes.');
 
         $blob = $this->session->call($account, fn (string $token, string $pds) => $this->client->uploadBlob($pds, $token, $bytes, $fit['mime']));
 

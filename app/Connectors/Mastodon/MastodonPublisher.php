@@ -9,12 +9,11 @@ use App\Connectors\Data\PublishResult;
 use App\Connectors\Exceptions\PermanentPublishException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Exceptions\TransientPublishException;
+use App\Connectors\Support\MediaFile;
 use App\Connectors\Support\StepBudget;
 use App\Enums\ContentType;
 use App\Models\SocialAccount;
 use App\Support\TextLength;
-use Illuminate\Support\Facades\Storage;
-use Throwable;
 
 /**
  * Publicacion en Mastodon (T-87): `POST /api/v2/media` por cada imagen (con su texto alternativo como `description`; un 202 se sondea con
@@ -173,14 +172,7 @@ class MastodonPublisher implements Publisher
             throw new PermanentPublishException('Una imagen pesa más de lo que admite tu instancia de Mastodon.', 'archivo_grande');
         }
 
-        try {
-            $bytes = (string) Storage::disk($media->disk)->get($media->path);
-        } catch (Throwable) {
-            throw new PermanentPublishException('No se pudo leer una de las imágenes.', 'media_ilegible');
-        }
-        if ($bytes === '') {
-            throw new PermanentPublishException('No se pudo leer una de las imágenes.', 'media_ilegible');
-        }
+        $bytes = MediaFile::bytes($media->disk, $media->path, 'No se pudo leer una de las imágenes.');
 
         $alt = trim((string) $media->alt);
         if ($limits['description_limit'] !== null) {

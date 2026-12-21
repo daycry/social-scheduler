@@ -8,12 +8,13 @@ use App\Connectors\Data\PublishResult;
 use App\Connectors\Exceptions\PermanentPublishException;
 use App\Connectors\Exceptions\TransientPublishException;
 use App\Connectors\Support\MediaChunkReader;
+use App\Connectors\Support\MediaFile;
+use App\Connectors\Support\TrustedUrl;
 use App\Models\SocialAccount;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * Subida REANUDABLE de un video (`videos.insert` con `uploadType=resumable`): abre la sesion, envia el video en trozos leidos en
@@ -118,11 +119,7 @@ class YouTubeResumableUpload
         }
 
         $location = (string) $response->header('Location');
-        $host = (string) parse_url($location, PHP_URL_HOST);
-
-        if (parse_url($location, PHP_URL_SCHEME) !== 'https' || ! ($host === 'googleapis.com' || str_ends_with($host, '.googleapis.com'))) {
-            throw new PermanentPublishException('YouTube no devolvio una sesion de subida valida.', 'sin_sesion');
-        }
+        TrustedUrl::assertUpload($location, ['googleapis.com'], 'YouTube no devolvio una sesion de subida valida.');
 
         return $location;
     }
@@ -279,15 +276,12 @@ class YouTubeResumableUpload
     private function setThumbnail(SocialAccount $account, PublishRequest $request, string $videoId): void
     {
         $cover = $request->firstMedia()?->cover;
-        if ($cover === null || $cover->disk === null || $cover->path === null) {
+        if ($cover === null) {
             return;
         }
 
         try {
-            $bytes = (string) Storage::disk($cover->disk)->get($cover->path);
-            if ($bytes === '') {
-                throw new \RuntimeException('portada vacia');
-            }
+            $bytes = MediaFile::bytes($cover->disk, $cover->path, 'No se pudo leer la portada.');
             $this->client->quota()->charge((int) config('social.youtube.thumbnail_cost', 50));
             $response = $this->client->uploadRequest($account)
                 ->withBody($bytes, $cover->mime)

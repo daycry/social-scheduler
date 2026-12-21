@@ -10,6 +10,7 @@ use App\Connectors\Data\PublishResult;
 use App\Connectors\Exceptions\PermanentPublishException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Exceptions\TransientPublishException;
+use App\Connectors\Support\MediaFile;
 use App\Connectors\Support\StepBudget;
 use App\Enums\ContentType;
 use App\Models\SocialAccount;
@@ -51,7 +52,7 @@ class PinterestPublisher implements Publisher, StatusPoller
             throw $this->tooBig($max);
         }
         if ($media->disk === null || $media->path === null || ! Storage::disk($media->disk)->exists($media->path)) {
-            throw new PermanentPublishException('El video no esta disponible en el almacenamiento para subirlo a Pinterest.', 'media_no_disponible');
+            throw new PermanentPublishException('El video no esta disponible en el almacenamiento para subirlo a Pinterest.', MediaFile::UNREADABLE);
         }
         $disk = Storage::disk($media->disk);
         $size = (int) $disk->size($media->path);
@@ -199,7 +200,7 @@ class PinterestPublisher implements Publisher, StatusPoller
         // En streaming: el video (hasta `media_specs.types.pinterest_video.video.max_bytes`) nunca se carga entero en memoria.
         $stream = $disk->readStream($media->path);
         if (! is_resource($stream)) {
-            throw new PermanentPublishException('El video no esta disponible en el almacenamiento para subirlo a Pinterest.', 'media_no_disponible');
+            throw new PermanentPublishException('El video no esta disponible en el almacenamiento para subirlo a Pinterest.', MediaFile::UNREADABLE);
         }
         try {
             $this->client->upload($url, $parameters, $stream, $media->mime, $size, $timeout);

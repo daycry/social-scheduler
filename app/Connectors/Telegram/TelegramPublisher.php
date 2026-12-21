@@ -7,10 +7,9 @@ use App\Connectors\Data\PublishRequest;
 use App\Connectors\Data\PublishResult;
 use App\Connectors\Exceptions\PermanentPublishException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
+use App\Connectors\Support\MediaFile;
 use App\Enums\ContentType;
 use App\Models\SocialAccount;
-use Illuminate\Support\Facades\Storage;
-use Throwable;
 
 /**
  * Publicacion en un canal de Telegram (T-87), siempre como texto plano (sin `parse_mode`: ningun caracter se interpreta como formato):
@@ -68,14 +67,7 @@ class TelegramPublisher implements Publisher
             throw new PermanentPublishException('Falta la foto que publicar en Telegram.', 'media_invalida');
         }
 
-        try {
-            $bytes = (string) Storage::disk($media->disk)->get($media->path);
-        } catch (Throwable) {
-            throw new PermanentPublishException('No se pudo leer la foto.', 'media_ilegible');
-        }
-        if ($bytes === '') {
-            throw new PermanentPublishException('No se pudo leer la foto.', 'media_ilegible');
-        }
+        $bytes = MediaFile::bytes($media->disk, $media->path, 'No se pudo leer la foto.');
         if (strlen($bytes) > 10 * 1024 * 1024) {
             throw new PermanentPublishException('La foto pesa más de los 10 MB que admite Telegram.', 'archivo_grande');
         }

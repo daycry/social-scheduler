@@ -7,6 +7,7 @@ use App\Connectors\Exceptions\PermanentPublishException;
 use App\Connectors\Exceptions\QuotaExceededException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Exceptions\TransientPublishException;
+use App\Connectors\Support\TrustedUrl;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -67,11 +68,7 @@ class GraphClient
      */
     public function postToUrl(string $url, array $headers): array
     {
-        $host = (string) parse_url($url, PHP_URL_HOST);
-
-        if (! str_ends_with($host, '.facebook.com') || parse_url($url, PHP_URL_SCHEME) !== 'https') {
-            throw new PermanentPublishException('Meta devolvio una URL de subida no valida.', 'url_subida_invalida');
-        }
+        TrustedUrl::assertUpload($url, ['facebook.com'], 'Meta devolvio una URL de subida no valida.');
 
         return $this->send(fn (PendingRequest $http) => $http->withHeaders($headers)->post($url));
     }

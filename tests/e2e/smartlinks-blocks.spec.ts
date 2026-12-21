@@ -56,6 +56,8 @@ test('SmartLinks y la marca eligen su imagen en Recursos y la conservan al volve
     await page.getByRole('button', { name: 'Añadir imagen con enlace' }).click();
     await page.getByLabel('Texto del bloque 1').fill('Oferta');
     await page.getByLabel('URL del bloque 1').fill('https://example.com/oferta');
+    // El tipo de bloque más largo no aplasta el campo en un móvil estrecho.
+    expect((await page.getByLabel('Texto del bloque 1').boundingBox())!.width).toBeGreaterThan(200);
     await chooseResource(page, 'Imagen del bloque 1', image);
     await expectNoOverflow(page);
     await axeSeriousCritical(page, 'SmartLinks (imágenes de Recursos)');

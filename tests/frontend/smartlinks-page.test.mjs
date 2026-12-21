@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { load, visitPage } from './support/inertia-app.mjs';
+import { inertia, load, settle, visitPage } from './support/inertia-app.mjs';
 
 const modules = await load({ page: 'Pages/SmartLinks/Index.vue' });
 const brand = { id: 'marca-1', name: 'Marca uno' };
@@ -41,4 +41,13 @@ test('tras guardar se adoptan los identificadores y el orden que devuelve el ser
     assert.deepEqual(labels(view), ['Tienda', 'Blog', 'Nuevo']);
     await view.submit(view.find('form'));
     assert.deepEqual(view.requests[1].data.blocks.map(item => item.id), ['b1', 'b2', 'b3']);
+});
+
+test('cambiar de página con bloques sin guardar pide confirmación', async t => {
+    const view = await open(t);
+    await view.fill('[data-testid="block-label"]', 'Tienda de invierno');
+    inertia.router.visit('/calendar');
+    await settle();
+    assert.match(document.querySelector('[data-testid="unsaved-guard"]').textContent, /sin guardar en tu SmartLink/);
+    assert.equal(view.requests.length, 0);
 });

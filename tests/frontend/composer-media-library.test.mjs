@@ -323,20 +323,19 @@ test('remontar un panel conserva la transferencia, la carpeta y la fila de la co
     assert.deepEqual(links, [{action: 'attach', media_id: 'archivo', parent_id: 'subcarpeta'}]);
 });
 
-test('el compositor pide confirmación al salir durante una subida con el formulario limpio', () => {
-    const props = Vue.reactive({ uploading: true });
-    const guard = loadComponent('Composer/UnsavedGuard.vue', {
+test('se pide confirmación al salir durante una subida con el formulario limpio', () => {
+    const props = Vue.reactive({ dirty: false, transferring: true, place: 'en esta publicación' });
+    const guard = loadComponent('UnsavedGuard.vue', {
         ...Vue, BaseDialog: {}, router: {}, setBackHandler() {}, onMounted() {}, onBeforeUnmount() {},
-        useComposerContext: () => ({ form: { isDirty: false } }),
         history: { go: delta => assert.equal(delta, 1) },
         window: { location: new URL('https://example.test/compose') }, document: { activeElement: {} },
     }).setup(props, { expose() {} });
-    const visit = { detail: { visit: { method: 'get', url: '/studio' } } };
+    const visit = { detail: { visit: { method: 'get', url: '/studio', only: [] } } };
     const prevented = [];
     assert.equal(guard.onBefore(visit), false);
     guard.onBeforeUnload({ preventDefault: () => prevented.push('unload') });
     guard.onPopState({ stopImmediatePropagation: () => prevented.push('back') });
     assert.deepEqual(prevented, ['unload', 'back']);
-    props.uploading = false;
+    props.transferring = false;
     assert.equal(guard.onBefore(visit), undefined);
 });

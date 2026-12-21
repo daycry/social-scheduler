@@ -41,14 +41,17 @@ const q = computed(() => ctx.value.q);
 const moduleTitle = computed(() => current.value.label);
 
 // ---------------------------------------------------------------- selector de marca
+// Detalles que pertenecen a una marca: al cambiar de marca se va a su listado, porque ese elemento no existe en la otra.
+/** @type {Record<string, 'campaigns.index' | 'sites.index' | 'calendar.index'>} */
+const BRAND_DETAILS = { 'campaigns.show': 'campaigns.index', 'sites.edit': 'sites.index', 'posts.manual.show': 'calendar.index' };
 /** @param {string} id */
 const switchBrand = (id) => {
     const name = route().current();
     if (name?.startsWith('studio.')) return router.get(route('studio.index', { brand_id: id }));
     if (name === 'brands.show') return router.get(route('brands.show', { brand: id, tab: route().params.tab }));
-    if (name === 'brands.resources.index' || name === 'brands.connections.index' || name === 'brands.posts.create' || name === 'canva.index') {
-        return router.get(route(name, id));
-    }
+    // Páginas con la marca en la dirección (importar, editar, conexiones, recursos…): la misma página de la otra marca.
+    if (name && route().params.brand) return router.get(route(name, { brand: id }));
+    if (name && BRAND_DETAILS[name]) return router.get(route(BRAND_DETAILS[name], { brand_id: id }));
     const [path, qs] = page.url.split('?');
     /** @type {Record<string, string | number>} */
     const params = Object.fromEntries(new URLSearchParams(qs ?? ''));

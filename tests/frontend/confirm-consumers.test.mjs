@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { babelParse, compileScript, parse } from '@vue/compiler-sfc';
 import { computed, effectScope, nextTick, reactive, ref, watch } from 'vue';
+import { postLabel } from '../../resources/js/lib/postLabel.js';
 import { firstGroupError } from '../../resources/js/lib/form-errors.js';
 
 function mount(t, path, initialProps, extra = {}) {
@@ -24,7 +25,7 @@ function mount(t, path, initialProps, extra = {}) {
         computed, reactive, ref, watch, onMounted() {}, useForm: data => data, AuthenticatedLayout: {},
         PrimaryButton: {}, SecondaryButton: {}, StatusBadge: {}, CredentialsForm: {}, NetworkIcon: {}, Head: {}, Link: {},
         useId: () => 'fixture-id', focusFirstFormError() {}, focusEditedBlock() {}, createBlockKey: key => key,
-        createDateFormatter: () => () => '', firstGroupError,
+        createDateFormatter: () => () => '', firstGroupError, postLabel,
         useConfirm: () => () => answer.promise, nextTick,
         onTabsKeydown() {}, useTabs: () => ({ tabProps: () => ({}), panelProps: () => ({}) }),
         route: (name, params) => JSON.stringify({ name, params }),

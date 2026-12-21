@@ -5,6 +5,7 @@ import SmartLinkPreview from '@/Components/SmartLinks/SmartLinkPreview.vue';
 import ShortLinks from '@/Components/SmartLinks/ShortLinks.vue';
 import SmartLinkSubscribers from '@/Components/SmartLinks/SmartLinkSubscribers.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import UnsavedGuard from '@/Components/UnsavedGuard.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import FeatureEmpty from '@/Components/FeatureEmpty.vue';
 import { computed, ref } from 'vue';
@@ -539,5 +540,6 @@ const hexDraft = computed({
 
             <ShortLinks :links="short_links" />
         </div>
+        <UnsavedGuard :dirty="form.isDirty" place="en tu SmartLink" />
     </AuthenticatedLayout>
 </template>

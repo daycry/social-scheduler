@@ -26,7 +26,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
  * y se filtran al instante; el contenido del usuario llega del servidor (`search`) con debounce y cancelación, ya acotado a lo que puede ver.
  * Todo se pinta como texto con `{{ }}`: nada de HTML del servidor.
  *
- * Los atajos se registran en GlobalActions. La navegación usa el router y pasa por UnsavedGuard en el compositor.
+ * Los atajos se registran en GlobalActions. La navegación usa el router y pasa por UnsavedGuard en los editores.
  */
 defineProps({
     /** Botón para cabeceras claras (el compositor); por defecto, para la cabecera oscura del shell. */

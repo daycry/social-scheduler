@@ -378,7 +378,8 @@ test('public identifiers cover the props of authenticated Inertia GET routes', f
         'design' => $design->uuid,
     ];
 
-    $this->withoutExceptionHandling()->actingAs($this->user);
+    // El consentimiento OAuth exige la contraseña confirmada.
+    $this->withoutExceptionHandling()->actingAs($this->user)->withSession(['auth.password_confirmed_at' => time()]);
     $visited = [];
     foreach (Route::getRoutes() as $entry) {
         $name = $entry->getName();

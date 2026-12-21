@@ -5,6 +5,7 @@ use App\Models\MediaAsset;
 use App\Models\Studio\Design;
 use App\Models\Studio\DesignLink;
 use App\Models\Studio\DesignRevision;
+use App\Models\Studio\DesignShare;
 use App\Models\User;
 use App\Notifications\StudioDesignActivity;
 use App\Services\Studio\StudioAssets;
@@ -282,6 +283,39 @@ test('Colaboración: retirar el acceso al original lo retira también de las cop
     $this->getJson('/studio/designs/'.$foreign)->assertOk();
     expect($this->editor->fresh()->notifications->filter(fn ($n) => $n->data['type'] === 'studio_design_revoked')->count())->toBe(1);
 });
+
+test('Colaboración: bajar de rol en el original lo baja también en las copias que creó esa persona, y subirlo no las cambia', function (string $via) {
+    collabShare($this, $this->editor, 'editor');
+    collabShare($this, $this->reader, 'editor');
+    $copy = fn (string $base) => $this->postJson($base.'/copies', ['name' => 'Copia'])->assertCreated()->json('design.id');
+    collabAs($this, $this->editor);
+    $first = $copy($this->base);
+    $nested = $copy('/studio/designs/'.$first);
+    collabAs($this, $this->reader);
+    $foreign = $copy($this->base);
+    collabAs($this, $this->owner);
+    $change = function (string $role) use ($via): void {
+        if ($via === 'invitar de nuevo') {
+            $this->postJson($this->base.'/shares', ['email' => $this->editor->email, 'role' => $role])->assertSuccessful();
+
+            return;
+        }
+        $share = collect($this->getJson($this->base.'/shares')->json('shares'))->firstWhere('email', $this->editor->email)['id'];
+        $this->patchJson($this->base.'/shares/'.$share, ['role' => $role])->assertOk();
+    };
+    $roles = fn () => collect([$this->design->uuid, $first, $nested, $foreign])->map(fn ($id) => DesignShare::query()
+        ->where('design_id', Design::withoutUserScope()->withTrashed()->where('uuid', $id)->value('id'))->whereIn('user_id', [$this->editor->id, $this->reader->id])->orderBy('id')->pluck('role', 'user_id')->all())->all();
+    Design::withoutUserScope()->where('uuid', $first)->firstOrFail()->delete();
+
+    $change('commenter');
+    $others = [$this->reader->id => 'editor'];
+    $low = [$this->editor->id => 'commenter'];
+    expect($roles())->toEqual([$low + $others, $low, $low, $others]);
+
+    // La propietaria decide qué hacer con cada copia: devolver el rol en el original no se lo devuelve en ellas.
+    $change('editor');
+    expect($roles())->toEqual([[$this->editor->id => 'editor'] + $others, $low, $low, $others]);
+})->with(['cambiar el rol', 'invitar de nuevo']);
 
 test('Colaboración: la persona propietaria recibe un aviso cuando un invitado crea una copia, y no por las suyas', function () {
     collabShare($this, $this->editor, 'editor');

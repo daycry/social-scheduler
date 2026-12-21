@@ -136,6 +136,7 @@ class StudioCollab
             $changed = $existing === null || $existing->role !== $data['role'];
             $share->role = $data['role'];
             $share->save();
+            $this->capCopies($design, $share);
             if ($changed) {
                 $guest->notify(new StudioDesignActivity('shared', $design->uuid, $design->name, $actor->name.' ha compartido contigo «'.$design->name.'» como '.mb_strtolower(self::LABELS[$data['role']]).'.'));
             }
@@ -148,9 +149,15 @@ class StudioCollab
     {
         $this->authorize($actor, $design, 'manage');
         $data = validator(['role' => $role], ['role' => ['required', 'in:'.implode(',', self::ROLES)]], ['role.in' => 'El rol debe ser lector, comentarista o editor.'])->validate();
-        $share = DesignShare::query()->where('design_id', $design->id)->where('uuid', $shareId)->firstOrFail();
-        if ($share->role !== $data['role']) {
+        [$share, $changed] = DB::transaction(function () use ($design, $shareId, $data): array {
+            Design::withoutUserScope()->whereKey($design->id)->lockForUpdate()->first();
+            $share = DesignShare::query()->where('design_id', $design->id)->where('uuid', $shareId)->firstOrFail();
             $share->update(['role' => $data['role']]);
+            $this->capCopies($design, $share);
+
+            return [$share, $share->wasChanged('role')];
+        });
+        if ($changed) {
             User::query()->find($share->user_id)?->notify(new StudioDesignActivity('role', $design->uuid, $design->name, 'Tu rol en «'.$design->name.'» ahora es '.mb_strtolower(self::LABELS[$data['role']]).'.'));
         }
 
@@ -164,15 +171,37 @@ class StudioCollab
         $share = DB::transaction(function () use ($design, $shareId): DesignShare {
             Design::withoutUserScope()->whereKey($design->id)->lockForUpdate()->first();
             $share = DesignShare::query()->where('design_id', $design->id)->where('uuid', $shareId)->firstOrFail();
-            for ($ids = collect([$design->id]); $ids->isNotEmpty();) {
-                DesignShare::query()->whereIn('design_id', $ids)->where('user_id', $share->user_id)->delete();
-                $ids = Design::withoutUserScope()->withTrashed()->whereIn('copied_from_id', $ids)->where('copied_by_id', $share->user_id)
-                    ->lockForUpdate()->pluck('id');
-            }
+            DesignShare::query()->whereIn('design_id', [$design->id, ...$this->copiesBy($design, $share->user_id)])->where('user_id', $share->user_id)->delete();
 
             return $share;
         });
         User::query()->find($share->user_id)?->notify(new StudioDesignActivity('revoked', $design->uuid, $design->name, 'Ya no tienes acceso a «'.$design->name.'».'));
+    }
+
+    /** En las copias que esa persona sacó del diseño no conserva un rol mayor que el que tiene en él. Subirlo en el original no las cambia. */
+    private function capCopies(Design $design, DesignShare $share): void
+    {
+        $higher = array_filter(self::ROLES, fn (string $role) => self::RANK[$role] > self::RANK[$share->role]);
+        if ($higher !== []) {
+            DesignShare::query()->whereIn('design_id', $this->copiesBy($design, $share->user_id))->where('user_id', $share->user_id)
+                ->whereIn('role', $higher)->update(['role' => $share->role]);
+        }
+    }
+
+    /**
+     * Copias del diseño creadas por esa persona, con las copias de sus copias y las archivadas, bloqueadas. Exige el diseño ya bloqueado.
+     *
+     * @return list<int>
+     */
+    private function copiesBy(Design $design, int $userId): array
+    {
+        $copies = [];
+        for ($ids = [$design->id]; $ids !== [];) {
+            $ids = Design::withoutUserScope()->withTrashed()->whereIn('copied_from_id', $ids)->where('copied_by_id', $userId)->lockForUpdate()->pluck('id')->all();
+            array_push($copies, ...$ids);
+        }
+
+        return $copies;
     }
 
     public function presentShare(DesignShare $share): array

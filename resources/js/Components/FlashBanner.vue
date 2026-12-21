@@ -1,6 +1,8 @@
 <script setup>
 import { computed } from 'vue';
 
+// Las clases de quien lo usa (posición, márgenes) solo se aplican con un mensaje: vacío, conserva las regiones vivas sin ocupar sitio.
+defineOptions({ inheritAttrs: false });
 const props = defineProps({
     success: { type: /** @type {import('vue').PropType<string | null>} */ (String), default: '' },
     error: { type: /** @type {import('vue').PropType<string | null>} */ (String), default: '' },
@@ -23,7 +25,7 @@ const liveRole = kind => kind === 'error' || kind === 'warning' ? 'alert' : 'sta
 </script>
 
 <template>
-    <div :class="hasMessages ? 'grid gap-2' : 'sr-only'">
+    <div v-bind="{ ...$attrs, class: undefined }" :class="hasMessages ? ['grid gap-2', $attrs.class] : 'sr-only'">
         <div
             v-for="kind in kinds"
             :key="kind"

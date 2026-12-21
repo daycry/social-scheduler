@@ -27,6 +27,7 @@ function staticImports(file, seen = new Set()) {
 
 test('el arranque de la aplicación no descarga el catálogo de fuentes del Estudio', () => {
     assert.deepEqual([...staticImports('app.js')].filter(file => file.startsWith('Studio/')), []);
+    assert.match(readFileSync(path.join(source, 'app.js'), 'utf8'), /announceDownload\(resolvePageComponent\(/);
     const assets = 'Studio/font-library-assets.js';
     for (const page of ['Pages/Studio/Editor.vue', 'Pages/Studio/Review.vue']) assert.ok(staticImports(page).has(assets), `${page} dibuja texto y necesita las fuentes`);
     assert.match(readFileSync(path.join(source, 'Studio/previews.js'), 'utf8'), /import\('\.\/font-library-assets\.js'\)/);

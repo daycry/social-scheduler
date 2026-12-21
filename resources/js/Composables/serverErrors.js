@@ -35,12 +35,35 @@ function describeFailure({ status, headers = {}, data }) {
     return FAILURES[status] ?? UNKNOWN;
 }
 
+/** @type {ServerFailure} */
+export const DOWNLOAD_FAILURE = { title: 'No se pudo abrir', message: 'Revisa tu conexión y vuelve a probar, o recarga la página. Si tienes texto sin guardar, cópialo antes.', reload: true };
+
+/**
+ * Explica que no se ha podido descargar el código de una página (corte de red o versión nueva publicada): sin aviso, el clic no haría nada.
+ * @template T
+ * @param {Promise<T>} download
+ */
+export const announceDownload = (download) => download.catch((error) => {
+    serverFailure.value = DOWNLOAD_FAILURE;
+    throw error;
+});
+
+/**
+ * Marca una visita como sondeo: nadie la ha pedido, así que sus fallos no se anuncian y su siguiente vuelta lo vuelve a intentar.
+ * Inertia conserva en la visita las opciones propias, aunque su tipo no las declare.
+ * @template {object} T
+ * @param {T} options
+ */
+export const background = (options) => ({ ...options, background: true });
+/** @param {object} visit */
+const isBackground = (visit) => 'background' in visit;
+
 /**
  * Un solo sitio para los fallos del servidor en las visitas de Inertia:
  *  - `page.props.errors` de una acción sin `onError` (los formularios tienen el suyo y pintan cada error junto a su campo);
  *  - respuestas que no son de Inertia, que si no abrirían la página de error dentro de un modal sin nombre;
  *  - cortes de red.
- * Las recargas en segundo plano (sondeos) no interrumpen: su siguiente vuelta lo vuelve a intentar.
+ * Los sondeos (`background`) no interrumpen; una recarga que ha pedido la persona sí avisa.
  * @param {{ showTraces?: boolean }} [options] En desarrollo interesa ver la traza de Laravel de un error interno.
  */
 export function installServerErrors({ showTraces = false } = {}) {
@@ -54,8 +77,10 @@ export function installServerErrors({ showTraces = false } = {}) {
             ownErrors = visit.method === 'get' || Boolean(/** @type {{ onError?: unknown }} */ (visit).onError);
             actionError.value = '';
         }),
-        router.on('start', ({ detail: { visit } }) => { if (!visit.async) inFlight++; }),
-        router.on('finish', ({ detail: { visit } }) => { if (!visit.async) inFlight--; }),
+        router.on('start', ({ detail: { visit } }) => { if (!isBackground(visit)) inFlight++; }),
+        router.on('finish', ({ detail: { visit } }) => { if (!isBackground(visit)) inFlight--; }),
+        // El aviso es de la página donde se pulsó: al cambiar de dirección (también con Atrás) ya no procede.
+        router.on('navigate', () => { actionError.value = ''; }),
         router.on('error', ({ detail: { errors } }) => {
             if (!ownErrors) actionError.value = [...new Set(Object.values(errors).flat())].join(' ');
         }),
@@ -67,6 +92,7 @@ export function installServerErrors({ showTraces = false } = {}) {
         }),
         router.on('exception', event => {
             const { exception } = event.detail;
+            if (serverFailure.value === DOWNLOAD_FAILURE) return event.preventDefault(); // ya explicado en `announceDownload`
             if (!('isAxiosError' in exception)) return;
             event.preventDefault();
             if (inFlight) serverFailure.value = OFFLINE;

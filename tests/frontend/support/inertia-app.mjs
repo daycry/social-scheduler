@@ -86,9 +86,10 @@ export const settle = async (turns = 6) => {
 /**
  * Arranca una aplicación Inertia real con la página dada. `respond(request)` recibe `{ method, url, data }` y devuelve
  * `{ props }`, `{ component, props }`, `{ status, html }`, `{ offline: true }` o una promesa; sin valor, se repiten las props iniciales.
+ * `resolve(componente, nombre)` permite retrasar o hacer fallar la descarga de una página.
  * `beside` añade componentes hermanos de la página, como los diálogos globales de app.js.
  */
-export async function visitPage(t, { modules, page, props = {}, pages = {}, url = '/', routeName = 'dashboard', routeParams = {}, respond = () => ({}), confirm = () => true, beside = [], setup = () => {} }) {
+export async function visitPage(t, { modules, page, props = {}, pages = {}, url = '/', routeName = 'dashboard', routeParams = {}, respond = () => ({}), confirm = () => true, beside = [], setup = () => {}, resolve = component => component }) {
     current = { name: routeName, params: routeParams };
     window.history.replaceState({}, '', url);
     const requests = [];
@@ -112,7 +113,7 @@ export async function visitPage(t, { modules, page, props = {}, pages = {}, url 
     let app;
     await inertia.createInertiaApp({
         id: 'prueba', page: structuredClone(first), progress: false, title: title => title,
-        resolve: name => name === 'Prueba' ? page : (pages[name] ?? page),
+        resolve: name => resolve(name === 'Prueba' ? page : (pages[name] ?? page), name),
         setup({ App, props: initial, plugin }) {
             app = runtime.createApp({ render: () => [runtime.h(App, initial), ...beside.map(component => runtime.h(component))] }).use(plugin);
             app.config.globalProperties.route = route;

@@ -194,7 +194,7 @@ class StudioAutomation
         if (! isset($document['theme'])) {
             $document = $this->withoutRoles($document);
         }
-        ['document' => $result, 'kept_fonts' => $keptFonts] = StudioKitSubstitution::apply($document, $reference, $kit);
+        ['document' => $result, 'kept_fonts' => $keptFonts] = StudioKitSubstitution::apply(StudioContrastRepair::undo($document), $reference, $kit);
         if (isset($document['theme'])) {
             $families = $this->fonts->activeFamilies($user, $brand, array_slice($kit['fonts'] ?? [], 0, 2));
             $themed = StudioTemplateTheme::apply($result, $kit, $families);
@@ -203,10 +203,10 @@ class StudioAutomation
         }
         $result = $this->replaceLogos($user, $brand, StudioContrastRepair::apply($document, $result), $reference['logos'] ?? [], $kit['logos'] ?? []);
 
-        return ['document' => $result, 'changed' => $result !== $document, 'kept_fonts' => $keptFonts];
+        return ['document' => $result, 'changed' => ! StudioDocument::equals($result, $document), 'kept_fonts' => $keptFonts];
     }
 
-    /** Una capa pegada desde una plantilla en otro diseño trae roles de una paleta que el documento no tiene. */
+    /** Una capa pegada desde una plantilla en otro diseño trae roles de una paleta que el documento no tiene. Los ajustes de contraste no dependen de ella. */
     private function withoutRoles(array $document): array
     {
         foreach ($document['pages'] as &$page) {
@@ -214,7 +214,11 @@ class StudioAutomation
         }
         unset($page);
 
-        return self::visit($document, fn (array $element): array => array_diff_key($element, ['theme' => true]));
+        return self::visit($document, function (array $element): array {
+            $theme = array_filter($element['theme'] ?? [], StudioContrastRepair::repaired(...));
+
+            return array_replace(array_diff_key($element, ['theme' => true]), $theme === [] ? [] : ['theme' => $theme]);
+        });
     }
 
     private function replaceLogos(User $user, Brand $brand, array $document, array $current, array $logos): array
@@ -247,7 +251,8 @@ class StudioAutomation
         });
     }
 
-    private static function visit(array $document, callable $callback): array
+    /** @param callable(array): array $callback recibe cada capa, también las de los grupos */
+    public static function visit(array $document, callable $callback): array
     {
         $walk = function (array $elements) use (&$walk, $callback): array {
             return array_map(function (array $element) use (&$walk, $callback): array {

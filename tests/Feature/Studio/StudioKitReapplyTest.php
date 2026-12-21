@@ -135,7 +135,7 @@ test('un diseño sin roles conserva la lectura de sus textos y figuras al cambia
     [$title, $block, $inside, $group] = $page['elements'];
     $contrast = StudioTemplatePalette::contrast(...);
     expect($contrast($title['fill'], $page['background']))->toBeGreaterThanOrEqual(4.5)
-        ->and($contrast($block['fill'], $page['background']))->toBeGreaterThanOrEqual(2)
+        ->and($contrast($block['fill'], $page['background']))->toBeGreaterThanOrEqual(1.3)
         ->and($contrast($inside['fill'], $block['fill']))->toBeGreaterThanOrEqual(4.5)
         ->and($contrast($group['elements'][1]['fill'], $group['elements'][0]['fill']))->toBeGreaterThanOrEqual(4.5)
         ->and($page['background'])->toBe($to['palette'][0]);

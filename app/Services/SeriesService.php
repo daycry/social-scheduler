@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\PostStatus;
 use App\Exceptions\PostValidationException;
 use App\Http\Requests\PostRequest;
+use App\Mcp\Abilities;
 use App\Models\Brand;
 use App\Models\Post;
 use App\Models\PostSeries;
@@ -87,6 +88,10 @@ class SeriesService
         $payload = $this->validatedPayload($user, $brand, $payloadIn, $rule['time_local']);
 
         $wasApproval = (bool) ($series->payload['requires_approval'] ?? false);
+        // Quitar la aprobación programa las pendientes: con una clave exige el mismo permiso que aprobarlas (API y MCP). La web no usa token.
+        if ($wasApproval && ! ($payload['requires_approval'] ?? false) && $user->currentAccessToken() !== null) {
+            abort_unless($user->tokenCan(Abilities::POSTS_APPROVE), 403, 'Falta el permiso '.Abilities::POSTS_APPROVE.'.');
+        }
         $ruleChanged = ! $this->sameRule($rule, $this->ruleInput($series));
         DB::transaction(fn () => $series->forceFill($rule + ['payload' => $payload] + ($ruleChanged ? ['rule_changed_at' => now()] : []))->save());
 

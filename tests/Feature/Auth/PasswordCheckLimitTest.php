@@ -22,7 +22,7 @@ test('al sexto intento en un minuto ni la contraseña correcta sirve', function 
         ($this->attempt)($check, 'incorrecta')->assertSessionHasErrors([$field => 'La contraseña es incorrecta.']);
     }
     ($this->attempt)($check, 'password')->assertRedirect('/profile')->assertSessionHasErrors($field);
-    expect(session('errors')->first($field))->toContain('Demasiados intentos')->and($this->user->fresh())->not->toBeNull();
+    expect(session('errors')->first($field))->toContain('Demasiados intentos')->toContain('restablece la contraseña por correo')->and($this->user->fresh())->not->toBeNull();
 
     $this->travel(61)->seconds();
     ($this->attempt)($check, 'password')->assertSessionHasNoErrors();

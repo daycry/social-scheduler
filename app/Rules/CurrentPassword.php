@@ -24,8 +24,7 @@ class CurrentPassword implements ValidationRule
     {
         $key = 'current-password:'.$this->user->id;
         if (RateLimiter::increment($key, self::WINDOW_SECONDS) > self::MAX_ATTEMPTS) {
-            $seconds = RateLimiter::availableIn($key);
-            $fail(trans('auth.throttle', ['seconds' => $seconds, 'minutes' => (int) ceil($seconds / 60)]));
+            $fail(trans('auth.password_throttle', ['seconds' => RateLimiter::availableIn($key)]));
 
             return;
         }

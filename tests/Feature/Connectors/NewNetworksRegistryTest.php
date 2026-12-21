@@ -22,7 +22,7 @@ test('sin credenciales ninguna de las dos redes se registra ni se ofrece', funct
         ->and(ContentType::LinkedInText->isOffered())->toBeFalse()->and(ContentType::PinterestPin->isOffered())->toBeFalse();
 });
 
-test('con credenciales se registran conector y publicador, solo LinkedIn comenta y solo Pinterest sondea', function () {
+test('con credenciales se registran conector y publicador, solo LinkedIn comenta y los dos sondean', function () {
     NewNetworksFake::linkedin();
     NewNetworksFake::pinterest();
     app()->forgetInstance(ConnectorRegistry::class);
@@ -32,7 +32,7 @@ test('con credenciales se registran conector y publicador, solo LinkedIn comenta
         ->and($registry->forNetwork(Network::Pinterest))->toBeInstanceOf(PinterestConnector::class)
         ->and($registry->commenterFor(Network::LinkedIn))->not->toBeNull()->and($registry->commenterFor(Network::Pinterest))->toBeNull()
         ->and($registry->publisherFor(Network::Pinterest))->toBeInstanceOf(StatusPoller::class)
-        ->and($registry->publisherFor(Network::LinkedIn))->not->toBeInstanceOf(StatusPoller::class)
+        ->and($registry->publisherFor(Network::LinkedIn))->toBeInstanceOf(StatusPoller::class)
         ->and(Network::offered())->toContain(Network::LinkedIn)->toContain(Network::Pinterest)
         ->and(Network::LinkedIn->authKind())->toBe('oauth')->and(Network::Pinterest->provider())->toBe('pinterest');
 });

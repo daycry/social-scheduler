@@ -22,8 +22,8 @@ use Throwable;
  */
 class PublishOutcomes
 {
-    /** Claves de `progress` con URLs firmadas de subida (Pinterest `pinterest_upload`, TikTok `upload_url`). */
-    private const SENSITIVE_PROGRESS_KEYS = ['pinterest_upload', 'upload_url'];
+    /** Claves de `progress` con URLs firmadas de subida (Pinterest `pinterest_upload`, TikTok `upload_url`, LinkedIn `linkedin_upload`). */
+    private const SENSITIVE_PROGRESS_KEYS = ['pinterest_upload', 'upload_url', 'linkedin_upload'];
 
     public function __construct(private readonly PostService $posts) {}
 
@@ -174,7 +174,8 @@ class PublishOutcomes
      */
     private function scrubbedProgress(PostTarget $target): array
     {
-        $progress = $target->progress;
+        // Los conectores guardan el progreso directamente en la fila: el modelo que trae el trabajo puede no tener el ultimo.
+        $progress = PostTarget::withoutUserScope()->find($target->id)?->progress;
         if (! is_array($progress)) {
             return [];
         }

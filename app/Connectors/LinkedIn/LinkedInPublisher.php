@@ -4,6 +4,7 @@ namespace App\Connectors\LinkedIn;
 
 use App\Connectors\Contracts\FirstCommenter;
 use App\Connectors\Contracts\Publisher;
+use App\Connectors\Contracts\StatusPoller;
 use App\Connectors\Data\PublishMedia;
 use App\Connectors\Data\PublishRequest;
 use App\Connectors\Data\PublishResult;
@@ -13,9 +14,14 @@ use App\Connectors\Exceptions\ConnectorException;
 use App\Connectors\Exceptions\PermanentPublishException;
 use App\Connectors\Exceptions\PublishException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
+use App\Connectors\Exceptions\TransientPublishException;
 use App\Connectors\Exceptions\UnverifiablePublishException;
+use App\Connectors\Network;
+use App\Connectors\Support\MediaChunkReader;
+use App\Connectors\Support\UploadPassBudget;
 use App\Enums\ContentType;
 use App\Models\SocialAccount;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -24,11 +30,14 @@ use Illuminate\Support\Facades\Storage;
  * descarga URL ajenas, asi que no hay fetch remoto de media. El autor es `meta.author_urn` (perfil o pagina). El id de la publicacion es
  * la cabecera `x-restli-id` (`urn:li:share:…` / `urn:li:ugcPost:…`).
  *
+ * El video se sube por partes en una o varias pasadas de tiempo limitado (`UploadPassBudget`): mientras queden partes el destino esta
+ * `procesando` con `progress.phase = uploading`, y `poll` sigue donde se quedo. Despues, otra pasada crea la publicacion.
+ *
  * Idempotencia: los URN de la media subida se guardan en el acto (`PublishRequest::checkpoint`) y un reintento NO sube de nuevo;
  * `findPublished` busca entre las ultimas publicaciones del autor la de mismo texto creada desde `since`. El primer comentario usa
  * `socialActions/{urn}/comments`.
  */
-class LinkedInPublisher implements FirstCommenter, Publisher
+class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
 {
     /** Caracteres reservados del formato de texto de LinkedIn (`#` se deja: asi se crean los hashtags). */
     private const RESERVED = ['\\', '|', '{', '}', '@', '[', ']', '(', ')', '<', '>', '*', '_', '~'];
@@ -39,7 +48,12 @@ class LinkedInPublisher implements FirstCommenter, Publisher
     /** Comentarios que se revisan al buscar el primer comentario propio. */
     private const COMMENTS_PAGE = 50;
 
-    public function __construct(private readonly LinkedInClient $client = new LinkedInClient) {}
+    private readonly UploadPassBudget $pass;
+
+    public function __construct(private readonly LinkedInClient $client = new LinkedInClient)
+    {
+        $this->pass = new UploadPassBudget(Network::LinkedIn, 10);
+    }
 
     public function publish(SocialAccount $account, PublishRequest $request): PublishResult
     {
@@ -50,7 +64,17 @@ class LinkedInPublisher implements FirstCommenter, Publisher
         }
         $author = $this->author($account);
 
-        [$content, $assets] = $this->content($account, $request, $author, $token);
+        $assets = (array) ($request->progress['assets'] ?? []);
+        if ($request->type === ContentType::LinkedInVideo && $assets === []) {
+            $progress = $this->uploadVideo($request, $author, $token);
+            $assets = $progress['assets'] ?? [];
+            // Si no queda tiempo para crear la publicacion, lo hace el siguiente sondeo.
+            if ($assets === [] || ! $request->budget()->hasRoom()) {
+                return PublishResult::processing($progress['assets'][0] ?? $progress['linkedin_upload']['video'], progress: $progress);
+            }
+        }
+
+        [$content, $assets] = $this->content($request, $assets, $author, $token);
         // Desde aqui un fallo de red puede haber dejado la publicacion creada sin que lo sepamos: se anota antes de enviar para que un
         // reintento sin forma de comprobarlo (perfil sin `r_member_social`) no cree un duplicado a ciegas (ver `findPublished`).
         $request->checkpoint(null, ['assets' => $assets, 'posting' => true]);
@@ -80,6 +104,19 @@ class LinkedInPublisher implements FirstCommenter, Publisher
         $request->checkpoint($urn, ['assets' => $assets]);
 
         return PublishResult::published($urn, 'https://www.linkedin.com/feed/update/'.$urn.'/', ['visibility' => $body['visibility']]);
+    }
+
+    /** Continua la subida del video o, si ya esta cerrada, crea la publicacion. */
+    public function poll(SocialAccount $account, PublishRequest $request): PublishResult
+    {
+        if (PublishResult::isUploadingState($request->reference, $request->progress)) {
+            $progress = $this->uploadVideo($request, $this->author($account), (string) $account->access_token);
+
+            // La publicacion la crea la pasada siguiente: asi el plazo de procesado empieza cuando termina la subida.
+            return PublishResult::processing($progress['assets'][0] ?? $progress['linkedin_upload']['video'], progress: $progress);
+        }
+
+        return $this->findPublished($account, $request) ?? $this->publish($account, $request);
     }
 
     public function findPublished(SocialAccount $account, PublishRequest $request): ?PublishResult
@@ -241,17 +278,16 @@ class LinkedInPublisher implements FirstCommenter, Publisher
     }
 
     /** Sube la media (o reutiliza los URN ya subidos) y devuelve el bloque `content` de la publicacion. */
-    private function content(SocialAccount $account, PublishRequest $request, string $author, string $token): array
+    private function content(PublishRequest $request, array $assets, string $author, string $token): array
     {
         if ($request->type === ContentType::LinkedInText) {
             return [null, []];
         }
 
-        $assets = (array) ($request->progress['assets'] ?? []);
         if (count($assets) !== count($request->media)) {
             $assets = [];
             foreach ($request->media as $media) {
-                $assets[] = $media->isVideo() ? $this->uploadVideo($media, $author, $token) : $this->uploadImage($media, $author, $token);
+                $assets[] = $this->uploadImage($media, $author, $token);
                 $request->checkpoint(null, ['assets' => $assets]);
             }
         }
@@ -280,48 +316,149 @@ class LinkedInPublisher implements FirstCommenter, Publisher
         return (string) $init['image'];
     }
 
-    private function uploadVideo(PublishMedia $media, string $author, string $token): string
+    /**
+     * Sube el video hasta terminar o agotar la pasada. Cada parte aceptada se guarda en `progress.linkedin_upload`, asi que la siguiente pasada
+     * (o un reintento) sigue por la primera que falta. Devuelve el progreso: con `assets` si la subida ya esta cerrada.
+     *
+     * @return array<string, mixed>
+     */
+    private function uploadVideo(PublishRequest $request, string $author, string $token): array
     {
+        $media = $request->media[0];
         $this->assertReadable($media);
-        $size = (int) ($media->size ?: Storage::disk($media->disk)->size($media->path));
+        $this->pass->begin($request->budget()->startedAt);
+
+        try {
+            $reader = MediaChunkReader::for($media);
+            $upload = $request->progress['linkedin_upload'] ?? null;
+            if (! is_array($upload)) {
+                $upload = $this->openVideo($request, $reader, $author, $token);
+            } elseif ($upload['size'] !== $reader->size) {
+                throw new PermanentPublishException('El vídeo cambió durante la subida a LinkedIn; reprograma la publicación.', 'media_invalida');
+            } elseif ($upload['expires_at'] !== null && now()->timestamp >= $upload['expires_at']) {
+                $upload = $this->reopenVideo($request, $reader, $author, $token, $upload);
+            }
+
+            return $this->uploadParts($request, $reader, $token, $upload);
+        } finally {
+            $this->pass->end();
+        }
+    }
+
+    /** @return array<string, mixed> estado de la subida recien abierta, ya guardado */
+    private function openVideo(PublishRequest $request, MediaChunkReader $reader, string $author, string $token, int $restarts = 0): array
+    {
         // Portada propia del destino (T-34): `uploadThumbnail` devuelve `thumbnailUploadUrl`; sin portada LinkedIn genera la miniatura.
-        $cover = $media->cover;
+        $cover = $request->media[0]->cover;
         if ($cover !== null) {
             $this->assertReadable($cover);
         }
         $init = $this->client->api('POST', 'rest/videos', $token, ['initializeUploadRequest' => [
-            'owner' => $author, 'fileSizeBytes' => $size, 'uploadCaptions' => false, 'uploadThumbnail' => $cover !== null,
+            'owner' => $author, 'fileSizeBytes' => $reader->size, 'uploadCaptions' => false, 'uploadThumbnail' => $cover !== null,
         ]], ['action' => 'initializeUpload'])->json('value') ?? [];
         if (empty($init['video']) || empty($init['uploadInstructions']) || ($cover !== null && empty($init['thumbnailUploadUrl']))) {
             throw new PermanentPublishException('LinkedIn no devolvio donde subir el video'.($cover !== null ? ' y su portada' : '').'.', 'sin_subida');
         }
-        if ($cover !== null) {
-            $this->client->upload((string) $init['thumbnailUploadUrl'], (string) Storage::disk($cover->disk)->get($cover->path), $token, ['media-type-family' => 'STILLIMAGE']);
-        }
 
-        $stream = Storage::disk($media->disk)->readStream($media->path);
-        if (! is_resource($stream)) {
-            throw new PermanentPublishException('No se pudo leer el video del almacenamiento.', 'media_ilegible');
+        $upload = [
+            'video' => (string) $init['video'],
+            'token' => (string) ($init['uploadToken'] ?? ''),
+            'size' => $reader->size,
+            'expires_at' => isset($init['uploadUrlsExpireAt']) ? intdiv((int) $init['uploadUrlsExpireAt'], 1000) : null,
+            'restarts' => $restarts,
+            'cover_url' => $cover !== null ? (string) $init['thumbnailUploadUrl'] : null,
+            'parts' => array_map(fn (array $p) => ['first' => (int) ($p['firstByte'] ?? 0), 'last' => (int) ($p['lastByte'] ?? 0), 'url' => (string) ($p['uploadUrl'] ?? '')], array_values((array) $init['uploadInstructions'])),
+            'etags' => [],
+        ];
+        $this->saveUpload($request, $upload);
+
+        return $upload;
+    }
+
+    /**
+     * Las direcciones de subida han caducado: sin `finalizeUpload` LinkedIn no publica nada, asi que se abre otra subida desde cero, una sola vez.
+     *
+     * @param  array<string, mixed>  $upload
+     * @return array<string, mixed>
+     */
+    private function reopenVideo(PublishRequest $request, MediaChunkReader $reader, string $author, string $token, array $upload): array
+    {
+        if ($upload['restarts'] >= 1) {
+            throw new PermanentPublishException('La subida a LinkedIn caducó antes de terminar: reprograma la publicación.', 'subida_caducada');
         }
-        $etags = [];
-        try {
-            foreach ((array) $init['uploadInstructions'] as $part) {
-                $first = (int) ($part['firstByte'] ?? 0);
-                $length = (int) ($part['lastByte'] ?? 0) - $first + 1;
-                if ($length < 1 || fseek($stream, $first) !== 0) {
-                    throw new PermanentPublishException('LinkedIn devolvio un reparto de partes de video invalido.', 'sin_subida');
-                }
-                $etags[] = $this->client->upload((string) $part['uploadUrl'], (string) fread($stream, $length), $token);
+        Log::notice('linkedin.upload_urls_expired', ['target_id' => $request->targetId]);
+
+        return $this->openVideo($request, $reader, $author, $token, $upload['restarts'] + 1);
+    }
+
+    /**
+     * @param  array<string, mixed>  $upload
+     * @return array<string, mixed>
+     */
+    private function uploadParts(PublishRequest $request, MediaChunkReader $reader, string $token, array $upload): array
+    {
+        $cap = (float) config('social.linkedin.upload_timeout', 60);
+
+        if ($upload['cover_url'] !== null) {
+            $cover = $request->media[0]->cover;
+            if ($cover === null) {
+                throw new PermanentPublishException('La portada cambió durante la subida a LinkedIn; reprograma la publicación.', 'media_invalida');
             }
-        } finally {
-            fclose($stream);
+            $this->client->upload($upload['cover_url'], (string) Storage::disk($cover->disk)->get($cover->path), $token, ['media-type-family' => 'STILLIMAGE'], $this->pass->callTimeout($cap));
+            $upload['cover_url'] = null;
+            $this->saveUpload($request, $upload);
         }
 
-        $this->client->api('POST', 'rest/videos', $token, ['finalizeUploadRequest' => [
-            'video' => $init['video'], 'uploadToken' => (string) ($init['uploadToken'] ?? ''), 'uploadedPartIds' => array_values(array_filter($etags)),
-        ]], ['action' => 'finalizeUpload']);
+        // La primera parte de la pasada siempre se intenta: garantiza avance.
+        for ($first = true; $upload['parts'] !== []; $first = false) {
+            if (! $first && ! $this->pass->canStartChunk()) {
+                return $this->uploading($upload);
+            }
 
-        return (string) $init['video'];
+            $part = $upload['parts'][0];
+            $length = $part['last'] - $part['first'] + 1;
+            if ($length < 1 || $part['last'] >= $reader->size) {
+                throw new PermanentPublishException('LinkedIn devolvio un reparto de partes de video invalido.', 'sin_subida');
+            }
+            $bytes = $reader->chunk($part['first'], $length, $this->pass->callTimeout($cap));
+            if (strlen($bytes) !== $length) {
+                throw new TransientPublishException('No se pudo leer el vídeo del almacenamiento.', 'lectura_media');
+            }
+
+            $etag = $this->client->upload($part['url'], $bytes, $token, timeout: $this->pass->callTimeout($cap));
+            array_shift($upload['parts']);
+            if ($etag !== null) {
+                $upload['etags'][] = $etag;
+            }
+            $this->saveUpload($request, $upload);
+        }
+
+        // Cerrar la subida es otra llamada: si la pasada ya va justa, queda para la siguiente.
+        if (! $first && $this->pass->budgetLeft() <= 0) {
+            return $this->uploading($upload);
+        }
+        $this->client->api('POST', 'rest/videos', $token, ['finalizeUploadRequest' => [
+            'video' => $upload['video'], 'uploadToken' => $upload['token'], 'uploadedPartIds' => $upload['etags'],
+        ]], ['action' => 'finalizeUpload']);
+        $progress = ['assets' => [$upload['video']]];
+        $request->checkpoint($upload['video'], $progress);
+
+        return $progress;
+    }
+
+    /** @param array<string, mixed> $upload */
+    private function saveUpload(PublishRequest $request, array $upload): void
+    {
+        $request->checkpoint($upload['video'], $this->uploading($upload));
+    }
+
+    /**
+     * @param  array<string, mixed>  $upload
+     * @return array<string, mixed>
+     */
+    private function uploading(array $upload): array
+    {
+        return ['phase' => 'uploading', 'linkedin_upload' => $upload];
     }
 
     private function assertReadable(PublishMedia $media): void

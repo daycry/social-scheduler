@@ -190,8 +190,12 @@ return [
         // idempotencia ni primer comentario en perfiles personales.
         'member_read' => (bool) env('LINKEDIN_R_MEMBER_SOCIAL', false),
         'text_max' => 3000,
-        // Tamano de cada parte de una subida de video (LinkedIn la fija en 4 MB; se respeta firstByte/lastByte de la respuesta).
+        /* Tope (s) de UNA parte de video (LinkedIn las fija en 4 MB; se respeta firstByte/lastByte de la respuesta). */
         'upload_timeout' => (int) env('LINKEDIN_UPLOAD_TIMEOUT', 60),
+        /* Presupuesto BLANDO (s) de subida por pasada y marca DURA (< `$timeout` 110 s del job): ver UploadPassBudget. */
+        'upload_budget_seconds' => (int) env('LINKEDIN_UPLOAD_BUDGET', 80),
+        'upload_min_slice_seconds' => (int) env('LINKEDIN_UPLOAD_MIN_SLICE', 10),
+        'pass_seconds' => (int) env('LINKEDIN_PASS_SECONDS', 100),
     ],
 
     /*

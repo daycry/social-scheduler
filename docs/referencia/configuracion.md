@@ -213,6 +213,8 @@ Ver [despliegue](../modulos/despliegue.md) para pasar de Report-Only a la polít
 | `RETENTION_STUDIO_AI_JOBS_DAYS` | `90` | Trabajos de IA del estudio terminados |
 | `RETENTION_STUDIO_IMAGE_JOBS_DAYS` | `30` | Trabajos de imagen (quitar fondo) terminados |
 | `RETENTION_CANVA_JOBS_DAYS` | `90` | Trabajos de Canva terminados |
+| `RETENTION_WEBHOOKS_DAYS` | `90` | Entregas de webhooks terminadas y sus eventos (las pendientes no se podan) |
+| `RETENTION_METRIC_SNAPSHOTS_DAYS` | `1095` | Instantáneas de métricas de cuentas, publicaciones y competidores. De cada publicación se conserva siempre la última. Con menos de 732 días se pierde la comparación del periodo máximo de Analítica |
 | `RETENTION_STUDIO_EXPORTS_DAYS` | `30` | Exportaciones del estudio fallidas o canceladas (las listas conservan su fichero) |
 | `RETENTION_STUDIO_AV_STEPS_DAYS` | `14` | Pasos de espacios de trabajo de audio/vídeo caducados |
 | `RETENTION_REVISIONS_KEEP_LAST` | `50` | Revisiones más recientes que se conservan por diseño |

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Connectors\Network;
 use App\Models\Concerns\BelongsToUser;
+use App\Models\Concerns\PrunesByAge;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -11,6 +12,17 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class AccountSnapshot extends Model
 {
     use BelongsToUser;
+    use PrunesByAge;
+
+    protected static function retentionKey(): string
+    {
+        return 'metric_snapshots_days';
+    }
+
+    protected static function pruneColumn(): string
+    {
+        return 'date';
+    }
 
     protected $fillable = ['user_id', 'brand_id', 'social_account_id', 'network', 'date', 'metrics', 'collected_at', 'settled_at'];
 

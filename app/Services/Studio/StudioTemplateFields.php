@@ -35,6 +35,11 @@ final class StudioTemplateFields
         return $names;
     }
 
+    public static function contains(string $text): bool
+    {
+        return preg_match(self::FIELD, $text) === 1;
+    }
+
     /**
      * Llaves dobles que se quedarían tal cual en el diseño porque no forman un campo válido.
      *

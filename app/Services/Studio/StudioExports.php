@@ -199,6 +199,7 @@ class StudioExports
             ->value('uuid');
     }
 
+    /** Crea un borrador con los archivos de la exportación (o los cambia en uno existente). `scheduled_at` es solo la fecha propuesta: nunca lo programa. */
     public function createPost(User $user, DesignExport $export, array $data = []): Post
     {
         $export = $this->owned($user, $export);
@@ -210,6 +211,7 @@ class StudioExports
         $data = Validator::make($data, [
             'text' => ['missing_with:post_id', 'nullable', 'string', 'max:100000'],
             'targets' => ['missing_with:post_id', 'array'],
+            'scheduled_at' => ['missing_with:post_id', 'nullable', 'date'],
             'post_id' => ['sometimes', 'required', 'integer', 'min:1'],
         ])->validate();
         $source = isset($data['post_id'])
@@ -223,7 +225,7 @@ class StudioExports
                 }
 
                 return $this->posts->create($user, $brand, [
-                    'text' => $data['text'] ?? null, 'schedule' => false,
+                    'text' => $data['text'] ?? null, 'schedule' => false, 'scheduled_at' => $data['scheduled_at'] ?? null,
                     'media' => DesignExport::internalMediaIds($user->id, $current->media_ids), 'targets' => $data['targets'] ?? [],
                 ], sourceExport: $current);
             });

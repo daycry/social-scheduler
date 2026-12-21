@@ -1,0 +1,10 @@
+[
+    { "name": "foto apaisada en un marco cuadrado", "frame": { "width": 400, "height": 400 }, "photo": { "width": 1600, "height": 900 },
+      "expected": { "width": 900, "height": 900, "cropX": 350, "cropY": 0, "scaleX": 0.4444444444444444, "scaleY": 0.4444444444444444 } },
+    { "name": "foto vertical en un marco apaisado ya escalado", "frame": { "width": 800, "height": 300, "scaleX": 0.5, "scaleY": 2, "cropX": 12, "cropY": 9 }, "photo": { "width": 1080, "height": 1920 },
+      "expected": { "width": 1080, "height": 1620, "cropX": 0, "cropY": 150, "scaleX": 0.37037037037037035, "scaleY": 0.37037037037037035 } },
+    { "name": "foto de las mismas proporciones", "frame": { "width": 1080, "height": 1350, "scaleX": 1, "scaleY": 1 }, "photo": { "width": 540, "height": 675 },
+      "expected": { "width": 540, "height": 675, "cropX": 0, "cropY": 0, "scaleX": 2, "scaleY": 2 } },
+    { "name": "foto pequeña en un marco con escalas distintas", "frame": { "width": 333.5, "height": 512.25, "scaleX": 1.37, "scaleY": 0.81 }, "photo": { "width": 97, "height": 61 },
+      "expected": { "width": 67.17060414896758, "height": 61, "cropX": 14.914697925516208, "cropY": 0, "scaleX": 6.802008196721312, "scaleY": 6.802008196721312 } }
+]

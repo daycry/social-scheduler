@@ -43,6 +43,7 @@ Schedule::command('app:media-prune')->hourly()->name('media-prune')->withoutOver
 
 // Bounded private Studio recovery; native work stays on its dedicated queue.
 Schedule::command('studio:recover --limit=25')->everyMinute()->name('studio-av-recovery')->withoutOverlapping(2);
+Schedule::command('studio:recover-bulk')->everyMinute()->name('studio-bulk-recovery')->withoutOverlapping(2);
 
 Artisan::command('youtube:enforce-retention', function (YouTubeRetentionService $retention) {
     return $retention->sweep() === 0 ? 0 : 1;

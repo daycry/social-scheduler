@@ -15,7 +15,7 @@
  * @property {import('./types/shell').Shell['currentBrand']} brand
  * @property {{ brand_id?: string }} q
  * @property {import('./types/shell').Shell} shell
- * @property {{ props: Pick<import('./types/shell').ShellPageProps, 'view' | 'unreadInbox'> }} page
+ * @property {{ props: Pick<import('./types/shell').ShellPageProps, 'view' | 'unreadInbox' | 'canViewSystemStatus'> }} page
  * @property {typeof route} route
  * @property {(...names: string[]) => boolean} is
  * @property {(name: keyof import('ziggy-js').RouteList) => boolean} has
@@ -66,7 +66,7 @@ function studioSection(context) {
 }
 
 /** @type {NavigationModule[]} */
-export const MODULES = [
+const MODULES = [
     {
         key: 'analytics',
         label: 'Analítica',
@@ -179,8 +179,13 @@ export const ACCOUNT_MODULE = {
         { key: 'brands', label: 'Marcas', icon: 'tag', match: ['brands.*'], href: (c) => c.route('brands.index') },
         { key: 'notifications', label: 'Avisos', icon: 'bell', match: ['notifications.*'], href: (c) => c.route('notifications.index') },
         { key: 'activity', label: 'Actividad', icon: 'clock', match: ['activity.*'], when: (c) => c.has('activity.index'), href: (c) => c.route('activity.index') },
+        { key: 'goals', label: 'Objetivos', icon: 'chart', match: ['goals.*'], href: (c) => c.route('goals.index', c.q) },
+        { key: 'webhooks', label: 'Webhooks', icon: 'link', match: ['webhooks.*'], href: (c) => c.route('webhooks.index', c.q) },
+        { key: 'saved-texts', label: 'Textos guardados', icon: 'bookmark', match: ['saved-texts.*'], href: (c) => c.route('saved-texts.index') },
         { key: 'api-keys', label: 'API keys', icon: 'key', match: ['api-keys.*'], href: (c) => c.route('api-keys.index') },
-        { key: 'profile', label: 'Perfil', icon: 'user', match: ['profile.*'], href: (c) => c.route('profile.edit') },
+        { key: 'profile', label: 'Perfil', icon: 'user', match: ['profile.*'], isActive: (c) => !c.is('profile.export*'), href: (c) => c.route('profile.edit') },
+        { key: 'export', label: 'Exportar mis datos', icon: 'doc', match: ['profile.export*'], href: (c) => c.route('profile.export') },
+        { key: 'system', label: 'Estado del sistema', icon: 'list', match: ['system.*'], when: (c) => c.page.props.canViewSystemStatus === true, href: (c) => c.route('system.index') },
     ],
 };
 

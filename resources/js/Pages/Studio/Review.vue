@@ -4,14 +4,16 @@ import { Head, Link } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import PublicShareLayout from '@/Layouts/PublicShareLayout.vue';
 import StudioCollabPanel from '@/Components/Studio/StudioCollabPanel.vue';
+import '@/Studio/font-library-assets';
 import { renderStudioPage } from '@/Studio/canvas';
+import { layerLabel } from '@/Studio/layers';
 
 const props = defineProps({
     design: Object, brand: Object, assets: { type: Array, default: () => [] }, fonts: { type: Array, default: () => [] },
     access: Object, link: { type: Object, default: null },
 });
 const Shell = props.link ? PublicShareLayout : AuthenticatedLayout;
-const pages = computed(() => props.design.document.pages.map((page, index) => ({ id: page.id, name: page.name || `Página ${index + 1}` })));
+const pages = computed(() => props.design.document.pages.map((page, index) => ({ id: page.id, name: page.name || `Página ${index + 1}`, elements: page.elements.map(element => ({ id: element.id, label: layerLabel(element) })) })));
 const pageId = ref(pages.value[0].id);
 const elementId = ref('');
 const images = ref({});
@@ -19,8 +21,7 @@ const failed = ref({});
 const rendering = ref(true);
 let disposed = false;
 
-const page = computed(() => props.design.document.pages.find(item => item.id === pageId.value));
-const elements = computed(() => (page.value?.elements ?? []).map(element => ({ id: element.id, label: `${element.id} (${element.type})` })));
+const elements = computed(() => pages.value.find(item => item.id === pageId.value)?.elements ?? []);
 watch(pageId, () => { elementId.value = ''; });
 
 async function draw(id) {
@@ -124,6 +125,7 @@ const roleText = computed(() => props.access.role_label.toLowerCase());
                         :access="access"
                         :pages="pages"
                         :page-id="pageId"
+                        :timezone="brand?.timezone"
                         :element-id="elementId || null"
                         :revision="design.revision"
                         id-prefix="review"

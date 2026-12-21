@@ -26,7 +26,7 @@ const OFFLINE = { title: 'No se pudo conectar', message: 'Revisa tu conexión e 
  * @param {{ status: number, headers?: Record<string, unknown>, data?: unknown }} response
  * @returns {ServerFailure}
  */
-export function describeFailure({ status, headers = {}, data }) {
+function describeFailure({ status, headers = {}, data }) {
     const seconds = Number(headers['retry-after']);
     if (status === 429 && seconds > 0) return { ...FAILURES[429], message: `Espera ${seconds} ${seconds === 1 ? 'segundo' : 'segundos'} y vuelve a probar.` };
     // Las validaciones y conflictos que responden en JSON ya traen un mensaje escrito para la persona.

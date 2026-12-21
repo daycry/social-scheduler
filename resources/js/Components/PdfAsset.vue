@@ -2,7 +2,7 @@
 import Icon from '@/Components/Icon.vue';
 
 /**
- * Un PDF de la biblioteca (T-27): icono de documento (no se genera miniatura), nombre, tamaño, origen y las acciones de ver y descargar.
+ * Un PDF de Recursos (T-27): icono de documento (no se genera miniatura), nombre, tamaño, origen y las acciones de ver y descargar.
  * Un PDF no es media publicable en redes: por eso no lleva ninguna acción de «usar en una publicación».
  */
 defineProps({

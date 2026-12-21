@@ -2,7 +2,7 @@ import { isPublicId } from './public-id.js';
 import { validateCaptions } from './captions.js';
 import { effectiveWindow, fitAnimation, normalizeAnimation, splitAnimation, ungroupAnimation } from './object-animation.js';
 /** Time is document data. No URLs, expressions, executable filters or browser clocks are persisted. */
-export const TIMELINE_FPS = Object.freeze([12, 15, 24, 25, 30, 50, 60]);
+const TIMELINE_FPS = Object.freeze([12, 15, 24, 25, 30, 50, 60]);
 const EPS = 1e-9;
 const idPattern = /^[A-Za-z0-9_-]{1,64}$/;
 const own = (object, key) => Object.hasOwn(object, key);
@@ -27,7 +27,7 @@ function identify(value, ids, path) {
     ids.add(value);
 }
 
-export function normalizeGainPoints(points, duration, path = 'gainPoints') {
+function normalizeGainPoints(points, duration, path = 'gainPoints') {
     if (!Array.isArray(points) || points.length < 2 || points.length > 64) fail(path, 'indica entre 2 y 64 puntos de ganancia.');
     let previous = -1;
     const result = Array.from(points, (point, i) => {
@@ -183,7 +183,7 @@ function sourceWindow(clip, sourceDuration) {
 }
 
 /** Points are validated once with the document, then sampled without reallocating envelopes per frame. */
-export function gainAt(points, time) {
+function gainAt(points, time) {
     if (!points?.length) return 1;
     if (time <= points[0].time) return points[0].value;
     for (let i = 1; i < points.length; i++) {

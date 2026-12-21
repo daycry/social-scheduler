@@ -127,7 +127,13 @@ export async function visitPage(t, { modules, page, props = {}, pages = {}, url 
     t.after(() => { app.unmount(); element.remove(); });
     const find = selector => element.querySelector(selector);
     const all = selector => [...element.querySelectorAll(selector)];
-    const button = (text, scope = element) => [...scope.querySelectorAll('button, a')].find(node => node.textContent.trim() === text || node.getAttribute('aria-label') === text);
+    // Texto del control tal como lo lee un lector de pantalla: sin los iconos `aria-hidden`.
+    const label = node => {
+        const copy = node.cloneNode(true);
+        for (const icon of copy.querySelectorAll('[aria-hidden="true"]')) icon.remove();
+        return copy.textContent.trim();
+    };
+    const button = (text, scope = element) => [...scope.querySelectorAll('button, a')].find(node => node.getAttribute('aria-label') === text || node.textContent.trim() === text || label(node) === text);
     return {
         element, requests, asked, find, all, button, app,
         text: () => element.textContent.replace(/\s+/g, ' '),

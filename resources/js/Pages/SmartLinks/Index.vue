@@ -1,4 +1,5 @@
 <script setup>
+import BlockCard from '@/Components/BlockCard.vue';
 import FormField from '@/Components/FormField.vue';
 import { createBlockKey, focusEditedBlock, focusFirstFormError } from '@/lib/form-errors';
 import SmartLinkPreview from '@/Components/SmartLinks/SmartLinkPreview.vue';
@@ -11,6 +12,7 @@ import FeatureEmpty from '@/Components/FeatureEmpty.vue';
 import { computed, ref } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 
+import { useNetworks } from '@/Composables/useNetworks';
 import { useConfirm } from '@/Composables/useConfirm';
 
 const ask = useConfirm();
@@ -44,7 +46,10 @@ const serverFields = () => ({
 });
 const form = useForm(serverFields());
 
-const TYPE_LABELS = { link: 'Botón', header: 'Título', image: 'Imagen con enlace', youtube: 'Video de YouTube', divider: 'Separador', social: 'Iconos sociales', email: 'Formulario de correo', posts: 'Posts recientes' };
+const TYPE_LABELS = { link: 'Botón', header: 'Título', image: 'Imagen con enlace', youtube: 'Vídeo de YouTube', divider: 'Separador', social: 'Iconos sociales', email: 'Formulario de correo', posts: 'Posts recientes' };
+const networks = useNetworks();
+const OTHER_SOCIAL = { x: 'X', web: 'Sitio web' }; // iconos que no son redes de publicación
+const socialLabel = (n) => OTHER_SOCIAL[n] ?? networks.label(n);
 const typeLabel = (t) => TYPE_LABELS[t] ?? t;
 const NEEDS_URL = ['link', 'image', 'youtube'];
 const defaultsFor = (type) => ({
@@ -280,218 +285,172 @@ const hexDraft = computed({
                             <fieldset v-bind="group" class="space-y-2">
                                 <legend class="text-sm font-medium text-foreground-secondary">Bloques</legend>
 
-                                <FormField
+                                <BlockCard
                                     v-for="(b, i) in form.blocks"
                                     :key="blockKey(b)"
+                                    :index="i"
+                                    :total="form.blocks.length"
+                                    :type="typeLabel(b.type)"
                                     :error="blockError(i, b.type)"
-                                    v-slot="{ group }"
+                                    @move="move(i, $event)"
+                                    @remove="removeBlock(i)"
                                 >
-                                    <div
-                                        v-bind="group"
-                                        :data-block-index="i"
-                                        role="group"
-                                        :aria-label="`Bloque ${i + 1}`"
-                                        class="rounded border border-border p-3"
-                                    >
-                                        <div class="flex flex-wrap items-center gap-2">
-                                            <span
-                                                class="rounded bg-surface-hover px-2 py-0.5 text-xs"
-                                                data-testid="block-type"
-                                                >{{ typeLabel(b.type) }}</span
-                                            >
-                                            <div class="min-w-0 flex-1">
-                                                <FormField :error="blockFieldError(i, 'label')" v-slot="{ control }">
-                                                    <input
-                                                        v-bind="control"
-                                                        v-model="b.label"
-                                                        type="text"
-                                                        maxlength="100"
-                                                        :aria-label="`Texto del bloque ${i + 1}`"
-                                                        :placeholder="b.type === 'divider' ? 'Texto del separador (opcional)' : 'Texto'"
-                                                        class="field min-w-0 flex-1"
-                                                        data-testid="block-label"
-                                                    />
-                                                </FormField>
-                                            </div>
-                                            <span
-                                                v-if="hasClicks(b) && b.id"
-                                                class="text-xs text-foreground-muted tabular-nums"
-                                                data-testid="block-clicks"
-                                                >{{ clicks(b) }} clics ({{ share(b) }} %) · 7 días: {{ clicks7(b) }} ·
-                                                CTR {{ ctr(b) }} %</span
-                                            >
-                                            <button
-                                                type="button"
-                                                class="btn btn-secondary"
-                                                data-block-shift="-1"
-                                                :disabled="i === 0"
-                                                :aria-label="`Subir bloque ${i + 1}`"
-                                                @click="move(i, -1)"
-                                                >↑</button
-                                            >
-                                            <button
-                                                type="button"
-                                                class="btn btn-secondary"
-                                                data-block-shift="1"
-                                                :disabled="i === form.blocks.length - 1"
-                                                :aria-label="`Bajar bloque ${i + 1}`"
-                                                @click="move(i, 1)"
-                                                >↓</button
-                                            >
-                                            <button
-                                                type="button"
-                                                class="text-xs font-medium text-danger underline"
-                                                @click="removeBlock(i)"
-                                                >Quitar</button
-                                            >
-                                        </div>
-                                        <div v-if="NEEDS_URL.includes(b.type)" class="min-w-0">
-                                            <FormField :error="blockFieldError(i, 'url')" v-slot="{ control }">
+                                    <template #header>
+                                        <div class="min-w-0 flex-1">
+                                            <FormField :error="blockFieldError(i, 'label')" v-slot="{ control }">
                                                 <input
                                                     v-bind="control"
-                                                    v-model="b.url"
-                                                    type="url"
-                                                    :aria-label="`URL del bloque ${i + 1}`"
-                                                    :placeholder="b.type === 'youtube' ? 'https://www.youtube.com/watch?v=…' : 'https://…'"
-                                                    class="field mt-2"
-                                                    data-testid="block-url"
+                                                    v-model="b.label"
+                                                    type="text"
+                                                    maxlength="100"
+                                                    :aria-label="`Texto del bloque ${i + 1}`"
+                                                    :placeholder="b.type === 'divider' ? 'Texto del separador (opcional)' : 'Texto'"
+                                                    class="field min-w-0 flex-1"
+                                                    data-testid="block-label"
                                                 />
                                             </FormField>
                                         </div>
-                                        <label v-if="b.type === 'image'" class="mt-2 block text-sm">
-                                            <span class="block text-xs font-medium text-foreground-muted"
-                                                >Imagen (de tu biblioteca)</span
-                                            >
+                                        <span
+                                            v-if="hasClicks(b) && b.id"
+                                            class="text-xs text-foreground-muted tabular-nums"
+                                            data-testid="block-clicks"
+                                            >{{ clicks(b) }} clics ({{ share(b) }} %) · 7 días: {{ clicks7(b) }} · CTR
+                                            {{ ctr(b) }} %</span
+                                        >
+                                    </template>
+                                    <div v-if="NEEDS_URL.includes(b.type)" class="min-w-0">
+                                        <FormField :error="blockFieldError(i, 'url')" v-slot="{ control }">
+                                            <input
+                                                v-bind="control"
+                                                v-model="b.url"
+                                                type="url"
+                                                :aria-label="`URL del bloque ${i + 1}`"
+                                                :placeholder="b.type === 'youtube' ? 'https://www.youtube.com/watch?v=…' : 'https://…'"
+                                                class="field mt-2"
+                                                data-testid="block-url"
+                                            />
+                                        </FormField>
+                                    </div>
+                                    <label v-if="b.type === 'image'" class="mt-2 block text-sm">
+                                        <span class="block text-xs font-medium text-foreground-muted"
+                                            >Imagen (de Recursos)</span
+                                        >
+                                        <select
+                                            v-model="b.media_id"
+                                            class="field"
+                                            :aria-label="`Imagen del bloque ${i + 1}`"
+                                            data-testid="block-media"
+                                        >
+                                            <option :value="null">Elegir imagen…</option>
+                                            <option v-for="m in images" :key="m.id" :value="m.id">{{ m.name }}</option>
+                                        </select>
+                                    </label>
+                                    <div v-if="b.type === 'social'" class="mt-2 space-y-2" data-testid="social-items">
+                                        <div
+                                            v-for="(it, k) in b.data.items"
+                                            :key="k"
+                                            class="flex flex-wrap items-center gap-2"
+                                        >
                                             <select
-                                                v-model="b.media_id"
-                                                class="field"
-                                                :aria-label="`Imagen del bloque ${i + 1}`"
-                                                data-testid="block-media"
+                                                v-model="it.network"
+                                                class="field w-auto"
+                                                :aria-label="`Red del icono ${k + 1}`"
                                             >
-                                                <option :value="null">Elegir imagen…</option>
                                                 <option
-                                                    v-for="m in images"
-                                                    :key="m.id"
-                                                    :value="m.id"
-                                                    >{{ m.name }}</option
+                                                    v-for="n in social_networks"
+                                                    :key="n"
+                                                    :value="n"
+                                                    >{{ socialLabel(n) }}</option
                                                 >
                                             </select>
-                                        </label>
-                                        <div
-                                            v-if="b.type === 'social'"
-                                            class="mt-2 space-y-2"
-                                            data-testid="social-items"
-                                        >
-                                            <div
-                                                v-for="(it, k) in b.data.items"
-                                                :key="k"
-                                                class="flex flex-wrap items-center gap-2"
-                                            >
-                                                <select
-                                                    v-model="it.network"
-                                                    class="field w-auto"
-                                                    :aria-label="`Red del icono ${k + 1}`"
-                                                >
-                                                    <option
-                                                        v-for="n in social_networks"
-                                                        :key="n"
-                                                        :value="n"
-                                                        >{{ n }}</option
-                                                    >
-                                                </select>
-                                                <input
-                                                    v-model="it.url"
-                                                    type="url"
-                                                    class="field min-w-0 flex-1"
-                                                    :aria-label="`URL del icono ${k + 1}`"
-                                                    placeholder="https://…"
-                                                />
-                                                <button
-                                                    type="button"
-                                                    class="text-xs font-medium text-danger underline"
-                                                    @click="removeSocial(b, k)"
-                                                    >Quitar icono</button
-                                                >
-                                            </div>
-                                            <button type="button" class="btn btn-secondary" @click="addSocial(b)"
-                                                >Añadir icono</button
-                                            >
-                                        </div>
-                                        <div v-if="b.type === 'email'" class="mt-2 grid gap-2 sm:grid-cols-2">
-                                            <label class="block text-sm"
-                                                ><span class="block text-xs font-medium text-foreground-muted"
-                                                    >Texto del botón</span
-                                                ><input v-model="b.data.cta" type="text" maxlength="30" class="field"
-                                            /></label>
-                                            <label class="block text-sm"
-                                                ><span class="block text-xs font-medium text-foreground-muted"
-                                                    >Aviso de consentimiento</span
-                                                ><input
-                                                    v-model="b.data.consent"
-                                                    type="text"
-                                                    maxlength="200"
-                                                    class="field"
-                                            /></label>
-                                            <p class="text-xs text-foreground-muted sm:col-span-2"
-                                                >Las direcciones se guardan en tu cuenta (sin servicio externo ni correo
-                                                de confirmación) y te avisamos cuando se llena. Puedes borrarlas una a
-                                                una.
-                                                <a
-                                                    v-if="link"
-                                                    :href="route('smartlinks.subscribers', link.id)"
-                                                    class="underline"
-                                                    data-testid="export-subscribers"
-                                                    >Descargar suscriptores (CSV)</a
-                                                >
-                                                · {{ stats?.subscribers ?? 0 }} suscritos.</p
-                                            >
-                                        </div>
-                                        <label v-if="b.type === 'posts'" class="mt-2 block text-sm">
-                                            <span class="block text-xs font-medium text-foreground-muted"
-                                                >Cuántas mostrar (1-6)</span
-                                            >
                                             <input
-                                                v-model.number="b.data.count"
-                                                type="number"
-                                                min="1"
-                                                max="6"
-                                                class="field w-24"
+                                                v-model="it.url"
+                                                type="url"
+                                                class="field min-w-0 flex-1"
+                                                :aria-label="`URL del icono ${k + 1}`"
+                                                placeholder="https://…"
                                             />
-                                        </label>
-                                        <div class="mt-2 grid gap-2 sm:grid-cols-2">
-                                            <label class="block text-sm">
-                                                <span class="block text-xs font-medium text-foreground-muted"
-                                                    >Visible desde ({{ defaults.timezone }})</span
-                                                >
-                                                <input
-                                                    v-model="b.visible_from"
-                                                    type="datetime-local"
-                                                    class="field"
-                                                    :aria-label="`Visible desde del bloque ${i + 1}`"
-                                                    data-testid="block-from"
-                                                />
-                                            </label>
-                                            <label class="block text-sm">
-                                                <span class="block text-xs font-medium text-foreground-muted"
-                                                    >Visible hasta</span
-                                                >
-                                                <input
-                                                    v-model="b.visible_until"
-                                                    type="datetime-local"
-                                                    class="field"
-                                                    :aria-label="`Visible hasta del bloque ${i + 1}`"
-                                                    data-testid="block-until"
-                                                />
-                                            </label>
+                                            <button
+                                                type="button"
+                                                class="text-xs font-medium text-danger underline"
+                                                :aria-label="`Quitar el icono ${k + 1} del bloque ${i + 1}`"
+                                                @click="removeSocial(b, k)"
+                                                >Quitar icono</button
+                                            >
                                         </div>
-                                        <p
-                                            v-if="visibilityText(b)"
-                                            class="mt-1 text-xs font-medium text-warning-ink"
-                                            data-testid="block-visibility"
-                                            >{{ visibilityText(b) }}</p
+                                        <button type="button" class="btn btn-secondary" @click="addSocial(b)"
+                                            >Añadir icono<span class="sr-only"> al bloque {{ i + 1 }}</span></button
                                         >
                                     </div>
-                                </FormField>
+                                    <div v-if="b.type === 'email'" class="mt-2 grid gap-2 sm:grid-cols-2">
+                                        <label class="block text-sm"
+                                            ><span class="block text-xs font-medium text-foreground-muted"
+                                                >Texto del botón</span
+                                            ><input v-model="b.data.cta" type="text" maxlength="30" class="field"
+                                        /></label>
+                                        <label class="block text-sm"
+                                            ><span class="block text-xs font-medium text-foreground-muted"
+                                                >Aviso de consentimiento</span
+                                            ><input v-model="b.data.consent" type="text" maxlength="200" class="field"
+                                        /></label>
+                                        <p class="text-xs text-foreground-muted sm:col-span-2"
+                                            >Las direcciones se guardan en tu cuenta (sin servicio externo ni correo de
+                                            confirmación) y te avisamos cuando se llena. Puedes borrarlas una a una.
+                                            <a
+                                                v-if="link"
+                                                :href="route('smartlinks.subscribers', link.id)"
+                                                class="underline"
+                                                data-testid="export-subscribers"
+                                                >Descargar suscriptores (CSV)</a
+                                            >
+                                            · {{ stats?.subscribers ?? 0 }} suscritos.</p
+                                        >
+                                    </div>
+                                    <label v-if="b.type === 'posts'" class="mt-2 block text-sm">
+                                        <span class="block text-xs font-medium text-foreground-muted"
+                                            >Cuántas mostrar (1-6)</span
+                                        >
+                                        <input
+                                            v-model.number="b.data.count"
+                                            type="number"
+                                            min="1"
+                                            max="6"
+                                            class="field w-24"
+                                        />
+                                    </label>
+                                    <div class="mt-2 grid gap-2 sm:grid-cols-2">
+                                        <label class="block text-sm">
+                                            <span class="block text-xs font-medium text-foreground-muted"
+                                                >Visible desde ({{ defaults.timezone }})</span
+                                            >
+                                            <input
+                                                v-model="b.visible_from"
+                                                type="datetime-local"
+                                                class="field"
+                                                :aria-label="`Visible desde del bloque ${i + 1}`"
+                                                data-testid="block-from"
+                                            />
+                                        </label>
+                                        <label class="block text-sm">
+                                            <span class="block text-xs font-medium text-foreground-muted"
+                                                >Visible hasta</span
+                                            >
+                                            <input
+                                                v-model="b.visible_until"
+                                                type="datetime-local"
+                                                class="field"
+                                                :aria-label="`Visible hasta del bloque ${i + 1}`"
+                                                data-testid="block-until"
+                                            />
+                                        </label>
+                                    </div>
+                                    <p
+                                        v-if="visibilityText(b)"
+                                        class="mt-1 text-xs font-medium text-warning-ink"
+                                        data-testid="block-visibility"
+                                        >{{ visibilityText(b) }}</p
+                                    >
+                                </BlockCard>
                                 <div class="flex flex-wrap gap-2" data-testid="add-blocks">
                                     <button
                                         type="button"

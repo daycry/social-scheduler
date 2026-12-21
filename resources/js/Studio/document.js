@@ -5,8 +5,8 @@ import { FONT_WEIGHT_MESSAGE, STUDIO_FONT_WEIGHTS } from './font-weights.js';
 import { maskPathError } from './mask-path.js';
 
 /** The persisted document is application data, never executable Fabric JSON. */
-export const ELEMENT_TYPES = Object.freeze(['text', 'rect', 'ellipse', 'triangle', 'line', 'path', 'image', 'video', 'group', 'chart', 'table', 'connector']);
-export const DOCUMENT_LIMITS = Object.freeze({ bytes: 2 * 1024 * 1024, pages: 100, elements: 500, depth: 8, minSize: 40, maxSize: 8000 });
+const ELEMENT_TYPES = Object.freeze(['text', 'rect', 'ellipse', 'triangle', 'line', 'path', 'image', 'video', 'group', 'chart', 'table', 'connector']);
+const DOCUMENT_LIMITS = Object.freeze({ bytes: 2 * 1024 * 1024, pages: 100, elements: 500, depth: 8, minSize: 40, maxSize: 8000 });
 // Colors persisted in Studio designs are independent of the interface theme.
 export const STUDIO_DOCUMENT_COLORS = Object.freeze({
     element: '#7c3aed',
@@ -72,7 +72,7 @@ export function newElement(type = 'rect', patch = {}) {
     return Object.assign(element, patch);
 }
 
-export function defaultTable() {
+function defaultTable() {
     return { rows: [['Concepto', 'Enero', 'Febrero'], ['Ventas', '120', '140'], ['Visitas', '900', '1050']], header: true, fontSize: 28, textColor: STUDIO_DOCUMENT_COLORS.text, headerFill: STUDIO_DOCUMENT_COLORS.element, headerColor: STUDIO_DOCUMENT_COLORS.white, cellFill: STUDIO_DOCUMENT_COLORS.white, borderColor: STUDIO_DOCUMENT_COLORS.tableBorder, align: 'left' };
 }
 
@@ -194,7 +194,7 @@ function normalizeShadowLayer(value, path) {
 }
 
 /** Una sombra (objeto) o varias apiladas (lista de 1 a MAX_SHADOWS; la primera queda encima). Conserva la forma recibida. */
-export function normalizeShadow(value, path = 'shadow') {
+function normalizeShadow(value, path = 'shadow') {
     if (!Array.isArray(value)) return normalizeShadowLayer(value, path);
     if (value.length < 1 || value.length > MAX_SHADOWS) fail(path, `indica entre 1 y ${MAX_SHADOWS} sombras.`);
     return value.map((layer, i) => normalizeShadowLayer(layer, `${path}.${i}`));
@@ -390,14 +390,14 @@ function normalizeElement(value, path, ids, count, depth) {
     return result;
 }
 
-export const MAX_TABLE_CELLS = 2000;
+const MAX_TABLE_CELLS = 2000;
 
-export function tableCells(elements) {
+function tableCells(elements) {
     return elements.reduce((sum, element) => sum + (element.type === 'table' ? element.table.rows.length * element.table.rows[0].length : element.type === 'group' ? tableCells(element.elements) : 0), 0);
 }
 
 /** A connector end must be another (non-connector) element of the same page; anything else is cleared. */
-export function linkConnectors(elements) {
+function linkConnectors(elements) {
     const valid = new Set();
     const collect = items => items.forEach(item => { if (item.type !== 'connector') valid.add(item.id); if (item.type === 'group') collect(item.elements); });
     collect(elements);

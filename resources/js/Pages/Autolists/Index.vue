@@ -110,7 +110,7 @@ const fmtDate = computed(() => createDateFormatter(props.brand?.timezone, { date
                 description="Crea una marca para programar colas de contenido con franjas semanales."
                 :cards="[
                     { title: 'Franjas semanales', text: 'Elige día y hora, en la zona horaria de tu marca.', kind: 'calendar' },
-                    { title: 'Cola de contenido', text: 'Plantillas de la Biblioteca o textos con archivos.', kind: 'report' },
+                    { title: 'Cola de contenido', text: 'Plantillas de publicación o textos con archivos.', kind: 'report' },
                     { title: 'Reciclado', text: 'Al acabar la cola, vuelve a empezar si quieres.', kind: 'chart' },
                 ]"
             />
@@ -206,6 +206,7 @@ const fmtDate = computed(() => createDateFormatter(props.brand?.timezone, { date
                                     v-if="form.slots.length > 1"
                                     type="button"
                                     class="text-xs text-danger underline"
+                                    :aria-label="`Quitar la franja ${i + 1}`"
                                     @click="removeSlot(i)"
                                     >Quitar</button
                                 >
@@ -255,15 +256,15 @@ const fmtDate = computed(() => createDateFormatter(props.brand?.timezone, { date
                             </p>
                         </div>
                         <div class="flex items-center gap-3">
-                            <button type="button" class="btn btn-secondary" @click="generate(l)">Generar ahora</button>
-                            <button
-                                type="button"
-                                class="btn btn-secondary"
-                                @click="toggle(l)"
-                                >{{ l.active ? 'Pausar' : 'Activar' }}</button
+                            <button type="button" class="btn btn-secondary" @click="generate(l)"
+                                >Generar ahora<span class="sr-only"> las publicaciones de {{ l.name }}</span></button
+                            >
+                            <button type="button" class="btn btn-secondary" @click="toggle(l)"
+                                >{{ l.active ? 'Pausar' : 'Activar'
+                                }}<span class="sr-only"> la autolista {{ l.name }}</span></button
                             >
                             <button type="button" class="text-xs text-danger underline" @click="remove(l)"
-                                >Eliminar</button
+                                >Eliminar<span class="sr-only"> la autolista {{ l.name }}</span></button
                             >
                         </div>
                     </header>
@@ -286,7 +287,9 @@ const fmtDate = computed(() => createDateFormatter(props.brand?.timezone, { date
                                 >
                             </span>
                             <button type="button" class="text-xs text-danger underline" @click="removeItem(l, it)"
-                                >Quitar</button
+                                >Quitar<span class="sr-only">
+                                    {{ it.label || `el contenido ${idx + 1}` }} de {{ l.name }}</span
+                                ></button
                             >
                         </li>
                     </ol>
@@ -297,19 +300,23 @@ const fmtDate = computed(() => createDateFormatter(props.brand?.timezone, { date
                                 <span class="block text-xs font-medium text-foreground-subtle">Texto nuevo</span>
                                 <input v-model="itemForm[l.id].text" type="text" maxlength="10000" class="field" />
                             </label>
-                            <button type="submit" class="btn btn-secondary">Añadir</button>
+                            <button type="submit" class="btn btn-secondary"
+                                >Añadir<span class="sr-only"> el texto a {{ l.name }}</span></button
+                            >
                         </form>
                         <form class="flex items-end gap-2" @submit.prevent="addTemplate(l)">
                             <label class="block flex-1 text-sm">
                                 <span class="block text-xs font-medium text-foreground-subtle"
-                                    >Plantilla de la Biblioteca</span
+                                    >Plantilla de publicación</span
                                 >
                                 <select v-model="itemForm[l.id].template" class="field">
                                     <option value="">Elige una…</option>
                                     <option v-for="t in templates" :key="t.id" :value="t.id">{{ t.name }}</option>
                                 </select>
                             </label>
-                            <button type="submit" class="btn btn-secondary">Añadir</button>
+                            <button type="submit" class="btn btn-secondary"
+                                >Añadir<span class="sr-only"> la plantilla a {{ l.name }}</span></button
+                            >
                         </form>
                         <form class="md:col-span-2" @submit.prevent="saveFeed(l)">
                             <FormField :error="itemForm[l.id].rssError" v-slot="{ control }">
@@ -327,7 +334,9 @@ const fmtDate = computed(() => createDateFormatter(props.brand?.timezone, { date
                                             class="field"
                                         />
                                     </label>
-                                    <button type="submit" class="btn btn-secondary">Guardar feed</button>
+                                    <button type="submit" class="btn btn-secondary"
+                                        >Guardar feed<span class="sr-only"> de {{ l.name }}</span></button
+                                    >
                                 </div>
                             </FormField>
                         </form>

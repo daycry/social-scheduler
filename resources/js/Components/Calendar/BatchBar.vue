@@ -25,7 +25,7 @@ const ACTIONS = [
     ['cancel', 'Cancelar programación'],
     ['approve', 'Aprobar'],
     ['reject', 'Rechazar'],
-    ['delete', 'Borrar'],
+    ['delete', 'Eliminar'],
 ];
 const action = ref('reschedule');
 const shiftDays = ref(1);
@@ -47,7 +47,7 @@ const run = async () => {
     if (busy.value || props.selected.length === 0) return;
     const operation = action.value;
     const selected = [...props.selected];
-    if (operation === 'delete' && !(await ask({ message: `¿Borrar ${selected.length} publicaciones? Irán a la papelera.`, confirmLabel: 'Borrar publicaciones' }))) return;
+    if (operation === 'delete' && !(await ask({ message: `¿Eliminar ${selected.length === 1 ? '1 publicación? Irá' : `${selected.length} publicaciones? Irán`} a la papelera.`, confirmLabel: 'Eliminar publicaciones' }))) return;
     if (busy.value) return;
     busy.value = true;
     error.value = '';

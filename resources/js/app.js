@@ -1,6 +1,5 @@
 import '../css/app.css';
 import './bootstrap';
-import './Studio/font-library-assets.js';
 
 import { createInertiaApp, usePage } from '@inertiajs/vue3';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
@@ -27,7 +26,7 @@ const appName = import.meta.env.VITE_APP_NAME || 'Social Scheduler';
 
 createInertiaApp({
     title: (title) => `${title} - ${appName}`,
-    resolve: (name) => resolvePageComponent(`./Pages/${name}.vue`, import.meta.glob('./Pages/**/*.vue')),
+    resolve: (name) => resolvePageComponent(`./Pages/${name}.vue`, import.meta.glob(['./Pages/**/*.vue', '!./Pages/**/Partials/**'])),
     setup({ el, App, props, plugin }) {
         return createApp({
             setup() {

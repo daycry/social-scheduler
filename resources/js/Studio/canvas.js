@@ -161,7 +161,7 @@ function objectFill(object) {
  * shadowOffsetX (que el estándar no transforma). Así el relleno se compone una sola vez aunque sea translúcido. En SVG, un único
  * <filter> funde todas las capas.
  */
-export class StackedShadow extends Shadow {
+class StackedShadow extends Shadow {
     constructor(layers) {
         super(layers[0]);
         this.layers = layers.map(layer => new Shadow(layer));

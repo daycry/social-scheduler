@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue';
 import { studioRequest } from '@/Studio/api';
+import { createDateFormatter, endOfDay } from '@/lib/format';
 import { onTabsKeydown, useTabs } from '@/Composables/useTabs';
 import { useConfirm } from '@/Composables/useConfirm';
 
@@ -10,7 +11,8 @@ const props = defineProps({
     designId: { type: String, default: null },
     link: { type: Object, default: null },
     access: { type: Object, required: true },
-    pages: { type: Array, default: () => [] },
+    timezone: { type: String, default: null }, // la de la marca; en un enlace público no se conoce y se usa la del navegador
+    pages: { type: Array, default: () => [] }, // { id, name, elements: [{ id, label }] }
     pageId: { type: String, default: null },
     elementId: { type: String, default: null },
     revision: { type: Number, default: 1 },
@@ -50,7 +52,7 @@ const versions = ref([]);
 
 const roles = [['reader', 'Lector'], ['commenter', 'Comentarista'], ['editor', 'Editor']];
 const roleLabel = role => ({ reader: 'Lector', commenter: 'Comentarista', editor: 'Editor' })[role] ?? role;
-const when = value => value ? new Intl.DateTimeFormat('es', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(value)) : '';
+const when = computed(() => createDateFormatter(props.timezone, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }));
 const url = (name, params = {}) => props.link
     ? route(`studio.link.${name}`, { token: props.link.token, ...params })
     : route(`studio.${name}`, { design: props.designId, ...params });
@@ -61,7 +63,8 @@ const threads = computed(() => {
 });
 const resolvedCount = computed(() => comments.value.filter(c => c.parent_id === null && c.resolved).length);
 const pageName = id => props.pages.find(page => page.id === id)?.name ?? id;
-const anchorLabel = comment => comment.element_id ? `${pageName(comment.page_id)} · elemento ${comment.element_id}` : comment.page_id ? pageName(comment.page_id) : 'Todo el diseño';
+const elementName = (page, id) => props.pages.find(item => item.id === page)?.elements.find(element => element.id === id)?.label ?? 'elemento eliminado';
+const anchorLabel = comment => comment.element_id ? `${pageName(comment.page_id)} · ${elementName(comment.page_id, comment.element_id)}` : comment.page_id ? pageName(comment.page_id) : 'Todo el diseño';
 
 async function run(action, { quiet = false } = {}) {
     if (busy.value) return false;
@@ -152,7 +155,7 @@ const revokeShare = item => confirmRemoval('shares.destroy', { share: item.id },
 });
 const createLink = () => run(async () => {
     const payload = { role: linkRole.value };
-    if (linkExpires.value) payload.expires_at = new Date(`${linkExpires.value}T23:59:59`).toISOString();
+    if (linkExpires.value) payload.expires_at = endOfDay(linkExpires.value, props.timezone);
     createdLink.value = (await studioRequest('POST', url('links.store'), payload)).link;
     linkExpires.value = '';
     await loadShare();
@@ -319,7 +322,7 @@ const restore = version => run(async () => {
                         ><option value="page" :disabled="!pageId"
                             >Página actual{{ pageId ? ` (${pageName(pageId)})` : '' }}</option
                         ><option value="element" :disabled="!elementId"
-                            >Elemento seleccionado{{ elementId ? ` (${elementId})` : '' }}</option
+                            >Elemento seleccionado{{ elementId ? ` (${elementName(pageId, elementId)})` : '' }}</option
                         ></select
                     ></div
                 >

@@ -66,3 +66,12 @@ test('Identidad reutiliza los archivos de Recursos de su marca y conserva ambas 
         ->has('identity.assets', 2));
     expect(MediaAsset::count())->toBe(3)->and(StudioAsset::count())->toBe(3)->and($disk->allFiles())->toBe($files);
 });
+
+test('eliminar una marca confirma cuál se ha eliminado', function () {
+    $owner = User::factory()->create();
+    $brand = Brand::factory()->for($owner)->create(['name' => 'Panadería']);
+
+    $this->actingAs($owner)->delete(route('brands.destroy', $brand))
+        ->assertRedirect(route('brands.index'))
+        ->assertSessionHas('success', 'Marca «Panadería» eliminada.');
+});

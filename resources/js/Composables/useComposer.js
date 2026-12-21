@@ -405,7 +405,7 @@ export function useComposer(props) {
         return textOf(tab) || 'Aquí verás el texto de tu publicación.';
     });
     // Primera media con vista previa local (imagen o vídeo recién subidos): { url, kind }.
-    // Si no hay vista previa local (post reabierto, creado por MCP o elegido de la biblioteca), se usa el fichero guardado.
+    // Si no hay vista previa local (post reabierto, creado por MCP o elegido de Recursos), se usa el fichero guardado.
     const previewOf = (id) => previews.value[id] ?? mediaById(id)?.preview_url ?? null;
     // La vista previa de una red muestra la media EFECTIVA de su pestaña (la propia o la común) y el alt que se publicará.
     const previewTarget = computed(() => form.targets.find((t) => t.account_id === currentTab.value) ?? null);

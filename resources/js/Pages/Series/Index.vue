@@ -4,9 +4,10 @@ import FormField from '@/Components/FormField.vue';
 import EmptyState from '@/Components/EmptyState.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
 import { workflowError, workflowRequest } from '@/Composables/useWorkflow';
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { postLabel } from '@/lib/postLabel';
-import { computed, ref } from 'vue';
+import { dateIn } from '@/lib/format';
+import { computed, ref, watch } from 'vue';
 
 import { useConfirm } from '@/Composables/useConfirm';
 
@@ -19,20 +20,28 @@ const ask = useConfirm();
 const props = defineProps({ series: { type: Array, default: () => [] }, brands: { type: Array, default: () => [] } });
 
 const DAYS = [[1, 'Lun'], [2, 'Mar'], [3, 'Mié'], [4, 'Jue'], [5, 'Vie'], [6, 'Sáb'], [7, 'Dom']];
-const today = new Date().toISOString().slice(0, 10);
+const page = usePage();
+const todayOf = (brandId) => dateIn(props.brands.find((b) => b.id === brandId)?.timezone);
 
-const form = ref({
-    brand_id: props.brands[0]?.id ?? null,
+const blank = (brandId) => ({
+    brand_id: brandId,
     text: '',
     frequency: 'semanal',
     weekdays: [],
     time_local: '10:00',
-    starts_on: today,
+    starts_on: todayOf(brandId), // hoy en la marca, no en UTC
     end_mode: 'count',
     ends_on: '',
     max_occurrences: 4,
     requires_approval: false,
     targets: {}, // account_id -> content_type seleccionado
+});
+const activeBrand = page.props.shell?.currentBrand?.id;
+const form = ref(blank((props.brands.find((b) => b.id === activeBrand) ?? props.brands[0])?.id ?? null));
+// Las cuentas son de cada marca. El primer día solo cambia si seguía siendo el «hoy» de la marca anterior.
+watch(() => form.value.brand_id, (brandId, previous) => {
+    form.value.targets = {};
+    if (form.value.starts_on === todayOf(previous)) form.value.starts_on = todayOf(brandId);
 });
 const brand = computed(() => props.brands.find((b) => b.id === form.value.brand_id));
 const message = ref('');
@@ -87,8 +96,10 @@ const create = async () => {
     };
     const result = await workflowRequest('POST', route('workflow.series.store'), body);
     busy.value = false;
-    if (result.ok) done(`Serie creada con ${result.data.series.generated} publicaciones programadas.`);
-    else {
+    if (result.ok) {
+        form.value = blank(f.brand_id);
+        done(`Serie creada con ${result.data.series.generated} publicaciones programadas.`);
+    } else {
         errors.value = validationErrors(result);
         error.value = result.status === 422
             ? errors.value.series || errors.value.media || result.data?.message || workflowError(result)
@@ -184,12 +195,7 @@ const ends = (s) => (s.ends_on ? `hasta el ${s.ends_on}` : s.max_occurrences ? `
                             v-slot="{ control }"
                         >
                             <label for="s-brand" class="block text-sm font-medium text-foreground">Marca</label>
-                            <select
-                                v-bind="control"
-                                v-model="form.brand_id"
-                                class="field w-full"
-                                @change="form.targets = {}"
-                            >
+                            <select v-bind="control" v-model="form.brand_id" class="field w-full">
                                 <option v-for="b in brands" :key="b.id" :value="b.id">{{ b.name }}</option>
                             </select>
                         </FormField>

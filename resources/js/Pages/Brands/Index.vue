@@ -10,7 +10,7 @@ const ask = useConfirm();
 defineProps({ brands: Array });
 
 const remove = async (brand) => {
-    if (await ask({ message: `¿Eliminar la marca «${brand.name}»?`, confirmLabel: 'Eliminar marca' })) {
+    if (await ask({ message: `¿Eliminar la marca «${brand.name}»? Se eliminarán también sus cuentas conectadas, sus publicaciones (las programadas no saldrán), diseños, estadísticas, comentarios, SmartLink y sitios. Lo ya publicado en las redes no cambia. Esta acción no se puede deshacer.`, confirmLabel: 'Eliminar marca' })) {
         router.delete(route('brands.destroy', brand.id));
     }
 };
@@ -71,6 +71,7 @@ const remove = async (brand) => {
                         <button
                             type="button"
                             class="rounded font-medium text-danger hover:underline"
+                            :aria-label="`Eliminar la marca ${brand.name}`"
                             @click="remove(brand)"
                             >Eliminar</button
                         >

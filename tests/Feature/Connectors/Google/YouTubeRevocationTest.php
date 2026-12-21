@@ -125,7 +125,7 @@ test('loss of YouTube consent erases API data and keeps the original publishing 
         'network' => 'youtube', 'username' => 'rival', 'uuid' => (string) Str::uuid7(),
     ]);
     DB::table('competitor_snapshots')->insert(['user_id' => $account->user_id, 'competitor_id' => $competitor, 'date' => now()]);
-    DB::table('competitor_posts')->insert(['user_id' => $account->user_id, 'competitor_id' => $competitor, 'external_id' => 'rival-video']);
+    DB::table('competitor_posts')->insert(['user_id' => $account->user_id, 'competitor_id' => $competitor, 'uuid' => (string) Str::uuid7(), 'external_id' => 'rival-video']);
     $report = Report::factory()->for($this->brand)->create(['user_id' => $account->user_id, 'path' => 'reports/mixed.csv']);
     Storage::disk(config('filesystems.media'))->put($report->path, 'counts');
     Cache::put('youtube:upload:'.$target->id, 'session', 3600);

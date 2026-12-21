@@ -279,11 +279,16 @@ class CompetitorService
             throw new PostValidationException(['username' => ["Has alcanzado el máximo de $perHour actualizaciones por hora. Inténtalo más tarde."]]);
         }
 
+        $account = $this->accountFor($competitor);
+        $refresh = fn (): int => $this->refreshPosts($competitor);
         try {
-            return $this->refreshPosts($competitor);
+            return $account ? $this->renewal->attempt($account, $refresh) : $refresh();
         } catch (CompetitorNotFound $e) {
             throw new PostValidationException(['username' => [$e->getMessage()]]);
         } catch (ReconnectRequiredException $e) {
+            if ($account) {
+                $this->accounts->flagReconnection($account, $e->getMessage());
+            }
             throw new PostValidationException(['username' => ["Tu cuenta de {$competitor->network->label()} necesita reconectarse."]]);
         } catch (QuotaExceededException) {
             throw new PostValidationException(['username' => ["La cuota diaria de {$competitor->network->label()} para competidores esta agotada. Se libera pronto; intentalo mas tarde."]]);
@@ -307,7 +312,7 @@ class CompetitorService
             ->whereBetween('posted_at', [$from.' 00:00:00', $to.' 23:59:59'])->get()
             ->sortByDesc(fn (CompetitorPost $p) => $p->interactions() ?? -1)->take(max(1, min(25, $limit)))
             ->map(fn (CompetitorPost $p) => [
-                'id' => $p->id, 'caption' => $p->caption, 'media_type' => $p->media_type, 'permalink' => $p->permalink,
+                'id' => $p->uuid, 'caption' => $p->caption, 'media_type' => $p->media_type, 'permalink' => $p->permalink,
                 'likes' => $p->likes_count, 'comments' => $p->comments_count, 'interactions' => $p->interactions(),
                 'posted_at' => $p->posted_at?->toIso8601String(),
             ])->values()->all();

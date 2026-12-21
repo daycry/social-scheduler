@@ -51,7 +51,7 @@ class InboxService
         'tiktok' => 'Fuera: TikTok no ofrece una API pública de comentarios para terceros.',
     ];
 
-    public function __construct(private readonly ConnectorRegistry $connectors, private readonly SocialAccountService $accounts) {}
+    public function __construct(private readonly ConnectorRegistry $connectors, private readonly SocialAccountService $accounts, private readonly CredentialRenewal $renewal) {}
 
     /**
      * Redes que el buzon lee: las que tienen una `CommentSource` registrada (T-43). TikTok no tiene API publica de comentarios para
@@ -444,7 +444,7 @@ class InboxService
     private function call(SocialAccount $account, \Closure $work): mixed
     {
         try {
-            return $work();
+            return $this->renewal->attempt($account, $work);
         } catch (ScopeMissingException $e) {
             // Permiso opcional: falla esta accion y se explica, sin marcar la cuenta (sigue publicando).
             throw new PostValidationException(['account' => [$e->getMessage()]]);

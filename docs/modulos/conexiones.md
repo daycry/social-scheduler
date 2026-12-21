@@ -113,6 +113,7 @@ Threads es un conector **propio** (`provider = threads`), no una red del proveed
 
 - Fallo **permanente** (`invalid_grant`, 401, `data_access_expires_at` o `refresh_expires_at` vencidos): la cuenta pasa a `requiere_reconexion` al instante y se envía `ReconnectRequired`.
 - Fallo **transitorio** (5xx, red): se cuenta en `refresh_failures`; tras `SOCIAL_REFRESH_MAX_TRANSIENT_FAILURES` (12, ≈ 6 h) seguidos escala a `requiere_reconexion`.
+- **Rechazo al usar la cuenta** (`CredentialRenewal`): si la red rechaza las credenciales al publicar, sondear, leer métricas, comentar o moderar, se renuevan una vez y se repite la llamada; antes de repetir un envío se consulta la red. Solo si vuelve a rechazarlas, o no se pueden renovar, la cuenta pasa a `requiere_reconexion`. Si el servidor de la red no responde al renovar, se reintenta después sin marcarla. Una sola renovación a la vez por cuenta (también la de `RefreshTokens`).
 - Al reconectar se conservan las publicaciones pendientes de esa cuenta.
 
 Desconectar (`DELETE brands/{brand}/connections/{account}`) deja la cuenta `desconectada`: sus publicaciones pendientes fallan con `cuenta_no_disponible`.

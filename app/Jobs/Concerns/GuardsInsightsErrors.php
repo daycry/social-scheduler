@@ -8,6 +8,7 @@ use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Exceptions\ScopeMissingException;
 use App\Connectors\Exceptions\TransientPublishException;
 use App\Models\SocialAccount;
+use App\Services\CredentialRenewal;
 use App\Services\SocialAccountService;
 use Closure;
 use Illuminate\Support\Facades\Log;
@@ -15,7 +16,7 @@ use Throwable;
 
 /**
  * Clasificacion comun de fallos de los jobs de analitica (cola `metrics`):
- *  - credenciales rechazadas -> la cuenta pasa a `requiere_reconexion` (y se avisa una vez);
+ *  - credenciales rechazadas -> se renuevan y se repite una vez; si la red insiste, la cuenta pasa a `requiere_reconexion` (y se avisa una vez);
  *  - transitorios (red, 5xx, limite) -> el job se libera y reintenta tras `$backoff`;
  *  - cuota agotada (429, limites de la red) -> tambien se libera, con backoff exponencial por intento y respetando `Retry-After`/`retryAt`
  *    (tope de una hora): no es un fallo definitivo, asi el backfill y el refresco de publicaciones no se abandonan;
@@ -28,7 +29,8 @@ trait GuardsInsightsErrors
     protected function guarded(?SocialAccount $account, SocialAccountService $accounts, Closure $work): bool
     {
         try {
-            $work();
+            // Con las credenciales renovadas, `$work` se repite entero: solo lee y guarda por clave, asi que no duplica.
+            $account ? app(CredentialRenewal::class)->attempt($account, $work) : $work();
 
             return true;
         } catch (ScopeMissingException $e) {

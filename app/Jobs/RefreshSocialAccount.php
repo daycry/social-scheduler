@@ -9,6 +9,7 @@ use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Google\YouTubeGrantRevoked;
 use App\Connectors\Network;
 use App\Models\SocialAccount;
+use App\Services\CredentialRenewal;
 use App\Services\SocialAccountService;
 use App\Services\YouTubeDataService;
 use Closure;
@@ -97,7 +98,7 @@ class RefreshSocialAccount implements ShouldBeUnique, ShouldQueue
     public function handle(ConnectorRegistry $connectors, SocialAccountService $accounts): void
     {
         try {
-            $this->process($connectors, $accounts);
+            CredentialRenewal::exclusive($this->accountId, fn () => $this->process($connectors, $accounts));
         } catch (Throwable $e) {
             // Un fallo inesperado no debe reintentarse en caliente (podria repetir una rotacion de token):
             // se registra y la siguiente pasada vuelve a intentarlo.

@@ -18,6 +18,7 @@ use App\Models\PostTarget;
 use App\Models\SocialAccount;
 use App\Models\User;
 use App\Notifications\FirstCommentFailed;
+use App\Services\CredentialRenewal;
 use App\Services\SocialAccountService;
 use App\Services\YouTubeDataService;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -69,7 +70,7 @@ class PostFirstComment implements ShouldBeUnique, ShouldQueue
         return 'fc:'.$this->targetId;
     }
 
-    public function handle(ConnectorRegistry $connectors, SocialAccountService $accounts): void
+    public function handle(ConnectorRegistry $connectors, SocialAccountService $accounts, CredentialRenewal $renewal): void
     {
         $claim = $this->claim();
 
@@ -106,7 +107,7 @@ class PostFirstComment implements ShouldBeUnique, ShouldQueue
         try {
             // Capas 2 y 3: la red manda. Si el comentario propio ya esta, se adopta; si no, se crea y se guarda el id.
             try {
-                $id = $commenter->findOwnComment($account, (string) $target->external_id, $text);
+                $id = $renewal->attempt($account, fn (): ?string => $commenter->findOwnComment($account, (string) $target->external_id, $text));
             } catch (CommentSearchInconclusiveException $e) {
                 // La busqueda acotada no llego al final de la lista. Se crea solo si ningun envio previo es posible
                 // (`first_comment_sent_at` nulo: se escribe ANTES del POST y Reintentar no la borra) o si el usuario fuerza
@@ -127,7 +128,7 @@ class PostFirstComment implements ShouldBeUnique, ShouldQueue
             if ($id === null) {
                 // Marca persistida antes de tocar la red: si el POST da timeout pero la red lo crea, queda constancia.
                 $target->forceFill(['first_comment_sent_at' => now()])->save();
-                $id = $commenter->comment($account, (string) $target->external_id, $text);
+                $id = $renewal->attempt($account, fn (): string => $commenter->comment($account, (string) $target->external_id, $text));
             }
 
             YouTubeDataService::whileVideoExists($account, $target, fn () => $this->settle($target, FirstCommentStatus::Published, null, $id));

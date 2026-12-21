@@ -10,7 +10,7 @@ class TransientPublishException extends PublishException
      * (red, 5xx, un codigo nuevo...) deja la duda: comprobar de mas es barato; no comprobar, duplica.
      */
     private const NOT_SENT = [
-        'rate_limit', 'rate_limit_exceeded', 'youtube_limite_ritmo', 'limite_temporal', 'youtube_token_caducado',
+        'rate_limit', 'rate_limit_exceeded', 'youtube_limite_ritmo', 'limite_temporal', 'youtube_token_caducado', 'renovacion_credenciales',
         'sin_tiempo', 'lectura_media', 'media_ocupada', 'media_no_lista', 'imagen_procesando', 'cache_subida',
     ];
 

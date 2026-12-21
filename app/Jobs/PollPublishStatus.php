@@ -11,6 +11,7 @@ use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Enums\PostStatus;
 use App\Models\PostTarget;
 use App\Models\SocialAccount;
+use App\Services\CredentialRenewal;
 use App\Services\PublishOutcomes;
 use App\Services\PublishRequestFactory;
 use App\Services\QuotaPolicy;
@@ -48,7 +49,7 @@ class PollPublishStatus implements ShouldBeUnique, ShouldQueue
         return (string) $this->targetId;
     }
 
-    public function handle(ConnectorRegistry $connectors, PublishOutcomes $outcomes, PublishRequestFactory $requests, SocialAccountService $accounts, QuotaPolicy $quota): void
+    public function handle(ConnectorRegistry $connectors, PublishOutcomes $outcomes, PublishRequestFactory $requests, SocialAccountService $accounts, QuotaPolicy $quota, CredentialRenewal $renewal): void
     {
         // Solo un sondeo a la vez por destino: relee con lock y sale si ya no esta `procesando`.
         $target = DB::transaction(fn () => PostTarget::withoutUserScope()->lockForUpdate()->find($this->targetId));
@@ -99,7 +100,7 @@ class PollPublishStatus implements ShouldBeUnique, ShouldQueue
         }
 
         try {
-            $result = $poller->poll($account, $requests->make($target, $account));
+            $result = $renewal->attempt($account, fn (): PublishResult => $poller->poll($account, $requests->make($target, $account)));
         } catch (PermanentPublishException $e) {
             YouTubeDataService::whileAuthorized($account, fn () => $outcomes->failed($target, $e->errorCode ?? 'rechazada', $e->getMessage()));
 

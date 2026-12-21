@@ -32,7 +32,7 @@ use InvalidArgumentException;
  */
 class CompetitorService
 {
-    public function __construct(private readonly CompetitorSources $sources, private readonly SocialAccountService $accounts) {}
+    public function __construct(private readonly CompetitorSources $sources, private readonly SocialAccountService $accounts, private readonly CredentialRenewal $renewal) {}
 
     public function source(Network $network): CompetitorSource
     {
@@ -140,7 +140,8 @@ class CompetitorService
         }
 
         try {
-            $profile = $source->lookup($account, $username);
+            $lookup = fn (): array => $source->lookup($account, $username);
+            $profile = $account ? $this->renewal->attempt($account, $lookup) : $lookup();
         } catch (CompetitorNotFound $e) {
             throw new PostValidationException(['username' => [$e->getMessage()]]);
         } catch (ReconnectRequiredException $e) {

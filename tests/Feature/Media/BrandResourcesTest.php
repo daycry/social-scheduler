@@ -105,12 +105,13 @@ test('mil vÃ­nculos con empates se recorren entre canales con cursor ligado al Ã
     $this->withToken($key);
     $ids = array_column($first['media'], 'id');
     $cursor = $first['next_cursor'];
+    $this->actingAs($this->owner);
     $folder = ($this->folder)('Separada');
     $other = Brand::factory()->for($this->owner)->create();
     $this->getJson($api.'&folder_id='.$folder.'&cursor='.$cursor)->assertUnprocessable();
-    $this->getJson("/brands/$other->uuid/resources?sort=name&cursor=".$cursor)->assertUnprocessable();
+    $this->actingAs($this->owner)->getJson("/brands/$other->uuid/resources?sort=name&cursor=".$cursor)->assertUnprocessable();
     $this->getJson($api.'&scope=unclassified&cursor='.$cursor)->assertUnprocessable();
-    $this->getJson($this->base.'?cursor='.$cursor)->assertUnprocessable();
+    $this->actingAs($this->owner)->getJson($this->base.'?cursor='.$cursor)->assertUnprocessable();
     while ($cursor) {
         $next = $this->getJson($api.'&cursor='.$cursor)->assertOk()->json();
         array_push($ids, ...array_column($next['media'], 'id'));

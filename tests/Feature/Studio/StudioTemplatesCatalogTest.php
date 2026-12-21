@@ -1,8 +1,12 @@
 <?php
 
 use App\Models\Brand;
+use App\Models\MediaAsset;
+use App\Models\Studio\BrandKit;
 use App\Models\User;
+use App\Services\Studio\StudioAssets;
 use App\Services\Studio\StudioDocument;
+use App\Services\Studio\StudioService;
 use App\Services\Studio\StudioTemplatePalette;
 use App\Services\Studio\StudioTemplates;
 use App\Services\Studio\StudioTemplateTheme;
@@ -75,3 +79,36 @@ test('la proyección de marca mantiene válido cada documento con tres kits', fu
     'claro' => [['palette' => ['#fffff0', '#fac860', '#fff8ef', '#354c9b'], 'fonts' => ['Unbounded']]],
     'aipocalipsis' => [['palette' => ['#04060f', '#00ff88', '#ff2d9b', '#00d4ff', '#ff6b35', '#7b5ea7', '#ffffff']]],
 ]);
+
+test('guardar solo un logotipo no convierte los colores de muestra en colores de la marca', function () {
+    $user = User::factory()->create();
+    $brand = Brand::factory()->for($user)->create();
+    $logo = MediaAsset::factory()->for($user)->create(['kind' => 'image', 'status' => 'listo', 'width' => 100, 'height' => 100]);
+    app(StudioAssets::class)->attach($user, $brand, $logo->id);
+    $studio = app(StudioService::class);
+
+    $kit = $studio->updateKit($user, $brand, ['logos' => [$logo->uuid]]);
+    expect($kit)->toMatchArray(['palette' => ['#7c3aed', '#111827', '#ffffff'], 'fonts' => ['Arial'], 'logos' => [$logo->uuid]])
+        ->and($studio->systemTemplateKit($user, $brand))->toBe([]);
+
+    $studio->updateKit($user, $brand, ['palette' => ['#0b3d91']]);
+    expect($studio->systemTemplateKit($user, $brand))->toBe(['palette' => ['#0b3d91']]);
+    $studio->updateKit($user, $brand, ['voice' => 'Cercana']);
+    expect($studio->systemTemplateKit($user, $brand))->toBe(['palette' => ['#0b3d91']])
+        ->and($studio->kit($user, $brand))->toMatchArray(['palette' => ['#0b3d91'], 'fonts' => ['Arial'], 'voice' => 'Cercana']);
+});
+
+test('la migración olvida la identidad de muestra guardada sin elegirla y es reversible', function () {
+    $user = User::factory()->create();
+    $row = fn (array $values) => BrandKit::withoutUserScope()->create(['user_id' => $user->id, 'brand_id' => Brand::factory()->for($user)->create()->id, 'logos' => []] + $values);
+    $sample = $row(['palette' => ['#7c3aed', '#111827', '#ffffff'], 'fonts' => ['Arial']]);
+    $chosen = $row(['palette' => ['#7c3aed', '#111827'], 'fonts' => ['Arial', 'Inter']]);
+    $migration = require database_path('migrations/2026_12_21_100000_make_brand_kit_identity_optional.php');
+
+    $migration->up();
+    expect($sample->fresh()->only(['palette', 'fonts']))->toBe(['palette' => null, 'fonts' => null])
+        ->and($chosen->fresh()->only(['palette', 'fonts']))->toBe(['palette' => ['#7c3aed', '#111827'], 'fonts' => ['Arial', 'Inter']]);
+    $migration->down();
+    expect($sample->fresh()->only(['palette', 'fonts']))->toBe(['palette' => ['#7c3aed', '#111827', '#ffffff'], 'fonts' => ['Arial']]);
+    $migration->up();
+});

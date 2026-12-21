@@ -93,19 +93,28 @@ function removeLogo(index) {
     focusEditedBlock(formElement.value, Math.min(index, kitLogos.value.length - 1), 'remove');
     message.value = '';
 }
+const splitList = (text) => text.split(',').map(s => s.trim()).filter(Boolean);
+// Los colores y fuentes de muestra solo se envían si alguien los cambia: guardar un logotipo no los elige.
+const draftStyles = () => ({ palette: paletteText.value, fonts: JSON.stringify([fontsText.value, selectedKitFonts.value]) });
+let savedStyles = draftStyles();
 const guidelines = ref(props.kit?.guidelines ?? '');
 const voice = ref(props.kit?.voice ?? '');
 const saveKit = async () => {
     if (busy.value) return;
     busy.value = true; error.value = ''; message.value = '';
     try {
-        const families = fontsText.value.split(',').map(s => s.trim()).filter(Boolean);
+        const styles = draftStyles();
+        const families = splitList(fontsText.value);
         await studioRequest('PUT', route('studio.kit.update', props.brand.id), {
-            palette: paletteText.value.split(',').map(s => s.trim()).filter(Boolean), fonts: families,
-            font_ids: families.map(family => localFonts.value.find(font => font.family === family && selectedKitFonts.value.includes(font.id))?.id ?? null),
+            ...(styles.palette !== savedStyles.palette && { palette: splitList(paletteText.value) }),
+            ...(styles.fonts !== savedStyles.fonts && {
+                fonts: families,
+                font_ids: families.map(family => localFonts.value.find(font => font.family === family && selectedKitFonts.value.includes(font.id))?.id ?? null),
+            }),
             logos: logoIds.value, guidelines: guidelines.value, voice: voice.value,
             watermark: { ...watermark.value },
         });
+        savedStyles = styles;
         message.value = 'Identidad guardada.';
         logoStatus.value = '';
         watermarkNotice.value = '';

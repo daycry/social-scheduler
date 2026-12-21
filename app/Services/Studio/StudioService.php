@@ -25,6 +25,9 @@ use Illuminate\Validation\ValidationException;
 
 class StudioService
 {
+    /** Lo que se muestra mientras la marca no elige colores ni fuentes. Nunca se guarda como identidad propia. */
+    private const SAMPLE_KIT = ['palette' => ['#7c3aed', '#111827', '#ffffff'], 'fonts' => ['Arial'], 'logos' => [], 'guidelines' => '', 'voice' => ''];
+
     public function __construct(private readonly StudioDocument $documents, private readonly StudioAssets $assets, private readonly StudioCollab $collab, private readonly StudioFonts $fonts, private readonly StudioWatermark $watermark) {}
 
     /**
@@ -321,17 +324,20 @@ class StudioService
         $this->assets->assertBrand($user, $brand);
         $kit = BrandKit::ownedBy($user->id)->where('brand_id', $brand->id)->first();
 
-        $data = $kit?->only(['palette', 'fonts', 'font_ids', 'logos', 'guidelines', 'voice']) ?? ['palette' => ['#7c3aed', '#111827', '#ffffff'], 'fonts' => ['Arial'], 'logos' => [], 'guidelines' => '', 'voice' => ''];
+        $data = $kit?->only(['palette', 'fonts', 'font_ids', 'logos', 'guidelines', 'voice']) ?? self::SAMPLE_KIT;
+        $data['palette'] ??= self::SAMPLE_KIT['palette'];
+        $data['fonts'] ??= self::SAMPLE_KIT['fonts'];
 
         return $data + ['watermark' => StudioWatermark::resolve($kit?->watermark)];
     }
 
+    /** Solo los colores y fuentes elegidos por la marca, sin la identidad de muestra. */
     public function systemTemplateKit(User $user, Brand $brand): array
     {
         $this->assets->assertBrand($user, $brand);
         $kit = BrandKit::ownedBy($user->id)->where('brand_id', $brand->id)->first(['palette', 'fonts']);
 
-        return $kit?->only(['palette', 'fonts']) ?? [];
+        return array_filter($kit?->only(['palette', 'fonts']) ?? [], fn (?array $values) => $values !== null);
     }
 
     public function updateKit(User $user, Brand $brand, array $data): array
@@ -392,7 +398,8 @@ class StudioService
                 throw ValidationException::withMessages(['font_ids' => ['La familia debe corresponder a la tipografía seleccionada.']]);
             }
         }
-        $kit = BrandKit::withoutUserScope()->updateOrCreate(['user_id' => $user->id, 'brand_id' => $brand->id], $merged);
+        $changes = array_intersect_key($merged, $data + ['logos' => true, 'watermark' => true]);
+        $kit = BrandKit::withoutUserScope()->updateOrCreate(['user_id' => $user->id, 'brand_id' => $brand->id], $changes);
         DB::table('studio_brand_kit_fonts')->where('kit_id', $kit->id)->delete();
         foreach ($fonts as $font) {
             DB::table('studio_brand_kit_fonts')->insert(['kit_id' => $kit->id, 'font_id' => $font->id]);

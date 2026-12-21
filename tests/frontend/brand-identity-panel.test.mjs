@@ -105,6 +105,24 @@ test('añadir, mover y quitar solo cambia el borrador hasta guardar', async () =
     assert.equal(writes[0].watermark.enabled, false);
 });
 
+test('guardar solo un logotipo no envía los colores ni las fuentes que nadie ha elegido', async () => {
+    const writes = [];
+    const props = propsFor([], 30);
+    props.kit = { logos: [], palette: ['#7c3aed', '#111827', '#ffffff'], fonts: ['Arial'] };
+    const state = component(false, (_method, _url, body) => writes.push(body)).setup(props, { expose() {} });
+    state.selectImage(assets[0], false);
+    await state.saveKit();
+    assert.deepEqual(['palette', 'fonts', 'font_ids'].filter((key) => key in writes[0]), []);
+    state.paletteText.value = '#0b3d91';
+    await state.saveKit();
+    assert.deepEqual(writes[1].palette, ['#0b3d91']);
+    assert.ok(!('fonts' in writes[1]));
+    state.paletteText.value = '';
+    state.fontsText.value = 'Inter';
+    await state.saveKit();
+    assert.deepEqual([writes[2].palette, writes[2].fonts, writes[2].font_ids], [[], ['Inter'], [null]]);
+});
+
 test('quitar el último logotipo apto desactiva una marca de agua pendiente de elegir', () => {
     const state = component(false).setup(propsFor(['primero'], 30), { expose() {} });
     state.watermark.value.enabled = true;

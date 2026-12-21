@@ -81,6 +81,23 @@ test('la API exige designs:write para crear y posts:write si deja borradores', f
     $this->withToken($write)->postJson('/api/v1/studio/bulk/'.$id.'/cancel')->assertOk()->assertJsonPath('run.status', 'cancelled');
 });
 
+test('las cuentas conectadas solo se devuelven con brands:read, y sin él no se pueden revisar publicaciones', function () {
+    $path = '/api/v1/studio/designs/'.$this->design->uuid.'/bulk/preview';
+    $body = ['source' => ['columns' => $this->columns, 'rows' => $this->rows], 'mapping' => $this->mapping];
+    $this->withToken(($this->token)(['designs:read']))->postJson($path, $body)->assertOk()->assertJsonMissingPath('accounts')->assertJsonPath('summary.ready', 2);
+    $this->postJson($path, $body + ['publication' => $this->publication])->assertForbidden()->assertJsonPath('message', 'Falta el permiso brands:read.');
+    app('auth')->forgetGuards();
+    $this->withToken(($this->token)(['designs:read', 'brands:read']))->postJson($path, $body + ['publication' => $this->publication])->assertOk()->assertJsonPath('accounts.0.id', $this->account->uuid);
+
+    app('auth')->forgetGuards();
+    $key = $this->mcpKey($this->user, ['designs:read']);
+    $design = ['design_id' => $this->design->uuid];
+    [$error, $slots] = $this->callTool($key, 'batch_designs', ['action' => 'slots'] + $design);
+    expect($error)->toBeFalse()->and($slots)->not->toHaveKey('accounts');
+    [$error, $message] = $this->callTool($key, 'batch_designs', ['action' => 'preview', 'publication' => $this->publication] + $design + $body);
+    expect($error)->toBeTrue()->and($message)->toContain('brands:read');
+});
+
 test('la API y el MCP crean un lote desde una tabla guardada, con sus números como texto', function () {
     $dataset = bulkDataset($this->brand, $this->columns, [['Pan', 1.25, 'uno.jpg'], ['Leche', null, 'uno.jpg']]);
     $token = ($this->token)(['designs:read', 'designs:write']);
@@ -101,7 +118,7 @@ test('la API y el MCP crean un lote desde una tabla guardada, con sus números c
 });
 
 test('el MCP recorre slots, preview, create, get, retry y cancel', function () {
-    $key = $this->mcpKey($this->user, ['designs:read', 'designs:write', 'posts:write']);
+    $key = $this->mcpKey($this->user, ['designs:read', 'designs:write', 'posts:write', 'brands:read']);
     $design = ['design_id' => $this->design->uuid];
     [$error, $slots] = $this->callTool($key, 'batch_designs', ['action' => 'slots'] + $design);
     expect($error)->toBeFalse()->and(array_column($slots['slots'], 'key'))->toBe(['field:precio', 'text:titulo', 'image:foto'])->and($slots['accounts'][0]['id'])->toBe($this->account->uuid);

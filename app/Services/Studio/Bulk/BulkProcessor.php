@@ -197,7 +197,7 @@ final class BulkProcessor
         return DesignExport::ownedBy($user->id)->whereIn('status', ['pending', 'processing'])->count() < (int) config('studio.batch.max_active', 24);
     }
 
-    /** @param  array{format: string, quality: ?float}  $options */
+    /** @param  array{format: string, quality: ?float, watermark: bool}  $options */
     private function export(User $user, Design $design, array $options): DesignExport
     {
         return $this->renderer->export($user, $design, ['revision' => $design->revision, 'pages' => array_column($design->document['pages'], 'id')] + array_filter($options, fn (mixed $value) => $value !== null));

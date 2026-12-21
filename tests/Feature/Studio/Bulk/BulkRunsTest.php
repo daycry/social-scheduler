@@ -589,3 +589,41 @@ test('una imagen que pesa más de lo que admite la red se exporta una vez más c
         expect(DesignExport::query()->count())->toBe(6);
     }
 })->with(['y así cabe' => true, 'y ni así cabe' => false]);
+
+/** Kit con marca de agua activa. */
+function bulkWatermark(User $user, Brand $brand): string
+{
+    $logo = bulkPhoto($user, $brand, 'logo.jpg', 100, 100)->uuid;
+    app(StudioService::class)->updateKit($user, $brand, ['logos' => [$logo], 'watermark' => ['enabled' => true, 'logo_id' => $logo]]);
+
+    return $logo;
+}
+
+test('la revisión avisa de la marca de agua del kit y el lote guarda lo que se eligió', function (?bool $asked, bool $applied) {
+    $this->postJson(route('studio.bulk.preview', $this->design), ($this->payload)())->assertOk()->assertJsonPath('watermark', ['available' => false, 'applied' => false]);
+    $logo = bulkWatermark($this->user, $this->brand);
+    $payload = ($this->payload)($asked === null ? [] : ['watermark' => $asked]);
+    $this->postJson(route('studio.bulk.preview', $this->design), $payload)->assertOk()->assertJsonPath('watermark', ['available' => true, 'applied' => $applied])->assertJsonPath('issues', []);
+    $run = ($this->create)($payload);
+    // Cambiar el kit con el lote en marcha no cambia lo que se revisó.
+    app(StudioService::class)->updateKit($this->user, $this->brand, ['watermark' => ['enabled' => ! $applied]]);
+    app(BulkProcessor::class)->advance($run->id);
+
+    expect(DesignExport::query()->get()->map(fn (DesignExport $export) => $export->options['watermark']['logo_id'] ?? null)->all())->toBe(array_fill(0, 3, $applied ? $logo : null));
+})->with(['por defecto' => [null, true], 'quitada' => [false, false]]);
+
+test('sin exportación no hay marca de agua', function () {
+    bulkWatermark($this->user, $this->brand);
+    $this->postJson(route('studio.bulk.preview', $this->design), ($this->payload)(['export' => false]))->assertOk()->assertJsonPath('watermark.applied', false);
+});
+
+test('un diseño demasiado grande para la marca de agua se avisa antes de crear y se puede crear sin ella', function () {
+    bulkWatermark($this->user, $this->brand);
+    app(StudioService::class)->update($this->user, $this->design, ['revision' => 1, 'name' => 'Oferta', 'document' => bulkDocument($this->original->uuid, 6000, 5000)]);
+    $this->postJson(route('studio.bulk.preview', $this->design), ($this->payload)())->assertOk()->assertJsonCount(3, 'previews')
+        ->assertJsonPath('issues', [['field' => 'watermark', 'message' => 'El diseño tiene 30 megapíxeles y la marca de agua solo se puede añadir hasta 25. Quítala de este lote o reduce el tamaño del diseño.']]);
+
+    $this->postJson(route('studio.bulk.store', $this->design), ($this->payload)())->assertUnprocessable()->assertJsonValidationErrors('watermark');
+    $this->postJson(route('studio.bulk.preview', $this->design), ($this->payload)(['watermark' => false]))->assertOk()->assertJsonPath('issues', []);
+    ($this->create)(($this->payload)(['watermark' => false]));
+});

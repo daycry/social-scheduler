@@ -51,12 +51,12 @@ final class BulkInput
     /**
      * Opciones de exportación, o null si el lote solo crea diseños. Un borrador siempre necesita su imagen.
      *
-     * @return ?array{format: ?string, quality: ?float}
+     * @return ?array{format: ?string, quality: ?float, watermark: ?bool}
      */
     public static function export(array $data): ?array
     {
         return ($data['export'] ?? true) || isset($data['publication'])
-            ? ['format' => $data['format'] ?? null, 'quality' => isset($data['quality']) ? (float) $data['quality'] : null] : null;
+            ? ['format' => $data['format'] ?? null, 'quality' => isset($data['quality']) ? (float) $data['quality'] : null, 'watermark' => isset($data['watermark']) ? (bool) $data['watermark'] : null] : null;
     }
 
     private static function rules(array $presence): array
@@ -94,6 +94,7 @@ final class BulkInput
             'export' => ['sometimes', 'boolean'],
             'format' => ['sometimes', 'nullable', Rule::in(StudioWatermark::FORMATS)],
             'quality' => ['sometimes', 'nullable', 'numeric', 'between:0.1,1'],
+            'watermark' => ['sometimes', 'nullable', 'boolean'],
         ];
     }
 }

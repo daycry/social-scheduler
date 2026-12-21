@@ -52,13 +52,14 @@ final class BulkRuns
      * Huecos del diseño y, con una tabla, el mapeo (el pedido o el propuesto), las filas comprobadas y las primeras tres resueltas.
      *
      * @param  array<string, mixed>  $data  validado con `BulkInput::previewRules()`
+     * @param  bool  $withAccounts  una credencial de la API o del MCP solo ve las cuentas conectadas con `brands:read`
      */
-    public function preview(User $user, Design $design, array $data): array
+    public function preview(User $user, Design $design, array $data, bool $withAccounts = true): array
     {
         [$design, $brand] = $this->source($user, $design, $data);
         $slots = BulkSlots::of($design->document);
         $result = ['design' => ['id' => $design->uuid, 'name' => $design->name, 'revision' => $design->revision, 'pages' => count($design->document['pages'])],
-            'slots' => $slots, 'accounts' => $this->targets->accounts($user, $brand, count($design->document['pages']))];
+            'slots' => $slots] + ($withAccounts ? ['accounts' => $this->targets->accounts($user, $brand, count($design->document['pages']))] : []);
         if (! isset($data['source'])) {
             return $result;
         }
@@ -72,6 +73,7 @@ final class BulkRuns
         return $result + ['columns' => $table->columns, 'mapping' => $mapping, 'issues' => $plan->issues,
             'rows' => array_map(fn (BulkRow $row) => ['position' => $row->position, 'name' => $row->name, 'scheduled_at' => $row->scheduledAt?->toIso8601String(), 'problems' => $row->problems], $rows),
             'summary' => ['total' => count($rows), 'ready' => $ready, 'with_problems' => count($rows) - $ready], 'format' => $plan->format,
+            'watermark' => ['available' => $this->studio->kit($user, $brand)['watermark']['logo_id'] !== null, 'applied' => $plan->watermark],
             'previews' => $previews, 'assets' => $this->previewAssets($user, $brand, $previews)];
     }
 
@@ -116,7 +118,7 @@ final class BulkRuns
             $run = StudioBulkRun::create(['user_id' => $user->id, 'brand_id' => $brand->id, 'design_id' => $design->id, 'design_revision' => $design->revision,
                 'folder_id' => $this->studio->createFolder($user, $brand, $name)->id, 'name' => $name, 'request_key' => $data['request_key'], 'request_hash' => $hash,
                 'status' => 'pending', 'document' => $design->document, 'kit_reference' => $design->kit_reference, 'columns' => $table->columns,
-                'mapping' => $mapping, 'publication' => $publication, 'export' => $export === null ? null : ['format' => $plan->format] + $export]);
+                'mapping' => $mapping, 'publication' => $publication, 'export' => $export === null ? null : ['format' => $plan->format, 'watermark' => $plan->watermark] + $export]);
             $now = now();
             StudioBulkItem::query()->insert(array_map(fn (BulkRow $row, array $values) => ['uuid' => (string) Str::uuid7(), 'run_id' => $run->id, 'position' => $row->position,
                 'values' => json_encode($values, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), 'status' => $row->isValid() ? 'pending' : 'failed',
@@ -309,10 +311,11 @@ final class BulkRuns
     {
         $rows = $previews = [];
         $resolved = 0;
+        // Las llaves de un campo sin columna no se pueden rellenar: hasta elegirla no hay nada real que enseñar.
+        $drawable = ! in_array('mapping.slots', array_column($plan->issues, 'field'), true);
         foreach ($table->rows as $index => $values) {
             $row = $plan->row($index + 1, $values);
-            // Las llaves de un campo sin columna no se pueden rellenar: hasta elegirla no hay nada real que enseñar.
-            if ($row->isValid() && $plan->issues === [] && $resolved < self::PREVIEWS) {
+            if ($drawable && $row->isValid() && $resolved < self::PREVIEWS) {
                 $resolved++;
                 try {
                     $previews[] = ['position' => $row->position, 'name' => $row->name, 'document' => $this->documents->validate($user, $brand, $plan->document($row))];

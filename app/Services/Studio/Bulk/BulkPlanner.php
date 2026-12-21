@@ -6,6 +6,8 @@ use App\Models\Brand;
 use App\Models\MediaAsset;
 use App\Models\User;
 use App\Services\Studio\StudioAssets;
+use App\Services\Studio\StudioService;
+use App\Services\Studio\StudioWatermark;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -14,7 +16,12 @@ final class BulkPlanner
 {
     private const MAX_EXPORT_PIXELS = 64_000_000;
 
-    public function __construct(private readonly StudioAssets $assets, private readonly BulkTargets $targets) {}
+    public function __construct(
+        private readonly StudioAssets $assets,
+        private readonly StudioService $studio,
+        private readonly StudioWatermark $watermarks,
+        private readonly BulkTargets $targets,
+    ) {}
 
     /** Un diseño con línea de tiempo daría un vídeo por fila, y los lotes solo producen imágenes. */
     public static function ensureSupported(array $document): void
@@ -29,7 +36,7 @@ final class BulkPlanner
      * @param  list<list<string>>  $rows  filas cuyas imágenes hay que resolver
      * @param  array{slots: list<array{slot: string, column: string}>, name_column: ?string}  $mapping
      * @param  ?array{targets: list<array>, text_column: ?string, schedule: ?array}  $publication
-     * @param  ?array{format: ?string, quality: ?float}  $export
+     * @param  ?array{format: ?string, quality: ?float, watermark: ?bool}  $export  con `watermark` nulo manda el kit de la marca
      */
     public function plan(User $user, Brand $brand, array $document, array $columns, array $rows, array $mapping, ?array $publication, ?array $export, string $name): BulkPlan
     {
@@ -47,13 +54,18 @@ final class BulkPlanner
         if (($export !== null || $publication !== null) && $document['width'] * $document['height'] * $pages > self::MAX_EXPORT_PIXELS) {
             $issues[] = ['field' => 'export', 'message' => 'El diseño es demasiado grande para exportar todas sus páginas a la vez (máximo 64 megapíxeles). Reduce su tamaño o sus páginas.'];
         }
+        $watermark = $export === null ? null : $this->watermarks->snapshot($this->studio->kit($user, $brand)['watermark'], $format, $export['watermark']);
+        $limit = (int) config('studio.watermark.max_pixels', 25_000_000);
+        if ($watermark !== null && $limit < $document['width'] * $document['height']) {
+            $issues[] = ['field' => 'watermark', 'message' => 'El diseño tiene '.ceil($document['width'] * $document['height'] / 1_000_000).' megapíxeles y la marca de agua solo se puede añadir hasta '.intdiv($limit, 1_000_000).'. Quítala de este lote o reduce el tamaño del diseño.'];
+        }
         $schedule = isset($publication['schedule']) ? new BulkSchedule($publication['schedule'], $brand->timezone ?: 'UTC') : null;
         if ($schedule?->column() !== null) {
             $this->index($columns, $schedule->column(), 'publication.schedule.column');
         }
         [$byId, $byName] = $this->photos($user, $brand, $slots, $rows);
 
-        return new BulkPlan($document, $columns, $slots, $targets, $format, $issues, $name,
+        return new BulkPlan($document, $columns, $slots, $targets, $format, $watermark !== null, $issues, $name,
             $this->index($columns, $mapping['name_column'] ?? null, 'mapping.name_column'), $this->index($columns, $publication['text_column'] ?? null, 'publication.text_column'),
             $schedule, $byId, $byName, $this->targets);
     }

@@ -52,7 +52,7 @@ class StudioBulkController extends Controller
 
     public function preview(BulkPreviewRequest $request, Design $design): JsonResponse
     {
-        return response()->json($this->runs->preview($request->user(), $design, $request->validated()));
+        return response()->json($this->runs->preview($request->user(), $design, $request->validated(), $request->canSeeAccounts()));
     }
 
     public function store(BulkCreateRequest $request, Design $design): JsonResponse

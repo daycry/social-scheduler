@@ -29,6 +29,7 @@ final readonly class BulkPlan
         public array $slots,
         public array $targets,
         public string $format,
+        public bool $watermark,
         public array $issues,
         private string $name,
         private ?int $nameColumn,

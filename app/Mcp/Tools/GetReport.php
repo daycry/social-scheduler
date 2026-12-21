@@ -20,7 +20,7 @@ class GetReport extends SchedulerTool
 {
     protected function ability(): string
     {
-        return Abilities::REPORTS_WRITE;
+        return Abilities::REPORTS_READ;
     }
 
     protected function resource(): ?string

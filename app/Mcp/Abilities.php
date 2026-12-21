@@ -34,6 +34,8 @@ final class Abilities
 
     public const MEDIA_WRITE = 'media:write';
 
+    public const REPORTS_READ = 'reports:read';
+
     public const REPORTS_WRITE = 'reports:write';
 
     public const INBOX_READ = 'inbox:read';
@@ -79,7 +81,8 @@ final class Abilities
             self::RESOURCES_UPLOAD => 'Reservar espacio y preparar subidas a Recursos',
             self::MEDIA_READ => 'Leer archivos de la biblioteca y consultar su estado',
             self::MEDIA_WRITE => 'Subir, importar y borrar archivos de la biblioteca',
-            self::REPORTS_WRITE => 'Generar informes PDF/CSV y consultar su estado',
+            self::REPORTS_READ => 'Consultar el estado de los informes y descargarlos',
+            self::REPORTS_WRITE => 'Generar informes PDF/CSV',
             self::INBOX_READ => 'Leer los comentarios recibidos en '.$inboxNetworks,
             self::INBOX_WRITE => 'Responder a comentarios de '.$inboxNetworks.' y anadirles notas internas',
             self::SITES_READ => 'Leer los sitios publicados de las marcas y su URL',

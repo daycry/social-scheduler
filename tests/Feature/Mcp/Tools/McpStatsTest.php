@@ -210,3 +210,32 @@ test('McpStats: get_stats sin marca pero con red es un error claro y con marca n
     [$err, $d] = $this->callTool($this->key, 'get_stats', ['brand_id' => $this->brand->uuid]);
     expect($err)->toBeFalse()->and($d['brand_id'])->toBe($this->brand->uuid)->and($d)->not->toHaveKey('scope');
 });
+
+test('get_report exige reports:read, no el permiso de generar informes (BE-18)', function () {
+    $report = Report::factory()->create(['user_id' => $this->user->id, 'brand_id' => $this->brand->id, 'status' => Report::STATUS_READY, 'path' => 'reports/1/1.csv', 'size' => 10]);
+    $reader = $this->mcpKey($this->user, ['reports:read'], 'lector');
+
+    [$err, $res] = $this->callTool($reader, 'get_report', ['report_id' => $report->uuid]);
+    expect($err)->toBeFalse()->and($res['status'])->toBe('ready');
+    [$err, $msg] = $this->callTool($reader, 'generate_report', ['brand_id' => $this->brand->uuid, 'format' => 'csv']);
+    expect($err)->toBeTrue()->and($msg)->toContain('reports:write');
+    [$err, $msg] = $this->callTool($this->mcpKey($this->user, ['reports:write'], 'generador'), 'get_report', ['report_id' => $report->uuid]);
+    expect($err)->toBeTrue()->and($msg)->toContain('reports:read')
+        ->and(Abilities::presets()['read']['abilities'])->toContain('reports:read');
+});
+
+test('las claves y los códigos OAuth que ya podían generar informes conservan su lectura al actualizar (BE-18)', function () {
+    $writer = $this->user->createToken('informes', ['posts:read', 'reports:write'])->accessToken;
+    $reader = $this->user->createToken('lectura', ['posts:read'])->accessToken;
+    $all = $this->user->createToken('todo', ['*'])->accessToken;
+    [, $code] = mintCode(['reports:write'], user: $this->user);
+    $migration = require database_path('migrations/2026_12_21_100500_grant_reports_read_ability.php');
+
+    $migration->up();
+    $migration->up();
+    expect($writer->fresh()->abilities)->toBe(['posts:read', 'reports:write', 'reports:read'])->and($code->fresh()->abilities)->toBe(['reports:write', 'reports:read'])
+        ->and($reader->fresh()->abilities)->toBe(['posts:read'])->and($all->fresh()->abilities)->toBe(['*']);
+
+    $migration->down();
+    expect($writer->fresh()->abilities)->toBe(['posts:read', 'reports:write'])->and($code->fresh()->abilities)->toBe(['reports:write']);
+});

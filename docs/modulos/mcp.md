@@ -105,7 +105,7 @@ Nginx/Hestia debe pasar la cabecera `Authorization` a PHP-FPM y dejar llegar `/.
 | `posts:approve` | aprobar y rechazar publicaciones pendientes (`approve_post`, `reject_post` y las acciones `approve`/`reject` de `batch_posts`) e invitar o retirar aprobadores de marca (`manage_brand_collaborators` invite/revoke y `POST/DELETE /brands/{brand}/collaborators`). `posts:write` no basta |
 | `stats:read` | estadísticas de marcas, redes y publicaciones; `compare_competitors`; `get_ads` (Meta Ads, solo lectura) |
 | `media:read` / `media:write` | listar archivos y consultar su estado / subir, importar y borrar archivos de la biblioteca |
-| `reports:write` | generar y descargar informes |
+| `reports:read` / `reports:write` | consultar y descargar informes / generarlos |
 | `inbox:read` / `inbox:write` | leer comentarios (Instagram, Facebook, Threads, YouTube y Bluesky) / responder, anotar y ordenar el buzón (`triage_comments`, incluido ocultar y mostrar comentarios en Instagram y Facebook) |
 | `designs:read` / `designs:write` | consultar diseños, kits, carpetas y trabajos / crear, modificar, registrar recursos, tipografías, audio, colaboración y exportar |
 | `competitors:write` | dar de alta y de baja competidores (`manage_competitor`); la baja borra su histórico y pide `confirm: true`. `posts:write` no basta y no entra en el conjunto «Publicar» |
@@ -122,13 +122,15 @@ En el despliegue, ejecuta las migraciones en mantenimiento para actualizar las c
 
 Si se revierte el código a la versión anterior, activa el mantenimiento y revierte primero esta migración mientras esté disponible su fichero (`2026_11_17_185100_separate_media_and_design_ai_abilities.php`). Así el permiso de IA vuelve al nombre anterior. Una clave creada solo con `media:*` no puede usar los endpoints anteriores, que exigían los permisos de marcas y publicaciones. El rollback de Hestia conserva la base de datos. Los límites guardados del primer despliegue impiden conceder permisos nuevos al volver a actualizar.
 
+Consultar un informe exige `reports:read` (antes, `reports:write`): la migración `2026_12_21_100500_grant_reports_read_ability.php` lo añade a las claves y códigos que ya tenían `reports:write`, y al revertirla lo quita de esas mismas claves.
+
 ### Conjuntos predefinidos de permisos
 
 La pantalla **API keys** y el consentimiento OAuth ofrecen tres conjuntos (`Abilities::presets()`); las casillas siguen editables. Son anidados: `read` ⊂ `publish` ⊂ `all`.
 
 | Conjunto | Abilities |
 |---|---|
-| Solo lectura (`read`) | todas las que acaban en `:read`: `brands:read`, `posts:read`, `stats:read`, `designs:read`, `inbox:read`, `sites:read`, `smartlinks:read`, `canva:read`, `media:read` |
+| Solo lectura (`read`) | todas las que acaban en `:read`: `brands:read`, `posts:read`, `stats:read`, `designs:read`, `inbox:read`, `sites:read`, `smartlinks:read`, `canva:read`, `media:read`, `reports:read` |
 | Publicar (`publish`) | las de lectura más `posts:write`, `media:write` y `reports:write` |
 | Todo (`all`) | todas las abilities, incluidas `posts:approve`, `competitors:write`, `designs:write`, `inbox:write`, `sites:write`, `smartlinks:write`, `canva:write` y `designs:ai` |
 

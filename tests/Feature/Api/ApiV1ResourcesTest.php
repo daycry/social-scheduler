@@ -126,7 +126,7 @@ test('buzon: responder usa el servicio; el comentario de otro usuario 404; sin i
 
 // -------------------------------------------------------------------------------------------------------------- informes
 
-test('informes: encolar y consultar; marca ajena 404; informe ajeno 404; sin reports:write 403; validacion 422', function () {
+test('informes: encolar y consultar; marca ajena 404; informe ajeno 404; sin permiso 403; validacion 422', function () {
     $created = api($this->key, 'POST', 'brands/'.$this->brand->uuid.'/reports', ['format' => 'csv', 'from' => '2026-10-01', 'to' => '2026-10-30'])->assertStatus(202)->json();
     expect($created)->toMatchArray(['status' => 'pending', 'brand_id' => $this->brand->uuid, 'format' => 'csv', 'from' => '2026-10-01', 'to' => '2026-10-30']);
     Queue::assertPushed(GenerateReport::class);
@@ -139,6 +139,10 @@ test('informes: encolar y consultar; marca ajena 404; informe ajeno 404; sin rep
     api($this->key, 'POST', 'brands/'.$this->foreignBrand->uuid.'/reports', ['format' => 'csv'])->assertNotFound();
     api($this->noneKey, 'POST', 'brands/'.$this->brand->uuid.'/reports', ['format' => 'csv'])->assertForbidden();
     api($this->noneKey, 'GET', 'reports/'.$created['id'])->assertForbidden();
+    // Consultar un informe es leer: basta reports:read, que no deja generarlos (BE-18).
+    $reader = $this->mcpKey($this->user, ['reports:read']);
+    api($reader, 'GET', 'reports/'.$ready->uuid)->assertOk()->assertJsonPath('status', 'ready');
+    api($reader, 'POST', 'brands/'.$this->brand->uuid.'/reports', ['format' => 'csv'])->assertForbidden();
     api($this->key, 'POST', 'brands/'.$this->brand->uuid.'/reports', ['format' => 'docx'])->assertUnprocessable()->assertJsonValidationErrors('format');
     api($this->key, 'POST', 'brands/'.$this->brand->uuid.'/reports', ['format' => 'csv', 'from' => '2026-10-30', 'to' => '2026-10-01'])->assertUnprocessable();
     api($this->key, 'POST', 'brands/'.$this->brand->uuid.'/reports', ['format' => 'pdf', 'template_id' => (string) Str::uuid()])->assertNotFound();

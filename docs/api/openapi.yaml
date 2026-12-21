@@ -1656,7 +1656,7 @@ paths:
     get:
       operationId: getReport
       tags: [Informes]
-      description: "reports:write. Estado del informe (pending, processing, ready, failed) y, si está listo, una URL firmada de descarga que NO exige sesión y caduca en unos minutos; vuelve a consultarlo para renovarla."
+      description: "reports:read. Estado del informe (pending, processing, ready, failed) y, si está listo, una URL firmada de descarga que NO exige sesión y caduca en unos minutos; vuelve a consultarlo para renovarla."
       responses:
         '200': { description: Informe, content: { application/json: { schema: { $ref: '#/components/schemas/Report' } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }

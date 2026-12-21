@@ -383,7 +383,7 @@ async function videoElement(asset, element, signal) {
     await new Promise((resolve, reject) => {
         const cleanup = () => { clearTimeout(timer); video.removeEventListener('loadeddata', ready); video.removeEventListener('error', failed); signal?.removeEventListener('abort', cancelled); };
         const ready = () => { cleanup(); resolve(); };
-        const failed = () => { cleanup(); reject(new StudioDocumentError(`No se pudo cargar el vídeo ${asset?.name ?? photo ?? asset?.id}.`)); };
+        const failed = () => { cleanup(); reject(new StudioDocumentError(`No se pudo cargar el vídeo ${asset?.name ?? asset?.id}.`)); };
         const cancelled = () => { cleanup(); video.pause(); video.removeAttribute('src'); reject(new DOMException('Carga cancelada', 'AbortError')); };
         const timer = setTimeout(failed, 20000);
         video.addEventListener('loadeddata', ready, { once: true });

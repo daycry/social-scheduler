@@ -3,6 +3,7 @@
 use App\Models\Brand;
 use App\Models\User;
 use App\Services\Studio\StudioDocument;
+use App\Services\Studio\StudioKitSubstitution;
 use App\Services\Studio\StudioService;
 use App\Services\Studio\StudioTemplatePalette;
 use App\Services\Studio\StudioTemplates;
@@ -192,4 +193,66 @@ test('los roles de un documento sin tema no rompen la reaplicación', function (
     $this->studio->updateKit($this->user, $this->brand, LIGHT_KIT);
     $this->postJson('/studio/designs/'.$design->uuid.'/apply-kit', ['revision' => 1])->assertOk();
     expect(StudioTemplateTheme::follows(['fill' => '#111111', 'theme' => ['fill' => ['slot' => 'ink', 'value' => '#111111']]], 'fill'))->toBeTrue();
+});
+
+/** Documento con una tabla, un gráfico y un conector recién insertados en el editor. */
+function dataDocument(): array
+{
+    $document = StudioDocument::blank(1080, 1080);
+    $document['pages'][0]['background'] = '#ffffff';
+    $chart = ['binding' => ['dataset' => ['id' => '0190a5c0-0000-7000-8000-000000000001', 'revision' => 1, 'sha256' => str_repeat('a', 64)], 'category_column' => 'mes', 'series_columns' => ['ventas', 'visitas']]];
+    $document['pages'][0]['elements'] = [
+        ['id' => 'tabla', 'type' => 'table', 'x' => 0, 'y' => 0, 'width' => 900, 'height' => 200, 'table' => ['rows' => [['Mes', 'Ventas'], ['Enero', '10']], 'header' => true, 'cellFill' => '#00000000']],
+        ['id' => 'grafico', 'type' => 'chart', 'x' => 0, 'y' => 300, 'width' => 900, 'height' => 400, 'chart' => $chart],
+        ['id' => 'conector', 'type' => 'connector', 'x' => 0, 'y' => 800, 'width' => 300, 'height' => 0, 'points' => [[0, 0], [300, 0]], 'fill' => '#00000000', 'stroke' => '#7c3aed', 'strokeWidth' => 4],
+    ];
+
+    return $document;
+}
+
+/** @return array{table: array, chart: array, stroke: string} */
+function dataIdentity(array $document): array
+{
+    [$table, $chart, $connector] = $document['pages'][0]['elements'];
+
+    return ['table' => $table['table'], 'chart' => $chart['chart'], 'stroke' => $connector['stroke']];
+}
+
+test('tablas, gráficos y conectores reciben la identidad y la cambian con ella', function () {
+    $apply = fn (array $document, array $reference, array $kit) => StudioKitSubstitution::apply($document, $reference, $kit)['document'];
+    $light = $apply(dataDocument(), [], LIGHT_KIT);
+    ['table' => $table, 'chart' => $chart, 'stroke' => $stroke] = dataIdentity($light);
+
+    expect($stroke)->toBe('#2563eb')
+        ->and($table)->toMatchArray(['headerFill' => '#2563eb', 'headerColor' => '#ffffff', 'textColor' => '#111111', 'cellFill' => '#00000000'])
+        ->and($chart['options']['kind'])->toBe('column')
+        ->and($chart['options']['palette'][0])->toBe('#2563eb')
+        ->and(count(array_unique($chart['options']['palette'])))->toBeGreaterThanOrEqual(6)
+        ->and($chart['style'])->toMatchArray(['fontFamily' => 'DM Sans', 'text_color' => '#111111', 'background' => '#ffffff'])
+        ->and($apply($light, LIGHT_KIT, LIGHT_KIT))->toBe($light);
+
+    ['table' => $table, 'chart' => $chart, 'stroke' => $stroke] = dataIdentity($apply($light, LIGHT_KIT, DARK_KIT));
+    expect($stroke)->toBe('#00ff88')
+        ->and($table['headerFill'])->toBe('#00ff88')
+        ->and($chart['options']['palette'][0])->toBe('#00ff88')
+        ->and($chart['style']['fontFamily'])->toBe('Inter')
+        ->and(StudioTemplatePalette::contrast($table['headerColor'], $table['headerFill']))->toBeGreaterThanOrEqual(4.5)
+        ->and(StudioTemplatePalette::contrast($chart['style']['text_color'], $chart['style']['background']))->toBeGreaterThanOrEqual(4.5);
+});
+
+test('una tabla dentro de un diseño de plantilla sigue la marca aunque no tenga roles', function () {
+    $this->studio->updateKit($this->user, $this->brand, LIGHT_KIT);
+    $document = app(StudioTemplates::class)->document($this->user, $this->brand, 'editorial-feed');
+    $document['pages'][0]['elements'][] = dataDocument()['pages'][0]['elements'][0];
+    $design = $this->studio->create($this->user, $this->brand, ['name' => 'Con tabla', 'document' => $document]);
+    $elements = $this->postJson('/studio/designs/'.$design->uuid.'/apply-kit', ['revision' => 1])->assertOk()->json('design.document.pages.0.elements');
+
+    expect(end($elements)['table'])->toMatchArray(['headerFill' => '#2563eb', 'headerColor' => '#ffffff', 'textColor' => '#111111']);
+});
+
+test('un diseño con solo un fondo no lo cambia por el color de la tinta', function () {
+    $document = StudioDocument::blank(400, 400);
+    $document['pages'][0]['background'] = '#ffffff';
+
+    expect(StudioKitSubstitution::apply($document, [], LIGHT_KIT)['document']['pages'][0]['background'])->toBe('#ffffff');
 });

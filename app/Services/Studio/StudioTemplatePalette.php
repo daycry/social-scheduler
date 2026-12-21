@@ -7,6 +7,9 @@ final class StudioTemplatePalette
 {
     private const DARK_LUMINANCE = 0.1;
 
+    /** Blanco y negro en la forma de `key`. */
+    public const COMMON = ['#ffffffff', '#000000ff'];
+
     /** @return array{ink: string, accent: string, paper: string, pop: string, card: string, block: string} */
     public static function resolve(array $defaults, array $colors, ?string $darkPaper = null): array
     {
@@ -36,7 +39,8 @@ final class StudioTemplatePalette
             default => $defaultPaper,
         };
         $brandInk = $byLight[0]['light'] < self::DARK_LUMINANCE ? $byLight[0]['color'] : null;
-        $inks = $dark ? [$lightest['color'] ?? null, '#ffffff'] : [$darkest['color'] ?? null, $brandInk, $defaultInk, '#000000'];
+        // Sobre cualquier papel se lee el blanco o el negro.
+        $inks = [...($dark ? [$lightest['color'] ?? null] : [$darkest['color'] ?? null, $brandInk, $defaultInk]), '#000000', '#ffffff'];
         $ink = array_find($inks, fn (?string $color) => $color !== null && self::contrast($color, $paper) >= 4.5);
 
         $vivid = [];
@@ -99,6 +103,19 @@ final class StudioTemplatePalette
         $digits = substr($color, 1);
 
         return strlen($digits) <= 4 ? implode('', array_map(fn (string $digit) => str_repeat($digit, 2), str_split($digits))) : $digits;
+    }
+
+    /** Forma única de un color, con opacidad, para compararlo. */
+    public static function key(string $color): string
+    {
+        $digits = strtolower(self::expanded($color));
+
+        return '#'.(strlen($digits) === 6 ? $digits.'ff' : $digits);
+    }
+
+    public static function isTransparent(string $color): bool
+    {
+        return str_ends_with(self::key($color), '00');
     }
 
     public static function luminance(string $color): float

@@ -106,7 +106,8 @@ export function brandPalette([defaultInk, defaultAccent, defaultPaper, defaultPo
     const dark = darkPaper !== null || (entries[0].neutral && entries[0].light < darkLuminance);
     const paper = darkPaper ?? (dark ? darkest.color : lightest?.light >= 0.5 ? lightest.color : defaultPaper);
     const brandInk = byLight[0].light < darkLuminance ? byLight[0].color : null;
-    const inks = dark ? [lightest?.color, '#ffffff'] : [darkest?.color, brandInk, defaultInk, '#000000'];
+    // Sobre cualquier papel se lee el blanco o el negro.
+    const inks = [...(dark ? [lightest?.color] : [darkest?.color, brandInk, defaultInk]), '#000000', '#ffffff'];
     const ink = inks.find((color) => color && contrast(color, paper) >= 4.5);
 
     const vivid = entries

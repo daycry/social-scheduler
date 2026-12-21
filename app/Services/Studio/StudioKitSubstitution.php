@@ -11,6 +11,8 @@ final class StudioKitSubstitution
     /** @var array<string, string> */
     private array $fonts = [];
 
+    private ?StudioDataIdentity $data = null;
+
     private int $keptFonts = 0;
 
     private function __construct(private readonly array $document, private readonly array $reference, private readonly array $kit)
@@ -39,15 +41,23 @@ final class StudioKitSubstitution
             return;
         }
         [$used, $texts] = $this->documentColors();
+        $slots = $this->slots($used, $texts);
+        $theme = $this->document['theme'] ?? null;
+        $resolved = StudioTemplatePalette::resolve(
+            $theme['palette'] ?? [$slots['ink'], $slots['accent'] ?? $slots['ink'], $slots['paper'], $slots['pop'] ?? $slots['accent'] ?? $slots['ink']],
+            $brand, $theme['darkPaper'] ?? null,
+        );
+        $equivalents = [];
         foreach ($this->reference['palette'] ?? [] as $index => $color) {
-            $key = self::key($color);
-            if (isset($brand[$index]) && isset($used[$key])) {
-                $this->colors[$key] = $brand[$index];
+            if (isset($brand[$index])) {
+                $equivalents[StudioTemplatePalette::key($color)] = $brand[$index];
             }
         }
+        $this->data = new StudioDataIdentity($equivalents, $resolved, $brand);
+        $this->colors = array_intersect_key($equivalents, $used);
         // El blanco y el negro están en casi cualquier diseño: no bastan para saber que nació con el kit de referencia.
-        $common = array_flip(['#ffffffff', '#000000ff']);
-        if (isset($this->document['theme'])) {
+        $common = array_flip(StudioTemplatePalette::COMMON);
+        if ($theme !== null) {
             $this->colors = array_diff_key($this->colors, $common);
 
             return;
@@ -56,13 +66,8 @@ final class StudioKitSubstitution
             return;
         }
         $this->colors = [];
-        $slots = $this->slots($used, $texts);
-        $resolved = StudioTemplatePalette::resolve(
-            [$slots['ink'], $slots['accent'] ?? $slots['ink'], $slots['paper'], $slots['pop'] ?? $slots['accent'] ?? $slots['ink']],
-            $brand,
-        );
         foreach ($slots as $slot => $color) {
-            $this->colors[self::key($color)] = $resolved[$slot];
+            $this->colors[StudioTemplatePalette::key($color)] = $resolved[$slot];
         }
     }
 
@@ -72,8 +77,8 @@ final class StudioKitSubstitution
         $used = $texts = [];
         $collect = function (mixed $paint, array &$target): void {
             foreach (is_array($paint) ? array_column($paint['stops'], 'color') : [$paint] as $color) {
-                if (is_string($color) && $color !== '' && ! str_ends_with(self::key($color), '00')) {
-                    $target[self::key($color)] ??= $color;
+                if (is_string($color) && $color !== '' && ! StudioTemplatePalette::isTransparent($color)) {
+                    $target[StudioTemplatePalette::key($color)] ??= $color;
                 }
             }
         };
@@ -101,19 +106,19 @@ final class StudioKitSubstitution
         return [$used, $texts];
     }
 
-    /** Deduce el papel de cada color: el fondo es el papel, el texto que más contrasta es la tinta y los vivos son los acentos. */
+    /** Deduce el papel de cada color: el fondo es el papel, el texto (o, sin textos, el neutro) que más contrasta es la tinta y los vivos son los acentos. */
     private function slots(array $used, array $texts): array
     {
         $paper = $used === [] ? '#ffffff' : reset($used);
         $ink = null;
-        foreach ($texts ?: $used as $color) {
+        foreach (array_diff_key($texts ?: array_filter($used, StudioTemplatePalette::isNeutral(...)), [StudioTemplatePalette::key($paper) => true]) as $color) {
             if ($ink === null || StudioTemplatePalette::contrast($color, $paper) > StudioTemplatePalette::contrast($ink, $paper)) {
                 $ink = $color;
             }
         }
-        $slots = ['paper' => $paper, 'ink' => $ink ?? '#000000'];
+        $slots = ['paper' => $paper, 'ink' => $ink ?? StudioTemplatePalette::extreme($paper)];
         $vivid = array_values(array_filter(
-            array_diff_key($used, [self::key($slots['paper']) => true, self::key($slots['ink']) => true]),
+            array_diff_key($used, [StudioTemplatePalette::key($slots['paper']) => true, StudioTemplatePalette::key($slots['ink']) => true]),
             fn (string $color): bool => ! StudioTemplatePalette::isNeutral($color),
         ));
 
@@ -161,6 +166,12 @@ final class StudioKitSubstitution
                     ? array_map(fn (array $shadow, int $index): array => $this->shadow($element, $shadow, "shadow.$index.color"), $element['shadow'], array_keys($element['shadow']))
                     : $this->shadow($element, $element['shadow'], 'shadow.color');
             }
+            if ($element['type'] === 'table') {
+                $element['table'] = $this->data?->table($element['table']) ?? $element['table'];
+            }
+            if ($element['type'] === 'chart') {
+                $element['chart'] = $this->chartFont($this->data?->chart($element['chart']) ?? $element['chart']);
+            }
             if ($element['type'] === 'group') {
                 $element['elements'] = $this->elements($element['elements']);
             }
@@ -192,7 +203,7 @@ final class StudioKitSubstitution
 
     private function color(array $node, string $path, string $color): string
     {
-        return StudioTemplateTheme::follows($node, $path) ? $color : ($this->colors[self::key($color)] ?? $color);
+        return StudioTemplateTheme::follows($node, $path) ? $color : ($this->colors[StudioTemplatePalette::key($color)] ?? $color);
     }
 
     private function font(array $element): array
@@ -221,18 +232,25 @@ final class StudioKitSubstitution
         return array_replace($element, ['fontFamily' => $brand, 'fontSize' => $size]);
     }
 
+    /** El gráfico reparte sus textos al dibujarse, así que no hace falta comprobar que la fuente quepa. */
+    private function chartFont(array $chart): array
+    {
+        $brand = $this->kit['fonts'] ?? [];
+        $family = $chart['style']['fontFamily'] ?? 'Arial';
+        $target = $this->fonts[$family] ?? (in_array($family, $brand, true) ? $family : $brand[1] ?? $brand[0] ?? $family);
+        if ($target === $family) {
+            return $chart;
+        }
+        $chart['style'] = array_replace(array_diff_key($chart['style'] ?? [], ['font_id' => true]), ['fontFamily' => $target]);
+
+        return $chart;
+    }
+
     /** @return list<array> */
     private static function shadows(array $element): array
     {
         $shadow = $element['shadow'] ?? [];
 
         return $shadow === [] || array_is_list($shadow) ? $shadow : [$shadow];
-    }
-
-    private static function key(string $color): string
-    {
-        $digits = strtolower(StudioTemplatePalette::expanded($color));
-
-        return '#'.(strlen($digits) === 6 ? $digits.'ff' : $digits);
     }
 }

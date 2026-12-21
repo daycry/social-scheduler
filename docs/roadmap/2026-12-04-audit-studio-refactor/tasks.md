@@ -704,7 +704,7 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-25 — Pest en paralelo
 
 - **Descripción**: Pest en serie ocupa 407 s. `paratest` ya está instalado; lo bloquean una función global compartida y el estado de los tests de vídeo.
-- **Estado**: borrador
+- **Estado**: en-progreso
 - **Clase**: proceso (sin código de aplicación)
 - **Origen**: PR-02
 - **Tiempo humano**: est. 6h · real —
@@ -728,10 +728,12 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 - [ ] Marcar el grupo `serial`
 - [ ] Ajustar la CI y medir
 
+**Notas (2026-12-21)**: Rama `fix/procesos-auditoria`. No hace falta grupo `serial`: cada proceso tiene su carpeta temporal y su entorno, y la suite entera pasa en paralelo (5.583 aprobados, 9 omitidos, PHP 8.3 y 8.5). `wfSig()`, la única función que usaban dos ficheros, está en `tests/Pest.php`. Pendiente: medir en la CI y sacar Pint a su propio job.
+
 ### T-26 — Saltar la suite en PR solo de documentación
 
 - **Descripción**: Un PR de un fichero de documentación paga 20 minutos de CI.
-- **Estado**: borrador
+- **Estado**: en-progreso
 - **Clase**: proceso (sin código de aplicación)
 - **Origen**: PR-07
 - **Tiempo humano**: est. 2h · real —
@@ -745,18 +747,20 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 - **Verificación**: Un PR solo de `docs/` termina en menos de 1 minuto con el check `tests` en verde.
 
 **Criterios de aceptación**
-- [ ] Un job `changes` decide si hay código.
-- [ ] El agregador `tests` acepta `skipped` cuando solo hay documentación.
-- [ ] `deploy.sh` sigue aceptando ese commit.
+- [x] Un job `changes` decide si hay código.
+- [x] El agregador `tests` acepta `skipped` cuando solo hay documentación.
+- [x] `deploy.sh` sigue aceptando ese commit.
 
 **Subtareas**
-- [ ] Job `changes`
-- [ ] Condiciones en los jobs y en el agregador
+- [x] Job `changes`
+- [x] Condiciones en los jobs y en el agregador
+
+**Notas (2026-12-21)**: Rama `fix/procesos-auditoria`. Un push a `main` ejecuta siempre toda la suite, porque `deploy.sh` se fía del check de ese commit. Pendiente: verlo en una PR real.
 
 ### T-27 — Caché de apt y Chromium en todos los jobs
 
 - **Descripción**: El paso de Chromium sigue lanzando apt contra el mirror en cada ejecución.
-- **Estado**: borrador
+- **Estado**: en-progreso
 - **Clase**: proceso (sin código de aplicación)
 - **Origen**: PR-08
 - **Tiempo humano**: est. 1.5h · real —
@@ -770,17 +774,19 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 - **Verificación**: Diez ejecuciones seguidas sin rojo de infraestructura.
 
 **Criterios de aceptación**
-- [ ] `--with-deps` reutiliza la caché de paquetes.
-- [ ] Ningún job descarga Chromium si la caché acierta.
+- [x] `--with-deps` reutiliza la caché de paquetes.
+- [x] Ningún job descarga Chromium si la caché acierta.
 
 **Subtareas**
-- [ ] Configurar `Dir::Cache::Archives` global
+- [x] Configurar `Dir::Cache::Archives` global
 - [ ] Comprobar aciertos de caché
+
+**Notas (2026-12-21)**: Rama `fix/procesos-auditoria`. También en el nocturno. Pendiente: comprobar los aciertos en la CI.
 
 ### T-28 — Migraciones contra MySQL en CI
 
 - **Descripción**: El MySQL del job `php` arranca y no se usa; las migraciones nunca corren contra el motor de producción.
-- **Estado**: borrador
+- **Estado**: en-progreso
 - **Clase**: proceso (sin código de aplicación)
 - **Origen**: PR-09
 - **Tiempo humano**: est. 2h · real —
@@ -794,12 +800,14 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 - **Verificación**: Job `migrate-mysql` en verde y 29 s menos en el job `php`.
 
 **Criterios de aceptación**
-- [ ] El job `php` no levanta MySQL.
+- [x] El job `php` no levanta MySQL.
 - [ ] Un job paralelo migra contra la versión de MySQL de producción y forma parte del check `tests`.
 
 **Subtareas**
 - [ ] Confirmar motor y versión de producción
-- [ ] Job nuevo
+- [x] Job nuevo
+
+**Notas (2026-12-21)**: Rama `fix/procesos-auditoria`. Job `migrations-mysql` con MySQL 8.0, la versión mínima admitida; las 125 migraciones entran en MySQL 8.4.3 en local. Pendiente: confirmar el motor y la versión de producción.
 
 ### T-29 — Comando único de verificación local
 
@@ -2393,7 +2401,7 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 
 **Criterios de aceptación**
 - [ ] Visibilidad decidida.
-- [ ] `CONTINUE-HERE.md` contiene solo el estado vigente.
+- [x] `CONTINUE-HERE.md` contiene solo el estado vigente. (Borrado el 2026-12-21; lo vigente está en `docs/`. Sigue en el historial de git.)
 - [ ] Borrado de rama al fusionar activado y ramas antiguas purgadas.
 
 **Subtareas**

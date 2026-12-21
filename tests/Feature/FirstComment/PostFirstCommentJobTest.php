@@ -56,7 +56,7 @@ test('PostFirstComment es unico por destino y va en la cola de comentarios', fun
     $job = new PostFirstComment(7);
 
     expect($job)->toBeInstanceOf(ShouldBeUnique::class)->and($job->uniqueId())->toBe('fc:7')
-        ->and($job->queue)->toBe(config('publishing.comment_queue'));
+        ->and($job->queue)->toBe('publish');
 });
 
 test('comenta, guarda el id y deja el destino publicado', function () {

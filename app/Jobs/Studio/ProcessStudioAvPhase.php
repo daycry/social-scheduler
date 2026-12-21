@@ -17,7 +17,7 @@ class ProcessStudioAvPhase implements ShouldQueue
 
     public function __construct(public readonly string $leaseId)
     {
-        $this->onConnection('database')->onQueue(config('studio.av.queue', 'studio'));
+        $this->onConnection((string) config('queue.studio_connection'))->onQueue((string) config('queue.map.studio'));
     }
 
     public function handle(StudioAvRunner $runner): void

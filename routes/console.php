@@ -35,6 +35,14 @@ Schedule::call(fn () => Cache::put(HealthCheck::HEARTBEAT_KEY, now()->timestamp,
 // withoutOverlapping evita pasadas solapadas si una tarda mas de un minuto.
 Schedule::call(fn () => app(DispatchDuePosts::class)())->everyMinute()->name('dispatch-due-posts')->withoutOverlapping(5);
 
+// Workers de las colas que no atiende el cron del servidor (deploy/hestia/README.md, 5.1): una pasada corta por minuto. El cerrojo caduca a los
+// 5 min, mas que `--max-time` + `--timeout`, por si el proceso muere sin soltarlo.
+foreach ([['uploads'], ['notifications', 'background']] as $keys) {
+    $queues = implode(',', array_map(fn (string $key): string => (string) config("queue.map.$key"), $keys));
+    Schedule::command('queue:work', [config('queue.default'), "--queue=$queues", '--stop-when-empty', '--max-time=55', '--timeout=120', '--tries=3'])
+        ->everyMinute()->name('worker-'.$keys[0])->withoutOverlapping(5)->runInBackground();
+}
+
 // Elimina jobs fallidos antiguos (el historial util vive en publish_attempts, T-19).
 Schedule::command('queue:prune-failed --hours=720')->daily();
 
@@ -81,10 +89,10 @@ Schedule::job(new CollectCompetitorPosts)->dailyAt((string) config('social.compe
 // Caducidad de conexiones (T-23): avisa N dias antes (Meta 90 dias, LinkedIn sin renovacion); una vez por umbral y fecha.
 Schedule::command('connections:notify-expiry')->dailyAt((string) config('social.expiry_notice_at', '09:00'))->name('notify-connection-expiry')->withoutOverlapping()->runInBackground();
 
-// Autolistas (PA-09): genera las publicaciones programadas de los proximos dias (idempotente). Cola `poll`.
+// Autolistas (PA-09): genera las publicaciones programadas de los proximos dias (idempotente). Cola `background`.
 Schedule::job(new GenerateAutolistPosts)->dailyAt((string) config('social.autolists.daily_at', '02:00'))->name('generate-autolist-posts')->withoutOverlapping();
 
-// Inbox de comentarios (PA-10): sincroniza los comentarios de las publicaciones propias de IG/FB. Cola `poll`.
+// Inbox de comentarios (PA-10): sincroniza los comentarios de las publicaciones propias de IG/FB. Cola `background`.
 Schedule::job(new SyncInboxComments)->cron('*/'.max(5, (int) config('social.inbox.sync_minutes', 15)).' * * * *')->name('sync-inbox-comments')->withoutOverlapping();
 
 // Series recurrentes (T-19): materializa las ocurrencias de los proximos dias (idempotente por serie y fecha) y limpia claves de idempotencia.

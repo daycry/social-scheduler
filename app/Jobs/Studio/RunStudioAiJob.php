@@ -19,7 +19,7 @@ class RunStudioAiJob implements ShouldQueue
 
     public function __construct(public readonly int $aiJobId)
     {
-        $this->onQueue((string) config('queue.studio_render', 'studio-render'));
+        $this->onQueue((string) config('queue.map.studio_render'));
     }
 
     public function handle(StudioAi $ai): void

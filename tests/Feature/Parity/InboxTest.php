@@ -222,7 +222,7 @@ test('Inbox: los jobs despachan por cuenta activa de IG/FB en la cola poll y los
     Queue::fake();
     (new SyncInboxComments)->handle(app(InboxService::class));
     Queue::assertPushed(SyncAccountComments::class, 2);
-    Queue::assertPushedOn('poll', SyncAccountComments::class);
+    Queue::assertPushedOn('background', SyncAccountComments::class);
 
     $tt = SocialAccount::factory()->for($this->user)->create(['brand_id' => $this->brand->id, 'network' => Network::TikTok]);
     Queue::fake();

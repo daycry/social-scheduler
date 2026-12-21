@@ -24,7 +24,7 @@ final class VerifyYouTubeResources implements ShouldBeUnique, ShouldQueue
     /** Solo claves locales. Un trabajo retrasado relee la concesión y las fechas. */
     public function __construct(public readonly int $accountId, public readonly int $generation, public readonly string $resource, public readonly array $ids)
     {
-        $this->onQueue((string) config('social.analytics.queue', 'metrics'));
+        $this->onQueue((string) config('queue.map.metrics'));
     }
 
     public function uniqueId(): string

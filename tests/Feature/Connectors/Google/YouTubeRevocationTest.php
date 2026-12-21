@@ -515,7 +515,7 @@ test('a failed file deletion withdraws the report and retries the disk operation
     $disk->assertExists($report->path);
     Storage::set('local', $disk);
     Bus::assertDispatched(DeleteWithdrawnArtifact::class, function ($job) {
-        expect($job->queue)->toBe(config('reports.queue'));
+        expect($job->queue)->toBe(config('queue.map.reports'));
         $job->handle();
 
         return true;

@@ -6,7 +6,7 @@ Buzón de los comentarios (Instagram, Facebook, Threads, YouTube y Bluesky; TikT
 |---|---|
 | Conector Graph | `app/Connectors/Meta/Comments.php` |
 | Servicio | `app/Services/InboxService.php` |
-| Jobs | `SyncInboxComments` (despacha por cuenta), `SyncAccountComments` (cola `poll`) |
+| Jobs | `SyncInboxComments` (despacha por cuenta), `SyncAccountComments` (cola `background`) |
 | UI / MCP | `InboxController`, `resources/js/Pages/Inbox/Index.vue`; `list_comments`, `reply_comment`, `add_comment_note` |
 | Notas internas | `InboxNoteService`, `InboxNoteController`, `InboxCommentNote` (tabla `inbox_comment_notes`), `resources/js/Components/Inbox/CommentNotes.vue` |
 

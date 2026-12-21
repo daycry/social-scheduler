@@ -50,7 +50,7 @@ class RefreshSocialAccount implements ShouldBeUnique, ShouldQueue
 
     public function __construct(public readonly int $accountId)
     {
-        $this->onQueue((string) config('social.refresh_queue', 'poll'));
+        $this->onQueue((string) config('queue.map.background'));
     }
 
     public function uniqueId(): string

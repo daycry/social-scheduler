@@ -12,6 +12,7 @@ use App\Models\SocialAccount;
 use App\Models\User;
 use App\Notifications\ReconnectRequired;
 use App\Services\SocialAccountService;
+use App\Support\Queues;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\ChannelManager;
@@ -70,7 +71,7 @@ test('RefreshTokens dispatches one job per due account and skips the rest', func
     runRefresh();
 
     Queue::assertPushed(RefreshSocialAccount::class, 2);
-    Queue::assertPushed(RefreshSocialAccount::class, fn ($j) => $j->accountId === $due1->id && $j->queue === 'poll');
+    Queue::assertPushed(RefreshSocialAccount::class, fn ($j) => $j->accountId === $due1->id && $j->queue === 'background');
     Queue::assertPushed(RefreshSocialAccount::class, fn ($j) => $j->accountId === $due2->id);
 });
 
@@ -303,9 +304,9 @@ test('RefreshSocialAccount is unique per account, bounded and below the worker t
 test('RefreshTokens is queued on the configured queue, unique and registered in the scheduler', function () {
     Queue::fake();
     dispatch(new RefreshTokens);
-    Queue::assertPushedOn('poll', RefreshTokens::class);
+    Queue::assertPushedOn('background', RefreshTokens::class);
     expect(new RefreshTokens)->toBeInstanceOf(ShouldBeUnique::class)
-        ->and(config('queue.names'))->toContain(config('social.refresh_queue'));
+        ->and(Queues::monitored())->toContain(config('queue.map.background'));
 
     Artisan::call('schedule:list');
     expect(Artisan::output())->toContain('refresh-social-tokens')->toContain('*/30');
@@ -318,7 +319,7 @@ test('RefreshTokens notification goes through the queue, writes the database cha
 
     expect($notification)->toBeInstanceOf(ShouldQueue::class)
         ->and($notification->via($this->user))->toBe(['database', 'mail'])
-        ->and($notification->queue)->toBe('poll')
+        ->and($notification->queue)->toBe('notifications')
         ->and(serialize($notification))->not->toContain('SECRET-T')->not->toContain('SocialAccount');
     expect($mail->subject)->toContain('YouTube')->and($mail->actionUrl)->toContain('/brands/'.$this->brand->uuid.'/connections');
     expect(json_encode($mail->toArray()))->not->toContain('SECRET-T');

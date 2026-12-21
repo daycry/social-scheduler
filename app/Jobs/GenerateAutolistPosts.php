@@ -27,7 +27,7 @@ class GenerateAutolistPosts implements ShouldBeUnique, ShouldQueue
     /** @param int|null $autolistId solo esa lista; null = todas las activas */
     public function __construct(public readonly ?int $autolistId = null)
     {
-        $this->onQueue((string) config('social.autolists.queue', 'poll'));
+        $this->onQueue((string) config('queue.map.background'));
     }
 
     public function uniqueId(): string

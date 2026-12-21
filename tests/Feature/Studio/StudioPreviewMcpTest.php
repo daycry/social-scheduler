@@ -17,6 +17,7 @@ use Tests\Support\McpClient;
 uses(McpClient::class);
 
 beforeEach(function () {
+    config(['queue.studio_connection' => 'sync']);
     Storage::fake('local');
     $this->user = User::factory()->create();
     $this->brand = Brand::factory()->for($this->user)->create();
@@ -116,7 +117,7 @@ test('preview_design espera la cola, reutiliza el trabajo pendiente y entrega el
 
     [$timeout, $message] = $this->callTool($this->key, 'preview_design', $args);
     expect($timeout)->toBeTrue()->and($message)->toBe('La vista previa sigue en cola; vuelve a llamar en unos segundos');
-    Queue::assertPushedOn(config('studio.thumbnail_queue'), RenderStudioPreview::class);
+    Queue::assertPushedOn(config('queue.map.studio'), RenderStudioPreview::class);
     Process::assertNothingRan();
     [$pending, $retry] = $this->callTool($this->key, 'preview_design', $args + ['page_id' => 'cover', 'revision' => 1, 'max_side' => 1024]);
     expect($pending)->toBeTrue()->and($retry)->toBe($message);
@@ -168,9 +169,8 @@ test('preview_design descarta la caché tras cambios del catálogo de la marca',
     Process::assertRanTimes(fn () => true, 5);
 });
 
-test('preview_design usa una cola asíncrona fuera de los tests aunque la conexión por defecto sea sync', function () {
-    $this->app->instance('env', 'production');
-    config(['queue.default' => 'sync', 'cache.default' => 'database', 'studio.preview_wait_ms' => 10]);
+test('preview_design usa la conexión del estudio aunque la conexión por defecto sea sync', function () {
+    config(['queue.default' => 'sync', 'queue.studio_connection' => 'database', 'cache.default' => 'database', 'studio.preview_wait_ms' => 10]);
     fakeDesignPreviewRender('cover', '#ffffff');
     $args = ['design_id' => $this->design->uuid];
 
@@ -178,7 +178,7 @@ test('preview_design usa una cola asíncrona fuera de los tests aunque la conexi
     expect($pending)->toBeTrue()->and($message)->toContain('sigue en cola');
     Process::assertNothingRan();
     $queue = Queue::connection('database');
-    $job = $queue->pop(config('studio.thumbnail_queue'));
+    $job = $queue->pop(config('queue.map.studio'));
     expect($job)->not->toBeNull()->and($job->resolveName())->toBe(RenderStudioPreview::class);
     auth()->forgetGuards();
     $job->fire();
@@ -187,7 +187,7 @@ test('preview_design usa una cola asíncrona fuera de los tests aunque la conexi
     expect($error)->toBeFalse((string) $message);
     $response->assertJsonPath('result.content.0.type', 'image');
     Process::assertRanTimes(fn () => true, 1);
-    expect($queue->size(config('studio.thumbnail_queue')))->toBe(0);
+    expect($queue->size(config('queue.map.studio')))->toBe(0);
 });
 
 test('preview_design acepta el diseño compartido de get_design y comprueba el acceso de nuevo', function () {

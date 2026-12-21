@@ -64,7 +64,7 @@ class PublishPostTarget implements ShouldBeUnique, ShouldQueue
 
     public function __construct(public readonly int $targetId)
     {
-        $this->onQueue((string) config('publishing.queue', 'publish'));
+        $this->onQueue((string) config('queue.map.publish'));
     }
 
     public function uniqueId(): string
@@ -289,9 +289,9 @@ class PublishPostTarget implements ShouldBeUnique, ShouldQueue
 
     private function startPolling(PublishOutcomes $outcomes, PostTarget $target, PublishResult $result, PublishAttempt $attempt): void
     {
-        $outcomes->processing($target, $result, $attempt);
+        $target = $outcomes->processing($target, $result, $attempt);
 
-        PollPublishStatus::dispatch($target->id)->delay(now()->addSeconds((int) config('publishing.poll_interval_seconds', 30)));
+        dispatch(PollPublishStatus::for($target)->delay(now()->addSeconds((int) config('publishing.poll_interval_seconds', 30))));
     }
 
     private function requireReconnection(SocialAccountService $accounts, PublishOutcomes $outcomes, SocialAccount $account, PostTarget $target, PublishAttempt $attempt, string $reason): void

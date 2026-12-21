@@ -31,7 +31,7 @@ class SyncAccountComments implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
     public function __construct(public readonly int $accountId, public readonly int $offset = 0)
     {
-        $this->onQueue((string) config('social.inbox.queue', 'poll'));
+        $this->onQueue((string) config('queue.map.background'));
     }
 
     public function uniqueId(): string

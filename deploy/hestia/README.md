@@ -149,6 +149,8 @@ Si omites la unidad, quita `studio` de `QUEUE_NAMES` y fija `STUDIO_THUMBNAILS=f
 
 El cron 2 atiende `publish,poll`, el 3 atiende `metrics,reports`, el 4 atiende `media` y el 5 atiende `studio-render`. La unidad `scheduler-studio` atiende `studio`.
 
+Las colas `uploads` (pasadas de una subida de vídeo por partes), `notifications` (correos y push) y `background` (tokens, webhooks, bandeja de comentarios y autolistas) **no necesitan tarea ni unidad propia**: las atiende el scheduler, que lanza cada minuto dos workers cortos en segundo plano (`queue:work database --queue=uploads` y `--queue=notifications,background`, en `routes/console.php`). Los nombres de todas las colas están en `queue.map` (`config/queue.php`).
+
 ### 5.1-ter Worker de la cola `exports` (exportación de datos en ZIP)
 
 La exportación completa de datos (T-84) usa la cola `exports`, con jobs de hasta `EXPORTS_TIMEOUT` (3600 s). Dos formas de atenderla:
@@ -345,7 +347,7 @@ Orden (la app solo esta en mantenimiento entre `down` y `up`):
   source ~/.nvm/nvm.sh; APP_DIR=$PWD PHP_BIN=php8.5 SKIP_BACKUP=1 bash ~/tmp/ss-deploy/deploy/hestia/deploy.sh --force-unverified
   ```
 
-  Revisa después el `.env` contra el `.env.production.example` nuevo (claves que faltan: `comm -23 <(git show origin/main:.env.production.example | grep -oE '^[A-Z0-9_]+=' | sort -u) <(grep -oE '^[A-Z0-9_]+=' .env | sort -u)`), amplía `QUEUE_NAMES` con las colas nuevas y crea sus workers (sección 5) antes de dar el despliegue por terminado.
+  Revisa después el `.env` contra el `.env.production.example` nuevo (claves que faltan: `comm -23 <(git show origin/main:.env.production.example | grep -oE '^[A-Z0-9_]+=' | sort -u) <(grep -oE '^[A-Z0-9_]+=' .env | sort -u)`), amplía `QUEUE_NAMES` con las colas nuevas y crea los workers que falten (sección 5; `uploads`, `notifications` y `background` las atiende el scheduler) antes de dar el despliegue por terminado.
 - **Comprobación final:** `php8.5 artisan app:queue-probe --wait=360` (todas las colas «procesado»; `exports` puede tardar hasta 5 min con cron) y `php8.5 artisan app:health` sin avisos.
 
 ## 7. Verificacion manual (M-04) [VPS]

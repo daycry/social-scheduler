@@ -50,7 +50,7 @@ class BackfillMetrics implements ShouldBeUniqueUntilProcessing, ShouldQueue
         /** Closed-day label fixed by the first batch; offsets must not move when the queue crosses midnight. */
         public readonly ?string $throughDate = null,
     ) {
-        $this->onQueue((string) config('social.analytics.queue', 'metrics'));
+        $this->onQueue((string) config('queue.map.metrics'));
     }
 
     public function uniqueId(): string

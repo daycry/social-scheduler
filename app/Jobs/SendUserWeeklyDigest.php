@@ -30,7 +30,7 @@ class SendUserWeeklyDigest implements ShouldQueue
 
     public function __construct(public readonly int $userId, public readonly string $week)
     {
-        $this->onQueue((string) config('reports.queue', 'reports'));
+        $this->onQueue((string) config('queue.map.reports'));
     }
 
     public function handle(WeeklyDigest $digest): void

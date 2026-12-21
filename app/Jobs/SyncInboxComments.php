@@ -26,7 +26,7 @@ class SyncInboxComments implements ShouldBeUnique, ShouldQueue
 
     public function __construct(public readonly ?int $userId = null)
     {
-        $this->onQueue((string) config('social.inbox.queue', 'poll'));
+        $this->onQueue((string) config('queue.map.background'));
     }
 
     public function uniqueId(): string

@@ -21,7 +21,7 @@ final class DispatchPendingWebhooks implements ShouldBeUnique, ShouldQueue
 
     public function __construct()
     {
-        $this->onQueue((string) config('webhooks.queue', 'poll'));
+        $this->onQueue((string) config('queue.map.background'));
     }
 
     public function handle(WebhookDispatcher $dispatcher): void

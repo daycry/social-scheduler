@@ -38,8 +38,10 @@ Leyenda: ⚠️ **Por confirmar** marca una decisión por defecto que el usuario
 | `DB_CONNECTION` ... `DB_PASSWORD` | `mysql`, `127.0.0.1`, `3306`, `metricool`, `root` | MariaDB >= 10.6 / MySQL >= 8.0 |
 | `QUEUE_CONNECTION` | `database` | Sin Redis |
 | `DB_QUEUE_RETRY_AFTER` | `180` | Debe superar el `--timeout` del worker (120 s) |
-| `QUEUE_NAMES` | `publish,poll,metrics,reports,media,studio,studio-render` | Colas vigiladas por `app:queue-probe` y `app:health`. `media` procesa importaciones y Canva. `studio` procesa MP4, GIF y miniaturas |
+| `QUEUE_NAMES` | todas las del mapa | Colas vigiladas por `app:queue-probe` y `app:health`; limítala solo para omitir una sin worker (`uploads`, `notifications`, `background`, `media`, `studio-render` y `exports` se vigilan siempre). `media` procesa importaciones y Canva. `studio` procesa MP4, GIF y miniaturas |
 | `STUDIO_RENDER_QUEUE` | `studio-render` | Cola de IA, imágenes y render estático. Vacío usa el valor por defecto. Si se cambia, configura su worker y actualiza `QUEUE_NAMES` |
+| `PUBLISH_QUEUE`, `PUBLISH_POLL_QUEUE`, `UPLOADS_QUEUE`, `NOTIFICATIONS_QUEUE`, `BACKGROUND_QUEUE`, `SOCIAL_ANALYTICS_QUEUE`, `REPORTS_QUEUE`, `EXPORTS_QUEUE` | `publish`, `poll`, `uploads`, `notifications`, `background`, `metrics`, `reports`, `exports` | Nombre de cada cola del mapa `queue.map`. Cambiarlo exige cambiar su worker, salvo en `uploads`, `notifications` y `background`, que atiende el scheduler |
+| `STUDIO_QUEUE_CONNECTION` | `database` | Conexión de los trabajos audiovisuales y las vistas previas del Estudio; tiene que usar el driver `database` |
 | `REDIS_QUEUE_RETRY_AFTER` | `180` | Segundos antes de que Redis vuelva a entregar un job reservado. El mínimo es 180 |
 | `GOOGLE_PICKER_API_KEY` | vacío | Clave de API restringida por referrer; vacía = sin botón «Google Drive» (también sin `GOOGLE_PICKER_APP_ID`) ([guía](../guias/google-cloud-picker-drive.md)) |
 | `GOOGLE_PICKER_APP_ID` | vacío | Número de proyecto de Google Cloud para el Picker; **obligatorio** con `drive.file` (sin él no hay botón ni endpoint) |
@@ -134,7 +136,6 @@ Redirect URIs: `${APP_URL}/connections/{meta,google,tiktok,threads,linkedin,pint
 | `SOCIAL_REFRESH_MARGIN_THREADS_HOURS` | `168` | Token largo de 60 días; la renovación exige ≥ 24 h de antigüedad |
 | `SOCIAL_REFRESH_MARGIN_LINKEDIN_HOURS` | `168` | Token de 60 días; 7 días de margen |
 | `SOCIAL_REFRESH_MARGIN_PINTEREST_HOURS` | `72` | Acceso de 30 días y refresh de 60; 3 días de margen |
-| `SOCIAL_REFRESH_QUEUE` | `poll` | |
 | `SOCIAL_HTTP_TIMEOUT` | `15` | Segundos por llamada a una red |
 | `SOCIAL_REFRESH_MAX_TRANSIENT_FAILURES` | `12` | ≈ 6 h de fallos seguidos antes de pedir reconexión |
 
@@ -176,7 +177,7 @@ Otros ajustes de `config/publishing.php` sin variable en `.env.example`: `PUBLIS
 | Variable | Defecto | Explicación |
 |---|---|---|
 | `HEALTH_QUEUE_MAX_AGE` | `600` | Segundos que puede esperar el job pendiente más viejo de una cola antes de avisar de «cola atrasada» |
-| `HEALTH_QUEUE_MAX_AGE_NATIVE` | `1800` | Igual para las colas `media` y `studio` |
+| `HEALTH_QUEUE_MAX_AGE_NATIVE` | `1800` | Igual para las colas `uploads`, `media` y `studio` |
 | `HEALTH_QUEUE_MAX_AGE_STUDIO_RENDER` | `3000` | Espera máxima del pendiente más antiguo en la cola `STUDIO_RENDER_QUEUE` antes de avisar. Da margen para el lote de **un** usuario (`STUDIO_BATCH_MAX_ACTIVE`, 24 exportaciones de hasta 110 s) con un solo worker; si varios usuarios lanzan lotes a la vez o se sube ese límite, súbelo en proporción (≈ exportaciones activas totales × 110 s + 360 s) o `/health?strict=1` dará 503 aunque el worker funcione. |
 | `HEALTH_SNAPSHOTS_MAX_AGE_HOURS` | `36` | Horas sin snapshots nuevos tras las que `app:health` avisa (con cuentas conectadas) |
 | `HEALTH_LINKEDIN_VERSION_WARN_MONTHS`, `HEALTH_LINKEDIN_VERSION_RETIRED_MONTHS` | `10` y `12` | Meses de antigüedad de `LINKEDIN_API_VERSION` a partir de los cuales `app:health` avisa y la da por retirada |
@@ -263,7 +264,7 @@ Variables nuevas, todas opcionales (valores por defecto en la segunda columna). 
 | `META_EXTRA_SCOPES` | vacío | Permisos opcionales de Meta separados por comas que se añaden al login: `pages_read_user_content` (comentarios de Facebook en el Inbox) y `ads_read` (Meta Ads). Ponlos **solo** tras activarlos en la app de Meta y antes de reconectar: si no, Meta rechaza el login entero («Invalid Scopes»). `instagram_manage_comments` y `pages_manage_engagement` ya van en el login normal |
 | `REGISTRATION_ENABLED` | `true` | `false` cierra `/register` (la ruta no existe) y oculta «Crear cuenta». Recomendado `false` en producción de uso personal; las cuentas se crean por consola |
 | `SMARTLINKS_REPORT_EMAIL` | `MAIL_FROM_ADDRESS` | Destino del enlace «Denunciar esta página» de las páginas públicas `/l/{slug}` |
-| `SOCIAL_AUTOLISTS_DAILY_AT` / `_HORIZON_DAYS` / `_QUEUE` | `02:00` / `7` / `poll` | Hora UTC del reparto diario, días que se generan por delante y cola. El job programado solo reparte: ejecuta un `GenerateAutolistPosts` **por lista** |
+| `SOCIAL_AUTOLISTS_DAILY_AT` / `_HORIZON_DAYS` | `02:00` / `7` | Hora UTC del reparto diario y días que se generan por delante. El job programado solo reparte: ejecuta un `GenerateAutolistPosts` **por lista** |
 | `SOCIAL_INBOX_SYNC_MINUTES` | `15` | Frecuencia de sincronización de comentarios |
 | `SOCIAL_INBOX_POST_DAYS` / `_MAX_POSTS` / `_COMMENTS_PER_POST` | `30` / `25` / `50` | Publicaciones recientes que se sincronizan y comentarios por página de Graph |
 | `SOCIAL_INBOX_MAX_PAGES` / `_MAX_REPLY_PAGES` | `5` / `3` | Tope de páginas `paging.next` que se siguen por publicación y por hilo de respuestas |
@@ -284,7 +285,5 @@ Variables nuevas, todas opcionales (valores por defecto en la segunda columna). 
 | Variable | Por defecto | Efecto |
 |---|---|---|
 | `GOALS_DAILY_AT` | `13:15` | Hora diaria en la zona del scheduler para evaluar snapshots de días cerrados. Requiere scheduler activo |
-| `GOALS_QUEUE` | cola de analítica (`metrics`) | Cola del evaluador |
-| `GOALS_MAIL_QUEUE` | `poll` | Cola independiente del correo opcional |
 
 [Reglas, datos ausentes y deduplicación](../modulos/analitica.md#objetivos-y-alertas-t-79). El correo necesita el consentimiento del objetivo, la preferencia global y una dirección verificada.

@@ -39,7 +39,7 @@ class ImportRemoteMedia implements ShouldBeEncrypted, ShouldBeUniqueUntilProcess
 
     public function __construct(public readonly int $assetId, public readonly string $reference, #[\SensitiveParameter] public readonly ?string $token = null)
     {
-        $this->onQueue((string) config('media.import_queue', 'media'));
+        $this->onQueue((string) config('queue.map.media'));
     }
 
     public function uniqueId(): string

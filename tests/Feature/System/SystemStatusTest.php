@@ -80,16 +80,15 @@ test('SystemStatus: global token dates and local quota have explicit provenance 
 });
 
 test('SystemStatus: queue observations distinguish an actual processed probe from a queue without evidence', function () {
-    config(['queue.names' => ['publish'], 'media.import_queue' => 'media', 'queue.studio_render' => 'studio-render']);
+    config(['queue.names' => ['publish']]);
     $admin = User::factory()->create(['email' => 'operator@example.test']);
     $probe = (new QueueProbeJob('system-status-fixture'))->onQueue('media');
     $probe->handle();
     $this->actingAs($admin)->get('/system')->assertOk()->assertInertia(fn (Assert $page) => $page->component('System/Index')
-        ->has('report.queues', 4)
-        ->where('report.queues.0.name', 'publish')->where('report.queues.0.last_processed_at', null)
-        ->where('report.queues.1.name', 'media')->where('report.queues.1.last_processed_at', now()->toIso8601String())
-        ->where('report.queues.2.name', 'studio-render')->where('report.queues.2.last_processed_at', null)
-        ->where('report.queues.3.name', 'exports')->where('report.queues.3.last_processed_at', null));
+        ->where('report.queues', fn ($queues) => collect($queues)->pluck('last_processed_at', 'name')->all() === [
+            'publish' => null, 'uploads' => null, 'notifications' => null, 'background' => null,
+            'media' => now()->toIso8601String(), 'studio-render' => null, 'exports' => null,
+        ]));
     expect(Cache::has(QueueProbeJob::cacheKey('system-status-fixture')))->toBeTrue();
     Queue::assertNothingPushed();
     Http::assertNothingSent();

@@ -36,7 +36,7 @@ class SendScheduledReport implements ShouldQueue
     public function __construct(public readonly int $scheduleId)
     {
         $this->timeout = max(1, min(110, (int) config('reports.timeout', $this->timeout)));
-        $this->onQueue((string) config('reports.queue', 'reports'));
+        $this->onQueue((string) config('queue.map.reports'));
     }
 
     public function handle(ReportService $reports, JobFailureNotifier $failures): void

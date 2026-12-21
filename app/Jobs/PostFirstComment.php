@@ -62,7 +62,7 @@ class PostFirstComment implements ShouldBeUnique, ShouldQueue
     public function __construct(public readonly int $targetId, public readonly bool $force = false)
     {
         $this->requestedAt = now()->getTimestamp();
-        $this->onQueue((string) config('publishing.comment_queue', 'poll'));
+        $this->onQueue((string) config('queue.map.publish'));
     }
 
     public function uniqueId(): string

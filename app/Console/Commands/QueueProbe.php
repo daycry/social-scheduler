@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Jobs\QueueProbeJob;
+use App\Support\Queues;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
@@ -23,29 +24,19 @@ class QueueProbe extends Command
             return self::INVALID;
         }
 
-        $names = config('queue.names');
-
-        if ($names === []) {
+        if (config('queue.names') === []) {
             $this->error('QUEUE_NAMES no define ninguna cola.');
 
             return self::FAILURE;
         }
 
-        // Sondea los workers de media y render aunque un QUEUE_NAMES anterior omita alguna de esas colas.
-        $names = array_values(array_unique([
-            ...$names,
-            (string) config('media.import_queue', 'media'),
-            (string) config('queue.studio_render', 'studio-render'),
-            (string) config('exports.queue', 'exports'),
-        ]));
-
         $probes = [];
 
-        foreach ($names as $queue) {
+        foreach (Queues::monitored() as $queue) {
             $id = (string) Str::uuid();
             $probe = QueueProbeJob::dispatch($id)->onQueue($queue);
             // La cola de exportaciones vive en su propia conexion (otro retry_after): se sondea ahi.
-            if ($queue === (string) config('exports.queue')) {
+            if ($queue === (string) config('queue.map.exports')) {
                 $probe->onConnection((string) config('exports.connection'));
             }
             $probes[$queue] = $id;

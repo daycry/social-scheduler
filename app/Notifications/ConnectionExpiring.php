@@ -39,7 +39,7 @@ class ConnectionExpiring extends Notification implements ShouldQueue
         $this->networkValue = $account->network->value;
         $this->networkLabel = $account->network->label();
         $this->accountName = $account->name;
-        $this->onQueue((string) config('social.refresh_queue', 'poll'));
+        $this->onQueue((string) config('queue.map.notifications'));
     }
 
     /** @return list<string> */

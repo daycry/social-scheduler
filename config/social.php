@@ -19,9 +19,6 @@ return [
         'pinterest' => (int) env('SOCIAL_REFRESH_MARGIN_PINTEREST_HOURS', 72),
     ],
 
-    /* Cola donde corre el refresco de tokens (ver config/queue.php names). */
-    'refresh_queue' => env('SOCIAL_REFRESH_QUEUE', 'poll'),
-
     /*
     | Fallos TRANSITORIOS (5xx, red, timeouts) seguidos tras los que una cuenta pasa a requiere_reconexion.
     | El job corre cada 30 min: 12 ~ 6 h de Graph/Google/TikTok caidos. Los permanentes (invalid_grant,
@@ -293,7 +290,6 @@ return [
     ],
 
     'analytics' => [
-        'queue' => env('SOCIAL_ANALYTICS_QUEUE', 'metrics'),
         /* Minutos que se cachea «Todas las marcas» por usuario y periodo (0 = sin cache). */
         'all_brands_cache_minutes' => (int) env('SOCIAL_ALL_BRANDS_CACHE_MINUTES', 5),
         /* Al conectar una cuenta se encola el historico inicial (T-36). */
@@ -436,7 +432,6 @@ return [
     'autolists' => [
         'daily_at' => env('SOCIAL_AUTOLISTS_DAILY_AT', '02:00'),
         'horizon_days' => (int) env('SOCIAL_AUTOLISTS_HORIZON_DAYS', 7),
-        'queue' => env('SOCIAL_AUTOLISTS_QUEUE', 'poll'),
     ],
 
     /*
@@ -478,7 +473,6 @@ return [
     ],
 
     'inbox' => [
-        'queue' => env('SOCIAL_INBOX_QUEUE', 'poll'),
         'post_days' => (int) env('SOCIAL_INBOX_POST_DAYS', 30),
         'max_posts' => (int) env('SOCIAL_INBOX_MAX_POSTS', 25),
         'comments_per_post' => (int) env('SOCIAL_INBOX_COMMENTS_PER_POST', 50),

@@ -190,7 +190,7 @@ class PublishRecovery
             ->whereIn('social_account_id', SocialAccount::withoutUserScope()->where('status', SocialAccount::STATUS_ACTIVE)->select('id'))
             ->chunkById(100, function ($targets) use (&$n) {
                 foreach ($targets as $target) {
-                    PollPublishStatus::dispatch($target->id);
+                    dispatch(PollPublishStatus::for($target));
                     $n++;
                 }
             });

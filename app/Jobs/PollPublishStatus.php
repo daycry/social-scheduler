@@ -43,7 +43,17 @@ class PollPublishStatus implements ShouldBeUnique, ShouldQueue
 
     public function __construct(public readonly int $targetId)
     {
-        $this->onQueue((string) config('publishing.poll_queue', 'poll'));
+        $this->onQueue((string) config('queue.map.poll'));
+    }
+
+    /** Mientras quede archivo por subir, cada pasada ocupa un worker mas de un minuto: va a la cola de subidas y no retrasa los sondeos. */
+    public static function for(PostTarget $target): self
+    {
+        $job = new self($target->id);
+
+        return PublishResult::isUploadingState($target->external_reference, $target->progress)
+            ? $job->onQueue((string) config('queue.map.uploads'))
+            : $job;
     }
 
     public function uniqueId(): string

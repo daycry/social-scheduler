@@ -8,8 +8,10 @@ use App\Models\ResourceFolder;
 use App\Models\Studio\StudioAsset;
 use App\Models\User;
 use App\Services\Media\DriveFileSource;
+use App\Services\Media\ResourceLibrary;
 use App\Services\Media\UrlGuard;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -171,4 +173,14 @@ test('Recursos recibe las importaciones en curso y fallidas de la marca, y las f
         ->and($imports[1]['error'])->toBe('El servidor respondió 404.');
     $this->get("/brands/{$this->brand->uuid}/resources")->assertInertia(fn ($inertia) => $inertia
         ->has('initial.imports', 2)->where('drivePicker.api_key', 'pk')->where('giphy.enabled', true));
+});
+
+test('el archivo importado espera a los cambios del árbol antes de leer su carpeta', function () {
+    $asset = MediaAsset::factory()->for($this->user)->create(['import_state' => ['resource' => ['brand_id' => $this->brand->uuid, 'folder_id' => $this->folder->uuid]]]);
+    DB::enableQueryLog();
+    DB::transaction(fn () => app(ResourceLibrary::class)->linkImported($asset));
+    $queries = array_column(DB::getQueryLog(), 'query');
+
+    expect($queries[0])->toStartWith('update "brands"')
+        ->and(($this->links)($asset))->toBe([['brand_id' => $this->brand->id, 'folder_id' => $this->folder->id]]);
 });

@@ -71,7 +71,12 @@ final class ResourceLibrary
     public function linkImported(MediaAsset $asset): void
     {
         $destination = $asset->import_state['resource'] ?? null;
-        $brand = $destination === null ? null : Brand::ownedBy($asset->user_id)->where('uuid', $destination['brand_id'])->first();
+        if ($destination === null) {
+            return;
+        }
+        // Antes de leer nada: una carpeta que se borre a la vez ya no se vería como destino.
+        $this->lock($asset->user_id, $destination['brand_id']);
+        $brand = Brand::ownedBy($asset->user_id)->where('uuid', $destination['brand_id'])->first();
         if ($brand === null) {
             return;
         }
@@ -101,6 +106,12 @@ final class ResourceLibrary
             ->whereNotIn('id', StudioAsset::ownedBy($user)->select('media_asset_id'))->firstOr(fn () => abort(404, 'Este archivo ya no está disponible.'));
     }
 
+    /** Serializa los cambios del árbol de una marca. SQLite toma el bloqueo de escritura antes de leerlo; InnoDB bloquea la fila de la marca. */
+    private function lock(int $ownerId, string $brandUuid): void
+    {
+        DB::table('brands')->where('uuid', $brandUuid)->where('user_id', $ownerId)->update(['id' => DB::raw('id')]);
+    }
+
     public function change(User $user, Brand $brand, array $data): array
     {
         Ownership::assert($brand, $user);
@@ -111,8 +122,7 @@ final class ResourceLibrary
         }
 
         return DB::transaction(function () use ($user, $brand, $data) {
-            // SQLite toma el bloqueo de escritura antes de leer el árbol; InnoDB bloquea la fila de la marca.
-            DB::table('brands')->where('id', $brand->id)->where('user_id', $user->id)->update(['id' => DB::raw('id')]);
+            $this->lock($user->id, $brand->uuid);
             $parent = $this->destination($brand, $data['parent_id'] ?? null);
             if (isset($data['media_id'])) {
                 return $this->changeMedia($user, $brand, $data, $parent);

@@ -212,7 +212,7 @@ class RemoteMediaImporter
             });
         }
 
-        $this->save($asset, array_intersect_key($state, ['resource' => true]) + ['bytes' => 0, 'total' => null, 'validator' => null, 'restarts' => ($state['restarts'] ?? 0) + 1, 'passes' => ($state['passes'] ?? 0) + 1, 'download_seconds' => round(($state['download_seconds'] ?? 0) + ($this->now() - $passStarted), 3)] + $state);
+        $this->save($asset, ['bytes' => 0, 'total' => null, 'validator' => null, 'restarts' => ($state['restarts'] ?? 0) + 1, 'passes' => ($state['passes'] ?? 0) + 1, 'download_seconds' => round(($state['download_seconds'] ?? 0) + ($this->now() - $passStarted), 3)] + $state);
 
         return false;
     }

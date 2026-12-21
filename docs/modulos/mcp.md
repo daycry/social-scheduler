@@ -22,7 +22,7 @@ Mcp::web('/mcp', SchedulerServer::class)->middleware(['auth:sanctum', 'verified.
 
 ## Autenticación
 
-El Bearer es una API key personal con prefijo `msk_`, creada a mano en **API keys** o emitida por el flujo OAuth de la sección siguiente. Sanctum corre con `guard=[]`: una sesión web **no** autentica `/mcp`. La key se muestra una sola vez al crearla; en la base solo queda el hash. Caduca a los 365 días por defecto (`MCP_KEY_DEFAULT_DAYS`) con tope de 730 (`MCP_KEY_MAX_DAYS`). Crear y revocar quedan en `audit_logs` sin el secreto.
+El Bearer es una API key personal con prefijo `msk_`, creada a mano en **API keys** o emitida por el flujo OAuth de la sección siguiente. Sanctum corre con `guard=[]`: una sesión web **no** autentica `/mcp`. La key se muestra una sola vez al crearla; en la base solo queda el hash. Caduca a los 365 días por defecto (`MCP_KEY_DEFAULT_DAYS`) con tope de 730 (`MCP_KEY_MAX_DAYS`). Crear y revocar quedan en `audit_logs` sin el secreto. Restablecer la contraseña por correo revoca todas las keys, los tokens OAuth y los códigos sin canjear; cambiarla desde el perfil solo lo hace si se marca la casilla (`App\Services\Auth\PasswordChange`).
 
 El flash temporal de la key creada se cifra explícitamente antes de persistirlo en la sesión, también con `SESSION_ENCRYPT=false`. Solo se descifra para mostrar `newKey`; un flash antiguo o manipulado se descarta. Las regresiones usan el handler de sesiones de BD y comprueban que el bearer no aparece en el payload decodificado, se muestra una vez y conserva la revocación.
 

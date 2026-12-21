@@ -51,6 +51,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // Baja one-click de informes y del resumen semanal (RFC 8058): el cliente de correo no tiene token CSRF; la firma de la URL protege la peticion.
         $middleware->validateCsrfTokens(except: ['report-schedules/*/unsubscribe', 'digest/*/unsubscribe']);
 
+        // Cada petición web compara la contraseña con la de la sesión: al cambiarla, las demás sesiones y sus «Recordarme» se cierran.
+        $middleware->authenticateSessions();
         $middleware->web(append: [
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,

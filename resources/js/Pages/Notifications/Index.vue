@@ -16,6 +16,7 @@ const WORKFLOW = {
     collaborator_invited: 'Invitación para aprobar',
     collaborator_revoked: 'Acceso retirado',
     series_failed: 'Una serie no se ha podido generar',
+    autolist_failed: 'Una autolista necesita atención',
     media_missing: 'Falta un archivo en una publicación',
     studio_design_shared: 'Te han compartido un diseño',
     studio_design_role: 'Ha cambiado tu rol en un diseño',
@@ -29,6 +30,7 @@ const WORKFLOW = {
 const LINK = {
     goal_alert: 'Ver objetivos',
     series_failed: 'Ver series',
+    autolist_failed: 'Ver autolistas',
     connection_expiring: 'Reconectar',
     studio_design_shared: 'Abrir diseño',
     studio_design_role: 'Abrir diseño',

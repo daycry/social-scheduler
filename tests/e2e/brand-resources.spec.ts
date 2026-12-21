@@ -158,7 +158,7 @@ test.describe('Recursos de la marca', { tag: '@responsive' }, () => {
             await expect(actions).toHaveAttribute('aria-expanded', 'false');
             await expect(files.getByRole('button', { name: 'Seleccionar Uno.png' })).toHaveAttribute('aria-pressed', 'true');
             await actions.click();
-            await files.getByRole('listitem').filter({ has: actions }).getByRole('button', { name: 'Quitar de esta marca' }).click();
+            await files.getByRole('listitem').filter({ hasText: 'Uno.png' }).getByRole('button', { name: 'Quitar de esta marca' }).click();
             await page.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click();
             await expect(actions).toBeFocused();
         }

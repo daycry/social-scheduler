@@ -297,12 +297,26 @@ test('YouTubePublish: findPublished localiza SU video por el tag del destino (no
     expect($this->yt->findPublished($this->account, $other))->toBeNull();
 });
 
-test('YouTubePublish: si la consulta de idempotencia falla, no se bloquea (null) y con referencia se sondea', function () {
-    $this->http->on('GET', '#playlistItems#', ['status' => 500]);
-    expect($this->yt->findPublished($this->account, ytRequest()))->toBeNull();
+test('YouTubePublish: si la consulta de idempotencia no termina es inconcluso (transitorio), nunca «no publicado» (N-BE-04)', function (array $response, string $exception) {
+    $this->http->on('GET', '#playlistItems#', $response);
 
+    expect(fn () => $this->yt->findPublished($this->account, ytRequest()))->toThrow($exception);
+})->with([
+    'red o 5xx' => [['status' => 500], TransientPublishException::class],
+    'permiso denegado' => [['status' => 403, 'json' => ['error' => ['errors' => [['reason' => 'forbidden']]]]], TransientPublishException::class],
+    // Sin cupo se aplaza hasta que se libere, sin gastar un intento.
+    'sin cupo' => [['status' => 403, 'json' => ['error' => ['errors' => [['reason' => 'quotaExceeded']]]]], QuotaExceededException::class],
+]);
+
+test('YouTubePublish: un canal que aún no tiene subidas (404 de su lista) es una respuesta completa: no publicado (N-BE-04)', function () {
+    $this->http->on('GET', '#playlistItems#', ['status' => 404, 'json' => ['error' => ['errors' => [['reason' => 'playlistNotFound']]]]]);
+
+    expect($this->yt->findPublished($this->account, ytRequest()))->toBeNull();
+});
+
+test('YouTubePublish: con referencia se sondea el video sin buscarlo', function () {
     $this->http->on('GET', '#youtube/v3/videos\?#', ['json' => ['items' => [['status' => ['uploadStatus' => 'uploaded']]]]]);
-    expect($this->yt->findPublished($this->account, ytRequest(reference: 'VID1'))->isProcessing())->toBeTrue();
+    expect($this->yt->findPublished($this->account, ytRequest(reference: 'VID1'))->isProcessing())->toBeTrue()->and($this->http->callsTo('GET', '#playlistItems#'))->toBe([]);
 });
 
 test('YouTubePublish: sin video o con tipo ajeno falla de forma permanente', function () {
@@ -446,12 +460,13 @@ test('YouTubePublish N5: se detiene al llegar a un video anterior a `since` o en
 
 });
 
-test('YouTubePublish N5: el tope de paginas (lookup_max_pages) acota el coste de cuota', function () {
+test('YouTubePublish N5: el tope de paginas (lookup_max_pages) acota el coste de cuota y, si quedan páginas, es inconcluso (N-BE-04)', function () {
     $item = fn (string $id, string $when) => ['snippet' => ['publishedAt' => $when, 'resourceId' => ['videoId' => $id]]];
     config(['social.youtube.lookup_max_pages' => 2]);
     $this->http->on('GET', '#youtube/v3/playlistItems\?#', ['json' => ['nextPageToken' => 'MAS', 'items' => [$item('N2', '2026-11-01T11:59:50Z')]]])
         ->on('GET', '#youtube/v3/videos\?part=snippet&id=#', ['json' => ['items' => [['id' => 'N2', 'snippet' => ['tags' => []]]]]]);
-    expect($this->yt->findPublished($this->account, ytRequest()))->toBeNull()->and($this->http->callsTo('GET', '#playlistItems#'))->toHaveCount(2);
+    expect(fn () => $this->yt->findPublished($this->account, ytRequest()))->toThrow(TransientPublishException::class, 'Quedan vídeos')
+        ->and($this->http->callsTo('GET', '#playlistItems#'))->toHaveCount(2);
 });
 
 test('YouTubePublish: la consulta de offset con 200/201 toma el id del cuerpo, sin depender de la lista de subidas (revision F4-5 #3)', function () {

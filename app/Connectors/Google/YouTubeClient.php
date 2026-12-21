@@ -26,6 +26,9 @@ class YouTubeClient
 {
     public const API = 'https://www.googleapis.com/youtube/v3';
 
+    /** `error_code` de la lista de subidas de un canal que aun no ha subido nada (404 `playlistNotFound`). */
+    public const NO_UPLOADS = 'canal_sin_subidas';
+
     private readonly UploadPassBudget $pass;
 
     public function __construct(private readonly YouTubeQuota $quota = new YouTubeQuota)
@@ -113,6 +116,6 @@ class YouTubeClient
             return new TransientPublishException('YouTube no esta disponible temporalmente ('.($reason ?: $status).').', 'youtube_no_disponible');
         }
 
-        return new PermanentPublishException('YouTube rechazo la publicacion: '.$message, 'rechazada');
+        return new PermanentPublishException('YouTube rechazo la publicacion: '.$message, $reason === 'playlistNotFound' ? self::NO_UPLOADS : 'rechazada');
     }
 }

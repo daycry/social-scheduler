@@ -5,6 +5,7 @@ namespace App\Connectors\Google;
 use App\Connectors\Data\PublishRequest;
 use App\Connectors\Data\PublishResult;
 use App\Connectors\Exceptions\PublishException;
+use App\Connectors\Exceptions\QuotaExceededException;
 use App\Connectors\Exceptions\TransientPublishException;
 use App\Enums\ContentType;
 use App\Models\SocialAccount;
@@ -33,6 +34,8 @@ class YouTubeVideoStatus
         'tooSmall' => 'porque el archivo es demasiado pequeno',
         'uploadAborted' => 'porque la subida se aborto',
     ];
+
+    private const LOOKUP_INCOMPLETE = 'youtube_busqueda_incompleta';
 
     public function __construct(private readonly YouTubeClient $client) {}
 
@@ -67,11 +70,14 @@ class YouTubeVideoStatus
         return PublishResult::processing($videoId);
     }
 
+    /**
+     * Busca el video de este destino entre las subidas recientes. `null` solo si la busqueda se completo y no esta: subirlo otra vez cuesta
+     * un video duplicado y ~1.600 unidades de cupo, asi que una busqueda a medias es transitoria.
+     */
     public function findByTarget(SocialAccount $account, PublishRequest $request): ?PublishResult
     {
         $tag = YouTubeVideoMetadata::targetTag($request->targetId);
         $found = null;
-        $requireComplete = $request->progress['require_complete_lookup'] ?? false;
 
         try {
             // La lista de subidas de un canal es la playlist cuyo ID sustituye el prefijo UC por UU. Se pagina (de la mas
@@ -123,18 +129,20 @@ class YouTubeVideoStatus
                     break;
                 }
             }
+        } catch (QuotaExceededException $e) {
+            throw $e; // sin cupo se aplaza hasta que se libere, sin gastar un intento
         } catch (PublishException $e) {
-            if ($requireComplete) {
-                throw new TransientPublishException('No se pudo comprobar el intento anterior en YouTube.', 'youtube_busqueda_incompleta');
+            if ($e->errorCode === YouTubeClient::NO_UPLOADS) {
+                return null; // un canal sin ninguna subida aun no tiene la lista: respuesta completa
             }
             Log::notice('youtube.lookup_failed', ['account_id' => $account->id, 'code' => $e->errorCode]);
 
-            return null;
+            throw new TransientPublishException('No se pudo comprobar el intento anterior en YouTube.', self::LOOKUP_INCOMPLETE);
         }
 
         if ($found === null) {
-            if ($requireComplete && $pageToken !== null) {
-                throw new TransientPublishException('Quedan vídeos por comprobar en YouTube antes de reintentar.', 'youtube_busqueda_incompleta');
+            if ($pageToken !== null) {
+                throw new TransientPublishException('Quedan vídeos por comprobar en YouTube antes de reintentar.', self::LOOKUP_INCOMPLETE);
             }
 
             return null;

@@ -3,6 +3,7 @@
 namespace App\Services\Studio\Bulk;
 
 use App\Services\Studio\StudioDocument;
+use App\Services\Studio\StudioTemplateFields;
 use Carbon\CarbonImmutable;
 use Illuminate\Validation\ValidationException;
 
@@ -14,6 +15,8 @@ final readonly class BulkPlan
 {
     /** @var array<string, array> elementos del diseño por id */
     private array $elements;
+
+    private BulkTextFit $fit;
 
     /**
      * @param  list<string>  $columns
@@ -40,6 +43,7 @@ final readonly class BulkPlan
         private BulkTargets $rules,
     ) {
         $this->elements = BulkDocument::elements($document);
+        $this->fit = new BulkTextFit($document);
     }
 
     /**
@@ -48,8 +52,7 @@ final readonly class BulkPlan
      */
     public function row(int $position, array $values, ?CarbonImmutable $date = null): BulkRow
     {
-        $problems = [];
-        $content = [];
+        $problems = $content = $overflow = [];
         foreach ($this->slots as $slot) {
             $column = $this->columns[$slot['column']];
             $value = $values[$slot['column']];
@@ -73,7 +76,7 @@ final readonly class BulkPlan
         }
         if ($problems === []) {
             try {
-                BulkDocument::apply($this->document, $content);
+                [, $overflow] = $this->resolve($content);
             } catch (ValidationException $e) {
                 $problems[] = ['code' => 'text_too_long', 'column' => null, 'message' => $e->getMessage()];
             }
@@ -101,7 +104,8 @@ final readonly class BulkPlan
         }
         $name = $this->nameColumn === null ? '' : mb_substr(trim(StudioDocument::cleanName(str_replace("\n", ' ', $values[$this->nameColumn]))), 0, 255);
 
-        return new BulkRow($position, $name !== '' ? $name : mb_substr($this->name, 0, 240).' · '.$position, $scheduledAt, $content, array_values($problems));
+        return new BulkRow($position, $name !== '' ? $name : mb_substr($this->name, 0, 240).' · '.$position, $scheduledAt, $content, array_values($problems),
+            array_map(fn (string $id) => ['code' => 'text_overflow', 'column' => $this->widestColumn($this->elements[$id], $values), 'message' => 'El texto no cabe en «'.BulkSlots::textLabel($this->elements[$id]).'».'], $overflow));
     }
 
     /** Texto de la publicación de esta fila. */
@@ -112,7 +116,23 @@ final readonly class BulkPlan
 
     public function document(BulkRow $row): array
     {
-        return BulkDocument::apply($this->document, $row->content);
+        return $this->resolve($row->content)[0];
+    }
+
+    /** @return array{array, list<string>} el documento de una fila y los textos que no caben en su hueco */
+    private function resolve(array $content): array
+    {
+        return $this->fit->apply(BulkDocument::apply($this->document, $content));
+    }
+
+    /** La columna que más ocupa de las que rellenan un texto: la que hay que acortar. */
+    private function widestColumn(array $element, array $values): string
+    {
+        $fields = array_map(fn (string $name) => 'field:'.$name, StudioTemplateFields::namesIn($element['text']));
+        $columns = array_column(array_filter($this->slots, fn (array $slot) => $slot['key'] === 'text:'.$element['id'] || in_array($slot['key'], $fields, true)), 'column');
+        usort($columns, fn (int $a, int $b) => mb_strlen($values[$b]) <=> mb_strlen($values[$a]));
+
+        return $this->columns[$columns[0]];
     }
 
     /** ¿Cambia el diseño entre estas dos versiones de la fila? Corregir el texto o la fecha de la publicación no lo toca. */

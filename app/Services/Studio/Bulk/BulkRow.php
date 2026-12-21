@@ -10,6 +10,7 @@ final readonly class BulkRow
     /**
      * @param  array<string, string|array{id: string, width: int, height: int}>  $content  por clave de hueco
      * @param  list<array{code: string, column: ?string, message: string}>  $problems
+     * @param  list<array{code: string, column: ?string, message: string}>  $warnings  lo que conviene mirar aunque la fila se pueda crear
      */
     public function __construct(
         public int $position,
@@ -17,6 +18,7 @@ final readonly class BulkRow
         public ?CarbonImmutable $scheduledAt,
         public array $content,
         public array $problems,
+        public array $warnings,
     ) {}
 
     public function isValid(): bool
@@ -27,7 +29,7 @@ final readonly class BulkRow
     /** @param array{code: string, column: ?string, message: string} $problem */
     public function with(array $problem): self
     {
-        return new self($this->position, $this->name, $this->scheduledAt, $this->content, [...$this->problems, $problem]);
+        return new self($this->position, $this->name, $this->scheduledAt, $this->content, [...$this->problems, $problem], $this->warnings);
     }
 
     public function reason(): string

@@ -24,8 +24,7 @@ final class StudioTemplateFields
     {
         $names = [];
         self::mapTexts($document, function (string $text) use (&$names): string {
-            preg_match_all(self::FIELD, $text, $matches);
-            $names += array_fill_keys($matches[1], true);
+            $names += array_fill_keys(self::namesIn($text), true);
 
             return $text;
         });
@@ -33,6 +32,14 @@ final class StudioTemplateFields
         sort($names, SORT_STRING);
 
         return $names;
+    }
+
+    /** @return list<string> */
+    public static function namesIn(string $text): array
+    {
+        preg_match_all(self::FIELD, $text, $matches);
+
+        return $matches[1];
     }
 
     public static function contains(string $text): bool

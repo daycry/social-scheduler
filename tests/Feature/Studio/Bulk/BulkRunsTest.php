@@ -627,3 +627,23 @@ test('un diseño demasiado grande para la marca de agua se avisa antes de crear 
     $this->postJson(route('studio.bulk.preview', $this->design), ($this->payload)(['watermark' => false]))->assertOk()->assertJsonPath('issues', []);
     ($this->create)(($this->payload)(['watermark' => false]));
 });
+
+test('un texto que no cabe se reduce igual en la vista previa y en el diseño, y si ni así cabe avisa en su fila sin impedir crearla', function () {
+    $document = bulkDocument($this->original->uuid, 1080, 1080);
+    $document['pages'][0]['elements'][0] = ['x' => 60, 'y' => 60, 'width' => 600, 'height' => 90, 'fontSize' => 80, 'text' => 'Café solo'] + $document['pages'][0]['elements'][0];
+    $document['pages'][0]['elements'][1] = ['x' => 60, 'y' => 220, 'width' => 600, 'height' => 90, 'fontSize' => 80] + $document['pages'][0]['elements'][1];
+    $document['pages'][0]['elements'][2] = ['x' => 60, 'y' => 320] + $document['pages'][0]['elements'][2];
+    app(StudioService::class)->update($this->user, $this->design, ['revision' => 1, 'name' => 'Oferta', 'document' => $document]);
+    $long = 'Café de especialidad de Etiopía tostado en casa cada mañana desde 1954';
+    $this->rows = [['Café', '1', 'uno.jpg', ''], ['Café de especialidad largo', '1', 'uno.jpg', ''], ['Té', '1', 'uno.jpg', ''], [$long, '1', 'uno.jpg', ''], ['Té', str_repeat('9', 40), 'uno.jpg', '']];
+
+    $preview = $this->postJson(route('studio.bulk.preview', $this->design), ($this->payload)())->assertOk()->assertJsonPath('summary.ready', 5)
+        ->assertJsonPath('rows.0.warnings', [])->assertJsonPath('rows.1.warnings', [])->assertJsonPath('rows.3.problems', [])
+        ->assertJsonPath('rows.3.warnings', [['code' => 'text_overflow', 'column' => 'Título', 'message' => 'El texto no cabe en «Título».']])
+        ->assertJsonPath('rows.4.warnings', [['code' => 'text_overflow', 'column' => 'Precio', 'message' => 'El texto no cabe en «Desde {{precio}} €».']]);
+    $size = $preview->json('previews.1.document.pages.0.elements.0.fontSize');
+    expect($preview->json('previews.0.document.pages.0.elements.0.fontSize'))->toBe(80)->and($size)->toBeLessThan(80)->toBeGreaterThanOrEqual(48);
+
+    $run = finishBulk(($this->create)(($this->payload)(['export' => false])));
+    expect($run->items()->with('design')->get()->map(fn (StudioBulkItem $item) => $item->design->document['pages'][0]['elements'][0]['fontSize'])->all())->toBe([80, $size, 80, 48, 80]);
+});

@@ -30,8 +30,7 @@ final class BulkSlots
                         $images++;
                         $slots[] = ['key' => 'image:'.$element['id'], 'kind' => 'image', 'label' => $name !== '' ? $name : 'Imagen '.$images, 'page' => $index + 1, 'sample' => $element['asset_id'] ?? null];
                     } elseif ($element['type'] === 'text' && ! StudioTemplateFields::contains($element['text'])) {
-                        $sample = Str::limit(Str::squish($element['text']), 80, '…');
-                        $slots[] = ['key' => 'text:'.$element['id'], 'kind' => 'text', 'label' => $name !== '' ? $name : ($sample !== '' ? Str::limit($sample, 40, '…') : 'Texto'), 'page' => $index + 1, 'sample' => $sample];
+                        $slots[] = ['key' => 'text:'.$element['id'], 'kind' => 'text', 'label' => self::textLabel($element), 'page' => $index + 1, 'sample' => Str::limit(Str::squish($element['text']), 80, '…')];
                     }
                 }
             };
@@ -65,6 +64,12 @@ final class BulkSlots
         }
 
         return ['slots' => $mapped, 'name_column' => $byName['nombre'] ?? $byName['nombre del diseno'] ?? null];
+    }
+
+    /** Nombre de una capa de texto: el suyo o cómo empieza lo que dice. */
+    public static function textLabel(array $element): string
+    {
+        return trim($element['name'] ?? '') ?: (Str::limit(Str::squish($element['text']), 40, '…') ?: 'Texto');
     }
 
     private static function plain(string $name): string

@@ -11,6 +11,9 @@ final class StudioTextFit
 
     private const ROUNDING = 0.001;
 
+    /** Alto de una línea respecto al cuerpo, el de Fabric (`_fontSizeMult`). */
+    private const LINE = 1.13;
+
     /**
      * Mayor cuerpo con el que la fuente nueva ocupa las mismas líneas que la original, o null si no cabe ni en el mínimo.
      *
@@ -20,8 +23,7 @@ final class StudioTextFit
     public static function size(string $text, int|float $width, array $original, array $replacement, int|float $size, int|float $charSpacing = 0): int|float|null
     {
         // El editor ensancha la caja hasta la palabra más larga: ese es el sitio que ya ocupaba el texto.
-        $longest = max(array_map(fn (string $word) => self::advance($word, self::widths($original), $charSpacing), preg_split('/[ \n]/', $text))) - $charSpacing;
-        $width = max($width, $longest * $size / 1000 / self::USABLE_WIDTH);
+        $width = max($width, self::longest($text, $original, $size, $charSpacing));
         $lines = self::lines($text, $width, $original, $size, $charSpacing);
         $step = max(1, (int) floor($size / 60));
         for ($candidate = $size; $candidate >= $size * self::MINIMUM_RATIO; $candidate -= $step) {
@@ -31,6 +33,47 @@ final class StudioTextFit
         }
 
         return null;
+    }
+
+    /**
+     * Mayor cuerpo, sin pasar del actual, con el que el texto cabe en un hueco, y si cabe. Si ni en el mínimo cabe, devuelve el mínimo.
+     *
+     * @param  array{family: string, weight: int, style: string}  $font
+     * @return array{int|float, bool}
+     */
+    public static function within(string $text, int|float $width, int|float $height, array $font, int|float $size, int|float $lineHeight, int|float $charSpacing = 0): array
+    {
+        $fits = fn (int|float $candidate): bool => self::height(self::lines($text, $width, $font, $candidate, $charSpacing), $candidate, $lineHeight) <= $height + self::ROUNDING;
+        if ($fits($size)) {
+            return [$size, true];
+        }
+        $step = max(1, (int) floor($size / 60));
+        // Cuanto menor es el cuerpo menos ocupa, así que basta una búsqueda binaria entre los pasos.
+        $small = (int) floor(($size - $size * self::MINIMUM_RATIO) / $step + self::ROUNDING);
+        if (! $fits($size - $small * $step)) {
+            return [$size - $small * $step, false];
+        }
+        $large = 0;
+        while ($small - $large > 1) {
+            $middle = intdiv($small + $large, 2);
+            $fits($size - $middle * $step) ? $small = $middle : $large = $middle;
+        }
+
+        return [$size - $small * $step, true];
+    }
+
+    /** Alto que ocupan esas líneas al dibujarse. */
+    public static function height(int|float $lines, int|float $size, int|float $lineHeight): float
+    {
+        return $size * self::LINE * (($lines - 1) * $lineHeight + 1);
+    }
+
+    /** Ancho de caja que necesita la palabra más larga. */
+    public static function longest(string $text, array $font, int|float $size, int|float $charSpacing = 0): float
+    {
+        $widths = self::widths($font);
+
+        return (max(array_map(fn (string $word) => self::advance($word, $widths, $charSpacing), preg_split('/[ \n]/', $text))) - $charSpacing) * $size / 1000 / self::USABLE_WIDTH;
     }
 
     /** Líneas que ocupa el texto con los saltos automáticos incluidos, o INF si una palabra no cabe en la caja. */

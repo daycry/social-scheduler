@@ -3,11 +3,13 @@
 use App\Services\Studio\Bulk\BulkDocument;
 use App\Services\Studio\Bulk\BulkSlots;
 use App\Services\Studio\Bulk\BulkTable;
+use App\Services\Studio\Bulk\BulkTextFit;
+use App\Services\Studio\StudioTextFit;
 use Illuminate\Validation\ValidationException;
 
 function bulkElement(string $id, string $type, array $extra = []): array
 {
-    return ['id' => $id, 'type' => $type, 'x' => 0, 'y' => 0, 'width' => 400, 'height' => 100] + $extra;
+    return $extra + ['id' => $id, 'type' => $type, 'x' => 0, 'y' => 0, 'width' => 400, 'height' => 100];
 }
 
 function bulkPage(string $id, array $elements): array
@@ -98,4 +100,61 @@ test('la tabla rechaza lo que no puede ser un lote', function (array $columns, a
     'celdas de más' => [['A'], [['1', '2']], 'La fila 1 tiene más celdas que columnas'],
     'celda enorme' => [['A'], [[str_repeat('x', 10001)]], 'más de 10000 caracteres'],
     'celda que no es texto' => [['A'], [[['x']]], 'no es texto ni número'],
+]);
+
+/** Un titular de una línea a 80 px con el precio 160 px por debajo de su borde superior. */
+function bulkHeadline(array $extra = []): array
+{
+    return ['id' => 'titular', 'type' => 'text', 'x' => 60, 'y' => 60, 'width' => 600, 'height' => 90, 'text' => 'Café solo', 'fontFamily' => 'Inter', 'fontWeight' => 700, 'fontSize' => 80, 'lineHeight' => 1] + $extra;
+}
+
+function bulkFit(array $elements, string $text): array
+{
+    $document = bulkDocumentOf(bulkPage('p1', $elements));
+
+    return (new BulkTextFit($document))->apply(BulkDocument::apply($document, ['text:titular' => $text]));
+}
+
+/** Tamaño y altura con los que queda el titular. */
+function bulkFitted(array $element): array
+{
+    $font = ['family' => $element['fontFamily'], 'weight' => $element['fontWeight'], 'style' => 'normal'];
+
+    return [$element['fontSize'], StudioTextFit::height(StudioTextFit::lines($element['text'], $element['width'], $font, $element['fontSize']), $element['fontSize'], $element['lineHeight'])];
+}
+
+test('un texto más largo se reduce lo justo para no tapar la capa de debajo', function (array $below) {
+    [$document, $overflow] = bulkFit([bulkHeadline(), $below], 'Café de especialidad de Etiopía');
+    [$size, $height] = bulkFitted($document['pages'][0]['elements'][0]);
+
+    expect($size)->toBeLessThan(80)->toBeGreaterThanOrEqual(48)->and($height)->toBeLessThanOrEqual(160.0)->and($overflow)->toBe([]);
+    [, $taller] = bulkFitted(['fontSize' => $size + 1] + $document['pages'][0]['elements'][0]);
+    expect($taller)->toBeGreaterThan(160.0);
+})->with([
+    'otro texto' => fn () => bulkElement('precio', 'text', ['y' => 220, 'text' => '3 €']),
+    'una foto dentro de un grupo' => fn () => bulkElement('g', 'group', ['x' => 100, 'y' => 200, 'scaleX' => 2, 'scaleY' => 2, 'elements' => [bulkElement('foto', 'image', ['y' => 10])]]),
+    'una forma girada' => fn () => bulkElement('forma', 'rect', ['x' => 200, 'y' => 320, 'width' => 400, 'height' => 100, 'rotation' => -90, 'scaleX' => 0.25]),
+]);
+
+test('un texto que cabe, o que solo tiene página por debajo, conserva su tamaño', function (array $elements, string $text) {
+    [$document, $overflow] = bulkFit($elements, $text);
+
+    expect($document['pages'][0]['elements'][0]['fontSize'])->toBe(80)->and($overflow)->toBe([]);
+})->with([
+    'más corto' => [fn () => [bulkHeadline(), bulkElement('precio', 'text', ['y' => 160, 'text' => '3 €'])], 'Té'],
+    'sin nada debajo' => [fn () => [bulkHeadline()], 'Café de especialidad de Etiopía tostado en casa'],
+    'con una capa al lado' => [fn () => [bulkHeadline(), bulkElement('foto', 'image', ['x' => 700, 'y' => 160])], 'Café de especialidad de Etiopía'],
+    'con una capa oculta debajo' => [fn () => [bulkHeadline(), bulkElement('foto', 'image', ['y' => 160, 'visible' => false])], 'Café de especialidad de Etiopía'],
+    'sobre su propio fondo' => [fn () => [bulkHeadline(), bulkElement('fondo', 'rect', ['y' => 0, 'height' => 1080])], 'Café de especialidad de Etiopía'],
+]);
+
+test('si no cabe ni al 60 %, se queda en ese tamaño y se avisa', function (array $elements, string $text) {
+    [$document, $overflow] = bulkFit($elements, $text);
+
+    expect(BulkDocument::elements($document)['titular']['fontSize'])->toBe(48)->and($overflow)->toBe(['titular']);
+})->with([
+    'demasiadas líneas' => [fn () => [bulkHeadline(), bulkElement('precio', 'text', ['y' => 180, 'text' => '3 €'])], 'Café de especialidad de Etiopía tostado en casa cada mañana'],
+    'una palabra más ancha que la caja' => [fn () => [bulkHeadline()], 'Electroencefalográficamente'],
+    'girado: solo cuenta su propia caja' => [fn () => [bulkHeadline(['rotation' => 90])], 'Café de especialidad de Etiopía tostado en casa cada mañana'],
+    'dentro de un grupo girado' => [fn () => [bulkElement('g', 'group', ['rotation' => 10, 'elements' => [bulkHeadline()]])], 'Café de especialidad de Etiopía tostado en casa cada mañana'],
 ]);

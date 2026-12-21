@@ -71,7 +71,7 @@ final class BulkRuns
         $ready = count(array_filter($rows, fn (BulkRow $row) => $row->isValid()));
 
         return $result + ['columns' => $table->columns, 'mapping' => $mapping, 'issues' => $plan->issues,
-            'rows' => array_map(fn (BulkRow $row) => ['position' => $row->position, 'name' => $row->name, 'scheduled_at' => $row->scheduledAt?->toIso8601String(), 'problems' => $row->problems], $rows),
+            'rows' => array_map(fn (BulkRow $row) => ['position' => $row->position, 'name' => $row->name, 'scheduled_at' => $row->scheduledAt?->toIso8601String(), 'problems' => $row->problems, 'warnings' => $row->warnings], $rows),
             'summary' => ['total' => count($rows), 'ready' => $ready, 'with_problems' => count($rows) - $ready], 'format' => $plan->format,
             'watermark' => ['available' => $this->studio->kit($user, $brand)['watermark']['logo_id'] !== null, 'applied' => $plan->watermark],
             'previews' => $previews, 'assets' => $this->previewAssets($user, $brand, $previews)];

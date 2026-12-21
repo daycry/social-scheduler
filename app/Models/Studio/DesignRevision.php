@@ -49,15 +49,25 @@ class DesignRevision extends Model
         return static::withoutGlobalScopes()
             ->where(fn ($q) => $q->where(fn ($q) => $q->whereNull('superseded_at')->whereNotIn('id', $recent)->whereNotIn('id', $dailyLast))
                 ->orWhere('superseded_at', '<', now()->subMinutes($grace)))
-            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('studio_design_exports')
-                ->whereColumn('studio_design_exports.design_id', "{$table}.design_id")->whereColumn('studio_design_exports.revision', "{$table}.revision")
-                ->where('studio_design_exports.status', '!=', 'ready'));
+            ->unpinned();
     }
 
-    /** Una exportación sin terminar (o fallida, que se puede reintentar) lee el documento de su revisión fijada: no se sustituye ni se poda. */
-    public static function pinnedByExport(int $designId, int $revision): bool
+    /**
+     * Revisiones que ninguna exportación necesita. Las fija una sin terminar (o fallida, que se puede reintentar), porque lee su documento, y una
+     * cuya descarga ya se borró sin copia completa en la biblioteca, porque volver a exportarla es la única forma de recuperar el archivo.
+     */
+    public function scopeUnpinned(Builder $query): Builder
     {
-        return DB::table('studio_design_exports')->where('design_id', $designId)->where('revision', $revision)->where('status', '!=', 'ready')->exists();
+        return $query->whereNotExists(DesignExport::withoutUserScope()->selectRaw('1')
+            ->whereColumn('studio_design_exports.design_id', 'studio_design_revisions.design_id')
+            ->whereColumn('studio_design_exports.revision', 'studio_design_revisions.revision')
+            ->where(fn ($q) => $q->where('studio_design_exports.status', '!=', 'ready')
+                ->orWhere(fn ($q) => $q->whereNotNull('studio_design_exports.file_expired_at')->whereNot(fn ($q) => $q->inLibrary()))));
+    }
+
+    public function pinnedByExport(): bool
+    {
+        return static::withoutUserScope()->whereKey($this->id)->unpinned()->doesntExist();
     }
 
     /**
@@ -67,12 +77,9 @@ class DesignRevision extends Model
     public function pruneAll(int $chunkSize = 1000): int
     {
         $total = 0;
-        $table = $this->getTable();
         foreach ($this->prunable()->pluck('id')->chunk($chunkSize) as $ids) {
             $total += static::withoutGlobalScopes()->whereIn('id', $ids)
-                ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('studio_design_exports')
-                    ->whereColumn('studio_design_exports.design_id', "{$table}.design_id")->whereColumn('studio_design_exports.revision', "{$table}.revision")
-                    ->where('studio_design_exports.status', '!=', 'ready'))->delete();
+                ->unpinned()->delete();
             event(new ModelsPruned(static::class, $total));
         }
 

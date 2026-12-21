@@ -484,7 +484,7 @@ class StudioService
             $previous = DesignRevision::withoutUserScope()->where('design_id', $design->id)->where('revision', '<', $design->revision)->whereNull('superseded_at')->orderByDesc('revision')->first();
             if ($previous !== null && $previous->autosave && $previous->revision > 1 && (int) $previous->author_id === (int) $author
                 && $previous->created_at !== null && $previous->created_at->gt(now()->subSeconds($interval))
-                && $previous->revision !== $kitRevision && ! DesignRevision::pinnedByExport($design->id, $previous->revision)) {
+                && $previous->revision !== $kitRevision && ! $previous->pinnedByExport()) {
                 $replace = $previous;
             }
         }
@@ -496,8 +496,7 @@ class StudioService
             $replace->forceFill(['superseded_at' => now()])->save();
             // Tope: una sola sustituida por diseño y autor. La anterior (si no la fija una exportación) se borra con sus usos de tipografía.
             DesignRevision::withoutUserScope()->where('design_id', $design->id)->where('author_id', $author)->whereNotNull('superseded_at')->where('id', '!=', $replace->id)
-                ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('studio_design_exports')->whereColumn('studio_design_exports.design_id', 'studio_design_revisions.design_id')
-                    ->whereColumn('studio_design_exports.revision', 'studio_design_revisions.revision')->where('studio_design_exports.status', '!=', 'ready'))->delete();
+                ->unpinned()->delete();
         }
         foreach ($fonts as $font) {
             DB::table('studio_font_usages')->insert(['user_id' => $design->user_id, 'font_id' => $font->id, 'revision_id' => $revision->id]);

@@ -286,7 +286,8 @@ test('cada fila lista del lote permite guardar, publicar y descargar su exportac
     const doc = { pages: [{ id: 'one' }] };
     globalThis.route = () => '/lote';
     t.after(() => { delete globalThis.route; });
-    const { root, find } = mount(t, 'Studio/BatchExportDialog', { document: doc, prepare: async () => ({document: doc, revision: 1}) }, {}, () => ({
+    const { root, find } = mount(t, 'Studio/BatchExportDialog', { document: doc, prepare: async () => ({document: doc, revision: 1}) }, {}, instantiate => ({
+        ExportDownload: instantiate('Studio/ExportDownload', { createDateFormatter: () => String }),
         presets, STUDIO_RESIZE_MODES, StudioDialog: passthroughDialog,
         studioRequest: async () => ({ exports: result }),
         createStudioExportClient: () => ({ saveResources: async id => calls.push(id) }),

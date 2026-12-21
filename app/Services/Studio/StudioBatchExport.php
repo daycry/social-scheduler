@@ -81,7 +81,7 @@ final class StudioBatchExport
     }
 
     /**
-     * La exportación de esta huella que sigue valiendo (en curso, o lista con su descarga vigente y todos sus ficheros en la biblioteca), o null.
+     * La exportación de esta huella que sigue valiendo (en curso, o lista con todos sus ficheros en la biblioteca), o null.
      * Una fallida, cancelada u obsoleta se desvincula del lote para que no vuelva a coincidir.
      */
     private function reusable(User $user, Design $design, string $fingerprint): ?DesignExport
@@ -107,6 +107,6 @@ final class StudioBatchExport
         }
         $ids = $export->media_ids ?? [];
 
-        return $export->status === 'ready' && ! $export->downloadExpired() && $ids !== [] && MediaAsset::ownedBy($user->id)->whereIn('uuid', $ids)->count() === count($ids);
+        return $export->status === 'ready' && $ids !== [] && MediaAsset::ownedBy($user->id)->whereIn('uuid', $ids)->count() === count($ids);
     }
 }

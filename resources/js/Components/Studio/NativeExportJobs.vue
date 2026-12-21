@@ -1,5 +1,6 @@
 <script setup>
 import ClientPagination from '@/Components/ClientPagination.vue';
+import ExportDownload from '@/Components/Studio/ExportDownload.vue';
 import { exportFailure } from '@/Studio/export-conflict';
 import { onBeforeUnmount, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
@@ -142,11 +143,6 @@ onBeforeUnmount(() => { disposed = true; view++; monitor.stop(); emit('busy', fa
                         class="h-2 w-full accent-accent-fill"
                 /></div>
                 <p v-if="job.error" class="break-words text-xs leading-relaxed text-danger-ink">{{ job.error }}</p>
-                <p
-                    v-if="job.download_notice"
-                    class="text-xs leading-relaxed text-foreground-secondary"
-                    >{{ job.download_notice }}</p
-                >
                 <div class="flex flex-wrap gap-2">
                     <button
                         v-if="job.can_cancel"
@@ -164,13 +160,7 @@ onBeforeUnmount(() => { disposed = true; view++; monitor.stop(); emit('busy', fa
                         @click="control(job, 'retry')"
                         >Reintentar</button
                     >
-                    <a
-                        v-if="job.status === 'ready' && job.download_url"
-                        :href="job.download_url"
-                        class="btn-secondary text-xs"
-                        download
-                        >Descargar {{ job.format.toUpperCase() }}</a
-                    >
+                    <ExportDownload :job="job" compact>Descargar {{ job.format.toUpperCase() }}</ExportDownload>
                     <button
                         v-if="canUseInPost(job)"
                         type="button"

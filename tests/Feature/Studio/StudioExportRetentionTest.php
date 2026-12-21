@@ -1,19 +1,23 @@
 <?php
 
 use App\Models\Brand;
+use App\Models\MediaAsset;
 use App\Models\Studio\DesignExport;
+use App\Models\Studio\DesignRevision;
 use App\Models\Studio\StudioAvWorkspace;
 use App\Models\User;
 use App\Services\Studio\StudioExports;
 use App\Services\Studio\StudioService;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\Support\McpClient;
 
 uses(McpClient::class);
 
-const EXPIRED_NOTICE = 'El archivo de descarga ha caducado y ya no está disponible. Vuelve a exportar el diseño para descargarlo.';
+const EXPIRED_NOTICE = 'La descarga ha caducado. Vuelve a exportar el diseño para obtener el archivo.';
+const IN_LIBRARY_NOTICE = 'La descarga ha caducado. El archivo sigue en Recursos.';
 
 /** N-RE-25: los ficheros de descarga de `studio-exports` caducan sin romper ninguna descarga ofrecida. */
 beforeEach(function () {
@@ -30,7 +34,7 @@ beforeEach(function () {
         $path = 'studio-exports/'.$this->user->id.'/'.$export->id.'/'.($folder ?? Str::uuid()).'/page-001.pdf';
         Storage::disk('local')->put($path, '%PDF-1.7');
         ($this->age)(dirname($path), $days);
-        DesignExport::withoutUserScope()->whereKey($export->id)->toBase()->update(['path' => $export->status === 'ready' ? $path : null, 'updated_at' => now()->subMinutes((int) ($days * 1440))]);
+        DesignExport::withoutUserScope()->whereKey($export->id)->toBase()->update(['path' => $export->status === 'ready' ? $path : null, 'ready_at' => now()->subMinutes((int) ($days * 1440))]);
 
         return $export->refresh()->forceFill(['folder' => dirname($path)])->syncOriginal();
     };
@@ -41,6 +45,16 @@ beforeEach(function () {
         }
         touch(Storage::disk('local')->path($folder), $time);
     };
+    /** Guarda otra revisión del diseño; la explícita no sustituye a la anterior. */
+    $this->save = function (string $background, bool $autosave = false): int {
+        $current = $this->design->fresh();
+        $document = $current->document;
+        $document['pages'][0]['background'] = $background;
+
+        return app(StudioService::class)->update($this->user, $current, ['revision' => $current->revision, 'name' => 'Folleto', 'document' => $document, 'autosave' => $autosave])->fresh()->revision;
+    };
+    $this->prune = fn () => $this->artisan('studio:prune-exports')->assertSuccessful();
+    $this->pruneRevisions = fn () => $this->artisan('model:prune', ['--model' => [DesignRevision::class]])->assertSuccessful();
     $this->present = fn (DesignExport $export) => app(StudioExports::class)->present($this->user, $export->fresh());
 });
 
@@ -51,13 +65,19 @@ test('la purga borra el archivo caducado, conserva la exportación y explica por
     Storage::disk('local')->assertMissing($old->path);
     Storage::disk('local')->assertExists($recent->path);
     expect(($this->present)($old))->toMatchArray(['status' => 'ready', 'download_url' => null, 'download_notice' => EXPIRED_NOTICE])
-        ->and(($this->present)($recent))->download_url->not->toBeNull()->download_notice->toBeNull();
+        ->and(($this->present)($old)['download_expires_at'])->toBeNull()
+        ->and(($this->present)($recent))->download_url->not->toBeNull()->download_notice->toBeNull()
+        ->download_expires_at->toJson()->toBe($recent->ready_at->addDays(30)->toJson());
 
     // El mismo motivo en la API y en el MCP.
     $key = $this->mcpKey($this->user, ['designs:read', 'designs:export']);
     $this->withToken($key)->getJson("/api/v1/design-exports/{$old->uuid}")->assertOk()->assertJsonPath('download_notice', EXPIRED_NOTICE);
     [, $result] = $this->callTool($key, 'manage_design_export', ['action' => 'get', 'export_id' => $old->uuid]);
     expect(json_encode($result, JSON_UNESCAPED_UNICODE))->toContain(EXPIRED_NOTICE);
+    $expiresAt = $recent->ready_at->addDays(30)->toJson();
+    $this->withToken($key)->getJson("/api/v1/design-exports/{$recent->uuid}")->assertOk()->assertJsonPath('download_expires_at', $expiresAt);
+    [, $result] = $this->callTool($key, 'manage_design_export', ['action' => 'get', 'export_id' => $recent->uuid]);
+    expect(json_encode($result))->toContain($expiresAt);
 });
 
 test('un enlace entregado justo antes de caducar sigue funcionando hasta que vence', function () {
@@ -119,7 +139,83 @@ test('con 0 días los archivos no caducan', function () {
     $this->artisan('studio:prune-exports')->assertSuccessful();
 
     Storage::disk('local')->assertExists($export->path);
-    expect(($this->present)($export))->download_url->not->toBeNull()->download_notice->toBeNull();
+    expect(($this->present)($export))->download_url->not->toBeNull()->download_notice->toBeNull()->download_expires_at->toBeNull();
+});
+
+test('no caduca la única copia de un archivo que ya no se puede volver a exportar', function (string $loss) {
+    $export = ($this->export)(400);
+    match ($loss) {
+        'diseño archivado' => app(StudioService::class)->archive($this->user, $this->design),
+        'revisión podada' => DesignRevision::withoutUserScope()->where('design_id', $this->design->id)->delete(),
+    };
+    ($this->prune)();
+
+    Storage::disk('local')->assertExists($export->path);
+    expect(($this->present)($export))->download_url->not->toBeNull()->download_notice->toBeNull()->download_expires_at->toBeNull();
+})->with(['diseño archivado', 'revisión podada']);
+
+test('una imagen que sigue en la biblioteca caduca aunque su revisión ya no exista, y el aviso dice dónde está', function () {
+    $media = MediaAsset::factory()->count(2)->for($this->user)->create();
+    $whole = ($this->export)(31, ['format' => 'png', 'media_ids' => $media->pluck('uuid')->all()]);
+    $partial = ($this->export)(31, ['format' => 'png', 'media_ids' => [$media[0]->uuid, MediaAsset::factory()->for($this->user)->create()->uuid]]);
+    MediaAsset::withoutUserScope()->latest('id')->first()->delete();
+    DesignRevision::withoutUserScope()->where('design_id', $this->design->id)->delete();
+    ($this->prune)();
+
+    Storage::disk('local')->assertMissing($whole->path);
+    Storage::disk('local')->assertExists($partial->path);
+    expect(($this->present)($whole)['download_notice'])->toBe(IN_LIBRARY_NOTICE)
+        ->and(($this->present)($partial))->download_url->not->toBeNull()->download_notice->toBeNull();
+});
+
+test('la poda del historial conserva la revisión de una descarga ya borrada', function (bool $autosave) {
+    config(['retention.design_revisions.keep_last' => 1, 'retention.design_revisions.daily_days' => 0]);
+    $revision = ($this->save)('#111111', $autosave);
+    $purged = ($this->export)(31, ['revision' => $revision]);
+    ($this->prune)();
+    Storage::disk('local')->assertMissing($purged->path);
+    ($this->save)('#222222', $autosave);
+    ($this->save)('#333333', $autosave);
+    ($this->save)('#444444', $autosave);
+    $this->travel(1)->days();
+    ($this->pruneRevisions)();
+
+    expect(DesignRevision::withoutUserScope()->where('design_id', $this->design->id)->pluck('revision'))->toContain($revision)->not->toContain(1);
+})->with(['guardado' => false, 'autoguardado' => true]);
+
+test('la poda del historial conserva la revisión si a la biblioteca le falta alguno de los archivos', function () {
+    config(['retention.design_revisions.keep_last' => 1, 'retention.design_revisions.daily_days' => 0]);
+    $media = MediaAsset::factory()->count(2)->for($this->user)->create();
+    [$whole, $partial] = [($this->save)('#111111'), ($this->save)('#222222')];
+    ($this->export)(31, ['format' => 'png', 'revision' => $whole, 'media_ids' => [$media[0]->uuid]]);
+    ($this->export)(31, ['format' => 'png', 'revision' => $partial, 'media_ids' => $media->pluck('uuid')->all()]);
+    $media[1]->delete();
+    ($this->prune)();
+    ($this->save)('#333333');
+    ($this->save)('#444444');
+    $this->travel(1)->days();
+    ($this->pruneRevisions)();
+
+    expect(DesignRevision::withoutUserScope()->where('design_id', $this->design->id)->pluck('revision'))->toContain($partial)->not->toContain($whole);
+});
+
+test('tocar la exportación no alarga su descarga', function () {
+    $export = ($this->export)(31);
+    $export->fresh()->forceFill(['options' => ['scale' => 2]])->save();
+
+    expect(($this->present)($export))->download_url->toBeNull()->download_notice->toBe(EXPIRED_NOTICE);
+});
+
+test('una carpeta que no se puede borrar se registra y se cuenta como aplazada', function () {
+    $export = ($this->export)(31);
+    $disk = Storage::disk('local');
+    $broken = Mockery::mock($disk)->makePartial();
+    $broken->shouldReceive('deleteDirectory')->andReturnFalse();
+    Storage::set('local', $broken);
+    Log::spy();
+    $this->artisan('studio:prune-exports')->expectsOutputToContain('Carpetas borradas: 0. Aplazadas: 1.')->assertSuccessful();
+
+    Log::shouldHaveReceived('warning')->withArgs(fn ($message, $context) => $message === 'studio.export_folder_not_deleted' && $context['folder'] === $export->folder)->once();
 });
 
 test('la purga está programada a diario', function () {

@@ -2848,7 +2848,8 @@ components:
         options: { type: object, nullable: true }
         error: { type: string, nullable: true }
         download_url: { type: string, nullable: true, description: URL firmada de descarga válida durante 10 minutos; null hasta disponer de artefacto listo o si la descarga ha caducado }
-        download_notice: { type: string, nullable: true, description: Motivo por el que una exportación lista ya no se puede descargar; null si no ha caducado }
+        download_expires_at: { type: string, format: date-time, nullable: true, description: Fecha hasta la que se puede descargar; null si no hay descarga o si no caduca (el archivo no se podría recuperar desde Recursos ni exportando de nuevo) }
+        download_notice: { type: string, nullable: true, description: Motivo por el que una exportación lista ya no se puede descargar y dónde obtener el archivo (en Recursos o exportando de nuevo); null si no ha caducado }
         progress: { $ref: '#/components/schemas/ExportProgress' }
         can_cancel: { type: boolean, description: Solo audiovisual pending/processing }
         can_retry: { type: boolean, description: Solo audiovisual failed/cancelled }

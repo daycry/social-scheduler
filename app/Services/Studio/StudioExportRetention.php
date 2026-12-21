@@ -4,11 +4,12 @@ namespace App\Services\Studio;
 
 use App\Models\Studio\DesignExport;
 use App\Models\Studio\StudioAvWorkspace;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Throwable;
 
-/** Caducidad de los ficheros de `studio-exports`: solo sirven para descargar; lo publicable vive en la biblioteca. */
+/** Caducidad de los ficheros de `studio-exports`. Uno que no se pueda volver a obtener por otra vía no caduca nunca. */
 final class StudioExportRetention
 {
     /** Margen entre dejar de ofrecer la descarga y borrarla: los enlaces ya firmados (10 min) terminan de funcionar. */
@@ -27,13 +28,13 @@ final class StudioExportRetention
 
     private function expire(): int
     {
-        $limit = DesignExport::downloadLimit();
-        if ($limit === null) {
+        $days = DesignExport::downloadDays();
+        if ($days === 0) {
             return 0;
         }
 
-        return DesignExport::withoutUserScope()->where('status', 'ready')->whereNotNull('path')
-            ->where('updated_at', '<', $limit->subMinutes(self::GRACE_MINUTES))
+        return DesignExport::withoutUserScope()->where('status', 'ready')->whereNotNull('path')->recoverable()
+            ->where('ready_at', '<', now()->subDays($days)->subMinutes(self::GRACE_MINUTES))
             ->update(['path' => null, 'disk' => null, 'file_expired_at' => now()]);
     }
 
@@ -65,7 +66,8 @@ final class StudioExportRetention
         return $result;
     }
 
-    private function remove(string $folder, int $exportId, string $uuid): bool
+    /** Si ha borrado la carpeta; null si no ha podido y queda para la próxima pasada. */
+    private function remove(string $folder, int $exportId, string $uuid): ?bool
     {
         $workspace = StudioAvWorkspace::withoutUserScope()->where('uuid', $uuid)->first(['id', 'export_id']);
         if ($workspace !== null) {
@@ -85,7 +87,12 @@ final class StudioExportRetention
             return false;
         }
 
-        return Storage::disk('local')->deleteDirectory($folder);
+        if (Storage::disk('local')->deleteDirectory($folder)) {
+            return true;
+        }
+        Log::warning('studio.export_folder_not_deleted', ['folder' => $folder]);
+
+        return null;
     }
 
     private function touchedAt(string $folder): int

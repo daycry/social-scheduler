@@ -7,7 +7,7 @@ import SmartLinkSubscribers from '@/Components/SmartLinks/SmartLinkSubscribers.v
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import FeatureEmpty from '@/Components/FeatureEmpty.vue';
-import { computed, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 
 import { useConfirm } from '@/Composables/useConfirm';
@@ -30,7 +30,7 @@ const props = defineProps({
     social_networks: { type: Array, default: () => [] },
 });
 
-const form = useForm({
+const serverFields = () => ({
     brand_id: props.brand?.id ?? '',
     slug: props.link?.slug ?? '',
     title: props.link?.title ?? props.brand?.name ?? '',
@@ -39,8 +39,9 @@ const form = useForm({
     theme_color: props.link?.theme_color ?? props.defaults.theme_color,
     theme_mode: props.link?.theme_mode ?? props.defaults.theme_mode,
     published: props.link?.published ?? true,
-    blocks: (props.link?.blocks ?? []).map((b) => ({ ...b })),
+    blocks: JSON.parse(JSON.stringify(props.link?.blocks ?? [])),
 });
+const form = useForm(serverFields());
 
 const TYPE_LABELS = { link: 'Botón', header: 'Título', image: 'Imagen con enlace', youtube: 'Video de YouTube', divider: 'Separador', social: 'Iconos sociales', email: 'Formulario de correo', posts: 'Posts recientes' };
 const typeLabel = (t) => TYPE_LABELS[t] ?? t;
@@ -94,16 +95,11 @@ const move = (i, d) => {
     [form.blocks[i], form.blocks[j]] = [form.blocks[j], form.blocks[i]];
     focusBlock(j, d);
 };
-// Tras guardar, el servidor es la verdad: ids nuevos (clics por bloque), estado de visibilidad y orden.
-watch(
-    () => props.link?.blocks,
-    (blocks) => {
-        if (blocks) form.blocks = blocks.map((b) => ({ ...b, data: b.data ? JSON.parse(JSON.stringify(b.data)) : null }));
-    },
-);
 const submit = () => form.post(route('smartlinks.save'), {
     preserveScroll: true,
     onError: () => focusFirstFormError(formElement.value),
+    // Solo tras guardar el servidor es la verdad (ids nuevos, visibilidad y orden): cualquier otra respuesta conserva lo que se está editando.
+    onSuccess: () => form.defaults(serverFields()).reset(),
 });
 const destroy = async () => {
     const target = route('smartlinks.destroy', props.link.id);

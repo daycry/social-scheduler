@@ -85,9 +85,10 @@ export const settle = async (turns = 6) => {
 
 /**
  * Arranca una aplicación Inertia real con la página dada. `respond(request)` recibe `{ method, url, data }` y devuelve
- * `{ props }`, `{ component, props }`, `{ status, html }` o una promesa; sin valor, se repiten las props iniciales.
+ * `{ props }`, `{ component, props }`, `{ status, html }`, `{ offline: true }` o una promesa; sin valor, se repiten las props iniciales.
+ * `beside` añade componentes hermanos de la página, como los diálogos globales de app.js.
  */
-export async function visitPage(t, { modules, page, props = {}, pages = {}, url = '/', routeName = 'dashboard', routeParams = {}, respond = () => ({}), confirm = () => true, setup = () => {} }) {
+export async function visitPage(t, { modules, page, props = {}, pages = {}, url = '/', routeName = 'dashboard', routeParams = {}, respond = () => ({}), confirm = () => true, beside = [], setup = () => {} }) {
     current = { name: routeName, params: routeParams };
     window.history.replaceState({}, '', url);
     const requests = [];
@@ -96,6 +97,7 @@ export async function visitPage(t, { modules, page, props = {}, pages = {}, url 
         const request = { method: config.method, url: config.url, data: typeof config.data === 'string' ? JSON.parse(config.data) : config.data };
         requests.push(request);
         const answer = await respond(request) ?? {};
+        if (answer.offline) throw new axios.AxiosError('Network Error', 'ERR_NETWORK', config, {});
         const status = answer.status ?? 200;
         const response = answer.html === undefined
             ? { data: { ...first, ...answer, url: answer.url ?? url, props: { ...first.props, ...answer.props } }, headers: { 'x-inertia': 'true' } }
@@ -112,7 +114,7 @@ export async function visitPage(t, { modules, page, props = {}, pages = {}, url 
         id: 'prueba', page: structuredClone(first), progress: false, title: title => title,
         resolve: name => name === 'Prueba' ? page : (pages[name] ?? page),
         setup({ App, props: initial, plugin }) {
-            app = runtime.createApp({ render: () => runtime.h(App, initial) }).use(plugin);
+            app = runtime.createApp({ render: () => [runtime.h(App, initial), ...beside.map(component => runtime.h(component))] }).use(plugin);
             app.config.globalProperties.route = route;
             app.config.warnHandler = () => {}; // la página recibe también las props compartidas, que no declara
             app.config.errorHandler = error => { throw error; };

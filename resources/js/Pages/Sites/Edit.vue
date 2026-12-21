@@ -785,7 +785,6 @@ const pageTitle = (key) => props.site.pages.find((p) => p.key === key)?.title ??
                         <p v-if="form.isDirty" class="text-xs text-foreground-muted"
                             >Guarda el borrador antes de publicar.</p
                         >
-                        <FormField :error="form.errors.access" />
                     </section>
 
                     <SiteAccessPanel :site="site" :tokens="tokens" :new-token="new_token" />

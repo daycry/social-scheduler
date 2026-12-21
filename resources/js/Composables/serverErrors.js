@@ -1,0 +1,77 @@
+import { router } from '@inertiajs/vue3';
+import { ref, shallowRef } from 'vue';
+
+/** @typedef {{ title: string, message: string, reload?: boolean }} ServerFailure */
+
+/** Motivo por el que el servidor rechazó una acción que no tiene formulario propio (botones y menús). Lo pintan los layouts. */
+export const actionError = ref('');
+/** Respuesta que no es una página de la aplicación (sesión caducada, sin permiso, error interno…) o corte de red. Lo pinta `ServerFailureDialog`. */
+export const serverFailure = shallowRef(/** @type {ServerFailure | null} */ (null));
+
+/** @type {Record<number, ServerFailure>} */
+const FAILURES = {
+    403: { title: 'No tienes permiso', message: 'Tu cuenta no puede hacer esto. Si crees que es un error, habla con quien gestiona la marca.' },
+    404: { title: 'No se ha encontrado', message: 'Lo que buscas ya no existe o no tienes acceso.' },
+    413: { title: 'El envío es demasiado grande', message: 'Reduce el tamaño de los archivos e inténtalo de nuevo.' },
+    419: { title: 'La sesión ha caducado', message: 'Recarga la página para continuar. Si tienes texto sin guardar, cópialo antes.', reload: true },
+    429: { title: 'Demasiados intentos', message: 'Espera un momento y vuelve a probar.' },
+    503: { title: 'Servicio no disponible', message: 'Estamos haciendo tareas de mantenimiento. Vuelve a probar en unos minutos.' },
+};
+/** @type {ServerFailure} */
+const UNKNOWN = { title: 'No se pudo completar la acción', message: 'Ha fallado algo en el servidor. Comprueba si el cambio se ha guardado antes de repetirlo.' };
+/** @type {ServerFailure} */
+const OFFLINE = { title: 'No se pudo conectar', message: 'Revisa tu conexión e inténtalo de nuevo.' };
+
+/**
+ * @param {{ status: number, headers?: Record<string, unknown>, data?: unknown }} response
+ * @returns {ServerFailure}
+ */
+export function describeFailure({ status, headers = {}, data }) {
+    const seconds = Number(headers['retry-after']);
+    if (status === 429 && seconds > 0) return { ...FAILURES[429], message: `Espera ${seconds} ${seconds === 1 ? 'segundo' : 'segundos'} y vuelve a probar.` };
+    // Las validaciones y conflictos que responden en JSON ya traen un mensaje escrito para la persona.
+    const message = [409, 422].includes(status) && data && typeof data === 'object' && 'message' in data ? data.message : null;
+    if (typeof message === 'string' && message) return { title: UNKNOWN.title, message };
+    return FAILURES[status] ?? UNKNOWN;
+}
+
+/**
+ * Un solo sitio para los fallos del servidor en las visitas de Inertia:
+ *  - `page.props.errors` de una acción sin `onError` (los formularios tienen el suyo y pintan cada error junto a su campo);
+ *  - respuestas que no son de Inertia, que si no abrirían la página de error dentro de un modal sin nombre;
+ *  - cortes de red.
+ * Las recargas en segundo plano (sondeos) no interrumpen: su siguiente vuelta lo vuelve a intentar.
+ * @param {{ showTraces?: boolean }} [options] En desarrollo interesa ver la traza de Laravel de un error interno.
+ */
+export function installServerErrors({ showTraces = false } = {}) {
+    let inFlight = 0;
+    let ownErrors = true; // quien inició la última visita se ocupa de sus errores
+
+    const stops = [
+        router.on('before', ({ detail: { visit } }) => {
+            if (visit.async) return;
+            // Inertia conserva en la visita el `onError` de quien la pidió, aunque su tipo no lo declare.
+            ownErrors = visit.method === 'get' || Boolean(/** @type {{ onError?: unknown }} */ (visit).onError);
+            actionError.value = '';
+        }),
+        router.on('start', ({ detail: { visit } }) => { if (!visit.async) inFlight++; }),
+        router.on('finish', ({ detail: { visit } }) => { if (!visit.async) inFlight--; }),
+        router.on('error', ({ detail: { errors } }) => {
+            if (!ownErrors) actionError.value = [...new Set(Object.values(errors).flat())].join(' ');
+        }),
+        router.on('invalid', event => {
+            const { response } = event.detail;
+            if (showTraces && response.status >= 500) return;
+            event.preventDefault();
+            if (inFlight) serverFailure.value = describeFailure(response);
+        }),
+        router.on('exception', event => {
+            const { exception } = event.detail;
+            if (!('isAxiosError' in exception)) return;
+            event.preventDefault();
+            if (inFlight) serverFailure.value = OFFLINE;
+        }),
+    ];
+
+    return () => stops.forEach(stop => stop());
+}

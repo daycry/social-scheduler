@@ -1,5 +1,6 @@
 <script setup>
 import FlashBanner from '@/Components/FlashBanner.vue';
+import { actionError } from '@/Composables/serverErrors';
 import BrandLogo from '@/Components/BrandLogo.vue';
 import GlobalActions from '@/Components/GlobalActions.vue';
 import Dropdown from '@/Components/Dropdown.vue';
@@ -339,6 +340,14 @@ const initials = computed(() => (user.value?.name ?? '?').split(/\s+/).map((p) =
                     class="mx-auto"
                     :class="fullBleed ? 'w-full min-w-0 p-3 sm:p-4' : 'max-w-7xl px-4 py-6 sm:px-6 lg:px-8'"
                 >
+                    <!-- Fijo al desplazarse: la acción rechazada puede estar muy abajo en la página. -->
+                    <FlashBanner
+                        :error="actionError"
+                        dismissible-error
+                        class="sticky top-16 z-30 mb-4"
+                        data-testid="action-error"
+                        @dismiss="actionError = ''"
+                    />
                     <FlashBanner
                         :success="page.flash?.success ?? page.props.flash?.success"
                         :error="page.flash?.error ?? page.props.flash?.error"

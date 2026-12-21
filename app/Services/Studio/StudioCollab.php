@@ -155,11 +155,21 @@ class StudioCollab
         return $share->load('guest:id,uuid,name,email');
     }
 
+    /** Retira el acceso al diseño y a las copias que esa persona sacó de él (también a las copias de sus copias). */
     public function revokeShare(User $actor, Design $design, string $shareId): void
     {
         $this->authorize($actor, $design, 'manage');
-        $share = DesignShare::query()->where('design_id', $design->id)->where('uuid', $shareId)->firstOrFail();
-        $share->delete();
+        $share = DB::transaction(function () use ($design, $shareId): DesignShare {
+            Design::withoutUserScope()->whereKey($design->id)->lockForUpdate()->first();
+            $share = DesignShare::query()->where('design_id', $design->id)->where('uuid', $shareId)->firstOrFail();
+            for ($ids = collect([$design->id]); $ids->isNotEmpty();) {
+                DesignShare::query()->whereIn('design_id', $ids)->where('user_id', $share->user_id)->delete();
+                $ids = Design::withoutUserScope()->withTrashed()->whereIn('copied_from_id', $ids)->where('copied_by_id', $share->user_id)
+                    ->lockForUpdate()->pluck('id');
+            }
+
+            return $share;
+        });
         User::query()->find($share->user_id)?->notify(new StudioDesignActivity('revoked', $design->uuid, $design->name, 'Ya no tienes acceso a «'.$design->name.'».'));
     }
 

@@ -25,7 +25,7 @@ class Design extends Model
 
     protected $hidden = [
         'approval_status', 'approval_revision', 'approval_signature', 'approval_comment',
-        'approval_requested_at', 'approval_decided_at', 'approval_decided_by',
+        'approval_requested_at', 'approval_decided_at', 'approval_decided_by', 'copied_from_id', 'copied_by_id',
     ];
 
     protected function casts(): array

@@ -252,6 +252,53 @@ test('Colaboración: edición concurrente de dos clientes devuelve 409 en españ
     $this->postJson($this->base.'/versions/'.$versions[1]['id'].'/restore', ['revision' => 2])->assertStatus(409);
 });
 
+// N-SG-03: la copia de un invitado no puede servirle para conservar el acceso después de retirárselo en el original.
+test('Colaboración: retirar el acceso al original lo retira también de las copias que creó esa persona', function () {
+    collabShare($this, $this->editor, 'editor');
+    collabShare($this, $this->reader, 'editor');
+    $copy = fn (string $base, string $name) => $this->postJson($base.'/copies', ['name' => $name])->assertCreated()->json('design.id');
+    collabAs($this, $this->editor);
+    $first = $copy($this->base, 'Copia de Edgar');
+    $nested = $copy('/studio/designs/'.$first, 'Copia de la copia');
+    collabAs($this, $this->reader);
+    $foreign = $copy($this->base, 'Copia de Luis');
+    collabAs($this, $this->owner);
+    $own = $copy($this->base, 'Copia de Olga');
+    $this->postJson('/studio/designs/'.$own.'/shares', ['email' => $this->editor->email, 'role' => 'reader'])->assertSuccessful();
+    // Una copia archivada no puede reaparecer con el acceso intacto al restaurarla.
+    Design::withoutUserScope()->where('uuid', $first)->firstOrFail()->delete();
+
+    $share = collect($this->getJson($this->base.'/shares')->json('shares'))->firstWhere('email', $this->editor->email)['id'];
+    $this->deleteJson($this->base.'/shares/'.$share)->assertOk();
+    Design::withoutUserScope()->withTrashed()->where('uuid', $first)->firstOrFail()->restore();
+
+    collabAs($this, $this->editor);
+    foreach ([$this->design->uuid, $first, $nested] as $id) {
+        $this->getJson('/studio/designs/'.$id)->assertNotFound();
+    }
+    // Lo que la propietaria compartió a propósito y las copias de otras personas no cambian.
+    $this->getJson('/studio/designs/'.$own)->assertOk();
+    collabAs($this, $this->reader);
+    $this->getJson('/studio/designs/'.$foreign)->assertOk();
+    expect($this->editor->fresh()->notifications->filter(fn ($n) => $n->data['type'] === 'studio_design_revoked')->count())->toBe(1);
+});
+
+test('Colaboración: la persona propietaria recibe un aviso cuando un invitado crea una copia, y no por las suyas', function () {
+    collabShare($this, $this->editor, 'editor');
+    $this->postJson($this->base.'/copies', ['name' => 'Propia'])->assertCreated();
+    expect($this->owner->fresh()->notifications)->toHaveCount(0);
+
+    collabAs($this, $this->editor);
+    $copy = $this->postJson($this->base.'/copies', ['name' => 'Copia de Edgar'])->assertCreated()->json('design');
+    expect($copy)->not->toHaveKeys(['copied_from_id', 'copied_by_id']);
+
+    $notices = $this->owner->fresh()->notifications;
+    expect($notices)->toHaveCount(1)->and($notices->first()->data)->toMatchArray([
+        'type' => 'studio_design_copied', 'design_id' => $copy['id'], 'url' => route('studio.designs.edit', $copy['id'], false),
+        'message' => 'Edgar Editor ha creado la copia «Copia de Edgar» a partir de «Campaña compartida».',
+    ]);
+});
+
 test('Colaboración: enlaces con token aleatorio guardado como hash, caducidad y revocación inmediata', function () {
     $this->actingAs($this->owner);
     $created = $this->postJson($this->base.'/links', ['role' => 'reader'])->assertCreated()->json('link');

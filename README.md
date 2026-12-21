@@ -25,7 +25,7 @@
 
 Programación, diseño y analítica de redes sociales por marca: crea diseños editables, prepara publicaciones en Instagram, Facebook, YouTube, TikTok, Bluesky, Threads, LinkedIn y Pinterest, mide su rendimiento, genera informes y automatiza desde API/MCP.
 
-Laravel 13 + Inertia (Vue 3), cola `database`, workers systemd y media en Cloudflare R2, preparado para el despliegue en HestiaCP.
+Laravel 13 + Inertia (Vue 3), cola `database` y media en el disco del servidor (o en Cloudflare R2). En producción corre en HestiaCP con las colas por cron; systemd solo se usa para el audio y vídeo del Estudio.
 
 ---
 
@@ -33,14 +33,14 @@ Laravel 13 + Inertia (Vue 3), cola `database`, workers systemd y media en Cloudf
 
 | | |
 |---|---|
-| Código de aplicación | 344 ficheros PHP en `app/` |
-| Interfaz | 113 componentes Vue (Inertia) |
-| Base de datos | 48 migraciones |
-| Tests unitarios y de integración | **3.566 tests Pest pasados y 9 omitidos** (SQLite en memoria y almacenamiento aislado; ejecución del 2026-11-10) |
+| Código de aplicación | 779 ficheros PHP en `app/` |
+| Interfaz | 192 componentes Vue (Inertia) |
+| Base de datos | 125 migraciones |
+| Tests unitarios y de integración | **5.578 tests Pest pasados y 9 omitidos** (SQLite en memoria y almacenamiento aislado; ejecución del 2026-12-21) |
 | Tests E2E | T-43: **57 tests pasados**; batería general: **502 pasados y 2 omitidos previstos** de 504, en 3 tamaños con SQLite aislada (2026-10-31). Ver [QA de T-43](docs/roadmap/2026-10-19-social-scheduler/testing/report.md), [evidencia general](docs/roadmap/2026-10-26-metricool-parity-3/testing/attempt-2/raw/results.json) y [guía](docs/guias/pruebas-t43.md). |
-| Servidor MCP | **57 herramientas** registradas (social, flujo de trabajo, estudio, Canva, sitios e IA); `tools/list` pagina de 30 en 30. [API v1/MCP](docs/guias/estudio-api-mcp.md) · [Servidor MCP](docs/modulos/mcp.md) |
+| Servidor MCP | **66 herramientas** registradas (social, flujo de trabajo, estudio, Canva, sitios e IA); `tools/list` pagina de 30 en 30. [API v1/MCP](docs/guias/estudio-api-mcp.md) · [Servidor MCP](docs/modulos/mcp.md) |
 | Estudio y métricas: verificaciones por bloque | Fundamentos: [18/18 E2E y 29 frontend](docs/roadmap/2026-11-03-creative-social-suite/testing/qa-final/report.md), snapshot anterior. T-07/T-11: [QA3 local 72/72 y 66 comprobaciones independientes](docs/roadmap/2026-11-03-creative-social-suite/testing/t11/final-qa3/report.md), con legibilidad de subtítulos y PDF inspeccionados en tres viewports. La [corrección SQLite tiene revisión y focal público correctos](docs/roadmap/2026-11-03-creative-social-suite/testing/t11/sqlite-concurrency/review.md). T-12: [API/MCP de datos 13/13](docs/roadmap/2026-11-03-creative-social-suite/testing/t12/dataset-api-qa2/report.md) y [editor de tablas 15/15 con tres axe limpios](docs/roadmap/2026-11-03-creative-social-suite/testing/t12/dataset-editor-qa3/report.md), aceptaciones locales separadas. Gráficos y resto de T-12 pendientes. T-07/T-11 cerradas localmente; despliegue y smokes externos siguen pendientes. Suite 8/23 cerradas; no hay paridad completa acreditada. |
-| Documentación | [Índice general](docs/README.md) y [RAG](docs/RAG-INDEX.md) · 5 ADR · 10 iniciativas en el roadmap |
+| Documentación | [Índice general](docs/README.md) y [RAG](docs/RAG-INDEX.md) · 5 ADR · 19 iniciativas en el roadmap |
 
 ## Funcionalidades
 
@@ -62,7 +62,7 @@ Laravel 13 + Inertia (Vue 3), cola `database`, workers systemd y media en Cloudf
 
 ## Requisitos
 
-- PHP ≥ 8.3 (producción 8.4/8.5) con `sodium`, Composer 2, Node 22.
+- PHP ≥ 8.3 (producción y CI: 8.5) con `sodium`, Composer 2, Node 22.
 - MySQL ≥ 8.0 o MariaDB ≥ 10.6 (la cola `database` necesita `SKIP LOCKED`). Local verificado: MySQL 8.4.3 (Laragon).
 
 ## Puesta en marcha local (Laragon, `https://metricool.test`)
@@ -80,7 +80,7 @@ El host virtual de Laragon debe apuntar a `public/`. Para OAuth de las redes y p
 ## Calidad
 
 ```bash
-composer test            # Pest (SQLite en memoria)
+composer test            # Pest (SQLite en memoria); más rápido: composer test -- --parallel --processes=4
 vendor/bin/pint --test   # estilo
 npx tsc --noEmit -p .    # tipos de los tests E2E
 npm run test:unit        # tests de Node sin navegador (tests/frontend)
@@ -89,7 +89,7 @@ node scripts/test/purge-testing.mjs --dry-run # limpieza de storage/framework/te
 npm run test:e2e:roadmap # T-43: SQLite desechable en localhost:8081 (E2E_ROADMAP_PORT)
 ```
 
-CI (`.github/workflows/ci.yml`) ejecuta Pint y la suite Pest en cada push y PR.
+`composer check` pasa en local Pint, lint, formato y typecheck. CI (`.github/workflows/ci.yml`) ejecuta Pint, Pest, los tests de Node y Python, el typecheck y las migraciones en MySQL en cada PR y en cada push a `main`; una PR solo de documentación no lanza la suite. Una vulnerabilidad conocida en una dependencia bloquea el merge.
 
 La batería general (`npm run test:e2e`) usa, por worker de Playwright (`E2E_WORKERS`, 2 por defecto), un servidor propio en un puerto libre elegido por el SO (`E2E_PORT` fija el del primero), SQLite y almacenamiento desechables y cuatro usuarios de prueba; los proyectos móviles solo ejecutan los tests `@responsive` y `--shard` la reparte en CI ([guía](docs/guias/testing.md#e2e-en-paralelo-workers-shard-y-responsive)). La QA de T-77 del 2026-10-31 pasa 502 casos y omite los dos previstos del shell de escritorio en móvil, sin fallos ni flaky. La [guía de T-43](docs/guias/pruebas-t43.md) explica qué configuración elegir y dónde quedan las evidencias.
 

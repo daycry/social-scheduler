@@ -56,6 +56,8 @@ Además de las API keys, la app es un servidor de autorización OAuth 2.1 propio
 
 Sustituye `<APP_URL>` por la URL pública de la app **con esquema**, p. ej. `https://midominio.com` (así, `<APP_URL>/mcp` es `https://midominio.com/mcp`).
 
+Los clientes guardan en caché los esquemas de las herramientas: si una versión nueva cambia sus parámetros, reconecta el conector y reinicia la sesión.
+
 > **Estado de verificación:** Codex CLI 0.162.1, Claude Code 2.1.314 y OpenCode 2.0.18 completaron OAuth y una llamada real a `list_brands` cada uno el 2026-10-31 (M-03, M-05 y M-06). OpenCode utiliza su servicio local y el acceso ChatGPT autorizado por el usuario. Desktop sigue pendiente (T-11; M-04). El [registro del smoke](../roadmap/2026-10-22-social-login-mcp-oauth/testing/smoke-ca29.md) conserva callbacks, incidencias y evidencia saneada. Los tres flujos iniciales usan DCR sin CIMD ni refresh; no se ha probado la renovación posterior. Pest y Playwright prueban además el flujo del servidor.
 
 ### Con OAuth (recomendado: sin API key)

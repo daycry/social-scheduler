@@ -113,8 +113,7 @@ Listadas en [configuración](configuracion.md#resumen-de-decisiones-por-confirma
 |---|---|
 | Probar `backup.sh` y `restore.sh` contra MySQL/MariaDB real y un destino externo | Solo se ensayaron con un `mysqldump` falso. En el VPS: crear `~/.backup-passphrase`, elegir `BACKUP_DEST` (R2/S3/rsync), programar el cron, restaurar en una BD vacía de prueba y comprobar `php artisan app:backup-verify`. Guía: [`deploy/backup/README.md`](../../deploy/backup/README.md) |
 | Guardar `APP_KEY` y la frase de cifrado en un gestor de secretos | Sin ellos una restauración deja ilegibles tokens y 2FA |
-| Ejecutar `deploy/github/protect-main.sh` (T-10) | Requiere ser admin del repo; no se ha ejecutado. Comprobar después con `gh api repos/:owner/:repo/branches/main/protection` |
-| Probar `deploy/hestia/deploy.sh` y `rollback` en el VPS (T-11) | Solo se probó `--dry-run` y el orden de pasos; un despliegue real y un rollback reales son del usuario. Necesita `gh` autenticado en el servidor (o `--force-unverified`) |
+| Probar `deploy/hestia/deploy.sh rollback` en el VPS (T-11) | El despliegue real está verificado (2026-12-03); el rollback solo se ha ensayado en local (`DeployScriptTest`). Necesita `gh` autenticado en el servidor (o `--force-unverified`) |
 
 ## Verificación real de T-24 y T-25 (competidores y primer comentario)
 

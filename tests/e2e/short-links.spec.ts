@@ -6,6 +6,7 @@ import {
     e2eUser,
     expectNoOverflow,
     loginAs,
+    saveAndWait,
     seedComposerBrand,
     settle,
     stamp,
@@ -97,8 +98,9 @@ test.describe('Acortador propio', { tag: '@responsive' }, () => {
         await expect(item.getByTestId('short-link-total')).toHaveText('3');
 
         // Reactivado: vuelve a redirigir.
-        await item.getByRole('button', { name: /^Reactivar el enlace / }).click();
-        await settle(page);
+        await saveAndWait(page, 'PATCH', /\/smartlinks\/short\/[a-f0-9-]{36}$/, () =>
+            item.getByRole('button', { name: /^Reactivar el enlace / }).click(),
+        );
         const on = await page.request.get(shortUrl, { maxRedirects: 0 });
         expect(on.status()).toBe(302);
 

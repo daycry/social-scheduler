@@ -11,6 +11,8 @@ Cada proveedor solo existe si su clave está definida (todas vacías por defecto
 | OpenAI Images | `STUDIO_AI_OPENAI_KEY`, `OPENAI_API_KEY` | `gpt-image-2.5-sunburst` | `STUDIO_AI_OPENAI_MODEL` (calidad `STUDIO_AI_OPENAI_QUALITY`, `medium`) |
 | Google (Gemini imagen) | `STUDIO_AI_GOOGLE_KEY`, `GEMINI_API_KEY` | `gemini-nano-banana-2.1` | `STUDIO_AI_GOOGLE_MODEL` |
 
+La capa gratuita de Gemini permite 0 imágenes al día: sin facturación activada en Google, deja su clave vacía.
+
 Google no admite máscara: la edición con zona solo funciona con OpenAI. La zona de edición es un rectángulo (al menos un 2 % de ancho y alto).
 
 ## Operaciones

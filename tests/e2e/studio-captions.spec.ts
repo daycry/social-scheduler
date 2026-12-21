@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import { artisan, cleanComposerBrands, e2eUser, expectNoOverflow, loginAs, seedComposerBrand, stamp } from './helpers';
+import { artisan, cleanComposerBrands, e2eUser, expectNoOverflow, loginAs, runStudioWorker, seedComposerBrand, stamp } from './helpers';
 
 async function call(page: Page, method: string, url: string, body?: unknown) {
     return page.evaluate(async ({ method, url, body }) => {
@@ -27,9 +27,7 @@ async function captionPreviewCoverage(page: Page) {
 }
 
 function drainCaptionExportQueues() {
-    artisan("Illuminate\\Support\\Facades\\Artisan::call('queue:work',[" +
-        "'connection'=>'database','--queue'=>implode(',', [config('studio.av.queue'), config('queue.studio_render')])," +
-        "'--stop-when-empty'=>true,'--tries'=>1,'--timeout'=>100,'--sleep'=>0]);");
+    runStudioWorker("implode(',', [config('studio.av.queue'), config('queue.studio_render')])");
 }
 
 function assertCaptionImage(png: Buffer) {
@@ -262,7 +260,7 @@ test('Studio captions render: private font pinned MP4 GIF and SVG retain opaque 
             const response = page.waitForResponse(response => response.url().endsWith(`/studio/designs/${selectionDesign.id}/render`) && response.request().method() === 'POST');
             await dialog.getByRole('button', { name: 'Preparar MP4', exact: true }).click();
             const exported = (await (await response).json()).export; expect(exported.pages).toEqual(ids);
-            artisan("Illuminate\\Support\\Facades\\Artisan::call('queue:work',['connection'=>'database','--queue'=>config('studio.av.queue'),'--stop-when-empty'=>true,'--tries'=>1,'--timeout'=>100,'--sleep'=>0]);");
+            runStudioWorker();
             const current = (await call(page, 'GET', `/studio/exports/${exported.id}`)).export; expect(current.status).toBe('ready');
             const path = info.outputPath(`captions-selection-${ids.join('-')}.mp4`); fs.writeFileSync(path, await (await page.request.get(current.download_url)).body());
             const raw = execFileSync('ffmpeg', ['-v', 'error', '-i', path, '-pix_fmt', 'rgb24', '-f', 'rawvideo', 'pipe:1'], { timeout: 20000, maxBuffer: 8 * 1024 * 1024 });

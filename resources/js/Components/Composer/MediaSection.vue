@@ -3,13 +3,12 @@ import { Link } from '@inertiajs/vue3';
 import { requestJson } from '@/lib/http';
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useComposerContext } from '@/Composables/useComposer';
+import { useDeferredDialog } from '@/Composables/useDeferredDialog';
 import { useDrivePicker } from '@/Composables/useDrivePicker';
 import { focusEditedBlock } from '@/lib/form-errors';
 import { usePolling } from '@/Composables/usePolling';
 import MediaUploader from '@/Components/MediaUploader.vue';
 import AttachmentResourceStatus from '@/Components/Composer/AttachmentResourceStatus.vue';
-import GifPicker from '@/Components/Composer/GifPicker.vue';
-import MediaLibraryPicker from '@/Components/Composer/MediaLibraryPicker.vue';
 import MediaThumbnail from '@/Components/MediaThumbnail.vue';
 import OpenStudioImage from '@/Components/OpenStudioImage.vue';
 
@@ -39,16 +38,16 @@ function registerUpload(asset, file) {
 // «Google Drive» (C-04b): solo con el Picker configurado en el servidor. Comparte lista y sondeo con «Desde URL».
 const drive = useDrivePicker(() => drivePicker.value);
 
-const libraryOpen = ref(false);
+const library = useDeferredDialog(() => import('@/Components/Composer/MediaLibraryPicker.vue'));
 const libraryButton = ref(null);
 function addFromLibrary(asset) {
     if (!editable.value) return;
     onUploaded({ ...asset, in_resources: true, preview_url: route('media.file', asset.id, false) }, null);
-    libraryOpen.value = false;
+    library.close();
 }
 
 // «GIF» (C-04b): solo con GIPHY_API_KEY en el servidor. El MP4 elegido se importa por el mismo camino y sondeo que «Desde URL».
-const gifOpen = ref(false);
+const gifs = useDeferredDialog(() => import('@/Components/Composer/GifPicker.vue'));
 const gifButton = ref(null);
 
 const url = ref('');
@@ -153,7 +152,7 @@ const importFromDrive = async () => {
 };
 
 const importGif = async (gif) => {
-    gifOpen.value = false;
+    gifs.close();
     if (sending.value) return;
     sending.value = true;
     error.value = '';
@@ -293,7 +292,9 @@ onBeforeUnmount(() => {
                     type="button"
                     class="btn-secondary"
                     aria-haspopup="dialog"
-                    @click="libraryOpen = true"
+                    @pointerenter="library.prepare"
+                    @focus="library.prepare"
+                    @click="library.show"
                     >Elegir de Recursos</button
                 >
             </div>
@@ -345,7 +346,9 @@ onBeforeUnmount(() => {
                         data-testid="media-import-gif"
                         aria-haspopup="dialog"
                         :disabled="sending"
-                        @click="gifOpen = true"
+                        @pointerenter="gifs.prepare"
+                        @focus="gifs.prepare"
+                        @click="gifs.show"
                         >GIF</button
                     >
                 </div>
@@ -358,14 +361,21 @@ onBeforeUnmount(() => {
                 >
             </div>
         </div>
-        <GifPicker v-if="editable && giphyEnabled" :show="gifOpen" @close="gifOpen = false" @pick="importGif" />
-        <MediaLibraryPicker
-            v-if="libraryOpen && editable"
+        <component
+            :is="gifs.component"
+            v-if="gifs.component && editable && giphyEnabled"
+            :show="gifs.open"
+            @close="gifs.close"
+            @pick="importGif"
+        />
+        <component
+            :is="library.component"
+            v-if="library.open && editable"
             :brand-id="brand.id"
             :selected-ids="form.media"
             :return-focus-to="libraryButton"
             @select="addFromLibrary"
-            @close="libraryOpen = false"
+            @close="library.close"
         />
         <p
             id="media-import-error"

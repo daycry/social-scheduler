@@ -12,6 +12,7 @@ import LayerPanel from '@/Components/Studio/LayerPanel.vue';
 import StudioImageJob from '@/Components/Studio/StudioImageJob.vue';
 import StudioAiPanel from '@/Components/Studio/StudioAiPanel.vue';
 import TimelinePanel from '@/Components/Studio/TimelinePanel.vue';
+import '@/Studio/font-library-assets';
 import { blankDocument, cloneDocument, duplicatePage, findPage, validateDocument } from '@/Studio/document';
 import { useStudioHistory } from '@/Studio/composables/useStudioHistory';
 import { studioRequest } from '@/Studio/api';

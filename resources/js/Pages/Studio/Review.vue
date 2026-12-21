@@ -4,6 +4,7 @@ import { Head, Link } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import PublicShareLayout from '@/Layouts/PublicShareLayout.vue';
 import StudioCollabPanel from '@/Components/Studio/StudioCollabPanel.vue';
+import '@/Studio/font-library-assets';
 import { renderStudioPage } from '@/Studio/canvas';
 import { layerLabel } from '@/Studio/layers';
 

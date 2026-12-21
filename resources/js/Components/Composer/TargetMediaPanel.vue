@@ -1,11 +1,11 @@
 <script setup>
 import { computed, ref, useId } from 'vue';
-import MediaLibraryPicker from './MediaLibraryPicker.vue';
 import AttachmentResourceStatus from '@/Components/Composer/AttachmentResourceStatus.vue';
 import MediaThumbnail from '@/Components/MediaThumbnail.vue';
 import AiNotConfigured from '@/Components/AiNotConfigured.vue';
 import InfoNote from '@/Components/InfoNote.vue';
 import { useAiStatus } from '@/Composables/useAiStatus';
+import { useDeferredDialog } from '@/Composables/useDeferredDialog';
 import { useConfirm } from '@/Composables/useConfirm';
 import { useComposerContext } from '@/Composables/useComposer';
 import { focusEditedBlock } from '@/lib/form-errors';
@@ -39,7 +39,7 @@ const moveOwn = (index, delta) => {
     focusEditedBlock(ownList.value, index + delta, delta);
 };
 const pickerButton = ref(null);
-const pickerOpen = ref(false);
+const picker = useDeferredDialog(() => import('./MediaLibraryPicker.vue'));
 
 const ask = useConfirm();
 const { enabled, vision, loaded, call } = useAiStatus();
@@ -66,7 +66,7 @@ const generateAlt = async (item) => {
 };
 function addFromResources(asset) {
     addTargetMedia(target.value, { ...asset, in_resources: true, preview_url: route('media.file', asset.id, false) });
-    pickerOpen.value = false;
+    picker.close();
 }
 const onAdd = (e) => {
     addTargetMedia(target.value, mediaById(e.target.value));
@@ -242,15 +242,22 @@ const onAdd = (e) => {
                         <option v-for="m in addableMedia(target)" :key="m.id" :value="m.id">{{ m.name }}</option>
                     </select>
                 </template>
-                <button ref="pickerButton" type="button" class="btn-secondary" @click="pickerOpen = true"
+                <button
+                    ref="pickerButton"
+                    type="button"
+                    class="btn-secondary"
+                    @pointerenter="picker.prepare"
+                    @focus="picker.prepare"
+                    @click="picker.show"
                     >Elegir de Recursos para esta red</button
                 >
-                <MediaLibraryPicker
-                    v-if="pickerOpen"
+                <component
+                    :is="picker.component"
+                    v-if="picker.open"
                     :brand-id="brand.id"
                     :selected-ids="target.media.map(item => item.id)"
                     :return-focus-to="pickerButton"
-                    @close="pickerOpen=false"
+                    @close="picker.close"
                     @select="addFromResources"
                 />
                 <button

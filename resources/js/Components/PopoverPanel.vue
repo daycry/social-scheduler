@@ -52,6 +52,7 @@ watch(
         const initial = panel.value.querySelector('[data-popover-initial-focus]');
         (initial instanceof HTMLElement ? initial : focusable()[0])?.focus();
     },
+    { immediate: true },
 );
 onMounted(() => document.addEventListener('pointerdown', closeOnOutside, true));
 onBeforeUnmount(() => document.removeEventListener('pointerdown', closeOnOutside, true));

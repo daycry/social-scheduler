@@ -26,14 +26,14 @@ _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
-spike/.env
 vendor/
 node_modules/
 .claude/usage-state.json
 .claude/session-prompts-*
-spike/.tokens-*.json
-spike/.results-*.json
 .env.testing
+.env.local
+.cache/
+/storage/framework/studio-python/
 
 # Configuración local de herramientas del agente (no versionar)
 /.claude/

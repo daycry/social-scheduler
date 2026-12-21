@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Auth\SocialLoginController;
+use App\Http\Requests\Auth\ConfirmPasswordRequest;
 use App\Http\Requests\ProfileUpdateRequest;
 use App\Services\TwoFactor\TotpService;
 use App\Support\EncryptedHistory;
@@ -108,12 +109,8 @@ class ProfileController extends Controller
     /**
      * Delete the user's account.
      */
-    public function destroy(Request $request): RedirectResponse
+    public function destroy(ConfirmPasswordRequest $request): RedirectResponse
     {
-        $request->validate([
-            'password' => ['required', 'current_password'],
-        ]);
-
         $user = $request->user();
 
         Auth::logout();

@@ -15,12 +15,14 @@ import { installNavigationProgress } from './Composables/navigationProgress';
 import { announceDownload, installServerErrors } from './Composables/serverErrors';
 
 import { registerPushWorker } from './lib/push';
+import { installSessionRoutes } from './lib/sessionRoutes';
 
 void registerPushWorker().catch(() => {});
 
 installBackGuard(); // antes que Inertia: ver backGuard.js
 installNavigationProgress(); // sustituye a la barra de Inertia (role="bar" invalido): ver navigationProgress.js
 installServerErrors({ showTraces: import.meta.env.DEV });
+installSessionRoutes(Ziggy);
 
 const appName = import.meta.env.VITE_APP_NAME || 'Social Scheduler';
 

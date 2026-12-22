@@ -16,6 +16,7 @@ use App\Support\SystemAccess;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Middleware;
+use Tighten\Ziggy\Ziggy;
 
 class HandleInertiaRequests extends Middleware
 {
@@ -27,12 +28,11 @@ class HandleInertiaRequests extends Middleware
     protected $rootView = 'app';
 
     /**
-     * Versión de los assets y de las rutas volcadas en la página: al entrar o salir de la cuenta cambian las rutas, y la siguiente visita
-     * de Inertia recarga la página entera en lugar de seguir con las que tenía.
+     * Determine the current asset version.
      */
-    public function version(Request $request): string
+    public function version(Request $request): ?string
     {
-        return (self::routeGroup($request) ?? 'app').'-'.parent::version($request);
+        return parent::version($request);
     }
 
     /** Grupo de `config/ziggy.php` que se vuelca en la página; null si van todas las de la aplicación. */
@@ -72,7 +72,22 @@ class HandleInertiaRequests extends Middleware
             'onboarding' => fn () => $this->onboarding($request),
             // Marcas con un OAuth de varias cuentas sin confirmar: aviso en toda la app hasta que se elijan (o se descarten).
             'pendingConnections' => fn () => $request->user() ? $this->pendingConnections($request) : [],
+            ...$this->sessionRoutes($request),
         ];
+    }
+
+    /**
+     * Quien acaba de entrar sin recargar la página solo tiene las rutas públicas, y lo dice con la cabecera: ver lib/sessionRoutes.js.
+     *
+     * @return array<string, mixed>
+     */
+    private function sessionRoutes(Request $request): array
+    {
+        if (! $request->hasHeader('X-Guest-Routes') || self::routeGroup($request) !== null) {
+            return [];
+        }
+
+        return ['sessionRoutes' => Inertia::always(fn () => (new Ziggy)->toArray()['routes'])];
     }
 
     private function onboarding(Request $request): ?string

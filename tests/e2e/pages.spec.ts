@@ -721,3 +721,16 @@ test('la letra de la interfaz llega desde la propia aplicación, sin pedir nada 
     expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily)).toMatch(/^"Inter Variable"/);
     expect([...hosts]).toEqual([new URL(page.url()).hostname]);
 });
+
+test('entrar en la cuenta no recarga la página y deja listas las rutas de la aplicación', async ({ page }, info) => {
+    const w = watch(page);
+    const user = e2eUser(info.project.name);
+    let loads = 0;
+    page.on('load', () => loads++);
+    await loginAs(page, user);
+    await page.getByRole('link', { name: 'Planificación', exact: true }).click();
+    await page.waitForURL(/\/calendar/);
+    await settle(page);
+    expect(loads).toBe(1);
+    expect(w.errors).toEqual([]);
+});

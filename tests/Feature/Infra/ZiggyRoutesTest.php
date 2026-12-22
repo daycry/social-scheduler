@@ -1,9 +1,9 @@
 <?php
 
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\User;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
-use Inertia\Testing\AssertableInertia;
 use Tighten\Ziggy\Ziggy;
 
 /** Lo que se carga sin sesión, además de la revisión de un diseño por enlace. */
@@ -136,15 +136,14 @@ test('sin sesión solo se vuelcan las rutas que usan las páginas públicas y de
     $this->actingAs(User::factory()->create())->get(route('calendar.index'))->assertOk()->assertSee('calendar.index', false);
 });
 
-test('al entrar o salir de la cuenta la página se vuelve a cargar con sus rutas', function () {
-    $user = User::factory()->create();
-    $version = null;
-    $this->get('/login')->assertInertia(function (AssertableInertia $page) use (&$version) {
-        $version = $page->toArray()['version'];
-    });
-    $inertia = ['X-Inertia' => 'true', 'X-Inertia-Version' => $version];
+test('quien entra en su cuenta sin recargar la página recibe las rutas que le faltan, y solo entonces', function () {
+    $version = app(HandleInertiaRequests::class)->version(request());
+    $inertia = ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) $version];
 
-    $this->get('/register', $inertia)->assertOk();
-    $this->actingAs($user)->get(route('calendar.index'), $inertia)->assertStatus(409)
-        ->assertHeader('X-Inertia-Location', route('calendar.index'));
+    $this->get('/register', [...$inertia, 'X-Guest-Routes' => '1'])->assertOk()->assertJsonMissingPath('props.sessionRoutes');
+
+    $this->actingAs(User::factory()->create());
+    $this->get(route('calendar.index'), $inertia)->assertOk()->assertJsonMissingPath('props.sessionRoutes');
+    $routes = $this->get(route('calendar.index'), [...$inertia, 'X-Guest-Routes' => '1'])->assertOk()->json('props.sessionRoutes');
+    expect(array_keys($routes))->toEqualCanonicalizing(dumpedRoutes());
 });

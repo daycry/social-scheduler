@@ -1,6 +1,6 @@
 <script setup>
 import { onBeforeUnmount, ref } from 'vue';
-import { newIdempotencyKey } from '@/Composables/useWorkflow';
+import { newIdempotencyKey } from '@/lib/http';
 
 defineProps({ brandId: String, media: Object, csrfToken: String });
 

@@ -1,8 +1,8 @@
 import { ref } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { useConfirm } from '../../Composables/useConfirm.js';
-import { workflowError, workflowRequest } from '../../Composables/useWorkflow.js';
-import { studioRequest } from '../api.js';
+import { useRequest } from '../../Composables/useRequest.js';
+import { requestJson } from '../../lib/http.js';
 
 /** Acciones de la tarjeta de un diseño o plantilla propios. */
 export function useDesignActions({ error, busy }) {
@@ -13,18 +13,7 @@ export function useDesignActions({ error, busy }) {
     const moveOpen = ref(false);
     const moveTarget = ref('');
 
-    async function run(action) {
-        if (busy.value) return;
-        busy.value = true;
-        error.value = '';
-        try {
-            await action();
-        } catch (failure) {
-            error.value = failure.message;
-        } finally {
-            busy.value = false;
-        }
-    }
+    const { run } = useRequest({ error, busy });
 
     async function archive(design) {
         if (busy.value) return;
@@ -35,7 +24,7 @@ export function useDesignActions({ error, busy }) {
         });
         if (!confirmed) return;
         await run(async () => {
-            await studioRequest('DELETE', route('studio.designs.destroy', design.id));
+            await requestJson('DELETE', route('studio.designs.destroy', design.id));
             router.reload({ only: ['designs'] });
         });
     }
@@ -49,45 +38,44 @@ export function useDesignActions({ error, busy }) {
         });
         if (!confirmed) return;
         await run(async () => {
-            await studioRequest('DELETE', route('studio.designs.template.destroy', design.id));
+            await requestJson('DELETE', route('studio.designs.template.destroy', design.id));
             router.reload({ only: ['designs'] });
         });
     }
 
     const restore = (design) =>
         run(async () => {
-            await studioRequest('POST', route('studio.designs.restore', design.id));
+            await requestJson('POST', route('studio.designs.restore', design.id));
             router.reload({ only: ['designs'] });
         });
 
     const duplicate = (design) =>
         run(async () => {
-            const result = await studioRequest('POST', route('studio.designs.duplicate', design.id), {
+            const result = await requestJson('POST', route('studio.designs.duplicate', design.id), { json: {
                 name: `${design.name} — copia`,
-            });
+            } });
             router.visit(route('studio.designs.edit', result.design.id));
         });
 
     const requestApproval = (design) =>
         run(async () => {
-            const result = await workflowRequest('POST', route('workflow.design-approval.request', design.id));
-            if (result.ok) router.visit(route('approvals.index'));
-            else error.value = workflowError(result);
+            await requestJson('POST', route('workflow.design-approval.request', design.id));
+            router.visit(route('approvals.index'));
         });
 
     const useTemplate = (design) =>
         run(async () => {
-            const result = await studioRequest('GET', route('studio.designs.show', design.id));
+            const result = await requestJson('GET', route('studio.designs.show', design.id));
             instanceTemplate.value = result.design;
             instanceOpen.value = true;
         });
 
     const instantiateTemplate = (payload) =>
         run(async () => {
-            const result = await studioRequest(
+            const result = await requestJson(
                 'POST',
                 route('studio.designs.instantiate', instanceTemplate.value.id),
-                payload,
+                { json: payload },
             );
             instanceOpen.value = false;
             router.visit(route('studio.designs.edit', result.design.id));
@@ -102,9 +90,9 @@ export function useDesignActions({ error, busy }) {
 
     const moveDesign = () =>
         run(async () => {
-            await studioRequest('PATCH', route('studio.designs.move', moving.value.id), {
+            await requestJson('PATCH', route('studio.designs.move', moving.value.id), { json: {
                 folder_id: moveTarget.value || null,
-            });
+            } });
             moveOpen.value = false;
             router.reload({ only: ['designs', 'folders'] });
         });

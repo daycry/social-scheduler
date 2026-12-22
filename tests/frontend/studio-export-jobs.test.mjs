@@ -17,12 +17,12 @@ test('native export client preserves page order and sends server rendering witho
         url: (name, id) => `${name}/${id}`,
     });
     const result = await client.start(7, { revision: 3, format: 'mp4', pages: ['second', 'first'], scale: 0.5, quality: 0.8, frame_times: [{ page_id: 'first', time: 1 }], transparent: true });
-    assert.deepEqual(calls, [['POST', 'studio.exports.render/7', { revision: 3, format: 'mp4', pages: ['second', 'first'], scale: 0.5, quality: 0.8, transparent: false }]]);
+    assert.deepEqual(calls, [['POST', 'studio.exports.render/7', { json: { revision: 3, format: 'mp4', pages: ['second', 'first'], scale: 0.5, quality: 0.8, transparent: false } }]]);
     assert.equal(result.id, 19);
     await client.cancel(19); await client.retry(19); await client.post(19);
-    assert.deepEqual(calls.slice(1), [['POST', 'studio.exports.cancel/19', {}], ['POST', 'studio.exports.retry/19', {}], ['POST', 'studio.exports.post/19', {}]]);
+    assert.deepEqual(calls.slice(1), [['POST', 'studio.exports.cancel/19', { json: {} }], ['POST', 'studio.exports.retry/19', { json: {} }], ['POST', 'studio.exports.post/19', { json: {} }]]);
     await client.list(7, 2);
-    assert.deepEqual(calls[4], ['GET', 'studio.exports.index/7?page=2']);
+    assert.deepEqual(calls[4], ['GET', 'studio.exports.index/7?page=2', { signal: undefined }]);
 });
 
 test('an export can update the post that opened the editor', async () => {
@@ -35,7 +35,7 @@ test('an export can update the post that opened the editor', async () => {
 
     await client.post(19, 8);
 
-    assert.deepEqual(calls, [['POST', 'studio.exports.post/19', { post_id: 8 }]]);
+    assert.deepEqual(calls, [['POST', 'studio.exports.post/19', { json: { post_id: 8 } }]]);
 });
 
 test('export monitoring uses one history request per page and never overlaps or recreates work', async () => {
@@ -146,7 +146,7 @@ test('history cancellation reaches the actual same-origin fetch transport', asyn
 test('watermarked image exports keep their frame times and transparency while video ignores them', async () => {
     const { createStudioExportClient } = await moduleUnderTest();
     const calls = [];
-    const client = createStudioExportClient({ request: async (...args) => { calls.push(args[2]); return { export: { id: 1 } }; }, url: (name, id) => `${name}/${id}` });
+    const client = createStudioExportClient({ request: async (...args) => { calls.push(args[2].json); return { export: { id: 1 } }; }, url: (name, id) => `${name}/${id}` });
     const frame_times = [{ page_id: 'one', time: 1.5 }];
     await client.start(7, { revision: 3, format: 'png', pages: ['one'], scale: 1, quality: 0.9, transparent: true, watermark: true, frame_times });
     await client.start(7, { revision: 3, format: 'mp4', pages: ['one'], scale: 1, quality: 0.9, transparent: true, frame_times });

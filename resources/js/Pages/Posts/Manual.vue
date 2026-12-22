@@ -1,7 +1,7 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
-import { workflowError, workflowRequest } from '@/Composables/useWorkflow';
+import { requestJson } from '@/lib/http';
 import { useClipboard } from '@/Composables/useClipboard';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { ref } from 'vue';
@@ -22,12 +22,13 @@ const markPublished = async (target) => {
     busy.value = target.target_id;
     errors.value = { ...errors.value, [target.target_id]: '' };
     const url = (urls.value[target.target_id] ?? '').trim();
-    const result = await workflowRequest('POST', route('workflow.manual.published', [props.post.id, target.target_id]), { url: url || null });
-    busy.value = null;
-    if (result.ok) {
+    try {
+        await requestJson('POST', route('workflow.manual.published', [props.post.id, target.target_id]), { json: { url: url || null } });
         router.reload({ preserveScroll: true });
-    } else {
-        errors.value = { ...errors.value, [target.target_id]: workflowError(result) };
+    } catch (failure) {
+        errors.value = { ...errors.value, [target.target_id]: failure.message };
+    } finally {
+        busy.value = null;
     }
 };
 </script>

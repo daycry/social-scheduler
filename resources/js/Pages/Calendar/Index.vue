@@ -12,7 +12,7 @@ import CalendarFeedPanel from '@/Components/Calendar/CalendarFeedPanel.vue';
 import { useCalendarPublishNow } from '@/Composables/useCalendarPublishNow';
 import RescheduleField from '@/Components/Calendar/RescheduleField.vue';
 import BatchBar from '@/Components/Calendar/BatchBar.vue';
-import { workflowError, workflowRequest } from '@/Composables/useWorkflow';
+import { requestJson } from '@/lib/http';
 import { useNetworks } from '@/Composables/useNetworks';
 import { postLabel } from '@/lib/postLabel';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
@@ -175,12 +175,15 @@ const retryNotice = ref('');
 const retry = async (item) => {
     if (retrying.value.has(item.id)) return;
     retrying.value = new Set(retrying.value).add(item.id);
-    /** @type {import('@/Composables/useWorkflow').WorkflowResult<{ retried: number }>} */
-    const result = await workflowRequest('POST', route('workflow.retry', item.id));
+    try {
+        const data = /** @type {{ retried: number }} */ (await requestJson('POST', route('workflow.retry', item.id)));
+        retryNotice.value = data.retried ? 'Reintento enviado.' : 'No había nada que reintentar: ya está en curso o publicada.';
+    } catch (failure) {
+        retryNotice.value = /** @type {Error} */ (failure).message;
+    }
     const next = new Set(retrying.value);
     next.delete(item.id);
     retrying.value = next;
-    retryNotice.value = result.ok ? (result.data?.retried ? 'Reintento enviado.' : 'No había nada que reintentar: ya está en curso o publicada.') : workflowError(result);
     router.reload({ only: ['items', 'undated', 'flash'] });
 };
 </script>

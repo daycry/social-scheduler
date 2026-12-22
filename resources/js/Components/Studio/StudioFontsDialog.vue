@@ -3,7 +3,6 @@ import ClientPagination from '@/Components/ClientPagination.vue';
 import { requestJson } from '@/lib/http';
 import { onBeforeUnmount, ref, watch } from 'vue';
 import StudioDialog from './StudioDialog.vue';
-import { studioRequest } from '@/Studio/api';
 import { loadStudioFont } from '@/Studio/fonts';
 import { useConfirm } from '@/Composables/useConfirm';
 
@@ -33,7 +32,7 @@ async function load(page = 1) {
     busy.value = true; error.value = '';
     try {
         const search = new URLSearchParams({ query: query.value.trim(), page: String(page), per_page: '20', archived: archived.value ? '1' : '0' });
-        const result = await studioRequest('GET', `${route('studio.fonts.index', props.brandId)}?${search}`);
+        const result = await requestJson('GET', `${route('studio.fonts.index', props.brandId)}?${search}`);
         if (disposed || token !== generation) return;
         rows.value = result.fonts ?? []; pagination.value = result.pagination ?? { current_page: 1, last_page: 1, total: rows.value.length };
         emit('changed', { fonts: rows.value });
@@ -52,7 +51,6 @@ async function upload(event) {
         const result = await requestJson('POST', route('studio.fonts.store', props.brandId), {
             body,
             signal: abort.signal,
-            errorMessage: data => Object.values(data?.errors ?? {}).flat().join(' ') || data?.message || 'No se pudo validar la tipografía.',
         });
         if (disposed) return;
         emit('changed', { fonts: [result.font] });
@@ -70,11 +68,11 @@ async function mutate(font, action) {
     busy.value = true; error.value = ''; status.value = '';
     try {
         if (action === 'delete') {
-            await studioRequest('DELETE', route('studio.fonts.destroy', { brand: props.brandId, font: font.id }));
+            await requestJson('DELETE', route('studio.fonts.destroy', { brand: props.brandId, font: font.id }));
             emit('changed', { deletedIds: [font.id] });
             status.value = 'Tipografía eliminada.';
         } else {
-            const result = await studioRequest('POST', route(`studio.fonts.${action}`, { brand: props.brandId, font: font.id }), {});
+            const result = await requestJson('POST', route(`studio.fonts.${action}`, { brand: props.brandId, font: font.id }), { json: {} });
             emit('changed', { fonts: [result.font] });
             status.value = action === 'archive' ? 'Tipografía archivada. Los diseños que la usan se conservan.' : 'Tipografía restaurada.';
         }

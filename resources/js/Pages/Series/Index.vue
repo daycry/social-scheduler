@@ -3,7 +3,8 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import FormField from '@/Components/FormField.vue';
 import EmptyState from '@/Components/EmptyState.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
-import { workflowError, workflowRequest } from '@/Composables/useWorkflow';
+import { useRequest } from '@/Composables/useRequest';
+import { requestJson } from '@/lib/http';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { postLabel } from '@/lib/postLabel';
 import { dateIn } from '@/lib/format';
@@ -45,10 +46,9 @@ watch(() => form.value.brand_id, (brandId, previous) => {
 });
 const brand = computed(() => props.brands.find((b) => b.id === form.value.brand_id));
 const message = ref('');
-const error = ref('');
 const errors = ref({});
 const editErrors = ref({});
-const busy = ref(false);
+const { busy, error, run } = useRequest();
 const editing = ref(null);
 let editVersion = 0;
 const edit = ref({ text: '', time_local: '', requires_approval: false });
@@ -66,25 +66,25 @@ const toggleDay = (d) => {
 };
 const done = (text) => {
     message.value = text;
-    error.value = '';
     router.reload({ preserveScroll: true, only: ['series'] });
 };
 
-function validationErrors(result) {
+function validationErrors(failure) {
     const fields = Object.create(null);
-    if (result.status !== 422) return fields;
-    for (const [path, messages] of Object.entries(result.data?.errors ?? {})) {
+    if (failure.status !== 422) return fields;
+    for (const [path, messages] of Object.entries(failure.errors)) {
         const field = path.split('.')[0];
         fields[field] = [fields[field], ...[messages].flat()].filter(Boolean).join('\n');
     }
     return fields;
 }
 
-const create = async () => {
-    if (busy.value) return;
-    busy.value = true;
-    errors.value = {};
-    error.value = '';
+/** Un error de la serie entera va en el aviso; los de sus campos, junto a cada uno, y aquí solo el resumen. */
+const explain = (failure, ...general) => {
+    if (failure.status === 422) error.value = general.find(Boolean) || failure.data?.message || failure.message;
+};
+
+const create = () => {
     const f = form.value;
     const body = {
         brand_id: f.brand_id, frequency: f.frequency, time_local: f.time_local, starts_on: f.starts_on, text: f.text, media: [],
@@ -94,17 +94,15 @@ const create = async () => {
         requires_approval: f.requires_approval,
         targets: Object.entries(f.targets).map(([id, type]) => ({ account_id: id, content_type: type })),
     };
-    const result = await workflowRequest('POST', route('workflow.series.store'), body);
-    busy.value = false;
-    if (result.ok) {
+    return run(async () => {
+        errors.value = {};
+        const { series } = await requestJson('POST', route('workflow.series.store'), { json: body });
         form.value = blank(f.brand_id);
-        done(`Serie creada con ${result.data.series.generated} publicaciones programadas.`);
-    } else {
-        errors.value = validationErrors(result);
-        error.value = result.status === 422
-            ? errors.value.series || errors.value.media || result.data?.message || workflowError(result)
-            : workflowError(result);
-    }
+        done(`Serie creada con ${series.generated} publicaciones programadas.`);
+    }, (failure) => {
+        errors.value = validationErrors(failure);
+        explain(failure, errors.value.series, errors.value.media);
+    });
 };
 const cancel = async (s) => {
     if (busy.value || !(await ask({
@@ -112,19 +110,16 @@ const cancel = async (s) => {
         confirmLabel: 'Cancelar serie',
         cancelLabel: 'Mantener serie',
     }))) return;
-    if (busy.value) return;
-    busy.value = true;
-    const result = await workflowRequest('DELETE', route('workflow.series.cancel', s.id));
-    busy.value = false;
-    result.ok ? done('Serie cancelada.') : (error.value = workflowError(result));
+    await run(async () => {
+        await requestJson('DELETE', route('workflow.series.cancel', s.id));
+        done('Serie cancelada.');
+    });
 };
-const recover = async (s) => {
-    if (busy.value) return;
-    busy.value = true;
-    const result = await workflowRequest('POST', route('workflow.series.recover', s.id));
-    busy.value = false;
-    result.ok ? done(`Se han recuperado ${result.data.recovered} fechas perdidas: saldrán en unos minutos.`) : (error.value = workflowError(result));
-};
+const recover = (s) =>
+    run(async () => {
+        const { recovered } = await requestJson('POST', route('workflow.series.recover', s.id));
+        done(`Se han recuperado ${recovered} fechas perdidas: saldrán en unos minutos.`);
+    });
 const startEdit = (s) => {
     editVersion++;
     editing.value = s.id;
@@ -137,24 +132,21 @@ const closeEdit = () => {
     editErrors.value = {};
 };
 const saveEdit = async (s) => {
-    if (busy.value || editing.value !== s.id) return;
+    if (editing.value !== s.id) return;
     const version = editVersion;
-    busy.value = true;
-    editErrors.value = {};
-    error.value = '';
-    const result = await workflowRequest('PATCH', route('workflow.series.update', s.id), { text: edit.value.text, time_local: edit.value.time_local, requires_approval: edit.value.requires_approval });
-    busy.value = false;
-    const sameEdit = version === editVersion;
-    if (result.ok) {
-        if (sameEdit) closeEdit();
+    const sameEdit = () => version === editVersion;
+    await run(async () => {
+        editErrors.value = {};
+        await requestJson('PATCH', route('workflow.series.update', s.id), {
+            json: { text: edit.value.text, time_local: edit.value.time_local, requires_approval: edit.value.requires_approval },
+        });
+        if (sameEdit()) closeEdit();
         done('Serie actualizada: las ocurrencias futuras sin editar han cambiado.');
-    } else {
-        const fields = validationErrors(result);
-        if (sameEdit) editErrors.value = fields;
-        error.value = result.status === 422
-            ? fields.series || fields.targets || fields.media || result.data?.message || workflowError(result)
-            : workflowError(result);
-    }
+    }, (failure) => {
+        const fields = validationErrors(failure);
+        if (sameEdit()) editErrors.value = fields;
+        explain(failure, fields.series, fields.targets, fields.media);
+    });
 };
 const freq = (s) => ({ diaria: 'Cada día', mensual: 'Cada mes', semanal: `Cada semana (${(s.weekdays ?? []).map((d) => DAYS.find((x) => x[0] === d)?.[1]).join(', ')})` })[s.frequency];
 const ends = (s) => (s.ends_on ? `hasta el ${s.ends_on}` : s.max_occurrences ? `${s.max_occurrences} veces` : 'sin fin');

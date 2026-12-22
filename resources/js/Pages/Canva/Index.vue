@@ -10,7 +10,8 @@ import PdfAsset from '@/Components/PdfAsset.vue';
 import InfoNote from '@/Components/InfoNote.vue';
 import { providePickerUploads } from '@/Composables/useResourceUploads';
 import { usePolling } from '@/Composables/usePolling';
-import { studioRequest } from '@/Studio/api';
+import { requestJson } from '@/lib/http';
+import { useRequest } from '@/Composables/useRequest';
 
 import { useConfirm } from '@/Composables/useConfirm';
 
@@ -33,9 +34,10 @@ const features = computed(() => Object.fromEntries((props.canva.features ?? []).
 const designs = ref([]);
 const continuation = ref(null);
 const query = ref('');
-const loading = ref(false);
+const { busy, error, run } = useRequest();
+// Cada lista se carga por su cuenta y comparte el aviso con el resto de la página.
+const { busy: loading, run: runDesigns } = useRequest({ error });
 const loaded = ref(false);
-const error = ref('');
 const notice = ref('');
 const jobs = ref([...(props.canva.jobs ?? [])]);
 const documents = ref([...(props.canva.documents?.media ?? [])]);
@@ -45,7 +47,7 @@ const templates = ref([]);
 const templatesContinuation = ref(null);
 const templateQuery = ref('');
 const templatesLoaded = ref(false);
-const templatesLoading = ref(false);
+const { busy: templatesLoading, run: runTemplates } = useRequest({ error });
 const template = ref(null);
 const fields = ref([]);
 const fieldValues = ref({});
@@ -56,36 +58,30 @@ const created = ref(null);
 const exportFormat = ref({});
 const transparent = ref({});
 const sending = shallowRef(null);
-const busy = ref(false);
 
 const formatOf = id => exportFormat.value[id] ?? 'png';
 const hasPdf = computed(() => documents.value.length > 0 || jobs.value.some(j => j.media?.some(m => m.kind === 'pdf')));
 const textFields = computed(() => fields.value.filter(f => f.supported));
 const otherFields = computed(() => fields.value.filter(f => !f.supported));
 const active = computed(() => jobs.value.some(j => ['queued', 'processing', 'importing'].includes(j.status)));
-const fail = e => { error.value = e?.message || 'No se pudo completar la operación.'; };
 
-async function loadDesigns(more = false) {
-    if (loading.value) return;
-    loading.value = true; error.value = '';
-    try {
+const loadDesigns = (more = false) =>
+    runDesigns(async () => {
         const params = new URLSearchParams();
         if (query.value.trim()) params.set('query', query.value.trim());
         if (more && continuation.value) params.set('continuation', continuation.value);
-        const data = await studioRequest('GET', `${route('canva.designs.index', props.brand.id)}${params.size ? `?${params}` : ''}`);
+        const data = await requestJson('GET', `${route('canva.designs.index', props.brand.id)}${params.size ? `?${params}` : ''}`);
         designs.value = more ? [...designs.value, ...data.items] : data.items;
         continuation.value = data.continuation;
         loaded.value = true;
-    } catch (e) { fail(e); } finally { loading.value = false; }
-}
+    });
 
-async function createDesign() {
-    busy.value = true; error.value = ''; created.value = null;
-    try {
-        const data = await studioRequest('POST', route('canva.designs.store', props.brand.id), { format: createFormat.value, title: createTitle.value.trim() || undefined });
+const createDesign = () =>
+    run(async () => {
+        created.value = null;
+        const data = await requestJson('POST', route('canva.designs.store', props.brand.id), { json: { format: createFormat.value, title: createTitle.value.trim() || undefined } });
         created.value = data.design;
-    } catch (e) { fail(e); } finally { busy.value = false; }
-}
+    });
 
 function track(job) {
     const i = jobs.value.findIndex(j => j.id === job.id);
@@ -96,12 +92,12 @@ function track(job) {
 /** Enlace fresco «Abrir en Canva» del diseño que ha creado Autofill (los de Canva son temporales). */
 async function linkDesign(job) {
     if (job.kind !== 'autofill' || !job.design_id || designLinks.value[job.id]) return;
-    try { designLinks.value[job.id] = (await studioRequest('GET', route('canva.designs.show', [props.brand.id, job.design_id]))).design.open_url; } catch { /* sin enlace: el diseño sigue en Canva */ }
+    try { designLinks.value[job.id] = (await requestJson('GET', route('canva.designs.show', [props.brand.id, job.design_id]))).design.open_url; } catch { /* sin enlace: el diseño sigue en Canva */ }
 }
 
 async function loadDocuments() {
     try {
-        const page = (await studioRequest('GET', route('canva.status', props.brand.id))).documents;
+        const page = (await requestJson('GET', route('canva.status', props.brand.id))).documents;
         documents.value = page?.media ?? [];
         documentsCursor.value = page?.has_more ? page.next_cursor : null;
     } catch { /* se recarga con la página */ }
@@ -111,80 +107,75 @@ async function loadDocuments() {
 async function moreDocuments() {
     if (!documentsCursor.value) return;
     try {
-        const page = await studioRequest('GET', route('media.index', { kind: 'pdf', cursor: documentsCursor.value }));
+        const page = await requestJson('GET', route('media.index', { kind: 'pdf', cursor: documentsCursor.value }));
         documents.value = [...documents.value, ...(page.media ?? [])];
         documentsCursor.value = page.has_more ? page.next_cursor : null;
-    } catch (e) { fail(e); }
+    } catch (e) { error.value = e.message; }
 }
 
 async function removeDocument(doc) {
     if (!(await ask({ message: `¿Eliminar «${doc.name}» de Recursos?`, confirmLabel: 'Eliminar documento' }))) return;
     error.value = '';
-    try { await studioRequest('DELETE', route('media.destroy', doc.id)); documents.value = documents.value.filter(d => d.id !== doc.id); } catch (e) { fail(e); }
+    try { await requestJson('DELETE', route('media.destroy', doc.id)); documents.value = documents.value.filter(d => d.id !== doc.id); } catch (e) { error.value = e.message; }
 }
 
-async function loadTemplates(more = false) {
-    if (templatesLoading.value) return;
-    templatesLoading.value = true; error.value = '';
-    try {
+const loadTemplates = (more = false) =>
+    runTemplates(async () => {
         const params = new URLSearchParams();
         if (templateQuery.value.trim()) params.set('query', templateQuery.value.trim());
         if (more && templatesContinuation.value) params.set('continuation', templatesContinuation.value);
-        const data = await studioRequest('GET', `${route('canva.templates.index', props.brand.id)}${params.size ? `?${params}` : ''}`);
+        const data = await requestJson('GET', `${route('canva.templates.index', props.brand.id)}${params.size ? `?${params}` : ''}`);
         templates.value = more ? [...templates.value, ...data.items] : data.items;
         templatesContinuation.value = data.continuation;
         templatesLoaded.value = true;
-    } catch (e) { fail(e); } finally { templatesLoading.value = false; }
-}
+    });
 
 async function pickTemplate(t) {
     template.value = t; fields.value = []; fieldValues.value = {}; error.value = '';
     try {
-        const data = await studioRequest('GET', route('canva.templates.dataset', [props.brand.id, t.id]));
+        const data = await requestJson('GET', route('canva.templates.dataset', [props.brand.id, t.id]));
         // Si entretanto se ha elegido otra plantilla, esta respuesta ya no corresponde.
         if (template.value === t) fields.value = data.fields;
-    } catch (e) { if (template.value === t) fail(e); }
+    } catch (e) { if (template.value === t) error.value = e.message; }
 }
 
-async function startAutofill() {
-    busy.value = true; error.value = ''; notice.value = '';
-    try {
-        const data = await studioRequest('POST', route('canva.autofills.store', props.brand.id), { brand_template_id: template.value.id, fields: fieldValues.value, title: autofillTitle.value.trim() || undefined });
+const startAutofill = () =>
+    run(async () => {
+        notice.value = '';
+        const data = await requestJson('POST', route('canva.autofills.store', props.brand.id), { json: { brand_template_id: template.value.id, fields: fieldValues.value, title: autofillTitle.value.trim() || undefined } });
         track(data.job);
         restartPolling();
         notice.value = `Rellenando «${template.value.title}» en Canva.`;
-    } catch (e) { fail(e); } finally { busy.value = false; }
-}
+    });
 
-async function startExport(design) {
-    busy.value = true; error.value = ''; notice.value = '';
-    try {
+const startExport = (design) =>
+    run(async () => {
+        notice.value = '';
         const format = formatOf(design.id);
-        const data = await studioRequest('POST', route('canva.exports.store', props.brand.id), {
+        const data = await requestJson('POST', route('canva.exports.store', props.brand.id), { json: {
             design_id: design.id, format, title: design.title, transparent: format === 'png' && !!transparent.value[design.id] || undefined,
-        });
+        } });
         track(data.job);
         restartPolling();
         notice.value = `Exportación de «${design.title}» en marcha.`;
-    } catch (e) { fail(e); } finally { busy.value = false; }
-}
+    });
 
-async function sendToCanva() {
+function sendToCanva() {
     if (!sending.value) return;
-    busy.value = true; error.value = ''; notice.value = '';
-    try {
-        const data = await studioRequest('POST', route('canva.uploads.store', props.brand.id), { media_id: sending.value.id });
+    return run(async () => {
+        notice.value = '';
+        const data = await requestJson('POST', route('canva.uploads.store', props.brand.id), { json: { media_id: sending.value.id } });
         track(data.job);
         restartPolling();
         notice.value = 'Recurso enviándose a Canva.';
-    } catch (e) { fail(e); } finally { busy.value = false; }
+    });
 }
 
 async function refreshJobs(signal) {
     for (const job of jobs.value.filter(j => ['queued', 'processing', 'importing'].includes(j.status))) {
         if (signal.aborted) return;
         try {
-            const data = await studioRequest('GET', route('canva.jobs.show', [props.brand.id, job.id]), undefined, { signal });
+            const data = await requestJson('GET', route('canva.jobs.show', [props.brand.id, job.id]), { signal });
             if (!signal.aborted) track(data.job);
         } catch {
             // Volver a consultar el trabajo en el próximo ciclo.

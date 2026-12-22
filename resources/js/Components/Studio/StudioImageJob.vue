@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { usePolling } from '@/Composables/usePolling';
-import { studioRequest } from '@/Studio/api';
+import { requestJson } from '@/lib/http';
 
 const props = defineProps({ brandId: String, sourceId: String, sourceName: String, requestToken: Number });
 const emit = defineEmits(['busy', 'ready', 'add', 'close']);
@@ -29,7 +29,7 @@ function accept(result) {
 }
 async function check(signal) {
     try {
-        const result = await studioRequest('GET', route('studio.image-jobs.show', { brand: props.brandId, job: job.value.id }), undefined, { signal });
+        const result = await requestJson('GET', route('studio.image-jobs.show', { brand: props.brandId, job: job.value.id }), { signal });
         if (!signal.aborted) accept(result.job);
     } catch (e) {
         if (!signal.aborted) { error.value = e.message; stopped.value = true; }
@@ -40,7 +40,7 @@ async function begin() {
     job.value = null; error.value = ''; stopped.value = false; requesting.value = true;
     emit('busy', true);
     try {
-        const result = await studioRequest('POST', route('studio.image-jobs.store', props.brandId), { media_id: props.sourceId, operation: 'remove_background' });
+        const result = await requestJson('POST', route('studio.image-jobs.store', props.brandId), { json: { media_id: props.sourceId, operation: 'remove_background' } });
         if (disposed || token !== generation) return;
         accept(result.job);
     } catch (e) { if (!disposed && token === generation) { error.value = e.message; emit('busy', false); } }

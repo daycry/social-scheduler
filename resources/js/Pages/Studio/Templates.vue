@@ -9,7 +9,7 @@ import Pagination from '@/Components/Pagination.vue';
 import DesignGrid from '@/Components/Studio/DesignGrid.vue';
 import TemplateCard from '@/Components/Studio/TemplateCard.vue';
 import { useStudioCreation } from '@/Composables/useStudioCreation';
-import { studioRequest } from '@/Studio/api';
+import { requestJson } from '@/lib/http';
 import { TEMPLATE_CATEGORIES, findTemplateDesigns } from '@/Studio/template-gallery';
 import { createFromTemplate } from '@/Studio/templates';
 import { studioTemplatesProps } from './index-props';
@@ -32,10 +32,10 @@ const { openDesignError, openCreatedBannerButton, createdDesign, creationNotice,
     busy,
     error,
     async save({ brandId, template, name }) {
-        const { design, message } = await studioRequest('POST', route('studio.designs.store', brandId), {
+        const { design, message } = await requestJson('POST', route('studio.designs.store', brandId), { json: {
             name,
             document: createFromTemplate(template.key, props.templateKit, props.fonts),
-        });
+        } });
         return { href: route('studio.designs.edit', design.id, false), message };
     },
 });

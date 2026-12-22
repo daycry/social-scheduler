@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createDatasetAssembler, datasetTableChunks, cellText } from '../../resources/js/Studio/dataset-table.js';
 import { route as ziggyRoute } from '../../vendor/tightenco/ziggy/dist/index.js';
 import { createDatasetClient as createClient } from '../../resources/js/Studio/dataset-client.js';
-import { StudioApiError } from '../../resources/js/Studio/api.js';
+import { HttpError } from '../../resources/js/lib/http.js';
 
 const path = 'brands/{brand}/studio/datasets';
 const routes = {
@@ -36,7 +36,7 @@ function harness(extra = {}) {
 }
 test('client rejects missing route configuration without making a request', async () => {
     const { client, calls } = harness({ routeFor: null });
-    await assert.rejects(client.list(metadata.brand_id), { name: 'StudioApiError', message: /No están disponibles las rutas de tablas/ });
+    await assert.rejects(client.list(metadata.brand_id), { name: 'HttpError', message: /No están disponibles las rutas de tablas/ });
     assert.deepEqual(calls, []);
 });
 
@@ -137,7 +137,7 @@ test('client omits an optional blank search query while preserving literal searc
 
 test('dataset error responses retain their HTTP status for a null body', async () => {
     const client = createDatasetClient({ csrf: () => '', fetchImpl: async () => jsonResponse(null, 422) });
-    await assert.rejects(client.list(metadata.brand_id), error => error instanceof StudioApiError && error.status === 422 && error.data === null);
+    await assert.rejects(client.list(metadata.brand_id), error => error instanceof HttpError && error.status === 422 && error.data === null);
 });
 
 test('dataset errors retain cancellation while reading the response body', async () => {

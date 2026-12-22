@@ -154,7 +154,7 @@ function openManager(send, refresh = async () => {}, document = { getElementById
         onMounted: (cb) => mounts.push(cb),
         onBeforeUnmount: (cb) => exits.push(cb),
         route: (name) => name,
-        studioRequest: send,
+        requestJson: (method, url, { json } = {}) => send(method, url, json),
         useResourcePage: () => ({
             assets: Vue.ref([{ id: 'cartel', name: 'Cartel.png' }]),
             loading: Vue.ref(false),
@@ -524,7 +524,7 @@ test('refrescar una vista con dos páginas reconstruye el cursor y conserva su p
     const source = readFileSync(new URL('../../resources/js/Composables/useResourcePage.js', import.meta.url), 'utf8');
     const pageFactory = new Function(
         'ref',
-        'studioRequest',
+        'requestJson',
         source.replace(/^import .*?;$/gm, '').replace('export function', 'return function'),
     );
     const pages = [
@@ -676,7 +676,7 @@ function mountDetail(httpOk = true, fetch = async () => ({ ok: httpOk })) {
         Link: {},
         ...media,
         createDateFormatter: () => String,
-        studioRequest: async () => ({ uses: [], total: 0 }),
+        requestJson: async () => ({ uses: [], total: 0 }),
         route: () => '/usos',
         ref: Vue.ref,
         onBeforeUnmount() {},

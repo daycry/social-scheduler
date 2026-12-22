@@ -3,7 +3,8 @@
 import { postLabel } from '@/lib/postLabel';
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { newIdempotencyKey, workflowError, workflowRequest } from '@/Composables/useWorkflow';
+import { useRequest } from '@/Composables/useRequest';
+import { newIdempotencyKey, requestJson } from '@/lib/http';
 
 import { useConfirm } from '@/Composables/useConfirm';
 
@@ -31,8 +32,7 @@ const action = ref('reschedule');
 const shiftDays = ref(1);
 const shiftHours = ref(0);
 const comment = ref('');
-const busy = ref(false);
-const error = ref('');
+const { busy, error, run: request } = useRequest();
 /** @type {import('vue').Ref<CalendarBatchResult | null>} */
 const result = ref(null);
 // La clave se mantiene mientras el cuerpo no cambie: reenviar el mismo lote repite la respuesta sin ejecutarlo otra vez.
@@ -49,8 +49,6 @@ const run = async () => {
     const selected = [...props.selected];
     if (operation === 'delete' && !(await ask({ message: `¿Eliminar ${selected.length === 1 ? '1 publicación? Irá' : `${selected.length} publicaciones? Irán`} a la papelera.`, confirmLabel: 'Eliminar publicaciones' }))) return;
     if (busy.value) return;
-    busy.value = true;
-    error.value = '';
     result.value = null;
     const body = {
         action: operation,
@@ -65,15 +63,12 @@ const run = async () => {
         lastBody = serialized;
         lastKey = newIdempotencyKey();
     }
-    /** @type {import('@/Composables/useWorkflow').WorkflowResult<CalendarBatchResult>} */
-    const response = await workflowRequest('POST', route('workflow.batch'), body, { 'Idempotency-Key': lastKey });
-    busy.value = false;
-    if (!response.ok) {
-        error.value = workflowError(response);
-        return;
-    }
-    result.value = response.data;
-    router.reload({ only: ['items', 'undated', 'flash'] });
+    await request(async () => {
+        result.value = /** @type {CalendarBatchResult} */ (
+            await requestJson('POST', route('workflow.batch'), { json: body, headers: { 'Idempotency-Key': lastKey } })
+        );
+        router.reload({ only: ['items', 'undated', 'flash'] });
+    });
 };
 </script>
 

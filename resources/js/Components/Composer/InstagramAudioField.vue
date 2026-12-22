@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import BaseDialog from '@/Components/BaseDialog.vue';
 import { useComposerContext } from '@/Composables/useComposer';
+import { requestJson, serverMessage } from '@/lib/http';
 
 const props = defineProps({ account: { type: Object, required: true } });
 const { brand, editable, targetFor } = useComposerContext();
@@ -24,12 +25,9 @@ let searchTimer;
 let searchAbort;
 
 const endpoint = (audio) => route('brands.instagram-audio', { brand: brand.value.id, account: props.account.id, ...(audio ? { audio } : {}) });
-async function read(url, signal) {
-    const response = await fetch(url, { signal, credentials: 'same-origin', headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
-    const json = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(json.message || 'No se pudo consultar el catálogo de audio. Inténtalo de nuevo.');
-    return json;
-}
+const read = (url, signal) => requestJson('GET', url, {
+    signal, errorMessage: (data) => serverMessage(data) || 'No se pudo consultar el catálogo de audio. Inténtalo de nuevo.',
+});
 async function refreshTrack() {
     const mine = ++trackSequence;
     track.value = null;

@@ -4,7 +4,8 @@ import FlashBanner from '@/Components/FlashBanner.vue';
 import StudioFontsDialog from '@/Components/Studio/StudioFontsDialog.vue';
 import BrandImagePicker from './BrandImagePicker.vue';
 import BrandWatermarkPreview from './BrandWatermarkPreview.vue';
-import { studioRequest } from '@/Studio/api';
+import { requestJson } from '@/lib/http';
+import { useRequest } from '@/Composables/useRequest';
 import { DEFAULT_BRAND_PALETTE } from '@/Studio/document';
 import { focusEditedBlock } from '@/lib/form-errors';
 
@@ -17,8 +18,7 @@ const props = defineProps({
     imageUploadMimes: { type: Array, required: true },
     watermarkLimits: { type: Object, required: true },
 });
-const busy = ref(false);
-const error = ref('');
+const { busy, error, run } = useRequest();
 const message = ref('');
 const paletteText = ref((props.kit?.palette ?? DEFAULT_BRAND_PALETTE).join(', '));
 const fontsText = ref((props.kit?.fonts ?? ['Arial']).join(', '));
@@ -99,13 +99,12 @@ const draftStyles = () => ({ palette: paletteText.value, fonts: JSON.stringify([
 let savedStyles = draftStyles();
 const guidelines = ref(props.kit?.guidelines ?? '');
 const voice = ref(props.kit?.voice ?? '');
-const saveKit = async () => {
-    if (busy.value) return;
-    busy.value = true; error.value = ''; message.value = '';
-    try {
+const saveKit = () =>
+    run(async () => {
+        message.value = '';
         const styles = draftStyles();
         const families = splitList(fontsText.value);
-        await studioRequest('PUT', route('studio.kit.update', props.brand.id), {
+        await requestJson('PUT', route('studio.kit.update', props.brand.id), { json: {
             ...(styles.palette !== savedStyles.palette && { palette: splitList(paletteText.value) }),
             ...(styles.fonts !== savedStyles.fonts && {
                 fonts: families,
@@ -113,13 +112,12 @@ const saveKit = async () => {
             }),
             logos: logoIds.value, guidelines: guidelines.value, voice: voice.value,
             watermark: { ...watermark.value },
-        });
+        } });
         savedStyles = styles;
         message.value = 'Identidad guardada.';
         logoStatus.value = '';
         watermarkNotice.value = '';
-    } catch (e) { error.value = e.message; } finally { busy.value = false; }
-};
+    });
 function updateFonts({ fonts = [], deletedIds = [] }) {
     const next = new Map(localFonts.value.map(font => [font.id, font]));
     fonts.forEach(font => next.set(font.id, font)); deletedIds.forEach(id => next.delete(id));

@@ -289,7 +289,7 @@ test('cada fila lista del lote permite guardar, publicar y descargar su exportac
     const { root, find } = mount(t, 'Studio/BatchExportDialog', { document: doc, prepare: async () => ({document: doc, revision: 1}) }, {}, instantiate => ({
         ExportDownload: instantiate('Studio/ExportDownload', { createDateFormatter: () => String }),
         presets, STUDIO_RESIZE_MODES, StudioDialog: passthroughDialog,
-        studioRequest: async () => ({ exports: result }),
+        requestJson: async () => ({ exports: result }),
         createStudioExportClient: () => ({ saveResources: async id => calls.push(id) }),
         createExportMonitor: () => ({ start() {}, stop() {} }),
     }));

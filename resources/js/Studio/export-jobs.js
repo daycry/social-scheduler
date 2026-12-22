@@ -1,12 +1,12 @@
-import { studioRequest } from './api.js';
+import { requestJson } from '../lib/http.js';
 
 /** Native jobs always use the immutable server revision, never the browser's static frame renderer. */
-export function createStudioExportClient({ request = studioRequest, url = (name, id) => route(name, id) } = {}) {
+export function createStudioExportClient({ request = requestJson, url = (name, id) => route(name, id) } = {}) {
     return {
         async start(designId, options) {
             const { revision, format, pages, scale, quality, transparent = false, watermark, frame_times } = options;
             // La transparencia solo se envía en las imágenes con marca de agua: el vídeo y el PPTX nunca la admiten.
-            const result = await request('POST', url('studio.exports.render', designId), {
+            const result = await request('POST', url('studio.exports.render', designId), { json: {
                 revision,
                 format,
                 pages,
@@ -15,21 +15,18 @@ export function createStudioExportClient({ request = studioRequest, url = (name,
                 transparent: watermark === true && transparent === true,
                 ...(watermark === undefined ? {} : { watermark }),
                 ...(watermark === true && frame_times ? { frame_times } : {}),
-            });
+            } });
             return result.export;
         },
-        list: (designId, page = 1, signal) =>
-            signal
-                ? request('GET', `${url('studio.exports.index', designId)}?page=${page}`, undefined, { signal })
-                : request('GET', `${url('studio.exports.index', designId)}?page=${page}`),
+        list: (designId, page = 1, signal) => request('GET', `${url('studio.exports.index', designId)}?page=${page}`, { signal }),
         async cancel(id) {
-            return (await request('POST', url('studio.exports.cancel', id), {})).export;
+            return (await request('POST', url('studio.exports.cancel', id), { json: {} })).export;
         },
         async retry(id) {
-            return (await request('POST', url('studio.exports.retry', id), {})).export;
+            return (await request('POST', url('studio.exports.retry', id), { json: {} })).export;
         },
-        saveResources: (id) => request('POST', url('studio.exports.resources', id), {}),
-        post: (id, postId) => request('POST', url('studio.exports.post', id), postId ? { post_id: postId } : {}),
+        saveResources: (id) => request('POST', url('studio.exports.resources', id), { json: {} }),
+        post: (id, postId) => request('POST', url('studio.exports.post', id), { json: postId ? { post_id: postId } : {} }),
     };
 }
 

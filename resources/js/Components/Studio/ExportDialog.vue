@@ -5,7 +5,7 @@ import { router } from '@inertiajs/vue3';
 import StudioDialog from './StudioDialog.vue';
 import NativeExportJobs from './NativeExportJobs.vue';
 import { EXPORT_FORMATS, exportDesign } from '@/Studio/exports';
-import { studioRequest, uploadStudioFile } from '@/Studio/api';
+import { requestJson, uploadMedia } from '@/lib/http';
 import { downloadBlob } from '@/Studio/download';
 import { compileTimeline } from '@/Studio/timeline';
 import { createStudioExportClient } from '@/Studio/export-jobs';
@@ -123,11 +123,13 @@ async function run(mode) {
         const ids = [];
         for (let i = 0; i < files.length; i++) {
             const output = files[i];
-            const asset = await uploadStudioFile(new File([output.blob], `${snapshot.name}-${i + 1}.${output.extension}`, { type: output.mime }), message => { status.value = `${i + 1}/${files.length} · ${message}`; });
+            const asset = await uploadMedia(new File([output.blob], `${snapshot.name}-${i + 1}.${output.extension}`, { type: output.mime }), {
+                onStatus: message => { status.value = `${i + 1}/${files.length} · ${message}`; },
+            });
             ids.push(asset.id);
         }
         status.value = 'Registrando la exportación en esta marca…';
-        const result = await studioRequest('POST', route('studio.exports.store', props.designId), { ...settings, media_ids: ids });
+        const result = await requestJson('POST', route('studio.exports.store', props.designId), { json: { ...settings, media_ids: ids } });
         emit('registered', result.export);
         registeredId = result.export.id;
         if (mode === 'draft' || mode === 'update') {

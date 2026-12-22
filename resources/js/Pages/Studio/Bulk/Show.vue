@@ -8,7 +8,8 @@ import BulkRunRow from '@/Components/Studio/Bulk/BulkRunRow.vue';
 import { useConfirm } from '@/Composables/useConfirm';
 import { usePolling } from '@/Composables/usePolling';
 import { providePickerUploads } from '@/Composables/useResourceUploads';
-import { studioRequest } from '@/Studio/api';
+import { requestJson } from '@/lib/http';
+import { useRequest } from '@/Composables/useRequest';
 import { plural, runProgress } from '@/Studio/bulk';
 import { bulkShowProps } from './props';
 
@@ -16,8 +17,7 @@ const props = defineProps(bulkShowProps);
 const ask = useConfirm();
 providePickerUploads();
 const run = ref(props.run);
-const busy = ref(false);
-const error = ref('');
+const { busy, error, run: request } = useRequest();
 watch(() => props.run, (next) => (run.value = next));
 
 const TITLES = { pending: 'En cola', processing: 'Creando', completed: 'Terminado', cancelled: 'Cancelado' };
@@ -29,7 +29,7 @@ const polling = usePolling(
     () => progress.value.active && !busy.value,
     async (signal) => {
         const before = JSON.stringify(run.value.counts);
-        const { run: next } = await studioRequest('GET', route('studio.bulk.show', run.value.id), undefined, { signal });
+        const { run: next } = await requestJson('GET', route('studio.bulk.show', run.value.id), { signal });
         run.value = next;
         // Mientras avance se consulta a menudo; la espera solo crece cuando no hay novedades.
         if (progress.value.active && JSON.stringify(next.counts) !== before) setTimeout(polling.restart);
@@ -38,20 +38,9 @@ const polling = usePolling(
 );
 
 /** @param {string} action @param {object} [body] */
-const send = async (action, body) => {
-    if (busy.value) return false;
-    busy.value = true;
-    error.value = '';
-    try {
-        run.value = (await studioRequest('POST', route(`studio.bulk.${action}`, run.value.id), body)).run;
-        return true;
-    } catch (failure) {
-        error.value = failure.message;
-        return false;
-    } finally {
-        busy.value = false;
-    }
-};
+const send = (action, body) => request(async () => {
+    run.value = (await requestJson('POST', route(`studio.bulk.${action}`, run.value.id), { json: body })).run;
+});
 const retry = async (item, done = () => {}) => {
     if ((await send('retry', { items: [item] })) && run.value.items.find(({ id }) => id === item.id)?.status !== 'failed') done();
 };

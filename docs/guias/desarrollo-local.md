@@ -71,7 +71,11 @@ Los tests usan conectores simulados: no tocan las redes. Estructura de `tests/Fe
 
 ## Peticiones HTTP de la interfaz
 
-Para pedir JSON en rutas de Laravel desde Vue, usa `requestJson()` de `resources/js/lib/http.js`. Un error HTTP incluye `status`, `data` y los errores de validación en `errors`. Pasa el `AbortSignal` cuando una navegación o una petición posterior pueda invalidar el resultado. Para un cuerpo que se consume fuera del cliente, como una descarga o un formulario multipart, usa `sessionFetch()`.
+`resources/js/lib/http.js` es el único cliente HTTP de la interfaz, también en el Estudio. `requestJson()` pide JSON con la sesión web y devuelve los datos (`null` si la respuesta no trae JSON); `requestText()` devuelve el cuerpo tal cual, por ejemplo para las tablas que conservan la precisión de sus números. Si el servidor rechaza la petición lanzan un `HttpError` con `status`, `data`, los errores de validación en `errors`, la espera de un 429 en `retryAfter` y un `message` que se puede enseñar: los errores de todos los campos o el mensaje del servidor. Con la sesión caducada (401 o 419) el mensaje pide recargar. Un corte de red es un `TypeError` con un mensaje legible. `errorMessage` permite que una pantalla elija otro texto. Pasa el `AbortSignal` cuando una navegación o una petición posterior pueda invalidar el resultado, y `newIdempotencyKey()` a las acciones que no deben repetirse.
+
+Una acción con botón usa `useRequest()` (`Composables/useRequest.js`): `run(acción, alFallar)` marca `busy`, rellena `error` y no admite dos a la vez.
+
+Solo llaman a `fetch` por su cuenta las lecturas que no son de la API web: los ficheros de fuentes del Estudio, el byte de prueba del reproductor de Recursos (puede estar en el almacenamiento firmado) y la prueba de conexión del MCP, que se identifica con la clave y nunca con la sesión.
 
 `uploadMedia()` centraliza la preparación de la subida, el envío local o al almacenamiento firmado y la confirmación. Admite progreso y cancelación. Las peticiones al almacenamiento firmado omiten la sesión de Laravel.
 

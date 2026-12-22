@@ -1,6 +1,5 @@
 import { isPublicId } from './public-id.js';
-import { assertOk, fieldErrorDetails, readXsrfCookie, sessionFetch } from '../lib/http.js';
-import { StudioApiError, withStudioErrors } from './api.js';
+import { HttpError, readXsrfCookie, requestJson, requestText } from '../lib/http.js';
 
 const integer = (value, label, min = 1, max = Number.MAX_SAFE_INTEGER) => {
     if (!Number.isSafeInteger(value) || value < min || value > max) throw new Error(`${label} no es válido.`);
@@ -22,18 +21,14 @@ export function createDatasetClient({
     });
     const url = (name, params, query) => {
         const resolveRoute = routeFor === undefined ? globalThis.route : routeFor;
-        if (typeof resolveRoute !== 'function') throw new StudioApiError('No están disponibles las rutas de tablas.', 0, null);
+        if (typeof resolveRoute !== 'function') throw new HttpError('No están disponibles las rutas de tablas.', 0, null);
         // Ziggy elimina el prefijo del despliegue al pedir una ruta relativa.
         const resolved = new URL(resolveRoute(`studio.datasets.${name}`, { ...params, ...(query ? { _query: query } : {}) }, true));
         return resolved.pathname + resolved.search;
     };
 
-    async function request(method, target, { signal, body, raw = false } = {}) {
-        const response = await sessionFetch(method, target, { signal, body, fetchImpl, csrf });
-        await withStudioErrors(assertOk(response, data =>
-            fieldErrorDetails(data) || data?.message || 'No se pudo completar la operación con la tabla.'));
-        return raw ? response.text() : response.json();
-    }
+    const request = (method, target, { raw = false, ...options } = {}) =>
+        (raw ? requestText : requestJson)(method, target, { ...options, fetchImpl, csrf });
 
     return {
         async get(brandId, datasetId, { signal } = {}) {

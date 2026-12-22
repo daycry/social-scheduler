@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { babelParse, compileScript, parse } from '@vue/compiler-sfc';
 import { computed, effectScope, nextTick, reactive, ref, shallowRef, watch } from 'vue';
+import { useRequest } from '../../resources/js/Composables/useRequest.js';
 import { postLabel } from '../../resources/js/lib/postLabel.js';
 import { firstGroupError } from '../../resources/js/lib/form-errors.js';
 import { adoptSaved } from '../../resources/js/lib/saved-form.js';
@@ -34,9 +35,8 @@ function mount(t, path, initialProps, extra = {}) {
         route: (name, params) => JSON.stringify({ name, params }),
         router: { delete: target => requests.push(target), post: target => requests.push(target), reload() {} },
         usePolling: () => ({ exhausted: ref(false), restart() {} }),
-        studioRequest: async (method, target) => { requests.push({ method, target }); return { comments: [] }; },
-        newIdempotencyKey: () => 'test-key', workflowError: () => 'Error',
-        workflowRequest: async (method, target, body) => { requests.push({ method, target, body }); return { ok: true, data: {} }; },
+        requestJson: async (method, target, { json } = {}) => { requests.push({ method, target, body: json }); return { comments: [] }; },
+        newIdempotencyKey: () => 'test-key', useRequest,
         ...extra,
     };
     for (const [identifier, imported] of Object.entries(result.imports)) {
@@ -125,9 +125,8 @@ test('publishing an unverified target anyway waits for confirmation and names on
     const panel = mount(t, 'Components/Composer/TargetStatusPanel.vue', {}, {
         useComposerContext: () => ({ post, accountName() {}, firstCommentMax: ref({}) }),
         countChars: text => text.length,
-        workflowRequest: async (method, url, body) => {
-            calls.push([method, JSON.parse(url), body]);
-            return { ok: true };
+        requestJson: async (method, url, { json }) => {
+            calls.push([method, JSON.parse(url), json]);
         },
         router: { reload() {} },
     });
@@ -145,7 +144,7 @@ test('an unverified target that got published during the confirmation is not pub
     const panel = mount(t, 'Components/Composer/TargetStatusPanel.vue', {}, {
         useComposerContext: () => ({ post, accountName() {}, firstCommentMax: ref({}) }),
         countChars: text => text.length,
-        workflowRequest: async (...args) => calls.push(args),
+        requestJson: async (...args) => calls.push(args),
     });
     const action = panel.state.askForceTarget(target);
     post.value.targets = [{ ...target, may_be_published: false }];
@@ -175,7 +174,7 @@ test('a failed Studio revocation does not show an old design error on a new desi
     const request = Promise.withResolvers();
     t.after(() => { request.resolve({ comments: [] }); });
     const panel = mount(t, 'Components/Studio/StudioCollabPanel.vue', { designId: 8, access: {} }, {
-        studioRequest: () => request.promise,
+        requestJson: () => request.promise,
     });
     const action = panel.state.removeComment({ id: 3 });
     panel.answer.resolve(true);

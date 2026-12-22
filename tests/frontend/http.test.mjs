@@ -44,10 +44,43 @@ test('HTTP failures preserve the field errors, status and payload', async () => 
     );
 });
 
-test('a transport failure keeps its native error for callers that retry', async () => {
-    const failure = new TypeError('simulated connection problem');
-    await assert.rejects(requestJson('GET', '/studio/designs', { fetchImpl: async () => { throw failure; } }), error => error === failure);
+test('a dropped connection is a TypeError callers can retry, with a readable message', async () => {
+    const failure = new TypeError('Failed to fetch');
+    await assert.rejects(requestJson('GET', '/studio/designs', { fetchImpl: async () => { throw failure; } }), error => {
+        assert.ok(error instanceof TypeError);
+        assert.ok(!(error instanceof HttpError));
+        assert.equal(error.message, 'No se pudo conectar. Inténtalo de nuevo.');
+        assert.equal(error.cause, failure);
+        return true;
+    });
 });
+
+test('a cancelled request keeps its own reason', async () => {
+    const abort = new DOMException('Cancelada.', 'AbortError');
+    await assert.rejects(requestJson('GET', '/studio/designs', { fetchImpl: async () => { throw abort; } }), error => error === abort);
+});
+
+test('every field error is shown once, before the summary of the server', async () => {
+    const data = { message: 'Escribe un nombre. (y 2 errores más)', errors: { name: ['Escribe un nombre.'], size: ['Es demasiado grande.', 'Escribe un nombre.'] } };
+    await assert.rejects(requestJson('POST', '/x', { json: {}, fetchImpl: async () => reply(data, 422) }), { message: 'Escribe un nombre. Es demasiado grande.' });
+});
+
+for (const [status, message] of [[401, 'Unauthenticated.'], [419, 'CSRF token mismatch.']]) {
+    test(`an expired session (${status}) is explained in Spanish and keeps its status`, async () => {
+        await assert.rejects(requestJson('POST', '/x', { json: {}, fetchImpl: async () => reply({ message }, status) }), error => {
+            assert.equal(error.status, status);
+            assert.equal(error.message, 'La sesión ha caducado. Recarga la página para continuar; si tienes texto sin guardar, cópialo antes.');
+            return true;
+        });
+    });
+}
+
+for (const [status, message] of [[409, 'El diseño ha cambiado.'], [429, 'Demasiados intentos. Espera 7 segundos y vuelve a probar.']]) {
+    test(`a ${status} keeps the message, the status and the wait of the server`, async () => {
+        const fetchImpl = async () => new Response(JSON.stringify({ message }), { status, headers: { 'Retry-After': '7' } });
+        await assert.rejects(requestJson('POST', '/x', { json: {}, fetchImpl }), { name: 'HttpError', status, message, retryAfter: 7 });
+    });
+}
 
 test('signed media PUT sends the storage headers and leaves the session on app requests', async () => {
     const file = new File(['demo'], 'demo.png', { type: 'image/png' });

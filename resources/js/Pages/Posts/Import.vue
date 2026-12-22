@@ -7,7 +7,8 @@ import FormField from '@/Components/FormField.vue';
 import NetworkChip from '@/Components/NetworkChip.vue';
 import InfoNote from '@/Components/InfoNote.vue';
 import { useConfirm } from '@/Composables/useConfirm';
-import { fieldErrorDetails, HttpError, requestJson } from '@/lib/http';
+import { useRequest } from '@/Composables/useRequest';
+import { fieldErrorDetails, requestJson } from '@/lib/http';
 
 /**
  * Importación de publicaciones por CSV (T-83): subir -> vista previa fila a fila (no crea nada) -> confirmar -> resumen.
@@ -27,8 +28,7 @@ const file = ref(/** @type {File | null} */ (null));
 const fileInput = ref(/** @type {HTMLInputElement | null} */ (null));
 const preview = ref(/** @type {PostImportPreview | null} */ (null));
 const outcome = ref(/** @type {PostImportOutcome | null} */ (null));
-const busy = ref(false);
-const error = ref('');
+const { busy, error, run } = useRequest();
 const fileError = ref('');
 const heading = ref(/** @type {HTMLElement | null} */ (null));
 
@@ -37,34 +37,28 @@ const pick = (event) => {
     file.value = /** @type {HTMLInputElement} */ (event.target).files?.[0] ?? null;
 };
 
-/** @param {unknown} e */
-const message = (e) => (e instanceof HttpError ? fieldErrorDetails(e.data) || e.message : 'No se pudo completar la operación.');
-
 const focusResult = async () => {
     await nextTick();
     heading.value?.focus();
 };
 
-const analyze = async () => {
-    if (busy.value || !file.value) return;
-    busy.value = true;
-    error.value = '';
-    fileError.value = '';
+const analyze = () => {
+    if (!file.value) return;
     const body = new FormData();
     body.append('file', file.value);
-    try {
+    return run(async () => {
+        fileError.value = '';
         preview.value = /** @type {PostImportPreview} */ (
             await requestJson('POST', route('brands.posts.import.preview', props.brand.id), { body })
         );
         await focusResult();
-    } catch (e) {
+    }, (failure) => {
         preview.value = null;
         // Los errores del fichero (columnas, límites, codificación) van en su campo; el resto, en el aviso general.
-        if (e instanceof HttpError && e.status === 422 && fieldErrorDetails(e.data)) fileError.value = fieldErrorDetails(e.data);
-        else error.value = message(e);
-    } finally {
-        busy.value = false;
-    }
+        if (failure.status !== 422 || !fieldErrorDetails(failure.data)) return;
+        fileError.value = failure.message;
+        error.value = '';
+    });
 };
 
 const confirm = async () => {
@@ -77,29 +71,24 @@ const confirm = async () => {
         confirmLabel: 'Crear publicaciones',
         cancelLabel: 'Revisar',
     });
-    if (!accepted || busy.value) return;
-    busy.value = true;
-    error.value = '';
-    try {
+    if (!accepted) return;
+    await run(async () => {
         outcome.value = /** @type {PostImportOutcome} */ (
             await requestJson('POST', route('brands.posts.import.confirm', props.brand.id), { json: { token: current.token } })
         );
         preview.value = null;
         await focusResult();
-    } catch (e) {
+    }, async (failure) => {
         // 409 (ya confirmada) y 410 (caducada): la vista previa ya no sirve y no se puede reintentar con ella.
-        if (e instanceof HttpError && (e.status === 409 || e.status === 410)) preview.value = null;
+        if (failure.status === 409 || failure.status === 410) preview.value = null;
         // El 409 trae las filas ya procesadas: se pintan con la misma tabla de resultados.
-        const done = e instanceof HttpError && e.status === 409 ? /** @type {PostImportOutcomeRow[] | undefined} */ (e.data?.rows) : undefined;
+        const done = failure.status === 409 ? /** @type {PostImportOutcomeRow[] | undefined} */ (failure.data?.rows) : undefined;
         if (done?.length) {
             const created = done.filter((r) => r.post_id !== null).length;
             outcome.value = { summary: { created, skipped: done.length - created }, rows: done, repeated: true };
             await focusResult();
         }
-        error.value = message(e);
-    } finally {
-        busy.value = false;
-    }
+    });
 };
 
 const reset = () => {

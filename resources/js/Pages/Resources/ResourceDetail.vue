@@ -3,7 +3,7 @@ import { onMounted, onBeforeUnmount, ref } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import BaseDialog from '@/Components/BaseDialog.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
-import { studioRequest } from '@/Studio/api';
+import { requestJson } from '@/lib/http';
 import { formatBytes, formatDuration, kindLabels } from '@/lib/media';
 import { createDateFormatter } from '@/lib/format';
 const props = defineProps({
@@ -32,14 +32,13 @@ async function load() {
     loading.value = true;
     error.value = '';
     try {
-        const result = await studioRequest(
+        const result = await requestJson(
             'GET',
             route('brands.resources.uses', {
                 brand: props.brand,
                 media: props.asset.id,
                 ...(!props.linked ? { scope: 'unclassified' } : {}),
             }),
-            undefined,
             { signal: request.signal },
         );
         uses.value = result.uses;

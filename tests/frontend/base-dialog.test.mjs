@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { compileScript, parse } from '@vue/compiler-sfc';
 import { effectScope, markRaw, nextTick, reactive, ref, watch } from 'vue';
+import { HttpError, requestJson, serverMessage } from '../../resources/js/lib/http.js';
 
 function mount(filename, initialProps, extra = {}) {
     const { descriptor } = parse(readFileSync(new URL('../../resources/js/Components/' + filename, import.meta.url), 'utf8'));
@@ -12,7 +13,8 @@ function mount(filename, initialProps, extra = {}) {
     const hooks = [];
     const events = [];
     const props = reactive(initialProps);
-    const dependencies = { ref, watch, onBeforeUnmount: hook => hooks.push(hook), BaseDialog: {}, ...extra };
+    const dependencies = { ref, watch, onBeforeUnmount: hook => hooks.push(hook), BaseDialog: {}, HttpError, serverMessage,
+        requestJson: (method, url, options) => requestJson(method, url, { ...options, fetchImpl: extra.fetch }), ...extra };
     const component = new Function(...Object.keys(dependencies), script)(...Object.values(dependencies));
     const state = scope.run(() => component.setup(props, { expose() {}, emit: event => events.push(event) }));
     return { props, state, events, close: () => { hooks.forEach(hook => hook()); scope.stop(); } };

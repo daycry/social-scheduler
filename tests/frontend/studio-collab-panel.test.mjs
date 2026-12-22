@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { compileScript, parse } from '@vue/compiler-sfc';
 import { computed, effectScope, reactive, ref, watch } from 'vue';
+import { useRequest } from '../../resources/js/Composables/useRequest.js';
 
 test('restoring a version addresses its public UUID and sends the current revision for concurrency', async () => {
     const design = '01938900-0000-7000-8000-000000000001';
@@ -19,7 +20,8 @@ test('restoring a version addresses its public UUID and sends the current revisi
         useConfirm: () => () => {},
         useTabs: () => ({}),
         route: (name, params) => ({ name, params }),
-        studioRequest: async (...args) => {
+        useRequest,
+        requestJson: async (...args) => {
             requests.push(args);
             return { design: restored, versions: [] };
         },
@@ -48,7 +50,7 @@ test('restoring a version addresses its public UUID and sends the current revisi
         assert.deepEqual(requests[0], [
             'POST',
             { name: 'studio.versions.restore', params: { design, version } },
-            { revision: 3 },
+            { json: { revision: 3 } },
         ]);
         assert.deepEqual(events, [['restored', restored]]);
     } finally {

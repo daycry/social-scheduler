@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
 import StudioDialog from './StudioDialog.vue';
 import ExportDownload from './ExportDownload.vue';
-import { studioRequest } from '@/Studio/api';
+import { requestJson } from '@/lib/http';
 import { exportFailure } from '@/Studio/export-conflict';
 import { createExportMonitor, createStudioExportClient } from '@/Studio/export-jobs';
 import presets from '@/Studio/format-presets.json';
@@ -80,11 +80,11 @@ async function start() {
         const snapshot = await props.prepare();
         const pages = snapshot.document.pages.filter(page => selectedPages.value.includes(page.id)).map(page => page.id);
         const chosen = chosenPresets.value;
-        const result = await studioRequest('POST', route('studio.exports.batch', props.designId), {
+        const result = await requestJson('POST', route('studio.exports.batch', props.designId), { json: {
             revision: snapshot.revision, pages, format: imageFormat.value, mode: mode.value,
             watermark: applyWatermark.value && watermarkAvailable.value,
             formats: chosen.map(preset => ({ width: preset.w, height: preset.h })),
-        });
+        } });
         if (disposed) return;
         items.value = chosen.map((preset, index) => ({ preset, export: result.exports[index] }));
         monitor.start();

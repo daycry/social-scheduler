@@ -1,32 +1,25 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { useComposerContext } from '@/Composables/useComposer';
-import { workflowRequest } from '@/Composables/useWorkflow';
+import { useRequest } from '@/Composables/useRequest';
+import { requestJson } from '@/lib/http';
 
 /**
  * Aprobación (T-19). Sin post guardado: casilla «Requiere aprobación» (el post nace como borrador pendiente). Con post guardado:
  * muestra el estado (pendiente / aprobado / rechazado con el comentario) y permite pedir la aprobación. Un post sin aprobar no se programa.
  */
 const { post, form, editable } = useComposerContext();
-const busy = ref(false);
-const error = ref('');
+const { busy, error, run } = useRequest();
 
 const STATUS = { pendiente: 'Pendiente de aprobación', aprobado: 'Aprobado', rechazado: 'Rechazado' };
 const status = computed(() => post.value?.approval_status ?? null);
 
-const request = async () => {
-    if (busy.value) return;
-    busy.value = true;
-    error.value = '';
-    try {
-        const { ok, data } = await workflowRequest('POST', route('workflow.approval.request', post.value.id));
-        if (ok) router.reload({ preserveScroll: true });
-        else error.value = data?.message ?? 'No se pudo pedir la aprobación.';
-    } finally {
-        busy.value = false;
-    }
-};
+const request = () =>
+    run(async () => {
+        await requestJson('POST', route('workflow.approval.request', post.value.id));
+        router.reload({ preserveScroll: true });
+    });
 </script>
 
 <template>

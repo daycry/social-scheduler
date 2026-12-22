@@ -20,7 +20,7 @@ const aiProps = { brandId: 'marca-1', designId: 'dis-1', revision: 1, isTemplate
 test('«Crear diseño» no crea dos diseños con un doble clic', async t => {
     const pending = Promise.withResolvers();
     const calls = mockApi(t, {
-        'studio.ai.status': aiStatus,
+        'ai.status': aiStatus.text, 'studio.ai.status': aiStatus,
         'studio.ai-text': { result: { revision: 1, rows: [{ item: 'Café', fields: { titulo: 'Café' } }] } },
         'studio.designs.instantiate': () => pending.promise,
     });
@@ -41,7 +41,7 @@ test('«Crear diseño» no crea dos diseños con un doble clic', async t => {
 test('el seguimiento de una imagen de IA se espacia y se detiene si el servidor no responde', async t => {
     let failing = true;
     const calls = mockApi(t, {
-        'studio.ai.status': aiStatus,
+        'ai.status': aiStatus.text, 'studio.ai.status': aiStatus,
         'studio.ai-jobs.store': { job: { id: 'job-1', kind: 'generate', status: 'queued', output_assets: [] } },
         'studio.ai-jobs.show': () => failing ? { status: 500, message: 'Fallo temporal' } : { job: { id: 'job-1', kind: 'generate', status: 'ready', output_assets: [{ id: 'img-9', name: 'Nueva', kind: 'image', preview_url: '/x' }] } },
     });
@@ -111,7 +111,7 @@ test('los comentarios nombran la capa y usan la zona de la marca, también al ca
 });
 
 test('si el portapapeles falla, el texto alternativo lo dice', async t => {
-    mockApi(t, { 'studio.ai.status': aiStatus, 'studio.ai-text': { result: { alt: 'Una taza' } } });
+    mockApi(t, { 'ai.status': aiStatus.text, 'studio.ai.status': aiStatus, 'studio.ai-text': { result: { alt: 'Una taza' } } });
     const view = await show(t, modules.ai.default, aiProps);
     await view.fill('#ai-alt-source', 'img-1');
     await view.click('Sugerir texto alternativo');

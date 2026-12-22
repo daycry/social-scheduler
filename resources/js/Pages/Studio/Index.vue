@@ -16,7 +16,8 @@ import FormatPresetSelect from '@/Components/Studio/FormatPresetSelect.vue';
 import StudioFontsDialog from '@/Components/Studio/StudioFontsDialog.vue';
 import StudioDatasetsDialog from '@/Components/Studio/StudioDatasetsDialog.vue';
 import { blankDocument } from '@/Studio/document';
-import { studioRequest } from '@/Studio/api';
+import { requestJson } from '@/lib/http';
+import { useRequest } from '@/Composables/useRequest';
 import presets from '@/Studio/format-presets.json';
 
 import { useConfirm } from '@/Composables/useConfirm';
@@ -24,8 +25,7 @@ import { useConfirm } from '@/Composables/useConfirm';
 const ask = useConfirm();
 
 const props = defineProps(studioIndexProps);
-const error = ref('');
-const busy = ref(false);
+const { busy, error, run } = useRequest();
 const query = ref(props.filters?.query ?? '');
 const selectedFolder = ref(props.filters?.folder_id ?? '');
 const {
@@ -35,12 +35,12 @@ const {
     getBrandId: () => props.brand?.id,
     router, busy, error,
     async save({ brandId, name, width: documentWidth, height: documentHeight }) {
-        const { design, message } = await studioRequest('POST', route('studio.designs.store', brandId), {
+        const { design, message } = await requestJson('POST', route('studio.designs.store', brandId), { json: {
             name,
             document: blankDocument(documentWidth, documentHeight),
             folder_id: selectedFolder.value || null,
             is_template: false,
-        });
+        } });
         return { href: route('studio.designs.edit', design.id, false), message };
     },
 });
@@ -87,24 +87,22 @@ const filter = (patch = {}) => router.get(route('studio.index'), {
     archived: archived.value ? 1 : undefined, limit: props.filters?.limit, ...patch,
 }, { preserveScroll: true, preserveState: true });
 
-const createFolder = async () => {
-    if (!newFolder.value.trim() || busy.value) return;
-    busy.value = true; error.value = '';
-    try {
-        await studioRequest('POST', route('studio.folders.store', props.brand.id), { name: newFolder.value.trim() });
+const createFolder = () => {
+    if (!newFolder.value.trim()) return;
+    return run(async () => {
+        await requestJson('POST', route('studio.folders.store', props.brand.id), { json: { name: newFolder.value.trim() } });
         folderOpen.value = false; newFolder.value = ''; router.reload({ only: ['folders'] });
-    } catch (e) { error.value = e.message; } finally { busy.value = false; }
+    });
 };
 const focusFolder = (id, selector) => nextTick(() => document.querySelector(`[data-testid="folder-${id}"] ${selector}`)?.focus());
 const startRename = folder => { renaming.value = folder.id; renameName.value = folder.name; error.value = ''; focusFolder(folder.id, '[data-testid="folder-rename-input"]'); };
 const cancelRename = folder => { renaming.value = null; focusFolder(folder.id, '[data-testid="folder-rename"]'); };
-const renameFolder = async folder => {
-    if (!renameName.value.trim() || busy.value) return;
-    busy.value = true; error.value = '';
-    try {
-        await studioRequest('PATCH', route('studio.folders.update', folder.id), { name: renameName.value.trim() });
+const renameFolder = folder => {
+    if (!renameName.value.trim()) return;
+    return run(async () => {
+        await requestJson('PATCH', route('studio.folders.update', folder.id), { json: { name: renameName.value.trim() } });
         renaming.value = null; router.reload({ only: ['folders'], onSuccess: () => focusFolder(folder.id, '[data-testid="folder-rename"]') });
-    } catch (e) { error.value = e.message; } finally { busy.value = false; }
+    });
 };
 const askDelete = async folder => {
     if (busy.value) return;
@@ -114,14 +112,13 @@ const askDelete = async folder => {
         title: 'Borrar carpeta',
         message: `¿Borrar la carpeta «${folder.name}»?${count ? ` ${where}` : ''}`,
         confirmLabel: 'Borrar carpeta',
-    })) || busy.value) return;
+    }))) return;
 
     const id = folder.id;
-    busy.value = true; error.value = '';
-    try {
-        await studioRequest('DELETE', route('studio.folders.destroy', id));
+    await run(async () => {
+        await requestJson('DELETE', route('studio.folders.destroy', id));
         if (String(selectedFolder.value) === String(id)) { selectedFolder.value = ''; filter({ folder_id: undefined }); } else router.reload({ only: ['folders', 'designs'] });
-    } catch (e) { error.value = e.message; } finally { busy.value = false; }
+    });
 };
 const sharedDate = createZonedDateFormatter({ day: 'numeric', month: 'short' });
 </script>

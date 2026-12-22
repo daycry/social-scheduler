@@ -17,7 +17,7 @@ import { useResourceUploads } from '@/Composables/useResourceUploads';
 import { useThumbnailPolling } from '@/Composables/useThumbnailPolling';
 import { count, formatBytes, resourceTypes } from '@/lib/media';
 import { selectResources } from '@/lib/resourceTree';
-import { studioRequest } from '@/Studio/api';
+import { requestJson } from '@/lib/http';
 import FolderBranch from './FolderBranch.vue';
 import ResourceCard from './ResourceCard.vue';
 import ResourceDetail from './ResourceDetail.vue';
@@ -280,7 +280,7 @@ function openEditor(action, item, event) {
 function openFolderEditor(action, event) {
     openEditor(action, folders.value.find((folder) => folder.id === selected.value), event);
 }
-const change = (data) => studioRequest('POST', route('brands.resources.action', props.brand.id), data);
+const change = (data) => requestJson('POST', route('brands.resources.action', props.brand.id), { json: data });
 async function mutate({ action, item, parent, label }) {
     if (saving.value) return;
     if (loading.value) {
@@ -518,12 +518,12 @@ async function runBatch({ operation, ids, parent, brand, opener: trigger }) {
     let result;
     let failureText = '';
     try {
-        result = await studioRequest('POST', route('brands.resources.batch', brand || props.brand.id), {
+        result = await requestJson('POST', route('brands.resources.batch', brand || props.brand.id), { json: {
             operation: operation === 'share' ? 'attach' : operation,
             media_ids: ids,
             ...(['move', 'attach', 'share'].includes(operation) ? { parent_id: parent || null } : {}),
             ...(operation === 'delete' && unclassified.value ? { scope: 'unclassified' } : {}),
-        });
+        } });
     } catch (failure) {
         result = failure.data?.results ? failure.data : null;
         failureText = failure.message;

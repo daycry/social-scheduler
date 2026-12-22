@@ -1,6 +1,7 @@
 <script setup>
 import { onBeforeUnmount, ref, watch } from 'vue';
 import BaseDialog from '@/Components/BaseDialog.vue';
+import { HttpError, requestJson, serverMessage } from '@/lib/http';
 
 /**
  * Buscador de GIFs de Giphy (C-04b). La búsqueda pasa por el servidor (`gifs.search`): la clave de Giphy nunca llega al navegador. Al
@@ -38,25 +39,24 @@ const load = async (offset = 0, q = offset ? searched.value : query.value.trim()
     loading.value = true;
     error.value = '';
     try {
-        const response = await fetch(route('gifs.search', { q: q || undefined, offset: offset || undefined }), {
-            headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-            credentials: 'same-origin',
+        const json = await requestJson('GET', route('gifs.search', { q: q || undefined, offset: offset || undefined }), {
             signal: controller.signal,
+            errorMessage: (data) => serverMessage(data) || 'No se pudo buscar GIFs. Inténtalo de nuevo.',
         });
-        const json = await response.json().catch(() => ({}));
         if (controller.signal.aborted) return;
         searched.value = q;
-        if (!response.ok) {
-            error.value = json.message || 'No se pudo buscar GIFs. Inténtalo de nuevo.';
-            if (!offset) results.value = [];
-            nextOffset.value = null;
-            return;
-        }
         results.value = offset ? [...results.value, ...json.results] : json.results;
         nextOffset.value = json.next_offset ?? null;
-    } catch {
+    } catch (failure) {
         if (controller.signal.aborted) return;
-        error.value = 'No se pudo conectar para buscar GIFs. Revisa tu conexión.';
+        if (!(failure instanceof HttpError)) {
+            error.value = 'No se pudo conectar para buscar GIFs. Revisa tu conexión.';
+            return;
+        }
+        error.value = failure.message;
+        searched.value = q;
+        if (!offset) results.value = [];
+        nextOffset.value = null;
     } finally {
         if (pending === current) {
             if (error.value && !offset && !results.value.length) retryOnOpen = { offset, query: q };

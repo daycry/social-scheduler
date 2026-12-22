@@ -12,7 +12,7 @@ import BulkPublicationStep from '@/Components/Studio/Bulk/BulkPublicationStep.vu
 import BulkReviewStep from '@/Components/Studio/Bulk/BulkReviewStep.vue';
 import { useConfirm } from '@/Composables/useConfirm';
 import { providePickerUploads } from '@/Composables/useResourceUploads';
-import { studioRequest } from '@/Studio/api';
+import { requestJson } from '@/lib/http';
 import { createChartResources } from '@/Studio/chart-resources';
 import {
     buildTable, createSummary, emptyPublication, keepEdits, mappingPayload, mergeMapping, parseCells, publicationErrors, publicationPayload,
@@ -105,7 +105,7 @@ const inspect = async (payload) => {
     checking = request;
     busy.value = 'check';
     try {
-        const result = await studioRequest('POST', route('studio.bulk.preview', props.design.id), payload, { signal: request.signal });
+        const result = await requestJson('POST', route('studio.bulk.preview', props.design.id), { json: payload, signal: request.signal });
         return request.signal.aborted ? null : { result };
     } catch (failure) {
         return request.signal.aborted ? null : { failure };
@@ -214,7 +214,7 @@ const create = async () => {
     busy.value = 'create';
     error.value = '';
     try {
-        const { run } = await studioRequest('POST', route('studio.bulk.store', props.design.id), { request_key: draft.request.key, ...payload });
+        const { run } = await requestJson('POST', route('studio.bulk.store', props.design.id), { json: { request_key: draft.request.key, ...payload } });
         created.value = true;
         sessionStorage.removeItem(storageKey);
         await nextTick(); // el aviso de salida ya no tiene nada que proteger

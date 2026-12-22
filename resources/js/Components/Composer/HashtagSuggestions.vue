@@ -2,6 +2,7 @@
 import { computed, nextTick, ref } from 'vue';
 import PopoverPanel from '@/Components/PopoverPanel.vue';
 import { useComposerContext } from '@/Composables/useComposer';
+import { requestJson } from '@/lib/http';
 
 /**
  * Menú «Hashtags» (C-04a) de la barra del editor: sugerencias del HISTÓRICO PROPIO de la marca (sin IA), ordenadas por la mejora de
@@ -33,9 +34,7 @@ const load = async () => {
     loading.value = true;
     failed.value = false;
     try {
-        const res = await fetch(route('brands.hashtags', brand.value.id), { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' });
-        if (!res.ok) throw new Error(String(res.status));
-        result.value = await res.json();
+        result.value = await requestJson('GET', route('brands.hashtags', brand.value.id));
     } catch {
         failed.value = true;
     } finally {

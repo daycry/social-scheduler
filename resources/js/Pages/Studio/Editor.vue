@@ -15,7 +15,7 @@ import TimelinePanel from '@/Components/Studio/TimelinePanel.vue';
 import '@/Studio/font-library-assets';
 import { blankDocument, cloneDocument, duplicatePage, findPage, validateDocument } from '@/Studio/document';
 import { useStudioHistory } from '@/Studio/composables/useStudioHistory';
-import { studioRequest } from '@/Studio/api';
+import { requestJson } from '@/lib/http';
 import { commentPages } from '@/Studio/layers';
 import { STUDIO_RESIZE_MODES } from '@/Studio/resize-modes';
 import FormatPresetSelect from '@/Components/Studio/FormatPresetSelect.vue';
@@ -144,7 +144,7 @@ const {
     editWithAi,
 } = useEditorLibrary({
     initialAssets: props.assets,
-    loadDesign: () => studioRequest('GET', route('studio.designs.show', initialContext.designId)),
+    loadDesign: () => requestJson('GET', route('studio.designs.show', initialContext.designId)),
     initialFonts: props.fonts,
     error,
     leftPanel,
@@ -167,10 +167,10 @@ async function restoredVersion(design) {
 }
 async function saveAsCopy() {
     await run(async () => {
-        const result = await studioRequest('POST', route('studio.copies.store', initialContext.designId), {
+        const result = await requestJson('POST', route('studio.copies.store', initialContext.designId), { json: {
             name: `${name.value.trim() || 'Diseño sin título'} (mi copia)`,
             document: validateDocument(snapshot().document),
-        });
+        } });
         if (!contextActive.value) return;
         dirty.value = false;
         router.visit(result.edit_url);
@@ -278,7 +278,7 @@ const {
     notesError,
     error,
     isActive: () => contextActive.value,
-    persist: (payload) => studioRequest('PATCH', route('studio.designs.update', initialContext.designId), payload),
+    persist: (payload) => requestJson('PATCH', route('studio.designs.update', initialContext.designId), { json: payload }),
     beforeExport: () => {
         pauseTimeline(true);
         getAdapter()?.pause();
@@ -321,7 +321,7 @@ const {
     downloadLocal,
     recover,
 } = useEditorDesignOperations({
-    request: (method, endpoint, payload) => studioRequest(method, route(endpoint, initialContext.designId), payload),
+    request: (method, endpoint, payload) => requestJson(method, route(endpoint, initialContext.designId), { json: payload }),
     documentData,
     name,
     template,

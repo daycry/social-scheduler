@@ -5,7 +5,7 @@ import StatusBadge from '@/Components/StatusBadge.vue';
 import { useComposerContext } from '@/Composables/useComposer';
 import { countChars } from '@/Composables/textCount';
 import { useConfirm } from '@/Composables/useConfirm';
-import { workflowError, workflowRequest } from '@/Composables/useWorkflow';
+import { requestJson } from '@/lib/http';
 
 const { post, accountName, firstCommentMax } = useComposerContext();
 const ask = useConfirm();
@@ -80,9 +80,13 @@ const delivery = reactive({}); // id de destino -> { busy, error }
 const resolveDelivery = async (t, url, body) => {
     if (delivery[t.id]?.busy) return;
     delivery[t.id] = { busy: true, error: '' };
-    const result = await workflowRequest('POST', url, body);
-    delivery[t.id] = { busy: false, error: result.ok ? '' : workflowError(result) };
-    if (result.ok) router.reload({ preserveScroll: true });
+    try {
+        await requestJson('POST', url, { json: body });
+        delivery[t.id] = { busy: false, error: '' };
+        router.reload({ preserveScroll: true });
+    } catch (failure) {
+        delivery[t.id] = { busy: false, error: failure.message };
+    }
 };
 const retryTarget = (t, force = false) =>
     resolveDelivery(t, route('workflow.retry', post.value.id), { target_id: t.id, force });

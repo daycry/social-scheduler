@@ -41,7 +41,7 @@ async function mountPendingEditor({ compile = compileTimeline, request, player, 
     let resolveCanvas, canvasOptions;
     const canvasPromise = new Promise(resolve => { resolveCanvas = resolve; });
     const dependencies = { providePickerUploads: () => ({ uploading }), hasOpenModal: () => false, shortcutAction, ...vue, ...documentCore, useStudioHistory, useStudioSave, useTimelineEditing, useEditorDialogs, useEditorPanels, onTabsKeydown, useEditorLibrary,
-        usePresentation, useEditorDesignOperations, studioRequest: request,
+        usePresentation, useEditorDesignOperations, requestJson: request,
         useTimelinePlayback: options => useTimelinePlayback(options, {
             compile, createPreview: player?.create,
             now: player?.performance?.now,
@@ -207,7 +207,7 @@ test('a manual editor save waits for an in-flight autosave and still forces a re
     const writes = [];
     let acknowledge;
     const inFlight = new Promise(resolve => { acknowledge = resolve; });
-    const editor = await mountPendingEditor({ request(method, url, payload) {
+    const editor = await mountPendingEditor({ request(method, url, { json: payload }) {
         assert.equal(method, 'PATCH');
         assert.equal(url, '/fixture/studio.designs.update/1');
         writes.push(payload);
@@ -389,7 +389,7 @@ test('editor unmount prevents in-flight autosave completion from sending newer e
     const requests = [];
     let acknowledge;
     const response = new Promise(resolve => { acknowledge = resolve; });
-    const editor = await mountPendingEditor({ request(method, url, payload) {
+    const editor = await mountPendingEditor({ request(method, url, { json: payload }) {
         requests.push({ method, url, payload });
         return response;
     } });
@@ -595,7 +595,7 @@ test('una subida protege la salida del editor aun con el documento limpio', asyn
 
 test('Ctrl+S repetido guarda una vez los cambios al terminar la acción del lienzo', async () => {
     const writes = [];
-    const editor = await mountPendingEditor({ request: async (_method, _url, payload) => {
+    const editor = await mountPendingEditor({ request: async (_method, _url, { json: payload }) => {
         writes.push(payload);
         return { design: { revision: 5 } };
     } });

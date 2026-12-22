@@ -5,11 +5,13 @@ import { ref, computed, watch, onBeforeUnmount } from 'vue';
 import { CAPTION_LIMITS, compileCaptions, parseCaptionFile, encodeCaptionFile } from '@/Studio/captions';
 import { downloadBlob } from '@/Studio/download';
 import { STUDIO_DOCUMENT_COLORS } from '@/Studio/document';
-import { studioRequest } from '@/Studio/api';
+import { requestJson } from '@/lib/http';
+import { useRequest } from '@/Composables/useRequest';
 import AiNotConfigured from '@/Components/AiNotConfigured.vue';
 const props = defineProps({ document: Object, time: Number, duration: Number, apply: Function, disabled: Boolean, fonts: Array, brandId: String });
 const emit = defineEmits(['seek']);
-const error = ref(''), warnings = ref([]), saving = ref(false), selectedId = ref(''), query = ref(''), page = ref(1), mode = ref('append'), offset = ref(0);
+const { busy: saving, error, run: save } = useRequest();
+const warnings = ref([]), selectedId = ref(''), query = ref(''), page = ref(1), mode = ref('append'), offset = ref(0);
 const captions = computed(() => props.document.timeline.captions);
 const cues = computed(() => captions.value?.cues ?? []);
 const style = computed(() => captions.value?.style ?? { fontFamily: 'Arial' });
@@ -29,10 +31,8 @@ watch(() => props.document, () => { generation++; page.value = Math.min(page.val
 onBeforeUnmount(() => { generation++; });
 async function apply(operation) {
     if (blocked.value) return;
-    error.value = ''; warnings.value = []; saving.value = true;
-    try { await props.apply(operation); }
-    catch (e) { error.value = e.message; }
-    finally { saving.value = false; }
+    warnings.value = [];
+    await save(() => props.apply(operation));
 }
 async function addCue() {
     const start = props.time < props.duration ? props.time : 0;
@@ -75,11 +75,12 @@ function chooseFont(value) {
 // se envían al pulsar «Traducir con IA» y sin correos, teléfonos ni enlaces. Sin asistente activado se muestra el mismo aviso que el resto de textos con IA.
 const TRANSLATE_BATCH = { cues: 40, chars: 12000 };
 const LANGUAGES = ['inglés', 'francés', 'alemán', 'italiano', 'portugués', 'catalán', 'español'];
-const aiText = ref(null), translating = ref(false), language = ref('inglés'), proposal = ref(null), translateError = ref('');
+const aiText = ref(null), language = ref('inglés'), proposal = ref(null);
+const { busy: translating, error: translateError, run: runTranslation } = useRequest();
 const canTranslate = computed(() => !!props.brandId && cues.value.length > 0);
 async function loadAiStatus() {
     if (!props.brandId || aiText.value !== null) return;
-    try { aiText.value = (await studioRequest('GET', route('studio.ai.status', props.brandId))).text ?? { enabled: false }; }
+    try { aiText.value = (await requestJson('GET', route('studio.ai.status', props.brandId))).text ?? { enabled: false }; }
     catch { aiText.value = { enabled: false }; }
 }
 function batches() {
@@ -93,17 +94,16 @@ function batches() {
 }
 async function translate() {
     if (blocked.value || translating.value || !canTranslate.value) return;
-    translateError.value = ''; proposal.value = null; translating.value = true;
+    proposal.value = null;
     const request = ++generation, texts = new Map();
-    try {
+    await runTranslation(async () => {
         for (const batch of batches()) {
-            const result = await studioRequest('POST', route('studio.ai-text', props.brandId), { action: 'translate_captions', language: language.value, cues: batch });
+            const result = await requestJson('POST', route('studio.ai-text', props.brandId), { json: { action: 'translate_captions', language: language.value, cues: batch } });
             if (request !== generation) return;
             for (const cue of result.result.cues) texts.set(cue.id, cue.text);
         }
         proposal.value = { language: language.value, texts, cues: cues.value.map(cue => ({ ...cue, text: texts.get(cue.id) ?? cue.text })) };
-    } catch (e) { translateError.value = e.message; }
-    finally { translating.value = false; }
+    });
 }
 async function applyTranslation() {
     if (!proposal.value) return;

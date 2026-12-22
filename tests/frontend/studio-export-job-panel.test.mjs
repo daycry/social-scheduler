@@ -56,8 +56,8 @@ test('guardar dos veces o reintentar un vínculo utiliza la misma exportación d
     const mocks = {
         ref, computed, watch, useId: () => 'test', nextTick, EXPORT_FORMATS: [], router: {}, route: String,
         exportDesign: async () => { renders.push(revision); return [{ blob: new Blob(['x']), extension: 'png', mime: 'image/png' }]; },
-        uploadStudioFile: async () => { uploads.push(revision); return { id: 'imagen' + revision }; },
-        studioRequest: async () => ({ export: { id: 'export' + revision } }),
+        uploadMedia: async () => { uploads.push(revision); return { id: 'imagen' + revision }; },
+        requestJson: async () => ({ export: { id: 'export' + revision } }),
         createStudioExportClient: () => ({ saveResources: async id => { saves.push(id); if (saves.length === 1) throw Error('Sin conexión'); } }),
         exportFailure: error => ({ message: error.message }), StudioDialog: {}, NativeExportJobs: {},
     };

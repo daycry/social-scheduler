@@ -1,5 +1,5 @@
 import { ref } from 'vue';
-import { studioRequest } from '@/Studio/api';
+import { requestJson } from '@/lib/http';
 
 /** `received` recibe la primera página y `failed`, el error de una carga. */
 export function useResourcePage(url, parameters, initial = {}, received = () => {}, failed = () => {}) {
@@ -35,7 +35,7 @@ export function useResourcePage(url, parameters, initial = {}, received = () => 
             do {
                 if (next) params.set('cursor', next);
                 if (firstPage) params.set('limit', String(Math.min(firstPage.media.length, target - items.length)));
-                const result = await studioRequest('GET', url() + '?' + params, undefined, { signal: current.signal });
+                const result = await requestJson('GET', url() + '?' + params, { signal: current.signal });
                 if (current.signal.aborted) return;
                 firstPage ??= result;
                 for (const item of result.media) {
@@ -65,7 +65,7 @@ export function useResourcePage(url, parameters, initial = {}, received = () => 
         const params = new URLSearchParams(parameters());
         for (const asset of assets.value.filter((item) => item.thumbnail_pending).slice(0, 50)) params.append('ids[]', asset.id);
         params.set('limit', '50');
-        const { media } = await studioRequest('GET', url() + '?' + params, undefined, { signal });
+        const { media } = await requestJson('GET', url() + '?' + params, { signal });
         const fresh = new Map(media.map((item) => [item.id, item]));
         for (const asset of assets.value) {
             const { thumbnail_url, resource_thumbnail_url, thumbnail_pending } = fresh.get(asset.id) ?? asset;

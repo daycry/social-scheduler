@@ -38,7 +38,7 @@ async function openLibrary(filterAsset, searchResponse, brandId = 42) {
         onMounted: (callback) => mounted.push(callback),
         onBeforeUnmount: (callback) => beforeUnmount.push(callback),
         route: (name, brandId) => `${name}/${brandId}`,
-        studioRequest: async (method, url, body, { signal }) => {
+        requestJson: async (method, url, { json: body, signal }) => {
             calls.push({ method, url, body, signal });
             if (searchResponse && url.includes('search=')) return searchResponse(url);
             return {
@@ -67,9 +67,9 @@ async function openLibrary(filterAsset, searchResponse, brandId = 42) {
     );
     dependencies.useResourcePage = new Function(
         'ref',
-        'studioRequest',
+        'requestJson',
         pageSource.replace(/^import .*?;$/gm, '').replace('export function', 'return function'),
-    )(Vue.ref, dependencies.studioRequest);
+    )(Vue.ref, dependencies.requestJson);
     const subject = loadComponent('../Pages/Resources/ResourceBrowser.vue', dependencies);
     const state = subject.setup({ scope:'picker', brandId, selectedIds: [], filterAsset }, { expose() {}, emit() {} });
     await mounted[0]();

@@ -9,9 +9,9 @@ test('la búsqueda agrupa teclas, conserva resultados y descarta la respuesta an
     const requests = [];
     const create = new Function(
         'ref',
-        'studioRequest',
+        'requestJson',
         source.replace(/^import .*?;$/gm, '').replace('export function', 'return function'),
-    )(ref, (_method, url, _body, { signal }) => new Promise((resolve) => requests.push({ url, signal, resolve })));
+    )(ref, (_method, url, { signal }) => new Promise((resolve) => requests.push({ url, signal, resolve })));
     let search = 'a';
     const page = create(
         () => '/recursos',
@@ -43,7 +43,7 @@ test('volver al filtro inicial durante el debounce solicita solo una primera pá
     const source = readFileSync(new URL('../../resources/js/Composables/useResourcePage.js', import.meta.url), 'utf8');
     const create = new Function(
         'ref',
-        'studioRequest',
+        'requestJson',
         source.replace(/^import .*?;$/gm, '').replace('export function', 'return function'),
     )(ref, async (_, url) => {
         urls.push(url);

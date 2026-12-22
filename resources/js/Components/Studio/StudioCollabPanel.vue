@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue';
-import { studioRequest } from '@/Studio/api';
+import { requestJson } from '@/lib/http';
+import { useRequest } from '@/Composables/useRequest';
 import { createDateFormatter, endOfDay } from '@/lib/format';
 import { onTabsKeydown, useTabs } from '@/Composables/useTabs';
 import { useConfirm } from '@/Composables/useConfirm';
@@ -26,12 +27,11 @@ const requestedTab = ref(props.initialTab);
 const tabs = computed(() => [['comments', 'Comentarios'], ...(props.access.is_owner && !guest.value ? [['share', 'Compartir']] : []), ...(guest.value ? [] : [['versions', 'Versiones']])]);
 const tab = computed(() => tabs.value.some(([id]) => id === requestedTab.value) ? requestedTab.value : 'comments');
 const { tabProps, panelProps } = useTabs(tab);
-const error = ref('');
 const notice = ref('');
-const busy = ref(false);
 let designContext = 0;
 watch([() => props.designId, () => props.link?.token], () => { designContext++; }, { flush: 'sync' });
 
+const { busy, error, run: request } = useRequest();
 const comments = ref([]);
 const showResolved = ref(false);
 const body = ref('');
@@ -66,27 +66,24 @@ const pageName = id => props.pages.find(page => page.id === id)?.name ?? id;
 const elementName = (page, id) => props.pages.find(item => item.id === page)?.elements.find(element => element.id === id)?.label ?? 'elemento eliminado';
 const anchorLabel = comment => comment.element_id ? `${pageName(comment.page_id)} · ${elementName(comment.page_id, comment.element_id)}` : comment.page_id ? pageName(comment.page_id) : 'Todo el diseño';
 
-async function run(action, { quiet = false } = {}) {
-    if (busy.value) return false;
-    busy.value = true; error.value = ''; if (!quiet) notice.value = '';
-    try { await action(); return true; }
-    catch (e) { error.value = e.message; return false; }
-    finally { busy.value = false; }
-}
+const run = (action, { quiet = false } = {}) => request(() => {
+    if (!quiet) notice.value = '';
+    return action();
+});
 
 async function loadComments() {
-    const data = await studioRequest('GET', url('comments.index'));
+    const data = await requestJson('GET', url('comments.index'));
     comments.value = data.comments;
     emit('comments', data.comments);
 }
 async function loadShare() {
     if (!props.access.is_owner || guest.value) return;
-    shares.value = (await studioRequest('GET', url('shares.index'))).shares;
-    links.value = (await studioRequest('GET', url('links.index'))).links;
+    shares.value = (await requestJson('GET', url('shares.index'))).shares;
+    links.value = (await requestJson('GET', url('links.index'))).links;
 }
 async function loadVersions() {
     if (guest.value) return;
-    versions.value = (await studioRequest('GET', url('versions.index'))).versions;
+    versions.value = (await requestJson('GET', url('versions.index'))).versions;
 }
 const refresh = () => run(async () => { await Promise.all([loadComments(), loadShare(), loadVersions()]); }, { quiet: true });
 onMounted(refresh);
@@ -100,20 +97,20 @@ function commentPayload() {
     return payload;
 }
 const addComment = () => run(async () => {
-    await studioRequest('POST', url('comments.store'), commentPayload());
+    await requestJson('POST', url('comments.store'), { json: commentPayload() });
     body.value = ''; notice.value = 'Comentario publicado.';
     await loadComments();
 });
 const sendReply = parent => run(async () => {
     const sent = replies[parent.id];
-    await studioRequest('POST', url('comments.store'), { body: sent, parent_id: parent.id, ...(guest.value ? { guest_name: guestName.value } : {}) });
+    await requestJson('POST', url('comments.store'), { json: { body: sent, parent_id: parent.id, ...(guest.value ? { guest_name: guestName.value } : {}) } });
     if (replies[parent.id] === sent) delete replies[parent.id];
     if (replyTo.value === parent.id && !replies[parent.id]) replyTo.value = null;
     notice.value = 'Respuesta publicada.';
     await loadComments();
 });
 const setResolved = (comment, resolved) => run(async () => {
-    await studioRequest('POST', url(resolved ? 'comments.resolve' : 'comments.reopen', { comment: comment.id }));
+    await requestJson('POST', url(resolved ? 'comments.resolve' : 'comments.reopen', { comment: comment.id }));
     notice.value = resolved ? 'Hilo resuelto.' : 'Hilo reabierto.';
     await loadComments();
 });
@@ -128,7 +125,7 @@ async function confirmRemoval(name, params, question, afterRemoval) {
     }
     return run(async () => {
         try {
-            await studioRequest('DELETE', target);
+            await requestJson('DELETE', target);
         } catch (failure) {
             if (context === designContext) throw failure;
             return;
@@ -143,12 +140,12 @@ const removeComment = comment => confirmRemoval('comments.destroy', { comment: c
 });
 
 const share = () => run(async () => {
-    const result = await studioRequest('POST', url('shares.store'), { email: shareEmail.value, role: shareRole.value });
+    const result = await requestJson('POST', url('shares.store'), { json: { email: shareEmail.value, role: shareRole.value } });
     notice.value = result.message; shareEmail.value = '';
     await loadShare();
 });
 const changeRole = (item, role) => run(async () => {
-    await studioRequest('PATCH', url('shares.update', { share: item.id }), { role });
+    await requestJson('PATCH', url('shares.update', { share: item.id }), { json: { role } });
     notice.value = 'Rol actualizado.';
     await loadShare();
 });
@@ -159,7 +156,7 @@ const revokeShare = item => confirmRemoval('shares.destroy', { share: item.id },
 const createLink = () => run(async () => {
     const payload = { role: linkRole.value };
     if (linkExpires.value) payload.expires_at = endOfDay(linkExpires.value, props.timezone);
-    createdLink.value = (await studioRequest('POST', url('links.store'), payload)).link;
+    createdLink.value = (await requestJson('POST', url('links.store'), { json: payload })).link;
     linkExpires.value = '';
     await loadShare();
 });
@@ -173,7 +170,7 @@ async function copyLink() {
     catch { notice.value = 'Selecciona el enlace y cópialo manualmente.'; }
 }
 const restore = version => run(async () => {
-    const result = await studioRequest('POST', url('versions.restore', { version: version.id }), { revision: props.revision });
+    const result = await requestJson('POST', url('versions.restore', { version: version.id }), { json: { revision: props.revision } });
     notice.value = `Versión ${version.revision} restaurada como una versión nueva.`;
     emit('restored', result.design);
     await loadVersions();

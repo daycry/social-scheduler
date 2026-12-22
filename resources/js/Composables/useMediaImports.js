@@ -1,6 +1,7 @@
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { requestJson } from '../lib/http.js';
 import { usePolling } from './usePolling.js';
+import { useRequest } from './useRequest.js';
 
 // Sin un solo byte y sin que el worker haya empezado ninguna pasada (`runs`, el latido) pasados estos minutos, lo más probable es que
 // ningún worker esté atendiendo la cola `media`. La cola puede estar solo llena: tras el aviso se sigue comprobando.
@@ -19,8 +20,7 @@ const active = (item) => item.status === 'pendiente';
  * `onReady` recibe el archivo listo; `destination` da la marca y la carpeta de Recursos donde guardarlo.
  */
 export function useMediaImports({ onReady, destination = () => ({}) }) {
-    const sending = ref(false);
-    const error = ref('');
+    const { busy: sending, error, run } = useRequest();
     const items = ref([]); // { id, name, bytes, total, status, error, folder_id, stalled, cancelling, startedAt, failures }
     let alive = true;
 
@@ -81,20 +81,11 @@ export function useMediaImports({ onReady, destination = () => ({}) }) {
 
     /** Pide una importación; devuelve si el servidor la ha aceptado. */
     async function start(target, source) {
-        if (sending.value) return false;
-        const place = destination();
-        sending.value = true;
-        error.value = '';
-        try {
+        return run(async () => {
+            const place = destination();
             const { asset } = await call(target, 'POST', { ...source, ...place });
             track([{ ...asset, folder_id: place.folder_id }]);
-            return true;
-        } catch (e) {
-            error.value = e.message;
-            return false;
-        } finally {
-            sending.value = false;
-        }
+        });
     }
 
     /** Cancela o descarta una importación: borra el archivo, así el worker la abandona y se libera su cupo de las 3 vivas. */

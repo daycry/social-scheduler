@@ -206,7 +206,7 @@ test.describe('2FA · doble factor (TOTP)', () => {
         await confirmPassword(page, user.password);
         await page.goto('/profile');
         await page.getByRole('button', { name: 'Desactivar doble factor' }).click();
-        const dialog = page.locator('form', { hasText: 'Desactivar el doble factor' });
+        const dialog = page.getByRole('dialog', { name: 'Desactivar el doble factor' });
         await expect(dialog).toBeVisible();
 
         // Cada rechazo vacía los campos y devuelve el foco a la contraseña: se espera a ese foco antes de volver a escribir.
@@ -308,7 +308,7 @@ test.describe('passkey · alta, login y avisos', () => {
         await expect(lista.getByRole('listitem')).toHaveCount(2);
 
         // CA-15: renombrar; vacío y de más de 100 caracteres se rechazan.
-        const rename = page.locator('form', { hasText: 'Renombrar la passkey' });
+        const rename = page.getByRole('dialog', { name: 'Renombrar la passkey' });
         await page.getByRole('button', { name: 'Renombrar la passkey Móvil' }).click();
         await rename.getByLabel('Nombre de la passkey').fill('Móvil 2');
         await rename.getByRole('button', { name: 'Guardar' }).click();

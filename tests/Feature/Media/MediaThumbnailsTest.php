@@ -116,7 +116,7 @@ test('el histórico respeta la marca y el límite y permite reintentar un fallo 
     Queue::assertPushed(GenerateMediaThumbnail::class, fn ($job) => $job->assetId === $ids[1]);
 });
 
-test('la transparencia se compone sobre un fondo claro y una imagen opaca no cambia', function () {
+test('la transparencia se compone sobre un fondo claro y una imagen opaca no cambia', function (string $format) {
     if ((new Process([config('media.ffmpeg'), '-version']))->run() !== 0) {
         $this->markTestSkipped('La generación del JPEG necesita ffmpeg.');
     }
@@ -125,15 +125,33 @@ test('la transparencia se compone sobre un fondo claro y una imagen opaca no cam
     imagealphablending($image, false);
     imagefill($image, 0, 0, imagecolorallocatealpha($image, 0, 0, 0, 127));
     imagefilledrectangle($image, 60, 60, 140, 140, imagecolorallocatealpha($image, 20, 20, 20, 0));
+    if ($format === 'gif') {
+        imagecolortransparent($image, imagecolorat($image, 0, 0));
+    }
     ob_start();
-    imagepng($image);
-    $asset = MediaAsset::factory()->for($this->owner)->create(['mime' => 'image/png']);
+    ('image'.$format)($image);
+    $asset = MediaAsset::factory()->for($this->owner)->create(['mime' => 'image/'.$format]);
     $this->disk->put($asset->path, ob_get_clean());
     GenerateMediaThumbnail::dispatchSync($asset->id);
 
     $thumbnail = imagecreatefromstring($this->disk->get($asset->fresh()->thumbnailPath()));
     $level = fn (int $x, int $y) => imagecolorsforindex($thumbnail, imagecolorat($thumbnail, $x, $y))['green'];
     expect($level(6, 6))->toBeGreaterThan(200)->and($level(18, 6))->toBeGreaterThan(200)->and($level(100, 100))->toBeLessThan(40);
+})->with(['png', 'gif']);
+
+test('la miniatura de un GIF animado es su primer fotograma', function () {
+    if ((new Process([config('media.ffmpeg'), '-version']))->run() !== 0) {
+        $this->markTestSkipped('La generación del JPEG necesita ffmpeg.');
+    }
+    $gif = (new Process([config('media.ffmpeg'), '-v', 'error', '-f', 'lavfi', '-i', 'color=red:s=800x400:r=10:d=0.5', '-f', 'lavfi', '-i', 'color=blue:s=800x400:r=10:d=0.5',
+        '-filter_complex', '[0][1]concat=n=2:v=1', '-f', 'gif', 'pipe:1']))->mustRun()->getOutput();
+    $asset = MediaAsset::factory()->for($this->owner)->create(['mime' => 'image/gif']);
+    $this->disk->put($asset->path, $gif);
+    GenerateMediaThumbnail::dispatchSync($asset->id);
+
+    $thumbnail = imagecreatefromstring($this->disk->get($asset->fresh()->thumbnailPath()));
+    $pixel = imagecolorsforindex($thumbnail, imagecolorat($thumbnail, 240, 120));
+    expect([imagesx($thumbnail), imagesy($thumbnail)])->toBe([480, 240])->and($pixel['red'])->toBeGreaterThan(200)->and($pixel['blue'])->toBeLessThan(60);
 });
 
 test('la recuperación programada espera antes de repetir un archivo fallido', function () {

@@ -165,13 +165,13 @@ jobs:
         run: |
           set -o pipefail
           bash scripts/ci/delegated-cgroup.sh python -B -m unittest tests/studio_runtime/test_av_linux.py -v 2>&1 | tee native-av-cgroup.log
-          bash scripts/ci/none-skipped.sh unittest native-av-cgroup.log
+          bash scripts/ci/max-skipped.sh unittest native-av-cgroup.log
       # El paso falla si algun test queda omitido (el opt-in no llego): el recuento sale del informe JUnit, no del texto.
       - name: Native AV tests (Pest, --filter=StudioAv)
         run: |
           set -o pipefail
           bash scripts/ci/delegated-cgroup.sh php artisan test --compact --filter=StudioAv --log-junit native-av-junit.xml 2>&1 | tee native-av-pest.log
-          bash scripts/ci/none-skipped.sh junit native-av-junit.xml
+          bash scripts/ci/max-skipped.sh junit native-av-junit.xml
       # Sondeo opt-in de 51 MB de JSON tipado / 153 MB de sobre MCP; necesita un limite de memoria explicito (512 MB no basta).
       - name: Large MCP dataset probe (51 MB)
         env:

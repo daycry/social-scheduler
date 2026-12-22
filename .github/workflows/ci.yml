@@ -113,7 +113,10 @@ jobs:
       # Pest renderiza vistas Inertia que leen el manifiesto de Vite: hace falta el build.
       - run: npm ci && npm run build
       - name: Tests
-        run: composer test -- --parallel --processes=4
+        run: composer test -- --parallel --processes=4 --log-junit pest-junit.xml
+      # Los 9 previstos necesitan el cgroup o el opt-in del nocturno. Si el tope cambia, que sea a proposito.
+      - name: Tests omitidos
+        run: bash scripts/ci/max-skipped.sh junit pest-junit.xml 9
 
   node:
     name: node (unit + build)

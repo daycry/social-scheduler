@@ -166,8 +166,8 @@ onBeforeUnmount(() => { disposed = true; generation++; requests.forEach(controll
                 <li v-for="font in rows" :key="font.id" class="min-w-0 space-y-3 rounded-2xl border border-border p-4">
                     <div class="flex flex-wrap items-start justify-between gap-3"
                         ><div class="min-w-0"
-                            ><h3 class="break-words text-sm font-semibold">{{ font.name }}</h3
-                            ><p class="mt-1 break-words text-xs text-foreground-subtle"
+                            ><h3 class="wrap-break-word text-sm font-semibold">{{ font.name }}</h3
+                            ><p class="mt-1 wrap-break-word text-xs text-foreground-subtle"
                                 >{{ font.family }} · {{ font.style }} · {{ font.weight }}
                                 <span v-if="font.archived_at">· Archivada</span></p
                             ></div
@@ -178,7 +178,7 @@ onBeforeUnmount(() => { disposed = true; generation++; requests.forEach(controll
                     >
                     <p
                         v-if="previewFamilies[font.id]"
-                        class="break-words rounded-xl bg-canvas px-3 py-4 text-2xl"
+                        class="wrap-break-word rounded-xl bg-canvas px-3 py-4 text-2xl"
                         :style="{ fontFamily: previewFamilies[font.id], fontWeight: font.weight, fontStyle: font.style }"
                         >Una idea con personalidad. Aa Bb 0123</p
                     >

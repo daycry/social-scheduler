@@ -58,7 +58,7 @@ onBeforeUnmount(() => requests.abort());
                     :disabled="busy || dataset.row_count > limits.rows || dataset.row_count === 0"
                     @click="choose(dataset)"
                 >
-                    <span class="min-w-0 break-words text-sm font-medium">{{ dataset.name }}</span>
+                    <span class="min-w-0 wrap-break-word text-sm font-medium">{{ dataset.name }}</span>
                     <span class="text-xs text-foreground-muted">{{
                         loading === dataset.id
                             ? 'Leyendo…'

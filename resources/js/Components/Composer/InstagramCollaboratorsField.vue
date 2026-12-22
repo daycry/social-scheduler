@@ -38,7 +38,7 @@ function remove(name) {
                     type="button"
                     :disabled="!editable"
                     :aria-label="`Quitar colaborador ${name}`"
-                    class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded hover:bg-accent-marker disabled:opacity-50"
+                    class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm hover:bg-accent-marker disabled:opacity-50"
                     @click="remove(name)"
                 >
                     <svg

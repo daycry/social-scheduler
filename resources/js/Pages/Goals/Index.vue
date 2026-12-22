@@ -238,7 +238,6 @@ watch(
                             :aria-describedby="form.errors.enabled ? 'goal-error-enabled' : undefined"
                             type="checkbox"
                             :disabled="busy"
-                            class="rounded border-control-border"
                         />
                         Activo</label
                     >
@@ -249,7 +248,6 @@ watch(
                             :aria-describedby="form.errors.mail_enabled ? 'goal-error-mail_enabled' : undefined"
                             type="checkbox"
                             :disabled="busy"
-                            class="rounded border-control-border"
                         />
                         Correo opcional</label
                     >
@@ -302,7 +300,7 @@ watch(
                             <div class="min-w-0">
                                 <h3
                                     :id="'goal-title-' + goal.id"
-                                    class="break-words font-semibold text-foreground-strong"
+                                    class="wrap-break-word font-semibold text-foreground-strong"
                                     >{{ goal.name }}</h3
                                 >
                                 <p class="text-sm text-foreground-muted"

@@ -76,7 +76,7 @@ const onAdd = (e) => {
 
 <template>
     <section
-        class="mt-4 rounded border border-border p-3"
+        class="mt-4 rounded-sm border border-border p-3"
         :aria-labelledby="`${idBase}-title`"
         data-testid="target-media-panel"
     >
@@ -87,13 +87,13 @@ const onAdd = (e) => {
             Media de {{ row.label }}
             <span
                 v-if="own"
-                class="rounded bg-accent-marker px-1.5 text-xs text-accent-strong"
+                class="rounded-sm bg-accent-marker px-1.5 text-xs text-accent-strong"
                 data-testid="target-media-own"
                 >media propia</span
             >
             <span
                 v-else
-                class="rounded bg-surface-hover px-1.5 text-xs text-foreground-secondary"
+                class="rounded-sm bg-surface-hover px-1.5 text-xs text-foreground-secondary"
                 data-testid="target-media-inherited"
                 >media común</span
             >
@@ -126,12 +126,12 @@ const onAdd = (e) => {
                 <li
                     v-for="(item, i) in target.media"
                     :key="item.id"
-                    class="rounded border border-border p-2 text-sm"
+                    class="rounded-sm border border-border p-2 text-sm"
                     data-testid="target-media-item"
                     :data-block-index="i"
                     :data-media-id="item.id"
                 >
-                    <MediaThumbnail :asset="mediaById(item.id)" class="mb-1 w-16 rounded" />
+                    <MediaThumbnail :asset="mediaById(item.id)" class="mb-1 w-16 rounded-sm" />
                     <div class="flex items-center justify-between gap-2">
                         <span class="min-w-0 break-all">{{ i + 1 }}. {{ name(item.id) }}</span>
                         <span v-if="editable" class="shrink-0 space-x-2">

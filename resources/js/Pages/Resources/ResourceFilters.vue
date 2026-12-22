@@ -133,7 +133,7 @@ const bytes = (value) => (value === '' ? '' : Math.round(Number(value) * MB));
                 >
                 <button
                     type="button"
-                    class="btn-toggle min-w-0 break-words"
+                    class="btn-toggle min-w-0 wrap-break-word"
                     :aria-pressed="!everywhere"
                     @click="emit('scope', false)"
                     >Solo en {{ folder }}</button

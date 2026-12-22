@@ -360,7 +360,7 @@ onBeforeUnmount(() => { disposed = true; });
                     :data-status="job.status"
                 >
                     <div class="flex items-start justify-between gap-2"
-                        ><span class="min-w-0 break-words font-medium"
+                        ><span class="min-w-0 wrap-break-word font-medium"
                             >{{ KINDS[job.kind] }}: {{ job.prompt || 'sin descripción' }}</span
                         ><span
                             role="status"
@@ -437,7 +437,7 @@ onBeforeUnmount(() => { disposed = true; });
                                 v-for="(line, i) in [...text.result.headlines, ...text.result.copies]"
                                 :key="i"
                                 class="flex items-start gap-2 rounded-lg border border-border p-2 text-xs"
-                                ><span class="min-w-0 flex-1 break-words">{{ line }}</span
+                                ><span class="min-w-0 flex-1 wrap-break-word">{{ line }}</span
                                 ><button
                                     type="button"
                                     class="shrink-0 rounded-lg border border-accent-border px-2 py-1 text-[10px] font-semibold text-accent-strong"
@@ -479,7 +479,7 @@ onBeforeUnmount(() => { disposed = true; });
                                 class="rounded-lg border border-border p-2 text-xs"
                                 ><p class="font-medium">{{ row.item }}</p
                                 ><p
-                                    class="break-words text-foreground-muted"
+                                    class="wrap-break-word text-foreground-muted"
                                     >{{ Object.entries(row.fields).map(([k, v]) => `${k}: ${v}`).join(' · ') }}</p
                                 ><a
                                     v-if="text.created[i]"
@@ -505,7 +505,7 @@ onBeforeUnmount(() => { disposed = true; });
                             ><option :value="null" disabled>Elige una imagen</option
                             ><option v-for="a in images" :key="a.id" :value="a.id">{{ a.name }}</option></select
                         >
-                        <button class="btn-secondary mt-2" type="button" @click="openPicker('alt', $event)"
+                        <button class="btn-secondary" type="button" @click="openPicker('alt', $event)"
                             >Elegir imagen de Recursos</button
                         >
                         <button

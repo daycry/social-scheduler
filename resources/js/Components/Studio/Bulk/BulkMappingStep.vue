@@ -26,9 +26,13 @@ const choose = (key, column) => (mapping.value = { ...mapping.value, slots: { ..
                 data-testid="bulk-slot"
             >
                 <div class="min-w-0">
-                    <label :for="`bulk-${slot.key}`" class="break-words text-sm font-medium text-foreground-strong">{{
+                    <label
+                        :for="`bulk-${slot.key}`"
+                        class="wrap-break-word text-sm font-medium text-foreground-strong"
+                        >{{
                         slot.label
-                    }}</label>
+                        }}</label
+                    >
                     <p class="mt-0.5 text-xs text-foreground-muted"
                         >{{ KINDS[slot.kind] }}<template v-if="pages > 1"> · página {{ slot.page }}</template
                         ><template v-if="slot.kind === 'text' && slot.sample && slot.sample !== slot.label">
@@ -49,7 +53,7 @@ const choose = (key, column) => (mapping.value = { ...mapping.value, slots: { ..
                     </select>
                     <p
                         :id="`bulk-${slot.key}-sample`"
-                        class="mt-1 line-clamp-2 break-words text-xs text-foreground-subtle"
+                        class="mt-1 line-clamp-2 wrap-break-word text-xs text-foreground-subtle"
                         >{{
                         mapping.slots[slot.key]
                             ? `En la primera fila: ${sample(mapping.slots[slot.key])}`

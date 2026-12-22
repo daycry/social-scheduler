@@ -184,7 +184,7 @@ const minNative = computed(() => (todayExhausted.value ? `${firstDay.value}T00:0
             :open="open"
             :trigger="trigger"
             label="Elegir fecha y hora"
-            class="left-0 w-[19rem] max-w-[calc(100vw-2rem)]"
+            class="left-0 w-76 max-w-[calc(100vw-2rem)]"
             @close="close"
         >
             <div class="mb-2 flex items-center justify-between">
@@ -245,7 +245,7 @@ const minNative = computed(() => (todayExhausted.value ? `${firstDay.value}T00:0
                                 :disabled="isPast(date)"
                                 :aria-label="longDate(date) + (isPast(date) ? ' (pasado)' : '')"
                                 :aria-current="date === today ? 'date' : undefined"
-                                class="h-8 w-full rounded text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:text-foreground-subtle disabled:line-through"
+                                class="h-8 w-full rounded-sm text-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:text-foreground-subtle disabled:line-through"
                                 :class="value?.date === date ? 'bg-accent-fill font-semibold text-on-accent' : date === today ? 'border border-accent-marker text-accent-strong hover:bg-accent-soft' : 'text-foreground hover:bg-surface-hover'"
                                 @click="pickDay(date)"
                                 @focus="focusDate = date"

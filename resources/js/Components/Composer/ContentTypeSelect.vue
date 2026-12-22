@@ -135,7 +135,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onOutside));
             :aria-controls="open ? `${uid}-list` : undefined"
             :aria-labelledby="`${labelId} ${btnId}`"
             :disabled="disabled"
-            class="inline-flex max-w-full items-center gap-1.5 rounded-md border border-control-border bg-surface px-2 py-1 text-xs font-medium text-foreground-secondary hover:bg-canvas focus:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-60"
+            class="inline-flex max-w-full items-center gap-1.5 rounded-md border border-control-border bg-surface px-2 py-1 text-xs font-medium text-foreground-secondary hover:bg-canvas focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-60"
             @click="toggle"
             @keydown="onButtonKey"
         >
@@ -165,7 +165,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onOutside));
             tabindex="-1"
             :aria-labelledby="labelId"
             :aria-activedescendant="open ? optionId(active) : undefined"
-            class="absolute inset-x-0 z-30 mt-1 max-h-72 overflow-auto rounded-lg border border-border bg-surface py-1 shadow-lg focus:outline-none sm:inset-x-auto sm:left-0 sm:w-72 sm:max-w-[calc(100vw-2rem)]"
+            class="absolute inset-x-0 z-30 mt-1 max-h-72 overflow-auto rounded-lg border border-border bg-surface py-1 shadow-lg focus:outline-hidden sm:inset-x-auto sm:left-0 sm:w-72 sm:max-w-[calc(100vw-2rem)]"
             @keydown="onListKey"
         >
             <li

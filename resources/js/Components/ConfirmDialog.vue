@@ -20,7 +20,7 @@ const { pending } = state;
         data-testid="confirm-dialog"
         @close="pending.cancel"
     >
-        <p id="confirm-message" class="break-words text-sm text-foreground-secondary">{{ pending.message }}</p>
+        <p id="confirm-message" class="wrap-break-word text-sm text-foreground-secondary">{{ pending.message }}</p>
         <div class="mt-4 flex flex-wrap justify-end gap-2">
             <button
                 data-dialog-initial-focus

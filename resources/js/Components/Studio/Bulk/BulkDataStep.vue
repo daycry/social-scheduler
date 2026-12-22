@@ -78,7 +78,7 @@ onScopeDispose(() => clearTimeout(copyTimer));
                 <li
                     v-for="slot in slots"
                     :key="slot.key"
-                    class="max-w-full break-words rounded-lg bg-surface-hover px-2.5 py-1 text-foreground-secondary"
+                    class="max-w-full wrap-break-word rounded-lg bg-surface-hover px-2.5 py-1 text-foreground-secondary"
                     >{{ slot.label }} <span class="text-foreground-subtle">· {{ KINDS[slot.kind] }}</span></li
                 >
             </ul>
@@ -144,7 +144,7 @@ onScopeDispose(() => clearTimeout(copyTimer));
                 >.</p
             >
             <div
-                class="overflow-x-auto rounded-lg border border-border focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                class="overflow-x-auto rounded-lg border border-border focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                 role="region"
                 aria-label="Así leemos tu tabla"
                 tabindex="0"
@@ -171,7 +171,7 @@ onScopeDispose(() => clearTimeout(copyTimer));
                         >
                             <td class="px-3 py-2 text-foreground-subtle">{{ index + 1 }}</td>
                             <td v-for="(cell, i) in row" :key="i" class="min-w-24 max-w-60 px-3 py-2"
-                                ><span class="line-clamp-2 break-words">{{ images[cell] ?? cell }}</span
+                                ><span class="line-clamp-2 wrap-break-word">{{ images[cell] ?? cell }}</span
                                 ><span v-if="cell === ''" class="text-foreground-subtle">vacía</span></td
                             >
                         </tr>

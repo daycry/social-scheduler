@@ -36,7 +36,7 @@ const pick = (char) => {
         :open="open"
         :trigger="trigger"
         label="Selector de emoji"
-        class="inset-x-0 top-full sm:inset-x-auto sm:left-0 sm:w-[22rem] sm:max-w-[calc(100vw-1.5rem)]"
+        class="inset-x-0 top-full sm:inset-x-auto sm:left-0 sm:w-88 sm:max-w-[calc(100vw-1.5rem)]"
         data-testid="emoji-picker"
         @close="emit('close')"
     >
@@ -59,7 +59,7 @@ const pick = (char) => {
                 :aria-pressed="category === c.id"
                 :aria-label="c.label"
                 :title="c.label"
-                class="rounded px-2 py-1 text-lg leading-none focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                class="rounded-sm px-2 py-1 text-lg leading-none focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
                 :class="category === c.id ? 'bg-accent-marker' : 'hover:bg-surface-hover'"
                 @click="category = c.id"
                 ><span aria-hidden="true">{{ c.icon }}</span></button
@@ -73,7 +73,7 @@ const pick = (char) => {
                     type="button"
                     :aria-label="e.name"
                     :title="e.name"
-                    class="flex h-9 w-9 items-center justify-center rounded text-xl leading-none hover:bg-surface-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                    class="flex h-9 w-9 items-center justify-center rounded-sm text-xl leading-none hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
                     @click="pick(e.char)"
                     ><span aria-hidden="true">{{ e.char }}</span></button
                 >
@@ -85,8 +85,8 @@ const pick = (char) => {
 
         <p class="mt-2 border-t border-border-subtle pt-2 text-xs text-foreground-muted">
             Para ver todos los emojis, en Windows pulsa
-            <kbd class="rounded border border-control-border px-1">Win</kbd> +
-            <kbd class="rounded border border-control-border px-1">.</kbd>
+            <kbd class="rounded-sm border border-control-border px-1">Win</kbd> +
+            <kbd class="rounded-sm border border-control-border px-1">.</kbd>
         </p>
     </PopoverPanel>
 </template>

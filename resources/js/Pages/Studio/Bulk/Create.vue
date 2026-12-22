@@ -297,7 +297,7 @@ onBeforeUnmount(() => {
                                 {{ index + 1
                                 }}<span v-if="index < draft.step" class="sr-only">, hecho</span></span
                             >
-                            <span class="block break-words">{{ label }}</span>
+                            <span class="block wrap-break-word">{{ label }}</span>
                         </component>
                     </li>
                 </ol>
@@ -320,7 +320,7 @@ onBeforeUnmount(() => {
                     id="bulk-step-title"
                     ref="heading"
                     tabindex="-1"
-                    class="text-lg font-semibold text-foreground-strong focus:outline-none"
+                    class="text-lg font-semibold text-foreground-strong focus:outline-hidden"
                     >{{ ['Trae los datos', 'Elige qué cambia en cada diseño', 'Publicaciones (opcional)', 'Revisa antes de crear'][draft.step] }}</h2
                 >
 
@@ -384,7 +384,12 @@ onBeforeUnmount(() => {
                     class="space-y-1 rounded-xl border border-danger-border bg-danger-soft px-4 py-3 text-sm text-danger-ink"
                     data-testid="bulk-issues"
                 >
-                    <li v-for="issue in stepIssues" :key="issue.message" class="break-words">{{ issue.message }}</li>
+                    <li
+                        v-for="issue in stepIssues"
+                        :key="issue.message"
+                        class="wrap-break-word"
+                        >{{ issue.message }}</li
+                    >
                 </ul>
 
                 <div class="space-y-3 border-t border-border-subtle pt-4">

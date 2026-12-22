@@ -18,7 +18,7 @@ const size = bytes => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` :
     <div class="flex flex-wrap items-center gap-3" data-testid="pdf-asset">
         <Icon name="doc" class="h-9 w-9 shrink-0 text-danger" />
         <div class="min-w-0 flex-1">
-            <p class="break-words font-medium text-foreground-strong">{{ asset.name }}</p>
+            <p class="wrap-break-word font-medium text-foreground-strong">{{ asset.name }}</p>
             <p class="text-xs text-foreground-muted">
                 PDF · {{ size(asset.size) }}
                 <a

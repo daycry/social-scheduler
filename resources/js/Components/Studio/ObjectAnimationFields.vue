@@ -28,7 +28,7 @@ const change = (phase, patch) => emit('change', { phase, patch });
                     :disabled="disabled"
                     :aria-label="label"
                     :data-testid="`animation-${phase}-type`"
-                    class="max-w-full rounded-lg border-border text-xs"
+                    class="max-w-full rounded-lg border-border focus:border-focus text-xs"
                     @change="change(phase, $event.target.value ? { type: $event.target.value } : null)"
                     ><option value="">Sin animación</option
                     ><option
@@ -49,7 +49,7 @@ const change = (phase, patch) => emit('change', { phase, patch });
                     :value="animation?.[phase] ? format(animation[phase].duration) : ''"
                     :disabled="disabled || !animation?.[phase]"
                     :data-testid="`animation-${phase}-duration`"
-                    class="w-24 rounded-lg border-border text-xs"
+                    class="w-24 rounded-lg border-border focus:border-focus text-xs"
                     @change="change(phase, { duration: Number($event.target.value) })"
             /></label>
             <template v-if="animation?.[phase]">
@@ -62,7 +62,7 @@ const change = (phase, patch) => emit('change', { phase, patch });
                         :value="format(animation[phase].delay ?? 0)"
                         :disabled="disabled"
                         :data-testid="`animation-${phase}-delay`"
-                        class="w-24 rounded-lg border-border text-xs"
+                        class="w-24 rounded-lg border-border focus:border-focus text-xs"
                         @change="change(phase, { delay: Number($event.target.value) })"
                 /></label>
                 <label class="space-y-1 text-xs text-foreground-muted"
@@ -72,7 +72,7 @@ const change = (phase, patch) => emit('change', { phase, patch });
                         :disabled="disabled"
                         :aria-label="`Curva de la ${label.toLowerCase()}`"
                         :data-testid="`animation-${phase}-easing`"
-                        class="w-32 rounded-lg border-border text-xs"
+                        class="w-32 rounded-lg border-border focus:border-focus text-xs"
                         @change="change(phase, { easing: $event.target.value })"
                         ><option
                             v-for="[easing, name] in EASINGS"

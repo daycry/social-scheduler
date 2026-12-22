@@ -26,7 +26,7 @@ const evolution = (t) => (t.points.length ? `${t.label}: ${t.points.length} ${t.
             <h3 class="font-medium text-foreground">{{ b.title || label(b.type) }}</h3>
             <p
                 v-if="b.type === 'text'"
-                class="mt-1 whitespace-pre-wrap break-words text-foreground-secondary"
+                class="mt-1 whitespace-pre-wrap wrap-break-word text-foreground-secondary"
                 >{{ b.text }}</p
             >
             <template v-else-if="b.type === 'kpis'">
@@ -81,14 +81,14 @@ const evolution = (t) => (t.points.length ? `${t.label}: ${t.points.length} ${t.
                 </ul>
             </div>
             <div v-else-if="b.type === 'ads'" class="mt-1 text-foreground-secondary">
-                <p v-if="!b.data.available" class="break-words">{{ b.data.message }}</p>
+                <p v-if="!b.data.available" class="wrap-break-word">{{ b.data.message }}</p>
                 <template v-else>
                     <p
                         >Cuenta {{ b.data.account }}: {{ b.data.campaigns.length }} campañas ·
                         {{ preview.period.from }} - {{ preview.period.to }}</p
                     >
                     <ul class="mt-1 space-y-1">
-                        <li v-for="c in b.data.campaigns" :key="c.name" class="break-words">{{ c.name }}</li>
+                        <li v-for="c in b.data.campaigns" :key="c.name" class="wrap-break-word">{{ c.name }}</li>
                     </ul>
                 </template>
             </div>

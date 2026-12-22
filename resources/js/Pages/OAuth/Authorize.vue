@@ -58,7 +58,7 @@ const submit = (decision) => {
 
     <GuestLayout>
         <div v-if="error" role="alert">
-            <h1 ref="heading" tabindex="-1" class="text-xl font-bold text-foreground-strong focus:outline-none"
+            <h1 ref="heading" tabindex="-1" class="text-xl font-bold text-foreground-strong focus:outline-hidden"
                 >No se puede autorizar esta conexión</h1
             >
             <p class="mt-3 text-sm text-foreground-muted">{{ error.message }}</p>
@@ -69,10 +69,10 @@ const submit = (decision) => {
 
         <form v-else ref="formElement" class="space-y-6" @submit.prevent="submit('approve')">
             <div>
-                <h1 ref="heading" tabindex="-1" class="text-xl font-bold text-foreground-strong focus:outline-none"
+                <h1 ref="heading" tabindex="-1" class="text-xl font-bold text-foreground-strong focus:outline-hidden"
                     >Autorizar acceso al agente</h1
                 >
-                <p class="mt-3 break-words text-sm text-foreground-muted">
+                <p class="mt-3 wrap-break-word text-sm text-foreground-muted">
                     Una aplicación se presenta como
                     <strong class="break-all text-foreground-strong">«{{ client.name }}»</strong>
                     <span class="text-foreground-subtle">
@@ -80,7 +80,7 @@ const submit = (decision) => {
                     >
                     y pide acceso a tu cuenta de Social Scheduler mediante el MCP.
                 </p>
-                <p class="mt-2 break-words text-sm text-foreground-muted">
+                <p class="mt-2 wrap-break-word text-sm text-foreground-muted">
                     Al terminar, volverás a
                     <strong class="break-all text-foreground-strong">{{ redirectHost }}</strong>. Autoriza solo si has
                     iniciado tú esta conexión.
@@ -115,7 +115,7 @@ const submit = (decision) => {
                         <li v-for="(description, ability) in abilities" :key="ability">
                             <label class="flex items-start gap-2 text-sm text-foreground-secondary">
                                 <Checkbox v-model:checked="form.abilities" :value="ability" class="mt-0.5 shrink-0" />
-                                <span class="min-w-0 break-words"
+                                <span class="min-w-0 wrap-break-word"
                                     >{{ description }}
                                     <code class="text-xs text-foreground-muted">{{ ability }}</code></span
                                 >
@@ -139,7 +139,7 @@ const submit = (decision) => {
                     <select
                         v-bind="control"
                         v-model.number="form.token_days"
-                        class="mt-2 block w-full max-w-full rounded-md border-control-border text-sm shadow-sm focus:border-focus focus:ring-focus"
+                        class="mt-2 block w-full max-w-full rounded-md border-control-border text-sm shadow-xs focus:border-focus focus:ring-focus"
                     >
                         <option
                             v-for="days in tokenDayOptions"

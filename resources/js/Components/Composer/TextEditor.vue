@@ -29,7 +29,7 @@ defineExpose({ insertAtCursor, focus: () => area.value?.focus() });
         :value="modelValue"
         :disabled="disabled"
         rows="9"
-        class="field mt-1 min-h-[12rem] resize-y text-base"
+        class="field mt-1 min-h-48 resize-y text-base"
         @focus="activate"
         @input="emit('update:modelValue', $event.target.value)"
     ></textarea>

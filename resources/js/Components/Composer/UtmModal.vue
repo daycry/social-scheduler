@@ -146,7 +146,7 @@ const addOnEnter = () => {
         <div class="mt-3">
             <p class="text-sm font-medium text-foreground">Resultado</p>
             <p
-                class="mt-1 min-h-[2.5rem] break-all rounded border border-border bg-canvas p-2 text-xs text-foreground"
+                class="mt-1 min-h-10 break-all rounded-sm border border-border bg-canvas p-2 text-xs text-foreground"
                 data-testid="utm-result"
                 aria-live="polite"
                 >{{ result || 'Completa la dirección y los campos obligatorios para ver el enlace.' }}</p

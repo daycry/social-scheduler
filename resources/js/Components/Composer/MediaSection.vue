@@ -66,10 +66,10 @@ onBeforeUnmount(() => {
                 v-for="(id, i) in form.media"
                 :data-block-index="i"
                 :key="id"
-                class="flex flex-wrap items-center justify-between gap-2 rounded border border-border px-2 py-1 text-sm"
+                class="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-border px-2 py-1 text-sm"
             >
-                <MediaThumbnail :asset="mediaById(id)" class="w-16 shrink-0 rounded" />
-                <span class="min-w-0 break-words"
+                <MediaThumbnail :asset="mediaById(id)" class="w-16 shrink-0 rounded-sm" />
+                <span class="min-w-0 wrap-break-word"
                     >{{ i + 1 }}. {{ mediaById(id)?.name ?? `Archivo ${id}` }}
                     <span v-if="mediaById(id)?.width" class="text-foreground-subtle"
                         >({{ mediaById(id).width }}×{{ mediaById(id).height }})</span

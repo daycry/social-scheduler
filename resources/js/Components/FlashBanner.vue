@@ -40,7 +40,7 @@ const liveRole = kind => kind === 'error' || kind === 'warning' ? 'alert' : 'sta
                 v-if="dismissibleError && kind === 'error' && props.error"
                 type="button"
                 aria-label="Cerrar error"
-                class="shrink-0 rounded px-1 focus-visible:outline focus-visible:outline-2"
+                class="shrink-0 rounded-sm px-1 focus-visible:outline-solid focus-visible:outline-2"
                 @click="$emit('dismiss')"
                 >×</button
             >

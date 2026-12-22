@@ -88,14 +88,14 @@ const scheduledCount = computed(() => props.items.filter((i) => i.kind === 'sche
                     <li
                         v-for="i in items"
                         :key="i.id"
-                        class="relative aspect-[3/4] overflow-hidden rounded bg-surface-pressed"
+                        class="relative aspect-3/4 overflow-hidden rounded-sm bg-surface-pressed"
                         :data-kind="i.kind"
                         data-testid="grid-tile"
                     >
                         <component
                             :is="i.kind === 'scheduled' ? Link : 'a'"
                             v-bind="i.kind === 'scheduled' ? { href: route('posts.edit', i.post_id) } : { href: i.permalink || '#', target: '_blank', rel: 'noopener noreferrer' }"
-                            class="block h-full w-full focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-1"
+                            class="block h-full w-full focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-1"
                             :aria-label="label(i)"
                         >
                             <img
@@ -132,7 +132,7 @@ const scheduledCount = computed(() => props.items.filter((i) => i.kind === 'sche
                         >
                         <span
                             v-if="TYPES[i.type]"
-                            class="pointer-events-none absolute bottom-1 right-1 rounded bg-chrome/80 px-1 py-0.5 text-[10px] font-medium leading-tight text-chrome-strong"
+                            class="pointer-events-none absolute bottom-1 right-1 rounded-sm bg-chrome/80 px-1 py-0.5 text-[10px] font-medium leading-tight text-chrome-strong"
                             aria-hidden="true"
                             >{{ TYPES[i.type] }}</span
                         >

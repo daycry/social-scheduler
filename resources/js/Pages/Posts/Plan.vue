@@ -412,12 +412,7 @@ const discard = () => {
                             data-testid="plan-item"
                         >
                             <label class="flex items-center gap-2 text-sm font-medium text-foreground-strong">
-                                <input
-                                    v-model="row.item.include"
-                                    type="checkbox"
-                                    class="rounded border-control-border text-accent shadow-sm focus:ring-focus"
-                                    data-testid="plan-item-include"
-                                />
+                                <input v-model="row.item.include" type="checkbox" data-testid="plan-item-include" />
                                 Incluir la publicación {{ index + 1 }}
                             </label>
 
@@ -468,12 +463,11 @@ const discard = () => {
                                                 >
                                                     <input
                                                         type="checkbox"
-                                                        class="rounded border-control-border text-accent shadow-sm focus:ring-focus"
                                                         :checked="row.item.account_ids.includes(a.id)"
                                                         @change="toggleAccount(row.item, a.id, $event.target.checked)"
                                                     />
                                                     <NetworkIcon :network="a.network" size="sm" />
-                                                    <span class="break-words"
+                                                    <span class="wrap-break-word"
                                                         >{{ a.network_label }} · {{ a.name }}</span
                                                     >
                                                 </label>
@@ -510,7 +504,7 @@ const discard = () => {
                                                     <NetworkIcon :network="c.network" size="sm" />
                                                     <span class="truncate text-foreground-muted">{{ c.label }}</span>
                                                     <span
-                                                        class="rounded px-1.5 py-0.5 font-medium"
+                                                        class="rounded-sm px-1.5 py-0.5 font-medium"
                                                         :class="c.problems.length ? 'bg-danger-soft text-danger-ink' : 'bg-surface-hover text-foreground-secondary'"
                                                         >{{ formatThousands(c.chars)
                                                         }}<template v-if="c.max != null">
@@ -539,21 +533,11 @@ const discard = () => {
                     <fieldset class="space-y-1">
                         <legend class="text-sm font-medium text-foreground">Al confirmar</legend>
                         <label class="flex items-center gap-2 text-sm text-foreground">
-                            <input
-                                v-model="mode"
-                                type="radio"
-                                value="draft"
-                                class="border-control-border text-accent focus:ring-focus"
-                            />
+                            <input v-model="mode" type="radio" value="draft" />
                             Guardar como borradores con su fecha
                         </label>
                         <label class="flex items-center gap-2 text-sm text-foreground">
-                            <input
-                                v-model="mode"
-                                type="radio"
-                                value="schedule"
-                                class="border-control-border text-accent focus:ring-focus"
-                            />
+                            <input v-model="mode" type="radio" value="schedule" />
                             Programar para esa fecha
                         </label>
                     </fieldset>

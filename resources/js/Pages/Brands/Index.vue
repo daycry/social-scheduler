@@ -70,7 +70,7 @@ const remove = async (brand) => {
                         <Link :href="route('brands.edit', brand.id)" class="link">Editar</Link>
                         <button
                             type="button"
-                            class="rounded font-medium text-danger hover:underline"
+                            class="rounded-sm font-medium text-danger hover:underline"
                             :aria-label="`Eliminar la marca ${brand.name}`"
                             @click="remove(brand)"
                             >Eliminar</button

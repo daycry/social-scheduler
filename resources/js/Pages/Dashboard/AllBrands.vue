@@ -100,7 +100,7 @@ const columns = () => [{ key: 'followers', label: 'Seguidores (acumulado)' }, { 
                 <section class="card p-5" data-section="by-brand">
                     <h2 class="text-sm font-semibold text-foreground-secondary">Por marca</h2>
                     <div class="mt-3 overflow-x-auto" role="region" aria-label="Analítica por marca" tabindex="0">
-                        <table class="w-full min-w-[34rem] text-left text-sm">
+                        <table class="w-full min-w-136 text-left text-sm">
                             <thead>
                                 <tr class="border-b border-border text-xs text-foreground-muted">
                                     <th scope="col" class="py-2 pr-3 font-medium">Marca</th>

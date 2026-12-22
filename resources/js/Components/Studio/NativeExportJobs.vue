@@ -142,7 +142,7 @@ onBeforeUnmount(() => { disposed = true; view++; monitor.stop(); emit('busy', fa
                         max="100"
                         class="h-2 w-full accent-accent-fill"
                 /></div>
-                <p v-if="job.error" class="break-words text-xs leading-relaxed text-danger-ink">{{ job.error }}</p>
+                <p v-if="job.error" class="wrap-break-word text-xs leading-relaxed text-danger-ink">{{ job.error }}</p>
                 <div class="flex flex-wrap gap-2">
                     <button
                         v-if="job.can_cancel"

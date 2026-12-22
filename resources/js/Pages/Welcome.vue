@@ -44,7 +44,7 @@ const FAQ = [
     <div class="min-h-screen bg-surface text-foreground">
         <a
             href="#principal"
-            class="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-surface focus:px-3 focus:py-2"
+            class="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded-sm focus:bg-surface focus:px-3 focus:py-2"
             >Saltar al contenido</a
         >
 
@@ -81,10 +81,10 @@ const FAQ = [
             <!-- Hero -->
             <section class="relative overflow-hidden bg-chrome pb-20 pt-28 text-chrome-strong sm:pb-28 sm:pt-36">
                 <div
-                    class="pointer-events-none absolute -right-32 -top-32 h-[28rem] w-[28rem] rounded-full bg-focus/30 blur-3xl"
+                    class="pointer-events-none absolute -right-32 -top-32 h-112 w-md rounded-full bg-focus/30 blur-3xl"
                 ></div>
                 <div
-                    class="pointer-events-none absolute -bottom-40 -left-20 h-[28rem] w-[28rem] rounded-full bg-chrome-teal/20 blur-3xl"
+                    class="pointer-events-none absolute -bottom-40 -left-20 h-112 w-md rounded-full bg-chrome-teal/20 blur-3xl"
                 ></div>
                 <div class="relative mx-auto grid max-w-6xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-2">
                     <div>
@@ -94,10 +94,10 @@ const FAQ = [
                             <span class="h-1.5 w-1.5 rounded-full bg-chrome-teal"></span>Con agente MCP para tu
                             asistente de IA
                         </p>
-                        <h1 class="mt-5 text-4xl font-extrabold leading-tight tracking-tight sm:text-5xl"
+                        <h1
+                            class="mt-5 text-4xl font-extrabold leading-tight tracking-tight sm:text-5xl sm:leading-none"
                             >Programa, publica y mide tus redes
-                            <span
-                                class="bg-gradient-to-r from-chrome-accent to-chrome-teal bg-clip-text text-transparent"
+                            <span class="bg-linear-to-r from-chrome-accent to-chrome-teal bg-clip-text text-transparent"
                                 >desde un solo sitio</span
                             >.</h1
                         >
@@ -138,7 +138,7 @@ const FAQ = [
                     <div class="relative" aria-hidden="true">
                         <div class="rounded-2xl bg-surface p-4 text-foreground shadow-2xl ring-1 ring-chrome-strong/20">
                             <div class="flex items-center justify-between">
-                                <div class="h-3 w-24 rounded bg-surface-pressed"></div>
+                                <div class="h-3 w-24 rounded-sm bg-surface-pressed"></div>
                                 <div class="flex gap-1.5"
                                     ><span class="h-3 w-3 rounded-full bg-surface-pressed"></span
                                     ><span class="h-3 w-3 rounded-full bg-surface-pressed"></span
@@ -159,7 +159,7 @@ const FAQ = [
                                 <span
                                     v-for="(h, i) in [30, 42, 36, 55, 48, 66, 58, 74, 70, 88, 82, 96]"
                                     :key="i"
-                                    class="flex-1 rounded-t bg-gradient-to-t from-chrome-decoration to-chrome-teal"
+                                    class="flex-1 rounded-t bg-linear-to-t from-chrome-decoration to-chrome-teal"
                                     :style="{ height: h + '%' }"
                                 ></span>
                             </div>
@@ -167,7 +167,7 @@ const FAQ = [
                                 <span
                                     v-for="i in 14"
                                     :key="i"
-                                    class="h-6 rounded"
+                                    class="h-6 rounded-sm"
                                     :class="[2, 6, 9, 12].includes(i) ? 'bg-chrome-active' : [4, 11].includes(i) ? 'bg-chrome-teal' : 'bg-surface-hover'"
                                 ></span>
                             </div>

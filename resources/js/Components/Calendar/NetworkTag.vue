@@ -13,16 +13,16 @@ const catalog = useNetworks();
 const style = computed(() => {
     const color = catalog.color(props.target.network);
     return {
-        backgroundColor: `color-mix(in srgb, ${color} 12%, rgb(var(--color-surface)))`,
-        color: `color-mix(in srgb, ${color} 35%, rgb(var(--color-foreground-strong)))`,
-        borderColor: `color-mix(in srgb, ${color} 35%, rgb(var(--color-control-border)))`,
+        backgroundColor: `color-mix(in srgb, ${color} 12%, var(--color-surface))`,
+        color: `color-mix(in srgb, ${color} 35%, var(--color-foreground-strong))`,
+        borderColor: `color-mix(in srgb, ${color} 35%, var(--color-control-border))`,
     };
 });
 </script>
 
 <template>
     <span
-        class="rounded border px-1 text-xs"
+        class="rounded-sm border px-1 text-xs"
         :style="style"
         :title="short ? `${target.network_label} · ${target.status_label}` : undefined"
         >{{ short ? catalog.shortLabel(target.network) : target.network_label }}</span

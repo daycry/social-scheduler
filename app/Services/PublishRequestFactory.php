@@ -139,8 +139,8 @@ class PublishRequestFactory
     }
 
     /**
-     * Peticion para reconciliar un intento anterior a una edicion: lleva la referencia, el progreso, el texto, la duracion y la
-     * ventana del contenido VIEJO (guardados en `progress.reconcile`), y comparte el presupuesto de tiempo de `$base`.
+     * Peticion para reconciliar un intento anterior a una edicion: lleva la referencia, el progreso, el texto, las opciones, la
+     * duracion y la ventana del contenido VIEJO (guardados en `progress.reconcile`), y comparte el presupuesto de tiempo de `$base`.
      *
      * @param  array<string, mixed>  $reconcile
      */
@@ -156,7 +156,7 @@ class PublishRequestFactory
             type: $base->type,
             text: array_key_exists('text', $reconcile) ? $reconcile['text'] : $base->text,
             media: $media,
-            options: $base->options,
+            options: $reconcile['options'] ?? $base->options,
             reference: $reconcile['reference'] ?? null,
             // La ventana del contenido viejo nunca empieza DESPUES del primer intento del destino (`$base->since` ya lo incluye): un `since`
             // guardado con una fecha reprogramada despues de un intento ambiguo perderia lo publicado entonces (revision F2 i2, N1).

@@ -3,8 +3,10 @@
 namespace App\Mcp\Tools;
 
 use App\Connectors\Network;
+use App\Enums\Audience;
 use App\Mcp\Abilities;
 use App\Models\User;
+use App\Services\ExternalAccess;
 use App\Services\HashtagStats;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use InvalidArgumentException;
@@ -32,7 +34,7 @@ class SuggestHashtags extends SchedulerTool
     {
         return [
             ...$this->brandSchema($schema, 'Marca (obligatoria)'),
-            'network' => $schema->string()->enum(Network::availableValues())->description('Solo hashtags de esa red (omitida = todas). '.Network::listing()),
+            'network' => $schema->string()->enum(Network::externalValues())->description('Solo hashtags de esa red (omitida = todas). '.Network::externalListing()),
         ];
     }
 
@@ -42,6 +44,6 @@ class SuggestHashtags extends SchedulerTool
         $raw = $request->get('network');
         $network = filled($raw) ? (Network::tryFrom((string) $raw) ?? throw new InvalidArgumentException('Red no válida.')) : null;
 
-        return ['brand_id' => $brand->uuid, 'brand_name' => $brand->name] + app(HashtagStats::class)->suggest($user, $brand, $network);
+        return ['brand_id' => $brand->uuid, 'brand_name' => $brand->name] + ($network === null ? ExternalAccess::notice($user, $brand) : []) + app(HashtagStats::class)->suggest($user, $brand, $network, Audience::External);
     }
 }

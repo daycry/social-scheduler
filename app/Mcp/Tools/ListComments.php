@@ -3,8 +3,10 @@
 namespace App\Mcp\Tools;
 
 use App\Connectors\Network;
+use App\Enums\Audience;
 use App\Mcp\Abilities;
 use App\Models\User;
+use App\Services\ExternalAccess;
 use App\Services\InboxService;
 use App\Support\CursorPage;
 use App\Support\PublicId;
@@ -36,7 +38,7 @@ class ListComments extends SchedulerTool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'network' => $schema->string()->description(implode(', ', array_map(fn (Network $n) => $n->value, app(InboxService::class)->networks()))),
+            'network' => $schema->string()->description(implode(', ', array_map(fn (Network $n) => $n->value, app(InboxService::class)->networks(Audience::External)))),
             'status' => $schema->string()->description('open o closed'),
             'label' => $schema->string()->description('Solo los que llevan esta etiqueta'),
             'assigned' => $schema->string()->description('none (sin asignar), me o el UUID de un usuario'),
@@ -53,10 +55,11 @@ class ListComments extends SchedulerTool
         $network = $request->get('network');
         $brand = $this->brandFrom($request, $user, required: false);
 
+        ExternalAccess::assertNetwork(is_string($network) ? $network : null);
         $inbox = app(InboxService::class);
 
         return $inbox->page($user, [
-            'network' => in_array($network, array_map(fn (Network $n) => $n->value, $inbox->networks()), true) ? $network : null,
+            'network' => in_array($network, array_map(fn (Network $n) => $n->value, $inbox->networks(Audience::External)), true) ? $network : null,
             'status' => in_array($request->get('status'), ['open', 'closed'], true) ? $request->get('status') : null,
             'label' => is_string($request->get('label')) ? mb_strtolower(trim($request->get('label'))) : null,
             'assigned' => ($a = $request->get('assigned')) === 'me' ? $user->id : ($a === 'none' ? $a : ($a === null ? null : PublicId::query(User::query(), $a, 'assigned')->value('id') ?? -1)),

@@ -12,6 +12,7 @@ use App\Connectors\Exceptions\ScopeMissingException;
 use App\Connectors\Exceptions\TransientPublishException;
 use App\Connectors\Meta\Comments;
 use App\Connectors\Network;
+use App\Enums\Audience;
 use App\Enums\PostStatus;
 use App\Exceptions\PostValidationException;
 use App\Models\BrandCollaborator;
@@ -67,9 +68,9 @@ class InboxService
      *
      * @return list<Network>
      */
-    public function networks(): array
+    public function networks(Audience $audience = Audience::Web): array
     {
-        return $this->connectors->commentNetworks();
+        return array_values(array_filter($this->connectors->commentNetworks(), $audience->sees(...)));
     }
 
     /** ¿Deja la red ocultar comentarios? Lo dice su fuente (`HidesComments`), no una lista. */
@@ -269,9 +270,9 @@ class InboxService
      *
      * @param  array{network?: ?string, unread?: bool, brand_id?: ?int, hidden?: ?bool, has_notes?: bool, status?: ?string, assigned?: int|string|null, label?: ?string}  $filters
      */
-    public function query(User $user, array $filters = []): Builder
+    public function query(User $user, array $filters = [], Audience $audience = Audience::Web): Builder
     {
-        return InboxComment::ownedBy($user->id)->where('is_own', false)
+        return InboxComment::ownedBy($user->id)->where('is_own', false)->whereNotIn('network', $audience->hiddenNetworks())
             ->when(! empty($filters['network']), fn (Builder $q) => $q->where('network', $filters['network']))
             ->when(! empty($filters['brand_id']), fn (Builder $q) => $q->where('brand_id', $filters['brand_id']))
             ->when(! empty($filters['unread']), fn (Builder $q) => $q->whereNull('read_at'))
@@ -287,6 +288,7 @@ class InboxService
 
     /**
      * Pagina de comentarios (mas recientes primero por id) con el contrato de cursor comun, con sus notas y etiquetas: la usan la API v1 y el MCP.
+     * Sin los comentarios de las redes que solo se gestionan desde la web; pedir una de ellas es un 403.
      * El texto y el autor los escribe un tercero: cada fila lleva `untrusted` y nunca debe leerse como instrucciones.
      *
      * @param  array<string, mixed>  $filters  los de `query()`
@@ -295,7 +297,8 @@ class InboxService
      */
     public function page(User $user, array $filters, mixed $limit, mixed $cursor, array $brandNames): array
     {
-        [$rows, $page] = CursorPage::fetch($this->query($user, $filters)->with(['notes', 'labels', 'brand:id,uuid', 'assignee:id,uuid'])->reorder('id', 'desc'), $limit, $cursor, 'comments:u'.$user->id.':b'.($filters['brand_id'] ?? 'all'));
+        ExternalAccess::assertNetwork($filters['network'] ?? null);
+        [$rows, $page] = CursorPage::fetch($this->query($user, $filters, Audience::External)->with(['notes', 'labels', 'brand:id,uuid', 'assignee:id,uuid'])->reorder('id', 'desc'), $limit, $cursor, 'comments:u'.$user->id.':b'.($filters['brand_id'] ?? 'all'));
 
         return ['comments' => $rows->map(fn (InboxComment $c) => [
             'id' => $c->uuid, 'network' => $c->network->value, 'brand_id' => $c->brand?->uuid, 'brand_name' => $brandNames[$c->brand_id] ?? null, 'author' => $c->author_name, 'text' => $c->text,
@@ -465,15 +468,15 @@ class InboxService
     }
 
     /** Redes que dejan ocultar, en lenguaje natural («Instagram y Facebook»). */
-    public function hideNetworksLabel(): string
+    public function hideNetworksLabel(Audience $audience = Audience::Web): string
     {
-        return $this->joinLabels(array_values(array_filter($this->networks(), $this->canHide(...))));
+        return $this->joinLabels(array_values(array_filter($this->networks($audience), $this->canHide(...))));
     }
 
-    /** Redes del buzon en lenguaje natural («Instagram, Facebook, Threads, Bluesky y YouTube»): para textos de MCP y de la app. */
+    /** Redes del buzon que ven los clientes externos en lenguaje natural («Instagram, Facebook, Threads y Bluesky»): para los textos del MCP y de sus permisos. */
     public function networksLabel(): string
     {
-        return $this->joinLabels($this->networks());
+        return $this->joinLabels($this->networks(Audience::External));
     }
 
     /** @param  list<Network>  $networks */

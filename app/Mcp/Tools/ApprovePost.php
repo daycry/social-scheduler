@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Enums\Audience;
 use App\Mcp\Abilities;
 use App\Models\Post;
 use App\Models\User;
@@ -37,6 +38,6 @@ class ApprovePost extends SchedulerTool
 
         $postId = PublicId::query(Post::withoutUserScope(), $request->get('post_id'), 'post_id')->firstOrFail()->id;
 
-        return $actions->approve($user, $postId, $request->get('signature'));
+        return $actions->approve($user, Audience::External, $postId, $request->get('signature'));
     }
 }

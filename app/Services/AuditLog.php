@@ -5,8 +5,10 @@ namespace App\Services;
 use App\Models\AuditLog as AuditLogEntry;
 use App\Models\Brand;
 use App\Models\User;
+use Closure;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Throwable;
 
 /**
@@ -21,6 +23,25 @@ class AuditLog
     public const DENIED = 'denied';
 
     public const ERROR = 'error';
+
+    /**
+     * Ejecuta una acción de la API cuyo controlador no audita por su cuenta y registra el rechazo (403), que sigue su curso.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $run
+     * @return T
+     */
+    public function rejections(User $user, string $action, string $resource, int $resourceId, ?int $brandId, Closure $run): mixed
+    {
+        try {
+            return $run();
+        } catch (AccessDeniedHttpException $e) {
+            $this->record($user, $action, self::ERROR, $resource, $resourceId, null, 'api', $brandId);
+
+            throw $e;
+        }
+    }
 
     public function record(?User $user, string $action, string $outcome, ?string $resource = null, int|string|null $resourceId = null, ?string $detail = null, string $channel = 'mcp', ?int $brandId = null): void
     {

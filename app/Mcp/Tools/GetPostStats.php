@@ -4,8 +4,8 @@ namespace App\Mcp\Tools;
 
 use App\Analytics\Calculator;
 use App\Analytics\Metric;
+use App\Enums\Audience;
 use App\Mcp\Abilities;
-use App\Models\Post;
 use App\Models\PostMetricSnapshot;
 use App\Models\User;
 use App\Support\PublicId;
@@ -37,16 +37,16 @@ class GetPostStats extends SchedulerTool
 
     protected function run(Request $request, User $user): array
     {
-        /** @var Post $post */
-        $post = $this->owned(Post::class, $user, $request->get('post_id'), 'post_id', 'Publicación');
-        $post->loadMissing('targets');
+        $post = $this->readablePost($user, $request->get('post_id'));
+        $targets = $post->targetsFor(Audience::External);
+        $webOnly = $post->hiddenNetworksFor(Audience::External);
 
-        $latest = PostMetricSnapshot::ownedBy($user->id)->whereIn('post_target_id', $post->targets->pluck('id'))
+        $latest = PostMetricSnapshot::ownedBy($user->id)->whereIn('post_target_id', $targets->pluck('id'))
             ->orderBy('date')->get()->keyBy('post_target_id'); // el ultimo dia sobrescribe
 
         return [
             'id' => $post->uuid,
-            'targets' => $post->targets->map(function ($t) use ($latest) {
+            'targets' => $targets->map(function ($t) use ($latest) {
                 $metrics = Metric::clean($latest[$t->id]->metrics ?? [], Metric::POST);
 
                 return [
@@ -60,6 +60,6 @@ class GetPostStats extends SchedulerTool
                     'as_of' => isset($latest[$t->id]) ? substr((string) $latest[$t->id]->date, 0, 10) : null,
                 ];
             })->values()->all(),
-        ];
+        ] + ($webOnly === [] ? [] : ['web_only_networks' => $webOnly]);
     }
 }

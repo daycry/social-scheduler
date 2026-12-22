@@ -5,6 +5,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed — YouTube on the web only
+
+- MCP, the API, and webhooks no longer read or change YouTube accounts, posts, comments, competitors, or statistics. Anything that includes it returns 403, and `web_only_networks` says what is missing. The web app is unchanged and scheduled posts still publish.
+- Totals, comparisons, and reports requested through MCP or the API are computed without YouTube. The web report list labels those reports «Sin YouTube».
+- The calendar subscription feed (.ics) keeps posts scheduled for YouTube but no longer shows the status YouTube returns.
+- The AI paragraph in the weekly digest receives no YouTube figures. The email still shows them and says so.
+- Pending webhook deliveries with YouTube events are cancelled without being sent.
+- Migration `2026_12_22_180000`: `reports.audience`.
+
 ### Added — Studio bulk design creation
 
 - A pasted table, a CSV file, or a table saved in the brand becomes one design per row and, optionally, one draft post per design with its account, text, and date. The wizard shows previews before creating anything and never publishes. Also available in the API and MCP (`batch_designs`).

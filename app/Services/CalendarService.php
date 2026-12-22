@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Connectors\Network;
+use App\Enums\Audience;
 use App\Enums\PostStatus;
 use App\Models\Brand;
 use App\Models\Post;
@@ -30,28 +31,30 @@ class CalendarService
      * @param  array{view?: ?string, date?: ?string, brand_id?: int|string|null, network?: ?string, status?: ?string, q?: ?string}  $filters
      * @return array<string, mixed>
      */
-    public function build(User $user, array $filters): array
+    public function build(User $user, array $filters, Audience $audience = Audience::Web): array
     {
         ['view' => $view, 'brands' => $brands, 'brand' => $brand, 'network' => $network, 'status' => $status, 'tz' => $tz, 'anchor' => $anchor, 'from' => $from, 'to' => $to] = $this->resolve($user, $filters);
+        ExternalAccess::assertNetwork($network, $audience);
+        $hidden = $audience->hiddenNetworks();
 
-        $query = Post::ownedBy($user->id)
+        $query = Post::ownedBy($user->id)->visibleTo($audience)
             ->whereBetween('scheduled_at', [$from->utc(), $to->utc()->subSecond()])
             ->when($brand, fn ($q) => $q->where('brand_id', $brand->id))
             ->when($network, fn ($q) => $q->whereHas('targets', fn ($t) => $t->withoutGlobalScopes()->where('network', $network->value)))
-            ->when($status, fn ($q) => $q->whereHas('targets', fn ($t) => $t->withoutGlobalScopes()->where('status', $status->value)))
+            ->when($status, fn ($q) => $q->whereHas('targets', fn ($t) => $t->withoutGlobalScopes()->where('status', $status->value)->whereNotIn('network', $hidden)))
             ->when($view === 'list' && ! empty($filters['q']), fn ($q) => $q->where('text', 'like', '%'.addcslashes((string) $filters['q'], '%_\\').'%'))
             ->with(['series', 'targets' => fn ($t) => $t->withoutGlobalScopes()->with(['account' => fn ($a) => $a->withoutGlobalScopes()]), 'brand' => fn ($b) => $b->withoutGlobalScopes()])
             ->orderBy('scheduled_at')->orderBy('id')
             ->limit(self::MAX_ITEMS);
 
-        $items = $query->get()->map(fn (Post $p) => $this->item($p, $tz, $network))->values();
+        $items = $query->get()->map(fn (Post $p) => $this->item($p, $tz, $network, $audience))->values();
 
         // Borradores sin fecha: solo en la lista (no tienen hueco en el calendario).
         $undated = $view === 'list'
-            ? Post::ownedBy($user->id)->whereNull('scheduled_at')
+            ? Post::ownedBy($user->id)->visibleTo($audience)->whereNull('scheduled_at')
                 ->when($brand, fn ($q) => $q->where('brand_id', $brand->id))
                 ->with(['series', 'targets' => fn ($t) => $t->withoutGlobalScopes()->with(['account' => fn ($a) => $a->withoutGlobalScopes()]), 'brand' => fn ($b) => $b->withoutGlobalScopes()])
-                ->latest('id')->limit(100)->get()->map(fn (Post $p) => $this->item($p, $tz, $network))->values()
+                ->latest('id')->limit(100)->get()->map(fn (Post $p) => $this->item($p, $tz, $network, $audience))->values()
             : collect();
 
         return [
@@ -64,7 +67,7 @@ class CalendarService
             'next' => $this->shift($view, $anchor, 1)->format('Y-m-d'),
             'today' => CarbonImmutable::now($tz)->format('Y-m-d'),
             'brands' => $brands->map(fn (Brand $b) => ['id' => $b->uuid, 'name' => $b->name, 'timezone' => $b->timezone])->values()->all(),
-            'networks' => collect(Network::offered())->map(fn (Network $n) => $n->toArray())->values()->all(),
+            'networks' => collect(Network::offered())->filter($audience->sees(...))->map(fn (Network $n) => $n->toArray())->values()->all(),
             'items' => $items->all(),
             'undated' => $undated->all(),
             // Fechas señaladas del rango (T-90): datos propios de `config/marketing_dates.php`, salvo que el usuario las oculte.
@@ -189,10 +192,10 @@ class CalendarService
      * destinos con texto propio), y entonces el primer texto efectivo no vacio de sus destinos. El efectivo se resuelve con la
      * plantilla ya cargada (`text ?? plantilla`) y no con `effectiveText()`, que consultaria el post de cada destino (N+1).
      */
-    public function displayText(Post $post): string
+    public function displayText(Post $post, Audience $audience = Audience::Web): string
     {
         $template = (string) $post->text;
-        $targets = $post->targets;
+        $targets = $post->targetsFor($audience);
         $allOwn = $targets->isNotEmpty() && $targets->every(fn ($t) => trim((string) $t->text) !== '');
 
         if (trim($template) !== '' && ! $allOwn) {
@@ -210,37 +213,41 @@ class CalendarService
     }
 
     /** @return array<string, mixed> */
-    private function item(Post $post, string $tz, ?Network $networkFilter): array
+    private function item(Post $post, string $tz, ?Network $networkFilter, Audience $audience): array
     {
         /** @var Collection<int, PostTarget> $targets */
-        $targets = $post->targets->when($networkFilter, fn ($c) => $c->filter(fn (PostTarget $t) => $t->network === $networkFilter)->values());
-        $editable = ! $post->targets->contains(fn (PostTarget $t) => $t->status->isInFlight() || $t->status->isFinal());
+        $visible = $post->targetsFor($audience);
+        $webOnly = $post->hiddenNetworksFor($audience);
+        $status = $post->statusFor($audience);
+        $targets = $visible->when($networkFilter, fn ($c) => $c->filter(fn (PostTarget $t) => $t->network === $networkFilter)->values());
+        // Lo que incluye una red que solo se gestiona desde la web tampoco se cambia desde fuera.
+        $editable = $webOnly === [] && ! $visible->contains(fn (PostTarget $t) => $t->status->isInFlight() || $t->status->isFinal());
         $local = $post->scheduled_at?->copy()->setTimezone($tz);
 
         return [
             'id' => $post->uuid,
             'brand_id' => $post->brand?->uuid,
             'brand_name' => $post->brand?->name,
-            'text' => mb_substr($this->displayText($post), 0, 140),
+            'text' => mb_substr($this->displayText($post, $audience), 0, 140),
             'has_notes' => trim((string) $post->notes) !== '',
-            'status' => $post->status->value,
-            'status_label' => $post->status->label(),
+            'status' => $status->value,
+            'status_label' => $status->label(),
             'scheduled_at' => $post->scheduled_at?->toIso8601String(),
             'local_date' => $local?->format('Y-m-d'),
             'local_time' => $local?->format('H:i'),
             'local_datetime' => $local?->format('Y-m-d\TH:i'),
             'editable' => $editable,
             // «Publicar ahora» (borradores y programadas con destinos que aun se pueden editar); la accion la valida PostService.
-            'can_publish_now' => $editable && $post->isPublishable() && $post->targets->isNotEmpty() && in_array($post->status, [PostStatus::Draft, PostStatus::Scheduled], true),
+            'can_publish_now' => $editable && $post->isPublishable() && $visible->isNotEmpty() && in_array($status, [PostStatus::Draft, PostStatus::Scheduled], true),
             // T-19: aprobacion, serie, reintento y publicacion manual.
             'approval_status' => $post->approval_status,
             'approval_signature' => $post->approval_signature,
             'series_id' => $post->series?->uuid,
-            'can_retry' => $post->isPublishable() && $post->targets->contains(fn (PostTarget $t) => $t->status === PostStatus::Failed && $t->error_code !== PostService::MEDIA_MISSING),
+            'can_retry' => $webOnly === [] && $post->isPublishable() && $visible->contains(fn (PostTarget $t) => $t->status === PostStatus::Failed && $t->error_code !== PostService::MEDIA_MISSING),
             // Motivo por el que no se puede reintentar (falta un archivo de la media de un destino): la UI lo explica en vez de ocultar el boton.
-            'retry_blocked' => $post->targets->contains(fn (PostTarget $t) => $t->status === PostStatus::Failed && $t->error_code === PostService::MEDIA_MISSING) ? PostService::MEDIA_MISSING_RETRY : null,
-            'has_manual' => $post->targets->contains(fn (PostTarget $t) => $t->manual),
-            'manual_pending' => $post->targets->contains(fn (PostTarget $t) => $t->manual && $t->manual_notified_at !== null && $t->status === PostStatus::Scheduled),
+            'retry_blocked' => $visible->contains(fn (PostTarget $t) => $t->status === PostStatus::Failed && $t->error_code === PostService::MEDIA_MISSING) ? PostService::MEDIA_MISSING_RETRY : null,
+            'has_manual' => $visible->contains(fn (PostTarget $t) => $t->manual),
+            'manual_pending' => $visible->contains(fn (PostTarget $t) => $t->manual && $t->manual_notified_at !== null && $t->status === PostStatus::Scheduled),
             'targets' => $targets->map(fn (PostTarget $t) => [
                 'network' => $t->network->value,
                 'network_label' => $t->network->label(),
@@ -255,6 +262,6 @@ class CalendarService
                 'manual' => (bool) $t->manual,
                 'manual_pending' => $t->manual && $t->manual_notified_at !== null && $t->status === PostStatus::Scheduled,
             ])->values()->all(),
-        ];
+        ] + ($webOnly === [] ? [] : ['web_only_networks' => $webOnly]);
     }
 }

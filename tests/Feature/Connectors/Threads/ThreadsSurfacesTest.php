@@ -189,5 +189,5 @@ test('regresion: las otras redes siguen igual con Threads apagado', function () 
     $ig = collect($data['accounts'])->firstWhere('network', 'instagram');
 
     expect($ig['available'])->toBeTrue()->and($ig['content_types'])->toContain('instagram_image')
-        ->and(Network::offered())->toContain(Network::Instagram)->and(Network::listing())->not->toContain('threads');
+        ->and(Network::offered())->toContain(Network::Instagram)->and(Network::externalListing())->not->toContain('threads');
 });

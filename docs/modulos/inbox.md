@@ -2,6 +2,8 @@
 
 Buzón de los comentarios (Instagram, Facebook, Threads, YouTube y Bluesky; TikTok queda fuera, ver «Cobertura por red») de las publicaciones **propias** ya publicadas: leer, marcar leído, responder y ocultar/mostrar. Sin mensajes directos.
 
+YouTube [solo se gestiona desde la web](mcp.md#redes-que-solo-se-gestionan-desde-la-web): la API y el MCP no listan sus comentarios y responder, anotar o clasificar uno da 403. En un lote, `triage_comments` los devuelve en `rejected` y procesa los demás.
+
 | Pieza | Ruta |
 |---|---|
 | Conector Graph | `app/Connectors/Meta/Comments.php` |

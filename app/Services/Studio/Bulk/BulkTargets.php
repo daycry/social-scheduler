@@ -4,6 +4,7 @@ namespace App\Services\Studio\Bulk;
 
 use App\Connectors\Network;
 use App\Connectors\Pinterest\PinterestPostOptions;
+use App\Enums\Audience;
 use App\Enums\ContentType;
 use App\Models\Brand;
 use App\Models\MediaAsset;
@@ -19,10 +20,14 @@ final class BulkTargets
 {
     public function __construct(private readonly SocialAccountService $accounts, private readonly MediaValidator $validator) {}
 
-    /** @return list<array{id: string, name: string, network: string, network_label: string, active: bool, content_types: list<array{value: string, label: string}>, boards: list<array>}> */
-    public function accounts(User $user, Brand $brand, int $pages): array
+    /**
+     * Cuentas de la marca que ve esa audiencia.
+     *
+     * @return list<array{id: string, name: string, network: string, network_label: string, active: bool, content_types: list<array{value: string, label: string}>, boards: list<array>}>
+     */
+    public function accounts(User $user, Brand $brand, int $pages, Audience $audience): array
     {
-        return $this->accounts->listForBrand($user, $brand)->map(fn (SocialAccount $account) => [
+        return $this->accounts->listForBrand($user, $brand)->filter(fn (SocialAccount $account) => $audience->sees($account->network))->map(fn (SocialAccount $account) => [
             'id' => $account->uuid, 'name' => $account->name, 'network' => $account->network->value, 'network_label' => $account->network->label(), 'active' => $account->isActive(),
             'content_types' => array_map(fn (ContentType $type) => ['value' => $type->value, 'label' => $type->label()], $this->types($account, $pages)),
             'boards' => $account->network === Network::Pinterest ? PinterestPostOptions::capabilities($account)['boards'] : [],

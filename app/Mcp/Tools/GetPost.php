@@ -3,7 +3,6 @@
 namespace App\Mcp\Tools;
 
 use App\Mcp\Abilities;
-use App\Models\Post;
 use App\Models\User;
 use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -34,6 +33,6 @@ class GetPost extends SchedulerTool
 
     protected function run(Request $request, User $user): array
     {
-        return $this->presentPost($this->owned(Post::class, $user, $request->get('post_id'), 'post_id', 'Publicación'));
+        return $this->presentPost($this->readablePost($user, $request->get('post_id')));
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Enums\Audience;
 use App\Mcp\Abilities;
 use App\Models\Post;
 use App\Models\User;
@@ -37,6 +38,6 @@ class RejectPost extends SchedulerTool
 
         $postId = PublicId::query(Post::withoutUserScope(), $request->get('post_id'), 'post_id')->firstOrFail()->id;
 
-        return $actions->reject($user, $postId, $request->get('comment'), $request->get('signature'));
+        return $actions->reject($user, Audience::External, $postId, $request->get('comment'), $request->get('signature'));
     }
 }

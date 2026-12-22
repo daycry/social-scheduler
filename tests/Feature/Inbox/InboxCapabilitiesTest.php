@@ -61,11 +61,11 @@ test('una red nueva con CommentSource aparece en el inbox y en la cobertura sin 
 
 test('las descripciones MCP del buzon se generan del registro y no se desincronizan', function () {
     expect((new TriageComments)->description())->toContain('solo Instagram y Facebook')
-        ->and((new ListComments)->description())->toContain('Instagram, Facebook, Threads, Bluesky y YouTube');
+        ->and((new ListComments)->description())->toContain('Instagram, Facebook, Threads y Bluesky')->not->toContain('YouTube');
 
     app(ConnectorRegistry::class)->registerComments(Network::LinkedIn, new FakeLinkedInComments);
 
-    expect((new ListComments)->description())->toContain('Instagram, Facebook, Threads, Bluesky, YouTube y LinkedIn')
+    expect((new ListComments)->description())->toContain('Instagram, Facebook, Threads, Bluesky y LinkedIn')
         ->and((new TriageComments)->description())->toContain('solo Instagram y Facebook');
 });
 

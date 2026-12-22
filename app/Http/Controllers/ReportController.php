@@ -49,6 +49,7 @@ class ReportController extends Controller
             $reportQuery, $data['limit'] ?? null, $data['cursor'] ?? null,
             'reports:u'.$request->user()->id, 20,
         );
+        $excluded = $this->reports->excluded($request->user(), $rows);
         // Un pending/processing atascado se muestra como fallido (lo marca de verdad `reports:prune`).
         $items = $rows->map(fn (Report $r) => [
             'id' => $r->uuid, 'brand' => $names[$r->brand_id] ?? '—', 'format' => $r->format,
@@ -59,7 +60,7 @@ class ReportController extends Controller
             // Enlace estable: al pulsarlo se genera la URL firmada en ese momento (no caduca en pantalla).
             'download_url' => $r->isReady() ? route('reports.link', $r) : null,
             'deletable' => ! $r->isActive(),
-        ]);
+        ] + (isset($excluded[$r->id]) ? ['excludes' => $excluded[$r->id]] : []));
 
         return Inertia::render('Reports/Index', [
             'brands' => $brands->map(fn (Brand $b) => (['id' => $b->uuid] + $b->only(['name', 'timezone'])))->all(),

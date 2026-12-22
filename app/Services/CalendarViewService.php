@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Connectors\Network;
+use App\Enums\Audience;
 use App\Enums\PostStatus;
 use App\Models\Brand;
 use App\Models\CalendarView;
@@ -19,10 +20,11 @@ class CalendarViewService
     /** Tope de vistas guardadas por usuario (C1: sin él, un cliente podría crearlas sin límite). */
     public const MAX_PER_USER = 50;
 
-    /** Vistas del usuario por nombre. */
-    public function list(User $user): Collection
+    /** Vistas del usuario por nombre; las que filtran por una red que esa audiencia no ve no se ofrecen. */
+    public function list(User $user, Audience $audience = Audience::Web): Collection
     {
-        return CalendarView::ownedBy($user->id)->orderBy('name')->get();
+        return CalendarView::ownedBy($user->id)->orderBy('name')->get()
+            ->reject(fn (CalendarView $v) => in_array($v->filters['network'] ?? null, $audience->hiddenNetworks(), true))->values();
     }
 
     public function default(User $user): ?CalendarView

@@ -2,6 +2,8 @@
 
 Seguimiento de cuentas públicas de terceros y comparativa con la cuenta propia de la marca, **por red**: Instagram (cuentas profesionales, Business Discovery), Bluesky (API pública, sin cuenta propia) y YouTube (Data API, con cuota). La pantalla de Competidores ofrece las redes como chips y cada una muestra solo sus competidores.
 
+YouTube [solo se gestiona desde la web](mcp.md#redes-que-solo-se-gestionan-desde-la-web): `compare_competitors`, `manage_competitor` y su ruta de la API responden 403 si se pide.
+
 | Pieza | Ruta |
 |---|---|
 | Contrato | `app/Connectors/Contracts/CompetitorSource.php` (una fuente por red) y `app/Connectors/CompetitorSources.php` (registro; solo las redes disponibles) |

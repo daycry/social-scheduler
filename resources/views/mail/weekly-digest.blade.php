@@ -4,7 +4,7 @@
     <h1 style="font-size: 18px;">Tu resumen semanal</h1>
     <p>Semana del {{ $period }}, comparada con la anterior.</p>
     @if ($ai)
-        <p style="border-left: 3px solid #1d4ed8; padding-left: 10px;">{{ $ai }}<br><span style="font-size: 12px; color: #4b5563;">Párrafo generado con IA a partir de las cifras de abajo.</span></p>
+        <p style="border-left: 3px solid #1d4ed8; padding-left: 10px;">{{ $ai }}<br><span style="font-size: 12px; color: #4b5563;">Párrafo generado con IA a partir de las cifras de abajo{{ $aiExcludes === '' ? '' : ', sin contar las de '.$aiExcludes }}.</span></p>
     @endif
     @foreach ($brands as $brand)
         <h2 style="font-size: 16px; margin-top: 24px;">{{ $brand['name'] }}</h2>

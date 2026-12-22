@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\Audience;
 use App\Enums\ContentType;
 use App\Enums\PostStatus;
 use App\Exceptions\PostValidationException;
@@ -96,13 +97,17 @@ class AutolistService
     }
 
     /**
-     * Autolistas del usuario por nombre (opcionalmente de una marca), con su cola cargada.
+     * Autolistas del usuario por nombre (opcionalmente de una marca), con su cola cargada. Las que solo publican en redes que esa audiencia
+     * no ve se descartan en la consulta, para que las paginas salgan completas; hay `MAX_PER_USER` como mucho.
      *
      * @return Builder<Autolist>
      */
-    public function query(User $user, ?int $brandId = null): Builder
+    public function query(User $user, ?int $brandId = null, Audience $audience = Audience::Web): Builder
     {
-        return Autolist::ownedBy($user->id)->when($brandId, fn (Builder $q) => $q->where('brand_id', $brandId))
+        $hidden = $audience === Audience::Web ? [] : Autolist::ownedBy($user->id)->get(['id', 'targets'])
+            ->reject(fn (Autolist $l) => $audience->seesAny(ExternalAccess::networksOf($l->targets)))->modelKeys();
+
+        return Autolist::ownedBy($user->id)->whereNotIn('id', $hidden)->when($brandId, fn (Builder $q) => $q->where('brand_id', $brandId))
             ->with(['brand:id,uuid', 'items.template:id,name,text'])->orderBy('name')->orderBy('id');
     }
 
@@ -111,12 +116,14 @@ class AutolistService
      *
      * @return array<string, mixed>
      */
-    public function present(Autolist $l): array
+    public function present(Autolist $l, Audience $audience = Audience::Web): array
     {
         $l->loadMissing(['brand:id,uuid', 'items.template:id,name,text']);
         $next = $this->following($l, $l->items->reject(fn (AutolistItem $i) => $i->isEmpty()));
+        $targets = array_values(array_filter($l->targets, fn (array $t) => $audience->hiddenAmong(ExternalAccess::networksOf([$t])) === []));
+        $webOnly = $audience->hiddenAmong(ExternalAccess::networksOf($l->targets));
         $targetUuids = SocialAccount::ownedBy($l->user_id)->where('brand_id', $l->brand_id)
-            ->whereIn('id', array_column($l->targets, 'account_id'))->pluck('uuid', 'id');
+            ->whereIn('id', array_column($targets, 'account_id'))->pluck('uuid', 'id');
 
         return [
             'id' => $l->uuid,
@@ -125,14 +132,15 @@ class AutolistService
             'active' => $l->active,
             'recycle' => $l->recycle,
             'slots' => $l->slots,
-            'targets' => array_map(fn ($target) => ['account_id' => $targetUuids[$target['account_id']] ?? null] + $target, $l->targets),
+            'targets' => array_map(fn ($target) => ['account_id' => $targetUuids[$target['account_id']] ?? null] + $target, $targets),
             'next_item_id' => $next?->uuid,
             'last_generated_at' => $l->last_generated_at?->toIso8601String(),
             'rss_url' => $l->rss_url,
             'rss_checked_at' => $l->rss_checked_at?->toIso8601String(),
             'rss_error' => $l->rss_error,
-            'last_error' => $l->last_error,
-            'skipped' => AutolistSlot::withoutUserScope()->where('autolist_id', $l->id)->whereNotNull('skipped_reason')
+            // Los motivos pueden ser de una red que esa audiencia no ve.
+            'last_error' => $webOnly === [] ? $l->last_error : null,
+            'skipped' => $webOnly !== [] ? [] : AutolistSlot::withoutUserScope()->where('autolist_id', $l->id)->whereNotNull('skipped_reason')
                 ->where('slot_at', '>=', now()->subDays(self::SKIPPED_VISIBLE_DAYS))->orderByDesc('slot_at')->limit(self::SKIPPED_VISIBLE)->get()
                 ->map(fn (AutolistSlot $s) => ['at' => $s->slot_at->toIso8601String(), 'reason' => $s->skipped_reason])->all(),
             'items' => $l->items->map(fn (AutolistItem $i) => [
@@ -141,7 +149,7 @@ class AutolistService
                 'is_template' => $i->post_template_id !== null,
                 'times_used' => $i->times_used,
             ])->values()->all(),
-        ];
+        ] + ($webOnly === [] ? [] : ['web_only_networks' => $webOnly]);
     }
 
     /**

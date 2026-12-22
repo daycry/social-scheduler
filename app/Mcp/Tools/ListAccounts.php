@@ -3,7 +3,6 @@
 namespace App\Mcp\Tools;
 
 use App\Mcp\Abilities;
-use App\Models\SocialAccount;
 use App\Models\User;
 use App\Services\AccountPresenter;
 use App\Services\SocialAccountService;
@@ -14,7 +13,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('list_accounts')]
-#[Description('Lista las cuentas conectadas de una marca y los tipos de contenido (content_type) que admite cada una. Nunca expone tokens de las redes.')]
+#[Description('Lista las cuentas conectadas de una marca y los tipos de contenido (content_type) que admite cada una. Nunca expone tokens de las redes. web_only_networks aparece si la marca tiene además cuentas que solo se gestionan desde la web.')]
 #[IsReadOnly]
 class ListAccounts extends SchedulerTool
 {
@@ -37,7 +36,6 @@ class ListAccounts extends SchedulerTool
     {
         $brand = $this->brandFrom($request, $user);
 
-        return ['brand_id' => $brand->uuid, 'brand_name' => $brand->name, 'accounts' => app(SocialAccountService::class)->listForBrand($user, $brand)
-            ->map(fn (SocialAccount $a) => app(AccountPresenter::class)->present($a))->values()->all()];
+        return ['brand_id' => $brand->uuid, 'brand_name' => $brand->name] + app(AccountPresenter::class)->listing(app(SocialAccountService::class)->listForBrand($user, $brand));
     }
 }

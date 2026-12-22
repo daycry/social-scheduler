@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Enums\Audience;
 use App\Mcp\Abilities;
 use App\Models\Studio\Design;
 use App\Models\Studio\StudioBulkRun;
@@ -105,13 +106,13 @@ class BatchDesigns extends SchedulerTool
         if (in_array($action, ['slots', 'preview', 'create'], true)) {
             $design = $this->owned(Design::class, $user, $request->get('design_id'), 'design_id', 'Diseño', masculine: true);
             if ($action === 'create') {
-                $result = $runs->create($user, $design, $request->validate(BulkInput::createRules()));
+                $result = $runs->create($user, $design, $request->validate(BulkInput::createRules()), Audience::External);
 
                 return $runs->present($user, $result['run']) + ['created' => $result['created']];
             }
 
             // Los documentos resueltos son para dibujarlos en la web: aquí bastan los datos, los problemas y las cuentas.
-            return Arr::except($runs->preview($user, $design, $action === 'slots' ? [] : $request->validate(BulkInput::previewRules()), $user->tokenCan(Abilities::BRANDS_READ)), ['previews', 'assets']);
+            return Arr::except($runs->preview($user, $design, $action === 'slots' ? [] : $request->validate(BulkInput::previewRules()), Audience::External, $user->tokenCan(Abilities::BRANDS_READ)), ['previews', 'assets']);
         }
 
         $run = $this->owned(StudioBulkRun::class, $user, $request->get('run_id'), 'run_id', 'Lote', masculine: true);

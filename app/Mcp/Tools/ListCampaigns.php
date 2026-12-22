@@ -2,11 +2,13 @@
 
 namespace App\Mcp\Tools;
 
+use App\Enums\Audience;
 use App\Mcp\Abilities;
 use App\Models\Brand;
 use App\Models\Campaign;
 use App\Models\User;
 use App\Services\CampaignService;
+use App\Services\ExternalAccess;
 use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
@@ -39,7 +41,7 @@ class ListCampaigns extends SchedulerTool
         $brand = $this->owned(Brand::class, $user, $request->get('brand_id'), 'brand_id', 'Marca');
         $service = app(CampaignService::class);
 
-        return ['campaigns' => $service->listForBrand($user, $brand->id)
-            ->map(fn (Campaign $c) => $service->toArray($c))->values()->all()];
+        return ['campaigns' => $service->listForBrand($user, $brand->id, audience: Audience::External)
+            ->map(fn (Campaign $c) => $service->toArray($c))->values()->all()] + ExternalAccess::notice($user, $brand);
     }
 }

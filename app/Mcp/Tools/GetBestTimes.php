@@ -6,6 +6,7 @@ use App\Connectors\Network;
 use App\Mcp\Abilities;
 use App\Models\User;
 use App\Services\BestTimesService;
+use App\Services\ExternalAccess;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use InvalidArgumentException;
 use Laravel\Mcp\Request;
@@ -32,7 +33,7 @@ class GetBestTimes extends SchedulerTool
     {
         return [
             ...$this->brandSchema($schema, 'Marca (obligatoria)'),
-            'network' => $schema->string()->enum(Network::availableValues())->description(Network::listing())->required(),
+            'network' => $schema->string()->enum(Network::externalValues())->description(Network::externalListing())->required(),
             'days' => $schema->integer()->description('Ventana en días (7-365; por defecto 90)'),
         ];
     }
@@ -41,6 +42,7 @@ class GetBestTimes extends SchedulerTool
     {
         $brand = $this->brandFrom($request, $user);
         $network = Network::tryFrom((string) $request->get('network')) ?? throw new InvalidArgumentException('Red no válida.');
+        ExternalAccess::assertNetwork($network);
         $days = $request->get('days');
 
         return app(BestTimesService::class)->heatmap($user, $brand, $network, is_numeric($days) ? (int) $days : null);

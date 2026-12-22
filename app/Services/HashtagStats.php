@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Connectors\Network;
+use App\Enums\Audience;
 use App\Enums\PostStatus;
 use App\Models\Brand;
 use App\Models\Post;
@@ -26,20 +27,21 @@ class HashtagStats
     /**
      * @return array{brand_id: int, network: ?string, available: bool, reason: ?string, min_uses: int, posts: int, average: ?float, tags: list<array{tag: string, uses: int, avg_interactions: float, lift_pct: ?float}>}
      */
-    public function suggest(User $user, Brand $brand, ?Network $network = null): array
+    public function suggest(User $user, Brand $brand, ?Network $network = null, Audience $audience = Audience::Web): array
     {
+        ExternalAccess::assertNetwork($network, $audience);
         $ttl = (int) config('social.hashtags.cache_minutes', 60);
         if ($ttl <= 0) {
-            return $this->compute($user, $brand, $network);
+            return $this->compute($user, $brand, $network, $audience);
         }
 
-        $key = sprintf('hashtags:%d:%d:%s', $user->id, $brand->id, $network?->value ?? 'all');
+        $key = sprintf('hashtags:%s:%d:%d:%s', $audience->value, $user->id, $brand->id, $network?->value ?? 'all');
 
-        return Cache::remember($key, now()->addMinutes($ttl), fn () => $this->compute($user, $brand, $network));
+        return Cache::remember($key, now()->addMinutes($ttl), fn () => $this->compute($user, $brand, $network, $audience));
     }
 
     /** @return array<string, mixed> */
-    private function compute(User $user, Brand $brand, ?Network $network): array
+    private function compute(User $user, Brand $brand, ?Network $network, Audience $audience): array
     {
         $min = max(1, (int) config('social.hashtags.min_uses', 2));
         $limit = max(1, (int) config('social.hashtags.limit', 15));
@@ -50,6 +52,7 @@ class HashtagStats
             ->whereNotNull('published_at')
             ->where('published_at', '>=', now()->subDays($days))
             ->whereIn('post_id', Post::ownedBy($user->id)->where('brand_id', $brand->id)->select('id'))
+            ->whereNotIn('network', $audience->hiddenNetworks())
             ->when($network, fn ($q) => $q->where('network', $network->value));
 
         $targets = (clone $base)->orderBy('id')->get(['id', 'post_id', 'text']);

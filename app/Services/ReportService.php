@@ -6,6 +6,7 @@ use App\Analytics\Calculator;
 use App\Analytics\Metric;
 use App\Analytics\Period;
 use App\Connectors\Network;
+use App\Enums\Audience;
 use App\Enums\PostStatus;
 use App\Jobs\GenerateReport;
 use App\Models\AccountSnapshot;
@@ -21,6 +22,7 @@ use App\Services\Reports\ReportBlocks;
 use App\Services\Reports\TooManyActiveReports;
 use App\Support\CsvWriter;
 use App\Support\Ownership;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -51,7 +53,7 @@ class ReportService
 
     /**
      * Pide un informe (API v1 y MCP): valida el rango, la comparacion y los bloques (directos o los de una plantilla ya resuelta por el llamante,
-     * que decide como responde un recurso ajeno) y lo encola. Devuelve su estado inicial, como `status()`.
+     * que decide como responde un recurso ajeno) y lo encola SIN las redes que solo se gestionan desde la web. Devuelve su estado inicial, como `status()`.
      *
      * @param  array{format?: mixed, from?: mixed, to?: mixed, compare?: mixed, blocks?: mixed}  $input
      * @return array<string, mixed>
@@ -75,22 +77,24 @@ class ReportService
         $blocks = $template !== null ? ReportBlocks::normalize($template->blocks) : (($input['blocks'] ?? null) !== null ? ReportBlocks::normalize($input['blocks']) : null);
 
         // Limite de informes en curso atomico (transaccion + bloqueo del usuario) dentro de `enqueue()`.
-        [$report] = $this->enqueue($user, $brand, [(string) ($input['format'] ?? '')], $period, $compare, $blocks);
+        [$report] = $this->enqueue($user, $brand, [(string) ($input['format'] ?? '')], $period, $compare, $blocks, audience: Audience::External);
 
         return [
             'id' => $report->uuid, 'status' => $report->status, 'brand_id' => $brand->uuid, 'brand_name' => $brand->name, 'format' => $report->format,
             'from' => $period->toArray()['from'], 'to' => $period->toArray()['to'],
             'blocks' => $report->blocks === null ? null : array_column($report->blocks, 'type'),
-        ];
+        ] + ExternalAccess::notice($user, $brand);
     }
 
     /**
-     * Estado de un informe y, si esta listo, su URL firmada de descarga (no exige sesion y caduca en unos minutos).
+     * Estado de un informe para la API v1 y el MCP y, si esta listo, su URL firmada de descarga (no exige sesion y caduca en unos minutos).
+     * Un informe de la web que incluye redes que solo se gestionan desde ella es un 403.
      *
      * @return array<string, mixed>
      */
     public function status(Report $report): array
     {
+        ExternalAccess::assertReport($report);
         $minutes = (int) config('reports.download_minutes', 5);
         $report->loadMissing('brand:id,uuid,name');
 
@@ -107,7 +111,22 @@ class ReportService
             'error' => $report->error,
             'download_url' => $report->isReady() ? $report->signedDownloadUrl() : null,
             'download_expires_in_minutes' => $report->isReady() ? $minutes : null,
-        ];
+        ] + ($report->audience === Audience::External && $report->brand !== null ? ExternalAccess::notice($report->user, $report->brand) : []);
+    }
+
+    /**
+     * Redes de la marca que faltan en cada informe pedido desde fuera de la web, para distinguirlo en la lista.
+     *
+     * @param  Collection<int, Report>  $reports
+     * @return array<int, string> nombres por id de informe; no están los informes completos
+     */
+    public function excluded(User $user, Collection $reports): array
+    {
+        $reports = $reports->filter(fn (Report $r) => $r->audience !== Audience::Web);
+        $networks = SocialAccount::ownedBy($user->id)->whereIn('brand_id', $reports->pluck('brand_id')->unique())->get(['brand_id', 'network'])->groupBy('brand_id');
+
+        return $reports->mapWithKeys(fn (Report $r) => [$r->id => collect($r->audience->hiddenAmong($networks->get($r->brand_id, collect())->pluck('network')))
+            ->map(fn (string $network) => Network::from($network)->label())->join(', ', ' y ')])->filter()->all();
     }
 
     /**
@@ -120,12 +139,12 @@ class ReportService
      *
      * @throws TooManyActiveReports
      */
-    public function enqueue(User $user, Brand $brand, array $formats, Period $period, string $compare = 'none', ?array $blocks = null, ?int $scheduleId = null): array
+    public function enqueue(User $user, Brand $brand, array $formats, Period $period, string $compare = 'none', ?array $blocks = null, ?int $scheduleId = null, Audience $audience = Audience::Web): array
     {
         $formats = array_values(array_unique($formats));
         $max = (int) config('reports.max_active', 5);
 
-        $reports = DB::transaction(function () use ($user, $brand, $formats, $period, $compare, $max, $blocks, $scheduleId) {
+        $reports = DB::transaction(function () use ($user, $brand, $formats, $period, $compare, $max, $blocks, $scheduleId, $audience) {
             User::query()->whereKey($user->id)->lockForUpdate()->first(); // serializa las altas del mismo usuario
 
             $active = Report::ownedBy($user->id)->active()->count();
@@ -134,7 +153,7 @@ class ReportService
                 throw new TooManyActiveReports;
             }
 
-            return array_map(fn (string $format) => $this->create($user, $brand, $format, $period, $compare, $blocks, $scheduleId), $formats);
+            return array_map(fn (string $format) => $this->create($user, $brand, $format, $period, $compare, $blocks, $scheduleId, $audience), $formats);
         });
 
         foreach ($reports as $report) {
@@ -145,7 +164,7 @@ class ReportService
     }
 
     /** Crea el registro pendiente (la generacion la hace el job `GenerateReport` en la cola `reports`). */
-    public function create(User $user, Brand $brand, string $format, Period $period, string $compare = 'none', ?array $blocks = null, ?int $scheduleId = null): Report
+    public function create(User $user, Brand $brand, string $format, Period $period, string $compare = 'none', ?array $blocks = null, ?int $scheduleId = null, Audience $audience = Audience::Web): Report
     {
         if (! Ownership::matches($brand, $user)) {
             throw new InvalidArgumentException('La marca no pertenece al usuario.');
@@ -165,7 +184,7 @@ class ReportService
             'user_id' => $user->id, 'brand_id' => $brand->id, 'format' => $format,
             'from' => $period->from->format('Y-m-d'), 'to' => $period->to->format('Y-m-d'),
             'compare' => $compare, 'status' => Report::STATUS_PENDING,
-            'blocks' => $format === 'pdf' ? $blocks : null, 'schedule_id' => $scheduleId,
+            'blocks' => $format === 'pdf' ? $blocks : null, 'schedule_id' => $scheduleId, 'audience' => $audience,
         ]);
     }
 
@@ -191,7 +210,7 @@ class ReportService
                 if ($ads !== null && $this->ads->source($user, $brand)?->id !== $adsSource) {
                     throw new RuntimeException('La conexión de Meta Ads cambió mientras se generaba el informe.');
                 }
-                $data = $this->dataset($user, $brand, $period, $comparison, $blocks, $ads);
+                $data = $this->dataset($user, $brand, $period, $comparison, $blocks, $ads, $report->audience);
                 $sources = $this->reportSources($user, $brand, $report, $period, $comparison, $data);
                 // Las lecturas del dataset comparten snapshot. Antes de registrar sus fuentes, contrasta la generación vigente.
                 $current = ArtifactAccountSources::generations($user->id, $brand->id, lock: true);
@@ -288,9 +307,10 @@ class ReportService
      * @param  ?array<string, mixed>  $ads  bloque de anuncios ya pedido a Meta; sin el, se pide aqui
      * @return array<string, mixed>
      */
-    public function dataset(User $user, Brand $brand, Period $period, ?Period $compare = null, ?array $blocks = null, ?array $ads = null): array
+    public function dataset(User $user, Brand $brand, Period $period, ?Period $compare = null, ?array $blocks = null, ?array $ads = null, Audience $audience = Audience::Web): array
     {
-        $summary = $this->analytics->summary($user, $brand, $period, $compare);
+        // El resumen decide las redes de todo el informe: sus totales, el desglose y las publicaciones destacadas.
+        $summary = $this->analytics->summary($user, $brand, $period, $compare, audience: $audience);
         $top = $this->topPosts($user, $brand, $period, max(1, (int) config('reports.top_posts', 5)));
         $networks = [];
         $notes = [];

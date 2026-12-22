@@ -2,6 +2,7 @@
 
 namespace App\Services\Studio\Bulk;
 
+use App\Enums\Audience;
 use App\Jobs\Studio\AdvanceStudioBulkRun;
 use App\Models\Brand;
 use App\Models\Studio\Design;
@@ -9,6 +10,7 @@ use App\Models\Studio\DesignExport;
 use App\Models\Studio\StudioBulkItem;
 use App\Models\Studio\StudioBulkRun;
 use App\Models\User;
+use App\Services\ExternalAccess;
 use App\Services\Studio\StudioAssets;
 use App\Services\Studio\StudioCollab;
 use App\Services\Studio\StudioDesignConflict;
@@ -45,7 +47,7 @@ final class BulkRuns
         $props = $editor->brandProps($user, $brand);
 
         return ['brand' => $props['brand'], 'fonts' => collect($props['fonts'])->merge($this->fonts->neededFor($user, $brand, $design->document))->unique('id')->values()->all(),
-            'limits' => ['rows' => BulkTable::maxRows(), 'columns' => BulkTable::MAX_COLUMNS]] + $this->preview($user, $design, []);
+            'limits' => ['rows' => BulkTable::maxRows(), 'columns' => BulkTable::MAX_COLUMNS]] + $this->preview($user, $design, [], Audience::Web);
     }
 
     /**
@@ -54,12 +56,13 @@ final class BulkRuns
      * @param  array<string, mixed>  $data  validado con `BulkInput::previewRules()`
      * @param  bool  $withAccounts  una credencial de la API o del MCP solo ve las cuentas conectadas con `brands:read`
      */
-    public function preview(User $user, Design $design, array $data, bool $withAccounts = true): array
+    public function preview(User $user, Design $design, array $data, Audience $audience, bool $withAccounts = true): array
     {
         [$design, $brand] = $this->source($user, $design, $data);
+        $this->ensureReachable($user, $data, $audience);
         $slots = BulkSlots::of($design->document);
         $result = ['design' => ['id' => $design->uuid, 'name' => $design->name, 'revision' => $design->revision, 'pages' => count($design->document['pages'])],
-            'slots' => $slots] + ($withAccounts ? ['accounts' => $this->targets->accounts($user, $brand, count($design->document['pages']))] : []);
+            'slots' => $slots] + ($withAccounts ? ['accounts' => $this->targets->accounts($user, $brand, count($design->document['pages']), $audience)] : []);
         if (! isset($data['source'])) {
             return $result;
         }
@@ -83,7 +86,7 @@ final class BulkRuns
      * @param  array<string, mixed>  $data  validado con `BulkInput::createRules()`
      * @return array{run: StudioBulkRun, created: bool}
      */
-    public function create(User $user, Design $design, array $data): array
+    public function create(User $user, Design $design, array $data, Audience $audience): array
     {
         $hash = hash('sha256', json_encode([$design->id, self::canonical($data)], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION));
         // La repetición se resuelve antes de comprobar nada: el diseño, la tabla o las fechas pueden haber cambiado desde la primera vez.
@@ -93,6 +96,7 @@ final class BulkRuns
         }
 
         [$design, $brand] = $this->source($user, $design, $data);
+        $this->ensureReachable($user, $data, $audience);
         $table = BulkTable::from($user, $brand->id, $data['source']);
         $mapping = BulkInput::mapping($data['mapping']);
         $publication = BulkInput::publication($data['publication'] ?? null);
@@ -277,6 +281,12 @@ final class BulkRuns
         BulkPlanner::ensureSupported($design->document);
 
         return [$design, Brand::ownedBy($user->id)->findOrFail($design->brand_id)];
+    }
+
+    /** Un cliente externo no crea borradores en cuentas que solo se gestionan desde la web. */
+    private function ensureReachable(User $user, array $data, Audience $audience): void
+    {
+        ExternalAccess::assertAccounts($user, array_column($data['publication']['targets'] ?? [], 'account_id'), $audience);
     }
 
     private function repeated(User $user, string $key, string $hash): ?StudioBulkRun

@@ -6,6 +6,7 @@ use App\Connectors\Meta\Instagram\InstagramAudio;
 use App\Mcp\Abilities;
 use App\Models\SocialAccount;
 use App\Models\User;
+use App\Services\ExternalAccess;
 use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
@@ -35,6 +36,7 @@ class GetInstagramAudio extends SchedulerTool
     {
         $data = $request->validate(['account_id' => ['required', PublicId::FORMAT], 'audio_id' => ['required', 'string', 'regex:/^[0-9]{1,40}$/D']]);
         $account = $this->owned(SocialAccount::class, $user, $data['account_id'], 'account_id', 'Cuenta');
+        ExternalAccess::assertNetwork($account->network);
 
         return ['account_id' => $account->uuid, 'track' => app(InstagramAudio::class)->get($account, $data['audio_id'])];
     }

@@ -15,7 +15,7 @@ use Illuminate\Mail\Mailables\Headers;
 class WeeklyDigest extends Mailable
 {
     /**
-     * @param  array{period: array{from: string, to: string, label: string}, brands: list<array<string, mixed>>, ai: ?string}  $digest
+     * @param  array{period: array{from: string, to: string, label: string}, brands: list<array<string, mixed>>, ai: ?string, ai_excludes: list<string>}  $digest
      */
     public function __construct(
         public readonly array $digest,
@@ -39,6 +39,7 @@ class WeeklyDigest extends Mailable
     {
         $with = [
             'period' => $this->digest['period']['label'], 'brands' => $this->digest['brands'], 'ai' => $this->digest['ai'],
+            'aiExcludes' => implode(', ', $this->digest['ai_excludes']),
             'unsubscribeUrl' => $this->unsubscribeUrl, 'preferencesUrl' => $this->preferencesUrl, 'dashboardUrl' => $this->dashboardUrl,
         ];
 

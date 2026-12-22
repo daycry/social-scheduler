@@ -16,6 +16,8 @@ Hay un máximo predeterminado de **20 suscripciones por usuario**, entre todas s
 
 ## Eventos y cuerpo
 
+Los destinos y comentarios de YouTube no generan eventos: esa red solo se gestiona en la web. Una entrega pendiente que lo incluya se cancela sin enviarse.
+
 | Evento | Cuándo se genera | Campos de `data` |
 |---|---|---|
 | `post.published` | Un destino propio cambia a publicada | `post_id`, `target_id`, `network`, `status` |

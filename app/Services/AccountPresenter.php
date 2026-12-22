@@ -9,14 +9,30 @@ use App\Connectors\Meta\Instagram\InstagramAudio;
 use App\Connectors\Meta\Instagram\InstagramPostOptions;
 use App\Connectors\Network;
 use App\Connectors\Pinterest\PinterestPostOptions;
+use App\Enums\Audience;
 use App\Enums\ContentType;
 use App\Models\SocialAccount;
+use Illuminate\Support\Collection;
 
 /** Representacion unica de una cuenta conectada para la API v1 y el MCP: sus capacidades y los tipos de contenido que admite. Nunca expone tokens. */
 class AccountPresenter
 {
+    /**
+     * Cuentas de una marca que ven los clientes externos. `web_only_networks` avisa de que tiene otras que solo se gestionan desde la web.
+     *
+     * @param  Collection<int, SocialAccount>  $accounts
+     * @return array{accounts: list<array<string, mixed>>, web_only_networks?: list<string>}
+     */
+    public function listing(Collection $accounts): array
+    {
+        $webOnly = Audience::External->hiddenAmong($accounts->pluck('network'));
+
+        return ['accounts' => $accounts->filter(fn (SocialAccount $a) => Audience::External->sees($a->network))->map($this->present(...))->values()->all()]
+            + ($webOnly === [] ? [] : ['web_only_networks' => $webOnly]);
+    }
+
     /** @return array<string, mixed> */
-    public function present(SocialAccount $a): array
+    private function present(SocialAccount $a): array
     {
         $network = $a->network instanceof Network ? $a->network : Network::from($a->network);
 

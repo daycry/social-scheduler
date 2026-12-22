@@ -102,8 +102,9 @@ test('ComposerPresets: un usuario no lee ni escribe los presets de una marca aje
 
 test('ComposerPresets: el MCP no escribe presets', function () {
     $key = $this->mcpKey($this->user);
+    $tiktok = SocialAccount::factory()->for($this->user)->create(['brand_id' => $this->brandA->id, 'network' => Network::TikTok, 'meta' => ['direct_post' => true]]);
     [$err] = $this->callTool($key, 'create_post', ['brand_id' => $this->brandA->uuid, 'text' => 'Hola', 'schedule' => false, 'media_ids' => [$this->video->uuid], 'targets' => [
-        ['account_id' => $this->ytA->uuid, 'content_type' => 'youtube_video', 'options' => ['notify_subscribers' => false]],
+        ['account_id' => $tiktok->uuid, 'content_type' => 'tiktok_video', 'options' => ['privacy_level' => 'SELF_ONLY', 'disable_duet' => true]],
     ]]);
 
     expect($err)->toBeFalse()->and(Post::withoutUserScope()->count())->toBe(1)->and(ComposerPreset::withoutUserScope()->count())->toBe(0);

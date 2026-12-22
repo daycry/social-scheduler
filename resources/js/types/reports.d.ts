@@ -52,6 +52,8 @@ export interface ReportRow {
     created_at: string | null;
     download_url: string | null;
     deletable: boolean;
+    /** Redes de la marca que no incluye, porque se pidió fuera de la web. */
+    excludes?: string;
 }
 
 interface Competitor {

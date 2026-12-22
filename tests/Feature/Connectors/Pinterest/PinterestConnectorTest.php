@@ -118,7 +118,7 @@ test('un refresh revocado pide reconectar', function () {
 test('sin credenciales de la app la red no se ofrece', function () {
     config(['services.pinterest.client_id' => '']);
 
-    expect(Network::Pinterest->isAvailable())->toBeFalse()->and(Network::availableValues())->not->toContain('pinterest');
+    expect(Network::Pinterest->isAvailable())->toBeFalse()->and(Network::externalValues())->not->toContain('pinterest');
 });
 
 test('un pin de imagen lleva tablero, titulo derivado, descripcion, enlace y alt', function () {

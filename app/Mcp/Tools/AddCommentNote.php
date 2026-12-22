@@ -6,6 +6,7 @@ use App\Mcp\Abilities;
 use App\Models\InboxComment;
 use App\Models\InboxCommentNote;
 use App\Models\User;
+use App\Services\ExternalAccess;
 use App\Services\InboxNoteService;
 use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -43,6 +44,7 @@ class AddCommentNote extends SchedulerTool
         ]);
         /** @var InboxComment $comment */
         $comment = $this->owned(InboxComment::class, $user, $data['comment_id'], 'comment_id', 'Comentario', masculine: true);
+        ExternalAccess::assertNetwork($comment->network);
 
         // La auditoria registra la herramienta y el comentario, nunca el contenido de la nota.
         $note = app(InboxNoteService::class)->add($user, $comment, $data['body']);

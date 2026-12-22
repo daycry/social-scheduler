@@ -140,16 +140,25 @@ enum Network: string
         };
     }
 
-    /** @return list<string> Valores de las redes disponibles en esta instalacion (para los esquemas MCP). */
-    public static function availableValues(): array
+    /**
+     * ¿Solo se gestiona desde la web? Sus datos no salen por el MCP, la API, los webhooks ni la IA, y desde ahí tampoco se actúa sobre ella.
+     * Es la única regla: quien la aplica pregunta aquí o a `App\Enums\Audience`.
+     */
+    public function isWebOnly(): bool
     {
-        return array_values(array_map(fn (self $n) => $n->value, array_filter(self::cases(), fn (self $n) => $n->isAvailable())));
+        return $this === self::YouTube;
     }
 
-    /** Descripcion para el MCP y la IA: «instagram, facebook, youtube o tiktok» (solo las redes disponibles en esta instalacion). */
-    public static function listing(): string
+    /** @return list<string> Valores de las redes disponibles en esta instalacion que admiten los clientes externos (para los esquemas MCP). */
+    public static function externalValues(): array
     {
-        $values = array_map(fn (self $n) => $n->value, array_values(array_filter(self::cases(), fn (self $n) => $n->isAvailable())));
+        return array_values(array_map(fn (self $n) => $n->value, array_filter(self::cases(), fn (self $n) => $n->isAvailable() && ! $n->isWebOnly())));
+    }
+
+    /** Descripcion para el MCP: «instagram, facebook o tiktok» (las mismas redes que `externalValues()`). */
+    public static function externalListing(): string
+    {
+        $values = self::externalValues();
         $last = array_pop($values);
 
         return $values ? implode(', ', $values).' o '.$last : $last;

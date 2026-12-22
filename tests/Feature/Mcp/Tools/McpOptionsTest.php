@@ -40,10 +40,11 @@ function moTt(array $options): array
     return ['account_id' => test()->tt->uuid, 'content_type' => 'tiktok_video', 'options' => $options];
 }
 
-test('McpOptions: create_post acepta las opciones de YouTube y get_post las devuelve', function () {
-    $options = ['category_id' => '27', 'tags' => ['uno', 'dos'], 'made_for_kids' => false, 'notify_subscribers' => false, 'contains_synthetic_media' => true];
+test('McpOptions: create_post acepta las opciones de la red y get_post las devuelve', function () {
+    $this->tt->forceFill(['meta' => ['direct_post' => true]])->save();
+    $options = ['privacy_level' => 'PUBLIC_TO_EVERYONE', 'disable_duet' => true, 'disable_comment' => false];
 
-    [$err, $created] = $this->callTool($this->key, 'create_post', moArgs([moYt($options)]));
+    [$err, $created] = $this->callTool($this->key, 'create_post', moArgs([moTt($options)]));
     [$err2, $post] = $this->callTool($this->key, 'get_post', ['post_id' => $created['id']]);
 
     expect($err)->toBeFalse()->and($err2)->toBeFalse()
@@ -52,11 +53,18 @@ test('McpOptions: create_post acepta las opciones de YouTube y get_post las devu
 });
 
 test('McpOptions: una opcion con forma invalida da error de validacion, igual que en la web', function () {
-    [$err, $msg] = $this->callTool($this->key, 'create_post', moArgs([moYt(['category_id' => 'abc'])]));
-    expect($err)->toBeTrue()->and(json_encode($msg))->toContain('category_id');
+    $this->tt->forceFill(['meta' => ['direct_post' => true]])->save();
+    [$err, $msg] = $this->callTool($this->key, 'create_post', moArgs([moTt(['privacy_level' => 'abc'])]));
+    expect($err)->toBeTrue()->and(json_encode($msg))->toContain('privacy_level');
 
-    [$err, $msg] = $this->callTool($this->key, 'create_post', moArgs([moYt(['notify_subscribers' => 'quizas'])]));
-    expect($err)->toBeTrue();
+    [$err, $msg] = $this->callTool($this->key, 'create_post', moArgs([moTt(['disable_duet' => 'quizas'])]));
+    expect($err)->toBeTrue()->and(json_encode($msg))->toContain('disable_duet');
+});
+
+test('McpOptions: YouTube solo se publica desde la web, con o sin opciones', function () {
+    [$err, $msg] = $this->callTool($this->key, 'create_post', moArgs([moYt(['category_id' => '27'])]));
+
+    expect($err)->toBeTrue()->and($msg)->toBe('403: YouTube solo está disponible en la web de Social Scheduler.');
 });
 
 test('McpOptions: una opcion que la cuenta no admite da error del destino (TikTok en modo borrador, YouTube en TikTok)', function () {
@@ -81,11 +89,12 @@ test('McpOptions: con la cuenta de TikTok en publicacion directa se aceptan sus 
 });
 
 test('McpOptions: update_post sustituye las opciones y el MCP no toca los presets', function () {
-    [, $created] = $this->callTool($this->key, 'create_post', moArgs([moYt(['notify_subscribers' => false])]));
+    $this->tt->forceFill(['meta' => ['direct_post' => true]])->save();
+    [, $created] = $this->callTool($this->key, 'create_post', moArgs([moTt(['privacy_level' => 'PUBLIC_TO_EVERYONE', 'disable_duet' => true])]));
 
-    [$err, $updated] = $this->callTool($this->key, 'update_post', moArgs([moYt(['made_for_kids' => true])]) + ['post_id' => $created['id']]);
+    [$err, $updated] = $this->callTool($this->key, 'update_post', moArgs([moTt(['privacy_level' => 'SELF_ONLY'])]) + ['post_id' => $created['id']]);
 
-    expect($err)->toBeFalse()->and($updated['targets'][0]['options'])->toBe(['made_for_kids' => true])
+    expect($err)->toBeFalse()->and($updated['targets'][0]['options'])->toBe(['privacy_level' => 'SELF_ONLY'])
         ->and(ComposerPreset::withoutUserScope()->count())->toBe(0);
 });
 

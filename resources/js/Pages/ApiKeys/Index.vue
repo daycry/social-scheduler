@@ -153,6 +153,9 @@ const fmt = computed(() => createDateFormatter(page.props.shell?.currentBrand?.t
                             >Crea una API key abajo y estas instrucciones la incluirán ya rellena.</template
                         >
                     </p>
+                    <p class="mt-2 text-sm text-foreground-muted">
+                        YouTube solo se gestiona en esta web: ni el MCP ni la API devuelven sus datos ni publican en él.
+                    </p>
 
                     <div
                         class="mt-4 flex flex-wrap gap-1 border-b border-border"

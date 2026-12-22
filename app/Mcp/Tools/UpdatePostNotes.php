@@ -4,7 +4,6 @@ namespace App\Mcp\Tools;
 
 use App\Http\Requests\PostRequest;
 use App\Mcp\Abilities;
-use App\Models\Post;
 use App\Models\User;
 use App\Services\PostService;
 use App\Support\PublicId;
@@ -41,7 +40,7 @@ class UpdatePostNotes extends SchedulerTool
             'post_id' => ['required', PublicId::FORMAT],
             'notes' => ['present', 'nullable', 'string', 'max:'.PostRequest::NOTES_MAX],
         ]);
-        $post = $this->owned(Post::class, $user, $data['post_id'], 'post_id', 'Publicación');
+        $post = $this->writablePost($user, $data['post_id']);
 
         // La auditoria registra la herramienta y el post, nunca el contenido de las notas.
         return $this->presentPost(app(PostService::class)->updateNotes($user, $post, $data['notes'] ?? null));

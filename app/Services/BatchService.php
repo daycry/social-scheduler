@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\Audience;
 use App\Exceptions\InvalidPostTransition;
 use App\Exceptions\PostValidationException;
 use App\Models\Post;
@@ -9,6 +10,7 @@ use App\Models\User;
 use App\Support\Ownership;
 use App\Support\PublicId;
 use Illuminate\Support\Facades\Validator;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Throwable;
 
 /**
@@ -28,7 +30,7 @@ class BatchService
      * @param  array<string, mixed>  $input  action, post_ids, shift_days, shift_hours, comment
      * @return array{action: string, total: int, ok: int, failed: int, results: list<array<string, mixed>>}
      */
-    public function run(User $actor, array $input): array
+    public function run(User $actor, array $input, Audience $audience = Audience::Web): array
     {
         ServiceThrottle::hit($actor, 'post-batches');
         $data = Validator::make($input, [
@@ -58,7 +60,7 @@ class BatchService
 
         $results = [];
         foreach (array_values(array_unique($data['post_ids'])) as $id) {
-            $results[] = $this->one($actor, $action, $id, $days, $hours, $data['comment'] ?? null, $data['signatures'][$id] ?? null);
+            $results[] = $this->one($actor, $audience, $action, $id, $days, $hours, $data['comment'] ?? null, $data['signatures'][$id] ?? null);
         }
         $ok = count(array_filter($results, fn ($r) => $r['ok']));
 
@@ -66,7 +68,7 @@ class BatchService
     }
 
     /** @return array<string, mixed> */
-    private function one(User $actor, string $action, string $id, int $days, int $hours, ?string $comment, mixed $signature = null): array
+    private function one(User $actor, Audience $audience, string $action, string $id, int $days, int $hours, ?string $comment, mixed $signature = null): array
     {
         $post = Post::withoutUserScope()->where('uuid', $id)->first();
         $decision = in_array($action, ['approve', 'reject'], true);
@@ -76,15 +78,16 @@ class BatchService
         }
 
         try {
+            ExternalAccess::assertWritable($post, $audience);
             $result = match ($action) {
-                'schedule' => $this->posts->schedule($actor, $post),
+                'schedule' => $this->posts->schedule($actor, $post, audience: $audience),
                 'reschedule' => $this->shift($actor, $post, $days, $hours),
                 'cancel' => $this->posts->unschedule($actor, $post),
                 'delete' => $this->delete($actor, $post),
                 'approve' => $this->approvals->approve($actor, $post, $signature),
                 'reject' => $this->approvals->reject($actor, $post, $comment, $signature),
             };
-        } catch (PostValidationException|InvalidPostTransition $e) {
+        } catch (PostValidationException|InvalidPostTransition|AccessDeniedHttpException $e) {
             return ['post_id' => $id, 'ok' => false, 'error' => $e->getMessage()];
         } catch (Throwable $e) {
             report($e);
@@ -92,7 +95,7 @@ class BatchService
             return ['post_id' => $id, 'ok' => false, 'error' => 'No se pudo completar la acción.'];
         }
 
-        return ['post_id' => $id, 'ok' => true, 'status' => $result?->status->value ?? 'eliminada', 'approval_status' => $result?->approval_status];
+        return ['post_id' => $id, 'ok' => true, 'status' => $result?->statusFor($audience)->value ?? 'eliminada', 'approval_status' => $result?->approval_status];
     }
 
     private function shift(User $actor, Post $post, int $days, int $hours): Post

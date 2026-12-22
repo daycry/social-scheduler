@@ -10,6 +10,7 @@ use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Exceptions\TransientPublishException;
 use App\Connectors\Meta\CompetitorNotFound;
 use App\Connectors\Network;
+use App\Enums\Audience;
 use App\Exceptions\PostValidationException;
 use App\Models\AccountSnapshot;
 use App\Models\Brand;
@@ -45,16 +46,16 @@ class CompetitorService
     }
 
     /** @return list<Network> Redes en las que se pueden seguir competidores en esta instalacion. */
-    public function networks(): array
+    public function networks(Audience $audience = Audience::Web): array
     {
-        return $this->sources->networks();
+        return array_values(array_filter($this->sources->networks(), $audience->sees(...)));
     }
 
     /** Redes admitidas en lenguaje natural para las descripciones del MCP: «instagram por defecto, youtube o bluesky». */
     public function networksHelp(): string
     {
         $default = Network::Instagram->value;
-        $others = array_values(array_diff(array_map(fn (Network $n) => $n->value, $this->networks()), [$default]));
+        $others = array_values(array_diff(array_map(fn (Network $n) => $n->value, $this->networks(Audience::External)), [$default]));
         $last = array_pop($others);
 
         return $default.' por defecto'.($last === null ? '' : ', '.($others === [] ? '' : implode(', ', $others).' o ').$last);
@@ -337,8 +338,9 @@ class CompetitorService
     public function summary(User $user, Brand $brand, array $input): array
     {
         $network = ($input['network'] ?? null) === null ? Network::Instagram : Network::tryFrom((string) $input['network']);
+        ExternalAccess::assertNetwork($network);
         if ($network === null || ! $this->available($network)) {
-            throw new InvalidArgumentException('Red no válida para competidores. Usa una de: '.implode(', ', array_map(fn ($n) => $n->value, $this->networks())).'.');
+            throw new InvalidArgumentException('Red no válida para competidores. Usa una de: '.implode(', ', array_map(fn ($n) => $n->value, $this->networks(Audience::External))).'.');
         }
         $out = $this->comparison($user, $brand, $input['from'] ?? null, $input['to'] ?? null, (string) ($input['sort'] ?? 'followers'), $network);
         $top = is_numeric($input['top_posts'] ?? null) ? max(0, min(10, (int) $input['top_posts'])) : 0;

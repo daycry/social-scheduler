@@ -1,6 +1,7 @@
 <script setup>
 import Pagination from '@/Components/Pagination.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
+import StatusBadge from '@/Components/StatusBadge.vue';
 import { useConfirm } from '@/Composables/useConfirm';
 import { reloadProps } from '@/Composables/reloadProps';
 import { usePolling } from '@/Composables/usePolling';
@@ -70,6 +71,7 @@ const size = (b) => (b ? (b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Ma
                     <p v-if="r.status === 'failed' && r.error" class="text-xs text-danger">{{ r.error }}</p>
                 </div>
                 <div class="flex items-center gap-3">
+                    <StatusBadge v-if="r.excludes" status="parcial" :label="`Sin ${r.excludes}`" />
                     <span
                         class="rounded-full px-2 py-0.5 text-xs"
                         :class="STATUS[r.status][1]"

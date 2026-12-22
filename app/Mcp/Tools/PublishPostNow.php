@@ -2,8 +2,8 @@
 
 namespace App\Mcp\Tools;
 
+use App\Enums\Audience;
 use App\Mcp\Abilities;
-use App\Models\Post;
 use App\Models\User;
 use App\Services\PostService;
 use App\Support\PublicId;
@@ -34,8 +34,8 @@ class PublishPostNow extends SchedulerTool
     protected function run(Request $request, User $user): array
     {
         $data = $request->validate(['post_id' => ['required', PublicId::FORMAT]]);
-        $post = $this->owned(Post::class, $user, $data['post_id'], 'post_id', 'Publicación');
+        $post = $this->writablePost($user, $data['post_id']);
 
-        return $this->presentPost(app(PostService::class)->publishNow($user, $post));
+        return $this->presentPost(app(PostService::class)->publishNow($user, $post, Audience::External));
     }
 }

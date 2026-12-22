@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Enums\Audience;
 use App\Models\Campaign;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
@@ -13,11 +15,11 @@ use Illuminate\Support\Collection;
 class CampaignService
 {
     /** Campañas de una marca, activas primero y luego archivadas; con el recuento de posts. */
-    public function listForBrand(User $user, int $brandId, bool $withArchived = true): Collection
+    public function listForBrand(User $user, int $brandId, bool $withArchived = true, Audience $audience = Audience::Web): Collection
     {
         return Campaign::ownedBy($user->id)->where('brand_id', $brandId)
             ->when(! $withArchived, fn ($q) => $q->whereNull('archived_at'))
-            ->with('brand:id,uuid,name')->withCount('posts')
+            ->with('brand:id,uuid,name')->withCount(['posts' => fn (Builder $q) => $q->visibleTo($audience)])
             ->orderByRaw('archived_at is null desc')->orderBy('name')->get();
     }
 

@@ -101,7 +101,7 @@ test('sin credenciales de la app la red no se ofrece ni se registra el conector'
     app()->forgetInstance(ConnectorRegistry::class);
 
     expect(Network::LinkedIn->isAvailable())->toBeFalse()->and(Network::offered())->not->toContain(Network::LinkedIn)
-        ->and(Network::availableValues())->not->toContain('linkedin');
+        ->and(Network::externalValues())->not->toContain('linkedin');
 });
 
 test('por defecto (sin Community Management) solo se pide el perfil y no se listan paginas', function () {

@@ -6,6 +6,7 @@ use App\Http\Requests\PostRequest;
 use App\Mcp\Abilities;
 use App\Models\Studio\DesignExport;
 use App\Models\User;
+use App\Services\ExternalAccess;
 use App\Services\Studio\StudioAvControl;
 use App\Services\Studio\StudioExports;
 use App\Support\PublicId;
@@ -57,7 +58,9 @@ class ManageDesignExport extends SchedulerTool
         $export = $this->owned(DesignExport::class, $user, $data['export_id'], 'export_id', 'Exportación');
         $exports = app(StudioExports::class);
         if ($data['action'] === 'post') {
-            $post = $exports->createPost($user, $export, PostRequest::internalPayload($user, array_intersect_key($data, array_flip(['text', 'targets']))));
+            $payload = PostRequest::internalPayload($user, array_intersect_key($data, array_flip(['text', 'targets'])));
+            ExternalAccess::assertTargets($user, $payload['targets'] ?? []);
+            $post = $exports->createPost($user, $export, $payload);
 
             return ['post' => ['id' => $post->uuid, 'status' => $post->status->value, 'edit_url' => route('posts.edit', $post, absolute: false)]];
         }

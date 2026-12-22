@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\Audience;
 use App\Enums\PostStatus;
 use App\Exceptions\PostStateConflict;
 use App\Http\Requests\PostRequest;
@@ -9,6 +10,7 @@ use App\Models\Brand;
 use App\Models\Post;
 use App\Models\PostTarget;
 use App\Services\AuditLog;
+use App\Services\ExternalAccess;
 use App\Services\PostPresenter;
 use App\Services\PostService;
 use App\Support\CursorPage;
@@ -33,9 +35,13 @@ class PostApiController extends ApiController
     public function show(Request $request, Post $post): JsonResponse
     {
         Ownership::assert($post, $request->user());
-        $this->audit($request, 'get_post', AuditLog::OK, 'post', $post->id, brandId: $post->brand_id);
 
-        return response()->json($this->presenter->present($post));
+        return $this->respond($request, 'get_post', 'post', $post->id, function () use ($request, $post) {
+            $this->recordBrand($request, $post->brand);
+            ExternalAccess::assertReadable($post);
+
+            return $this->present($post);
+        });
     }
 
     /** Publicaciones de la marca, las mas recientes primero, con el contrato de cursor comun (`limit`, `cursor`, `has_more`, `next_cursor`). */
@@ -44,21 +50,22 @@ class PostApiController extends ApiController
         $brand = $this->ownedBrand($request, $brand);
         $filters = $request->validate(CursorPage::RULES + ['status' => ['nullable', Rule::enum(PostStatus::class)]]);
         $query = Post::ownedBy($request->user()->id)->where('brand_id', $brand->id)
-            ->when(isset($filters['status']), fn ($q) => $q->where('status', $filters['status']))
+            ->visibleTo(Audience::External)
+            ->when(isset($filters['status']), fn ($q) => $q->withStatusFor(PostStatus::from($filters['status']), Audience::External))
             ->with(['brand', 'campaign', 'series', 'targets.account', 'targets.mediaItems', 'media'])->latest('id');
         [$rows, $page] = CursorPage::fetch($query, $filters['limit'] ?? null, $filters['cursor'] ?? null, 'posts:u'.$request->user()->id.':b'.$brand->id);
         $this->audit($request, 'list_posts', AuditLog::OK, 'brand', $brand->id);
 
         $mediaUuids = TargetMedia::publicIds($rows);
 
-        return response()->json(['posts' => $rows->map(fn (Post $p) => $this->presenter->present($p, $mediaUuids))->values()->all()] + $page);
+        return response()->json(['posts' => $rows->map(fn (Post $p) => $this->presenter->present($p, Audience::External, $mediaUuids))->values()->all()] + $page);
     }
 
     public function store(Request $request, string $brand): JsonResponse
     {
         $brand = $this->ownedBrand($request, $brand);
 
-        return $this->respond($request, 'create_post', 'post', null, fn () => $this->presenter->present($this->posts->create($request->user(), $brand, $this->validated($request, $request->all()))), 201);
+        return $this->respond($request, 'create_post', 'post', null, fn () => $this->present($this->posts->create($request->user(), $brand, $this->validated($request, $request->all()))), 201);
     }
 
     /** Borra una publicacion aun no publicada (como `delete_post` del MCP y la papelera de la web). */
@@ -67,6 +74,7 @@ class PostApiController extends ApiController
         Ownership::assert($post, $request->user());
 
         return $this->respond($request, 'delete_post', 'post', $post->id, function () use ($request, $post) {
+            ExternalAccess::assertWritable($post);
             $this->posts->delete($request->user(), $post);
 
             return ['id' => $post->uuid, 'deleted' => true];
@@ -79,12 +87,13 @@ class PostApiController extends ApiController
         Ownership::assert($post, $request->user());
 
         return $this->respond($request, 'cancel_post', 'post', $post->id, function () use ($request, $post) {
+            ExternalAccess::assertWritable($post);
             // Cancelar solo tiene sentido con algo programado: un borrador (ya cancelado) no admite la operacion.
             if ($post->status === PostStatus::Draft) {
                 throw new PostStateConflict('La publicación ya es un borrador: no hay programación que cancelar.');
             }
 
-            return $this->presenter->present($this->posts->unschedule($request->user(), $post));
+            return $this->present($this->posts->unschedule($request->user(), $post));
         });
     }
 
@@ -93,7 +102,11 @@ class PostApiController extends ApiController
     {
         Ownership::assert($post, $request->user());
 
-        return $this->respond($request, 'publish_post_now', 'post', $post->id, fn () => $this->presenter->present($this->posts->publishNow($request->user(), $post)), 202);
+        return $this->respond($request, 'publish_post_now', 'post', $post->id, function () use ($request, $post) {
+            ExternalAccess::assertWritable($post);
+
+            return $this->present($this->posts->publishNow($request->user(), $post, Audience::External));
+        }, 202);
     }
 
     /**
@@ -103,12 +116,19 @@ class PostApiController extends ApiController
     {
         Ownership::assert($post, $request->user());
 
-        return $this->respond($request, 'update_post', 'post', $post->id, fn () => $this->presenter->present($this->applyUpdate($request, $post)));
+        return $this->respond($request, 'update_post', 'post', $post->id, fn () => $this->present($this->applyUpdate($request, $post)));
+    }
+
+    /** @return array<string, mixed> */
+    private function present(Post $post): array
+    {
+        return $this->presenter->present($post, Audience::External);
     }
 
     private function applyUpdate(Request $request, Post $post): Post
     {
         $user = $request->user();
+        ExternalAccess::assertWritable($post);
         if ($request->isMethod('PATCH')) {
             $sent = $request->all();
             if ($sent !== [] && array_diff(array_keys($sent), ['notes', 'campaign_id']) === []) {
@@ -123,10 +143,10 @@ class PostApiController extends ApiController
                 return $post;
             }
 
-            return $this->posts->update($user, $post, $this->validated($request, array_replace($this->current($post), $sent)));
+            return $this->posts->update($user, $post, $this->validated($request, array_replace($this->current($post), $sent)), audience: Audience::External);
         }
 
-        return $this->posts->update($user, $post, $this->validated($request, $request->all()));
+        return $this->posts->update($user, $post, $this->validated($request, $request->all()), audience: Audience::External);
     }
 
     /**
@@ -160,6 +180,9 @@ class PostApiController extends ApiController
      */
     private function validated(Request $request, array $input): array
     {
-        return PostRequest::internalPayload($request->user(), Validator::make($input, (new PostRequest)->rules())->validate());
+        $data = PostRequest::internalPayload($request->user(), Validator::make($input, (new PostRequest)->rules())->validate());
+        ExternalAccess::assertTargets($request->user(), $data['targets'] ?? null);
+
+        return $data;
     }
 }

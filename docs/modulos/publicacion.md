@@ -2,6 +2,8 @@
 
 Un `Post` tiene uno o varios `PostTarget` (uno por cuenta/red). Cada destino se publica de forma independiente y con idempotencia.
 
+YouTube [solo se gestiona desde la web](mcp.md#redes-que-solo-se-gestionan-desde-la-web). El MCP, la API y los webhooks no lo ven ni lo cambian. La cola publica igual lo que se programó en la web.
+
 ## Piezas
 
 | Pieza | Ruta |

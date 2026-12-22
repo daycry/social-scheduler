@@ -2,19 +2,24 @@
 
 namespace App\Services;
 
+use App\Enums\Audience;
 use App\Models\Post;
 use App\Models\PostTarget;
 use App\Support\TargetMedia;
 
-/** Representacion unica de un post para la API REST y el MCP (misma forma en ambos canales, T-17). */
+/**
+ * Representacion unica de un post para la API REST y el MCP (misma forma en ambos canales, T-17); tambien la devuelven las acciones del flujo en la web.
+ * Fuera de la web no salen los destinos de las redes que solo se gestionan alli: el estado es el de los demas y `web_only_networks` dice cuales faltan.
+ */
 class PostPresenter
 {
     /** @return array<string, mixed> */
-    public function present(Post $post, ?array $mediaUuids = null): array
+    public function present(Post $post, Audience $audience, ?array $mediaUuids = null): array
     {
         $post->loadMissing(['brand', 'campaign', 'series', 'targets.account', 'targets.mediaItems', 'media']);
         $tz = $post->brand?->timezone ?: 'UTC';
-        $targets = $post->targets;
+        $targets = $post->targetsFor($audience);
+        $webOnly = $post->hiddenNetworksFor($audience);
         $mediaUuids = ($mediaUuids ?? TargetMedia::publicIds([$post])) + $post->media->pluck('uuid', 'id')->all();
 
         return [
@@ -25,7 +30,7 @@ class PostPresenter
             'notes' => $post->notes, // internas: nunca se publican
             'campaign_id' => $post->campaign?->uuid,
             'campaign' => $post->campaign?->name,
-            'status' => $post->status->value,
+            'status' => $post->statusFor($audience)->value,
             'scheduled_at_utc' => $post->scheduled_at?->copy()->utc()->toIso8601String(),
             'scheduled_at_local' => $post->scheduled_at?->copy()->setTimezone($tz)->format('Y-m-d\TH:i'),
             'timezone' => $tz,
@@ -33,7 +38,7 @@ class PostPresenter
             'approval_status' => $post->approval_status,
             'approval_comment' => $post->approval_comment,
             'series_id' => $post->series?->uuid,
-            'editable' => ! $targets->contains(fn (PostTarget $t) => $t->status->isInFlight() || $t->status->isFinal()),
+            'editable' => $webOnly === [] && ! $targets->contains(fn (PostTarget $t) => $t->status->isInFlight() || $t->status->isFinal()),
             'media_ids' => $post->media->pluck('uuid')->values()->all(),
             'targets' => $targets->map(fn (PostTarget $t) => [
                 'account_id' => $t->account?->uuid,
@@ -61,6 +66,6 @@ class PostPresenter
                 'manual' => (bool) $t->manual,
                 'manual_pending' => $t->manual && $t->manual_notified_at !== null && ! $t->status->isFinal(),
             ])->values()->all(),
-        ];
+        ] + ($webOnly === [] ? [] : ['web_only_networks' => $webOnly]);
     }
 }

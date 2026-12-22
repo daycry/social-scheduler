@@ -5,6 +5,15 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Sin publicar]
 
+### Changed — YouTube, solo desde la web
+
+- El MCP, la API y los webhooks dejan de leer y cambiar cuentas, publicaciones, comentarios, competidores y estadísticas de YouTube. Lo que lo incluye responde 403 y `web_only_networks` avisa de lo que falta. La web no cambia y lo programado se publica igual.
+- Los totales, las comparaciones y los informes que se piden por el MCP o la API se calculan sin YouTube. La lista de informes de la web marca esos informes con «Sin YouTube».
+- El calendario por suscripción (.ics) conserva la programación de YouTube, pero ya no muestra el estado que devuelve.
+- El párrafo de IA del resumen semanal no recibe cifras de YouTube. El correo las conserva y lo aclara.
+- Los webhooks pendientes con eventos de YouTube se cancelan sin enviarse.
+- Migración `2026_12_22_180000`: `reports.audience`.
+
 ### Added — crear diseños en lote en el Estudio
 
 - De una tabla pegada, un CSV o una tabla guardada en la marca salen tantos diseños como filas y, si se quiere, un borrador por diseño con cuenta, texto y fecha. El asistente enseña vistas previas antes de crear nada y nunca publica. También en la API y en MCP (`batch_designs`).

@@ -125,7 +125,7 @@ Las respuestas de crear/leer/actualizar un diseño son el objeto de diseño en e
 | `GET /designs/{design}/exports` | `designs:read` | Historial de exportaciones, `page` y `per_page` (50 por defecto, máximo 100). |
 | `POST /designs/{design}/exports` | `designs:write` | `202`, trabajo de render con su estado real. |
 | `GET /brands/{brand}/studio/bulk` | `designs:read` | `{runs,has_more,next_cursor,total}`, lotes de la marca, 20 por página. |
-| `POST /studio/designs/{design}/bulk/preview` | `designs:read` | Huecos del diseño, mapeo propuesto y problemas por fila. No crea nada. |
+| `POST /studio/designs/{design}/bulk/preview` | `designs:read` (+ `brands:read` con `publication`) | Huecos del diseño, mapeo propuesto y problemas y avisos por fila. No crea nada. |
 | `POST /studio/designs/{design}/bulk` | `designs:write` (+ `posts:write` con borradores) | `201 {run}`; `200` con el mismo lote si se repite `request_key`. |
 | `GET /studio/bulk/{run}` | `designs:read` | `{run}` con el estado de cada fila. |
 | `POST /studio/bulk/{run}/cancel` | `designs:write` | `{run}`; detiene lo que falta y conserva lo creado. |
@@ -450,7 +450,7 @@ La siguiente llamada tiene la forma `{"jsonrpc":"2.0","id":2,"method":"tools/lis
 | `manage_brand_kit` | Marca; `kit` omitido consulta y, si está presente, actualiza sus campos. Requiere `designs:write` en ambos casos; `get_design` permite leer el kit con `designs:read`. |
 | `attach_design_asset` | Marca y `media_id` propio listo. Registra el recurso y devuelve sus metadatos. `designs:write`. |
 | `manage_design` | `design_id` y una acción. `duplicate` crea una copia independiente. `archive` y `restore` conservan revisiones y exportaciones. `template`, `instantiate`, `resize`, `variants` y `apply-kit` requieren la revisión actual. `designs:write`. |
-| `batch_designs` | `action: slots\|preview\|create\|list\|get\|cancel\|retry`. Un diseño por fila de una tabla y, si se pide, un borrador por diseño. Las lecturas requieren `designs:read`; los cambios, `designs:write`, y también `posts:write` si hay borradores. Ver [Crear diseños en lote](#crear-diseños-en-lote). |
+| `batch_designs` | `action: slots\|preview\|create\|list\|get\|cancel\|retry`. Un diseño por fila de una tabla y, si se pide, un borrador por diseño. Las lecturas requieren `designs:read`; los cambios, `designs:write`, y también `posts:write` si hay borradores. Las cuentas y `preview` con `publication` requieren `brands:read`. Ver [Crear diseños en lote](#crear-diseños-en-lote). |
 | `manage_design_folder` | Marca y `action: list\|create\|rename\|move\|delete`; `name` obligatorio al crear y renombrar, `folder_id` al renombrar y eliminar, `design_id` (y `folder_id`, vacío = «Sin carpeta») al mover. `list` requiere `designs:read`; el resto, `designs:write`. Eliminar pasa los diseños a «Sin carpeta». |
 | `manage_studio_font` | Marca y acción. Para fuentes remotas, prefiere `import_url`. `list` y `get` requieren `designs:read`. Los cambios requieren `designs:write`. |
 | `manage_studio_audio` | Marca y acción. `import_url` devuelve audio listo. Para archivos locales, usa el ticket de `start` y valida con `complete`. `list` y `get` requieren `designs:read`. Los cambios requieren `designs:write`. |
@@ -596,8 +596,8 @@ Para revisar el movimiento, exporta a MP4 y consulta `preview_design` con el `ex
 
 API y MCP comparten el cuerpo y las reglas de la web. Parte de un diseño o plantilla propios sin línea de tiempo.
 
-1. **Huecos.** `batch_designs({"action":"slots","design_id":"…"})`, o `bulk/preview` con el cuerpo vacío, devuelve `slots[].key` y las cuentas de la marca con sus tipos de contenido.
-2. **Revisión.** `preview` recibe la tabla en `source`: `dataset_id` de una tabla guardada, o `columns` y `rows` con texto. Sin `mapping` propone uno por nombre, sin distinguir mayúsculas ni acentos. Devuelve `issues` (del lote) y `rows[].problems` (de cada fila).
+1. **Huecos.** `batch_designs({"action":"slots","design_id":"…"})`, o `bulk/preview` con el cuerpo vacío, devuelve `slots[].key` y, con `brands:read`, las cuentas de la marca con sus tipos de contenido.
+2. **Revisión.** `preview` recibe la tabla en `source`: `dataset_id` de una tabla guardada, o `columns` y `rows` con texto. Sin `mapping` propone uno por nombre, sin distinguir mayúsculas ni acentos. Devuelve `issues` (del lote) y, por fila, `rows[].problems`, que impiden crearla, y `rows[].warnings`, que no: `text_overflow` indica un texto que no cabe ni con la letra al 60 %. `watermark.applied` dice si las imágenes llevarán la marca de agua; envía `watermark: false` para quitarla en ese lote. Con `publication` hace falta `brands:read`.
 3. **Creación.** `create` exige `request_key`, `source` y `mapping`. Repite la misma clave si no recibes respuesta: obtendrás el mismo lote. Con otro contenido, la clave responde `409`.
 4. **Seguimiento.** `get` hasta que `status` sea `completed` o `cancelled`. Cada fila trae `status`, `error`, `design_id`, `export_id` y `post_id`.
 5. **Corrección.** `retry` con `items:[{"id":"…","values":[{"column":"Foto","value":"pan.jpg"}]}]` corrige y reintenta esa fila sin repetir las demás.

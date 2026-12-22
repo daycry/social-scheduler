@@ -34,7 +34,8 @@ En **Página**, indica el ancho y alto y elige cómo adaptar el contenido: **Aju
 2. Pega las celdas de tu hoja de cálculo, con los nombres de columna en la primera fila. También puedes subir un CSV o usar una tabla de la marca.
 3. Comprueba qué columna rellena cada texto e imagen. Para cambiar una imagen, escribe en su celda el nombre del archivo tal como aparece en **Recursos**.
 4. Si quieres, prepara también un borrador de publicación por diseño, con sus cuentas, su texto y una fecha propuesta.
-5. Revisa las primeras filas, corrige las que tengan un problema y pulsa **Crear**.
+5. Revisa las primeras filas y corrige las que tengan un problema. Los textos largos salen con la letra más pequeña; si alguno no cabe, su fila lo avisa. Si tu marca usa marca de agua, aquí puedes quitarla de este lote.
+6. Pulsa **Crear**.
 
 El lote sigue aunque cierres la página: lo encontrarás en **Lotes**. Las filas que fallen se corrigen ahí sin repetir las demás. Los borradores no se publican solos: revísalos y prográmalos desde el calendario.
 

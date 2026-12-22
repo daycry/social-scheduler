@@ -749,7 +749,7 @@ paths:
     post:
       operationId: previewStudioBulkRun
       summary: Revisar un lote sin crear nada
-      description: designs:read. Con un cuerpo vacío devuelve los huecos del diseño y las cuentas; con source propone el mapeo que falte y señala los problemas de cada fila. previews trae los tres primeros documentos ya resueltos. Un diseño con línea de tiempo responde 422.
+      description: designs:read. Con un cuerpo vacío devuelve los huecos del diseño y, si la credencial tiene brands:read, las cuentas; con source propone el mapeo que falte y señala los problemas y avisos de cada fila. Enviar publication exige brands:read. previews trae los tres primeros documentos ya resueltos. Un diseño con línea de tiempo responde 422.
       requestBody:
         required: false
         content:
@@ -757,6 +757,7 @@ paths:
             schema: { $ref: '#/components/schemas/StudioBulkInput' }
       responses:
         '200': { description: 'Huecos, mapeo, problemas y primeras filas resueltas', content: { application/json: { schema: { $ref: '#/components/schemas/StudioBulkPreview' } } } }
+        '403': { description: 'Falta designs:read, o brands:read si se envía publication' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationError' }
   /studio/designs/{design}/bulk:
@@ -2234,12 +2235,13 @@ components:
         export: { type: boolean, default: true, description: false crea solo los diseños }
         format: { type: string, nullable: true, enum: [png, jpeg, webp] }
         quality: { type: number, nullable: true, minimum: 0.1, maximum: 1 }
+        watermark: { type: boolean, nullable: true, description: 'Añadir la marca de agua del kit a las imágenes; por defecto, si la marca la tiene activa' }
     StudioBulkPreview:
       type: object
       properties:
         design: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string }, revision: { type: integer }, pages: { type: integer } } }
-        slots: { type: array, items: { type: object, properties: { key: { type: string }, kind: { type: string }, label: { type: string }, page: { type: string, nullable: true }, sample: { type: string, nullable: true } } } }
-        accounts: { type: array, items: { type: object } }
+        slots: { type: array, items: { type: object, properties: { key: { type: string }, kind: { type: string }, label: { type: string }, page: { type: integer }, sample: { type: string, nullable: true } } } }
+        accounts: { type: array, items: { type: object }, description: Solo con brands:read }
         columns: { type: array, items: { type: string } }
         mapping: { type: object, nullable: true }
         issues: { type: array, items: { type: object, properties: { field: { type: string }, message: { type: string } } } }
@@ -2252,8 +2254,10 @@ components:
               name: { type: string }
               scheduled_at: { type: string, nullable: true }
               problems: { type: array, items: { type: object, properties: { code: { type: string }, column: { type: string, nullable: true }, message: { type: string } } } }
+              warnings: { type: array, description: No impiden crear la fila, items: { type: object, properties: { code: { type: string, enum: [text_overflow] }, column: { type: string, nullable: true }, message: { type: string } } } }
         summary: { type: object, nullable: true, properties: { total: { type: integer }, ready: { type: integer }, with_problems: { type: integer } } }
         format: { type: string, nullable: true }
+        watermark: { type: object, properties: { available: { type: boolean, description: La marca tiene logotipo de marca de agua }, applied: { type: boolean, description: Se añadirá a las imágenes de este lote } } }
         previews: { type: array, maxItems: 3, items: { type: object, properties: { position: { type: integer }, name: { type: string }, document: { type: object } } } }
         assets: { type: array, items: { type: object } }
     StudioBulkRunResponse:

@@ -48,7 +48,6 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
-use League\Flysystem\UnableToReadFile;
 
 /**
  * T-84 (F-10) · exportación completa en ZIP: solo datos propios, sin secretos, en cola, con aviso, enlace firmado y limpieza.
@@ -851,7 +850,8 @@ test('con un disco que lanza excepciones, un fichero ausente se anota y la expor
     $manifest = json_decode(zipEntries(exportZip($export))['manifest.json'], true, flags: JSON_THROW_ON_ERROR);
     expect(collect($manifest['skipped'])->firstWhere('path', 'medios/'.$seed['media']->uuid.'-PROPIO-foto.jpg')['reason'] ?? null)->toBe('El fichero ya no está en el almacenamiento.');
 
-    // Sigue ahi pero no se puede leer (aqui, un directorio con ese nombre): es un fallo, no una ausencia.
+    // Sigue ahi pero no se puede leer (aqui, un directorio con ese nombre): es un fallo, no una ausencia. Windows no deja abrirlo; Linux, leerlo.
     Storage::disk('local')->makeDirectory($seed['media']->path);
-    expect(fn () => runExport(requestExport($this->user)))->toThrow(UnableToReadFile::class);
+    $export = requestExport($this->user);
+    expect(fn () => runExport($export))->toThrow(Throwable::class)->and($export->fresh()->status)->not->toBe(DataExport::STATUS_READY);
 });

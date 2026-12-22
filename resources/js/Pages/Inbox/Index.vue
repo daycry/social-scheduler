@@ -449,6 +449,7 @@ const fmt = computed(() => createDateFormatter(props.brand?.timezone, { dateStyl
 
                             <CommentReply
                                 v-model:draft="drafts[c.id]"
+                                :discard-draft="() => { delete drafts[c.id]; }"
                                 :comment="c"
                                 :saved-replies="saved_replies"
                                 :busy="busy"

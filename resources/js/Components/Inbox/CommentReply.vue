@@ -7,11 +7,13 @@ import FormField from '@/Components/FormField.vue';
 /**
  * Respuesta pública a un comentario del inbox. Cada comentario tiene su formulario: el borrador, los errores y el envío no se mezclan
  * con los de otra caja abierta. La página guarda el borrador (`v-model:draft`), que se conserva al cerrar la caja o filtrar la bandeja
- * y se vacía al enviarlo.
+ * y se descarta al enviarlo.
  */
 const props = defineProps({
     comment: { type: /** @type {import('vue').PropType<Pick<InboxComment, 'id' | 'author'>>} */ (Object), required: true },
     draft: { type: String, default: '' },
+    // Función y no evento: si el comentario sale de la lista al responderlo, esta caja ya no existe y Vue no emitiría nada.
+    discardDraft: { type: /** @type {import('vue').PropType<() => void>} */ (Function), required: true },
     busy: Boolean, // otra acción de la bandeja en curso: enviar ahora la interrumpiría
     savedReplies: { type: /** @type {import('vue').PropType<SavedReply[]>} */ (Array), required: true },
 });
@@ -33,6 +35,7 @@ const send = () =>
         onSuccess: () => {
             open.value = false;
             form.text = '';
+            props.discardDraft();
         },
     });
 /** @param {Event} event */
@@ -76,7 +79,12 @@ const applySaved = (event) => {
                 <button type="submit" class="btn btn-primary" :disabled="busy">Enviar respuesta</button>
                 <label v-if="savedReplies.length" class="flex items-center gap-1 text-xs">
                     <span class="text-foreground-muted">Respuesta guardada</span>
-                    <select class="field w-auto py-1 text-xs" data-testid="saved-select" @change="applySaved">
+                    <select
+                        class="field w-auto py-1 text-xs"
+                        data-testid="saved-select"
+                        :disabled="form.processing"
+                        @change="applySaved"
+                    >
                         <option value="">Elegir…</option>
                         <option v-for="r in savedReplies" :key="r.id" :value="r.id">{{ r.title }}</option>
                     </select>

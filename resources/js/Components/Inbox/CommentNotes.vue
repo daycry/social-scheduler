@@ -98,6 +98,7 @@ const remove = async (note) => {
                         rows="2"
                         required
                         class="field"
+                        :readonly="form.processing"
                         placeholder="Solo la ve tu equipo; no se publica…"
                         data-testid="comment-note-input"
                     ></textarea>

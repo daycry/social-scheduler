@@ -393,13 +393,14 @@ async function enableFakeDrive(
     seen: { token: string | null; clicks: number; body: Record<string, string> | null },
     pick: 'file' | 'cancel' | 'gapi-error' | 'popup-blocked' = 'file',
 ) {
-    // Se reescribe `data-page` en cuanto el parser crea el contenedor de Inertia, antes de que arranque la aplicación (el HTML no se
+    // Se reescribe el JSON inicial de Inertia en cuanto el parser lo ha leído, antes de que arranque la aplicación (el HTML no se
     // intercepta: `route.fetch` no acepta el certificado autofirmado de metricool.test).
     await page.addInitScript(() => {
         const patch = () => {
-            const el = document.getElementById('app');
-            const raw = el?.getAttribute('data-page');
-            if (!el || !raw || el.dataset.driveStub) return;
+            const el = document.querySelector<HTMLElement>('script[data-page="app"]');
+            const raw = el?.textContent;
+            // El siguiente elemento ya existe: el JSON ha llegado entero.
+            if (!el?.nextElementSibling || !raw || el.dataset.driveStub) return;
             el.dataset.driveStub = '1';
             const data = JSON.parse(raw);
             data.props.drivePicker = {
@@ -407,7 +408,7 @@ async function enableFakeDrive(
                 app_id: '123',
                 client_id: 'cid.apps.googleusercontent.com',
             };
-            el.setAttribute('data-page', JSON.stringify(data));
+            el.textContent = JSON.stringify(data);
         };
         new MutationObserver(patch).observe(document, { childList: true, subtree: true, attributes: true });
     });
@@ -607,9 +608,10 @@ test('E2E-09 · Drive (B-3): pasar el ratón por el botón precarga los scripts 
     });
     await page.addInitScript(() => {
         const patch = () => {
-            const el = document.getElementById('app');
-            const raw = el?.getAttribute('data-page');
-            if (!el || !raw || el.dataset.driveStub) return;
+            const el = document.querySelector<HTMLElement>('script[data-page="app"]');
+            const raw = el?.textContent;
+            // El siguiente elemento ya existe: el JSON ha llegado entero.
+            if (!el?.nextElementSibling || !raw || el.dataset.driveStub) return;
             el.dataset.driveStub = '1';
             const data = JSON.parse(raw);
             data.props.drivePicker = {
@@ -617,7 +619,7 @@ test('E2E-09 · Drive (B-3): pasar el ratón por el botón precarga los scripts 
                 app_id: '123',
                 client_id: 'cid.apps.googleusercontent.com',
             };
-            el.setAttribute('data-page', JSON.stringify(data));
+            el.textContent = JSON.stringify(data);
         };
         new MutationObserver(patch).observe(document, { childList: true, subtree: true, attributes: true });
     });

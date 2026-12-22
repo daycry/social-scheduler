@@ -1,3 +1,4 @@
+import { HttpNetworkError } from '@inertiajs/core';
 import { router } from '@inertiajs/vue3';
 import { ref, shallowRef } from 'vue';
 
@@ -63,28 +64,21 @@ export const DOWNLOAD_FAILURE = {
 /**
  * Opciones de una visita cuyos fallos no se anuncian: un sondeo, que lo vuelve a intentar en su siguiente vuelta, o una visita que
  * explica sus propios fallos en la página.
- * Inertia conserva en la visita las opciones propias, aunque su tipo no las declare.
+ * Inertia conserva en la visita la marca `silent`, aunque su tipo no la declare: la usa `announceDownload`.
  * @template {object} T
  * @param {T} options
  */
-export const silent = (options) => ({ ...options, silent: true });
-/** @param {object} visit */
-const isSilent = (visit) => 'silent' in visit;
+export const silent = (options) => ({
+    ...options,
+    silent: true,
+    onHttpException: () => false,
+    onNetworkError: () => false,
+});
 
 /** @typedef {import('@inertiajs/core').GlobalEventsMap['start']['details']['visit']} Visit */
-/** @typedef {{ method?: string, url?: string, headers?: Record<string, unknown> }} RequestConfig */
 
-/** Visitas sin terminar: Inertia no dice a cuál corresponde un fallo. @type {Set<Visit>} */
-const inFlight = new Set();
-/** Si el fallo de esta petición es de una visita que debe anunciarlo. @param {RequestConfig | undefined} request */
-const isAnnounced = (request) =>
-    [...inFlight].some(
-        (visit) =>
-            !isSilent(visit) &&
-            visit.method === request?.method &&
-            visit.url.href.split('#')[0] === request.url &&
-            [...visit.only, ...visit.reset].join(',') === (request.headers?.['X-Inertia-Partial-Data'] ?? ''),
-    );
+/** Visitas `silent` sin terminar que cambian de página: la descarga de su código no dice de qué visita es. @type {Set<Visit>} */
+const silentVisits = new Set();
 
 /** Fallos de descarga que ya ha tratado `announceDownload`. @type {WeakSet<object>} */
 const failedDownloads = new WeakSet();
@@ -97,7 +91,7 @@ const failedDownloads = new WeakSet();
  */
 export const announceDownload = (download) =>
     download.catch((error) => {
-        if (![...inFlight].some((visit) => !visit.async && isSilent(visit))) serverFailure.value = DOWNLOAD_FAILURE;
+        if (silentVisits.size === 0) serverFailure.value = DOWNLOAD_FAILURE;
         failedDownloads.add(error);
         throw error;
     });
@@ -121,10 +115,10 @@ export function installServerErrors({ showTraces = false } = {}) {
             actionError.value = '';
         }),
         router.on('start', ({ detail: { visit } }) => {
-            inFlight.add(visit);
+            if (!visit.async && 'silent' in visit) silentVisits.add(visit);
         }),
         router.on('finish', ({ detail: { visit } }) => {
-            inFlight.delete(visit);
+            silentVisits.delete(visit);
         }),
         // El aviso es de la página donde se pulsó: al cambiar de dirección (también con Atrás) ya no procede.
         router.on('navigate', () => {
@@ -133,19 +127,18 @@ export function installServerErrors({ showTraces = false } = {}) {
         router.on('error', ({ detail: { errors } }) => {
             if (!ownErrors) actionError.value = [...new Set(Object.values(errors).flat())].join(' ');
         }),
-        router.on('invalid', (event) => {
+        router.on('httpException', (event) => {
             const { response } = event.detail;
             if (showTraces && response.status >= 500) return;
             event.preventDefault();
-            if (isAnnounced(response.config)) serverFailure.value = describeFailure(response);
+            serverFailure.value = describeFailure(response);
         }),
-        router.on('exception', (event) => {
-            const { exception } = event.detail;
-            if (failedDownloads.has(exception)) return event.preventDefault();
-            if (!('isAxiosError' in exception)) return;
+        router.on('networkError', (event) => {
+            const { error } = event.detail;
+            if (failedDownloads.has(error)) return event.preventDefault();
+            if (!(error instanceof HttpNetworkError)) return;
             event.preventDefault();
-            if (isAnnounced(/** @type {{ config?: RequestConfig }} */ (exception).config))
-                serverFailure.value = OFFLINE;
+            serverFailure.value = OFFLINE;
         }),
     ];
 

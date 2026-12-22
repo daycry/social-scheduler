@@ -16,14 +16,8 @@ function mount(t, { save = async () => ready, page = 'Studio/Editor', waitForVis
     const requests = [];
     const visits = [];
     const flashes = [];
-    const listeners = new Set();
     let pending;
     const router = {
-        on(event, callback) {
-            assert.equal(event, 'exception');
-            listeners.add(callback);
-            return () => listeners.delete(callback);
-        },
         visit(href, options) {
             visits.push(href);
             if (cancelBeforeStart) return;
@@ -39,15 +33,13 @@ function mount(t, { save = async () => ready, page = 'Studio/Editor', waitForVis
     };
     const state = scope.run(() => useStudioCreation({
         getBrandId: () => brandId.value, busy, error, router,
-        getLocation: () => 'https://metricool.test/studio',
         save: data => { requests.push(data); return save(data); },
     }));
     return {
-        ...state, brandId, busy, error, requests, visits, flashes, listeners,
-        start: () => pending.onStart(),
+        ...state, brandId, busy, error, requests, visits, flashes,
         succeed: (component = 'Studio/Editor') => pending.onSuccess({ component }),
         finish: (visit = finished) => pending.onFinish(visit),
-        stop: () => scope.stop(),
+        failNetwork: () => pending.onNetworkError(new Error('Network error')),
     };
 }
 
@@ -74,13 +66,11 @@ test('Studio announces success only when the editor opens', async t => {
     await editor.create();
     assert.deepEqual(editor.visits, [ready.href]);
     assert.deepEqual(editor.flashes, [['success', ready.message]]);
-    assert.equal(editor.listeners.size, 0);
 
     const other = mount(t, { page: 'Errors/NotFound', unmountDuringSwap: true });
     await other.create();
     assert.deepEqual(other.flashes, []);
     assert.equal(other.openDesignError.value, '');
-    assert.equal(other.listeners.size, 0);
 });
 
 test('Studio retries the same created design after a transport error without another POST', async t => {
@@ -90,18 +80,8 @@ test('Studio retries the same created design after a transport error without ano
     await panel.create();
     assert.equal(panel.requests.length, 1);
 
-    const [onException] = panel.listeners;
-    const exception = (url, code = 'ERR_NETWORK', method = 'get') => ({ detail: { exception: { code, config: { method, url } } } });
-    assert.equal(onException(exception('/reports')), undefined);
-    assert.equal(onException(exception('https://[')), undefined);
-    assert.equal(onException(exception(ready.href, 'ERR_NETWORK', 'post')), undefined);
-    assert.equal(onException(exception(ready.href, 'ERR_CANCELED')), undefined);
-    assert.equal(onException(exception('https://elsewhere.test' + ready.href, 'ETIMEDOUT')), undefined);
-    assert.equal(onException(exception(ready.href)), false);
-    assert.equal(onException(exception(ready.href, 'ECONNABORTED')), false);
-    assert.equal(onException(exception('https://metricool.test' + ready.href, 'ETIMEDOUT')), false);
+    assert.equal(panel.failNetwork(), false, 'lo explica su propio aviso');
     panel.finish();
-    assert.equal(panel.listeners.size, 0);
     assert.equal(panel.busy.value, false);
     assert.match(panel.openDesignError.value, /no se pudo abrir el editor/i);
 
@@ -111,7 +91,6 @@ test('Studio retries the same created design after a transport error without ano
     assert.deepEqual(panel.visits, [ready.href, ready.href]);
     assert.equal(panel.openDesignError.value, '');
     panel.finish({ cancelled: true });
-    assert.equal(panel.listeners.size, 0);
     assert.equal(panel.openDesignError.value, '');
 });
 
@@ -151,14 +130,6 @@ test('Studio discards the previous brand state and a creation response arriving 
     assert.deepEqual(panel.visits, []);
 });
 
-test('Studio unsubscribes from transport events if the listing unmounts during a visit', async t => {
-    const panel = mount(t, { waitForVisit: true });
-    await panel.create();
-    assert.equal(panel.listeners.size, 1);
-    panel.stop();
-    assert.equal(panel.listeners.size, 0);
-});
-
 test('Studio shows progress while opening a template and recovery after a failed visit', async t => {
     const panel = mount(t, { waitForVisit: true });
     await panel.create({ key: 'template', name: 'Prueba' });
@@ -181,11 +152,9 @@ test('Studio shows progress while opening a template and recovery after a failed
     assert.deepEqual(panel.flashes, [['success', ready.message]]);
 });
 
-test('Studio keeps one transport listener and ignores an interrupted visit after changing brand', async t => {
+test('Studio ignores an interrupted visit after changing brand', async t => {
     const panel = mount(t, { waitForVisit: true });
     await panel.create();
-    panel.start();
-    assert.equal(panel.listeners.size, 1);
 
     panel.brandId.value = 18;
     await nextTick();
@@ -193,5 +162,4 @@ test('Studio keeps one transport listener and ignores an interrupted visit after
     panel.finish({ interrupted: true });
     assert.deepEqual(panel.flashes, []);
     assert.equal(panel.openDesignError.value, '');
-    assert.equal(panel.listeners.size, 0);
 });

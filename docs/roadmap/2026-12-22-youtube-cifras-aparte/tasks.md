@@ -11,7 +11,7 @@ verificacion: obligatoria
 | Fase | Completadas | Total | Estado |
 |---|---|---|---|
 | Fase 1 — Cálculos y pantallas | 4 | 4 | completado |
-| Fase 2 — Cierre | 0 | 1 | en-progreso |
+| Fase 2 — Cierre | 1 | 1 | completado |
 
 ## Fase 1 — Cálculos y pantallas
 
@@ -61,11 +61,11 @@ verificacion: obligatoria
 
 ### T-05 — Revisión, suite completa y despliegue
 
-- **Estado**: en-progreso
+- **Estado**: completado
 - **Verificación**: revisión con ocho hallazgos importantes y seis menores, corregidos con pruebas en `StandaloneFiguresTest`; Pest, Node (1417) y E2E afectados en local.
 
 **Criterios de aceptación**
 
 - [x] Revisión independiente hecha y sus hallazgos corregidos.
-- [ ] Suite completa y CI en verde.
-- [ ] Desplegado en producción con el visto bueno del usuario.
+- [x] Suite completa y CI en verde ([PR 84](https://github.com/daycry/social-scheduler/pull/84)).
+- [x] Desplegado en producción el 2026-12-22 con el visto bueno del usuario: los totales de la web son los de la API y cada canal conserva sus cifras.

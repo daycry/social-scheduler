@@ -4,14 +4,21 @@ import Checkbox from '@/Components/Checkbox.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
-import { Link, useForm, usePage } from '@inertiajs/vue3';
+import SecondaryButton from '@/Components/SecondaryButton.vue';
+import { Link, router, useForm, usePage } from '@inertiajs/vue3';
+import { nextTick, onMounted, ref } from 'vue';
 
-defineProps({
+const props = defineProps({
     mustVerifyEmail: {
         type: Boolean,
     },
     status: {
         type: String,
+    },
+    // Con el correo se restablece la contraseña: hasta confirmar la identidad, el campo es de solo lectura.
+    identityConfirmed: {
+        type: Boolean,
+        default: false,
     },
 });
 
@@ -21,6 +28,15 @@ const form = useForm({
     name: user.name,
     email: user.email,
     notify_by_mail: Boolean(user.notify_by_mail),
+});
+
+const emailInput = ref(null);
+
+// De vuelta de confirmar la identidad (`/profile?email=change`): el foco va al correo.
+onMounted(() => {
+    if (props.identityConfirmed && new URLSearchParams(window.location.search).get('email') === 'change') {
+        nextTick(() => emailInput.value?.focus());
+    }
 });
 </script>
 
@@ -55,13 +71,22 @@ const form = useForm({
 
                     <TextInput
                         v-bind="control"
+                        ref="emailInput"
                         type="email"
                         class="mt-1 block w-full"
                         v-model="form.email"
                         required
+                        :readonly="!identityConfirmed"
                         autocomplete="username"
                     />
                 </FormField>
+                <div v-if="!identityConfirmed" class="mt-2 flex flex-wrap items-center gap-3">
+                    <SecondaryButton @click="router.visit(route('profile.email'))">Cambiar correo</SecondaryButton>
+                    <p class="text-sm text-foreground-muted">Antes te pediremos que confirmes que eres tú.</p>
+                </div>
+                <p v-else class="mt-2 text-sm text-foreground-muted">
+                    Si lo cambias, avisaremos a la dirección anterior y tendrás que verificar la nueva.
+                </p>
             </div>
 
             <label class="flex items-start gap-2 text-sm text-foreground-secondary" for="notify_by_mail">

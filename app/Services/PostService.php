@@ -108,6 +108,7 @@ class PostService
             $data['schedule'] = false;
             $data['publish_now'] = false;
         }
+        $this->throttlePublishNow($user, $data);
         $plan = $this->planner->plan($user, $brand, $data);
 
         return DB::transaction(function () use ($user, $brand, $plan, $requiresApproval, $sourceExport) {
@@ -151,6 +152,7 @@ class PostService
         if ($provenance !== null && (! Ownership::matches($provenance->export, $user) || (int) $provenance->export->brand_id !== $brand->id)) {
             throw new PostValidationException(['export' => ['La exportación no pertenece a la marca.']]);
         }
+        $this->throttlePublishNow($user, $data);
         $plan = $this->planner->plan($user, $brand, $data, $post->campaign_id,
             keepScheduledAt: $provenance !== null ? $post->scheduled_at : null,
         );
@@ -270,6 +272,14 @@ class PostService
         $this->assertOwns($user, $post);
 
         return $this->update($user, $post, $this->planner->dataFromPost($post, ['publish_now' => true]));
+    }
+
+    /** Cupo por usuario de «publicar ahora», uno solo para la web, la API y MCP, al crear, editar o publicar. @param array<string, mixed> $data */
+    private function throttlePublishNow(User $user, array $data): void
+    {
+        if ($data['publish_now'] ?? false) {
+            ServiceThrottle::hit($user, 'publish-now', (int) config('rate_limits.publish_now'));
+        }
     }
 
     /** Encola los destinos vencidos del post cuando la accion es «publicar ahora», pero solo si la transaccion llega a confirmarse. */

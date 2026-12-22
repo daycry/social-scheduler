@@ -10,6 +10,9 @@ uses(McpClient::class);
 
 require_once __DIR__.'/Helpers.php';
 
+// Con la contraseña confirmada hace poco: pedirla se prueba en SensitiveAccessConfirmationTest.
+beforeEach(fn () => $this->withSession(['auth.password_confirmed_at' => time()]));
+
 test('OAuthFullFlow: register -> authorize -> token -> tools/call con el token emitido', function () {
     $user = User::factory()->create();
     Brand::factory()->for($user)->create(['name' => 'Marca del flujo']);

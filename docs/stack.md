@@ -6,7 +6,7 @@ Fuente: `composer.json`, `package.json` y [ADR-001](knowledge/adr/ADR-001-stack-
 
 | Pieza | Elección | Evidencia |
 |---|---|---|
-| Lenguaje | PHP >= 8.3 (producción 8.4/8.5) | `composer.json` |
+| Lenguaje | PHP >= 8.3 (producción 8.5) | `composer.json` |
 | Framework | Laravel `^13.17` | `composer.json` |
 | Frontend | Vue 3 + Inertia (`inertiajs/inertia-laravel ^2.0`, `@inertiajs/vue3 ^2`), Vite 8, Tailwind 3 | `package.json` |
 | Rutas en JS | `tightenco/ziggy ^2.0` | `composer.json` |
@@ -24,7 +24,7 @@ Fuente: `composer.json`, `package.json` y [ADR-001](knowledge/adr/ADR-001-stack-
 | Tests | Pest 4 sobre SQLite en memoria; estilo con Pint | `composer.json`, `pint.json` |
 | E2E | Playwright con Chromium en escritorio, móvil de 375 px y móvil de 360 px | `package.json`, `playwright.config.ts`, `playwright.roadmap.config.ts` |
 
-Pruebas PHP: `composer test` y `vendor/bin/pint --test`. CI en `.github/workflows/ci.yml` ejecuta ambos comandos bajo PHP 8.4.
+Pruebas PHP: `composer test` y `vendor/bin/pint --test`. CI en `.github/workflows/ci.yml` ejecuta ambos comandos bajo PHP 8.5.
 
 Las dos configuraciones de Playwright usan SQLite, sesiones, media y caché desechables por ejecución. `playwright.roadmap.config.ts` levanta el router de T-43 en `localhost:8081` (`E2E_ROADMAP_PORT`, script `npm run test:e2e:roadmap`); `playwright.config.ts` levanta el general en `E2E_PORT` o un puerto libre mediante `tests/e2e/isolated/serve.cjs`, que entrega a PHP un manifiesto explícito de variables ficticias. El general usa tres usuarios para los escenarios mutables y otro de solo lectura; no carga la cuenta demo ni el `.env` real. Excluye `tests/e2e/roadmap/` y sus propias guardias `tests/e2e/isolated/` mediante `testIgnore`. La QA general del 2026-10-31 pasa 502 casos y omite los dos previstos del shell de escritorio en móvil; T-77 sigue abierta por los smokes reales T-30/T-64.
 

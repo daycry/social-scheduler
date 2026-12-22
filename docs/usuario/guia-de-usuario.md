@@ -186,6 +186,8 @@ Si el administrador ha activado el acceso con Google o Facebook, la pantalla de 
 
 ## Seguridad de la cuenta: doble factor y passkeys
 
+**Cambiar la contraseña** (en **Perfil**) cierra la sesión en tus demás dispositivos y mantiene abierta la actual. Las claves de API y los asistentes conectados siguen funcionando salvo que marques **Cerrar también el acceso de claves de API y asistentes conectados**. Si restableces la contraseña por correo («¿Has olvidado tu contraseña?»), se cierran todas las sesiones y también ese acceso: tendrás que crear las claves y conectar los asistentes de nuevo.
+
 En **Perfil → Seguridad** puedes proteger tu cuenta con dos extras opcionales. Sigues pudiendo entrar con tu correo y contraseña.
 
 ### Doble factor (código de tu móvil)

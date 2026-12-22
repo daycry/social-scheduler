@@ -133,6 +133,7 @@ test('McpStats: generate_report encola y get_report da estado y enlace firmado s
     Storage::fake('local');
     config(['filesystems.media' => 'local']);
     Storage::disk('local')->put($row->path, 'a;b');
+    app('auth')->shouldUse('web'); // otra petición: no hereda el guard de la del MCP
     $this->get($ready['download_url'])->assertOk();
     $this->travel(6)->minutes();
     $this->get($ready['download_url'])->assertForbidden();

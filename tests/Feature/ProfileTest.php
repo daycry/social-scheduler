@@ -18,6 +18,7 @@ test('profile information can be updated', function () {
 
     $response = $this
         ->actingAs($user)
+        ->withSession(['auth.password_confirmed_at' => time()])
         ->patch('/profile', [
             'name' => 'Test User',
             'email' => 'test@example.com',

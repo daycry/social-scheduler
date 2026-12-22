@@ -80,12 +80,12 @@ test('los filtros combinados y el cursor coinciden entre canales', function () {
     $expected = $files->take(2)->pluck('uuid')->all();
     $key = $this->mcpKey($this->user);
     foreach ([$this->url, '/api/v1/media'] as $url) {
-        $page = $this->withToken($key)->getJson($url.'?'.http_build_query($filters))->assertOk()->json();
+        $page = $this->actingAs($this->user)->withToken($key)->getJson($url.'?'.http_build_query($filters))->assertOk()->json();
         expect(array_column($page['media'], 'id'))->toBe($expected);
     }
     [$error,$page] = $this->callTool($key, 'list_media', $filters);
     expect($error)->toBeFalse()->and(array_column($page['media'], 'id'))->toBe($expected);
-    $first = $this->getJson($this->url.'?limit=1&max_size=100')->assertOk()->json();
+    $first = $this->actingAs($this->user)->getJson($this->url.'?limit=1&max_size=100')->assertOk()->json();
     $this->getJson($this->url.'?max_size=110&cursor='.urlencode($first['next_cursor']))->assertUnprocessable();
 });
 

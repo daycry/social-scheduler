@@ -10,7 +10,11 @@ use Illuminate\Support\Facades\RateLimiter;
 
 require_once __DIR__.'/Helpers.php';
 
-beforeEach(fn () => RateLimiter::clear('mcp-oauth-token:127.0.0.1'));
+beforeEach(function () {
+    RateLimiter::clear('mcp-oauth-token:127.0.0.1');
+    // Con la contraseña confirmada hace poco: pedirla se prueba en SensitiveAccessConfirmationTest.
+    $this->withSession(['auth.password_confirmed_at' => time()]);
+});
 
 test('OAuthToken CA-20: un codigo valido da un token msk_ con las abilities exactas y oauth_client_id', function () {
     [$code, $row, $user, $client] = mintCode(['posts:read', 'brands:read']);

@@ -267,6 +267,21 @@ test('Inbox MCP: list_comments y reply_comment exigen su ability y respetan el a
     expect($none['comments'])->toBe([]);
 });
 
+// N-SG-11
+test('Inbox MCP: responder tiene el mismo límite por minuto que en la web y no llama a la red al superarlo', function () {
+    config(['rate_limits.limits' => array_replace(config('rate_limits.limits'), ['inbox.reply' => 2])]);
+    inboxPublishedTarget($this->ig, '17900000000000001');
+    $this->graph->on('GET', '#/comments$#', inboxIgComments());
+    app(InboxService::class)->sync($this->ig);
+    $comment = InboxComment::withoutUserScope()->where('external_id', 'c2')->first();
+    $this->graph->on('POST', '#^c2/replies$#', ['id' => 'c2r']);
+    $reply = fn () => $this->callTool($this->mcpKey($this->user, ['inbox:write']), 'reply_comment', ['comment_id' => $comment->uuid, 'text' => 'hola']);
+
+    expect($reply()[0])->toBeFalse()->and($reply()[0])->toBeFalse();
+    [$isError, $message] = $reply();
+    expect($isError)->toBeTrue()->and($message)->toContain('Demasiadas peticiones')->and($this->graph->callsTo('POST', '#.*#'))->toHaveCount(2);
+});
+
 test('Inbox: B4 sigue paging.next en comentarios y en el hilo de respuestas, mas recientes primero y con tope', function () {
     inboxPublishedTarget($this->ig, '17900000000000001');
     $page1 = ['data' => [

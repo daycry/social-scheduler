@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Route;
 
 // API REST de media, buzon, informes, mejores horas, competidores, SmartLinks y sitios (T-29): los mismos servicios que usan la web y el MCP, con las
 // mismas abilities que el MCP. Se carga desde routes/studio-api.php (middleware `api`, sin segundo prefijo). La marca siempre va en la ruta.
-Route::prefix('api/v1')->name('api.')->middleware(['auth:sanctum', 'throttle:api-v1'])->group(function () {
+Route::prefix('api/v1')->name('api.')->middleware(['auth:sanctum', 'verified.api', 'throttle:api-v1'])->group(function () {
     Route::get('brands/{brand}/resources', [ResourceController::class, 'index'])->whereUuid('brand')->middleware(RequireApiAbility::class.':'.Abilities::MEDIA_READ)->middleware(AuditResourceFailure::class)->name('brands.resources.index');
     Route::get('brands/{brand}/resources/{media}/uses', [ResourceController::class, 'uses'])->whereUuid(['brand', 'media'])->middleware(RequireApiAbility::class.':'.Abilities::RESOURCES_USES)->middleware(AuditResourceFailure::class)->name('brands.resources.uses');
     Route::post('brands/{brand}/resources/batch', [ResourceController::class, 'batch'])->whereUuid('brand')->middleware(RequireApiAbility::class.':'.Abilities::RESOURCES_BATCH)->middleware(AuditResourceFailure::class)->name('brands.resources.batch');

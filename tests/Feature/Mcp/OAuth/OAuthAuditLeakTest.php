@@ -12,6 +12,9 @@ uses(McpClient::class);
 require_once __DIR__.'/Helpers.php';
 
 /** CA-27: ningun evento OAuth deja codigos, tokens, verifiers ni secretos en audit_logs ni en el log. */
+// Con la contraseña confirmada hace poco: pedirla se prueba en SensitiveAccessConfirmationTest.
+beforeEach(fn () => $this->withSession(['auth.password_confirmed_at' => time()]));
+
 test('OAuthAuditLeak: el flujo completo, el replay y los errores no filtran secretos', function () {
     $logFile = tempnam(sys_get_temp_dir(), 'oauth-leak');
     Log::swap(Log::build(['driver' => 'single', 'path' => $logFile]));

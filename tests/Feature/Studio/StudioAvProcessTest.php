@@ -145,5 +145,5 @@ test('AV native Laravel bridge renders and assembles an actual MP4 under the inh
     $media = MediaAsset::withoutUserScope()->findOrFail($result['media_id']);
     expect(hash_file('sha256', Storage::disk('local')->path($media->path)))->toBe($final['sha256']);
     expect(app(StudioAvAcceptance::class)->accept($registration, $result))->toBeTrue();
-    expect($this->export->refresh()->status)->toBe('ready')->and($this->export->media_ids)->toBe([$media->id]);
+    expect($this->export->refresh()->status)->toBe('ready')->and($this->export->media_ids)->toBe([$media->uuid]);
 })->skip(fn () => getenv('STUDIO_AV_NATIVE_TEST') !== '1', 'Explicit managed native runtime opt-in; no ONNX.');

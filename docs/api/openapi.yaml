@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Social Scheduler API v1
   version: 1.0.0
-  description: "API v1 única de la aplicación (publicaciones, marcas, cuentas, media, buzón, informes, estadísticas, SmartLinks, sitios, diseños nativos por marca, IA, Canva y flujo de trabajo). Convenciones comunes: la marca va siempre en la ruta (`/brands/{brand}/…`), los recursos se identifican con UUID y los listados nuevos usan cursores opacos (`limit`, `cursor`, `has_more`, `next_cursor`), los errores son JSON (`message` y, en validación, `errors`) y el 429 va en castellano con `Retry-After`. Contrato de diseños nativos por marca, IA, Canva, publicaciones y flujo de trabajo (aprobaciones, series, lotes, colaboradores, publicación manual y reintento). UI y MCP usan los mismos servicios. Las exportaciones identifican una revisión concreta."
+  description: "API v1 única de la aplicación (publicaciones, marcas, cuentas, media, buzón, informes, estadísticas, SmartLinks, sitios, diseños nativos por marca, IA, Canva y flujo de trabajo). Convenciones comunes: la marca va siempre en la ruta (`/brands/{brand}/…`), los recursos se identifican con UUID y los listados nuevos usan cursores opacos (`limit`, `cursor`, `has_more`, `next_cursor`), los errores son JSON (`message` y, en validación, `errors`) y el 429 va en castellano con `Retry-After`. La cuenta de la clave debe tener el correo verificado: si no, cualquier operación responde 403 con el motivo en `message`. Contrato de diseños nativos por marca, IA, Canva, publicaciones y flujo de trabajo (aprobaciones, series, lotes, colaboradores, publicación manual y reintento). UI y MCP usan los mismos servicios. Las exportaciones identifican una revisión concreta."
 servers:
   - url: /api/v1
 security:
@@ -814,7 +814,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
     post:
       operationId: uploadStudioFont
-      description: Requiere designs:write. Parsea bytes TTF/OTF/WOFF/WOFF2 y normaliza WOFF2 privado; máximo 8 MiB de entrada y 32 MiB sfnt declarado. No acepta URL.
+      description: Requiere designs:write. Parsea bytes TTF/OTF/WOFF/WOFF2 y normaliza WOFF2 privado; máximo 8 MiB de entrada y 32 MiB sfnt declarado. No acepta URL. Hasta 20 subidas por minuto y usuario; el máximo de tipografías por marca y la cuota de almacenamiento devuelven 422.
       requestBody:
         required: true
         content:
@@ -829,6 +829,7 @@ paths:
       responses:
         '201': { description: Fuente validada y almacenada, content: { application/json: { schema: { $ref: '#/components/schemas/StudioFontResult' } } } }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
         '503': { description: Ejecutor tipográfico no disponible }
   /brands/{brand}/design-fonts/{font}:
     parameters:
@@ -1829,7 +1830,7 @@ paths:
   /series/{series}:
     parameters: [{"name": "series", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
     get: {"operationId": "getPostSeries", "tags": ["Workflow"], "description": "posts:read. Serie con hasta 60 ocurrencias.", "responses": {"200": {"description": "Serie", "content": {"application/json": {"schema": {"type": "object", "properties": {"series": {"$ref": "#/components/schemas/PostSeries"}}}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability posts:read"}, "404": {"$ref": "#/components/responses/NotFound"}}}
-    patch: {"operationId": "updatePostSeries", "tags": ["Workflow"], "description": "posts:write. Cambia las ocurrencias futuras sin editar; una serie cancelada responde 422.", "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PostSeriesInput"}}}}, "responses": {"200": {"description": "Serie actualizada", "content": {"application/json": {"schema": {"type": "object", "properties": {"series": {"$ref": "#/components/schemas/PostSeries"}}}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability posts:write"}, "404": {"$ref": "#/components/responses/NotFound"}, "422": {"$ref": "#/components/responses/ValidationError"}}}
+    patch: {"operationId": "updatePostSeries", "tags": ["Workflow"], "description": "posts:write. Cambia las ocurrencias futuras sin editar; una serie cancelada responde 422. Pasar `requires_approval` de true a false programa las pendientes y exige además posts:approve.", "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PostSeriesInput"}}}}, "responses": {"200": {"description": "Serie actualizada", "content": {"application/json": {"schema": {"type": "object", "properties": {"series": {"$ref": "#/components/schemas/PostSeries"}}}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability posts:write, o posts:approve al desactivar la aprobación"}, "404": {"$ref": "#/components/responses/NotFound"}, "422": {"$ref": "#/components/responses/ValidationError"}}}
     delete: {"operationId": "cancelPostSeries", "tags": ["Workflow"], "description": "posts:write. Cancela la serie y borra las ocurrencias futuras pendientes.", "responses": {"200": {"description": "Serie cancelada", "content": {"application/json": {"schema": {"type": "object", "properties": {"series": {"$ref": "#/components/schemas/PostSeries"}}}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability posts:write"}, "404": {"$ref": "#/components/responses/NotFound"}}}
   /series/{series}/recover:
     parameters: [{"name": "series", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]

@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Route;
 
 // API REST de marcas y publicaciones (T-17, T-28), con el mismo contrato que el compositor web y el MCP. Se carga desde
 // routes/studio-api.php (middleware `api`, sin segundo prefijo). La marca siempre va en la ruta, nunca en la query ni en el cuerpo.
-Route::prefix('api/v1')->name('api.')->middleware(['auth:sanctum', 'throttle:api-v1'])->group(function () {
+Route::prefix('api/v1')->name('api.')->middleware(['auth:sanctum', 'verified.api', 'throttle:api-v1'])->group(function () {
     Route::middleware(RequireApiAbility::class.':brands:read')->group(function () {
         Route::get('brands', [BrandApiController::class, 'index'])->name('brands.index');
         Route::get('brands/{brand}', [BrandApiController::class, 'show'])->whereUuid('brand')->name('brands.show');

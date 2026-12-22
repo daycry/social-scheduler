@@ -11,10 +11,6 @@ final class StudioChartSpecTest extends TestCase
 {
     public function createApplication()
     {
-        foreach (['APP_ENV' => 'testing', 'APP_CONFIG_CACHE' => 'storage/framework/testing/t12-chart-contract-php/absent-'.bin2hex(random_bytes(8)).'.php', 'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => ':memory:', 'DB_URL' => '', 'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'array', 'QUEUE_CONNECTION' => 'sync'] as $key => $value) {
-            putenv($key.'='.$value);
-            $_ENV[$key] = $_SERVER[$key] = $value;
-        }
         $app = require dirname(__DIR__, 3).'/bootstrap/app.php';
         $app->loadEnvironmentFrom('storage/framework/testing/t12-chart-contract-php/absent.env');
         $app->make(Kernel::class)->bootstrap();

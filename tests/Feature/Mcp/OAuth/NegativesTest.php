@@ -6,6 +6,9 @@ use App\Models\User;
 
 require_once __DIR__.'/Helpers.php';
 
+// Con la contraseña confirmada hace poco: pedirla se prueba en SensitiveAccessConfirmationTest.
+beforeEach(fn () => $this->withSession(['auth.password_confirmed_at' => time()]));
+
 test('OAuthNegatives: el token endpoint solo acepta POST', function () {
     $this->get('/oauth/token')->assertStatus(405);
     $this->get('/oauth/register')->assertStatus(405);

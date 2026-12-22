@@ -4,6 +4,7 @@ namespace App\Models\Studio;
 
 use App\Models\Concerns\HasPublicUuid;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -15,6 +16,12 @@ class DesignShare extends Model
     protected $table = 'studio_design_shares';
 
     protected $guarded = ['id'];
+
+    /** Accesos en vigor de una persona: ninguno mientras no haya verificado su correo. */
+    public function scopeInForceFor(Builder $query, int $userId): Builder
+    {
+        return $query->where('user_id', $userId)->whereHas('guest', fn (Builder $guest) => $guest->whereNotNull('email_verified_at'));
+    }
 
     public function guest(): BelongsTo
     {

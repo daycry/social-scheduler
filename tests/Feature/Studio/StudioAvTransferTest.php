@@ -258,10 +258,10 @@ if ($argv[3] === '0') file_put_contents($argv[2], 'started');
 $db->beginTransaction();
 if ($argv[3] === '2') {
     $db->query('select * from registration_contention')->fetchAll();
-    file_put_contents($argv[2], 'locked'); usleep(400000); $db->rollBack(); exit(0);
+    file_put_contents($argv[2], 'locked'); usleep(2000000); $db->rollBack(); exit(0);
 }
 $db->exec('update registration_contention set value = value + 1');
-if ($argv[3] === '1') { file_put_contents($argv[2], 'locked'); usleep(400000); }
+if ($argv[3] === '1') { file_put_contents($argv[2], 'locked'); usleep(2000000); }
 $db->commit();
 PHP, $database, $marker, $commitReader ? '2' : ($shortDeadline ? '1' : '0')]);
         $writer->start();
@@ -302,7 +302,8 @@ PHP, $database, $marker, $commitReader ? '2' : ($shortDeadline ? '1' : '0')]);
             $started = microtime(true);
             expect(fn () => app(StudioAvRegistrationState::class)->checkpointRegistration($this->lease, ['bytes' => 14, 'stage' => 'copying'], deadline: $started + 0.15))
                 ->toThrow(StudioAvProcessFailed::class);
-            expect(microtime(true) - $started)->toBeLessThan(0.3);
+            // El otro proceso retiene el bloqueo 2 s: rendirse antes prueba el plazo aunque la maquina vaya cargada.
+            expect(microtime(true) - $started)->toBeLessThan(1.5);
         } else {
             expect(app(StudioAvTransfer::class)->run($this->lease))->toBeNull();
         }

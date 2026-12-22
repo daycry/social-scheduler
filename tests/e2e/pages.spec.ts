@@ -712,7 +712,7 @@ test('la letra de la interfaz llega desde la propia aplicación, sin pedir nada 
     const hosts = new Set<string>();
     page.on('request', (request) => hosts.add(new URL(request.url()).hostname));
     await page.goto('/login');
-    await expect(page.getByRole('heading', { level: 1 }).or(page.getByLabel('Contraseña')).first()).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     const loaded = await page.evaluate(() =>
         [...document.fonts].filter((font) => font.family.includes('Inter') && font.status === 'loaded').map((font) => font.weight),

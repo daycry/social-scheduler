@@ -19,6 +19,7 @@ use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Exceptions\InvalidSignatureException;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -80,6 +81,12 @@ return Application::configure(basePath: dirname(__DIR__))
         // Registra el acceso cruzado cuando el binding del UserScope devuelve 404 antes de la Policy.
         $exceptions->render(function (NotFoundHttpException $e): void {
             CrossUserAccessLogger::log($e);
+        });
+
+        $exceptions->render(function (InvalidSignatureException $e, Request $request) {
+            if ($request->routeIs('api.transfers.*')) {
+                return response()->json(['message' => __('Invalid signature.', locale: 'es')], $e->getStatusCode());
+            }
         });
 
         $exceptions->render(function (ValidationException $e, Request $request) {

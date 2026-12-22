@@ -1098,7 +1098,7 @@ paths:
       - $ref: '#/components/parameters/Media'
     put:
       operationId: uploadStudioAudioLocal
-      description: designs:write. Solo modo local, cuerpo binario acotado; sondeo real antes de ready. Una subida terminada no se sobrescribe.
+      description: designs:write. Solo en modo local. El cuerpo binario debe coincidir con el tamaño declarado. Si faltan bytes, responde 422 y puedes reenviarlos. Una subida terminada conserva los bytes validados.
       requestBody:
         required: true
         content:
@@ -1136,7 +1136,7 @@ paths:
                       etag: { type: string, maxLength: 200 }
       responses:
         '200': { description: Audio validado, content: { application/json: { schema: { $ref: '#/components/schemas/StudioAudioResult' } } } }
-        '409': { description: Finalización concurrente }
+        '409': { description: Finalización concurrente o el objeto single aún no está en R2/S3. }
         '422': { $ref: '#/components/responses/ValidationError' }
         '503': { description: Motor o copia privada no disponibles; la subida sigue pendiente }
   /brands:
@@ -1496,7 +1496,7 @@ paths:
       summary: Reservar espacio para una subida a carpeta
       tags:
         - Media
-      description: resources:upload. Reserva la cuota del propietario antes de transferir. Usa el ticket con el transporte de media (media:write en rutas REST). Después de la validación envía attach a resources/actions con resources:write. DELETE /media/{asset} cancela la reserva. Una reserva vacía caduca por defecto a las 3 horas (MEDIA_RESERVATION_TTL_HOURS). El valor predeterminado deja al menos una hora de margen tras la vigencia de la URL de subida. El PUT local reinicia ese plazo al empezar. Las subidas con bytes transferidos siguen el plazo de limpieza de pendientes.
+      description: Requiere resources:upload y media:write. Reserva cuota y emite enlaces de transferencia válidos hasta upload.expires_at (MEDIA_UPLOAD_URL_TTL, 120 minutos por defecto). Envía los bytes sin sesión ni Bearer. En R2/S3, completa la subida con un POST autenticado a complete_url. Después de validar, envía attach a resources/actions con resources:write. DELETE /media/{asset} cancela la reserva. Una reserva vacía caduca por defecto a las 3 horas (MEDIA_RESERVATION_TTL_HOURS).
       requestBody:
         required: true
         content:
@@ -1543,6 +1543,7 @@ paths:
                     type: object
                     required:
                       - mode
+                      - expires_at
                     properties:
                       mode:
                         type: string
@@ -1550,8 +1551,17 @@ paths:
                           - local
                           - single
                           - multipart
+                      expires_at:
+                        type: string
+                        format: date-time
+                      method:
+                        type: string
+                        enum: [PUT]
+                        description: Presente en modo local o single.
                       url:
                         type: string
+                        format: uri
+                        description: Enlace firmado para el PUT en modo local o single.
                       headers:
                         type: object
                         additionalProperties:
@@ -1720,6 +1730,95 @@ paths:
         '403': { $ref: '#/components/responses/MissingAbility' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /media/{asset}/download-link:
+    parameters: [{ $ref: '#/components/parameters/Asset' }]
+    get:
+      operationId: getMediaDownloadLink
+      summary: Emitir un enlace de descarga
+      tags: [Media]
+      description: "media:read. Emite un enlace absoluto para un archivo propio listo. Quien tenga el enlace puede descargar el adjunto hasta expires_at, sin sesión ni Bearer. La vigencia por defecto es de 10 minutos (MEDIA_DOWNLOAD_LINK_MINUTES)."
+      responses:
+        '200':
+          description: Enlace temporal
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, name, mime, size, url, expires_at]
+                properties:
+                  id: { type: string, format: uuid }
+                  name: { type: string }
+                  mime: { type: string }
+                  size: { type: integer, minimum: 0 }
+                  url: { type: string, format: uri }
+                  expires_at: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/MissingAbility' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: El archivo está pendiente. }
+        '422': { description: El archivo no es válido. El mensaje indica el motivo. }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /transfers/{asset}/{owner}/file:
+    parameters:
+      - $ref: '#/components/parameters/Asset'
+      - { name: owner, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: expires, in: query, required: true, schema: { type: integer, format: int64 } }
+      - { name: signature, in: query, required: true, schema: { type: string } }
+    get:
+      operationId: downloadSignedMedia
+      summary: Descargar un archivo local como adjunto
+      description: Usa intacta la URL temporal que devolvió download-link.
+      tags: [Media]
+      security: []
+      parameters:
+        - { name: Range, in: header, schema: { type: string } }
+      responses:
+        '200': { description: Adjunto, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        '206': { description: Rango de bytes, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        '403': { description: "El enlace ha caducado o no es válido. Pide uno nuevo. También se devuelve si el correo del propietario está sin verificar." }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '416': { description: Rango imposible de satisfacer. }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /transfers/{asset}/{owner}/upload:
+    parameters:
+      - $ref: '#/components/parameters/Asset'
+      - { name: owner, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: expires, in: query, required: true, schema: { type: integer, format: int64 } }
+      - { name: signature, in: query, required: true, schema: { type: string } }
+    put:
+      operationId: uploadSignedMedia
+      summary: Subir los bytes de un recurso local reservado
+      description: Usa intacta la URL del ticket y su cabecera Content-Type. Envía exactamente los bytes declarados. Límite de seis intentos por minuto y archivo, además del límite por IP.
+      tags: [Media]
+      security: []
+      requestBody: { required: true, content: { '*/*': { schema: { type: string, format: binary } } } }
+      responses:
+        '200':
+          description: Archivo validado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, asset]
+                properties:
+                  id: { type: string, format: uuid }
+                  asset: { $ref: '#/components/schemas/MediaAsset' }
+        '403': { description: "El enlace ha caducado o no es válido. Pide uno nuevo. También se devuelve si el correo del propietario está sin verificar." }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: La subida ya terminó. }
+        '422':
+          description: "El mensaje indica el motivo. Si faltan bytes, la reserva sigue pendiente y puedes reenviar el archivo completo con el mismo enlace."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message]
+                properties:
+                  id: { type: string, format: uuid }
+                  asset: { $ref: '#/components/schemas/MediaAsset' }
+                  message: { type: string }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { description: No se pudo confirmar la subida o el analizador de audio no está disponible. }
   /media/{asset}/upload:
     parameters: [{ $ref: '#/components/parameters/Asset' }]
     put:
@@ -1733,18 +1832,20 @@ paths:
         '403': { $ref: '#/components/responses/MissingAbility' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '422': { description: Faltan bytes. La reserva sigue pendiente y admite otro PUT. }
   /media/{asset}/complete:
     parameters: [{ $ref: '#/components/parameters/Asset' }]
     post:
       operationId: completeMediaUpload
       tags: [Media]
-      description: "media:write. Cierra la subida (multipart) y extrae los metadatos. Responde 422 con el asset si el fichero no es válido."
+      description: "media:write. Cierra la subida single o multipart y valida el tamaño exacto. En local, el PUT ya valida el archivo. Solo un audio recibido por completo puede reanudar su análisis con la fila pendiente. Un cierre repetido conserva el estado ya validado."
       requestBody: { required: false, content: { application/json: { schema: { type: object, properties: { parts: { type: array, maxItems: 10000, items: { type: object, required: [number, etag], properties: { number: { type: integer, minimum: 1 }, etag: { type: string, maxLength: 200 } } } } } } } } }
       responses:
         '200': { description: Fichero validado, content: { application/json: { schema: { type: object, required: [asset], properties: { asset: { $ref: '#/components/schemas/MediaAsset' } } } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/MissingAbility' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: El archivo sigue pendiente en local o el objeto single aún no está en R2/S3. Puedes reintentar después de transferirlo. }
         '422': { description: El fichero no es válido (el asset lleva el motivo), content: { application/json: { schema: { type: object, properties: { asset: { $ref: '#/components/schemas/MediaAsset' } } } } } }
   /brands/{brand}/comments:
     parameters:

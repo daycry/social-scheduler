@@ -51,7 +51,7 @@ abstract class SchedulerTool extends Tool
     abstract protected function ability(): string;
 
     /** Tools with read and write actions can require the exact scope for the requested operation. */
-    protected function abilityFor(Request $request): string
+    protected function abilityFor(Request $request): string|array
     {
         return $this->ability();
     }
@@ -80,14 +80,13 @@ abstract class SchedulerTool extends Tool
             return Response::error('No autenticado.');
         }
 
-        $ability = $this->abilityFor($request);
-        if (! $user->tokenCan($ability)) {
-            $audit->record($user, $action, AuditLog::DENIED, $this->resource(), $resourceId, 'Falta el permiso '.$ability);
-
-            return Response::error("Esta API key no tiene el permiso «{$ability}».");
-        }
-
         try {
+            foreach ((array) $this->abilityFor($request) as $ability) {
+                if (! $user->tokenCan($ability)) {
+                    throw new MissingAbilityException($ability);
+                }
+            }
+
             $result = $this->run($request, $user);
         } catch (MissingAbilityException $e) {
             $reason = 'Falta el permiso '.implode(', ', $e->abilities());

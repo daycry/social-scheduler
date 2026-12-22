@@ -177,7 +177,7 @@ test('public identifiers cover the MCP read catalogue and every API v1 GET route
         array_push($tools, ...$page['tools']);
         $cursor = $page['nextCursor'] ?? null;
     } while ($cursor !== null);
-    expect(array_unique(array_column($tools, 'name')))->toHaveCount(68);
+    expect(array_unique(array_column($tools, 'name')))->toHaveCount(69);
     foreach ($tools as $tool) {
         assertModelUuidSchema($tool['inputSchema'], $tool['name']);
     }
@@ -201,6 +201,7 @@ test('public identifiers cover the MCP read catalogue and every API v1 GET route
         'list_comments' => [$brandArg],
         'list_designs' => [$brandArg + ['folder_id' => $folder->uuid]],
         'list_media' => [[]],
+        'download_media' => [['media_id' => $asset->uuid]],
         'manage_resources' => [$brandArg + ['action' => 'list_folders']],
         'list_pending_approvals' => [[]],
         'preview_design' => [['design_id' => $design->uuid]],
@@ -269,7 +270,8 @@ test('public identifiers cover the MCP read catalogue and every API v1 GET route
         'api.studio.captions.export' => ['format' => 'srt'],
     ];
     $streams = ['api.studio.datasets.export', 'api.studio.captions.export', 'api.studio.assets.file', 'api.studio.fonts.file', 'api.studio.shared.asset', 'api.studio.shared.font'];
-    $routes = collect(Route::getRoutes()->getRoutes())->filter(fn ($route) => str_starts_with($route->uri(), 'api/v1/') && in_array('GET', $route->methods(), true));
+    // Las descargas firmadas no usan token y se prueban en MediaTransfersTest.
+    $routes = collect(Route::getRoutes()->getRoutes())->filter(fn ($route) => str_starts_with($route->uri(), 'api/v1/') && in_array('GET', $route->methods(), true) && ! in_array('signed', $route->gatherMiddleware(), true));
     app('auth')->forgetGuards();
     foreach ($routes as $route) {
         $name = $route->getName();

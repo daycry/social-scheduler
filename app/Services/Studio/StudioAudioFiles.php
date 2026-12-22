@@ -85,9 +85,7 @@ class StudioAudioFiles
                 abort_if($chunk !== '' && fwrite($out, $chunk) !== strlen($chunk), 503, 'No se pudo guardar el archivo completo.');
             }
             fclose($out);
-            if ($bytes !== (int) $asset->declared_size) {
-                return $this->invalid($asset, 'El tamaño real del audio no coincide con el declarado.');
-            }
+            abort_if($bytes !== (int) $asset->declared_size, 422, 'La subida está incompleta. Vuelve a enviar el archivo completo.');
             abort_unless($disk->move($temporary, $asset->path), 503, 'No se pudo confirmar la subida.');
 
             return $this->finalize($asset);
@@ -99,7 +97,7 @@ class StudioAudioFiles
         }
     }
 
-    public function finalize(MediaAsset $asset): MediaAsset
+    public function finalize(MediaAsset $asset, bool $waitForObject = false): MediaAsset
     {
         if ($asset->isReady() || $asset->status === MediaAsset::STATUS_INVALID) {
             return $asset;
@@ -108,6 +106,8 @@ class StudioAudioFiles
         $source = $asset->path;
         $size = $this->readSize($asset, $source);
         if ($size === null) {
+            abort_if($waitForObject, 409, 'El archivo aún no está en el almacenamiento. Termina la subida y vuelve a completar.');
+
             return $this->invalid($asset, 'El archivo de audio no llegó al almacenamiento.');
         }
         if (! $this->sizeValid($asset, $size)) {

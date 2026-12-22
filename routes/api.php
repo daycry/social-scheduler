@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\InboxApiController;
 use App\Http\Controllers\Api\InsightsApiController;
 use App\Http\Controllers\Api\MediaApiController;
+use App\Http\Controllers\Api\MediaTransferController;
 use App\Http\Controllers\Api\ReportApiController;
 use App\Http\Controllers\Api\SiteApiController;
 use App\Http\Controllers\Api\SmartLinkApiController;
@@ -10,7 +11,17 @@ use App\Http\Controllers\ResourceController;
 use App\Http\Middleware\AuditResourceFailure;
 use App\Http\Middleware\RequireApiAbility;
 use App\Mcp\Abilities;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\Route;
+
+// Laravel firma la URL, así que cada operación tiene su propia ruta.
+Route::prefix('api/v1/transfers')->name('api.transfers.')->group(function () {
+    Route::get('{asset}/{owner}/file', [MediaTransferController::class, 'download'])->whereUuid(['asset', 'owner'])
+        ->middleware(['signed', 'throttle:api.transfers.download'])->name('download');
+    Route::put('{asset}/{owner}/upload', [MediaTransferController::class, 'upload'])->whereUuid(['asset', 'owner'])
+        ->withoutMiddleware(SubstituteBindings::class)
+        ->middleware(['throttle:api.transfers.upload', 'signed', 'throttle:signed-upload-asset'])->name('upload');
+});
 
 // API REST de media, buzon, informes, mejores horas, competidores, SmartLinks y sitios (T-29): los mismos servicios que usan la web y el MCP, con las
 // mismas abilities que el MCP. Se carga desde routes/studio-api.php (middleware `api`, sin segundo prefijo). La marca siempre va en la ruta.
@@ -19,11 +30,12 @@ Route::prefix('api/v1')->name('api.')->middleware(['auth:sanctum', 'verified.api
     Route::get('brands/{brand}/resources/{media}/uses', [ResourceController::class, 'uses'])->whereUuid(['brand', 'media'])->middleware(RequireApiAbility::class.':'.Abilities::RESOURCES_USES)->middleware(AuditResourceFailure::class)->name('brands.resources.uses');
     Route::post('brands/{brand}/resources/batch', [ResourceController::class, 'batch'])->whereUuid('brand')->middleware(RequireApiAbility::class.':'.Abilities::RESOURCES_BATCH)->middleware(AuditResourceFailure::class)->name('brands.resources.batch');
     Route::post('brands/{brand}/resources/actions', [ResourceController::class, 'action'])->whereUuid('brand')->middleware(RequireApiAbility::class.':'.Abilities::RESOURCES_WRITE)->middleware(AuditResourceFailure::class)->name('brands.resources.action');
-    Route::post('brands/{brand}/resources/uploads', [ResourceController::class, 'upload'])->whereUuid('brand')->middleware(RequireApiAbility::class.':'.Abilities::RESOURCES_UPLOAD)->middleware('throttle:api.media.store')->middleware(AuditResourceFailure::class)->name('brands.resources.upload');
+    Route::post('brands/{brand}/resources/uploads', [ResourceController::class, 'upload'])->whereUuid('brand')->middleware(RequireApiAbility::class.':'.Abilities::RESOURCES_UPLOAD.','.Abilities::MEDIA_WRITE)->middleware('throttle:api.media.store')->middleware(AuditResourceFailure::class)->name('brands.resources.upload');
 
     // Media del usuario (no es de una marca): el mismo controlador que la web; el binario se sube con `upload` (disco local) o directo a R2.
     Route::middleware(RequireApiAbility::class.':'.Abilities::MEDIA_READ)->group(function () {
         Route::get('media', [MediaApiController::class, 'index'])->name('media.index');
+        Route::get('media/{asset}/download-link', [MediaApiController::class, 'downloadLink'])->whereUuid('asset')->name('media.download-link');
         Route::get('media/{asset}', [MediaApiController::class, 'show'])->whereUuid('asset')->name('media.show');
     });
     Route::middleware(RequireApiAbility::class.':'.Abilities::MEDIA_WRITE)->group(function () {

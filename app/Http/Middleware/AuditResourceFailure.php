@@ -20,10 +20,11 @@ class AuditResourceFailure
     public function terminate(Request $request, Response $response): void
     {
         $status = $response->getStatusCode();
-        if (! in_array($status, [404, 409, 422, 429], true)) {
+        $upload = $request->routeIs('*resources.upload');
+        $missingAbility = $upload && $status === 403 ? $request->attributes->get('missing_api_ability') : null;
+        if ($missingAbility === null && ! in_array($status, [404, 409, 422, 429], true)) {
             return;
         }
-        $upload = $request->routeIs('*resources.upload');
         $action = $request->input('action');
         $listing = $request->routeIs('*resources.index');
         $action = match (true) {
@@ -36,7 +37,8 @@ class AuditResourceFailure
         };
         $brand = $request->route('brand');
         app(AuditLog::class)->record($request->user(), $action,
-            $status === 404 ? AuditLog::DENIED : AuditLog::ERROR, $listing ? 'brand' : ($upload ? 'media' : 'resource'), detail: 'HTTP '.$status,
+            in_array($status, [403, 404], true) ? AuditLog::DENIED : AuditLog::ERROR, $listing ? 'brand' : ($upload ? 'media' : 'resource'),
+            detail: $missingAbility === null ? 'HTTP '.$status : 'Falta el permiso '.$missingAbility,
             channel: $request->routeIs('api.*') ? 'api' : 'web', brandId: $brand instanceof Brand ? $brand->id : null);
     }
 }

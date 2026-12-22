@@ -141,7 +141,7 @@ test('ImportUrlEndpoint: app:media-prune borra los parciales abandonados y respe
         touch($disk->path("media/1/$f"), $old);
     }
 
-    $this->artisan('app:media-prune')->expectsOutputToContain('Parciales de importacion eliminados: 1')->assertSuccessful();
+    $this->artisan('app:media-prune')->expectsOutputToContain('Temporales de subidas e importaciones eliminados: 1')->assertSuccessful();
 
     $disk->assertMissing('media/1/huerfana.part');
     $disk->assertExists('media/1/viva.part');

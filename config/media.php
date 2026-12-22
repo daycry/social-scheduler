@@ -47,6 +47,7 @@ return [
 
     /* Vigencia (minutos) de las URLs prefirmadas de subida y de las URLs que reciben las redes. */
     'upload_url_ttl' => $uploadUrlMinutes,
+    'download_link_minutes' => (int) env('MEDIA_DOWNLOAD_LINK_MINUTES', 10),
     'public_url_ttl' => (int) env('MEDIA_PUBLIC_URL_TTL', 720),
 
     /* Binario de ffprobe (requisito de despliegue para leer duracion/fps/codec de los videos). */

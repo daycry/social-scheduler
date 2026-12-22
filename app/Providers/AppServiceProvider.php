@@ -233,6 +233,9 @@ class AppServiceProvider extends ServiceProvider
                 ->by($name.':'.$request->ip()));
         }
 
+        RateLimiter::for('signed-upload-asset', fn (Request $request) => Limit::perMinute((int) config('rate_limits.signed_upload_per_asset'))
+            ->by('signed-upload-asset:'.$request->route('asset')));
+
         // Guardar o programar sin publicar ahora no consume el cupo.
         RateLimiter::for('publish-now', fn (Request $request) => $request->boolean('publish_now') || $request->routeIs('posts.publish-now')
             ? Limit::perMinute((int) config('rate_limits.publish_now'))->by('publish-now:'.($request->user()?->id ?? $request->ip()))

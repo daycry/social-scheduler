@@ -13,6 +13,7 @@ use App\Services\Media\ResourceBatch;
 use App\Services\Media\ResourceLibrary;
 use App\Services\Media\ResourceUploads;
 use App\Services\Media\ResourceUsage;
+use App\Services\MediaUploadService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
@@ -20,7 +21,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('manage_resources')]
-#[Description('Organiza los Recursos de una marca propia. uses requiere resources:uses y devuelve el total y los primeros 50 usos visibles por tipo y UUID (nombres de hasta 120 caracteres), incluidos diseños archivados o historial, series, autolistas y exportaciones protegidas. batch requiere resources:batch y devuelve un resultado por UUID en orden. unlink quita el vínculo de esta marca, delete borra el original sujeto a las protecciones globales (con scope=unclassified, el de un archivo sin clasificar), attach añade archivos propios a la marca brand_id, en la carpeta parent_id, aunque ya estén en otra marca (el archivo sigue siendo uno) y compose prepara el borrador de imágenes y vídeos. list_folders devuelve el árbol. parent_id es el destino (null para raíz). upload reserva cuota y devuelve un ticket: transfiere los bytes, completa si procede y ejecuta attach con los datos devueltos. Una reserva vacía caduca por defecto a las 3 horas (MEDIA_RESERVATION_TTL_HOURS). El valor predeterminado deja al menos una hora de margen tras la vigencia de la URL de subida. El PUT local reinicia ese plazo al empezar. Las subidas con bytes transferidos siguen el plazo de limpieza de pendientes. Reintenta attach con el mismo UUID. El transporte REST requiere media:write. Al renombrar, el nombre cambia en todas las marcas y publicaciones que usan este archivo.')]
+#[Description('Organiza los Recursos de una marca propia. Usa list_folders para ver carpetas, uses para consultar usos y batch para operar sobre varios archivos. upload reserva espacio y devuelve enlaces temporales que cualquiera que los tenga puede usar. Envía los bytes con el ticket y usa complete en R2/S3. Ambas acciones requieren resources:upload y media:write. Termina con attach para añadir el archivo listo a la marca. parent_id es la carpeta de destino o null para la raíz. unlink quita el vínculo de la marca y delete borra el original si está libre.')]
 class ManageResources extends SchedulerTool
 {
     protected function ability(): string
@@ -28,13 +29,13 @@ class ManageResources extends SchedulerTool
         return Abilities::RESOURCES_WRITE;
     }
 
-    protected function abilityFor(Request $request): string
+    protected function abilityFor(Request $request): string|array
     {
         return match ($request->get('action')) {
             'uses' => Abilities::RESOURCES_USES,
             'batch' => Abilities::RESOURCES_BATCH,
             'list_folders' => Abilities::MEDIA_READ,
-            'upload' => Abilities::RESOURCES_UPLOAD,
+            'upload', 'complete' => [Abilities::RESOURCES_UPLOAD, Abilities::MEDIA_WRITE],
             default => $this->ability(),
         };
     }
@@ -47,7 +48,7 @@ class ManageResources extends SchedulerTool
     public function schema(JsonSchema $schema): array
     {
         return $this->brandSchema($schema) + [
-            'action' => $schema->string()->enum([...ResourceLibrary::ACTIONS, 'list_folders', 'upload', 'uses', 'batch'])->required(),
+            'action' => $schema->string()->enum([...ResourceLibrary::ACTIONS, 'list_folders', 'upload', 'complete', 'uses', 'batch'])->required(),
             'scope' => $schema->string()->enum(['folder', 'unclassified'])->description('Ámbito de la consulta de usos y del borrado en lote'),
             'operation' => $schema->string()->enum(ResourceBatchRequest::OPERATIONS),
             'media_ids' => $schema->array()->items($schema->string()->format('uuid'))->description('Hasta 50 archivos en orden. Hasta 30 lotes por minuto por solicitante entre move, attach, unlink y delete. Compose queda fuera de ese cupo.'),
@@ -57,6 +58,10 @@ class ManageResources extends SchedulerTool
             'name' => $schema->string(),
             'mime' => $schema->string(),
             'size' => $schema->integer(),
+            'parts' => $schema->array()->items($schema->object([
+                'number' => $schema->integer()->min(1)->max(10000)->required(),
+                'etag' => $schema->string()->max(200)->required(),
+            ]))->max(10000)->description('Para complete en modo multipart, número y ETag de cada parte subida.'),
             'confirmed' => $schema->boolean(),
         ];
     }
@@ -89,6 +94,12 @@ class ManageResources extends SchedulerTool
 
     protected function run(Request $request, User $user): array
     {
+        if ($request->get('action') === 'complete') {
+            $data = $request->validate(['media_id' => ['required', 'uuid']] + MediaUploadService::COMPLETE_RULES);
+
+            return app(ResourceUploads::class)->complete($user, $data['media_id'], $data['parts'] ?? []);
+        }
+
         try {
             $brand = $this->brandFrom($request, $user);
         } catch (NotOwned) {

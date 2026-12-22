@@ -33,10 +33,12 @@ class StudioEditor
 
     private function brandFonts(User $user, Brand $brand, array $kit): array
     {
-        $kitFonts = $this->fonts->many($user, $brand, array_values(array_filter($kit['font_ids'] ?? [])))
+        $catalog = $this->fonts->activeCatalog($user, $brand);
+        // El kit puede conservar una tipografía archivada, que el catálogo no incluye.
+        $archived = $this->fonts->many($user, $brand, array_diff(array_filter($kit['font_ids'] ?? []), array_column($catalog, 'id')))
             ->map(fn ($font) => $this->fonts->present($font))->values()->all();
 
-        return collect(array_merge($this->fonts->activeCatalog($user, $brand), $kitFonts))->unique('id')->values()->all();
+        return array_merge($catalog, $archived);
     }
 
     public function identityProps(User $user, Brand $brand): array
@@ -65,9 +67,8 @@ class StudioEditor
         $kit = $this->studio->kit($user, $brand);
         $props = $this->brandProps($user, $brand, $kit) + ['kit' => $kit];
         $props['assets'] = $this->assets->presented($user, $brand, $design);
-        $needed = $this->fonts->neededFor($user, $brand, $design->document);
-        $props['fonts'] = collect(array_merge($props['fonts'], $needed))->unique('id')->values()->all();
         $presented = $this->studio->present($actor, $design);
+        $props['fonts'] = collect(array_merge($props['fonts'], $presented['fonts']))->unique('id')->values()->all();
 
         if ($role !== 'owner') {
             $routes = ['asset' => fn (string $id) => route('studio.shared.asset', ['design' => $design->uuid, 'media' => $id], false), 'font' => fn (string $id) => route('studio.shared.font', ['design' => $design->uuid, 'font' => $id], false)];

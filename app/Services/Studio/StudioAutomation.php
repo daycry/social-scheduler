@@ -63,8 +63,7 @@ class StudioAutomation
             $elements = 0;
             foreach ($variants as $variant) {
                 $copy = $variant === null ? $document : self::resize($document, (int) $variant['width'], (int) $variant['height'], $variant['mode'] ?? 'contain');
-                $copy = $this->independent($copy);
-                $copy = $this->documents->validate($user, $brand, $copy);
+                $copy = $this->independent($copy); // `create` la valida; si falla, la transacción deshace el lote entero
                 $bytes += strlen(json_encode($copy, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_LINE_TERMINATORS));
                 self::visit($copy, function (array $element) use (&$elements): array {
                     $elements++;

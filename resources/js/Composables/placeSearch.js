@@ -10,9 +10,13 @@ export async function searchPlaces(brandId, accountId, query) {
     const q = String(query ?? '').trim();
     if (q.length < 2) return { places: [], error: 'Escribe al menos 2 caracteres para buscar.' };
     try {
-        const body = await requestJson('GET', `${route('brands.connections.places', { brand: brandId, account: accountId })}?${new URLSearchParams({ q })}`, {
-            errorMessage: (data) => serverMessage(data) || FAILED,
-        });
+        const body = await requestJson(
+            'GET',
+            `${route('brands.connections.places', { brand: brandId, account: accountId })}?${new URLSearchParams({ q })}`,
+            {
+                errorMessage: (data) => serverMessage(data) || FAILED,
+            },
+        );
         return Array.isArray(body?.places) ? { places: body.places, error: null } : { places: [], error: FAILED };
     } catch (failure) {
         return { places: [], error: failure instanceof HttpError ? failure.message : FAILED };

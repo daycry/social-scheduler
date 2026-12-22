@@ -13,10 +13,17 @@ export function useActionLock() {
     /** @type {Element | null} */
     let focused = null;
     const restoreFocus = () => {
-        if (document.activeElement === document.body && focused instanceof HTMLElement) focused.focus({ preventScroll: true });
+        if (document.activeElement === document.body && focused instanceof HTMLElement)
+            focused.focus({ preventScroll: true });
         focused = null;
     };
-    watch(serverFailure, (failure) => { if (!failure) restoreFocus(); }, { flush: 'post' });
+    watch(
+        serverFailure,
+        (failure) => {
+            if (!failure) restoreFocus();
+        },
+        { flush: 'post' },
+    );
 
     const stops = [
         router.on('start', ({ detail: { visit } }) => {

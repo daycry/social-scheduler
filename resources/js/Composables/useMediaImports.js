@@ -9,10 +9,12 @@ const STALL_MS = 3 * 60 * 1000;
 // Errores de consulta seguidos que se toleran antes de dar la importación por perdida (un fallo suelto de red no la mata).
 const MAX_POLL_FAILURES = 3;
 
-const call = (target, method, body) => requestJson(method, target, {
-    json: body,
-    errorMessage: (data) => data?.message || data?.errors?.url?.[0] || data?.errors?.file_id?.[0] || 'No se pudo importar el fichero.',
-});
+const call = (target, method, body) =>
+    requestJson(method, target, {
+        json: body,
+        errorMessage: (data) =>
+            data?.message || data?.errors?.url?.[0] || data?.errors?.file_id?.[0] || 'No se pudo importar el fichero.',
+    });
 const active = (item) => item.status === 'pendiente';
 
 /**
@@ -43,7 +45,14 @@ export function useMediaImports({ onReady, destination = () => ({}) }) {
                 const bytes = asset.bytes ?? 0;
                 const started = bytes > 0 || (asset.runs ?? 0) > 0;
                 progressed ||= bytes !== item.bytes;
-                Object.assign(item, { name: asset.name, bytes, total: asset.total, status: asset.status, error: asset.error, failures: 0 });
+                Object.assign(item, {
+                    name: asset.name,
+                    bytes,
+                    total: asset.total,
+                    status: asset.status,
+                    error: asset.error,
+                    failures: 0,
+                });
                 // Si el worker acaba empezando (o trae bytes), el aviso de atasco se retira.
                 if (started) item.stalled = false;
 
@@ -58,22 +67,38 @@ export function useMediaImports({ onReady, destination = () => ({}) }) {
                 item.failures++;
                 // Un 403/404 es definitivo (la poda la borró); un fallo suelto de red o un 5xx se reintenta en el siguiente sondeo.
                 if (e.status === 403 || e.status === 404 || item.failures >= MAX_POLL_FAILURES) {
-                    Object.assign(item, { status: 'invalido', error: 'No se pudo consultar el estado de la importación.' });
+                    Object.assign(item, {
+                        status: 'invalido',
+                        error: 'No se pudo consultar el estado de la importación.',
+                    });
                 }
             }
         }
         // Con progreso se vuelve al intervalo corto; sin él, la espera se alarga hasta el máximo.
         if (progressed) polling.restart();
     }
-    const polling = usePolling(() => items.value.some(active), poll, { initialDelay: 2000, maxDelay: 15000, maxAttempts: Infinity });
+    const polling = usePolling(() => items.value.some(active), poll, {
+        initialDelay: 2000,
+        maxDelay: 15000,
+        maxAttempts: Infinity,
+    });
 
     /** Añade a la lista las importaciones en curso o fallidas que ya conoce el servidor. */
     function track(assets) {
         for (const asset of assets) {
             if (tracked(asset.id) || dropped.has(asset.id)) continue;
             items.value.push({
-                id: asset.id, name: asset.name, bytes: asset.bytes ?? 0, total: asset.total ?? null, status: asset.status, error: asset.error,
-                folder_id: asset.folder_id ?? null, startedAt: Date.parse(asset.created_at) || Date.now(), stalled: false, cancelling: false, failures: 0,
+                id: asset.id,
+                name: asset.name,
+                bytes: asset.bytes ?? 0,
+                total: asset.total ?? null,
+                status: asset.status,
+                error: asset.error,
+                folder_id: asset.folder_id ?? null,
+                startedAt: Date.parse(asset.created_at) || Date.now(),
+                stalled: false,
+                cancelling: false,
+                failures: 0,
             });
         }
         polling.restart();
@@ -108,7 +133,12 @@ export function useMediaImports({ onReady, destination = () => ({}) }) {
     });
 
     return {
-        sending, error, items, start, track, cancel,
+        sending,
+        error,
+        items,
+        start,
+        track,
+        cancel,
         // Una importación atascada no cuenta: no se sabe cuándo terminará.
         busy: computed(() => sending.value || items.value.some((item) => active(item) && !item.stalled)),
     };

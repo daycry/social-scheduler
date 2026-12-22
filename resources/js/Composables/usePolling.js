@@ -8,9 +8,10 @@ import { onMounted, onScopeDispose, readonly, ref, toValue, watch } from 'vue';
  * @param {PollingRequest} run
  * @param {PollingOptions} options
  */
-export function createPolling(run, {
-    initialDelay, maxDelay, maxAttempts, visibility = globalThis.document, onExhausted = () => {},
-}) {
+export function createPolling(
+    run,
+    { initialDelay, maxDelay, maxAttempts, visibility = globalThis.document, onExhausted = () => {} },
+) {
     let active = false;
     let disposed = false;
     /** @type {ReturnType<typeof setTimeout> | null} */
@@ -30,7 +31,7 @@ export function createPolling(run, {
 
     function schedule() {
         if (timer !== null || !canSchedule()) return;
-        timer = setTimeout(check, Math.min(maxDelay, initialDelay * (2 ** attempts)));
+        timer = setTimeout(check, Math.min(maxDelay, initialDelay * 2 ** attempts));
     }
 
     async function check() {
@@ -91,17 +92,25 @@ export function createPolling(run, {
 /** @param {import("vue").MaybeRefOrGetter<boolean>} enabled @param {PollingRequest} run @param {Omit<PollingOptions, "onExhausted">} options */
 export function usePolling(enabled, run, options) {
     const exhausted = ref(false);
-    const polling = createPolling(run, { ...options, onExhausted: () => { exhausted.value = true; } });
+    const polling = createPolling(run, {
+        ...options,
+        onExhausted: () => {
+            exhausted.value = true;
+        },
+    });
     let mounted = false;
 
     onMounted(() => {
         mounted = true;
         polling.setActive(toValue(enabled));
     });
-    watch(() => toValue(enabled), active => {
-        exhausted.value = false;
-        if (mounted) polling.setActive(active);
-    });
+    watch(
+        () => toValue(enabled),
+        (active) => {
+            exhausted.value = false;
+            if (mounted) polling.setActive(active);
+        },
+    );
     onScopeDispose(polling.dispose);
 
     return {

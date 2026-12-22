@@ -35,7 +35,9 @@ export async function focusFirstFormError(form) {
     await nextTick();
     /** @type {NodeListOf<HTMLElement> | undefined} */
     const invalid = form?.querySelectorAll('[aria-invalid="true"], [data-error-target="true"]');
-    const first = [...(invalid ?? [])].find(control => control.getClientRects().length > 0 && !control.matches(':disabled'));
+    const first = [...(invalid ?? [])].find(
+        (control) => control.getClientRects().length > 0 && !control.matches(':disabled'),
+    );
     first?.focus();
 }
 
@@ -50,7 +52,9 @@ export async function focusEditedBlock(container, index, direction) {
     const block = container?.querySelector(`[data-block-index="${index}"]`);
     const preferred = direction && block?.querySelector(`[data-block-shift="${direction}"]:not(:disabled)`);
     const other = direction && block?.querySelector('[data-block-shift]:not(:disabled)');
-    (/** @type {HTMLElement | null | undefined} */ (preferred || other || block || container?.querySelector('[data-add-block]:not(:disabled)')))?.focus();
+    /** @type {HTMLElement | null | undefined} */ (
+        preferred || other || block || container?.querySelector('[data-add-block]:not(:disabled)')
+    )?.focus();
 }
 
 /**
@@ -63,7 +67,7 @@ export function createBlockKey(serverKey) {
     /** @type {WeakMap<T, symbol>} */
     const local = new WeakMap();
     /** @param {T} block */
-    return block => {
+    return (block) => {
         // Un bloque nuevo conserva su clave al recibir la del servidor: cambiarla lo volvería a pintar y perdería el foco.
         const key = local.get(block) ?? serverKey(block);
         if (key != null) return key;

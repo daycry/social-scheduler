@@ -17,7 +17,7 @@ export function createDateFormatter(timeZone, options, fallback = '') {
         formatter = new Intl.DateTimeFormat('es-ES', { ...options, timeZone: 'UTC' });
     }
 
-    return value => {
+    return (value) => {
         if (!value) return fallback;
         const date = new Date(value);
         return Number.isNaN(date.getTime()) ? fallback : formatter.format(date);
@@ -30,7 +30,12 @@ export function createDateFormatter(timeZone, options, fallback = '') {
  * @param {Date} [instant]
  */
 export const dateIn = (timeZone, instant = new Date()) =>
-    new Intl.DateTimeFormat('en-CA', { timeZone: timeZone || undefined, year: 'numeric', month: '2-digit', day: '2-digit' }).format(instant);
+    new Intl.DateTimeFormat('en-CA', {
+        timeZone: timeZone || undefined,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).format(instant);
 
 /**
  * Último segundo del día `YYYY-MM-DD` en una zona, en UTC (ISO). Sin zona válida se usa la del navegador.
@@ -41,7 +46,16 @@ export function endOfDay(day, timeZone) {
     const local = new Date(`${day}T23:59:59`);
     if (!timeZone) return local.toISOString();
     const wanted = Date.parse(`${day}T23:59:59Z`);
-    const parts = new Intl.DateTimeFormat('en-CA', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone,
+        hourCycle: 'h23',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+    });
     /** @param {number} instant */
     const wall = (instant) => {
         const part = Object.fromEntries(parts.formatToParts(instant).map(({ type, value }) => [type, value]));
@@ -63,6 +77,6 @@ export function createZonedDateFormatter(options, fallback = '') {
     const formatters = new Map();
     return (value, timeZone) => {
         if (!formatters.has(timeZone)) formatters.set(timeZone, createDateFormatter(timeZone, options, fallback));
-        return (/** @type {DateFormatter} */ (formatters.get(timeZone)))(value);
+        return /** @type {DateFormatter} */ (formatters.get(timeZone))(value);
     };
 }

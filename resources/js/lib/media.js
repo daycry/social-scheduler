@@ -32,6 +32,15 @@ export const kindIcons = { image: 'image', video: 'video', audio: 'music', pdf: 
 
 /** Tipos que admite Recursos (`config/media.php`). */
 export const resourceTypes = [
-    'image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/quicktime',
-    'audio/mpeg', 'audio/wav', 'audio/mp4', 'audio/aac', 'audio/ogg', 'application/pdf',
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+    'video/mp4',
+    'video/quicktime',
+    'audio/mpeg',
+    'audio/wav',
+    'audio/mp4',
+    'audio/aac',
+    'audio/ogg',
+    'application/pdf',
 ];

@@ -20,7 +20,8 @@ function listItems(value, path = []) {
 }
 
 /** @param {unknown} value @param {string[]} path */
-const at = (value, path) => path.reduce((/** @type {unknown} */ parent, name) => (isObject(parent) ? parent[name] : undefined), value);
+const at = (value, path) =>
+    path.reduce((/** @type {unknown} */ parent, name) => (isObject(parent) ? parent[name] : undefined), value);
 
 /**
  * Para `onSuccess` de un editor que sigue abierto tras guardar: el formulario adopta lo que devuelve el servidor (identificadores,
@@ -32,14 +33,17 @@ const at = (value, path) => path.reduce((/** @type {unknown} */ parent, name) =>
  * @param {() => TFields} serverFields Los campos según las props, ya actualizadas cuando termina la visita.
  */
 export function adoptSaved(form, serverFields) {
-    const snapshot = () => Object.entries(form.data()).map(([name, value]) => /** @type {const} */ ([name, JSON.stringify(value)]));
+    const snapshot = () =>
+        Object.entries(form.data()).map(([name, value]) => /** @type {const} */ ([name, JSON.stringify(value)]));
     const sent = new Map(snapshot());
     // El servidor conserva el orden de lo enviado, aunque aquí se siga reordenando.
     const sentItems = listItems(form.data());
 
     return () => {
         const saved = serverFields();
-        const untouched = snapshot().filter(([name, value]) => sent.get(name) === value).map(([name]) => name);
+        const untouched = snapshot()
+            .filter(([name, value]) => sent.get(name) === value)
+            .map(([name]) => name);
         for (const { item, path } of sentItems) {
             const stored = at(saved, path);
             for (const name of IDENTIFIERS) if (isObject(stored) && stored[name] != null) item[name] ??= stored[name];

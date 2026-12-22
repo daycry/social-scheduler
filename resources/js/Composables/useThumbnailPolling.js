@@ -8,7 +8,11 @@ import { usePolling } from './usePolling.js';
  */
 export function useThumbnailPolling(assets, update) {
     const pending = () => assets.value.filter((asset) => asset.thumbnail_pending).map((asset) => asset.id);
-    const { restart } = usePolling(() => pending().length > 0, update, { initialDelay: 4000, maxDelay: 30000, maxAttempts: 10 });
+    const { restart } = usePolling(() => pending().length > 0, update, {
+        initialDelay: 4000,
+        maxDelay: 30000,
+        maxAttempts: 10,
+    });
     watch(pending, (ids, before) => {
         if (ids.some((id) => !before.includes(id))) restart();
     });

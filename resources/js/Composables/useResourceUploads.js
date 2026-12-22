@@ -14,11 +14,13 @@ export function useResourceUploads(rows, brandId, linked, idle) {
                 }),
             }),
         async (asset, folder) => {
-            await requestJson('POST', route('brands.resources.action', brandId), { json: {
-                action: 'attach',
-                media_id: asset.id,
-                parent_id: folder,
-            } });
+            await requestJson('POST', route('brands.resources.action', brandId), {
+                json: {
+                    action: 'attach',
+                    media_id: asset.id,
+                    parent_id: folder,
+                },
+            });
             linked(asset, folder);
         },
         (id) => requestJson('DELETE', route('media.destroy', id)),
@@ -37,7 +39,7 @@ function brandQueue(brandId) {
         (asset, folder) => listeners.forEach((listener) => listener.linked(asset, folder)),
         () => Promise.all(Array.from(listeners, (listener) => listener.idle())),
     );
-    const uploading = computed(() => rows.some(row => ['pendiente', 'subiendo', 'vinculando'].includes(row.state)));
+    const uploading = computed(() => rows.some((row) => ['pendiente', 'subiendo', 'vinculando'].includes(row.state)));
     return { rows, queue, listeners, uploading };
 }
 
@@ -51,7 +53,7 @@ export function providePickerUploads() {
     onScopeDispose(() => {
         for (const { rows, queue } of brands.values()) rows.forEach(queue.cancel);
     });
-    return { uploading: computed(() => Array.from(brands.values()).some(brand => brand.uploading.value)) };
+    return { uploading: computed(() => Array.from(brands.values()).some((brand) => brand.uploading.value)) };
 }
 
 export function usePickerUploads(brandId, linked, idle) {

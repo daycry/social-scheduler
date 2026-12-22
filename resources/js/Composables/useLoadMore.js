@@ -14,7 +14,8 @@ export function useLoadMore(more) {
             observer?.disconnect();
             if (!element) return;
             observer = new IntersectionObserver(async (entries) => {
-                if (!entries.some((entry) => entry.isIntersecting) || !(await more()) || sentinel.value !== element) return;
+                if (!entries.some((entry) => entry.isIntersecting) || !(await more()) || sentinel.value !== element)
+                    return;
                 // Si la página nueva no llena la pantalla, el elemento sigue visible y hay que volver a comprobarlo.
                 observer?.unobserve(element);
                 observer?.observe(element);

@@ -59,11 +59,11 @@ Con Laragon (`https://metricool.test`) el RP ID de las passkeys sale de `APP_URL
 composer test            # Pest, SQLite en memoria
 vendor/bin/pint --test   # estilo
 npm run lint             # ESLint en componentes y módulos de resources/js
-npm run format:check     # comprueba el formato de Vue
+npm run format:check     # comprueba el formato de componentes y módulos
 npm run build            # compila assets
 ```
 
-Usa `npm run format` para aplicar Prettier a los componentes Vue. CI ejecuta `lint` y `format:check` antes de los tests de Node.
+Usa `npm run format` para aplicar Prettier a los componentes y a los módulos de `resources/js`, salvo los de `resources/js/Studio`, que aún no están formateados. CI ejecuta `lint` y `format:check` antes de los tests de Node.
 
 Cuando dos elementos en línea necesitan un espacio entre ellos, `&#32;` permite conservarlo al partir los elementos en líneas distintas. Se usa en la insignia de notas del calendario, las respuestas guardadas del inbox y la marca «Nuevo» de los mensajes del sitio.
 

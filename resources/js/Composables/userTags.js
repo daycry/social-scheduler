@@ -3,7 +3,11 @@
 export const MAX_USER_TAGS = 20;
 const USERNAME_PATTERN = /^[a-z0-9._]{1,30}$/;
 
-export const normalizeUsername = (value) => String(value ?? '').trim().replace(/^@/, '').toLowerCase();
+export const normalizeUsername = (value) =>
+    String(value ?? '')
+        .trim()
+        .replace(/^@/, '')
+        .toLowerCase();
 
 /** Redondea a 3 decimales y mantiene el valor dentro de 0-1. */
 export const clamp01 = (value) => {

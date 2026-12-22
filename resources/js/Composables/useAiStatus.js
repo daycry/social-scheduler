@@ -8,7 +8,7 @@ const aiStatusKey = Symbol('aiStatus');
 /** @typedef {{enabled?: boolean, remaining?: number | null, vision?: boolean}} AiStatusPayload */
 
 /** @param {{transport?: typeof requestJson, resolveRoute?: (name: AiRoute) => string}} [options] */
-export function createAiStatus({ transport = requestJson, resolveRoute = name => route(name) } = {}) {
+export function createAiStatus({ transport = requestJson, resolveRoute = (name) => route(name) } = {}) {
     const enabled = ref(false);
     // El modelo configurado admite imágenes (texto alternativo).
     const vision = ref(false);
@@ -34,7 +34,9 @@ export function createAiStatus({ transport = requestJson, resolveRoute = name =>
 
     async function fetchStatus() {
         try {
-            const data = /** @type {AiStatusPayload | null} */ (await transport('GET', resolveRoute('ai.status'), { signal: lifecycle.signal }));
+            const data = /** @type {AiStatusPayload | null} */ (
+                await transport('GET', resolveRoute('ai.status'), { signal: lifecycle.signal })
+            );
             syncStatus(data);
         } catch {
             enabled.value = false;

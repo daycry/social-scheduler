@@ -16,6 +16,9 @@ export const studioTemplatesProps = {
     designs: { type: /** @type {PropType<StudioTemplatesPageProps['designs']>} */ (Object), required: true },
     folders: { type: /** @type {PropType<StudioTemplatesPageProps['folders']>} */ (Array), required: true },
     filters: { type: /** @type {PropType<StudioTemplatesPageProps['filters']>} */ ([Object, Array]), required: true },
-    templateKit: { type: /** @type {PropType<StudioTemplatesPageProps['templateKit']>} */ (Object), default: () => ({}) },
+    templateKit: {
+        type: /** @type {PropType<StudioTemplatesPageProps['templateKit']>} */ (Object),
+        default: () => ({}),
+    },
     fonts: { type: /** @type {PropType<StudioTemplatesPageProps['fonts']>} */ (Array), default: () => [] },
 };

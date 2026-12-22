@@ -63,7 +63,8 @@ export function useResourcePage(url, parameters, initial = {}, received = () => 
     /** Completa las vistas previas que se estaban generando sin mover la lista. */
     async function updateThumbnails(signal) {
         const params = new URLSearchParams(parameters());
-        for (const asset of assets.value.filter((item) => item.thumbnail_pending).slice(0, 50)) params.append('ids[]', asset.id);
+        for (const asset of assets.value.filter((item) => item.thumbnail_pending).slice(0, 50))
+            params.append('ids[]', asset.id);
         params.set('limit', '50');
         const { media } = await requestJson('GET', url() + '?' + params, { signal });
         const fresh = new Map(media.map((item) => [item.id, item]));

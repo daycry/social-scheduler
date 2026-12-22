@@ -83,13 +83,14 @@ export function useComposerMedia({ form, post, initialMedia = [], mediaMetaSourc
     };
     // La media propia del destino también se elige entre los Recursos de la marca.
     const addTargetMedia = (target, asset) => {
-        if (!asset || target.media.some(item => item.id === asset.id)) return;
+        if (!asset || target.media.some((item) => item.id === asset.id)) return;
         const known = mediaById(asset.id);
         if (known) Object.assign(known, asset);
         else extraAssets.value.push(asset);
         target.media.push(targetMediaItem(asset.id));
     };
-    const addableMedia = (target) => mediaItems.value.filter(asset => !target.media?.some(item => item.id === asset.id));
+    const addableMedia = (target) =>
+        mediaItems.value.filter((asset) => !target.media?.some((item) => item.id === asset.id));
 
     return {
         mediaItems,

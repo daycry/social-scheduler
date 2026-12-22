@@ -10,15 +10,28 @@ export const serverFailure = shallowRef(/** @type {ServerFailure | null} */ (nul
 
 /** @type {Record<number, ServerFailure>} */
 const FAILURES = {
-    403: { title: 'No tienes permiso', message: 'Tu cuenta no puede hacer esto. Si crees que es un error, habla con quien gestiona la marca.' },
+    403: {
+        title: 'No tienes permiso',
+        message: 'Tu cuenta no puede hacer esto. Si crees que es un error, habla con quien gestiona la marca.',
+    },
     404: { title: 'No se ha encontrado', message: 'Lo que buscas ya no existe o no tienes acceso.' },
     413: { title: 'El envío es demasiado grande', message: 'Reduce el tamaño de los archivos e inténtalo de nuevo.' },
-    419: { title: 'La sesión ha caducado', message: 'Recarga la página para continuar. Si tienes texto sin guardar, cópialo antes.', reload: true },
+    419: {
+        title: 'La sesión ha caducado',
+        message: 'Recarga la página para continuar. Si tienes texto sin guardar, cópialo antes.',
+        reload: true,
+    },
     429: { title: 'Demasiados intentos', message: 'Espera un momento y vuelve a probar.' },
-    503: { title: 'Servicio no disponible', message: 'Estamos haciendo tareas de mantenimiento. Vuelve a probar en unos minutos.' },
+    503: {
+        title: 'Servicio no disponible',
+        message: 'Estamos haciendo tareas de mantenimiento. Vuelve a probar en unos minutos.',
+    },
 };
 /** @type {ServerFailure} */
-const UNKNOWN = { title: 'No se pudo completar la acción', message: 'Ha fallado algo en el servidor. Comprueba si el cambio se ha guardado antes de repetirlo.' };
+const UNKNOWN = {
+    title: 'No se pudo completar la acción',
+    message: 'Ha fallado algo en el servidor. Comprueba si el cambio se ha guardado antes de repetirlo.',
+};
 /** @type {ServerFailure} */
 const OFFLINE = { title: 'No se pudo conectar', message: 'Revisa tu conexión e inténtalo de nuevo.' };
 
@@ -28,15 +41,24 @@ const OFFLINE = { title: 'No se pudo conectar', message: 'Revisa tu conexión e 
  */
 function describeFailure({ status, headers = {}, data }) {
     const seconds = Number(headers['retry-after']);
-    if (status === 429 && seconds > 0) return { ...FAILURES[429], message: `Espera ${seconds} ${seconds === 1 ? 'segundo' : 'segundos'} y vuelve a probar.` };
+    if (status === 429 && seconds > 0)
+        return {
+            ...FAILURES[429],
+            message: `Espera ${seconds} ${seconds === 1 ? 'segundo' : 'segundos'} y vuelve a probar.`,
+        };
     // Las validaciones y conflictos que responden en JSON ya traen un mensaje escrito para la persona.
-    const message = [409, 422].includes(status) && data && typeof data === 'object' && 'message' in data ? data.message : null;
+    const message =
+        [409, 422].includes(status) && data && typeof data === 'object' && 'message' in data ? data.message : null;
     if (typeof message === 'string' && message) return { title: UNKNOWN.title, message };
     return FAILURES[status] ?? UNKNOWN;
 }
 
 /** @type {ServerFailure} */
-export const DOWNLOAD_FAILURE = { title: 'No se pudo abrir', message: 'Revisa tu conexión y vuelve a probar, o recarga la página. Si tienes texto sin guardar, cópialo antes.', reload: true };
+export const DOWNLOAD_FAILURE = {
+    title: 'No se pudo abrir',
+    message: 'Revisa tu conexión y vuelve a probar, o recarga la página. Si tienes texto sin guardar, cópialo antes.',
+    reload: true,
+};
 
 /**
  * Opciones de una visita cuyos fallos no se anuncian: un sondeo, que lo vuelve a intentar en su siguiente vuelta, o una visita que
@@ -55,10 +77,14 @@ const isSilent = (visit) => 'silent' in visit;
 /** Visitas sin terminar: Inertia no dice a cuál corresponde un fallo. @type {Set<Visit>} */
 const inFlight = new Set();
 /** Si el fallo de esta petición es de una visita que debe anunciarlo. @param {RequestConfig | undefined} request */
-const isAnnounced = (request) => [...inFlight].some((visit) => !isSilent(visit)
-    && visit.method === request?.method
-    && visit.url.href.split('#')[0] === request.url
-    && [...visit.only, ...visit.reset].join(',') === (request.headers?.['X-Inertia-Partial-Data'] ?? ''));
+const isAnnounced = (request) =>
+    [...inFlight].some(
+        (visit) =>
+            !isSilent(visit) &&
+            visit.method === request?.method &&
+            visit.url.href.split('#')[0] === request.url &&
+            [...visit.only, ...visit.reset].join(',') === (request.headers?.['X-Inertia-Partial-Data'] ?? ''),
+    );
 
 /** Fallos de descarga que ya ha tratado `announceDownload`. @type {WeakSet<object>} */
 const failedDownloads = new WeakSet();
@@ -69,11 +95,12 @@ const failedDownloads = new WeakSet();
  * @template T
  * @param {Promise<T>} download
  */
-export const announceDownload = (download) => download.catch((error) => {
-    if (![...inFlight].some((visit) => !visit.async && isSilent(visit))) serverFailure.value = DOWNLOAD_FAILURE;
-    failedDownloads.add(error);
-    throw error;
-});
+export const announceDownload = (download) =>
+    download.catch((error) => {
+        if (![...inFlight].some((visit) => !visit.async && isSilent(visit))) serverFailure.value = DOWNLOAD_FAILURE;
+        failedDownloads.add(error);
+        throw error;
+    });
 
 /**
  * Un solo sitio para los fallos del servidor en las visitas de Inertia:
@@ -93,27 +120,34 @@ export function installServerErrors({ showTraces = false } = {}) {
             ownErrors = visit.method === 'get' || Boolean(/** @type {{ onError?: unknown }} */ (visit).onError);
             actionError.value = '';
         }),
-        router.on('start', ({ detail: { visit } }) => { inFlight.add(visit); }),
-        router.on('finish', ({ detail: { visit } }) => { inFlight.delete(visit); }),
+        router.on('start', ({ detail: { visit } }) => {
+            inFlight.add(visit);
+        }),
+        router.on('finish', ({ detail: { visit } }) => {
+            inFlight.delete(visit);
+        }),
         // El aviso es de la página donde se pulsó: al cambiar de dirección (también con Atrás) ya no procede.
-        router.on('navigate', () => { actionError.value = ''; }),
+        router.on('navigate', () => {
+            actionError.value = '';
+        }),
         router.on('error', ({ detail: { errors } }) => {
             if (!ownErrors) actionError.value = [...new Set(Object.values(errors).flat())].join(' ');
         }),
-        router.on('invalid', event => {
+        router.on('invalid', (event) => {
             const { response } = event.detail;
             if (showTraces && response.status >= 500) return;
             event.preventDefault();
             if (isAnnounced(response.config)) serverFailure.value = describeFailure(response);
         }),
-        router.on('exception', event => {
+        router.on('exception', (event) => {
             const { exception } = event.detail;
             if (failedDownloads.has(exception)) return event.preventDefault();
             if (!('isAxiosError' in exception)) return;
             event.preventDefault();
-            if (isAnnounced(/** @type {{ config?: RequestConfig }} */ (exception).config)) serverFailure.value = OFFLINE;
+            if (isAnnounced(/** @type {{ config?: RequestConfig }} */ (exception).config))
+                serverFailure.value = OFFLINE;
         }),
     ];
 
-    return () => stops.forEach(stop => stop());
+    return () => stops.forEach((stop) => stop());
 }

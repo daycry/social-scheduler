@@ -4,12 +4,12 @@ import { toValue, useId } from 'vue';
 export function useTabs(active, { sharedPanel = false } = {}) {
     const prefix = useId();
     /** @param {string} key */
-    const tabId = key => `${prefix}-tab-${key}`;
+    const tabId = (key) => `${prefix}-tab-${key}`;
     /** @param {string} key */
-    const panelId = key => sharedPanel ? `${prefix}-panel` : `${prefix}-panel-${key}`;
+    const panelId = (key) => (sharedPanel ? `${prefix}-panel` : `${prefix}-panel-${key}`);
 
     /** @param {string} key */
-    const tabProps = key => ({
+    const tabProps = (key) => ({
         id: tabId(key),
         role: 'tab',
         'aria-controls': panelId(key),
@@ -18,7 +18,7 @@ export function useTabs(active, { sharedPanel = false } = {}) {
     });
 
     /** @param {string} key */
-    const panelProps = key => ({
+    const panelProps = (key) => ({
         id: panelId(key),
         role: 'tabpanel',
         'aria-labelledby': tabId(key),
@@ -36,19 +36,29 @@ export function onTabsKeydown(event) {
     if (typeof list?.querySelectorAll !== 'function') return;
 
     const target = /** @type {Element | null} */ (event.target);
-    const tabs = Array.from(/** @type {NodeListOf<HTMLElement>} */ (list.querySelectorAll('[role="tab"]:not(:disabled)')))
-        .filter(tab => tab.closest('[role="tablist"]') === list);
+    const tabs = Array.from(
+        /** @type {NodeListOf<HTMLElement>} */ (list.querySelectorAll('[role="tab"]:not(:disabled)')),
+    ).filter((tab) => tab.closest('[role="tablist"]') === list);
     const selected = target?.closest?.('[role="tab"]');
-    const index = tabs.findIndex(tab => tab === selected);
+    const index = tabs.findIndex((tab) => tab === selected);
     if (index < 0) return;
 
     let next;
     switch (event.key) {
-        case 'ArrowRight': next = (index + 1) % tabs.length; break;
-        case 'ArrowLeft': next = (index - 1 + tabs.length) % tabs.length; break;
-        case 'Home': next = 0; break;
-        case 'End': next = tabs.length - 1; break;
-        default: return;
+        case 'ArrowRight':
+            next = (index + 1) % tabs.length;
+            break;
+        case 'ArrowLeft':
+            next = (index - 1 + tabs.length) % tabs.length;
+            break;
+        case 'Home':
+            next = 0;
+            break;
+        case 'End':
+            next = tabs.length - 1;
+            break;
+        default:
+            return;
     }
 
     event.preventDefault();

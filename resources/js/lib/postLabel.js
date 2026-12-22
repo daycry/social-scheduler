@@ -14,6 +14,6 @@ export function postLabel(text, date = null) {
 
 /** @import { CalendarItem } from '@/types/calendar' */
 /** @param {CalendarItem} item */
-export const itemDate = item => item.local_date ? `${item.local_date} ${item.local_time}` : 'Sin fecha';
+export const itemDate = (item) => (item.local_date ? `${item.local_date} ${item.local_time}` : 'Sin fecha');
 /** Nombre de una publicación del calendario. @param {CalendarItem} item */
-export const itemName = item => postLabel(item.text, itemDate(item));
+export const itemName = (item) => postLabel(item.text, itemDate(item));

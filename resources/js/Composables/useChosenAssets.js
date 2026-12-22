@@ -10,7 +10,10 @@ export function useChosenAssets(saved) {
     const chosen = shallowReactive(new Map());
     return {
         /** @param {string | null | undefined} id */
-        assetOf: (id) => (id ? (saved().find((asset) => asset.id === id) ?? chosen.get(id) ?? { id, name: 'Archivo no disponible' }) : null),
+        assetOf: (id) =>
+            id
+                ? (saved().find((asset) => asset.id === id) ?? chosen.get(id) ?? { id, name: 'Archivo no disponible' })
+                : null,
         /**
          * Recuerda lo elegido y devuelve el id que guarda el formulario.
          * @param {Asset | null} asset

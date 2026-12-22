@@ -16,32 +16,53 @@ export function useComposerCampaigns({ form, post, brand, editable, campaignSour
     const saveCampaign = () => {
         if (!post.value || editable.value || savingCampaign.value) return;
         const value = form.campaign_id ?? null;
-        router.patch(route('posts.campaign', post.value.id), { campaign_id: value }, {
-            preserveScroll: true,
-            preserveState: true,
-            onStart: () => { savingCampaign.value = true; campaignError.value = ''; },
-            onSuccess: () => { savedCampaign = value; form.defaults('campaign_id', value); },
-            onError: (errors) => { campaignError.value = errors.campaign_id ?? 'No se pudo guardar la campaña.'; form.campaign_id = savedCampaign; },
-            onFinish: () => (savingCampaign.value = false),
-        });
+        router.patch(
+            route('posts.campaign', post.value.id),
+            { campaign_id: value },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onStart: () => {
+                    savingCampaign.value = true;
+                    campaignError.value = '';
+                },
+                onSuccess: () => {
+                    savedCampaign = value;
+                    form.defaults('campaign_id', value);
+                },
+                onError: (errors) => {
+                    campaignError.value = errors.campaign_id ?? 'No se pudo guardar la campaña.';
+                    form.campaign_id = savedCampaign;
+                },
+                onFinish: () => (savingCampaign.value = false),
+            },
+        );
     };
     const createCampaign = (name, { onCreated } = {}) => {
         const clean = (name ?? '').trim();
         if (!clean || creatingCampaign.value) return;
         const known = new Set(campaigns.value.map((c) => c.id));
-        router.post(route('campaigns.store'), { brand_id: brand.value.id, name: clean, color: DEFAULT_CAMPAIGN_COLOR }, {
-            preserveScroll: true,
-            preserveState: true,
-            only: ['campaigns', 'flash'],
-            onStart: () => { creatingCampaign.value = true; campaignError.value = ''; },
-            onSuccess: () => {
-                const created = campaigns.value.find((c) => !known.has(c.id));
-                if (created) form.campaign_id = created.id;
-                onCreated?.();
+        router.post(
+            route('campaigns.store'),
+            { brand_id: brand.value.id, name: clean, color: DEFAULT_CAMPAIGN_COLOR },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                only: ['campaigns', 'flash'],
+                onStart: () => {
+                    creatingCampaign.value = true;
+                    campaignError.value = '';
+                },
+                onSuccess: () => {
+                    const created = campaigns.value.find((c) => !known.has(c.id));
+                    if (created) form.campaign_id = created.id;
+                    onCreated?.();
+                },
+                onError: (errors) =>
+                    (campaignError.value = errors.name ?? errors.brand_id ?? 'No se pudo crear la campaña.'),
+                onFinish: () => (creatingCampaign.value = false),
             },
-            onError: (errors) => (campaignError.value = errors.name ?? errors.brand_id ?? 'No se pudo crear la campaña.'),
-            onFinish: () => (creatingCampaign.value = false),
-        });
+        );
     };
 
     return { campaigns, creatingCampaign, campaignError, createCampaign, savingCampaign, saveCampaign };

@@ -18,7 +18,7 @@ import { useConfirm } from './useConfirm.js';
  *   onReset?: () => void,
  * }} options `locked` bloquea las acciones mientras la pantalla hace otra cosa, como cambiar de marca.
  */
-export function useCrudForm({ defaults, values, payload = data => data, urls, removal, locked, onReset }) {
+export function useCrudForm({ defaults, values, payload = (data) => data, urls, removal, locked, onReset }) {
     const ask = useConfirm();
     const form = useForm(defaults());
     const editing = ref(/** @type {string | null} */ (null));
@@ -48,7 +48,7 @@ export function useCrudForm({ defaults, values, payload = data => data, urls, re
     function submit() {
         if (busy.value) return;
         const id = editing.value;
-        form.transform(data => payload(data, id));
+        form.transform((data) => payload(data, id));
         const options = { preserveScroll: true, onSuccess: reset };
         if (id === null) form.post(urls.store(), options);
         else form.put(urls.update(id), options);
@@ -59,9 +59,15 @@ export function useCrudForm({ defaults, values, payload = data => data, urls, re
         if (busy.value || !(await ask(removal(item)))) return;
         router.delete(urls.destroy(item.id), {
             preserveScroll: true,
-            onStart: () => { removing.value = true; },
-            onFinish: () => { removing.value = false; },
-            onSuccess: () => { if (editing.value === item.id) reset(); },
+            onStart: () => {
+                removing.value = true;
+            },
+            onFinish: () => {
+                removing.value = false;
+            },
+            onSuccess: () => {
+                if (editing.value === item.id) reset();
+            },
         });
     }
 

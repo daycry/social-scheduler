@@ -7,7 +7,14 @@ import { HttpError } from './http.js';
  * @param {(id:string) => Promise<void>} release
  * @param {() => void | Promise<void>} onIdle
  * @param {(ms: number) => Promise<unknown>} pause */
-export function resourceQueue(rows, upload, link, release, onIdle = () => {}, pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))) {
+export function resourceQueue(
+    rows,
+    upload,
+    link,
+    release,
+    onIdle = () => {},
+    pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+) {
     let active = 0;
     /** Espera común cuando el servidor limita las altas por minuto. @type {Promise<unknown> | null} */
     let cooldown = null;
@@ -62,12 +69,24 @@ export function resourceQueue(rows, upload, link, release, onIdle = () => {}, pa
                 : failure instanceof Error
                   ? failure.message
                   : String(failure);
-            if (!controller.signal.aborted && failure instanceof Error && 'resume' in failure && typeof failure.resume === 'function') {
+            if (
+                !controller.signal.aborted &&
+                failure instanceof Error &&
+                'resume' in failure &&
+                typeof failure.resume === 'function'
+            ) {
                 row.resume = /** @type {QueueRow['resume']} */ (failure.resume);
                 return;
             }
             if (row.resume && !controller.signal.aborted && failure instanceof TypeError) return;
-            if (row.resume && !controller.signal.aborted && failure instanceof Error && 'status' in failure && failure.status === 503) return;
+            if (
+                row.resume &&
+                !controller.signal.aborted &&
+                failure instanceof Error &&
+                'status' in failure &&
+                failure.status === 503
+            )
+                return;
             row.resume = null;
             if (controller.signal.aborted && row.asset) {
                 row.reserved = row.asset.id;
@@ -138,7 +157,8 @@ export function resourceQueue(rows, upload, link, release, onIdle = () => {}, pa
         /** Retira de la lista lo que ya no necesita atención. */
         clearFinished() {
             for (let i = rows.length - 1; i >= 0; i--) {
-                if (rows[i].state === 'listo' || (rows[i].state === 'cancelado' && !rows[i].controller)) rows.splice(i, 1);
+                if (rows[i].state === 'listo' || (rows[i].state === 'cancelado' && !rows[i].controller))
+                    rows.splice(i, 1);
             }
         },
         /** @param {QueueRow} row */

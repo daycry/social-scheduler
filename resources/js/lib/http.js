@@ -114,12 +114,15 @@ async function readJson(response) {
 
 /** Errores de validación de todos los campos, sin repetir. @param {HttpErrorData | null | undefined} data */
 export function fieldErrorDetails(data) {
-    const messages = Object.values(data?.errors ?? {}).flat().filter((value) => typeof value === 'string');
+    const messages = Object.values(data?.errors ?? {})
+        .flat()
+        .filter((value) => typeof value === 'string');
     return [...new Set(messages)].join(' ');
 }
 
 /** Con la sesión caducada (401) o el token vencido (419) Laravel responde en inglés, y repetir la acción no lo arregla. */
-const SESSION_EXPIRED = 'La sesión ha caducado. Recarga la página para continuar; si tienes texto sin guardar, cópialo antes.';
+const SESSION_EXPIRED =
+    'La sesión ha caducado. Recarga la página para continuar; si tienes texto sin guardar, cópialo antes.';
 
 /** El mensaje del servidor, si trae uno que se pueda leer. @param {HttpErrorData | null} data */
 export const serverMessage = (data) => (typeof data?.message === 'string' ? data.message.trim() : '');
@@ -128,8 +131,12 @@ export const serverMessage = (data) => (typeof data?.message === 'string' ? data
 async function assertOk(response, errorMessage) {
     if (response.ok) return;
     const data = /** @type {HttpErrorData | null} */ (await readJson(response));
-    const message = [401, 419].includes(response.status) ? SESSION_EXPIRED
-        : errorMessage?.(data, response.status) || fieldErrorDetails(data) || serverMessage(data) || 'No se pudo completar la operación.';
+    const message = [401, 419].includes(response.status)
+        ? SESSION_EXPIRED
+        : errorMessage?.(data, response.status) ||
+          fieldErrorDetails(data) ||
+          serverMessage(data) ||
+          'No se pudo completar la operación.';
     const error = new HttpError(message, response.status, data);
     error.retryAfter = Number(response.headers.get('Retry-After')) || null;
     throw error;
@@ -233,11 +240,22 @@ async function putMedia(url, body, { headers, session = false, csrf, fetchImpl, 
     return response;
 }
 
-const extensionMimes = new Map(Object.entries({
-    jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp',
-    mp4: 'video/mp4', mov: 'video/quicktime', m4a: 'audio/mp4', aac: 'audio/aac',
-    ogg: 'audio/ogg', mp3: 'audio/mpeg', wav: 'audio/wav', pdf: 'application/pdf',
-}));
+const extensionMimes = new Map(
+    Object.entries({
+        jpg: 'image/jpeg',
+        jpeg: 'image/jpeg',
+        png: 'image/png',
+        webp: 'image/webp',
+        mp4: 'video/mp4',
+        mov: 'video/quicktime',
+        m4a: 'audio/mp4',
+        aac: 'audio/aac',
+        ogg: 'audio/ogg',
+        mp3: 'audio/mpeg',
+        wav: 'audio/wav',
+        pdf: 'application/pdf',
+    }),
+);
 
 /** @param {File} file */
 export function mediaMime(file) {
@@ -281,23 +299,33 @@ export async function uploadMedia(
     signal?.throwIfAborted();
     /** @param {{number:number,etag:string}[]} parts @param {AbortSignal} [retrySignal] */
     async function complete(parts, retrySignal) {
-        const data = /** @type {MediaUploadResult | null} */ (await requestJson('POST', completeUrl(asset.id), {
-            ...transport, signal: retrySignal, json: parts.length ? {parts} : {},
-            errorMessage: mediaError('No se pudo completar la subida.'),
-        }));
+        const data = /** @type {MediaUploadResult | null} */ (
+            await requestJson('POST', completeUrl(asset.id), {
+                ...transport,
+                signal: retrySignal,
+                json: parts.length ? { parts } : {},
+                errorMessage: mediaError('No se pudo completar la subida.'),
+            })
+        );
         return validated(data?.asset);
     }
     /** @param {MediaAsset | undefined} ready */
     function validated(ready) {
-        if (ready?.status !== 'listo') throw new HttpError(ready?.error || 'El fichero no es válido.', 422, { asset: ready });
+        if (ready?.status !== 'listo')
+            throw new HttpError(ready?.error || 'El fichero no es válido.', 422, { asset: ready });
         return ready;
     }
     /** @type {{number:number,etag:string}[]} */
     const parts = [];
     /** @param {unknown} failure */
     function retryValidation(failure) {
-        if (mime.startsWith('audio/') && (failure instanceof TypeError || (failure instanceof HttpError && failure.status === 503))) {
-            throw Object.assign(failure, {resume: (/** @type {AbortSignal} */ retrySignal) => complete(parts, retrySignal)});
+        if (
+            mime.startsWith('audio/') &&
+            (failure instanceof TypeError || (failure instanceof HttpError && failure.status === 503))
+        ) {
+            throw Object.assign(failure, {
+                resume: (/** @type {AbortSignal} */ retrySignal) => complete(parts, retrySignal),
+            });
         }
         throw failure;
     }
@@ -310,7 +338,10 @@ export async function uploadMedia(
             headers: mime ? { 'Content-Type': mime } : undefined,
             onProgress: report,
         });
-        await assertOk(response, mediaError('La subida fue rechazada.', 'El archivo supera el tamaño que admite el servidor.')).catch(retryValidation);
+        await assertOk(
+            response,
+            mediaError('La subida fue rechazada.', 'El archivo supera el tamaño que admite el servidor.'),
+        ).catch(retryValidation);
         ready = /** @type {MediaUploadResult | null} */ (await readJson(response))?.asset;
     } else {
         if (upload.mode === 'single') {

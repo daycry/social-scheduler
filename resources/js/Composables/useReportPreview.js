@@ -31,13 +31,13 @@ export function useReportPreview(getPayload) {
             const result = await requestJson('POST', route('reports.preview'), {
                 json: getPayload(),
                 signal: request.signal,
-                errorMessage: data => data?.message ?? 'No se pudo generar la vista previa.',
+                errorMessage: (data) => data?.message ?? 'No se pudo generar la vista previa.',
             });
             if (activeRequest === request) preview.value = /** @type {T | null} */ (result);
         } catch (error) {
             if (activeRequest !== request) return;
             preview.value = null;
-            previewError.value = (/** @type {Error} */ (error)).message;
+            previewError.value = /** @type {Error} */ (error).message;
         } finally {
             if (activeRequest === request) {
                 activeRequest = undefined;

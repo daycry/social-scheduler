@@ -26,12 +26,21 @@ const appName = import.meta.env.VITE_APP_NAME || 'Social Scheduler';
 
 createInertiaApp({
     title: (title) => `${title} - ${appName}`,
-    resolve: (name) => announceDownload(resolvePageComponent(`./Pages/${name}.vue`, import.meta.glob(['./Pages/**/*.vue', '!./Pages/**/Partials/**']))),
+    resolve: (name) =>
+        announceDownload(
+            resolvePageComponent(
+                `./Pages/${name}.vue`,
+                import.meta.glob(['./Pages/**/*.vue', '!./Pages/**/Partials/**']),
+            ),
+        ),
     setup({ el, App, props, plugin }) {
         return createApp({
             setup() {
                 const page = usePage();
-                provide(themeKey, useTheme(() => (page.props ?? props.initialPage.props).auth?.user?.theme));
+                provide(
+                    themeKey,
+                    useTheme(() => (page.props ?? props.initialPage.props).auth?.user?.theme),
+                );
 
                 return () => [h(App, props), h(ConfirmDialog), h(ServerFailureDialog)];
             },

@@ -12,10 +12,11 @@ export function useDeferredDialog(load) {
     let download = null;
     let wanted = false;
     // Tras un fallo se olvida la descarga, para que el siguiente intento la repita.
-    const fetchDialog = () => (download ??= load().catch((error) => {
-        download = null;
-        throw error;
-    }));
+    const fetchDialog = () =>
+        (download ??= load().catch((error) => {
+            download = null;
+            throw error;
+        }));
 
     const dialog = shallowReactive({
         component: /** @type {import('vue').Component | null} */ (null),

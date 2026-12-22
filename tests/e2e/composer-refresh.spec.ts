@@ -103,10 +103,10 @@ for (const mode of ['create', 'edit'] as const) {
             await expect(url).toHaveValue(mode === 'create' ? '' : 'https://example.invalid/siguiente-imagen.jpg');
             await expect(preview).toHaveAttribute('src', mode === 'create' ? asset.preview_url : temporaryPreview!);
             await expect(page.getByLabel('Texto', { exact: true })).toHaveValue('Contenido guardado con su adjunto.');
-            await expect(page.getByRole('button', { name: 'Quitar', exact: true })).toHaveCount(1);
+            await expect(page.getByRole('button', { name: 'Quitar el archivo 1', exact: true })).toHaveCount(1);
 
             await page.goto(`/brands/${brand.id}/posts/create`);
-            await expect(page.getByRole('button', { name: 'Quitar', exact: true })).toHaveCount(0);
+            await expect(page.getByRole('button', { name: 'Quitar el archivo 1', exact: true })).toHaveCount(0);
             await expect(page.locator('aside img')).toHaveCount(0);
             await expect(page.getByLabel('Texto', { exact: true })).toHaveValue('');
         } finally {

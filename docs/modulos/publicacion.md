@@ -44,7 +44,7 @@ Un fallo inesperado deja el destino `publicando`; `PublishRecovery` lo retoma tr
 
 No hay defensa nueva ni cambios en `PublishPostTarget` (ADR-005, opción O1): un segundo despacho del mismo destino lo descarta `ShouldBeUnique` si el job sigue en cola, y el `claim()` con `lockForUpdate` sale sin publicar si el destino ya está `publicando` o en un estado final. Un post en vuelo o publicado se rechaza con el mismo error que `update`. Durante unos segundos el destino se ve `programada`, hasta que el worker lo reclama.
 
-Se usa desde el compositor (menú de la barra de acciones), desde el calendario y la lista (`POST posts/{post}/publish-now`, con confirmación) y desde el MCP (`publish_post_now`).
+Se usa desde el compositor (menú de la barra de acciones), desde el calendario y la lista (`POST posts/{post}/publish-now`), siempre con confirmación (`PublishNowConfirm.vue`), y desde el MCP (`publish_post_now`).
 
 ## Compositor y texto por red
 

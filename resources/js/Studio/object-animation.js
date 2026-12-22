@@ -3,8 +3,8 @@
  * el render MP4/GIF de servidor (Chromium) y la exportación por fotograma llaman a `animationState`.
  * El servidor valida el mismo esquema en StudioTimeline.php (tipos, rangos y ajuste a la vida del objeto).
  */
-export const ANIMATION_TYPES = Object.freeze(['fade', 'slide_left', 'slide_right', 'slide_up', 'slide_down', 'zoom']);
-export const ANIMATION_EASINGS = Object.freeze(['linear', 'ease_in', 'ease_out', 'ease_in_out']);
+const ANIMATION_TYPES = Object.freeze(['fade', 'slide_left', 'slide_right', 'slide_up', 'slide_down', 'zoom']);
+const ANIMATION_EASINGS = Object.freeze(['linear', 'ease_in', 'ease_out', 'ease_in_out']);
 export const ANIMATION_LIMITS = Object.freeze({
     minDuration: 0.1,
     maxDuration: 10,

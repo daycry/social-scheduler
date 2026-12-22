@@ -550,6 +550,7 @@ test('E2E-05 · Publicar ahora desde el compositor: «Enviando…», una sola pe
     await abrirMenu(page);
     await expect(menuItem(page, 'Publicar ahora')).toBeEnabled();
     await menuItem(page, 'Publicar ahora').click();
+    await page.getByRole('alertdialog', { name: '¿Publicar ahora?' }).getByRole('button', { name: 'Publicar ahora' }).click();
 
     await expect(page.getByTestId('sending-now')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Enviando…' })).toBeDisabled();
@@ -574,7 +575,8 @@ test(
     async ({ page }, info) => {
         const w = watch(page);
         const posts = seedComposerPosts(e2eUser(info.project.name).email, brand.id);
-        const boton = (id: string) => page.getByRole('button', { name: `Publicar ahora la publicación ${id}` });
+        const textos = { [posts.draft]: 'borrador', [posts.scheduled]: 'programada', [posts.published]: 'publicada' };
+        const boton = (id: string) => page.getByRole('button', { name: `Publicar ahora «e2e ${textos[id]} de calendario»` });
         const dialogo = page.getByRole('alertdialog', { name: '¿Publicar ahora?' });
 
         // Cancelar con el botón y con Escape (foco de vuelta al botón) y axe con la confirmación abierta, en la vista indicada.

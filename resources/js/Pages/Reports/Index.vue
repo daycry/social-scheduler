@@ -102,7 +102,8 @@ const loadTemplate = () => {
     templateName.value = t.name;
     form.compare = t.compare;
     const to = new Date(form.to);
-    to.setDate(to.getDate() - (t.range_days - 1));
+    // En UTC, como el resto del cálculo: con la zona local se pierde un día al cruzar el cambio de hora.
+    to.setUTCDate(to.getUTCDate() - (t.range_days - 1));
     form.from = to.toISOString().slice(0, 10);
     preview.value = null;
 };

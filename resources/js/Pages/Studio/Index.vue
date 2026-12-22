@@ -1,6 +1,7 @@
 <script setup>
 import Pagination from '@/Components/Pagination.vue';
 import { createDateFormatter, createZonedDateFormatter } from '@/lib/format';
+import { silent } from '@/Composables/serverErrors';
 import { useStudioCreation } from '@/Composables/useStudioCreation';
 import { studioIndexProps } from './index-props';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
@@ -71,7 +72,7 @@ let thumbnailTimer = null, thumbnailTries = 0;
 const pollThumbnails = () => {
     thumbnailTimer = setTimeout(() => {
         if (thumbnailTries++ >= 3 || !missingThumbnails.value) return;
-        router.reload({ only: ['designs'], onFinish: pollThumbnails });
+        router.reload(silent({ only: ['designs'], onFinish: pollThumbnails }));
     }, 8000);
 };
 watch([folderOpen, foldersOpen, moveOpen], (open, previous) => {

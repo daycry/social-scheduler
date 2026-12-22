@@ -83,7 +83,7 @@ export async function sessionFetch(
 }
 
 /** @param {Pick<JsonResponse, "json">} response */
-export async function readJson(response) {
+async function readJson(response) {
     try {
         return await response.json();
     } catch (error) {

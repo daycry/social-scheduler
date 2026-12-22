@@ -93,8 +93,8 @@ test('E2E-15 · Sitios: construir, previsualizar, publicar, editar sin tocar lo 
     await page.getByLabel('Texto alternativo del bloque 4', { exact: true }).fill('Foto azul principal');
     await page.getByLabel('Imagen 1 de la galería 5', { exact: true }).selectOption({ label: IMAGE });
     await page.getByLabel('Texto alternativo de la imagen 1 de la galería 5', { exact: true }).fill('Foto azul de galería');
-    await page.getByLabel('URL del video 6', { exact: true }).fill('https://youtube.com.evil.test/watch?v=dQw4w9WgXcQ');
-    await page.getByLabel('Título del video 6', { exact: true }).fill('Video de presentación');
+    await page.getByLabel('URL del vídeo 6', { exact: true }).fill('https://youtube.com.evil.test/watch?v=dQw4w9WgXcQ');
+    await page.getByLabel('Título del vídeo 6', { exact: true }).fill('Video de presentación');
     await page.getByLabel('Exportación del bloque 7', { exact: true }).selectOption({ index: 1 });
     await page.getByLabel('Texto alternativo del bloque 7', { exact: true }).fill('Cartel exportado del estudio');
     await page.getByLabel('Pregunta 1 del bloque 8', { exact: true }).fill('¿Cuánto tarda?');
@@ -115,11 +115,11 @@ test('E2E-15 · Sitios: construir, previsualizar, publicar, editar sin tocar lo 
     await page.getByTestId('save-draft').click();
     await settle(page);
     await expect(page.getByText('Usa la URL de un video de YouTube')).toBeVisible();
-    const invalidUrl = page.getByLabel('URL del video 6', { exact: true });
+    const invalidUrl = page.getByLabel('URL del vídeo 6', { exact: true });
     await expect(invalidUrl).toHaveAttribute('aria-invalid', 'true');
     await expect(invalidUrl).toBeFocused();
     await expect(invalidUrl).toHaveAccessibleDescription(/Usa la URL de un video de YouTube/);
-    await page.getByLabel('URL del video 6', { exact: true }).fill('https://youtu.be/dQw4w9WgXcQ');
+    await page.getByLabel('URL del vídeo 6', { exact: true }).fill('https://youtu.be/dQw4w9WgXcQ');
     await expectNoOverflow(page);
     await axeSeriousCritical(page, 'Sitios (editor con bloques)');
     await page.getByTestId('save-draft').click();
@@ -293,6 +293,7 @@ test('E2E-15 · Sitios: construir, previsualizar, publicar, editar sin tocar lo 
     expect(noindexed!.status()).toBe(200);
     await expect(pub.locator('meta[name=robots]')).toHaveAttribute('content', 'noindex, nofollow');
     await page.getByTestId('unpublish').click();
+    await page.getByTestId('confirm-dialog').getByRole('button', { name: 'Despublicar sitio' }).click();
     await settle(page);
     await expect(page.getByTestId('site-state')).toHaveText('Borrador');
     expect((await pub.goto(`/s/${slug}`))!.status()).toBe(404);

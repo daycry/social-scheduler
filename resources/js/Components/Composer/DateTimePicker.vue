@@ -1,10 +1,11 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
+import PopoverPanel from '@/Components/PopoverPanel.vue';
 
 /**
  * Selector de fecha y hora accesible por teclado. Valor `Y-m-d\TH:i` (el mismo que un `input datetime-local`) interpretado en la
  * zona horaria de la marca: muestra esa zona, bloquea los días anteriores a «hoy» en ESA zona y, si la fecha elegida es hoy, no
- * deja una hora ya pasada. Cuadrícula de días con flechas, Inicio/Fin y AvPág/RePág; Escape cierra y devuelve el foco.
+ * deja una hora ya pasada. Cuadrícula de días con flechas, Inicio/Fin y AvPág/RePág.
  * `native` pinta en su lugar un `input datetime-local` del navegador (respaldo si el selector propio falla en accesibilidad).
  */
 const props = defineProps({
@@ -48,9 +49,8 @@ const now = ref(nowInZone());
 const today = computed(() => now.value.date);
 
 const open = ref(false);
-const root = ref(null);
 const trigger = ref(null);
-const dialog = ref(null);
+const grid = ref(null);
 
 const value = computed(() => {
     const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})/.exec(props.modelValue ?? '');
@@ -100,7 +100,7 @@ const pickDay = (date) => {
 };
 const setHour = (e) => value.value && commit(value.value.date, Number(e.target.value), value.value.minute);
 const setMinute = (e) => value.value && commit(value.value.date, value.value.hour, Number(e.target.value));
-const clear = () => { emit('update:modelValue', ''); closeAndFocus(); };
+const clear = () => { emit('update:modelValue', ''); close(); };
 
 const hours = Array.from({ length: 24 }, (_, i) => i);
 const minutesList = Array.from({ length: 12 }, (_, i) => i * 5);
@@ -109,7 +109,7 @@ const minuteDisabled = (m) => !!value.value && value.value.date === today.value 
 
 const focusCell = async () => {
     await nextTick();
-    dialog.value?.querySelector(`[data-date="${focusDate.value}"]`)?.focus();
+    grid.value?.querySelector(`[data-date="${focusDate.value}"]`)?.focus();
 };
 const moveFocus = (target) => {
     focusDate.value = target < firstDay.value ? firstDay.value : target;
@@ -132,33 +132,15 @@ const shiftMonth = (n) => {
     focusDate.value = target < firstDay.value ? firstDay.value : target;
 };
 
-const openPicker = async () => {
+const openPicker = () => {
     if (props.disabled) return;
     now.value = nowInZone();
     focusDate.value = value.value?.date && value.value.date >= firstDay.value ? value.value.date : firstDay.value;
     open.value = true;
-    await focusCell();
 };
-const closeAndFocus = () => {
+const close = () => {
     open.value = false;
-    nextTick(() => trigger.value?.focus());
 };
-const onDialogKey = (e) => {
-    if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        closeAndFocus();
-    } else if (e.key === 'Tab') {
-        const items = [...dialog.value.querySelectorAll('button:not([disabled]):not([tabindex="-1"]), select:not([disabled])')];
-        const first = items[0];
-        const last = items[items.length - 1];
-        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-    }
-};
-const onOutside = (e) => { if (open.value && root.value && !root.value.contains(e.target)) open.value = false; };
-onMounted(() => document.addEventListener('mousedown', onOutside));
-onBeforeUnmount(() => document.removeEventListener('mousedown', onOutside));
 watch(() => props.disabled, (d) => d && (open.value = false));
 
 // Respaldo nativo: el valor de un `datetime-local` ya es `Y-m-d\TH:i`.
@@ -177,7 +159,7 @@ const minNative = computed(() => (todayExhausted.value ? `${firstDay.value}T00:0
         @input="emit('update:modelValue', $event.target.value)"
     />
 
-    <div v-else ref="root" class="relative mt-1 inline-block max-w-full" data-testid="datetime-picker">
+    <div v-else class="relative mt-1 inline-block max-w-full" data-testid="datetime-picker">
         <button
             :id="id"
             ref="trigger"
@@ -187,7 +169,7 @@ const minNative = computed(() => (todayExhausted.value ? `${firstDay.value}T00:0
             :aria-expanded="open"
             :disabled="disabled"
             :data-value="modelValue"
-            @click="open ? closeAndFocus() : openPicker()"
+            @click="open ? close() : openPicker()"
         >
             <span aria-hidden="true">📅</span>
             <span
@@ -198,13 +180,12 @@ const minNative = computed(() => (todayExhausted.value ? `${firstDay.value}T00:0
         </button>
         <p class="mt-1 text-xs text-foreground-muted" data-testid="datetime-zone">Zona horaria: {{ zone }}</p>
 
-        <div
-            v-if="open"
-            ref="dialog"
-            role="dialog"
-            aria-label="Elegir fecha y hora"
-            class="absolute left-0 z-30 mt-1 w-[19rem] max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-surface p-3 shadow-lg"
-            @keydown="onDialogKey"
+        <PopoverPanel
+            :open="open"
+            :trigger="trigger"
+            label="Elegir fecha y hora"
+            class="left-0 w-[19rem] max-w-[calc(100vw-2rem)]"
+            @close="close"
         >
             <div class="mb-2 flex items-center justify-between">
                 <button
@@ -226,6 +207,7 @@ const minNative = computed(() => (todayExhausted.value ? `${firstDay.value}T00:0
             </div>
 
             <table
+                ref="grid"
                 role="grid"
                 class="w-full table-fixed border-collapse text-center text-sm"
                 :aria-label="`Días de ${monthTitle}`"
@@ -258,6 +240,7 @@ const minNative = computed(() => (todayExhausted.value ? `${firstDay.value}T00:0
                                 v-if="date"
                                 type="button"
                                 :data-date="date"
+                                :data-popover-initial-focus="date === focusDate || undefined"
                                 :tabindex="date === focusDate ? 0 : -1"
                                 :disabled="isPast(date)"
                                 :aria-label="longDate(date) + (isPast(date) ? ' (pasado)' : '')"
@@ -304,8 +287,8 @@ const minNative = computed(() => (todayExhausted.value ? `${firstDay.value}T00:0
                 <button type="button" class="btn-secondary px-3 py-1" :disabled="!value" @click="clear"
                     >Quitar fecha</button
                 >
-                <button type="button" class="btn-primary px-3 py-1" @click="closeAndFocus">Listo</button>
+                <button type="button" class="btn-primary px-3 py-1" @click="close">Listo</button>
             </div>
-        </div>
+        </PopoverPanel>
     </div>
 </template>

@@ -21,8 +21,8 @@ test.describe('Objetivos y alertas', { tag: '@responsive' }, () => {
         await loginAs(page, user);
         await page.goto(`/brands/${brand.id}`);
         await page.getByRole('button', { name: 'Menú de usuario', exact: true }).click();
-        await expect(page.getByRole('link', { name: 'Objetivos', exact: true })).toBeVisible();
-        await page.getByRole('link', { name: 'Objetivos', exact: true }).click();
+        await expect(page.getByRole('banner').getByRole('link', { name: 'Objetivos', exact: true })).toBeVisible();
+        await page.getByRole('banner').getByRole('link', { name: 'Objetivos', exact: true }).click();
         await expect(page.getByRole('heading', { name: 'Objetivos y alertas', exact: true })).toBeVisible();
     });
     test.afterEach(async ({}, info) => cleanComposerBrands(e2eUser(info.project.name).email));

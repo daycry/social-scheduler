@@ -67,7 +67,7 @@ const submit = () => {
                             error-class="mt-2"
                             v-slot="{ control }"
                         >
-                            <InputLabel for="avatar_media_id" value="Avatar (imagen de tu biblioteca de medios)" />
+                            <InputLabel for="avatar_media_id" value="Avatar (imagen de Recursos)" />
                             <div class="mt-1 flex items-center gap-3">
                                 <img
                                     loading="lazy"

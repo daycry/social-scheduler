@@ -157,11 +157,11 @@ const discardPending = () => router.delete(route('brands.connections.pending.dis
                         <li
                             v-for="a in n.accounts"
                             :key="a.id"
-                            class="flex items-center justify-between py-3"
+                            class="flex flex-wrap items-center justify-between gap-3 py-3"
                             :data-account="a.id"
                         >
-                            <div>
-                                <p class="text-sm font-medium text-foreground-strong">
+                            <div class="min-w-0">
+                                <p class="text-sm font-medium break-words text-foreground-strong">
                                     {{ a.name }}
                                     <span v-if="a.username" class="font-normal text-foreground-subtle"
                                         >@{{ a.username }}</span

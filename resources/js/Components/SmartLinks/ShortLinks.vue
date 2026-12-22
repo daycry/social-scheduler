@@ -10,6 +10,7 @@ import { router, useForm } from '@inertiajs/vue3';
  */
 defineProps({
     links: { type: Array, default: () => [] },
+    busy: Boolean, // otra acción de la página en curso: lanzar una ahora la interrumpiría
 });
 
 const ask = useConfirm();
@@ -68,7 +69,7 @@ const remove = async (link) => {
                     />
                 </FormField>
             </div>
-            <PrimaryButton class="sm:mt-5" :disabled="form.processing">Acortar</PrimaryButton>
+            <PrimaryButton class="sm:mt-5" :disabled="busy">Acortar</PrimaryButton>
         </form>
 
         <p v-if="!links.length" class="text-xs text-foreground-muted" data-testid="short-links-empty"
@@ -129,6 +130,7 @@ const remove = async (link) => {
                         type="button"
                         class="font-medium underline"
                         :aria-label="`${link.active ? 'Desactivar' : 'Reactivar'} el enlace ${link.code}`"
+                        :disabled="busy"
                         @click="setActive(link, !link.active)"
                         >{{ link.active ? 'Desactivar' : 'Reactivar' }}</button
                     >
@@ -136,6 +138,7 @@ const remove = async (link) => {
                         type="button"
                         class="font-medium text-danger underline"
                         :aria-label="`Eliminar el enlace ${link.code}`"
+                        :disabled="busy"
                         @click="remove(link)"
                         >Eliminar</button
                     >

@@ -147,7 +147,7 @@ const reset = () => {
                         {{ required.join(', ') }}). Máximo {{ limits.max_rows }} filas y {{ limits.max_kb }} KB. Primero
                         verás una vista previa de cada fila y no se creará nada hasta que confirmes. Las horas se
                         interpretan en la zona de la marca ({{ brand.timezone ?? 'UTC' }}). En <strong>medios</strong>,
-                        usa los UUID de los archivos de tu biblioteca separados por <code>|</code>.
+                        usa los identificadores (UUID) de los archivos de Recursos separados por <code>|</code>.
                     </InfoNote>
                     <form class="space-y-3" @submit.prevent="analyze">
                         <div>

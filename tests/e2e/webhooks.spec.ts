@@ -24,8 +24,8 @@ test.describe('Webhooks salientes', { tag: '@responsive' }, () => {
         await loginAs(page, user);
         await page.goto(`/brands/${brand.id}`);
         await page.getByRole('button', { name: 'Menú de usuario', exact: true }).click();
-        await expect(page.getByRole('link', { name: 'Webhooks', exact: true })).toBeVisible();
-        await page.getByRole('link', { name: 'Webhooks', exact: true }).click();
+        await expect(page.getByRole('banner').getByRole('link', { name: 'Webhooks', exact: true })).toBeVisible();
+        await page.getByRole('banner').getByRole('link', { name: 'Webhooks', exact: true }).click();
         await expect(page.getByRole('heading', { name: 'Webhooks salientes', exact: true })).toBeVisible();
     });
     test.afterEach(async ({}, info) => {

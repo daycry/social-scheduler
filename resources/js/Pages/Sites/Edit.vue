@@ -1,13 +1,16 @@
 <script setup>
+import BlockCard from '@/Components/BlockCard.vue';
 import FormField from '@/Components/FormField.vue';
 import InputError from '@/Components/InputError.vue';
 import { createBlockKey, focusEditedBlock, focusFirstFormError } from '@/lib/form-errors';
+import { adoptSaved } from '@/lib/saved-form';
 import SiteAccessPanel from '@/Components/Sites/SiteAccessPanel.vue';
 import SiteContactInbox from '@/Components/Sites/SiteContactInbox.vue';
 import SiteSavedPreview from '@/Components/Sites/SiteSavedPreview.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import UnsavedGuard from '@/Components/UnsavedGuard.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
-import { computed, ref, useId, watch } from 'vue';
+import { computed, ref, useId } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 
 import { useConfirm } from '@/Composables/useConfirm';
@@ -36,7 +39,7 @@ const props = defineProps({
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const hex8 = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, '0')).join('');
 
-const form = useForm({
+const serverFields = () => ({
     title: props.site.title,
     slug: props.site.slug,
     description: props.site.description ?? '',
@@ -45,19 +48,11 @@ const form = useForm({
     theme_mode: props.site.theme_mode,
     pages: clone(props.site.pages),
 });
+const form = useForm(serverFields());
 const current = ref(0);
 const page = computed(() => form.pages[current.value] ?? form.pages[0]);
 
-// Tras guardar, el servidor es la verdad (claves de bloque, saneado).
-watch(
-    () => props.site.revision,
-    () => {
-        form.defaults({ title: props.site.title, slug: props.site.slug, description: props.site.description ?? '', theme_source: props.site.theme_source, theme_color: props.site.theme_color, theme_mode: props.site.theme_mode, pages: clone(props.site.pages) }).reset();
-        if (current.value >= form.pages.length) current.value = 0;
-    },
-);
-
-const TYPE_LABELS = { heading: 'Título', text: 'Texto', image: 'Imagen', gallery: 'Galería', button: 'Botón o enlace', youtube: 'Video de YouTube', contact: 'Formulario de contacto', design: 'Diseño del estudio', faq: 'Preguntas frecuentes (acordeón)', poll: 'Encuesta' };
+const TYPE_LABELS = { heading: 'Título', text: 'Texto', image: 'Imagen', gallery: 'Galería', button: 'Botón o enlace', youtube: 'Vídeo de YouTube', contact: 'Formulario de contacto', design: 'Diseño del estudio', faq: 'Preguntas frecuentes (acordeón)', poll: 'Encuesta' };
 const TYPES = Object.keys(TYPE_LABELS);
 const blank = (type) => {
     switch (type) {
@@ -125,18 +120,28 @@ const blockErrors = (index, block) => {
         .join(' ');
 };
 const blocksError = computed(() => form.errors[`pages.${current.value}.blocks`]);
-const save = () => form.put(route('sites.update', props.site.id), {
-    preserveScroll: true,
-    onError: (errors) => {
-        const first = Object.keys(errors).map(key => /^pages\.(\d+)\./.exec(key)).find(Boolean);
-        if (first && form.pages[Number(first[1])]) current.value = Number(first[1]);
-        return focusFirstFormError(formElement.value);
-    },
-});
+const save = () => {
+    const adopt = adoptSaved(form, serverFields);
+    form.put(route('sites.update', props.site.id), {
+        preserveScroll: true,
+        onError: (errors) => {
+            const first = Object.keys(errors).map(key => /^pages\.(\d+)\./.exec(key)).find(Boolean);
+            if (first && form.pages[Number(first[1])]) current.value = Number(first[1]);
+            return focusFirstFormError(formElement.value);
+        },
+        onSuccess: () => {
+            adopt();
+            if (current.value >= form.pages.length) current.value = 0;
+        },
+    });
+};
 
 // Publicación.
 const publish = () => router.post(route('sites.publish', props.site.id), {}, { preserveScroll: true });
-const unpublish = () => router.post(route('sites.unpublish', props.site.id), {}, { preserveScroll: true });
+const unpublish = async () => {
+    const target = route('sites.unpublish', props.site.id);
+    if (await ask({ title: 'Despublicar el sitio', message: 'Su dirección pública dejará de funcionar ahora mismo. El borrador se conserva y puedes volver a publicarlo cuando quieras.', confirmLabel: 'Despublicar sitio' })) router.post(target, {}, { preserveScroll: true });
+};
 const destroy = async () => {
     const target = route('sites.destroy', props.site.id);
     if (await ask({ message: '¿Eliminar el sitio? Su dirección pública dejará de existir.', confirmLabel: 'Eliminar sitio' })) router.delete(target);
@@ -350,88 +355,90 @@ const pageTitle = (key) => props.site.pages.find((p) => p.key === key)?.title ??
 
                             <InputError :id="blockListErrorId" :message="blocksError" />
 
-                            <FormField
+                            <BlockCard
                                 v-for="(b, i) in page.blocks"
                                 :key="blockKey(b)"
+                                :index="i"
+                                :total="page.blocks.length"
+                                :type="TYPE_LABELS[b.type]"
                                 :error="blockErrors(i, b)"
-                                v-slot="{ group }"
+                                @move="moveBlock(i, $event)"
+                                @remove="removeBlock(i)"
                             >
-                                <div
-                                    v-bind="group"
-                                    :data-block-index="i"
-                                    role="group"
-                                    :aria-label="`Bloque ${i + 1}`"
-                                    class="rounded border border-border p-3"
-                                    data-testid="block"
-                                >
-                                    <div class="flex flex-wrap items-center gap-2">
-                                        <span
-                                            class="rounded bg-surface-hover px-2 py-0.5 text-xs"
-                                            data-testid="block-type"
-                                            >{{ TYPE_LABELS[b.type] }}</span
-                                        >
-                                        <span class="flex-1"></span>
-                                        <button
-                                            type="button"
-                                            class="btn btn-secondary"
-                                            data-block-shift="-1"
-                                            :disabled="i === 0"
-                                            :aria-label="`Subir bloque ${i + 1}`"
-                                            @click="moveBlock(i, -1)"
-                                            >↑</button
-                                        >
-                                        <button
-                                            type="button"
-                                            class="btn btn-secondary"
-                                            data-block-shift="1"
-                                            :disabled="i === page.blocks.length - 1"
-                                            :aria-label="`Bajar bloque ${i + 1}`"
-                                            @click="moveBlock(i, 1)"
-                                            >↓</button
-                                        >
-                                        <button
-                                            type="button"
-                                            class="text-xs font-medium text-danger underline"
-                                            :aria-label="`Quitar bloque ${i + 1}`"
-                                            @click="removeBlock(i)"
-                                            >Quitar</button
-                                        >
+                                <div v-if="b.type === 'heading'" class="mt-2 grid gap-2 sm:grid-cols-[1fr_8rem]">
+                                    <input
+                                        v-model="b.text"
+                                        type="text"
+                                        maxlength="120"
+                                        class="field"
+                                        :aria-label="`Texto del bloque ${i + 1}`"
+                                    />
+                                    <select
+                                        v-model.number="b.level"
+                                        class="field"
+                                        :aria-label="`Nivel del título ${i + 1}`"
+                                        ><option :value="2">Grande</option
+                                        ><option :value="3">Mediano</option></select
+                                    >
+                                </div>
+                                <div v-if="b.type === 'text'" class="mt-2">
+                                    <textarea
+                                        v-model="b.body"
+                                        rows="5"
+                                        maxlength="5000"
+                                        class="field"
+                                        :aria-label="`Texto del bloque ${i + 1}`"
+                                    ></textarea>
+                                    <p class="mt-1 text-xs text-foreground-muted"
+                                        >Párrafos separados por una línea en blanco; «- » abre una lista; **negrita**,
+                                        *cursiva* y [texto](https://enlace). No se admite HTML.</p
+                                    >
+                                </div>
+                                <div v-if="b.type === 'image'" class="mt-2 grid gap-2 sm:grid-cols-3">
+                                    <select
+                                        v-model="b.media_id"
+                                        class="field"
+                                        :aria-label="`Imagen del bloque ${i + 1}`"
+                                        ><option :value="null">Elegir imagen…</option
+                                        ><option
+                                            v-for="m in images"
+                                            :key="m.id"
+                                            :value="m.id"
+                                            >{{ m.name }}</option
+                                        ></select
+                                    >
+                                    <div class="min-w-0">
+                                        <FormField :error="blockFieldError(i, 'alt')" v-slot="{ control }">
+                                            <input
+                                                v-bind="control"
+                                                v-model="b.alt"
+                                                type="text"
+                                                maxlength="150"
+                                                class="field"
+                                                :aria-label="`Texto alternativo del bloque ${i + 1}`"
+                                                placeholder="Texto alternativo"
+                                            />
+                                        </FormField>
                                     </div>
-
-                                    <div v-if="b.type === 'heading'" class="mt-2 grid gap-2 sm:grid-cols-[1fr_8rem]">
-                                        <input
-                                            v-model="b.text"
-                                            type="text"
-                                            maxlength="120"
-                                            class="field"
-                                            :aria-label="`Texto del bloque ${i + 1}`"
-                                        />
+                                    <input
+                                        v-model="b.caption"
+                                        type="text"
+                                        maxlength="150"
+                                        class="field"
+                                        :aria-label="`Pie del bloque ${i + 1}`"
+                                        placeholder="Pie (opcional)"
+                                    />
+                                </div>
+                                <div v-if="b.type === 'gallery'" class="mt-2 space-y-2">
+                                    <div
+                                        v-for="(it, k) in b.items"
+                                        :key="k"
+                                        class="grid gap-2 sm:grid-cols-[1fr_1fr_auto]"
+                                    >
                                         <select
-                                            v-model.number="b.level"
+                                            v-model="it.media_id"
                                             class="field"
-                                            :aria-label="`Nivel del título ${i + 1}`"
-                                            ><option :value="2">Grande</option
-                                            ><option :value="3">Mediano</option></select
-                                        >
-                                    </div>
-                                    <div v-if="b.type === 'text'" class="mt-2">
-                                        <textarea
-                                            v-model="b.body"
-                                            rows="5"
-                                            maxlength="5000"
-                                            class="field"
-                                            :aria-label="`Texto del bloque ${i + 1}`"
-                                        ></textarea>
-                                        <p class="mt-1 text-xs text-foreground-muted"
-                                            >Párrafos separados por una línea en blanco; «- » abre una lista;
-                                            **negrita**, *cursiva* y [texto](https://enlace). No se admite HTML.</p
-                                        >
-                                    </div>
-                                    <div v-if="b.type === 'image'" class="mt-2 grid gap-2 sm:grid-cols-3">
-                                        <select
-                                            v-model="b.media_id"
-                                            class="field"
-                                            :aria-label="`Imagen del bloque ${i + 1}`"
+                                            :aria-label="`Imagen ${k + 1} de la galería ${i + 1}`"
                                             ><option :value="null">Elegir imagen…</option
                                             ><option
                                                 v-for="m in images"
@@ -440,284 +447,243 @@ const pageTitle = (key) => props.site.pages.find((p) => p.key === key)?.title ??
                                                 >{{ m.name }}</option
                                             ></select
                                         >
-                                        <div class="min-w-0">
-                                            <FormField :error="blockFieldError(i, 'alt')" v-slot="{ control }">
-                                                <input
-                                                    v-bind="control"
-                                                    v-model="b.alt"
-                                                    type="text"
-                                                    maxlength="150"
-                                                    class="field"
-                                                    :aria-label="`Texto alternativo del bloque ${i + 1}`"
-                                                    placeholder="Texto alternativo"
-                                                />
-                                            </FormField>
-                                        </div>
                                         <input
-                                            v-model="b.caption"
+                                            v-model="it.alt"
                                             type="text"
                                             maxlength="150"
                                             class="field"
-                                            :aria-label="`Pie del bloque ${i + 1}`"
-                                            placeholder="Pie (opcional)"
+                                            :aria-label="`Texto alternativo de la imagen ${k + 1} de la galería ${i + 1}`"
+                                            placeholder="Texto alternativo"
                                         />
-                                    </div>
-                                    <div v-if="b.type === 'gallery'" class="mt-2 space-y-2">
-                                        <div
-                                            v-for="(it, k) in b.items"
-                                            :key="k"
-                                            class="grid gap-2 sm:grid-cols-[1fr_1fr_auto]"
+                                        <button
+                                            type="button"
+                                            class="text-xs font-medium text-danger underline"
+                                            :aria-label="`Quitar la imagen ${k + 1} del bloque ${i + 1}`"
+                                            @click="b.items.splice(k, 1)"
+                                            >Quitar imagen</button
                                         >
-                                            <select
-                                                v-model="it.media_id"
-                                                class="field"
-                                                :aria-label="`Imagen ${k + 1} de la galería ${i + 1}`"
-                                                ><option :value="null">Elegir imagen…</option
-                                                ><option
-                                                    v-for="m in images"
-                                                    :key="m.id"
-                                                    :value="m.id"
-                                                    >{{ m.name }}</option
-                                                ></select
-                                            >
+                                    </div>
+                                    <button
+                                        type="button"
+                                        class="btn btn-secondary"
+                                        :disabled="b.items.length >= 12"
+                                        @click="b.items.push({ media_id: null, alt: '' })"
+                                        >Añadir imagen<span class="sr-only"> al bloque {{ i + 1 }}</span></button
+                                    >
+                                </div>
+                                <div v-if="b.type === 'button'" class="mt-2 grid gap-2 sm:grid-cols-3">
+                                    <input
+                                        v-model="b.label"
+                                        type="text"
+                                        maxlength="60"
+                                        class="field"
+                                        :aria-label="`Texto del botón ${i + 1}`"
+                                        placeholder="Texto del botón"
+                                    />
+                                    <select v-model="b.kind" class="field" :aria-label="`Destino del botón ${i + 1}`"
+                                        ><option value="url">Enlace externo</option
+                                        ><option value="page">Página del sitio</option></select
+                                    >
+                                    <div v-if="b.kind === 'url'" class="min-w-0">
+                                        <FormField :error="blockFieldError(i, 'url')" v-slot="{ control }">
                                             <input
-                                                v-model="it.alt"
+                                                v-bind="control"
+                                                v-model="b.url"
+                                                type="url"
+                                                class="field"
+                                                :aria-label="`URL del botón ${i + 1}`"
+                                                placeholder="https://…"
+                                            />
+                                        </FormField>
+                                    </div>
+                                    <select
+                                        v-else
+                                        v-model="b.page"
+                                        class="field"
+                                        :aria-label="`Página del botón ${i + 1}`"
+                                        ><option :value="null">Elegir página…</option
+                                        ><option
+                                            v-for="p in form.pages"
+                                            :key="p.key"
+                                            :value="p.key"
+                                            >{{ p.title }}</option
+                                        ></select
+                                    >
+                                </div>
+                                <div v-if="b.type === 'youtube'" class="mt-2 grid gap-2 sm:grid-cols-2">
+                                    <div class="min-w-0">
+                                        <FormField :error="blockFieldError(i, 'url')" v-slot="{ control }">
+                                            <input
+                                                v-bind="control"
+                                                v-model="b.url"
+                                                type="url"
+                                                class="field"
+                                                :aria-label="`URL del vídeo ${i + 1}`"
+                                                placeholder="https://www.youtube.com/watch?v=…"
+                                            />
+                                        </FormField>
+                                    </div>
+                                    <input
+                                        v-model="b.title"
+                                        type="text"
+                                        maxlength="100"
+                                        class="field"
+                                        :aria-label="`Título del vídeo ${i + 1}`"
+                                        placeholder="Título del vídeo"
+                                    />
+                                </div>
+                                <div v-if="b.type === 'contact'" class="mt-2 grid gap-2 sm:grid-cols-3">
+                                    <input
+                                        v-model="b.title"
+                                        type="text"
+                                        maxlength="80"
+                                        class="field"
+                                        :aria-label="`Título del formulario ${i + 1}`"
+                                    />
+                                    <input
+                                        v-model="b.cta"
+                                        type="text"
+                                        maxlength="30"
+                                        class="field"
+                                        :aria-label="`Texto del envío ${i + 1}`"
+                                    />
+                                    <input
+                                        v-model="b.consent"
+                                        type="text"
+                                        maxlength="200"
+                                        class="field"
+                                        :aria-label="`Aviso de consentimiento ${i + 1}`"
+                                        placeholder="Aviso de consentimiento (opcional)"
+                                    />
+                                    <p class="text-xs text-foreground-muted sm:col-span-3"
+                                        >Los mensajes llegan a este panel (sin correo). Protegido con campo trampa,
+                                        tiempo mínimo y límite de envíos.</p
+                                    >
+                                </div>
+                                <div v-if="b.type === 'design'" class="mt-2 grid gap-2 sm:grid-cols-3">
+                                    <select
+                                        v-model="b.export_id"
+                                        class="field"
+                                        :aria-label="`Exportación del bloque ${i + 1}`"
+                                        ><option :value="null">Elegir exportación…</option
+                                        ><option v-for="x in exports" :key="x.id" :value="x.id"
+                                            >{{ x.label }} ({{ x.pages }} p.)</option
+                                        ></select
+                                    >
+                                    <input
+                                        :value="b.page + 1"
+                                        type="number"
+                                        min="1"
+                                        class="field"
+                                        :aria-label="`Página del diseño del bloque ${i + 1}`"
+                                        @input="b.page = Math.max(0, Number($event.target.value) - 1)"
+                                    />
+                                    <div class="min-w-0">
+                                        <FormField :error="blockFieldError(i, 'alt')" v-slot="{ control }">
+                                            <input
+                                                v-bind="control"
+                                                v-model="b.alt"
                                                 type="text"
                                                 maxlength="150"
                                                 class="field"
-                                                :aria-label="`Texto alternativo de la imagen ${k + 1} de la galería ${i + 1}`"
+                                                :aria-label="`Texto alternativo del bloque ${i + 1}`"
                                                 placeholder="Texto alternativo"
                                             />
-                                            <button
-                                                type="button"
-                                                class="text-xs font-medium text-danger underline"
-                                                @click="b.items.splice(k, 1)"
-                                                >Quitar imagen</button
-                                            >
-                                        </div>
+                                        </FormField>
+                                    </div>
+                                    <p v-if="!exports.length" class="text-xs text-foreground-muted sm:col-span-3"
+                                        >Exporta un diseño como imagen en el Estudio para poder incrustarlo aquí.</p
+                                    >
+                                </div>
+                                <div v-if="b.type === 'faq'" class="mt-2 space-y-2">
+                                    <input
+                                        v-model="b.title"
+                                        type="text"
+                                        maxlength="80"
+                                        class="field"
+                                        :aria-label="`Título del acordeón ${i + 1}`"
+                                        placeholder="Título (opcional)"
+                                    />
+                                    <div
+                                        v-for="(it, k) in b.items"
+                                        :key="k"
+                                        class="grid gap-2 sm:grid-cols-[1fr_1fr_auto]"
+                                    >
+                                        <input
+                                            v-model="it.q"
+                                            type="text"
+                                            maxlength="150"
+                                            class="field"
+                                            :aria-label="`Pregunta ${k + 1} del bloque ${i + 1}`"
+                                            placeholder="Pregunta"
+                                        />
+                                        <input
+                                            v-model="it.a"
+                                            type="text"
+                                            maxlength="1000"
+                                            class="field"
+                                            :aria-label="`Respuesta ${k + 1} del bloque ${i + 1}`"
+                                            placeholder="Respuesta"
+                                        />
                                         <button
                                             type="button"
-                                            class="btn btn-secondary"
-                                            :disabled="b.items.length >= 12"
-                                            @click="b.items.push({ media_id: null, alt: '' })"
-                                            >Añadir imagen</button
+                                            class="text-xs font-medium text-danger underline"
+                                            :aria-label="`Quitar la pregunta ${k + 1} del bloque ${i + 1}`"
+                                            @click="b.items.splice(k, 1)"
+                                            >Quitar pregunta</button
                                         >
                                     </div>
-                                    <div v-if="b.type === 'button'" class="mt-2 grid gap-2 sm:grid-cols-3">
+                                    <button
+                                        type="button"
+                                        class="btn btn-secondary"
+                                        :disabled="b.items.length >= 10"
+                                        @click="b.items.push({ q: '', a: '' })"
+                                        >Añadir pregunta<span class="sr-only"> al bloque {{ i + 1 }}</span></button
+                                    >
+                                </div>
+                                <div v-if="b.type === 'poll'" class="mt-2 space-y-2">
+                                    <div class="min-w-0">
+                                        <FormField :error="blockFieldError(i, 'question')" v-slot="{ control }">
+                                            <input
+                                                v-bind="control"
+                                                v-model="b.question"
+                                                type="text"
+                                                maxlength="150"
+                                                class="field"
+                                                :aria-label="`Pregunta de la encuesta ${i + 1}`"
+                                                placeholder="Pregunta"
+                                            />
+                                        </FormField>
+                                    </div>
+                                    <div v-for="(o, k) in b.options" :key="k" class="flex gap-2">
                                         <input
-                                            v-model="b.label"
+                                            v-model="b.options[k]"
                                             type="text"
                                             maxlength="60"
                                             class="field"
-                                            :aria-label="`Texto del botón ${i + 1}`"
-                                            placeholder="Texto del botón"
+                                            :aria-label="`Opción ${k + 1} de la encuesta ${i + 1}`"
                                         />
-                                        <select
-                                            v-model="b.kind"
-                                            class="field"
-                                            :aria-label="`Destino del botón ${i + 1}`"
-                                            ><option value="url">Enlace externo</option
-                                            ><option value="page">Página del sitio</option></select
-                                        >
-                                        <div v-if="b.kind === 'url'" class="min-w-0">
-                                            <FormField :error="blockFieldError(i, 'url')" v-slot="{ control }">
-                                                <input
-                                                    v-bind="control"
-                                                    v-model="b.url"
-                                                    type="url"
-                                                    class="field"
-                                                    :aria-label="`URL del botón ${i + 1}`"
-                                                    placeholder="https://…"
-                                                />
-                                            </FormField>
-                                        </div>
-                                        <select
-                                            v-else
-                                            v-model="b.page"
-                                            class="field"
-                                            :aria-label="`Página del botón ${i + 1}`"
-                                            ><option :value="null">Elegir página…</option
-                                            ><option
-                                                v-for="p in form.pages"
-                                                :key="p.key"
-                                                :value="p.key"
-                                                >{{ p.title }}</option
-                                            ></select
-                                        >
-                                    </div>
-                                    <div v-if="b.type === 'youtube'" class="mt-2 grid gap-2 sm:grid-cols-2">
-                                        <div class="min-w-0">
-                                            <FormField :error="blockFieldError(i, 'url')" v-slot="{ control }">
-                                                <input
-                                                    v-bind="control"
-                                                    v-model="b.url"
-                                                    type="url"
-                                                    class="field"
-                                                    :aria-label="`URL del video ${i + 1}`"
-                                                    placeholder="https://www.youtube.com/watch?v=…"
-                                                />
-                                            </FormField>
-                                        </div>
-                                        <input
-                                            v-model="b.title"
-                                            type="text"
-                                            maxlength="100"
-                                            class="field"
-                                            :aria-label="`Título del video ${i + 1}`"
-                                            placeholder="Título del video"
-                                        />
-                                    </div>
-                                    <div v-if="b.type === 'contact'" class="mt-2 grid gap-2 sm:grid-cols-3">
-                                        <input
-                                            v-model="b.title"
-                                            type="text"
-                                            maxlength="80"
-                                            class="field"
-                                            :aria-label="`Título del formulario ${i + 1}`"
-                                        />
-                                        <input
-                                            v-model="b.cta"
-                                            type="text"
-                                            maxlength="30"
-                                            class="field"
-                                            :aria-label="`Texto del envío ${i + 1}`"
-                                        />
-                                        <input
-                                            v-model="b.consent"
-                                            type="text"
-                                            maxlength="200"
-                                            class="field"
-                                            :aria-label="`Aviso de consentimiento ${i + 1}`"
-                                            placeholder="Aviso de consentimiento (opcional)"
-                                        />
-                                        <p class="text-xs text-foreground-muted sm:col-span-3"
-                                            >Los mensajes llegan a este panel (sin correo). Protegido con campo trampa,
-                                            tiempo mínimo y límite de envíos.</p
-                                        >
-                                    </div>
-                                    <div v-if="b.type === 'design'" class="mt-2 grid gap-2 sm:grid-cols-3">
-                                        <select
-                                            v-model="b.export_id"
-                                            class="field"
-                                            :aria-label="`Exportación del bloque ${i + 1}`"
-                                            ><option :value="null">Elegir exportación…</option
-                                            ><option v-for="x in exports" :key="x.id" :value="x.id"
-                                                >{{ x.label }} ({{ x.pages }} p.)</option
-                                            ></select
-                                        >
-                                        <input
-                                            :value="b.page + 1"
-                                            type="number"
-                                            min="1"
-                                            class="field"
-                                            :aria-label="`Página del diseño del bloque ${i + 1}`"
-                                            @input="b.page = Math.max(0, Number($event.target.value) - 1)"
-                                        />
-                                        <div class="min-w-0">
-                                            <FormField :error="blockFieldError(i, 'alt')" v-slot="{ control }">
-                                                <input
-                                                    v-bind="control"
-                                                    v-model="b.alt"
-                                                    type="text"
-                                                    maxlength="150"
-                                                    class="field"
-                                                    :aria-label="`Texto alternativo del bloque ${i + 1}`"
-                                                    placeholder="Texto alternativo"
-                                                />
-                                            </FormField>
-                                        </div>
-                                        <p v-if="!exports.length" class="text-xs text-foreground-muted sm:col-span-3"
-                                            >Exporta un diseño como imagen en el Estudio para poder incrustarlo aquí.</p
-                                        >
-                                    </div>
-                                    <div v-if="b.type === 'faq'" class="mt-2 space-y-2">
-                                        <input
-                                            v-model="b.title"
-                                            type="text"
-                                            maxlength="80"
-                                            class="field"
-                                            :aria-label="`Título del acordeón ${i + 1}`"
-                                            placeholder="Título (opcional)"
-                                        />
-                                        <div
-                                            v-for="(it, k) in b.items"
-                                            :key="k"
-                                            class="grid gap-2 sm:grid-cols-[1fr_1fr_auto]"
-                                        >
-                                            <input
-                                                v-model="it.q"
-                                                type="text"
-                                                maxlength="150"
-                                                class="field"
-                                                :aria-label="`Pregunta ${k + 1} del bloque ${i + 1}`"
-                                                placeholder="Pregunta"
-                                            />
-                                            <input
-                                                v-model="it.a"
-                                                type="text"
-                                                maxlength="1000"
-                                                class="field"
-                                                :aria-label="`Respuesta ${k + 1} del bloque ${i + 1}`"
-                                                placeholder="Respuesta"
-                                            />
-                                            <button
-                                                type="button"
-                                                class="text-xs font-medium text-danger underline"
-                                                @click="b.items.splice(k, 1)"
-                                                >Quitar pregunta</button
-                                            >
-                                        </div>
                                         <button
                                             type="button"
-                                            class="btn btn-secondary"
-                                            :disabled="b.items.length >= 10"
-                                            @click="b.items.push({ q: '', a: '' })"
-                                            >Añadir pregunta</button
+                                            class="text-xs font-medium text-danger underline"
+                                            :disabled="b.options.length <= 2"
+                                            :aria-label="`Quitar la opción ${k + 1} del bloque ${i + 1}`"
+                                            @click="b.options.splice(k, 1)"
+                                            >Quitar</button
                                         >
                                     </div>
-                                    <div v-if="b.type === 'poll'" class="mt-2 space-y-2">
-                                        <div class="min-w-0">
-                                            <FormField :error="blockFieldError(i, 'question')" v-slot="{ control }">
-                                                <input
-                                                    v-bind="control"
-                                                    v-model="b.question"
-                                                    type="text"
-                                                    maxlength="150"
-                                                    class="field"
-                                                    :aria-label="`Pregunta de la encuesta ${i + 1}`"
-                                                    placeholder="Pregunta"
-                                                />
-                                            </FormField>
-                                        </div>
-                                        <div v-for="(o, k) in b.options" :key="k" class="flex gap-2">
-                                            <input
-                                                v-model="b.options[k]"
-                                                type="text"
-                                                maxlength="60"
-                                                class="field"
-                                                :aria-label="`Opción ${k + 1} de la encuesta ${i + 1}`"
-                                            />
-                                            <button
-                                                type="button"
-                                                class="text-xs font-medium text-danger underline"
-                                                :disabled="b.options.length <= 2"
-                                                @click="b.options.splice(k, 1)"
-                                                >Quitar</button
-                                            >
-                                        </div>
-                                        <button
-                                            type="button"
-                                            class="btn btn-secondary"
-                                            :disabled="b.options.length >= 6"
-                                            @click="b.options.push('')"
-                                            >Añadir opción</button
-                                        >
-                                        <p class="text-xs text-foreground-muted"
-                                            >Los resultados son agregados y se reinician si cambias las opciones.</p
-                                        >
-                                    </div>
+                                    <button
+                                        type="button"
+                                        class="btn btn-secondary"
+                                        :disabled="b.options.length >= 6"
+                                        @click="b.options.push('')"
+                                        >Añadir opción<span class="sr-only"> al bloque {{ i + 1 }}</span></button
+                                    >
+                                    <p class="text-xs text-foreground-muted"
+                                        >Los resultados son agregados y se reinician si cambias las opciones.</p
+                                    >
                                 </div>
-                            </FormField>
+                            </BlockCard>
                             <p v-if="!page.blocks.length" class="text-sm text-foreground-muted"
                                 >Esta página aún no tiene bloques.</p
                             >
@@ -785,7 +751,6 @@ const pageTitle = (key) => props.site.pages.find((p) => p.key === key)?.title ??
                         <p v-if="form.isDirty" class="text-xs text-foreground-muted"
                             >Guarda el borrador antes de publicar.</p
                         >
-                        <FormField :error="form.errors.access" />
                     </section>
 
                     <SiteAccessPanel :site="site" :tokens="tokens" :new-token="new_token" />
@@ -813,5 +778,6 @@ const pageTitle = (key) => props.site.pages.find((p) => p.key === key)?.title ??
 
             <SiteSavedPreview :site="site" :active-page="current" />
         </div>
+        <UnsavedGuard :dirty="form.isDirty" place="en este sitio" />
     </AuthenticatedLayout>
 </template>

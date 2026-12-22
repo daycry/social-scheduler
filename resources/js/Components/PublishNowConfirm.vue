@@ -2,7 +2,8 @@
 import BaseDialog from '@/Components/BaseDialog.vue';
 
 defineProps({
-    item: { type: /** @type {import('vue').PropType<import('@/types/calendar').CalendarItem>} */ (Object), required: true },
+    text: { type: /** @type {import('vue').PropType<string | null>} */ (String), default: '' },
+    networks: { type: /** @type {import('vue').PropType<string[]>} */ (Array), required: true },
     opener: { type: /** @type {import('vue').PropType<HTMLElement | SVGElement | null>} */ (Object), default: null },
 });
 const emit = defineEmits(['confirm', 'cancel']);
@@ -21,15 +22,14 @@ const emit = defineEmits(['confirm', 'cancel']);
     >
         <h2 id="publish-now-title" class="text-lg font-semibold text-foreground-strong">¿Publicar ahora?</h2>
         <p id="publish-now-desc" class="mt-2 break-words text-sm text-foreground-secondary">
-            «{{ item.text || 'Sin texto' }}» se enviará en unos segundos a
-            {{ item.targets.map((t) => t.network_label).join(', ') }}, sin esperar a su hora programada. No se puede
-            deshacer.
+            «{{ text || 'Sin texto' }}» se enviará en unos segundos a {{ [...new Set(networks)].join(', ') }}, sin
+            esperar a ninguna hora programada. No se puede deshacer.
         </p>
         <div class="mt-4 flex flex-wrap justify-end gap-2">
             <button data-dialog-initial-focus type="button" class="btn btn-secondary" @click="emit('cancel')"
                 >Cancelar</button
             >
-            <button type="button" class="btn btn-primary" @click="emit('confirm', item)">Publicar ahora</button>
+            <button type="button" class="btn btn-primary" @click="emit('confirm')">Publicar ahora</button>
         </div>
     </BaseDialog>
 </template>

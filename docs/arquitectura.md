@@ -32,6 +32,19 @@ Para comprobar un modelo ya cargado, `Ownership::assert()` lanza `OwnershipExcep
 
 `CrossUserAccessLogger` registra los accesos cruzados que detecta el enlace de modelos a rutas. Las pruebas de aislamiento y de consultas por propietario están en `tests/Feature/Isolation/` y `tests/Feature/Security/OwnershipScopeTest.php`.
 
+## Errores en la interfaz
+
+`installServerErrors()` (`resources/js/Composables/serverErrors.js`) es el único sitio que trata los fallos de las visitas de Inertia:
+
+- los errores de validación de una acción sin formulario (sin `onError`) se anuncian en la cabecera de la página; los formularios pintan los suyos junto a cada campo;
+- una respuesta que no es de Inertia (403, 404, 419, 429, 5xx) o un corte de red se explican en `ServerFailureDialog.vue`, sin salir de la página ni perder lo escrito;
+- si no se puede descargar el código de una página o de un diálogo, el mismo aviso ofrece recargar;
+- los sondeos (`reloadProps()`) y las visitas que explican sus propios fallos (también si no se descarga su página) se marcan con `silent()` y no avisan. Una recarga que pide la persona (`router.reload`) sí avisa.
+
+Al abrir una dirección directamente se muestran las páginas de `resources/views/errors/`, en español y sin detalles internos. `api/v1` y el MCP siguen respondiendo en JSON.
+
+Inertia aborta la visita en curso al empezar otra, aunque el servidor ya la haya aplicado. Una página con varias acciones a la vista las deshabilita mientras hay una en marcha con `useActionLock()`.
+
 ## Redes y tipos de contenido
 
 `App\Connectors\Network` define Instagram, Facebook, YouTube y TikTok. `App\Enums\ContentType` define los tipos de contenido (`instagram_image`, `instagram_carousel`, `instagram_reel`, `instagram_story`, `facebook_text`, `facebook_photo`, `facebook_video`, `facebook_reel`, `facebook_photos`, `facebook_story`, `youtube_video`, `youtube_short`, `tiktok_video`, `tiktok_photo`). `tiktok_photo` solo se ofrece con `TIKTOK_VERIFIED_DOMAIN` definido (`ContentType::isOffered()`).

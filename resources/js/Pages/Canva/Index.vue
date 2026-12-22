@@ -15,13 +15,13 @@ const ask = useConfirm();
 
 const props = defineProps({ brand: Object, canva: Object, focus: { type: String, default: null } });
 
-const STATUS = { queued: 'En cola', processing: 'Canva está trabajando…', importing: 'Guardando en la biblioteca…', ready: 'Listo', failed: 'Con error' };
+const STATUS = { queued: 'En cola', processing: 'Canva está trabajando…', importing: 'Guardando en Recursos…', ready: 'Listo', failed: 'Con error' };
 const JOB_KIND = { export: 'Exportar', upload: 'Enviar a Canva', autofill: 'Rellenar plantilla' };
 const EXPORT_FORMATS = [
     { value: 'png', label: 'PNG (imagen)' },
     { value: 'jpg', label: 'JPG (imagen)' },
     { value: 'mp4', label: 'MP4 (vídeo)' },
-    { value: 'pdf', label: 'PDF (documento: se guarda en la biblioteca, no se publica en redes)' },
+    { value: 'pdf', label: 'PDF (documento: se guarda en Recursos, no se publica en redes)' },
 ];
 
 const connected = computed(() => props.canva.connected);
@@ -104,7 +104,7 @@ async function loadDocuments() {
     } catch { /* se recarga con la página */ }
 }
 
-// Siguiente página de la biblioteca de PDF: el mismo contrato de cursor que el resto de listados (`has_more`, `next_cursor`).
+// Siguiente página de los PDF guardados: el mismo contrato de cursor que el resto de listados (`has_more`, `next_cursor`).
 async function moreDocuments() {
     if (!documentsCursor.value) return;
     try {
@@ -115,7 +115,7 @@ async function moreDocuments() {
 }
 
 async function removeDocument(doc) {
-    if (!(await ask({ message: `¿Eliminar «${doc.name}» de la biblioteca?`, confirmLabel: 'Eliminar documento' }))) return;
+    if (!(await ask({ message: `¿Eliminar «${doc.name}» de Recursos?`, confirmLabel: 'Eliminar documento' }))) return;
     error.value = '';
     try { await studioRequest('DELETE', route('media.destroy', doc.id)); documents.value = documents.value.filter(d => d.id !== doc.id); } catch (e) { fail(e); }
 }
@@ -136,7 +136,11 @@ async function loadTemplates(more = false) {
 
 async function pickTemplate(t) {
     template.value = t; fields.value = []; fieldValues.value = {}; error.value = '';
-    try { fields.value = (await studioRequest('GET', route('canva.templates.dataset', [props.brand.id, t.id]))).fields; } catch (e) { fail(e); }
+    try {
+        const data = await studioRequest('GET', route('canva.templates.dataset', [props.brand.id, t.id]));
+        // Si entretanto se ha elegido otra plantilla, esta respuesta ya no corresponde.
+        if (template.value === t) fields.value = data.fields;
+    } catch (e) { if (template.value === t) fail(e); }
 }
 
 async function startAutofill() {
@@ -240,9 +244,8 @@ onMounted(() => {
                     >{{ canva.status === 'expired' ? 'La conexión con Canva ha caducado' : 'Conecta tu cuenta de Canva' }}</h2
                 >
                 <p class="text-sm text-foreground-secondary"
-                    >Autoriza a esta marca a ver tus diseños de Canva, exportarlos a la biblioteca y enviarle recursos.
-                    Nunca compra nada ni publica por ti: todo lo que importas queda en la biblioteca para que decidas
-                    qué hacer.</p
+                    >Autoriza a esta marca a ver tus diseños de Canva, exportarlos a Recursos y enviarle recursos. Nunca
+                    compra nada ni publica por ti: todo lo que importas queda en Recursos para que decidas qué hacer.</p
                 >
                 <PrimaryButton
                     type="button"
@@ -270,8 +273,7 @@ onMounted(() => {
                     class="rounded-lg border border-accent-border bg-accent-soft p-3 text-sm text-accent-strong"
                     role="status"
                     data-testid="canva-returned"
-                    >Has vuelto de Canva. Tu diseño aparece resaltado más abajo: ya puedes exportarlo a la
-                    biblioteca.</p
+                    >Has vuelto de Canva. Tu diseño aparece resaltado más abajo: ya puedes exportarlo a Recursos.</p
                 >
                 <p
                     v-if="error"
@@ -437,7 +439,7 @@ onMounted(() => {
                                         >
                                     </label>
                                     <SecondaryButton type="submit" :disabled="busy || !features.export?.available"
-                                        >Exportar a la biblioteca</SecondaryButton
+                                        >Exportar a Recursos</SecondaryButton
                                     >
                                 </form>
                             </div>
@@ -554,9 +556,9 @@ onMounted(() => {
                     >
                     <form v-else class="flex flex-wrap items-end gap-2" @submit.prevent="sendToCanva">
                         <label class="min-w-0 flex-1 basis-56 text-sm font-medium text-foreground-strong"
-                            >Recurso de la biblioteca
+                            >Archivo de Recursos
                             <select v-model="sendId" class="field mt-1 w-full">
-                                <option value="">Elige un recurso…</option>
+                                <option value="">Elige un archivo…</option>
                                 <option v-for="m in library" :key="m.id" :value="m.id">{{ m.name }}</option>
                             </select>
                         </label>

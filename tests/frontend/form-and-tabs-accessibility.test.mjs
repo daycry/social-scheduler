@@ -19,7 +19,7 @@ const fixtureModules = new Map([
     ['@inertiajs/vue3', `
         export const Head = () => null;
         export const Link = (_, { slots }) => slots.default?.();
-        export const router = {};
+        export const router = { on: () => () => {} };
         export const useForm = fields => ({
             ...fields, processing: false,
             errors: 'email' in fields ? { email: ${JSON.stringify(loginError)} } :
@@ -192,7 +192,7 @@ test('Sites associates the URL error with the video input', async t => {
         },
         brand: { id: 1 }, limits: { pages: 5, blocks: 10 }, stats: { total: 0, by_page: {} }, theme: { accent: '#172554' },
     });
-    const input = html.match(/<input\b[^>]+aria-label="URL del video 1"[^>]*>/)?.[0] ?? '';
+    const input = html.match(/<input\b[^>]+aria-label="URL del vídeo 1"[^>]*>/)?.[0] ?? '';
     assert.match(input, /aria-invalid="true"/);
     const errorId = input.match(/aria-describedby="([^"]+)"/)?.[1];
     assert.ok(errorId && html.includes(`id="${errorId}"`) && html.includes(videoError));

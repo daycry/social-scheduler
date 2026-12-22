@@ -76,7 +76,7 @@ test.describe('con sesión de un usuario e2e-sec-*', () => {
             await axeSeriousCritical(page, 'calendario (lista) con una publicación');
 
             // Guardar como plantilla desde la lista del calendario
-            await page.getByRole('button', { name: /Guardar la publicación [a-f0-9-]{36} como plantilla/ }).click();
+            await page.getByRole('button', { name: `Guardar como plantilla «${text}»` }).click();
             await page.waitForURL(/\/library/);
             await expect(page.getByText('Plantilla guardada.')).toBeVisible();
             await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: text })).toBeVisible();

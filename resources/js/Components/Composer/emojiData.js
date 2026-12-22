@@ -192,7 +192,7 @@ export const EMOJI_CATEGORIES = [
 ];
 
 /** Todas las entradas planas, con su categoría (para el buscador). */
-export const ALL_EMOJIS = EMOJI_CATEGORIES.flatMap((c) =>
+const ALL_EMOJIS = EMOJI_CATEGORIES.flatMap((c) =>
     c.items.map(([char, name, keywords]) => ({ char, name, keywords, category: c.id })),
 );
 

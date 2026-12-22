@@ -1,19 +1,26 @@
 <script setup>
 import { Link } from '@inertiajs/vue3';
 import { requestJson } from '@/lib/http';
-import { nextTick, onBeforeUnmount, ref } from 'vue';
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useComposerContext } from '@/Composables/useComposer';
+import { useDeferredDialog } from '@/Composables/useDeferredDialog';
 import { useDrivePicker } from '@/Composables/useDrivePicker';
+import { focusEditedBlock } from '@/lib/form-errors';
+import { usePolling } from '@/Composables/usePolling';
 import MediaUploader from '@/Components/MediaUploader.vue';
 import AttachmentResourceStatus from '@/Components/Composer/AttachmentResourceStatus.vue';
-import GifPicker from '@/Components/Composer/GifPicker.vue';
-import MediaLibraryPicker from '@/Components/Composer/MediaLibraryPicker.vue';
 import MediaThumbnail from '@/Components/MediaThumbnail.vue';
 import OpenStudioImage from '@/Components/OpenStudioImage.vue';
 
 defineProps({ studioOriginUrl: String, csrfToken: String });
 
-const { brand, resourceLinks, form, editable, mediaById, move, removeMedia, onUploaded, uploadingMedia, drivePicker, giphyEnabled } = useComposerContext();
+const { brand, resourceLinks, form, editable, mediaById, move, removeMedia, onUploaded, uploadingFile, importingMedia, drivePicker, giphyEnabled } = useComposerContext();
+const mediaList = ref(null);
+// El foco sigue al archivo movido, también cuando llega a un extremo y su flecha se desactiva.
+const moveMedia = (index, delta) => {
+    move(index, delta);
+    focusEditedBlock(mediaList.value, index + delta, delta);
+};
 const { linkAsset, announcement, announcementBrandId } = resourceLinks;
 const filesOpen = ref(false);
 const addButton = ref(null);
@@ -31,16 +38,16 @@ function registerUpload(asset, file) {
 // «Google Drive» (C-04b): solo con el Picker configurado en el servidor. Comparte lista y sondeo con «Desde URL».
 const drive = useDrivePicker(() => drivePicker.value);
 
-const libraryOpen = ref(false);
+const library = useDeferredDialog(() => import('@/Components/Composer/MediaLibraryPicker.vue'));
 const libraryButton = ref(null);
 function addFromLibrary(asset) {
     if (!editable.value) return;
     onUploaded({ ...asset, in_resources: true, preview_url: route('media.file', asset.id, false) }, null);
-    libraryOpen.value = false;
+    library.close();
 }
 
 // «GIF» (C-04b): solo con GIPHY_API_KEY en el servidor. El MP4 elegido se importa por el mismo camino y sondeo que «Desde URL».
-const gifOpen = ref(false);
+const gifs = useDeferredDialog(() => import('@/Components/Composer/GifPicker.vue'));
 const gifButton = ref(null);
 
 const url = ref('');
@@ -48,19 +55,12 @@ const sending = ref(false);
 const error = ref('');
 const imports = ref([]); // { id, name, bytes, total, status, error, stalled, cancelling, startedAt, failures }
 
-// Sondeo con backoff: empieza a 2 s y, mientras no haya bytes nuevos, se alarga hasta 15 s; con progreso vuelve a 2 s.
-const POLL_MIN_MS = 2000;
-const POLL_MAX_MS = 15000;
 // Sin un solo byte y sin que el worker haya empezado ninguna pasada (`runs`, el latido) pasados estos minutos, lo más probable es que
-// ningún worker esté atendiendo la cola `media`. La cola puede estar solo llena: tras el aviso se sigue comprobando, más despacio.
+// ningún worker esté atendiendo la cola `media`. La cola puede estar solo llena: tras el aviso se sigue comprobando.
 const STALL_MS = 3 * 60 * 1000;
-const STALL_POLL_MS = 20000;
 // Errores de consulta seguidos que se toleran antes de dar la importación por perdida (un fallo suelto de red no la mata).
 const MAX_POLL_FAILURES = 3;
-let timer = null;
-let polling = false;
 let alive = true;
-let delay = POLL_MIN_MS;
 
 const call = (target, method, body) => requestJson(method, target, {
     json: body,
@@ -71,70 +71,51 @@ const percent = (item) => (item.total ? Math.min(100, Math.round((item.bytes / i
 const megabytes = (bytes) => `${(bytes / 1048576).toFixed(1)} MB`;
 
 const active = (item) => item.status === 'pendiente';
+// La importación pendiente retiene el guardado y la salida: el post quedaría sin ese archivo. Una atascada no, o no se podría guardar nunca.
+watch(
+    () => sending.value || imports.value.some((item) => active(item) && !item.stalled),
+    (value) => { importingMedia.value = value; },
+);
 const tracked = (id) => imports.value.some((i) => i.id === id);
 
-const stopPolling = () => {
-    if (timer) clearTimeout(timer);
-    timer = null;
-};
-
-// Un candado impide que dos sondeos se solapen (un `onUploaded` doble duplicaría la media en el post).
 const poll = async () => {
-    if (polling) return;
-    polling = true;
     let progressed = false;
+    for (const item of imports.value.filter(active)) {
+        try {
+            const { asset } = await call(route('media.show', item.id), 'GET');
+            // Cancelada, descartada o desmontado el compositor mientras se consultaba.
+            if (!alive || !tracked(item.id)) continue;
 
-    try {
-        for (const item of imports.value.filter(active)) {
-            try {
-                const { asset } = await call(route('media.show', item.id), 'GET');
-                // Cancelada, descartada o desmontado el compositor mientras se consultaba.
-                if (!alive || !tracked(item.id)) continue;
+            const bytes = asset.bytes ?? 0;
+            const started = bytes > 0 || (asset.runs ?? 0) > 0;
+            progressed ||= bytes !== item.bytes;
+            Object.assign(item, { name: asset.name, bytes, total: asset.total, status: asset.status, error: asset.error, failures: 0 });
+            // Si el worker acaba empezando (o trae bytes), el aviso de atasco se retira.
+            if (started) item.stalled = false;
 
-                const bytes = asset.bytes ?? 0;
-                const started = bytes > 0 || (asset.runs ?? 0) > 0;
-                progressed ||= bytes !== item.bytes;
-                Object.assign(item, { name: asset.name, bytes, total: asset.total, status: asset.status, error: asset.error, failures: 0 });
-                // Si el worker acaba empezando (o trae bytes), el aviso de atasco se retira y vuelve el sondeo normal.
-                if (started) item.stalled = false;
-
-                if (asset.status === 'listo') {
-                    registerUpload(asset, null);
-                    imports.value = imports.value.filter((i) => i.id !== item.id);
-                } else if (asset.status === 'pendiente' && !started && Date.now() - item.startedAt >= STALL_MS) {
-                    item.stalled = true;
-                }
-            } catch (e) {
-                if (!alive || !tracked(item.id)) continue;
-                item.failures = (item.failures ?? 0) + 1;
-                // Un 403/404 es definitivo (la poda la borró); un fallo suelto de red o un 5xx se reintenta en el siguiente sondeo.
-                if (e.status === 403 || e.status === 404 || item.failures >= MAX_POLL_FAILURES) {
-                    Object.assign(item, { status: 'invalido', error: 'No se pudo consultar el estado de la importación.' });
-                }
+            if (asset.status === 'listo') {
+                registerUpload(asset, null);
+                imports.value = imports.value.filter((i) => i.id !== item.id);
+            } else if (asset.status === 'pendiente' && !started && Date.now() - item.startedAt >= STALL_MS) {
+                item.stalled = true;
+            }
+        } catch (e) {
+            if (!alive || !tracked(item.id)) continue;
+            item.failures = (item.failures ?? 0) + 1;
+            // Un 403/404 es definitivo (la poda la borró); un fallo suelto de red o un 5xx se reintenta en el siguiente sondeo.
+            if (e.status === 403 || e.status === 404 || item.failures >= MAX_POLL_FAILURES) {
+                Object.assign(item, { status: 'invalido', error: 'No se pudo consultar el estado de la importación.' });
             }
         }
-    } finally {
-        polling = false;
-        delay = progressed ? POLL_MIN_MS : Math.min(POLL_MAX_MS, Math.round(delay * 1.5));
-        // Con todo lo pendiente marcado como atascado se comprueba con un intervalo largo, sin abandonar: si el worker vuelve, se completa.
-        const pending = imports.value.filter(active);
-        if (pending.length && pending.every((i) => i.stalled)) delay = STALL_POLL_MS;
     }
+    // Con progreso se vuelve al intervalo corto; sin él, la espera se alarga hasta el máximo.
+    if (progressed) polling.restart();
 };
-
-const schedule = () => {
-    if (timer || !alive) return;
-    timer = setTimeout(async () => {
-        timer = null;
-        await poll();
-        if (imports.value.some(active)) schedule();
-    }, delay);
-};
+const polling = usePolling(() => imports.value.some(active), poll, { initialDelay: 2000, maxDelay: 15000, maxAttempts: Infinity });
 
 const track = (asset) => {
     imports.value.push({ id: asset.id, name: asset.name, bytes: 0, total: null, status: 'pendiente', error: null, stalled: false, cancelling: false, startedAt: Date.now(), failures: 0 });
-    delay = POLL_MIN_MS;
-    schedule();
+    polling.restart();
 };
 
 const startImport = async () => {
@@ -171,7 +152,7 @@ const importFromDrive = async () => {
 };
 
 const importGif = async (gif) => {
-    gifOpen.value = false;
+    gifs.close();
     if (sending.value) return;
     sending.value = true;
     error.value = '';
@@ -210,7 +191,7 @@ const dismiss = (id) => {
 
 onBeforeUnmount(() => {
     alive = false;
-    stopPolling();
+    importingMedia.value = false;
 });
 </script>
 
@@ -222,9 +203,10 @@ onBeforeUnmount(() => {
             <Link v-if="studioOriginUrl" :href="studioOriginUrl" class="btn-secondary">Editar en el Estudio</Link>
         </div>
         <p v-if="!form.media.length" class="text-sm text-foreground-muted">Todavía no has añadido archivos.</p>
-        <ul v-if="form.media.length" class="mb-3 space-y-1">
+        <ul v-if="form.media.length" ref="mediaList" class="mb-3 space-y-1">
             <li
                 v-for="(id, i) in form.media"
+                :data-block-index="i"
                 :key="id"
                 class="flex flex-wrap items-center justify-between gap-2 rounded border border-border px-2 py-1 text-sm"
             >
@@ -249,19 +231,29 @@ onBeforeUnmount(() => {
                 <span v-if="editable" class="space-x-2">
                     <button
                         type="button"
-                        class="text-foreground-muted"
+                        class="text-foreground-muted disabled:opacity-40"
+                        data-block-shift="-1"
+                        :disabled="i === 0"
                         :aria-label="`Subir el archivo ${i + 1}`"
-                        @click="move(i, -1)"
+                        @click="moveMedia(i, -1)"
                         >↑</button
                     >
                     <button
                         type="button"
-                        class="text-foreground-muted"
+                        class="text-foreground-muted disabled:opacity-40"
+                        data-block-shift="1"
+                        :disabled="i === form.media.length - 1"
                         :aria-label="`Bajar el archivo ${i + 1}`"
-                        @click="move(i, 1)"
+                        @click="moveMedia(i, 1)"
                         >↓</button
                     >
-                    <button type="button" class="text-danger" @click="removeMedia(id)">Quitar</button>
+                    <button
+                        type="button"
+                        class="text-danger"
+                        :aria-label="`Quitar el archivo ${i + 1}`"
+                        @click="removeMedia(id)"
+                        >Quitar</button
+                    >
                 </span>
             </li>
         </ul>
@@ -293,14 +285,16 @@ onBeforeUnmount(() => {
                 <MediaUploader
                     label="Subir desde el dispositivo"
                     @uploaded="registerUpload"
-                    @busy="uploadingMedia = $event"
+                    @busy="uploadingFile = $event"
                 />
                 <button
                     ref="libraryButton"
                     type="button"
                     class="btn-secondary"
                     aria-haspopup="dialog"
-                    @click="libraryOpen = true"
+                    @pointerenter="library.prepare"
+                    @focus="library.prepare"
+                    @click="library.show"
                     >Elegir de Recursos</button
                 >
             </div>
@@ -352,7 +346,9 @@ onBeforeUnmount(() => {
                         data-testid="media-import-gif"
                         aria-haspopup="dialog"
                         :disabled="sending"
-                        @click="gifOpen = true"
+                        @pointerenter="gifs.prepare"
+                        @focus="gifs.prepare"
+                        @click="gifs.show"
                         >GIF</button
                     >
                 </div>
@@ -365,14 +361,21 @@ onBeforeUnmount(() => {
                 >
             </div>
         </div>
-        <GifPicker v-if="editable && giphyEnabled" :show="gifOpen" @close="gifOpen = false" @pick="importGif" />
-        <MediaLibraryPicker
-            v-if="libraryOpen && editable"
+        <component
+            :is="gifs.component"
+            v-if="gifs.component && editable && giphyEnabled"
+            :show="gifs.open"
+            @close="gifs.close"
+            @pick="importGif"
+        />
+        <component
+            :is="library.component"
+            v-if="library.open && editable"
             :brand-id="brand.id"
             :selected-ids="form.media"
             :return-focus-to="libraryButton"
             @select="addFromLibrary"
-            @close="libraryOpen = false"
+            @close="library.close"
         />
         <p
             id="media-import-error"

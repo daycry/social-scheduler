@@ -78,7 +78,7 @@ class BrandController extends Controller
         $this->authorize('delete', $brand);
         $this->brands->delete($brand);
 
-        return redirect()->route('brands.index');
+        return redirect()->route('brands.index')->with('success', "Marca «{$brand->name}» eliminada.");
     }
 
     /**

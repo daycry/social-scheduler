@@ -91,6 +91,7 @@ test.describe('Mastodon y Telegram', { tag: '@responsive' }, () => {
         // Publicar ahora: la red simulada recibe tipo, texto y opciones, y los dos destinos quedan publicados.
         await page.getByRole('button', { name: 'Más acciones de publicación' }).click();
         await page.getByRole('menuitem', { name: 'Publicar ahora', exact: true }).click();
+        await page.getByRole('alertdialog', { name: '¿Publicar ahora?' }).getByRole('button', { name: 'Publicar ahora' }).click();
         await page.waitForURL(/\/calendar/);
         artisan("Illuminate\\Support\\Facades\\Artisan::call('queue:work',['connection'=>'database','--queue'=>'publish','--stop-when-empty'=>true,'--tries'=>1,'--timeout'=>100,'--sleep'=>0]);");
         const status = artisan(String.raw`echo 'ST:' . App\Models\PostTarget::withoutUserScope()->where('post_id', App\Models\Post::withoutUserScope()->where('uuid', '${seed.post}')->firstOrFail()->id)->get()->map(fn ($t) => $t->status->value . '/' . $t->error_message)->implode(',');`);

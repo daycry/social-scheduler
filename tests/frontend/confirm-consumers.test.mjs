@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { babelParse, compileScript, parse } from '@vue/compiler-sfc';
 import { computed, effectScope, nextTick, reactive, ref, watch } from 'vue';
+import { postLabel } from '../../resources/js/lib/postLabel.js';
 import { firstGroupError } from '../../resources/js/lib/form-errors.js';
+import { adoptSaved } from '../../resources/js/lib/saved-form.js';
 
 function mount(t, path, initialProps, extra = {}) {
     const source = readFileSync(new URL('../../resources/js/' + path, import.meta.url), 'utf8');
@@ -24,8 +26,9 @@ function mount(t, path, initialProps, extra = {}) {
         computed, reactive, ref, watch, onMounted() {}, useForm: data => data, AuthenticatedLayout: {},
         PrimaryButton: {}, SecondaryButton: {}, StatusBadge: {}, CredentialsForm: {}, NetworkIcon: {}, Head: {}, Link: {},
         useId: () => 'fixture-id', focusFirstFormError() {}, focusEditedBlock() {}, createBlockKey: key => key,
-        createDateFormatter: () => () => '', firstGroupError,
-        useConfirm: () => () => answer.promise, nextTick,
+        createDateFormatter: () => () => '', endOfDay: day => day, firstGroupError, postLabel, adoptSaved,
+        useNetworks: () => ({ label: value => value }),
+        useActionLock: () => ref(false), useConfirm: () => () => answer.promise, nextTick,
         onTabsKeydown() {}, useTabs: () => ({ tabProps: () => ({}), panelProps: () => ({}) }),
         route: (name, params) => JSON.stringify({ name, params }),
         router: { delete: target => requests.push(target), post: target => requests.push(target), reload() {} },

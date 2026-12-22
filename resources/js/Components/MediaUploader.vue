@@ -74,6 +74,6 @@ const onFile = (event) => {
                 @change="onFile"
             />
         </label>
-        <p v-if="message" class="mt-1 text-sm text-danger">{{ message }}</p>
+        <p v-if="message" role="alert" class="mt-1 text-sm text-danger">{{ message }}</p>
     </div>
 </template>

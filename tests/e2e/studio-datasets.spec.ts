@@ -70,7 +70,7 @@ async function capture(page: Page, info: TestInfo, name: string) { await expectN
 async function auditDialog(page: Page, info: TestInfo) {
     // Pulsar «Descargar tabla» deja el diálogo desplazado y la cabecera fija puede tapar a medias «Nombre de la tabla»: axe no puede medir una
     // etiqueta tapada y la da por incompleta (bgOverlap). Depende de la altura del texto de cada sistema; arriba del todo no hay nada tapado.
-    await dialog(page).locator(':scope > div').evaluate(element => element.scrollTo({ top: 0, behavior: 'instant' }));
+    await dialog(page).locator(':scope > div > div').evaluate(element => element.scrollTo({ top: 0, behavior: 'instant' }));
     await animationsDone(page);
     const result = await new AxeBuilder({ page }).include('dialog[aria-label="Tablas de datos de marca"]').analyze();
     fs.writeFileSync(info.outputPath('axe-dialog.json'), JSON.stringify(result, null, 2));

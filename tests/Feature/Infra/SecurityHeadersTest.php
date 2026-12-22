@@ -62,6 +62,18 @@ test('la política de observación usa un nonce nuevo que comparten Vite y Ziggy
     }
 });
 
+test('la letra se sirve desde la propia aplicación y la política no admite hojas de estilo ni fuentes de terceros', function () {
+    $this->app['env'] = 'production';
+    config(['app.url' => 'https://metricool.test']);
+    $response = $this->get('https://metricool.test/login')->assertOk();
+    $directives = collect(explode('; ', $response->headers->get('Content-Security-Policy-Report-Only', '')))
+        ->mapWithKeys(fn (string $directive) => [strtok($directive, ' ') => $directive]);
+
+    expect($directives['style-src'])->toBe("style-src 'self' 'unsafe-inline'")
+        ->and($directives['font-src'])->toBe("font-src 'self' data:")
+        ->and($response->getContent())->not->toContain('fonts.googleapis.com', 'fonts.gstatic.com');
+});
+
 test('se conservan la CSP aplicada y los permisos propios de otras respuestas', function () {
     $this->app['env'] = 'production';
     config(['app.url' => 'https://metricool.test', 'security.hsts_max_age' => null]);

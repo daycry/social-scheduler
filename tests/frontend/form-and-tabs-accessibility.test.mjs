@@ -19,7 +19,7 @@ const fixtureModules = new Map([
     ['@inertiajs/vue3', `
         export const Head = () => null;
         export const Link = (_, { slots }) => slots.default?.();
-        export const router = {};
+        export const router = { on: () => () => {} };
         export const useForm = fields => ({
             ...fields, processing: false,
             errors: 'email' in fields ? { email: ${JSON.stringify(loginError)} } :

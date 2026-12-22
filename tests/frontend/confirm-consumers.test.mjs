@@ -29,7 +29,7 @@ function mount(t, path, initialProps, extra = {}) {
         createDateFormatter: () => () => '', endOfDay: day => day, firstGroupError, postLabel, adoptSaved,
         useChosenAssets: () => ({ assetOf() {}, choose() {} }), providePickerUploads: () => ({ uploading: ref(false) }),
         useNetworks: () => ({ label: value => value }),
-        useConfirm: () => () => answer.promise, nextTick,
+        useActionLock: () => ref(false), useConfirm: () => () => answer.promise, nextTick,
         onTabsKeydown() {}, useTabs: () => ({ tabProps: () => ({}), panelProps: () => ({}) }),
         route: (name, params) => JSON.stringify({ name, params }),
         router: { delete: target => requests.push(target), post: target => requests.push(target), reload() {} },

@@ -330,7 +330,7 @@ test('la transferencia local corta la copia en el tamaño declarado y rechaza el
     Storage::set('local', $observed);
 
     $this->call('PUT', '/media/'.$asset->uuid.'/upload', server: ['CONTENT_TYPE' => 'image/png'], content: str_repeat('x', 300_000))
-        ->assertOk()->assertJsonPath('asset.status', MediaAsset::STATUS_INVALID)->assertJsonPath('asset.error', 'El fichero pesa mas de lo declarado al iniciar la subida.');
+        ->assertOk()->assertJsonPath('asset.status', MediaAsset::STATUS_INVALID)->assertJsonPath('asset.error', 'El fichero pesa más de lo declarado al iniciar la subida.');
     expect($written)->toBe(1001);
     $disk->assertMissing($asset->path);
 });

@@ -8,8 +8,8 @@ use Illuminate\Support\Facades\Schema;
 // Duda sobre un envio anterior como dato propio del destino (N-BE-03): antes se deducia del ultimo `error_code`, y un error posterior
 // la borraba. Los destinos sin publicar con algun intento que pudo llegar a la red se marcan ya (comprobar de mas no publica nada).
 //
-// Pinterest, ademas, no anotaba en `progress.posting` que el pin se habia enviado, y sin esa marca no se busca en la red: se añade a lo que
-// quedo a medias. Los trabajadores de la cola con el codigo anterior tienen que estar parados mientras se ejecuta.
+// Pinterest y las fotos de TikTok, ademas, no anotaban en `progress.posting` que se habian enviado, y sin esa marca se repetirian: se añade a lo
+// que quedo a medias. Los trabajadores de la cola con el codigo anterior tienen que estar parados mientras se ejecuta.
 return new class extends Migration
 {
     public function up(): void
@@ -30,7 +30,7 @@ return new class extends Migration
                     ->orWhereNotIn('publish_attempts.error_code', ['reconexion', 'rate_limit', 'rate_limit_exceeded', 'youtube_limite_ritmo', 'limite_temporal'])))
             ->update(['delivery_uncertain' => true]);
 
-        DB::table('post_targets')->where('network', 'pinterest')
+        DB::table('post_targets')->whereIn('content_type', ['pinterest_pin', 'pinterest_carousel', 'pinterest_video', 'tiktok_photo'])
             ->whereIn('status', ['borrador', 'programada', 'publicando', 'procesando', 'fallida'])
             ->where(fn ($q) => $q->where('delivery_uncertain', true)->orWhereNotNull('external_reference')->orWhereNotNull('progress'))
             ->select(['id', 'content_type', 'status', 'external_reference', 'error_code', 'delivery_uncertain', 'progress'])
@@ -39,7 +39,7 @@ return new class extends Migration
                     $progress = (array) json_decode($target->progress ?? '[]', true);
                     if (isset($progress['reconcile'])) {
                         $progress['reconcile']['progress']['posting'] = true;
-                    } elseif ($this->pinMayExist($target, $progress)) {
+                    } elseif ($this->mayExist($target, $progress)) {
                         $progress['posting'] = true;
                     } else {
                         continue;
@@ -50,7 +50,7 @@ return new class extends Migration
     }
 
     /** @param  array<string, mixed>  $progress */
-    private function pinMayExist(object $target, array $progress): bool
+    private function mayExist(object $target, array $progress): bool
     {
         // El pin de un video se crea al sondear, con la subida ya cerrada (sin registros en el progreso) y el video aceptado.
         if ($target->content_type === 'pinterest_video') {

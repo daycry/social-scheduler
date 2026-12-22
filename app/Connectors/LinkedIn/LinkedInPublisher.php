@@ -195,9 +195,9 @@ class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
         if ($media !== [] && ($sent !== [] || $request->type === ContentType::LinkedInText)) {
             return array_intersect($media, $sent) !== [];
         }
-        $text = self::escape((string) $request->text);
+        $text = (string) $request->text;
 
-        return (string) ($post['commentary'] ?? '') !== $text ? false : ($text !== '' ? true : null);
+        return self::plain((string) ($post['commentary'] ?? '')) !== $text ? false : ($text !== '' ? true : null);
     }
 
     /** Un id ya guardado (la creacion respondio pero el job no llego a cerrarse) es la prueba mas fiable y no necesita permisos de lectura. */
@@ -287,6 +287,12 @@ class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
         }
 
         return $out;
+    }
+
+    /** Lo contrario de `escape`: el texto tal como se escribio. LinkedIn devuelve cada etiqueta como `{hashtag|\#|tema}`. */
+    private static function plain(string $commentary): string
+    {
+        return (string) preg_replace(['/\{hashtag\|\\\\?#\|([^{}|]+)\}/u', '/\\\\(.)/us'], ['#$1', '$1'], $commentary);
     }
 
     // ------------------------------------------------------------------ interno

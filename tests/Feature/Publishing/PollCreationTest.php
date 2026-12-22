@@ -227,6 +227,15 @@ test('una creación que pudo llegar se busca antes de repetirla', function () {
     expect(($this->poll)()->external_id)->toBe('urn:li:share:901')->and(($this->sent)('POST', '/rest/posts'))->toBe(0);
 });
 
+test('una publicación con etiquetas se reconoce aunque LinkedIn las devuelva en su formato', function () {
+    ($this->linkedin)(progress: ['assets' => ['urn:li:video:V1'], 'posting' => true, 'create_attempts' => 1], text: 'Hola #café (nuevo) y #té');
+    ($this->linkedinApi)(fn () => Http::response('', 201, ['x-restli-id' => 'urn:li:share:222']), fn () => Http::response(['elements' => [
+        ['id' => 'urn:li:share:901', 'author' => 'urn:li:organization:777', 'commentary' => 'Hola {hashtag|\\#|café} \\(nuevo\\) y {hashtag|\\#|té}', 'createdAt' => now()->getTimestampMs()],
+    ]]));
+
+    expect(($this->poll)()->external_id)->toBe('urn:li:share:901')->and(($this->sent)('POST', '/rest/posts'))->toBe(0);
+});
+
 test('si LinkedIn ya dio el identificador, el sondeo no vuelve a crear la publicación', function () {
     ($this->linkedin)();
     $this->target->forceFill(['external_reference' => 'urn:li:share:901'])->save();

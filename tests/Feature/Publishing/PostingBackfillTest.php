@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\NewNetworksFake;
 
-// Tercera revisión, punto 1: Pinterest no anotaba `posting`. La migración lo añade a los envíos que ya estaban a medias al desplegar.
+// Tercera revisión, punto 1: Pinterest y las fotos de TikTok no anotaban `posting`. La migración lo añade a los envíos que ya estaban a medias al desplegar.
 
 beforeEach(function () {
     Http::preventStrayRequests();
@@ -27,7 +27,9 @@ beforeEach(function () {
     $this->legacy = function (array $attributes, ContentType $type = ContentType::PinterestPin, ?string $outcome = 'transitorio', ?string $error = 'pinterest_no_disponible'): PostTarget {
         $post = Post::factory()->create(['brand_id' => $this->account->brand_id, 'user_id' => $this->account->user_id, 'text' => 'Hola', 'scheduled_at' => now()->subMinutes(5), 'status' => PostStatus::Scheduled]);
         $kind = $type === ContentType::PinterestVideo ? ['kind' => 'video', 'mime' => 'video/mp4'] : ['kind' => 'image', 'mime' => 'image/jpeg'];
-        $post->media()->attach(MediaAsset::factory()->create($kind + ['user_id' => $this->account->user_id])->id, ['position' => 0]);
+        foreach (range(0, $type === ContentType::PinterestCarousel ? 1 : 0) as $position) {
+            $post->media()->attach(MediaAsset::factory()->create($kind + ['user_id' => $this->account->user_id])->id, ['position' => $position]);
+        }
         $target = PostTarget::factory()->create($attributes + [
             'post_id' => $post->id, 'user_id' => $post->user_id, 'social_account_id' => $this->account->id, 'network' => 'pinterest', 'content_type' => $type,
             'options' => ['pinterest_board_id' => '549755885175'], 'status' => PostStatus::Scheduled, 'attempts' => 1,
@@ -64,6 +66,7 @@ test('un pin enviado antes del despliegue se busca en vez de repetirse', functio
     Http::assertNotSent(fn (Request $r) => $r->method() === 'POST');
 })->with([
     'programado tras un 5xx' => [['status' => PostStatus::Scheduled], ContentType::PinterestPin, PublishPostTarget::class],
+    'carrusel programado' => [['status' => PostStatus::Scheduled], ContentType::PinterestCarousel, PublishPostTarget::class],
     'colgado publicando' => [['status' => PostStatus::Publishing], ContentType::PinterestPin, PublishPostTarget::class],
     'fallido y reintentado' => [['status' => PostStatus::Failed, 'attempts' => 4, 'error_code' => 'reintentos_agotados'], ContentType::PinterestPin, PublishPostTarget::class],
     'editado tras el fallo' => [['progress' => ['reconcile' => ['text' => 'Hola', 'pending' => true]], 'attempts' => 0], ContentType::PinterestPin, PublishPostTarget::class],
@@ -97,4 +100,12 @@ test('la migración no marca lo que no se envió ni otras redes, y se puede repe
 
     expect(array_map(fn (PostTarget $t) => $t->fresh()->progress, $untouched))->toBe($before)
         ->and($sent->fresh()->progress)->toEqual(['otro' => 1, 'posting' => true]);
+});
+
+test('unas fotos de TikTok enviadas antes del despliegue tampoco se repiten; un vídeo sí puede seguir', function () {
+    $photo = ($this->legacy)(['network' => 'tiktok', 'content_type' => ContentType::TikTokPhoto, 'options' => []]);
+    $video = ($this->legacy)(['network' => 'tiktok', 'content_type' => ContentType::TikTokVideo, 'options' => []]);
+    ($this->migrate)();
+
+    expect($photo->fresh()->progress)->toBe(['posting' => true])->and($video->fresh()->progress)->toBeNull();
 });

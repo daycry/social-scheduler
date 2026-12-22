@@ -7,6 +7,7 @@ use App\Models\Brand;
 use App\Models\Studio\Design;
 use App\Models\User;
 use App\Services\Ai\AiTask;
+use App\Services\Ai\ClaudeClient;
 use App\Services\Ai\Prompts;
 use App\Services\AiAssistant;
 use Illuminate\Support\Facades\Validator;
@@ -209,7 +210,7 @@ class StudioCaptions
 
     private function unusable(): ValidationException
     {
-        return ValidationException::withMessages(['cues' => ['El asistente devolvió una respuesta que no se puede usar. Inténtalo de nuevo.']]);
+        return ValidationException::withMessages(['cues' => [ClaudeClient::INVALID]]);
     }
 
     public function export(User $user, Design $design, array $data): array

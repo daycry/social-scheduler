@@ -208,7 +208,7 @@ test.describe('IA del Estudio', { tag: '@responsive' }, () => {
             await panel.getByLabel('Brief para titulares y copies').fill('e2e-respuesta-invalida');
             const generate = panel.getByRole('button', { name: 'Generar textos' });
             await generate.click();
-            await expect(panel.getByRole('alert')).toContainText('una respuesta que no se puede usar');
+            await expect(panel.getByRole('alert')).toContainText('llegó incompleta o no es válida');
             await expect(panel.getByText('Cuota compartida de hoy: quedan 0 de 20.')).toBeVisible();
             await expect(generate).toBeDisabled();
         } finally {

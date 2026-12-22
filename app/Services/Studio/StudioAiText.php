@@ -8,6 +8,7 @@ use App\Models\MediaAsset;
 use App\Models\Studio\Design;
 use App\Models\User;
 use App\Services\Ai\AiTask;
+use App\Services\Ai\ClaudeClient;
 use App\Services\Ai\Prompts;
 use App\Services\AiAssistant;
 use App\Services\Studio\Ai\ImageCanvas;
@@ -172,6 +173,6 @@ class StudioAiText
 
     private function invalid(string $field): ValidationException
     {
-        return ValidationException::withMessages([$field => ['El asistente devolvió una respuesta que no se puede usar. Inténtalo de nuevo.']]);
+        return ValidationException::withMessages([$field => [ClaudeClient::INVALID]]);
     }
 }

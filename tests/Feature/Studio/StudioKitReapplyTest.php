@@ -259,6 +259,15 @@ test('el blanco de un diseño de la marca no cambia si el kit nuevo tiene menos 
     expect($page['background'])->toBe('#ffffff')->and(array_column($page['elements'], 'fill'))->toBe(['#ffffff', '#000000', '#7d08c6']);
 });
 
+test('un vivo de la marca anterior se queda si el kit nuevo no tiene un acento que ponerle', function () {
+    $document = navyDesign();
+    $document['pages'][0]['background'] = '#0b1120';
+    $document['pages'][0]['elements'][1]['fill'] = '#ffffff';
+    $page = StudioKitSubstitution::apply($document, ['palette' => ['#0b1120', '#f97316', '#ffffff']], ['palette' => ['#16a34a']])['document']['pages'][0];
+
+    expect($page['background'])->toBe('#16a34a')->and(array_column($page['elements'], 'fill'))->toBe(['#f97316', '#ffffff', '#7d08c6']);
+});
+
 test('una tabla añadida después de aplicar el kit recibe la marca al reaplicarlo', function () {
     $this->studio->updateKit($this->user, $this->brand, LIGHT_KIT);
     $design = $this->studio->create($this->user, $this->brand, ['name' => 'Con tabla', 'document' => navyDesign()]);

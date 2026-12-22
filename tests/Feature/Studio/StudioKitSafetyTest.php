@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Services\Studio\StudioAutomation;
 use App\Services\Studio\StudioChartSpec;
 use App\Services\Studio\StudioDocument;
+use App\Services\Studio\StudioPageSurface;
 use App\Services\Studio\StudioService;
 use App\Services\Studio\StudioTemplatePalette;
 use App\Services\Studio\StudioTemplates;
@@ -504,6 +505,26 @@ test('una tabla con un solo color de la marca anterior recibe la identidad en lo
 
     expect($table)->toMatchArray(['cellFill' => '#ffffff', 'headerFill' => '#2563eb', 'textColor' => '#111111']);
 });
+
+test('reaplicar el kit no toca una tabla ni un gráfico con un relleno cambiado a mano', function (string $fill) {
+    $cream = ['palette' => ['#fff7ed', '#ea580c', '#1c1917']];
+    $document = safetyDocument('#ffffff', [
+        safetyLayer('titular', 'text', [80, 700, 800, 80], ['fill' => '#111827']), safetyTable([]), safetyLayer('grafico', 'chart', [0, 300, 900, 300], ['chart' => ['options' => ['kind' => 'column']]]),
+    ]);
+    $edited = ($this->identity)($document, StudioService::SAMPLE_KIT, $cream)['document'];
+    $edited['pages'][0]['elements'][1]['table']['cellFill'] = $fill;
+    $edited['pages'][0]['elements'][2]['chart']['style'] = array_replace($edited['pages'][0]['elements'][2]['chart']['style'], ['background' => $fill, 'grid_color' => '#e2e8f0']);
+
+    expect(($this->identity)($edited, $cream, $cream)['changed'])->toBeFalse();
+})->with(['oscuro' => ['#1f2937'], 'inicial del editor' => ['#ffffff']]);
+
+test('la muestra de una superficie con muchos colores incluye el más oscuro y el más claro', function (int $dark, int $light) {
+    $surface = array_map(fn (int $index): array => array_fill(0, 2, sprintf('#%02x8080', 60 + $index)), range(0, 99));
+    [$surface[$dark], $surface[$light]] = [['#000000', '#000000'], ['#ffffff', '#ffffff']];
+    $colors = array_column(StudioPageSurface::painted('#80808001', '#80808001', $surface), 1);
+
+    expect(count($colors))->toBe(32)->and(in_array($colors[0], ['#000000', '#010101'], true))->toBeTrue()->and(in_array(end($colors), ['#ffffff', '#fefefe'], true))->toBeTrue();
+})->with([[1, 2], [50, 97]]);
 
 test('volver a los colores del editor después de aplicar el kit es una elección de la persona', function () {
     $applied = ($this->identity)(safetyDocument('#ffffff', [safetyTable([]), safetyLayer('titular', 'text', [0, 400, 800, 80], ['fill' => '#111111'])]), WHITE_KIT, NAVY_KIT)['document'];

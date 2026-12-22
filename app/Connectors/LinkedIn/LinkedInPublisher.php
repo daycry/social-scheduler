@@ -105,16 +105,16 @@ class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
             return PublishResult::processing($progress['assets'][0] ?? $progress['linkedin_upload']['video'], progress: $progress);
         }
 
-        return $this->findPublished($account, $request) ?? $this->publish($account, $request);
+        // Sin un envio anterior no se busca: otra publicacion con el mismo texto pasaria por esta, y el video no saldria.
+        return $this->created($request) ?? ($request->mayHaveCreated() ? $this->findPublished($account, $request) : null) ?? $this->publish($account, $request);
     }
 
     public function findPublished(SocialAccount $account, PublishRequest $request): ?PublishResult
     {
         $this->assertSupported($request);
         $author = $this->author($account);
-        // Un id ya guardado (la creacion respondio pero el job no llego a cerrarse) es la prueba mas fiable y no necesita permisos de lectura.
-        if ($request->reference !== null && preg_match('/^urn:li:(share|ugcPost):\d+$/D', $request->reference)) {
-            return PublishResult::published($request->reference, 'https://www.linkedin.com/feed/update/'.$request->reference.'/');
+        if (($created = $this->created($request)) !== null) {
+            return $created;
         }
         // Listar las publicaciones del autor exige `r_member_social` (perfil) o `r_organization_social` (pagina). Sin el permiso NO se busca.
         if (! self::canRead($account)) {
@@ -143,6 +143,14 @@ class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
         }
 
         return null;
+    }
+
+    /** Un id ya guardado (la creacion respondio pero el job no llego a cerrarse) es la prueba mas fiable y no necesita permisos de lectura. */
+    private function created(PublishRequest $request): ?PublishResult
+    {
+        return $request->reference !== null && preg_match('/^urn:li:(share|ugcPost):\d+$/D', $request->reference)
+            ? PublishResult::published($request->reference, 'https://www.linkedin.com/feed/update/'.$request->reference.'/')
+            : null;
     }
 
     /**

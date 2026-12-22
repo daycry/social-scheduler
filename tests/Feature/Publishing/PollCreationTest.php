@@ -183,3 +183,47 @@ test('la reserva de una creación dura más que cualquier trabajo que publique',
     expect(PublishRequest::CREATION_LEASE)->toBeGreaterThan((new PollPublishStatus(1))->timeout)
         ->toBeGreaterThan((new PublishPostTarget(1))->timeout);
 });
+
+test('otra publicación igual no hace pasar por publicado un vídeo que no se ha enviado', function (?string $text) {
+    ($this->linkedin)(text: $text);
+    ($this->linkedinApi)(fn () => Http::response('', 201, ['x-restli-id' => 'urn:li:share:222']), fn () => Http::response(['elements' => [
+        ['id' => 'urn:li:ugcPost:111', 'author' => 'urn:li:organization:777', 'commentary' => (string) $text, 'createdAt' => now()->subMinutes(2)->getTimestampMs()],
+    ]]));
+
+    expect(($this->poll)()->external_id)->toBe('urn:li:share:222')->and(($this->sent)('POST', '/rest/posts'))->toBe(1);
+})->with(['mismo texto' => 'Hola', 'sin texto' => null]);
+
+test('otro pin igual no hace pasar por publicado un vídeo que no se ha enviado', function () {
+    ($this->pinterest)();
+    ($this->pinterestApi)(fn () => Http::response(['id' => '9004'], 201), [
+        ['id' => '111', 'board_id' => '549755885175', 'title' => 'Hola', 'description' => 'Hola', 'created_at' => now()->subMinutes(2)->toIso8601String()],
+    ]);
+
+    expect(($this->poll)()->external_id)->toBe('9004')->and(($this->sent)('POST', '/v5/pins'))->toBe(1);
+});
+
+test('una creación que pudo llegar se busca antes de repetirla', function () {
+    ($this->linkedin)(progress: ['assets' => ['urn:li:video:V1'], 'posting' => true, 'create_attempts' => 1]);
+    ($this->linkedinApi)(fn () => Http::response('', 500), fn () => Http::response(['elements' => [
+        ['id' => 'urn:li:share:901', 'author' => 'urn:li:organization:777', 'commentary' => 'Hola', 'createdAt' => now()->getTimestampMs()],
+    ]]));
+
+    expect(($this->poll)()->external_id)->toBe('urn:li:share:901')->and(($this->sent)('POST', '/rest/posts'))->toBe(0);
+});
+
+test('si LinkedIn ya dio el identificador, el sondeo no vuelve a crear la publicación', function () {
+    ($this->linkedin)();
+    $this->target->forceFill(['external_reference' => 'urn:li:share:901'])->save();
+    ($this->linkedinApi)(fn () => Http::response('', 201, ['x-restli-id' => 'urn:li:share:902']));
+
+    expect(($this->poll)()->external_id)->toBe('urn:li:share:901')->and(($this->sent)('POST', '/rest/posts'))->toBe(0);
+});
+
+test('un pin cuya respuesta se perdió se busca antes de repetirlo', function () {
+    ($this->pinterest)(['posting' => true, 'create_attempts' => 1]);
+    ($this->pinterestApi)(fn () => Http::response(['id' => '9005'], 201), [
+        ['id' => '9004', 'board_id' => '549755885175', 'title' => 'Hola', 'description' => 'Hola', 'created_at' => now()->toIso8601String()],
+    ]);
+
+    expect(($this->poll)()->external_id)->toBe('9004')->and(($this->sent)('POST', '/v5/pins'))->toBe(0);
+});

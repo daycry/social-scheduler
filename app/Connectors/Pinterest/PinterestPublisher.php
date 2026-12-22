@@ -88,8 +88,8 @@ class PinterestPublisher implements Publisher, StatusPoller
             return PublishResult::processing($request->reference, ['media_status' => $state]);
         }
 
-        // El pin pudo crearse en un intento anterior cuya respuesta se perdio.
-        if (($existing = $this->findPublished($account, $request)) !== null) {
+        // El pin pudo crearse en un intento anterior cuya respuesta se perdio. Sin ese intento no se busca: otro pin igual pasaria por este.
+        if ($request->mayHaveCreated() && ($existing = $this->findPublished($account, $request)) !== null) {
             return $existing;
         }
 

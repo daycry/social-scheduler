@@ -39,7 +39,9 @@ El documento guarda en `kit` el último kit aplicado: sus colores (`palette`), l
 
 En un diseño sin papeles, los colores y las fuentes se sustituyen por los del kit. Después se corrigen los textos y las figuras que hayan perdido contraste y se reduce el cuerpo de los textos que ya no caben. Cada corrección guarda en `theme` el color de la marca, así que al cambiar otra vez de kit se parte de él y no del corregido. Un texto sobre una foto o un vídeo conserva sus colores, porque ahí no se puede medir el contraste. También los conserva una figura translúcida que cubra parte de la foto, como el velo que oscurece el fondo de un titular. Sobre un color, lo translúcido se mide mezclado con lo que tiene debajo. Las tablas y los gráficos cuentan como fondo de lo que tienen encima, con el color de la cabecera, de las celdas o del gráfico. Cada texto se mide en su centro, tenga o no giro y esté o no en un grupo. Un texto que ya se leía mal toma el color de la marca que mejor se lea, o blanco o negro, si el kit cambia su color o su fondo y sigue sin leerse. Para que un texto siga tenue, atenúalo con la opacidad: por debajo del 50 % no se corrige.
 
-Una imagen cuenta como foto en toda su caja, también si es un PNG o un WebP con transparencia, porque el recurso no guarda si la tiene. El texto que quede sobre la zona transparente conserva su color y puede dejar de leerse sobre la página nueva. Si no cambia nada, el editor lo dice y no se crea una revisión. También avisa cuando algún texto conserva su fuente porque la de la marca no cabe.
+Una imagen cuenta como foto en toda su caja, también si es un PNG o un WebP con transparencia, porque el recurso no guarda si la tiene. El texto que quede sobre la zona transparente conserva su color y puede dejar de leerse sobre la página nueva.
+
+Si no cambia nada, el editor lo dice y no se crea una revisión. También avisa cuando algún texto conserva su fuente porque la de la marca no cabe.
 
 Los filtros de diseños, audio, datasets y tipografías buscan texto literal con `whereLikeEscaped`. Los caracteres `%`, `_` y `!` se pueden buscar como parte de un nombre.
 

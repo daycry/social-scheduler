@@ -22,7 +22,7 @@ const megabytes = (bytes) => (bytes === '' || bytes == null ? '' : Math.round((b
 const bytes = (value) => (value === '' ? '' : Math.round(Number(value) * MB));
 </script>
 <template>
-    <div class="space-y-3 text-sm">
+    <div class="flex flex-col gap-3 text-sm">
         <div class="flex flex-wrap items-center gap-2">
             <div class="min-w-0 flex-[3_1_12rem]">
                 <label :for="fieldId + '-search'" class="sr-only">{{ searchLabel }}</label>

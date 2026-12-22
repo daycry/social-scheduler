@@ -54,9 +54,7 @@ const submit = () => {
             </div>
 
             <div class="mt-4 flex items-center justify-end">
-                <PrimaryButton :class="{ 'opacity-25': form.processing }" :disabled="form.processing">
-                    Enviar enlace de recuperación
-                </PrimaryButton>
+                <PrimaryButton :disabled="form.processing"> Enviar enlace de recuperación </PrimaryButton>
             </div>
         </form>
     </GuestLayout>

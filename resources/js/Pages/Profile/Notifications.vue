@@ -156,8 +156,8 @@ async function revoke(device) {
                         </label>
                     </FormField>
                     <FormField :error="prefs.errors.notification_channels" v-slot="{ group }">
-                        <fieldset v-bind="group" class="min-w-0 space-y-3">
-                            <legend class="pt-2 text-base font-semibold text-foreground-strong"
+                        <fieldset v-bind="group" class="flex min-w-0 flex-col gap-3">
+                            <legend class="mb-3 pt-2 text-base font-semibold text-foreground-strong"
                                 >Canales por tipo de aviso</legend
                             >
                             <InfoNote>

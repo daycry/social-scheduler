@@ -334,12 +334,7 @@ const downloadCodes = () => {
 
                 <div class="mt-6 flex justify-end gap-3">
                     <SecondaryButton :disabled="disableForm.processing" @click="closeDisable">Cancelar</SecondaryButton>
-                    <DangerButton
-                        type="submit"
-                        :class="{ 'opacity-25': disableForm.processing }"
-                        :disabled="disableForm.processing"
-                        >Desactivar</DangerButton
-                    >
+                    <DangerButton type="submit" :disabled="disableForm.processing">Desactivar</DangerButton>
                 </div>
             </form>
         </DialogShell>

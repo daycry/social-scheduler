@@ -96,12 +96,7 @@ const closeModal = () => {
                 <div class="mt-6 flex justify-end">
                     <SecondaryButton :disabled="form.processing" @click="closeModal"> Cancelar </SecondaryButton>
 
-                    <DangerButton
-                        type="submit"
-                        class="ms-3"
-                        :class="{ 'opacity-25': form.processing }"
-                        :disabled="form.processing"
-                    >
+                    <DangerButton type="submit" class="ms-3" :disabled="form.processing">
                         Eliminar cuenta
                     </DangerButton>
                 </div>

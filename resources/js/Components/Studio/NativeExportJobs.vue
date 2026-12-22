@@ -134,7 +134,7 @@ onBeforeUnmount(() => { disposed = true; view++; monitor.stop(); emit('busy', fa
                     ></div
                 >
                 <div v-if="job.progress && ['pending', 'processing'].includes(job.status)" class="space-y-1"
-                    ><label :for="`export-progress-${job.id}`" class="text-xs text-foreground-muted"
+                    ><label :for="`export-progress-${job.id}`" class="block text-xs text-foreground-muted"
                         >Progreso: {{ job.progress.percent }} %</label
                     ><progress
                         :id="`export-progress-${job.id}`"

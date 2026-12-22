@@ -79,9 +79,7 @@ const alternativeError = computed(() => passkeyErrorMessage(passkeyError.value) 
             </div>
 
             <div class="mt-4 flex justify-end">
-                <PrimaryButton class="ms-4" :class="{ 'opacity-25': form.processing }" :disabled="form.processing">
-                    Confirmar
-                </PrimaryButton>
+                <PrimaryButton class="ms-4" :disabled="form.processing"> Confirmar </PrimaryButton>
             </div>
         </form>
 

@@ -167,9 +167,7 @@ const submit = () => {
                     ¿Has olvidado tu contraseña?
                 </Link>
 
-                <PrimaryButton class="ms-4" :class="{ 'opacity-25': form.processing }" :disabled="form.processing">
-                    Entrar
-                </PrimaryButton>
+                <PrimaryButton class="ms-4" :disabled="form.processing"> Entrar </PrimaryButton>
             </div>
         </form>
 

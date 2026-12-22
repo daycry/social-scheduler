@@ -408,7 +408,7 @@ const discard = () => {
                         <li
                             v-for="(row, index) in rows"
                             :key="row.item.key"
-                            class="card space-y-3 p-4"
+                            class="card flex flex-col gap-3 p-4"
                             data-testid="plan-item"
                         >
                             <label class="flex items-center gap-2 text-sm font-medium text-foreground-strong">
@@ -426,7 +426,7 @@ const discard = () => {
                                     role="group"
                                     :aria-label="'Publicación ' + (index + 1)"
                                     :class="{ 'opacity-60': !row.item.include }"
-                                    class="space-y-3"
+                                    class="flex flex-col gap-3"
                                 >
                                     <FormField
                                         :error="row.item.include ? row.item.errors.scheduled_at?.join('\n') : undefined"

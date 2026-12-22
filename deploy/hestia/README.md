@@ -5,7 +5,7 @@ Los pasos marcados **[VPS]** requieren acceso SSH/root y se ejecutan a mano una 
 
 ## 1. Prerrequisitos [VPS]
 
-- HestiaCP con Nginx + PHP-FPM 8.4 (u 8.5) y MariaDB >= 10.6 / MySQL >= 8.0.
+- HestiaCP con Nginx + PHP-FPM 8.5 y MariaDB >= 10.6 / MySQL >= 8.0.
   Comprobar: `mysql --version` y `php -v`. Sin `SKIP LOCKED` (MariaDB < 10.6 / MySQL < 8.0) la cola `database` no admite varios workers.
 - Extensiones PHP: `mbstring intl pdo_mysql bcmath gd curl xml zip`, y en el PHP de consola `pcntl` fuera de `disable_functions` (lo necesita `queue:work`; ver 5.1).
 - Composer 2 y Node 22: `deploy.sh` compila los assets (`npm ci && npm run build`) y no da el deploy por bueno sin `public/build/manifest.json` (sin el, todas las paginas Inertia darian 500). Con `SKIP_BUILD=1` se omite la compilacion si el build llega por otro medio, pero el manifest sigue siendo obligatorio.
@@ -24,7 +24,7 @@ Los pasos marcados **[VPS]** requieren acceso SSH/root y se ejecutan a mano una 
   ```
 
   Si `--download-model` falla con `ensurepip is not available`, falta `python3.12-venv`: instálalo y borra `storage/framework/studio-python` antes de repetir. `app:health` muestra `native OK … modelo` cuando todo está listo.
-  Antes del mantenimiento, el paso `[chromium]` instala Chromium con la versión de Playwright del árbol preparado y comprueba que puede abrir y cerrar un navegador headless. Con `SKIP_BUILD=1` comprueba el árbol en servicio. El proceso de despliegue y el worker del Estudio necesitan acceso a la misma caché de navegadores. Un fallo de descarga o de lanzamiento detiene el despliegue antes de `artisan down`. Las bibliotecas de sistema deben estar disponibles en el servidor. La descarga tiene un límite de cinco minutos. La sonda usa el ejecutable indicado por `STUDIO_CHROMIUM_PATH` en el `.env` de la aplicación cuando está configurado. El preflight comprueba `node`, `npx` y `timeout`.
+  Antes del mantenimiento, el paso `[chromium]` instala Chromium con la versión de Playwright del árbol preparado y comprueba que puede abrir y cerrar un navegador headless. Con `SKIP_BUILD=1` comprueba el árbol en servicio. El proceso de despliegue y el worker del Estudio necesitan acceso a la misma caché de navegadores. Un fallo de descarga o de lanzamiento detiene el despliegue antes del mantenimiento. Las bibliotecas de sistema deben estar disponibles en el servidor. La descarga tiene un límite de cinco minutos. La sonda usa el ejecutable indicado por `STUDIO_CHROMIUM_PATH` en el `.env` de la aplicación cuando está configurado. El preflight comprueba `node`, `npx`, `timeout` y `flock`.
 
   Para limpiar `~/.cache/ms-playwright`, usa la cuenta del worker y espera a que terminen las exportaciones activas. Ejecuta `./node_modules/.bin/playwright install --dry-run chromium` desde la raíz en servicio y desde el directorio de dependencias del rollback (`storage/logs/.deploy/previous`). Guarda los directorios de instalación indicados por **ambas** revisiones, incluidos Chromium, headless shell y FFmpeg. Compara los nombres con `ls -1 ~/.cache/ms-playwright` y elimina individualmente solo las revisiones antiguas que ninguna de las dos utiliza. Si hay otros consumidores de esa caché, conserva también sus revisiones. Si se configuró `PLAYWRIGHT_BROWSERS_PATH`, la comparación corresponde a esa ruta.
 
@@ -61,8 +61,38 @@ Hestia resuelve `../app/public` desde `public_html` del mismo dominio y reconstr
 ## 3. Ajustes de Nginx / PHP-FPM versionados [VPS]
 
 - `nginx-overrides.conf`: `client_max_body_size`, cabeceras de seguridad, bloqueo de ficheros ocultos y `/up` sin logs. Las instrucciones de copia estan en la cabecera del fichero. `nginx-http-map.conf` va aparte, a `/etc/nginx/conf.d/` (nivel http): evita que Nginx duplique la `Referrer-Policy` que ya envia PHP en `/oauth/authorize`.
-- PHP-FPM (pool del dominio, `/etc/php/8.4/fpm/pool.d/<DOMINIO>.conf`): `upload_max_filesize = 512M`, `post_max_size = 512M`, `memory_limit = 256M`, `max_execution_time = 300` (con media local los vídeos pasan por PHP; con R2 bastan 64M y 120). Hestia permite fijarlos desde el panel (Editar dominio -> PHP) o con `v-change-web-domain-backend-tpl`.
-- Tras cambiar: `systemctl reload nginx php8.5-fpm`.
+- PHP-FPM (pool del dominio, `/etc/php/8.5/fpm/pool.d/<DOMINIO>.conf`): `upload_max_filesize = 512M`, `post_max_size = 512M`, `memory_limit = 256M`, `max_execution_time = 300` (con media local los vídeos pasan por PHP; con R2 bastan 64M y 120). Hestia permite fijarlos desde el panel (Editar dominio -> PHP) o con `v-change-web-domain-backend-tpl`.
+- Tras cambiar: `nginx -t && systemctl reload nginx php8.5-fpm`.
+
+### Tamaño del cuerpo por ubicación
+
+PHP lee el cuerpo de una petición antes de saber quién la envía. El límite de Nginx es el único que frena a quien manda cuerpos grandes sin identificarse, así que es pequeño por defecto y grande solo donde hace falta:
+
+| Ubicación | Límite | Qué recibe |
+|---|---|---|
+| Todo lo demás | 10m | Formularios y JSON. Lo mayor es una tipografía (8 MiB), un documento del editor (2 MiB) y el CSV de publicaciones (1 MiB) |
+| `PUT media/{asset}/upload`, `PUT api/v1/media/{asset}/upload`, `PUT api/v1/brands/{brand}/design-audio/{media}/upload` | 512m | Fotos, vídeos y audio con `MEDIA_DISK=local`. Con R2 no se usan |
+| `brands/{brand}/studio/datasets…` y `api/v1/brands/{brand}/datasets…` | 54m | JSON de hasta 53 MiB o el fichero que se importa |
+| `/mcp` | 160m | Ficheros en base64 dentro de las herramientas |
+| `/security/csp-report` | 16k | Informes del navegador |
+
+Estas ubicaciones van a PHP-FPM por `@laravel`, que necesita el mismo destino que el `location ~ \.php$` del dominio. Sustituye `<BACKEND_PHP>` en las copias antes del `nginx -t`:
+
+```bash
+grep -h fastcgi_pass /home/<USUARIO>/conf/web/<DOMINIO>/nginx*.conf   # p. ej. unix:/run/php/php8.5-fpm-<DOMINIO>.sock
+```
+
+Repite la sustitución si cambias la versión de PHP del dominio: el socket lleva el número. Un `try_files … /index.php` en una ubicación grande no funciona: la redirección interna vuelve a comprobar el tamaño con el valor por defecto y responde 413.
+
+**Pendiente de aplicar en el VPS.** Comprobación, sin sesión ni clave (deben dar 413 las dos de `login` y otro código las demás):
+
+```bash
+head -c 11000000 /dev/zero > /tmp/11mb
+for ruta in login mcp media/x/upload brands/x/studio/datasets; do
+  curl -s -o /dev/null -w "%{http_code} $ruta\n" -X PUT --data-binary @/tmp/11mb https://<DOMINIO>/$ruta
+  curl -s -o /dev/null -w "%{http_code} $ruta (sin Content-Length)\n" -X PUT -H "Transfer-Encoding: chunked" --data-binary @/tmp/11mb https://<DOMINIO>/$ruta
+done
+```
 
 ## 4. Primera instalacion [VPS]
 
@@ -90,8 +120,8 @@ En **Hestia → usuario → CRON → Añadir tarea**, configura cinco tareas e i
 **Antes de crear los workers: `pcntl` en el PHP de consola.** `queue:work` usa `pcntl_signal` para cortar un job colgado (`--timeout`) y pararse limpio. Hestia lo deja en `disable_functions`, y el worker falla con `Call to undefined function Illuminate\Queue\pcntl_signal()`. Se habilita **solo en el PHP de consola** (`cli`), no en el de la web (PHP-FPM), como root:
 
 ```bash
-php --ini | grep "Loaded Configuration"                          # p. ej. /etc/php/8.4/cli/php.ini
-sed -i -E '/^disable_functions/ s/pcntl_[a-z_]+,?//g' /etc/php/8.4/cli/php.ini
+php --ini | grep "Loaded Configuration"                          # p. ej. /etc/php/8.5/cli/php.ini
+sed -i -E '/^disable_functions/ s/pcntl_[a-z_]+,?//g' /etc/php/8.5/cli/php.ini
 php -r 'var_dump(function_exists("pcntl_signal"));'              # bool(true)
 ```
 
@@ -310,14 +340,17 @@ bash deploy/hestia/deploy.sh rollback    # vuelve a la revision anterior (ensaya
 
 Orden (la app solo esta en mantenimiento entre `down` y `up`):
 `fetch` -> **comprobar CI** (`gh`: el check `tests` del commit a desplegar debe estar en verde) -> **compilar en una carpeta aparte**
-(`git archive` + `composer install --no-scripts` + `npm ci && npm run build`; gate: `manifest.json`) -> `artisan down` -> **volcado de la BD**
-(`deploy/backup/backup.sh --db-only`, cifrado) -> `git merge --ff-only` y cambio de `vendor` y `public/build` (dos `mv`, segundos) -> `package:discover` ->
+(`git archive` + `composer install --no-scripts` + `npm ci && npm run build`; gate: `manifest.json`) -> **instalar y abrir Chromium** con el Playwright recién preparado ->
+mantenimiento -> `queue:restart` y espera a los trabajos en curso (máximo `DRAIN_TIMEOUT`, 130 s) -> **volcado de la BD**
+(`deploy/backup/backup.sh --db-only`, cifrado) -> `git merge --ff-only` y cambio de `vendor`, `public/build` y `node_modules` (`mv`, segundos) -> `package:discover` ->
 `migrate` -> caches -> `queue:restart` -> `up` -> reinicio de `WORKER_UNITS` -> smoke (`manifest.json` + `app:health --skip-scheduler`).
 
 - **CI en verde:** el script se niega a desplegar un commit sin el check `tests` en verde (`CI_CHECK` lo cambia). `--force-unverified` lo salta de forma explicita (urgencias, o sin `gh` en el servidor; `gh auth login` una vez).
 - **Copia previa:** exige `BACKUP_PASSFILE` (ver [`deploy/backup/README.md`](../backup/README.md)); `SKIP_BACKUP=1` solo para un primer despliegue sin datos.
-- Si algo falla **antes** de cambiar el codigo (CI, build, volcado), la app no cambia y, si ya estaba en mantenimiento, se vuelve a levantar. Si falla **despues**, se queda en mantenimiento y el script indica `rollback`.
-- **Vuelta atras (`deploy.sh rollback`):** mantenimiento escribiendo `storage/framework/down` directamente (no arranca Laravel: funciona aunque la version rota no arranque) -> `git reset --keep <revision anterior>` (guardada en `storage/logs/.deploy/last-deploy`) -> restaura el `vendor` y `public/build` anteriores (`storage/logs/.deploy/previous`) -> caches de configuracion, rutas, vistas y eventos (la cache de la aplicacion no se vacia) -> `queue:restart` -> `up`. **La BD no se revierte sola**: si el despliegue anadio migraciones incompatibles, restaura el volcado previo (`restore.sh`, BD vacia o `--force`; se pierde lo escrito desde el despliegue) o escribe una migracion correctiva. Solo hay una version anterior guardada: tras un despliegue **completado** ya no se puede volver al anterior a ese. Si un despliegue falla y lo reejecutas, el punto de vuelta original (`prev_rev`, vendor y build previos) se conserva: `last-deploy` marca `status=incomplete` hasta que termina bien, y el rollback vuelve a la version de antes del primer intento.
+- Si algo falla **antes** de cambiar el codigo (CI, build, volcado), la app no cambia y se vuelve a levantar. Si alguien la había dejado en mantenimiento antes de desplegar (por ejemplo, `restore.sh`), sigue parada. Si falla **despues** (también al apartar `vendor`, `public/build` o `node_modules`), se queda en mantenimiento y el script indica cómo volver, en este orden: restaurar el volcado previo si se aplicó alguna migración incompatible, y después `rollback`. El punto de vuelta se escribe antes de tocar el código, así que cualquier fallo posterior se puede deshacer.
+- **Trabajos en curso:** el mantenimiento no detiene el trabajo que un worker ya está ejecutando. El script avisa a los workers y espera a que terminen antes de cambiar `vendor`. Pasado el límite sigue con un aviso; no espera a una exportación completa de datos (hasta 1 h).
+- **Un solo despliegue a la vez y con registro:** `flock` impide dos despliegues o rollbacks simultáneos (sale con código 3). Toda la salida queda en `storage/logs/deploy.log`. Si se corta la sesión SSH, el despliegue sigue hasta el final y lo escribe todo en ese registro: míralo antes de repetirlo. Con Ctrl+C se detiene y deja la app como corresponda al paso en que estaba.
+- **Vuelta atras (`deploy.sh rollback`):** mantenimiento escribiendo `storage/framework/down` directamente (no arranca Laravel: funciona aunque la version rota no arranque) -> espera a los trabajos en curso -> `git reset --keep <revision anterior>` (guardada en `storage/logs/.deploy/last-deploy`) -> restaura el `vendor`, `public/build` y `node_modules` anteriores (`storage/logs/.deploy/previous`) -> caches de configuracion, rutas, vistas y eventos (la cache de la aplicacion no se vacia) -> `queue:restart` -> `up`. **La BD no se revierte sola**: si el despliegue anadio migraciones incompatibles, restaura **antes** el volcado previo (`restore.sh --db … --force` vacía la BD, importa y deja la app en mantenimiento; se pierde lo escrito desde el despliegue) y luego ejecuta `rollback`, que la levanta; o escribe una migracion correctiva. Si el rollback falla a medias, la app sigue en mantenimiento, también si después falla un despliegue: corrige el paso y repítelo. Solo hay una version anterior guardada: tras un despliegue **completado** ya no se puede volver al anterior a ese. Si un despliegue falla y lo reejecutas, el punto de vuelta original (`prev_rev`, volcado, vendor, build y node_modules previos) se conserva: `last-deploy` marca `status=incomplete` hasta que el despliegue o el rollback terminan bien, y el rollback vuelve a la version de antes del primer intento.
 - Si vuelves a una versión anterior al gestor de recursos sin deshacer sus migraciones, las escrituras de esa versión pueden dejar desactualizados los índices de diseños, revisiones y exportaciones. Al desplegar de nuevo la versión que los mantiene, ejecuta `php artisan studio:reindex-resources` en mantenimiento, antes de reabrir el servicio y reanudar los workers. Puedes repetir el comando si se interrumpe.
 - **Rollback a una versión anterior a T-108:** con la aplicación en mantenimiento, revierte primero `2026_11_17_185100_separate_media_and_design_ai_abilities.php` mientras siga disponible en el código desplegado. El [procedimiento de permisos](../../docs/modulos/despliegue.md#despliegue-sin-parada-larga) explica cómo revertir esa migración en el último lote antes de ejecutar el rollback de código.
 - **Rollback a una versión anterior a la Fase 6 de Estudio.** Con la aplicación en mantenimiento y el código de la Fase 6 todavía desplegado, comprueba que `2026_12_03_180300_rebase_studio_group_coordinates.php` es la última migración aplicada del despliegue. Ejecuta `php artisan migrate:rollback --step=1` **antes de** `bash deploy/hestia/deploy.sh rollback`. Comprueba en la salida que Artisan revirtió esa migración. El `down()` devuelve los grupos al sistema de coordenadas centrado y crea otra revisión para los documentos que cambian. Las máscaras eliminadas de las líneas solo se recuperan del respaldo previo.

@@ -25,7 +25,7 @@ class Design extends Model
 
     protected $hidden = [
         'approval_status', 'approval_revision', 'approval_signature', 'approval_comment',
-        'approval_requested_at', 'approval_decided_at', 'approval_decided_by',
+        'approval_requested_at', 'approval_decided_at', 'approval_decided_by', 'copied_from_id', 'copied_by_id',
     ];
 
     protected function casts(): array
@@ -76,7 +76,7 @@ class Design extends Model
 
         return parent::resolveRouteBindingQuery($query->withoutGlobalScope(UserScope::class), $value, $field)
             ->where(fn (Builder $scope) => $scope->where($this->qualifyColumn('user_id'), $userId)
-                ->orWhereIn($this->qualifyColumn('id'), DesignShare::query()->where('user_id', $userId)->select('design_id'))
+                ->orWhereIn($this->qualifyColumn('id'), DesignShare::query()->inForceFor((int) $userId)->select('design_id'))
                 ->orWhereExists(self::brandApproverGrant((int) $userId)->selectRaw('1')));
     }
 }

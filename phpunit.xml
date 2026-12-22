@@ -18,6 +18,7 @@
         </include>
     </source>
     <php>
+        <ini name="memory_limit" value="1G"/>
         <env name="APP_ENV" value="testing"/>
         <env name="SOCIAL_BEST_TIMES_CACHE_MINUTES" value="0"/>
         <env name="SOCIAL_ALL_BRANDS_CACHE_MINUTES" value="0"/>

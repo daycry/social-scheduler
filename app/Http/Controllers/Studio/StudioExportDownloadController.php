@@ -21,7 +21,7 @@ class StudioExportDownloadController extends Controller
         $disk = Storage::disk('local');
         abort_unless($disk->exists($record->path), 404);
 
-        return $disk->download($record->path, 'design-'.$record->design_id.'-r'.$record->revision.'.'.pathinfo($record->path, PATHINFO_EXTENSION), [
+        return $disk->download($record->path, 'design-'.$record->design->uuid.'-r'.$record->revision.'.'.pathinfo($record->path, PATHINFO_EXTENSION), [
             'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff', 'Content-Security-Policy' => "sandbox; default-src 'none'",
         ]);
     }

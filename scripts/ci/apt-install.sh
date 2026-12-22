@@ -5,7 +5,7 @@
 # El mirror de Ubuntu del runner va lento a ratos: una descarga colgada llegó a tardar 25 minutos en instalar ffmpeg y
 # el job se canceló por su timeout. Aquí cada petición HTTP tiene un timeout corto y apt reintenta, así que un fallo de
 # red se corta y se repite en vez de bloquear. La configuración se deja en /etc/apt/apt.conf.d para que la usen también
-# los apt-get posteriores del mismo job (por ejemplo `npx playwright install --with-deps`).
+# los apt-get posteriores del mismo job (el de scripts/ci/chromium-install.sh).
 #
 # Aun así el mirror llegó a servir a ~60 KB/s y ffmpeg arrastra decenas de MB de dependencias: con APT_ARCHIVES, los
 # .deb se descargan en ese directorio y el workflow lo guarda con actions/cache, así que en los siguientes jobs solo se
@@ -25,15 +25,14 @@ Acquire::ftp::Timeout "30";
 APT::Install-Recommends "false";
 EOF
 
-archives=()
 if [ -n "${APT_ARCHIVES:-}" ]; then
     APT_ARCHIVES="${APT_ARCHIVES/#\~/$HOME}"
     mkdir -p "$APT_ARCHIVES/partial"
-    archives=(-o "Dir::Cache::Archives=$APT_ARCHIVES")
+    echo "Dir::Cache::Archives \"$APT_ARCHIVES\";" | sudo tee /etc/apt/apt.conf.d/81-ci-archives >/dev/null
 fi
 
 for attempt in 1 2 3; do
-    if sudo apt-get update -q && sudo apt-get install -y -q "${archives[@]}" "$@"; then
+    if sudo apt-get update -q && sudo apt-get install -y -q "$@"; then
         # actions/cache guarda el directorio como el usuario del runner: devuelve la propiedad tras escribir como root.
         if [ -n "${APT_ARCHIVES:-}" ]; then
             sudo rm -rf "$APT_ARCHIVES/partial" "$APT_ARCHIVES/lock"

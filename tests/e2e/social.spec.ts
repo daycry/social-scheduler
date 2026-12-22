@@ -149,6 +149,38 @@ test.describe('Login social · entrar', () => {
     });
 });
 
+test.describe('Confirmar identidad con un proveedor vinculado', () => {
+    test('Google vinculado confirma sin contraseña y sigue la acción pedida; otra cuenta de Google no', { tag: '@responsive' }, async ({ page }, info) => {
+        const w = watch(page);
+        const id = `g-${stamp()}`;
+        linkSocialDirect(user.email, 'google', id, user.email);
+        await loginAs(page, user);
+        await page.goto('/api-keys');
+        await page.getByRole('button', { name: 'Confirmar identidad' }).click();
+        await page.waitForURL(/\/confirm-password/);
+        await expect(page.getByRole('heading', { name: 'Confirma que eres tú' })).toBeVisible();
+        // Solo se ofrece lo que la cuenta tiene vinculado.
+        await expect(page.getByRole('button', { name: 'Continuar con Facebook' })).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Usar una passkey' })).toHaveCount(0);
+        await expectNoOverflow(page);
+        await shot(page, info, 'confirmar-identidad');
+
+        setFakeSocial('google', { id: `${id}-otra`, email: user.email, email_verified: true });
+        await page.getByRole('button', { name: 'Continuar con Google' }).click();
+        await expect(page.getByRole('alert').filter({ hasText: 'Esa cuenta de Google no es la que tienes vinculada.' })).toBeVisible();
+        await expect(page).toHaveURL(/\/confirm-password/);
+        await shot(page, info, 'confirmar-identidad-otra-cuenta');
+
+        setFakeSocial('google', { id, email: user.email, email_verified: true });
+        await page.getByRole('button', { name: 'Continuar con Google' }).click();
+        await page.waitForURL(/\/api-keys$/);
+        await expect(page.getByLabel(/Nombre \(p\. ej\./)).toBeVisible();
+        expect(socialRows(user.email)).toHaveLength(1);
+        // El 409 es la navegación completa al proveedor (Inertia.location): esperado.
+        expect(w.errors.filter((e) => !/status of 409/.test(e))).toEqual([]);
+    });
+});
+
 test.describe('Cuentas vinculadas · perfil', () => {
     test('E2E-04 · vincular Facebook pide la contraseña, vincula y lo muestra (CA-07)', { tag: '@responsive' }, async ({ page }, info) => {
         const w = watch(page);

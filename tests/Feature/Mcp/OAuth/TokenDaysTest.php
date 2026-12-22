@@ -7,6 +7,9 @@ use Inertia\Testing\AssertableInertia as Assert;
 
 require_once __DIR__.'/Helpers.php';
 
+// Con la contraseña confirmada hace poco: pedirla se prueba en SensitiveAccessConfirmationTest.
+beforeEach(fn () => $this->withSession(['auth.password_confirmed_at' => time()]));
+
 test('OAuthTokenDays: el default es 90 y la lista ofrece 30, 90, 180 y 365', function () {
     expect(config('services.mcp.oauth.token_days'))->toBe(90)
         ->and(config('services.mcp.oauth.token_day_options'))->toBe([30, 90, 180, 365]);

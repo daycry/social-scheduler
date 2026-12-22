@@ -31,11 +31,6 @@ beforeEach(function () {
     BrandCollaborator::query()->create(['brand_id' => $this->brand->id, 'owner_id' => $this->owner->id, 'user_id' => $this->approver->id, 'role' => BrandCollaborator::ROLE_APPROVER]);
 });
 
-function wfSig(Post $post): string
-{
-    return (string) $post->fresh()->approval_signature;
-}
-
 function approvalPost(array $over = []): Post
 {
     return app(PostService::class)->create(test()->owner, test()->brand, array_merge([

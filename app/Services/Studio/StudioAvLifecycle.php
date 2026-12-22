@@ -16,7 +16,7 @@ use Illuminate\Validation\ValidationException;
 /** Ciclo de vida del trabajo audiovisual: inicializar, cancelar, reintentar y marcar como fallido (por arrendamiento o por posicion). */
 class StudioAvLifecycle
 {
-    public function __construct(private readonly StudioAvStore $store, private readonly StudioAvRegistrationCleanup $registrationCleanup) {}
+    public function __construct(private readonly StudioAvStore $store, private readonly StudioAvRegistrationCleanup $registrationCleanup, private readonly StudioExportCapacity $capacity) {}
 
     public function initialize(User $user, DesignExport $export): DesignExport
     {
@@ -91,6 +91,7 @@ class StudioAvLifecycle
 
         return DB::transaction(function () use ($user, $export) {
             $this->store->reserveSqliteWriter('studio_design_exports', $export->id);
+            $this->capacity->reserve($user);
             $current = $this->store->ownedLocked($user, $export);
             if (! in_array($current->status, ['failed', 'cancelled'], true)) {
                 abort(409, 'El trabajo todavía está activo o ya tiene un resultado listo.');

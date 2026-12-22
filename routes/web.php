@@ -42,6 +42,7 @@ use App\Http\Controllers\Studio\StudioThumbnailController;
 use App\Http\Controllers\SystemStatusController;
 use App\Http\Controllers\WebhookController;
 use App\Http\Middleware\AuditResourceFailure;
+use App\Http\Middleware\ConfirmEmailChange;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -185,9 +186,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('reports/{report}/link', [ReportController::class, 'link'])->whereUuid('report')->name('reports.link');
     Route::delete('reports/{report}', [ReportController::class, 'destroy'])->whereUuid('report')->name('reports.destroy');
 
-    // Consentimiento OAuth del MCP (ADR-004): `auth` guarda url.intended y vuelve tras el login (2FA incluido).
-    Route::get('oauth/authorize', [AuthorizeController::class, 'show'])->middleware('throttle:mcp-oauth-authorize')->name('mcp.oauth.authorize');
-    Route::post('oauth/authorize', [AuthorizeController::class, 'decide'])->middleware('throttle:mcp-oauth-authorize')->name('mcp.oauth.authorize.decide');
+    // Consentimiento OAuth del MCP (ADR-004): `auth` guarda url.intended y vuelve tras el login (2FA incluido). El GET también pide la
+    // contraseña confirmada: así se confirma antes de decidir y se vuelve con todos los parámetros de la petición.
+    Route::get('oauth/authorize', [AuthorizeController::class, 'show'])->middleware(['throttle:mcp-oauth-authorize', 'password.confirm'])->name('mcp.oauth.authorize');
+    Route::post('oauth/authorize', [AuthorizeController::class, 'decide'])->middleware(['throttle:mcp-oauth-authorize', 'password.confirm'])->name('mcp.oauth.authorize.decide');
 
     // Ajustes · Textos guardados (C-01a). `{id}` a mano: el texto de otro usuario responde 403, no 404.
     Route::get('settings/saved-texts', [SavedTextController::class, 'index'])->name('saved-texts.index');
@@ -205,12 +207,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // API keys personales para el MCP (T-28).
     Route::get('api-keys', [ApiKeyController::class, 'index'])->name('api-keys.index');
-    Route::post('api-keys', [ApiKeyController::class, 'store'])->name('api-keys.store');
+    // Crear una exige la contraseña confirmada hace poco: una sesión robada no se convierte en un acceso de un año.
+    Route::get('api-keys/confirm', [ApiKeyController::class, 'confirm'])->middleware('password.confirm')->name('api-keys.confirm');
+    Route::post('api-keys', [ApiKeyController::class, 'store'])->middleware('password.confirm')->name('api-keys.store');
     Route::delete('api-keys/{key}', [ApiKeyController::class, 'destroy'])->whereUuid('key')->name('api-keys.destroy');
 
     // Media (T-17): prefirmado/finalizacion JSON; el binario va directo a R2 (o a `upload` en dev).
     Route::get('media', [MediaController::class, 'index'])->name('media.index');
-    Route::post('media', [MediaController::class, 'store'])->name('media.store');
+    Route::post('media', [MediaController::class, 'store'])->middleware('throttle:api.media.store')->name('media.store');
     // Importacion remota (C-04a). `import-url` antes que `{asset}` para que no lo capture el comodin.
     Route::post('media/import-url', [MediaController::class, 'importUrl'])->middleware('throttle:media.import-url')->name('media.import-url');
     Route::get('gifs', [GifController::class, 'search'])->middleware('throttle:giphy')->name('gifs.search');
@@ -227,7 +231,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
-    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::patch('/profile', [ProfileController::class, 'update'])->middleware(ConfirmEmailChange::class)->name('profile.update');
+    Route::get('/profile/email', [ProfileController::class, 'changeEmail'])->middleware('password.confirm')->name('profile.email');
     Route::patch('/profile/theme', [ProfileController::class, 'updateTheme'])->name('profile.theme');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
     Route::patch('/profile/shortcuts', [GettingStartedController::class, 'shortcuts'])->name('profile.shortcuts');

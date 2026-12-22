@@ -5,6 +5,7 @@ import {
     clearOAuthThrottle,
     clearSocialThrottle,
     clearTotpReplay,
+    confirmPasswordIfAsked,
     createManualKey,
     deleteE2eOAuthClients,
     e2eUser,
@@ -91,6 +92,13 @@ async function passwordLogin(page: Page, who: E2eUser) {
     await page.getByRole('button', { name: 'Entrar', exact: true }).click();
 }
 
+/** El consentimiento exige la contraseña confirmada: tras entrar, la pide y vuelve a la misma URL de autorización. */
+async function confirmBeforeConsent(page: Page, who: E2eUser) {
+    await page.waitForURL(/\/confirm-password/);
+    await confirmPasswordIfAsked(page, who.password);
+    await page.waitForURL(/\/oauth\/authorize/);
+}
+
 async function exchange(request: APIRequestContext, baseURL: string, client: Client, code: string, verifier: string) {
     return request.post('/oauth/token', {
         form: {
@@ -109,6 +117,7 @@ async function obtainToken(page: Page, request: APIRequestContext, baseURL: stri
     const { verifier, challenge } = pkce();
     const state = `st-${stamp()}`;
     await page.goto(authorizeUrl(baseURL, client, state, challenge));
+    await confirmPasswordIfAsked(page, user.password);
     await page.getByRole('button', { name: preset, exact: true }).click();
     await page.getByRole('button', { name: 'Autorizar' }).click();
     const params = await loopbackParams(page);
@@ -172,7 +181,7 @@ test.describe('MCP OAuth · navegador', () => {
             await page.goto(url);
             await expect(page).toHaveURL(/\/login/);
             await passwordLogin(page, user);
-            await page.waitForURL(/\/oauth\/authorize/);
+            await confirmBeforeConsent(page, user);
             const back = new URL(page.url());
             expect(back.searchParams.get('client_id')).toBe(client.client_id);
             expect(back.searchParams.get('state')).toBe(state);
@@ -244,7 +253,7 @@ test.describe('MCP OAuth · navegador', () => {
         await page.waitForURL(/two-factor-challenge/);
         await page.getByLabel('Código de verificación').fill(totp(secret));
         await page.getByRole('button', { name: 'Verificar' }).click();
-        await page.waitForURL(/\/oauth\/authorize/);
+        await confirmBeforeConsent(page, user);
         expect(new URL(page.url()).searchParams.get('state')).toBe(state);
         await expect(page.getByRole('heading', { name: 'Autorizar acceso al agente' })).toBeVisible();
         await shot(page, info, 'consentimiento-tras-2fa');
@@ -267,7 +276,7 @@ test.describe('MCP OAuth · navegador', () => {
         await page.waitForURL(/two-factor-challenge/);
         await page.getByLabel('Código de verificación').fill(totp(secret, 1)); // otro paso: el anterior ya se usó
         await page.getByRole('button', { name: 'Verificar' }).click();
-        await page.waitForURL(/\/oauth\/authorize/);
+        await confirmBeforeConsent(page, user);
         expect(new URL(page.url()).searchParams.get('state')).toBe(state);
         await page.getByRole('button', { name: 'Denegar' }).click();
         params = await loopbackParams(page);

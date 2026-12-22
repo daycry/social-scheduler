@@ -270,8 +270,8 @@ const maxFollowers = computed(() => Math.max(1, ...rows.value.map((r) => r.follo
                     >
                     <ol v-else class="space-y-2">
                         <li
-                            v-for="p in selected.posts"
-                            :key="p.id"
+                            v-for="(p, index) in selected.posts"
+                            :key="index"
                             class="rounded border border-border p-3"
                             data-testid="top-post"
                         >

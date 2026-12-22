@@ -449,6 +449,7 @@ test('Studio API: private asset bytes require bearer read scope with no session 
     $url = $this->postJson('/api/v1/brands/'.$this->brand->uuid.'/design-assets', ['media_id' => $asset->uuid], studioApiHeaders($this->key))->assertCreated()->json('asset.file_url');
     $this->get($url, studioApiHeaders($this->key))->assertOk()->assertHeader('Content-Type', 'image/png');
     $this->getJson($url, studioApiHeaders($this->mcpKey(User::factory()->create())))->assertNotFound();
+    app('auth')->forgetGuards(); // sin el usuario que la petición anterior dejó resuelto en el guard de la API
     $this->withHeader('Authorization', '')->actingAs($this->user)->getJson($url)->assertUnauthorized();
 });
 

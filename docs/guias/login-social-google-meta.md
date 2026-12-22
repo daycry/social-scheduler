@@ -6,6 +6,7 @@ Reglas del producto que conviene tener presentes:
 
 - **Solo cuentas existentes.** El login social nunca crea usuarios (`REGISTRATION_ENABLED=false`). Quien no tiene cuenta no entra.
 - **Sustituye a la contraseña, no al doble factor.** Con 2FA activo, tras el proveedor se pide el reto.
+- **Confirma la identidad.** Crear una API key, autorizar un cliente MCP, cambiar el correo o gestionar el 2FA, las passkeys y las cuentas vinculadas piden confirmar quién eres (vale 3 h). Se puede con la contraseña, con una passkey o con un proveedor **ya vinculado** a la cuenta. Volver del proveedor para confirmar no inicia sesión, no vincula y no crea cuentas. Al cambiar el correo se avisa a la dirección anterior.
 - **Google** vincula solo la primera vez si el email viene verificado por Google **y** la cuenta local tiene el correo verificado. **Facebook** nunca vincula solo: se hace desde *Perfil → Cuentas vinculadas*.
 - Credenciales **propias del login**, distintas de las de los conectores de redes (`GOOGLE_CLIENT_*`, `META_APP_*`).
 - Con las variables vacías el proveedor queda desactivado: no hay botón y `/auth/{proveedor}/redirect` da 404.
@@ -51,7 +52,7 @@ La versión de la API Graph que usa el login sale de `META_GRAPH_VERSION`.
 
 1. Reinicia PHP-FPM o ejecuta `php artisan config:clear` (o `config:cache` en producción) tras editar `.env`.
 2. Abre `/login`: deben verse los botones de los proveedores configurados.
-3. Entra con una cuenta que ya existe en la app. Google: primera vez, vincula solo si el correo coincide y ambos están verificados. Facebook: vincúlalo antes en *Perfil → Cuentas vinculadas* (pide la contraseña).
+3. Entra con una cuenta que ya existe en la app. Google: primera vez, vincula solo si el correo coincide y ambos están verificados. Facebook: vincúlalo antes en *Perfil → Cuentas vinculadas* (pide confirmar la identidad).
 4. Con 2FA activo, comprueba que tras el proveedor aparece el reto.
 
 Estas comprobaciones con los proveedores reales son manuales (M-01 y M-02 del plan de pruebas de la iniciativa): la batería automática usa un proveedor falso que solo existe en `APP_ENV=e2e`.

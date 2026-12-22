@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Profile;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Profile\TwoFactorConfirmRequest;
+use App\Rules\CurrentPassword;
 use App\Services\AuditLog;
 use App\Services\TwoFactor\TotpService;
 use Illuminate\Http\RedirectResponse;
@@ -87,10 +88,10 @@ class TwoFactorController extends Controller
         $user = $request->user();
 
         $data = $request->validate([
-            'password' => ['required', 'string', 'current_password'],
+            'password' => ['required', new CurrentPassword($user)],
             'code' => ['nullable', 'string', 'max:32'],
             'recovery_code' => ['nullable', 'string', 'max:32'],
-        ], ['password.current_password' => 'La contraseña no es correcta.']);
+        ]);
 
         if (! $user->hasTwoFactorEnabled()) {
             return back();

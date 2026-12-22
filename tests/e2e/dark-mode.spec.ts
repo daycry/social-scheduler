@@ -174,7 +174,7 @@ test.describe('E2E-35 · tema del layout y controles comunes', { tag: '@responsi
 
                 await auditPage(page, '/profile/notifications', 'Notificaciones del navegador', scheme);
                 await auditPage(page, '/profile/export', 'Exportar mis datos', scheme);
-                await auditPage(page, '/confirm-password', 'Confirma tu contraseña', scheme);
+                await auditPage(page, '/confirm-password', 'Confirma que eres tú', scheme);
 
                 await page.goto('/brands');
                 await page.getByRole('button', { name: 'Eliminar', exact: true }).click();

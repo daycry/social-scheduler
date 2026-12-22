@@ -496,6 +496,15 @@ test('un gráfico con textos o series a mano conserva el fondo si dejan de verse
     'series visibles' => [['options' => ['kind' => 'bar', 'palette' => ['#ef4444', '#2563eb']]], ['background' => '#0b1120', 'text_color' => '#ffffff'], ['#ef4444', '#f97316']],
 ]);
 
+test('una tabla con un solo color de la marca anterior recibe la identidad en los demás', function () {
+    $document = safetyDocument('#ffffff', [
+        safetyLayer('titular', 'text', [80, 700, 800, 80], ['fill' => '#1c1917']), safetyLayer('franja', 'rect', [0, 900, 1080, 100], ['fill' => '#ea580c']), safetyTable(['cellFill' => '#fff7ed']),
+    ]);
+    $table = ($this->identity)($document, ['palette' => ['#fff7ed', '#ea580c', '#1c1917']], WHITE_KIT)['document']['pages'][0]['elements'][2]['table'];
+
+    expect($table)->toMatchArray(['cellFill' => '#ffffff', 'headerFill' => '#2563eb', 'textColor' => '#111111']);
+});
+
 test('volver a los colores del editor después de aplicar el kit es una elección de la persona', function () {
     $applied = ($this->identity)(safetyDocument('#ffffff', [safetyTable([]), safetyLayer('titular', 'text', [0, 400, 800, 80], ['fill' => '#111111'])]), WHITE_KIT, NAVY_KIT)['document'];
     expect($applied['pages'][0]['elements'][0]['table'])->toMatchArray(['cellFill' => '#0b1120', 'headerFill' => '#f97316']);
@@ -764,7 +773,7 @@ function safetyReadings(array $document): array
     return $readings;
 }
 
-test('ningún texto deja de leerse, empeora ni cambia sobre una foto', function () {
+test('ningún texto deja de leerse, empeora ni cambia sobre una foto, y reaplicar el kit no cambia nada', function () {
     // Generador propio: ninguna otra llamada altera la serie.
     $random = new Randomizer(new Mt19937(20261222));
     $hex = fn (): string => sprintf('#%06x', $random->getInt(0, 0xFFFFFF));
@@ -799,6 +808,12 @@ test('ningún texto deja de leerse, empeora ni cambia sobre una foto', function 
         ['document' => $result] = ($this->identity)($document, $reference, $target);
         $after = safetyReadings($result);
         $trace = "caso $case: ".json_encode([$reference['palette'], $target['palette'], $document['pages'][0], $result['pages'][0]]);
+        // La mitad de las capas con papeles, como un diseño de plantilla al que se le han añadido otras a mano.
+        $themed = ['theme' => ['palette' => [$color(), $color(), $color(), $color()]]] + StudioAutomation::visit($document, fn (array $element): array => is_string($element['fill'] ?? null) && $random->getInt(0, 1)
+            ? ['theme' => ['fill' => ['slot' => $of(['ink', 'accent', 'paper', 'pop']), 'value' => $element['fill']]]] + $element : $element);
+        foreach (['sin papeles' => $result, 'con papeles' => ($this->identity)($themed, $reference, $target)['document']] as $kind => $applied) {
+            ($this->identity)($applied, $target, $target)['changed'] === false || $this->fail("Reaplicar el kit cambia el diseño $kind. $trace");
+        }
         foreach (safetyReadings($document) as $name => ['color' => $old, 'sobre' => $before]) {
             ['color' => $new, 'sobre' => $now] = $after[$name];
             if ($before === null) {

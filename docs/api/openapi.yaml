@@ -2729,6 +2729,15 @@ components:
       properties:
         palette: { type: array, minItems: 4, maxItems: 4, items: { type: string }, description: 'Tinta, acento, papel y color secundario' }
         darkPaper: { type: string, description: Papel oscuro de las plantillas que siempre son oscuras }
+    AppliedKit:
+      type: object
+      additionalProperties: false
+      required: [palette, roles, deduced]
+      description: Último kit de marca que recibió el diseño. Lo escribe apply-kit; consérvalo al editar para que reaplicar el mismo kit no cambie nada y los colores puestos a mano se mantengan con el siguiente.
+      properties:
+        palette: { type: array, minItems: 1, maxItems: 50, items: { type: string }, description: Colores del kit aplicado }
+        roles: { type: array, minItems: 4, maxItems: 4, items: { type: string }, description: 'Tinta, acento, papel y color secundario que tomó el diseño' }
+        deduced: { type: boolean, description: Es true si el diseño no tenía los colores de la marca y se dedujo la función de cada uno }
     NodeTheme:
       type: object
       description: Papel de marca de cada color y de la fuente. La clave es la ruta del valor (fill, stroke, background, fill.stops.0.color, shadow.color) o font. Un papel solo se aplica mientras el valor actual coincide con value.
@@ -2749,6 +2758,7 @@ components:
         width: { type: integer, minimum: 40, maximum: 8000 }
         height: { type: integer, minimum: 40, maximum: 8000 }
         theme: { $ref: '#/components/schemas/DocumentTheme' }
+        kit: { $ref: '#/components/schemas/AppliedKit' }
         pages:
           type: array
           minItems: 1

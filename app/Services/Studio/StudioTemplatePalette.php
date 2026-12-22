@@ -72,7 +72,7 @@ final class StudioTemplatePalette
      * Las tarjetas son blancas salvo que desaparezcan sobre el papel; entonces se tiñen con la tinta.
      * `block` es un segundo bloque junto al acento: la tinta, o su versión aclarada si la marca usa el mismo color para ambos.
      */
-    private static function withSurfaces(string $ink, string $accent, string $paper, string $pop): array
+    public static function withSurfaces(string $ink, string $accent, string $paper, string $pop): array
     {
         $dark = self::luminance($paper) < self::DARK_LUMINANCE;
         $card = ! $dark && self::contrast('#ffffff', $paper) >= 1.08 ? '#ffffff' : self::mix($paper, $ink, $dark ? 0.12 : 0.07);

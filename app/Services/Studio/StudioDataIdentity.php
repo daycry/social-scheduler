@@ -31,12 +31,18 @@ final class StudioDataIdentity
      * @param  array{ink: string, accent: string, paper: string, pop: string, card: string, block: string}  $palette
      * @param  list<string>  $brand  colores del kit nuevo
      * @param  self|null  $previous  identidad del kit anterior, para reconocer los colores que puso
+     * @param  bool  $reapplied  el diseño ya tiene este kit: solo lo reciben las tablas y los gráficos que se acaban de añadir
      */
-    public function __construct(private readonly array $colors, private readonly array $palette, private readonly array $brand, private readonly ?self $previous = null) {}
+    public function __construct(private readonly array $colors, private readonly array $palette, private readonly array $brand, private readonly ?self $previous = null, private readonly bool $reapplied = false) {}
 
     public function table(array $table): array
     {
-        return array_replace($table, $this->recolor(array_replace(self::TABLE, array_intersect_key($table, self::TABLE)), self::TABLE, self::TABLE_TEXTS, fn (self $identity, array $style): array => $identity->tableColors($style)));
+        $colors = array_replace(self::TABLE, array_intersect_key($table, self::TABLE));
+        if ($this->reapplied && ! self::untouched($colors, self::TABLE)) {
+            return $table;
+        }
+
+        return array_replace($table, $this->recolor($colors, self::TABLE, self::TABLE_TEXTS, fn (self $identity, array $style): array => $identity->tableColors($style)));
     }
 
     public function chart(array $chart): array
@@ -44,8 +50,11 @@ final class StudioDataIdentity
         $current = $chart['style'] ?? [];
         $colors = array_replace(self::CHART, array_intersect_key($current, self::CHART));
         $series = $chart['options']['palette'] ?? [];
-        $assigned = $series === [] || self::same($series, StudioChartSpec::PALETTE)
-            || ($this->previous !== null && self::same($series, $this->previous->series($colors['background'])));
+        $initial = $series === [] || self::same($series, StudioChartSpec::PALETTE);
+        if ($this->reapplied && ! ($initial && self::untouched($colors, self::CHART))) {
+            return $chart;
+        }
+        $assigned = $initial || ($this->previous !== null && self::same($series, $this->previous->series($colors['background'])));
         $assign = fn (self $identity, array $style): array => $identity->chartColors($style);
         $style = $this->recolor($colors, self::CHART, self::CHART_TEXTS, $assign);
         $mapped = array_map($this->mapped(...), $series);
@@ -94,7 +103,14 @@ final class StudioDataIdentity
         $assigned = array_filter($style, fn (string $color, string $property): bool => self::same([$color], [$previous[$property]]), ARRAY_FILTER_USE_BOTH);
         $initial = array_filter($style, fn (string $color, string $property): bool => self::same([$color], [$defaults[$property]]), ARRAY_FILTER_USE_BOTH);
 
-        return array_diff_key($style, $assigned, array_diff_key($assigned, $initial) === [] ? $initial : []);
+        // Un solo color puede coincidir por casualidad con el que habría puesto el kit; dos ya no.
+        return array_diff_key($style, $assigned, count(array_diff_key($assigned, $initial)) < 2 ? $initial : []);
+    }
+
+    /** Una tabla o un gráfico recién añadidos llevan los colores del editor, quizá sin relleno. */
+    private static function untouched(array $style, array $defaults): bool
+    {
+        return array_all($style, fn (string $color, string $property): bool => StudioTemplatePalette::isTransparent($color) || self::same([$color], [$defaults[$property]]));
     }
 
     /**

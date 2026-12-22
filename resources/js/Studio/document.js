@@ -312,6 +312,16 @@ function normalizeDocumentTheme(theme) {
     return result;
 }
 
+/** Último kit que recibió el diseño: sus colores, la función de cada uno y si hubo que deducirla porque el diseño no era de la marca. */
+function normalizeAppliedKit(kit) {
+    keys(kit, ['palette', 'roles', 'deduced'], 'kit');
+    const colors = (key, min, max) => {
+        if (!Array.isArray(kit[key]) || kit[key].length < min || kit[key].length > max) fail(`kit.${key}`, `indica entre ${min} y ${max} colores.`);
+        return kit[key].map((value, index) => color(value, `kit.${key}.${index}`));
+    };
+    return { palette: colors('palette', 1, 50), roles: colors('roles', 4, 4), deduced: bool(kit.deduced, 'kit.deduced', null) };
+}
+
 const maskKeys = {
     ellipse: [], rounded_rect: ['radius'], path: ['d'], star: ['points', 'innerRadius'], polygon: ['sides'], heart: [],
 };
@@ -468,7 +478,7 @@ export function validateDocument(document) {
         try { return normalizeTimelineDocument(document, validateDocument); }
         catch (error) { if (error instanceof StudioDocumentError) throw error; throw new StudioDocumentError(error.message); }
     }
-    keys(document, ['schema_version', 'width', 'height', 'pages', 'theme'], 'document');
+    keys(document, ['schema_version', 'width', 'height', 'pages', 'theme', 'kit'], 'document');
     if (document.schema_version !== 1) fail('schema_version', 'versión no admitida.');
     const width = integer(document.width, DOCUMENT_LIMITS.minSize, DOCUMENT_LIMITS.maxSize, 'width');
     const height = integer(document.height, DOCUMENT_LIMITS.minSize, DOCUMENT_LIMITS.maxSize, 'height');
@@ -492,6 +502,7 @@ export function validateDocument(document) {
     });
     const result = { schema_version: 1, width, height, pages };
     if (document.theme !== undefined) result.theme = normalizeDocumentTheme(document.theme);
+    if (document.kit !== undefined) result.kit = normalizeAppliedKit(document.kit);
     if (new TextEncoder().encode(JSON.stringify(result)).byteLength > DOCUMENT_LIMITS.bytes) fail('document', 'supera el tamaño máximo de 2 MiB.');
     return result;
 }

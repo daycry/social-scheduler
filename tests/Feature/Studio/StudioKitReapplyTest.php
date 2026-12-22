@@ -2,6 +2,7 @@
 
 use App\Models\Brand;
 use App\Models\User;
+use App\Services\Studio\StudioAutomation;
 use App\Services\Studio\StudioDocument;
 use App\Services\Studio\StudioKitSubstitution;
 use App\Services\Studio\StudioService;
@@ -172,6 +173,116 @@ test('un color cambiado a mano sobrevive a la identidad de marca', function () {
     $this->postJson('/studio/designs/'.$design->uuid.'/apply-kit', ['revision' => 2])->assertOk()
         ->assertJsonPath('design.document.pages.0.elements.'.$index.'.fill', '#7a0019')
         ->assertJsonPath('design.document.pages.0.background', '#ffffff');
+});
+
+/** Quita los papeles de tema: así son los diseños hechos a mano y los anteriores a las plantillas con identidad. */
+function withoutThemes(array $node): array
+{
+    unset($node['theme']);
+    foreach (['pages', 'elements'] as $children) {
+        if (isset($node[$children])) {
+            $node[$children] = array_map(withoutThemes(...), $node[$children]);
+        }
+    }
+
+    return $node;
+}
+
+test('reaplicar el mismo kit no cambia ninguna plantilla, con papeles o sin ellos', function (array $to) {
+    $apply = fn (array $document, array $reference, array $kit): array => app(StudioAutomation::class)->applyKit($this->user, $this->brand, $document, $reference, $kit);
+    foreach (app(StudioTemplates::class)->all() as $template) {
+        foreach ([[], ['palette' => ['#264653', '#2a9d8f', '#e9c46a', '#f4a261', '#e76f51']], ['palette' => ['#16a34a']], ['palette' => ['#000000', '#ffffff']]] as $from) {
+            $document = StudioTemplateTheme::apply($template['document'], $from, [])['document'];
+            foreach (['con papeles' => $document, 'sin papeles' => withoutThemes($document)] as $kind => $original) {
+                $first = $apply($original, $from ?: StudioService::SAMPLE_KIT, $to)['document'];
+                expect($apply($first, $to, $to)['document'])->toEqual($first, $template['key'].' '.$kind.' '.json_encode($from));
+            }
+        }
+    }
+})->with([
+    'claro' => [['palette' => ['#ffffff', '#2563eb', '#111111']]], 'colores de muestra' => [['palette' => StudioService::SAMPLE_KIT['palette']]],
+    'blanco y negro' => [['palette' => ['#000000', '#ffffff']]], 'un color' => [['palette' => ['#16a34a']]],
+]);
+
+/** Diseño hecho a mano con la marca azul marino y un aviso morado que no es de la marca. */
+function navyDesign(array $extra = []): array
+{
+    $document = StudioDocument::blank(1080, 1080);
+    $document['pages'][0]['elements'] = array_map(fn (array $layer): array => $layer + ['x' => 80, 'width' => 900, 'height' => 80, 'fontSize' => 40], [
+        ['id' => 'franja', 'type' => 'rect', 'y' => 0, 'fill' => '#f97316'],
+        ['id' => 'titular', 'type' => 'text', 'text' => 'Titular', 'y' => 300, 'fill' => '#111827'],
+        ['id' => 'aviso', 'type' => 'text', 'text' => 'Aviso', 'y' => 500, 'fill' => '#7d08c6'],
+        ...$extra,
+    ]);
+    $document['pages'][0]['elements'][0] = array_diff_key($document['pages'][0]['elements'][0], ['fontSize' => true]);
+
+    return $document;
+}
+
+test('un color puesto a mano no se pierde al cambiar de marca, tenga los colores que tenga', function () {
+    $this->studio->updateKit($this->user, $this->brand, ['palette' => ['#0b1120', '#f97316', '#ffffff']]);
+    $design = $this->studio->create($this->user, $this->brand, ['name' => 'A mano', 'document' => navyDesign()]);
+    $expected = [[['#16a34a'], '#16a34a'], [['#000000', '#ffffff'], '#000000'], [['#ffffff', '#2563eb', '#111111'], '#111111'], [['#0b1120', '#f97316', '#ffffff'], '#ffffff']];
+    foreach ($expected as $index => [$palette, $band]) {
+        $this->studio->updateKit($this->user, $this->brand, ['palette' => $palette]);
+        $url = '/studio/designs/'.$design->uuid.'/apply-kit';
+        $response = $this->postJson($url, ['revision' => $index + 1])->assertOk()->assertJsonPath('kit.changed', true)->assertJsonPath('design.revision', $index + 2);
+        $elements = collect($response->json('design.document.pages.0.elements'))->keyBy('id');
+        expect([$elements['aviso']['theme']['fill']['color'] ?? $elements['aviso']['fill'], $elements['franja']['theme']['fill']['color'] ?? $elements['franja']['fill']])->toBe(['#7d08c6', $band], implode(' ', $palette));
+        $this->postJson($url, ['revision' => $index + 2])->assertOk()->assertJsonPath('kit.changed', false)->assertJsonPath('design.revision', $index + 2);
+    }
+});
+
+test('un color puesto a mano después de aplicar un kit en blanco y negro sobrevive al reaplicarlo y a la marca siguiente', function () {
+    $document = navyDesign();
+    $document['pages'][0]['elements'][0]['fill'] = '#7c3aed';
+    $document['pages'][0]['elements'][2]['fill'] = '#111827';
+    $design = $this->studio->create($this->user, $this->brand, ['name' => 'De muestra', 'document' => $document]);
+    $url = '/studio/designs/'.$design->uuid.'/apply-kit';
+    $this->studio->updateKit($this->user, $this->brand, ['palette' => ['#000000', '#ffffff']]);
+    $edited = $this->postJson($url, ['revision' => 1])->assertOk()->json('design.document');
+    $edited['pages'][0]['elements'][2]['fill'] = '#7d08c6';
+    $this->studio->update($this->user, $design->fresh(), ['revision' => 2, 'name' => 'Retocado', 'document' => $edited]);
+    $this->postJson($url, ['revision' => 3])->assertOk()->assertJsonPath('kit.changed', false);
+    $this->studio->updateKit($this->user, $this->brand, LIGHT_KIT);
+    $elements = $this->postJson($url, ['revision' => 3])->assertOk()->json('design.document.pages.0.elements');
+
+    // El blanco y negro no tiene acento: la franja pasó a ser de tinta, y así sigue.
+    expect(array_column($elements, 'fill'))->toBe(['#111111', '#111111', '#7d08c6']);
+});
+
+test('el blanco de un diseño de la marca no cambia si el kit nuevo tiene menos colores', function () {
+    $document = navyDesign();
+    $document['pages'][0]['elements'][1]['fill'] = '#0b1120';
+    $page = StudioKitSubstitution::apply($document, ['palette' => ['#0b1120', '#f97316', '#ffffff']], ['palette' => ['#000000', '#ffffff']])['document']['pages'][0];
+
+    expect($page['background'])->toBe('#ffffff')->and(array_column($page['elements'], 'fill'))->toBe(['#ffffff', '#000000', '#7d08c6']);
+});
+
+test('una tabla añadida después de aplicar el kit recibe la marca al reaplicarlo', function () {
+    $this->studio->updateKit($this->user, $this->brand, LIGHT_KIT);
+    $design = $this->studio->create($this->user, $this->brand, ['name' => 'Con tabla', 'document' => navyDesign()]);
+    $url = '/studio/designs/'.$design->uuid.'/apply-kit';
+    $edited = $this->postJson($url, ['revision' => 1])->assertOk()->json('design.document');
+    $edited['pages'][0]['elements'][] = dataDocument()['pages'][0]['elements'][0];
+    $this->studio->update($this->user, $design->fresh(), ['revision' => 2, 'name' => 'Con tabla', 'document' => $edited]);
+
+    $this->postJson($url, ['revision' => 3])->assertOk()->assertJsonPath('design.document.pages.0.elements.3.table.headerFill', '#2563eb');
+    $this->postJson($url, ['revision' => 4])->assertOk()->assertJsonPath('kit.changed', false);
+});
+
+test('el documento recuerda el kit aplicado y rechaza un recuerdo mal formado', function () {
+    $this->studio->updateKit($this->user, $this->brand, ['palette' => ['#000000', '#ffffff']]);
+    $design = $this->studio->create($this->user, $this->brand, ['name' => 'Recuerdo', 'document' => navyDesign()]);
+    $document = $this->postJson('/studio/designs/'.$design->uuid.'/apply-kit', ['revision' => 1])->assertOk()->json('design.document');
+    expect($document['kit'])->toBe(['palette' => ['#000000', '#ffffff'], 'roles' => ['#ffffff', '#f97316', '#000000', '#f97316'], 'deduced' => true]);
+
+    $create = fn (mixed $kit) => $this->postJson('/brands/'.$this->brand->uuid.'/studio/designs', ['name' => 'Recuerdo', 'document' => ['kit' => $kit] + $document]);
+    $create($document['kit'])->assertCreated();
+    foreach ([['palette' => []], ['palette' => ['rojo']], ['roles' => ['#000000']], ['roles' => ['#000000', '#f97316', '#ffffff', 'azul']], ['deduced' => 1], ['otro' => true]] as $change) {
+        $create(array_replace($document['kit'], $change))->assertUnprocessable();
+    }
+    $create('kit')->assertUnprocessable();
 });
 
 test('el validador rechaza un tema que no puede reaplicarse', function (array $theme) {

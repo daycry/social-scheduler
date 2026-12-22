@@ -303,6 +303,8 @@ it('la copia de storage/app deja fuera el modelo descargable y los temporales, y
         'exports-tmp/1-2.zip.part' => false,
         'private/studio-previews/1/vista.jpg' => false,
         'private/studio-exports/1/2/uuid/work/lease.json' => false,
+        'private/studio-exports/1/2/uuid/resources/asset-1' => false,
+        'private/studio-exports/1/2/uuid/datasets/tabla.json' => false,
         'private/studio-exports/1/2/uuid/salida.mp4' => true,
         'private/media/1/foto.jpg' => true,
         'private/media/1/work/nota.txt' => true,

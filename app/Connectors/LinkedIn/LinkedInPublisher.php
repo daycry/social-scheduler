@@ -105,8 +105,7 @@ class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
             return PublishResult::processing($progress['assets'][0] ?? $progress['linkedin_upload']['video'], progress: $progress);
         }
 
-        // Sin un envio anterior no se busca: otra publicacion con el mismo texto pasaria por esta, y el video no saldria.
-        return $this->created($request) ?? ($request->mayHaveCreated() ? $this->findPublished($account, $request) : null) ?? $this->publish($account, $request);
+        return $this->findPublished($account, $request) ?? $this->publish($account, $request);
     }
 
     public function findPublished(SocialAccount $account, PublishRequest $request): ?PublishResult
@@ -116,9 +115,13 @@ class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
         if (($created = $this->created($request)) !== null) {
             return $created;
         }
+        // Sin un envio anterior no se busca: otra publicacion con el mismo texto pasaria por esta, que no saldria nunca.
+        if (! $request->mayHaveCreated()) {
+            return null;
+        }
         // Listar las publicaciones del autor exige `r_member_social` (perfil) o `r_organization_social` (pagina). Sin el permiso NO se busca.
         if (! self::canRead($account)) {
-            return $this->unverifiable($request);
+            $this->unverifiable();
         }
         try {
             $response = $this->client->api('GET', 'rest/posts', (string) $account->access_token, query: [
@@ -127,7 +130,7 @@ class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
         } catch (PermanentPublishException $e) {
             // Un 403 de la busqueda NO es un fallo de la publicacion: es «no verificable» (no se publica a ciegas ni se falla para siempre).
             if ($e->errorCode === 'permisos') {
-                return $this->unverifiable($request);
+                $this->unverifiable();
             }
             throw $e;
         }
@@ -177,17 +180,10 @@ class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
         return in_array('r_member_social', (array) $account->scopes, true);
     }
 
-    /**
-     * No hay forma de saber si LinkedIn ya publico. Si un intento anterior llego a enviar la peticion (`mayHaveCreated`) y no hay id guardado,
-     * se falla con un mensaje claro en vez de duplicar; si nunca se envio nada, se puede publicar.
-     */
-    private function unverifiable(PublishRequest $request): ?PublishResult
+    /** Un intento anterior pudo enviarla y no hay forma de comprobarlo: se falla con un mensaje claro en vez de duplicar. */
+    private function unverifiable(): never
     {
-        if ($request->mayHaveCreated()) {
-            throw new UnverifiablePublishException('LinkedIn', 'falta el permiso de lectura y un intento anterior pudo enviarla');
-        }
-
-        return null;
+        throw new UnverifiablePublishException('LinkedIn', 'falta el permiso de lectura y un intento anterior pudo enviarla');
     }
 
     public function comment(SocialAccount $account, string $externalId, string $text): string

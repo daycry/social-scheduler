@@ -192,9 +192,13 @@ test('findPublished encuentra la publicacion reciente con el mismo texto y no un
         ['id' => 'urn:li:share:NEW', 'author' => 'urn:li:person:abc123', 'commentary' => 'Hola', 'createdAt' => $recent],
     ]])]);
 
-    $found = $this->publisher->findPublished($this->account, liRequest(ContentType::LinkedInText, 'Hola'));
+    expect($this->publisher->findPublished($this->account, liRequest(ContentType::LinkedInText, 'Hola')))->toBeNull(); // nada enviado: es de otra
+    Http::assertNothingSent();
+
+    $sent = ['posting' => true];
+    $found = $this->publisher->findPublished($this->account, liRequest(ContentType::LinkedInText, 'Hola', progress: $sent));
     expect($found?->externalId)->toBe('urn:li:share:NEW');
-    expect($this->publisher->findPublished($this->account, liRequest(ContentType::LinkedInText, 'Otro texto')))->toBeNull();
+    expect($this->publisher->findPublished($this->account, liRequest(ContentType::LinkedInText, 'Otro texto', progress: $sent)))->toBeNull();
     Http::assertSent(fn (Request $r) => str_contains($r->url(), 'q=author') && $r->header('X-RestLi-Method') === ['FINDER']);
 });
 
@@ -227,10 +231,9 @@ test('perfil con r_member_social busca; un 403 de la busqueda es no verificable,
     Http::fake(['api.linkedin.com/rest/posts*' => Http::response(['message' => 'no'], 403)]);
     $profile = NewNetworksFake::linkedinAccount();
 
-    expect($this->publisher->findPublished($profile, liRequest(ContentType::LinkedInText, 'Hola')))->toBeNull();
-    Http::assertSent(fn (Request $r) => str_contains($r->url(), 'q=author'));
     expect(fn () => $this->publisher->findPublished($profile, liRequest(ContentType::LinkedInText, 'Hola', progress: ['posting' => true])))
         ->toThrow(PermanentPublishException::class, 'comprobar');
+    Http::assertSent(fn (Request $r) => str_contains($r->url(), 'q=author'));
 });
 
 test('publicar anota el envio antes de la peticion y guarda el id al terminar', function () {

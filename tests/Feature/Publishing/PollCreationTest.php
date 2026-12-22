@@ -193,6 +193,21 @@ test('otra publicación igual no hace pasar por publicado un vídeo que no se ha
     expect(($this->poll)()->external_id)->toBe('urn:li:share:222')->and(($this->sent)('POST', '/rest/posts'))->toBe(1);
 })->with(['mismo texto' => 'Hola', 'sin texto' => null]);
 
+test('un reintento tras fallar la subida tampoco toma por suya otra publicación igual', function () {
+    ($this->linkedin)(progress: null);
+    // El primer intento falló antes de crear nada; «Hola» ya la publicó otro destino de la misma página.
+    $this->target->forceFill(['status' => PostStatus::Scheduled, 'external_reference' => null, 'attempts' => 1, 'delivery_uncertain' => true])->save();
+    ($this->linkedinApi)(fn () => Http::response('', 201, ['x-restli-id' => 'urn:li:ugcPost:900']), fn () => Http::response(['elements' => [
+        ['id' => 'urn:li:ugcPost:111', 'author' => $this->target->account->external_id, 'commentary' => 'Hola', 'createdAt' => now()->getTimestamp() * 1000],
+    ]]));
+    Http::fake(['*' => Http::response([], 503)]);
+
+    app()->call([new PublishPostTarget($this->target->id), 'handle']);
+
+    expect($this->target->fresh())->external_id->toBeNull()->status->not->toBe(PostStatus::Published)
+        ->and(($this->sent)('GET', '/rest/posts'))->toBe(0);
+});
+
 test('otro pin igual no hace pasar por publicado un vídeo que no se ha enviado', function () {
     ($this->pinterest)();
     ($this->pinterestApi)(fn () => Http::response(['id' => '9004'], 201), [

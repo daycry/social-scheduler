@@ -89,7 +89,7 @@ class PinterestPublisher implements Publisher, StatusPoller
         }
 
         // El pin pudo crearse en un intento anterior cuya respuesta se perdio. Sin ese intento no se busca: otro pin igual pasaria por este.
-        if ($request->mayHaveCreated() && ($existing = $this->findPublished($account, $request)) !== null) {
+        if (($existing = $this->findPublished($account, $request)) !== null) {
             return $existing;
         }
 
@@ -101,6 +101,10 @@ class PinterestPublisher implements Publisher, StatusPoller
     {
         $request->budget(); // el reloj del paso arranca antes que esta llamada de red (el job la hace antes de `publish`)
         $this->assertSupported($request);
+        // Sin un envio anterior no se busca: otro pin con el mismo texto pasaria por este, que no saldria nunca.
+        if (! $request->mayHaveCreated()) {
+            return null;
+        }
         $board = (string) ($request->options['pinterest_board_id'] ?? '');
         $title = PinterestPostOptions::title($request->options, $request->text);
         $description = (string) $request->text;

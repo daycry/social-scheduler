@@ -65,9 +65,11 @@ export function useDesignActions({ error, busy }) {
 
     const duplicate = (design) =>
         run(async () => {
-            const result = await requestJson('POST', route('studio.designs.duplicate', design.id), { json: {
-                name: `${design.name} — copia`,
-            } });
+            const result = await requestJson('POST', route('studio.designs.duplicate', design.id), {
+                json: {
+                    name: `${design.name} — copia`,
+                },
+            });
             router.visit(route('studio.designs.edit', result.design.id));
         });
 
@@ -86,11 +88,9 @@ export function useDesignActions({ error, busy }) {
 
     const instantiateTemplate = (payload) =>
         run(async () => {
-            const result = await requestJson(
-                'POST',
-                route('studio.designs.instantiate', instanceTemplate.value.id),
-                { json: payload },
-            );
+            const result = await requestJson('POST', route('studio.designs.instantiate', instanceTemplate.value.id), {
+                json: payload,
+            });
             instanceOpen.value = false;
             router.visit(route('studio.designs.edit', result.design.id));
         });
@@ -104,9 +104,11 @@ export function useDesignActions({ error, busy }) {
 
     const moveDesign = () =>
         run(async () => {
-            await requestJson('PATCH', route('studio.designs.move', moving.value.id), { json: {
-                folder_id: moveTarget.value || null,
-            } });
+            await requestJson('PATCH', route('studio.designs.move', moving.value.id), {
+                json: {
+                    folder_id: moveTarget.value || null,
+                },
+            });
             moveOpen.value = false;
             router.reload({ only: ['designs', 'folders'] });
         });

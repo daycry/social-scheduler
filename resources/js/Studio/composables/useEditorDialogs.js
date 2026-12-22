@@ -58,11 +58,15 @@ export function useEditorDialogs({ error, isDisposed, variantsOpen, datasetsOpen
         datasets: { from: chartsOpen, mounted: datasetsMounted, load: loadStudioDatasetsDialog },
     };
     let switchVersion = 0;
-    watch([datasetsOpen, chartsOpen], () => {
-        switchVersion++;
-        relatedDialogLoading.value = false;
-        relatedDialogError.value = '';
-    }, { flush: 'sync' });
+    watch(
+        [datasetsOpen, chartsOpen],
+        () => {
+            switchVersion++;
+            relatedDialogLoading.value = false;
+            relatedDialogError.value = '';
+        },
+        { flush: 'sync' },
+    );
 
     /** @param {'charts' | 'datasets'} target @param {() => void} open */
     async function prepareRelatedDialog(target, open) {

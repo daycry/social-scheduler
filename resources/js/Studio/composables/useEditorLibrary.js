@@ -1,6 +1,15 @@
 import { ref } from 'vue';
 
-export function useEditorLibrary({ initialAssets, initialFonts, error, leftPanel, getAdapter, run, isActive, loadDesign }) {
+export function useEditorLibrary({
+    initialAssets,
+    initialFonts,
+    error,
+    leftPanel,
+    getAdapter,
+    run,
+    isActive,
+    loadDesign,
+}) {
     const localAssets = ref(initialAssets ?? []);
     const localFonts = ref([...initialFonts]);
 
@@ -21,16 +30,18 @@ export function useEditorLibrary({ initialAssets, initialFonts, error, leftPanel
     }
     function mergeAssets(assets) {
         if (!isActive()) return;
-        const ids = new Set(assets.map(asset => asset.id));
-        localAssets.value = [...assets, ...localAssets.value.filter(asset => !ids.has(asset.id))];
+        const ids = new Set(assets.map((asset) => asset.id));
+        localAssets.value = [...assets, ...localAssets.value.filter((asset) => !ids.has(asset.id))];
         getAdapter()?.setAssets(localAssets.value);
     }
     function registerAsset(asset) {
         mergeAssets([asset]);
     }
     async function ensureAssets(document, available) {
-        const known = new Set(localAssets.value.map(asset => asset.id));
-        const missing = (node) => node && typeof node === 'object' &&
+        const known = new Set(localAssets.value.map((asset) => asset.id));
+        const missing = (node) =>
+            node &&
+            typeof node === 'object' &&
             ((node.asset_id && !known.has(node.asset_id)) || Object.values(node).some(missing));
         if (missing(document)) {
             mergeAssets(available ?? (await loadDesign()).assets);

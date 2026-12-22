@@ -100,7 +100,7 @@ class StudioRenderer
             }
 
             return $export->refresh();
-        });
+        }, attempts: 3);
     }
 
     public function render(int $exportId): void

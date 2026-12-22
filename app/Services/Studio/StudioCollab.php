@@ -142,7 +142,7 @@ class StudioCollab
             }
 
             return $share->load('guest:id,uuid,name,email');
-        });
+        }, attempts: 3);
     }
 
     public function updateShare(User $actor, Design $design, string $shareId, mixed $role): DesignShare
@@ -157,7 +157,7 @@ class StudioCollab
             $this->capCopies($design, $share, $previous);
 
             return [$share, $share->wasChanged('role')];
-        });
+        }, attempts: 3);
         if ($changed) {
             User::query()->find($share->user_id)?->notify(new StudioDesignActivity('role', $design->uuid, $design->name, 'Tu rol en «'.$design->name.'» ahora es '.mb_strtolower(self::LABELS[$data['role']]).'.'));
         }
@@ -172,11 +172,25 @@ class StudioCollab
         $share = DB::transaction(function () use ($design, $shareId): DesignShare {
             Design::withoutUserScope()->whereKey($design->id)->lockForUpdate()->first();
             $share = DesignShare::query()->where('design_id', $design->id)->where('uuid', $shareId)->firstOrFail();
-            DesignShare::query()->whereIn('design_id', [$design->id, ...$this->copiesBy($design, $share->user_id)])->where('user_id', $share->user_id)->delete();
+            $this->withdraw($design, $share->user_id);
 
             return $share;
-        });
+        }, attempts: 3);
         User::query()->find($share->user_id)?->notify(new StudioDesignActivity('revoked', $design->uuid, $design->name, 'Ya no tienes acceso a «'.$design->name.'».'));
+    }
+
+    /** Retira a todos los invitados de un diseño que se va a eliminar: sin él ya no habría desde dónde retirarles las copias. */
+    public function withdrawAll(Design $design): void
+    {
+        foreach (DesignShare::query()->where('design_id', $design->id)->pluck('user_id') as $userId) {
+            $this->withdraw($design, $userId);
+        }
+    }
+
+    /** Exige el diseño ya bloqueado. */
+    private function withdraw(Design $design, int $userId): void
+    {
+        DesignShare::query()->whereIn('design_id', [$design->id, ...$this->copiesBy($design, $userId)])->where('user_id', $userId)->delete();
     }
 
     /** Al bajar de rol, esa persona no conserva uno mayor en las copias que sacó del diseño. Subirlo o repetirlo no las cambia. */
@@ -272,7 +286,7 @@ class StudioCollab
                 'expires_at' => isset($data['expires_at']) ? Carbon::parse($data['expires_at']) : null]);
 
             return [$link, $token];
-        });
+        }, attempts: 3);
     }
 
     public function revokeLink(User $actor, Design $design, string $linkId): DesignLink

@@ -170,7 +170,7 @@ class StudioService
             return $this->saveRevision($locked, ['name' => trim($data['name']), 'document' => $document,
                 'width' => $document['width'], 'height' => $document['height'], 'page_count' => count($document['pages']),
                 'is_template' => $data['is_template'] ?? $locked->is_template], $actor->id, $autosave, isset($data['kit_revision']) ? (int) $data['kit_revision'] : null);
-        });
+        }, attempts: 3);
     }
 
     /** Persist an edit or a document migration. The caller must lock the design inside its transaction. */
@@ -194,7 +194,7 @@ class StudioService
     /**
      * «Guardar como copia» tras un conflicto: el trabajo local de quien edita se conserva en un diseño nuevo de la misma marca.
      * La copia pertenece al propietario del original; si la guarda un editor, este conserva acceso de editor a ella mientras lo tenga
-     * al original (`StudioCollab::revokeShare`) y el propietario recibe un aviso.
+     * al original (lo pierde al retirárselo o al eliminar el original: `StudioCollab::withdraw`) y el propietario recibe un aviso.
      */
     public function saveCopy(User $actor, Design $design, array $data): Design
     {
@@ -214,12 +214,12 @@ class StudioService
             }
 
             return $copy;
-        });
+        }, attempts: 3);
     }
 
     public function archive(User $user, Design $design): void
     {
-        $this->owned($user, $design)->delete();
+        DB::transaction(fn () => $this->owned($user, $design)->delete(), attempts: 3);
     }
 
     public function restore(User $user, Design $design): Design

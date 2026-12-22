@@ -433,13 +433,46 @@ class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
         if (! $first && $this->pass->budgetLeft() <= 0) {
             return $this->uploading($upload);
         }
-        $this->client->api('POST', 'rest/videos', $token, ['finalizeUploadRequest' => [
-            'video' => $upload['video'], 'uploadToken' => $upload['token'], 'uploadedPartIds' => $upload['etags'],
-        ]], ['action' => 'finalizeUpload']);
+        $this->closeUpload($request, $token, $upload);
         $progress = ['assets' => [$upload['video']]];
         $request->checkpoint($upload['video'], $progress);
 
         return $progress;
+    }
+
+    /**
+     * Cierra la subida. LinkedIn rechaza cerrarla dos veces: si un intento anterior pudo cerrarla y perder la respuesta, manda el estado del video.
+     *
+     * @param  array<string, mixed>  $upload
+     */
+    private function closeUpload(PublishRequest $request, string $token, array $upload): void
+    {
+        $tried = isset($upload['finalizing']);
+        if (! $tried) {
+            $this->saveUpload($request, $upload + ['finalizing' => true]);
+        }
+        try {
+            $this->client->api('POST', 'rest/videos', $token, ['finalizeUploadRequest' => [
+                'video' => $upload['video'], 'uploadToken' => $upload['token'], 'uploadedPartIds' => $upload['etags'],
+            ]], ['action' => 'finalizeUpload']);
+        } catch (PermanentPublishException $e) {
+            if (! $tried || ! $this->isUploaded($upload['video'], $token)) {
+                throw $e;
+            }
+        }
+    }
+
+    private function isUploaded(string $video, string $token): bool
+    {
+        try {
+            $status = $this->client->api('GET', 'rest/videos/'.rawurlencode($video), $token, read: true)->json('status');
+        } catch (PermanentPublishException $e) {
+            Log::notice('linkedin.video_status_failed', ['code' => $e->errorCode]);
+
+            return false;
+        }
+
+        return in_array($status, ['PROCESSING', 'AVAILABLE'], true);
     }
 
     /** @param array<string, mixed> $upload */

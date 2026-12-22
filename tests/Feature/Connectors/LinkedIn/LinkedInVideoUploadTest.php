@@ -8,6 +8,7 @@ use App\Models\MediaAsset;
 use App\Models\Post;
 use App\Models\PostTarget;
 use App\Services\Posts\PostScheduling;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
@@ -185,4 +186,36 @@ test('una subida que falla no deja sus direcciones de subida en el destino', fun
     $target = ($this->publish)();
 
     expect($target->status)->toBe(PostStatus::Failed)->and((string) json_encode($target->progress))->not->toContain('dms-uploads');
+});
+
+test('si se perdió la respuesta al cerrar la subida, se pregunta por el vídeo antes de darlo por fallido', function (array $status, PostStatus $expected, int $posts) {
+    $closes = 0;
+    liVideoFake([
+        'api.linkedin.com/rest/videos?action=finalizeUpload' => function () use (&$closes) {
+            return ++$closes === 1 ? throw new ConnectionException('timeout') : Http::response(['message' => 'already finalized'], 400);
+        },
+        'api.linkedin.com/rest/videos/urn%3Ali%3Avideo%3AV1' => Http::response(...$status),
+    ]);
+    ($this->upload)();
+    expect($this->target->fresh()->status)->toBe(PostStatus::Processing);
+
+    ($this->poll)();
+    if ($expected === PostStatus::Published) {
+        ($this->poll)();
+    }
+
+    expect($this->target->fresh()->status)->toBe($expected)->and(($this->count)('/rest/posts'))->toBe($posts)->and($closes)->toBe(2);
+})->with([
+    'procesándose' => [[['status' => 'PROCESSING']], PostStatus::Published, 1],
+    'listo' => [[['status' => 'AVAILABLE']], PostStatus::Published, 1],
+    'sin cerrar' => [[['status' => 'WAITING_UPLOAD']], PostStatus::Failed, 0],
+    'sin permiso para consultarlo' => [[['message' => 'no'], 403], PostStatus::Failed, 0],
+]);
+
+test('un rechazo al cerrar la subida por primera vez falla sin consultar el vídeo', function () {
+    liVideoFake(['api.linkedin.com/rest/videos?action=finalizeUpload' => Http::response(['message' => 'bad token'], 400)]);
+    ($this->upload)();
+
+    expect($this->target->fresh()->status)->toBe(PostStatus::Failed)->and($this->target->fresh()->error_message)->toContain('bad token')
+        ->and(($this->count)('rest/videos/urn'))->toBe(0);
 });

@@ -109,7 +109,7 @@ write_hmac() { "$PHP_BIN" "$SCRIPT_DIR/hmac.php" "$1" < "$BACKUP_PASSFILE" > "$1
 media_tar() {
     local code=0
     tar -C "$APP_DIR/storage/app" \
-        --exclude='./private/studio-models' --exclude='./private/studio-audio-probe' \
+        --exclude='./private/studio-models' --exclude='./private/studio-audio-probe' --exclude='./private/studio-previews' \
         --exclude='./private/studio-exports/*/*/*/work' --exclude='./exports-tmp' \
         -cf - . || code=$?
     if [ "$code" -eq 1 ]; then

@@ -25,7 +25,7 @@ Sin respaldos, perder el VPS o la BD borra publicaciones, cuentas y tokens cifra
 
 Variables del script (`backup.sh --help`): `BACKUP_DIR` (por defecto `storage/backups`, fuera de `storage/app`), `BACKUP_KEEP_DAYS` (14), `MYSQLDUMP_BIN`, `PHP_BIN` (`php8.5`), `ENV_FILE`. La contraseña de la BD se lee de `.env` y pasa a `mysqldump` por un fichero temporal `600`; los scripts no la imprimen ni la registran.
 
-**Qué no se copia de `storage/app`:** el modelo de quitar fondo (`private/studio-models`, ~170 MiB; se vuelve a descargar con `python scripts/studio/setup-runtime.py --download-model`) y los temporales (`exports-tmp`, `private/studio-audio-probe` y las carpetas `work` de las exportaciones del Estudio). Si un fichero cambia mientras se copia, el respaldo avisa y sigue; un error de lectura sí lo detiene.
+**Qué no se copia de `storage/app`:** el modelo de quitar fondo (`private/studio-models`, ~170 MiB; se vuelve a descargar con `python scripts/studio/setup-runtime.py --download-model`) y los temporales (`exports-tmp`, `private/studio-audio-probe`, `private/studio-previews` y las carpetas `work` de las exportaciones del Estudio). Si un fichero cambia mientras se copia, el respaldo avisa y sigue; un error de lectura sí lo detiene.
 
 ## Rotación
 

@@ -15,7 +15,7 @@ final class StudioExportRetention
     /** Margen entre dejar de ofrecer la descarga y borrarla: los enlaces ya firmados (10 min) terminan de funcionar. */
     private const GRACE_MINUTES = 60;
 
-    /** Una carpeta sin dueño más reciente puede ser de un render o una miniatura en curso. */
+    /** Una carpeta sin dueño más reciente puede ser de un render en curso. */
     private const ORPHAN_HOURS = 24;
 
     public function __construct(private readonly StudioAvStorage $workspaces) {}

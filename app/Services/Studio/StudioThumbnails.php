@@ -11,7 +11,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
-use Illuminate\Support\Str;
 
 /**
  * Miniaturas del listado del estudio (T-35). La miniatura es la primera pagina del diseno reducida a `MAX_SIDE` px, en JPEG, guardada en el
@@ -29,7 +28,7 @@ class StudioThumbnails
 
     private const RETRY_AFTER_FAILURE_MINUTES = 10;
 
-    public function __construct(private readonly StudioRenderer $renderer) {}
+    public function __construct(private readonly StudioRenderer $renderer, private readonly StudioPreviewFiles $files) {}
 
     public static function enabled(): bool
     {
@@ -94,10 +93,12 @@ class StudioThumbnails
         }
         $disk = Storage::disk('local');
         $directory = 'studio-thumbnails/'.$design->user_id;
-        // Carpeta de trabajo con la forma que exige `StudioChartFiles` (`studio-exports/{usuario}/{n}/{uuid}`): aqui `{n}` es el diseno y la carpeta se borra al acabar.
-        $work = 'studio-exports/'.$design->user_id.'/'.$design->id.'/'.Str::uuid();
+        $user = User::find($design->user_id);
+        if ($user === null) {
+            return;
+        }
+        $work = $this->files->folder($user);
         try {
-            $user = User::findOrFail($design->user_id);
             $document = $design->document;
             $rendered = $this->renderer->previewPage($user, $brand, $document, (string) $document['pages'][0]['id'], self::MAX_SIDE, $work);
             $path = $directory.'/'.$design->id.'-r'.$revision.'.jpg';

@@ -65,7 +65,9 @@ test('Miniaturas: el job renderiza solo la primera pagina reducida, la guarda po
 
     $design = Design::withoutUserScope()->findOrFail($this->design->id);
     expect($design->thumbnail_revision)->toBe(1)->and($design->thumbnail_path)->toBe('studio-thumbnails/'.$this->user->id.'/'.$design->id.'-r1.jpg');
-    expect(Storage::disk('local')->exists($design->thumbnail_path))->toBeTrue()->and(Storage::disk('local')->directories('studio-exports/'.$this->user->id.'/'.$design->id))->toBe([]);
+    expect(Storage::disk('local')->exists($design->thumbnail_path))->toBeTrue()->and(Storage::disk('local')->allDirectories('studio-previews/'.$this->user->id))->toBe([]);
+    Process::assertRan(fn ($process) => str_contains(str_replace('\\', '/', $process->command[2]), '/studio-previews/'.$this->user->id.'/'));
+    expect(Storage::disk('local')->directoryExists('studio-exports'))->toBeFalse();
     Process::assertRanTimes(fn () => true, 1);
     // Generar la miniatura no cuenta como editar: ni cambia la revision ni la fecha de modificacion.
     expect($design->revision)->toBe(1)->and($design->updated_at->equalTo($this->design->updated_at))->toBeTrue();
@@ -169,13 +171,15 @@ test('Miniaturas: si el worker mata el job por tiempo, failed() aplaza la revisi
 test('Miniaturas: al borrar la cuenta se borran sus miniaturas y sus exportaciones del disco', function () {
     $disk = Storage::disk('local');
     $disk->put('studio-thumbnails/'.$this->user->id.'/1-r1.jpg', 'x');
-    $disk->put('studio-exports/'.$this->user->uuid.'/5/uuid/design.pptx', 'x');
+    $disk->put('studio-exports/'.$this->user->id.'/5/uuid/design.pptx', 'x');
+    $disk->put('studio-previews/'.$this->user->id.'/vista.jpg', 'x');
     $other = User::factory()->create();
     $disk->put('studio-thumbnails/'.$other->id.'/1-r1.jpg', 'x');
 
     $this->user->delete();
 
     expect($disk->exists('studio-thumbnails/'.$this->user->id.'/1-r1.jpg'))->toBeFalse()->and($disk->exists('studio-exports/'.$this->user->id.'/5/uuid/design.pptx'))->toBeFalse()
+        ->and($disk->exists('studio-previews/'.$this->user->id.'/vista.jpg'))->toBeFalse()
         ->and($disk->exists('studio-thumbnails/'.$other->id.'/1-r1.jpg'))->toBeTrue();
 });
 

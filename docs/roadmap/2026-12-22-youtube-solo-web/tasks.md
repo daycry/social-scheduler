@@ -12,7 +12,7 @@ verificacion: obligatoria
 |---|---|---|---|
 | Fase 1 — Regla y accesos externos | 3 | 3 | completado |
 | Fase 2 — Salidas automáticas | 3 | 3 | completado |
-| Fase 3 — Textos y cierre | 1 | 2 | en-progreso |
+| Fase 3 — Textos y cierre | 2 | 2 | completado |
 
 ## Fase 1 — Regla y accesos externos
 
@@ -99,12 +99,12 @@ verificacion: obligatoria
 
 ### T-08 — Revisión y suite completa
 
-- **Estado**: en-progreso
-- **Verificación**: revisión independiente con sus correcciones en `tests/Feature/WebOnly`; suite completa del coordinador antes de ellas (6551 pruebas, 9 omitidas) y carpetas afectadas después.
+- **Estado**: completado
+- **Verificación**: revisión independiente con sus correcciones en `tests/Feature/WebOnly`; suite completa sobre la versión final (6570 pruebas de PHP pasadas, 9 omitidas; 1417 de interfaz).
 
 **Criterios de aceptación**
 
 - [x] Con la regla desactivada fallan las pruebas nuevas; con ella, pasan.
 - [x] Revisión independiente hecha y sus hallazgos corregidos.
-- [ ] PR abierta y CI en verde.
-- [ ] Desplegado en producción.
+- [x] PR abierta y CI en verde ([PR 82](https://github.com/daycry/social-scheduler/pull/82)).
+- [x] Desplegado en producción el 2026-12-22: las cifras externas son las de la web menos YouTube y el MCP responde 403 al pedirlo.

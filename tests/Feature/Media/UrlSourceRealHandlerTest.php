@@ -406,9 +406,11 @@ test('G2: una pasada que acaba en 503 suma su tiempo y su pasada; un 503 suelto 
     expect($state['passes'])->toBe(1)->and($state['failed_passes'])->toBe(1)->and($state['download_seconds'])->toBeGreaterThan(0)
         ->and($asset->fresh()->status)->toBe(MediaAsset::STATUS_PENDING);
 
-    // El reintento (que el job hace tras su espera) sigue adelante y la descarga acaba bien.
+    // El reintento (que el job hace tras su espera) sigue adelante y la descarga acaba bien: un 503 por cada tramo de 700 B.
+    // La imagen es aleatoria y la GD de Linux la guarda más grande que la de Windows: las vueltas salen de su tamaño.
     $done = false;
-    for ($i = 0; $i < 30 && ! $done; $i++) {
+    $rounds = 2 * (int) ceil(strlen($GLOBALS['loopback']['bytes']) / 700);
+    for ($i = 0; $i < $rounds && ! $done; $i++) {
         try {
             $done = $importer->run($asset->fresh(), $source);
         } catch (RuntimeException) {

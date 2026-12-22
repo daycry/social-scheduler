@@ -49,14 +49,14 @@ verificacion: obligatoria
 - [x] Sin diferencias visuales no buscadas (208 capturas en escritorio y móvil, en claro y en oscuro; cambian a propósito las casillas, que se unifican).
 - [ ] CI en verde.
 
-### T-04 — Pest 5 y TypeScript 7
+### T-04 — Pest 5, Symfony 8 y PHP 8.4
 
-- **Estado**: borrador
-- **Verificación**: suite completa y comprobación de tipos.
+- **Estado**: en-progreso
+- **Verificación**: suite completa con PHP 8.5: 6607 pruebas, 9 omitidas. TypeScript 7 se descarta: `vue-tsc` 3.4.4 no arranca con él.
 
 **Criterios de aceptación**
 
-- [ ] Mismo número de pruebas que antes del cambio.
+- [x] Mismo número de pruebas que antes del cambio.
 - [ ] CI en verde.
 
 ## Fase 3 — Cierre

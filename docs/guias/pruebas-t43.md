@@ -21,7 +21,7 @@ Usa las dependencias del proyecto y los binarios siguientes:
 
 | Dependencia | Uso | Fuente |
 |---|---|---|
-| PHP ≥ 8.3 y extensión `pdo_sqlite` | Aplicación, CLI de fixtures y BD desechable | `composer.json`, `tests/e2e/roadmap/bootstrap.php` |
+| PHP ≥ 8.4 y extensión `pdo_sqlite` | Aplicación, CLI de fixtures y BD desechable | `composer.json`, `tests/e2e/roadmap/bootstrap.php` |
 | Extensión GD | Imágenes de muestra | `tests/e2e/roadmap/cli.php` |
 | Node 22 y dependencias npm | Playwright y assets | `package.json`, `.github/workflows/ci.yml` |
 | Chromium de Playwright | Navegador de los tres proyectos | `playwright.roadmap.config.ts` |

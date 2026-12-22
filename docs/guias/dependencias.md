@@ -1,13 +1,12 @@
 # Dependencias directas y plan de migraciones
 
-Inventario comprobado el 22 de diciembre de 2026 con `composer outdated`, `npm outdated`, PyPI y las publicaciones de las acciones de GitHub. Todo está en su última versión salvo lo de esta tabla:
-
-| Dependencia | Restricción | Bloqueada | Última |
-|---|---|---|---|
-| `pestphp/pest` · `pestphp/pest-plugin-laravel` | `^4.7` · `^4.1` | rama 4 | 5.5.0 · 5.0.1 (piden PHP 8.4) |
-| `typescript` | `6.0.3` | 6.0.3 | 7.1.2 |
+Inventario comprobado el 22 de diciembre de 2026 con `composer outdated`, `npm outdated`, PyPI y las publicaciones de las acciones de GitHub. Todas las dependencias directas están en su última versión salvo `typescript`, que se queda en la 6.0.3 aunque existe la 7.1.2: `vue-tsc` no arranca con ella y las pruebas de Node usan una API de `typescript` que la 7 ya no ofrece. Se podrá subir cuando `vue-tsc` declare compatibilidad con la 7.
 
 El progreso está en el [ledger](../roadmap/2026-12-22-dependencias/tasks.md).
+
+## PHP
+
+El mínimo es PHP 8.4: lo exigen Pest 5 y Symfony 8. Producción y CI usan la 8.5. `composer install` falla con una versión anterior.
 
 ## Passkeys y WebAuthn
 

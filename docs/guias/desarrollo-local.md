@@ -4,7 +4,7 @@ Entorno verificado: Laragon con MySQL 8.4.3, host `https://metricool.test`.
 
 ## Requisitos
 
-- PHP >= 8.3, Composer 2, Node 22.
+- PHP >= 8.4, Composer 2, Node 22.
 - MySQL >= 8.0 o MariaDB >= 10.6.
 - `ffprobe` (ffmpeg) en el PATH si vas a subir vídeos.
 

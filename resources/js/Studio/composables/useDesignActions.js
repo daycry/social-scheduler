@@ -64,7 +64,7 @@ export function useDesignActions({ error, busy }) {
         if (busy.value) return;
         const confirmed = await ask({
             title: 'Eliminar para siempre',
-            message: `«${design.name}» se eliminará con su historial de versiones, comentarios, enlaces, accesos compartidos y descargas, y se cancelarán sus exportaciones en curso. Se conservan los archivos de Recursos, las publicaciones y los lotes creados con él. No se puede deshacer.`,
+            message: `«${design.name}» se eliminará con su historial de versiones, comentarios, enlaces, accesos compartidos y descargas, y se cancelarán sus exportaciones en curso. Las personas invitadas pierden también el acceso a las copias que hicieron de él, que siguen siendo tuyas. Se conservan los archivos de Recursos, las publicaciones y los lotes creados con él. No se puede deshacer.`,
             confirmLabel: 'Eliminar para siempre',
         });
         if (!confirmed) return;

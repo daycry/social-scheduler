@@ -48,10 +48,12 @@ class RenderStudioPreview implements ShouldQueue
 
         $disk = Storage::disk('local');
         $directory = null;
+        $designId = null;
         try {
             $user = User::find($this->userId) ?? throw new StudioRenderFailure('El usuario de la vista previa ya no existe.');
             $source = $this->source;
             if (isset($source['design_id'])) {
+                $designId = $source['design_id'];
                 $design = Design::withoutUserScope()->find($source['design_id']) ?? throw new StudioRenderFailure('Diseño no encontrado.');
                 $owner = $collab->authorize($user, $design, 'view');
                 $brand = Brand::ownedBy($owner)->find($design->brand_id) ?? throw new StudioRenderFailure('Marca no encontrada.');
@@ -60,11 +62,13 @@ class RenderStudioPreview implements ShouldQueue
                 $result = $renderer->page($owner, $brand, $document, $source['page_id'], $source['max_side'], $directory);
             } else {
                 $export = DesignExport::ownedBy($user)->find($source['export_id']) ?? throw new StudioRenderFailure('Exportación no encontrada.');
+                $designId = $export->design_id;
+                $owner = $user;
                 $asset = $preview->asset($user, $export, $source['at_ms']);
                 $directory = $files->folder($user);
                 $result = $renderer->export($asset, $export->format, $source['at_ms'], $source['max_side'], $directory);
             }
-            $result['path'] = $files->keep($this->userId, $result['path']);
+            $result['path'] = $files->keep($owner->id, $designId, $result['path']);
         } catch (ValidationException $e) {
             $result = ['validation' => $e->errors()];
         } catch (StudioRenderFailure $e) {
@@ -77,8 +81,10 @@ class RenderStudioPreview implements ShouldQueue
             }
         }
 
-        if (! $preview->complete($this, $result) && isset($result['path'])) {
-            $disk->delete($result['path']); // otro intento lo ha sustituido
+        // Otro intento lo ha sustituido, o el diseño se eliminó mientras se dibujaba.
+        $current = $preview->complete($this, $result);
+        if (isset($result['path']) && (! $current || ! Design::withoutUserScope()->withTrashed()->whereKey($designId)->exists())) {
+            $disk->delete($result['path']);
         }
     }
 

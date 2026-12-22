@@ -2,6 +2,7 @@
 
 use App\Jobs\Studio\RenderStudioPreview;
 use App\Models\Brand;
+use App\Models\Studio\Design;
 use App\Models\Studio\DesignExport;
 use App\Models\Studio\DesignRevision;
 use App\Models\Studio\StudioFont;
@@ -10,6 +11,7 @@ use App\Services\Studio\StudioCollab;
 use App\Services\Studio\StudioFonts;
 use App\Services\Studio\StudioService;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
@@ -257,14 +259,30 @@ test('una vista previa reciente cuyo archivo falta se vuelve a generar', functio
     Process::assertRanTimes(fn () => true, 2);
 });
 
+test('un render sustituido o cuyo diseño se eliminó no deja su imagen', function (Closure $meanwhile) {
+    Queue::fake();
+    config(['studio.preview_wait_ms' => 10]);
+    $this->callTool($this->key, 'preview_design', ['design_id' => $this->design->uuid]);
+    $job = Queue::pushed(RenderStudioPreview::class)->sole();
+    fakeDesignPreviewRender('cover', '#ffffff', before: fn () => $meanwhile($job, $this->design));
+
+    app()->call([$job, 'handle']);
+
+    Process::assertRanTimes(fn () => true, 1);
+    expect(Storage::disk('local')->allFiles())->toBe([]);
+})->with([
+    'sustituido' => fn (RenderStudioPreview $job) => Cache::put('studio:preview:pending:'.$job->userId, ['attempt' => 'otro', 'fingerprint' => 'otra', 'started' => false], 60),
+    'eliminado' => fn (RenderStudioPreview $job, Design $design) => $design->forceDelete(),
+]);
+
 test('studio:prune-previews borra los restos de un corte y las vistas previas caducadas', function () {
     $disk = Storage::disk('local');
     $root = 'studio-previews/'.$this->user->id.'/';
     $files = [
         'carpeta huérfana' => [$root.'14b38579-63e6-4d3e-860f-d26047743b91/partial.jpg', 3700, false],
         'carpeta en curso' => [$root.'894e15fd-1361-4ba0-bcf4-8ef4430ff042/partial.jpg', 60, true],
-        'imagen caducada' => [$root.'5f0c8a7e-7a53-4c39-9c0b-1c0f8d3f2f11.jpg', 1000, false],
-        'imagen vigente' => [$root.'7d1b6c52-0f4e-4f35-8a9d-2f6a5b1c9e22.webp', 500, true],
+        'imagen caducada' => [$root.'12-5f0c8a7e-7a53-4c39-9c0b-1c0f8d3f2f11.jpg', 1000, false],
+        'imagen vigente' => [$root.'12-7d1b6c52-0f4e-4f35-8a9d-2f6a5b1c9e22.webp', 500, true],
         'archivo ajeno' => [$root.'nota.txt', 9000, true],
     ];
     foreach ($files as [$path, $age]) {
@@ -288,9 +306,10 @@ test('una llamada no retiene la petición más de diez segundos', function () {
     expect(config('studio.preview_wait_ms'))->toBeLessThanOrEqual(10_000);
 });
 
-function fakeDesignPreviewRender(string $pageId, string $background, int $padding = 0): void
+function fakeDesignPreviewRender(string $pageId, string $background, int $padding = 0, ?Closure $before = null): void
 {
-    Process::fake(function ($process) use ($pageId, $background, $padding) {
+    Process::fake(function ($process) use ($pageId, $background, $padding, $before) {
+        $before === null || $before();
         $input = json_decode($process->input, true, flags: JSON_THROW_ON_ERROR);
         $page = collect($input['document']['pages'])->firstWhere('id', $pageId);
         expect($input['pageIds'])->toBe([$pageId])->and($page['background'])->toBe($background)

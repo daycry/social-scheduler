@@ -83,7 +83,7 @@ El listado muestra el total de diseños que coinciden con los filtros actuales. 
 
 Cada diseño del listado muestra su primera página reducida (480 px en el lado mayor, JPEG). `StudioThumbnails` la genera **bajo demanda**: al listar, un diseño sin miniatura vigente encola `RenderStudioThumbnail` en la cola `studio` (único por diseño, como mucho 12 por listado) y el listado enseña el hueco con el nombre hasta que está lista (cada fila trae `thumbnail_status`: `ready`, `pending`, `failed` u `off`, y solo se recarga unas pocas veces mientras haya alguna `pending`). La miniatura se **cachea por revisión** (`studio_designs.thumbnail_path` y `thumbnail_revision`) y editar la **invalida** sin renderizar nada: el autoguardado no espera a Chromium. Generarla no cambia `revision` ni `updated_at`, un render fallido (o un job que el worker mata por tiempo: `failed()`) aplaza esa revisión 10 minutos y la anterior se borra al regenerar. Al borrar la cuenta se borran del disco las miniaturas, las vistas previas y las exportaciones renderizadas del usuario. Se sirve con una URL firmada temporal (`studio/thumbnails/{design}/{owner}`, misma política que las descargas). `STUDIO_THUMBNAILS=false` las desactiva (sin Chromium en el servidor) y la papelera no las genera. Requiere el worker de `studio` y Chromium (CS-M-08).
 
-Miniaturas y vistas previas trabajan en `studio-previews/{usuario}` (`StudioPreviewFiles`), fuera de las exportaciones. Cada trabajo borra su carpeta al terminar. Si el worker se corta, `studio:prune-previews` la borra pasada una hora, junto con las vistas previas de `preview_design`, que duran diez minutos. Las carpetas de exportación sin dueño las borra `studio:prune-exports` a las 24 horas.
+Miniaturas y vistas previas trabajan en `studio-previews/{propietario}` (`StudioPreviewFiles`), fuera de las exportaciones. Cada trabajo borra su carpeta al terminar. Si el worker se corta, `studio:prune-previews` la borra pasada una hora, junto con las vistas previas de `preview_design`, que duran diez minutos, y con las miniaturas que ya no usa ningún diseño. Las carpetas de exportación sin dueño las borra `studio:prune-exports` a las 24 horas.
 
 ## Papelera de diseños
 
@@ -91,9 +91,15 @@ Miniaturas y vistas previas trabajan en `studio-previews/{usuario}` (`StudioPrev
 
 | Se elimina | Se conserva |
 |---|---|
-| Documento, revisiones, comentarios, enlaces, accesos compartidos, miniatura y descargas | Archivos de Recursos, publicaciones hechas con él, copias y lotes |
+| Documento, revisiones, comentarios, enlaces, accesos compartidos, miniatura, vistas previas y descargas | Archivos de Recursos, publicaciones hechas con él, copias y lotes |
+
+**Invitados.** Eliminar un diseño equivale a retirar el acceso a todos sus invitados: también pierden las copias que sacaron de él y las copias de esas copias (`StudioCollab::withdraw`, el mismo camino que «Retirar acceso»). Las copias siguen en la cuenta del propietario, que puede volver a compartirlas.
 
 Una exportación en curso se cancela y no deja archivos. Un PPTX, PDF, SVG o ZIP que solo existía como descarga se pierde. Un lote sigue con la copia del documento que guardó al crearse; si estaba exportando el diseño eliminado, esa fila falla con el motivo y al reintentarla se crea otro diseño.
+
+**Archivos que no se dejan borrar.** Quedan en el registro (`studio.removal_files_left`) y los recogen `studio:prune-previews` (miniaturas y vistas previas) y `studio:prune-exports` (descargas).
+
+**Orden de bloqueo.** Eliminar, exportar y avanzar un lote bloquean primero al usuario y después el diseño. Guardar, archivar, compartir y retirar acceso empiezan por el diseño, y MySQL bloquea también al usuario al comprobar la clave ajena. Por eso esas transacciones se reintentan hasta tres veces ante un interbloqueo.
 
 ## Carpetas (T-33)
 

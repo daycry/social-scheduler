@@ -308,7 +308,7 @@ curl --fail -X POST "$BASE/api/v1/designs/$DESIGN_ID/restore" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
-`DELETE /api/v1/designs/{id}/permanent` elimina para siempre un diseño propio que ya está en la papelera, con sus revisiones, comentarios, enlaces, accesos, miniatura y descargas. Las exportaciones en curso se cancelan. Los archivos de Recursos, las publicaciones y los lotes se conservan. No se puede deshacer. En MCP es `manage_design` con `action: "delete_forever"` y `confirm: true`, que se envía solo tras la confirmación de una persona; sin él no se borra nada.
+`DELETE /api/v1/designs/{id}/permanent` elimina para siempre un diseño propio que ya está en la papelera, con sus revisiones, comentarios, enlaces, accesos (también los de las copias que hicieron sus invitados), miniatura y descargas. Las exportaciones en curso se cancelan. Los archivos de Recursos, las publicaciones y los lotes se conservan. No se puede deshacer. En MCP es `manage_design` con `action: "delete_forever"` y `confirm: true`, que se envía solo tras la confirmación de una persona; sin él no se borra nada.
 
 Las carpetas están aisladas por marca y usuario. Crear una devuelve `{"folder":{...}}`; el listado devuelve `{"folders":[...]}`. Asigna su ID mediante `folder_id` al crear un diseño; actualizar un diseño ignora `folder_id` (guardar nunca cambia la carpeta) y para cambiarla se usa `PATCH /api/v1/designs/{id}/folder` con `folder_id` (o `null` para «Sin carpeta»). `PATCH /api/v1/design-folders/{id}` renombra. Eliminar una carpeta pasa sus diseños, activos y archivados, a «Sin carpeta» (la respuesta trae `designs_moved`), sin borrar documentos, revisiones o exportaciones; los números de revisión se conservan.
 

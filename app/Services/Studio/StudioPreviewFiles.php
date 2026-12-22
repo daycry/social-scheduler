@@ -2,13 +2,14 @@
 
 namespace App\Services\Studio;
 
+use App\Models\Studio\Design;
 use App\Models\User;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
  * Archivos temporales de `studio-previews/{usuario}`, en el disco privado: una carpeta por render de vista previa o miniatura, que su trabajo
- * borra al terminar, y las vistas previas ya hechas, que se entregan durante diez minutos.
+ * borra al terminar, y las vistas previas ya hechas (`{diseño}-{uuid}`), que se entregan durante diez minutos. La carpeta es la del propietario.
  */
 final class StudioPreviewFiles
 {
@@ -28,15 +29,25 @@ final class StudioPreviewFiles
     }
 
     /** Conserva la imagen de un render fuera de su carpeta de trabajo. */
-    public function keep(int $userId, string $source): string
+    public function keep(int $ownerId, int $designId, string $source): string
     {
-        $path = self::ROOT.'/'.$userId.'/'.Str::uuid().'.'.pathinfo($source, PATHINFO_EXTENSION);
+        $path = self::ROOT.'/'.$ownerId.'/'.$designId.'-'.Str::uuid().'.'.pathinfo($source, PATHINFO_EXTENSION);
         if (! Storage::disk('local')->move($source, $path)) {
             throw new StudioRenderFailure('No se pudo guardar la vista previa.');
         }
         touch(Storage::disk('local')->path($path));
 
         return $path;
+    }
+
+    /**
+     * Vistas previas de un diseño que aún no han caducado.
+     *
+     * @return list<string>
+     */
+    public function of(Design $design): array
+    {
+        return array_values(array_filter(Storage::disk('local')->files(self::ROOT.'/'.$design->user_id), fn (string $file) => str_starts_with(basename($file), $design->id.'-')));
     }
 
     /** Borra las carpetas que dejó un corte del worker y las imágenes caducadas. */
@@ -49,7 +60,7 @@ final class StudioPreviewFiles
                 $removed += (int) (Str::isUuid(basename($folder)) && $this->olderThan($folder, self::FOLDER_MAX_AGE) && $disk->deleteDirectory($folder));
             }
             foreach ($disk->files($owner) as $file) {
-                $removed += (int) (Str::isUuid(pathinfo($file, PATHINFO_FILENAME)) && $this->olderThan($file, self::FILE_MAX_AGE) && $disk->delete($file));
+                $removed += (int) (Str::isUuid(Str::after(pathinfo($file, PATHINFO_FILENAME), '-')) && $this->olderThan($file, self::FILE_MAX_AGE) && $disk->delete($file));
             }
         }
 

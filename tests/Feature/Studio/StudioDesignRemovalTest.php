@@ -11,6 +11,7 @@ use App\Models\Studio\DesignLink;
 use App\Models\Studio\DesignRevision;
 use App\Models\Studio\DesignShare;
 use App\Models\Studio\StudioAsset;
+use App\Models\Studio\StudioAvLease;
 use App\Models\Studio\StudioAvWorkspace;
 use App\Models\Studio\StudioBulkItem;
 use App\Models\Studio\StudioBulkRun;
@@ -18,10 +19,13 @@ use App\Models\User;
 use App\Services\Studio\Bulk\BulkProcessor;
 use App\Services\Studio\StudioAvCleanup;
 use App\Services\Studio\StudioAvLifecycle;
+use App\Services\Studio\StudioPreviewFiles;
 use App\Services\Studio\StudioRenderer;
 use App\Services\Studio\StudioService;
 use App\Services\Studio\StudioThumbnails;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -128,8 +132,8 @@ test('el MCP no borra nada sin confirm: true ni fuera de la papelera', function 
         ->and(Design::withoutUserScope()->withTrashed()->whereKey($this->design->id)->exists())->toBeFalse();
 });
 
-test('una imagen que se estaba exportando al eliminar el diseño no deja archivos ni avisos', function (string $moment) {
-    $export = ($this->export)();
+test('una exportación en curso al eliminar el diseño no deja archivos ni avisos', function (string $format, string $moment) {
+    $export = ($this->export)(['format' => $format]);
     $removed = false;
     $remove = function () use (&$removed): void {
         if (! $removed) {
@@ -138,15 +142,16 @@ test('una imagen que se estaba exportando al eliminar el diseño no deja archivo
             ($this->remove)()->assertOk();
         }
     };
-    Process::fake(function ($process) use ($moment, $remove) {
-        $image = imagecreatetruecolor(100, 80);
-        imagepng($image, $process->command[2].DIRECTORY_SEPARATOR.'page-001.png');
-        imagedestroy($image);
+    Process::fake(function ($process) use ($format, $moment, $remove) {
         if ($moment === 'dibujando') {
             $remove();
         }
+        // El borrado se llevó la carpeta y Chromium termina de escribir después: solo la fila que falta lo delata.
+        File::ensureDirectoryExists($process->command[2]);
+        $file = $process->command[2].DIRECTORY_SEPARATOR.'page-001.'.$format;
+        $format === 'png' ? imagepng(imagecreatetruecolor(100, 80), $file) : file_put_contents($file, '%PDF');
 
-        return Process::result(output: '{"files":[{"name":"page-001.png","mime":"image/png"}]}');
+        return Process::result(output: json_encode(['files' => [['name' => 'page-001.'.$format, 'mime' => $format === 'png' ? 'image/png' : 'application/pdf']]]));
     });
     MediaAsset::updated(fn (MediaAsset $media) => $moment === 'guardando' && $media->isReady() ? $remove() : null);
 
@@ -155,7 +160,7 @@ test('una imagen que se estaba exportando al eliminar el diseño no deja archivo
     expect($removed)->toBeTrue()->and(MediaAsset::query()->pluck('id')->all())->toBe([$this->photo->id])
         ->and(Storage::disk('local')->allFiles('studio-exports'))->toBe([])
         ->and($this->user->notifications()->count())->toBe(0);
-})->with(['dibujando', 'guardando']);
+})->with([['png', 'dibujando'], ['png', 'guardando'], ['pdf', 'dibujando']]);
 
 test('un vídeo en curso se cancela y su espacio de trabajo queda para la limpieza', function () {
     $document = ['schema_version' => 2, 'width' => 100, 'height' => 80, 'timeline' => ['fps' => 12, 'audio_tracks' => []],
@@ -163,11 +168,21 @@ test('un vídeo en curso se cancela y su espacio de trabajo queda para la limpie
     $this->design = app(StudioService::class)->create($this->user, $this->brand, ['name' => 'Vídeo', 'document' => $document]);
     $export = app(StudioAvLifecycle::class)->initialize($this->user, ($this->export)(['format' => 'mp4']));
     $workspace = StudioAvWorkspace::withoutUserScope()->where('export_id', $export->id)->sole();
+    // El proceso nativo está trabajando: tiene su turno y su manifiesto, y se detiene al ver el fichero `.cancel`.
+    $state = $export->fresh()->render_state;
+    $lease = StudioAvLease::query()->forceCreate(['id' => (string) Str::uuid(), 'workspace_id' => $workspace->id, 'generation' => $state['generation'],
+        'phase' => 'plan', 'item' => 0, 'category' => 'none', 'status' => 'running', 'expires_at' => now()->addMinutes(3)]);
+    $export->forceFill(['status' => 'processing', 'render_state' => ['lease' => $lease->id] + $state])->save();
+    $signal = 'studio-exports/'.$this->user->id.'/'.$export->id.'/'.$workspace->uuid.'/work/'.$lease->id;
+    Storage::disk('local')->put($signal.'.json', '{}');
     $this->design->delete();
 
     ($this->remove)()->assertOk();
 
-    expect(DesignExport::withoutUserScope()->whereKey($export->id)->exists())->toBeFalse();
+    Storage::disk('local')->assertExists($signal.'.cancel');
+    expect(DesignExport::withoutUserScope()->whereKey($export->id)->exists())->toBeFalse()
+        ->and($lease->fresh()->status)->toBe('abandoned');
+    Storage::disk('local')->delete([$signal.'.json', $signal.'.cancel']);
     $this->travel(10)->minutes();
     expect(app(StudioAvCleanup::class)->orphan($workspace->id))->toBeTrue()->and($workspace->fresh())->toBeNull();
 });
@@ -201,18 +216,73 @@ test('un lote sigue con su copia del diseño de origen, y la fila que pierde su 
     expect($item->fresh())->status->toBe('ready')->design_id->not->toBeNull();
 });
 
-test('retirar el acceso al original sigue alcanzando a las copias de una copia eliminada', function () {
-    $guest = User::factory()->create();
-    $this->actingAs($this->user)->postJson(route('studio.shares.store', $this->design), ['email' => $guest->email, 'role' => 'editor'])->assertSuccessful();
+test('eliminar un diseño retira a sus invitados también de las copias que sacaron de él', function () {
+    [$guest, $other] = User::factory()->count(2)->create();
+    foreach ([$guest, $other] as $person) {
+        $this->actingAs($this->user)->postJson(route('studio.shares.store', $this->design), ['email' => $person->email, 'role' => 'editor'])->assertSuccessful();
+    }
     $copy = app(StudioService::class)->saveCopy($guest, $this->design, []);
-    $copyOfCopy = app(StudioService::class)->saveCopy($guest, $copy, []);
+    $nested = app(StudioService::class)->saveCopy($guest, $copy, []);
+    $foreign = app(StudioService::class)->saveCopy($other, $this->design, []);
+    $unrelated = app(StudioService::class)->create($this->user, $this->brand, ['name' => 'Aparte', 'document' => $this->document]);
+    DesignShare::query()->create(['design_id' => $unrelated->id, 'owner_id' => $this->user->id, 'user_id' => $guest->id, 'role' => 'editor']);
+
+    // Eliminar una copia alcanza a lo que salió de ella y deja el resto.
     $copy->delete();
     ($this->remove)($copy)->assertOk();
-    expect($copyOfCopy->fresh()->copied_from_id)->toBe($this->design->id);
+    $this->actingAs($guest)->getJson(route('studio.designs.edit', $nested))->assertNotFound();
+    expect(DesignShare::query()->orderBy('design_id')->pluck('user_id', 'design_id')->all())->toHaveKeys([$this->design->id, $foreign->id, $unrelated->id])->toHaveCount(3);
 
-    $share = DesignShare::query()->where('design_id', $this->design->id)->sole();
-    $this->actingAs($this->user)->deleteJson(route('studio.shares.destroy', [$this->design, $share->uuid]))->assertSuccessful();
-    expect(DesignShare::query()->where('user_id', $guest->id)->count())->toBe(0);
+    $again = app(StudioService::class)->saveCopy($guest, $this->design, []);
+    $again->delete(); // también las archivadas: restaurarla no devuelve el acceso
+    $this->design->delete();
+    ($this->remove)()->assertOk();
+
+    expect(DesignShare::query()->pluck('design_id')->all())->toBe([$unrelated->id])
+        ->and(Design::withoutUserScope()->withTrashed()->whereKey([$nested->id, $foreign->id, $again->id])->count())->toBe(3);
+});
+
+test('eliminar un diseño borra sus vistas previas y no las de otros', function () {
+    $files = app(StudioPreviewFiles::class);
+    $keep = function (int $designId) use ($files): string {
+        Storage::disk('local')->put($source = $files->folder($this->user).'/page-001.jpg', 'jpg');
+
+        return $files->keep($this->user->id, $designId, $source);
+    };
+    $own = [$keep($this->design->id), $keep($this->design->id)];
+    $others = [$keep($this->design->id + 1), $keep((int) ($this->design->id.'0'))];
+    $this->design->delete();
+
+    ($this->remove)()->assertOk();
+
+    Storage::disk('local')->assertMissing($own)->assertExists($others);
+});
+
+test('una miniatura que el disco no deja borrar queda en el registro y la recoge la limpieza', function () {
+    $disk = Storage::disk('local');
+    $thumbnail = 'studio-thumbnails/'.$this->user->id.'/'.$this->design->id.'-r1.jpg';
+    $kept = app(StudioService::class)->create($this->user, $this->brand, ['name' => 'Otro', 'document' => $this->document]);
+    $current = 'studio-thumbnails/'.$this->user->id.'/'.$kept->id.'-r2.jpg';
+    $replaced = 'studio-thumbnails/'.$this->user->id.'/'.$kept->id.'-r1.jpg';
+    foreach ([$thumbnail, $current, $replaced] as $file) {
+        $disk->put($file, 'jpg');
+    }
+    DB::table('studio_designs')->where('id', $this->design->id)->update(['thumbnail_path' => $thumbnail]);
+    DB::table('studio_designs')->where('id', $kept->id)->update(['thumbnail_path' => $current]);
+    $this->design->delete();
+    $log = Log::spy();
+    $broken = Mockery::mock($disk);
+    $broken->shouldReceive('delete')->andReturnFalse();
+    Storage::set('local', $broken);
+    ($this->remove)()->assertOk();
+    Storage::set('local', $disk);
+    $log->shouldHaveReceived('warning')->once()->with('studio.removal_files_left', ['design' => $this->design->id, 'paths' => [$thumbnail]]);
+
+    $this->artisan('studio:prune-previews')->assertSuccessful();
+    $disk->assertExists([$thumbnail, $current, $replaced]); // puede ser de un trabajo que aún no ha guardado su ruta
+    $this->travel(2)->hours();
+    $this->artisan('studio:prune-previews')->assertSuccessful();
+    $disk->assertMissing([$thumbnail, $replaced])->assertExists($current);
 });
 
 test('una miniatura que se estaba dibujando al eliminar el diseño no deja su archivo', function () {

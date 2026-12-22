@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\HasPublicUuid;
 use App\Services\Studio\StudioPreviewFiles;
+use App\Services\Studio\StudioThumbnails;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -39,7 +40,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         });
         // Los ficheros del estudio de la cuenta (miniaturas, vistas previas y exportaciones renderizadas) no cuelgan de ninguna FK: se borran con ella.
         static::deleted(function (self $user) {
-            foreach (['studio-thumbnails', StudioPreviewFiles::ROOT, 'studio-exports'] as $directory) {
+            foreach ([StudioThumbnails::ROOT, StudioPreviewFiles::ROOT, 'studio-exports'] as $directory) {
                 Storage::disk('local')->deleteDirectory($directory.'/'.$user->id);
             }
             // Los ZIP de la exportacion completa viven en su propio disco privado.

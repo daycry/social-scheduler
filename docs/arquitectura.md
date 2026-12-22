@@ -75,7 +75,7 @@ Las transiciones válidas están en `App\Enums\PostStatus::allowedNext()`. `publ
 | `refresh-post-metrics` | `15 */6 * * *` (`SOCIAL_ANALYTICS_REFRESH_HOURS`) | Métricas de publicaciones recientes |
 | `reports:prune` | diaria 04:10 | Purga informes pasada la retención |
 | `studio:prune-exports` | diaria 04:20 | Borra las descargas caducadas del Estudio y las carpetas de trabajo sin dueño |
-| `studio:prune-previews` | cada hora | Borra las vistas previas caducadas del Estudio y las carpetas de vistas previas y miniaturas que dejó un corte del worker |
+| `studio:prune-previews` | cada hora | Borra las vistas previas caducadas del Estudio, las miniaturas que ya no usa ningún diseño y las carpetas que dejó un corte del worker |
 | `queue:prune-failed` | diaria | Elimina jobs fallidos de más de 720 h |
 
 ## Colas

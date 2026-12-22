@@ -14,6 +14,7 @@ test('un diseño de la papelera se elimina para siempre tras confirmar qué se p
         await options.click();
         await page.getByRole('button', { name: 'Eliminar para siempre', exact: true }).click();
         const dialog = page.getByRole('alertdialog', { name: 'Eliminar para siempre', exact: true });
+        await expect(dialog).toContainText('pierden también el acceso a las copias que hicieron de él');
         await expect(dialog).toContainText('historial de versiones, comentarios, enlaces, accesos compartidos y descargas');
         await expect(dialog).toContainText('Se conservan los archivos de Recursos, las publicaciones y los lotes');
         await expectNoOverflow(page);

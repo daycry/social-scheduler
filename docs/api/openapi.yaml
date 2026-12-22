@@ -517,7 +517,7 @@ paths:
       - $ref: '#/components/parameters/Design'
     delete:
       operationId: deleteStudioDesignForever
-      description: Requiere designs:write. Elimina para siempre un diseño propio de la papelera, con sus revisiones, comentarios, enlaces, accesos, miniatura y descargas, y cancela sus exportaciones en curso. Conserva los archivos de Recursos, las publicaciones y los lotes. No se puede deshacer.
+      description: Requiere designs:write. Elimina para siempre un diseño propio de la papelera, con sus revisiones, comentarios, enlaces, accesos (también los de las copias que hicieron sus invitados), miniatura y descargas, y cancela sus exportaciones en curso. Conserva los archivos de Recursos, las publicaciones y los lotes. No se puede deshacer.
       responses:
         '200':
           description: Diseño eliminado

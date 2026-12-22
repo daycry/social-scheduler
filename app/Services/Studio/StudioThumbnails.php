@@ -21,6 +21,8 @@ use Illuminate\Support\Facades\URL;
  */
 class StudioThumbnails
 {
+    public const ROOT = 'studio-thumbnails';
+
     public const MAX_SIDE = 480;
 
     /** Disenos sin miniatura que un listado encola como mucho (el resto se encola en visitas siguientes). */
@@ -92,7 +94,7 @@ class StudioThumbnails
             return;
         }
         $disk = Storage::disk('local');
-        $directory = 'studio-thumbnails/'.$design->user_id;
+        $directory = self::ROOT.'/'.$design->user_id;
         $user = User::find($design->user_id);
         if ($user === null) {
             return;
@@ -125,6 +127,25 @@ class StudioThumbnails
         } finally {
             $disk->deleteDirectory($work);
         }
+    }
+
+    /** Borra las miniaturas que ningún diseño usa: las que el disco no dejó borrar y las de un trabajo que se cortó sin guardar su ruta. */
+    public function prune(): int
+    {
+        $disk = Storage::disk('local');
+        $limit = now()->subHour()->getTimestamp();
+        $removed = 0;
+        foreach ($disk->directories(self::ROOT) as $owner) {
+            foreach (array_chunk($disk->files($owner), 500) as $files) {
+                $designs = array_filter(array_map(fn (string $file) => preg_match('/^(\d+)-r\d+\.jpg$/D', basename($file), $match) ? (int) $match[1] : null, array_combine($files, $files)));
+                $used = DB::table('studio_designs')->whereIn('id', array_unique($designs))->pluck('thumbnail_path')->flip();
+                foreach (array_keys($designs) as $file) {
+                    $removed += (int) (! $used->has($file) && @filemtime($disk->path($file)) < $limit && $disk->delete($file));
+                }
+            }
+        }
+
+        return $removed;
     }
 
     /** Aplaza la revision actual del diseno unos minutos tras un fallo (render, timeout o kill del worker). */

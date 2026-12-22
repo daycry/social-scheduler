@@ -1,0 +1,72 @@
+---
+verificacion: obligatoria
+---
+
+# Librerías a su última versión
+
+> Ledger canónico del [plan](./improvement-plan.md).
+
+## Resumen de progreso
+
+| Fase | Completadas | Total | Estado |
+|---|---|---|---|
+| Fase 1 — Lote compatible | 0 | 1 | en-progreso |
+| Fase 2 — Saltos mayores | 0 | 3 | borrador |
+| Fase 3 — Cierre | 0 | 1 | borrador |
+
+## Fase 1 — Lote compatible
+
+### T-01 — PHP, JavaScript, Python y acciones de CI
+
+- **Estado**: en-progreso
+- **Verificación**: suite completa de Pest y Node, tipos, lint, formato, compilación y pruebas del runtime de Python con las versiones nuevas.
+
+**Criterios de aceptación**
+
+- [x] Sin avisos de seguridad y sin excepciones en `composer audit`.
+- [x] Los rechazos de passkeys conservan su causa en la auditoría.
+- [ ] CI en verde.
+
+## Fase 2 — Saltos mayores
+
+### T-02 — Inertia 3
+
+- **Estado**: borrador
+- **Verificación**: pruebas de Node con Inertia real, Pest y Playwright.
+
+**Criterios de aceptación**
+
+- [ ] Los fallos de servidor, los cortes de red y los sondeos silenciosos se comportan como antes.
+- [ ] CI en verde.
+
+### T-03 — Tailwind 4
+
+- **Estado**: borrador
+- **Verificación**: comparación de capturas antes y después en escritorio y móvil, en claro y en oscuro.
+
+**Criterios de aceptación**
+
+- [ ] Sin diferencias visuales no buscadas.
+- [ ] CI en verde.
+
+### T-04 — Pest 5 y TypeScript 7
+
+- **Estado**: borrador
+- **Verificación**: suite completa y comprobación de tipos.
+
+**Criterios de aceptación**
+
+- [ ] Mismo número de pruebas que antes del cambio.
+- [ ] CI en verde.
+
+## Fase 3 — Cierre
+
+### T-05 — Revisión independiente y despliegue
+
+- **Estado**: borrador
+- **Verificación**: pendiente.
+
+**Criterios de aceptación**
+
+- [ ] Revisión independiente hecha y sus hallazgos corregidos.
+- [ ] Desplegado en producción con el visto bueno del usuario.

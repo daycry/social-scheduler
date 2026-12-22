@@ -26,10 +26,10 @@ El `composer require --dry-run` sobre el lock real (`laravel/framework` v13.37.0
 - 8 códigos de recuperación guardados con hash.
 - Se rota `remember_token` al activar el 2FA.
 
-**Las passkeys usan `laravel/passkeys` ~0.2.1 sin sus rutas:**
+**Las passkeys usan `laravel/passkeys` ~0.3.1 sin sus rutas:**
 
 - Se llama a `Passkeys::ignoreRoutes()`. Las rutas son propias, en `routes/auth.php`, con limitadores por IP (`passkey-login-options` 30/min y `passkey-login` 10/min) o por usuario (`passkey-manage` 20/min) y 404 ante una passkey ajena.
-- Las rutas propias llaman a las Actions del paquete a través de `App\Services\Passkeys\PasskeyGateway`, que es el único punto de contacto con el paquete.
+- Las rutas propias llaman a las Actions del paquete a través de `App\Services\Passkeys\PasskeyGateway`, que es el único punto de contacto con el paquete. `VerifyAssertion` y `StoreAttestation` sustituyen el paso que valida, porque desde la 0.3 el paquete oculta la causa del rechazo y la auditoría la necesita.
 - El cliente es `@laravel/passkeys/vue`.
 
 **El RP ID y los orígenes salen de `WEBAUTHN_RP_ID` / `WEBAUTHN_ORIGINS`.** Si no se definen, se usa `APP_URL`. El nombre del RP es el propio RP ID: no existe `WEBAUTHN_RP_NAME`. El `user_handle_secret` se fija con `PASSKEYS_USER_HANDLE_SECRET`.

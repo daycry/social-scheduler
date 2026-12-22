@@ -28,7 +28,7 @@ use Webauthn\PublicKeyCredentialRequestOptions;
  * Unico punto de contacto con `laravel/passkeys` (y, por debajo, con `web-auth/webauthn-lib`). Lo demas de la app
  * (controladores, listeners de auditoria) habla con este gateway y no importa nada del paquete.
  *
- * Version del paquete: `laravel/passkeys` ~0.2.1 (pre-1.0, fijada en composer.json) sobre `webauthn-lib` 5.3.x.
+ * Version del paquete: `laravel/passkeys` ~0.3.1 (pre-1.0, fijada en composer.json) sobre `webauthn-lib` 5.3.x.
  * Regla del ADR-003: al subir de version hay que releer las Actions (firmas, esquema de `credential`, eventos) y
  * volver a pasar `PasskeyGatewayTest` y `PasskeyCeremonyTest`; un 0.x puede romper la API sin avisar.
  *

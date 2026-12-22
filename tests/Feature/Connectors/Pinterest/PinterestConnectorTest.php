@@ -95,7 +95,7 @@ test('sin permiso de tableros la cuenta se conecta igualmente', function () {
 
 test('errores del canje: legible, y un refresh invalido pide reconectar', function () {
     Http::fake(['api.pinterest.com/v5/oauth/token' => Http::response(['message' => 'Invalid redirect uri'], 400)]);
-    expect(fn () => $this->connector->exchangeCode('MAL', 'https://app.test/cb'))->toThrow(ConnectorException::class, 'Pinterest rechazo la conexion');
+    expect(fn () => $this->connector->exchangeCode('MAL', 'https://app.test/cb'))->toThrow(ConnectorException::class, 'Pinterest rechazó la conexión');
 });
 
 test('refresh canjea el refresh_token y guarda el nuevo', function () {

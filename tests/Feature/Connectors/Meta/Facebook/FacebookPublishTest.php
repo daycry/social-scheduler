@@ -113,7 +113,7 @@ test('FacebookPublish: no sube a URLs de subida que no sean de Meta', function (
     $this->graph->on('POST', '#/video_reels$#', ['video_id' => '9002', 'upload_url' => 'https://evil.example.com/steal']);
 
     expect(fn () => $this->fb->publish($this->account, fbRequest(ContentType::FacebookReel, [fbVideo()])))
-        ->toThrow(PermanentPublishException::class, 'URL de subida no valida');
+        ->toThrow(PermanentPublishException::class, 'URL de subida no válida');
     expect($this->graph->callsTo('POST', '#steal#'))->toBeEmpty();
 });
 

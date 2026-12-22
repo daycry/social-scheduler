@@ -74,7 +74,7 @@ class SendScheduledReport implements ShouldQueue
 
         if (RateLimiter::increment($key, 86400, $reserved) > $limit) {
             RateLimiter::decrement($key, 86400, $reserved);
-            $schedule->update(['last_run_at' => now(), 'last_error' => 'Se alcanzo el limite diario de correos de informes. No se envio este informe.']);
+            $schedule->update(['last_run_at' => now(), 'last_error' => 'Se alcanzó el límite diario de correos de informes. No se envió este informe.']);
 
             return;
         }

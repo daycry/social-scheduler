@@ -14,7 +14,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('manage_post_series')]
-#[Description('Series recurrentes: list, get(series_id), create(brand_id + frequency diaria|semanal|mensual, weekdays 1-7 si semanal, time_local HH:MM en la zona de la marca, starts_on, ends_on o max_occurrences, text, media, targets), update(series_id, mismos campos; cambia las ocurrencias futuras sin editar) y cancel(series_id; borra las futuras pendientes) y recover(series_id; opcional y explicito: rehace las fechas perdidas mientras la serie fallaba, solo las recientes). requires_approval=true hace que cada ocurrencia nazca como borrador pendiente de aprobacion. Las ocurrencias son publicaciones normales: editar una (update_post) la saca de la serie.')]
+#[Description('Series recurrentes: list, get(series_id), create(brand_id + frequency diaria|semanal|mensual, weekdays 1-7 si semanal, time_local HH:MM en la zona de la marca, starts_on, ends_on o max_occurrences, text, media, targets), update(series_id, mismos campos; cambia las ocurrencias futuras sin editar) y cancel(series_id; borra las futuras pendientes) y recover(series_id; opcional y explícito: rehace las fechas perdidas mientras la serie fallaba, solo las recientes). requires_approval=true hace que cada ocurrencia nazca como borrador pendiente de aprobación. Las ocurrencias son publicaciones normales: editar una (update_post) la saca de la serie.')]
 class ManagePostSeries extends SchedulerTool
 {
     use PostPayload;

@@ -66,7 +66,7 @@ class InstagramGrid
     private static function readMessage(ConnectorException $e): string
     {
         if ($e instanceof ReconnectRequiredException) {
-            return 'Meta rechazo las credenciales de la cuenta. Reconecta la cuenta.';
+            return 'Meta rechazó las credenciales de la cuenta. Reconecta la cuenta.';
         }
 
         if ($e instanceof PublishException && $e->errorCode === 'permisos') {
@@ -74,10 +74,10 @@ class InstagramGrid
         }
 
         if ($e instanceof PublishException && in_array($e->errorCode, ['rate_limit', 'meta_no_disponible'], true)) {
-            return 'Meta no responde ahora mismo o limito las peticiones. Intentalo de nuevo en unos minutos.';
+            return 'Meta no responde ahora mismo o limitó las peticiones. Inténtalo de nuevo en unos minutos.';
         }
 
-        return 'Meta no pudo devolver las publicaciones de la cuenta. Intentalo de nuevo mas tarde.';
+        return 'Meta no pudo devolver las publicaciones de la cuenta. Inténtalo de nuevo más tarde.';
     }
 
     /** ISO-8601 con dos puntos en la zona (Graph da `+0000`, que Safari/WebKit no siempre entiende en `new Date`). */

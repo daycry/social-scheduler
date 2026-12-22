@@ -172,7 +172,7 @@ class YouTubeComments implements CommentSource
         }
 
         if ($more) {
-            throw new CommentSearchInconclusiveException('No se pudo comprobar si el comentario ya existe: el video tiene demasiados comentarios con ese texto. No se crea otro a ciegas: comprueba en la red si ya esta; si lo esta, pulsa «Ya esta publicado», y si no, «Publicar igualmente» (puede duplicarse si en realidad ya existe).', 'busqueda_inconclusa');
+            throw new CommentSearchInconclusiveException('No se pudo comprobar si el comentario ya existe: el video tiene demasiados comentarios con ese texto. No se crea otro a ciegas: comprueba en la red si ya está; si lo está, pulsa «Ya está publicado», y si no, «Publicar igualmente» (puede duplicarse si en realidad ya existe).', 'busqueda_inconclusa');
         }
 
         // 2) Red de seguridad: los 100 hilos mas recientes sin filtro.
@@ -262,7 +262,7 @@ class YouTubeComments implements CommentSource
 
     private static function commentsClosed(): CommentNotAllowedException
     {
-        return new CommentNotAllowedException('YouTube no admite comentarios en este video (privado, con comentarios desactivados o «hecho para ninos»).', 'comentarios_cerrados');
+        return new CommentNotAllowedException('YouTube no admite comentarios en este video (privado, con comentarios desactivados o «hecho para niños»).', 'comentarios_cerrados');
     }
 
     /** @param array<string, mixed> $c */

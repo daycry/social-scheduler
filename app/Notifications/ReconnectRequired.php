@@ -63,8 +63,8 @@ class ReconnectRequired extends Notification implements ShouldQueue
 
         return (new MailMessage)
             ->subject("Reconecta tu cuenta de {$label}")
-            ->line("La conexion de {$label} «{$this->accountName}» ha dejado de funcionar y hay que volver a autorizarla.")
-            ->line('Tus publicaciones programadas se conservan, pero no se enviaran a esta cuenta hasta que la reconectes.')
+            ->line("La conexión de {$label} «{$this->accountName}» ha dejado de funcionar y hay que volver a autorizarla.")
+            ->line('Tus publicaciones programadas se conservan, pero no se enviarán a esta cuenta hasta que la reconectes.')
             ->action('Reconectar', route($brandUuid === null ? 'dashboard' : 'brands.connections.index', $brandUuid ?? []));
     }
 

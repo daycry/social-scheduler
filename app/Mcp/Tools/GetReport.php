@@ -14,7 +14,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('get_report')]
-#[Description('Estado de un informe (pending, processing, ready, failed) y, si esta listo, URL firmada de descarga que NO exige sesion y caduca en unos minutos (llama de nuevo a get_report para renovarla).')]
+#[Description('Estado de un informe (pending, processing, ready, failed) y, si está listo, URL firmada de descarga que NO exige sesión y caduca en unos minutos (llama de nuevo a get_report para renovarla).')]
 #[IsReadOnly]
 class GetReport extends SchedulerTool
 {

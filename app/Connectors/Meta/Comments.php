@@ -166,7 +166,7 @@ class Comments implements CommentSource, HidesComments
             $json = $this->graph->post($postExternalId.'/comments', ['message' => $message], (string) $account->access_token);
         } catch (PermanentPublishException $e) {
             if (preg_match('/comment.{0,40}(disabled|turned off|closed|not allowed)|(disabled|turned off|closed).{0,40}comment/i', $e->getMessage()) === 1) {
-                throw new CommentNotAllowedException('La publicacion tiene los comentarios cerrados.', 'comentarios_cerrados', $e);
+                throw new CommentNotAllowedException('La publicación tiene los comentarios cerrados.', 'comentarios_cerrados', $e);
             }
 
             throw $e;
@@ -227,7 +227,7 @@ class Comments implements CommentSource, HidesComments
             }
         }
 
-        throw new CommentSearchInconclusiveException('No se pudo comprobar si el comentario ya existe: la publicacion tiene demasiados comentarios para revisarlos todos. No se crea otro a ciegas: comprueba en la red si ya esta; si lo esta, pulsa «Ya esta publicado», y si no, «Publicar igualmente» (puede duplicarse si en realidad ya existe).', 'busqueda_inconclusa');
+        throw new CommentSearchInconclusiveException('No se pudo comprobar si el comentario ya existe: la publicación tiene demasiados comentarios para revisarlos todos. No se crea otro a ciegas: comprueba en la red si ya está; si lo está, pulsa «Ya está publicado», y si no, «Publicar igualmente» (puede duplicarse si en realidad ya existe).', 'busqueda_inconclusa');
     }
 
     private function findLimit(): int
@@ -282,7 +282,7 @@ class Comments implements CommentSource, HidesComments
     private function assertId(string $id): void
     {
         if (preg_match('/^[A-Za-z0-9_\-]{1,100}$/', $id) !== 1) {
-            throw new InvalidArgumentException('Identificador de comentario no valido.');
+            throw new InvalidArgumentException('Identificador de comentario no válido.');
         }
     }
 }

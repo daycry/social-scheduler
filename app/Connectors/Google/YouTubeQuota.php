@@ -32,7 +32,7 @@ class YouTubeQuota
     {
         if ($this->used() + $cost > $this->limit()) {
             throw new QuotaExceededException(
-                'Se ha agotado el cupo diario de la API de YouTube ('.$this->used().' de '.$this->limit().' unidades usadas); se libera a medianoche (hora del Pacifico).',
+                'Se ha agotado el cupo diario de la API de YouTube ('.$this->used().' de '.$this->limit().' unidades usadas); se libera a medianoche (hora del Pacífico).',
                 $this->resetsAt(),
             );
         }

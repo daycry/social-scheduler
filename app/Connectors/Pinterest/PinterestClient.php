@@ -30,9 +30,9 @@ class PinterestClient extends ApiClient
                 $detail = mb_substr((string) ($json['message'] ?? $json['error_description'] ?? $json['error'] ?? 'respuesta inesperada'), 0, 200);
 
                 return match (true) {
-                    $response->status() === 401, in_array($json['error'] ?? null, ['invalid_grant', 'invalid_refresh_token'], true) => new ReconnectRequiredException('Pinterest rechazo las credenciales ('.$detail.'). Reconecta la cuenta.'),
-                    $response->serverError(), $response->status() === 429 => new ConnectorException('Pinterest no esta disponible temporalmente ('.$detail.').'),
-                    default => new ConnectorException('Pinterest rechazo la conexion: '.$detail),
+                    $response->status() === 401, in_array($json['error'] ?? null, ['invalid_grant', 'invalid_refresh_token'], true) => new ReconnectRequiredException('Pinterest rechazó las credenciales ('.$detail.'). Reconecta la cuenta.'),
+                    $response->serverError(), $response->status() === 429 => new ConnectorException('Pinterest no está disponible temporalmente ('.$detail.').'),
+                    default => new ConnectorException('Pinterest rechazó la conexión: '.$detail),
                 };
             },
         );
@@ -78,7 +78,7 @@ class PinterestClient extends ApiClient
 
     protected function forbiddenMessage(string $detail): string
     {
-        return 'Pinterest nego el permiso ('.$detail.'). Las apps nuevas estan en acceso de prueba (solo sandbox) hasta que Pinterest las aprueba; revisa los permisos y vuelve a conectar.';
+        return 'Pinterest negó el permiso ('.$detail.'). Las apps nuevas están en acceso de prueba (solo sandbox) hasta que Pinterest las aprueba; revisa los permisos y vuelve a conectar.';
     }
 
     protected function errorDetail(array $json): mixed

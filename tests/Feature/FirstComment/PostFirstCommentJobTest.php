@@ -153,7 +153,7 @@ test('un error permanente o de reconexion deja fallido sin tocar el destino', fu
 
 test('comentarios cerrados deja no_admitido', function () {
     $t = fcTarget();
-    $this->net->commentScript = [new CommentNotAllowedException('La publicacion tiene los comentarios cerrados.', 'comentarios_cerrados')];
+    $this->net->commentScript = [new CommentNotAllowedException('La publicación tiene los comentarios cerrados.', 'comentarios_cerrados')];
 
     runFc($t);
 

@@ -66,13 +66,13 @@ class PinterestConnector implements OAuthConnector
         } catch (ReconnectRequiredException $e) {
             throw $e;
         } catch (ConnectorException) {
-            throw new ConnectorException('No se pudo leer el perfil de Pinterest. Vuelve a intentar la conexion en unos minutos.');
+            throw new ConnectorException('No se pudo leer el perfil de Pinterest. Vuelve a intentar la conexión en unos minutos.');
         }
 
         $username = isset($me['username']) ? (string) $me['username'] : null;
         $id = (string) ($me['id'] ?? $username ?? '');
         if ($id === '') {
-            throw new ConnectorException('Pinterest no devolvio el identificador de la cuenta.');
+            throw new ConnectorException('Pinterest no devolvió el identificador de la cuenta.');
         }
 
         $scopes = array_values(array_filter(preg_split('/[\s,]+/', (string) ($token['scope'] ?? '')) ?: [])) ?: (array) config('social.pinterest.scopes');
@@ -103,7 +103,7 @@ class PinterestConnector implements OAuthConnector
     {
         $refresh = (string) $account->refresh_token;
         if ($refresh === '') {
-            throw new ReconnectRequiredException('La cuenta de Pinterest no tiene token de renovacion: reconecta la cuenta.');
+            throw new ReconnectRequiredException('La cuenta de Pinterest no tiene token de renovación: reconecta la cuenta.');
         }
 
         $data = $this->client->token(['grant_type' => 'refresh_token', 'refresh_token' => $refresh]);

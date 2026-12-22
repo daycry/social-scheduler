@@ -58,7 +58,7 @@ class YouTubeResumableUpload
 
         try {
             if ($reader->size <= 0) {
-                throw new PermanentPublishException('El archivo de video esta vacio.', 'media_invalida');
+                throw new PermanentPublishException('El archivo de video está vacío.', 'media_invalida');
             }
 
             if ($saved !== null) {
@@ -91,7 +91,7 @@ class YouTubeResumableUpload
         $session = self::savedSession($request);
 
         if ($session === null) {
-            throw new PermanentPublishException('Se perdio la sesion de subida a YouTube; reprograma la publicacion.', 'sesion_perdida');
+            throw new PermanentPublishException('Se perdió la sesión de subida a YouTube; reprograma la publicación.', 'sesion_perdida');
         }
 
         $media = YouTubeVideoMetadata::videoOf($request);
@@ -119,7 +119,7 @@ class YouTubeResumableUpload
         }
 
         $location = (string) $response->header('Location');
-        TrustedUrl::assertUpload($location, ['googleapis.com'], 'YouTube no devolvio una sesion de subida valida.');
+        TrustedUrl::assertUpload($location, ['googleapis.com'], 'YouTube no devolvió una sesión de subida válida.');
 
         return $location;
     }
@@ -165,14 +165,14 @@ class YouTubeResumableUpload
 
                 // Google no avanza: tras varios intentos sin progreso se abandona (se reintenta mas tarde).
                 if ($received <= $offset && ++$recoveries > 3) {
-                    throw new TransientPublishException('YouTube no esta aceptando los trozos del video; se reintentara.', 'subida_sin_progreso');
+                    throw new TransientPublishException('YouTube no está aceptando los trozos del video; se reintentará.', 'subida_sin_progreso');
                 }
 
                 $offset = max($offset, $received);
             } elseif ($response === null || $response->serverError()) {
                 // Corte de red o 5xx: se pregunta a Google cuanto recibio y se continua desde ahi (protocolo reanudable).
                 if (++$recoveries > 3) {
-                    throw new TransientPublishException('La subida a YouTube se interrumpio varias veces; se reintentara.', 'subida_interrumpida');
+                    throw new TransientPublishException('La subida a YouTube se interrumpió varias veces; se reintentará.', 'subida_interrumpida');
                 }
 
                 $known = $this->queryOffset($account, $request, $session, $size);
@@ -183,7 +183,7 @@ class YouTubeResumableUpload
 
                 $offset = $known;
             } elseif (in_array($response->status(), [404, 410], true)) {
-                throw new PermanentPublishException('La sesion de subida a YouTube caduco; reprograma la publicacion.', 'sesion_caducada');
+                throw new PermanentPublishException('La sesión de subida a YouTube caducó; reprograma la publicación.', 'sesion_caducada');
             } else {
                 throw $this->client->exceptionFor($response);
             }
@@ -241,7 +241,7 @@ class YouTubeResumableUpload
         }
 
         if (in_array($response->status(), [404, 410], true)) {
-            throw new PermanentPublishException('La sesion de subida a YouTube caduco; reprograma la publicacion.', 'sesion_caducada');
+            throw new PermanentPublishException('La sesión de subida a YouTube caducó; reprograma la publicación.', 'sesion_caducada');
         }
 
         throw $this->client->exceptionFor($response);
@@ -258,7 +258,7 @@ class YouTubeResumableUpload
         $id = (string) ($response->json('id') ?? '');
 
         if ($id === '') {
-            throw new PermanentPublishException('YouTube no devolvio el ID del video.', 'sin_id');
+            throw new PermanentPublishException('YouTube no devolvió el ID del video.', 'sin_id');
         }
 
         // Se guarda YA el ID: si el job muere ahora, el reintento sondea este video en vez de buscarlo o subirlo otra vez.
@@ -300,7 +300,7 @@ class YouTubeResumableUpload
         $found = $this->status->findByTarget($account, $request);
 
         if ($found === null) {
-            throw new TransientPublishException('YouTube recibio el video pero aun no lo muestra; se comprobara en el siguiente intento.', 'subida_sin_confirmar');
+            throw new TransientPublishException('YouTube recibió el video pero aún no lo muestra; se comprobará en el siguiente intento.', 'subida_sin_confirmar');
         }
 
         $request->checkpoint($found->reference ?? $found->externalId, []);

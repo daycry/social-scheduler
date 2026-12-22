@@ -91,7 +91,7 @@ test('R1: contenedor viejo YA PUBLICADO + editar el texto: se reconcilia, NO hay
     expect($this->graph->callsTo('POST', '#/media_publish$#'))->toHaveCount(0)
         ->and($this->graph->callsTo('POST', '#^'.I3_IG.'/media$#'))->toHaveCount(0)
         ->and($t->status)->toBe(PostStatus::Published)->and($t->external_id)->toBe('19001')
-        ->and($t->status_note)->toContain('La edicion no se aplico');
+        ->and($t->status_note)->toContain('La edición no se aplicó');
 });
 
 test('R1: contenedor viejo que NO salio (FINISHED): la edicion se aplica y se publica lo nuevo una sola vez', function () {
@@ -182,7 +182,7 @@ test('R1 (YouTube y TikTok): tras editar se consulta la red con la referencia/ve
     $t = $target->fresh();
     expect($fake->publishCalls)->toBe(0)->and($fake->findCalls)->toBe(1)
         ->and($fake->seen->reference)->toBe($expectedReference)->and($fake->seen->text)->toBe('Texto viejo')
-        ->and($t->status)->toBe(PostStatus::Published)->and($t->external_id)->toBe('EXT-OLD')->and($t->status_note)->toContain('La edicion no se aplico');
+        ->and($t->status)->toBe(PostStatus::Published)->and($t->external_id)->toBe('EXT-OLD')->and($t->status_note)->toContain('La edición no se aplicó');
 })->with([
     'YouTube: subida en curso (se busca por el tag del destino)' => [Network::YouTube, ContentType::YouTubeVideo, 'subiendo', null],
     'YouTube: video ya creado' => [Network::YouTube, ContentType::YouTubeVideo, 'VID_OLD', 'VID_OLD'],

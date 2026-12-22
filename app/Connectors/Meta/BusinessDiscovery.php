@@ -35,7 +35,7 @@ class BusinessDiscovery
 
         // El nombre va dentro de la expresion `fields`: solo caracteres de usuario de Instagram (sin llaves ni parentesis).
         if (preg_match(self::USERNAME_PATTERN, $username) !== 1) {
-            throw new InvalidArgumentException('Nombre de usuario de Instagram no valido.');
+            throw new InvalidArgumentException('Nombre de usuario de Instagram no válido.');
         }
 
         try {
@@ -82,7 +82,7 @@ class BusinessDiscovery
     {
         $username = ltrim(trim($username), '@');
         if (preg_match(self::USERNAME_PATTERN, $username) !== 1) {
-            throw new InvalidArgumentException('Nombre de usuario de Instagram no valido.');
+            throw new InvalidArgumentException('Nombre de usuario de Instagram no válido.');
         }
         $limit = max(1, min(50, $limit));
 

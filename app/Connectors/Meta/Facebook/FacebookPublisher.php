@@ -101,7 +101,7 @@ class FacebookPublisher implements FirstCommenter, Publisher, StatusPoller
 
             case ContentType::FacebookPhotos:
                 if (count($request->media) < 2) {
-                    throw new PermanentPublishException('Una publicacion de varias fotos necesita al menos 2 imagenes.', 'media_invalida');
+                    throw new PermanentPublishException('Una publicación de varias fotos necesita al menos 2 imágenes.', 'media_invalida');
                 }
                 foreach ($request->media as $item) {
                     $this->requireMedia($item, 'image'); // todo el album se valida antes de subir nada
@@ -125,7 +125,7 @@ class FacebookPublisher implements FirstCommenter, Publisher, StatusPoller
                 $res = $this->graph->post("$page/photo_stories", ['photo_id' => $photoId], $token);
                 $storyId = (string) ($res['post_id'] ?? (($res['success'] ?? false) ? $photoId : ''));
                 if ($storyId === '') {
-                    throw new PermanentPublishException('Facebook no devolvio el ID de la historia.', 'sin_id');
+                    throw new PermanentPublishException('Facebook no devolvió el ID de la historia.', 'sin_id');
                 }
 
                 return PublishResult::published($storyId);
@@ -328,7 +328,7 @@ class FacebookPublisher implements FirstCommenter, Publisher, StatusPoller
             if (! isset($done[$key])) {
                 $res = $this->graph->post("{$account->external_id}/photos", ['url' => $item->url, 'published' => 'false'] + ($item->alt !== null && $item->alt !== '' ? ['alt_text_custom' => $item->alt] : []), (string) $account->access_token);
                 if ((string) ($res['id'] ?? '') === '') {
-                    throw new PermanentPublishException('Facebook no devolvio el ID de la foto subida.', 'sin_id');
+                    throw new PermanentPublishException('Facebook no devolvió el ID de la foto subida.', 'sin_id');
                 }
                 $done[$key] = ['id' => (string) $res['id'], 'at' => now()->timestamp];
                 $request->checkpoint(null, ['photos' => $done]);
@@ -382,7 +382,7 @@ class FacebookPublisher implements FirstCommenter, Publisher, StatusPoller
             return null; // sin foto subida vigente no hay historia que reconocer
         }
 
-        $inconclusive = new TransientPublishException('No se pudo comprobar si la historia de Facebook ya se publico (consulta /stories sin verificar, ver M-04); se reintenta sin volver a publicar.', self::LOOKUP_FAILED);
+        $inconclusive = new TransientPublishException('No se pudo comprobar si la historia de Facebook ya se publicó (consulta /stories sin verificar, ver M-04); se reintenta sin volver a publicar.', self::LOOKUP_FAILED);
 
         try {
             $data = $this->graph->get("{$account->external_id}/stories", ['fields' => 'post_id,media_id,status,creation_time,url', 'limit' => self::RECENT], (string) $account->access_token);
@@ -435,7 +435,7 @@ class FacebookPublisher implements FirstCommenter, Publisher, StatusPoller
         $uploadUrl = (string) ($start['upload_url'] ?? '');
 
         if ($videoId === '' || $uploadUrl === '') {
-            throw new PermanentPublishException('Facebook no abrio la sesion de subida del video.', 'sin_sesion');
+            throw new PermanentPublishException('Facebook no abrió la sesión de subida del video.', 'sin_sesion');
         }
 
         $this->graph->postToUrl($uploadUrl, ['Authorization' => 'OAuth '.$token, 'file_url' => $url]);
@@ -449,7 +449,7 @@ class FacebookPublisher implements FirstCommenter, Publisher, StatusPoller
         $id = (string) $id;
 
         if ($id === '') {
-            throw new PermanentPublishException('Facebook no devolvio el ID de la publicacion.', 'sin_id');
+            throw new PermanentPublishException('Facebook no devolvió el ID de la publicación.', 'sin_id');
         }
 
         // El enlace al muro se construye con el ID `pagina_publicacion`.
@@ -459,7 +459,7 @@ class FacebookPublisher implements FirstCommenter, Publisher, StatusPoller
     private function processing(mixed $id): PublishResult
     {
         if ((string) $id === '') {
-            throw new PermanentPublishException('Facebook no devolvio el ID del video.', 'sin_id');
+            throw new PermanentPublishException('Facebook no devolvió el ID del video.', 'sin_id');
         }
 
         return PublishResult::processing((string) $id);
@@ -468,7 +468,7 @@ class FacebookPublisher implements FirstCommenter, Publisher, StatusPoller
     private function requireMedia(?object $media, string $kind): void
     {
         if ($media === null || $media->kind !== $kind) {
-            throw new PermanentPublishException('Falta el archivo de '.($kind === 'video' ? 'video' : 'imagen').' de la publicacion.', 'media_invalida');
+            throw new PermanentPublishException('Falta el archivo de '.($kind === 'video' ? 'video' : 'imagen').' de la publicación.', 'media_invalida');
         }
     }
 

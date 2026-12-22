@@ -72,7 +72,7 @@ class PublishFailed extends Notification implements ShouldQueue
     {
         $mail = (new MailMessage)
             ->subject("No se pudo publicar en {$this->networkLabel}")
-            ->line("La publicacion de {$this->brandName} en {$this->networkLabel} «{$this->accountName}»".($this->scheduledLocal ? " programada para el {$this->scheduledLocal}" : '').' no se ha podido publicar.')
+            ->line("La publicación de {$this->brandName} en {$this->networkLabel} «{$this->accountName}»".($this->scheduledLocal ? " programada para el {$this->scheduledLocal}" : '').' no se ha podido publicar.')
             ->line("Motivo: {$this->reason}");
 
         if ($this->excerpt !== '') {
@@ -81,7 +81,7 @@ class PublishFailed extends Notification implements ShouldQueue
 
         $postUuid = Post::withoutUserScope()->whereKey($this->postId)->value('uuid');
 
-        return $postUuid ? $mail->action('Revisar la publicacion', route('posts.edit', $postUuid)) : $mail;
+        return $postUuid ? $mail->action('Revisar la publicación', route('posts.edit', $postUuid)) : $mail;
     }
 
     /** @return array<string, mixed> */

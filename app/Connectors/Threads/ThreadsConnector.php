@@ -58,13 +58,13 @@ class ThreadsConnector implements OAuthConnector
             'grant_type' => 'authorization_code',
             'redirect_uri' => $redirectUri,
             'code' => $code,
-        ], 'Threads no devolvio un token de acceso. Vuelve a intentar la conexion.');
+        ], 'Threads no devolvió un token de acceso. Vuelve a intentar la conexión.');
 
         $long = $this->client->exchange('GET', 'access_token', [
             'grant_type' => 'th_exchange_token',
             'client_secret' => config('services.threads.client_secret'),
             'access_token' => $short['access_token'],
-        ], 'Threads no devolvio un token de larga duracion.');
+        ], 'Threads no devolvió un token de larga duración.');
 
         $token = (string) $long['access_token'];
 
@@ -73,13 +73,13 @@ class ThreadsConnector implements OAuthConnector
         } catch (ReconnectRequiredException $e) {
             throw $e;
         } catch (ConnectorException) {
-            throw new ConnectorException('No se pudo leer el perfil de Threads. Vuelve a intentar la conexion en unos minutos.');
+            throw new ConnectorException('No se pudo leer el perfil de Threads. Vuelve a intentar la conexión en unos minutos.');
         }
 
         $id = (string) ($me['id'] ?? $short['user_id'] ?? '');
 
         if ($id === '') {
-            throw new ConnectorException('Threads no devolvio el identificador de la cuenta.');
+            throw new ConnectorException('Threads no devolvió el identificador de la cuenta.');
         }
 
         $username = isset($me['username']) ? (string) $me['username'] : null;
@@ -108,7 +108,7 @@ class ThreadsConnector implements OAuthConnector
         $data = $this->client->exchange('GET', 'refresh_access_token', [
             'grant_type' => 'th_refresh_token',
             'access_token' => $token,
-        ], 'Threads no devolvio el token renovado.');
+        ], 'Threads no devolvió el token renovado.');
 
         return new RefreshResult(
             accessToken: (string) $data['access_token'],

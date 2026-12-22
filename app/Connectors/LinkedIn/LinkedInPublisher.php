@@ -98,7 +98,7 @@ class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
         }
         $urn = $response->header('x-restli-id') ?: (string) ($response->json('id') ?? '');
         if ($urn === '') {
-            throw new PermanentPublishException('LinkedIn acepto la publicacion pero no devolvio su identificador.', 'sin_id');
+            throw new PermanentPublishException('LinkedIn aceptó la publicación pero no devolvió su identificador.', 'sin_id');
         }
 
         $request->checkpoint($urn, ['assets' => $assets]);
@@ -167,7 +167,7 @@ class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
 
     public static function commentNote(SocialAccount $account): ?string
     {
-        return self::canComment($account) ? null : 'El primer comentario en un perfil personal de LinkedIn necesita el permiso r_member_social, que LinkedIn concede solo a apps aprobadas. Sin el no se puede evitar un comentario duplicado en un reintento, asi que esta desactivado.';
+        return self::canComment($account) ? null : 'El primer comentario en un perfil personal de LinkedIn necesita el permiso r_member_social, que LinkedIn concede solo a apps aprobadas. Sin él no se puede evitar un comentario duplicado en un reintento, así que está desactivado.';
     }
 
     /** ¿Tiene la cuenta permiso para leer sus publicaciones y comentarios? Paginas: Community Management; perfil: `r_member_social`. */
@@ -206,7 +206,7 @@ class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
         ]);
         $id = (string) ($response->json('commentUrn') ?? $response->json('id') ?? $response->header('x-restli-id'));
         if ($id === '') {
-            throw new CommentNotAllowedException('LinkedIn no devolvio el comentario creado.', 'no_admitido');
+            throw new CommentNotAllowedException('LinkedIn no devolvió el comentario creado.', 'no_admitido');
         }
 
         return $id;
@@ -227,7 +227,7 @@ class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
         }
         // Una pagina llena sin coincidencia: puede haber mas comentarios y no se sabe si ya existe. No se crea otro a ciegas.
         if (count($elements) >= self::COMMENTS_PAGE) {
-            throw new CommentSearchInconclusiveException('No se pudo comprobar si el comentario ya existe: la publicacion tiene mas de '.self::COMMENTS_PAGE.' comentarios. Comprueba en LinkedIn si ya esta; si lo esta, pulsa «Ya esta publicado».', 'busqueda_inconclusa');
+            throw new CommentSearchInconclusiveException('No se pudo comprobar si el comentario ya existe: la publicación tiene más de '.self::COMMENTS_PAGE.' comentarios. Comprueba en LinkedIn si ya está; si lo está, pulsa «Ya está publicado».', 'busqueda_inconclusa');
         }
 
         return null;
@@ -253,7 +253,7 @@ class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
         }
         $max = (int) config('social.linkedin.text_max', 3000);
         if (mb_strlen((string) $request->text) > $max) {
-            throw new PermanentPublishException("LinkedIn admite hasta $max caracteres por publicacion.", 'texto_largo');
+            throw new PermanentPublishException("LinkedIn admite hasta $max caracteres por publicación.", 'texto_largo');
         }
     }
 
@@ -261,7 +261,7 @@ class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
     {
         $author = (string) ($account->meta['author_urn'] ?? '');
         if (! preg_match('/^urn:li:(person|organization):[A-Za-z0-9_-]{1,40}$/D', $author)) {
-            throw new PermanentPublishException('La cuenta de LinkedIn no tiene autor valido: reconecta la cuenta.', 'sin_autor');
+            throw new PermanentPublishException('La cuenta de LinkedIn no tiene autor válido: reconecta la cuenta.', 'sin_autor');
         }
 
         return $author;
@@ -271,7 +271,7 @@ class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
     {
         $wanted = (string) ($request->options['linkedin_visibility'] ?? 'PUBLIC');
         if ($wanted === 'CONNECTIONS' && ($account->meta['kind'] ?? 'profile') === 'page') {
-            throw new PermanentPublishException('Las paginas de LinkedIn publican siempre en abierto.', 'visibilidad');
+            throw new PermanentPublishException('Las páginas de LinkedIn publican siempre en abierto.', 'visibilidad');
         }
 
         return in_array($wanted, LinkedInPostOptions::VISIBILITIES, true) ? $wanted : 'PUBLIC';
@@ -306,10 +306,10 @@ class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
 
     private function uploadImage(PublishMedia $media, string $author, string $token): string
     {
-        $bytes = MediaFile::bytes($media->disk, $media->path, 'La imagen no esta disponible en el almacenamiento para subirla a LinkedIn.');
+        $bytes = MediaFile::bytes($media->disk, $media->path, 'La imagen no está disponible en el almacenamiento para subirla a LinkedIn.');
         $init = $this->client->api('POST', 'rest/images', $token, ['initializeUploadRequest' => ['owner' => $author]], ['action' => 'initializeUpload'])->json('value') ?? [];
         if (empty($init['uploadUrl']) || empty($init['image'])) {
-            throw new PermanentPublishException('LinkedIn no devolvio donde subir la imagen.', 'sin_subida');
+            throw new PermanentPublishException('LinkedIn no devolvió dónde subir la imagen.', 'sin_subida');
         }
         $this->client->upload((string) $init['uploadUrl'], $bytes, $token);
 
@@ -356,7 +356,7 @@ class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
             'owner' => $author, 'fileSizeBytes' => $reader->size, 'uploadCaptions' => false, 'uploadThumbnail' => $cover !== null,
         ]], ['action' => 'initializeUpload'])->json('value') ?? [];
         if (empty($init['video']) || empty($init['uploadInstructions']) || ($cover !== null && empty($init['thumbnailUploadUrl']))) {
-            throw new PermanentPublishException('LinkedIn no devolvio donde subir el video'.($cover !== null ? ' y su portada' : '').'.', 'sin_subida');
+            throw new PermanentPublishException('LinkedIn no devolvió dónde subir el video'.($cover !== null ? ' y su portada' : '').'.', 'sin_subida');
         }
 
         $upload = [
@@ -417,7 +417,7 @@ class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
             $part = $upload['parts'][0];
             $length = $part['last'] - $part['first'] + 1;
             if ($length < 1 || $part['last'] >= $reader->size) {
-                throw new PermanentPublishException('LinkedIn devolvio un reparto de partes de video invalido.', 'sin_subida');
+                throw new PermanentPublishException('LinkedIn devolvió un reparto de partes de video inválido.', 'sin_subida');
             }
             $bytes = $reader->chunk($part['first'], $length, $this->pass->callTimeout($cap));
             if (strlen($bytes) !== $length) {
@@ -462,6 +462,6 @@ class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
 
     private function coverBytes(PublishMedia $cover): string
     {
-        return MediaFile::bytes($cover->disk, $cover->path, 'La portada no esta disponible en el almacenamiento para subirla a LinkedIn.');
+        return MediaFile::bytes($cover->disk, $cover->path, 'La portada no está disponible en el almacenamiento para subirla a LinkedIn.');
     }
 }

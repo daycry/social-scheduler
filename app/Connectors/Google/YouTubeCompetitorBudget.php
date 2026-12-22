@@ -49,7 +49,7 @@ class YouTubeCompetitorBudget
             throw new QuotaExceededException('Has gastado tu parte del presupuesto diario de YouTube para competidores ('.$this->usedBy($userId).' de '.$this->userLimit().' unidades); se renueva a medianoche (hora del Pacífico).', $this->resetsAt());
         }
         if ($this->used() + $cost > $this->limit()) {
-            throw new QuotaExceededException('Los competidores de YouTube de toda la instalacion ya han gastado su presupuesto diario ('.$this->used().' de '.$this->limit().' unidades); se renueva a medianoche (hora del Pacífico) y así quedan unidades para subir videos.', $this->resetsAt());
+            throw new QuotaExceededException('Los competidores de YouTube de toda la instalación ya han gastado su presupuesto diario ('.$this->used().' de '.$this->limit().' unidades); se renueva a medianoche (hora del Pacífico) y así quedan unidades para subir videos.', $this->resetsAt());
         }
     }
 

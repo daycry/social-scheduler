@@ -60,7 +60,7 @@ enum ContentType: string
     public function label(): string
     {
         return match ($this) {
-            self::InstagramImage => 'Publicacion de imagen',
+            self::InstagramImage => 'Publicación de imagen',
             self::InstagramCarousel => 'Carrusel',
             self::InstagramReel => 'Reel',
             self::InstagramStory => 'Historia',
@@ -138,14 +138,14 @@ enum ContentType: string
     public function limitations(): array
     {
         return match ($this) {
-            self::InstagramImage => ['Instagram solo acepta imagenes JPEG; las PNG o WebP se rechazan.'],
-            self::InstagramCarousel => ['El carrusel necesita entre 2 y 10 archivos; todos se recortan a la proporcion del primero.'],
-            self::InstagramReel => ['El reel se publica tambien en el feed salvo que lo desactives; el procesamiento del video puede tardar unos minutos.'],
-            self::InstagramStory => ['Las historias no admiten texto, enlaces ni stickers desde la API: solo se publica la imagen o el video (maximo 60 s).'],
+            self::InstagramImage => ['Instagram solo acepta imágenes JPEG; las PNG o WebP se rechazan.'],
+            self::InstagramCarousel => ['El carrusel necesita entre 2 y 10 archivos; todos se recortan a la proporción del primero.'],
+            self::InstagramReel => ['El reel se publica también en el feed salvo que lo desactives; el procesamiento del video puede tardar unos minutos.'],
+            self::InstagramStory => ['Las historias no admiten texto, enlaces ni stickers desde la API: solo se publica la imagen o el video (máximo 60 s).'],
             self::FacebookPhotos => ['Entre 2 y 10 fotos (JPEG, PNG o WebP de hasta 10 MB); se suben una a una sin publicar y luego se publican juntas, con el texto y el primer comentario si los hay.'],
             self::FacebookStory => ['Las historias de una Página no admiten texto, enlaces ni primer comentario desde la API: solo se publica la foto o el vídeo (9:16, hasta 60 s). Duran 24 horas.'],
-            self::YouTubeVideo => ['La visibilidad elegida se respeta tal cual. Cada subida gasta ~1.600 de las 10.000 unidades diarias de la API (unas 6 subidas al dia).'],
-            self::YouTubeShort => ['Video vertical de hasta 3 minutos; se anade #Shorts a la descripcion. Cada subida gasta ~1.600 de las 10.000 unidades diarias de la API.'],
+            self::YouTubeVideo => ['La visibilidad elegida se respeta tal cual. Cada subida gasta ~1.600 de las 10.000 unidades diarias de la API (unas 6 subidas al día).'],
+            self::YouTubeShort => ['Video vertical de hasta 3 minutos; se añade #Shorts a la descripción. Cada subida gasta ~1.600 de las 10.000 unidades diarias de la API.'],
             self::BlueskyPost => ['Hasta 300 caracteres (se cuentan grafemas: un emoji compuesto cuenta 1). Las imágenes de más de 2 MB se recomprimen en una copia; la original no se toca.'],
             self::BlueskyVideo => ['Solo MP4 y con el tope de tamaño de esta instalación (50 MB por defecto). Bluesky exige el email verificado y limita los vídeos diarios por cuenta; se procesa tras subirlo y puede tardar unos minutos.'],
             self::ThreadsText => ['Hasta 500 caracteres: cada emoji cuenta por sus bytes UTF-8 (un cohete cuenta 4). Los enlaces del texto (hasta 5) salen como vista previa.'],

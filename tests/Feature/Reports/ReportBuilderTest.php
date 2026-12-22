@@ -260,7 +260,7 @@ it('Schedules: el enlace del email caduca y el correo respeta el tope diario por
     Mail::fake();
     SendScheduledReport::dispatchSync($s->id);
     Mail::assertNothingSent();
-    expect($s->fresh()->last_error)->toContain('limite diario');
+    expect($s->fresh()->last_error)->toContain('límite diario');
 });
 
 it('Schedules: una programacion cuya marca o plantilla no coincide se desactiva sin enviar', function () {

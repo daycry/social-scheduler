@@ -23,20 +23,20 @@ class GraphClient
 {
     /** Subcodigos de error de la API de publicacion de Instagram -> [clase, codigo interno, mensaje]. */
     private const IG_SUBCODES = [
-        2207042 => ['quota', 'cuota', 'Instagram ha alcanzado el limite diario de publicaciones de la cuenta.'],
+        2207042 => ['quota', 'cuota', 'Instagram ha alcanzado el límite diario de publicaciones de la cuenta.'],
         2207026 => ['permanent', 'video_no_admitido', 'Instagram no admite el formato del video (usa MP4/MOV con H.264 y audio AAC).'],
         2207023 => ['permanent', 'tipo_no_admitido', 'Instagram no admite este tipo de contenido para la cuenta.'],
-        2207010 => ['permanent', 'caption_larga', 'El texto supera el limite de Instagram.'],
-        2207028 => ['permanent', 'carrusel_invalido', 'Algun elemento del carrusel no cumple los requisitos de Instagram.'],
+        2207010 => ['permanent', 'caption_larga', 'El texto supera el límite de Instagram.'],
+        2207028 => ['permanent', 'carrusel_invalido', 'Algún elemento del carrusel no cumple los requisitos de Instagram.'],
         2207052 => ['permanent', 'media_no_descargable', 'Instagram no pudo descargar el archivo desde la URL de la media.'],
         2207004 => ['permanent', 'imagen_grande', 'La imagen es demasiado grande para Instagram.'],
         2207005 => ['permanent', 'formato_no_admitido', 'Instagram no admite el formato del archivo.'],
-        2207009 => ['permanent', 'proporcion', 'La proporcion de la imagen no es admitida por Instagram.'],
-        2207020 => ['permanent', 'contenedor_caducado', 'El contenedor de media de Instagram caduco antes de publicarse.'],
+        2207009 => ['permanent', 'proporcion', 'La proporción de la imagen no es admitida por Instagram.'],
+        2207020 => ['permanent', 'contenedor_caducado', 'El contenedor de media de Instagram caducó antes de publicarse.'],
         2207001 => ['transient', 'instagram_error', 'Instagram tuvo un error interno al crear la media.'],
-        2207003 => ['transient', 'descarga_lenta', 'Instagram tardo demasiado en descargar el archivo.'],
-        2207027 => ['transient', 'media_no_lista', 'La media de Instagram aun no esta lista para publicarse.'],
-        2207032 => ['transient', 'creacion_fallida', 'Instagram no pudo crear la media; se reintentara.'],
+        2207003 => ['transient', 'descarga_lenta', 'Instagram tardó demasiado en descargar el archivo.'],
+        2207027 => ['transient', 'media_no_lista', 'La media de Instagram aún no está lista para publicarse.'],
+        2207032 => ['transient', 'creacion_fallida', 'Instagram no pudo crear la media; se reintentará.'],
     ];
 
     public function __construct(private readonly ?string $version = null) {}
@@ -68,7 +68,7 @@ class GraphClient
      */
     public function postToUrl(string $url, array $headers): array
     {
-        TrustedUrl::assertUpload($url, ['facebook.com'], 'Meta devolvio una URL de subida no valida.');
+        TrustedUrl::assertUpload($url, ['facebook.com'], 'Meta devolvió una URL de subida no válida.');
 
         return $this->send(fn (PendingRequest $http) => $http->withHeaders($headers)->post($url));
     }
@@ -124,7 +124,7 @@ class GraphClient
         $message = (string) ($error['error_user_msg'] ?? $error['message'] ?? 'respuesta inesperada');
 
         if (GraphErrors::needsReconnect($code)) {
-            return new ReconnectRequiredException('Meta rechazo las credenciales ('.$message.'). Reconecta la cuenta.');
+            return new ReconnectRequiredException('Meta rechazó las credenciales ('.$message.'). Reconecta la cuenta.');
         }
 
         if (isset(self::IG_SUBCODES[$sub])) {
@@ -138,11 +138,11 @@ class GraphClient
         }
 
         if (GraphErrors::isRateLimit($code)) {
-            return new TransientPublishException('Meta limito temporalmente las peticiones ('.$message.').', 'rate_limit');
+            return new TransientPublishException('Meta limitó temporalmente las peticiones ('.$message.').', 'rate_limit');
         }
 
         if ($code === 9007) {
-            return new TransientPublishException('La media aun no esta lista para publicarse en Instagram.', 'media_no_lista');
+            return new TransientPublishException('La media aún no está lista para publicarse en Instagram.', 'media_no_lista');
         }
 
         if (GraphErrors::isPermission($code, $message)) {
@@ -150,10 +150,10 @@ class GraphClient
         }
 
         if ($response->serverError() || GraphErrors::isUnavailable($code)) {
-            return new TransientPublishException('Meta no esta disponible temporalmente ('.$message.').', 'meta_no_disponible');
+            return new TransientPublishException('Meta no está disponible temporalmente ('.$message.').', 'meta_no_disponible');
         }
 
-        return new PermanentPublishException('Meta rechazo la publicacion: '.$message, 'rechazada');
+        return new PermanentPublishException('Meta rechazó la publicación: '.$message, 'rechazada');
     }
 
     protected function url(string $path): string

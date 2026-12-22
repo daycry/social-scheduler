@@ -16,7 +16,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('get_calendar')]
-#[Description('Calendario de publicaciones (semana, mes o lista) filtrable por marca, red y estado. view acepta week|month|list o el UUID de una vista guardada (list_calendar_views): con el UUID se aplican sus filtros (marca, red, estado y vista) y mandan sobre los demas filtros; la fecha se conserva.')]
+#[Description('Calendario de publicaciones (semana, mes o lista) filtrable por marca, red y estado. view acepta week|month|list o el UUID de una vista guardada (list_calendar_views): con el UUID se aplican sus filtros (marca, red, estado y vista) y mandan sobre los demás filtros; la fecha se conserva.')]
 #[IsReadOnly]
 class GetCalendar extends SchedulerTool
 {

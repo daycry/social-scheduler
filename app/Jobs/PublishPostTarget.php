@@ -60,7 +60,7 @@ class PublishPostTarget implements ShouldBeUnique, ShouldQueue
     public int $uniqueFor = 600;
 
     /** Nota del destino cuando lo que se iba a publicar tras una edicion ya habia salido en el intento anterior. */
-    public const EDIT_NOT_APPLIED = 'La edicion no se aplico: la publicacion anterior ya habia salido en la red.';
+    public const EDIT_NOT_APPLIED = 'La edición no se aplicó: la publicación anterior ya había salido en la red.';
 
     public function __construct(public readonly int $targetId)
     {
@@ -92,13 +92,13 @@ class PublishPostTarget implements ShouldBeUnique, ShouldQueue
         $account = $target->social_account_id ? SocialAccount::withoutUserScope()->find($target->social_account_id) : null;
 
         if (! $account || $account->status === SocialAccount::STATUS_DISCONNECTED) {
-            $outcomes->failed($target, 'cuenta_no_disponible', 'La cuenta de destino se desconecto o se elimino antes de publicar. Vuelve a conectarla y reprograma la publicacion.', $attempt);
+            $outcomes->failed($target, 'cuenta_no_disponible', 'La cuenta de destino se desconectó o se eliminó antes de publicar. Vuelve a conectarla y reprograma la publicación.', $attempt);
 
             return;
         }
 
         if (! $account->isActive()) {
-            $outcomes->awaitingReconnection($target, 'La cuenta necesita reconectarse; la publicacion se conserva y se enviara al reconectar.', $attempt);
+            $outcomes->awaitingReconnection($target, 'La cuenta necesita reconectarse; la publicación se conserva y se enviará al reconectar.', $attempt);
 
             return;
         }
@@ -106,7 +106,7 @@ class PublishPostTarget implements ShouldBeUnique, ShouldQueue
         $publisher = $connectors->publisherFor($target->network);
 
         if (! $publisher) {
-            $outcomes->failed($target, 'red_no_soportada', "Aun no se puede publicar en {$target->network->label()}.", $attempt);
+            $outcomes->failed($target, 'red_no_soportada', "Aún no se puede publicar en {$target->network->label()}.", $attempt);
 
             return;
         }
@@ -177,7 +177,7 @@ class PublishPostTarget implements ShouldBeUnique, ShouldQueue
 
         if ($exhausted && $result === null) {
             // Colgado en el ultimo intento y la red no tiene constancia: ahora si, fallo definitivo.
-            $outcomes->failed($target, 'reintentos_agotados', 'La publicacion se quedo colgada varias veces y se dio por fallida.', $attempt);
+            $outcomes->failed($target, 'reintentos_agotados', 'La publicación se quedó colgada varias veces y se dio por fallida.', $attempt);
 
             return null;
         }
@@ -283,7 +283,7 @@ class PublishPostTarget implements ShouldBeUnique, ShouldQueue
         match (true) {
             $result->isPublished() => $outcomes->published($target, $result, $attempt),
             $result->isProcessing() => $this->startPolling($outcomes, $target, $result, $attempt),
-            default => $outcomes->failed($target, 'rechazada', $result->message ?? 'La red rechazo la publicacion.', $attempt),
+            default => $outcomes->failed($target, 'rechazada', $result->message ?? 'La red rechazó la publicación.', $attempt),
         };
     }
 

@@ -74,13 +74,13 @@ class PollPublishStatus implements ShouldBeUnique, ShouldQueue
         $poller = $connectors->publisherFor($target->network);
 
         if (! $account || ! $poller instanceof StatusPoller) {
-            $outcomes->failed($target, 'cuenta_no_disponible', 'No se puede consultar el estado: la cuenta ya no esta disponible.');
+            $outcomes->failed($target, 'cuenta_no_disponible', 'No se puede consultar el estado: la cuenta ya no está disponible.');
 
             return;
         }
 
         if ($account->status === SocialAccount::STATUS_DISCONNECTED) {
-            $outcomes->failed($target, 'cuenta_no_disponible', 'La cuenta se desconecto antes de terminar de publicar.');
+            $outcomes->failed($target, 'cuenta_no_disponible', 'La cuenta se desconectó antes de terminar de publicar.');
 
             return;
         }
@@ -105,7 +105,7 @@ class PollPublishStatus implements ShouldBeUnique, ShouldQueue
 
         if ($target->started_at && $target->started_at->lt(now()->subMinutes($limit))) {
             $outcomes->failed($target, 'timeout_procesado', $uploading
-                ? 'La subida no termino a tiempo (la sesion de subida caduca): reprograma la publicacion.'
+                ? 'La subida no terminó a tiempo (la sesión de subida caduca): reprograma la publicación.'
                 : 'La red no termino de procesar el contenido a tiempo.');
 
             return;
@@ -150,7 +150,7 @@ class PollPublishStatus implements ShouldBeUnique, ShouldQueue
     }
 
     /** Cuenta pendiente de reconectar: sigue `procesando` con el reloj del sondeo reiniciado (no vence por tiempo). */
-    private function waitForReconnection(PublishOutcomes $outcomes, PostTarget $target, string $reason = 'La cuenta necesita reconectarse; la publicacion se completara al reconectar.'): void
+    private function waitForReconnection(PublishOutcomes $outcomes, PostTarget $target, string $reason = 'La cuenta necesita reconectarse; la publicación se completará al reconectar.'): void
     {
         $outcomes->stillProcessing($target, null, [
             'started_at' => now(),

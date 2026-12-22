@@ -83,13 +83,13 @@ class PostFirstComment implements ShouldBeUnique, ShouldQueue
         $account = $target->social_account_id ? SocialAccount::withoutUserScope()->find($target->social_account_id) : null;
 
         if (! $account || $account->status === SocialAccount::STATUS_DISCONNECTED) {
-            $this->settle($target, FirstCommentStatus::Failed, 'La cuenta se desconecto o se elimino antes de comentar. Vuelve a conectarla y pulsa Reintentar.');
+            $this->settle($target, FirstCommentStatus::Failed, 'La cuenta se desconectó o se eliminó antes de comentar. Vuelve a conectarla y pulsa Reintentar.');
 
             return;
         }
 
         if (! $account->isActive()) {
-            $this->settle($target, FirstCommentStatus::Failed, 'La cuenta necesita reconectarse para comentar. Reconectala y pulsa Reintentar.');
+            $this->settle($target, FirstCommentStatus::Failed, 'La cuenta necesita reconectarse para comentar. Reconéctala y pulsa Reintentar.');
 
             return;
         }
@@ -120,7 +120,7 @@ class PostFirstComment implements ShouldBeUnique, ShouldQueue
 
             if ($id === null && $exhausted) {
                 // Colgado en el ultimo intento y la red no tiene constancia: no se crea otro, se da por fallido.
-                $this->settle($target, FirstCommentStatus::Failed, 'El comentario se quedo colgado varias veces y se dio por fallido. Pulsa Reintentar para volver a intentarlo.');
+                $this->settle($target, FirstCommentStatus::Failed, 'El comentario se quedó colgado varias veces y se dio por fallido. Pulsa Reintentar para volver a intentarlo.');
 
                 return;
             }
@@ -153,7 +153,7 @@ class PostFirstComment implements ShouldBeUnique, ShouldQueue
             Log::error('first_comment.unexpected_error', ['target_id' => $target->id, 'exception' => $e::class, 'exhausted' => $exhausted]);
 
             if ($exhausted) {
-                $this->settle($target, FirstCommentStatus::Failed, 'Un error inesperado impidio comentar tras varios intentos y se dio por fallido. Pulsa Reintentar para volver a intentarlo o edita el comentario.');
+                $this->settle($target, FirstCommentStatus::Failed, 'Un error inesperado impidió comentar tras varios intentos y se dio por fallido. Pulsa Reintentar para volver a intentarlo o edita el comentario.');
             }
         }
     }

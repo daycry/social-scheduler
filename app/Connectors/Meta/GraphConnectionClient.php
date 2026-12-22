@@ -55,7 +55,7 @@ final class GraphConnectionClient extends GraphClient
 
     protected function unreachable(): ConnectorException
     {
-        return new ConnectorException('No se pudo contactar con Meta. Se reintentara mas tarde.');
+        return new ConnectorException('No se pudo contactar con Meta. Se reintentará más tarde.');
     }
 
     protected function logEvent(): string
@@ -68,10 +68,10 @@ final class GraphConnectionClient extends GraphClient
         $message = (string) ($error['message'] ?? 'respuesta inesperada');
 
         return match (true) {
-            GraphErrors::needsReconnect($code) => new ReconnectRequiredException('Meta rechazo las credenciales ('.$message.'). Reconecta la cuenta.'),
+            GraphErrors::needsReconnect($code) => new ReconnectRequiredException('Meta rechazó las credenciales ('.$message.'). Reconecta la cuenta.'),
             GraphErrors::isPermission($code, $message) => new ConnectorException('Permisos insuficientes en Meta: '.$message.'. Revisa los permisos concedidos y vuelve a conectar.'),
-            $response->serverError(), GraphErrors::isUnavailable($code), GraphErrors::isRateLimit($code), $code === 341 => new ConnectorException('Meta no esta disponible temporalmente ('.$message.').'),
-            default => new ConnectorException('Meta devolvio un error: '.$message),
+            $response->serverError(), GraphErrors::isUnavailable($code), GraphErrors::isRateLimit($code), $code === 341 => new ConnectorException('Meta no está disponible temporalmente ('.$message.').'),
+            default => new ConnectorException('Meta devolvió un error: '.$message),
         };
     }
 

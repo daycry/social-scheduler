@@ -33,7 +33,7 @@ class ListDesigns extends SchedulerTool
     {
         return $this->brandSchema($schema) + ['query' => $schema->string(), 'folder_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la carpeta'), 'templates' => $schema->boolean(),
             'archived' => $schema->boolean(), 'limit' => $schema->integer()->min(1)->max(100)->description('Cuantos devolver (1-100, por defecto 24)'),
-            'cursor' => $schema->string()->description('Cursor opaco: el next_cursor de la pagina anterior')];
+            'cursor' => $schema->string()->description('Cursor opaco: el next_cursor de la página anterior')];
     }
 
     protected function run(Request $request, User $user): array

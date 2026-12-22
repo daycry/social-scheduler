@@ -89,7 +89,7 @@ test('create_post con 301 grafemas en Bluesky falla con EXACTAMENTE el mismo men
     $messages = collect($web)->flatten()->filter(fn ($m) => is_string($m) && str_contains($m, '301'))->values();
 
     expect($err)->toBeTrue()->and($messages)->toHaveCount(1)
-        ->and($mcp)->toBe('Datos no validos: targets.0: '.$messages[0]) // el MCP solo antepone el prefijo y la ruta; el texto es el de la web
+        ->and($mcp)->toBe('Datos no válidos: targets.0: '.$messages[0]) // el MCP solo antepone el prefijo y la ruta; el texto es el de la web
         ->and($mcp)->toContain('Bluesky admite como máximo 300');
 });
 
@@ -113,6 +113,6 @@ test('CA-02 literal: web y MCP aceptan 300 grafemas con emoji compuesto y rechaz
     [$error, $message] = $this->callTool($this->key, 'create_post', $args($invalid));
     $webMessage = $web['targets.0'][0];
     expect($error)->toBeTrue()->and($webMessage)->toContain('301 caracteres')
-        ->and($message)->toBe('Datos no validos: targets.0: '.$webMessage)
+        ->and($message)->toBe('Datos no válidos: targets.0: '.$webMessage)
         ->and(Post::withoutUserScope()->count())->toBe(2);
 });

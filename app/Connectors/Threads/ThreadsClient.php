@@ -30,7 +30,7 @@ use Illuminate\Support\Facades\Log;
 class ThreadsClient
 {
     /** Mensaje para una cuenta que no es tester de la app (la app esta en modo desarrollo). */
-    public const NOT_TESTER_MESSAGE = 'Esta cuenta de Threads no es tester de la app. En developers.facebook.com, Ajustes de la app > Roles > Roles (o Permisos del sitio web de Threads) invita la cuenta como «Tester de Threads» y acepta la invitacion en Threads (Ajustes > Cuenta > Permisos del sitio web); despues vuelve a conectar.';
+    public const NOT_TESTER_MESSAGE = 'Esta cuenta de Threads no es tester de la app. En developers.facebook.com, Ajustes de la app > Roles > Roles (o Permisos del sitio web de Threads) invita la cuenta como «Tester de Threads» y acepta la invitación en Threads (Ajustes > Cuenta > Permisos del sitio web); después vuelve a conectar.';
 
     /** Detecta, en el texto de un error de la API o del callback, el caso de una cuenta sin rol de tester. */
     public static function looksLikeNotTester(?string $text): bool
@@ -81,10 +81,10 @@ class ThreadsClient
                 [$code, , $message] = $this->errorOf($json);
 
                 return match (true) {
-                    GraphErrors::needsReconnect($code), $response->status() === 401 => new ReconnectRequiredException('Threads rechazo las credenciales ('.$message.'). Reconecta la cuenta.'),
-                    $response->serverError(), $response->status() === 429, GraphErrors::isRateLimit($code) => new ConnectorException('Threads no esta disponible temporalmente ('.$message.').'),
+                    GraphErrors::needsReconnect($code), $response->status() === 401 => new ReconnectRequiredException('Threads rechazó las credenciales ('.$message.'). Reconecta la cuenta.'),
+                    $response->serverError(), $response->status() === 429, GraphErrors::isRateLimit($code) => new ConnectorException('Threads no está disponible temporalmente ('.$message.').'),
                     self::looksLikeNotTester($message) => new ConnectorException(self::NOT_TESTER_MESSAGE),
-                    default => new ConnectorException('Threads rechazo la conexion: '.$message),
+                    default => new ConnectorException('Threads rechazó la conexión: '.$message),
                 };
             },
         );
@@ -120,11 +120,11 @@ class ThreadsClient
     private function exceptionFor(Response $response, int $code, string $message): ConnectorException
     {
         if (GraphErrors::needsReconnect($code) || $response->status() === 401) {
-            return new ReconnectRequiredException('Threads rechazo las credenciales ('.$message.'). Reconecta la cuenta.');
+            return new ReconnectRequiredException('Threads rechazó las credenciales ('.$message.'). Reconecta la cuenta.');
         }
 
         if ($response->status() === 429 || GraphErrors::isRateLimit($code)) {
-            return new TransientPublishException('Threads limito temporalmente las peticiones ('.$message.').', 'rate_limit');
+            return new TransientPublishException('Threads limitó temporalmente las peticiones ('.$message.').', 'rate_limit');
         }
 
         if (GraphErrors::isPermission($code, $message)) {
@@ -138,10 +138,10 @@ class ThreadsClient
         }
 
         if ($response->serverError() || GraphErrors::isUnavailable($code)) {
-            return new TransientPublishException('Threads no esta disponible temporalmente ('.$message.').', 'threads_no_disponible');
+            return new TransientPublishException('Threads no está disponible temporalmente ('.$message.').', 'threads_no_disponible');
         }
 
-        return new PermanentPublishException('Threads rechazo la publicacion: '.$message, 'rechazada');
+        return new PermanentPublishException('Threads rechazó la publicación: '.$message, 'rechazada');
     }
 
     /**

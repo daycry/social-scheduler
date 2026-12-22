@@ -29,14 +29,14 @@ class MarkPostPublished extends SchedulerTool
 
     public function schema(JsonSchema $schema): array
     {
-        return ['post_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la publicación')->required(), 'target_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del destino (targets[].target_id de get_post)')->required(), 'url' => $schema->string()->description('URL https de la publicacion (opcional)')];
+        return ['post_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la publicación')->required(), 'target_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del destino (targets[].target_id de get_post)')->required(), 'url' => $schema->string()->description('URL https de la publicación (opcional)')];
     }
 
     protected function run(Request $request, User $user): array
     {
         $actions = app(PostWorkflowActions::class);
 
-        $postId = $this->owned(Post::class, $user, $request->get('post_id'), 'post_id', 'Publicacion')->id;
+        $postId = $this->owned(Post::class, $user, $request->get('post_id'), 'post_id', 'Publicación')->id;
 
         return $actions->markPublished($user, $postId, PublicId::query(PostTarget::withoutUserScope()->where('post_id', $postId), $request->get('target_id'), 'target_id')->firstOrFail()->id, $request->get('url'));
     }

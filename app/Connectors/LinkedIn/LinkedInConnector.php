@@ -96,12 +96,12 @@ class LinkedInConnector implements OAuthConnector, PerAccountRefreshMargin
         } catch (ReconnectRequiredException $e) {
             throw $e;
         } catch (ConnectorException) {
-            throw new ConnectorException('No se pudo leer el perfil de LinkedIn. Vuelve a intentar la conexion en unos minutos.');
+            throw new ConnectorException('No se pudo leer el perfil de LinkedIn. Vuelve a intentar la conexión en unos minutos.');
         }
 
         $sub = (string) ($me['sub'] ?? '');
         if ($sub === '') {
-            throw new ConnectorException('LinkedIn no devolvio el identificador del perfil.');
+            throw new ConnectorException('LinkedIn no devolvió el identificador del perfil.');
         }
         $name = trim((string) ($me['name'] ?? trim(($me['given_name'] ?? '').' '.($me['family_name'] ?? ''))));
 
@@ -176,7 +176,7 @@ class LinkedInConnector implements OAuthConnector, PerAccountRefreshMargin
             if (! preg_match('/^urn:li:organization:(\d{1,20})$/D', (string) ($element['organization'] ?? ''), $m)) {
                 continue;
             }
-            $name = 'Pagina '.$m[1];
+            $name = 'Página '.$m[1];
             $vanity = null;
             try {
                 $org = $this->client->api('GET', 'rest/organizations/'.$m[1], $access, read: true)->json() ?? [];

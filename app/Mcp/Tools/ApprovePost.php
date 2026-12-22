@@ -13,7 +13,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('approve_post')]
-#[Description('Aprueba una publicacion pendiente. Solo el propietario o un aprobador invitado de la marca; otra persona recibe 404. Idempotente. Tras aprobar, el propietario la programa con update_post.')]
+#[Description('Aprueba una publicación pendiente. Solo el propietario o un aprobador invitado de la marca; otra persona recibe 404. Idempotente. Tras aprobar, el propietario la programa con update_post.')]
 class ApprovePost extends SchedulerTool
 {
     protected function ability(): string
@@ -28,7 +28,7 @@ class ApprovePost extends SchedulerTool
 
     public function schema(JsonSchema $schema): array
     {
-        return ['post_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la publicación')->required(), 'signature' => $schema->string()->description('content_signature de la publicacion tal como la revisaste (list_pending_approvals); si el contenido cambio responde 409')->required()];
+        return ['post_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la publicación')->required(), 'signature' => $schema->string()->description('content_signature de la publicación tal como la revisaste (list_pending_approvals); si el contenido cambió responde 409')->required()];
     }
 
     protected function run(Request $request, User $user): array

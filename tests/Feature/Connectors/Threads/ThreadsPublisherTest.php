@@ -165,10 +165,10 @@ test('poll: ERROR y EXPIRED son un error permanente con el motivo traducido', fu
 })->with([
     'descarga' => ['ERROR', 'FAILED_DOWNLOADING_VIDEO', 'no pudo descargar'],
     'fps' => ['ERROR', 'INVALID_FRAME_RATE', 'fotogramas'],
-    'duracion' => ['ERROR', 'INVALID_DURATION', 'duracion'],
-    'proporcion' => ['ERROR', 'INVALID_ASPEC_RATIO', 'proporcion'],
+    'duracion' => ['ERROR', 'INVALID_DURATION', 'duración'],
+    'proporcion' => ['ERROR', 'INVALID_ASPEC_RATIO', 'proporción'],
     'desconocido' => ['ERROR', 'UNKNOWN', 'no pudo procesar'],
-    'caducado' => ['EXPIRED', '', 'caduco'],
+    'caducado' => ['EXPIRED', '', 'caducó'],
 ]);
 
 test('carrusel de 3 imagenes: 3 hijos, 1 padre, se publica el padre y queda publicada (CA-08)', function () {

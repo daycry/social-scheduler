@@ -73,20 +73,20 @@ class TikTokPublisher implements Publisher, StatusPoller
     private const MIN_FPS = 23;
 
     private const ERRORS = [
-        'frame_rate_check_failed' => ['permanent', 'TikTok rechazo el video: necesita al menos 23 fps.'],
-        'duration_check_failed' => ['permanent', 'TikTok rechazo el video por su duracion.'],
+        'frame_rate_check_failed' => ['permanent', 'TikTok rechazó el video: necesita al menos 23 fps.'],
+        'duration_check_failed' => ['permanent', 'TikTok rechazó el video por su duración.'],
         'file_format_check_failed' => ['permanent', 'TikTok no admite el formato del video (usa MP4/MOV con H.264).'],
-        'picture_size_check_failed' => ['permanent', 'TikTok rechazo el tamano de las imagenes.'],
-        'spam_risk_too_many_posts' => ['quota', 'TikTok limito las publicaciones de la cuenta por hoy.'],
+        'picture_size_check_failed' => ['permanent', 'TikTok rechazó el tamaño de las imágenes.'],
+        'spam_risk_too_many_posts' => ['quota', 'TikTok limitó las publicaciones de la cuenta por hoy.'],
         'spam_risk_user_banned_from_posting' => ['permanent', 'TikTok impide publicar a esta cuenta (bloqueo por spam).'],
-        'reached_active_user_cap' => ['quota', 'La app de TikTok alcanzo su limite diario de usuarios.'],
-        'url_ownership_unverified' => ['permanent', 'El dominio de la media no esta verificado en TikTok.'],
-        'unaudited_client_can_only_post_to_private_accounts' => ['permanent', 'TikTok solo permite publicar en cuentas privadas hasta aprobar la auditoria de la app. Desactiva Direct Post en Conexiones para enviar el video como borrador a la bandeja.'],
-        'privacy_level_option_mismatch' => ['permanent', 'La visibilidad pedida no esta disponible para esta cuenta de TikTok.'],
-        'access_token_invalid' => ['reconnect', 'TikTok rechazo las credenciales.'],
+        'reached_active_user_cap' => ['quota', 'La app de TikTok alcanzó su límite diario de usuarios.'],
+        'url_ownership_unverified' => ['permanent', 'El dominio de la media no está verificado en TikTok.'],
+        'unaudited_client_can_only_post_to_private_accounts' => ['permanent', 'TikTok solo permite publicar en cuentas privadas hasta aprobar la auditoría de la app. Desactiva Direct Post en Conexiones para enviar el video como borrador a la bandeja.'],
+        'privacy_level_option_mismatch' => ['permanent', 'La visibilidad pedida no está disponible para esta cuenta de TikTok.'],
+        'access_token_invalid' => ['reconnect', 'TikTok rechazó las credenciales.'],
         'scope_not_authorized' => ['reconnect', 'Falta un permiso de TikTok (video.upload / video.publish).'],
         'scope_permission_missed' => ['reconnect', 'Falta un permiso de TikTok (video.upload / video.publish).'],
-        'rate_limit_exceeded' => ['transient', 'TikTok limito temporalmente las peticiones.'],
+        'rate_limit_exceeded' => ['transient', 'TikTok limitó temporalmente las peticiones.'],
         'internal_error' => ['transient', 'TikTok tuvo un error interno.'],
     ];
 
@@ -176,11 +176,11 @@ class TikTokPublisher implements Publisher, StatusPoller
         $media = $request->firstMedia();
 
         if ($media === null || ! $media->isVideo()) {
-            throw new PermanentPublishException('Falta el archivo de video de la publicacion.', 'media_invalida');
+            throw new PermanentPublishException('Falta el archivo de video de la publicación.', 'media_invalida');
         }
 
         if ($media->fps !== null && $media->fps < self::MIN_FPS) {
-            throw new PermanentPublishException('TikTok exige al menos '.self::MIN_FPS.' fps y el video tiene '.round($media->fps, 1).'. Exportalo a 24 fps o mas.', 'frame_rate_check_failed');
+            throw new PermanentPublishException('TikTok exige al menos '.self::MIN_FPS.' fps y el video tiene '.round($media->fps, 1).'. Expórtalo a 24 fps o más.', 'frame_rate_check_failed');
         }
 
         $reader = MediaChunkReader::for($media);
@@ -188,7 +188,7 @@ class TikTokPublisher implements Publisher, StatusPoller
 
         try {
             if ($reader->size <= 0) {
-                throw new PermanentPublishException('El archivo de video esta vacio.', 'media_invalida');
+                throw new PermanentPublishException('El archivo de video está vacío.', 'media_invalida');
             }
 
             [$publishId, $progress] = $this->openUpload($account, $request, $reader, 0);
@@ -220,7 +220,7 @@ class TikTokPublisher implements Publisher, StatusPoller
         $uploadUrl = (string) ($init['upload_url'] ?? '');
 
         if ($publishId === '' || $uploadUrl === '') {
-            throw new PermanentPublishException('TikTok no abrio la sesion de subida.', 'sin_sesion');
+            throw new PermanentPublishException('TikTok no abrió la sesión de subida.', 'sin_sesion');
         }
 
         $this->assertUploadHost($uploadUrl);
@@ -252,7 +252,7 @@ class TikTokPublisher implements Publisher, StatusPoller
         $restarts = (int) ($progress['restarts'] ?? 0);
 
         if ($restarts >= (int) config('social.tiktok.upload_restarts', 1)) {
-            throw new PermanentPublishException('La subida a TikTok caduco antes de terminar (la URL de subida vale 1 hora): reprograma la publicacion.', 'subida_caducada');
+            throw new PermanentPublishException('La subida a TikTok caducó antes de terminar (la URL de subida vale 1 hora): reprograma la publicación.', 'subida_caducada');
         }
 
         Log::notice('tiktok.upload_url_expired', ['target_id' => $request->targetId, 'restarts' => $restarts]);
@@ -269,7 +269,7 @@ class TikTokPublisher implements Publisher, StatusPoller
         $media = $request->firstMedia();
 
         if ($media === null || ! $media->isVideo() || ! is_string($progress['upload_url'] ?? null)) {
-            throw new PermanentPublishException('Se perdio el estado de la subida a TikTok; reprograma la publicacion.', 'sesion_perdida');
+            throw new PermanentPublishException('Se perdió el estado de la subida a TikTok; reprograma la publicación.', 'sesion_perdida');
         }
 
         $reader = MediaChunkReader::for($media);
@@ -277,7 +277,7 @@ class TikTokPublisher implements Publisher, StatusPoller
 
         try {
             if ($reader->size !== (int) ($progress['size'] ?? -1)) {
-                throw new PermanentPublishException('El video cambio durante la subida a TikTok; reprograma la publicacion.', 'media_invalida');
+                throw new PermanentPublishException('El video cambió durante la subida a TikTok; reprograma la publicación.', 'media_invalida');
             }
 
             $this->assertUploadHost((string) $progress['upload_url']);
@@ -354,10 +354,10 @@ class TikTokPublisher implements Publisher, StatusPoller
                     return $this->restartExpired($account, $request, $progress, $media, $reader);
                 }
                 if ($response->serverError() || $response->status() === 429) {
-                    throw new TransientPublishException('TikTok no acepto un trozo del video ('.$response->status().'); se reintentara.', 'subida_fallida');
+                    throw new TransientPublishException('TikTok no acepto un trozo del video ('.$response->status().'); se reintentará.', 'subida_fallida');
                 }
 
-                throw new PermanentPublishException('TikTok rechazo la subida del video ('.$response->status().').', 'subida_rechazada');
+                throw new PermanentPublishException('TikTok rechazó la subida del video ('.$response->status().').', 'subida_rechazada');
             }
 
             $progress['next'] = $i + 1;
@@ -373,7 +373,7 @@ class TikTokPublisher implements Publisher, StatusPoller
 
     private function assertUploadHost(string $url): void
     {
-        TrustedUrl::assertUpload($url, (array) config('social.tiktok.upload_hosts', []), 'TikTok devolvio una URL de subida no valida.');
+        TrustedUrl::assertUpload($url, (array) config('social.tiktok.upload_hosts', []), 'TikTok devolvió una URL de subida no válida.');
     }
 
     // ------------------------------------------------------------------ fotos
@@ -387,7 +387,7 @@ class TikTokPublisher implements Publisher, StatusPoller
         }
 
         if ($request->media === []) {
-            throw new PermanentPublishException('Faltan las imagenes de la publicacion.', 'media_invalida');
+            throw new PermanentPublishException('Faltan las imágenes de la publicación.', 'media_invalida');
         }
 
         if (! str_starts_with($domain, 'https://') || parse_url($domain, PHP_URL_HOST) === null) {
@@ -397,7 +397,7 @@ class TikTokPublisher implements Publisher, StatusPoller
         $urls = [];
         foreach ($request->media as $m) {
             if ($m->kind !== 'image') {
-                throw new PermanentPublishException('Las fotos de TikTok solo admiten imagenes.', 'media_invalida');
+                throw new PermanentPublishException('Las fotos de TikTok solo admiten imágenes.', 'media_invalida');
             }
             $urls[] = $this->onDomain($m, $domain);
         }
@@ -422,7 +422,7 @@ class TikTokPublisher implements Publisher, StatusPoller
         $init = $this->api($account, '/v2/post/publish/content/init/', $body);
 
         if (($init['publish_id'] ?? '') === '') {
-            throw new PermanentPublishException('TikTok no devolvio el publish_id.', 'sin_id');
+            throw new PermanentPublishException('TikTok no devolvió el publish_id.', 'sin_id');
         }
 
         return PublishResult::processing((string) $init['publish_id']);
@@ -482,7 +482,7 @@ class TikTokPublisher implements Publisher, StatusPoller
                     $pick ??= (string) ($options[0] ?? 'SELF_ONLY');
                 }
                 if ($pick === null) {
-                    throw new PermanentPublishException('La visibilidad pedida no esta disponible en esta cuenta de TikTok y no hay otra igual o mas restrictiva: elige una visibilidad que la cuenta admita.', 'visibilidad_no_disponible');
+                    throw new PermanentPublishException('La visibilidad pedida no está disponible en esta cuenta de TikTok y no hay otra igual o más restrictiva: elige una visibilidad que la cuenta admita.', 'visibilidad_no_disponible');
                 }
                 $asked = $pick;
             }
@@ -505,8 +505,8 @@ class TikTokPublisher implements Publisher, StatusPoller
             if ($best === null) {
                 throw new PermanentPublishException(
                     $limit === 0
-                        ? 'El contenido de marca (colaboracion de pago) no puede ser privado: elige otra visibilidad que la cuenta admita o desmarca la colaboracion de pago.'
-                        : 'El contenido de marca (colaboracion de pago) no puede ser privado y esta cuenta de TikTok solo ofrece la visibilidad privada, o una mas abierta que la pedida: elige otra visibilidad que la cuenta admita o desmarca la colaboracion de pago.',
+                        ? 'El contenido de marca (colaboración de pago) no puede ser privado: elige otra visibilidad que la cuenta admita o desmarca la colaboración de pago.'
+                        : 'El contenido de marca (colaboración de pago) no puede ser privado y esta cuenta de TikTok solo ofrece la visibilidad privada, o una más abierta que la pedida: elige otra visibilidad que la cuenta admita o desmarca la colaboración de pago.',
                     'marca_privada',
                 );
             }
@@ -573,11 +573,11 @@ class TikTokPublisher implements Publisher, StatusPoller
         $message = (string) ($response->json('error.message') ?? '');
 
         return match (true) {
-            $kind === 'reconnect' || $response->status() === 401 => new ReconnectRequiredException(($text ?? 'TikTok rechazo las credenciales.').' Reconecta la cuenta.'),
+            $kind === 'reconnect' || $response->status() === 401 => new ReconnectRequiredException(($text ?? 'TikTok rechazó las credenciales.').' Reconecta la cuenta.'),
             $kind === 'quota' => new QuotaExceededException((string) $text, null, 'cuota'),
-            $kind === 'transient' || $response->serverError() || $response->status() === 429 => new TransientPublishException($text ?? 'TikTok no esta disponible temporalmente.', $code),
+            $kind === 'transient' || $response->serverError() || $response->status() === 429 => new TransientPublishException($text ?? 'TikTok no está disponible temporalmente.', $code),
             $kind === 'permanent' => new PermanentPublishException((string) $text, $code),
-            default => new PermanentPublishException('TikTok rechazo la publicacion ('.$code.')'.($message !== '' ? ': '.mb_substr($message, 0, 200) : '.'), $code),
+            default => new PermanentPublishException('TikTok rechazó la publicación ('.$code.')'.($message !== '' ? ': '.mb_substr($message, 0, 200) : '.'), $code),
         };
     }
 

@@ -28,7 +28,7 @@ final class OAuth2Tokens
         try {
             $response = $call(Http::timeout((int) config('social.http_timeout', 15))->acceptJson());
         } catch (ConnectionException) {
-            throw new ConnectorException('No se pudo contactar con '.self::provider($network).'. Se reintentara mas tarde.');
+            throw new ConnectorException('No se pudo contactar con '.self::provider($network).'. Se reintentará más tarde.');
         }
 
         $json = $response->json();

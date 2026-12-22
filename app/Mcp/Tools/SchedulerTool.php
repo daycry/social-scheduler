@@ -115,7 +115,7 @@ abstract class SchedulerTool extends Tool
         } catch (ValidationException|PostValidationException $e) {
             $audit->record($user, $action, AuditLog::ERROR, $this->resource(), $resourceId, 'Validacion', brandId: $this->auditBrand());
 
-            return Response::error('Datos no validos: '.collect($e->errors())->map(fn ($m, $k) => "$k: ".implode(' ', $m))->implode(' | '));
+            return Response::error('Datos no válidos: '.collect($e->errors())->map(fn ($m, $k) => "$k: ".implode(' ', $m))->implode(' | '));
         } catch (InvalidPostTransition|InvalidArgumentException $e) {
             $audit->record($user, $action, AuditLog::ERROR, $this->resource(), $resourceId, $e->getMessage(), brandId: $this->auditBrand());
 
@@ -125,7 +125,7 @@ abstract class SchedulerTool extends Tool
             $audit->record($user, $action, AuditLog::ERROR, $this->resource(), $resourceId, 'Error interno: '.class_basename($e), brandId: $this->auditBrand());
             report($e);
 
-            return Response::error('Error interno al ejecutar la herramienta. Intentalo de nuevo.');
+            return Response::error('Error interno al ejecutar la herramienta. Inténtalo de nuevo.');
         }
 
         $response = $this->resultResponse($result);

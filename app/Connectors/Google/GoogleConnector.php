@@ -116,7 +116,7 @@ class GoogleConnector implements OAuthConnector, RevokesAccessToken
     public function refresh(SocialAccount $account): RefreshResult
     {
         if (! $account->refresh_token) {
-            throw new ReconnectRequiredException('La cuenta de YouTube no tiene token de renovacion: reconecta el canal.');
+            throw new ReconnectRequiredException('La cuenta de YouTube no tiene token de renovación: reconecta el canal.');
         }
 
         $token = $this->token([
@@ -166,9 +166,9 @@ class GoogleConnector implements OAuthConnector, RevokesAccessToken
 
                 return match (true) {
                     $form['grant_type'] === 'refresh_token' && $response->status() === 400 && $error === 'invalid_grant' => new YouTubeGrantRevoked('Google ha rechazado el token de renovación (invalid_grant). Reconecta el canal.'),
-                    in_array($error, ['invalid_grant', 'invalid_token', 'unauthorized_client'], true) => new ReconnectRequiredException('Google rechazo la renovacion ('.$error.'): el acceso fue revocado o caduco. Reconecta el canal.'),
-                    $response->serverError() => new ConnectorException('Google no esta disponible temporalmente.'),
-                    default => new ConnectorException('Google devolvio un error al autorizar'.($error !== '' ? ' ('.$error.')' : '').'. Revisa la configuracion de credenciales y la URI de redireccion.'),
+                    in_array($error, ['invalid_grant', 'invalid_token', 'unauthorized_client'], true) => new ReconnectRequiredException('Google rechazó la renovación ('.$error.'): el acceso fue revocado o caducó. Reconecta el canal.'),
+                    $response->serverError() => new ConnectorException('Google no está disponible temporalmente.'),
+                    default => new ConnectorException('Google devolvió un error al autorizar'.($error !== '' ? ' ('.$error.')' : '').'. Revisa la configuración de credenciales y la URI de redirección.'),
                 };
             },
         );

@@ -61,7 +61,7 @@ abstract class ApiClient
         return $this->accepted($this->send(fn () => match (strtoupper($method)) {
             'GET' => $http->get($url, $query),
             'POST' => $http->withQueryParameters($query)->post($url, $json ?? new \stdClass),
-            default => throw new \InvalidArgumentException("Metodo $method no soportado."),
+            default => throw new \InvalidArgumentException("Método $method no soportado."),
         }, 'No se pudo contactar con '.$this->network()->label().' (tiempo agotado o red).'), $read);
     }
 
@@ -73,7 +73,7 @@ abstract class ApiClient
     protected function sendUpload(string $url, float $timeout, string $what, Closure $call): Response
     {
         $label = $this->network()->label();
-        TrustedUrl::assertUpload($url, $this->uploadDomains(), $label.' devolvio una URL de subida no reconocida; no se envia '.$what.'.');
+        TrustedUrl::assertUpload($url, $this->uploadDomains(), $label.' devolvió una URL de subida no reconocida; no se envía '.$what.'.');
 
         return $this->send(fn () => $call(Http::timeout($timeout)), 'No se pudo subir '.$what.' a '.$label.' (tiempo agotado o red).');
     }
@@ -104,11 +104,11 @@ abstract class ApiClient
         Log::log($read ? 'debug' : 'warning', $this->network()->value.($read ? '.read_error' : '.api_error'), ['status' => $status, 'code' => $this->errorCode($json)]);
 
         return match (true) {
-            $status === 401 => new ReconnectRequiredException($label.' rechazo las credenciales ('.$detail.'). Reconecta la cuenta.'),
-            $status === 429 => new QuotaExceededException($label.' limito las peticiones de la app ('.$detail.').', $this->retryAt($response), 'rate_limit'),
+            $status === 401 => new ReconnectRequiredException($label.' rechazó las credenciales ('.$detail.'). Reconecta la cuenta.'),
+            $status === 429 => new QuotaExceededException($label.' limitó las peticiones de la app ('.$detail.').', $this->retryAt($response), 'rate_limit'),
             $status === 403 => new PermanentPublishException($this->forbiddenMessage($detail), 'permisos'),
-            $status >= 500, $status === 408 => new TransientPublishException($label.' no esta disponible temporalmente ('.$detail.').', $this->network()->value.'_no_disponible'),
-            default => new PermanentPublishException($label.' rechazo la publicacion: '.$detail, 'rechazada'),
+            $status >= 500, $status === 408 => new TransientPublishException($label.' no está disponible temporalmente ('.$detail.').', $this->network()->value.'_no_disponible'),
+            default => new PermanentPublishException($label.' rechazó la publicación: '.$detail, 'rechazada'),
         };
     }
 }

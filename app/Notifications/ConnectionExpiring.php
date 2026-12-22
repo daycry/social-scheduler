@@ -54,7 +54,7 @@ class ConnectionExpiring extends Notification implements ShouldQueue
 
         return (new MailMessage)
             ->subject("Reconecta {$this->networkLabel} antes de que caduque")
-            ->line("La conexion de {$this->networkLabel} «{$this->accountName}» caduca el {$this->expiresAt}.")
+            ->line("La conexión de {$this->networkLabel} «{$this->accountName}» caduca el {$this->expiresAt}.")
             ->line($this->reason)
             ->line('Mientras tanto sigue funcionando; reconectar a tiempo evita que se detengan tus publicaciones programadas.')
             ->action('Reconectar', route($brandUuid === null ? 'dashboard' : 'brands.connections.index', $brandUuid ?? []));

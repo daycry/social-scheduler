@@ -205,7 +205,7 @@ test('PresetsReview: sin SELF_ONLY y sin la visibilidad pedida usa la mas abiert
 
 test('PresetsReview: sin SELF_ONLY y sin ninguna opcion igual o mas restrictiva que la pedida falla con un mensaje claro', function () {
     expect(fn () => prTikTokPublish(['PUBLIC_TO_EVERYONE'], ['privacy_level' => 'FOLLOWER_OF_CREATOR']))
-        ->toThrow(PermanentPublishException::class, 'no esta disponible en esta cuenta');
+        ->toThrow(PermanentPublishException::class, 'no está disponible en esta cuenta');
 });
 
 test('PresetsReview: sin visibilidad pedida y sin SELF_ONLY usa la mas restrictiva que la cuenta ofrece', function () {

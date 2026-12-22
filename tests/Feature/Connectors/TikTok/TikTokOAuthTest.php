@@ -109,7 +109,7 @@ test('TikTokOAuth refresh requires reconnection when the refresh token is invali
     expect(fn () => (new TikTokConnector)->refresh($account))->toThrow(ReconnectRequiredException::class);
 
     $old = SocialAccount::factory()->for($this->brand)->network(Network::TikTok)->create(['refresh_token' => 'X', 'refresh_expires_at' => now()->subDay()]);
-    expect(fn () => (new TikTokConnector)->refresh($old))->toThrow(ReconnectRequiredException::class, '365 dias');
+    expect(fn () => (new TikTokConnector)->refresh($old))->toThrow(ReconnectRequiredException::class, '365 días');
 
     tiktokFake(['open.tiktokapis.com/v2/oauth/token/' => Http::response('down', 503)]);
     try {

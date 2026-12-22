@@ -57,7 +57,7 @@ test('YouTubeResumableUpload: sin sesion guardada, resume pide reprogramar', fun
     $media = new PublishMedia(1, 'video', 'video/mp4', 'https://cdn.test/v.mp4', disk: 'local', path: 'v.mp4');
     $request = new PublishRequest(88, ContentType::YouTubeVideo, 'Titulo', [$media], [], PublishResult::UPLOADING);
 
-    expect(fn () => $upload->resume(ytcAccount(), $request))->toThrow(PermanentPublishException::class, 'sesion de subida');
+    expect(fn () => $upload->resume(ytcAccount(), $request))->toThrow(PermanentPublishException::class, 'sesión de subida');
 });
 
 test('YouTubeVideoMetadata: el tag propio va primero, es opaco y estable por destino', function () {

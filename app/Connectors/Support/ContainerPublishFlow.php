@@ -236,7 +236,7 @@ class ContainerPublishFlow
             $containerId,
             null,
             ['container' => $containerId, 'external_id_kind' => 'container'],
-            'Se publico en '.$this->network->label().' pero no se pudo obtener el enlace ni el ID de la publicacion.',
+            'Se publico en '.$this->network->label().' pero no se pudo obtener el enlace ni el ID de la publicación.',
             ['external_id_kind' => 'container'],
         );
     }

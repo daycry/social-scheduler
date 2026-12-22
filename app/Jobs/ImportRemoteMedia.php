@@ -87,7 +87,7 @@ class ImportRemoteMedia implements ShouldBeEncrypted, ShouldBeUniqueUntilProcess
             MediaAsset::SOURCE_GIPHY => new GiphySource($fetcher, $this->reference),
             MediaAsset::SOURCE_CANVA => new CanvaSource($fetcher, $this->reference),
             MediaAsset::SOURCE_DRIVE => new DriveFileSource($fetcher, $this->reference, (string) $this->token),
-            default => throw new \LogicException("Origen de importacion desconocido: {$asset->source}"),
+            default => throw new \LogicException("Origen de importación desconocido: {$asset->source}"),
         };
     }
 }

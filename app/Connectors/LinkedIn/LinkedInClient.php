@@ -31,9 +31,9 @@ class LinkedInClient extends ApiClient
                 $detail = mb_substr((string) ($json['error_description'] ?? ($error !== '' ? $error : 'respuesta inesperada')), 0, 200);
 
                 return match (true) {
-                    $response->status() === 401, in_array($error, ['invalid_grant', 'invalid_token'], true) => new ReconnectRequiredException('LinkedIn rechazo las credenciales ('.$detail.'). Reconecta la cuenta.'),
-                    $response->serverError(), $response->status() === 429 => new ConnectorException('LinkedIn no esta disponible temporalmente ('.$detail.').'),
-                    default => new ConnectorException('LinkedIn rechazo la conexion: '.$detail),
+                    $response->status() === 401, in_array($error, ['invalid_grant', 'invalid_token'], true) => new ReconnectRequiredException('LinkedIn rechazó las credenciales ('.$detail.'). Reconecta la cuenta.'),
+                    $response->serverError(), $response->status() === 429 => new ConnectorException('LinkedIn no está disponible temporalmente ('.$detail.').'),
+                    default => new ConnectorException('LinkedIn rechazó la conexión: '.$detail),
                 };
             },
         );
@@ -76,7 +76,7 @@ class LinkedInClient extends ApiClient
 
     protected function forbiddenMessage(string $detail): string
     {
-        return 'Faltan permisos en LinkedIn para esta accion ('.$detail.'). Para paginas hace falta la aprobacion de Community Management; revisa los permisos y vuelve a conectar.';
+        return 'Faltan permisos en LinkedIn para esta acción ('.$detail.'). Para páginas hace falta la aprobación de Community Management; revisa los permisos y vuelve a conectar.';
     }
 
     protected function errorDetail(array $json): mixed

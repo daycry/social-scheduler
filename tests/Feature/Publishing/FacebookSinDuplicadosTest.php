@@ -169,7 +169,7 @@ test('Facebook: poner texto o cambiar el vídeo antes del reintento no repite el
     sdEdit($target, $changes->call($this));
     sdTick('2026-11-01 14:00:00');
 
-    expect($target->fresh()->external_id)->toBe('V1')->and($target->fresh()->status_note)->toContain('La edicion no se aplico')
+    expect($target->fresh()->external_id)->toBe('V1')->and($target->fresh()->status_note)->toContain('La edición no se aplicó')
         ->and($this->graph->callsTo('POST', '#/videos$#'))->toHaveCount(1);
 })->with([
     'texto añadido' => [fn () => ['text' => 'Ahora con texto']],

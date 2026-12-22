@@ -21,19 +21,19 @@ class YouTubeVideoStatus
         'copyright' => 'por derechos de autor',
         'duplicate' => 'porque el video ya estaba subido',
         'inappropriate' => 'por contenido inapropiado',
-        'length' => 'por su duracion',
+        'length' => 'por su duración',
         'termsOfUse' => 'por incumplir las condiciones de uso',
         'trademark' => 'por una marca registrada',
-        'claim' => 'por una reclamacion de derechos',
+        'claim' => 'por una reclamación de derechos',
         'legal' => 'por motivos legales',
         'uploaderAccountClosed' => 'porque la cuenta esta cerrada',
         'uploaderAccountSuspended' => 'porque la cuenta esta suspendida',
         'codec' => 'por un codec no admitido',
         'unsupportedCodec' => 'por un codec no admitido',
-        'conversion' => 'por un error de conversion',
-        'emptyFile' => 'porque el archivo esta vacio',
-        'invalidFile' => 'porque el archivo no es valido',
-        'tooSmall' => 'porque el archivo es demasiado pequeno',
+        'conversion' => 'por un error de conversión',
+        'emptyFile' => 'porque el archivo está vacío',
+        'invalidFile' => 'porque el archivo no es válido',
+        'tooSmall' => 'porque el archivo es demasiado pequeño',
         'uploadAborted' => 'porque la subida se aborto',
     ];
 
@@ -59,8 +59,8 @@ class YouTubeVideoStatus
             $why = self::REASONS[$reason] ?? ($reason !== '' ? "({$reason})" : '');
 
             return PublishResult::failed(match ($upload) {
-                'rejected' => 'YouTube rechazo el video '.($why !== '' ? $why : 'tras revisarlo').'.',
-                'deleted' => 'El video se elimino de YouTube antes de terminar de procesarse.',
+                'rejected' => 'YouTube rechazó el video '.($why !== '' ? $why : 'tras revisarlo').'.',
+                'deleted' => 'El video se eliminó de YouTube antes de terminar de procesarse.',
                 default => 'YouTube no pudo procesar el video'.($why !== '' ? ' '.$why : '').'.',
             });
         }

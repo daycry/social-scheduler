@@ -80,7 +80,7 @@ class MetaConnector implements OAuthConnector
         ]);
 
         if (empty($short['access_token'])) {
-            throw new ConnectorException('Meta no devolvio un token de acceso. Vuelve a intentar la conexion.');
+            throw new ConnectorException('Meta no devolvió un token de acceso. Vuelve a intentar la conexión.');
         }
 
         $long = $this->exchangeForLongLived($short['access_token']);
@@ -114,7 +114,7 @@ class MetaConnector implements OAuthConnector
             $candidates[] = new ConnectionCandidate(
                 network: Network::Facebook,
                 externalId: (string) $page['id'],
-                name: $page['name'] ?? 'Pagina '.$page['id'],
+                name: $page['name'] ?? 'Página '.$page['id'],
                 username: null,
                 accessToken: $pageToken,
                 refreshToken: $userToken,
@@ -142,7 +142,7 @@ class MetaConnector implements OAuthConnector
         }
 
         if ($candidates === []) {
-            throw new ConnectorException('No se encontro ninguna Pagina de Facebook que administres. Revisa que tu usuario tenga rol en la Pagina y que hayas marcado la Pagina durante la autorizacion.');
+            throw new ConnectorException('No se encontró ninguna Página de Facebook que administres. Revisa que tu usuario tenga rol en la Página y que hayas marcado la Página durante la autorización.');
         }
 
         return $candidates;
@@ -153,11 +153,11 @@ class MetaConnector implements OAuthConnector
         $userToken = $account->refresh_token;
 
         if (! $userToken) {
-            throw new ReconnectRequiredException('La cuenta no tiene token de renovacion: reconecta Meta.');
+            throw new ReconnectRequiredException('La cuenta no tiene token de renovación: reconecta Meta.');
         }
 
         if ($account->data_access_expires_at && $account->data_access_expires_at->isPast()) {
-            throw new ReconnectRequiredException('El acceso a datos de Meta (90 dias) ha caducado: vuelve a iniciar sesion para renovarlo.');
+            throw new ReconnectRequiredException('El acceso a datos de Meta (90 días) ha caducado: vuelve a iniciar sesión para renovarlo.');
         }
 
         // FB e IG de la misma Pagina (y todas las Paginas del mismo login) comparten token de usuario: el
@@ -166,7 +166,7 @@ class MetaConnector implements OAuthConnector
         $newUserToken = $long['access_token'];
 
         if (($debug['is_valid'] ?? true) === false) {
-            throw new ReconnectRequiredException('Meta ha invalidado el acceso (cambio de contrasena, permisos retirados o app eliminada): reconecta la cuenta.');
+            throw new ReconnectRequiredException('Meta ha invalidado el acceso (cambio de contraseña, permisos retirados o app eliminada): reconecta la cuenta.');
         }
 
         $pageId = $account->meta['page_id'] ?? $account->external_id;
@@ -225,7 +225,7 @@ class MetaConnector implements OAuthConnector
         ]);
 
         if (empty($long['access_token'])) {
-            throw new ConnectorException('Meta no devolvio un token de larga duracion.');
+            throw new ConnectorException('Meta no devolvió un token de larga duración.');
         }
 
         return $long;
@@ -247,7 +247,7 @@ class MetaConnector implements OAuthConnector
             Log::notice('meta.debug_token_failed');
 
             if ($strict) {
-                throw new ConnectorException('No se pudieron comprobar los permisos concedidos en Meta. Vuelve a intentar la conexion en unos minutos.');
+                throw new ConnectorException('No se pudieron comprobar los permisos concedidos en Meta. Vuelve a intentar la conexión en unos minutos.');
             }
 
             // En el refresco no es critico: se conserva lo que ya hay y se reintenta en la siguiente pasada.
@@ -257,7 +257,7 @@ class MetaConnector implements OAuthConnector
         $info = $data['data'] ?? [];
 
         if ($strict && $info === []) {
-            throw new ConnectorException('Meta no devolvio informacion sobre los permisos concedidos. Vuelve a intentar la conexion.');
+            throw new ConnectorException('Meta no devolvió información sobre los permisos concedidos. Vuelve a intentar la conexión.');
         }
 
         return $info;

@@ -46,13 +46,13 @@ final class YouTubeErrors
         $message = (string) ($response->json('error.message') ?? 'respuesta inesperada');
 
         return match (true) {
-            $status === 401 => new ReconnectRequiredException('YouTube rechazo las credenciales ('.($reason ?: $status).'). Reconecta el canal.'),
-            in_array($reason, self::RATE_LIMIT, true) => new TransientPublishException('YouTube limito temporalmente el ritmo de peticiones; se reintentara.', 'youtube_limite_ritmo'),
+            $status === 401 => new ReconnectRequiredException('YouTube rechazó las credenciales ('.($reason ?: $status).'). Reconecta el canal.'),
+            in_array($reason, self::RATE_LIMIT, true) => new TransientPublishException('YouTube limitó temporalmente el ritmo de peticiones; se reintentará.', 'youtube_limite_ritmo'),
             in_array($reason, self::DAILY_QUOTA, true) => self::dailyQuota($quota, $reason),
-            $reason === 'uploadLimitExceeded' => new QuotaExceededException('El canal alcanzo su limite diario de subidas de YouTube.', now()->addDay()),
+            $reason === 'uploadLimitExceeded' => new QuotaExceededException('El canal alcanzó su límite diario de subidas de YouTube.', now()->addDay()),
             $status === 403 => new PermanentPublishException('YouTube no permite publicar con esta cuenta ('.($reason ?: $message).'). Revisa los permisos y vuelve a conectar el canal.', 'permisos'),
             $status >= 500, $status === 429 => self::unavailable($reason ?: (string) $status),
-            default => new PermanentPublishException('YouTube rechazo la publicacion: '.$message, $reason === 'playlistNotFound' ? self::NO_UPLOADS : 'rechazada'),
+            default => new PermanentPublishException('YouTube rechazó la publicación: '.$message, $reason === 'playlistNotFound' ? self::NO_UPLOADS : 'rechazada'),
         };
     }
 
@@ -63,14 +63,14 @@ final class YouTubeErrors
         $after = (int) $response->header('Retry-After');
 
         return match (true) {
-            $status === 401 => new TransientPublishException('YouTube rechazo el token (puede haber caducado); se reintentara tras renovarlo.', 'youtube_token_caducado'),
+            $status === 401 => new TransientPublishException('YouTube rechazó el token (puede haber caducado); se reintentará tras renovarlo.', 'youtube_token_caducado'),
             in_array($reason, [...self::DAILY_QUOTA, 'RESOURCE_EXHAUSTED'], true) => self::dailyQuota($quota, $reason),
             // 429 sin motivo de cupo diario: ritmo por usuario o proyecto; se reintenta con la espera que pida Google.
-            $status === 429, in_array($reason, self::RATE_LIMIT, true) => new QuotaExceededException('YouTube limito temporalmente el ritmo de peticiones; se reintentara.', $after > 0 ? now()->addSeconds($after) : null, 'youtube_limite_ritmo'),
-            $status === 404, in_array($reason, ['channelNotFound', 'playlistNotFound'], true) => new CompetitorNotFound('No encontramos ese canal de YouTube o no tiene videos publicos.'),
+            $status === 429, in_array($reason, self::RATE_LIMIT, true) => new QuotaExceededException('YouTube limitó temporalmente el ritmo de peticiones; se reintentará.', $after > 0 ? now()->addSeconds($after) : null, 'youtube_limite_ritmo'),
+            $status === 404, in_array($reason, ['channelNotFound', 'playlistNotFound'], true) => new CompetitorNotFound('No encontramos ese canal de YouTube o no tiene videos públicos.'),
             $status >= 500 => self::unavailable($reason ?: (string) $status),
             $status === 403 => new PermanentPublishException('YouTube no permite consultar canales con esta cuenta ('.($reason ?: 'prohibido').'). Revisa los permisos y vuelve a conectar el canal.', 'permisos'),
-            default => new PermanentPublishException('YouTube rechazo la consulta: '.mb_substr((string) $response->json('error.message'), 0, 200), 'rechazada'),
+            default => new PermanentPublishException('YouTube rechazó la consulta: '.mb_substr((string) $response->json('error.message'), 0, 200), 'rechazada'),
         };
     }
 
@@ -82,14 +82,14 @@ final class YouTubeErrors
 
         return $status >= 500 || $status === 401 || $status === 429 || in_array($reason, ['quotaExceeded', ...self::RATE_LIMIT, 'backendError'], true)
             ? self::unavailable($reason)
-            : new PermanentPublishException('YouTube Analytics rechazo la consulta ('.$reason.').', $reason);
+            : new PermanentPublishException('YouTube Analytics rechazó la consulta ('.$reason.').', $reason);
     }
 
     public static function readingChannels(Response $response): ConnectorException
     {
         $reason = self::logged($response, 'google.channels_error') ?: (string) $response->status();
 
-        return new ConnectorException('YouTube rechazo la consulta del canal ('.$reason.'). Revisa que la API de YouTube Data este habilitada en el proyecto de Google.');
+        return new ConnectorException('YouTube rechazó la consulta del canal ('.$reason.'). Revisa que la API de YouTube Data este habilitada en el proyecto de Google.');
     }
 
     private static function logged(Response $response, string $event): string
@@ -104,11 +104,11 @@ final class YouTubeErrors
     {
         $quota->markExhausted();
 
-        return new QuotaExceededException('YouTube informa de que se agoto el cupo de la API ('.$reason.').', $quota->resetsAt());
+        return new QuotaExceededException('YouTube informa de que se agotó el cupo de la API ('.$reason.').', $quota->resetsAt());
     }
 
     private static function unavailable(string $detail): TransientPublishException
     {
-        return new TransientPublishException('YouTube no esta disponible temporalmente ('.$detail.').', 'youtube_no_disponible');
+        return new TransientPublishException('YouTube no está disponible temporalmente ('.$detail.').', 'youtube_no_disponible');
     }
 }

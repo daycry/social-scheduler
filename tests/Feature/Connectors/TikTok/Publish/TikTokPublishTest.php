@@ -368,7 +368,7 @@ test('TikTokPublish N2: tras agotar los reinicios falla con motivo claro; un PUT
         $this->tt->poll($this->account, ttRequest($media, reference: 'v_old', progress: $progress));
         $this->fail('debia fallar');
     } catch (PermanentPublishException $e) {
-        expect($e->errorCode)->toBe('subida_caducada')->and($e->getMessage())->toContain('caduco')->toContain('reprograma');
+        expect($e->errorCode)->toBe('subida_caducada')->and($e->getMessage())->toContain('caducó')->toContain('reprograma');
     }
     expect($this->http->callsTo('POST', '#/init/#'))->toBe([]);
 

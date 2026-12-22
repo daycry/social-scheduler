@@ -233,7 +233,7 @@ test('YouTubePublish: errores de la API se clasifican (credenciales, permisos, c
 test('YouTubePublish: la sesion debe vivir en un host de Google', function () {
     $this->http->on('POST', '#uploadType=resumable#', ['status' => 200, 'headers' => ['Location' => 'https://evil.test/upload']]);
 
-    expect(fn () => $this->yt->publish($this->account, ytRequest()))->toThrow(PermanentPublishException::class, 'sesion de subida valida');
+    expect(fn () => $this->yt->publish($this->account, ytRequest()))->toThrow(PermanentPublishException::class, 'sesión de subida válida');
 });
 
 test('YouTubePublish: un corte a mitad de subida pregunta a Google cuanto tiene y continua desde ahi (reanudable)', function () {
@@ -284,7 +284,7 @@ test('YouTubePublish: sin presupuesto de tiempo la subida se corta y el sondeo l
 });
 
 test('YouTubePublish: si se pierde la sesion guardada el sondeo falla con motivo claro', function () {
-    expect(fn () => $this->yt->poll($this->account, ytRequest(reference: PublishResult::UPLOADING)))->toThrow(PermanentPublishException::class, 'sesion de subida');
+    expect(fn () => $this->yt->poll($this->account, ytRequest(reference: PublishResult::UPLOADING)))->toThrow(PermanentPublishException::class, 'sesión de subida');
 });
 
 test('YouTubePublish: findPublished localiza SU video por el tag del destino (no por titulo) y no inventa uno (revision F4-5 #4)', function () {

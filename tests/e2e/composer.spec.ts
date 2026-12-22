@@ -1436,7 +1436,7 @@ test(
             expect(((await o.locator('span.block').nth(1).textContent()) ?? '').trim()).not.toBe('');
         }
         await expect(lista.getByRole('option', { name: /^Reel/ })).toContainText('Un vídeo, ideal en vertical');
-        await expect(lista.getByRole('option', { selected: true })).toContainText('Publicacion de imagen');
+        await expect(lista.getByRole('option', { selected: true })).toContainText('Publicación de imagen');
         await expectNoOverflow(page);
         await axeNow(page, 'compositor con el listbox de tipo abierto');
 

@@ -107,12 +107,12 @@ dataset('opcionesInvalidas', [
     'visibilidad desconocida' => [fn () => ['account_id' => test()->li->id, 'content_type' => 'linkedin_image', 'options' => ['linkedin_visibility' => 'SECRET']], 'PUBLIC o CONNECTIONS'],
     'opcion de LinkedIn en Instagram' => [fn () => ['account_id' => test()->ig->id, 'content_type' => 'instagram_image', 'options' => ['linkedin_visibility' => 'PUBLIC']], 'solo existe en LinkedIn'],
     'tablero en LinkedIn' => [fn () => ['account_id' => test()->li->id, 'content_type' => 'linkedin_image', 'options' => ['pinterest_board_id' => '1']], 'solo existe en Pinterest'],
-    'ubicacion no numerica' => [fn () => ['account_id' => test()->ig->id, 'content_type' => 'instagram_image', 'options' => ['location_id' => 'Madrid']], 'id numerico de un lugar'],
-    'ubicacion en LinkedIn' => [fn () => ['account_id' => test()->li->id, 'content_type' => 'linkedin_image', 'options' => ['location_id' => '123']], 'solo esta disponible para imagenes, Reels y carruseles de Instagram'],
+    'ubicacion no numerica' => [fn () => ['account_id' => test()->ig->id, 'content_type' => 'instagram_image', 'options' => ['location_id' => 'Madrid']], 'id numérico de un lugar'],
+    'ubicacion en LinkedIn' => [fn () => ['account_id' => test()->li->id, 'content_type' => 'linkedin_image', 'options' => ['location_id' => '123']], 'solo está disponible para imágenes, Reels y carruseles de Instagram'],
     'etiqueta fuera de rango' => [fn () => ['account_id' => test()->ig->id, 'content_type' => 'instagram_image', 'options' => ['user_tags' => [['username' => 'amigo', 'x' => 1.5, 'y' => 0.2]]]], 'coordenadas x e y entre 0 y 1'],
     'etiqueta sin coordenadas' => [fn () => ['account_id' => test()->ig->id, 'content_type' => 'instagram_image', 'options' => ['user_tags' => [['username' => 'amigo']]]], 'coordenadas x e y entre 0 y 1'],
     'etiquetas repetidas' => [fn () => ['account_id' => test()->ig->id, 'content_type' => 'instagram_image', 'options' => ['user_tags' => [['username' => 'amigo', 'x' => 0.1, 'y' => 0.1], ['username' => 'AMIGO', 'x' => 0.2, 'y' => 0.2]]]], 'distinto'],
-    'etiquetas fuera de una imagen' => [fn () => ['account_id' => test()->ig->id, 'content_type' => 'instagram_reel', 'options' => ['user_tags' => [['username' => 'amigo', 'x' => 0.1, 'y' => 0.1]]]], 'solo estan disponibles en las imagenes de Instagram'],
+    'etiquetas fuera de una imagen' => [fn () => ['account_id' => test()->ig->id, 'content_type' => 'instagram_reel', 'options' => ['user_tags' => [['username' => 'amigo', 'x' => 0.1, 'y' => 0.1]]]], 'solo están disponibles en las imágenes de Instagram'],
 ]);
 
 test('T-18 contrato: una opcion no admitida se rechaza con el mismo error en los tres canales', function (string $channel, Closure $target, string $expected) {

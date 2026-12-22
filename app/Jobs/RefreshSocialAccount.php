@@ -85,11 +85,11 @@ class RefreshSocialAccount implements ShouldBeUnique, ShouldQueue
     private static function permanentReason(SocialAccount $account): ?string
     {
         if ($account->data_access_expires_at?->isPast()) {
-            return 'El acceso a datos de la red caduco: vuelve a iniciar sesion para renovarlo.';
+            return 'El acceso a datos de la red caducó: vuelve a iniciar sesión para renovarlo.';
         }
 
         if ($account->refresh_expires_at?->isPast()) {
-            return 'El token de renovacion caduco: vuelve a iniciar sesion para renovarlo.';
+            return 'El token de renovación caducó: vuelve a iniciar sesión para renovarlo.';
         }
 
         return null;
@@ -192,7 +192,7 @@ class RefreshSocialAccount implements ShouldBeUnique, ShouldQueue
         });
 
         if ($escalate) {
-            $accounts->flagReconnection($account, 'La renovacion falla desde hace horas: '.$message);
+            $accounts->flagReconnection($account, 'La renovación falla desde hace horas: '.$message);
         }
     }
 

@@ -224,7 +224,7 @@ test('si la subida con la URL recien registrada es rechazada, falla claro y perm
         app(PinterestPublisher::class)->publish(NewNetworksFake::pinterestAccount(), $request);
         $this->fail('debia fallar');
     } catch (PermanentPublishException $e) {
-        expect($e->errorCode)->not->toBe('permisos')->and($e->getMessage())->toContain('rechazo la subida');
+        expect($e->errorCode)->not->toBe('permisos')->and($e->getMessage())->toContain('rechazó la subida');
     }
     expect(pinRegistrations($state))->toBe(1);   // la URL firmada la limpia PublishOutcomes::failed (FailedProgressScrubTest)
 });
@@ -242,7 +242,7 @@ test('el contador de registros persiste y, al pasar de 2, falla sin registrar ma
     $media = pinMedia();
 
     expect(fn () => app(PinterestPublisher::class)->publish(NewNetworksFake::pinterestAccount(), pinRequest($media, null, ['pinterest_registrations' => 2])))
-        ->toThrow(PermanentPublishException::class, 'rechazo la subida');
+        ->toThrow(PermanentPublishException::class, 'rechazó la subida');
     expect(pinRegistrations($state))->toBe(0);
 
     // Con una URL guardada vigente que se rechaza y 2 registros ya hechos: tampoco se registra otro.

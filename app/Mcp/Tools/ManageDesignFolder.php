@@ -36,7 +36,7 @@ class ManageDesignFolder extends SchedulerTool
     {
         return $this->brandSchema($schema) + ['action' => $schema->string()->enum(['list', 'create', 'rename', 'move', 'delete'])->required(),
             'name' => $schema->string()->description('Obligatorio para create, hasta 255 caracteres'),
-            'folder_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la carpeta. Obligatorio para rename y delete; destino de move (vacio = Sin carpeta); debe pertenecer a esta marca'),
+            'folder_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la carpeta. Obligatorio para rename y delete; destino de move (vacío = Sin carpeta); debe pertenecer a esta marca'),
             'design_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del diseño. Obligatorio para move; debe ser un diseño propio de esta marca')];
     }
 

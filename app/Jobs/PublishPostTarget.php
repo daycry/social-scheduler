@@ -8,7 +8,6 @@ use App\Connectors\Data\PublishRequest;
 use App\Connectors\Data\PublishResult;
 use App\Connectors\Exceptions\ConnectorException;
 use App\Connectors\Exceptions\PermanentPublishException;
-use App\Connectors\Exceptions\PublishException;
 use App\Connectors\Exceptions\QuotaExceededException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Exceptions\SupersededPassException;
@@ -128,10 +127,10 @@ class PublishPostTarget implements ShouldBeUnique, ShouldQueue
         } catch (QuotaExceededException $e) {
             YouTubeDataService::whileAuthorized($account, fn () => $quota->apply($target, $e, $attempt));
         } catch (PermanentPublishException $e) {
-            $this->rememberDoubt($target, $e);
+            $outcomes->rememberDoubt($target, $e);
             YouTubeDataService::whileAuthorized($account, fn () => $outcomes->failed($target, $e->errorCode ?? 'rechazada', $e->getMessage(), $attempt));
         } catch (TransientPublishException|ConnectorException $e) {
-            $this->rememberDoubt($target, $e);
+            $outcomes->rememberDoubt($target, $e);
             YouTubeDataService::whileAuthorized($account, fn () => $outcomes->transient($target, $e->getMessage(), $e instanceof TransientPublishException ? $e->errorCode : null, $attempt));
         } catch (Throwable $e) {
             // Inesperado: no se reintenta en caliente (podria duplicar). Queda `publicando` y lo recupera
@@ -186,14 +185,6 @@ class PublishPostTarget implements ShouldBeUnique, ShouldQueue
         }
 
         return $result ?? $publisher->publish($account, $request);
-    }
-
-    /** Un error que no descarta el envio marca el destino; la marca sobrevive a cualquier error posterior (solo la quita publicar o comprobar). */
-    private function rememberDoubt(PostTarget $target, ConnectorException $e): void
-    {
-        if (! $e instanceof PublishException || $e->mayHaveBeenSent()) {
-            PostTarget::withoutUserScope()->whereKey($target->id)->update(['delivery_uncertain' => true]);
-        }
     }
 
     /**

@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Connectors\Data\PublishResult;
+use App\Connectors\Exceptions\ConnectorException;
+use App\Connectors\Exceptions\PublishException;
 use App\Connectors\Google\YouTubeResumableUpload;
 use App\Connectors\Network;
 use App\Enums\FirstCommentStatus;
@@ -13,6 +15,7 @@ use App\Models\PublishAttempt;
 use App\Models\User;
 use App\Notifications\PublishFailed;
 use Carbon\CarbonInterface;
+use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -106,18 +109,41 @@ class PublishOutcomes
     {
         $this->close($attempt, PublishAttempt::OUTCOME_TRANSIENT, $code, $message);
 
-        if ($target->attempts >= (int) config('publishing.max_attempts', 4)) {
-            return $this->failed($target, 'reintentos_agotados', 'No se pudo publicar tras '.$target->attempts.' intentos: '.$message);
+        return $this->retry($target, $target->attempts, $message, $code, fn (array $wait) => $this->posts->transition($target, PostStatus::Scheduled, $wait + $this->verificationTime($target)));
+    }
+
+    /**
+     * La creacion de la publicacion fallo durante un sondeo: misma espera y mismo tope que `transient()`, contando las creaciones enviadas. El
+     * destino sigue `procesando`, porque lo ya subido vale, y el plazo del sondeo empieza de nuevo para que la espera no lo agote.
+     */
+    public function creationFailed(PostTarget $target, int $creations, string $message, ?string $code): PostTarget
+    {
+        return $this->retry($target, $creations, $message, $code, fn (array $wait) => $this->stillProcessing($target, null, $wait + ['started_at' => now()]));
+    }
+
+    /** @param  Closure(array<string, mixed>): PostTarget  $wait */
+    private function retry(PostTarget $target, int $attempts, string $message, ?string $code, Closure $wait): PostTarget
+    {
+        if ($attempts >= (int) config('publishing.max_attempts', 4)) {
+            return $this->failed($target, 'reintentos_agotados', 'No se pudo publicar tras '.$attempts.' intentos: '.$message);
         }
 
         $backoff = (array) config('publishing.backoff_seconds', [60]);
-        $seconds = (int) ($backoff[min($target->attempts, count($backoff)) - 1] ?? end($backoff));
+        $seconds = (int) ($backoff[min($attempts, count($backoff)) - 1] ?? end($backoff));
 
-        return $this->posts->transition($target, PostStatus::Scheduled, [
+        return $wait([
             'next_attempt_at' => now()->addSeconds(max(1, $seconds)),
             'error_code' => $code ?? 'transitorio',
             'error_message' => mb_substr($message, 0, 500),
-        ] + $this->verificationTime($target));
+        ]);
+    }
+
+    /** Un error que no descarta el envio marca el destino; la marca sobrevive a cualquier error posterior (solo la quita publicar o comprobar). */
+    public function rememberDoubt(PostTarget $target, ConnectorException $e): void
+    {
+        if (! $e instanceof PublishException || $e->mayHaveBeenSent()) {
+            PostTarget::withoutUserScope()->whereKey($target->id)->update(['delivery_uncertain' => true]);
+        }
     }
 
     /** Cuota agotada: se aplaza hasta `$retryAt` (el intento no cuenta). */

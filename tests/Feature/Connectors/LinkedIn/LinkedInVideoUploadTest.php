@@ -140,7 +140,9 @@ test('un corte al crear la publicación en un sondeo no la crea otra vez a ciega
     liVideoFake(['api.linkedin.com/rest/posts' => Http::sequence()->push(['message' => 'boom'], 503)->push('', 201, ['x-restli-id' => 'urn:li:share:902'])]);
     ($this->upload)();
 
-    expect(($this->poll)()->status)->toBe(PostStatus::Processing);
+    $target = ($this->poll)();
+    expect($target->status)->toBe(PostStatus::Processing);
+    $this->travelTo($target->next_attempt_at->copy()->addSecond());
     $target = ($this->poll)();
     expect($target->status)->toBe(PostStatus::Failed)->and($target->error_code)->toBe('no_verificable');
 

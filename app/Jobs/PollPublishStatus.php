@@ -11,6 +11,7 @@ use App\Connectors\Exceptions\PermanentPublishException;
 use App\Connectors\Exceptions\QuotaExceededException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Exceptions\SupersededPassException;
+use App\Connectors\Exceptions\TransientPublishException;
 use App\Connectors\Support\StepBudget;
 use App\Enums\PostStatus;
 use App\Models\PostTarget;
@@ -31,7 +32,8 @@ use Throwable;
 /**
  * Sondea el estado de un destino `procesando` (contenedor de IG, video de FB, publish_id de TikTok) hasta
  * que acabe: publicada, fallida, o `poll_max_minutes` sin terminar. Un error pasajero al sondear NUNCA
- * falla el destino: se vuelve a sondear en la siguiente pasada (el despachador recupera los sondeos vencidos).
+ * falla el destino: se vuelve a sondear en la siguiente pasada (el despachador recupera los sondeos vencidos). Si lo que falla es la creacion de
+ * la publicacion, los intentos si estan contados (`PublishOutcomes::creationFailed`).
  *
  * Varias redes suben o crean la publicacion durante el sondeo, asi que solo corre uno a la vez por destino: el cerrojo cubre la pasada
  * entera y, si se pierde la cache, `PublishRequest::claim` deja que solo una cree.
@@ -78,6 +80,11 @@ class PollPublishStatus implements ShouldBeUnique, ShouldQueue
 
         if (! $target || $target->status !== PostStatus::Processing || PublishRequest::isCreating($target->progress)) {
             return;
+        }
+
+        $creations = PublishRequest::creations($target->progress);
+        if ($creations > 0 && $target->error_code !== null && $target->next_attempt_at?->isFuture()) {
+            return; // espera antes de repetir una creacion fallida
         }
 
         $account = $target->social_account_id ? SocialAccount::withoutUserScope()->find($target->social_account_id) : null;
@@ -131,6 +138,7 @@ class PollPublishStatus implements ShouldBeUnique, ShouldQueue
 
             return;
         } catch (PermanentPublishException $e) {
+            $outcomes->rememberDoubt($target, $e);
             YouTubeDataService::whileAuthorized($account, fn () => $outcomes->failed($target, $e->errorCode ?? 'rechazada', $e->getMessage()));
 
             return;
@@ -150,6 +158,13 @@ class PollPublishStatus implements ShouldBeUnique, ShouldQueue
                 report($e);
             }
             Log::notice('publish.poll_error', ['target_id' => $target->id, 'exception' => $e::class]);
+            $sent = PublishRequest::creations(PostTarget::withoutUserScope()->find($target->id)?->progress);
+            if ($e instanceof TransientPublishException && $sent > $creations) {
+                $outcomes->rememberDoubt($target, $e);
+                $outcomes->creationFailed($target, $sent, $e->getMessage(), $e->errorCode);
+
+                return;
+            }
             YouTubeDataService::whileAuthorized($account, fn () => $outcomes->stillProcessing($target));
 
             return;

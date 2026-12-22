@@ -227,3 +227,51 @@ test('un pin cuya respuesta se perdió se busca antes de repetirlo', function ()
 
     expect(($this->poll)()->external_id)->toBe('9004')->and(($this->sent)('POST', '/v5/pins'))->toBe(0);
 });
+
+test('un fallo al crear durante el sondeo se reintenta con la espera y el tope de una publicación', function (string $network) {
+    $this->freezeSecond();
+    ($this->$network)();
+    ($this->{$network.'Api'})(fn () => Http::response(['message' => 'x'], 504));
+    $path = $network === 'linkedin' ? '/rest/posts' : '/v5/pins';
+
+    foreach ([60, 300, 900] as $i => $seconds) {
+        $target = ($this->poll)();
+        expect($target->status)->toBe(PostStatus::Processing)->and($target->error_code)->toBe($network.'_no_disponible')->and($target->delivery_uncertain)->toBeTrue()
+            ->and((int) now()->diffInSeconds($target->next_attempt_at, true))->toBe($seconds);
+        ($this->poll)(); // un sondeo repetido no se salta la espera
+        expect(($this->sent)('POST', $path))->toBe($i + 1);
+        $this->travelTo($target->next_attempt_at->copy());
+    }
+
+    $target = ($this->poll)();
+    expect($target->status)->toBe(PostStatus::Failed)->and($target->error_code)->toBe('reintentos_agotados')->and($target->error_message)->toContain('4 intentos')
+        ->and($target->mayBePublished())->toBeTrue()->and(($this->sent)('POST', $path))->toBe(4);
+})->with(['linkedin', 'pinterest']);
+
+test('un fallo del sondeo que no es de la creación no gasta intentos ni deja dudas', function () {
+    ($this->pinterest)();
+    Http::fake(['api.pinterest.com/v5/media/8001' => Http::response(['message' => 'x'], 503)]);
+
+    $target = ($this->poll)();
+
+    expect($target->status)->toBe(PostStatus::Processing)->and($target->error_code)->toBeNull()->and($target->delivery_uncertain)->toBeFalse()->and($target->progress)->toBeNull();
+});
+
+test('un límite de ritmo al crear durante el sondeo espera sin contar como intento ni como enviado', function () {
+    ($this->pinterest)();
+    ($this->pinterestApi)(fn () => Http::response(['message' => 'x'], 429));
+
+    $target = ($this->poll)();
+
+    expect($target->status)->toBe(PostStatus::Processing)->and($target->error_code)->toBe('cuota')->and($target->delivery_uncertain)->toBeFalse()->and($target->progress)->toBeNull();
+});
+
+test('si el sondeo no puede comprobar un envío anterior, el destino queda con la duda', function () {
+    ($this->linkedin)(false, ['assets' => ['urn:li:video:V1'], 'posting' => true, 'create_attempts' => 1]);
+    ($this->linkedinApi)(fn () => Http::response('', 500));
+
+    $target = ($this->poll)();
+
+    expect($target->status)->toBe(PostStatus::Failed)->and($target->error_code)->toBe('no_verificable')->and($target->delivery_uncertain)->toBeTrue()
+        ->and(($this->sent)('POST', '/rest/posts'))->toBe(0);
+});

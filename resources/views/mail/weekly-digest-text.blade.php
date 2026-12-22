@@ -15,6 +15,17 @@ Semana del {!! $period !!}, comparada con la anterior.
 - {!! $metric['label'] !!}: {!! $metric['value'] !!} ({!! $metric['change'] !!})
 @endforeach
 - Publicaciones publicadas: {!! $brand['published'] !!}
+@foreach ($brand['channels'] as $channel)
+
+{!! $channel['label'] !!}
+@foreach ($channel['metrics'] as $metric)
+- {!! $metric['label'] !!}: {!! $metric['value'] !!} ({!! $metric['change'] !!})
+@endforeach
+@if ($channel['best'])
+- Mejor publicación: {!! $channel['best']['text'] ?? 'sin texto' !!} — {!! $channel['best']['interactions'] !!} interacciones, {!! $channel['best']['views'] !!} visualizaciones.
+@endif
+Van aparte de los totales de la marca. {!! $channel['notice'] !!}
+@endforeach
 @if ($brand['best'])
 - Mejor publicación ({!! $brand['best']['network'] !!}): {!! $brand['best']['text'] ?? 'sin texto' !!} — {!! $brand['best']['interactions'] !!} interacciones, {!! $brand['best']['views'] !!} visualizaciones.
 @endif

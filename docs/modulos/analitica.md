@@ -4,6 +4,17 @@ La app guarda un snapshot diario por cuenta y métricas por publicación recient
 
 YouTube [solo se gestiona desde la web](mcp.md#redes-que-solo-se-gestionan-desde-la-web): `get_stats`, `get_post_stats`, `get_best_times`, `suggest_hashtags` y sus rutas de la API calculan totales, series y comparaciones sin ella. Las cachés de «todas las marcas» y de hashtags distinguen las dos variantes en su clave.
 
+### Cifras que van aparte
+
+Las políticas de la API de YouTube no permiten combinar sus datos con los de otras redes ni agregar canales, y exigen distinguir lo que calcula la aplicación. `Network::standsAlone()` declara la regla en un solo sitio:
+
+- **Totales.** Las tarjetas de `AnalyticsService::summary()`, «Todas las marcas», las campañas, el reciclado, las etiquetas sin red elegida y los objetivos de toda la marca no cuentan esas cuentas. `networks` las sigue listando para poder abrir su página. Los totales de la web coinciden con los del MCP y la API.
+- **Canales.** `AnalyticsService::channels()` y `AggregateAnalytics::channels()` devuelven cada cuenta con sus tarjetas, sin sumarlas. La página de la red es de una sola cuenta (`?account=<uuid>`, la primera por defecto).
+- **Aviso.** `Network::metricsNotice()` es el único texto. Llega a la web en `shell.networks[].metrics_notice` (`Components/MetricsNotice.vue`) y acompaña las cifras en los informes, el correo semanal, los avisos de objetivos de un canal y los CSV.
+- **Sin puestos.** Los competidores de esa red se pueden ordenar, pero no llevan posición.
+
+Las mejores horas y las etiquetas de una red se calculan con todas sus publicaciones en la marca: con dos canales de YouTube en la misma marca, juntan ambos.
+
 La revisión del 2026-11-03 añade `coverage`, `freshness` y `comparison_quality` compartidos por web/API/MCP. Cero numérico es una observación; null o un día ausente no lo son. El engagement empareja cuenta y día con ambas métricas; una comparación de muestras desiguales omite el delta. Las cuentas desconectadas que aportan snapshots históricos siguen contando en la cobertura de ese rango. [Auditoría, contraste real y evidencias](../roadmap/2026-11-03-creative-social-suite/testing/metrics/audit-2026-11-03.md).
 
 Estos metadatos describen el periodo solicitado, no certifican que el cron esté activo hoy. El periodo predeterminado puede terminar en el último día recogido; para comprobar la recogida reciente consulta explícitamente los últimos días cerrados. `latest_attempt_at` es un intento de captura, no una garantía de actualización del valor. En el entorno local auditado faltan snapshots desde el 22 de octubre; el estado del VPS permanece pendiente de la prueba del usuario.
@@ -73,7 +84,7 @@ M-03: dejar correr el job con cuentas reales ~30 días y revisar los gráficos. 
 
 ## Campañas (C-03)
 
-Una **campaña** es una etiqueta por marca (nombre, color, fechas, archivada o no) que se asigna al **post entero**: todos sus destinos cuentan. Al borrar la campaña los posts se conservan, sin campaña. Solo se admiten campañas de la marca del post (web y MCP).
+Una **campaña** es una etiqueta por marca (nombre, color, fechas, archivada o no) que se asigna al **post entero**: todos sus destinos cuentan (los de YouTube, [aparte](#cifras-que-van-aparte): `channels`). Al borrar la campaña los posts se conservan, sin campaña. Solo se admiten campañas de la marca del post (web y MCP).
 
 El panel (`/campaigns/{id}`) lee de las mismas tablas que el dashboard y reutiliza `AnalyticsService::withLatestSnapshot`, así que ambos ven el mismo «último valor» de cada destino. `CampaignAnalytics` suma el **último snapshot de cada destino publicado** de la campaña:
 
@@ -110,6 +121,7 @@ La página `/dashboard/todas-las-marcas` (`DashboardController::allBrands`) y `g
 - **Acumulado:** seguidores, vídeos y publicaciones son *stocks*. Se suma el último valor de cada cuenta; no son usuarios únicos (una misma persona puede seguir varias redes) y así se rotula en la página.
 - **Días UTC:** sin marca no hay zona horaria, así que el periodo (y su valor por defecto) se calcula en días UTC, como los snapshots. Los snapshots se suman por su fecha, así que con fechas explícitas el total coincide con el de cada marca; solo el periodo por defecto (que termina en el último día cerrado) se calcula en UTC y no en la zona de cada marca, y puede terminar un día antes que el de una marca en otra zona.
 - **Caché:** el resultado se guarda `SOCIAL_ALL_BRANDS_CACHE_MINUTES` (5; 0 la desactiva) por usuario y periodo. Un snapshot nuevo tarda ese tiempo en reflejarse.
+- **YouTube:** no entra en la suma ni en la tabla por marca; cada canal sale [aparte](#cifras-que-van-aparte) con su marca.
 - **Solo marcas propias:** se parte de las marcas del usuario; las de otros no se suman ni aparecen.
 
 ## Objetivos y alertas (T-79)
@@ -120,7 +132,7 @@ Desde **Objetivos** en el menú de usuario, elige una marca propia y crea, edita
 - **Caída:** compara la variación relativa con el día anterior. Una caída del 20% al 10% de engagement representa una reducción relativa del 50%, no diez puntos porcentuales. Solo avisa si supera el umbral y una vez por regla y periodo.
 - **Caducidad:** avisa de un plazo conocido que requiere actuar para conservar la conexión. Comparte la selección de Conexiones (T-23): acceso a datos, vencimiento de la renovación y acceso de LinkedIn sin renovación. Un access token que se renueva automáticamente no genera avisos diarios falsos. Mientras la cuenta siga activa, una fecha ya vencida sigue siendo conocida y tiene prioridad frente a otra futura: no se supone que sea un dato rancio. Si la conexión ya requiere reconexión, se indica ese estado en lugar de afirmar que faltan datos del proveedor. Una fecha ausente permanece desconocida. Se avisa una vez por cuenta y plazo.
 
-La evaluación usa la última fecha que ya está cerrada tanto en la zona de la marca como en las redes de las cuentas elegidas, con la misma referencia de días que el colector. Así no se adelanta a los snapshots en marcas de Australia o Nueva Zelanda. Las dos fechas comparan la misma lista de cuentas; una cuenta sin datos invalida el agregado, sin aportar un cero ficticio. Engagement usa `100 × suma(interacciones) / suma(visualizaciones)`, no una media de porcentajes. Un denominador cero o una base de comparación cero no producen un porcentaje inventado. No se buscan fechas antiguas para sustituir un día cuyo dato falta. Las redes con latencia, como YouTube, pueden mantener el agregado desconocido mientras su métrica diaria no esté disponible; no se completa con una cifra inventada.
+La evaluación usa la última fecha que ya está cerrada tanto en la zona de la marca como en las redes de las cuentas elegidas, con la misma referencia de días que el colector. Así no se adelanta a los snapshots en marcas de Australia o Nueva Zelanda. Las dos fechas comparan la misma lista de cuentas; una cuenta sin datos invalida el agregado, sin aportar un cero ficticio. Engagement usa `100 × suma(interacciones) / suma(visualizaciones)`, no una media de porcentajes. Un denominador cero o una base de comparación cero no producen un porcentaje inventado. No se buscan fechas antiguas para sustituir un día cuyo dato falta. Una red con latencia puede mantener el agregado desconocido mientras su métrica diaria no esté disponible; no se completa con una cifra inventada. Un objetivo de toda la marca no cuenta YouTube ([cifras aparte](#cifras-que-van-aparte)); para medirlo se elige el canal.
 
 Cambiar tipo, métrica, umbral o cuenta limpia la observación mostrada hasta volver a evaluar. Renombrar conserva la observación. Una regla modificada puede emitir una alerta de caída en el mismo periodo si cumple la nueva condición; repetir la misma regla no duplica avisos.
 

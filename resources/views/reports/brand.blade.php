@@ -3,7 +3,7 @@
     $fmt = fn ($v) => $v === null ? 'No disponible' : (is_float($v) && floor($v) != $v ? number_format($v, 1, ',', '.') : number_format($v, 0, ',', '.'));
     $pct = fn ($v) => $v === null ? '-' : (($v > 0 ? '+' : '').number_format($v, 1, ',', '.').' %');
     $compare = $data['comparison'];
-    $maxView = collect($data['timeline']['points'])->max('value') ?: 0;
+    $apart = collect($data['channels'])->map(fn ($c) => \App\Connectors\Network::from($c['network'])->label())->unique()->implode(', ');
 @endphp
 <!DOCTYPE html>
 <html lang="es">
@@ -59,6 +59,7 @@
 @if (empty($data['blocks']) && in_array('summary', $sections))
     <div class="{{ in_array('cover', $sections) ? 'page' : '' }}">
         <h2>Resumen</h2>
+        @if ($data['combined'])
         <table style="margin-bottom:12px;"><tr>
             @foreach ($data['cards'] as $c)
                 <td class="kpi">
@@ -71,15 +72,7 @@
             @endforeach
         </tr></table>
 
-        @if (count($data['timeline']['points']) && $maxView > 0)
-            <h3>{{ $data['timeline']['label'] }} por {{ ($data['timeline']['granularity'] ?? 'day') === 'week' ? 'semana' : 'dia' }}</h3>
-            <table class="chart"><tr>
-                @foreach ($data['timeline']['points'] as $p)
-                    <td style="height:90px;"><div style="background:{{ $color }};height:{{ $p['value'] === null ? 1 : max(1, round(($p['value'] / $maxView) * 88)) }}px;"></div></td>
-                @endforeach
-            </tr></table>
-            <p class="muted" style="margin:2px 0 12px 0;">{{ $data['period']['from'] }} ... {{ $data['period']['to'] }} (maximo {{ ($data['timeline']['granularity'] ?? 'day') === 'week' ? 'semanal' : 'diario' }}: {{ $fmt($maxView) }})</p>
-        @endif
+        @include('reports.partials.timeline', ['timeline' => $data['timeline']])
 
         @foreach ($data['cards'] as $c)
             <h3>{{ $c['label'] }}</h3>
@@ -96,6 +89,8 @@
                 @endforelse
             </table>
         @endforeach
+        @endif
+        @include('reports.partials.channels', ['channels' => $data['channels'], 'compare' => $compare, 'timelines' => true])
     </div>
 @endif
 
@@ -116,6 +111,7 @@
             @if ($n['engagement_rate'] !== null)
                 <p>Tasa de interaccion: <strong>{{ number_format($n['engagement_rate'], 2, ',', '.') }} %</strong></p>
             @endif
+            @if ($n['notice'])<p class="muted">{{ $n['notice'] }}</p>@endif
         </div>
     @endforeach
 @endif
@@ -140,6 +136,7 @@
                         </tr>
                     @endforeach
                 </table>
+                @if ($n['notice'])<p class="muted">{{ $n['notice'] }}</p>@endif
             @endif
         @endforeach
         @unless ($any)
@@ -158,6 +155,7 @@
                 <p>{!! nl2br(e($b['text'])) !!}</p>
             @elseif ($t === 'kpis')
                 <h2>{{ $b['title'] ?: 'Indicadores por red' }}</h2>
+                @if ($data['combined'])
                 @foreach ($data['cards'] as $c)
                     <h3>{{ $c['label'] }} · {{ $fmt($c['total']) }}@if ($compare && $c['available']) ({{ $pct($c['delta_pct']) }})@endif</h3>
                     <table>
@@ -173,17 +171,15 @@
                         @endforelse
                     </table>
                 @endforeach
+                @endif
+                @include('reports.partials.channels', ['channels' => $data['channels'], 'compare' => $compare, 'timelines' => false])
             @elseif ($t === 'evolution')
                 <h2>{{ $b['title'] ?: 'Evolucion' }}</h2>
-                @if (count($data['timeline']['points']) && $maxView > 0)
-                    <h3>{{ $data['timeline']['label'] }} por {{ ($data['timeline']['granularity'] ?? 'day') === 'week' ? 'semana' : 'dia' }}</h3>
-                    <table class="chart"><tr>
-                        @foreach ($data['timeline']['points'] as $p)
-                            <td style="height:90px;"><div style="background:{{ $color }};height:{{ $p['value'] === null ? 1 : max(1, round(($p['value'] / $maxView) * 88)) }}px;"></div></td>
-                        @endforeach
-                    </tr></table>
-                    <p class="muted">{{ $data['period']['from'] }} ... {{ $data['period']['to'] }} (maximo {{ ($data['timeline']['granularity'] ?? 'day') === 'week' ? 'semanal' : 'diario' }}: {{ $fmt($maxView) }})</p>
-                @else
+                @include('reports.partials.timeline', ['timeline' => $data['timeline']])
+                @foreach ($data['channels'] as $channel)
+                    @include('reports.partials.timeline', ['timeline' => $channel['timeline'], 'of' => $channel['label'], 'notice' => $channel['notice']])
+                @endforeach
+                @if (! collect([$data['timeline'], ...array_column($data['channels'], 'timeline')])->contains(fn ($x) => collect($x['points'])->max('value') > 0))
                     <p class="muted">No hay serie con datos en este periodo.</p>
                 @endif
             @elseif ($t === 'top_posts')
@@ -205,6 +201,7 @@
                                 </tr>
                             @endforeach
                         </table>
+                        @if ($n['notice'])<p class="muted">{{ $n['notice'] }}</p>@endif
                     @endif
                 @endforeach
                 @unless ($any)<p class="muted">No hay publicaciones de la app con metricas en este periodo.</p>@endunless
@@ -261,7 +258,7 @@
 @if (in_array('notes', $sections))
     <div class="{{ in_array('top_posts', $sections) ? '' : 'page' }}" style="margin-top:20px;">
         <h2>Notas sobre las metricas</h2>
-        <p>Las metricas marcadas como <strong>No disponible</strong> no las ofrece la API de la red (o la cuenta no ha concedido el permiso). No se muestran como 0 ni se estiman. Los totales suman solo las redes que tienen dato.</p>
+        <p>Las metricas marcadas como <strong>No disponible</strong> no las ofrece la API de la red (o la cuenta no ha concedido el permiso). No se muestran como 0 ni se estiman. Los totales suman solo las redes que tienen dato.@if ($apart !== '') No incluyen {{ $apart }}, cuyas cifras van aparte porque sus normas no permiten sumarlas con las de otras redes.@endif</p>
         @if (count($data['notes']))
             <ul>
                 @foreach ($data['notes'] as $note)

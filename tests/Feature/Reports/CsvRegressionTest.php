@@ -19,6 +19,7 @@ function regressionData(bool $comparison): array
                 ['label' => 'Bluesky', 'value' => null, 'previous' => null, 'delta_pct' => null],
             ]],
         ],
+        'channels' => [],
         'networks' => [[
             'label' => 'Instagram', 'engagement_rate' => 3.5,
             'metrics' => [['label' => 'Alcance', 'total' => 10.5, 'previous' => null, 'delta_pct' => -2.0, 'series' => [['date' => '2026-10-01', 'value' => 5], ['date' => '2026-10-02', 'value' => null]]]],

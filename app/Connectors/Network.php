@@ -149,6 +149,41 @@ enum Network: string
         return $this === self::YouTube;
     }
 
+    /**
+     * ¿Sus cifras van siempre solas? Las políticas de la API de YouTube no permiten combinarlas con las de otras redes ni sumar canales:
+     * quedan fuera de todo total que mezcle cuentas y se enseñan canal a canal (`AnalyticsService::channels()`), sin puestos.
+     */
+    public function standsAlone(): bool
+    {
+        return $this === self::YouTube;
+    }
+
+    /** @return list<string> Valores de las redes que no entran en ningún total, para excluirlas en una consulta. */
+    public static function standaloneValues(): array
+    {
+        return array_values(array_map(fn (self $n) => $n->value, array_filter(self::cases(), fn (self $n) => $n->standsAlone())));
+    }
+
+    /**
+     * Nombre de un total que suma varias redes: «Todas» o, si alguna de `$apart` queda fuera, «Todas salvo YouTube».
+     *
+     * @param  iterable<string>  $apart  redes con cifras aparte presentes
+     */
+    public static function totalLabel(iterable $apart): string
+    {
+        $labels = collect($apart)->unique()->map(fn (string $n) => self::from($n)->label())->implode(', ');
+
+        return $labels === '' ? 'Todas' : "Todas salvo {$labels}";
+    }
+
+    /** Aviso obligatorio junto a las cifras de la red que calcula la aplicación (`null` si la red no lo exige). */
+    public function metricsNotice(): ?string
+    {
+        return $this->standsAlone()
+            ? "Las interacciones, las tasas, las medias, las variaciones y las sumas del periodo están calculadas por Social Scheduler con datos de {$this->label()}. No son cifras de {$this->label()}."
+            : null;
+    }
+
     /** @return list<string> Valores de las redes disponibles en esta instalacion que admiten los clientes externos (para los esquemas MCP). */
     public static function externalValues(): array
     {

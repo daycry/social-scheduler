@@ -29,7 +29,7 @@ export interface GoalsPageProps {
     brands: BrandWithTimezone[];
     brand: BrandWithTimezone | null;
     goals: GoalView[];
-    accounts: { id: string; name: string; network_label: string }[];
+    accounts: { id: string; name: string; network: string; network_label: string }[];
     kinds: Record<GoalKind, string>;
     metrics: Record<GoalMetric, string>;
     limits: { min_integer: number; min_decimal: number; max: Record<GoalKind, number> };

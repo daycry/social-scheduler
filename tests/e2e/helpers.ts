@@ -967,12 +967,18 @@ export type AnalyticsSeed = { from: string; to: string; days: number };
  * Devuelve diez días terminados hace dos días UTC (cerrados también en el Pacífico), dejando un día final sin datos.
  * El mismo ancla PHP determina snapshots y rango: cruzar medianoche entre PHP y Node no cambia el fixture.
  */
-export function seedAnalyticsSnapshots(brandId: string, views: number, followers: number, days = 3): AnalyticsSeed {
+export function seedAnalyticsSnapshots(
+    brandId: string,
+    views: number,
+    followers: number,
+    days = 3,
+    account: { network: string; name: string } = { network: 'instagram', name: 'e2e Instagram' },
+): AnalyticsSeed {
     const output = artisan(
         String.raw`$b = App\Models\Brand::withoutUserScope()->where('uuid', '${brandId}')->firstOrFail(); ` +
-            String.raw`$ig = App\Models\SocialAccount::withoutUserScope()->where('brand_id', $b->id)->where('network', 'instagram')->firstOrFail(); ` +
+            String.raw`$account = App\Models\SocialAccount::withoutUserScope()->where('brand_id', $b->id)->where('network', ${q(account.network)})->where('name', ${q(account.name)})->firstOrFail(); ` +
             String.raw`$end = Carbon\CarbonImmutable::now('UTC')->startOfDay()->subDays(2); ` +
-            String.raw`for ($i = 1; $i <= ${days}; $i++) { App\Models\AccountSnapshot::withoutUserScope()->create(['user_id' => $b->user_id, 'brand_id' => $b->id, 'social_account_id' => $ig->id, 'network' => 'instagram', 'date' => $end->subDays($i)->format('Y-m-d'), 'metrics' => array_merge(App\Analytics\Metric::blankAccount(), ['views' => ${views}, 'followers' => ${followers}])]); } ` +
+            String.raw`for ($i = 1; $i <= ${days}; $i++) { App\Models\AccountSnapshot::withoutUserScope()->create(['user_id' => $b->user_id, 'brand_id' => $b->id, 'social_account_id' => $account->id, 'network' => $account->network, 'date' => $end->subDays($i)->format('Y-m-d'), 'metrics' => array_merge(App\Analytics\Metric::blankAccount(), ['views' => ${views}, 'followers' => ${followers}])]); } ` +
             String.raw`echo 'ANALYTICS_SEED:'.json_encode(['from' => $end->subDays(9)->format('Y-m-d'), 'to' => $end->format('Y-m-d'), 'days' => ${days}]);`,
     );
     const seed = output.match(/ANALYTICS_SEED:(\{[^\r\n]*\})/);
@@ -1009,14 +1015,14 @@ export function seedCsvPosts(email: string, brandId: string): string {
  * Cinco publicaciones de Instagram YA publicadas con su lectura de métricas: #verano (3 usos) y #oferta (2 usos) salen; #nuevo (1 uso)
  * no. Es solo histórico sembrado: no se publica nada ni se llama a ninguna red.
  */
-export function seedHashtagHistory(brandId: string) {
+export function seedHashtagHistory(brandId: string, network: 'instagram' | 'youtube' = 'instagram') {
     artisan(
         String.raw`$b = App\Models\Brand::withoutUserScope()->where('uuid', '${brandId}')->firstOrFail(); ` +
-            String.raw`$ig = App\Models\SocialAccount::withoutUserScope()->where('brand_id', $b->id)->where('network', 'instagram')->firstOrFail(); ` +
+            String.raw`$a = App\Models\SocialAccount::withoutUserScope()->where('brand_id', $b->id)->where('network', '${network}')->firstOrFail(); ` +
             String.raw`foreach ([['Sol #verano #oferta', 120], ['Playa #verano', 90], ['Rebajas #verano #oferta', 150], ['Sin etiquetas', 10], ['Otro #nuevo', 400]] as $i => [$text, $n]) { ` +
             String.raw`$p = App\Models\Post::factory()->create(['brand_id' => $b->id, 'status' => App\Enums\PostStatus::Published, 'text' => 'e2e ' . $text]); ` +
-            String.raw`$t = App\Models\PostTarget::factory()->create(['post_id' => $p->id, 'social_account_id' => $ig->id, 'network' => App\Connectors\Network::Instagram, 'status' => App\Enums\PostStatus::Published, 'published_at' => now()->subDays(5 + $i)]); ` +
-            String.raw`App\Models\PostMetricSnapshot::withoutUserScope()->create(['user_id' => $b->user_id, 'post_target_id' => $t->id, 'social_account_id' => $ig->id, 'network' => 'instagram', 'date' => now()->subDay()->toDateString(), 'metrics' => array_merge(App\Analytics\Metric::blankPost(), [App\Analytics\Metric::INTERACTIONS => $n])]); } ` +
+            String.raw`$t = App\Models\PostTarget::factory()->create(['post_id' => $p->id, 'social_account_id' => $a->id, 'network' => $a->network, 'status' => App\Enums\PostStatus::Published, 'published_at' => now()->subDays(5 + $i)]); ` +
+            String.raw`App\Models\PostMetricSnapshot::withoutUserScope()->create(['user_id' => $b->user_id, 'post_target_id' => $t->id, 'social_account_id' => $a->id, 'network' => $a->network, 'date' => now()->subDay()->toDateString(), 'metrics' => array_merge(App\Analytics\Metric::blankPost(), [App\Analytics\Metric::INTERACTIONS => $n])]); } ` +
             String.raw`Illuminate\Support\Facades\Cache::flush();`,
     );
 }

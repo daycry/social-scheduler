@@ -160,7 +160,7 @@ class HandleInertiaRequests extends Middleware
             'brands' => $brands->map(fn ($b) => ['id' => $b->uuid, 'name' => $b->name, 'avatar_url' => $avatars[$b->id] ?? null])->values()->all(),
             'currentBrand' => $current ? ['id' => $current->uuid, 'name' => $current->name, 'timezone' => $current->timezone, 'avatar_url' => $avatars[$current->id] ?? null] : null,
             'accounts' => (object) $accounts,
-            'networks' => collect(Network::offered())->map(fn (Network $n) => $n->toArray())->values()->all(),
+            'networks' => collect(Network::offered())->map(fn (Network $n) => $n->toArray() + ['stands_alone' => $n->standsAlone(), 'metrics_notice' => $n->metricsNotice()])->values()->all(),
         ];
     }
 }

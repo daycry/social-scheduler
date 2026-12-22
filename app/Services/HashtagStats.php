@@ -35,7 +35,7 @@ class HashtagStats
             return $this->compute($user, $brand, $network, $audience);
         }
 
-        $key = sprintf('hashtags:%s:%d:%d:%s', $audience->value, $user->id, $brand->id, $network?->value ?? 'all');
+        $key = sprintf('hashtags:%s:%d:%d:%s', $audience->value, $user->id, $brand->id, $network?->value ?? 'combined');
 
         return Cache::remember($key, now()->addMinutes($ttl), fn () => $this->compute($user, $brand, $network, $audience));
     }
@@ -53,7 +53,8 @@ class HashtagStats
             ->where('published_at', '>=', now()->subDays($days))
             ->whereIn('post_id', Post::ownedBy($user->id)->where('brand_id', $brand->id)->select('id'))
             ->whereNotIn('network', $audience->hiddenNetworks())
-            ->when($network, fn ($q) => $q->where('network', $network->value));
+            // Sin red elegida la media mezcla todas: quedan fuera las que no se pueden combinar.
+            ->when($network, fn ($q) => $q->where('network', $network->value), fn ($q) => $q->whereNotIn('network', Network::standaloneValues()));
 
         $targets = (clone $base)->orderBy('id')->get(['id', 'post_id', 'text']);
 

@@ -62,9 +62,11 @@ final class GoalEvaluator
             if (GoalAlertEvent::ownedBy($user->id)->where('goal_id', $goal->id)->where('period_key', $key)->exists()) {
                 return null;
             }
+            // Las cifras de un canal calculadas por la aplicacion salen con su aviso, en la app y en el correo.
+            $notice = $goal->kind === 'token_expiry' ? null : $goal->account?->network->metricsNotice();
             $payload = [
                 'goal_id' => $goal->id, 'brand_id' => $goal->brand_id, 'brand_name' => $goal->brand->name,
-                'title' => $goal->name, 'message' => $message.' Periodo: '.$value['period'].'.',
+                'title' => $goal->name, 'message' => $message.' Periodo: '.$value['period'].'.'.($notice === null ? '' : ' '.$notice),
                 'period' => $value['period'], 'value' => $value['current'],
                 'expires_at' => $value['expires_at'] ?? null,
             ];

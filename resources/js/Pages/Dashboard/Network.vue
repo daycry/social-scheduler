@@ -5,8 +5,9 @@ import { createDateFormatter } from '@/lib/format';
 import ConnectNetwork from '@/Components/ConnectNetwork.vue';
 import FeatureEmpty from '@/Components/FeatureEmpty.vue';
 import MetricQuality from '@/Components/MetricQuality.vue';
+import MetricsNotice from '@/Components/MetricsNotice.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import LineChart from './Partials/LineChart.vue';
 import NetworkTabs from './Partials/NetworkTabs.vue';
@@ -53,6 +54,21 @@ const gainedLost = computed(() =>
         .filter((entry) => entry !== undefined)
         .map((m) => ({ name: m.label, color: m.key === 'followers_gained' ? 'rgb(var(--color-success-fill))' : 'rgb(var(--color-danger-fill))', points: m.series })),
 );
+// Red cuyas cifras van solas: la página es de una cuenta y, si hay más, se elige cuál.
+const routeParams = computed(() => ({
+    network: props.detail?.network.value,
+    ...(props.detail?.account ? { account: props.detail.account } : {}),
+}));
+const channel = computed(() => props.detail?.accounts.find((a) => a.id === props.detail?.account) ?? null);
+/** @param {Event} event */
+const chooseAccount = (event) => {
+    if (!props.detail || !(event.target instanceof HTMLSelectElement)) return;
+    router.get(
+        route('dashboard.network', { network: props.detail.network.value }),
+        { ...props.filters, account: event.target.value },
+        { preserveScroll: true },
+    );
+};
 const dt = computed(() => createDateFormatter(props.brand?.timezone, { dateStyle: 'short', timeStyle: 'short' }));
 </script>
 
@@ -62,7 +78,9 @@ const dt = computed(() => createDateFormatter(props.brand?.timezone, { dateStyle
     <AuthenticatedLayout>
         <template #header>
             <h1 class="text-xl font-bold text-foreground-strong"
-                >{{ detail?.network.label }}{{ brand ? ` · ${brand.name}` : '' }}</h1
+                >{{ detail?.network.label
+                }}{{ channel ? ` · ${channel.name}` : ''
+                }}{{ brand ? ` · ${brand.name}` : '' }}</h1
             >
         </template>
 
@@ -80,7 +98,7 @@ const dt = computed(() => createDateFormatter(props.brand?.timezone, { dateStyle
             <template v-else-if="detail">
                 <PeriodFilter
                     route-name="dashboard.network"
-                    :route-params="{ network: detail.network.value }"
+                    :route-params="routeParams"
                     :brands="brands"
                     :filters="filters"
                 />
@@ -96,6 +114,19 @@ const dt = computed(() => createDateFormatter(props.brand?.timezone, { dateStyle
                 >
 
                 <template v-else>
+                    <label v-if="channel && detail.accounts.length > 1" class="block text-sm">
+                        <span class="block text-xs font-medium text-foreground-muted">Canal</span>
+                        <select
+                            class="field w-auto max-w-full"
+                            :value="channel.id"
+                            data-testid="channel-select"
+                            @change="chooseAccount"
+                        >
+                            <option v-for="a in detail.accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
+                        </select>
+                    </label>
+                    <MetricsNotice :network="detail.network.value" />
+
                     <!-- Crecimiento -->
                     <section class="card p-5" data-section="growth">
                         <h2 class="text-sm font-semibold text-foreground-secondary">Crecimiento</h2>

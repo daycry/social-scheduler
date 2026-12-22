@@ -25,6 +25,10 @@ export interface NetworkOption {
     color: string;
     provider: string;
     auth_kind: string;
+    /** Sus cifras no se suman con las de otras redes ni con las de otra cuenta. */
+    stands_alone: boolean;
+    /** Aviso obligatorio junto a las cifras que calcula la aplicación. */
+    metrics_notice: string | null;
 }
 
 // HandleInertiaRequests comparte el shell con el layout autenticado y el catálogo de redes.

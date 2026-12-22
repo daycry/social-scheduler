@@ -1,11 +1,13 @@
 <script setup>
 /** @import { BrandRef } from '@/types/shell' */
-/** @import { AnalyticsFilters, SummaryMetric, AggregateDashboardSummary } from '@/types/analytics' */
+/** @import { AnalyticsFilters, SummaryMetric, ChannelMetrics, AggregateDashboardSummary } from '@/types/analytics' */
 import FeatureEmpty from '@/Components/FeatureEmpty.vue';
 import KpiCard from '@/Components/KpiCard.vue';
 import { useNetworks } from '@/Composables/useNetworks';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link } from '@inertiajs/vue3';
+import { computed } from 'vue';
+import ChannelSections from './Partials/ChannelSections.vue';
 import LineChart from './Partials/LineChart.vue';
 import { seriesByNetwork } from './Partials/series';
 import PeriodFilter from './Partials/PeriodFilter.vue';
@@ -20,12 +22,16 @@ const props = defineProps({
     brands: { type: /** @type {import('vue').PropType<BrandRef[]>} */ (Array), required: true },
     filters: { type: /** @type {import('vue').PropType<AnalyticsFilters>} */ (Object), required: true },
     summary: { type: /** @type {import('vue').PropType<AggregateDashboardSummary | null>} */ (Object), default: null },
+    channels: { type: /** @type {import('vue').PropType<ChannelMetrics[]>} */ (Array), default: () => [] },
 });
 
 const networkCatalog = useNetworks();
+// Redes de los totales; las que van solas salen en `ChannelSections`.
+const combined = computed(() => (props.summary?.networks ?? []).filter((n) => !networkCatalog.standsAlone(n.value)));
+const apart = computed(() => networkCatalog.names(props.channels.map((c) => c.network)));
 
 /** @param {SummaryMetric} card */
-const seriesFor = (card) => seriesByNetwork(card, props.summary?.networks ?? [], networkCatalog.color);
+const seriesFor = (card) => seriesByNetwork(card, combined.value, networkCatalog.color);
 
 const columns = () => [{ key: 'followers', label: 'Seguidores (acumulado)' }, { key: 'views', label: 'Visualizaciones' }, { key: 'reach', label: 'Alcance' }, { key: 'interactions', label: 'Interacciones' }];
 </script>
@@ -64,9 +70,13 @@ const columns = () => [{ key: 'followers', label: 'Seguidores (acumulado)' }, { 
                     Suma de {{ summary.brands.length }} {{ summary.brands.length === 1 ? 'marca' : 'marcas' }} en días
                     UTC. «Acumulado» suma el último valor de cada cuenta: no son personas únicas. Lo que una marca o red
                     no ofrece figura como «{{ UNAVAILABLE }}», nunca como 0.
+                    <template v-if="channels.length"
+                        >Los totales y la tabla no incluyen {{ apart }}: sus cifras van aparte, canal a canal, porque no
+                        se pueden sumar con las de otras redes ni entre sí.</template
+                    >
                 </p>
 
-                <div class="grid gap-4 lg:grid-cols-2">
+                <div v-if="combined.length || !channels.length" class="grid gap-4 lg:grid-cols-2">
                     <KpiCard
                         v-for="card in summary.cards"
                         :key="card.key"
@@ -130,6 +140,8 @@ const columns = () => [{ key: 'followers', label: 'Seguidores (acumulado)' }, { 
                         </table>
                     </div>
                 </section>
+
+                <ChannelSections :channels="channels" :comparison="summary.comparison" />
             </template>
         </div>
     </AuthenticatedLayout>

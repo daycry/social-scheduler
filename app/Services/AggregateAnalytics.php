@@ -18,7 +18,8 @@ use Illuminate\Support\Facades\Cache;
  *
  * Reglas: una metrica es la suma de las marcas CON dato y `null` ("no disponible", nunca 0) si ninguna lo tiene. Los dias
  * son dias UTC como los snapshots. «Acumulado» (seguidores, videos, publicaciones) es la suma del ultimo valor de cada
- * cuenta: no son usuarios unicos (una misma persona puede seguir varias redes).
+ * cuenta: no son usuarios unicos (una misma persona puede seguir varias redes). Las cuentas cuyas cifras van solas
+ * (`Network::standsAlone()`) no entran en ninguna suma: salen una a una en `channels()`.
  */
 class AggregateAnalytics
 {
@@ -30,15 +31,29 @@ class AggregateAnalytics
     public function summary(User $user, Period $period, ?Period $compare = null, Audience $audience = Audience::Web): array
     {
         $minutes = (int) config('social.analytics.all_brands_cache_minutes', 5);
-        $compute = fn (): array => $this->compute($user, $period, $compare, $audience);
 
         if ($minutes <= 0) {
-            return $compute();
+            return $this->compute($user, $period, $compare, $audience);
         }
 
         $key = sprintf('all-brands:%s:%d:%s:%s:%s', $audience->value, $user->id, $period->from->format('Y-m-d'), $period->to->format('Y-m-d'), $compare ? $compare->from->format('Y-m-d').'/'.$compare->to->format('Y-m-d') : 'none');
 
-        return Cache::remember($key, now()->addMinutes($minutes), $compute);
+        return Cache::remember($key, now()->addMinutes($minutes), fn (): array => $this->compute($user, $period, $compare, $audience));
+    }
+
+    /**
+     * Las cuentas de todas las marcas cuyas cifras van solas (`AnalyticsService::channels()`), cada una con su marca.
+     * Usa la cache de cada marca, que se invalida al desconectar un canal: sus datos dejan de verse en el acto.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function channels(User $user, Period $period, ?Period $compare = null): array
+    {
+        return Brand::ownedBy($user->id)->orderBy('name')->orderBy('id')->get()
+            ->flatMap(fn (Brand $brand) => array_map(
+                fn (array $channel) => $channel + ['brand' => ['id' => $brand->uuid, 'name' => $brand->name]],
+                $this->analytics->channels($user, $brand, $period, $compare, cacheSnapshots: true),
+            ))->all();
     }
 
     /** @return array<string, mixed> */

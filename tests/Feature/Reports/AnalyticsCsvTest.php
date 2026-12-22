@@ -40,7 +40,7 @@ it('CSV de analitica de todas las marcas: BOM, ; , cabeceras en espanol, null va
         ->and($r->headers->get('Content-Disposition'))->toContain('analitica-todas-las-marcas-2026-10-01-2026-10-10.csv');
 
     $csv = csvBody($r);
-    expect($csv)->toStartWith("\xEF\xBB\xBF\"marca\";\"red\";\"metrica\";\"tipo\";\"valor\";\"anterior\";\"variacion_pct\"\n")
+    expect($csv)->toStartWith("\xEF\xBB\xBF\"marca\";\"red\";\"metrica\";\"tipo\";\"valor\";\"anterior\";\"variacion_pct\";\"nota\"\n")
         ->and($csv)->toContain('"Todas las marcas";"Todas";"Visualizaciones";"flujo";10;;')   // null de otras marcas no cuenta; suma 10
         ->and($csv)->toContain('"Todas las marcas";"Todas";"Alcance";"flujo";;;')              // ninguna marca: vacio, nunca 0
         ->and($csv)->toContain('"Todas las marcas";"Todas";"Seguidores";"acumulado";105;;')

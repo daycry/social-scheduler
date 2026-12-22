@@ -9,7 +9,7 @@ import { useComposerContext } from '@/Composables/useComposer';
 import { countHashtags } from '@/Composables/textCount';
 
 /**
- * Barra de iconos del editor: emoji, textos guardados, hashtags sugeridos del histórico, enlace con UTM, IA (sugerir y adaptar a cada red) y recuento de hashtags. El emoji se inserta con `@emoji`
+ * Barra de iconos del editor: emoji, textos guardados, hashtags sugeridos del histórico, enlace con UTM, IA (sugerir, retocar y adaptar a cada red) y recuento de hashtags. El emoji se inserta con `@emoji`
  * (lo recoge `TextSection` y lo pasa al cursor del `TextEditor`).
  */
 const emit = defineEmits(['emoji', 'insert']);
@@ -78,7 +78,7 @@ const hashtags = computed(() => countHashtags(form.text));
 
         <HashtagSuggestions @insert="(t, o) => emit('insert', t, o)" />
 
-        <AiSuggest :brand-id="brand.id" :network="selectedNetwork" @use="(t) => (form.text = t)" />
+        <AiSuggest :brand-id="brand.id" :network="selectedNetwork" :text="form.text" @use="(t) => (form.text = t)" />
 
         <AiAdapt />
 

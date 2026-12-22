@@ -1,56 +1,60 @@
 <script setup>
+import { countChars } from '@/Composables/textLength';
 import { useAiStatus } from '@/Composables/useAiStatus';
 import { HttpError } from '@/lib/http';
 import { ref } from 'vue';
 
-/**
- * Botón «Sugerir texto» del asistente IA opcional (T-14). Comparte el estado y la cuota con el resto del compositor. Uso en el compositor:
- *   <AiSuggest :brand-id="brand.id" network="instagram" @use="(t) => (form.text = t)" />
- * La petición usa la idea, la red y la identidad de marca redactada cuando se ha configurado.
- */
 const props = defineProps({
     brandId: { type: String, default: null },
     network: { type: String, default: null },
+    text: { type: String, default: '' },
 });
 const emit = defineEmits(['use']);
+
+const goals = [
+    { value: 'hook', label: 'Mejor comienzo' },
+    { value: 'shorter', label: 'Más corto' },
+    { value: 'clearer', label: 'Más claro' },
+    { value: 'warmer', label: 'Más cercano' },
+];
 
 const trigger = ref(null);
 const { enabled, remaining, call } = useAiStatus();
 const open = ref(false);
 const brief = ref('');
-const loading = ref(false);
+const pending = ref('');
 const error = ref('');
-const suggestion = ref('');
+const suggestions = ref([]);
 
-const generate = async () => {
+const request = async (goal = null) => {
     error.value = '';
-    suggestion.value = '';
-    loading.value = true;
+    suggestions.value = [];
+    pending.value = goal ? 'Retocando…' : 'Generando…';
+    const input = goal ? { text: props.text, goal } : { brief: brief.value };
     try {
-        const data = await call('ai.suggest', { brief: brief.value, brand_id: props.brandId, network: props.network }, {
-            errorMessage: data => data?.message ?? 'No se pudo generar el texto.',
-        });
-        suggestion.value = data?.text ?? '';
+        const data = await call(
+            goal ? 'ai.refine' : 'ai.suggest',
+            { ...input, brand_id: props.brandId, network: props.network },
+            { errorMessage: (data) => data?.message ?? 'No se pudo generar el texto.' },
+        );
+        suggestions.value = data.suggestions;
     } catch (failure) {
-        if (failure instanceof HttpError) {
-            error.value = failure.message;
-        } else {
-            error.value = 'No se pudo contactar con el asistente.';
-        }
+        error.value = failure instanceof HttpError ? failure.message : 'No se pudo contactar con el asistente.';
     } finally {
-        loading.value = false;
+        pending.value = '';
     }
 };
-// Escape cierra el panel y devuelve el foco al botón que lo abrió.
+
 const closePanel = () => {
     open.value = false;
     trigger.value?.focus();
 };
-const use = () => {
-    emit('use', suggestion.value);
-    open.value = false;
+
+const use = (suggestion) => {
+    emit('use', suggestion);
     brief.value = '';
-    suggestion.value = '';
+    suggestions.value = [];
+    closePanel();
 };
 </script>
 
@@ -59,7 +63,7 @@ const use = () => {
         <button ref="trigger" type="button" class="btn btn-secondary" :aria-expanded="open" @click="open = !open"
             >Sugerir texto</button
         >
-        <div v-if="open" class="card space-y-2 p-3 text-sm" @keydown.esc.stop="closePanel">
+        <div v-if="open" class="card space-y-3 p-3 text-sm" @keydown.esc.stop="closePanel">
             <label class="block">
                 <span class="block text-xs font-medium text-foreground-subtle"
                     >¿De qué trata la publicación? (no incluyas datos personales)</span
@@ -69,21 +73,54 @@ const use = () => {
             <p v-if="brandId" class="text-xs text-foreground-subtle">
                 La IA usa la voz y la guía de estilo guardadas en la ficha de esta marca.
             </p>
-            <div class="flex items-center gap-3">
+            <div class="flex flex-wrap items-center gap-3">
                 <button
                     type="button"
                     class="btn btn-primary"
-                    :disabled="loading || !brief.trim()"
-                    @click="generate"
-                    >{{ loading ? 'Generando…' : 'Generar' }}</button
+                    :disabled="!!pending || !brief.trim()"
+                    @click="request()"
+                    >{{ pending === 'Generando…' ? pending : 'Generar' }}</button
                 >
                 <span class="text-xs text-foreground-subtle">Te quedan {{ remaining }} hoy</span>
             </div>
+            <fieldset v-if="text.trim()" class="space-y-2" :disabled="!!pending">
+                <legend class="text-sm font-medium text-foreground">Retocar el texto actual</legend>
+                <p class="text-xs text-foreground-subtle">
+                    Se envían a Anthropic el texto sin correos, teléfonos ni enlaces, el nombre de la marca y la red.
+                    También se envían la voz y la guía de estilo de la marca cuando existen.
+                </p>
+                <div class="flex flex-wrap gap-2">
+                    <button
+                        v-for="goal in goals"
+                        :key="goal.value"
+                        type="button"
+                        class="btn btn-secondary"
+                        @click="request(goal.value)"
+                        >{{ goal.label }}</button
+                    >
+                </div>
+            </fieldset>
             <p v-if="error" class="text-sm text-danger" role="alert">{{ error }}</p>
-            <div v-if="suggestion" class="space-y-2 rounded-lg bg-canvas p-3">
-                <p class="whitespace-pre-line text-foreground">{{ suggestion }}</p>
-                <button type="button" class="btn btn-secondary" @click="use">Usar este texto</button>
-            </div>
+            <p class="sr-only" aria-live="polite">
+                {{ pending || (suggestions.length === 1 ? 'Una propuesta disponible.' : suggestions.length > 1 ? 'Hay ' + suggestions.length + ' propuestas disponibles.' : '') }}
+            </p>
+            <ul v-if="suggestions.length" role="list" class="space-y-2">
+                <li v-for="(suggestion, index) in suggestions" :key="index" class="space-y-2 rounded-lg bg-canvas p-3">
+                    <p
+                        class="whitespace-pre-line break-words text-foreground"
+                        data-testid="ai-proposal-text"
+                        >{{ suggestion }}</p
+                    >
+                    <p class="text-xs text-foreground-subtle">{{ countChars(suggestion) }} caracteres</p>
+                    <button
+                        type="button"
+                        class="btn btn-secondary"
+                        :aria-label="'Usar este texto, propuesta ' + (index + 1)"
+                        @click="use(suggestion)"
+                        >Usar este texto</button
+                    >
+                </li>
+            </ul>
         </div>
     </div>
 </template>

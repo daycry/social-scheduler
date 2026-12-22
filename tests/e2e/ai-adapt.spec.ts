@@ -67,6 +67,34 @@ test('E2E-21 · sin clave el botón está inactivo y explica por qué', { tag: '
     expect(w.errors, w.errors.join('\n')).toEqual([]);
 });
 
+test('el compositor ofrece tres propuestas y deja revisar el retoque antes de aplicarlo', async ({ page }) => {
+    fs.writeFileSync(flagOn, 'proveedores de IA falsos');
+    await open(page);
+    await pill(page, instagram).click();
+
+    const text = page.getByLabel('Texto', { exact: true });
+    const panel = page.getByTestId('ai-suggest');
+    await panel.getByRole('button', { name: 'Sugerir texto' }).click();
+    await panel.getByRole('textbox').fill('Pan de masa madre');
+    await panel.getByRole('button', { name: 'Generar', exact: true }).click();
+    const proposals = panel.getByRole('list');
+    await expect(proposals.getByRole('listitem')).toHaveCount(3);
+    await expect(text).toHaveValue('');
+
+    const proposal = proposals.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Usar este texto, propuesta 1' }) });
+    const first = await proposal.getByTestId('ai-proposal-text').innerText();
+    await proposals.getByRole('button', { name: 'Usar este texto, propuesta 1' }).click();
+    await expect(text).toHaveValue(first);
+
+    await panel.getByRole('button', { name: 'Sugerir texto' }).click();
+    await panel.getByRole('button', { name: 'Más claro' }).click();
+    await expect(proposals.getByRole('listitem')).toHaveCount(1);
+    await expect(text).toHaveValue(first);
+    const refined = await proposals.getByTestId('ai-proposal-text').innerText();
+    await proposals.getByRole('button', { name: 'Usar este texto, propuesta 1' }).click();
+    await expect(text).toHaveValue(refined);
+});
+
 test('E2E-21 · con IA, «Adaptar» muestra una versión por red dentro de sus límites y «Aplicar» rellena el texto de cada red', { tag: '@responsive' }, async ({ page }) => {
     fs.writeFileSync(flagOn, 'proveedores de IA falsos');
     const w = watch(page);

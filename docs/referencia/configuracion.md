@@ -277,10 +277,17 @@ Variables nuevas, todas opcionales (valores por defecto en la segunda columna). 
 | `SOCIAL_ADS_CACHE_MINUTES` | `10` | Caché de las respuestas de Meta Ads |
 | `AI_ASSISTANT_ENABLED` + `ANTHROPIC_API_KEY` | `false` / vacío | El asistente «Sugerir texto» solo existe si **ambas** están definidas |
 | `AI_ASSISTANT_DAILY_LIMIT` / `_GLOBAL_DAILY_LIMIT` | `20` / `200` | Sugerencias por usuario y día, y tope global diario entre todos los usuarios (0 = sin tope global) |
-| `AI_ASSISTANT_MODEL` / `_MAX_TOKENS` / `_TIMEOUT` | `claude-sonnet-5-5` / `600` / `30` | Modelo y límites de la llamada a la Messages API |
+| `AI_ASSISTANT_MODEL` | `claude-sonnet-5-6` | Modelo único para todas las funciones de Claude |
+| `AI_ASSISTANT_MAX_TOKENS` | `1500` | Presupuesto de salida visible de «Sugerir texto» y «Retocar» |
+| `AI_ASSISTANT_THINKING_TOKENS` | `2000` | Margen de razonamiento que se suma a la salida visible en cada llamada |
+| `AI_ASSISTANT_EFFORT` | `low` | Esfuerzo de razonamiento. Dejar vacía para modelos que no admitan `effort` |
+| `AI_ASSISTANT_TIMEOUT` | `50` | Espera máxima en segundos para cada llamada a Claude. Se limita a 55 porque Nginx corta las peticiones web a los 60 s |
 | `AI_ASSISTANT_ADAPT_MAX_TOKENS` | `8000` | «Adaptar a cada red»: tope de tokens de salida de una adaptación (se dimensiona por la entrada y las redes) |
-| `AI_ASSISTANT_ADAPT_MAX_TIMEOUT` | `50` | «Adaptar a cada red»: tope (s) del tiempo de espera, que crece desde `AI_ASSISTANT_TIMEOUT` con los tokens a generar. **Nunca pasa de 55** (la config lo recorta): Nginx corta la petición a los 60 s (`fastcgi_read_timeout` por defecto, que `deploy/hestia/nginx-overrides.conf` no cambia) |
 | `AI_ASSISTANT_SCHEDULE_MAX_DAYS` | `365` | «Escribe cuándo»: la fecha propuesta no puede quedar a más de estos días |
+
+El canal diario `ai` registra información y avisos durante 14 días. Su nivel `info` es independiente de `LOG_LEVEL`.
+
+Claude Sonnet 5.6 cuesta 2 USD de entrada y 10 USD de salida por millón de tokens a 22 de diciembre de 2026. [Ficha del modelo](https://platform.claude.com/docs/en/models/sonnet-5-6/overview).
 
 ## Objetivos y alertas (T-79)
 

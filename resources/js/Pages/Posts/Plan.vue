@@ -108,7 +108,15 @@ const countersOf = (item) =>
 const rows = computed(() =>
     (items.value ?? []).map((item) => {
         const counters = countersOf(item);
-        return { item, counters, problems: counters.flatMap((c) => c.problems.map((message) => ({ account_id: c.account_id, label: c.label, message }))) };
+        const markerProblem = (item.problems ?? []).find((p) =>
+            p.markers?.some((marker) => item.text.toLowerCase().includes(marker.toLowerCase())),
+        );
+        const problems = counters.flatMap((c) => {
+            const messages = [...c.problems];
+            if (markerProblem) messages.push(markerProblem.message);
+            return messages.map((message) => ({ account_id: c.account_id, label: c.label, message }));
+        });
+        return { item, counters, problems };
     }),
 );
 const selected = computed(() => rows.value.filter((r) => r.item.include));
@@ -517,7 +525,7 @@ const discard = () => {
                                     <div v-if="row.item.include">
                                         <p
                                             v-for="p in row.problems"
-                                            :key="p.account_id"
+                                            :key="p.account_id + p.message"
                                             class="text-xs text-warning-ink"
                                             data-testid="plan-item-problem"
                                             >{{ p.label }}: {{ p.message }} Edita el texto para poder confirmarlo.</p
@@ -574,7 +582,7 @@ const discard = () => {
                         >
                     </div>
                     <p v-if="blocked" class="text-xs text-foreground-muted">
-                        Revisa las publicaciones marcadas: alguna no cabe en su red o le falta texto o cuentas.
+                        Revisa las publicaciones marcadas: alguna necesita cambios en el texto o en las cuentas.
                     </p>
                     <p
                         v-if="confirmError"

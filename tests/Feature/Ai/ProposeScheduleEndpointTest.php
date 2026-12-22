@@ -15,7 +15,7 @@ beforeEach(function () {
     Cache::flush();
     Http::preventStrayRequests();
     Carbon::setTestNow('2026-11-02 08:00:00');
-    config(['social.ai' => ['enabled' => true, 'api_key' => 'sk-ant-TEST', 'model' => 'claude-sonnet-5-5', 'max_tokens' => 600, 'timeout' => 30, 'daily_limit' => 20, 'global_daily_limit' => 0]]);
+    config(['social.ai' => ['enabled' => true, 'api_key' => 'sk-ant-TEST', 'model' => config('social.ai.model'), 'max_tokens' => 1500, 'daily_limit' => 20, 'global_daily_limit' => 0]]);
     $this->user = User::factory()->create();
     $this->brand = Brand::factory()->for($this->user)->create(['timezone' => 'Europe/Madrid']);
     SocialAccount::factory()->for($this->user)->create(['brand_id' => $this->brand->id, 'network' => Network::Instagram]);
@@ -24,7 +24,7 @@ beforeEach(function () {
 
 function fakeScheduleReply(array $payload = ['datetime' => '2026-11-06T18:00', 'networks' => ['instagram', 'bluesky']]): void
 {
-    Http::fake(['api.anthropic.com/*' => Http::response(['content' => [['type' => 'text', 'text' => json_encode($payload)]]])]);
+    Http::fake(['api.anthropic.com/*' => Http::response(['stop_reason' => 'end_turn', 'content' => [['type' => 'text', 'text' => json_encode($payload)]]])]);
 }
 
 test('propone la fecha y las redes, descuenta del cupo y no crea ninguna publicación', function () {

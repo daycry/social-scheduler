@@ -8,6 +8,7 @@ use App\Exceptions\PostValidationException;
 use App\Models\Brand;
 use App\Models\MediaAsset;
 use App\Models\SocialAccount;
+use App\Services\Ai\Prompts;
 use App\Services\AiAssistant;
 use App\Services\Studio\StudioAiText;
 use App\Support\PublicId;
@@ -17,7 +18,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Asistente IA opcional del compositor (T-14): JSON; sin configurar, `status` dice `enabled: false` y las cuatro rutas de generacion responden 409 con la explicacion.
+ * Asistente IA opcional del compositor (T-14): JSON; sin configurar, `status` dice `enabled: false` y las rutas de generación responden 409 con la explicacion.
  * `schedule` (C-04c) solo PROPONE una fecha y unas redes a partir de una frase: el compositor las aplica cuando el usuario confirma.
  * `adapt` (T-82) propone una version del texto por red y `alt` un texto alternativo de una imagen propia: ambos solo proponen. Los mensajes
  * al usuario van siempre en castellano (tambien los 404).
@@ -42,15 +43,38 @@ class AiAssistantController extends Controller
             'brand_id' => ['nullable', PublicId::FORMAT],
             'network' => ['nullable', Rule::enum(Network::class)],
         ]);
-        $brand = isset($data['brand_id']) ? Brand::query()->where('uuid', $data['brand_id'])->first() : null; // UserScope: una marca ajena no se usa
+        $brand = $this->optionalBrand($data['brand_id'] ?? null);
 
         try {
-            $text = $this->ai->suggest($request->user(), $data['brief'], $brand?->name, $data['network'] ?? null, $brand);
+            $suggestions = $this->ai->suggest($request->user(), $data['brief'], $brand, isset($data['network']) ? Network::from($data['network']) : null);
         } catch (PostValidationException $e) {
             return $this->rejected($request, $e);
         }
 
-        return response()->json(['text' => $text, 'remaining' => $this->ai->remaining($request->user())]);
+        return response()->json(['suggestions' => $suggestions, 'remaining' => $this->ai->remaining($request->user())]);
+    }
+
+    public function refine(Request $request): JsonResponse
+    {
+        if (! $this->ai->enabled()) {
+            return $this->notEnabled();
+        }
+
+        $data = $request->validate([
+            'text' => ['required', 'string', 'max:'.AiAssistant::MAX_ADAPT],
+            'goal' => ['required', Rule::in(array_keys(Prompts::GOALS))],
+            'brand_id' => ['nullable', PublicId::FORMAT],
+            'network' => ['nullable', Rule::enum(Network::class)],
+        ]);
+        $brand = $this->optionalBrand($data['brand_id'] ?? null);
+
+        try {
+            $suggestions = $this->ai->refine($request->user(), $data['text'], $data['goal'], $brand, isset($data['network']) ? Network::from($data['network']) : null);
+        } catch (PostValidationException $e) {
+            return $this->rejected($request, $e);
+        }
+
+        return response()->json(['suggestions' => $suggestions, 'remaining' => $this->ai->remaining($request->user())]);
     }
 
     public function schedule(Request $request): JsonResponse
@@ -125,6 +149,11 @@ class AiAssistantController extends Controller
 
         // `describe` valida que sea una imagen lista y consume una unidad de la cuota diaria.
         return response()->json(['text' => $text->describe($request->user(), $media), 'remaining' => $this->ai->remaining($request->user())]);
+    }
+
+    private function optionalBrand(?string $id): ?Brand
+    {
+        return $id === null ? null : Brand::query()->where('uuid', $id)->first();
     }
 
     /** UserScope: una marca ajena responde 404 y no se llama a la IA. */

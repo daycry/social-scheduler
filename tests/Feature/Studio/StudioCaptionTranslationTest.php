@@ -19,7 +19,7 @@ beforeEach(function () {
 
 function translationReply(array $cues): array
 {
-    return ['content' => [['type' => 'text', 'text' => json_encode(['cues' => $cues])]]];
+    return ['stop_reason' => 'end_turn', 'content' => [['type' => 'text', 'text' => json_encode(['cues' => $cues])]]];
 }
 
 test('Traduccion: sin el asistente activado no se envia nada y se explica por que', function () {
@@ -83,7 +83,7 @@ test('Traduccion: una respuesta cortada se explica y gasta el uso (el proveedor 
     Http::fake(['api.anthropic.com/*' => Http::response(['stop_reason' => 'max_tokens', 'content' => [['type' => 'text', 'text' => '{"cues":[{"id":"cue_1","text":"Hel']]])]);
 
     $this->actingAs($this->user)->postJson($this->url, ['action' => 'translate_captions', 'language' => 'inglés', 'cues' => $this->cues])
-        ->assertUnprocessable()->assertJsonPath('errors.cues.0', fn (string $m) => str_contains($m, 'incompleta') && ! str_contains($m, 'descontado'));
+        ->assertUnprocessable()->assertJsonPath('errors.cues.0', fn (string $m) => str_contains($m, 'se cortó') && ! str_contains($m, 'descontado'));
     expect(app(AiAssistant::class)->remaining($this->user))->toBe(0);
 });
 
@@ -136,4 +136,30 @@ test('Traduccion: es del propietario de la marca y consume la cuota diaria del a
     $this->actingAs($this->user)->postJson($this->url, $payload)->assertOk();
     $this->actingAs($this->user)->postJson($this->url, $payload)->assertUnprocessable();
     Http::assertSentCount(1);
+});
+
+test('la redacción y los subtítulos distinguen teléfonos de fechas y cifras', function (string $input, string $redacted, string $masked) {
+    expect(app(AiAssistant::class)->redact($input))->toBe($redacted)
+        ->and((new StudioCaptionMasker)->mask($input))->toBe($masked);
+})->with([
+    ['Curso 2026-2027', 'Curso 2026-2027', 'Curso 2026-2027'],
+    ['El 15-01-2027', 'El 15-01-2027', 'El 15-01-2027'],
+    ['El 2027-01-15 18:30', 'El 2027-01-15 18:30', 'El 2027-01-15 18:30'],
+    ['El 15/01/2027T18:30:00', 'El 15/01/2027T18:30:00', 'El 15/01/2027T18:30:00'],
+    ['Salieron 1.000.000', 'Salieron 1.000.000', 'Salieron 1.000.000'],
+    ['Salieron 123.000.000.', 'Salieron 123.000.000.', 'Salieron 123.000.000.'],
+    ['Llama al 600-12-34-56', 'Llama al [teléfono]', 'Llama al ⟦1⟧'],
+    ['Llama al +34 600.12.34.56', 'Llama al [teléfono]', 'Llama al ⟦1⟧'],
+    ['Llama al 912 345 678', 'Llama al [teléfono]', 'Llama al ⟦1⟧'],
+    ['El 15-01-2027 912 345 678', 'El 15-01-2027 [teléfono]', 'El 15-01-2027 ⟦1⟧'],
+]);
+
+test('rechaza un lote superior a seis mil caracteres antes de llamar a Claude', function () {
+    config(['social.ai.enabled' => true, 'social.ai.api_key' => 'sk-ant-test']);
+    $cues = array_map(fn (int $i) => ['id' => "c$i", 'text' => str_repeat('a', 500)], range(1, 13));
+    Http::fake(['api.anthropic.com/*' => Http::response(translationReply($cues))]);
+
+    $this->actingAs($this->user)->postJson($this->url, ['action' => 'translate_captions', 'language' => 'inglés', 'cues' => $cues])
+        ->assertUnprocessable()->assertJsonPath('errors.cues.0', 'Traduce como máximo 6000 caracteres cada vez: divide la pista en partes.');
+    Http::assertNothingSent();
 });

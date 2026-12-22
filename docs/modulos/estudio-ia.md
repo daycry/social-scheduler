@@ -19,9 +19,13 @@ Google no admite máscara: la edición con zona solo funciona con OpenAI. La zon
 
 `generate` (descripción, proporción, estilo, 1 a 3 variantes), `edit` (imagen propia, descripción y zona), `outpaint` (ampliar el lienzo a otra proporción) y `variation`. Proporciones: `1:1`, `3:2`, `2:3`, `16:9` y `9:16`. La descripción admite hasta 1000 caracteres. La imagen de origen se reduce a 1536 px de lado mayor antes de enviarla.
 
+El encargo, el estilo, la composición y las reglas de texto se envían como secciones. Al generar o ampliar, el encuadre se ajusta a la proporción de salida. Al editar o crear variaciones se conserva el encuadre original. El encargo se envía íntegro, incluidos los enlaces o teléfonos que formen parte del diseño. El estilo seleccionado se aplica salvo que el encargo indique otro.
+
+El límite del encargo es de 1000 caracteres y el de la guía, de 2000. Con hasta seis bytes por carácter al escapar el JSON, ambos suman como máximo 18 000 bytes. El peor caso se prueba con las secciones completas y la paleta. Cabe en los 32 000 caracteres de GPT Image y en el contexto de Gemini. [Referencia de OpenAI Images](https://developers.openai.com/api/reference/go/resources/images/methods/edit), [ficha de Gemini Nano Banana 2.1](https://ai.google.dev/gemini-api/docs/models/gemini-nano-banana-2.1).
+
 ## Cuotas y límites
 
-Las peticiones de este panel comparten el saldo diario con el compositor. El saldo de un proveedor respeta tanto su límite propio como el límite compartido. Al encolar una imagen se reserva una unidad por variante. Los trabajos conservan una copia redactada de la voz y la guía de la marca que estaban vigentes al reservar, aunque cambie la ficha mientras esperan ejecución. Un trabajo ya encolado con la versión anterior sigue usando su prompt original.
+Las peticiones de este panel comparten el saldo diario con el compositor. El saldo de un proveedor respeta tanto su límite propio como el límite compartido. Al encolar una imagen se reserva una unidad por variante. Los trabajos conservan una instantánea de la guía de estilo redactada y hasta ocho colores hexadecimales de la paleta que estaban vigentes al reservar. Editar el kit después no cambia el trabajo ni la idempotencia. Para trabajos encolados con el formato anterior, el proveedor recibe los campos visuales de aquella instantánea.
 
 | Límite | Valor | Dónde |
 |---|---|---|
@@ -40,7 +44,7 @@ Los trabajos (`RunStudioAiJob`) van en la cola **`studio-render`**, por lo que n
 
 ## Texto con Claude
 
-Aparte de los proveedores de imagen, el asistente de texto (`AI_ASSISTANT_ENABLED=true` y `ANTHROPIC_API_KEY`, ver [asistente IA](asistente-ia.md)) propone titulares y copies, rellena una plantilla desde una lista de hasta 12 elementos (siempre con confirmación) y sugiere texto alternativo.
+Aparte de los proveedores de imagen, el asistente de texto (`AI_ASSISTANT_ENABLED=true` y `ANTHROPIC_API_KEY`, ver [asistente IA](asistente-ia.md)) usa el mismo modelo para proponer titulares y copies, rellenar una plantilla desde una lista de hasta 12 elementos, traducir subtítulos y sugerir texto alternativo. Cada respuesta tiene esquema y se valida en el servidor. Rellenar usa un esquema fijo para todas las plantillas. En la traducción, cada lote admite hasta 6000 caracteres.
 
 ## API y MCP
 

@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\Http;
 beforeEach(function () {
     Cache::flush();
     Http::preventStrayRequests();
-    config(['social.ai' => ['enabled' => true, 'api_key' => 'sk-ant-TEST', 'model' => 'claude-sonnet-5-5', 'max_tokens' => 600, 'timeout' => 30, 'daily_limit' => 100, 'global_daily_limit' => 0]]);
+    config(['social.ai' => ['enabled' => true, 'api_key' => 'sk-ant-TEST', 'model' => config('social.ai.model'), 'max_tokens' => 1500, 'daily_limit' => 100, 'global_daily_limit' => 0]]);
     $this->user = User::factory()->create();
 });
 
@@ -50,7 +50,7 @@ dataset('frases y zonas', [
 test('CA-16: la propuesta se interpreta en la zona de la marca, se convierte a UTC y conserva las redes conectadas', function (string $zone, string $nowUtc, string $phrase, array $reply, string $local, string $utc, array $networks) {
     Carbon::setTestNow($nowUtc);
     $brand = brandIn($zone, $this->user);
-    Http::fake(['api.anthropic.com/*' => Http::response(['content' => [['type' => 'text', 'text' => json_encode(['datetime' => $reply[0], 'networks' => $reply[1]])]]])]);
+    Http::fake(['api.anthropic.com/*' => Http::response(['stop_reason' => 'end_turn', 'content' => [['type' => 'text', 'text' => json_encode(['datetime' => $reply[0], 'networks' => $reply[1]])]]])]);
 
     $p = app(AiAssistant::class)->proposeSchedule($this->user, $brand, $phrase);
 
@@ -68,7 +68,7 @@ test('CA-16: la propuesta se interpreta en la zona de la marca, se convierte a U
 
 test('la misma respuesta es otro instante en otra zona: el servidor no la toma como UTC', function () {
     Carbon::setTestNow('2026-11-02 00:00:00');
-    Http::fake(['api.anthropic.com/*' => Http::response(['content' => [['type' => 'text', 'text' => json_encode(['datetime' => '2026-11-06T18:00', 'networks' => []])]]])]);
+    Http::fake(['api.anthropic.com/*' => Http::response(['stop_reason' => 'end_turn', 'content' => [['type' => 'text', 'text' => json_encode(['datetime' => '2026-11-06T18:00', 'networks' => []])]]])]);
 
     $utc = fn (string $zone) => app(AiAssistant::class)->proposeSchedule($this->user, brandIn($zone, $this->user), 'el viernes a las 18')['utc'];
 
@@ -81,7 +81,7 @@ test('una fecha que en la zona de la marca ya ha pasado se rechaza aunque en UTC
     // En Tokio ya son las 08:30 del 3 de noviembre: las 07:00 de ese día pasó, aunque en UTC (2 de noviembre) aún no llegue.
     Carbon::setTestNow('2026-11-02 23:30:00');
     $brand = brandIn('Asia/Tokyo', $this->user);
-    Http::fake(['api.anthropic.com/*' => Http::response(['content' => [['type' => 'text', 'text' => json_encode(['datetime' => '2026-11-03T07:00', 'networks' => []])]]])]);
+    Http::fake(['api.anthropic.com/*' => Http::response(['stop_reason' => 'end_turn', 'content' => [['type' => 'text', 'text' => json_encode(['datetime' => '2026-11-03T07:00', 'networks' => []])]]])]);
 
     expect(fn () => app(AiAssistant::class)->proposeSchedule($this->user, $brand, 'hoy a las 7'))->toThrow(PostValidationException::class, 'ya ha pasado');
 });

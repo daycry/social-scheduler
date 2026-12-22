@@ -76,6 +76,15 @@ return [
             'replace_placeholders' => true,
         ],
 
+        'ai' => [
+            'driver' => 'daily',
+            'tap' => [RedactSecrets::class],
+            'path' => storage_path('logs/ai.log'),
+            'level' => 'info',
+            'days' => 14,
+            'replace_placeholders' => true,
+        ],
+
         'daily' => [
             'driver' => 'daily',
             'tap' => [RedactSecrets::class],

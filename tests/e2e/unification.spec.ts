@@ -681,7 +681,7 @@ test(
                 .getByLabel('¿De qué trata la publicación?', { exact: false })
                 .fill('Nacimiento de la colección de cerámica');
             await suggest.getByRole('button', { name: 'Generar', exact: true }).click();
-            await expect(suggest.getByRole('button', { name: 'Usar este texto' })).toBeVisible();
+            await expect(suggest.getByRole('button', { name: 'Usar este texto, propuesta 1' })).toBeVisible();
             await expect(suggest.getByText('Te quedan 19 hoy')).toBeVisible();
 
             await openNewDesign(page, brand.id, 'Diseño con identidad');

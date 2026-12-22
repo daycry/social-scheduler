@@ -107,6 +107,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Asistente IA opcional del compositor (T-14): JSON; solo existe con AI_ASSISTANT_ENABLED y ANTHROPIC_API_KEY.
     Route::get('ai/status', [AiAssistantController::class, 'status'])->name('ai.status');
     Route::post('ai/suggest', [AiAssistantController::class, 'suggest'])->middleware('throttle:ai.suggest')->name('ai.suggest');
+    Route::post('ai/refine', [AiAssistantController::class, 'refine'])->middleware('throttle:ai.refine')->name('ai.refine');
     Route::post('ai/schedule', [AiAssistantController::class, 'schedule'])->middleware('throttle:ai.schedule')->name('ai.schedule');
     Route::post('ai/adapt', [AiAssistantController::class, 'adapt'])->middleware('throttle:ai.adapt')->name('ai.adapt');
     Route::post('ai/alt', [AiAssistantController::class, 'alt'])->middleware('throttle:ai.alt')->name('ai.alt');

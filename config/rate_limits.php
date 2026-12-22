@@ -79,6 +79,7 @@ return [
         'inbox.notes.destroy' => 60,
         'ads.index' => 30,
         'ai.suggest' => 10,
+        'ai.refine' => 10,
         'ai.schedule' => 10,
         'ai.adapt' => 10,
         'ai.alt' => 20,

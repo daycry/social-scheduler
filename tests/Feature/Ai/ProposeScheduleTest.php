@@ -5,6 +5,7 @@ use App\Exceptions\PostValidationException;
 use App\Models\Brand;
 use App\Models\SocialAccount;
 use App\Models\User;
+use App\Services\Ai\ClaudeClient;
 use App\Services\AiAssistant;
 use App\Support\DailyQuota;
 use Illuminate\Http\Client\ConnectionException;
@@ -18,7 +19,7 @@ beforeEach(function () {
     Http::preventStrayRequests();
     // Lunes 2 de noviembre de 2026, 09:00 en Madrid (08:00 UTC).
     Carbon::setTestNow('2026-11-02 08:00:00');
-    config(['social.ai' => ['enabled' => true, 'api_key' => 'sk-ant-TEST', 'model' => 'claude-sonnet-5-5', 'max_tokens' => 600, 'timeout' => 30, 'daily_limit' => 20, 'global_daily_limit' => 0]]);
+    config(['social.ai' => ['enabled' => true, 'api_key' => 'sk-ant-TEST', 'model' => config('social.ai.model'), 'max_tokens' => 1500, 'daily_limit' => 20, 'global_daily_limit' => 0]]);
     $this->user = User::factory()->create();
     $this->brand = Brand::factory()->for($this->user)->create(['name' => 'Panadería Sol', 'timezone' => 'Europe/Madrid']);
     foreach ([Network::Instagram, Network::Bluesky] as $network) {
@@ -57,14 +58,15 @@ test('envía la frase como dato, con la fecha actual, la zona de la marca y solo
         $payload = json_decode($content, true);
         $offered = array_map(fn (Network $n) => $n->value, Network::offered());
 
-        return $r->url() === AiAssistant::ENDPOINT && $r->header('x-api-key')[0] === 'sk-ant-TEST'
+        return $r->url() === ClaudeClient::ENDPOINT && $r->header('x-api-key')[0] === 'sk-ant-TEST'
             && is_array($payload) && array_keys($payload) === ['ahora', 'dia_semana', 'zona_horaria', 'redes', 'frase']
             && $payload['ahora'] === '2026-11-02T09:00' && $payload['dia_semana'] === 'lunes' && $payload['zona_horaria'] === 'Europe/Madrid'
             && $payload['redes'] === $offered
             && str_contains($payload['frase'], '[email]') && str_contains($payload['frase'], '[teléfono]') && str_contains($payload['frase'], '[enlace]')
             && ! str_contains($content, 'ana@example.com') && ! str_contains($content, '600 123') && ! str_contains($content, 'x.test')
             && ! str_contains(json_encode($body), $this->user->email) && ! str_contains($content, 'Panadería')
-            && str_contains($body['system'], 'dato') && str_contains($body['system'], 'JSON');
+            && str_contains($body['system'], 'dato') && str_contains($body['system'], 'JSON')
+            && $body['output_config']['format']['schema']['additionalProperties'] === false;
     });
 });
 
@@ -149,10 +151,25 @@ test('la respuesta se valida con un esquema estricto: solo `datetime` y `network
     'varias fechas' => [['datetime' => ['2026-11-06T18:00', '2026-11-07T18:00'], 'networks' => []]],
 ]);
 
-test('acepta la respuesta envuelta en un bloque de código y con segundos', function () {
+test('rechaza el JSON envuelto en un bloque de código', function () {
     aiReply("```json\n{\"datetime\":\"2026-11-06T18:00:00\",\"networks\":[\"bluesky\"]}\n```");
 
-    expect($this->ai->proposeSchedule($this->user, $this->brand, 'el viernes por la tarde en Bluesky')['networks'])->toBe(['bluesky']);
+    expect(fn () => $this->ai->proposeSchedule($this->user, $this->brand, 'el viernes por la tarde en Bluesky'))
+        ->toThrow(PostValidationException::class, 'no es válida');
+});
+
+test('acepta segundos a cero en el JSON sin envoltorio', function () {
+    aiReply(['datetime' => '2026-11-06T18:00:00', 'networks' => ['bluesky']]);
+
+    expect($this->ai->proposeSchedule($this->user, $this->brand, 'el viernes en Bluesky')['networks'])->toBe(['bluesky']);
+});
+
+test('un datetime nulo mantiene el mensaje de fecha no entendida', function () {
+    aiReply(['datetime' => null, 'networks' => ['bluesky']]);
+
+    expect(fn () => $this->ai->proposeSchedule($this->user, $this->brand, 'en Bluesky'))
+        ->toThrow(PostValidationException::class, 'No he podido entender esa fecha');
+    Http::assertSent(fn (Request $r) => $r['output_config']['format']['schema']['properties']['datetime']['type'] === ['string', 'null']);
 });
 
 test('una fecha pasada, de ahora mismo o a más de 1 año se rechaza en el servidor', function (string $datetime) {
@@ -176,8 +193,8 @@ test('el límite superior es 1 año exacto: dentro se acepta', function () {
 test('cambio de hora: una hora que no existe y una repetida se rechazan con un mensaje (no se adivina)', function () {
     // 2027-03-28 en Madrid: a las 02:00 se salta a las 03:00 (02:30 no existe). 2027-10-31: las 02:30 ocurren dos veces.
     Http::fake(['api.anthropic.com/*' => Http::sequence()
-        ->push(['content' => [['type' => 'text', 'text' => json_encode(['datetime' => '2027-03-28T02:30', 'networks' => []])]]])
-        ->push(['content' => [['type' => 'text', 'text' => json_encode(['datetime' => '2027-10-31T02:30', 'networks' => []])]]])]);
+        ->push(['stop_reason' => 'end_turn', 'content' => [['type' => 'text', 'text' => json_encode(['datetime' => '2027-03-28T02:30', 'networks' => []])]]])
+        ->push(['stop_reason' => 'end_turn', 'content' => [['type' => 'text', 'text' => json_encode(['datetime' => '2027-10-31T02:30', 'networks' => []])]]])]);
 
     expect(fn () => $this->ai->proposeSchedule($this->user, $this->brand, 'el 28 de marzo a las 2:30'))->toThrow(PostValidationException::class, 'cambio de hora');
 
@@ -228,9 +245,9 @@ test('la frase se valida antes de llamar: vacía, demasiado larga o con la IA de
 test('comparte el límite diario con las sugerencias de texto y devuelve el cupo si falla el servicio', function () {
     config(['social.ai.daily_limit' => 2]);
     Http::fake(['api.anthropic.com/*' => Http::sequence()
-        ->push(['content' => [['type' => 'text', 'text' => 'texto sugerido']]])
+        ->push(['stop_reason' => 'end_turn', 'content' => [['type' => 'text', 'text' => '{"options":[{"text":"texto sugerido","orden":1}]}']]])
         ->push(['error' => ['type' => 'overloaded_error']], 529)
-        ->push(['content' => [['type' => 'text', 'text' => json_encode(['datetime' => '2026-11-06T18:00', 'networks' => []])]]])]);
+        ->push(['stop_reason' => 'end_turn', 'content' => [['type' => 'text', 'text' => json_encode(['datetime' => '2026-11-06T18:00', 'networks' => []])]]])]);
 
     $this->ai->suggest($this->user, 'una idea');
     expect($this->ai->remaining($this->user))->toBe(1);
@@ -253,7 +270,7 @@ test('si no hay conexión el error es legible y el uso se gasta (un timeout pued
 test('una respuesta que no se entiende no fuerza ninguna fecha y gasta el uso (la llamada se pagó)', function () {
     aiReply('no lo sé');
 
-    expect(fn () => $this->ai->proposeSchedule($this->user, $this->brand, 'cuando te venga bien'))->toThrow(PostValidationException::class, 'No he podido');
+    expect(fn () => $this->ai->proposeSchedule($this->user, $this->brand, 'cuando te venga bien'))->toThrow(PostValidationException::class, 'no es válida');
     expect($this->ai->remaining($this->user))->toBe(19)
         ->and(DailyQuota::used('ai:global', now('UTC')->toDateString()))->toBe(1);
 });

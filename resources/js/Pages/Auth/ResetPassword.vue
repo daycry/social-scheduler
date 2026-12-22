@@ -91,9 +91,7 @@ const submit = () => {
             </div>
 
             <div class="mt-4 flex items-center justify-end">
-                <PrimaryButton :class="{ 'opacity-25': form.processing }" :disabled="form.processing">
-                    Restablecer contraseña
-                </PrimaryButton>
+                <PrimaryButton :disabled="form.processing"> Restablecer contraseña </PrimaryButton>
             </div>
         </form>
     </GuestLayout>

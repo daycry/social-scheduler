@@ -250,7 +250,7 @@ const initials = computed(() => (user.value?.name ?? '?').split(/\s+/).map((p) =
                     <Icon :name="m.icon" class="h-5 w-5" />{{ m.label
                     }}<span
                         v-if="m.badge"
-                        class="ms-auto rounded-full bg-danger-badge px-1.5 py-0.5 text-[10px] font-bold text-on-danger"
+                        class="ms-auto rounded-full bg-danger-badge px-1.5 py-0.5 text-[10px] leading-5 font-bold text-on-danger"
                         >{{ m.badge > 99 ? '99+' : m.badge }}</span
                     >
                 </Link>

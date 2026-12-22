@@ -523,7 +523,7 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                             <label class="block min-w-0 flex-1 text-xs font-medium text-foreground-muted"
                                 >Nombre de la tabla<input
                                     v-model="name"
-                                    class="field mt-1 w-full text-base font-semibold text-foreground-strong"
+                                    class="field mt-1 w-full text-base font-semibold"
                                     :disabled="!canEdit"
                             /></label>
                             <button

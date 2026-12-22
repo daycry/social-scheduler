@@ -39,9 +39,7 @@ const verificationLinkSent = computed(
 
         <form @submit.prevent="submit">
             <div class="mt-4 flex items-center justify-between">
-                <PrimaryButton :class="{ 'opacity-25': form.processing }" :disabled="form.processing">
-                    Reenviar correo de verificación
-                </PrimaryButton>
+                <PrimaryButton :disabled="form.processing"> Reenviar correo de verificación </PrimaryButton>
 
                 <Link :href="route('logout')" method="post" as="button" class="link text-sm">Salir</Link>
             </div>

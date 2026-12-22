@@ -7,6 +7,9 @@
 
 /* `static`: también se emiten los colores que solo leen los estilos en línea y el JavaScript. */
 @theme static {
+    /* Un `ring-2` sin color usa el del foco. */
+    --default-ring-color: var(--color-focus);
+
     /* `nav`: ancho a partir del cual los ocho modulos de la cabecera caben con su texto (T-85). */
     --breakpoint-nav: 1400px;
 
@@ -252,6 +255,14 @@
 
     .field {
         @apply block w-full max-w-full rounded-lg border-control-border bg-surface text-sm text-foreground-strong shadow-xs placeholder:text-foreground-subtle focus:border-focus focus:ring-focus;
+    }
+
+    .field[type='file'] {
+        @apply border p-1.5;
+    }
+
+    .field[type='file']::file-selector-button {
+        @apply me-3 rounded-md border border-control-border bg-canvas px-3 py-1 font-semibold text-foreground-secondary;
     }
 
     .dropdown-item {

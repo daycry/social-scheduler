@@ -63,7 +63,7 @@ const use = (suggestion) => {
         <button ref="trigger" type="button" class="btn btn-secondary" :aria-expanded="open" @click="open = !open"
             >Sugerir texto</button
         >
-        <div v-if="open" class="card space-y-3 p-3 text-sm" @keydown.esc.stop="closePanel">
+        <div v-if="open" class="card flex flex-col gap-3 p-3 text-sm" @keydown.esc.stop="closePanel">
             <label class="block">
                 <span class="block text-xs font-medium text-foreground-subtle"
                     >¿De qué trata la publicación? (no incluyas datos personales)</span

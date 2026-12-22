@@ -307,11 +307,7 @@ onMounted(() => {
 
             <div class="mt-6 flex justify-end gap-3">
                 <SecondaryButton :disabled="deleteForm.processing" @click="closeDelete">Cancelar</SecondaryButton>
-                <DangerButton
-                    type="button"
-                    :class="{ 'opacity-25': deleteForm.processing }"
-                    :disabled="deleteForm.processing"
-                    @click="submitDelete"
+                <DangerButton type="button" :disabled="deleteForm.processing" @click="submitDelete"
                     >Eliminar</DangerButton
                 >
             </div>

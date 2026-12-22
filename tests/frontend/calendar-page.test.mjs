@@ -187,3 +187,25 @@ test('Escape cierra el menú de vistas aunque el foco se haya perdido, pero no c
     assert.equal(menu(), null);
     assert.equal(document.activeElement, view.find('[data-testid="views-open"]'));
 });
+
+test('semana y mes colocan cada publicación en su celda, en orden, y con su propia tarjeta', async t => {
+    const items = [
+        post(1, { local_time: '10:00', local_datetime: '2026-12-11T10:00' }),
+        post(2, { local_date: '2026-12-11', local_time: '10:45', approval_status: 'pendiente', series_id: 'serie', has_notes: true }),
+        post(3, { local_time: '00:15' }),
+    ];
+    const texts = node => [...node.querySelectorAll('article')].map(card => card.querySelector('.text-foreground.line-clamp-1, .text-foreground.line-clamp-2').textContent.trim());
+    const filled = view => view.all('.border-l').map(texts).filter(cards => cards.length);
+    const marketing_dates = [{ date: '2026-12-11', name: 'Día señalado' }, { date: '2026-12-11', name: 'Otro día' }];
+
+    const week = await open(t, 'week', items, { from: '2026-12-07', to: '2026-12-13', marketing_dates });
+    // La semana recorre las horas de arriba abajo.
+    assert.deepEqual(filled(week), [['Publicación número 3'], ['Publicación número 1', 'Publicación número 2']]);
+    assert.equal(week.all('[data-testid="marketing-date"]').length, 2);
+    const marked = week.all('article')[2];
+    assert.deepEqual([...marked.querySelectorAll('[data-testid]')].map(node => node.dataset.testid), ['approval-badge', 'series-badge', 'notes-indicator']);
+
+    const month = await open(t, 'month', items, { marketing_dates });
+    assert.deepEqual(filled(month), [['Publicación número 1', 'Publicación número 2'], ['Publicación número 3']]);
+    assert.equal(month.all('[data-testid="marketing-date"]').length, 2);
+});

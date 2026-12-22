@@ -130,6 +130,31 @@ test.describe('E2E-33 · Catálogo de plantillas del Estudio', { tag: '@responsi
     });
 });
 
+test('una búsqueda pendiente no impide abrir el diseño recién creado', async ({ page }, info) => {
+    const user = e2eUser(info.project.name);
+    cleanComposerBrands(user.email);
+    const brand = seedComposerBrand(user.email, `studio-search-${stamp()}-${info.project.name}`);
+    try {
+        await loginAs(page, user);
+        await page.goto(`/studio/templates?brand_id=${brand.id}`);
+        // El editor tarda más que la espera de la búsqueda (350 ms).
+        await page.route(/\/studio\/designs\/[a-f0-9-]{36}\/edit$/, async (route) => {
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+            await route.continue();
+        });
+        const catalog = page.getByRole('region', { name: 'Elige un diseño', exact: true });
+        const use = catalog.getByRole('button', { name: /^Usar plantilla/ }).first();
+        await expect(use).toBeVisible();
+        const opening = page.waitForRequest((request) => request.url().endsWith('/edit'));
+        await use.click();
+        await opening;
+        await catalog.getByLabel('Buscar plantillas').fill('a');
+        await expect(page).toHaveURL(/\/edit$/);
+    } finally {
+        cleanComposerBrands(user.email);
+    }
+});
+
 test('las plantillas propias tienen su sección, explican cómo crearlas y avisan de los campos vacíos', { tag: '@responsive' }, async ({ page }, info) => {
     const user = e2eUser(info.project.name);
     cleanComposerBrands(user.email);

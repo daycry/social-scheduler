@@ -853,5 +853,6 @@ test('con un disco que lanza excepciones, un fichero ausente se anota y la expor
     // Sigue ahi pero no se puede leer (aqui, un directorio con ese nombre): es un fallo, no una ausencia. Windows no deja abrirlo; Linux, leerlo.
     Storage::disk('local')->makeDirectory($seed['media']->path);
     $export = requestExport($this->user);
-    expect(fn () => runExport($export))->toThrow(Throwable::class)->and($export->fresh()->status)->not->toBe(DataExport::STATUS_READY);
+    expect(rescue(fn () => runExport($export), fn (Throwable $e) => $e, false))->toBeInstanceOf(Throwable::class)
+        ->and($export->fresh()->status)->not->toBe(DataExport::STATUS_READY);
 });

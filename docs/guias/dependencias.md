@@ -15,7 +15,7 @@ El progreso está en el [ledger](../roadmap/2026-12-22-dependencias/tasks.md).
 
 ## Inertia
 
-`inertiajs/inertia-laravel` y `@inertiajs/vue3` comparten versión mayor y se suben juntos. `config/inertia.php` fija la carpeta `js/Pages` (con minúscula falla en Linux) y apaga el renderizado en servidor y las herramientas de desarrollo. Los fallos de visita llegan por `httpException` y `networkError`, que se atienden solo en `resources/js/Composables/serverErrors.js`; las visitas que explican su propio fallo usan `silent()`.
+`inertiajs/inertia-laravel` y `@inertiajs/vue3` comparten versión mayor y se suben juntos. `config/inertia.php` fija la carpeta `js/Pages` (con minúscula falla en Linux) y apaga el renderizado en servidor y las herramientas de desarrollo. Los fallos de visita llegan por `httpException` y `networkError`, que se atienden solo en `resources/js/Composables/serverErrors.js`; las visitas que explican su propio fallo usan `silent()`. Al publicar una versión nueva, Inertia abandona las recargas en segundo plano sin avisar: ese mismo fichero ofrece recargar la página. `form.processing` sigue en `true` dentro de `onSuccess` y `onError`.
 
 ## Python del Estudio
 

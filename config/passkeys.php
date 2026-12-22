@@ -1,7 +1,7 @@
 <?php
 
 /*
-| Passkeys (WebAuthn) — paquete laravel/passkeys ~0.2.1 (ADR-003). Solo `App\Services\Passkeys\PasskeyGateway`
+| Passkeys (WebAuthn) — paquete laravel/passkeys ~0.3 (ADR-003). Solo `App\Services\Passkeys\PasskeyGateway`
 | y el modelo User tocan el paquete. Las rutas del paquete NO se cargan (Passkeys::ignoreRoutes()): las propias
 | viven en routes/auth.php. El nombre del RP es el RP ID, sin variable propia (decision 1 del diseno).
 |

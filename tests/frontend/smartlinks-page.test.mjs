@@ -68,6 +68,22 @@ test('lo que se escribe mientras se guarda no se pierde ni se da por guardado', 
     assert.ok(document.querySelector('[data-testid="unsaved-guard"]'), 'queda pendiente de guardar');
 });
 
+test('un bloque nuevo recibe su identificador aunque se edite otro mientras se guarda, y no pierde el foco', async t => {
+    const pending = Promise.withResolvers();
+    const view = await open(t, () => pending.promise);
+    await view.click('Añadir enlace');
+    await view.submit(view.find('form'));
+    await view.click('Subir bloque 3');
+    const field = view.all('[data-testid="block-label"]')[1];
+    field.focus();
+    await view.fill(field, 'Nuevo');
+    pending.resolve({ props: { ...structuredClone(pageProps), link: link([block('b1', 'Tienda'), block('b2', 'Blog'), block('b3', '')]) } });
+    await settle();
+    assert.equal(document.activeElement, field, 'se sigue escribiendo en el mismo campo');
+    await view.submit(view.find('form'));
+    assert.deepEqual(view.requests[1].data.blocks.map(({ id, label }) => [id, label]), [['b1', 'Tienda'], ['b3', 'Nuevo'], ['b2', 'Blog']]);
+});
+
 test('tras eliminar el SmartLink se puede crear otro desde cero', async t => {
     const view = await open(t, request => request.method === 'delete' ? { props: { ...structuredClone(pageProps), link: null, stats: null } } : {});
     await view.click('Eliminar SmartLink');

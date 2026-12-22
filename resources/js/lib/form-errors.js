@@ -63,9 +63,10 @@ export function createBlockKey(serverKey) {
     const local = new WeakMap();
     /** @param {T} block */
     return block => {
-        const key = serverKey(block);
+        // Un bloque nuevo conserva su clave al recibir la del servidor: cambiarla lo volvería a pintar y perdería el foco.
+        const key = local.get(block) ?? serverKey(block);
         if (key != null) return key;
-        if (!local.has(block)) local.set(block, Symbol());
+        local.set(block, Symbol());
         return local.get(block);
     };
 }

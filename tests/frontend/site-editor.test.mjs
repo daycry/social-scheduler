@@ -66,6 +66,31 @@ test('lo que se escribe mientras se guarda el sitio no se pierde ni se da por gu
     assert.ok(guard(), 'queda pendiente de guardar');
 });
 
+test('un bloque nuevo recibe su clave aunque se añadan otros o se cambie el orden mientras se guarda', async t => {
+    const pending = Promise.withResolvers();
+    const view = await open(t, { respond: () => pending.promise });
+    await view.click('[data-testid="add-text"]');
+    await view.click('Añadir página');
+    await view.submit(view.find('form'));
+    const [first, second] = view.requests[0].data.pages;
+    assert.equal(first.blocks[1].key, undefined);
+    await view.click('[data-testid="add-heading"]');
+    await view.click('[data-testid="page-tab-0"]');
+    await view.click('Subir bloque 2');
+    pending.resolve({ props: { ...structuredClone(pageProps), site: { ...structuredClone(site), revision: 2, pages: [{ ...first, blocks: [first.blocks[0], { ...first.blocks[1], key: 'bbbb0002' }] }, second] } } });
+    await settle();
+    await view.submit(view.find('form'));
+    assert.deepEqual(view.requests[1].data.pages.map(page => page.blocks.map(({ key, type }) => [key, type])), [[['bbbb0002', 'text'], ['bbbb0001', 'heading']], [[undefined, 'heading']]]);
+});
+
+test('si lo guardado trae menos páginas, se vuelve a la primera', async t => {
+    const view = await open(t, { respond: () => ({ props: { site: { ...structuredClone(site), revision: 2 } } }) });
+    await view.click('Añadir página');
+    await view.submit(view.find('form'));
+    assert.deepEqual(view.all('[data-testid="page-tabs"] button').map(tab => tab.getAttribute('aria-pressed')).filter(Boolean), ['true']);
+    assert.equal(view.find('[data-testid="page-title"]').value, 'Inicio');
+});
+
 test('una respuesta ajena al guardado no toca lo que se está editando', async t => {
     const view = await open(t, { respond: () => ({ props: { site: { ...structuredClone(site), revision: 2 } } }) });
     await view.fill('[data-testid="site-title"]', 'Otro título');

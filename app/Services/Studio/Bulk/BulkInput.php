@@ -70,7 +70,7 @@ final class BulkInput
             'source.columns' => ['exclude_without:source', 'required_without:source.dataset_id', 'array'],
             'source.rows' => ['exclude_without:source', 'required_with:source.columns', 'array'],
             'mapping' => [...$presence, 'array:slots,name_column'],
-            'mapping.slots' => ['required_with:mapping', 'array', 'list', 'max:500'],
+            'mapping.slots' => ['present_with:mapping', 'array', 'list', 'max:500'],
             'mapping.slots.*' => ['array:slot,column'],
             'mapping.slots.*.slot' => ['required', 'string', 'max:80'],
             'mapping.slots.*.column' => ['required', 'string', 'max:255'],

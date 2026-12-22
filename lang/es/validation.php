@@ -105,6 +105,7 @@ return [
         'uncompromised' => 'El valor de :attribute ha aparecido en una filtración de datos. Elige otro distinto.',
     ],
     'present' => 'El campo :attribute debe estar presente.',
+    'present_with' => 'El campo :attribute debe estar presente cuando :values está presente.',
     'prohibited' => 'El campo :attribute no está permitido.',
     'regex' => 'El formato del campo :attribute no es válido.',
     'required' => 'El campo :attribute es obligatorio.',

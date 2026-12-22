@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import FlashBanner from '@/Components/FlashBanner.vue';
 import { createDateFormatter } from '@/lib/format';
 import { useDesignActions } from '@/Studio/composables/useDesignActions';
-import { useThumbnailPolling } from '@/Studio/composables/useThumbnailPolling';
+import { useDesignThumbnails } from '@/Studio/composables/useDesignThumbnails';
 import DesignCard from './DesignCard.vue';
 import DialogShell from '@/Components/DialogShell.vue';
 import TemplateInstanceDialog from './TemplateInstanceDialog.vue';
@@ -22,7 +22,7 @@ const {
     instanceOpen, instanceTemplate, moving, moveOpen, moveTarget,
     archive, releaseTemplate, restore, removeForever, duplicate, requestApproval, useTemplate, instantiateTemplate, askMove, moveDesign,
 } = useDesignActions({ error, busy });
-useThumbnailPolling(() => props.designs);
+useDesignThumbnails(() => props.designs);
 
 const date = computed(() => createDateFormatter(props.timezone, { day: 'numeric', month: 'short' }));
 defineExpose({ dialogOpen: computed(() => moveOpen.value || instanceOpen.value) });

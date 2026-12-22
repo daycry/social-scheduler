@@ -10,6 +10,7 @@ use App\Connectors\Data\PublishResult;
 use App\Connectors\Exceptions\PermanentPublishException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Exceptions\TransientPublishException;
+use App\Connectors\Exceptions\UnverifiablePublishException;
 use App\Connectors\Support\MediaFile;
 use App\Connectors\Support\StepBudget;
 use App\Enums\ContentType;
@@ -23,11 +24,14 @@ use Illuminate\Support\Facades\Storage;
  * carrusel de 2 a 5 imagenes (`multiple_image_urls`) y video: se registra (`POST /v5/media`), se sube a la URL prefirmada, y el pin se crea
  * cuando `GET /v5/media/{id}` dice `succeeded` (el destino queda `procesando` con el `media_id` como referencia y lo cierra `poll`).
  * El tablero (`pinterest_board_id`) es obligatorio; titulo, enlace y alt son opcionales; la portada del video va como `cover_image_url`.
- * Antes de crear un pin se buscan los ultimos del usuario por si ya existe (reintento tras un timeout): nunca se duplica.
+ * Si un intento anterior pudo crear el pin, se busca entre los del usuario desde la fecha del envio antes de repetirlo.
  */
 class PinterestPublisher implements Publisher, StatusPoller
 {
-    private const RECENT = 25;
+    /** Busqueda de lo ya publicado: pines por pagina y paginas que se miran como mucho. */
+    private const SEARCH_PAGE = 100;
+
+    private const SEARCH_PAGES = 5;
 
     /** Registros de media por destino (el primero + un re-registro si la URL caduca o se rechaza). */
     private const MAX_REGISTRATIONS = 2;
@@ -105,22 +109,48 @@ class PinterestPublisher implements Publisher, StatusPoller
         if (! $request->mayHaveCreated()) {
             return null;
         }
-        $board = (string) ($request->options['pinterest_board_id'] ?? '');
-        $title = PinterestPostOptions::title($request->options, $request->text);
-        $description = (string) $request->text;
+        $token = $this->token($account);
         $since = $request->since?->getTimestamp();
+        $bookmark = null;
+        $alike = false;
+        for ($page = 0; $page < self::SEARCH_PAGES; $page++) {
+            if ($page > 0 && ! $request->budget()->hasRoom()) {
+                throw new TransientPublishException('Sin tiempo para terminar de buscar el pin en Pinterest en este intento; se reintentará.', 'sin_tiempo');
+            }
+            $response = $this->client->api('GET', 'v5/pins', $token, query: ['page_size' => self::SEARCH_PAGE] + ($bookmark !== null ? ['bookmark' => $bookmark] : []), read: true);
+            $pins = array_values((array) ($response->json('items') ?? []));
+            $dates = array_map(fn (array $pin): int => (int) strtotime((string) ($pin['created_at'] ?? '')), $pins);
+            foreach ($pins as $i => $pin) {
+                if (($since !== null && $dates[$i] < $since) || empty($pin['id']) || ! $this->isSame($request, $pin) || $request->isTaken((string) $pin['id'])) {
+                    continue;
+                }
+                if ((string) ($pin['title'] ?? '').($pin['description'] ?? '') !== '') {
+                    return PublishResult::published((string) $pin['id'], 'https://www.pinterest.com/pin/'.$pin['id'].'/');
+                }
+                $alike = true; // sin titulo ni descripcion no hay con que saber si es este
+            }
 
-        $items = (array) ($this->client->api('GET', 'v5/pins', $this->token($account), query: ['page_size' => self::RECENT], read: true)->json('items') ?? []);
-        foreach ($items as $pin) {
-            $created = isset($pin['created_at']) ? strtotime((string) $pin['created_at']) : null;
-            if ((string) ($pin['board_id'] ?? '') === $board && (string) ($pin['title'] ?? '') === (string) $title
-                && (string) ($pin['description'] ?? '') === $description && ! empty($pin['id'])
-                && ($since === null || ($created !== false && $created !== null && $created >= $since))) {
-                return PublishResult::published((string) $pin['id'], 'https://www.pinterest.com/pin/'.$pin['id'].'/');
+            $bookmark = $response->json('bookmark') ?: null;
+            // Pinterest no documenta el orden: la fecha del envio solo cierra la busqueda si la pagina va de mas nuevo a mas antiguo.
+            $reached = $since !== null && $pins !== [] && end($dates) > 0 && end($dates) < $since && $dates[0] >= end($dates);
+            if ($bookmark === null || $reached) {
+                if ($alike) {
+                    throw new UnverifiablePublishException('Pinterest', 'hay otro pin sin título ni descripción en el mismo tablero');
+                }
+
+                return null;
             }
         }
 
-        return null;
+        throw new UnverifiablePublishException('Pinterest', 'hay demasiados pines posteriores al envío');
+    }
+
+    /** @param  array<string, mixed>  $pin */
+    private function isSame(PublishRequest $request, array $pin): bool
+    {
+        return (string) ($pin['board_id'] ?? '') === (string) ($request->options['pinterest_board_id'] ?? '')
+            && (string) ($pin['title'] ?? '') === (string) PinterestPostOptions::title($request->options, $request->text)
+            && (string) ($pin['description'] ?? '') === (string) $request->text;
     }
 
     // ------------------------------------------------------------------ interno

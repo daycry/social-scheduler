@@ -38,6 +38,7 @@ final class PublishRequest
      *                                 Devuelve `false` si no se pudo guardar.
      * @param  ?\Closure  $claim  `fn(string $key, mixed $expected, array $progress, ?string $reference)`: lo mismo, pero solo si `progress.$key`
      *                            sigue valiendo `$expected` en la fila. Devuelve `false` si otra pasada se adelanto.
+     * @param  ?\Closure  $taken  `fn(string $externalId): bool`: ¿es de otro destino de la aplicacion la publicacion con ese id?
      */
     public function __construct(
         public readonly int $targetId,
@@ -51,6 +52,7 @@ final class PublishRequest
         private readonly ?\Closure $checkpoint = null,
         private ?StepBudget $budget = null,
         private readonly ?\Closure $claim = null,
+        private readonly ?\Closure $taken = null,
     ) {}
 
     /**
@@ -121,6 +123,12 @@ final class PublishRequest
     public function mayHaveCreated(): bool
     {
         return ($this->progress[self::POSTING] ?? false) === true;
+    }
+
+    /** ¿Es de otro destino la publicacion que se ha encontrado en la red? Entonces no es la de este, aunque sean iguales. */
+    public function isTaken(string $externalId): bool
+    {
+        return $this->taken !== null && ($this->taken)($externalId);
     }
 
     /** @param ?array<string, mixed> $progress */

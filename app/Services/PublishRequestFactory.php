@@ -70,6 +70,9 @@ class PublishRequestFactory
             claim: fn (string $key, mixed $expected, array $progress, ?string $reference): bool => $save($reference, $progress, fn (Builder $row) => $row
                 ->where('status', $status)
                 ->when($expected === null, fn (Builder $q) => $q->whereNull("progress->$key"), fn (Builder $q) => $q->where("progress->$key", $expected))),
+            // Tambien la referencia: LinkedIn guarda ahi el id en cuanto lo recibe, antes de cerrar el destino.
+            taken: fn (string $externalId): bool => PostTarget::withoutUserScope()->where('network', $target->network)->whereKeyNot($target->id)
+                ->where(fn (Builder $q) => $q->where('external_id', $externalId)->orWhere('external_reference', $externalId))->exists(),
         );
     }
 
@@ -163,6 +166,7 @@ class PublishRequestFactory
             since: $this->earliest(isset($reconcile['since']) ? CarbonImmutable::parse($reconcile['since']) : null, $base->since),
             progress: (array) ($reconcile['progress'] ?? []),
             budget: $base->budget(),
+            taken: $base->isTaken(...),
         );
     }
 }

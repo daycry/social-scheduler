@@ -157,7 +157,7 @@ test('un video se registra, se sube con los parametros prefirmados y queda proce
             return Http::response('', 204);
         },
         'api.pinterest.com/v5/media/8001' => Http::sequence()->push(['status' => 'processing'])->push(['status' => 'succeeded']),
-        'api.pinterest.com/v5/pins?page_size=25' => Http::response(['items' => []]),
+        'api.pinterest.com/v5/pins?page_size=100' => Http::response(['items' => []]),
         'api.pinterest.com/v5/pins' => Http::response(['id' => '9004'], 201),
     ]);
     $account = NewNetworksFake::pinterestAccount();
@@ -188,7 +188,7 @@ test('un video que Pinterest no procesa falla de forma permanente; una URL de su
 
 test('findPublished reconoce el pin ya creado por tablero, titulo y descripcion, y poll no lo duplica', function () {
     Http::fake([
-        'api.pinterest.com/v5/pins?page_size=25' => Http::response(['items' => [
+        'api.pinterest.com/v5/pins?page_size=100' => Http::response(['items' => [
             ['id' => 'OLD', 'board_id' => '549755885175', 'title' => 'Hola', 'description' => 'Hola', 'created_at' => now()->subDay()->toIso8601String()],
             ['id' => 'NEW', 'board_id' => '549755885175', 'title' => 'Hola', 'description' => 'Hola', 'created_at' => now()->toIso8601String()],
         ]]),

@@ -120,6 +120,7 @@ Los demás límites de tamaño y sondeo (`MEDIA_*`) no están en `.env.example`;
 | `STUDIO_AI_OPENAI_DAILY_LIMIT`, `STUDIO_AI_GOOGLE_DAILY_LIMIT` | `20` imágenes al día por usuario y proveedor. `STUDIO_AI_USER_LIMITS` (JSON, p. ej. `{"12":{"openai":5}}`) ajusta por usuario |
 | `STUDIO_AI_BUDGET`, `STUDIO_AI_TIMEOUT` | `100` s de llamadas al proveedor por trabajo y `90` s como máximo por llamada (el trabajo dura 110 s) |
 | `STUDIO_FONT_DISK` | `local`. Disco de las tipografías privadas del estudio |
+| `STUDIO_FONTS_MAX_PER_BRAND` | `100`. Tipografías por marca, archivadas incluidas |
 
 Redirect URIs: `${APP_URL}/connections/{meta,google,tiktok,threads,linkedin,pinterest}/callback` y, para Canva, `${APP_URL}/canva/callback` (Redirect URL) y `${APP_URL}/canva/return` (Return URL).
 

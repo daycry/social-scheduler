@@ -25,7 +25,7 @@ export async function templatePreview(key, kit = {}, fonts = [], pageIndex = 0) 
     if (cache.has(identity)) return cache.get(identity);
     const pending = new Promise((resolve, reject) => {
         waiting.push({ resolve, reject, work: async () => {
-            const { exportPage } = await import('./exports.js');
+            const [{ exportPage }] = await Promise.all([import('./exports.js'), import('./font-library-assets.js')]);
             return exportPage(document, page.id, [], { fonts: fontResources, format: 'webp', scale: PREVIEW_SIZE / Math.max(document.width, document.height), quality: 0.85 });
         } });
         drain();

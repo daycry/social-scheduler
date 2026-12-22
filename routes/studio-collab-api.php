@@ -5,7 +5,7 @@ use App\Http\Controllers\Studio\StudioCollabController;
 use App\Http\Middleware\RequireApiAbility;
 use Illuminate\Support\Facades\Route;
 
-Route::prefix('api/v1/designs/{design}')->name('api.')->whereUuid('design')->middleware(['auth:sanctum', 'throttle:api-v1'])->group(function () {
+Route::prefix('api/v1/designs/{design}')->name('api.')->whereUuid('design')->middleware(['auth:sanctum', 'verified.api', 'throttle:api-v1'])->group(function () {
     Route::middleware(RequireApiAbility::class.':designs:read')->group(function () {
         Route::get('shared/resources', [StudioApiController::class, 'sharedResources'])->name('studio.shared.resources');
         Route::get('shared/assets/{media}', [StudioApiController::class, 'sharedAsset'])->whereUuid('media')->name('studio.shared.asset');

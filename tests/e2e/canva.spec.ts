@@ -190,9 +190,9 @@ test('Canva: conectar (OAuth simulado), plan, listar y buscar, crear, retorno fi
             await expect(page.getByRole('alert').filter({ hasText: 'retorno desde Canva no es válido' })).toBeVisible();
         }
 
-        // 6. Exportar a la biblioteca: el trabajo queda en cola hasta que se ejecuta, luego importa un PNG real con su origen.
+        // 6. Exportar a Recursos: el trabajo queda en cola hasta que se ejecuta, luego importa un PNG real con su origen.
         await page.goto(`/brands/${brand.id}/canva`);
-        await page.getByRole('button', { name: 'Exportar a la biblioteca' }).first().click();
+        await page.getByRole('button', { name: 'Exportar a Recursos' }).first().click();
         const job = page.locator('[data-testid^="canva-job-"]').first();
         await expect(job.getByRole('status')).toHaveText('En cola');
         await axeClean(page);
@@ -229,7 +229,7 @@ test('Canva: conectar (OAuth simulado), plan, listar y buscar, crear, retorno fi
         const pdfJob = await startedJob(page, '/canva/exports', () =>
             page
                 .getByTestId('canva-design-DAFe2eRebaj1')
-                .getByRole('button', { name: 'Exportar a la biblioteca' })
+                .getByRole('button', { name: 'Exportar a Recursos' })
                 .click(),
         );
         await expect(pdfJob.getByRole('status')).toHaveText('En cola');
@@ -288,7 +288,7 @@ test('Canva: con un plan de pago el PNG transparente se activa y la exportación
     await box.check();
     await page
         .getByTestId('canva-design-DAFe2eRebaj1')
-        .getByRole('button', { name: 'Exportar a la biblioteca' })
+        .getByRole('button', { name: 'Exportar a Recursos' })
         .click();
     await expect(page.locator('[data-testid^="canva-job-"]').first()).toBeVisible();
     const options = artisan(

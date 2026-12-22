@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Route;
 
 // API REST de aprobaciones, publicacion manual, series, lotes y colaboradores (T-19): el mismo controlador que la web y los mismos
 // servicios que el MCP. Se carga desde routes/studio-api.php (middleware `api`, sin segundo prefijo).
-Route::prefix('api/v1')->name('api.')->middleware(['auth:sanctum', 'throttle:api-v1'])->group(function () {
+Route::prefix('api/v1')->name('api.')->middleware(['auth:sanctum', 'verified.api', 'throttle:api-v1'])->group(function () {
     Route::middleware(RequireApiAbility::class.':posts:read')->group(function () {
         Route::get('approvals', [PostWorkflowController::class, 'pending'])->name('approvals.pending');
         Route::get('posts/{post}/manual', [PostWorkflowController::class, 'manualContent'])->whereUuid('post')->name('manual.content');

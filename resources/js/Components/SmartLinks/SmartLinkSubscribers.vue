@@ -14,7 +14,7 @@ const removeSubscriber = async (s) => {
 };
 const clearSubscribers = async () => {
     const target = route('smartlinks.subscribers.clear', props.linkId);
-    if (await ask({ message: '¿Borrar TODOS los suscriptores? No se puede deshacer.', confirmLabel: 'Borrar suscriptores' })) router.delete(target, { preserveScroll: true });
+    if (await ask({ message: '¿Eliminar TODOS los suscriptores? No se puede deshacer.', confirmLabel: 'Eliminar suscriptores' })) router.delete(target, { preserveScroll: true });
 };
 </script>
 
@@ -34,7 +34,7 @@ const clearSubscribers = async () => {
                     class="font-medium text-danger underline"
                     data-testid="subscribers-clear"
                     @click="clearSubscribers"
-                    >Borrar todos</button
+                    >Eliminar todos</button
                 >
             </span>
         </div>

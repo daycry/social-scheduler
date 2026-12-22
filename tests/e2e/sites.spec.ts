@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
-import { artisan, axeSeriousCritical, cleanComposerBrands, e2eUser, expectNoOverflow, loginAs, quietFor, seedComposerBrand, settle, stamp, watch, type ComposerBrand } from './helpers';
+import { artisan, axeSeriousCritical, chooseResource, cleanComposerBrands, e2eUser, expectNoOverflow, loginAs, quietFor, saveAndWait, seedComposerBrand, settle, stamp, watch, type ComposerBrand } from './helpers';
 
 /**
  * T-15 · Sitios: construir un sitio de 2 páginas con navegación y bloques (incluido uno interactivo), vista previa en
@@ -19,6 +19,7 @@ function seedMedia(email: string, brandId: string) {
             String.raw`$a = App\Models\MediaAsset::factory()->for($u)->create(['original_name' => '${IMAGE}', 'mime' => 'image/jpeg', 'path' => 'media/e2e/sitio-' . uniqid() . '.jpg', 'width' => 300, 'height' => 200]); ` +
             String.raw`$im = imagecreatetruecolor(300, 200); imagefill($im, 0, 0, imagecolorallocate($im, 30, 90, 200)); ob_start(); imagejpeg($im); $bytes = ob_get_clean(); ` +
             String.raw`Illuminate\Support\Facades\Storage::disk($a->disk)->put($a->path, $bytes); $a->forceFill(['size' => strlen($bytes)])->save(); ` +
+            String.raw`App\Models\Studio\StudioAsset::create(['user_id' => $u->id, 'brand_id' => App\Models\Brand::withoutUserScope()->where('uuid', '${brandId}')->firstOrFail()->id, 'media_asset_id' => $a->id]); ` +
             String.raw`$d = App\Models\Studio\Design::unguarded(fn () => App\Models\Studio\Design::create(['user_id' => $u->id, 'brand_id' => App\Models\Brand::withoutUserScope()->where('uuid', '${brandId}')->firstOrFail()->id, 'name' => 'Cartel E2E', 'document' => ['pages' => []], 'width' => 300, 'height' => 200, 'page_count' => 1, 'revision' => 1])); ` +
             String.raw`App\Models\Studio\DesignExport::create(['user_id' => $u->id, 'brand_id' => App\Models\Brand::withoutUserScope()->where('uuid', '${brandId}')->firstOrFail()->id, 'design_id' => $d->id, 'revision' => 1, 'format' => 'jpeg', 'pages' => ['p1'], 'media_ids' => [$a->uuid], 'status' => 'ready']); echo 'OK';`,
     );
@@ -89,12 +90,17 @@ test('E2E-15 · Sitios: construir, previsualizar, publicar, editar sin tocar lo 
     await page.getByLabel('Texto del botón 3', { exact: true }).fill('Ir a contacto');
     await page.getByLabel('Destino del botón 3', { exact: true }).selectOption('page');
     await page.getByLabel('Página del botón 3', { exact: true }).selectOption({ label: 'Contacto' });
-    await page.getByLabel('Imagen del bloque 4', { exact: true }).selectOption({ label: IMAGE });
+    await chooseResource(page, 'Imagen del bloque 4', IMAGE);
     await page.getByLabel('Texto alternativo del bloque 4', { exact: true }).fill('Foto azul principal');
-    await page.getByLabel('Imagen 1 de la galería 5', { exact: true }).selectOption({ label: IMAGE });
+    await page.getByRole('button', { name: 'Añadir imágenes al bloque 5', exact: true }).click();
+    const picker = page.getByRole('dialog', { name: 'Elegir de Recursos' });
+    await picker.getByRole('button', { name: `Seleccionar ${IMAGE}`, exact: true }).click();
+    await expectNoOverflow(page);
+    await picker.getByRole('button', { name: 'Añadir 1 archivo', exact: true }).click();
+    await expect(page.getByRole('group', { name: 'Imagen 1 de la galería 5', exact: true })).toContainText(IMAGE);
     await page.getByLabel('Texto alternativo de la imagen 1 de la galería 5', { exact: true }).fill('Foto azul de galería');
-    await page.getByLabel('URL del video 6', { exact: true }).fill('https://youtube.com.evil.test/watch?v=dQw4w9WgXcQ');
-    await page.getByLabel('Título del video 6', { exact: true }).fill('Video de presentación');
+    await page.getByLabel('URL del vídeo 6', { exact: true }).fill('https://youtube.com.evil.test/watch?v=dQw4w9WgXcQ');
+    await page.getByLabel('Título del vídeo 6', { exact: true }).fill('Video de presentación');
     await page.getByLabel('Exportación del bloque 7', { exact: true }).selectOption({ index: 1 });
     await page.getByLabel('Texto alternativo del bloque 7', { exact: true }).fill('Cartel exportado del estudio');
     await page.getByLabel('Pregunta 1 del bloque 8', { exact: true }).fill('¿Cuánto tarda?');
@@ -115,11 +121,11 @@ test('E2E-15 · Sitios: construir, previsualizar, publicar, editar sin tocar lo 
     await page.getByTestId('save-draft').click();
     await settle(page);
     await expect(page.getByText('Usa la URL de un video de YouTube')).toBeVisible();
-    const invalidUrl = page.getByLabel('URL del video 6', { exact: true });
+    const invalidUrl = page.getByLabel('URL del vídeo 6', { exact: true });
     await expect(invalidUrl).toHaveAttribute('aria-invalid', 'true');
     await expect(invalidUrl).toBeFocused();
     await expect(invalidUrl).toHaveAccessibleDescription(/Usa la URL de un video de YouTube/);
-    await page.getByLabel('URL del video 6', { exact: true }).fill('https://youtu.be/dQw4w9WgXcQ');
+    await page.getByLabel('URL del vídeo 6', { exact: true }).fill('https://youtu.be/dQw4w9WgXcQ');
     await expectNoOverflow(page);
     await axeSeriousCritical(page, 'Sitios (editor con bloques)');
     await page.getByTestId('save-draft').click();
@@ -222,8 +228,7 @@ test('E2E-15 · Sitios: construir, previsualizar, publicar, editar sin tocar lo 
     await pub.goto(`/s/${slug}`);
     await expect(pub.getByRole('heading', { level: 2, name: 'Bienvenida al sitio E2E' })).toBeVisible();
     await expect(pub.getByText('Titular nuevo en el borrador')).toHaveCount(0);
-    await page.getByTestId('publish').click();
-    await settle(page);
+    await saveAndWait(page, 'POST', /\/sites\/[a-f0-9-]{36}\/publish$/, () => page.getByTestId('publish').click());
     await pub.goto(`/s/${slug}`);
     await expect(pub.getByRole('heading', { level: 2, name: 'Titular nuevo en el borrador' })).toBeVisible();
 
@@ -236,11 +241,11 @@ test('E2E-15 · Sitios: construir, previsualizar, publicar, editar sin tocar lo 
     await expect(page.getByTestId('messages')).toContainText('Quiero más información');
     await expectNoOverflow(page);
 
-    // 6) Proteger con contraseña.
+    // 6) Proteger con contraseña. El aviso «Acceso actualizado» del guardado anterior sigue visible: se espera a cada petición.
+    const saveAccess = () => saveAndWait(page, 'PUT', /\/sites\/[a-f0-9-]{36}\/access$/, () => page.getByTestId('access-save').click());
     await page.getByTestId('access-mode').selectOption('password');
     await page.getByTestId('access-password').fill('clave-e2e-segura');
-    await page.getByTestId('access-save').click();
-    await settle(page);
+    await saveAccess();
     await expect(page.getByTestId('flash')).toContainText('Acceso actualizado');
     const gate = (await pub.goto(`/s/${slug}`))!;
     expect(gate.status()).toBe(401);
@@ -258,8 +263,7 @@ test('E2E-15 · Sitios: construir, previsualizar, publicar, editar sin tocar lo 
 
     // 7) Por enlace con token: cambiar el modo cierra la sesión; el token se canjea sin quedar en la URL; revocar es inmediato.
     await page.getByTestId('access-mode').selectOption('token');
-    await page.getByTestId('access-save').click();
-    await settle(page);
+    await saveAccess();
     expect((await pub.goto(`/s/${slug}/contacto`))!.status()).toBe(403);
     await page.getByTestId('token-label').fill('Cliente E2E');
     await page.getByTestId('token-create').click();
@@ -290,12 +294,12 @@ test('E2E-15 · Sitios: construir, previsualizar, publicar, editar sin tocar lo 
     // 8) Despublicar: 404 inmediato.
     await page.getByTestId('access-mode').selectOption('public');
     await page.getByTestId('access-noindex').check();
-    await page.getByTestId('access-save').click();
-    await settle(page);
+    await saveAccess();
     const noindexed = await pub.goto(`/s/${slug}`);
     expect(noindexed!.status()).toBe(200);
     await expect(pub.locator('meta[name=robots]')).toHaveAttribute('content', 'noindex, nofollow');
     await page.getByTestId('unpublish').click();
+    await page.getByTestId('confirm-dialog').getByRole('button', { name: 'Despublicar sitio' }).click();
     await settle(page);
     await expect(page.getByTestId('site-state')).toHaveText('Borrador');
     expect((await pub.goto(`/s/${slug}`))!.status()).toBe(404);

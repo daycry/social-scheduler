@@ -105,12 +105,13 @@ test('mil vínculos con empates se recorren entre canales con cursor ligado al �
     $this->withToken($key);
     $ids = array_column($first['media'], 'id');
     $cursor = $first['next_cursor'];
+    $this->actingAs($this->owner);
     $folder = ($this->folder)('Separada');
     $other = Brand::factory()->for($this->owner)->create();
     $this->getJson($api.'&folder_id='.$folder.'&cursor='.$cursor)->assertUnprocessable();
-    $this->getJson("/brands/$other->uuid/resources?sort=name&cursor=".$cursor)->assertUnprocessable();
+    $this->actingAs($this->owner)->getJson("/brands/$other->uuid/resources?sort=name&cursor=".$cursor)->assertUnprocessable();
     $this->getJson($api.'&scope=unclassified&cursor='.$cursor)->assertUnprocessable();
-    $this->getJson($this->base.'?cursor='.$cursor)->assertUnprocessable();
+    $this->actingAs($this->owner)->getJson($this->base.'?cursor='.$cursor)->assertUnprocessable();
     while ($cursor) {
         $next = $this->getJson($api.'&cursor='.$cursor)->assertOk()->json();
         array_push($ids, ...array_column($next['media'], 'id'));
@@ -160,10 +161,10 @@ test('el selector conserva la vista previa de marca y busca nombres literales en
     $asset = MediaAsset::where('original_name', '0_% real')->firstOrFail();
     $folder = ($this->folder)('Históricos');
     ($this->action)('move_media', ['media_id' => $asset->uuid, 'parent_id' => $folder])->assertOk();
-    $this->getJson($this->base."?scope=$scope&folder_id=$folder&search=0_%25")->assertOk()->assertJsonCount(1, 'media')
+    $this->getJson($this->base."?scope=$scope&search=0_%25")->assertOk()->assertJsonCount(1, 'media')
         ->assertJsonPath('media.0.folder_id', $folder)->assertJsonPath('media.0.preview_url', route('studio.assets.file', [$this->brand, $asset->uuid], false));
     $this->getJson($this->base."?scope=$scope&search=0")->assertOk()->assertJsonCount(3, 'media');
-    $this->getJson($this->base."?scope=$scope&folder_id=$folder&min_size=0")->assertOk()->assertJsonCount(3, 'media');
+    $this->getJson($this->base."?scope=$scope&min_size=0")->assertOk()->assertJsonCount(3, 'media');
     $pdf = MediaAsset::factory()->for($this->owner)->create(['kind' => 'pdf']);
     StudioAsset::create(['brand_id' => $this->brand->id, 'media_asset_id' => $pdf->id]);
     $this->getJson($this->base."?scope=$scope&kind=pdf")->assertOk()->assertJsonCount(0, 'media');
@@ -209,7 +210,7 @@ test('las reservas vacías caducan antes que los objetos transferidos', function
     expect($uploads->pruneAbandoned(24))->toBe(1)->and($empty->fresh())->toBeNull()->and($written->fresh())->not->toBeNull();
 });
 
-test('el tipo fijo del selector respeta la carpeta hasta que se busca o filtra', function ($scope, $kind) {
+test('el tipo fijo del selector no cuenta como filtro y la carpeta elegida acota la búsqueda', function ($scope, $kind) {
     $folders = [($this->folder)('Primera'), ($this->folder)('Segunda')];
     $ids = [];
     foreach ($folders as $folder) {
@@ -225,7 +226,8 @@ test('el tipo fijo del selector respeta la carpeta hasta que se busca o filtra',
     $url = $this->base."?scope=$scope&folder_id=$folders[0]";
     $this->getJson("$url&context_kind=$kind")->assertOk()->assertJsonCount(1, 'media')->assertJsonPath('media.0.id', $ids[0]);
     foreach (["context_kind=$kind&search=Prueba", "kind=$kind"] as $query) {
-        expect(array_column($this->getJson("$url&$query")->assertOk()->json('media'), 'id'))->toEqualCanonicalizing($ids);
+        expect(array_column($this->getJson("$url&$query")->assertOk()->json('media'), 'id'))->toBe([$ids[0]]);
+        expect(array_column($this->getJson($this->base."?scope=$scope&$query")->assertOk()->json('media'), 'id'))->toEqualCanonicalizing($ids);
     }
 })->with([['studio', 'audio'], ['picker', 'image']]);
 
@@ -291,7 +293,7 @@ test('las carpetas y subidas rechazan separadores y controles', function ($name,
 test('el exceso de tamaño identifica el tipo de archivo', function ($kind, $mime, $noun) {
     config(["media.max_bytes.$kind" => 1]);
     $this->postJson($this->base.'/uploads', ['name' => 'prueba', 'mime' => $mime, 'size' => 2])
-        ->assertUnprocessable()->assertJsonPath('errors.size.0', 'El fichero supera el tamaño máximo permitido para '.$noun.'.');
+        ->assertUnprocessable()->assertJsonPath('errors.size.0', 'El fichero supera el tamaño máximo permitido para '.$noun.': 1 B.');
 })->with([['audio', 'audio/wav', 'audio'], ['pdf', 'application/pdf', 'PDF']]);
 
 test('la reserva vacía predeterminada supera la vigencia del ticket con margen', function () {
@@ -310,7 +312,27 @@ test('la transferencia local renueva la reserva antes de escribir', function () 
         throw new RuntimeException('transferencia interrumpida');
     });
     Storage::set('local', $observed);
-    expect(fn () => $uploads->receiveLocal($asset, null))->toThrow(RuntimeException::class, 'transferencia interrumpida');
+    expect(fn () => $uploads->receiveLocal($asset, fopen('php://temp', 'r+b')))->toThrow(RuntimeException::class, 'transferencia interrumpida');
+});
+
+// N-SG-15: la cuota se reserva con el tamaño declarado, así que no se escribe más que eso (y un byte para detectar el exceso).
+test('la transferencia local corta la copia en el tamaño declarado y rechaza el exceso', function () {
+    $disk = Storage::fake('local');
+    $asset = app(MediaUploadService::class)->initiate($this->owner, 'foto.png', 'image/png', 1000)['asset'];
+    $written = null;
+    $observed = Mockery::mock($disk)->makePartial();
+    $observed->shouldReceive('writeStream')->once()->andReturnUsing(function (string $path, $stream) use ($disk, &$written) {
+        $disk->writeStream($path, $stream);
+        $written = $disk->size($path);
+
+        return true;
+    });
+    Storage::set('local', $observed);
+
+    $this->call('PUT', '/media/'.$asset->uuid.'/upload', server: ['CONTENT_TYPE' => 'image/png'], content: str_repeat('x', 300_000))
+        ->assertOk()->assertJsonPath('asset.status', MediaAsset::STATUS_INVALID)->assertJsonPath('asset.error', 'El fichero pesa mas de lo declarado al iniciar la subida.');
+    expect($written)->toBe(1001);
+    $disk->assertMissing($asset->path);
 });
 
 test('la poda conserva el objeto de disco incierto y sigue con las reservas posteriores', function () {

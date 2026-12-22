@@ -22,7 +22,7 @@ Route::middleware('guest')->group(function () {
         Route::get('register', [RegisteredUserController::class, 'create'])
             ->name('register');
 
-        Route::post('register', [RegisteredUserController::class, 'store']);
+        Route::post('register', [RegisteredUserController::class, 'store'])->middleware('throttle:guest-auth');
     }
 
     Route::get('login', [AuthenticatedSessionController::class, 'create'])
@@ -50,12 +50,14 @@ Route::middleware('guest')->group(function () {
         ->name('password.request');
 
     Route::post('forgot-password', [PasswordResetLinkController::class, 'store'])
+        ->middleware('throttle:guest-auth')
         ->name('password.email');
 
     Route::get('reset-password/{token}', [NewPasswordController::class, 'create'])
         ->name('password.reset');
 
     Route::post('reset-password', [NewPasswordController::class, 'store'])
+        ->middleware('throttle:guest-auth')
         ->name('password.store');
 });
 
@@ -77,6 +79,13 @@ Route::middleware('auth')->group(function () {
         ->name('password.confirm');
 
     Route::post('confirm-password', [ConfirmablePasswordController::class, 'store']);
+
+    // Otras formas de confirmar la identidad: una passkey de la cuenta o un proveedor ya vinculado.
+    Route::middleware('throttle:identity-confirm')->prefix('confirm-password')->name('password.confirm.')->group(function () {
+        Route::get('passkey', [ConfirmablePasswordController::class, 'passkeyOptions'])->block(5, 5)->name('passkey.options');
+        Route::post('passkey', [ConfirmablePasswordController::class, 'passkey'])->block(5, 5)->name('passkey');
+        Route::post('{provider}', [ConfirmablePasswordController::class, 'social'])->whereIn('provider', SocialLoginController::PROVIDERS)->name('social');
+    });
 
     Route::put('password', [PasswordController::class, 'update'])->name('password.update');
 

@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\AuditLog;
 use App\Services\Auth\LoginFlow;
 use App\Services\Auth\SocialIdentityResolver;
+use App\Services\Auth\SocialRedirect;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -16,7 +17,7 @@ use Laravel\Socialite\Contracts\Provider;
 use Laravel\Socialite\Contracts\User as SocialUser;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\InvalidStateException;
-use Symfony\Component\HttpFoundation\RedirectResponse as SymfonyRedirect;
+use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 /**
@@ -45,24 +46,20 @@ class SocialLoginController extends Controller
             && filled($config['client_secret'] ?? null);
     }
 
-    public function redirect(Request $request, string $provider): SymfonyRedirect
+    public function redirect(Request $request, SocialRedirect $redirect, string $provider): Response
     {
-        abort_unless(self::enabled($provider), 404);
-
-        $request->session()->put('social.intent', 'login');
-
-        return $this->driver($provider)->redirect();
+        return $redirect->to($request, $provider, SocialRedirect::LOGIN);
     }
 
     public function callback(Request $request, string $provider): RedirectResponse
     {
         abort_unless(self::enabled($provider), 404);
 
-        $intent = (string) $request->session()->pull('social.intent', 'login');
-
-        $response = $intent === 'link'
-            ? $this->handleLink($request, $provider)
-            : $this->handleLogin($request, $provider);
+        $response = match ($request->session()->pull('social.intent')) {
+            SocialRedirect::LINK => $this->handleLink($request, $provider),
+            SocialRedirect::CONFIRM => $this->handleConfirm($request, $provider),
+            default => $this->handleLogin($request, $provider),
+        };
 
         // Facebook anade el fragmento `#_=_` a la URL de retorno y el navegador lo hereda en las redirecciones sin
         // fragmento propio: un `#` vacio lo sustituye y la URL final queda limpia.
@@ -78,11 +75,11 @@ class SocialLoginController extends Controller
     {
         $user = $request->user();
         if ($user === null) {
-            return redirect()->route('login')->withErrors(['email' => 'Tu sesión caducó. Inicia sesión de nuevo.']);
+            return $this->sessionExpired();
         }
 
         $name = $this->name($provider);
-        $social = $this->fetchUser($request, $provider, 'profile.edit', 'social', $user);
+        $social = $this->fetchUser($request, $provider, 'profile.edit', 'social', $user, 'social.linked');
         if ($social instanceof RedirectResponse) {
             return $social;
         }
@@ -94,6 +91,31 @@ class SocialLoginController extends Controller
             SocialIdentityResolver::OTHER_IDENTITY => redirect()->route('profile.edit')->withErrors(['social' => "Ya tienes otra cuenta de {$name} vinculada. Desvincúlala primero."]),
             default => redirect()->route('profile.edit')->withErrors(['social' => "Esa cuenta de {$name} no se puede vincular: ya está en uso."]),
         };
+    }
+
+    /**
+     * Confirmar la identidad (`password.confirm`) de quien ya tiene la sesion: solo vale la cuenta del proveedor que tiene vinculada.
+     * No inicia sesion, no vincula y no crea nada.
+     */
+    private function handleConfirm(Request $request, string $provider): RedirectResponse
+    {
+        $user = $request->user();
+        if ($user === null) {
+            return $this->sessionExpired();
+        }
+
+        $social = $this->fetchUser($request, $provider, 'password.confirm', 'social', $user, 'auth.social.confirmed');
+        if ($social instanceof RedirectResponse) {
+            return $social;
+        }
+
+        if (! $this->resolver->confirms($user, $provider, $social)) {
+            return redirect()->route('password.confirm')->withErrors(['social' => "Esa cuenta de {$this->name($provider)} no es la que tienes vinculada. Usa la vinculada o confirma de otra forma."]);
+        }
+
+        $request->session()->passwordConfirmed();
+
+        return redirect()->intended(route('dashboard', absolute: false));
     }
 
     private function handleLogin(Request $request, string $provider): RedirectResponse
@@ -127,30 +149,35 @@ class SocialLoginController extends Controller
      * invalido, proveedor caido) vuelve a /login con un mensaje legible y sin 500. Del error solo se registra la
      * clase: el mensaje de Guzzle incluye la URL con el code.
      */
-    private function fetchUser(Request $request, string $provider, string $back = 'login', string $errorKey = 'email', ?User $linkUser = null): SocialUser|RedirectResponse
+    private function fetchUser(Request $request, string $provider, string $back = 'login', string $errorKey = 'email', ?User $user = null, string $action = 'auth.social.login'): SocialUser|RedirectResponse
     {
         $name = $this->name($provider);
 
         if ($request->query('error') !== null || $request->query('error_reason') !== null) {
-            return $this->failed($provider, 'cancelled', $back, $errorKey, $linkUser, "Has cancelado el inicio de sesión con {$name}.");
+            return $this->failed($provider, 'cancelled', $back, $errorKey, $user, $action, "Has cancelado el inicio de sesión con {$name}.");
         }
 
         try {
             return $this->driver($provider)->user();
         } catch (InvalidStateException) {
-            return $this->failed($provider, 'invalid_state', $back, $errorKey, $linkUser, 'La sesión de inicio ha caducado, inténtalo de nuevo.');
+            return $this->failed($provider, 'invalid_state', $back, $errorKey, $user, $action, 'La sesión de inicio ha caducado, inténtalo de nuevo.');
         } catch (Throwable $e) {
             Log::warning('social.login.provider_error', ['provider' => $provider, 'exception' => $e::class]);
 
-            return $this->failed($provider, 'provider_error', $back, $errorKey, $linkUser, "No se ha podido contactar con {$name}.");
+            return $this->failed($provider, 'provider_error', $back, $errorKey, $user, $action, "No se ha podido contactar con {$name}.");
         }
     }
 
-    private function failed(string $provider, string $reason, string $back, string $errorKey, ?User $linkUser, string $message): RedirectResponse
+    private function failed(string $provider, string $reason, string $back, string $errorKey, ?User $user, string $action, string $message): RedirectResponse
     {
-        $this->audit->record($linkUser, $linkUser !== null ? 'social.linked' : 'auth.social.login', AuditLog::DENIED, 'social_identity', null, 'provider='.$provider.';motivo='.$reason, 'web');
+        $this->audit->record($user, $action, AuditLog::DENIED, 'social_identity', null, 'provider='.$provider.';motivo='.$reason, 'web');
 
         return redirect()->route($back)->withErrors([$errorKey => $message]);
+    }
+
+    private function sessionExpired(): RedirectResponse
+    {
+        return redirect()->route('login')->withErrors(['email' => 'Tu sesión caducó. Inicia sesión de nuevo.']);
     }
 
     private function name(string $provider): string

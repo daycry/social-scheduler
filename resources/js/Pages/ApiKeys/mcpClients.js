@@ -1,9 +1,9 @@
 // Plantillas de instalación del servidor MCP por cliente y prueba de conexión desde el navegador.
 // La key solo vive en memoria (prop `newKey` tras crearla): nunca se guarda ni se reenvía al servidor de la app.
 
-export const SERVER_NAME = 'social-scheduler';
-export const KEY_ENV = 'SCHEDULER_MCP_KEY';
-export const KEY_PLACEHOLDER = '<TU_API_KEY>';
+const SERVER_NAME = 'social-scheduler';
+const KEY_ENV = 'SCHEDULER_MCP_KEY';
+const KEY_PLACEHOLDER = '<TU_API_KEY>';
 
 const json = (value) => JSON.stringify(value, null, 2);
 
@@ -111,7 +111,7 @@ class ProbeError extends Error {}
 
 // Cuerpo JSON-RPC de la respuesta a la petición `id`: JSON directo o SSE (varios eventos, cada uno con una o
 // varias líneas `data:`). Devuelve null si no es JSON-RPC.
-export function parseRpcBody(text, contentType, id) {
+function parseRpcBody(text, contentType, id) {
     const parse = (raw) => {
         try {
             const value = JSON.parse(raw);

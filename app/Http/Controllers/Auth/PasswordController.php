@@ -3,29 +3,21 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
-use App\Services\CalendarFeed;
+use App\Http\Requests\Auth\UpdatePasswordRequest;
+use App\Services\Auth\PasswordChange;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\Rules\Password;
+use Illuminate\Support\Facades\Auth;
 
 class PasswordController extends Controller
 {
-    /**
-     * Update the user's password.
-     */
-    public function update(Request $request): RedirectResponse
+    /** Cambia la contraseña, cierra las demás sesiones y mantiene abierta la actual (con su «Recordarme», si lo tenía). */
+    public function update(UpdatePasswordRequest $request, PasswordChange $passwords): RedirectResponse
     {
-        $validated = $request->validate([
-            'current_password' => ['required', 'current_password'],
-            'password' => ['required', Password::defaults(), 'confirmed'],
-        ]);
+        $user = $request->user();
+        $passwords->change($user, $request->validated('password'), $request->boolean('revoke_access'));
 
-        $request->user()->update([
-            'password' => Hash::make($validated['password']),
-        ]);
-        // El enlace .ics del calendario es una credencial: cambiar la contrasena (posible respuesta a un robo) lo revoca (CWE-613).
-        app(CalendarFeed::class)->revoke($request->user());
+        $guard = Auth::guard('web');
+        $guard->login($user, $request->cookies->has($guard->getRecallerName()));
 
         return back();
     }

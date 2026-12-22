@@ -52,7 +52,20 @@ class DriveFileSource extends UrlSource
     /** El Picker solo cuenta como disponible con clave, app id (con `drive.file` lo exige `setAppId`) y client id (el `aud` del token). */
     public static function pickerConfigured(): bool
     {
-        return filled(config('services.google.picker_api_key')) && filled(config('services.google.picker_app_id')) && filled(config('services.google.client_id'));
+        return self::pickerConfig() !== null;
+    }
+
+    /**
+     * Lo que el navegador necesita para abrir el Picker, o null si falta algo. La clave es publica por diseno (se restringe por dominio en
+     * Google Cloud); el token de Drive nunca pasa por aqui.
+     *
+     * @return array{api_key: string, app_id: string, client_id: string}|null
+     */
+    public static function pickerConfig(): ?array
+    {
+        $config = ['api_key' => config('services.google.picker_api_key'), 'app_id' => config('services.google.picker_app_id'), 'client_id' => config('services.google.client_id')];
+
+        return count(array_filter($config, 'filled')) === 3 ? $config : null;
     }
 
     public static function validFileId(string $fileId): bool
@@ -105,7 +118,7 @@ class DriveFileSource extends UrlSource
         $mime = strtolower((string) $res->json('mimeType'));
 
         if ($mime === '' || ! in_array($mime, array_merge(...array_values((array) config('media.allowed_mimes'))), true)) {
-            throw new InvalidArgumentException('Tipo de fichero no admitido. Usa JPG, PNG, WebP, MP4 o MOV.');
+            throw new InvalidArgumentException('Tipo de archivo no admitido. Usa JPG, PNG, WebP, MP4 o MOV.');
         }
 
         $size = $res->json('size');

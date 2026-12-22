@@ -2,21 +2,21 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { compileScript, parse } from '@vue/compiler-sfc';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 const source = readFileSync(new URL('../../resources/js/Pages/Series/Index.vue', import.meta.url), 'utf8');
 const { descriptor } = parse(source);
 const script = compileScript(descriptor, { id: 'series-edit-regression' }).content
     .replace(/^import .*?;\r?$/gm, '')
     .replace('export default', 'return');
-const createComponent = new Function('computed', 'ref', 'router', 'route', 'useConfirm', 'workflowRequest', 'workflowError',
+const createComponent = new Function('computed', 'ref', 'watch', 'usePage', 'dateIn', 'router', 'route', 'useConfirm', 'workflowRequest', 'workflowError',
     'AuthenticatedLayout', 'FormField', 'EmptyState', 'StatusBadge', 'Head', 'Link', script);
 
 function setup() {
     const pending = Promise.withResolvers();
     const calls = [];
     const component = createComponent(
-        computed, ref, { reload: options => calls.push(['reload', options]) },
+        computed, ref, watch, () => ({ props: {} }), () => '2026-12-10', { reload: options => calls.push(['reload', options]) },
         (_, value) => String(value), () => () => false,
         (...args) => { calls.push(args); return pending.promise; },
         result => result.data.message, {}, {}, {}, {}, {}, {},

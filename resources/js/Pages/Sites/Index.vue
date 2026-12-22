@@ -54,7 +54,7 @@ const accessLabel = (m) => ({ public: 'Público', password: 'Con contraseña', t
                             <div class="min-w-0">
                                 <Link
                                     :href="route('sites.edit', s.id)"
-                                    class="font-medium text-brand-700 underline"
+                                    class="font-medium text-accent-strong underline"
                                     >{{ s.title }}</Link
                                 >
                                 <p class="break-all text-xs text-foreground-muted">{{ s.public_url }}</p>

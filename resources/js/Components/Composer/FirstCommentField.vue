@@ -1,9 +1,9 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import InputLabel from '@/Components/InputLabel.vue';
 import { useComposerContext } from '@/Composables/useComposer';
-import { padForInsert } from '@/Composables/textCount';
+import { useInsertableField } from '@/Composables/composer/useInsertableField';
 import { countText } from '@/Composables/textLength';
 
 /**
@@ -12,7 +12,7 @@ import { countText } from '@/Composables/textLength';
  * En YouTube necesita el permiso `youtube.force-ssl`: sin él se desactiva y se pide reconectar el canal.
  */
 const props = defineProps({ account: { type: Object, required: true } });
-const { brand, editable, targetFor, firstCommentMax, limits, registerField, unregisterField } = useComposerContext();
+const { brand, editable, targetFor, firstCommentMax, limits } = useComposerContext();
 
 const target = computed(() => targetFor(props.account.id));
 const max = computed(() => (target.value ? (firstCommentMax.value[target.value.content_type] ?? null) : null));
@@ -23,26 +23,14 @@ const blocked = computed(() => props.account.can_comment === false);
 const area = ref(null);
 const id = computed(() => `first-comment-${props.account.id}`);
 
-const insertAtCursor = async (raw, { pad = false } = {}) => {
-    const el = area.value;
-    if (!el || !target.value) return;
-    const value = el.value;
-    const start = el.selectionStart ?? value.length;
-    const end = el.selectionEnd ?? start;
-    const text = pad ? padForInsert(value, start, end, raw) : raw;
-    target.value.first_comment = value.slice(0, start) + text + value.slice(end);
-    await nextTick();
-    el.setSelectionRange(start + text.length, start + text.length);
-};
-const self = { insertAtCursor };
-onBeforeUnmount(() => unregisterField(self));
+const { activate } = useInsertableField(area, (text) => { target.value.first_comment = text; });
 </script>
 
 <template>
     <div v-if="target && max !== null" class="space-y-1" data-testid="first-comment">
         <InputLabel :for="id" value="Primer comentario (opcional)" />
         <p :id="`${id}-hint`" class="text-xs text-foreground-muted"
-            >Se publica como comentario de la cuenta justo después de publicar. No se guarda en la biblioteca.</p
+            >Se publica como comentario de la cuenta justo después de publicar. No se guarda en las plantillas.</p
         >
         <p
             v-if="blocked"
@@ -66,7 +54,7 @@ onBeforeUnmount(() => unregisterField(self));
             class="field mt-1 resize-y"
             :aria-describedby="`${id}-hint ${id}-count`"
             :aria-invalid="over ? 'true' : undefined"
-            @focus="registerField(self)"
+            @focus="activate"
         ></textarea>
         <p
             :id="`${id}-count`"

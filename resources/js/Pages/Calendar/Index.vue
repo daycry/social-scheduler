@@ -6,13 +6,15 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import EmptyState from '@/Components/EmptyState.vue';
 import BestTimeSuggestion from '@/Components/BestTimeSuggestion.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
-import PublishNowConfirm from '@/Components/Calendar/PublishNowConfirm.vue';
+import PublishNowConfirm from '@/Components/PublishNowConfirm.vue';
 import CalendarToolbar from '@/Components/Calendar/CalendarToolbar.vue';
 import CalendarFeedPanel from '@/Components/Calendar/CalendarFeedPanel.vue';
 import { useCalendarPublishNow } from '@/Composables/useCalendarPublishNow';
+import RescheduleField from '@/Components/Calendar/RescheduleField.vue';
 import BatchBar from '@/Components/Calendar/BatchBar.vue';
 import { workflowError, workflowRequest } from '@/Composables/useWorkflow';
 import { useNetworks } from '@/Composables/useNetworks';
+import { postLabel } from '@/lib/postLabel';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 
@@ -106,18 +108,13 @@ const drop = (day, hour = null) => {
     const time = hour === null ? item.local_time : `${pad(hour)}:00`;
     reschedule(item, `${day}T${time}`);
 };
-/** @param {CalendarItem} item @param {string} value */
-const reschedule = (item, value) => {
-    if (!value || value === item.local_datetime) return;
-    router.patch(route('posts.reschedule', item.id), { scheduled_at: value }, { preserveScroll: true });
+/** @param {CalendarItem} item @param {string} value @param {() => void} [onFinish] */
+const reschedule = (item, value, onFinish) => {
+    if (value === item.local_datetime) return;
+    router.patch(route('posts.reschedule', item.id), { scheduled_at: value }, { preserveScroll: true, onFinish });
 };
 
 // ---------------------------------------------------------------- crear
-/** @param {CalendarItem} item @param {Event} event */
-const rescheduleFromInput = (item, event) => {
-    if (event.currentTarget instanceof HTMLInputElement) reschedule(item, event.currentTarget.value);
-};
-
 /** @type {ReturnType<typeof usePage<Pick<ShellPageProps, 'shell'>>>} */
 const page = usePage();
 const shellBrand = computed(() => page.props.shell?.currentBrand?.id ?? null);
@@ -151,6 +148,8 @@ const { confirming, opener, sending, askPublishNow, publishNow } = useCalendarPu
 });
 /** @param {CalendarItem} item */
 const dateLabel = (item) => (item.local_date ? `${item.local_date} ${item.local_time}` : 'Sin fecha');
+/** @param {CalendarItem} item */
+const nameOf = (item) => postLabel(item.text, dateLabel(item));
 
 // ---------------------------------------------------------------- aprobación, manual, reintento y lotes (T-19)
 const APPROVAL = { pendiente: 'Pendiente de aprobación', aprobado: 'Aprobado', rechazado: 'Rechazado' };
@@ -327,6 +326,7 @@ const retry = async (item) => {
                                         class="rounded border p-1 text-xs shadow-sm"
                                         :class="item.editable ? 'cursor-move bg-surface' : 'bg-canvas'"
                                         @dragstart="dragStart(item, $event)"
+                                        @dragend="dragging = null"
                                     >
                                         <Link :href="route('posts.edit', item.id)" class="block">
                                             <span class="flex flex-wrap items-center gap-1">
@@ -382,7 +382,7 @@ const retry = async (item) => {
                                             v-else-if="item.can_publish_now"
                                             type="button"
                                             class="link mt-0.5 text-[11px]"
-                                            :aria-label="`Publicar ahora la publicación ${item.id}`"
+                                            :aria-label="`Publicar ahora ${nameOf(item)}`"
                                             @click="askPublishNow(item, $event)"
                                             >Publicar ahora</button
                                         >
@@ -432,6 +432,7 @@ const retry = async (item) => {
                                     class="rounded border p-1 text-xs shadow-sm"
                                     :class="item.editable ? 'cursor-move bg-surface' : 'bg-canvas'"
                                     @dragstart="dragStart(item, $event)"
+                                    @dragend="dragging = null"
                                 >
                                     <Link :href="route('posts.edit', item.id)" class="block">
                                         <span class="flex flex-wrap items-center gap-1">
@@ -483,7 +484,7 @@ const retry = async (item) => {
                                         v-else-if="item.can_publish_now"
                                         type="button"
                                         class="link text-[11px]"
-                                        :aria-label="`Publicar ahora la publicación ${item.id}`"
+                                        :aria-label="`Publicar ahora ${nameOf(item)}`"
                                         @click="askPublishNow(item, $event)"
                                         >Publicar ahora</button
                                     >
@@ -538,18 +539,16 @@ const retry = async (item) => {
                                             type="checkbox"
                                             :value="item.id"
                                             class="h-4 w-4 rounded border-control-border text-accent"
-                                            :aria-label="`Seleccionar la publicación ${item.id}`"
+                                            :aria-label="`Seleccionar ${nameOf(item)}`"
                                             :data-testid="`select-${item.id}`"
                                         />
                                     </td>
                                     <td class="whitespace-nowrap px-3 py-2">
                                         <template v-if="item.editable && item.local_datetime">
-                                            <input
-                                                type="datetime-local"
+                                            <RescheduleField
                                                 :value="item.local_datetime"
-                                                class="field w-auto py-1 text-xs"
-                                                :aria-label="`Fecha de la publicación ${item.id}`"
-                                                @change="rescheduleFromInput(item, $event)"
+                                                :label="`Fecha de ${nameOf(item)}`"
+                                                @apply="(value, restore) => reschedule(item, value, restore)"
                                             />
                                         </template>
                                         <template v-else>{{ dateLabel(item) }}</template>
@@ -652,7 +651,7 @@ const retry = async (item) => {
                                             v-else-if="item.can_publish_now"
                                             type="button"
                                             class="link ms-3"
-                                            :aria-label="`Publicar ahora la publicación ${item.id}`"
+                                            :aria-label="`Publicar ahora ${nameOf(item)}`"
                                             @click="askPublishNow(item, $event)"
                                             >Publicar ahora</button
                                         >
@@ -661,7 +660,7 @@ const retry = async (item) => {
                                             type="button"
                                             class="link ms-3"
                                             :disabled="retrying.has(item.id)"
-                                            :aria-label="`Reintentar la publicación ${item.id}`"
+                                            :aria-label="`Reintentar ${nameOf(item)}`"
                                             data-testid="retry"
                                             @click="retry(item)"
                                             >Reintentar</button
@@ -676,14 +675,14 @@ const retry = async (item) => {
                                             v-if="item.has_manual"
                                             :href="route('posts.manual.show', item.id)"
                                             class="link ms-3"
-                                            :aria-label="`Abrir el aviso manual de la publicación ${item.id}`"
+                                            :aria-label="`Aviso manual de ${nameOf(item)}`"
                                             data-testid="manual-link"
                                             >Aviso manual</Link
                                         >
                                         <button
                                             type="button"
                                             class="link ms-3"
-                                            :aria-label="`Guardar la publicación ${item.id} como plantilla`"
+                                            :aria-label="`Guardar como plantilla ${nameOf(item)}`"
                                             @click="saveToLibrary(item)"
                                             >Guardar como plantilla</button
                                         >
@@ -697,9 +696,10 @@ const retry = async (item) => {
         </div>
         <PublishNowConfirm
             v-if="confirming"
-            :item="confirming"
+            :text="confirming.text"
+            :networks="confirming.targets.map((t) => t.network_label)"
             :opener="opener"
-            @confirm="publishNow"
+            @confirm="publishNow(confirming)"
             @cancel="confirming = null"
         />
     </AuthenticatedLayout>

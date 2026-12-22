@@ -19,10 +19,13 @@ return [
     // El Estudio y Recursos admiten audio en el ámbito de una marca.
     'allowed_audio_mimes' => ['audio/mpeg', 'audio/wav', 'audio/mp4', 'audio/aac', 'audio/ogg'],
 
-    /* Tamano maximo de subida (bytes). Los limites por red/tipo viven en config/media_specs.php. */
+    /*
+    | Tamano maximo de subida (bytes). Los limites por red/tipo viven en config/media_specs.php. Con el disco local el fichero pasa por
+    | Nginx y PHP, que admiten 512 MB (deploy/hestia/nginx-overrides.conf); con R2 va directo al bucket.
+    */
     'max_bytes' => [
         'image' => (int) env('MEDIA_MAX_IMAGE_BYTES', 30 * 1024 * 1024),
-        'video' => (int) env('MEDIA_MAX_VIDEO_BYTES', 4 * 1024 * 1024 * 1024),
+        'video' => (int) env('MEDIA_MAX_VIDEO_BYTES', env('MEDIA_DISK', 'local') === 'local' ? 512 * 1024 ** 2 : 4 * 1024 ** 3),
         'audio' => (int) env('MEDIA_MAX_AUDIO_BYTES', 100 * 1024 * 1024),
         'pdf' => (int) env('MEDIA_MAX_PDF_BYTES', 50 * 1024 * 1024),
     ],

@@ -4,7 +4,7 @@ import { libraryFontFace, studioFontLibraryFamily, studioFontLibraryUrl } from '
 
 export { studioFontGroups, studioFontWeightChoices } from './font-library.js';
 
-export const STUDIO_FONT_LIMITS = Object.freeze({ fileBytes: 8 * 1024 * 1024, documentBytes: 32 * 1024 * 1024, cacheBytes: 64 * 1024 * 1024, faces: 64 });
+const STUDIO_FONT_LIMITS = Object.freeze({ fileBytes: 8 * 1024 * 1024, documentBytes: 32 * 1024 * 1024, cacheBytes: 64 * 1024 * 1024, faces: 64 });
 const stores = new WeakMap();
 const libraryStores = new WeakMap();
 const list = fonts => fonts instanceof Map ? fonts : new Map((Array.isArray(fonts) ? fonts : Object.values(fonts ?? {})).map(font => [font.id, font]));

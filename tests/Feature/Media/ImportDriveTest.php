@@ -86,7 +86,7 @@ test('un token caducado (tokeninfo 400) o un 401 de los metadatos piden volver a
 
 test('el tipo y el tamano se validan antes de crear el asset', function () {
     fakeDrive(meta: ['mimeType' => 'application/pdf', 'name' => 'a.pdf']);
-    postDrive()->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'Tipo de fichero no admitido'));
+    postDrive()->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'Tipo de archivo no admitido'));
 
     fakeDrive(meta: ['size' => (string) (31 * 1024 * 1024)]);
     postDrive()->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'tamaño máximo'));

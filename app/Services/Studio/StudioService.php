@@ -11,6 +11,7 @@ use App\Models\Studio\DesignRevision;
 use App\Models\Studio\DesignShare;
 use App\Models\Studio\StudioFont;
 use App\Models\User;
+use App\Notifications\StudioDesignActivity;
 use App\Services\IdempotencyService;
 use App\Services\Media\DesignResourceIndex;
 use App\Services\MediaListing;
@@ -187,19 +188,24 @@ class StudioService
 
     /**
      * «Guardar como copia» tras un conflicto: el trabajo local de quien edita se conserva en un diseño nuevo de la misma marca.
-     * La copia pertenece al propietario del original; si la guarda un editor, este conserva acceso de editor a ella.
+     * La copia pertenece al propietario del original; si la guarda un editor, este conserva acceso de editor a ella mientras lo tenga
+     * al original (`StudioCollab::revokeShare`) y el propietario recibe un aviso.
      */
     public function saveCopy(User $actor, Design $design, array $data): Design
     {
-        $owner = $this->collab->authorize($actor, $design, 'edit');
-        $source = $this->owned($owner, $design);
-        $brand = Brand::ownedBy($owner->id)->findOrFail($source->brand_id);
-
-        return DB::transaction(function () use ($actor, $owner, $brand, $source, $data): Design {
+        return DB::transaction(function () use ($actor, $design, $data): Design {
+            // El bloqueo del original ordena la copia con una retirada de acceso simultánea: el permiso se comprueba después.
+            Design::withoutUserScope()->whereKey($design->id)->lockForUpdate()->first();
+            $owner = $this->collab->authorize($actor, $design, 'edit');
+            $source = $this->owned($owner, $design);
+            $brand = Brand::ownedBy($owner->id)->findOrFail($source->brand_id);
             $copy = $this->create($owner, $brand, ['name' => trim((string) ($data['name'] ?? '')) !== '' ? $data['name'] : mb_substr($source->name, 0, 240).' (copia)',
                 'document' => $data['document'] ?? $source->document, 'folder_id' => $source->folder_id, 'is_template' => false], $source->kit_reference ?? []);
-            if ($actor->id !== $owner->id) {
+            $isGuest = $actor->id !== $owner->id;
+            $copy->update(['copied_from_id' => $source->id, 'copied_by_id' => $isGuest ? $actor->id : null]);
+            if ($isGuest) {
                 DesignShare::query()->create(['design_id' => $copy->id, 'owner_id' => $owner->id, 'user_id' => $actor->id, 'role' => 'editor']);
+                $owner->notify(new StudioDesignActivity('copied', $copy->uuid, $copy->name, $actor->name.' ha creado la copia «'.$copy->name.'» a partir de «'.$source->name.'».'));
             }
 
             return $copy;
@@ -506,7 +512,7 @@ class StudioService
             $previous = DesignRevision::withoutUserScope()->where('design_id', $design->id)->where('revision', '<', $design->revision)->whereNull('superseded_at')->orderByDesc('revision')->first();
             if ($previous !== null && $previous->autosave && $previous->revision > 1 && (int) $previous->author_id === (int) $author
                 && $previous->created_at !== null && $previous->created_at->gt(now()->subSeconds($interval))
-                && $previous->revision !== $kitRevision && ! DesignRevision::pinnedByExport($design->id, $previous->revision)) {
+                && $previous->revision !== $kitRevision && ! $previous->pinnedByExport()) {
                 $replace = $previous;
             }
         }
@@ -518,8 +524,7 @@ class StudioService
             $replace->forceFill(['superseded_at' => now()])->save();
             // Tope: una sola sustituida por diseño y autor. La anterior (si no la fija una exportación) se borra con sus usos de tipografía.
             DesignRevision::withoutUserScope()->where('design_id', $design->id)->where('author_id', $author)->whereNotNull('superseded_at')->where('id', '!=', $replace->id)
-                ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('studio_design_exports')->whereColumn('studio_design_exports.design_id', 'studio_design_revisions.design_id')
-                    ->whereColumn('studio_design_exports.revision', 'studio_design_revisions.revision')->where('studio_design_exports.status', '!=', 'ready'))->delete();
+                ->unpinned()->delete();
         }
         foreach ($fonts as $font) {
             DB::table('studio_font_usages')->insert(['user_id' => $design->user_id, 'font_id' => $font->id, 'revision_id' => $revision->id]);

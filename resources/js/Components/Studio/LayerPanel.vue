@@ -1,9 +1,9 @@
 <script setup>
 import { computed } from 'vue';
+import { LAYER_TYPES as names } from '@/Studio/layers';
 const props = defineProps({ busy: Boolean, layers: { type: Array, default: () => [] }, selection: { type: Array, default: () => [] } });
 const emit = defineEmits(['select', 'patch', 'action']);
 const selectedIds = computed(() => new Set(props.selection.map(item => item.id)));
-const names = { text: 'Texto', rect: 'Rectángulo', ellipse: 'Elipse', triangle: 'Triángulo', line: 'Línea', path: 'Dibujo', image: 'Imagen', video: 'Vídeo', group: 'Grupo', chart: 'Gráfico', table: 'Tabla', connector: 'Conector' };
 </script>
 <template>
     <section aria-label="Capas del diseño" class="space-y-4">

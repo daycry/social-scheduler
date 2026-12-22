@@ -8,6 +8,7 @@ use App\Models\MediaAsset;
 use App\Models\Site;
 use App\Models\SiteToken;
 use App\Models\Studio\DesignExport;
+use App\Services\MediaListing;
 use App\Services\Sites\SiteAccess;
 use App\Services\Sites\SiteBlockNormalizer;
 use App\Services\Sites\SitePublicInteractions;
@@ -26,7 +27,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /** Sitios · gestion (T-15): lista, constructor del borrador, vista previa, publicacion, acceso y analitica. Solo el propietario. */
 class SiteController extends Controller
 {
-    public function __construct(private readonly SiteService $sites, private readonly SiteAccess $access, private readonly SitePublicInteractions $interactions, private readonly SiteRenderer $renderer) {}
+    public function __construct(private readonly SiteService $sites, private readonly SiteAccess $access, private readonly SitePublicInteractions $interactions, private readonly SiteRenderer $renderer, private readonly MediaListing $media) {}
 
     public function index(Request $request): InertiaResponse
     {
@@ -79,8 +80,7 @@ class SiteController extends Controller
             'stats' => $this->interactions->stats($site),
             'messages' => $messages->map(fn ($m) => ['id' => $m->uuid, 'name' => $m->name, 'email' => $m->email, 'message' => $m->message, 'created_at' => $m->created_at, 'unread' => $m->read_at === null])->values(),
             'messages_meta' => ['page' => $messages->currentPage(), 'last' => $messages->lastPage(), 'total' => $messages->total(), 'unread' => $unread],
-            'images' => MediaAsset::query()->where('kind', MediaAsset::KIND_IMAGE)->where('status', MediaAsset::STATUS_READY)->latest()->limit(100)->get()
-                ->map(fn (MediaAsset $m) => ['id' => $m->uuid, 'name' => $m->original_name, 'url' => route('sites.preview-media', ['site' => $site->uuid, 'media' => $m->uuid], false)])->values(),
+            'images' => $this->media->chosen($user, $this->sites->mediaIds($site->draft['pages'])),
             'exports' => DesignExport::query()->where('brand_id', $brand->id)->where('status', 'ready')->latest('id')->limit(50)->with('design')->get()
                 ->map(fn (DesignExport $x) => ['id' => $x->uuid, 'label' => ($x->design?->name ?? 'Diseño').' · revisión '.$x->revision, 'pages' => count((array) $x->media_ids)])->values(),
             'limits' => ['pages' => SiteBlockNormalizer::MAX_PAGES, 'blocks' => SiteBlockNormalizer::MAX_BLOCKS],

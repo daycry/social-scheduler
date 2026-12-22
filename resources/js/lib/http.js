@@ -26,6 +26,8 @@ export class HttpError extends Error {
         this.status = status;
         this.data = data;
         this.errors = data?.errors ?? {};
+        /** Segundos que pide esperar el servidor. @type {number | null} */
+        this.retryAfter = null;
     }
 }
 
@@ -83,7 +85,7 @@ export async function sessionFetch(
 }
 
 /** @param {Pick<JsonResponse, "json">} response */
-export async function readJson(response) {
+async function readJson(response) {
     try {
         return await response.json();
     } catch (error) {
@@ -105,7 +107,9 @@ export async function assertOk(response, errorMessage) {
     if (response.ok) return;
     const data = /** @type {HttpErrorData | null} */ (await readJson(response));
     const message = errorMessage?.(data, response.status) || data?.message || 'No se pudo completar la operación.';
-    throw new HttpError(message, response.status, data);
+    const error = new HttpError(message, response.status, data);
+    error.retryAfter = Number(response.headers.get('Retry-After')) || null;
+    throw error;
 }
 
 /** @param {string} method @param {string | URL} url @param {SessionOptions & {errorMessage?: ErrorMessage}} [options] */
@@ -215,8 +219,9 @@ export async function uploadMedia(
     const transport = { signal, csrf, fetchImpl };
     /** @type {((bytes: number) => void) | undefined} */
     const report = onProgress ? (bytes) => onProgress(bytes, file.size) : undefined;
-    /** @param {string} fallback @returns {ErrorMessage} */
-    const mediaError = (fallback) => (data) => errorDetails?.(data) || data?.message || data?.asset?.error || fallback;
+    /** @param {string} fallback @param {string} [tooLarge] @returns {ErrorMessage} */
+    const mediaError = (fallback, tooLarge) => (data, status) =>
+        errorDetails?.(data) || (status === 413 && tooLarge) || data?.message || data?.asset?.error || fallback;
     signal?.throwIfAborted();
     onStatus('Preparando el archivo…');
     const { asset, upload } = /** @type {MediaUploadStart} */ (
@@ -262,7 +267,7 @@ export async function uploadMedia(
             headers: mime ? { 'Content-Type': mime } : undefined,
             onProgress: report,
         });
-        await assertOk(response, mediaError('La subida fue rechazada.')).catch(retryValidation);
+        await assertOk(response, mediaError('La subida fue rechazada.', 'El archivo supera el tamaño que admite el servidor.')).catch(retryValidation);
         ready = /** @type {MediaUploadResult | null} */ (await readJson(response))?.asset;
     } else {
         if (upload.mode === 'single') {

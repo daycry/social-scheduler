@@ -28,6 +28,8 @@ class ListMediaRequest extends FormRequest
             'max_size' => ['nullable', 'integer', 'min:0'],
             'unused' => ['sometimes', 'boolean'],
             'origin' => ['sometimes', 'in:export'],
+            'ids' => ['sometimes', 'array', 'max:50'],
+            'ids.*' => ['uuid'],
             'search' => ['nullable', 'string', 'max:150'],
         ] + CursorPage::RULES + ['status' => ['nullable', Rule::in(MediaListing::STATUSES)], 'kind' => ['nullable', Rule::in(MediaListing::KINDS)]];
     }

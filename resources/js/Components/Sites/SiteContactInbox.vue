@@ -11,7 +11,7 @@ const ask = useConfirm();
 const goMessages = (n) => router.get(route('sites.edit', props.siteId), { messages_page: n }, { preserveScroll: true, preserveState: true, only: ['messages', 'messages_meta'] });
 const clearMessages = async (onlyRead) => {
     const target = route('sites.messages.clear', props.siteId);
-    if (await ask({ message: onlyRead ? '¿Borrar los mensajes ya leídos?' : '¿Borrar TODOS los mensajes? No se puede deshacer.', confirmLabel: 'Borrar mensajes' })) router.delete(target, { data: { only_read: onlyRead }, preserveScroll: true });
+    if (await ask({ message: onlyRead ? '¿Eliminar los mensajes ya leídos?' : '¿Eliminar TODOS los mensajes? No se puede deshacer.', confirmLabel: 'Eliminar mensajes' })) router.delete(target, { data: { only_read: onlyRead }, preserveScroll: true });
 };
 const removeMessage = async (m) => {
     const target = route('sites.messages.destroy', [props.siteId, m.id]);
@@ -34,14 +34,14 @@ const removeMessage = async (m) => {
                 class="font-medium text-danger underline"
                 data-testid="messages-clear-read"
                 @click="clearMessages(true)"
-                >Borrar leídos</button
+                >Eliminar leídos</button
             >
             <button
                 type="button"
                 class="font-medium text-danger underline"
                 data-testid="messages-clear-all"
                 @click="clearMessages(false)"
-                >Borrar todos</button
+                >Eliminar todos</button
             >
         </div>
         <ul class="divide-y" data-testid="messages">

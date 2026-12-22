@@ -9,7 +9,12 @@ use Inertia\Testing\AssertableInertia as Assert;
 beforeEach(function () {
     $this->user = User::factory()->create();
     $this->brand = Brand::factory()->for($this->user)->create(['name' => 'Alfa']);
-    $this->vue = file_get_contents(resource_path('js/Components/Composer/MediaSection.vue'));
+    $read = fn (string $path) => file_get_contents(resource_path('js/'.$path));
+    $this->vue = $read('Components/Composer/MediaSection.vue');
+    $this->sources = $read('Components/MediaImportSources.vue');
+    $this->status = $read('Components/MediaImportStatus.vue');
+    $this->imports = $read('Composables/useMediaImports.js');
+    $this->manager = $read('Pages/Resources/Index.vue');
 });
 
 test('MediaImportUi: el compositor se renderiza y las rutas de importacion y sondeo existen', function () {
@@ -21,28 +26,37 @@ test('MediaImportUi: el compositor se renderiza y las rutas de importacion y son
 });
 
 test('MediaImportUi: el componente usa esas rutas y deja la URL fuera del DOM publico', function () {
-    expect($this->vue)->toContain("route('media.import-url')")->toContain("route('media.show'")
-        ->and($this->vue)->toContain('data-testid="media-import"')->toContain('data-testid="media-import-error"');
+    expect($this->sources)->toContain("route('media.import-url')")->toContain('data-testid="media-import"')
+        ->and($this->imports)->toContain("route('media.show'")
+        ->and($this->status)->toContain('data-testid="media-import-error"');
 });
 
 test('MediaImportUi: es accesible — etiqueta, ayuda, error anunciado y progreso con nombre', function () {
-    expect($this->vue)
+    expect($this->sources)
         ->toContain('<label for="media-import-url"')->toContain('id="media-import-url"')
         ->toContain('aria-describedby="media-import-help media-import-error"')
-        ->toContain('role="alert"')->toContain('aria-live="polite"')
+        ->and($this->status)->toContain('id="media-import-error"')->toContain('role="alert"')->toContain('aria-live="polite"')
         ->toContain('<progress')->toContain('aria-label="`Progreso de');
 });
 
 test('MediaImportUi: el sondeo tiene candado, backoff, tolerancia a errores sueltos, cancelacion y aviso de atasco (revision F5)', function () {
-    // El comportamiento real se ejecuta en Playwright (media-import.spec.ts, con page.route): aqui solo se fija que las piezas existen.
-    expect($this->vue)->toContain('if (polling) return')->toContain('POLL_MAX_MS')->toContain('MAX_POLL_FAILURES')
-        ->toContain("route('media.destroy'")->toContain('La cola de importación no está procesando');
+    // El comportamiento real se ejecuta en Playwright (media-import.spec.ts, con page.route) y el candado, la espera creciente y la pausa
+    // en pestaña oculta, en use-polling.test.mjs: aqui solo se fija que las piezas existen.
+    expect($this->imports)->toContain('usePolling(')->toContain('maxDelay: 15000')->toContain('MAX_POLL_FAILURES')
+        ->toContain("route('media.destroy'")
+        ->and($this->status)->toContain('La cola de importación no está procesando');
 });
 
 test('MediaImportUi: sondea hasta «listo» o «invalido» y deja de sondear', function () {
-    expect($this->vue)->toContain("asset.status === 'listo'")->toContain('registerUpload(asset, null)')
-        ->toContain('stopPolling')->toContain('onBeforeUnmount')
-        ->and($this->vue)->toContain('Descartar');
+    expect($this->imports)->toContain("asset.status === 'listo'")->toContain('usePolling(() => items.value.some(active)')->toContain('onBeforeUnmount')
+        ->and($this->vue)->toContain('registerUpload(asset, null)')
+        ->and($this->status)->toContain('Descartar');
+});
+
+test('MediaImportUi: el compositor y Recursos comparten las fuentes, el progreso y el sondeo', function () {
+    foreach ([$this->vue, $this->manager] as $page) {
+        expect($page)->toContain('<MediaImportSources')->toContain('<MediaImportStatus')->toContain('useMediaImports({')->not->toContain('media.import-');
+    }
 });
 
 test('MediaImportUi: una entrada accesible reúne las fuentes de archivos', function () {

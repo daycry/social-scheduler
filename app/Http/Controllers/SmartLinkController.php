@@ -4,10 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Exceptions\PostValidationException;
 use App\Models\Brand;
-use App\Models\MediaAsset;
 use App\Models\SmartLink;
 use App\Models\SmartLinkBlock;
 use App\Models\SmartLinkSubscriber;
+use App\Services\MediaListing;
 use App\Services\ShortLinkService;
 use App\Services\SmartLinkService;
 use App\Support\CsvWriter;
@@ -25,20 +25,21 @@ class SmartLinkController extends Controller
 {
     use AuthorizesRequests;
 
-    public function __construct(private readonly SmartLinkService $links, private readonly ShortLinkService $shortLinks) {}
+    public function __construct(private readonly SmartLinkService $links, private readonly ShortLinkService $shortLinks, private readonly MediaListing $media) {}
 
     public function index(Request $request): Response
     {
         $brand = CurrentBrand::resolve($request);
         $link = $brand ? SmartLink::query()->where('brand_id', $brand->id)->with('blocks')->first() : null;
+        $page = $link ? $this->links->present($link, $brand) : null;
 
         return Inertia::render('SmartLinks/Index', [
             'brand' => $brand ? ['id' => $brand->uuid, 'name' => $brand->name] : null,
-            'link' => $link ? $this->links->present($link, $brand) : null,
+            'link' => $page,
             'stats' => $link ? $this->links->stats($link) : null,
             'short_links' => $this->shortLinks->listing($request->user()),
             'subscribers' => $link ? SmartLinkSubscriber::query()->where('smart_link_id', $link->id)->orderByDesc('id')->limit(100)->get(['id', 'uuid', 'email', 'created_at'])->map(fn ($s) => ['id' => $s->uuid, 'email' => $s->email, 'at' => $s->created_at?->toIso8601String()])->values() : [],
-            'images' => MediaAsset::query()->where('kind', MediaAsset::KIND_IMAGE)->where('status', MediaAsset::STATUS_READY)->latest()->limit(50)->get()->map(fn ($m) => $m->toPublicArray() + ['url' => $this->thumbUrl($m)])->values(),
+            'images' => $this->media->chosen($request->user(), [$page['avatar_media_id'] ?? null, ...array_column($page['blocks'] ?? [], 'media_id')]),
             'defaults' => ['theme_color' => '#4f46e5', 'theme_mode' => 'light', 'max_blocks' => SmartLinkService::MAX_BLOCKS, 'timezone' => $brand?->timezone ?: 'UTC'],
             'block_types' => SmartLinkBlock::TYPES,
             'social_networks' => SmartLinkBlock::SOCIAL_NETWORKS,
@@ -69,16 +70,6 @@ class SmartLinkController extends Controller
         $smartLink->delete();
 
         return redirect()->route('smartlinks.index', ['brand_id' => $brandId])->with('success', 'SmartLink eliminado.');
-    }
-
-    /** URL temporal para la vista previa del avatar; si el disco no puede firmarla, la vista previa usa la inicial. */
-    private function thumbUrl(MediaAsset $m): ?string
-    {
-        try {
-            return $m->publicUrl(60);
-        } catch (\Throwable) {
-            return null;
-        }
     }
 
     /** Suscriptores del formulario de email en CSV (solo el propietario), con neutralizacion de formulas. */

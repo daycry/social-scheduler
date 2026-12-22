@@ -8,7 +8,9 @@ import unittest
 @unittest.skipUnless(os.name == 'nt', 'Windows Job Object acceptance; Linux needs its real bounded worker cgroup')
 class AudiovisualLimitsTest(unittest.TestCase):
     def test_probe_observes_three_gib_job_limit_in_parent_child_and_grandchild(self):
-        result = subprocess.run([sys.executable, 'scripts/studio/av-runtime.py', '--probe'], capture_output=True, text=True, timeout=15)
+        # El python.exe de un venv es un lanzador que mete al intérprete real en otro Job anidado, sin límite propio, y Windows informa del más
+        # interno. El de 3 GiB sigue aplicándose por fuera, pero para observarlo hay que usar el intérprete base.
+        result = subprocess.run([sys._base_executable, 'scripts/studio/av-runtime.py', '--probe'], capture_output=True, text=True, timeout=15)
         data = json.loads(result.stdout)
         self.assertTrue(data['ok'], data)
         self.assertEqual(result.returncode, 0, result.stderr)

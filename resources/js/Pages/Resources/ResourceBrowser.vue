@@ -1,13 +1,21 @@
+<script>
+// La carpeta se recuerda entre aperturas del selector mientras dura la página.
+const lastFolder = new Map();
+</script>
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import FolderBranch from './FolderBranch.vue';
 import ResourceFilters from './ResourceFilters.vue';
 import ResourceUploadRows from './ResourceUploadRows.vue';
+import Icon from '@/Components/Icon.vue';
 import MediaThumbnail from '@/Components/MediaThumbnail.vue';
+import { useResourceFilters } from '@/Composables/useResourceFilters';
 import { useResourceTree } from '@/Composables/useResourceTree';
 import { useResourcePage } from '@/Composables/useResourcePage';
 import { mediaMime } from '@/lib/http';
+import { count, resourceTypes } from '@/lib/media';
 import { usePickerUploads } from '@/Composables/useResourceUploads';
+import { useThumbnailPolling } from '@/Composables/useThumbnailPolling';
 
 const props = defineProps({
     brandId: String,
@@ -19,6 +27,8 @@ const props = defineProps({
     disabled: Boolean,
     initialFocus: Boolean,
     readUrl: String,
+    /** Marca varios archivos y los entrega juntos, en el orden en que se eligieron. */
+    multiple: Boolean,
 });
 const emit = defineEmits(['select', 'uploaded']);
 const studio = computed(() => props.scope === 'studio');
@@ -27,31 +37,35 @@ const kinds = computed(() => {
     if (fixedKind.value) return [fixedKind.value];
     return studio.value ? ['image', 'video', 'audio'] : ['image', 'video'];
 });
-const selected = ref('root');
+const selected = ref((!props.readUrl && lastFolder.get(props.brandId)) || 'root');
 const folders = ref([]);
-const filters = reactive({});
 const message = ref('');
 const input = ref(null);
-const { nodes, tree, expanded, focused, focusNode, keydown, toggle, folderName, path } = useResourceTree(
-    folders,
-    selected,
-    select,
-);
+const { nodes, tree, expanded, focused, focusNode, keydown, toggle, folderName, path, reveal } = useResourceTree(folders, selected, select);
+const { filters, active, everywhere, folder, parameters, change, reset, narrow } = useResourceFilters(selected);
 const uploaded = new Set();
-const { assets, cursor, loading, error, refresh, more, abort, search } = useResourcePage(
+const { assets, cursor, loading, error, refresh, more, abort, search, updateThumbnails } = useResourcePage(
     () => props.readUrl || route('brands.resources.index', props.brandId),
     () => ({
         scope: props.scope,
-        ...filters,
         ...(fixedKind.value ? { context_kind: fixedKind.value } : {}),
-        ...(selected.value === 'root' ? {} : { folder_id: selected.value }),
+        ...parameters.value,
     }),
     {},
     (result) => {
-        if (result.folders) folders.value = result.folders;
+        if (result.folders) {
+            folders.value = result.folders;
+            reveal(selected.value);
+        }
         for (const asset of assets.value) {
             if (uploaded.delete(asset.id)) emit('uploaded', asset);
         }
+    },
+    (failure) => {
+        if (![404, 409].includes(failure.status) || !folder.value) return;
+        lastFolder.delete(props.brandId);
+        selected.value = focused.value = 'root';
+        refresh();
     },
 );
 const visibleAssets = computed(() =>
@@ -59,21 +73,44 @@ const visibleAssets = computed(() =>
         (asset) => kinds.value.includes(asset.kind) && (!props.filterAsset || props.filterAsset(asset)),
     ),
 );
+// El filtro propio de cada selector se aplica al recibir la página: si no deja ninguno, se pide la siguiente.
+watch(loading, (busy) => {
+    if (!busy && !error.value && cursor.value && !visibleAssets.value.length) more();
+});
+useThumbnailPolling(assets, updateThumbnails);
 function select(id) {
     focusNode(id);
-    if (selected.value === id) return;
+    const narrowed = active.value && everywhere.value;
+    if (narrowed) narrow();
+    if (selected.value === id && !narrowed) return;
     selected.value = id;
+    lastFolder.set(props.brandId, id);
     refresh();
 }
 function filterChanged(key, value) {
-    if (value) filters[key] = value;
-    else delete filters[key];
+    change(key, value);
     if (key === 'search') search();
     else refresh();
 }
 function resetFilters() {
-    for (const key of Object.keys(filters)) delete filters[key];
+    reset();
     refresh();
+}
+function searchIn(all) {
+    everywhere.value = all;
+    refresh();
+}
+const chosen = ref([]);
+const added = (asset) => props.selectedIds.includes(asset.id);
+const isChosen = (asset) => chosen.value.some((item) => item.id === asset.id);
+function choose(asset) {
+    if (!props.multiple) emit('select', asset);
+    else if (isChosen(asset)) chosen.value = chosen.value.filter((item) => item.id !== asset.id);
+    else chosen.value = [...chosen.value, asset];
+}
+function assetLabel(asset) {
+    if (added(asset)) return asset.name + ', ya añadido';
+    return (props.multiple ? 'Seleccionar ' : 'Añadir ') + asset.name;
 }
 const { rows, queue, detach, uploading } = usePickerUploads(
     props.brandId,
@@ -94,6 +131,10 @@ async function upload(event) {
         message.value = failure.message;
     }
 }
+function scroll(event) {
+    const { scrollTop, clientHeight, scrollHeight } = event.currentTarget;
+    if (scrollTop + clientHeight >= scrollHeight - 16) more();
+}
 onMounted(refresh);
 onBeforeUnmount(() => {
     abort();
@@ -104,82 +145,125 @@ onBeforeUnmount(() => {
     <div class="min-w-0 space-y-3">
         <ResourceFilters
             :filters="{ ...filters, kind: fixedKind || filters.kind }"
-            :active="!!Object.keys(filters).length"
+            :active="active"
             :kinds="kinds"
             :search-label="studio ? 'Buscar recursos' : 'Buscar archivos'"
             :shared="!!readUrl"
             :initial-focus="initialFocus"
+            :folder="folder ? folderName(selected) : undefined"
+            :everywhere="everywhere"
             @change="filterChanged"
             @reset="resetFilters"
+            @scope="searchIn"
         />
-        <ul v-if="!readUrl" ref="tree" role="tree" aria-label="Carpetas de Recursos" @keydown="keydown">
-            <FolderBranch
-                :nodes="nodes"
-                :level="1"
-                :expanded="expanded"
-                :focused="focused"
-                :selected="selected"
-                @focus-node="focused = $event"
-                @toggle="toggle"
-                @select="select"
-            />
-        </ul>
-        <div v-if="!readUrl">
-            <button type="button" class="btn-secondary" @click="input.click()"
-                >Subir a {{ folderName(selected) }}</button
-            >
-            <input
-                ref="input"
-                type="file"
-                multiple
-                tabindex="-1"
-                class="sr-only"
-                :aria-label="studio ? 'Subir recursos de marca' : 'Subir archivos a la carpeta'"
-                :accept="kinds.map((kind) => kind + '/*').join(',')"
-                @change="upload"
-            />
-            <ResourceUploadRows :rows="rows" :queue="queue" :folder-name="folderName" />
-            <p v-if="message" role="alert">{{ message }}</p>
-        </div>
-        <p v-if="error" role="alert"
-            >{{ error }} <button type="button" class="link" @click="cursor ? more() : refresh()">Reintentar</button></p
-        >
-        <p v-else-if="loading" role="status">Cargando archivos…</p>
-        <p v-else-if="!visibleAssets.length" role="status">{{
-            filters.search ? 'No hay archivos con ese nombre.' : emptyMessage || 'Esta carpeta está vacía.'
-        }}</p>
-        <ul
-            aria-label="Archivos de la carpeta"
-            v-if="visibleAssets.length"
-            @scroll="
-                (event) => {
-                    const el = event.currentTarget;
-                    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 16) more();
-                }
-            "
-            class="mt-3 grid max-h-72 grid-cols-2 gap-3 overflow-y-auto sm:grid-cols-3"
-        >
-            <li v-for="asset in visibleAssets" :key="asset.id" class="min-w-0">
-                <button
-                    type="button"
-                    :aria-label="selectedIds.includes(asset.id) ? `${asset.name}, ya añadido` : `Añadir ${asset.name}`"
-                    :disabled="disabled || selectedIds.includes(asset.id)"
-                    class="w-full overflow-hidden rounded-lg border border-control-border text-left disabled:opacity-60"
-                    @click="emit('select', asset)"
+        <div class="min-w-0" :class="studio ? 'space-y-3' : 'grid gap-4 md:grid-cols-[12rem_minmax(0,1fr)]'">
+            <div v-if="!readUrl" class="min-w-0 space-y-3">
+                <ul
+                    ref="tree"
+                    role="tree"
+                    aria-label="Carpetas de Recursos"
+                    class="overflow-y-auto"
+                    :class="studio ? 'max-h-48' : 'max-h-48 md:max-h-96'"
+                    @keydown="keydown"
                 >
-                    <MediaThumbnail :asset="asset" resource class="w-full" />
-                    <span class="block break-words p-2 text-sm">{{ asset.name }}</span>
-                    <span
-                        v-if="!readUrl && 'folder_id' in asset"
-                        class="block px-2 pb-2 text-xs"
-                        >{{ path(asset.folder_id ?? 'root') }}</span
-                    >
-                </button>
-                <slot name="actions" :asset="asset" />
-            </li>
-        </ul>
-        <button v-if="cursor" type="button" class="btn-secondary mt-3" :disabled="loading" @click="more"
-            >Cargar más</button
+                    <FolderBranch
+                        :nodes="nodes"
+                        :level="1"
+                        :expanded="expanded"
+                        :focused="focused"
+                        :selected="selected"
+                        @focus-node="focused = $event"
+                        @toggle="toggle"
+                        @select="select"
+                    />
+                </ul>
+                <button type="button" class="btn-secondary w-full min-w-0" @click="input.click()"
+                    ><Icon name="upload" class="h-4 w-4 shrink-0" /><span class="min-w-0 break-words"
+                        >Subir a {{ folderName(selected) }}</span
+                    ></button
+                >
+                <input
+                    ref="input"
+                    type="file"
+                    multiple
+                    tabindex="-1"
+                    class="sr-only"
+                    :aria-label="studio ? 'Subir recursos de marca' : 'Subir archivos a la carpeta'"
+                    :accept="resourceTypes.filter((mime) => kinds.includes(mime.split('/')[0])).join(',')"
+                    @change="upload"
+                />
+            </div>
+            <div class="min-w-0 space-y-3">
+                <ResourceUploadRows v-if="!readUrl" :rows="rows" :queue="queue" :folder-name="folderName" />
+                <p v-if="message" role="alert" class="text-sm text-danger">{{ message }}</p>
+                <p v-if="error" role="alert" class="text-sm text-danger"
+                    >{{ error }}
+                    <button type="button" class="link" @click="cursor ? more() : refresh()">Reintentar</button></p
+                >
+                <p v-else-if="loading" role="status" class="text-sm">Cargando archivos…</p>
+                <p v-else-if="!visibleAssets.length" role="status" class="text-sm">{{
+                    active ? 'Ningún archivo coincide con la búsqueda.' : emptyMessage || 'Esta carpeta está vacía.'
+                }}</p>
+                <ul
+                    v-if="visibleAssets.length"
+                    aria-label="Archivos de la carpeta"
+                    class="grid gap-3"
+                    :class="studio ? 'grid-cols-2 sm:grid-cols-4 xl:grid-cols-1' : 'max-h-[50vh] grid-cols-2 overflow-y-auto p-1 sm:grid-cols-3 lg:grid-cols-4'"
+                    @scroll.passive="scroll"
+                >
+                    <li v-for="asset in visibleAssets" :key="asset.id" class="min-w-0">
+                        <button
+                            type="button"
+                            :aria-label="assetLabel(asset)"
+                            :aria-pressed="multiple ? isChosen(asset) : undefined"
+                            :disabled="disabled || added(asset)"
+                            class="relative w-full overflow-hidden rounded-lg border border-control-border p-2 text-left hover:bg-surface-hover disabled:opacity-60"
+                            :class="isChosen(asset) ? 'bg-accent-soft ring-2 ring-accent' : ''"
+                            @click="choose(asset)"
+                        >
+                            <span
+                                v-if="isChosen(asset)"
+                                aria-hidden="true"
+                                class="absolute left-2 top-2 grid h-6 w-6 place-items-center rounded-full bg-accent-fill text-xs font-bold text-on-accent"
+                                >{{ chosen.findIndex((item) => item.id === asset.id) + 1 }}</span
+                            >
+                            <MediaThumbnail :asset="asset" resource square class="w-full" />
+                            <span class="line-clamp-2 break-words text-sm" :title="asset.name">{{ asset.name }}</span>
+                            <span
+                                v-if="!readUrl && 'folder_id' in asset"
+                                class="block break-words text-xs text-foreground-muted"
+                                >{{
+                                path(asset.folder_id ?? 'root')
+                                }}</span
+                            >
+                        </button>
+                        <slot name="actions" :asset="asset" />
+                    </li>
+                </ul>
+                <button v-if="cursor" type="button" class="btn-secondary" :disabled="loading" @click="more"
+                    >Cargar más</button
+                >
+            </div>
+        </div>
+        <div
+            v-if="multiple"
+            class="sticky -bottom-5 -mx-5 -mb-5 flex flex-wrap items-center justify-end gap-3 border-t border-border bg-surface px-5 py-3"
         >
+            <p role="status" class="min-w-0 basis-full text-sm text-foreground-secondary sm:flex-1 sm:basis-0">{{
+                chosen.length ? count(chosen.length, 'archivo seleccionado', 'archivos seleccionados') : 'Elige uno o varios archivos.'
+            }}</p>
+            <button v-if="chosen.length" type="button" class="link text-sm" @click="chosen = []"
+                >Limpiar selección</button
+            >
+            <button
+                type="button"
+                class="btn-primary"
+                :disabled="disabled || !chosen.length"
+                @click="emit('select', chosen)"
+                >{{
+                chosen.length ? 'Añadir ' + count(chosen.length, 'archivo', 'archivos') : 'Añadir'
+                }}</button
+            >
+        </div>
     </div>
 </template>

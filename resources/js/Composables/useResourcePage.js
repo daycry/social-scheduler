@@ -1,7 +1,8 @@
 import { ref } from 'vue';
 import { studioRequest } from '@/Studio/api';
 
-export function useResourcePage(url, parameters, initial = {}, received = () => {}) {
+/** `received` recibe la primera página y `failed`, el error de una carga. */
+export function useResourcePage(url, parameters, initial = {}, received = () => {}, failed = () => {}) {
     const assets = ref(initial.media ?? []);
     const cursor = ref(initial.next_cursor ?? null);
     const loading = ref(false);
@@ -49,10 +50,26 @@ export function useResourcePage(url, parameters, initial = {}, received = () => 
             cursor.value = next;
             currentQuery = query;
             received(firstPage);
+            return true;
         } catch (failure) {
-            if (!current.signal.aborted) error.value = failure.message;
+            if (current.signal.aborted) return;
+            error.value = failure.message;
+            failed(failure);
         } finally {
             if (!current.signal.aborted) loading.value = false;
+        }
+    }
+
+    /** Completa las vistas previas que se estaban generando sin mover la lista. */
+    async function updateThumbnails(signal) {
+        const params = new URLSearchParams(parameters());
+        for (const asset of assets.value.filter((item) => item.thumbnail_pending).slice(0, 50)) params.append('ids[]', asset.id);
+        params.set('limit', '50');
+        const { media } = await studioRequest('GET', url() + '?' + params, undefined, { signal });
+        const fresh = new Map(media.map((item) => [item.id, item]));
+        for (const asset of assets.value) {
+            const { thumbnail_url, resource_thumbnail_url, thumbnail_pending } = fresh.get(asset.id) ?? asset;
+            Object.assign(asset, { thumbnail_url, resource_thumbnail_url, thumbnail_pending });
         }
     }
 
@@ -63,6 +80,7 @@ export function useResourcePage(url, parameters, initial = {}, received = () => 
         error,
         refresh: (retain = false, added) => load(false, retain, added),
         more: () => load(true),
+        updateThumbnails,
         search: () => {
             currentQuery = null;
             clearTimeout(timer);

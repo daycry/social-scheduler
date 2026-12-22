@@ -1,5 +1,6 @@
 <script setup>
 import FlashBanner from '@/Components/FlashBanner.vue';
+import { actionError } from '@/Composables/serverErrors';
 import BrandLogo from '@/Components/BrandLogo.vue';
 import GlobalActions from '@/Components/GlobalActions.vue';
 import { usePage } from '@inertiajs/vue3';
@@ -30,6 +31,14 @@ const page = usePage();
         </header>
 
         <main id="contenido" class="mx-auto max-w-7xl px-3 py-6 sm:px-6">
+            <!-- Fijo al desplazarse: la acción rechazada puede estar muy abajo en la página. -->
+            <FlashBanner
+                :error="actionError"
+                dismissible-error
+                class="sticky top-16 z-30 mb-4"
+                data-testid="action-error"
+                @dismiss="actionError = ''"
+            />
             <FlashBanner
                 :success="page.flash?.success ?? page.props.flash?.success"
                 :error="page.flash?.error ?? page.props.flash?.error"

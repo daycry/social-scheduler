@@ -23,7 +23,7 @@ final class ResourceBatch
     {
         Ownership::assert($brand, $user);
         $key = 'resource-batch:'.$user->id;
-        if ($data['operation'] !== 'compose' && RateLimiter::hit($key, 60) > 10) {
+        if ($data['operation'] !== 'compose' && RateLimiter::hit($key, 60) > 30) {
             $seconds = max(1, RateLimiter::availableIn($key));
             abort(429, "Espera {$seconds} s antes de enviar otro lote.", ['Retry-After' => $seconds]);
         }
@@ -94,8 +94,14 @@ final class ResourceBatch
 
     private function apply(User $user, Brand $brand, string $id, array $data, array $protectedAssets): void
     {
-        if (in_array($data['operation'], ['move', 'unlink'], true)) {
-            $this->library->change($user, $brand, ['action' => $data['operation'] === 'move' ? 'move_media' : 'unlink', 'media_id' => $id, 'parent_id' => $data['parent_id'] ?? null]);
+        $action = ['move' => 'move_media', 'attach' => 'attach', 'unlink' => 'unlink'][$data['operation']] ?? null;
+        if ($action !== null) {
+            $this->library->change($user, $brand, ['action' => $action, 'media_id' => $id, 'parent_id' => $data['parent_id'] ?? null]);
+
+            return;
+        }
+        if ($data['operation'] === 'delete' && ($data['scope'] ?? 'folder') === 'unclassified') {
+            $this->uploads->delete($this->library->unclassified($user, $id), protectedAssets: $protectedAssets);
 
             return;
         }

@@ -8,6 +8,7 @@ use App\Services\JobFailureNotifier;
 use App\Services\Media\RemoteMediaImporter;
 use App\Services\Media\RemotePass;
 use App\Services\Media\RemoteSource;
+use App\Services\Media\ResourceLibrary;
 use App\Services\Media\UrlGuard;
 use App\Services\Media\UrlSource;
 use App\Services\Media\ValidatedUrl;
@@ -469,16 +470,17 @@ test('ImportRemoteMedia (revision): la reanudacion de un asset ya renombrado no 
     expect(Storage::disk('local')->allFiles('media'))->toBe(['media/'.$this->user->id.'/ya.jpg']);
 });
 
-test('ImportRemoteMedia (revision): si finalize() revienta, el fichero vuelve a su nombre de parcial y el path en base de datos no cambia', function () {
+test('ImportRemoteMedia (revision): si la comprobacion final revienta, el fichero vuelve a su nombre de parcial y el path en base de datos no cambia', function () {
     $body = importJpeg(80, 60);
     Http::fake(['cdn.example.com/*' => Http::response($body, 200, jpegHeaders(strlen($body)))]);
     $uploads = Mockery::mock(MediaUploadService::class)->makePartial();
-    $uploads->shouldReceive('finalize')->andThrow(new RuntimeException('ffprobe se colgo'));
+    $uploads->shouldReceive('inspectUploadedObject')->andThrow(new RuntimeException('ffprobe se colgo'));
     $importer = new RemoteMediaImporter(
         app(MediaStorage::class),
         $uploads,
         app(JobFailureNotifier::class),
         app(CanvaStudioResources::class),
+        app(ResourceLibrary::class),
     );
     $source = new UrlSource(app(SafeRemoteFetcher::class), 'https://cdn.example.com/a.jpg');
     $asset = app(MediaUploadService::class)->beginImport($this->user, 'url', $source->reference(), $source->name());

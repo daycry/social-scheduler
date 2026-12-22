@@ -127,7 +127,7 @@ onBeforeUnmount(() => { disposed = true; generation++; requests.forEach(controll
                         v-model="uploadName"
                         class="field mt-1"
                         maxlength="255"
-                        placeholder="Nombre para tu biblioteca"
+                        placeholder="Nombre de la tipografía"
                 /></label>
                 <input
                     ref="fileInput"

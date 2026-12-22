@@ -17,16 +17,22 @@ El aviso de la página confirma la creación y la revocación de una API key. Al
 | Auditoría | `app/Services/AuditLog.php`, tabla `audit_logs` |
 
 ```php
-Mcp::web('/mcp', SchedulerServer::class)->middleware(['auth:sanctum', 'throttle:mcp']);
+Mcp::web('/mcp', SchedulerServer::class)->middleware(['auth:sanctum', 'verified.api', 'throttle:mcp']);
 ```
 
 ## Autenticación
 
-El Bearer es una API key personal con prefijo `msk_`, creada a mano en **API keys** o emitida por el flujo OAuth de la sección siguiente. Sanctum corre con `guard=[]`: una sesión web **no** autentica `/mcp`. La key se muestra una sola vez al crearla; en la base solo queda el hash. Caduca a los 365 días por defecto (`MCP_KEY_DEFAULT_DAYS`) con tope de 730 (`MCP_KEY_MAX_DAYS`). Crear y revocar quedan en `audit_logs` sin el secreto.
+El Bearer es una API key personal con prefijo `msk_`, creada a mano en **API keys** o emitida por el flujo OAuth de la sección siguiente. Sanctum corre con `guard=[]`: una sesión web **no** autentica `/mcp`. La key se muestra una sola vez al crearla; en la base solo queda el hash. Caduca a los 365 días por defecto (`MCP_KEY_DEFAULT_DAYS`) con tope de 730 (`MCP_KEY_MAX_DAYS`). Crear y revocar quedan en `audit_logs` sin el secreto. Restablecer la contraseña por correo revoca todas las keys, los tokens OAuth y los códigos sin canjear; cambiarla desde el perfil solo lo hace si se marca la casilla (`App\Services\Auth\PasswordChange`).
+
+**Identidad confirmada.** Crear una key y autorizar un cliente OAuth exigen haber confirmado la identidad en las últimas 3 h (`password.confirm`, `AUTH_PASSWORD_TIMEOUT`): una sesión abierta en un equipo ajeno no se convierte en un acceso de un año. **API keys** lo pide antes de enseñar el formulario. En `/oauth/authorize`, tras confirmar se vuelve a la misma petición con todos sus parámetros. Revocar no lo pide. Se confirma con la contraseña, con una passkey de la cuenta o volviendo a pasar por un Google o Facebook ya vinculado; otra cuenta del proveedor no vale.
 
 El flash temporal de la key creada se cifra explícitamente antes de persistirlo en la sesión, también con `SESSION_ENCRYPT=false`. Solo se descifra para mostrar `newKey`; un flash antiguo o manipulado se descarta. Las regresiones usan el handler de sesiones de BD y comprueban que el bearer no aparece en el payload decodificado, se muestra una vez y conserva la revocación.
 
-Límites: `throttle:mcp-ip` (120/min, antes de auth, frena la adivinación de keys) y `throttle:mcp` (60/min por key).
+La cuenta de la key debe tener el correo verificado: si no lo tiene (o cambia de dirección y aún no la ha verificado), `/mcp` y `api/v1` responden 403 en JSON con el motivo (`RequireVerifiedEmail`, alias `verified.api`).
+
+Límites: `throttle:mcp-ip` (120/min, antes de auth, frena la adivinación de keys) y `throttle:mcp` (60/min por key). Algunas acciones tienen además su propio cupo por usuario, el mismo que en la web y la API (`ServiceThrottle`): publicar ahora y responder comentarios (30/min), compartir un diseño y crear un enlace (10/min), y subir tipografías (20/min).
+
+El cuerpo de `/mcp` y de los datasets no se lee al capturar la petición (`App\Http\IncomingRequest`, usado en `public/index.php`): `LimitStudioDatasetPayload` lo lee después del límite por IP, acotado, y solo si llega un Bearer (en las rutas web de datasets, la cookie de sesión); sin él se rechaza sin leerlo, y un `Content-Length` mayor que el máximo da 413.
 
 ## Autorización OAuth 2.1 (sin API key)
 
@@ -37,7 +43,7 @@ Además de las API keys, la app es un servidor de autorización OAuth 2.1 propio
 | Metadatos del recurso protegido (RFC 9728) | `GET /.well-known/oauth-protected-resource` y `/.well-known/oauth-protected-resource/mcp` |
 | Metadatos del servidor de autorización (RFC 8414) | `GET /.well-known/oauth-authorization-server` (y `/mcp`) |
 | Registro dinámico de clientes (RFC 7591) | `POST /oauth/register` (10/h por IP y tope global de 200/h, `MCP_OAUTH_REGISTER_GLOBAL_PER_HOUR`) |
-| Consentimiento | `GET/POST /oauth/authorize` (tras iniciar sesión, 2FA incluido) |
+| Consentimiento | `GET/POST /oauth/authorize` (tras iniciar sesión, 2FA incluido, y con la identidad confirmada) |
 | Canje del código | `POST /oauth/token` (30/min por IP) |
 
 - Solo `authorization_code` con PKCE `S256`, clientes públicos (`token_endpoint_auth_method=none`) y sin refresh token. La redirección debe ser loopback (`localhost`, `127.0.0.1`, `[::1]`), un callback de Claude o un prefijo `https://` de `MCP_OAUTH_REDIRECT_ALLOWED`.
@@ -49,6 +55,8 @@ Además de las API keys, la app es un servidor de autorización OAuth 2.1 propio
 ## Conectar un cliente
 
 Sustituye `<APP_URL>` por la URL pública de la app **con esquema**, p. ej. `https://midominio.com` (así, `<APP_URL>/mcp` es `https://midominio.com/mcp`).
+
+Los clientes guardan en caché los esquemas de las herramientas: si una versión nueva cambia sus parámetros, reconecta el conector y reinicia la sesión.
 
 > **Estado de verificación:** Codex CLI 0.162.1, Claude Code 2.1.314 y OpenCode 2.0.18 completaron OAuth y una llamada real a `list_brands` cada uno el 2026-10-31 (M-03, M-05 y M-06). OpenCode utiliza su servicio local y el acceso ChatGPT autorizado por el usuario. Desktop sigue pendiente (T-11; M-04). El [registro del smoke](../roadmap/2026-10-22-social-login-mcp-oauth/testing/smoke-ca29.md) conserva callbacks, incidencias y evidencia saneada. Los tres flujos iniciales usan DCR sin CIMD ni refresh; no se ha probado la renovación posterior. Pest y Playwright prueban además el flujo del servidor.
 
@@ -189,7 +197,7 @@ Marca por nombre: las herramientas que piden una marca (`create_post`, `list_acc
 
 `publish_post_now` (`post_id`, ability `posts:write`) publica ya un borrador o una publicación programada: valida como al programar (sin exigir fecha futura), pone la fecha del servidor y encola tras el commit con las mismas defensas contra el doble despacho que la web (ver [publicación](publicacion.md)). Una publicación en vuelo o publicada se rechaza con el mismo error que `update_post`; una de otro usuario responde como inexistente. También `create_post` y `update_post` aceptan `publish_now: true` (sin `scheduled_at`).
 
-`import_media_from_url` (`url`, ability `media:write`) importa una imagen (JPG, PNG o WebP) o un vídeo (MP4 o MOV) desde una URL pública y devuelve el asset en estado `pendiente` con su progreso (`bytes` y `total`). Usa la misma guardia SSRF que la web (`UrlGuard`): solo `http`/`https` en los puertos 80 y 443, sin credenciales, y se rechazan las direcciones internas, de bucle, de metadatos y las redirecciones hacia ellas. La descarga ocurre en segundo plano (cola `media`); `list_media` (`media:read`) acepta `status` (`listo` por defecto, `pendiente`, `invalido` o `todos`): con `status=pendiente` el agente ve el progreso (`bytes` y `total`) de la importación y con `status=invalido` el motivo del fallo (`error`, p. ej. «El servidor remoto respondió 404.»); solo la media `listo` se puede usar en `create_post`/`update_post`. Esto cubre la consulta de progreso sin añadir una herramienta, así que el recuento no sube por esto. Máximo 3 importaciones en curso por usuario.
+`import_media_from_url` (`url`, `brand_id?`, `folder_id?`, ability `media:write`) importa una imagen (JPG, PNG o WebP) o un vídeo (MP4 o MOV) desde una URL pública y devuelve el asset en estado `pendiente` con su progreso (`bytes` y `total`). Usa la misma guardia SSRF que la web (`UrlGuard`): solo `http`/`https` en los puertos 80 y 443, sin credenciales, y se rechazan las direcciones internas, de bucle, de metadatos y las redirecciones hacia ellas. La descarga ocurre en segundo plano (cola `media`); `list_media` (`media:read`) acepta `status` (`listo` por defecto, `pendiente`, `invalido` o `todos`): con `status=pendiente` el agente ve el progreso (`bytes` y `total`) de la importación y con `status=invalido` el motivo del fallo (`error`, p. ej. «El servidor remoto respondió 404.»); solo la media `listo` se puede usar en `create_post`/`update_post`. Esto cubre la consulta de progreso sin añadir una herramienta, así que el recuento no sube por esto. Máximo 3 importaciones en curso por usuario. Con `brand_id` (exige además `resources:write`) el archivo queda en los Recursos de esa marca al terminar: en la carpeta `folder_id` o, sin ella, en la raíz. Una marca o carpeta ajena o inexistente responde 404 y una carpeta sin marca no pasa la validación.
 
 `get_calendar` devuelve además `marketing_dates` (fechas señaladas del rango, `{date, name}`) y `marketing_dates_hidden`; si el usuario las ha ocultado en el calendario, llegan vacías (T-90). Vistas del calendario (C-03a): `list_calendar_views` (ability `posts:read`, sin parámetros) devuelve las vistas guardadas del usuario (`id`, `name`, `filters`, `is_default`, `brand_name`). `get_calendar` acepta en `view` o bien `week|month|list` o bien el id de una vista guardada: con el id se aplican sus filtros (marca, red, estado y vista; mandan sobre los demás filtros) y la fecha se conserva, igual que en la web. Una vista de otro usuario responde como inexistente; cualquier otro valor da error.
 

@@ -1,6 +1,6 @@
 # Despliegue: HestiaCP, systemd y almacenamiento de media
 
-Fuente de verdad operativa: `deploy/hestia/README.md` y `deploy/systemd/README.md`. Esta página resume y enlaza. Todo lo marcado **[VPS]** requiere acceso root y sigue pendiente (M-04).
+Fuente de verdad operativa: `deploy/hestia/README.md` y `deploy/systemd/README.md`. Esta página resume y enlaza. Lo marcado **[VPS]** requiere acceso al servidor; lo ya comprobado allí consta en [su estado de verificación](../../deploy/hestia/README.md#estado-de-verificacion).
 
 ## Pantalla de estado del sistema
 
@@ -38,7 +38,7 @@ Con la URL de ngrok de desarrollo ya registrada, añade estas **sin quitar** las
 
 ## Requisitos del servidor
 
-- HestiaCP con Nginx + PHP-FPM 8.4/8.5 y MariaDB >= 10.6 / MySQL >= 8.0 (`SKIP LOCKED` para varios workers).
+- HestiaCP con Nginx + PHP-FPM 8.5 y MariaDB >= 10.6 / MySQL >= 8.0 (`SKIP LOCKED` para varios workers).
 - Extensiones PHP: `mbstring intl pdo_mysql bcmath gd curl xml zip` y, para las passkeys, `openssl` y `sodium` (ver [Seguridad de cuenta](#seguridad-de-cuenta-2fa-y-passkeys)). Composer 2 y Node 22. En el PHP de **consola**, `pcntl` sin desactivar (lo necesita `queue:work`; ver [Cron y workers](#cron-y-workers)).
 - `ffprobe` en el PATH de PHP-FPM y de los workers (`FFPROBE_BINARY`). `ffmpeg` (`FFMPEG_BINARY`) es **recomendado**: recomprime con poca memoria las fotos de más de 2 MB para Bluesky; sin él se usa GD, que carga la imagen entera.
 - **Runtime del Estudio** (render, quitar fondo y MP4/GIF; detalle en la [guía del estudio](../guias/estudio-api-mcp.md) y en [Estudio](estudio.md)):
@@ -51,14 +51,14 @@ Con la URL de ngrok de desarrollo ya registrada, añade estas **sin quitar** las
 ## Pasos
 
 1. Crea el dominio, TLS y BD con `v-add-web-domain`, `v-add-letsencrypt-domain` y `v-add-database`. Tras clonar en `app/` en el paso 3, fija `app/public/` como docroot con el [paso 2.1 de la guía de Hestia](../../deploy/hestia/README.md#21-plantilla-laravel). En un VPS existente, comprueba qué directorio contiene `artisan` y que el docroot efectivo corresponde a su subdirectorio `public/`. La comprobación del VPS está pendiente de M-06.
-2. Ajustes de Nginx (`deploy/hestia/nginx-overrides.conf`) y PHP-FPM (`upload_max_filesize=512M`, `post_max_size=512M`, `memory_limit=256M`, `max_execution_time=300`; con media local las subidas pasan por PHP).
+2. Ajustes de Nginx (`deploy/hestia/nginx-overrides.conf`, con `<BACKEND_PHP>` sustituido) y PHP-FPM (`upload_max_filesize=512M`, `post_max_size=512M`, `memory_limit=256M`, `max_execution_time=300`; con media local las subidas pasan por PHP).
 3. Primera instalación: clona el repositorio en el directorio del checkout elegido en el paso 1. Desde allí ejecuta `cp .env.production.example .env`, `chmod 600 .env`, `composer install --no-dev`, `php artisan key:generate` y `php artisan migrate --force`.
 4. Configura el scheduler y los workers. Usa cinco tareas en el cron de Hestia o deja solo el scheduler en cron y ejecuta los workers en systemd. Ambas opciones requieren la unidad `scheduler-studio` con la configuración por defecto. Consulta [Cron y workers](#cron-y-workers).
 5. Comprobar que procesan: `app:queue-probe` y `app:health`.
 6. Despliegues repetibles: `bash deploy/hestia/deploy.sh` (`--dry-run` lista pasos).
 7. Primer usuario por consola (el registro público está cerrado): ver [Primer usuario](#primer-usuario).
 
-`deploy.sh` ejecuta: fetch → comprobación de CI → compilar aparte (composer, `npm ci && npm run build`; exige `public/build/manifest.json`) → `artisan down` → volcado previo → código y cambio de vendor, build y `node_modules` (lo usa el render del Estudio en tiempo de ejecución) → migrate → caches → `queue:restart` → `up` → reinicio de `WORKER_UNITS` → smoke con `app:health --skip-scheduler`. Si falla antes de cambiar el código, la app vuelve a subir; si falla después, se queda en mantenimiento.
+`deploy.sh` ejecuta: fetch → comprobación de CI → compilar aparte (composer, `npm ci && npm run build`; exige `public/build/manifest.json`) → instalar y abrir Chromium → mantenimiento → `queue:restart` y espera a los trabajos en curso → volcado previo → código y cambio de vendor, build y `node_modules` (lo usa el render del Estudio en tiempo de ejecución) → migrate → caches → `queue:restart` → `up` → reinicio de `WORKER_UNITS` → smoke con `app:health --skip-scheduler`. Si falla antes de cambiar el código, la app vuelve a subir; si falla después, se queda en mantenimiento.
 
 ## Cambios incompatibles de API y MCP (`audit-hardening`, T-28/T-29)
 
@@ -87,6 +87,7 @@ Si una migración nueva lleva un prefijo anterior al de una dependencia históri
 
 - **Colas y límites (T-49).** Activa el worker de `studio-render` antes de desplegar. Redis usa un `retry_after` mínimo de 180 s y los grupos de límites de ritmo se ajustan en `config/rate_limits.php` con los valores anteriores.
 - `LINKEDIN_RECONNECT_NOTICE_DAYS` desaparece; usa `SOCIAL_EXPIRY_NOTICE_DAYS` (días de antelación separados por comas, por defecto `7,1`; vale para todas las redes con caducidad conocida) y, si quieres otra hora, `SOCIAL_EXPIRY_NOTICE_AT`. Hay que ejecutar `php artisan migrate` (nueva columna `users.notify_by_mail`) y la tarea programada `connections:notify-expiry` ya va en el scheduler.
+- **Descargas del Estudio (N-RE-25).** Migración nueva `2026_12_21_110000_add_file_expired_at_to_studio_design_exports` (`ready_at` y `file_expired_at`, reversible; `ready_at` de las exportaciones listas toma su `updated_at`). La primera ejecución de `studio:prune-exports` (04:20) borra los ficheros de las exportaciones con más de `STUDIO_EXPORT_FILES_DAYS` días (30) que se puedan recuperar desde Recursos o exportando de nuevo. Fija otro valor en `.env` antes de desplegar para conservarlos más tiempo, o `0` para no borrarlos.
 - **Miniaturas del estudio (T-35).** Migración nueva `2026_12_24_090000_add_thumbnail_to_studio_designs` (dos columnas, reversible): ejecuta `php artisan migrate`. El listado encola `RenderStudioThumbnail` en la cola `studio`, con su worker y Chromium; `STUDIO_THUMBNAILS=false` desactiva las miniaturas si el servidor no tiene Chromium. La exportación a PPTX (`format: "pptx"`) usa `studio-render` y no necesita `ext-zip`. No hay cambios incompatibles.
 
 ## Primer usuario
@@ -135,8 +136,8 @@ En **Hestia → usuario → CRON → Añadir tarea**, configura cinco tareas. Su
 **Antes de crear los workers: `pcntl` en el PHP de consola.** `queue:work` usa `pcntl_signal` para cortar un job colgado (`--timeout`) y pararse limpio. Hestia lo deja en `disable_functions`, y el worker falla con `Call to undefined function Illuminate\Queue\pcntl_signal()`. Se habilita **solo en el PHP de consola** (`cli`), no en el de la web (PHP-FPM), como root:
 
 ```bash
-php --ini | grep "Loaded Configuration"                          # p. ej. /etc/php/8.4/cli/php.ini
-sed -i -E '/^disable_functions/ s/pcntl_[a-z_]+,?//g' /etc/php/8.4/cli/php.ini
+php --ini | grep "Loaded Configuration"                          # p. ej. /etc/php/8.5/cli/php.ini
+sed -i -E '/^disable_functions/ s/pcntl_[a-z_]+,?//g' /etc/php/8.5/cli/php.ini
 php -r 'var_dump(function_exists("pcntl_signal"));'              # bool(true)
 ```
 
@@ -211,7 +212,7 @@ systemd-analyze verify /etc/systemd/system/scheduler-studio.service
 sudo systemctl daemon-reload && sudo systemctl enable --now scheduler-studio
 ```
 
-La unidad ejecuta `queue:work database --queue=studio --tries=1 --timeout=120`, con `MemoryMax=3G`, `OOMPolicy=kill`, `KillMode=control-group` y `Delegate=yes`. Está **preparada y sin instalar** en el VPS (CS-M-07 en [pendientes manuales](../referencia/pendientes-manuales.md)). Detalle y requisitos en `deploy/systemd/README.md`.
+La unidad ejecuta `queue:work database --queue=studio --tries=1 --timeout=120`, con `MemoryMax=3G`, `OOMPolicy=kill`, `KillMode=control-group` y `Delegate=yes`. Está instalada en el VPS desde el 2026-12-03. Detalle y requisitos en `deploy/systemd/README.md`.
 
 Si omites la unidad, quita `studio` de `QUEUE_NAMES` y fija `STUDIO_THUMBNAILS=false`. El scheduler deja de sondear esa cola y el listado deja de generar miniaturas. Las exportaciones MP4/GIF que se soliciten quedarán en cola y los trabajos ya pendientes podrán generar avisos de salud.
 
@@ -283,7 +284,7 @@ Si sigue en «no disponible», en este orden:
 
 ## Despliegue sin parada larga
 
-Detalle en [`deploy/hestia/README.md`](../../deploy/hestia/README.md#6-despliegue-repetible-un-comando). `deploy.sh` comprueba con `gh` que el commit tiene el check `tests` en verde (`--force-unverified` para saltarlo), **compila en una carpeta aparte antes de `artisan down`**, hace el volcado previo (`backup.sh --db-only`), intercambia `vendor` y `public/build` con `mv` y migra; solo `down` -> `up` es mantenimiento. `deploy.sh rollback` (ensayable con `--dry-run`) vuelve a la revisión, `vendor` y build anteriores; la BD se restaura a mano desde el volcado previo.
+Detalle en [`deploy/hestia/README.md`](../../deploy/hestia/README.md#6-despliegue-repetible-un-comando). `deploy.sh` comprueba con `gh` que el commit tiene el check `tests` en verde (`--force-unverified` para saltarlo), **compila en una carpeta aparte antes del mantenimiento**, espera a los trabajos en curso, hace el volcado previo (`backup.sh --db-only`), intercambia `vendor`, `public/build` y `node_modules` con `mv` y migra; solo `down` -> `up` es mantenimiento. `deploy.sh rollback` (ensayable con `--dry-run`) vuelve a la revisión, `vendor`, build y `node_modules` anteriores; la BD se restaura a mano desde el volcado previo.
 
 Para volver a una revisión anterior a T-108, pon primero la aplicación en mantenimiento y revierte `database/migrations/2026_11_17_185100_separate_media_and_design_ai_abilities.php` con `php artisan migrate:rollback --path=database/migrations/2026_11_17_185100_separate_media_and_design_ai_abilities.php --force` mientras el archivo todavía esté disponible y pertenezca al último lote. Comprueba que salió del historial del lote antes de revertir el código. Consulta la [migración de permisos](mcp.md#actualizar-permisos-de-claves-y-oauth-t-108).
 
@@ -294,8 +295,8 @@ T-104 añade la tabla `studio_ai_deleted_brand_usage`. Ejecuta las migraciones a
 La CI estuvo 6 días en rojo en `main` sin verse (A-02). Guía: [`deploy/github/README.md`](../../deploy/github/README.md).
 
 - `bash deploy/github/protect-main.sh` (lo ejecuta el usuario con permisos de administrador; `--dry-run` primero) deja `main` con PR obligatoria (también para administradores: `ENFORCE_ADMINS=true`; para un hotfix, `ENFORCE_ADMINS=false` o `--revert`), check requerido `tests` (se muestra como `CI / tests`: workflow `CI`, job agregador `tests`) y rama al día. Es idempotente, imprime lo que va a hacer y pide confirmación explícita; `--revert` la quita.
-- **Estructura de la CI (T-15).** `.github/workflows/ci.yml` corre solo en `pull_request` y en `push` a `main` (una ejecución por commit), con `concurrency` por rama/PR (cancela las obsoletas; en `main` no cancela) y `timeout-minutes` en cada job. Jobs en paralelo: `php` (Pint y Pest; caché de `vendor` por `composer.lock`), `node` (`npm run test:unit`, sin navegador, y `npm run build`), `node-browser` (`npm run test:browser` con Chromium cacheado), `typecheck` (`npm run typecheck`), `studio-runtime` (todos los `tests/studio_runtime/test_*.py`; los de cgroup, `test_av_linux.py`, se omiten solos porque exigen `STUDIO_AV_CGROUP_TEST=1` en un cgroup delegado), `openapi` (`@redocly/cli@2.77.0 lint --extends minimal` sobre `docs/api/openapi.yaml`), `audit` (`composer audit --locked` y `npm audit --omit=dev`) y el agregador **`tests`** (el check requerido). Fuera de la CI: `ledger-lint` (vive en el plugin de agentes, no en el repo). `.github/workflows/nightly.yml` (cron 02:17 UTC y `workflow_dispatch`) ejecuta el E2E en 4 shards con `--shard` y sube como artefacto `storage/framework/testing/t43/` si falla. Detalle en [`docs/guias/testing.md`](../guias/testing.md).
-- `.github/workflows/ci-failure-notify.yml` abre una issue «CI en rojo en main» cuando `CI` falla en un push a `main` y la cierra al volver a verde.
+- **Estructura de la CI (T-15).** `.github/workflows/ci.yml` corre solo en `pull_request` y en `push` a `main` (una ejecución por commit), con `concurrency` por rama/PR (cancela las obsoletas; en `main` no cancela) y `timeout-minutes` en cada job. Jobs en paralelo: `changes` (en una PR solo de documentación se omiten los demás), `pint` (formato de PHP), `php` (Pest en paralelo; caché de `vendor` por `composer.lock`), `node` (`npm run test:unit`, sin navegador, y `npm run build`), `node-browser` (`npm run test:browser` con Chromium cacheado), `typecheck` (`npm run typecheck`), `studio-runtime` (todos los `tests/studio_runtime/test_*.py`; los de cgroup, `test_av_linux.py`, se omiten solos porque exigen `STUDIO_AV_CGROUP_TEST=1` en un cgroup delegado), `openapi` (`@redocly/cli@2.77.0 lint --extends minimal` sobre `docs/api/openapi.yaml`), `migrations-mysql` (las migraciones sobre MySQL 8.0), `audit` (`composer audit --locked` y `npm audit --omit=dev`, también en las PR de documentación) y el agregador **`tests`** (el check requerido). Fuera de la CI: `ledger-lint` (vive en el plugin de agentes, no en el repo). `.github/workflows/nightly.yml` (cron 02:17 UTC y `workflow_dispatch`) ejecuta el E2E en 4 shards con `--shard` y sube como artefacto `storage/framework/testing/t43/` si falla. Detalle en [`docs/guias/testing.md`](../guias/testing.md).
+- `.github/workflows/ci-failure-notify.yml` abre una issue «CI en rojo en main» cuando `CI` falla en un push a `main`, y «Nightly E2E en rojo en main» cuando falla la ejecución programada del nocturno. Las cierra al volver a verde.
 - `deploy.sh` se niega a desplegar un commit sin CI verde (`--force-unverified` lo salta de forma explícita).
 
 ## Copias de seguridad
@@ -304,8 +305,8 @@ Guía completa (configuración, rotación, restauración y `APP_KEY`): [`deploy/
 
 - **Qué se respalda:** `mysqldump` de la BD y `storage/app` (media y adjuntos con disco local), comprimidos y cifrados (AES-256, PBKDF2 600000 iteraciones, con HMAC verificado en la restauración) con una frase guardada fuera del repo. El `.env` y la `APP_KEY` **no** van en el respaldo: guárdalos en un gestor de secretos; sin la misma `APP_KEY`, los tokens y secretos 2FA restaurados son ilegibles.
 - **Destino externo (`BACKUP_DEST`):** ruta montada, `usuario@host:ruta` (rsync) o `rclone:remoto:ruta` (R2/S3). Cron diario del usuario del dominio con `bash deploy/backup/backup.sh`.
-- **Rotación:** máximo de 14 días locales desde la creación de cada copia (`BACKUP_KEEP_DAYS`; borra lo que supera N-1 días en minutos); en remoto, regla de ciclo de vida del bucket (el script no borra en remoto).
-- **Restaurar:** `deploy/backup/restore.sh --db … --media …` sobre una BD vacía, con confirmación explícita; ensayado con una BD de prueba (`BackupVerifyTest`). La prueba contra MySQL real y el destino externo siguen pendientes (M-04).
+- **Rotación:** máximo de 14 días locales desde la creación de cada copia (`BACKUP_KEEP_DAYS`; borra lo que supera N-1 días en minutos), salvo la última copia completa, que se conserva hasta que otra la sustituye; en remoto, regla de ciclo de vida del bucket (el script no borra en remoto).
+- **Restaurar:** `deploy/backup/restore.sh --db … --media …` sobre una BD vacía (`--force` la vacía antes), con confirmación explícita; si es la BD de la app, la pone en mantenimiento y la deja así; ensayado con una BD de prueba (`BackupVerifyTest`). La prueba contra MySQL real y el destino externo siguen pendientes (M-04).
 - **Frescura:** `php artisan app:backup-verify` (exit 1 con más de 26 h, `BACKUP_MAX_AGE_HOURS`) y, con `BACKUP_HEALTH=true`, el check `backup` de `app:health` (solo WARN).
 - `deploy.sh` reutiliza `backup.sh --db-only` antes de `migrate` (ver [Despliegue sin parada larga](../../deploy/hestia/README.md#6-despliegue-repetible-un-comando)).
 
@@ -365,7 +366,7 @@ Nunca pongas `MEDIA_DISK=public`: toda la media (también la no publicada y los 
 
 ### Requisitos con disco local
 
-- **Tamaño de subida.** El fichero pasa por Nginx y PHP-FPM: sube a la vez `client_max_body_size` (Nginx, `nginx-overrides.conf`, 512m) y `upload_max_filesize`/`post_max_size` (PHP del dominio en Hestia, 512M), y `max_execution_time=300` para vídeos grandes.
+- **Tamaño de subida.** El fichero pasa por Nginx y PHP-FPM: sube a la vez `client_max_body_size` de su ubicación (Nginx, `nginx-overrides.conf`, 512m; ver [tamaños por ubicación](../../deploy/hestia/README.md#tamaño-del-cuerpo-por-ubicación)) y `upload_max_filesize`/`post_max_size` (PHP del dominio en Hestia, 512M), y `max_execution_time=300` para vídeos grandes. La aplicación rechaza antes lo que no cabe: `MEDIA_MAX_VIDEO_BYTES` vale 512 MiB con este disco; si subes los límites del servidor, súbelo también.
 - **IA («Adaptar a cada red»).** La petición espera al proveedor dentro de la petición web: Nginx la corta a los 60 s (`fastcgi_read_timeout` por defecto; `nginx-overrides.conf` no lo cambia). Por eso `AI_ASSISTANT_ADAPT_MAX_TIMEOUT` vale 50 s por defecto y la config nunca lo deja pasar de 55; si subes `fastcgi_read_timeout`, sube también ese tope con cuidado.
 - **Cloudflare (plan gratuito) corta las peticiones de más de 100 MB.** Con el proxy activo, un vídeo de más de 100 MB falla al subirlo. Para vídeos mayores: subir sin proxy (nube gris) o pasar a R2, que sube directo sin atravesar Cloudflare.
 - **Cloudflare no debe cachear ni retar `/storage/*`**: Meta y Google descargan la media de ahí. Va en la misma regla de *Bypass* y de omisión del WAF que `/mcp` y `/oauth/*` (ver [Cloudflare delante](#cloudflare-delante)).
@@ -380,6 +381,11 @@ php artisan tinker --execute='echo config("filesystems.media");'   # local
 ```
 
 Sube una imagen desde el compositor y comprueba que aparece en `storage/app/private/media/<usuario>/`.
+
+## Ficheros del servidor que no están en git
+
+- `public/tiktok*.txt`: verificación de la URL en TikTok. No se borra: sin él, TikTok deja de aceptar el dominio.
+- `.env`: tras editarlo, `php8.5 artisan config:cache && php8.5 artisan queue:restart`. Sin `config:cache` el cambio no se aplica.
 
 ## TikTok: media pública
 
@@ -566,12 +572,12 @@ El comando solo desactiva el 2FA (no cambia la contraseña ni las API keys del M
 | Elemento | Estado |
 |---|---|
 | `deploy.sh --dry-run`, `app:health`, `app:queue-probe` | verificado en local |
-| Dominio/TLS/BD/cron/Nginx en Hestia | pendiente (M-04) |
+| Dominio/TLS/BD/cron/Nginx en Hestia | verificado en el VPS (2026-12-03) |
 | `sodium` en el PHP de Hestia, RP ID/orígenes y passkey real en producción | pendiente (M-04 de seguridad de cuenta) |
 | `sodium` en el PHP local | verificado (`php -m`) |
 | `Authorization` y `/.well-known/oauth-*` en Nginx/Hestia (el `curl` de arriba) | pendiente (M-07 del plan de pruebas de login social y OAuth) |
 | Redirect URIs y login real con Google y Facebook | pendiente (M-01 y M-02 del mismo plan) |
 | Redirect URIs, OAuth y publicación real en Threads, LinkedIn, Pinterest y Canva | pendiente (P3-M-02 y CS-M-01..03); solo probado con simulaciones |
-| Worker `studio`, Chromium/Playwright, Python con modelo de fondos y cgroupv2 en el VPS | pendiente (CS-M-07, CS-M-08) |
+| Worker `studio`, Chromium/Playwright, Python con modelo de fondos y cgroupv2 en el VPS | verificado en el VPS (2026-12-03): `app:health` → `native OK` |
 | `systemd-analyze verify` y reinicio del worker | pendiente (VPS) |
 | Disco `r2` contra Cloudflare R2 real | pendiente (credenciales) |

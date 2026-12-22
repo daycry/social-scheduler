@@ -40,6 +40,8 @@ Schedule::command('queue:prune-failed --hours=720')->daily();
 
 // Limpia subidas de media abandonadas (pendientes/invalidas) y aborta sus multiparts abiertos (T-17).
 Schedule::command('app:media-prune')->hourly()->name('media-prune')->withoutOverlapping();
+// Recupera las miniaturas que no llegaron a generarse; un archivo que falla se repite cada seis horas.
+Schedule::command('media:thumbnails --cooldown=360')->everyTenMinutes()->name('media-thumbnails')->withoutOverlapping();
 
 // Bounded private Studio recovery; native work stays on its dedicated queue.
 Schedule::command('studio:recover --limit=25')->everyMinute()->name('studio-av-recovery')->withoutOverlapping(2);
@@ -65,6 +67,9 @@ Schedule::call(fn () => RefreshPostMetrics::dispatchDue())->cron('15 */6 * * *')
 
 // Informes (M-9): expira los atascados y purga ficheros/filas pasada la retencion (reports.retention_days).
 Schedule::command('reports:prune')->dailyAt('04:10')->name('reports-prune')->withoutOverlapping();
+
+// Estudio: borra los ficheros de descarga caducados (studio.export.files_days) y las carpetas de trabajo sin dueño.
+Schedule::command('studio:prune-exports')->dailyAt('04:20')->name('studio-prune-exports')->withoutOverlapping();
 
 // Informes programados (T-21): cada hora encola los envios por email (semanal/mensual) cuya fecha ya paso. Cola `reports`.
 Schedule::command('reports:send-scheduled')->hourly()->name('reports-send-scheduled')->withoutOverlapping();

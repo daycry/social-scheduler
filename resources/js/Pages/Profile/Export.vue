@@ -6,6 +6,7 @@ import InfoNote from '@/Components/InfoNote.vue';
 import Checkbox from '@/Components/Checkbox.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import { useConfirm } from '@/Composables/useConfirm';
+import { reloadProps } from '@/Composables/reloadProps';
 import { usePolling } from '@/Composables/usePolling';
 import { createDateFormatter } from '@/lib/format';
 
@@ -37,28 +38,7 @@ const size = (bytes) => {
     return bytes > 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 };
 
-/** @param {AbortSignal} signal @returns {Promise<void>} */
-function refresh(signal) {
-    return new Promise((resolve) => {
-        /** @type {(() => void) | undefined} */
-        let cancel;
-        const abort = () => cancel?.();
-        signal.addEventListener('abort', abort, { once: true });
-        router.reload({
-            only: ['latest', 'download'],
-            onCancelToken: (token) => {
-                cancel = token.cancel;
-                if (signal.aborted) abort();
-            },
-            onFinish: () => {
-                signal.removeEventListener('abort', abort);
-                resolve();
-            },
-        });
-    });
-}
-
-const { exhausted: pollingExhausted, restart: restartPolling } = usePolling(active, refresh, {
+const { exhausted: pollingExhausted, restart: restartPolling } = usePolling(active, reloadProps(['latest', 'download']), {
     initialDelay: 3000,
     maxDelay: 30000,
     maxAttempts: 40,
@@ -90,9 +70,9 @@ async function request() {
                 >
                 <p class="text-sm text-foreground-muted"
                     >Descarga un ZIP con todos tus datos: marcas, publicaciones con sus destinos y textos, campañas,
-                    informes y sus PDF, la biblioteca de media (los ficheros originales), los diseños del Estudio y sus
-                    exportaciones, sitios, smart links, plantillas, objetivos y textos guardados. Los datos van en JSON
-                    legible, un fichero por tipo, y un manifiesto con el SHA-256 de cada fichero.</p
+                    informes y sus PDF, los archivos de Recursos (los ficheros originales), los diseños del Estudio y
+                    sus exportaciones, sitios, smart links, plantillas, objetivos y textos guardados. Los datos van en
+                    JSON legible, un fichero por tipo, y un manifiesto con el SHA-256 de cada fichero.</p
                 >
                 <InfoNote title="Qué no incluye">
                     <ul class="list-disc space-y-1 pl-5">

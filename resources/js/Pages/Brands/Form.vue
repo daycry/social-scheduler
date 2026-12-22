@@ -4,16 +4,23 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
+import ResourceField from '@/Components/ResourceField.vue';
+import UnsavedGuard from '@/Components/UnsavedGuard.vue';
+import { useChosenAssets } from '@/Composables/useChosenAssets';
+import { providePickerUploads } from '@/Composables/useResourceUploads';
 import { Head, useForm } from '@inertiajs/vue3';
 
-const props = defineProps({ brand: Object, images: { type: Array, default: () => [] }, avatar_url: { type: String, default: null } });
+const props = defineProps({ brand: Object, avatar: { type: Object, default: null } });
 
 const form = useForm({
     name: props.brand?.name ?? '',
     description: props.brand?.description ?? '',
     timezone: props.brand?.timezone ?? 'Europe/Madrid',
-    avatar_media_id: props.brand?.avatar_media_id ?? null,
+    avatar_media_id: props.avatar?.id ?? null,
 });
+
+const { assetOf, choose } = useChosenAssets(() => (props.avatar ? [props.avatar] : []));
+const { uploading } = providePickerUploads();
 
 const submit = () => {
     if (props.brand) {
@@ -61,34 +68,30 @@ const submit = () => {
                         </FormField>
                     </div>
                     <div>
-                        <FormField
-                            id="avatar_media_id"
+                        <h2 class="text-sm font-medium text-foreground-secondary">Imagen de la marca</h2>
+                        <ResourceField
+                            v-if="brand"
+                            class="mt-1"
+                            label="Imagen de la marca"
+                            kind="image"
+                            :brand-id="brand.id"
+                            :asset="assetOf(form.avatar_media_id)"
                             :error="form.errors.avatar_media_id"
-                            error-class="mt-2"
-                            v-slot="{ control }"
-                        >
-                            <InputLabel for="avatar_media_id" value="Avatar (imagen de tu biblioteca de medios)" />
-                            <div class="mt-1 flex items-center gap-3">
-                                <img
-                                    loading="lazy"
-                                    v-if="avatar_url && form.avatar_media_id === brand?.avatar_media_id"
-                                    :src="avatar_url"
-                                    alt="Avatar actual de la marca"
-                                    class="h-10 w-10 rounded-lg object-cover"
-                                />
-                                <select v-bind="control" v-model="form.avatar_media_id" class="field">
-                                    <option :value="null">Sin avatar (inicial del nombre)</option>
-                                    <option v-for="m in images" :key="m.id" :value="m.id">{{ m.name }}</option>
-                                </select>
-                            </div>
-                            <p v-if="images.length === 0" class="mt-1 text-xs text-foreground-muted"
-                                >Aún no has subido imágenes; súbelas desde el editor de publicaciones.</p
-                            >
-                        </FormField>
+                            @select="form.avatar_media_id = choose($event)"
+                        />
+                        <p v-if="!form.avatar_media_id" class="mt-1 text-xs text-foreground-muted">{{
+                            brand
+                                ? 'Sin imagen, se muestra la inicial del nombre.'
+                                : 'Podrás elegir su imagen al editarla: cada marca tiene sus propios Recursos.'
+                        }}</p>
                     </div>
-                    <PrimaryButton :disabled="form.processing">Guardar</PrimaryButton>
+                    <PrimaryButton :disabled="form.processing || uploading">Guardar</PrimaryButton>
                 </form>
             </div>
         </div>
+        <UnsavedGuard
+            :transferring="uploading"
+            transfer-warning="Hay archivos subiendo a Recursos. Si sales ahora, se cancelarán."
+        />
     </AuthenticatedLayout>
 </template>

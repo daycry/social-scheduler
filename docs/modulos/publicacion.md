@@ -37,7 +37,7 @@ Un fallo inesperado deja el destino `publicando`; `PublishRecovery` lo retoma tr
 
 No hay defensa nueva ni cambios en `PublishPostTarget` (ADR-005, opción O1): un segundo despacho del mismo destino lo descarta `ShouldBeUnique` si el job sigue en cola, y el `claim()` con `lockForUpdate` sale sin publicar si el destino ya está `publicando` o en un estado final. Un post en vuelo o publicado se rechaza con el mismo error que `update`. Durante unos segundos el destino se ve `programada`, hasta que el worker lo reclama.
 
-Se usa desde el compositor (menú de la barra de acciones), desde el calendario y la lista (`POST posts/{post}/publish-now`, con confirmación) y desde el MCP (`publish_post_now`).
+Se usa desde el compositor (menú de la barra de acciones), desde el calendario y la lista (`POST posts/{post}/publish-now`), siempre con confirmación (`PublishNowConfirm.vue`), y desde el MCP (`publish_post_now`).
 
 ## Compositor y texto por red
 
@@ -163,7 +163,7 @@ Todos comparten la misma pantalla (`Notifications/Index`) y el mismo contrato: e
 | `job_failed_report` / `_studio_export` / `_studio_ai` / `_canva` / `_import` | `AsyncJobFailed` | Un informe programado, una exportación MP4/GIF, un trabajo de IA, de Canva o una importación remota fallan (`JobFailureNotifier`) |
 | `job_failed_summary` | `AsyncJobFailureSummary` | «Y N fallos más de … en la última hora»: lo que supera el tope de avisos individuales; se actualiza en su sitio |
 | `job_done_studio_export` / `_studio_ai` / `_canva` / `_import` | `AsyncJobDone` | Terminó BIEN un trabajo largo que el usuario no ve terminar (MP4/GIF, Canva, IA de imagen, importación por URL). Solo en la app; el informe programado no avisa (su correo ya es el aviso) |
-| `studio_design_shared` / `_role` / `_revoked` / `_comment` | `StudioDesignActivity` | Colaboración en un diseño; el enlace abre el diseño (sin enlace si se retiró el acceso) |
+| `studio_design_shared` / `_role` / `_revoked` / `_copied` / `_comment` | `StudioDesignActivity` | Colaboración en un diseño; el enlace abre el diseño (sin enlace si se retiró el acceso). `_copied` avisa al propietario de que un invitado ha creado una copia y abre esa copia |
 
 - **Frecuencia**: `JobFailureNotifier` avisa una sola vez por ejecución (el informe, por fecha; el resto, por trabajo, aunque fallen la cola y el servicio) y como mucho 5 avisos por tipo, usuario y hora; el resto queda en el log (`jobs.failure_notification_capped`) y en el aviso resumen, y su clave no se consume. La caducidad, una vez por umbral y fecha, y el umbral de N días se emite cuando queda N días + el intervalo de la pasada (24 h) para llegar con N días de margen.
 - **Enlaces**: un aviso con `post_id` muestra «Ver publicación»; el resto, la etiqueta de su tipo sobre `url`.

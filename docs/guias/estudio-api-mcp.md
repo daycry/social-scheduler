@@ -392,7 +392,7 @@ El `POST` responde `202` con el estado real, normalmente `pending` con la cola a
 
 El historial está paginado para limitar cada consulta. `GET /designs/{design}/exports?page=2&per_page=50` devuelve `exports` y `pagination:{current_page,last_page,per_page,total,has_more}`. La consulta del diseño completo devuelve 50 exportaciones por página y el mismo metadato bajo `exports_pagination`; usa `?exports_page=2` para otra página. El orden es por ID descendente, por lo que los trabajos nuevos aparecen al principio. Para seguir un trabajo concreto sin recorrer el historial, usa `GET /design-exports/{export}`. MCP permite `get_design` con `exports_page`.
 
-Cuando `status` sea `ready`, `download_url` contiene una URL firmada válida durante 10 minutos desde la consulta que la generó. Si caduca, vuelve a consultar el estado con Bearer para obtener otra. Esa URL concede acceso temporal al archivo por sí misma: la descarga no necesita reenviar la API key.
+Cuando `status` sea `ready`, `download_url` contiene una URL firmada válida durante 10 minutos desde la consulta que la generó. Si caduca, vuelve a consultar el estado con Bearer para obtener otra. Esa URL concede acceso temporal al archivo por sí misma: la descarga no necesita reenviar la API key. La descarga caduca en la fecha de `download_expires_at`, a los 30 días de estar lista (`STUDIO_EXPORT_FILES_DAYS`): `download_url` pasa a `null` y `download_notice` dice si el archivo sigue en Recursos o hay que volver a exportar. `download_expires_at` es `null` si no caduca: el archivo no está en Recursos y tampoco se puede volver a exportar porque el diseño está archivado o su revisión ya no existe.
 
 ```bash
 # Ejecutar solo después de comprobar status=ready.
@@ -464,7 +464,7 @@ Flujo reproducible de las herramientas de diseño, adaptando los IDs a cada resp
 
 1. `list_designs({"brand_id":"01938900-0000-7000-8000-000000000012"})` para consultar los diseños existentes. Usa el `next_cursor` devuelto como `cursor` para continuar.
 2. `manage_brand_kit({"brand_id":"01938900-0000-7000-8000-000000000012","kit":{"palette":["#7c3aed","#ffffff"],"fonts":["Arial"],"voice":"Clara"}})` para preparar la marca. Repetir sin `kit` consulta el resultado.
-3. Si necesitas un recurso nuevo, usa la herramienta previa `import_media_from_url({"url":"https://tu-dominio.example/foto.png"})` con una URL pública válida. Consulta `list_media({"status":"pendiente"})` hasta que el archivo pase a `listo`; `list_media({"status":"invalido"})` da el motivo de fallo. La importación requiere `media:write` y la consulta con `list_media` requiere `media:read`.
+3. Si necesitas un recurso nuevo, usa la herramienta previa `import_media_from_url({"url":"https://tu-dominio.example/foto.png"})` con una URL pública válida; con `brand_id` y `folder_id` queda además en los Recursos de esa marca (requiere `resources:write`). Consulta `list_media({"status":"pendiente"})` hasta que el archivo pase a `listo`; `list_media({"status":"invalido"})` da el motivo de fallo. La importación requiere `media:write` y la consulta con `list_media` requiere `media:read`.
 4. `attach_design_asset({"brand_id":"01938900-0000-7000-8000-000000000012","media_id":"01938900-0000-7000-8000-000000000701"})`. Utiliza el ID real devuelto en un elemento `image`/`video` del documento, no la URL de importación.
 5. `create_design({"brand_id":"01938900-0000-7000-8000-000000000012","name":"Campaña","document":DOCUMENTO_V1})` con el objeto completo del ejemplo anterior. Para un logo, registra primero la imagen y actualiza después `kit.logos` con su ID.
 6. `preview_design({"design_id":"01938900-0000-7000-8000-000000000042","page_id":"page_1"})` para ver la composición guardada. Consulta `get_design({"design_id":"01938900-0000-7000-8000-000000000042"})` para recuperar el documento y la revisión que vas a ajustar.
@@ -686,7 +686,8 @@ El renderer abre un navegador aislado con tráfico de red bloqueado. PHP lee los
 | Exportación `pending` persistente | Comprobar `media` para estáticos y `database/studio` para MP4/GIF; revisar también el scheduler studio:recover. |
 | Exportación `failed` | Leer `error`; comprobar `studio-renderer.js`, Node, Playwright/Chromium, permisos de Storage, fuentes y límites. Corregir la causa; en MP4/GIF puede usarse retry desde failed/cancelled, conservando la revisión. |
 | Tipografía distinta | Comparar las fuentes realmente instaladas en cliente y worker. |
-| Descarga caducada | Obtener otra `download_url` consultando el estado autenticado. |
+| Enlace caducado | Obtener otra `download_url` consultando el estado autenticado. |
+| `download_url` nula y `download_notice` con texto | La descarga caducó (`STUDIO_EXPORT_FILES_DAYS`, 30 días). Usa los `media_ids` si el aviso dice que el archivo sigue en Recursos; si no, vuelve a exportar el diseño. |
 
 La guía no ejecuta instalaciones, migraciones ni pruebas contra el servidor. Para los requisitos generales de PHP, colas, almacenamiento y proxy, sigue el [despliegue del proyecto](../modulos/despliegue.md).
 

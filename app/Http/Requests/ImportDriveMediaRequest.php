@@ -3,9 +3,8 @@
 namespace App\Http\Requests;
 
 use App\Services\Media\DriveFileSource;
-use Illuminate\Foundation\Http\FormRequest;
 
-class ImportDriveMediaRequest extends FormRequest
+class ImportDriveMediaRequest extends ImportMediaRequest
 {
     public function authorize(): bool
     {
@@ -14,7 +13,7 @@ class ImportDriveMediaRequest extends FormRequest
         return true;
     }
 
-    public function rules(): array
+    protected function sourceRules(): array
     {
         return [
             'file_id' => ['required', 'string', 'regex:/^[A-Za-z0-9_-]{1,128}$/'],

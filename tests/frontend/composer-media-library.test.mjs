@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { compileScript, parse } from '@vue/compiler-sfc';
+import {useResourceFilters} from '../../resources/js/Composables/useResourceFilters.js';
+import * as media from '../../resources/js/lib/media.js';
 import {useResourceTree} from '../../resources/js/Composables/useResourceTree.js';
 import * as Vue from 'vue';
 import { providePickerUploads, usePickerUploads } from '../../resources/js/Composables/useResourceUploads.js';
@@ -30,7 +32,7 @@ async function openLibrary(filterAsset, searchResponse, brandId = 42) {
         mediaMime,
         computed: Vue.computed,
         ref: Vue.ref,
-        reactive: Vue.reactive, useResourceTree, ResourceFilters:{}, FolderBranch:{}, ResourceUploadRows:{}, usePickerUploads: () => ({ rows: [], queue: {}, detach() {} }),
+        reactive: Vue.reactive, watch: Vue.watch, Icon: {}, useResourceTree, useResourceFilters, useThumbnailPolling() {}, ...media, ResourceFilters:{}, FolderBranch:{}, ResourceUploadRows:{}, usePickerUploads: () => ({ rows: [], queue: {}, detach() {} }),
         BaseDialog: {},
         MediaThumbnail: {},
         onMounted: (callback) => mounted.push(callback),
@@ -71,7 +73,7 @@ async function openLibrary(filterAsset, searchResponse, brandId = 42) {
     const subject = loadComponent('../Pages/Resources/ResourceBrowser.vue', dependencies);
     const state = subject.setup({ scope:'picker', brandId, selectedIds: [], filterAsset }, { expose() {}, emit() {} });
     await mounted[0]();
-    return { state, calls, beforeUnmount, render: subject.render };
+    return { subject, state, calls, beforeUnmount, render: subject.render };
 }
 
 test('the composer lists brand previews, searches by name and cancels loading when closed', async () => {
@@ -153,14 +155,15 @@ async function renderLibrary() {
             return this.$slots.default();
         },
     });
-    app.component('MediaThumbnail', loadComponent('MediaThumbnail.vue', Vue));
+    app.component('Icon', { render: () => null });
+    app.component('MediaThumbnail', loadComponent('MediaThumbnail.vue', { ...Vue, ...media, Icon: { render: () => null } }));
     return renderToString(app);
 }
 
 test('el selector carga el póster diferido, mantiene la etiqueta y excluye el audio', async () => {
     const html = await renderLibrary();
     assert.match(html, /<img\b[^>]*src="\/marca\/poster"[^>]*loading="lazy"/);
-    assert.match(html, /Vídeo · 7 s/);
+    assert.match(html, /Vídeo · 0:07/);
     assert.doesNotMatch(html, /<video\b|<audio\b|Música|src="\/marca\/video/);
     for (const [button] of html.matchAll(/<button\b[^>]*>[\s\S]*?<\/button>/g)) {
         assert.doesNotMatch(button, /<audio\b/);
@@ -168,12 +171,12 @@ test('el selector carga el póster diferido, mantiene la etiqueta y excluye el a
 });
 
 test('un error de imagen retira el derivado y conserva el tipo y la duración', () => {
-    const component = loadComponent('MediaThumbnail.vue', Vue);
+    const component = loadComponent('MediaThumbnail.vue', { ...Vue, ...media, Icon: { render: () => null } });
     for (const [kind, fallback] of [
         ['image', 'Imagen no disponible'],
         ['video', 'Vídeo'],
     ]) {
-        const props = { asset: { kind, thumbnail_url: '/marca/mini', duration: 7 } };
+        const props = { square: false, plain: false, asset: { kind, thumbnail_url: '/marca/mini', duration: 7 } };
         const state = Vue.proxyRefs({ ...component.setup(props, { expose() {} }), ...props });
         const nodes = (vnode) => [vnode, ...(Array.isArray(vnode?.children) ? vnode.children.flatMap(nodes) : [])];
         const render = () => nodes(component.render(state, []));
@@ -186,7 +189,7 @@ test('un error de imagen retira el derivado y conserva el tipo y la duración', 
         );
         assert.ok(render().some((node) => typeof node.children === 'string' && node.children.includes(fallback)));
         if (kind === 'video')
-            assert.ok(render().some((node) => typeof node.children === 'string' && node.children.includes('7 s')));
+            assert.ok(render().some((node) => typeof node.children === 'string' && node.children.includes('0:07')));
     }
 });
 
@@ -224,11 +227,11 @@ for (const [component, suffix] of [
                 csrfToken: '',
             }),
         });
-        app.component('MediaThumbnail', loadComponent('MediaThumbnail.vue', Vue));
+        app.component('MediaThumbnail', loadComponent('MediaThumbnail.vue', { ...Vue, ...media, Icon: { render: () => null } }));
         for (const name of ['OpenStudioImage', 'AttachmentResourceStatus']) app.component(name, { render: () => null });
         const html = await renderToString(app);
         assert.match(html, /src="\/media\/7\/thumbnail"/);
-        assert.match(html, /Vídeo · 7 s/);
+        assert.match(html, /Vídeo · 0:07/);
         assert.doesNotMatch(html, /\/original/);
         assert.ok(suffix ? html.includes(`aria-label="Quitar el archivo 1${suffix}"`) : />Quitar<\/button>/.test(html));
         for (const action of ['Subir', 'Bajar'])
@@ -323,20 +326,36 @@ test('remontar un panel conserva la transferencia, la carpeta y la fila de la co
     assert.deepEqual(links, [{action: 'attach', media_id: 'archivo', parent_id: 'subcarpeta'}]);
 });
 
-test('el compositor pide confirmación al salir durante una subida con el formulario limpio', () => {
-    const props = Vue.reactive({ uploading: true });
-    const guard = loadComponent('Composer/UnsavedGuard.vue', {
+test('se pide confirmación al salir durante una subida con el formulario limpio', () => {
+    const props = Vue.reactive({ dirty: false, transferring: true, place: 'en esta publicación' });
+    const guard = loadComponent('UnsavedGuard.vue', {
         ...Vue, BaseDialog: {}, router: {}, setBackHandler() {}, onMounted() {}, onBeforeUnmount() {},
-        useComposerContext: () => ({ form: { isDirty: false } }),
         history: { go: delta => assert.equal(delta, 1) },
         window: { location: new URL('https://example.test/compose') }, document: { activeElement: {} },
     }).setup(props, { expose() {} });
-    const visit = { detail: { visit: { method: 'get', url: '/studio' } } };
+    const visit = { detail: { visit: { method: 'get', url: '/studio', only: [] } } };
     const prevented = [];
     assert.equal(guard.onBefore(visit), false);
     guard.onBeforeUnload({ preventDefault: () => prevented.push('unload') });
     guard.onPopState({ stopImmediatePropagation: () => prevented.push('back') });
     assert.deepEqual(prevented, ['unload', 'back']);
-    props.uploading = false;
+    props.transferring = false;
     assert.equal(guard.onBefore(visit), undefined);
+});
+
+test('la selección múltiple entrega los archivos juntos y en el orden en que se eligieron', async () => {
+    const { subject, state } = await openLibrary();
+    const chosen = [];
+    const picker = subject.setup(
+        { scope: 'picker', brandId: 42, selectedIds: [], multiple: true },
+        { expose() {}, emit: (...args) => chosen.push(args) },
+    );
+    const [first, , third] = state.assets.value;
+    picker.choose(third);
+    picker.choose(first);
+    assert.deepEqual(chosen, []);
+    assert.deepEqual(picker.chosen.value.map((asset) => asset.id), [third.id, first.id]);
+    assert.equal(picker.assetLabel(first), 'Seleccionar Cartel');
+    picker.choose(third);
+    assert.deepEqual(picker.chosen.value.map((asset) => asset.id), [first.id]);
 });

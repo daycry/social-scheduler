@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Analytics\Calculator;
 use App\Analytics\Metric;
 use App\Analytics\Period;
+use App\Connectors\Network;
 use App\Models\CalendarView;
 use App\Models\PostTarget;
 use App\Services\AggregateAnalytics;
@@ -29,10 +30,10 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class ExportController extends Controller
 {
     /** Cabeceras en espanol de la analitica. */
-    private const ANALYTICS_HEADER = ['marca', 'red', 'metrica', 'tipo', 'valor', 'anterior', 'variacion_pct'];
+    private const ANALYTICS_HEADER = ['marca', 'red', 'metrica', 'tipo', 'valor', 'anterior', 'variacion_pct', 'nota'];
 
     /** Cabeceras en espanol de las publicaciones. */
-    private const POSTS_HEADER = ['fecha', 'marca', 'red', 'cuenta', 'tipo', 'estado', 'texto', 'enlace', 'visualizaciones', 'alcance', 'me_gusta', 'comentarios', 'compartidos', 'guardados', 'interacciones'];
+    private const POSTS_HEADER = ['fecha', 'marca', 'red', 'cuenta', 'tipo', 'estado', 'texto', 'enlace', 'visualizaciones', 'alcance', 'me_gusta', 'comentarios', 'compartidos', 'guardados', 'interacciones', 'nota'];
 
     public function __construct(
         private readonly AnalyticsService $analytics,
@@ -64,19 +65,21 @@ class ExportController extends Controller
         $summary = $brand
             ? $this->analytics->summary($user, $brand, $period, $compare)
             : $this->aggregate->summary($user, $period, $compare);
+        $channels = $brand ? $this->analytics->channels($user, $brand, $period, $compare) : $this->aggregate->channels($user, $period, $compare);
+        $all = Network::totalLabel(array_column($channels, 'network'));
         $scope = $brand?->name ?? 'Todas las marcas';
 
-        $rows = (function () use ($summary, $scope, $comparing, $brand) {
+        $rows = (function () use ($summary, $channels, $all, $scope, $comparing, $brand) {
             $cell = fn (int|float|null $v): int|float|null => $v; // null = celda vacia, nunca 0
             $prev = fn (int|float|null $v) => $comparing ? $cell($v) : null;
             $kinds = [];
 
             foreach ($summary['cards'] as $c) {
                 $kinds[$c['key']] = $c['kind'] === 'stock' ? 'acumulado' : 'flujo';
-                yield [$scope, 'Todas', $c['label'], $kinds[$c['key']], $cell($c['total']), $prev($c['previous']), $prev($c['delta_pct'])];
+                yield [$scope, $all, $c['label'], $kinds[$c['key']], $cell($c['total']), $prev($c['previous']), $prev($c['delta_pct']), ''];
 
                 foreach ($c['by_network'] as $n) {
-                    yield [$scope, $n['label'], $c['label'], $kinds[$c['key']], $cell($n['value']), $prev($n['previous']), $prev($n['delta_pct'])];
+                    yield [$scope, $n['label'], $c['label'], $kinds[$c['key']], $cell($n['value']), $prev($n['previous']), $prev($n['delta_pct']), ''];
                 }
             }
 
@@ -85,8 +88,14 @@ class ExportController extends Controller
                 $labels = collect($summary['cards'])->pluck('label', 'key');
                 foreach ($summary['brands'] as $b) {
                     foreach ($b['values'] as $key => $value) {
-                        yield [$b['name'], 'Todas', $labels[$key], $kinds[$key], $cell($value), $prev($b['previous'][$key] ?? null), $prev(Calculator::delta($value, $b['previous'][$key] ?? null)['pct'])];
+                        yield [$b['name'], $all, $labels[$key], $kinds[$key], $cell($value), $prev($b['previous'][$key] ?? null), $prev(Calculator::delta($value, $b['previous'][$key] ?? null)['pct']), ''];
                     }
+                }
+            }
+
+            foreach ($channels as $channel) {
+                foreach ($channel['cards'] as $c) {
+                    yield [$channel['brand']['name'] ?? $scope, $channel['label'], $c['label'], $kinds[$c['key']], $cell($c['total']), $prev($c['previous']), $prev($c['delta_pct']), $channel['notice']];
                 }
             }
         })();
@@ -161,6 +170,7 @@ class ExportController extends Controller
             $when, $t->getAttribute('brand_name'), $t->network->label(), $t->getAttribute('account_name'), $t->content_type->label(), $t->status->label(),
             (string) ($t->text ?? $t->getAttribute('post_text')), $t->external_url,
             $metrics[Metric::VIEWS], $metrics[Metric::REACH], $metrics[Metric::LIKES], $metrics[Metric::COMMENTS], $metrics[Metric::SHARES], $metrics[Metric::SAVED], $metrics[Metric::INTERACTIONS],
+            (string) $t->network->metricsNotice(),
         ];
     }
 

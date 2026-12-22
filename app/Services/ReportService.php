@@ -312,11 +312,18 @@ class ReportService
         // El resumen decide las redes de todo el informe: sus totales, el desglose y las publicaciones destacadas.
         $summary = $this->analytics->summary($user, $brand, $period, $compare, audience: $audience);
         $top = $this->topPosts($user, $brand, $period, max(1, (int) config('reports.top_posts', 5)));
+        $channels = $this->analytics->channels($user, $brand, $period, $compare, audience: $audience);
         $networks = [];
         $notes = [];
 
-        foreach ($summary['networks'] as $n) {
-            $detail = $this->analytics->network($user, $brand, Network::from($n['value']), $period, $compare);
+        // Una entrada por red y, si sus cifras van solas, una por cuenta.
+        $sections = collect($summary['networks'])->flatMap(fn (array $n) => Network::from($n['value'])->standsAlone()
+            ? array_map(fn (array $c) => ['value' => $n['value'], 'label' => $c['label'], 'notice' => $c['notice'], 'account' => $c['id'], 'top' => $c['id']],
+                array_values(array_filter($channels, fn (array $c) => $c['network'] === $n['value'])))
+            : [['value' => $n['value'], 'label' => $n['label'], 'notice' => null, 'account' => null, 'top' => $n['value']]]);
+
+        foreach ($sections as $n) {
+            $detail = $this->analytics->network($user, $brand, Network::from($n['value']), $period, $compare, account: $n['account']);
 
             foreach ($detail['metrics'] as $m) {
                 if (! $m['available']) {
@@ -325,10 +332,10 @@ class ReportService
             }
 
             $networks[] = [
-                'value' => $n['value'], 'label' => $n['label'], 'accounts' => $detail['accounts'],
+                'value' => $n['value'], 'label' => $n['label'], 'notice' => $n['notice'], 'accounts' => $detail['accounts'],
                 'metrics' => $detail['metrics'],
                 'engagement_rate' => $detail['kpis']['engagement_rate'],
-                'posts' => $top[$n['value']] ?? [],
+                'posts' => $top[$n['top']] ?? [],
             ];
         }
 
@@ -339,6 +346,9 @@ class ReportService
             'generated_at' => now()->toIso8601String(),
             'cards' => $summary['cards'],
             'timeline' => $this->timeline($summary['cards']),
+            // ¿Lleva totales? No, si la marca solo tiene cuentas que van aparte.
+            'combined' => $channels === [] || collect($summary['networks'])->contains(fn (array $n) => ! Network::from($n['value'])->standsAlone()),
+            'channels' => array_map(fn (array $c) => $c + ['timeline' => $this->timeline($c['cards'])], $channels),
             'networks' => $networks,
             'notes' => $notes,
         ];
@@ -403,15 +413,17 @@ class ReportService
      * se ordena por interacciones y se recorta a las `$limit` mejores por red. Se lee en streaming y solo se
      * retienen los candidatos del top, asi la memoria no depende del numero de publicaciones.
      *
-     * @return array<string, list<array<string, mixed>>> [red => publicaciones]
+     * Las cuentas cuyas cifras van solas (`Network::standsAlone()`) tienen su propia lista, con su uuid como clave.
+     *
+     * @return array<string, list<array<string, mixed>>> [red o uuid de la cuenta => publicaciones]
      */
     public function topPosts(User $user, Brand $brand, Period $period, int $limit): array
     {
-        $networkByAccount = SocialAccount::ownedBy($user->id)->where('brand_id', $brand->id)
+        $groupByAccount = SocialAccount::ownedBy($user->id)->where('brand_id', $brand->id)
             ->where('status', '!=', SocialAccount::STATUS_DISCONNECTED)
-            ->get(['id', 'network'])->mapWithKeys(fn (SocialAccount $a) => [$a->id => $a->network->value])->all();
+            ->get(['id', 'uuid', 'network'])->mapWithKeys(fn (SocialAccount $a) => [$a->id => $a->network->standsAlone() ? $a->uuid : $a->network->value])->all();
 
-        if ($networkByAccount === []) {
+        if ($groupByAccount === []) {
             return [];
         }
 
@@ -425,7 +437,7 @@ class ReportService
             ->join('post_metric_snapshots as s', 's.post_target_id', '=', 't.id')
             ->joinSub($latest, 'l', fn ($j) => $j->on('l.post_target_id', '=', 's.post_target_id')->on('l.last_date', '=', 's.date'))
             ->where('t.user_id', $user->id)
-            ->whereIn('t.social_account_id', array_keys($networkByAccount))
+            ->whereIn('t.social_account_id', array_keys($groupByAccount))
             ->where('t.status', PostStatus::Published->value)
             ->where('t.published_at', '>=', $from)->where('t.published_at', '<', $to)
             ->select('t.id', 't.social_account_id', 't.published_at', 's.metrics')
@@ -440,11 +452,11 @@ class ReportService
                 continue;
             }
 
-            $network = $networkByAccount[$row->social_account_id];
-            $candidates[$network][] = ['id' => (int) $row->id, 'metrics' => $metrics, 'published_at' => (string) $row->published_at];
+            $group = $groupByAccount[$row->social_account_id];
+            $candidates[$group][] = ['id' => (int) $row->id, 'metrics' => $metrics, 'published_at' => (string) $row->published_at];
 
-            if (count($candidates[$network]) > $limit * 4) {
-                $candidates[$network] = $this->rank($candidates[$network], $limit);
+            if (count($candidates[$group]) > $limit * 4) {
+                $candidates[$group] = $this->rank($candidates[$group], $limit);
             }
         }
 
@@ -533,12 +545,20 @@ class ReportService
         $rows = [['seccion', 'red', 'elemento', 'metrica', 'fecha', 'valor', 'anterior', 'variacion_pct']];
         $rows[] = ['informe', '', $data['brand']['name'], 'periodo', $data['period']['from'].' / '.$data['period']['to'], '', '', ''];
 
+        $all = lcfirst(Network::totalLabel(array_column($data['channels'], 'network')));
         foreach ($data['cards'] as $c) {
-            $rows[] = ['resumen', 'todas', '', $c['label'], '', $this->num($c['total']), $prev($c['previous']), $prev($c['delta_pct'])];
+            $rows[] = ['resumen', $all, '', $c['label'], '', $this->num($c['total']), $prev($c['previous']), $prev($c['delta_pct'])];
 
             foreach ($c['by_network'] as $b) {
                 $rows[] = ['resumen', $b['label'], '', $c['label'], '', $this->num($b['value']), $prev($b['previous']), $prev($b['delta_pct'])];
             }
+        }
+
+        foreach ($data['channels'] as $channel) {
+            foreach ($channel['cards'] as $c) {
+                $rows[] = ['resumen', $channel['label'], '', $c['label'], '', $this->num($c['total']), $prev($c['previous']), $prev($c['delta_pct'])];
+            }
+            $rows[] = ['nota', $channel['label'], $channel['notice'], '', '', '', '', ''];
         }
 
         foreach ($data['networks'] as $n) {

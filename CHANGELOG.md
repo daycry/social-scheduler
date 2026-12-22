@@ -5,6 +5,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed — YouTube figures on their own
+
+- The dashboard, «Todas las marcas», reports, CSV exports, weekly digest, campaigns, post recycling, hashtag suggestions, and brand-wide goals no longer add YouTube to other networks. Each channel has its own section, so web totals now match MCP and the API. No data is deleted.
+- The YouTube page covers one channel, with a selector when the brand has several. Its report entries and top posts are also per channel.
+- Figures calculated by the app from YouTube data carry a notice on the web, in reports, CSV files, and email. YouTube competitors can be sorted but have no positions.
+- The analytics and post CSV files add a final `nota` column. The YouTube competitor CSV replaces `Posición` with `Nota`.
+- Migration `2026_12_22_190000` clears the last reading of brand-wide goals so it is recalculated without YouTube.
+
 ### Changed — YouTube on the web only
 
 - MCP, the API, and webhooks no longer read or change YouTube accounts, posts, comments, competitors, or statistics. Anything that includes it returns 403, and `web_only_networks` says what is missing. The web app is unchanged and scheduled posts still publish.

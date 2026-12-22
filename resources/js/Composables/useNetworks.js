@@ -22,5 +22,9 @@ export function useNetworks() {
         label: (value) => find(value)?.label ?? value,
         /** @param {string} value */
         shortLabel: (value) => find(value)?.short_label ?? value,
+        /** ¿Las cifras de la red van solas, fuera de todo total? @param {string | null | undefined} value */
+        standsAlone: (value) => find(value)?.stands_alone ?? false,
+        /** Nombres sin repetir, para un texto. @param {string[]} values */
+        names: (values) => [...new Set(values)].map((value) => find(value)?.label ?? value).join(', '),
     };
 }

@@ -35,6 +35,7 @@ function csvData(float $rate, bool $comparison): array
         'brand' => ['id' => 1, 'name' => 'M'], 'period' => ['from' => '2026-10-01', 'to' => '2026-10-02', 'days' => 2],
         'comparison' => $comparison ? ['from' => '2026-09-29', 'to' => '2026-09-30', 'days' => 2] : null,
         'cards' => [['label' => 'Seguidores', 'total' => 10, 'previous' => null, 'delta_pct' => null, 'by_network' => []]],
+        'channels' => [],
         'networks' => [['label' => 'Instagram', 'metrics' => [], 'engagement_rate' => $rate, 'posts' => []]],
         'notes' => [],
     ];

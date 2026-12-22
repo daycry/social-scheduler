@@ -4,6 +4,7 @@
 
 | Fecha | Slug | Estado spec | Estado evaluación | Coste estimado | Spec | Evaluación | Plan |
 |-------|------|-------------|-------------------|----------------|------|------------|------|
+| 2026-12-22 | youtube-cifras-aparte | aprobada por encargo del usuario | no solicitada | — | — | — | [plan](2026-12-22-youtube-cifras-aparte/improvement-plan.md) · [ledger](2026-12-22-youtube-cifras-aparte/tasks.md) **4/5** |
 | 2026-12-22 | youtube-solo-web | aprobada por encargo del usuario | no solicitada | — | — | — | [plan](2026-12-22-youtube-solo-web/improvement-plan.md) · [ledger](2026-12-22-youtube-solo-web/tasks.md) **7/8** |
 | 2026-12-22 | mcp-transferencias | aprobada por encargo del usuario | no solicitada | — | — | — | [plan](2026-12-22-mcp-transferencias/improvement-plan.md) · [ledger](2026-12-22-mcp-transferencias/tasks.md) **4/4** |
 | 2026-12-22 | ia-potencial | aprobada por encargo del usuario | no solicitada | — | — | — | [plan](2026-12-22-ia-potencial/improvement-plan.md) · [ledger](2026-12-22-ia-potencial/tasks.md) **7/7**; PR 78 fusionada y desplegada el 2026-12-22 |

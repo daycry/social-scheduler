@@ -4,6 +4,7 @@ namespace App\Services\Autolists;
 
 use App\Analytics\Calculator;
 use App\Analytics\Metric;
+use App\Connectors\Network;
 use App\Enums\PostStatus;
 use App\Exceptions\PostValidationException;
 use App\Models\Brand;
@@ -335,6 +336,13 @@ class RecycleService
             return ['proposal' => null, 'reason' => $reason ?? 'no_metrics'];
         }
 
+        // Totales del post: suman los destinos cuyas redes se pueden combinar; si no hay ninguno, son los de su mejor destino de los que van solos.
+        $counted = array_values(array_filter($valid, fn (array $v) => ! Network::from($v['network'])->standsAlone()));
+        if ($counted === []) {
+            usort($valid, fn (array $a, array $b) => [$b['engagement_rate'], $b['id']] <=> [$a['engagement_rate'], $a['id']]);
+            $counted = [$valid[0]];
+        }
+        $countedIds = array_column($counted, 'id');
         $published = collect($valid)->max('published_at');
 
         return ['reason' => null, 'proposal' => [
@@ -342,12 +350,12 @@ class RecycleService
             'text' => $post->text !== null ? mb_strimwidth($post->text, 0, 240, '...') : null,
             'media_count' => (int) $post->media_count,
             'published_at' => $published->toIso8601String(),
-            'views' => (int) array_sum(array_column($valid, 'views')),
-            'interactions' => (int) array_sum(array_column($valid, 'interactions')),
-            // Engagement agregado de los destinos validos: suma de interacciones / suma de visualizaciones (el mismo cociente que el dashboard),
+            'views' => (int) array_sum(array_column($counted, 'views')),
+            'interactions' => (int) array_sum(array_column($counted, 'interactions')),
+            // Engagement agregado de los destinos contados: suma de interacciones / suma de visualizaciones (el mismo cociente que el dashboard),
             // coherente con las cifras mostradas; un destino con pocas visualizaciones no infla la tasa del post.
-            'engagement_rate' => Calculator::engagementRate(array_sum(array_column($valid, 'interactions')), array_sum(array_column($valid, 'views'))),
-            'targets' => array_map(fn (array $v) => ['id' => $v['id'], 'network' => $v['network'], 'account_id' => $v['account_id'], 'url' => $v['url'], 'views' => $v['views'], 'interactions' => $v['interactions'], 'engagement_rate' => $v['engagement_rate']], $valid),
+            'engagement_rate' => Calculator::engagementRate(array_sum(array_column($counted, 'interactions')), array_sum(array_column($counted, 'views'))),
+            'targets' => array_map(fn (array $v) => ['id' => $v['id'], 'network' => $v['network'], 'account_id' => $v['account_id'], 'url' => $v['url'], 'views' => $v['views'], 'interactions' => $v['interactions'], 'engagement_rate' => $v['engagement_rate'], 'counted' => in_array($v['id'], $countedIds, true)], $valid),
         ]];
     }
 

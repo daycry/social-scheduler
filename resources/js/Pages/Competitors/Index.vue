@@ -4,14 +4,17 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import FormField from '@/Components/FormField.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import FeatureEmpty from '@/Components/FeatureEmpty.vue';
+import MetricsNotice from '@/Components/MetricsNotice.vue';
 import NetworkChip from '@/Components/NetworkChip.vue';
 import NetworkChips from '@/Components/NetworkChips.vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { computed } from 'vue';
 
 import { useConfirm } from '@/Composables/useConfirm';
+import { useNetworks } from '@/Composables/useNetworks';
 
 const ask = useConfirm();
+const catalog = useNetworks();
 
 /** Competidores (PA-08, T-25): seguidores y publicaciones públicas de otras cuentas en Instagram (Business Discovery), Bluesky y YouTube. */
 const props = defineProps({
@@ -29,6 +32,8 @@ const form = useForm({ brand_id: props.brand?.id ?? '', username: '' });
 const submit = () => form.transform((d) => ({ ...d, network: props.network })).post(route('competitors.store'), { preserveScroll: true, onSuccess: () => form.reset('username') });
 
 // Textos por red: vienen del servidor (la fuente de cada red); el resto de la pantalla es común a todas.
+// Una red cuyas cifras van solas se puede ordenar, pero sin puestos entre canales.
+const ranked = computed(() => !catalog.standsAlone(props.network));
 const current = computed(() => props.networks.find((n) => n.value === props.network) ?? null);
 const netLabel = computed(() => current.value?.label ?? '');
 const copy = computed(() => current.value?.copy ?? { username: 'Usuario', placeholder: '@usuario', followers: 'Seguidores', media: 'Publicaciones', note: '' });
@@ -161,6 +166,7 @@ const maxFollowers = computed(() => Math.max(1, ...rows.value.map((r) => r.follo
                     <a :href="exportUrl" class="btn btn-secondary" data-testid="export-csv" download>Exportar CSV</a>
                 </form>
 
+                <MetricsNotice :network="network" />
                 <section
                     class="card overflow-x-auto"
                     tabindex="0"
@@ -173,7 +179,7 @@ const maxFollowers = computed(() => Math.max(1, ...rows.value.map((r) => r.follo
                         >
                         <thead class="border-b text-xs text-foreground-muted">
                             <tr>
-                                <th scope="col" class="px-3 py-3 text-right font-medium">Pos.</th>
+                                <th v-if="ranked" scope="col" class="px-3 py-3 text-right font-medium">Pos.</th>
                                 <th scope="col" class="px-5 py-3 font-medium">Cuenta</th>
                                 <th scope="col" class="px-3 py-3 text-right font-medium">{{ followersLabel }}</th>
                                 <th scope="col" class="px-3 py-3 text-right font-medium">En el rango</th>
@@ -186,12 +192,13 @@ const maxFollowers = computed(() => Math.max(1, ...rows.value.map((r) => r.follo
                         </thead>
                         <tbody class="divide-y">
                             <tr v-if="rows.length === 0">
-                                <td colspan="9" class="px-5 py-4 text-foreground-muted"
+                                <td :colspan="ranked ? 9 : 8" class="px-5 py-4 text-foreground-muted"
                                     >Aún no sigues a ninguna cuenta de {{ netLabel }}.</td
                                 >
                             </tr>
                             <tr v-for="r in rows" :key="r.id" data-testid="competitor-row">
                                 <td
+                                    v-if="ranked"
                                     class="px-3 py-3 text-right tabular-nums"
                                     data-testid="rank"
                                     >{{ r.rank ?? '—' }}</td

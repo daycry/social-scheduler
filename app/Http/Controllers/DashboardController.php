@@ -32,6 +32,7 @@ class DashboardController extends Controller
             'brand' => $brand ? ['id' => $brand->uuid, 'name' => $brand->name] : null,
             'filters' => $filters,
             'summary' => $brand ? $this->analytics->summary($request->user(), $brand, $period, $compare, cacheSnapshots: true) : null,
+            'channels' => $brand ? $this->analytics->channels($request->user(), $brand, $period, $compare, cacheSnapshots: true) : [],
         ]);
     }
 
@@ -51,12 +52,14 @@ class DashboardController extends Controller
             'brands' => $brands->map(fn (Brand $b) => ['id' => $b->uuid, 'name' => $b->name])->all(),
             'filters' => ['brand_id' => null, 'from' => $period->toArray()['from'], 'to' => $period->toArray()['to'], 'compare' => $mode],
             'summary' => $brands->isEmpty() ? null : $this->aggregate->summary($request->user(), $period, $compare),
+            'channels' => $this->aggregate->channels($request->user(), $period, $compare),
         ]);
     }
 
     public function network(Request $request, string $network): Response
     {
         $net = Network::tryFrom($network) ?? abort(404);
+        $account = $request->validate(['account' => ['nullable', PublicId::FORMAT]])['account'] ?? null;
         [$brands, $brand, $period, $compare, $filters] = $this->context($request);
 
         return Inertia::render('Dashboard/Network', [
@@ -64,7 +67,7 @@ class DashboardController extends Controller
             'brand' => $brand ? ['id' => $brand->uuid, ...$brand->only(['name', 'timezone'])] : null,
             'filters' => $filters,
             'networks' => $brand ? $this->analytics->connectedNetworks($request->user(), $brand) : [],
-            'detail' => $brand ? $this->analytics->network($request->user(), $brand, $net, $period, $compare, cacheSnapshots: true) : null,
+            'detail' => $brand ? $this->analytics->network($request->user(), $brand, $net, $period, $compare, cacheSnapshots: true, account: $account) : null,
         ]);
     }
 

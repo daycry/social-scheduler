@@ -61,18 +61,41 @@ interface Competitor {
     followers_end: number | null;
 }
 
-type Ads = {available: false; message: string}
-    | {available: true; account: string | null; campaigns: {name: string}[]};
+type Ads =
+    { available: false; message: string } | { available: true; account: string | null; campaigns: { name: string }[] };
 
-type PreviewBlock = {type: 'text' | 'kpis' | 'evolution' | 'top_posts'; title: string | null; text: string | null}
-    | {type: 'competitors'; title: string | null; data: {own: Competitor | null; competitors: Competitor[]}}
-    | {type: 'ads'; title: string | null; data: Ads};
+type PreviewBlock =
+    | { type: 'text' | 'kpis' | 'evolution' | 'top_posts'; title: string | null; text: string | null }
+    | { type: 'competitors'; title: string | null; data: { own: Competitor | null; competitors: Competitor[] } }
+    | { type: 'ads'; title: string | null; data: Ads };
+
+interface PreviewTimeline {
+    label: string | null;
+    granularity: 'week' | 'day';
+    points: unknown[];
+}
+
+interface PreviewCard {
+    key: string;
+    label: string;
+    total: number | null;
+}
 
 export interface ReportPreview {
-    brand: {id: string; name: string};
-    period: {from: string; to: string};
+    brand: { id: string; name: string };
+    period: { from: string; to: string };
     blocks: PreviewBlock[];
-    cards: {key: string; label: string; total: number | null}[];
-    timeline: {label: string | null; granularity: 'week' | 'day'; points: unknown[]};
-    networks: {label: string; posts: unknown[]}[];
+    /** ¿Lleva totales? No, si la marca solo tiene cuentas que van aparte. */
+    combined: boolean;
+    cards: PreviewCard[];
+    timeline: PreviewTimeline;
+    channels: {
+        id: string;
+        network: string;
+        label: string;
+        notice: string | null;
+        cards: PreviewCard[];
+        timeline: PreviewTimeline;
+    }[];
+    networks: { label: string; notice: string | null; posts: unknown[] }[];
 }

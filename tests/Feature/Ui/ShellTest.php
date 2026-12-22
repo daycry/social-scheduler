@@ -37,7 +37,7 @@ it('Shell: comparte marcas, marca actual, cuentas por red y avisos sin leer', fu
             ->has('shell.brands', 2)->where('shell.currentBrand.name', 'Alfa')
             ->has('shell.accounts.instagram', 1)->missing('shell.accounts.tiktok')
             ->has('shell.networks', 7)
-            ->where('shell.networks.0', ['value' => 'instagram', 'label' => 'Instagram', 'short_label' => 'IG', 'color' => '#db2777', 'provider' => 'meta', 'auth_kind' => 'oauth'])
+            ->where('shell.networks.0', ['value' => 'instagram', 'label' => 'Instagram', 'short_label' => 'IG', 'color' => '#db2777', 'provider' => 'meta', 'auth_kind' => 'oauth', 'stands_alone' => false, 'metrics_notice' => null])
             ->where('unreadNotifications', 0)
             // nunca llegan los tokens
             ->missing('shell.accounts.instagram.0.access_token'));

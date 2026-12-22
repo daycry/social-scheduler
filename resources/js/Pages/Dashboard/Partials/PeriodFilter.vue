@@ -11,7 +11,7 @@ import { computed, reactive } from 'vue';
  */
 const props = defineProps({
     routeName: { type: /** @type {import('vue').PropType<'dashboard' | 'dashboard.all' | 'dashboard.network'>} */ (String), required: true },
-    routeParams: { type: /** @type {import('vue').PropType<{ network?: string }>} */ (Object), default: () => ({}) },
+    routeParams: { type: /** @type {import('vue').PropType<{ network?: string, account?: string }>} */ (Object), default: () => ({}) },
     brands: { type: /** @type {import('vue').PropType<BrandRef[]>} */ (Array), default: () => [] },
     filters: { type: /** @type {import('vue').PropType<AnalyticsFilters>} */ (Object), required: true },
 });

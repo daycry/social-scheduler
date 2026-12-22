@@ -23,8 +23,10 @@ test('Google and YouTube disclosures are public in both languages', function (st
         ->assertSeeText('invalid_grant')
         ->assertSeeText('las copias de seguridad cifradas se eliminan en un máximo de 14 días')
         ->assertSeeText('encrypted backups are deleted within 14 days')
-        ->assertSeeText('objetivos agregados')
-        ->assertSeeText('aggregate goals')
+        ->assertSeeText('los objetivos de toda la marca')
+        ->assertSeeText('brand-wide goals')
+        ->assertSeeText('no las sumamos con las de otras redes ni con las de otro canal')
+        ->assertSeeText('we do not add them to those of other networks or of another channel')
         ->assertSeeText('No los enviamos a proveedores de inteligencia artificial ni los ofrecemos a través de nuestra API, del servidor MCP o de los webhooks.')
         ->assertSeeText('We do not send it to artificial intelligence providers or make it available through our API, MCP server or webhooks.')
         // Dónde aparecen los datos de YouTube: la web y lo que la persona configura para enviar o publicar.

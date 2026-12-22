@@ -30,7 +30,8 @@ use InvalidArgumentException;
  *
  * Reglas (ver Analytics\Calculator): `null` = "no disponible" y nunca se convierte en 0; flujos se suman, stocks
  * (seguidores) toman el ultimo valor conocido; no se inventan equivalencias entre redes: el total de una tarjeta
- * suma solo las redes que tienen dato y el desglose indica cuales no lo dan.
+ * suma solo las redes que tienen dato y el desglose indica cuales no lo dan. Las redes cuyas cifras van solas
+ * (`Network::standsAlone()`) no entran en ningun total: cada cuenta suya sale aparte en `channels()`.
  */
 class AnalyticsService
 {
@@ -106,28 +107,84 @@ class AnalyticsService
     }
 
     /**
-     * Resumen de la marca: una tarjeta por metrica con total, desglose por red y linea temporal.
+     * Resumen de la marca: una tarjeta por metrica con total, desglose por red y linea temporal. `networks` son todas las conectadas;
+     * las tarjetas cuentan solo las que se pueden sumar.
      *
      * @return array<string, mixed>
      */
     public function summary(User $user, Brand $brand, Period $period, ?Period $compare = null, bool $cacheSnapshots = false, Audience $audience = Audience::Web): array
     {
         $this->assertOwns($user, $brand);
-        // Las cuentas deciden que redes entran en los totales, las series y el desglose (y la clave de la cache de snapshots).
-        $coverageAccounts = SocialAccount::ownedBy($user->id)->where('brand_id', $brand->id)->whereNotIn('network', $audience->hiddenNetworks())
+        $accounts = SocialAccount::ownedBy($user->id)->where('brand_id', $brand->id)->whereNotIn('network', $audience->hiddenNetworks())
             ->get(['id', 'network', 'status']);
-        $compute = fn () => $this->summarize($user, $brand, $period, $compare, $coverageAccounts);
+        // Estas cuentas deciden que redes entran en los totales, las series y el desglose (y la clave de la cache de snapshots).
+        $combined = $accounts->reject(fn (SocialAccount $a) => $a->network->standsAlone())->values();
+        $read = fn (Period $p) => $this->snapshots($user, $brand, $p)->whereNotIn('network', Network::standaloneValues())->get();
+        $compute = fn () => ['cards' => $this->cards($period, $compare, $combined, $read($period), $compare ? $read($compare) : null)];
 
-        return $cacheSnapshots ? DashboardSnapshotCache::remember($user, $brand, $period, $compare, null, $coverageAccounts, $compute) : $compute();
+        return [
+            'period' => $period->toArray(),
+            'comparison' => $compare?->toArray(),
+            'networks' => $this->groupNetworks($accounts->where('status', '!=', SocialAccount::STATUS_DISCONNECTED)),
+            'cards' => ($cacheSnapshots ? DashboardSnapshotCache::remember($user, $brand, $period, $compare, null, $combined, $compute) : $compute())['cards'],
+        ];
     }
 
-    private function summarize(User $user, Brand $brand, Period $period, ?Period $compare, Collection $coverageAccounts): array
+    /**
+     * Las cuentas conectadas cuyas cifras van solas, cada una con sus propias tarjetas (solo las metricas que ofrece su red).
+     *
+     * @return list<array{id: string, name: string, username: ?string, network: string, label: string, notice: ?string, cards: list<array<string, mixed>>}>
+     */
+    public function channels(User $user, Brand $brand, Period $period, ?Period $compare = null, bool $cacheSnapshots = false, Audience $audience = Audience::Web): array
+    {
+        $this->assertOwns($user, $brand);
+
+        $accounts = SocialAccount::ownedBy($user->id)->where('brand_id', $brand->id)
+            ->whereIn('network', Network::standaloneValues())->whereNotIn('network', $audience->hiddenNetworks())
+            ->where('status', '!=', SocialAccount::STATUS_DISCONNECTED)
+            ->orderBy('name')->orderBy('id')->get(['id', 'uuid', 'name', 'username', 'network', 'status']);
+        if ($accounts->isEmpty()) {
+            return [];
+        }
+
+        // Una sola lectura para todas: las consultas no crecen con las cuentas.
+        $compute = function () use ($user, $brand, $period, $compare, $accounts): array {
+            $current = $this->snapshots($user, $brand, $period)->whereIn('network', Network::standaloneValues())->get();
+            $previous = $compare ? $this->snapshots($user, $brand, $compare)->whereIn('network', Network::standaloneValues())->get() : null;
+
+            return $accounts->mapWithKeys(fn (SocialAccount $a) => [$a->id => array_values(array_filter(
+                $this->cards($period, $compare, collect([$a]), $current->where('social_account_id', $a->id), $previous?->where('social_account_id', $a->id)),
+                fn (array $card) => in_array($card['key'], self::SUPPORTED[$a->network->value], true),
+            ))])->all();
+        };
+        $cards = $cacheSnapshots ? DashboardSnapshotCache::remember($user, $brand, $period, $compare, null, $accounts, $compute, perAccount: true) : $compute();
+
+        return $accounts->map(fn (SocialAccount $a) => [
+            'id' => $a->uuid, 'name' => $a->name, 'username' => $a->username,
+            'network' => $a->network->value, 'label' => self::channelLabel($a), 'notice' => $a->network->metricsNotice(),
+            'cards' => $cards[$a->id],
+        ])->values()->all();
+    }
+
+    /** Nombre de una cuenta cuyas cifras van solas: «YouTube · Mi canal». */
+    public static function channelLabel(SocialAccount $account): string
+    {
+        return $account->network->label().' · '.$account->name;
+    }
+
+    /**
+     * Tarjetas de unas cuentas que se suman entre si: las combinables de la marca o una sola que va aparte.
+     *
+     * @param  Collection<int, SocialAccount>  $coverageAccounts
+     * @param  Collection<int, AccountSnapshot>  $snapshots
+     * @param  ?Collection<int, AccountSnapshot>  $previousSnapshots  los del periodo de comparacion
+     * @return list<array<string, mixed>>
+     */
+    private function cards(Period $period, ?Period $compare, Collection $coverageAccounts, Collection $snapshots, ?Collection $previousSnapshots): array
     {
         $networks = $this->groupNetworks($coverageAccounts->where('status', '!=', SocialAccount::STATUS_DISCONNECTED));
-        $snapshots = null;
-        $current = $this->networkSeries($user, $brand, $period, null, $snapshots);
-        $previousSnapshots = null;
-        $previous = $compare ? $this->networkSeries($user, $brand, $compare, null, $previousSnapshots) : [];
+        $current = $this->series($snapshots);
+        $previous = $previousSnapshots ? $this->series($previousSnapshots) : [];
         $dates = $period->dates();
 
         $cards = [];
@@ -175,33 +232,35 @@ class AnalyticsService
             ] + MetricCoverage::merge($byNetwork);
         }
 
-        return [
-            'period' => $period->toArray(),
-            'comparison' => $compare?->toArray(),
-            'networks' => $networks,
-            'cards' => $cards,
-        ];
+        return $cards;
     }
 
     /**
-     * Pagina de una red: crecimiento, visibilidad, interacciones, KPIs derivados y publicaciones con sus metricas.
+     * Pagina de una red: crecimiento, visibilidad, interacciones, KPIs derivados y publicaciones con sus metricas. Si las cifras de la red
+     * van solas es la pagina de UNA cuenta: `$account` (uuid) o, si no es una de las conectadas, la primera; `account` dice cual.
      *
      * @return array<string, mixed>
      */
-    public function network(User $user, Brand $brand, Network $network, Period $period, ?Period $compare = null, bool $cacheSnapshots = false): array
+    public function network(User $user, Brand $brand, Network $network, Period $period, ?Period $compare = null, bool $cacheSnapshots = false, ?string $account = null): array
     {
         $this->assertOwns($user, $brand);
 
         $coverageAccounts = SocialAccount::ownedBy($user->id)->where('brand_id', $brand->id)->where('network', $network->value)
             ->orderBy('name')->get();
-        $accounts = $coverageAccounts->where('status', '!=', SocialAccount::STATUS_DISCONNECTED)->values();
+        $connected = $accounts = $coverageAccounts->where('status', '!=', SocialAccount::STATUS_DISCONNECTED)->values();
+        $selected = [];
+        if ($network->standsAlone()) {
+            $channel = $connected->firstWhere('uuid', $account) ?? $connected->first();
+            $coverageAccounts = $accounts = $connected->where('id', $channel?->id)->values();
+            $selected = ['account' => $channel?->uuid];
+        }
         $compute = fn () => $this->networkMetrics($user, $brand, $network, $period, $compare, $coverageAccounts, $accounts);
         $daily = $cacheSnapshots ? DashboardSnapshotCache::remember($user, $brand, $period, $compare, $network, $coverageAccounts, $compute) : $compute();
         $stats = $this->postStats($user, $brand, $accounts, $period);
 
         return [
             'network' => ['value' => $network->value, 'label' => $network->label()],
-            'accounts' => $accounts->map(fn (SocialAccount $a) => ['id' => $a->uuid, 'name' => $a->name, 'username' => $a->username, 'status' => $a->status])->all(),
+            'accounts' => $connected->map(fn (SocialAccount $a) => ['id' => $a->uuid, 'name' => $a->name, 'username' => $a->username, 'status' => $a->status])->all(),
             'period' => $period->toArray(),
             'comparison' => $compare?->toArray(),
             'growth' => $daily['growth'],
@@ -211,17 +270,19 @@ class AnalyticsService
             'posts_total' => $stats['total'],
             'posts_limit' => $stats['limit'],
             'posts_truncated' => $stats['total'] > count($stats['posts']),
-        ];
+        ] + $selected;
     }
 
     private function networkMetrics(User $user, Brand $brand, Network $network, Period $period, ?Period $compare, Collection $coverageAccounts, Collection $accounts): array
     {
         $dates = $period->dates();
-        // Solo se carga la red pedida (no las cuatro).
-        $snapshots = null;
-        $current = $this->networkSeries($user, $brand, $period, $network, $snapshots)[$network->value] ?? [];
-        $previousSnapshots = null;
-        $previous = $compare ? ($this->networkSeries($user, $brand, $compare, $network, $previousSnapshots)[$network->value] ?? []) : [];
+        // Solo se carga la red pedida (no las de toda la marca) y, si sus cifras van solas, solo la cuenta elegida.
+        $read = fn (Period $p) => $this->snapshots($user, $brand, $p)->where('network', $network->value)
+            ->when($network->standsAlone(), fn ($q) => $q->whereIn('social_account_id', $accounts->pluck('id')))->get();
+        $snapshots = $read($period);
+        $current = $this->series($snapshots)[$network->value] ?? [];
+        $previousSnapshots = $compare ? $read($compare) : null;
+        $previous = $previousSnapshots ? ($this->series($previousSnapshots)[$network->value] ?? []) : [];
 
         $metrics = [];
         $combined = [];
@@ -406,19 +467,22 @@ class AnalyticsService
         return $period->utcBounds($brand->timezone);
     }
 
+    /** Snapshots de cuenta de la marca en el periodo; quien llama acota las redes o las cuentas. */
+    private function snapshots(User $user, Brand $brand, Period $period): Builder
+    {
+        return AccountSnapshot::ownedBy($user->id)->where('brand_id', $brand->id)
+            ->whereBetween('date', [$period->from->format('Y-m-d'), $period->to->format('Y-m-d')])
+            ->select(['social_account_id', 'network', 'date', 'metrics', 'collected_at']);
+    }
+
     /**
-     * Series por red, metrica y CUENTA del periodo (se combinan despues segun sea flujo o stock).
+     * Series por red, metrica y CUENTA (se combinan despues segun sea flujo o stock).
      *
+     * @param  Collection<int, AccountSnapshot>  $rows
      * @return array<string, array<string, array<int, array<string, int|float|null>>>> [red][metrica][cuenta] = [fecha => valor]
      */
-    private function networkSeries(User $user, Brand $brand, Period $period, ?Network $only, ?Collection &$snapshots): array
+    private function series(Collection $rows): array
     {
-        $rows = AccountSnapshot::ownedBy($user->id)->where('brand_id', $brand->id)
-            ->when($only, fn ($q) => $q->where('network', $only->value))
-            ->whereBetween('date', [$period->from->format('Y-m-d'), $period->to->format('Y-m-d')])
-            ->get(['social_account_id', 'network', 'date', 'metrics', 'collected_at']);
-        $snapshots = $rows;
-
         $perAccount = [];
 
         foreach ($rows as $row) {

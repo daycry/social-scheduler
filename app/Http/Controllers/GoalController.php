@@ -42,7 +42,7 @@ final class GoalController extends Controller
             ])->values(),
             'accounts' => $brand === null ? [] : SocialAccount::ownedBy($user->id)->where('brand_id', $brand->id)
                 ->where('status', '!=', SocialAccount::STATUS_DISCONNECTED)->orderBy('name')->get(['id', 'uuid', 'name', 'network'])
-                ->map(fn (SocialAccount $account) => ['id' => $account->uuid, 'name' => $account->name, 'network_label' => $account->network->label()])->all(),
+                ->map(fn (SocialAccount $account) => ['id' => $account->uuid, 'name' => $account->name, 'network' => $account->network->value, 'network_label' => $account->network->label()])->all(),
             'kinds' => Goal::KINDS, 'metrics' => Goal::METRICS, 'limits' => Goal::LIMITS, 'pagination' => $pagination + $filters,
         ]);
     }

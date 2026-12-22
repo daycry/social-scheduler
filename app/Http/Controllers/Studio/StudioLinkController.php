@@ -55,14 +55,14 @@ class StudioLinkController extends Controller
     {
         [$link, $design, $owner] = $this->collab->resolveLink($token);
 
-        return $this->shared->asset($owner, $design, $link->role, $media, $request->header('Range'));
+        return $this->shared->asset($owner, $design, $link->role, $media, $request);
     }
 
     public function font(Request $request, string $token, string $font): StreamedResponse
     {
         [$link, $design, $owner] = $this->collab->resolveLink($token);
 
-        return $this->shared->font($owner, $design, $link->role, $font);
+        return $this->shared->font($owner, $design, $link->role, $font, $request);
     }
 
     private function guestRows(object $design): array

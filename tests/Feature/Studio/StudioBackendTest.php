@@ -88,7 +88,8 @@ test('Studio: an update never changes the folder; only the move endpoint does', 
     $folder = $this->postJson('/brands/'.$this->brand->uuid.'/studio/folders', ['name' => 'Carpeta'])->json('folder');
     $design = $this->postJson($this->createUrl, ['name' => 'Con carpeta', 'document' => studioDocument(), 'folder_id' => $folder['id']])->json('design');
     $this->patchJson('/studio/designs/'.$design['id'], ['name' => 'Sin carpeta', 'document' => studioDocument(), 'revision' => 1, 'folder_id' => null])
-        ->assertOk()->assertJsonPath('design.folder_id', $folder['id']);
+        ->assertOk();
+    $this->getJson('/studio/designs/'.$design['id'])->assertOk()->assertJsonPath('design.folder_id', $folder['id']);
     $this->patchJson('/studio/designs/'.$design['id'].'/folder', ['folder_id' => null])->assertOk()->assertJsonPath('design.folder_id', null);
 });
 

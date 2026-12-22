@@ -110,7 +110,7 @@ Las respuestas de crear/leer/actualizar un diseño son el objeto de diseño en e
 | `DELETE /design-folders/{folder}` | `designs:write` | Elimina la carpeta y conserva sus diseños. |
 | `GET /brands/{brand}/design-assets` | `designs:read` | Página de imágenes, vídeos y audio de la marca. Acepta carpeta, búsqueda, tipo y cursor. |
 | `POST /brands/{brand}/design-assets` | `designs:write` | Registra `media_id` propio listo de imagen, vídeo o audio validado. |
-| `GET /brands/{brand}/design-assets/{media}/file` | `designs:read` | Bytes privados; admite un rango HTTP simple. |
+| `GET /brands/{brand}/design-assets/{media}/file` | `designs:read` | Bytes privados; admite un rango HTTP simple y `If-None-Match` (`304` si no ha cambiado). |
 | `POST /brands/{brand}/design-audio` | `designs:write` | `201 {asset,upload,complete_url}`, ticket binario local o S3/R2 single/multipart. |
 | `GET /brands/{brand}/design-audio` | `designs:read` | `{assets,pagination}`, audio listo de esa marca, búsqueda `query`, `page`, `per_page` (20, máximo100). |
 | `GET /brands/{brand}/design-audio/{media}` | `designs:read` | `{asset}` con estado pendiente, listo o inválido. |
@@ -119,7 +119,7 @@ Las respuestas de crear/leer/actualizar un diseño son el objeto de diseño en e
 | `GET /brands/{brand}/design-fonts` | `designs:read` | `{fonts,pagination}`, búsqueda `query`, `archived`, `page`, `per_page` (20, máximo 100). |
 | `POST /brands/{brand}/design-fonts` | `designs:write` | `201 {font}`; multipart `file`, nombre opcional. |
 | `GET /brands/{brand}/design-fonts/{font}` | `designs:read` | Metadata privada `{font}`. |
-| `GET /brands/{brand}/design-fonts/{font}/file` | `designs:read` | WOFF2 privado verificado, nunca URL pública. |
+| `GET /brands/{brand}/design-fonts/{font}/file` | `designs:read` | WOFF2 privado, nunca URL pública; admite `If-None-Match`. |
 | `POST /brands/{brand}/design-fonts/{font}/archive` o `/restore` | `designs:write` | Ocultar/restaurar en el selector, manteniendo bytes y referencias. |
 | `DELETE /brands/{brand}/design-fonts/{font}` | `designs:write` | Borrado físico; `409` si un diseño, revisión o kit sigue usando la fuente. |
 | `POST /brands/{brand}/image-jobs` | `designs:write` | `202 {job}` con `media_id` propio y `operation: remove_background`. |

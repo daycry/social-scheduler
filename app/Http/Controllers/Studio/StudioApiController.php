@@ -74,7 +74,7 @@ class StudioApiController extends Controller
         $role = $this->collab->role($request->user(), $design);
         $owner = $this->collab->authorize($request->user(), $design, 'view');
 
-        return $this->shared->asset($owner, $design, $role, $media, $request->header('Range'));
+        return $this->shared->asset($owner, $design, $role, $media, $request);
     }
 
     public function sharedFont(Request $request, Design $design, string $font): StreamedResponse
@@ -82,7 +82,7 @@ class StudioApiController extends Controller
         $role = $this->collab->role($request->user(), $design);
         $owner = $this->collab->authorize($request->user(), $design, 'view');
 
-        return $this->shared->font($owner, $design, $role, $font);
+        return $this->shared->font($owner, $design, $role, $font, $request);
     }
 
     public function update(UpdateDesignRequest $request, Design $design): JsonResponse
@@ -177,7 +177,7 @@ class StudioApiController extends Controller
 
     public function assetFile(Request $request, Brand $brand, string $media): StreamedResponse
     {
-        return $this->assets->file($request->user(), $brand, $media, $request->header('Range'));
+        return $this->assets->file($request->user(), $brand, $media, $request);
     }
 
     public function exports(ListExportsRequest $request, Design $design): JsonResponse

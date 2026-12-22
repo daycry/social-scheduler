@@ -164,7 +164,7 @@ class StudioController extends Controller
         $role = $this->collab->role($request->user(), $design);
         $owner = $this->collab->authorize($request->user(), $design, 'view');
 
-        return $this->shared->asset($owner, $design, $role, $media, $request->header('Range'));
+        return $this->shared->asset($owner, $design, $role, $media, $request);
     }
 
     public function sharedFont(Request $request, Design $design, string $font): StreamedResponse
@@ -172,7 +172,7 @@ class StudioController extends Controller
         $role = $this->collab->role($request->user(), $design);
         $owner = $this->collab->authorize($request->user(), $design, 'view');
 
-        return $this->shared->font($owner, $design, $role, $font);
+        return $this->shared->font($owner, $design, $role, $font, $request);
     }
 
     public function update(UpdateDesignRequest $request, string $design): JsonResponse|RedirectResponse
@@ -244,7 +244,7 @@ class StudioController extends Controller
 
     public function assetFile(Request $request, Brand $brand, string $media): StreamedResponse
     {
-        return $this->assets->file($request->user(), $brand, $media, $request->header('Range'));
+        return $this->assets->file($request->user(), $brand, $media, $request);
     }
 
     public function folders(Request $request, Brand $brand): JsonResponse

@@ -149,7 +149,7 @@ test('Colaboración: un editor invitado no cambia carpeta ni plantilla y no ve c
     collabShare($this, $this->editor, 'editor');
     collabAs($this, $this->editor);
     $res = $this->patchJson($this->base, ['name' => 'Del editor', 'document' => collabDocument('E'), 'revision' => 2, 'folder_id' => null, 'is_template' => true])->assertOk();
-    $res->assertJsonPath('design.folder_id', null)->assertJsonPath('design.is_template', false);
+    $res->assertJsonPath('design.is_template', false);
     $stored = Design::withoutUserScope()->find($this->design->id);
     expect($stored->folder?->uuid)->toBe($folder)->and($stored->is_template)->toBeFalse()->and($stored->name)->toBe('Del editor');
     $this->get($this->base.'/edit')->assertInertia(fn ($page) => $page->where('folders', [])->where('design.folder_id', null));

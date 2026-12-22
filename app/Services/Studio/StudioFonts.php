@@ -14,6 +14,7 @@ use App\Services\ServiceThrottle;
 use App\Support\Ownership;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Collection;
@@ -318,25 +319,27 @@ class StudioFonts
 
     public function bytes(StudioFont $font): string
     {
+        $this->assertServable($font);
         $disk = Storage::disk($font->disk);
-        abort_unless($font->status === 'ready' && str_starts_with($font->path, 'studio-fonts/'.$font->user_id.'/'.$font->brand_id.'/')
-            && $disk->exists($font->path) && $disk->size($font->path) === $font->size && $font->size <= $this->maxBytes(), 404);
+        abort_unless($disk->exists($font->path) && $disk->size($font->path) === $font->size, 404);
         $bytes = $disk->get($font->path);
         abort_unless(hash_equals($font->sha256, hash('sha256', $bytes)), 404);
 
         return $bytes;
     }
 
-    public function file(User $user, Brand $brand, string $uuid): StreamedResponse
+    public function file(User $user, Brand $brand, string $uuid, Request $request): StreamedResponse
     {
         $id = StudioFont::ownedBy($user->id)->where('brand_id', $brand->id)->where('uuid', $uuid)->firstOrFail()->id;
         $font = $this->owned($user, $brand, $id);
-        $bytes = $this->bytes($font);
+        $this->assertServable($font);
 
-        return response()->stream(static function () use ($bytes): void {
-            echo $bytes;
-        }, 200, ['Content-Type' => 'font/woff2',
-            'Content-Length' => (string) strlen($bytes), 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+        return StudioFileResponse::make($request, $font->disk, $font->path, 'font/woff2', $font->sha256, $font->size);
+    }
+
+    private function assertServable(StudioFont $font): void
+    {
+        abort_unless($font->status === 'ready' && str_starts_with($font->path, 'studio-fonts/'.$font->user_id.'/'.$font->brand_id.'/') && $font->size <= $this->maxBytes(), 404);
     }
 
     public function neededFor(User $user, Brand $brand, array $document, bool $api = false): array

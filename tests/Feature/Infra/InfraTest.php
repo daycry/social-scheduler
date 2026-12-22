@@ -112,8 +112,14 @@ test('app:queue-probe sondea la cola media aunque QUEUE_NAMES no la liste (gap 4
     Queue::assertPushed(QueueProbeJob::class, 10);
 });
 
-test('los .env de ejemplo listan la cola media en QUEUE_NAMES', function (string $file) {
-    expect(file_get_contents(base_path($file)))->toMatch('/^QUEUE_NAMES=.*,media/m');
+test('los .env de ejemplo vigilan todas las colas del mapa', function (string $file) {
+    preg_match('/^QUEUE_NAMES=(.*)$/m', file_get_contents(base_path($file)), $names);
+
+    // Vacía vigila el mapa entero; una lista a la que le falte una cola la deja sin aviso si se queda sin worker.
+    expect($names)->toHaveCount(2);
+    if (trim($names[1]) !== '') {
+        expect(array_diff(config('queue.map'), explode(',', trim($names[1]))))->toBe([]);
+    }
 })->with(['.env.example', '.env.production.example']);
 
 test('database queue persists a probe job per queue and a worker processes it', function () {

@@ -20,7 +20,7 @@ class CollectCompetitorSnapshots implements ShouldBeUnique, ShouldQueue
 
     public function __construct()
     {
-        $this->onQueue((string) config('social.analytics.queue', 'metrics'));
+        $this->onQueue((string) config('queue.map.metrics'));
     }
 
     public function handle(): void

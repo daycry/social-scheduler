@@ -28,7 +28,7 @@ class ManualPublishReminder extends Notification implements ShouldQueue
         public readonly string $message,
         public readonly string $excerpt = '',
     ) {
-        $this->onQueue((string) config('social.refresh_queue', 'poll'));
+        $this->onQueue((string) config('queue.map.notifications'));
     }
 
     /** @return list<string> */

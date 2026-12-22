@@ -26,7 +26,7 @@ final class YouTubeResourceReader
         }
         $query['part'] = $resource === 'videos' ? 'snippet,status' : 'snippet';
         $http = $this->client->send($account, fn ($http) => $http->get(YouTubeClient::API.'/'.$resource, $query), false);
-        if ($http->status() === 404 && in_array($http->json('error.errors.0.reason'), ['commentNotFound', 'videoNotFound'], true)) {
+        if ($http->status() === 404 && in_array(YouTubeErrors::reason($http), ['commentNotFound', 'videoNotFound'], true)) {
             return $rows->count() > 1 ? null : collect();
         }
         if (! $http->successful()) {

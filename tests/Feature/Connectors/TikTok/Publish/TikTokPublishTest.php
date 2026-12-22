@@ -349,8 +349,10 @@ test('TikTokPublish N2: la upload_url caducada (>= TTL) reinicia la subida con u
     $media = ttAsset(3 * TT_MB);
     $old = ['phase' => 'uploading', 'upload_url' => TT_UPLOAD, 'upload_url_at' => now()->subMinutes(56)->timestamp, 'restarts' => 0, 'chunk_size' => 3 * TT_MB, 'chunk_count' => 1, 'next' => 0, 'size' => 3 * TT_MB];
     $saved = [];
-    $req = new PublishRequest(55, ContentType::TikTokVideo, 'Mi video', [$media], [], 'v_old', now()->subMinutes(70), $old, function ($ref, $progress) use (&$saved) {
+    $req = new PublishRequest(55, ContentType::TikTokVideo, 'Mi video', [$media], [], 'v_old', now()->subMinutes(70), $old, claim: function ($key, $expected, $progress, $ref) use (&$saved) {
         $saved[] = [$ref, $progress];
+
+        return $key === 'restarts' && $expected === 0;
     });
 
     $r = $this->tt->poll($this->account, $req);
@@ -368,7 +370,7 @@ test('TikTokPublish N2: tras agotar los reinicios falla con motivo claro; un PUT
         $this->tt->poll($this->account, ttRequest($media, reference: 'v_old', progress: $progress));
         $this->fail('debia fallar');
     } catch (PermanentPublishException $e) {
-        expect($e->errorCode)->toBe('subida_caducada')->and($e->getMessage())->toContain('caduco')->toContain('reprograma');
+        expect($e->errorCode)->toBe('subida_caducada')->and($e->getMessage())->toContain('caducó')->toContain('reprograma');
     }
     expect($this->http->callsTo('POST', '#/init/#'))->toBe([]);
 

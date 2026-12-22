@@ -9,6 +9,7 @@ use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Google\YouTubeGrantRevoked;
 use App\Connectors\Network;
 use App\Models\SocialAccount;
+use App\Services\CredentialRenewal;
 use App\Services\SocialAccountService;
 use App\Services\YouTubeDataService;
 use Closure;
@@ -49,7 +50,7 @@ class RefreshSocialAccount implements ShouldBeUnique, ShouldQueue
 
     public function __construct(public readonly int $accountId)
     {
-        $this->onQueue((string) config('social.refresh_queue', 'poll'));
+        $this->onQueue((string) config('queue.map.background'));
     }
 
     public function uniqueId(): string
@@ -84,11 +85,11 @@ class RefreshSocialAccount implements ShouldBeUnique, ShouldQueue
     private static function permanentReason(SocialAccount $account): ?string
     {
         if ($account->data_access_expires_at?->isPast()) {
-            return 'El acceso a datos de la red caduco: vuelve a iniciar sesion para renovarlo.';
+            return 'El acceso a datos de la red caducó: vuelve a iniciar sesión para renovarlo.';
         }
 
         if ($account->refresh_expires_at?->isPast()) {
-            return 'El token de renovacion caduco: vuelve a iniciar sesion para renovarlo.';
+            return 'El token de renovación caducó: vuelve a iniciar sesión para renovarlo.';
         }
 
         return null;
@@ -97,10 +98,11 @@ class RefreshSocialAccount implements ShouldBeUnique, ShouldQueue
     public function handle(ConnectorRegistry $connectors, SocialAccountService $accounts): void
     {
         try {
-            $this->process($connectors, $accounts);
+            CredentialRenewal::exclusive($this->accountId, fn () => $this->process($connectors, $accounts));
         } catch (Throwable $e) {
             // Un fallo inesperado no debe reintentarse en caliente (podria repetir una rotacion de token):
             // se registra y la siguiente pasada vuelve a intentarlo.
+            report($e);
             Log::error('social.refresh_unexpected_error', ['account_id' => $this->accountId, 'exception' => $e::class]);
         }
     }
@@ -190,7 +192,7 @@ class RefreshSocialAccount implements ShouldBeUnique, ShouldQueue
         });
 
         if ($escalate) {
-            $accounts->flagReconnection($account, 'La renovacion falla desde hace horas: '.$message);
+            $accounts->flagReconnection($account, 'La renovación falla desde hace horas: '.$message);
         }
     }
 

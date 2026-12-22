@@ -30,7 +30,7 @@ class RefreshTokens implements ShouldBeUnique, ShouldQueue
 
     public function __construct()
     {
-        $this->onQueue((string) config('social.refresh_queue', 'poll'));
+        $this->onQueue((string) config('queue.map.background'));
     }
 
     public function handle(ConnectorRegistry $connectors): void

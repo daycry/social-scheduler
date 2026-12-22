@@ -24,7 +24,8 @@ enum PostStatus: string
             // `publicando` -> `programada`: reintento diferido (error transitorio, cuota agotada).
             self::Publishing => [self::Processing, self::Published, self::Failed, self::Scheduled],
             self::Processing => [self::Published, self::Failed, self::Processing],
-            self::Failed => [self::Scheduled, self::Draft],
+            // `fallida` -> `publicada`: el usuario confirma que un envio dudoso si llego a la red.
+            self::Failed => [self::Scheduled, self::Draft, self::Published],
             self::Published => [],
         };
     }
@@ -32,12 +33,6 @@ enum PostStatus: string
     public function canTransitionTo(self $next): bool
     {
         return in_array($next, $this->allowedNext(), true);
-    }
-
-    /** Pendiente de publicar: todavia se puede editar, reprogramar o borrar sin consecuencias en la red. */
-    public function isPending(): bool
-    {
-        return $this === self::Draft || $this === self::Scheduled;
     }
 
     /** Un destino en vuelo o publicado nunca se borra por debajo: hay rastro externo que perder. */

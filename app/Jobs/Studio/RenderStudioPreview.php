@@ -36,8 +36,8 @@ class RenderStudioPreview implements ShouldQueue
         public readonly string $attempt,
         public readonly int $startBy,
     ) {
-        $this->onConnection(app()->runningUnitTests() ? config('queue.default') : 'database')
-            ->onQueue((string) config('studio.thumbnail_queue', 'studio'));
+        $this->onConnection((string) config('queue.studio_connection'))
+            ->onQueue((string) config('queue.map.studio'));
     }
 
     public function handle(StudioPreview $preview, StudioPreviewRenderer $renderer, StudioCollab $collab): void

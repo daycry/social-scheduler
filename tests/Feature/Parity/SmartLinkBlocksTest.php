@@ -15,6 +15,7 @@ use App\Models\SmartLinkSubscriber;
 use App\Models\SocialAccount;
 use App\Models\User;
 use App\Services\SmartLinkService;
+use Illuminate\Database\QueryException;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -299,4 +300,30 @@ test('Validaciones de tipo y aislamiento: imagen ajena, iconos invalidos, tipo d
     expect(SmartLink::query()->count())->toBe(0);
     expect(fn () => app(SmartLinkService::class)->save($this->user, $this->brand, slRich($this->brand, [['type' => 'link', 'label' => '', 'url' => 'https://example.com']])))->toThrow(PostValidationException::class);
     expect(SmartLinkBlock::TYPES)->toHaveCount(8);
+});
+
+test('una fecha de visibilidad de hace más de un año se acepta si no cambia (N-BE-12)', function () {
+    slSave($this, [['type' => 'link', 'label' => 'A', 'url' => 'https://example.com/a', 'visible_from' => '2026-11-12T10:00', 'visible_until' => '2026-11-20T10:00']])->assertSessionHasNoErrors();
+    Carbon::setTestNow('2028-01-10 12:00:00');
+    $block = SmartLink::query()->firstOrFail()->blocks->first();
+    $sent = ['id' => $block->uuid, 'type' => 'link', 'label' => 'B', 'url' => 'https://example.com/a', 'visible_from' => '2026-11-12T10:00', 'visible_until' => '2026-11-20T10:00'];
+
+    slSave($this, [$sent])->assertSessionHasNoErrors();
+    expect($block->fresh()->label)->toBe('B')->and($block->fresh()->visible_from->equalTo($block->visible_from))->toBeTrue()->and($block->fresh()->visible_until->equalTo($block->visible_until))->toBeTrue();
+
+    slSave($this, [['visible_from' => '2026-11-13T10:00'] + $sent])->assertSessionHasErrors('blocks.0.visible_from');
+    slSave($this, [['id' => null] + $sent])->assertSessionHasErrors('blocks.0.visible_from');
+});
+
+test('un error de base de datos al suscribirse no se confunde con un correo repetido (N-BE-13)', function () {
+    slSave($this, [['type' => 'email', 'label' => 'Boletín']])->assertSessionHasNoErrors();
+    $link = SmartLink::query()->firstOrFail();
+    $block = $link->blocks->first();
+    $service = app(SmartLinkService::class);
+
+    expect($service->subscribe($link, $block, 'a@example.com'))->toBeTrue()->and($service->subscribe($link, $block, 'a@example.com'))->toBeTrue()
+        ->and(DB::table('smart_link_subscribers')->count())->toBe(1);
+
+    SmartLinkSubscriber::creating(fn () => throw new QueryException('sqlite', 'insert', [], new PDOException('disk I/O error')));
+    expect(fn () => $service->subscribe($link, $block, 'b@example.com'))->toThrow(QueryException::class);
 });

@@ -49,7 +49,7 @@ class TrashController extends Controller
             return back()->with('error', collect($e->errors())->flatten()->first());
         }
 
-        return redirect()->route('trash.index')->with('success', 'Publicacion restaurada como borrador si ya habia vencido.');
+        return redirect()->route('trash.index')->with('success', 'Publicación restaurada como borrador si ya había vencido.');
     }
 
     public function destroy(Post $post): RedirectResponse
@@ -62,6 +62,6 @@ class TrashController extends Controller
             return back()->with('error', collect($e->errors())->flatten()->first());
         }
 
-        return redirect()->route('trash.index')->with('success', 'Publicacion eliminada para siempre.');
+        return redirect()->route('trash.index')->with('success', 'Publicación eliminada para siempre.');
     }
 }

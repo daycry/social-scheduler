@@ -4,13 +4,19 @@ namespace App\Jobs;
 
 use App\Connectors\ConnectorRegistry;
 use App\Connectors\Contracts\StatusPoller;
+use App\Connectors\Data\PublishRequest;
 use App\Connectors\Data\PublishResult;
+use App\Connectors\Exceptions\ConnectorException;
 use App\Connectors\Exceptions\PermanentPublishException;
 use App\Connectors\Exceptions\QuotaExceededException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
+use App\Connectors\Exceptions\SupersededPassException;
+use App\Connectors\Exceptions\TransientPublishException;
+use App\Connectors\Support\StepBudget;
 use App\Enums\PostStatus;
 use App\Models\PostTarget;
 use App\Models\SocialAccount;
+use App\Services\CredentialRenewal;
 use App\Services\PublishOutcomes;
 use App\Services\PublishRequestFactory;
 use App\Services\QuotaPolicy;
@@ -19,14 +25,18 @@ use App\Services\YouTubeDataService;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
  * Sondea el estado de un destino `procesando` (contenedor de IG, video de FB, publish_id de TikTok) hasta
  * que acabe: publicada, fallida, o `poll_max_minutes` sin terminar. Un error pasajero al sondear NUNCA
- * falla el destino: se vuelve a sondear en la siguiente pasada (el despachador recupera los sondeos vencidos).
+ * falla el destino: se vuelve a sondear en la siguiente pasada (el despachador recupera los sondeos vencidos). Si lo que falla es la creacion de
+ * la publicacion, los intentos si estan contados (`PublishOutcomes::creationFailed`).
+ *
+ * Varias redes suben o crean la publicacion durante el sondeo, asi que solo corre uno a la vez por destino: el cerrojo cubre la pasada
+ * entera y, si se pierde la cache, `PublishRequest::claim` deja que solo una cree.
  */
 class PollPublishStatus implements ShouldBeUnique, ShouldQueue
 {
@@ -40,7 +50,17 @@ class PollPublishStatus implements ShouldBeUnique, ShouldQueue
 
     public function __construct(public readonly int $targetId)
     {
-        $this->onQueue((string) config('publishing.poll_queue', 'poll'));
+        $this->onQueue((string) config('queue.map.poll'));
+    }
+
+    /** Mientras quede archivo por subir, cada pasada ocupa un worker mas de un minuto: va a la cola de subidas y no retrasa los sondeos. */
+    public static function for(PostTarget $target): self
+    {
+        $job = new self($target->id);
+
+        return PublishResult::isUploadingState($target->external_reference, $target->progress)
+            ? $job->onQueue((string) config('queue.map.uploads'))
+            : $job;
     }
 
     public function uniqueId(): string
@@ -48,26 +68,36 @@ class PollPublishStatus implements ShouldBeUnique, ShouldQueue
         return (string) $this->targetId;
     }
 
-    public function handle(ConnectorRegistry $connectors, PublishOutcomes $outcomes, PublishRequestFactory $requests, SocialAccountService $accounts, QuotaPolicy $quota): void
+    public function handle(ConnectorRegistry $connectors, PublishOutcomes $outcomes, PublishRequestFactory $requests, SocialAccountService $accounts, QuotaPolicy $quota, CredentialRenewal $renewal): void
     {
-        // Solo un sondeo a la vez por destino: relee con lock y sale si ya no esta `procesando`.
-        $target = DB::transaction(fn () => PostTarget::withoutUserScope()->lockForUpdate()->find($this->targetId));
+        // Con el cerrojo ocupado termina sin tocar nada: el resultado lo guarda la otra pasada, y si murio, el despachador vuelve a sondear.
+        Cache::lock('poll-publish-status:'.$this->targetId, $this->timeout + 10)->get(fn () => $this->poll($connectors, $outcomes, $requests, $accounts, $quota, $renewal));
+    }
 
-        if (! $target || $target->status !== PostStatus::Processing) {
+    private function poll(ConnectorRegistry $connectors, PublishOutcomes $outcomes, PublishRequestFactory $requests, SocialAccountService $accounts, QuotaPolicy $quota, CredentialRenewal $renewal): void
+    {
+        $target = PostTarget::withoutUserScope()->find($this->targetId);
+
+        if (! $target || $target->status !== PostStatus::Processing || PublishRequest::isCreating($target->progress)) {
             return;
+        }
+
+        $creations = PublishRequest::creations($target->progress);
+        if ($creations > 0 && $target->error_code !== null && $target->next_attempt_at?->isFuture()) {
+            return; // espera antes de repetir una creacion fallida
         }
 
         $account = $target->social_account_id ? SocialAccount::withoutUserScope()->find($target->social_account_id) : null;
         $poller = $connectors->publisherFor($target->network);
 
         if (! $account || ! $poller instanceof StatusPoller) {
-            $outcomes->failed($target, 'cuenta_no_disponible', 'No se puede consultar el estado: la cuenta ya no esta disponible.');
+            $outcomes->failed($target, 'cuenta_no_disponible', 'No se puede consultar el estado: la cuenta ya no está disponible.');
 
             return;
         }
 
         if ($account->status === SocialAccount::STATUS_DISCONNECTED) {
-            $outcomes->failed($target, 'cuenta_no_disponible', 'La cuenta se desconecto antes de terminar de publicar.');
+            $outcomes->failed($target, 'cuenta_no_disponible', 'La cuenta se desconectó antes de terminar de publicar.');
 
             return;
         }
@@ -92,15 +122,23 @@ class PollPublishStatus implements ShouldBeUnique, ShouldQueue
 
         if ($target->started_at && $target->started_at->lt(now()->subMinutes($limit))) {
             $outcomes->failed($target, 'timeout_procesado', $uploading
-                ? 'La subida no termino a tiempo (la sesion de subida caduca): reprograma la publicacion.'
+                ? 'La subida no terminó a tiempo (la sesión de subida caduca): reprograma la publicación.'
                 : 'La red no termino de procesar el contenido a tiempo.');
 
             return;
         }
 
+        $budget = StepBudget::start();
+
         try {
-            $result = $poller->poll($account, $requests->make($target, $account));
+            // La segunda vuelta (credenciales renovadas) parte de la referencia y el progreso que la primera dejo guardados.
+            $result = $renewal->attempt($account, fn (bool $renewed): PublishResult => $poller->poll($account, $requests->make($renewed ? $target->refresh() : $target, $account, $budget)), $budget);
+        } catch (SupersededPassException) {
+            Log::notice('publish.superseded', ['target_id' => $target->id]);
+
+            return;
         } catch (PermanentPublishException $e) {
+            $outcomes->rememberDoubt($target, $e);
             YouTubeDataService::whileAuthorized($account, fn () => $outcomes->failed($target, $e->errorCode ?? 'rechazada', $e->getMessage()));
 
             return;
@@ -116,7 +154,17 @@ class PollPublishStatus implements ShouldBeUnique, ShouldQueue
 
             return;
         } catch (Throwable $e) {
+            if (! $e instanceof ConnectorException) {
+                report($e);
+            }
             Log::notice('publish.poll_error', ['target_id' => $target->id, 'exception' => $e::class]);
+            $sent = PublishRequest::creations(PostTarget::withoutUserScope()->find($target->id)?->progress);
+            if ($e instanceof TransientPublishException && $sent > $creations) {
+                $outcomes->rememberDoubt($target, $e);
+                $outcomes->creationFailed($target, $sent, $e->getMessage(), $e->errorCode);
+
+                return;
+            }
             YouTubeDataService::whileAuthorized($account, fn () => $outcomes->stillProcessing($target));
 
             return;
@@ -131,7 +179,7 @@ class PollPublishStatus implements ShouldBeUnique, ShouldQueue
     }
 
     /** Cuenta pendiente de reconectar: sigue `procesando` con el reloj del sondeo reiniciado (no vence por tiempo). */
-    private function waitForReconnection(PublishOutcomes $outcomes, PostTarget $target, string $reason = 'La cuenta necesita reconectarse; la publicacion se completara al reconectar.'): void
+    private function waitForReconnection(PublishOutcomes $outcomes, PostTarget $target, string $reason = 'La cuenta necesita reconectarse; la publicación se completará al reconectar.'): void
     {
         $outcomes->stillProcessing($target, null, [
             'started_at' => now(),

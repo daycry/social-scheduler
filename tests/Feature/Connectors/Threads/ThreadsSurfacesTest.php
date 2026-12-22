@@ -80,7 +80,7 @@ test('el MCP lista la cuenta con sus tipos y create_post valida los 500 caracter
     [$err] = $this->callTool($this->key, 'create_post', $args(str_repeat('a', 500)));
     expect($err)->toBeFalse();
     [$err, $msg] = $this->callTool($this->key, 'create_post', $args(str_repeat('a', 501)));
-    expect($err)->toBeTrue()->and($msg)->toContain('501')->toContain('Threads admite como maximo 500');
+    expect($err)->toBeTrue()->and($msg)->toContain('501')->toContain('Threads admite como máximo 500');
     // 126 cohetes = 504 bytes: no caben aunque sean 126 caracteres.
     [$err, $msg] = $this->callTool($this->key, 'create_post', $args(str_repeat("\u{1F680}", 126)));
     expect($err)->toBeTrue()->and($msg)->toContain('504');
@@ -155,7 +155,7 @@ test('con THREADS_ENABLED=false Threads desaparece de Conexiones, del compositor
         'brand_id' => $this->brand->uuid, 'text' => 'Hola', 'scheduled_at' => '2026-11-02 10:00', 'schedule' => true,
         'targets' => [['account_id' => $this->th->uuid, 'content_type' => 'threads_text']],
     ]);
-    expect($err)->toBeTrue()->and($msg)->toContain('Threads no esta disponible');
+    expect($err)->toBeTrue()->and($msg)->toContain('Threads no está disponible');
     expect(Post::withoutUserScope()->count())->toBe(0);
 });
 
@@ -175,7 +175,7 @@ test('reschedule rechaza un destino de Threads si la red esta apagada y no mueve
     thsOff();
 
     expect(fn () => app(PostService::class)->reschedule($this->user, $post, '2026-11-05 18:30'))
-        ->toThrow(PostValidationException::class, 'Threads no esta disponible');
+        ->toThrow(PostValidationException::class, 'Threads no está disponible');
     expect($post->fresh()->scheduled_at)->toBeNull();
 
     config(['social.threads.enabled' => true]);

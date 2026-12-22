@@ -3,8 +3,8 @@
 namespace App\Connectors\Google;
 
 use App\Connectors\Exceptions\QuotaExceededException;
+use App\Support\DailyQuota;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\Cache;
 
 /**
  * Presupuesto diario de cupo de YouTube que puede gastar el INBOX (T-20, CWE-770): contador propio por dia del Pacifico, bajo por
@@ -15,6 +15,8 @@ class YouTubeInboxBudget
 {
     private const ZONE = 'America/Los_Angeles';
 
+    private const COUNTER = 'youtube:inbox';
+
     public function limit(): int
     {
         return max(0, (int) config('social.inbox.youtube_daily_units', 2000));
@@ -22,7 +24,7 @@ class YouTubeInboxBudget
 
     public function used(): int
     {
-        return (int) Cache::get($this->key(), 0);
+        return DailyQuota::used(self::COUNTER, $this->day());
     }
 
     public function allows(int $cost): bool
@@ -40,8 +42,7 @@ class YouTubeInboxBudget
 
     public function charge(int $cost): void
     {
-        Cache::add($this->key(), 0, $this->resetsAt()->addDay());
-        Cache::increment($this->key(), $cost);
+        DailyQuota::add(self::COUNTER, $this->day(), $cost);
     }
 
     public function resetsAt(): CarbonImmutable
@@ -49,8 +50,8 @@ class YouTubeInboxBudget
         return CarbonImmutable::now(self::ZONE)->addDay()->startOfDay()->addMinutes(5)->setTimezone('UTC');
     }
 
-    private function key(): string
+    private function day(): string
     {
-        return 'youtube:inbox:'.CarbonImmutable::now(self::ZONE)->format('Y-m-d');
+        return CarbonImmutable::now(self::ZONE)->format('Y-m-d');
     }
 }

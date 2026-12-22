@@ -46,7 +46,7 @@ final class LinkedInPostOptions
         if (! $isLinkedIn) {
             foreach (['linkedin_visibility', 'linkedin_disable_reshare'] as $k) {
                 if ($asked($k)) {
-                    $errors[] = "La opcion $k solo existe en LinkedIn.";
+                    $errors[] = "La opción $k solo existe en LinkedIn.";
                 }
             }
 
@@ -58,7 +58,7 @@ final class LinkedInPostOptions
             if (! is_string($visibility) || ! in_array($visibility, self::VISIBILITIES, true)) {
                 $errors[] = 'La visibilidad de LinkedIn debe ser PUBLIC o CONNECTIONS.';
             } elseif ($visibility === 'CONNECTIONS' && $account !== null && ($account->meta['kind'] ?? 'profile') === 'page') {
-                $errors[] = 'Las paginas de LinkedIn publican siempre en abierto: la visibilidad CONNECTIONS solo existe en perfiles personales.';
+                $errors[] = 'Las páginas de LinkedIn publican siempre en abierto: la visibilidad CONNECTIONS solo existe en perfiles personales.';
             }
         }
         if (array_key_exists('linkedin_disable_reshare', $options) && $options['linkedin_disable_reshare'] !== null && ! is_bool($options['linkedin_disable_reshare'])) {

@@ -113,7 +113,7 @@ test('Bluesky: las publicaciones se leen de getAuthorFeed (sin reposts), con me 
         '*/xrpc/app.bsky.feed.getAuthorFeed*' => Http::response(['feed' => [
             ['post' => ['uri' => 'at://did:plc:rival1234567890abcdefgh/app.bsky.feed.post/3kaaa', 'author' => ['handle' => 'rival.bsky.social'], 'record' => ['text' => 'Hola mundo', 'createdAt' => '2026-10-30T10:00:00.000Z'], 'likeCount' => 12, 'replyCount' => 3, 'embed' => ['$type' => 'app.bsky.embed.images#view']]],
             ['post' => ['uri' => 'at://did:plc:otro/app.bsky.feed.post/3kbbb', 'author' => ['handle' => 'otro.bsky.social'], 'record' => ['text' => 'repost']], 'reason' => ['$type' => 'app.bsky.feed.defs#reasonRepost']],
-            ['post' => ['uri' => 'at://did:plc:rival1234567890abcdefgh/app.bsky.feed.post/3kccc', 'author' => ['handle' => 'rival.bsky.social'], 'record' => ['text' => 'Sin metricas', 'createdAt' => '2026-10-29T10:00:00.000Z']]],
+            ['post' => ['uri' => 'at://did:plc:rival1234567890abcdefgh/app.bsky.feed.post/3kccc', 'author' => ['handle' => 'rival.bsky.social'], 'record' => ['text' => 'Sin métricas', 'createdAt' => '2026-10-29T10:00:00.000Z']]],
         ]]),
     ]);
     $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->uuid, 'network' => 'bluesky', 'username' => 'rival.bsky.social']);
@@ -200,7 +200,7 @@ test('YouTube: sin presupuesto diario no se llama a la API y el alta explica la 
     Http::fake();
 
     $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->uuid, 'network' => 'youtube', 'username' => '@canalrival'])
-        ->assertSessionHasErrors(['username' => 'La cuota diaria de YouTube para competidores esta agotada. Se libera pronto; intentalo mas tarde.']);
+        ->assertSessionHasErrors(['username' => 'La cuota diaria de YouTube para competidores está agotada. Se libera pronto; inténtalo más tarde.']);
 
     Http::assertNothingSent();
     expect(Competitor::query()->count())->toBe(0);
@@ -278,7 +278,7 @@ test('el presupuesto de YouTube tiene un tope por usuario: uno no deja sin datos
     expect($budget->used())->toBe(4)->and($budget->usedBy(1))->toBe(3)->and($budget->usedBy(2))->toBe(1);
 
     config(['social.competitors.youtube_daily_units' => 4]);
-    expect(fn () => $budget->assertAllows(1, 2))->toThrow(QuotaExceededException::class, 'de toda la instalacion');
+    expect(fn () => $budget->assertAllows(1, 2))->toThrow(QuotaExceededException::class, 'de toda la instalación');
 });
 
 test('el despachador procesa primero a los competidores sin datos y a los que llevan mas tiempo sin sincronizar', function () {

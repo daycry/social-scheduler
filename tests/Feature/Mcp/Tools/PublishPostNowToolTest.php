@@ -89,7 +89,7 @@ test('PublishPostNowTool: con errores de contenido se rechaza con los mismos men
 
     [$err, $msg] = $this->callTool($this->key, 'publish_post_now', ['post_id' => $draft['id']]);
 
-    expect($err)->toBeTrue()->and($msg)->toContain('Datos no validos')->and($msg)->toContain('63207');
+    expect($err)->toBeTrue()->and($msg)->toContain('Datos no válidos')->and($msg)->toContain('63207');
     Queue::assertNothingPushed();
 });
 

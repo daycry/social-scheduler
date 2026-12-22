@@ -53,7 +53,7 @@ test('1. YouTube: el inbox solo lee los 10 videos mas recientes', function () {
     $a = t20rYoutube($this, 12);
     Http::fake(['www.googleapis.com/youtube/v3/commentThreads*' => Http::response(['items' => []])]);
 
-    app(InboxService::class)->sync($a);
+    app(InboxService::class)->syncBatch($a, 0, PHP_FLOAT_MAX);
 
     Http::assertSentCount(10);
 });
@@ -63,16 +63,16 @@ test('1. YouTube: el presupuesto diario del inbox corta el sync y deja el cupo r
     $a = t20rYoutube($this, 8);
     Http::fake(['www.googleapis.com/youtube/v3/commentThreads*' => Http::response(['items' => []])]);
 
-    app(InboxService::class)->sync($a);
+    app(InboxService::class)->syncBatch($a, 0, PHP_FLOAT_MAX);
     Http::assertSentCount(3);
     expect((new YouTubeQuota)->used())->toBe(3);
 
-    app(InboxService::class)->sync($a); // mismo dia: nada mas
+    app(InboxService::class)->syncBatch($a, 0, PHP_FLOAT_MAX); // mismo dia: nada mas
     Http::assertSentCount(3);
 
     // El presupuesto es por dia del Pacifico: al dia siguiente vuelve.
     Carbon::setTestNow('2026-11-11 12:00:00');
-    app(InboxService::class)->sync($a);
+    app(InboxService::class)->syncBatch($a, 0, PHP_FLOAT_MAX);
     Http::assertSentCount(6);
 });
 

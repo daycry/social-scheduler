@@ -27,9 +27,9 @@ beforeEach(function () {
     $this->publisher = app(PinterestPublisher::class);
 });
 
-function piRequest(ContentType $type, ?string $text, array $media, array $options = [], ?string $reference = null): PublishRequest
+function piRequest(ContentType $type, ?string $text, array $media, array $options = [], ?string $reference = null, array $progress = []): PublishRequest
 {
-    return new PublishRequest(targetId: 1, type: $type, text: $text, media: $media, options: $options + ['pinterest_board_id' => '549755885175'], reference: $reference, since: now()->subMinute());
+    return new PublishRequest(targetId: 1, type: $type, text: $text, media: $media, options: $options + ['pinterest_board_id' => '549755885175'], reference: $reference, since: now()->subMinute(), progress: $progress);
 }
 
 function piImage(int $id, ?string $alt = null): PublishMedia
@@ -95,7 +95,7 @@ test('sin permiso de tableros la cuenta se conecta igualmente', function () {
 
 test('errores del canje: legible, y un refresh invalido pide reconectar', function () {
     Http::fake(['api.pinterest.com/v5/oauth/token' => Http::response(['message' => 'Invalid redirect uri'], 400)]);
-    expect(fn () => $this->connector->exchangeCode('MAL', 'https://app.test/cb'))->toThrow(ConnectorException::class, 'Pinterest rechazo la conexion');
+    expect(fn () => $this->connector->exchangeCode('MAL', 'https://app.test/cb'))->toThrow(ConnectorException::class, 'Pinterest rechazó la conexión');
 });
 
 test('refresh canjea el refresh_token y guarda el nuevo', function () {
@@ -194,9 +194,9 @@ test('findPublished reconoce el pin ya creado por tablero, titulo y descripcion,
         ]]),
     ]);
 
-    $found = $this->publisher->findPublished(NewNetworksFake::pinterestAccount(), piRequest(ContentType::PinterestPin, 'Hola', [piImage(1)]));
+    $found = $this->publisher->findPublished(NewNetworksFake::pinterestAccount(), piRequest(ContentType::PinterestPin, 'Hola', [piImage(1)], progress: ['posting' => true]));
     expect($found?->externalId)->toBe('NEW');
-    expect($this->publisher->findPublished(NewNetworksFake::pinterestAccount(), piRequest(ContentType::PinterestPin, 'Otro', [piImage(1)])))->toBeNull();
+    expect($this->publisher->findPublished(NewNetworksFake::pinterestAccount(), piRequest(ContentType::PinterestPin, 'Otro', [piImage(1)], progress: ['posting' => true])))->toBeNull();
 });
 
 test('el tablero es obligatorio y los limites de texto se rechazan antes de llamar a la red', function () {

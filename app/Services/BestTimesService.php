@@ -150,7 +150,7 @@ class BestTimesService
             'timezone' => $tz,
             'days' => $days,
             'available' => $available,
-            'reason' => $available ? null : "No disponible: hay $posts publicaciones con metricas y se necesitan al menos $min.",
+            'reason' => $available ? null : "No disponible: hay $posts publicaciones con métricas y se necesitan al menos $min.",
             'posts' => $posts,
             'min_posts' => $min,
             'matrix' => $available ? $matrix : [],

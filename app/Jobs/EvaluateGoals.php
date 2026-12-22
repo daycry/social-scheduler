@@ -26,7 +26,7 @@ final class EvaluateGoals implements ShouldBeUnique, ShouldQueue
 
     public function __construct()
     {
-        $this->onQueue((string) config('goals.queue', 'metrics'));
+        $this->onQueue((string) config('queue.map.metrics'));
     }
 
     public function handle(GoalService $service): void

@@ -39,10 +39,10 @@ Route::prefix('api/v1')->name('api.')->middleware(['auth:sanctum', 'verified.api
     Route::post('comments/{comment}/reply', [InboxApiController::class, 'reply'])->whereUuid('comment')
         ->middleware([RequireApiAbility::class.':'.Abilities::INBOX_WRITE, 'throttle:api.comments.reply'])->name('comments.reply');
 
-    Route::middleware(RequireApiAbility::class.':'.Abilities::REPORTS_WRITE)->group(function () {
-        Route::post('brands/{brand}/reports', [ReportApiController::class, 'store'])->whereUuid('brand')->middleware('throttle:api.reports.store')->name('reports.store');
-        Route::get('reports/{report}', [ReportApiController::class, 'show'])->whereUuid('report')->name('reports.show');
-    });
+    Route::post('brands/{brand}/reports', [ReportApiController::class, 'store'])->whereUuid('brand')
+        ->middleware([RequireApiAbility::class.':'.Abilities::REPORTS_WRITE, 'throttle:api.reports.store'])->name('reports.store');
+    Route::get('reports/{report}', [ReportApiController::class, 'show'])->whereUuid('report')
+        ->middleware(RequireApiAbility::class.':'.Abilities::REPORTS_READ)->name('reports.show');
 
     Route::middleware(RequireApiAbility::class.':'.Abilities::STATS_READ)->group(function () {
         Route::get('brands/{brand}/best-times', [InsightsApiController::class, 'bestTimes'])->whereUuid('brand')->name('best-times');

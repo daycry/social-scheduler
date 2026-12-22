@@ -17,7 +17,7 @@ class DeleteStudioFontFile implements ShouldQueue
 
     public function __construct(public readonly string $disk, public readonly string $path)
     {
-        $this->onQueue((string) config('media.import_queue', 'media'));
+        $this->onQueue((string) config('queue.map.media'));
     }
 
     public function handle(): void

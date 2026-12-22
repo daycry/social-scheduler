@@ -3,9 +3,11 @@
 use App\Analytics\SnapshotCollector;
 use App\Connectors\ConnectorRegistry;
 use App\Connectors\Exceptions\QuotaExceededException;
+use App\Connectors\Exceptions\TransientPublishException;
 use App\Connectors\Network;
 use App\Enums\PostStatus;
 use App\Jobs\BackfillMetrics;
+use App\Jobs\CollectAccountSnapshot;
 use App\Jobs\RefreshPostMetrics;
 use App\Models\AccountSnapshot;
 use App\Models\Brand;
@@ -17,6 +19,8 @@ use App\Services\SocialAccountService;
 use Illuminate\Contracts\Queue\Job;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\FakeInsights;
 
 // T-21 (G1): una cuota agotada (429 de Pinterest, limites de Meta/LinkedIn) NO es un fallo definitivo: el job se libera con backoff y respeta
@@ -79,3 +83,26 @@ it('RefreshPostMetrics: una cuota agotada libera el job y no lee mas pines', fun
     Bus::assertNotDispatched(RefreshPostMetrics::class);
     expect($this->fake->postCalls)->toBe(1);
 });
+
+it('un límite de la red que dura más que los reintentos solo queda como fallido si ninguna pasada posterior lo repite (BE-08)', function (Throwable $error, string $jobClass, int $failed) {
+    config(['queue.default' => 'database', 'health.alert_email' => 'admin@example.com']);
+    $this->fake->error = $error;
+    $jobClass === BackfillMetrics::class ? BackfillMetrics::dispatch($this->account->id) : CollectAccountSnapshot::dispatch($this->account->id, '2026-10-31');
+
+    for ($i = 0; $i < 8; $i++) {
+        $this->artisan('queue:work', ['--once' => true, '--queue' => 'metrics', '--sleep' => 0])->assertSuccessful();
+        Carbon::setTestNow(now()->addHours(2));
+    }
+
+    expect($this->fake->accountCalls)->toBe((new ReflectionClass($jobClass))->getDefaultProperties()['tries'])
+        ->and(DB::table('jobs')->count())->toBe(0)->and(DB::table('failed_jobs')->count())->toBe($failed);
+    if ($failed === 0) {
+        expect(Cache::has('health:failed-job-alert'))->toBeFalse(); // ni gasta el aviso de salud de la hora
+    }
+})->with([
+    'cuota' => fn () => new QuotaExceededException('limite', null, 'rate_limit'),
+    'transitorio' => fn () => new TransientPublishException('red', 'red'),
+])->with([
+    'histórico inicial, que nadie repite' => [BackfillMetrics::class, 1],
+    'captura diaria' => [CollectAccountSnapshot::class, 0],
+]);

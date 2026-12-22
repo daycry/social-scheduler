@@ -73,7 +73,7 @@ class ThreadsPublisher implements FirstCommenter, Publisher, StatusPoller
 
         if ($request->type === ContentType::ThreadsText) {
             if (trim((string) $request->text) === '') {
-                throw new PermanentPublishException('Una publicacion de texto de Threads necesita texto.', 'texto_vacio');
+                throw new PermanentPublishException('Una publicación de texto de Threads necesita texto.', 'texto_vacio');
             }
 
             return;

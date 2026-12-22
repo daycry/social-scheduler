@@ -60,7 +60,7 @@ class MediaProbe
         $info = is_string($contents) ? @getimagesizefromstring($contents) : false;
 
         if (! $info) {
-            throw new RuntimeException('El fichero no es una imagen valida.');
+            throw new RuntimeException('El fichero no es una imagen válida.');
         }
 
         return [
@@ -132,7 +132,7 @@ class MediaProbe
                         $cap = (int) config('media.probe_fragmented_max_bytes', 256 * 1024 * 1024);
 
                         if ($size > $cap) {
-                            throw new RuntimeException('El video esta en formato MP4 fragmentado y es demasiado grande para analizarlo. Exportalo como MP4 normal con "faststart" y vuelve a subirlo.', self::FRAGMENTED_TOO_BIG);
+                            throw new RuntimeException('El video está en formato MP4 fragmentado y es demasiado grande para analizarlo. Expórtalo como MP4 normal con "faststart" y vuelve a subirlo.', self::FRAGMENTED_TOO_BIG);
                         }
 
                         $this->copyRange($reader, $out, $edge, $size - $edge);
@@ -244,7 +244,7 @@ class MediaProbe
         }
 
         if (! $process->isSuccessful()) {
-            throw new RuntimeException('El fichero no es un video valido.');
+            throw new RuntimeException('El fichero no es un video válido.');
         }
 
         return $this->parse((string) $process->getOutput());
@@ -270,7 +270,7 @@ class MediaProbe
 
         $format = (string) ($data['format']['format_name'] ?? '');
         if ($format !== '' && ! str_contains($format, 'mov') && ! str_contains($format, 'mp4')) {
-            throw new RuntimeException('El fichero no es un video MP4/MOV valido.');
+            throw new RuntimeException('El fichero no es un video MP4/MOV válido.');
         }
 
         $duration = $video['duration'] ?? ($data['format']['duration'] ?? null);

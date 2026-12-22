@@ -13,7 +13,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('publish_post_now')]
-#[Description('Publica ahora un borrador o una publicacion programada: se valida como al programar (sin exigir fecha futura) y se encola de inmediato. Una publicacion que se esta publicando o ya se publico se rechaza. El estado pasa a publicada cuando la red responde (consulta get_post).')]
+#[Description('Publica ahora un borrador o una publicación programada: se valida como al programar (sin exigir fecha futura) y se encola de inmediato. Una publicación que se está publicando o ya se publicó se rechaza. El estado pasa a publicada cuando la red responde (consulta get_post).')]
 class PublishPostNow extends SchedulerTool
 {
     protected function ability(): string
@@ -34,7 +34,7 @@ class PublishPostNow extends SchedulerTool
     protected function run(Request $request, User $user): array
     {
         $data = $request->validate(['post_id' => ['required', PublicId::FORMAT]]);
-        $post = $this->owned(Post::class, $user, $data['post_id'], 'post_id', 'Publicacion');
+        $post = $this->owned(Post::class, $user, $data['post_id'], 'post_id', 'Publicación');
 
         return $this->presentPost(app(PostService::class)->publishNow($user, $post));
     }

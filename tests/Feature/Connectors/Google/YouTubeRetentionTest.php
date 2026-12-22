@@ -135,7 +135,7 @@ test('third party history and posts expire independently of a recent profile syn
     ]);
     $base = ['user_id' => $rival->user_id, 'competitor_id' => $rival->id];
     DB::table('competitor_snapshots')->insert($base + ['date' => now()->toDateString(), 'followers_count' => 219]);
-    DB::table('competitor_posts')->insert($base + ['external_id' => 'stale', 'created_at' => now(), 'updated_at' => now()]);
+    DB::table('competitor_posts')->insert($base + ['uuid' => (string) Str::uuid7(), 'external_id' => 'stale', 'created_at' => now(), 'updated_at' => now()]);
     ($this->advance)(30);
     app(CompetitorService::class)->record($rival, ['username' => 'rival', 'followers_count' => 300, 'media_count' => 4]);
     Http::fake();
@@ -264,7 +264,7 @@ test('a late post analytics response cannot recreate statistics for a video remo
 
         return Http::response(['items' => []]);
     });
-    app(SnapshotCollector::class)->collectPosts($this->channel->fresh(), 800);
+    app(SnapshotCollector::class)->collectPostsBatch($this->channel->fresh(), 800, 0, PHP_FLOAT_MAX);
     $this->assertDatabaseMissing('post_metric_snapshots', ['post_target_id' => $this->target->id]);
 });
 
@@ -357,7 +357,7 @@ test('unattributed public competitor data cannot survive its deadline', function
         'brand_id' => $this->brand->id, 'user_id' => $this->brand->user_id, 'social_account_id' => null,
         'network' => 'youtube', 'username' => 'orphan', 'last_synced_at' => now(),
     ]);
-    DB::table('competitor_posts')->insert(['user_id' => $rival->user_id, 'competitor_id' => $rival->id, 'external_id' => 'video']);
+    DB::table('competitor_posts')->insert(['user_id' => $rival->user_id, 'competitor_id' => $rival->id, 'uuid' => (string) Str::uuid7(), 'external_id' => 'video']);
     ($this->advance)(30);
     Http::fake();
     app(YouTubeQuota::class)->markExhausted();

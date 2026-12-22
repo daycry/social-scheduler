@@ -121,7 +121,7 @@ test('Publicaciones: Business Discovery media con Bearer, upsert idempotente, li
 
     $top = $svc->topPosts($this->user, $c, '2026-11-01', '2026-11-30');
     expect(collect($top)->pluck('caption')->all())->toBe(['Mejor', 'Lanzamiento', 'Oculto'])->and($top[0]['interactions'])->toBe(340)->and($top[2]['interactions'])->toBeNull()
-        ->and($top[0])->not->toHaveKey('id'); // ni en la web ni en la comparativa de la API y MCP (N-SG-10)
+        ->and($top[0]['id'])->toBe(CompetitorPost::withoutUserScope()->where('external_id', 'm3')->value('uuid')); // nunca el id interno (N-SG-10)
 
     $cmp = $svc->comparison($this->user, $this->brand, '2026-11-01', '2026-11-30', 'avg_interactions');
     expect($cmp['competitors'][0]['avg_interactions'])->toBe(235)->and($cmp['competitors'][0]['posts_collected'])->toBe(3);
@@ -202,4 +202,22 @@ test('Web: la pagina lleva rango, orden, publicaciones del seleccionado y parida
 
     [, $mcp] = $this->callTool($this->mcpKey($this->user, ['stats:read']), 'compare_competitors', array_replace($query, ['brand_id' => $this->brand->uuid, 'competitor' => $c->id]));
     expect($mcp['competitors'][0]['growth'])->toBe(50)->and($mcp['competitors'][0]['rank'])->toBe(1);
+});
+
+test('las publicaciones de un competidor salen con UUID, no con el id de la tabla (N-BE-16)', function () {
+    $c = t20Competitor($this, 'rival', []);
+    $post = t20Post($c, 'a', 5, 1, '2026-11-20 10:00:00');
+
+    $top = app(CompetitorService::class)->topPosts($this->user, $c, '2026-11-01', '2026-11-30');
+    expect($top[0]['id'])->toBeString()->toBe($post->fresh()->uuid)->and(Str::isUuid($top[0]['id'], 7))->toBeTrue();
+});
+
+test('actualizar a mano las publicaciones de un competidor marca la reconexión si la red rechaza las credenciales (N-BE-16)', function () {
+    $c = t20Competitor($this, 'rival', []);
+    $this->graph->on('GET', '#^17841400000000001$#', FakeGraph::error(190, 'Token caducado', status: 401));
+    $this->graph->on('POST', '#oauth/access_token$#', FakeGraph::error(190, 'Token caducado', status: 401));
+
+    $this->actingAs($this->user)->post(route('competitors.posts.refresh', $c))->assertSessionHasErrors('username');
+    expect(app(CompetitorService::class)->accountFor($c))->toBeNull()
+        ->and(SocialAccount::withoutUserScope()->where('brand_id', $this->brand->id)->value('status'))->toBe(SocialAccount::STATUS_RECONNECT);
 });

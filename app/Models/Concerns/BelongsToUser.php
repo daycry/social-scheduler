@@ -27,7 +27,7 @@ trait BelongsToUser
             $userId = Auth::id();
 
             if ($userId === null) {
-                throw new LogicException(sprintf('No se puede crear %s sin usuario autenticado ni user_id explicito.', $model::class));
+                throw new LogicException(sprintf('No se puede crear %s sin usuario autenticado ni user_id explícito.', $model::class));
             }
 
             $model->user_id = $userId;

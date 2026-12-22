@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Enums\ContentType;
-use App\Exceptions\PostValidationException;
 use App\Models\Autolist;
 use App\Models\Brand;
 use App\Models\MediaAsset;
@@ -51,11 +50,7 @@ class AutolistController extends Controller
         $brand = Brand::query()->where('uuid', $data['brand_id'])->firstOrFail(); // UserScope: una marca ajena es 404
 
         $data = PublicId::resolveFields($data, SocialAccount::ownedBy($request->user()->id)->where('brand_id', $brand->id), ['targets.*.account_id'], ignoreMissing: true);
-        try {
-            $this->autolists->create($request->user(), $brand, $data['name'], $data['targets'], $data['slots'], (bool) ($data['recycle'] ?? false), $data['rss_url'] ?? null);
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors());
-        }
+        $this->autolists->create($request->user(), $brand, $data['name'], $data['targets'], $data['slots'], (bool) ($data['recycle'] ?? false), $data['rss_url'] ?? null);
 
         return redirect()->route('autolists.index', ['brand_id' => $brand->uuid])->with('success', 'Autolista creada. Añade contenido a la cola.');
     }
@@ -66,11 +61,7 @@ class AutolistController extends Controller
         $this->authorize('update', $autolist);
         $data = $request->validate(['active' => ['sometimes', 'boolean'], 'recycle' => ['sometimes', 'boolean'], 'rss_url' => ['sometimes', ...AutolistService::RSS_URL_RULES]]);
 
-        try {
-            $this->autolists->update($autolist, $data);
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors());
-        }
+        $this->autolists->update($autolist, $data);
 
         return back()->with('success', 'Autolista actualizada.');
     }
@@ -91,11 +82,7 @@ class AutolistController extends Controller
         $data = PublicId::resolveFields($data, PostTemplate::ownedBy($request->user()->id)->where('brand_id', $autolist->brand_id), ['post_template_id']);
         $data = PublicId::resolveFields($data, MediaAsset::ownedBy($request->user()->id), ['media.*'], ignoreMissing: true);
 
-        try {
-            $this->autolists->addItem($request->user(), $autolist, isset($data['post_template_id']) ? (int) $data['post_template_id'] : null, $data['text'] ?? null, $data['media'] ?? []);
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors());
-        }
+        $this->autolists->addItem($request->user(), $autolist, isset($data['post_template_id']) ? (int) $data['post_template_id'] : null, $data['text'] ?? null, $data['media'] ?? []);
 
         return back()->with('success', 'Añadido a la cola.');
     }
@@ -117,8 +104,6 @@ class AutolistController extends Controller
 
         $rss = isset($result['rss']) ? " Feed: {$result['rss']['added']} ".($result['rss']['added'] === 1 ? 'entrada nueva' : 'entradas nuevas').'.' : '';
 
-        $failed = ($result['rss']['error'] ?? null) !== null ? $result['rss']['error'] : null;
-
-        return back()->with('error', $failed)->with('success', "Generadas {$result['created']} publicaciones programadas".($result['skipped'] ? " ({$result['skipped']} franjas omitidas por contenido no válido)" : '').'.'.$rss);
+        return back()->with('error', $result['blocked'] ?? $result['rss']['error'] ?? null)->with('success', "Generadas {$result['created']} publicaciones programadas".($result['skipped'] ? " ({$result['skipped']} franjas omitidas por contenido no válido)" : '').'.'.$rss);
     }
 }

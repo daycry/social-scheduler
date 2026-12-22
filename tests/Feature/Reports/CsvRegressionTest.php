@@ -23,7 +23,7 @@ function regressionData(bool $comparison): array
             'label' => 'Instagram', 'engagement_rate' => 3.5,
             'metrics' => [['label' => 'Alcance', 'total' => 10.5, 'previous' => null, 'delta_pct' => -2.0, 'series' => [['date' => '2026-10-01', 'value' => 5], ['date' => '2026-10-02', 'value' => null]]]],
             'posts' => [
-                ['text' => "+SUMA(1;1)\n\"cita\"; y -más", 'published_at' => '2026-10-01T10:00:00+00:00', 'metrics' => ['views' => 7, 'reach' => null, 'interactions' => 0], 'engagement_rate' => null],
+                ['text' => "+SUMA(1;1)\n\"cita\"; y -mas", 'published_at' => '2026-10-01T10:00:00+00:00', 'metrics' => ['views' => 7, 'reach' => null, 'interactions' => 0], 'engagement_rate' => null],
                 ['text' => null, 'published_at' => null, 'metrics' => [], 'engagement_rate' => 1.25],
             ],
         ]],
@@ -42,16 +42,16 @@ it('CsvRegression: el CSV de informes con comparacion es identico byte a byte (l
         .'"red";"Instagram";"";"Alcance";"";10,5;"no disponible";-2'."\n"
         .'"serie";"Instagram";"";"Alcance";"2026-10-01";5;"";""'."\n"
         .'"serie";"Instagram";"";"Alcance";"2026-10-02";"no disponible";"";""'."\n"
-        .'"red";"Instagram";"";"Tasa de interaccion (%)";"";3,5;"";""'."\n"
-        .'"publicacion";"Instagram";"\'+SUMA(1;1) ""cita""; y -más";"views";"2026-10-01";7;"";""'."\n"
-        .'"publicacion";"Instagram";"\'+SUMA(1;1) ""cita""; y -más";"reach";"2026-10-01";"no disponible";"";""'."\n"
-        .'"publicacion";"Instagram";"\'+SUMA(1;1) ""cita""; y -más";"interactions";"2026-10-01";0;"";""'."\n"
-        .'"publicacion";"Instagram";"\'+SUMA(1;1) ""cita""; y -más";"tasa_interaccion_pct";"2026-10-01";"no disponible";"";""'."\n"
+        .'"red";"Instagram";"";"Tasa de interacción (%)";"";3,5;"";""'."\n"
+        .'"publicacion";"Instagram";"\'+SUMA(1;1) ""cita""; y -mas";"views";"2026-10-01";7;"";""'."\n"
+        .'"publicacion";"Instagram";"\'+SUMA(1;1) ""cita""; y -mas";"reach";"2026-10-01";"no disponible";"";""'."\n"
+        .'"publicacion";"Instagram";"\'+SUMA(1;1) ""cita""; y -mas";"interactions";"2026-10-01";0;"";""'."\n"
+        .'"publicacion";"Instagram";"\'+SUMA(1;1) ""cita""; y -mas";"tasa_interaccion_pct";"2026-10-01";"no disponible";"";""'."\n"
         .'"publicacion";"Instagram";"";"views";"";"no disponible";"";""'."\n"
         .'"publicacion";"Instagram";"";"reach";"";"no disponible";"";""'."\n"
         .'"publicacion";"Instagram";"";"interactions";"";"no disponible";"";""'."\n"
         .'"publicacion";"Instagram";"";"tasa_interaccion_pct";"";1,25;"";""'."\n"
-        .'"nota";"Bluesky";"La API de la red no ofrece esta metrica";"views";"";"no disponible";"";""'."\n";
+        .'"nota";"Bluesky";"La API de la red no ofrece esta métrica";"views";"";"no disponible";"";""'."\n";
 
     expect(app(ReportService::class)->csv(regressionData(true)))->toBe($expected);
 });
@@ -63,7 +63,7 @@ it('CsvRegression: sin comparacion las columnas anterior y variacion quedan vaci
     expect($csv)->toStartWith("\xEF\xBB\xBF\"seccion\",\"red\"")
         ->and($csv)->toContain('"resumen","todas","","Visualizaciones","",1234,"",""'."\n")
         ->and($csv)->toContain('"red","Instagram","","Alcance","",10.5,"",""'."\n")
-        ->and($csv)->toContain('"red","Instagram","","Tasa de interaccion (%)","",3.5,"",""'."\n");
+        ->and($csv)->toContain('"red","Instagram","","Tasa de interacción (%)","",3.5,"",""'."\n");
 });
 
 it('CsvWriter: el locale configurado elige separador y decimal', function () {

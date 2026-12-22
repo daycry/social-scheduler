@@ -68,10 +68,10 @@ test('WebhookDelivery: a worker infrastructure exception does not consume the fi
 
         return Http::response('', 503);
     });
-    $manager->connection('database')->push(new DeliverWebhook($delivery->id), queue: 'poll');
+    $manager->connection('database')->push(new DeliverWebhook($delivery->id), queue: 'background');
     for ($i = 0; $i < 7 && $delivery->fresh()->status === 'pending'; $i++) {
-        $worker->runNextJob('database', 'poll', new WorkerOptions(sleep: 0, maxTries: 1));
-        $available = DB::table('jobs')->where('queue', 'poll')->min('available_at');
+        $worker->runNextJob('database', 'background', new WorkerOptions(sleep: 0, maxTries: 1));
+        $available = DB::table('jobs')->where('queue', 'background')->min('available_at');
         if ($available !== null) {
             Carbon::setTestNow(Carbon::createFromTimestamp($available));
         }
@@ -96,9 +96,9 @@ test('WebhookDelivery: a queued delivery survives an outage longer than three ho
     [, , $delivery] = preparedWebhookDelivery();
     [$manager, $worker] = nativeWebhookWorker();
     Http::fake(['https://hooks.example.test/*' => Http::response('', 204)]);
-    $manager->connection('database')->push(new DeliverWebhook($delivery->id), queue: 'poll');
+    $manager->connection('database')->push(new DeliverWebhook($delivery->id), queue: 'background');
     Carbon::setTestNow(now()->addHours(4));
-    $worker->runNextJob('database', 'poll', new WorkerOptions(sleep: 0, maxTries: 1));
+    $worker->runNextJob('database', 'background', new WorkerOptions(sleep: 0, maxTries: 1));
     expect($delivery->fresh()->status)->toBe('delivered')->and($delivery->fresh()->attempts)->toBe(1);
     Http::assertSentCount(1);
 });
@@ -107,16 +107,16 @@ test('WebhookDelivery: three executor exceptions stop a poison delivery independ
     [, , $delivery] = preparedWebhookDelivery();
     [$manager, $worker] = nativeWebhookWorker();
     Http::fake(fn () => throw new RuntimeException('Executor failure.'));
-    $manager->connection('database')->push(new DeliverWebhook($delivery->id), queue: 'poll');
+    $manager->connection('database')->push(new DeliverWebhook($delivery->id), queue: 'background');
     for ($i = 0; $i < 3; $i++) {
-        $worker->runNextJob('database', 'poll', new WorkerOptions(sleep: 0, maxTries: 1));
-        $available = DB::table('jobs')->where('queue', 'poll')->min('available_at');
+        $worker->runNextJob('database', 'background', new WorkerOptions(sleep: 0, maxTries: 1));
+        $available = DB::table('jobs')->where('queue', 'background')->min('available_at');
         if ($available !== null) {
             Carbon::setTestNow(Carbon::createFromTimestamp($available));
         }
     }
     expect($delivery->fresh()->status)->toBe('exhausted')->and($delivery->fresh()->last_error)->toBe('worker_failed')
-        ->and($delivery->fresh()->attempts)->toBe(0)->and(DB::table('jobs')->where('queue', 'poll')->count())->toBe(0);
+        ->and($delivery->fresh()->attempts)->toBe(0)->and(DB::table('jobs')->where('queue', 'background')->count())->toBe(0);
 });
 
 test('WebhookDelivery: native worker preflight counts a third unfinished processing marker as executor failure', function () {
@@ -124,12 +124,12 @@ test('WebhookDelivery: native worker preflight counts a third unfinished process
     [$manager, $worker] = nativeWebhookWorker();
     $cache = Cache::store('array');
     Http::fake(['https://hooks.example.test/*' => Http::response('', 204)]);
-    $manager->connection('database')->push(new DeliverWebhook($delivery->id), queue: 'poll');
-    $payload = json_decode(DB::table('jobs')->where('queue', 'poll')->value('payload'), true, flags: JSON_THROW_ON_ERROR);
+    $manager->connection('database')->push(new DeliverWebhook($delivery->id), queue: 'background');
+    $payload = json_decode(DB::table('jobs')->where('queue', 'background')->value('payload'), true, flags: JSON_THROW_ON_ERROR);
     // Reproduce las marcas de dos fallos previos y una ejecución que no terminó; no mata un proceso OS.
     $cache->put('job-exceptions:'.$payload['uuid'], 2, now()->addDay());
     $cache->put('job-processing:'.$payload['uuid'], true, now()->addDay());
-    $worker->runNextJob('database', 'poll', new WorkerOptions(sleep: 0, maxTries: 1));
+    $worker->runNextJob('database', 'background', new WorkerOptions(sleep: 0, maxTries: 1));
     expect($delivery->fresh()->status)->toBe('exhausted')->and($delivery->fresh()->last_error)->toBe('worker_failed')
         ->and($delivery->fresh()->attempts)->toBe(0);
     Http::assertNothingSent();

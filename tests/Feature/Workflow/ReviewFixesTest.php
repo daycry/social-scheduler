@@ -151,7 +151,7 @@ test('5. una clave reservada sin respuesta por un proceso muerto caduca en 5 min
 test('6. starts_on no puede estar mas de un anio en el pasado y una serie antigua sin fin no itera desde el origen', function () {
     $input = ['brand_id' => $this->brand->uuid, 'frequency' => 'diaria', 'time_local' => '10:00', 'starts_on' => '2024-01-01', 'text' => 'S', 'media' => [], 'targets' => [['account_id' => $this->fb->uuid, 'content_type' => 'facebook_text']]];
     $res = $this->actingAs($this->owner)->postJson(route('workflow.series.store'), $input)->assertStatus(422);
-    expect(json_encode($res->json('errors')))->toContain('anio');
+    expect(json_encode($res->json('errors'), JSON_UNESCAPED_UNICODE))->toContain('El inicio no puede ser de hace más de un año.');
 
     $series = app(SeriesService::class)->create($this->owner, $this->brand, ['starts_on' => '2025-12-01', 'targets' => [['account_id' => $this->fb->id, 'content_type' => 'facebook_text']]] + $input);
     $dates = app(SeriesService::class)->dates($series, CarbonImmutable::parse('2026-11-12'));

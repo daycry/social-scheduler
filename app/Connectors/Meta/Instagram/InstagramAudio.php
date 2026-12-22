@@ -9,6 +9,7 @@ use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Exceptions\TransientPublishException;
 use App\Connectors\Meta\GraphClient;
 use App\Connectors\Network;
+use App\Connectors\Support\TrustedUrl;
 use App\Enums\ContentType;
 use App\Models\SocialAccount;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -202,20 +203,14 @@ class InstagramAudio
             return null;
         }
         $url = parse_url($value);
-        if (($url['scheme'] ?? '') !== 'https' || isset($url['user']) || isset($url['pass']) || ($url['port'] ?? 443) !== 443) {
+        if (($url['port'] ?? 443) !== 443) {
             return null;
         }
         parse_str($url['query'] ?? '', $query);
         if (isset($query['access_token'])) {
             return null;
         }
-        $host = strtolower($url['host'] ?? '');
-        foreach ($platform ? ['instagram.com'] : ['fbcdn.net', 'cdninstagram.com', 'fbsbx.com'] as $domain) {
-            if ($host === $domain || str_ends_with($host, '.'.$domain)) {
-                return $value;
-            }
-        }
 
-        return null;
+        return TrustedUrl::isUnder($value, $platform ? ['instagram.com'] : ['fbcdn.net', 'cdninstagram.com', 'fbsbx.com']) ? $value : null;
     }
 }

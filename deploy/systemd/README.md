@@ -3,7 +3,7 @@
 ## Workers systemd
 
 `scheduler-worker@.service` es una unidad plantilla: la instancia es la cola que atiende
-(`publish`, `poll`, `metrics`, `reports`, `media` y `studio-render`). `studio` tiene su propia unidad para MP4, GIF y miniaturas. Parametros: `--max-time=3600 --max-jobs=500` (el worker se recicla
+(`publish`, `poll`, `metrics`, `reports`, `media` y `studio-render`). Las colas `uploads`, `notifications` y `background` las atiende el scheduler (`queue:work database --queue=uploads` y `--queue=notifications,background`, cada minuto): no crees una instancia para ellas. `studio` tiene su propia unidad para MP4, GIF y miniaturas. Parametros: `--max-time=3600 --max-jobs=500` (el worker se recicla
 solo para evitar fugas de memoria), `Restart=always`, `RestartSec=5`. La unidad va sandboxeada
 (`NoNewPrivileges`, `PrivateTmp`, `ProtectSystem=strict`, `ProtectHome=read-only`): solo escribe en `storage/` y `bootstrap/cache`
 (`ReadWritePaths=`). El PHP CLI se fija con `Environment=PHP_BIN=` (mismo valor que `PHP_BIN` en `deploy.sh`).

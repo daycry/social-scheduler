@@ -75,7 +75,7 @@ class OAuthController extends Controller
         if ($stored === null) {
             Log::warning('oauth.invalid_state', ['user_id' => $request->user()->id, 'provider' => $provider]);
 
-            return redirect()->route('brands.index')->with('error', 'La sesion de conexion ha caducado o no es valida. Vuelve a intentarlo.');
+            return redirect()->route('brands.index')->with('error', 'La sesión de conexión ha caducado o no es válida. Vuelve a intentarlo.');
         }
 
         $brand = $this->brands->find($request->user(), $stored['brand_id']);
@@ -93,12 +93,12 @@ class OAuthController extends Controller
                 return $back('error', ThreadsClient::NOT_TESTER_MESSAGE);
             }
 
-            return $back('error', 'La autorizacion fue cancelada o rechazada en la red social. No se ha conectado nada.');
+            return $back('error', 'La autorización fue cancelada o rechazada en la red social. No se ha conectado nada.');
         }
 
         $code = (string) $request->query('code', '');
         if ($code === '') {
-            return $back('error', 'La red social no devolvio ningun codigo de autorizacion.');
+            return $back('error', 'La red social no devolvió ningún código de autorización.');
         }
 
         try {
@@ -113,7 +113,7 @@ class OAuthController extends Controller
             $missing = $account->meta['missing_scopes'] ?? [];
 
             return $back('success', $account->network->label().' conectado: '.$account->name.'.'
-                .($missing ? ' Aviso: faltan permisos para publicar ('.implode(', ', $missing).'); reconecta y aceptalos.' : ''));
+                .($missing ? ' Aviso: faltan permisos para publicar ('.implode(', ', $missing).'); reconecta y acéptalos.' : ''));
         }
 
         $request->session()->put(self::PENDING_KEY.".{$brand->id}", Crypt::encrypt([

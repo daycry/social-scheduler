@@ -258,6 +258,8 @@ it('el rollback pone el modo mantenimiento sin arrancar Laravel y funciona con u
         ->and(file_get_contents("{$sb['app']}/node_modules/marker"))->toBe('v1')
         ->and(file_exists("{$sb['app']}/public/build/old.txt"))->toBeTrue()
         ->and(file_exists("{$sb['app']}/storage/framework/down"))->toBeFalse()
+        // La cache de la aplicacion no se vacia: guarda bloqueos y avisos ya enviados (BE-15).
+        ->and(file_get_contents($sb['root'].'/log'))->toContain('artisan config:cache')->not->toContain('optimize:clear')->not->toContain('cache:clear')
         // Ni down ni up pasan por php en el rollback: no dependen de que la version rota arranque.
         ->and(file_get_contents($sb['root'].'/log'))->not->toContain('artisan down')->not->toContain('artisan up');
 

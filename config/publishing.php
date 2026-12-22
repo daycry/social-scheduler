@@ -2,12 +2,7 @@
 
 return [
 
-    /* Colas (ver config/queue.php names): publicar compite solo con publicar; el sondeo va aparte. */
-    'queue' => env('PUBLISH_QUEUE', 'publish'),
-    'poll_queue' => env('PUBLISH_POLL_QUEUE', 'poll'),
-
-    /* Primer comentario (C-01b): cola del job `PostFirstComment`, intentos de negocio y espera (s) entre ellos. */
-    'comment_queue' => env('PUBLISH_COMMENT_QUEUE', env('PUBLISH_POLL_QUEUE', 'poll')),
+    /* Primer comentario (C-01b): intentos de negocio y espera (s) entre ellos. */
     'comment_max_attempts' => (int) env('PUBLISH_COMMENT_MAX_ATTEMPTS', 3),
     'comment_backoff_seconds' => [60, 300],
 

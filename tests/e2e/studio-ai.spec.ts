@@ -194,7 +194,7 @@ test.describe('IA del Estudio', { tag: '@responsive' }, () => {
 
     test('Studio IA refleja la última unidad cobrada aunque el texto devuelto no sea válido', async ({ page }, info) => {
         const owner = { email: `e2e-quota-${stamp()}-${info.project.name}@example.test`, name: 'Cuota E2E', password: 'Prueba-Cuota-104!' };
-        artisan(String.raw`$u = App\Models\User::factory()->create(['email' => '${owner.email}', 'name' => '${owner.name}', 'password' => Illuminate\Support\Facades\Hash::make('${owner.password}')]); $at = Carbon\CarbonImmutable::now('UTC'); Illuminate\Support\Facades\Cache::put(app(App\Services\AiDailyQuota::class)->textKey($u, $at), 19, 600);`);
+        artisan(String.raw`$u = App\Models\User::factory()->create(['email' => '${owner.email}', 'name' => '${owner.name}', 'password' => Illuminate\Support\Facades\Hash::make('${owner.password}')]); $at = Carbon\CarbonImmutable::now('UTC'); App\Support\DailyQuota::set(App\Services\AiDailyQuota::textCounter($u), $at->toDateString(), 19);`);
         const brand = seedComposerBrand(owner.email, `quota-${stamp()}-${info.project.name}`);
         fs.writeFileSync(flagOn, 'proveedores de IA falsos');
 

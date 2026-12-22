@@ -65,7 +65,7 @@ test('Threads: lee la conversacion con Bearer-free query, marca lo propio y repa
     ]);
 
     $inbox = app(InboxService::class);
-    expect($inbox->sync($account))->toBe(2);
+    expect($inbox->syncBatch($account, 0, PHP_FLOAT_MAX)['new'])->toBe(2);
     $rows = InboxComment::withoutUserScope()->orderBy('external_id')->get()->keyBy('external_id');
     expect($rows['t1']->parent_external_id)->toBeNull()->and($rows['t1']->network)->toBe(Network::Threads)
         ->and($rows['t2']->is_own)->toBeTrue()->and($rows['t2']->parent_external_id)->toBe('t1')
@@ -81,7 +81,7 @@ test('Threads: sin threads_read_replies la cuenta no se sincroniza ni se llama a
     $account = ThreadsFake::account(); // scopes de publicar
     t20Target($account, '1800');
 
-    expect(app(InboxService::class)->syncable($account))->toBeFalse()->and(app(InboxService::class)->sync($account))->toBe(0);
+    expect(app(InboxService::class)->syncable($account))->toBeFalse()->and(app(InboxService::class)->syncBatch($account, 0, PHP_FLOAT_MAX)['new'])->toBe(0);
     Http::assertNothingSent();
 });
 
@@ -103,7 +103,7 @@ test('Bluesky: lee el hilo del AppView sin sesion y responde con root y parent e
     ]);
 
     $inbox = app(InboxService::class);
-    expect($inbox->sync($account))->toBe(1);
+    expect($inbox->syncBatch($account, 0, PHP_FLOAT_MAX)['new'])->toBe(1);
     $c = InboxComment::withoutUserScope()->where('external_id', $c1)->first();
     expect($c->author_name)->toBe('Luis (@luis.test)')->and($c->parent_external_id)->toBeNull()
         ->and(InboxComment::withoutUserScope()->where('is_own', true)->value('parent_external_id'))->toBe($c1);
@@ -137,7 +137,7 @@ test('YouTube: lee hilos y respuestas con el cupo, detecta el canal propio y res
     ]);
 
     $inbox = app(InboxService::class);
-    expect($inbox->sync($account))->toBe(1);
+    expect($inbox->syncBatch($account, 0, PHP_FLOAT_MAX)['new'])->toBe(1);
     $top = InboxComment::withoutUserScope()->where('external_id', 'yc1')->first();
     expect($top->network)->toBe(Network::YouTube)->and(InboxComment::withoutUserScope()->where('external_id', 'yc1.r1')->first()->is_own)->toBeTrue();
     Http::assertSent(fn ($r) => str_contains($r->url(), 'commentThreads') && str_contains($r->url(), 'videoId=VID123') && $r->hasHeader('Authorization', 'Bearer YT-TOKEN'));
@@ -153,7 +153,7 @@ test('YouTube: sin youtube.force-ssl no se sincroniza ni se responde y ocultar n
     $comment = InboxComment::factory()->create(['user_id' => $account->user_id, 'brand_id' => $account->brand_id, 'social_account_id' => $account->id, 'network' => Network::YouTube, 'external_id' => 'yc9']);
     $inbox = app(InboxService::class);
 
-    expect($inbox->sync($account))->toBe(0);
+    expect($inbox->syncBatch($account, 0, PHP_FLOAT_MAX)['new'])->toBe(0);
     expect(fn () => $inbox->reply($account->user, $comment, 'hola'))->toThrow(PostValidationException::class);
     expect(fn () => $inbox->setHidden($account->user, $comment, true))->toThrow(PostValidationException::class, 'Ocultar');
     Http::assertNothingSent();

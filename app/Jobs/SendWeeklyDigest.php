@@ -23,7 +23,7 @@ class SendWeeklyDigest implements ShouldQueue
 
     public function __construct()
     {
-        $this->onQueue((string) config('reports.queue', 'reports'));
+        $this->onQueue((string) config('queue.map.reports'));
     }
 
     public function handle(WeeklyDigest $digest): void

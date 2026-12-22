@@ -82,7 +82,7 @@ test('MetaOAuth fails with a readable message when the user manages no pages', f
     metaFake(['graph.facebook.com/v23.0/me/businesses*' => Http::response(['data' => []])]);
 
     expect(fn () => (new MetaConnector)->exchangeCode('CODE', 'https://x/cb'))
-        ->toThrow(ConnectorException::class, 'No se encontro ninguna Pagina');
+        ->toThrow(ConnectorException::class, 'No se encontró ninguna Página');
 });
 
 test('MetaOAuth rejects the connection when critical permissions were not granted', function () {
@@ -121,7 +121,7 @@ test('MetaOAuth refresh requires reconnection when Meta invalidates the token or
     expect(fn () => (new MetaConnector)->refresh($account))->toThrow(ReconnectRequiredException::class);
 
     $expired = SocialAccount::factory()->for($this->brand)->create(['data_access_expires_at' => now()->subDay()]);
-    expect(fn () => (new MetaConnector)->refresh($expired))->toThrow(ReconnectRequiredException::class, '90 dias');
+    expect(fn () => (new MetaConnector)->refresh($expired))->toThrow(ReconnectRequiredException::class, '90 días');
 });
 
 test('MetaOAuth refresh treats a Graph outage as a transient error', function () {

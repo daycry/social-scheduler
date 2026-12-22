@@ -74,7 +74,7 @@ class ThreadsComments implements CommentSource
         $container = $this->guarded($account, ['threads_manage_replies'], fn () => $this->client->post($account->external_id.'/threads', ['media_type' => 'TEXT', 'text' => $message, 'reply_to_id' => $commentId], $token));
         $creation = (string) ($container['id'] ?? '');
         if ($creation === '') {
-            throw new PermanentPublishException('Threads no devolvio el contenedor de la respuesta.', 'sin_contenedor');
+            throw new PermanentPublishException('Threads no devolvió el contenedor de la respuesta.', 'sin_contenedor');
         }
         $published = $this->guarded($account, ['threads_manage_replies'], fn () => $this->client->post($account->external_id.'/threads_publish', ['creation_id' => $creation], $token));
 
@@ -93,7 +93,7 @@ class ThreadsComments implements CommentSource
 
         $id = $this->reply($account, $postExternalId, $message);
 
-        return $id !== '' ? $id : throw new PermanentPublishException('Threads no devolvio el id del comentario.', 'sin_id');
+        return $id !== '' ? $id : throw new PermanentPublishException('Threads no devolvió el id del comentario.', 'sin_id');
     }
 
     /**
@@ -109,7 +109,7 @@ class ThreadsComments implements CommentSource
         // Sin permiso de lectura no se puede comprobar si el comentario ya existe: NO se da por inexistente (se duplicaria en un reintento);
         // la busqueda es inconclusa y el job aplica la proteccion de `first_comment_sent_at`.
         if (! $this->hasScopes($account)) {
-            throw new CommentSearchInconclusiveException('No se puede comprobar si el comentario ya existe porque la cuenta de Threads no tiene el permiso para leer respuestas (threads_read_replies). No se crea otro a ciegas: comprueba en la red si ya esta; si lo esta, pulsa «Ya esta publicado», y si no, reconecta la cuenta o pulsa «Publicar igualmente» (puede duplicarse si en realidad ya existe).', 'busqueda_inconclusa');
+            throw new CommentSearchInconclusiveException('No se puede comprobar si el comentario ya existe porque la cuenta de Threads no tiene el permiso para leer respuestas (threads_read_replies). No se crea otro a ciegas: comprueba en la red si ya está; si lo está, pulsa «Ya está publicado», y si no, reconecta la cuenta o pulsa «Publicar igualmente» (puede duplicarse si en realidad ya existe).', 'busqueda_inconclusa');
         }
 
         $wanted = Comments::canon($text);
@@ -140,7 +140,7 @@ class ThreadsComments implements CommentSource
             }
         }
 
-        throw new CommentSearchInconclusiveException('No se pudo comprobar si el comentario ya existe: la publicacion tiene demasiadas respuestas para revisarlas todas. No se crea otro a ciegas: comprueba en la red si ya esta; si lo esta, pulsa «Ya esta publicado», y si no, «Publicar igualmente» (puede duplicarse si en realidad ya existe).', 'busqueda_inconclusa');
+        throw new CommentSearchInconclusiveException('No se pudo comprobar si el comentario ya existe: la publicación tiene demasiadas respuestas para revisarlas todas. No se crea otro a ciegas: comprueba en la red si ya está; si lo está, pulsa «Ya está publicado», y si no, «Publicar igualmente» (puede duplicarse si en realidad ya existe).', 'busqueda_inconclusa');
     }
 
     /**
@@ -199,7 +199,7 @@ class ThreadsComments implements CommentSource
     private function assertId(string $id): void
     {
         if (preg_match('/^[A-Za-z0-9_\-]{1,100}$/', $id) !== 1) {
-            throw new InvalidArgumentException('Identificador de comentario no valido.');
+            throw new InvalidArgumentException('Identificador de comentario no válido.');
         }
     }
 }

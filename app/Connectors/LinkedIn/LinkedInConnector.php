@@ -9,8 +9,8 @@ use App\Connectors\Data\RefreshResult;
 use App\Connectors\Exceptions\ConnectorException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Network;
+use App\Connectors\Support\OAuth2Tokens;
 use App\Models\SocialAccount;
-use Carbon\CarbonImmutable;
 
 /**
  * Conector de LinkedIn (T-18): OAuth 2.0 de tres patas (`/oauth/v2/authorization` + `/oauth/v2/accessToken`). Un mismo login ofrece el
@@ -86,8 +86,8 @@ class LinkedInConnector implements OAuthConnector, PerAccountRefreshMargin
         $common = [
             'accessToken' => $access,
             'refreshToken' => ! empty($token['refresh_token']) ? (string) $token['refresh_token'] : null,
-            'tokenExpiresAt' => $this->expiry($token['expires_in'] ?? null),
-            'refreshExpiresAt' => $this->expiry($token['refresh_token_expires_in'] ?? null),
+            'tokenExpiresAt' => OAuth2Tokens::expiresAt($token['expires_in'] ?? null),
+            'refreshExpiresAt' => OAuth2Tokens::expiresAt($token['refresh_token_expires_in'] ?? null),
             'scopes' => $scopes,
         ];
 
@@ -96,12 +96,12 @@ class LinkedInConnector implements OAuthConnector, PerAccountRefreshMargin
         } catch (ReconnectRequiredException $e) {
             throw $e;
         } catch (ConnectorException) {
-            throw new ConnectorException('No se pudo leer el perfil de LinkedIn. Vuelve a intentar la conexion en unos minutos.');
+            throw new ConnectorException('No se pudo leer el perfil de LinkedIn. Vuelve a intentar la conexión en unos minutos.');
         }
 
         $sub = (string) ($me['sub'] ?? '');
         if ($sub === '') {
-            throw new ConnectorException('LinkedIn no devolvio el identificador del perfil.');
+            throw new ConnectorException('LinkedIn no devolvió el identificador del perfil.');
         }
         $name = trim((string) ($me['name'] ?? trim(($me['given_name'] ?? '').' '.($me['family_name'] ?? ''))));
 
@@ -147,8 +147,8 @@ class LinkedInConnector implements OAuthConnector, PerAccountRefreshMargin
         return new RefreshResult(
             accessToken: (string) $data['access_token'],
             refreshToken: ! empty($data['refresh_token']) ? (string) $data['refresh_token'] : null,
-            tokenExpiresAt: $this->expiry($data['expires_in'] ?? null) ?? $account->token_expires_at,
-            refreshExpiresAt: $this->expiry($data['refresh_token_expires_in'] ?? null),
+            tokenExpiresAt: OAuth2Tokens::expiresAt($data['expires_in'] ?? null) ?? $account->token_expires_at,
+            refreshExpiresAt: OAuth2Tokens::expiresAt($data['refresh_token_expires_in'] ?? null),
         );
     }
 
@@ -176,7 +176,7 @@ class LinkedInConnector implements OAuthConnector, PerAccountRefreshMargin
             if (! preg_match('/^urn:li:organization:(\d{1,20})$/D', (string) ($element['organization'] ?? ''), $m)) {
                 continue;
             }
-            $name = 'Pagina '.$m[1];
+            $name = 'Página '.$m[1];
             $vanity = null;
             try {
                 $org = $this->client->api('GET', 'rest/organizations/'.$m[1], $access, read: true)->json() ?? [];
@@ -191,10 +191,5 @@ class LinkedInConnector implements OAuthConnector, PerAccountRefreshMargin
         }
 
         return $pages;
-    }
-
-    private function expiry(mixed $seconds): ?CarbonImmutable
-    {
-        return is_numeric($seconds) && (int) $seconds > 0 ? CarbonImmutable::now()->addSeconds((int) $seconds) : null;
     }
 }

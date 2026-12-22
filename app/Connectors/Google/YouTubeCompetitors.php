@@ -3,7 +3,6 @@
 namespace App\Connectors\Google;
 
 use App\Connectors\Contracts\CompetitorSource;
-use App\Connectors\Exceptions\PermanentPublishException;
 use App\Connectors\Exceptions\QuotaExceededException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Exceptions\TransientPublishException;
@@ -13,9 +12,7 @@ use App\Models\SocialAccount;
 use App\Support\SafeUrl;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
 use Throwable;
 
@@ -172,50 +169,10 @@ class YouTubeCompetitors implements CompetitorSource
         $this->budget->charge(self::LIST_COST, (int) $account->user_id);
 
         if (! $response->successful()) {
-            throw $this->exceptionFor($response);
+            throw YouTubeErrors::readingCompetitor($response, $this->quota);
         }
 
         return $response->json() ?? [];
-    }
-
-    private function exceptionFor(Response $response): Throwable
-    {
-        $status = $response->status();
-        $reason = (string) ($response->json('error.errors.0.reason') ?? $response->json('error.status') ?? '');
-        Log::warning('youtube.competitor_error', ['status' => $status, 'reason' => $reason]);
-
-        // 401: el access token pudo caducar entre renovaciones. Como en `Analytics`, es transitorio: se reintenta tras el refresco programado
-        // de tokens y SOLO si ese refresco falla se marca el canal para reconectar (marcarlo aqui bloquearia sus subidas programadas).
-        if ($status === 401) {
-            return new TransientPublishException('YouTube rechazo el token (puede haber caducado); se reintentara tras renovarlo.', 'youtube_token_caducado');
-        }
-
-        if (in_array($reason, ['quotaExceeded', 'dailyLimitExceeded', 'RESOURCE_EXHAUSTED'], true)) {
-            $this->quota->markExhausted();
-
-            return new QuotaExceededException('YouTube informa de que se agoto el cupo de la API ('.$reason.').', $this->quota->resetsAt());
-        }
-
-        // 429 sin motivo de cupo diario: ritmo por usuario o proyecto; se reintenta con la espera que pida Google.
-        if ($status === 429 || in_array($reason, ['rateLimitExceeded', 'userRateLimitExceeded'], true)) {
-            $after = (int) $response->header('Retry-After');
-
-            return new QuotaExceededException('YouTube limito temporalmente el ritmo de peticiones; se reintentara.', $after > 0 ? now()->addSeconds($after) : null, 'youtube_limite_ritmo');
-        }
-
-        if ($status === 404 || $reason === 'channelNotFound' || $reason === 'playlistNotFound') {
-            return new CompetitorNotFound('No encontramos ese canal de YouTube o no tiene videos publicos.');
-        }
-
-        if ($status >= 500) {
-            return new TransientPublishException('YouTube no esta disponible temporalmente ('.($reason ?: $status).').', 'youtube_no_disponible');
-        }
-
-        if ($status === 403) {
-            return new PermanentPublishException('YouTube no permite consultar canales con esta cuenta ('.($reason ?: 'prohibido').'). Revisa los permisos y vuelve a conectar el canal.', 'permisos');
-        }
-
-        return new PermanentPublishException('YouTube rechazo la consulta: '.mb_substr((string) $response->json('error.message'), 0, 200), 'rechazada');
     }
 
     private function date(mixed $value): ?CarbonImmutable

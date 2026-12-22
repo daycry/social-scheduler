@@ -52,7 +52,7 @@ class ApprovalService
         DB::transaction(function () use ($actor, $post) {
             $locked = Post::withoutUserScope()->lockForUpdate()->findOrFail($post->id);
             if ($locked->status->isInFlight() || $locked->status->isFinal() || $locked->targets()->get()->contains(fn ($t) => $t->status->isFinal() || $t->status->isInFlight())) {
-                throw new PostValidationException(['approval' => ['La publicacion ya se ha publicado o se esta publicando.']]);
+                throw new PostValidationException(['approval' => ['La publicación ya se ha publicado o se está publicando.']]);
             }
             if ($locked->status === PostStatus::Scheduled) {
                 $this->posts->unschedule($actor, $locked);
@@ -65,7 +65,7 @@ class ApprovalService
         $post = $post->fresh();
 
         foreach ($this->collab->approvers((int) $post->brand_id) as $approver) {
-            $approver->notify($this->notice('approval_requested', $post, $actor->name.' pide tu aprobacion para una publicacion de «'.$this->brandName($post).'».'));
+            $approver->notify($this->notice('approval_requested', $post, $actor->name.' pide tu aprobación para una publicación de «'.$this->brandName($post).'».'));
         }
 
         return $post;
@@ -246,7 +246,7 @@ class ApprovalService
             throw new PostValidationException(['comment' => ['Indica el motivo del rechazo.']]);
         }
         if (mb_strlen($comment) > 2000) {
-            throw new PostValidationException(['comment' => ['El comentario admite 2000 caracteres como maximo.']]);
+            throw new PostValidationException(['comment' => ['El comentario admite 2000 caracteres como máximo.']]);
         }
 
         return $comment;
@@ -276,8 +276,8 @@ class ApprovalService
             if ($locked->approval_status === $status) {
                 return false; // idempotente: ya esta decidido igual
             }
-            $this->assertPending($locked->approval_status, 'La publicacion no esta pendiente de aprobacion.');
-            $this->assertSignature($locked->approval_signature, $signature, 'la publicacion');
+            $this->assertPending($locked->approval_status, 'La publicación no está pendiente de aprobación.');
+            $this->assertSignature($locked->approval_signature, $signature, 'la publicación');
             $locked->forceFill(['approval_status' => $status, 'approval_comment' => $comment, 'approval_decided_at' => now(), 'approval_decided_by' => $actor->id])->save();
 
             return true;
@@ -296,8 +296,8 @@ class ApprovalService
                 $status === Post::APPROVAL_APPROVED ? 'approval_approved' : 'approval_rejected',
                 $post,
                 $status === Post::APPROVAL_APPROVED
-                    ? $actor->name.' ha aprobado tu publicacion. Ya puedes programarla.'
-                    : $actor->name.' ha rechazado tu publicacion: '.$comment,
+                    ? $actor->name.' ha aprobado tu publicación. Ya puedes programarla.'
+                    : $actor->name.' ha rechazado tu publicación: '.$comment,
             ));
         }
 

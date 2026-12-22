@@ -2,12 +2,14 @@
 
 use App\Connectors\Network;
 use App\Enums\PostStatus;
+use App\Exceptions\PostValidationException;
 use App\Jobs\GenerateSeriesOccurrences;
 use App\Models\Brand;
 use App\Models\MediaAsset;
 use App\Models\Post;
 use App\Models\PostSeries;
 use App\Models\PostSeriesOccurrence;
+use App\Models\PostTarget;
 use App\Models\SocialAccount;
 use App\Models\User;
 use App\Notifications\SeriesGenerationFailed;
@@ -16,6 +18,7 @@ use App\Services\SeriesService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
@@ -192,4 +195,102 @@ test('la media de una serie activa cuenta como en uso y la de una cancelada ya n
     expect($media->usageReason())->toContain('serie')->and($cover->usageReason())->toContain('serie')->and($free->usageReason())->toBeNull();
     $series->forceFill(['status' => PostSeries::CANCELLED])->save();
     expect($media->usageReason())->toBeNull();
+});
+
+test('cancelar una serie no calla las publicaciones que no se han podido borrar y repetirlo las borra (N-BE-09)', function () {
+    Exceptions::fake();
+    $service = app(SeriesService::class);
+    $series = $service->create($this->user, $this->brand, seriesInput());
+    $stuck = Post::withoutUserScope()->where('series_id', $series->id)->orderBy('scheduled_at')->first();
+    $broken = true;
+    Post::deleting(function (Post $post) use ($stuck, &$broken) {
+        if ($broken && $post->id === $stuck->id) {
+            throw new RuntimeException('fallo de base de datos');
+        }
+    });
+
+    $this->actingAs($this->user)->deleteJson(route('workflow.series.cancel', $series))->assertStatus(422)
+        ->assertJsonPath('errors.series.0', 'La serie está cancelada, pero 1 publicación futura no se ha podido borrar y sigue programada. Bórrala desde el calendario o vuelve a cancelar la serie.');
+
+    Exceptions::assertReported(RuntimeException::class);
+    expect($series->fresh()->status)->toBe(PostSeries::CANCELLED)
+        ->and(Post::withoutUserScope()->where('series_id', $series->id)->pluck('id')->all())->toBe([$stuck->id]);
+
+    $broken = false;
+    $service->cancel($this->user, $series->fresh());
+    expect(Post::withoutUserScope()->where('series_id', $series->id)->count())->toBe(0);
+});
+
+test('editar una serie no calla las publicaciones que no se han podido actualizar (N-BE-09)', function () {
+    Exceptions::fake();
+    $service = app(SeriesService::class);
+    $series = $service->create($this->user, $this->brand, seriesInput());
+    $stuck = Post::withoutUserScope()->where('series_id', $series->id)->orderBy('scheduled_at')->first();
+    Post::updating(function (Post $post) use ($stuck) {
+        if ($post->id === $stuck->id) {
+            throw new RuntimeException('fallo de base de datos');
+        }
+    });
+
+    expect(fn () => $service->update($this->user, $series, ['text' => 'Nuevo']))->toThrow(PostValidationException::class, '1 publicación futura no se ha podido actualizar');
+
+    Exceptions::assertReported(RuntimeException::class);
+    expect(Post::withoutUserScope()->where('series_id', $series->id)->where('text', 'Nuevo')->count())->toBe(3)
+        ->and($series->fresh()->payload['text'])->toBe('Nuevo');
+});
+
+test('una serie rota no impide generar las demás y su error se registra (BE-07)', function () {
+    Exceptions::fake();
+    $service = app(SeriesService::class);
+    [$broken, $healthy] = [$service->create($this->user, $this->brand, seriesInput(['max_occurrences' => null])), $service->create($this->user, $this->brand, seriesInput(['max_occurrences' => null]))];
+    $before = PostSeriesOccurrence::query()->where('series_id', $healthy->id)->count();
+    PostSeriesOccurrence::creating(function (PostSeriesOccurrence $o) use ($broken) {
+        if ($o->series_id === $broken->id) {
+            throw new QueryException('sqlite', 'insert into post_series_occurrences', [], new PDOException('disk I/O error'));
+        }
+    });
+
+    Carbon::setTestNow('2026-11-23 12:00:00');
+    expect($service->generateAll())->toBeGreaterThan(0);
+
+    Exceptions::assertReported(QueryException::class);
+    expect(PostSeriesOccurrence::query()->where('series_id', $healthy->id)->count())->toBeGreaterThan($before);
+});
+
+test('adelantar la hora de una serie cambia el texto de la publicación de hoy y conserva su hora', function () {
+    $service = app(SeriesService::class);
+    // Lunes 9 a las 13:00 de Madrid: la de hoy sale a las 18:00.
+    $series = $service->create($this->user, $this->brand, seriesInput(['starts_on' => '2026-11-09', 'time_local' => '18:00']));
+
+    $service->update($this->user, $series, ['text' => 'Nuevo', 'time_local' => '09:00']);
+
+    $posts = Post::withoutUserScope()->with('brand')->where('series_id', $series->id)->orderBy('scheduled_at')->get();
+    expect($posts->pluck('text')->unique()->all())->toBe(['Nuevo'])
+        ->and($posts[0]->scheduledAtLocal()->format('Y-m-d H:i'))->toBe('2026-11-09 18:00')
+        ->and($posts[1]->scheduledAtLocal()->format('Y-m-d H:i'))->toBe('2026-11-11 09:00')
+        ->and($posts[0]->fresh()->series_exception)->toBeFalse();
+});
+
+test('una publicación de la serie que no admite el cambio se cuenta en el aviso', function () {
+    $service = app(SeriesService::class);
+    $series = $service->create($this->user, $this->brand, seriesInput());
+    $rejected = Post::withoutUserScope()->where('series_id', $series->id)->orderBy('scheduled_at')->first();
+    Post::updating(function (Post $post) use ($rejected) {
+        if ($post->id === $rejected->id) {
+            throw new PostValidationException(['targets' => ['La cuenta ya no admite este contenido.']]);
+        }
+    });
+
+    expect(fn () => $service->update($this->user, $series, ['text' => 'Nuevo']))->toThrow(PostValidationException::class, '1 publicación futura no se ha podido actualizar');
+});
+
+test('una publicación de la serie que ya se está publicando no cuenta como fallo', function () {
+    $service = app(SeriesService::class);
+    $series = $service->create($this->user, $this->brand, seriesInput());
+    $first = Post::withoutUserScope()->where('series_id', $series->id)->orderBy('scheduled_at')->first();
+    PostTarget::withoutUserScope()->where('post_id', $first->id)->update(['status' => PostStatus::Publishing]);
+
+    $service->update($this->user, $series, ['text' => 'Nuevo']);
+
+    expect($first->fresh()->text)->toBe('Serie');
 });

@@ -6,10 +6,12 @@ use App\Connectors\Data\PublishResult;
 use App\Enums\PostStatus;
 use App\Exceptions\InvalidPostTransition;
 use App\Exceptions\PostStateConflict;
+use App\Models\MediaAsset;
 use App\Models\Post;
 use App\Models\PostTarget;
 use App\Models\SocialAccount;
 use App\Services\PublishRequestFactory;
+use App\Support\TargetMedia;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -26,15 +28,8 @@ class PostTransitions
     /** Estado de un destino que empieza un intento NUEVO (tras un error o una edicion): nada del intento anterior sobrevive. */
     private const FRESH_ATTEMPT = [
         'external_id' => null, 'external_url' => null, 'external_reference' => null, 'attempts' => 0,
-        'progress' => null, 'error_code' => null, 'error_message' => null, 'status_note' => null, 'started_at' => null, 'next_attempt_at' => null,
+        'progress' => null, 'delivery_uncertain' => false, 'error_code' => null, 'error_message' => null, 'status_note' => null, 'started_at' => null, 'next_attempt_at' => null,
     ];
-
-    /**
-     * Errores que NO dejan duda de que la red no recibio nada (rechazo, medio invalido...): el resto puede haber salido.
-     * `red` (timeout o corte de conexion) y `meta_no_disponible` (5xx) son los MAS ambiguos: la red pudo crear la publicacion y
-     * perderse la respuesta, asi que tras editar el texto hay que reconciliar lo viejo (T-20, CA-11).
-     */
-    private const AMBIGUOUS_ERRORS = [null, 'transitorio', 'reintentos_agotados', 'red', 'meta_no_disponible'];
 
     /**
      * Pausas impuestas por la RED (cuota diaria y limites de ritmo transitorios de Meta, YouTube y TikTok): ni «Publicar ahora» ni
@@ -71,7 +66,7 @@ class PostTransitions
 
         $extra = match ($to) {
             PostStatus::Publishing => ['started_at' => now()],
-            PostStatus::Published => ['published_at' => now(), 'error_code' => null, 'error_message' => null, 'next_attempt_at' => null],
+            PostStatus::Published => ['published_at' => now(), 'delivery_uncertain' => false, 'error_code' => null, 'error_message' => null, 'next_attempt_at' => null],
             PostStatus::Draft => ['started_at' => null, 'next_attempt_at' => null],
             default => [],
         };
@@ -85,7 +80,7 @@ class PostTransitions
      *
      * @return Collection<string, PostTarget>
      */
-    public function lockEditable(Post $post, string $message = 'La publicacion ya se ha publicado o se esta publicando y no se puede modificar.', bool $allowOrphans = false): Collection
+    public function lockEditable(Post $post, string $message = 'La publicación ya se ha publicado o se está publicando y no se puede modificar.', bool $allowOrphans = false): Collection
     {
         $targets = PostTarget::withoutUserScope()->where('post_id', $post->id)->orderBy('id')->lockForUpdate()->get();
 
@@ -110,14 +105,15 @@ class PostTransitions
     }
 
     /**
-     * Atributos de un destino que empieza un intento NUEVO. Si el intento anterior pudo haber salido (referencia/contenedor,
-     * progreso o intentos con un error ambiguo), la prueba de idempotencia NO se pierde: se guarda en `progress.reconcile`
-     * (referencia, progreso, texto y ventana del contenido viejo) y el siguiente claim la consulta en la red ANTES de publicar
-     * (revision F3 i3 R1).
+     * Atributos de un destino que empieza un intento NUEVO. Si algun intento anterior pudo haber salido (referencia/contenedor,
+     * progreso o `delivery_uncertain`, que ningun error posterior borra), la prueba de idempotencia NO se pierde: se guarda en `progress.reconcile`
+     * (referencia, progreso, texto, duracion del archivo y ventana del contenido viejo) y el siguiente claim la consulta en la red ANTES
+     * de publicar (revision F3 i3 R1).
      *
+     * @param  list<int>  $oldCommonMedia  ids de la media comun del post con la que se hizo el intento anterior
      * @return array<string, mixed>
      */
-    public function freshAttempt(PostTarget $target, ?string $oldText, ?CarbonInterface $oldScheduledAt): array
+    public function freshAttempt(PostTarget $target, ?string $oldText, ?CarbonInterface $oldScheduledAt, array $oldCommonMedia): array
     {
         $attributes = self::FRESH_ATTEMPT;
         $carried = $target->progress['reconcile'] ?? null;
@@ -131,16 +127,48 @@ class PostTransitions
             $carried = array_filter([
                 'reference' => $uploading ? null : $reference,
                 'progress' => $uploading || $progress === [] ? null : $progress,
-                'text' => $oldText,
                 // Ventana desde la hora programada Y el primer intento del destino (la fecha pudo moverse despues de un intento ambiguo):
                 // la misma que usa `PublishRequestFactory::make()`, no solo la fecha vieja (revision F2 i2, N1).
                 'since' => $this->publishRequests->searchWindowStart($target, $oldScheduledAt)?->toIso8601String(),
-            ], fn ($v) => $v !== null) + ['pending' => true];
+            ], fn ($v) => $v !== null) + [
+                // Tambien vacios: «sin texto» o «sin duracion» describen lo que se envio, no un dato que falte aqui.
+                'text' => $oldText,
+                'duration' => $this->firstDuration($target, $oldCommonMedia),
+                'pending' => true,
+            ];
         }
 
         $attributes['progress'] = $carried !== null ? ['reconcile' => $carried] : null;
 
         return $attributes;
+    }
+
+    /**
+     * Intento nuevo de un destino cuyo contenido no se ha editado.
+     *
+     * @return array<string, mixed>
+     */
+    public function repeatAttempt(PostTarget $target, Post $post, ?CarbonInterface $oldScheduledAt): array
+    {
+        return $this->freshAttempt($target, $this->effectiveText($target, $post->text), $oldScheduledAt, $post->media()->pluck('media_assets.id')->map(fn ($id) => (int) $id)->all());
+    }
+
+    /** @param  list<int>  $commonMedia */
+    private function firstDuration(PostTarget $target, array $commonMedia): ?float
+    {
+        $first = TargetMedia::effective($target, $commonMedia)[0]['id'] ?? null;
+
+        return $first === null ? null : MediaAsset::withoutUserScope()->find($first)?->duration;
+    }
+
+    /**
+     * Intento nuevo de un destino cuyo envio anterior no se pudo comprobar: el usuario acepta el posible duplicado («Publicar igualmente»).
+     *
+     * @return array<string, mixed>
+     */
+    public function forcedAttempt(): array
+    {
+        return self::FRESH_ATTEMPT;
     }
 
     /** Texto efectivo de un destino con el texto de plantilla indicado (el propio si lo tiene; `null` = vinculado). */
@@ -189,6 +217,6 @@ class PostTransitions
     {
         return $target->external_reference !== null
             || (array) ($target->progress ?? []) !== []
-            || ($target->attempts > 0 && in_array($target->error_code, self::AMBIGUOUS_ERRORS, true));
+            || $target->delivery_uncertain;
     }
 }

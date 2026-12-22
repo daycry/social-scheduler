@@ -30,7 +30,7 @@ class SendUserWeeklyDigest implements ShouldQueue
 
     public function __construct(public readonly int $userId, public readonly string $week)
     {
-        $this->onQueue((string) config('reports.queue', 'reports'));
+        $this->onQueue((string) config('queue.map.reports'));
     }
 
     public function handle(WeeklyDigest $digest): void
@@ -52,6 +52,7 @@ class SendUserWeeklyDigest implements ShouldQueue
             if (! $digest->delivered($user, $this->week)) {
                 $digest->release($user, $this->week);
             }
+            report($e);
             Log::error('weekly_digest.failed', ['user_id' => $user->id, 'exception' => $e::class]);
 
             return;
@@ -69,6 +70,7 @@ class SendUserWeeklyDigest implements ShouldQueue
                 route('dashboard'),
             ));
         } catch (Throwable $e) {
+            report($e);
             Log::error('weekly_digest.mail_failed', ['user_id' => $user->id, 'exception' => $e::class]);
         }
     }

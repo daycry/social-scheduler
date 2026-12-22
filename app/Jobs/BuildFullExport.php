@@ -26,7 +26,7 @@ class BuildFullExport implements ShouldQueue
     {
         $this->timeout = max(1, (int) config('exports.timeout'));
         $this->onConnection((string) config('exports.connection', 'exports'));
-        $this->onQueue((string) config('exports.queue', 'exports'));
+        $this->onQueue((string) config('queue.map.exports'));
     }
 
     public function handle(FullExport $exports): void

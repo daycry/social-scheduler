@@ -8,6 +8,7 @@ use App\Jobs\QueueProbeJob;
 use App\Models\SocialAccount;
 use App\Models\User;
 use App\Support\HealthCheck;
+use App\Support\Queues;
 use App\Support\SystemAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -79,12 +80,7 @@ final class SystemStatus
     /** @return list<array{name: string, last_processed_at: ?string, available: bool}> */
     private function queues(): array
     {
-        $names = array_values(array_unique([
-            ...(array) config('queue.names', []),
-            (string) config('media.import_queue', 'media'),
-            (string) config('queue.studio_render', 'studio-render'),
-            (string) config('exports.queue', 'exports'),
-        ]));
+        $names = Queues::monitored();
 
         try {
             return array_map(function (string $name): array {

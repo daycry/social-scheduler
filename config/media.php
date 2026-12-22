@@ -70,7 +70,7 @@ return [
     /*
     | Importacion remota (URL / Drive, C-04a). Cada pasada del job `ImportRemoteMedia` descarga como mucho este presupuesto
     | de segundos y se vuelve a encolar con `Range`; debe quedar por debajo de `$timeout` del job (110) y del `--timeout` del
-    | worker (120). El job va en la cola `import_queue`. Requiere `MEDIA_DISK=local` (el parcial se anexa en disco).
+    | worker (120). El job va en la cola `queue.map.media`. Requiere `MEDIA_DISK=local` (el parcial se anexa en disco).
     */
     'import_budget_seconds' => (int) env('MEDIA_IMPORT_BUDGET_SECONDS', 80),
     // Segundos del presupuesto que se reservan para `finalize()` (ffprobe...): la descarga corta antes.
@@ -89,5 +89,4 @@ return [
     'import_expected_chunk_bytes' => (int) env('MEDIA_IMPORT_EXPECTED_CHUNK_BYTES', 8 * 1024 * 1024),
     'import_max_passes' => (int) env('MEDIA_IMPORT_MAX_PASSES', 200),
     'import_min_pass_seconds' => (float) env('MEDIA_IMPORT_MIN_PASS_SECONDS', 1),
-    'import_queue' => env('MEDIA_IMPORT_QUEUE', 'media'),
 ];

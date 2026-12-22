@@ -44,7 +44,7 @@ class AuthorizationServer
         $clientId = $q['client_id'] ?? null;
         $client = is_string($clientId) && Str::isUuid($clientId) ? OAuthClient::find($clientId) : null;
         if ($client === null) {
-            throw new OAuthException('invalid_request', 'El cliente no esta registrado.');
+            throw new OAuthException('invalid_request', 'El cliente no está registrado.');
         }
 
         $redirectUri = $q['redirect_uri'] ?? null;
@@ -52,7 +52,7 @@ class AuthorizationServer
             $redirectUri = $client->redirect_uris[0];
         }
         if (! is_string($redirectUri) || ! $this->redirects->matchesRegistered($client->redirect_uris, $redirectUri)) {
-            throw new OAuthException('invalid_request', 'La redireccion no coincide con ninguna registrada para el cliente.');
+            throw new OAuthException('invalid_request', 'La redirección no coincide con ninguna registrada para el cliente.');
         }
 
         $redirectSent = isset($q['redirect_uri']);
@@ -68,14 +68,14 @@ class AuthorizationServer
 
         $challenge = $q['code_challenge'] ?? null;
         if (! is_string($challenge) || ! preg_match('/^[A-Za-z0-9_-]{43,128}$/', $challenge)) {
-            throw $fail('invalid_request', 'Falta code_challenge (PKCE) o no es valido.');
+            throw $fail('invalid_request', 'Falta code_challenge (PKCE) o no es válido.');
         }
         if (($q['code_challenge_method'] ?? null) !== 'S256') {
             throw $fail('invalid_request', 'Solo se admite code_challenge_method=S256.');
         }
 
         if (isset($q['scope']) && (! is_string($q['scope']) || array_diff(preg_split('/\s+/', trim($q['scope']), -1, PREG_SPLIT_NO_EMPTY) ?: [], ['mcp:use']) !== [])) {
-            throw $fail('invalid_scope', 'El unico scope admitido es mcp:use.');
+            throw $fail('invalid_scope', 'El único scope admitido es mcp:use.');
         }
 
         if (isset($q['resource']) && $q['resource'] !== self::resourceUrl()) {
@@ -147,7 +147,7 @@ class AuthorizationServer
         }
 
         // Un client_id desconocido responde igual que un codigo invalido (no permite enumerar clientes).
-        $invalid = new OAuthException('invalid_grant', 'El codigo no es valido, ha caducado o ya se uso.');
+        $invalid = new OAuthException('invalid_grant', 'El código no es válido, ha caducado o ya se usó.');
         $client = Str::isUuid($clientId) ? OAuthClient::find($clientId) : null;
         if ($client === null) {
             throw $invalid;

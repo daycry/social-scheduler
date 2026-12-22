@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Connectors\Data\PublishResult;
+use App\Connectors\Exceptions\UnverifiablePublishException;
 use App\Connectors\Network;
 use App\Enums\ContentType;
 use App\Enums\FirstCommentStatus;
@@ -29,7 +31,7 @@ class PostTarget extends Model
 
     protected $fillable = [
         'social_account_id', 'network', 'content_type', 'status', 'options', 'text', 'external_id', 'external_url',
-        'external_reference', 'progress', 'status_note', 'attempts', 'error_code', 'error_message', 'started_at', 'next_attempt_at', 'published_at',
+        'external_reference', 'progress', 'delivery_uncertain', 'status_note', 'attempts', 'error_code', 'error_message', 'started_at', 'next_attempt_at', 'published_at',
         'media', 'has_own_media', 'manual', 'manual_notified_at', 'manual_reminded_at', 'first_comment', 'first_comment_status', 'first_comment_attempts', 'first_comment_external_id', 'first_comment_error', 'first_comment_at', 'first_comment_sent_at',
     ];
 
@@ -45,6 +47,7 @@ class PostTarget extends Model
             'manual_reminded_at' => 'datetime',
             'has_own_media' => 'boolean',
             'progress' => 'array',
+            'delivery_uncertain' => 'boolean',
             'attempts' => 'integer',
             'first_comment_status' => FirstCommentStatus::class,
             'first_comment_attempts' => 'integer',
@@ -104,6 +107,15 @@ class PostTarget extends Model
         );
     }
 
+    /** Destino fallido del que no se sabe si llego a la red: el usuario puede darlo por publicado o publicarlo igualmente. */
+    public function mayBePublished(): bool
+    {
+        return $this->status === PostStatus::Failed && ! $this->manual
+            && ($this->delivery_uncertain || $this->error_code === UnverifiablePublishException::CODE || isset($this->progress['reconcile'])
+                // La red acepto el contenido y nunca dijo como acabo.
+                || ($this->error_code === 'timeout_procesado' && ! PublishResult::isUploadingState($this->external_reference, $this->progress)));
+    }
+
     public function mediaItems(): HasMany
     {
         return $this->hasMany(PostTargetMedia::class)->orderBy('position');
@@ -157,10 +169,5 @@ class PostTarget extends Model
     public function account(): BelongsTo
     {
         return $this->belongsTo(SocialAccount::class, 'social_account_id')->withoutGlobalScope(UserScope::class);
-    }
-
-    public function attemptLog(): HasMany
-    {
-        return $this->hasMany(PublishAttempt::class)->withoutGlobalScope(UserScope::class)->orderBy('attempt_no');
     }
 }

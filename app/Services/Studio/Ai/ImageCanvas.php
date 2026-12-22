@@ -58,7 +58,7 @@ final class ImageCanvas
     {
         $source = @imagecreatefromstring($png);
         if (! $source instanceof GdImage || preg_match('/^(\d{1,2}):(\d{1,2})$/D', $aspect, $m) !== 1 || (int) $m[1] < 1 || (int) $m[2] < 1) {
-            throw new RuntimeException('Imagen o proporcion no validas.');
+            throw new RuntimeException('Imagen o proporción no válidas.');
         }
         [$sw, $sh] = [imagesx($source), imagesy($source)];
         $ratio = (int) $m[1] / (int) $m[2];

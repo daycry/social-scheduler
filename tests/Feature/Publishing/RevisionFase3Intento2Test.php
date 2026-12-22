@@ -89,6 +89,7 @@ test('N1: editar el texto de un destino programado con estado residual lo resete
         ->and($t->attempts)->toBe(0)->and($t->next_attempt_at)->toBeNull()->and($t->error_code)->toBeNull();
 
     $this->graph->on('POST', '#^'.I2_IG.'/media$#', ['id' => 'C_NEW'])->on('GET', '#^C_NEW$#', ['status_code' => 'FINISHED'])
+        ->on('GET', '#^C_OLD$#', ['status_code' => 'FINISHED']) // el contenedor viejo sigue sin publicarse
         ->on('POST', '#/media_publish$#', ['id' => '19001']);
     Carbon::setTestNow(now()->addHours(2));
     app(DispatchDuePosts::class)();

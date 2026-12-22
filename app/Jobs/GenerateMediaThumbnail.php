@@ -18,7 +18,7 @@ class GenerateMediaThumbnail implements ShouldBeUnique, ShouldQueue
 
     public function __construct(public readonly int $assetId)
     {
-        $this->onQueue('media');
+        $this->onQueue((string) config('queue.map.media'));
     }
 
     public function uniqueId(): string

@@ -31,7 +31,7 @@ final class YouTubeVideoMetadata
         }
 
         if ($media === null || ! $media->isVideo()) {
-            throw new PermanentPublishException('Falta el archivo de video de la publicacion.', 'media_invalida');
+            throw new PermanentPublishException('Falta el archivo de video de la publicación.', 'media_invalida');
         }
 
         return $media;
@@ -83,7 +83,7 @@ final class YouTubeVideoMetadata
 
         $title = trim(mb_substr(str_replace(['<', '>'], '', $raw), 0, 100));
 
-        return $title !== '' ? $title : 'Sin titulo';
+        return $title !== '' ? $title : 'Sin título';
     }
 
     private static function description(PublishRequest $request): string

@@ -157,7 +157,7 @@ test('E2E-02 · contadores por red y tope de hashtags', { tag: '@responsive' }, 
     // 31 hashtags: el contador cambia de estado con texto y la validación en vivo lo explica.
     await page.getByLabel('Texto', { exact: true }).fill(Array.from({ length: 31 }, (_, i) => `#t${i + 1}`).join(' '));
     await expect(ig.getByTestId('counter-hashtags')).toHaveText('31 / 30 # · supera el máximo');
-    await expect(page.getByTestId('errors-panel').getByText(/31 hashtags.*admite como maximo 30/)).toBeVisible();
+    await expect(page.getByTestId('errors-panel').getByText(/31 hashtags.*admite como máximo 30/)).toBeVisible();
     // Aserción aplazada de la Fase 1: con 31 hashtags Programar queda deshabilitado y Guardar borrador sigue habilitado.
     await expect(page.getByRole('button', { name: 'Programar' })).toBeDisabled();
     await abrirMenu(page);
@@ -304,7 +304,7 @@ test(
         await texto.fill('a'.repeat(2201));
         await expect(ig.getByTestId('counter-chars')).toHaveText('2.201 / 2.200 · supera el máximo');
         await expect(
-            page.getByTestId('errors-panel').getByText(/2201 caracteres.*admite como maximo 2200/),
+            page.getByTestId('errors-panel').getByText(/2201 caracteres.*admite como máximo 2200/),
         ).toBeVisible();
         await expect(ig.getByTestId('counter-chars')).toHaveAttribute('aria-live', 'polite');
         await expectNoOverflow(page);
@@ -1431,7 +1431,7 @@ test(
             expect(((await o.locator('span.block').nth(1).textContent()) ?? '').trim()).not.toBe('');
         }
         await expect(lista.getByRole('option', { name: /^Reel/ })).toContainText('Un vídeo, ideal en vertical');
-        await expect(lista.getByRole('option', { selected: true })).toContainText('Publicacion de imagen');
+        await expect(lista.getByRole('option', { selected: true })).toContainText('Publicación de imagen');
         await expectNoOverflow(page);
         await axeNow(page, 'compositor con el listbox de tipo abierto');
 

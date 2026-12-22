@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Enums\PostStatus;
+use App\Exceptions\InvalidPostTransition;
+use App\Exceptions\PostStateConflict;
 use App\Exceptions\PostValidationException;
 use App\Http\Requests\PostRequest;
 use App\Mcp\Abilities;
@@ -16,7 +18,7 @@ use App\Notifications\PostWorkflowActivity;
 use App\Notifications\SeriesGenerationFailed;
 use App\Support\Ownership;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -57,7 +59,7 @@ class SeriesService
         $payload = $this->validatedPayload($user, $brand, $data, $rule['time_local']);
 
         if (PostSeries::ownedBy($user->id)->where('status', PostSeries::ACTIVE)->count() >= self::MAX_ACTIVE_SERIES) {
-            throw new PostValidationException(['series' => ['Has alcanzado el maximo de series activas.']]);
+            throw new PostValidationException(['series' => ['Has alcanzado el máximo de series activas.']]);
         }
 
         $series = new PostSeries($rule + ['payload' => $payload, 'status' => PostSeries::ACTIVE]);
@@ -96,12 +98,17 @@ class SeriesService
         DB::transaction(fn () => $series->forceFill($rule + ['payload' => $payload] + ($ruleChanged ? ['rule_changed_at' => now()] : []))->save());
 
         // Retener/liberar, reconciliar y generar en UNA tanda: los aprobadores reciben un solo aviso agrupado, no uno por ocurrencia.
-        $ids = $this->posts->collectApprovalRequests(function () use ($user, $series, $wasApproval): void {
+        $failed = 0;
+        $ids = $this->posts->collectApprovalRequests(function () use ($user, $series, $wasApproval, &$failed): void {
             $this->syncApproval($series->fresh(), $wasApproval);
-            $this->reconcile($user, $series->fresh());
+            $failed = $this->reconcile($user, $series->fresh());
             $this->generate($series->fresh());
         });
         $this->notifyApprovers($series->fresh(), $ids);
+
+        if ($failed > 0) {
+            throw new PostValidationException(['series' => ['La serie se ha guardado, pero '.self::futurePosts($failed).' no se '.($failed === 1 ? 'ha' : 'han').' podido actualizar y '.($failed === 1 ? 'conserva' : 'conservan').' lo anterior. Vuelve a guardarla o edítalas desde el calendario.']]);
+        }
 
         return $series->fresh();
     }
@@ -138,30 +145,57 @@ class SeriesService
         }
         $brand = Brand::withoutUserScope()->find($series->brand_id);
         $count = count($postIds);
-        $message = $count.($count === 1 ? ' publicacion' : ' publicaciones').' de la serie de «'.$brand?->name.'» pendientes de aprobacion.';
+        $message = $count.($count === 1 ? ' publicación' : ' publicaciones').' de la serie de «'.$brand?->name.'» pendientes de aprobación.';
         foreach ($this->collaboration->approvers((int) $series->brand_id) as $approver) {
             $approver->notify(new PostWorkflowActivity('approval_requested', null, $brand?->uuid, (string) $brand?->name, $message, (string) ($series->payload['text'] ?? '')));
         }
     }
 
-    /** Cancela la serie y borra sus ocurrencias futuras pendientes. Idempotente. */
+    /**
+     * Cancela la serie y borra sus ocurrencias futuras pendientes. Idempotente: repetirla reintenta las que no se pudieron borrar.
+     *
+     * @throws PostValidationException La serie queda cancelada, pero alguna ocurrencia sigue programada.
+     */
     public function cancel(User $user, PostSeries $series): PostSeries
     {
         $this->assertOwns($user, $series);
-        if ($series->status === PostSeries::CANCELLED) {
-            return $series;
+        if ($series->status !== PostSeries::CANCELLED) {
+            $series->forceFill(['status' => PostSeries::CANCELLED, 'cancelled_at' => now()])->save();
         }
-        $series->forceFill(['status' => PostSeries::CANCELLED, 'cancelled_at' => now()])->save();
 
+        $failed = 0;
         foreach ($this->pendingPosts($series) as $post) {
-            try {
-                $this->posts->delete($user, $post);
-            } catch (Throwable) {
-                // Una ocurrencia en vuelo no se toca: ya no se generaran mas.
-            }
+            $failed += $this->attempt(fn () => $this->posts->delete($user, $post)) ? 0 : 1;
+        }
+        if ($failed > 0) {
+            throw new PostValidationException(['series' => ['La serie está cancelada, pero '.self::futurePosts($failed).' no se '.($failed === 1 ? 'ha podido borrar y sigue programada. Bórrala' : 'han podido borrar y siguen programadas. Bórralas').' desde el calendario o vuelve a cancelar la serie.']]);
         }
 
         return $series->fresh();
+    }
+
+    private static function futurePosts(int $n): string
+    {
+        return $n.($n === 1 ? ' publicación futura' : ' publicaciones futuras');
+    }
+
+    /**
+     * Cambia una ocurrencia sin cortar las demas. Que ya no se pueda tocar (en vuelo o publicada) es lo esperado y se deja como esta;
+     * cualquier otro error se registra y devuelve `false` para que quien llama lo diga.
+     */
+    private function attempt(\Closure $change): bool
+    {
+        try {
+            $change();
+        } catch (InvalidPostTransition|PostStateConflict) {
+            return true;
+        } catch (Throwable $e) {
+            report($e);
+
+            return false;
+        }
+
+        return true;
     }
 
     /**
@@ -196,7 +230,7 @@ class SeriesService
                 try {
                     $this->materialize($series, $brand, $user, $date, $at);
                     $created++;
-                } catch (QueryException) {
+                } catch (UniqueConstraintViolationException) {
                     continue; // otra ejecucion la creo entre medias
                 } catch (PostValidationException $e) {
                     // p. ej. cuenta desconectada: se reintenta en la siguiente pasada, sin duplicar. El fallo NO se traga: queda en la serie y se avisa.
@@ -261,7 +295,7 @@ class SeriesService
         // Un lock por serie: dos recuperaciones a la vez (doble clic, web + API) no escalonan sobre las mismas horas ni se pisan.
         $lock = Cache::lock('series-recover:'.$series->id, 30);
         if (! $lock->get()) {
-            throw new PostValidationException(['series' => ['Ya hay una recuperacion en curso para esta serie.']]);
+            throw new PostValidationException(['series' => ['Ya hay una recuperación en curso para esta serie.']]);
         }
 
         try {
@@ -272,7 +306,7 @@ class SeriesService
                     try {
                         $this->materialize($series, $brand, $user, $date, $now->addMinutes(self::RECOVERY_DELAY_MINUTES * ($created + 1)));
                         $created++;
-                    } catch (QueryException) {
+                    } catch (UniqueConstraintViolationException) {
                         continue; // otra ejecucion la creo entre medias
                     } catch (PostValidationException $e) {
                         $failure ??= $e;
@@ -364,12 +398,16 @@ class SeriesService
         return $out;
     }
 
-    /** Genera las ocurrencias de todas las series activas (job programado). */
+    /** Genera las ocurrencias de todas las series activas (job programado). Un error en una serie se registra y no impide las demas. */
     public function generateAll(): int
     {
         $total = 0;
         PostSeries::withoutUserScope()->where('status', PostSeries::ACTIVE)->orderBy('id')->each(function (PostSeries $s) use (&$total) {
-            $total += $this->generate($s);
+            try {
+                $total += $this->generate($s);
+            } catch (Throwable $e) {
+                report($e);
+            }
         });
 
         return $total;
@@ -472,7 +510,7 @@ class SeriesService
             'frequency.in' => 'La frecuencia debe ser diaria, semanal o mensual.',
             'time_local.regex' => 'La hora debe tener el formato HH:MM.',
             'ends_on.after_or_equal' => 'El fin no puede ser anterior al inicio.',
-            'starts_on.after_or_equal' => 'El inicio no puede ser de hace mas de un anio.',
+            'starts_on.after_or_equal' => 'El inicio no puede ser de hace más de un año.',
         ]);
         $clean = $v->validate();
 
@@ -537,29 +575,33 @@ class SeriesService
             ->orderBy('scheduled_at')->get()->all();
     }
 
-    /** Aplica el cambio de la serie a las ocurrencias futuras pendientes que no se editaron a mano. */
-    private function reconcile(User $user, PostSeries $series): void
+    /** Aplica el cambio de la serie a las ocurrencias futuras pendientes que no se editaron a mano. Devuelve cuantas han fallado. */
+    private function reconcile(User $user, PostSeries $series): int
     {
         $brand = Brand::withoutUserScope()->findOrFail($series->brand_id);
         $tz = $brand->timezone ?: 'UTC';
         $valid = array_flip($this->dates($series, CarbonImmutable::now($tz)->startOfDay()->addDays(self::HORIZON_DAYS)));
 
+        $failed = 0;
         foreach ($this->pendingPosts($series, true) as $post) {
             $row = PostSeriesOccurrence::query()->where('series_id', $series->id)->where('post_id', $post->id)->first();
             $date = $row?->occurrence_date->format('Y-m-d');
-            try {
+            $failed += $this->attempt(function () use ($user, $post, $series, $row, $date, $valid, $tz): void {
                 if ($date === null || ! isset($valid[$date])) {
                     $this->posts->delete($user, $post);
                     $row?->delete(); // la fecha deja de ser de la serie: si vuelve a serlo, se podra regenerar
                 } else {
                     $at = CarbonImmutable::parse($date.' '.$series->time_local, $tz);
+                    if ($at->lte(now())) {
+                        $at = $post->scheduled_at->copy()->setTimezone($tz); // la hora nueva de hoy ya paso: sale a la suya, con el contenido nuevo
+                    }
                     // Una ocurrencia que espera aprobacion se queda como borrador: solo se programa la que ya es publicable.
                     $this->posts->update($user, $post, $series->payload + ['schedule' => $post->isPublishable(), 'scheduled_at' => $at->format('Y-m-d\TH:i')]);
                     Post::withoutUserScope()->whereKey($post->id)->update(['series_exception' => false]);
                 }
-            } catch (Throwable) {
-                // Una ocurrencia que ya no se puede tocar (en vuelo, fecha pasada) se deja como esta.
-            }
+            }) ? 0 : 1;
         }
+
+        return $failed;
     }
 }

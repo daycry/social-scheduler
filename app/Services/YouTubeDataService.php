@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Analytics\DashboardSnapshotCache;
-use App\Connectors\Google\YouTubeResumableUpload;
 use App\Connectors\Network;
 use App\Enums\PostStatus;
 use App\Jobs\DeleteWithdrawnArtifact;
@@ -127,7 +126,6 @@ final class YouTubeDataService
 
     private function purgeTarget(PostTarget $target): void
     {
-        DB::afterCommit(fn () => YouTubeResumableUpload::forgetSession($target->id));
         $attributes = [
             'youtube_verified_at' => null, 'external_id' => null, 'external_reference' => null, 'progress' => null,
             'status_note' => null, 'error_code' => null, 'error_message' => null,

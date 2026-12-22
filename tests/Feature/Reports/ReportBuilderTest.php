@@ -1,5 +1,6 @@
 <?php
 
+use App\Analytics\Period;
 use App\Connectors\Network;
 use App\Console\Commands\SendScheduledReports;
 use App\Jobs\SendScheduledReport;
@@ -14,6 +15,7 @@ use App\Models\SocialAccount;
 use App\Models\User;
 use App\Services\CompetitorService;
 use App\Services\Reports\ReportBlocks;
+use App\Services\ReportService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Request;
@@ -258,7 +260,7 @@ it('Schedules: el enlace del email caduca y el correo respeta el tope diario por
     Mail::fake();
     SendScheduledReport::dispatchSync($s->id);
     Mail::assertNothingSent();
-    expect($s->fresh()->last_error)->toContain('limite diario');
+    expect($s->fresh()->last_error)->toContain('límite diario');
 });
 
 it('Schedules: una programacion cuya marca o plantilla no coincide se desactiva sin enviar', function () {
@@ -416,4 +418,19 @@ it('Descarga por email: pausar o borrar la programacion invalida los enlaces ya 
 
     // Un enlace manual (sin programacion) sigue funcionando como antes.
     $this->get($report->signedDownloadUrl(5))->assertOk();
+});
+
+test('el informe pide los anuncios a Meta fuera de la transacción que bloquea las cuentas (N-BE-10)', function () {
+    SocialAccount::factory()->for($this->user)->create(['brand_id' => $this->brand->id, 'network' => Network::Facebook, 'refresh_token' => 'TOKEN-A', 'scopes' => ['ads_read']]);
+    $level = DB::transactionLevel();
+    $seen = [];
+    Http::fake(function () use (&$seen) {
+        $seen[] = DB::transactionLevel();
+
+        return Http::response(['data' => [['id' => 'act_1', 'name' => 'Anuncios', 'currency' => 'EUR', 'account_status' => 1]]]);
+    });
+    $service = app(ReportService::class);
+    $report = $service->create($this->user, $this->brand, 'pdf', Period::make('2026-10-01', '2026-10-31'), blocks: [['type' => 'ads', 'title' => null, 'text' => null]]);
+
+    expect($service->generate($report)->fresh()->status)->toBe('ready')->and($seen)->not->toBeEmpty()->and(array_unique($seen))->toBe([$level]);
 });

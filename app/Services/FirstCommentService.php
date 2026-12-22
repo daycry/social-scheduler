@@ -29,10 +29,10 @@ class FirstCommentService
         $max = (int) ($spec['max'] ?? 0);
         $length = TextLength::count($text, (string) ($spec['count'] ?? TextLength::CHARS));
         if ($max > 0 && $length > $max) {
-            return "El primer comentario admite como maximo $max caracteres en $network (tiene $length).";
+            return "El primer comentario admite como máximo $max caracteres en $network (tiene $length).";
         }
         if (isset($spec['max_bytes']) && strlen($text) > (int) $spec['max_bytes']) {
-            return "El primer comentario admite como maximo {$spec['max_bytes']} bytes en $network (tiene ".strlen($text).').';
+            return "El primer comentario admite como máximo {$spec['max_bytes']} bytes en $network (tiene ".strlen($text).').';
         }
 
         return null;
@@ -43,7 +43,7 @@ class FirstCommentService
         $text = $text !== null && trim($text) !== '' ? trim($text) : null;
 
         if ($text === null) {
-            throw new PostValidationException(['first_comment' => ['El primer comentario no puede quedar vacio.']]);
+            throw new PostValidationException(['first_comment' => ['El primer comentario no puede quedar vacío.']]);
         }
 
         $spec = (array) config("media_specs.types.{$target->content_type->value}.first_comment");

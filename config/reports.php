@@ -12,8 +12,6 @@
 return [
     'driver' => env('REPORTS_PDF_DRIVER', 'dompdf'),
 
-    'queue' => env('REPORTS_QUEUE', 'reports'),
-
     // Presupuesto en segundos de generación y envío programado. Los jobs lo acotan a 1–110 s.
     'timeout' => 100,
 

@@ -9,10 +9,10 @@ use App\Models\Brand;
 use App\Models\SocialAccount;
 use App\Models\Studio\BrandKit;
 use App\Models\User;
+use App\Support\DailyQuota;
 use App\Support\TextLength;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -142,9 +142,9 @@ class AiAssistant
                 'idea' => $brief,
             ] + $identity, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         }
-        $keys = $this->consume($user, 'brief');
+        $reservation = $this->consume($user, 'brief');
 
-        return $this->send($keys, 'brief', $system, $content, (int) config('social.ai.max_tokens', 600));
+        return $this->send($reservation, 'brief', $system, $content, (int) config('social.ai.max_tokens', 600));
     }
 
     /**
@@ -174,8 +174,8 @@ class AiAssistant
         $now = CarbonImmutable::now($zone);
         $offered = array_map(fn (Network $n) => $n->value, Network::offered());
 
-        $keys = $this->consume($user, 'phrase');
-        $text = $this->send($keys, 'phrase', $this->scheduleSystem(), json_encode([
+        $reservation = $this->consume($user, 'phrase');
+        $text = $this->send($reservation, 'phrase', $this->scheduleSystem(), json_encode([
             'ahora' => $now->format('Y-m-d\TH:i'),
             'dia_semana' => $now->locale('es')->dayName,
             'zona_horaria' => $zone,
@@ -214,9 +214,9 @@ class AiAssistant
         $textMax = $this->planTextMax($targets, $maxItems);
         $tokens = min((int) config('social.ai.adapt_max_tokens', 8000), 300 + $maxItems * ($textMax + self::PLAN_ITEM_OVERHEAD));
 
-        $keys = $this->consume($user, 'briefing');
+        $reservation = $this->consume($user, 'briefing');
 
-        return $this->send($keys, 'briefing', $this->planSystem(), json_encode([
+        return $this->send($reservation, 'briefing', $this->planSystem(), json_encode([
             'ahora' => $now->format('Y-m-d\TH:i'),
             'dia_semana' => $now->locale('es')->dayName,
             'zona_horaria' => $zone,
@@ -292,8 +292,8 @@ class AiAssistant
         $bytes = array_sum(array_map(fn (string $marker, string $original) => strlen($original) - strlen($marker), array_keys($restore), $restore));
         $ids = array_map(fn (array $t) => (string) $t['account_id'], $targets);
 
-        $keys = $this->consume($user, 'text');
-        $reply = $this->send($keys, 'text', $this->adaptSystem($delimiters), json_encode([
+        $reservation = $this->consume($user, 'text');
+        $reply = $this->send($reservation, 'text', $this->adaptSystem($delimiters), json_encode([
             'marca' => mb_substr($brand->name, 0, 120),
             'texto' => $safe,
             'destinos' => array_map(function (array $t) use ($chars, $bytes) {
@@ -462,8 +462,8 @@ class AiAssistant
         if (! $this->enabled()) {
             throw new PostValidationException([$field => ['El asistente IA no está activado.']]);
         }
-        $keys = $this->consume($user, $field);
-        $text = $this->send($keys, $field, $system, $content, $maxTokens);
+        $reservation = $this->consume($user, $field);
+        $text = $this->send($reservation, $field, $system, $content, $maxTokens);
         // Una respuesta cortada (tope de tokens) o que no es lo que se pidio se rechaza, pero el proveedor respondio: el uso se gasta.
         if ($usable !== null && ! $usable($text)) {
             throw new PostValidationException([$field => ['La respuesta del asistente llegó incompleta o no es válida. Inténtalo de nuevo con menos subtítulos.']]);
@@ -473,10 +473,10 @@ class AiAssistant
     }
 
     /**
-     * @param  array{0: string, 1: string}  $keys
+     * @param  array{user: User, day: string}  $reservation
      * @param  ?string  $truncated  mensaje si el proveedor corta la respuesta por el tope de tokens (el uso se gasta: el proveedor respondio)
      */
-    private function send(array $keys, string $field, string $system, string|array $content, int $maxTokens, ?int $timeout = null, ?string $truncated = null): string
+    private function send(array $reservation, string $field, string $system, string|array $content, int $maxTokens, ?int $timeout = null, ?string $truncated = null): string
     {
         try {
             $response = Http::timeout($timeout ?? (int) config('social.ai.timeout', 30))->acceptJson()
@@ -494,7 +494,7 @@ class AiAssistant
 
         $text = $response->successful() ? $this->extract($response->json()) : null;
         if ($text === null) {
-            $this->refund($keys);
+            $this->refund($reservation);
             // Sin la clave ni el cuerpo: solo el estado.
             Log::warning('ai.suggest_failed', ['status' => $response->status()]);
 
@@ -688,7 +688,7 @@ class AiAssistant
      * Reserva antes de llamar al proveedor. La fila de usuario también serializa
      * el alta de trabajos de imagen; las llamadas de red se hacen tras el commit.
      *
-     * @return array{0: string, 1: string}
+     * @return array{user: User, day: string} reserva, para devolverla si el proveedor la rechaza
      */
     private function consume(User $user, string $field = 'brief'): array
     {
@@ -703,30 +703,23 @@ class AiAssistant
                 throw new PostValidationException([$field => [$message]]);
             }
 
-            $keys = [$this->quota->textKey($user, $at), 'ai:global:'.$at->toDateString()];
-            $ttl = $at->endOfDay()->addMinutes(5);
-            foreach ($keys as $key) {
-                Cache::add($key, 0, $ttl);
-            }
-
-            Cache::increment($keys[0]);
+            $day = $at->toDateString();
+            DailyQuota::add(AiDailyQuota::textCounter($user), $day, 1);
+            DailyQuota::add(AiDailyQuota::GLOBAL_COUNTER, $day, 1);
             $global = (int) config('social.ai.global_daily_limit', 0);
-            if (Cache::increment($keys[1]) > $global && $global > 0) {
-                $this->refund($keys);
+            // La excepcion deshace la transaccion y, con ella, las dos reservas.
+            if ($global > 0 && DailyQuota::used(AiDailyQuota::GLOBAL_COUNTER, $day) > $global) {
                 throw new PostValidationException([$field => ['Se alcanzó el límite diario del asistente. Inténtalo mañana.']]);
             }
 
-            return $keys;
+            return ['user' => $user, 'day' => $day];
         });
     }
 
-    /** Devuelve una reserva SIN pasar nunca de cero (la clave puede haber caducado o ser de un dia anterior). @param list<string> $keys */
-    private function refund(array $keys): void
+    /** @param array{user: User, day: string} $reservation */
+    private function refund(array $reservation): void
     {
-        foreach ($keys as $key) {
-            if ((int) Cache::get($key, 0) > 0) {
-                Cache::decrement($key);
-            }
-        }
+        DailyQuota::refund(AiDailyQuota::textCounter($reservation['user']), $reservation['day'], 1);
+        DailyQuota::refund(AiDailyQuota::GLOBAL_COUNTER, $reservation['day'], 1);
     }
 }

@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `laravel/passkeys` 0.3: new passkeys work on iOS without the user handle error, existing ones remain valid and the audit log keeps the cause of each rejection.
 - Inertia 3 on the server and in the browser: axios is no longer part of the application, and server and network failures are handled in a single place.
 - Tailwind 4, configured in the stylesheet itself. Checkboxes across the application share a single style with the accent color. The minimum browsers are now Safari 16.4, Chrome 111 and Firefox 128.
+- The minimum is now PHP 8.4, required by Pest 5 and Symfony 8. TypeScript stays on 6 until `vue-tsc` supports 7.
 - When deploying, run `setup-runtime.py --download-model` to update the Studio Python runtime.
 
 ### Changed — YouTube figures on their own

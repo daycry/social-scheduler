@@ -400,6 +400,10 @@ class CompetitorService
         if ($own) {
             $own['rank'] = $position[$own['username']] ?? null;
         }
+        if ($network->standsAlone()) { // se pueden ordenar, pero no puntuar unos canales frente a otros
+            $rows = array_map(fn (array $r) => ['rank' => null] + $r, $rows);
+            $own = $own ? ['rank' => null] + $own : null;
+        }
 
         return ['own' => $own, 'competitors' => $rows, 'range' => ['from' => $from, 'to' => $to], 'sort' => $sort, 'network' => $network->value];
     }
@@ -429,19 +433,22 @@ class CompetitorService
     }
 
     /**
-     * Filas del CSV de la comparativa (cabecera incluida). Quien llama las escribe con `CsvWriter`.
+     * Filas del CSV de la comparativa (cabecera incluida). Quien llama las escribe con `CsvWriter`. En una red cuyas cifras van solas
+     * no hay posición y una columna dice qué calcula la aplicación.
      *
      * @return list<list<mixed>>
      */
     public function csvRows(array $comparison): array
     {
-        $rows = [['Cuenta', 'Posición', 'Seguidores inicio', 'Seguidores fin', 'Crecimiento', 'Crecimiento %', 'Publicaciones', 'Interacciones medias', 'Desde', 'Hasta']];
+        $network = Network::from($comparison['network']);
+        $alone = $network->standsAlone();
+        $rows = [['Cuenta', ...($alone ? [] : ['Posición']), 'Seguidores inicio', 'Seguidores fin', 'Crecimiento', 'Crecimiento %', 'Publicaciones', 'Interacciones medias', 'Desde', 'Hasta', ...($alone ? ['Nota'] : [])]];
         $all = array_merge($comparison['own'] ? [['own' => true] + $comparison['own']] : [], $comparison['competitors']);
         foreach ($all as $r) {
             $rows[] = [
-                $r['username'].(! empty($r['own']) ? ' (tú)' : ''), $r['rank'] ?? 'no disponible', $r['followers_start'] ?? 'no disponible', $r['followers_end'] ?? 'no disponible',
+                $r['username'].(! empty($r['own']) ? ' (tú)' : ''), ...($alone ? [] : [$r['rank'] ?? 'no disponible']), $r['followers_start'] ?? 'no disponible', $r['followers_end'] ?? 'no disponible',
                 $r['growth'] ?? 'no disponible', $r['growth_pct'] ?? 'no disponible', $r['media'] ?? 'no disponible', $r['avg_interactions'] ?? 'no disponible',
-                $comparison['range']['from'], $comparison['range']['to'],
+                $comparison['range']['from'], $comparison['range']['to'], ...($alone ? [$network->metricsNotice()] : []),
             ];
         }
 

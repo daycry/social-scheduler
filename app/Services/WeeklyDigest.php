@@ -104,19 +104,42 @@ class WeeklyDigest
     /** @return array<string, mixed> */
     private function brand(User $user, Brand $brand, Period $period, ?Period $previous): array
     {
-        return ['id' => $brand->uuid, ...$this->figures($user, $brand, $period, $previous, Audience::Web), 'best' => $this->best($user, $brand, $period)];
+        $figures = $this->figures($user, $brand, $period, $previous, Audience::Web);
+        $top = $this->reports->topPosts($user, $brand, $period, 1);
+        $channels = array_map(fn (array $channel) => [
+            'label' => $channel['label'], 'notice' => $channel['notice'], 'metrics' => $this->metrics($channel['cards']),
+            'best' => isset($top[$channel['id']][0]) ? $this->post($channel['label'], $top[$channel['id']][0]) : null,
+        ], $this->analytics->channels($user, $brand, $period, $previous));
+
+        return [
+            'id' => $brand->uuid, ...$figures,
+            // Sin redes que sumar, el resumen de la marca son solo sus canales.
+            'metrics' => $channels !== [] && ! collect($figures['metrics'])->contains('has_data', true) ? [] : $figures['metrics'],
+            'has_data' => $figures['has_data'] || collect($channels)->pluck('metrics')->collapse()->contains('has_data', true),
+            'channels' => $channels,
+            'best' => $this->best($top),
+        ];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $cards
+     * @return list<array{label: string, value: string, change: string, has_data: bool}>
+     */
+    private function metrics(array $cards): array
+    {
+        return array_map(fn (array $card) => [
+            'label' => $card['label'],
+            'value' => $this->number($card['total']),
+            'change' => $card['total'] === null ? self::NO_DATA : $this->change($card['delta_abs'], $card['delta_pct']),
+            'has_data' => $card['total'] !== null,
+        ], $cards);
     }
 
     /** @return array{name: string, has_data: bool, metrics: list<array<string, mixed>>, published: int} */
     private function figures(User $user, Brand $brand, Period $period, ?Period $previous, Audience $audience): array
     {
         $summary = $this->analytics->summary($user, $brand, $period, $previous, audience: $audience);
-        $metrics = array_map(fn (array $card) => [
-            'label' => $card['label'],
-            'value' => $this->number($card['total']),
-            'change' => $card['total'] === null ? self::NO_DATA : $this->change($card['delta_abs'], $card['delta_pct']),
-            'has_data' => $card['total'] !== null,
-        ], $summary['cards']);
+        $metrics = $this->metrics($summary['cards']);
         $published = $this->analytics->publishedCount($user, $brand, $period, $audience);
 
         return [
@@ -128,14 +151,19 @@ class WeeklyDigest
     }
 
     /**
-     * La publicacion con mas interacciones de la semana entre todas las redes de la marca.
+     * La publicacion con mas interacciones de la semana entre las redes de la marca que se pueden comparar.
      *
+     * @param  array<string, list<array<string, mixed>>>  $top  mejores publicaciones por red o cuenta (`ReportService::topPosts()`)
      * @return ?array{text: ?string, network: string, interactions: string, views: string}
      */
-    private function best(User $user, Brand $brand, Period $period): ?array
+    private function best(array $top): ?array
     {
         $best = null;
-        foreach ($this->reports->topPosts($user, $brand, $period, 1) as $network => $posts) {
+        foreach ($top as $group => $posts) {
+            $network = Network::tryFrom($group);
+            if ($network === null) {
+                continue; // lista de una cuenta cuyas cifras van solas: no compite con las demas redes
+            }
             $post = $posts[0] ?? null;
             $score = $post['metrics'][Metric::INTERACTIONS] ?? -1;
             if ($post !== null && ($best === null || $score > $best['score'])) {
@@ -143,11 +171,20 @@ class WeeklyDigest
             }
         }
 
-        return $best === null ? null : [
-            'text' => $best['post']['text'],
-            'network' => Network::from($best['network'])->label(),
-            'interactions' => $this->number($best['post']['metrics'][Metric::INTERACTIONS] ?? null),
-            'views' => $this->number($best['post']['metrics'][Metric::VIEWS] ?? null),
+        return $best === null ? null : $this->post($best['network']->label(), $best['post']);
+    }
+
+    /**
+     * @param  array<string, mixed>  $post
+     * @return array{text: ?string, network: string, interactions: string, views: string}
+     */
+    private function post(string $network, array $post): array
+    {
+        return [
+            'text' => $post['text'],
+            'network' => $network,
+            'interactions' => $this->number($post['metrics'][Metric::INTERACTIONS] ?? null),
+            'views' => $this->number($post['metrics'][Metric::VIEWS] ?? null),
         ];
     }
 

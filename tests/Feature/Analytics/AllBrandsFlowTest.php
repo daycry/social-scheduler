@@ -67,6 +67,7 @@ it('Todas las marcas: las consultas crecen con las marcas, no con los snapshots 
 
     flowDays(flowAccount($this->user, $this->a, Network::Instagram), 3, [Metric::VIEWS => 1]);
     flowDays(flowAccount($this->user, $this->b, Network::Facebook), 3, [Metric::VIEWS => 1]);
+    flowDays(flowAccount($this->user, $this->a, Network::YouTube), 3, [Metric::VIEWS => 1]);
     $base = $count();
 
     // 10x snapshots y mas cuentas por marca: mismas consultas.

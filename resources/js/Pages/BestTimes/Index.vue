@@ -1,6 +1,7 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import FeatureEmpty from '@/Components/FeatureEmpty.vue';
+import MetricsNotice from '@/Components/MetricsNotice.vue';
 import NetworkIcon from '@/Components/NetworkIcon.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { computed } from 'vue';
@@ -87,6 +88,7 @@ const change = (params) => router.get(route('best-times.index'), { brand_id: pro
                 </div>
 
                 <template v-else>
+                    <MetricsNotice :network="network" />
                     <section class="card p-5">
                         <h2 class="text-sm font-medium text-foreground-secondary">Mejores franjas</h2>
                         <ul class="mt-2 space-y-1 text-sm text-foreground-secondary">

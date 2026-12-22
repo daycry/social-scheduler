@@ -49,7 +49,9 @@ final class GoalObservations
     {
         $accounts = SocialAccount::ownedBy($user->id)->where('brand_id', $brand->id)
             ->where('status', '!=', SocialAccount::STATUS_DISCONNECTED)
-            ->when($goal->social_account_id !== null, fn ($query) => $query->whereKey($goal->social_account_id))
+            // El de toda la marca suma cuentas: quedan fuera las de redes que no se pueden combinar.
+            ->when($goal->social_account_id !== null, fn ($query) => $query->whereKey($goal->social_account_id),
+                fn ($query) => $query->whereNotIn('network', Network::standaloneValues()))
             ->get(['id', 'network']);
         $brandDay = CarbonImmutable::instance(now())->setTimezone($brand->timezone ?: 'UTC')->subDay()->toDateString();
         $day = CarbonImmutable::createFromFormat('!Y-m-d', $brandDay, 'UTC');

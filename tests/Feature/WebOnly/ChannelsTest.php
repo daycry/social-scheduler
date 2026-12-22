@@ -58,7 +58,7 @@ function webOnlyFigures(string $text): array
 }
 
 describe('cifras', function () {
-    test('las estadísticas externas suman solo Instagram y las de la web, las dos redes', function () {
+    test('las estadísticas externas y los totales de la web suman lo mismo: solo Instagram', function () {
         $query = ['from' => '2026-12-01', 'to' => '2026-12-07'];
         [, $stats] = $this->callTool($this->key, 'get_stats', ['brand_id' => $this->f->brand->uuid] + $query);
         [, $all] = $this->callTool($this->key, 'get_stats', $query);
@@ -70,7 +70,7 @@ describe('cifras', function () {
             expect($total($external, Metric::VIEWS))->toEqual(70)->and($total($external, Metric::FOLLOWERS))->toEqual(100);
         }
         expect(json_encode($all))->toContain('70')->and(webOnlyFigures(json_encode($all)))->toBe([])
-            ->and($total($web, Metric::VIEWS))->toEqual(70 + 51182117)->and($total($web, Metric::FOLLOWERS))->toEqual(100 + 8422842);
+            ->and($web['cards'])->toEqual($api['cards'])->and(array_column($web['networks'], 'value'))->toEqualCanonicalizing(['instagram', 'youtube']);
     });
 
     test('una publicación mixta sale con su estado de Instagram y dice qué red falta', function () {
@@ -288,7 +288,7 @@ describe('resumen semanal', function () {
         $this->digest = fn () => app()->call([new SendUserWeeklyDigest($this->f->user->id, '2026-12-14'), 'handle']);
     });
 
-    test('al proveedor de IA solo viajan las cifras de Instagram y el correo conserva las de las dos redes', function () {
+    test('al proveedor de IA solo viajan las cifras de Instagram y el correo lleva las de YouTube aparte', function () {
         ($this->week)($this->f->ig, 10, 100);
         ($this->week)($this->f->yt, 7311731, 8422842);
         $this->f->target($this->f->published, Network::YouTube)->forceFill(['published_at' => '2026-12-08 10:00:00'])->save();
@@ -302,10 +302,11 @@ describe('resumen semanal', function () {
         expect($body)->toContain('Marca mixta')->toContain('70')->not->toContain('Marca de canal')->not->toContain('YouTube')->and(webOnlyFigures($body))->toBe([])
             ->and(stripslashes($body))->toContain('"publicadas":0');
         Mail::assertSent(WeeklyDigestMail::class, function (WeeklyDigestMail $mail) {
-            $metrics = collect(collect($mail->digest['brands'])->firstWhere('name', 'Marca mixta')['metrics'])->keyBy('label');
+            $brand = collect($mail->digest['brands'])->firstWhere('name', 'Marca mixta');
+            $views = fn (array $metrics) => collect($metrics)->firstWhere('label', 'Visualizaciones')['value'];
             $mail->assertSeeInHtml('sin contar las de YouTube')->assertSeeInText('sin contar las de YouTube');
 
-            return $mail->digest['ai'] === 'Semana estable.' && $metrics['Visualizaciones']['value'] === '51.182.187';
+            return $mail->digest['ai'] === 'Semana estable.' && $views($brand['metrics']) === '70' && $views($brand['channels'][0]['metrics']) === '51.182.117';
         });
     });
 

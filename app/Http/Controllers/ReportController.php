@@ -137,7 +137,7 @@ class ReportController extends Controller
 
         $dataset = $this->reports->dataset($request->user(), $brand, $period, $compare, $blocks);
 
-        return response()->json(['brand' => $dataset['brand'], 'period' => $dataset['period'], 'comparison' => $dataset['comparison'], 'cards' => $dataset['cards'], 'timeline' => $dataset['timeline'], 'networks' => array_map(fn (array $n) => ['label' => $n['label'], 'posts' => $n['posts']], $dataset['networks']), 'blocks' => $dataset['blocks']]);
+        return response()->json(['brand' => $dataset['brand'], 'period' => $dataset['period'], 'comparison' => $dataset['comparison'], 'cards' => $dataset['cards'], 'timeline' => $dataset['timeline'], 'combined' => $dataset['combined'], 'channels' => $dataset['channels'], 'networks' => array_map(fn (array $n) => ['label' => $n['label'], 'notice' => $n['notice'], 'posts' => $n['posts']], $dataset['networks']), 'blocks' => $dataset['blocks']]);
     }
 
     /** Genera un enlace firmado nuevo (5 min) y redirige a el: el boton Descargar nunca tiene un enlace caducado. */

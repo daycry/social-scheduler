@@ -1,7 +1,9 @@
 <script setup>
 import FeatureEmpty from '@/Components/FeatureEmpty.vue';
+import MetricsNotice from '@/Components/MetricsNotice.vue';
 import NetworkIcon from '@/Components/NetworkIcon.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import { useNetworks } from '@/Composables/useNetworks';
 import { createDateFormatter } from '@/lib/format';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
@@ -19,6 +21,9 @@ const props = defineProps({
     rules: Object,
 });
 
+const catalog = useNetworks();
+// Redes de las propuestas cuyas cifras no entran en los totales de otra red.
+const apart = computed(() => [...new Set((props.proposals ?? []).flatMap((p) => p.targets).map((t) => t.network).filter(catalog.standsAlone))]);
 const fmtDate = computed(() => createDateFormatter(props.brand?.timezone, { dateStyle: 'medium' }, ''));
 const number = new Intl.NumberFormat('es-ES');
 const percent = (v) => (v === null || v === undefined ? 'n/d' : `${v.toLocaleString('es-ES', { maximumFractionDigits: 2 })} %`);
@@ -74,6 +79,7 @@ const send = (name, p) => {
 
                 <section class="space-y-3" aria-labelledby="recycle-proposals">
                     <h2 id="recycle-proposals" class="text-sm font-medium text-foreground-secondary">Propuestas</h2>
+                    <MetricsNotice v-for="network in apart" :key="network" :network="network" />
 
                     <div v-if="proposals.length === 0" class="card p-5 text-sm text-foreground-muted">
                         <p class="font-medium text-foreground">Ahora mismo no hay publicaciones para reciclar.</p>
@@ -151,7 +157,9 @@ const send = (name, p) => {
                                 <li v-for="t in p.targets" :key="t.id" class="flex items-center gap-1">
                                     <NetworkIcon :network="t.network" size="sm" />
                                     <span class="break-words"
-                                        >{{ t.account ?? t.network }} · {{ percent(t.engagement_rate) }}</span
+                                        >{{ t.account ?? t.network }} ·
+                                        {{ percent(t.engagement_rate)
+                                        }}{{ t.counted ? '' : ' (aparte, no suma)' }}</span
                                     >
                                 </li>
                             </ul>

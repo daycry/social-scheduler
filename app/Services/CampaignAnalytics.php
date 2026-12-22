@@ -4,14 +4,17 @@ namespace App\Services;
 
 use App\Analytics\Calculator;
 use App\Analytics\Metric;
+use App\Connectors\Network;
 use App\Enums\PostStatus;
 use App\Models\Brand;
 use App\Models\Campaign;
 use App\Models\Post;
 use App\Models\PostMetricSnapshot;
 use App\Models\PostTarget;
+use App\Models\SocialAccount;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -38,7 +41,7 @@ class CampaignAnalytics
     private const TEXT_READ = 200;
 
     /**
-     * @return array{kpis: array<string, int|float|null>, by_network: list<array<string, mixed>>, daily: list<array<string, mixed>>, posts: list<array<string, mixed>>, posts_total: int, posts_limit: int, posts_truncated: bool, frozen_days: int}
+     * @return array{kpis: array<string, int|float|null>, by_network: list<array<string, mixed>>, daily: list<array<string, mixed>>, channels: list<array<string, mixed>>, posts: list<array<string, mixed>>, posts_total: int, posts_limit: int, posts_truncated: bool, frozen_days: int}
      */
     public function summary(User $user, Campaign $campaign): array
     {
@@ -51,18 +54,55 @@ class CampaignAnalytics
         $targets = $total === 0 ? collect() : $this->targets($user, $postsQuery()->select('id'));
         $published = $targets->filter(fn ($t) => $t->status === PostStatus::Published->value);
 
-        $rows = $published->map(fn ($t) => ['network' => $t->network, 'metrics' => $this->latest($t)])->values()->all();
+        // Las cuentas cuyas cifras van solas no entran en los totales, el desglose ni la serie: cada una sale en `channels`.
+        [$apart, $combined] = $published->partition(fn ($t) => Network::from($t->network)->standsAlone());
+        $rows = $this->rows($combined);
 
         return [
             'kpis' => ['posts' => $total, 'targets' => $published->count()] + $this->aggregate($rows),
             'by_network' => $this->byNetwork($rows),
-            'daily' => $total === 0 ? [] : $this->daily($user, $postsQuery()->select('id')),
+            'daily' => $total === 0 ? [] : $this->daily($user, $postsQuery()->select('id'), fn (Builder $q) => $q->whereNotIn('network', Network::standaloneValues())),
+            'channels' => $this->channels($user, $postsQuery, $apart),
             'posts' => $this->postList($posts, $targets, $timezone),
             'posts_total' => $total,
             'posts_limit' => self::MAX_POSTS,
             'posts_truncated' => $total > self::MAX_POSTS,
             'frozen_days' => max(1, (int) config('social.analytics.recent_post_days', 30)),
         ];
+    }
+
+    /** @return list<array{network: string, metrics: array<string, int|float|null>}> */
+    private function rows(Collection $targets): array
+    {
+        return $targets->map(fn ($t) => ['network' => $t->network, 'metrics' => $this->latest($t)])->values()->all();
+    }
+
+    /**
+     * Totales y serie diaria de cada cuenta cuyas cifras van solas.
+     *
+     * @param  Closure(): Builder  $postsQuery
+     * @return list<array<string, mixed>>
+     */
+    private function channels(User $user, Closure $postsQuery, Collection $targets): array
+    {
+        if ($targets->isEmpty()) {
+            return [];
+        }
+        $accounts = SocialAccount::ownedBy($user->id)->whereIn('id', $targets->pluck('social_account_id')->unique()->filter())
+            ->get(['id', 'uuid', 'name', 'network'])->keyBy('id');
+
+        return $targets->groupBy(fn ($t) => $t->network.':'.$t->social_account_id)->map(function (Collection $own) use ($user, $postsQuery, $accounts) {
+            $network = Network::from($own->first()->network);
+            $accountId = $own->first()->social_account_id;
+            $account = $accounts->get($accountId);
+
+            return [
+                'id' => $account?->uuid, 'network' => $network->value,
+                'label' => $account ? AnalyticsService::channelLabel($account) : $network->label(),
+                'targets' => $own->count(),
+                'daily' => $this->daily($user, $postsQuery()->select('id'), fn (Builder $q) => $q->where('network', $network->value)->where('social_account_id', $accountId)),
+            ] + $this->aggregate($this->rows($own));
+        })->sortBy('label')->values()->all();
     }
 
     /**
@@ -74,7 +114,7 @@ class CampaignAnalytics
     private function targets(User $user, Builder $postIds)
     {
         return AnalyticsService::withLatestSnapshot(PostTarget::ownedBy($user)->whereIn('post_targets.post_id', $postIds), $user->id)
-            ->select('post_targets.id', 'post_targets.uuid', 'post_targets.post_id', 'post_targets.network', 'post_targets.content_type', 'post_targets.status', 'post_targets.published_at', 'post_targets.external_url', 'pm.metrics as latest_metrics')
+            ->select('post_targets.id', 'post_targets.uuid', 'post_targets.post_id', 'post_targets.social_account_id', 'post_targets.network', 'post_targets.content_type', 'post_targets.status', 'post_targets.published_at', 'post_targets.external_url', 'pm.metrics as latest_metrics')
             ->orderBy('post_targets.id')->toBase()->get();
     }
 
@@ -131,11 +171,12 @@ class CampaignAnalytics
 
     /**
      * Serie diaria agregada en SQL: por fecha, la suma de cada métrica en los snapshots de los destinos publicados de la
-     * campaña. `null` si ningún destino la informa ese día. Sin hidratar modelos ni arrastrar valores.
+     * campaña que deja pasar `$scope`. `null` si ningún destino la informa ese día. Sin hidratar modelos ni arrastrar valores.
      *
+     * @param  Closure(Builder): Builder  $scope
      * @return list<array<string, mixed>>
      */
-    private function daily(User $user, Builder $postIds): array
+    private function daily(User $user, Builder $postIds, Closure $scope): array
     {
         $grammar = DB::connection((new PostMetricSnapshot)->getConnectionName())->getQueryGrammar();
         $sums = [];
@@ -150,8 +191,8 @@ class CampaignAnalytics
         $sums[] = "SUM(CASE WHEN $paired THEN $views END) as paired_views";
         $sums[] = "SUM(CASE WHEN $paired THEN $interactions END) as paired_interactions";
 
-        $targetIds = PostTarget::ownedBy($user->id)->select('id')
-            ->where('status', PostStatus::Published->value)->whereIn('post_id', $postIds);
+        $targetIds = $scope(PostTarget::ownedBy($user->id)->select('id')
+            ->where('status', PostStatus::Published->value)->whereIn('post_id', $postIds));
 
         $rows = PostMetricSnapshot::ownedBy($user->id)->whereIn('post_target_id', $targetIds)
             ->selectRaw($grammar->wrap('date').', '.implode(', ', $sums))->groupBy('date')->orderBy('date')->toBase()->get();

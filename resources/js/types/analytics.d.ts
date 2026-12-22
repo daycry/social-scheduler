@@ -11,7 +11,7 @@ export interface AnalyticsFilters {
     compare: 'none' | 'previous' | 'year';
 }
 
-type Period = Pick<AnalyticsFilters, 'from' | 'to'> & { days: number };
+export type Period = Pick<AnalyticsFilters, 'from' | 'to'> & { days: number };
 export interface ConnectedNetwork {
     value: string;
     label: string;
@@ -74,6 +74,18 @@ export interface DashboardSummary {
     cards: SummaryMetric[];
 }
 
+/** Cuenta cuyas cifras no se suman con las de otras redes; en «Todas las marcas» lleva su marca. */
+export interface ChannelMetrics {
+    id: string;
+    name: string;
+    username: string | null;
+    network: string;
+    label: string;
+    notice: string | null;
+    cards: SummaryMetric[];
+    brand?: BrandRef;
+}
+
 export interface AggregateDashboardSummary extends DashboardSummary {
     brands: (BrandRef & { networks: number; values: MetricValues; previous: MetricValues })[];
 }
@@ -126,6 +138,8 @@ interface NetworkPost {
 export interface NetworkDetail {
     network: Pick<ConnectedNetwork, 'value' | 'label'>;
     accounts: { id: string; name: string; username: string | null; status: string }[];
+    /** Solo si las cifras de la red van solas: la cuenta a la que pertenece la página. */
+    account?: string | null;
     period: Period;
     comparison: Period | null;
     growth: Growth & { previous: Growth | null };

@@ -4,6 +4,8 @@ import { Head, Link } from '@inertiajs/vue3';
 import { postLabel } from '@/lib/postLabel';
 import { computed } from 'vue';
 import LineChart from '@/Pages/Dashboard/Partials/LineChart.vue';
+import MetricsNotice from '@/Components/MetricsNotice.vue';
+import { useNetworks } from '@/Composables/useNetworks';
 import { fmt, TOTAL_COLOR, UNAVAILABLE } from '@/Pages/Dashboard/Partials/format';
 
 /** Panel de campaña (C-03, CA-11): KPIs del último snapshot de cada destino. «Sin datos» nunca se pinta como 0. */
@@ -13,22 +15,37 @@ const props = defineProps({
     summary: Object,
 });
 
+const catalog = useNetworks();
 const k = computed(() => props.summary.kpis);
+// Los canales de una red cuyas cifras van solas tienen su propia sección; si no hay otra red, no hay totales que enseñar.
+const totals = computed(() => props.summary.by_network.length > 0 || props.summary.channels.length === 0);
+const apart = computed(() => catalog.names(props.summary.channels.map((c) => c.network)));
 const pct = (v) => (v === null || v === undefined ? UNAVAILABLE : `${fmt(v, 2)} %`);
+
+// `metricCards` recibe los totales de la campaña o los de un canal.
+const metricCards = (m) => [
+    { key: 'views', label: 'Visualizaciones', value: fmt(m.views), none: m.views === null },
+    { key: 'reach', label: 'Alcance acumulado', value: fmt(m.reach), none: m.reach === null, hint: 'Suma del alcance de cada publicación; no son usuarios únicos.' },
+    { key: 'interactions', label: 'Interacciones', value: fmt(m.interactions), none: m.interactions === null },
+    { key: 'likes', label: 'Me gusta', value: fmt(m.likes), none: m.likes === null },
+    { key: 'comments', label: 'Comentarios', value: fmt(m.comments), none: m.comments === null },
+    { key: 'shares', label: 'Compartidos', value: fmt(m.shares), none: m.shares === null },
+    { key: 'saved', label: 'Guardados', value: fmt(m.saved), none: m.saved === null },
+    { key: 'engagement', label: 'Engagement', value: pct(m.engagement_rate), none: m.engagement_rate === null },
+];
 
 const cards = computed(() => [
     { key: 'posts', label: 'Publicaciones', value: fmt(k.value.posts), plain: true },
-    { key: 'views', label: 'Visualizaciones', value: fmt(k.value.views), none: k.value.views === null },
-    { key: 'reach', label: 'Alcance acumulado', value: fmt(k.value.reach), none: k.value.reach === null, hint: 'Suma del alcance de cada publicación; no son usuarios únicos.' },
-    { key: 'interactions', label: 'Interacciones', value: fmt(k.value.interactions), none: k.value.interactions === null },
-    { key: 'likes', label: 'Me gusta', value: fmt(k.value.likes), none: k.value.likes === null },
-    { key: 'comments', label: 'Comentarios', value: fmt(k.value.comments), none: k.value.comments === null },
-    { key: 'shares', label: 'Compartidos', value: fmt(k.value.shares), none: k.value.shares === null },
-    { key: 'saved', label: 'Guardados', value: fmt(k.value.saved), none: k.value.saved === null },
-    { key: 'engagement', label: 'Engagement', value: pct(k.value.engagement_rate), none: k.value.engagement_rate === null },
+    ...(totals.value ? metricCards(k.value) : []),
 ]);
 
-const chart = (metric, name) => [{ name, color: TOTAL_COLOR, points: props.summary.daily.map((d) => ({ date: d.date, value: d[metric] })) }];
+const chart = (daily, metric, name, color = TOTAL_COLOR) => [{ name, color, points: daily.map((d) => ({ date: d.date, value: d[metric] })) }];
+const DAILY = [['views', 'Visualizaciones'], ['interactions', 'Interacciones']];
+/** Tarjetas de un canal: solo lo que su red da (sin alcance ni guardados vacíos). */
+const channelCards = (c) => [
+    { key: 'targets', label: 'Publicaciones', value: fmt(c.targets) },
+    ...metricCards(c).filter((m) => !m.none || ['views', 'interactions'].includes(m.key)),
+];
 const range = computed(() => {
     const { starts_on: a, ends_on: b } = props.campaign;
     if (a && b) return `${a} → ${b}`;
@@ -95,7 +112,14 @@ const range = computed(() => {
             >
 
             <template v-else>
-                <section class="card p-5" aria-labelledby="camp-network">
+                <p
+                    v-if="totals && summary.channels.length"
+                    class="text-sm text-foreground-muted"
+                    data-testid="apart-note"
+                    >Los totales de arriba no incluyen {{ apart }}: sus cifras van aparte porque no se pueden sumar con
+                    las de otras redes.</p
+                >
+                <section v-if="totals" class="card p-5" aria-labelledby="camp-network">
                     <h2 id="camp-network" class="text-sm font-medium text-foreground-secondary">Por red</h2>
                     <p v-if="summary.by_network.length === 0" class="mt-2 text-sm text-foreground-muted"
                         >Ninguna publicación de la campaña está publicada todavía.</p
@@ -139,16 +163,45 @@ const range = computed(() => {
                     ya congelado) no suma, así que su último punto puede no coincidir con los totales de arriba, que
                     usan el último dato de cada destino.
                 </p>
-                <section class="grid gap-4 lg:grid-cols-2" aria-label="Evolución diaria">
+                <section v-if="totals" class="grid gap-4 lg:grid-cols-2" aria-label="Evolución diaria">
                     <div class="card p-5">
                         <h2 class="text-sm font-medium text-foreground-secondary">Visualizaciones leídas por día</h2>
-                        <div class="mt-3"><LineChart :series="chart('views', 'Visualizaciones')" :height="180" /></div>
+                        <div class="mt-3"
+                            ><LineChart :series="chart(summary.daily, 'views', 'Visualizaciones')" :height="180"
+                        /></div>
                     </div>
                     <div class="card p-5">
                         <h2 class="text-sm font-medium text-foreground-secondary">Interacciones leídas por día</h2>
                         <div class="mt-3"
-                            ><LineChart :series="chart('interactions', 'Interacciones')" :height="180"
+                            ><LineChart :series="chart(summary.daily, 'interactions', 'Interacciones')" :height="180"
                         /></div>
+                    </div>
+                </section>
+
+                <section
+                    v-for="(c, i) in summary.channels"
+                    :key="i"
+                    class="card space-y-4 p-5"
+                    :aria-label="c.label"
+                    data-testid="campaign-channel"
+                >
+                    <h2 class="break-words text-base font-semibold text-foreground-strong">{{ c.label }}</h2>
+                    <MetricsNotice :network="c.network" />
+                    <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                        <div v-for="m in channelCards(c)" :key="m.key">
+                            <dt class="text-xs font-medium text-foreground-muted">{{ m.label }}</dt>
+                            <dd
+                                class="font-semibold"
+                                :class="m.none ? 'text-foreground-muted' : 'text-lg text-foreground-strong'"
+                                >{{ m.value }}</dd
+                            >
+                        </div>
+                    </dl>
+                    <div class="grid gap-4 lg:grid-cols-2">
+                        <div v-for="[metric, name] in DAILY" :key="metric">
+                            <h3 class="text-sm font-medium text-foreground-secondary">{{ name }} leídas por día</h3>
+                            <LineChart :series="chart(c.daily, metric, name, catalog.color(c.network))" :height="160" />
+                        </div>
                     </div>
                 </section>
 

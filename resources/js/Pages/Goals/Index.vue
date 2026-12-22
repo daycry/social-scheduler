@@ -4,9 +4,11 @@ import { Head } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import BrandSwitch from '@/Components/BrandSwitch.vue';
 import EmptyState from '@/Components/EmptyState.vue';
+import MetricsNotice from '@/Components/MetricsNotice.vue';
 import Pagination from '@/Components/Pagination.vue';
 import { createDateFormatter } from '@/lib/format';
 import { useCrudForm } from '@/Composables/useCrudForm';
+import { useNetworks } from '@/Composables/useNetworks';
 
 /** @import { GoalInput, GoalView, GoalsPageProps } from '@/types/goals' */
 const props = defineProps({
@@ -19,6 +21,7 @@ const props = defineProps({
     limits: { type: /** @type {import('vue').PropType<GoalsPageProps['limits']>} */ (Object), required: true },
     pagination: { type: /** @type {import('vue').PropType<GoalsPageProps['pagination']>} */ (Object), required: true },
 });
+const catalog = useNetworks();
 const navigating = ref(false);
 const numbers = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 4 });
 const { form, editing, busy, firstField, reset, edit, submit, remove } = useCrudForm({
@@ -80,6 +83,13 @@ const ruleHint = computed(() => {
     if (form.kind === 'token_expiry') return 'Avisa una vez por plazo conocido que requiera reconectar. El acceso que se renueva automáticamente no genera este aviso.';
     return 'Avisa una vez al alcanzar este hito para la métrica y cuenta elegidas.';
 });
+
+/** @param {string | null} id */
+const accountNetwork = (id) => props.accounts.find((account) => account.id === id)?.network;
+// Redes que un objetivo de «Toda la marca» no suma, y las que tienen un objetivo propio con una métrica calculada.
+const apart = computed(() => catalog.names(props.accounts.map((account) => account.network).filter(catalog.standsAlone)));
+const noticeNetworks = computed(() => [...new Set(props.goals.filter((goal) => goal.kind !== 'token_expiry')
+    .map((goal) => accountNetwork(goal.social_account_id)).filter((network) => catalog.standsAlone(network)))]);
 
 /** @param {GoalView} goal */
 function ruleDescription(goal) {
@@ -214,6 +224,13 @@ watch(
                         />
                     </div>
                     <p class="text-sm text-foreground-muted sm:col-span-2">{{ ruleHint }}</p>
+                    <p
+                        v-if="apart && form.kind !== 'token_expiry' && form.social_account_id === null"
+                        class="text-sm text-foreground-muted sm:col-span-2"
+                        data-testid="goal-apart"
+                        >«Toda la marca» no incluye {{ apart }}: sus cifras no se pueden sumar con las de otras redes.
+                        Elige la cuenta para darle su propio objetivo.</p
+                    >
                     <label class="flex items-center gap-2 text-sm text-foreground"
                         ><input
                             v-model="form.enabled"
@@ -268,6 +285,7 @@ watch(
                     <h2 id="goals-list-title" class="text-lg font-semibold text-foreground-strong"
                         >Objetivos de la marca</h2
                     >
+                    <MetricsNotice v-for="network in noticeNetworks" :key="network" :network="network" />
                     <EmptyState
                         v-if="!goals.length"
                         compact

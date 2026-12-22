@@ -14,8 +14,11 @@ use Illuminate\Support\Str;
 
 final class DashboardSnapshotCache
 {
-    /** Guarda cálculos diarios. Las cuentas y publicaciones se consultan en cada petición. */
-    public static function remember(User $user, Brand $brand, Period $period, ?Period $compare, ?Network $network, Collection $accounts, Closure $load): array
+    /**
+     * Guarda cálculos diarios. Las cuentas y publicaciones se consultan en cada petición. `$perAccount` distingue las tarjetas de cada cuenta
+     * de las que suman esas mismas cuentas.
+     */
+    public static function remember(User $user, Brand $brand, Period $period, ?Period $compare, ?Network $network, Collection $accounts, Closure $load, bool $perAccount = false): array
     {
         $versionKey = self::versionKey($brand->id);
         $version = Cache::get($versionKey);
@@ -36,7 +39,7 @@ final class DashboardSnapshotCache
         )->sortKeys()->all();
         $key = 'dashboard-snapshots:'.hash('sha256', json_encode([
             $user->id, $brand->id, $version, $period->toArray(), $compare?->toArray(),
-            $network?->value, $accountState, $closedDays,
+            $network?->value, $accountState, $closedDays, $perAccount,
         ], JSON_THROW_ON_ERROR));
 
         return Cache::flexible($key, [60, 300], $load, ['seconds' => 30]);

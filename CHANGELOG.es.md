@@ -5,6 +5,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Sin publicar]
 
+### Changed — Cifras de YouTube aparte
+
+- El resumen, «Todas las marcas», los informes, los CSV, el correo semanal, las campañas, el reciclado, las etiquetas sugeridas y los objetivos de toda la marca dejan de sumar YouTube con otras redes. Cada canal tiene su apartado, así que los totales de la web coinciden con los del MCP y la API. No se borra ningún dato.
+- La página de YouTube es de un canal, con un selector si la marca tiene varios. En los informes, su apartado y sus publicaciones destacadas también van por canal.
+- Las cifras que la aplicación calcula con datos de YouTube llevan un aviso en la web, los informes, los CSV y el correo. Los competidores de YouTube se pueden ordenar, pero no llevan puestos.
+- Los CSV de estadísticas y de publicaciones añaden una última columna `nota`. El de competidores de YouTube cambia `Posición` por `Nota`.
+- La migración `2026_12_22_190000` vacía la última lectura de los objetivos de toda la marca para calcularla de nuevo sin YouTube.
+
 ### Changed — YouTube, solo desde la web
 
 - El MCP, la API y los webhooks dejan de leer y cambiar cuentas, publicaciones, comentarios, competidores y estadísticas de YouTube. Lo que lo incluye responde 403 y `web_only_networks` avisa de lo que falta. La web no cambia y lo programado se publica igual.

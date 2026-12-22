@@ -1,10 +1,12 @@
 <script setup>
 /** @import { BrandRef } from '@/types/shell' */
-/** @import { AnalyticsFilters, SummaryMetric, DashboardSummary } from '@/types/analytics' */
+/** @import { AnalyticsFilters, SummaryMetric, ChannelMetrics, DashboardSummary } from '@/types/analytics' */
 import FeatureEmpty from '@/Components/FeatureEmpty.vue';
 import KpiCard from '@/Components/KpiCard.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link } from '@inertiajs/vue3';
+import { computed } from 'vue';
+import ChannelSections from './Partials/ChannelSections.vue';
 import LineChart from './Partials/LineChart.vue';
 import { seriesByNetwork } from './Partials/series';
 import NetworkTabs from './Partials/NetworkTabs.vue';
@@ -20,12 +22,16 @@ const props = defineProps({
     brand: { type: /** @type {import('vue').PropType<BrandRef | null>} */ (Object), default: null },
     filters: { type: /** @type {import('vue').PropType<AnalyticsFilters>} */ (Object), required: true },
     summary: { type: /** @type {import('vue').PropType<DashboardSummary | null>} */ (Object), default: null },
+    channels: { type: /** @type {import('vue').PropType<ChannelMetrics[]>} */ (Array), default: () => [] },
 });
 
 const networkCatalog = useNetworks();
+// Redes de los totales; las que van solas salen en `ChannelSections`.
+const combined = computed(() => (props.summary?.networks ?? []).filter((n) => !networkCatalog.standsAlone(n.value)));
+const apart = computed(() => networkCatalog.names(props.channels.map((c) => c.network)));
 
 /** @param {SummaryMetric} card */
-const seriesFor = (card) => seriesByNetwork(card, props.summary?.networks ?? [], networkCatalog.color);
+const seriesFor = (card) => seriesByNetwork(card, combined.value, networkCatalog.color);
 
 /** @type {import('@/Components/FeatureEmpty.vue').FeatureCard[]} */
 const onboarding = [
@@ -93,7 +99,14 @@ const connectCards = [
                     >
                 </FeatureEmpty>
 
-                <div v-else class="grid gap-4 lg:grid-cols-2">
+                <p
+                    v-if="combined.length && channels.length"
+                    class="text-sm text-foreground-muted"
+                    data-testid="apart-note"
+                    >Los totales no incluyen {{ apart }}: sus cifras van aparte, debajo, porque no se pueden sumar con
+                    las de otras redes.</p
+                >
+                <div v-if="combined.length" class="grid gap-4 lg:grid-cols-2">
                     <KpiCard
                         v-for="card in summary.cards"
                         :key="card.key"
@@ -113,6 +126,7 @@ const connectCards = [
                         <LineChart :series="seriesFor(card)" :height="180" />
                     </KpiCard>
                 </div>
+                <ChannelSections :channels="channels" :comparison="summary.comparison" />
             </template>
         </div>
     </AuthenticatedLayout>

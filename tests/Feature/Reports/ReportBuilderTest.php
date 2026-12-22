@@ -91,7 +91,7 @@ it('Reports builder: las notas de texto se escapan en el PDF', function () {
     $html = view('reports.brand', [
         'data' => [
             'brand' => ['id' => 1, 'name' => '<b>Marca</b>'], 'period' => ['from' => '2026-10-01', 'to' => '2026-10-31', 'days' => 31], 'comparison' => null,
-            'generated_at' => now()->toIso8601String(), 'cards' => [], 'timeline' => ['label' => null, 'granularity' => 'day', 'points' => []], 'networks' => [], 'notes' => [],
+            'generated_at' => now()->toIso8601String(), 'cards' => [], 'timeline' => ['label' => null, 'granularity' => 'day', 'points' => []], 'combined' => false, 'channels' => [], 'networks' => [], 'notes' => [],
             'blocks' => [['type' => 'text', 'title' => '<i>Titulo</i>', 'text' => "<script>alert(1)</script>\n<img src=x onerror=1>", 'data' => []]],
         ],
         'branding' => ['color' => '#4f46e5', 'logo' => null, 'footer' => ''], 'sections' => ['notes'],

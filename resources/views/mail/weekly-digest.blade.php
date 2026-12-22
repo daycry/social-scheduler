@@ -17,6 +17,18 @@
                 @endforeach
                 <li>Publicaciones publicadas: <strong>{{ $brand['published'] }}</strong></li>
             </ul>
+            @foreach ($brand['channels'] as $channel)
+                <h3 style="font-size: 14px;">{{ $channel['label'] }}</h3>
+                <ul>
+                    @foreach ($channel['metrics'] as $metric)
+                        <li>{{ $metric['label'] }}: <strong>{{ $metric['value'] }}</strong> ({{ $metric['change'] }})</li>
+                    @endforeach
+                    @if ($channel['best'])
+                        <li>Mejor publicación: {{ $channel['best']['text'] ?? 'sin texto' }} — {{ $channel['best']['interactions'] }} interacciones, {{ $channel['best']['views'] }} visualizaciones.</li>
+                    @endif
+                </ul>
+                <p style="font-size: 12px; color: #4b5563;">Van aparte de los totales de la marca. {{ $channel['notice'] }}</p>
+            @endforeach
             @if ($brand['best'])
                 <p>Mejor publicación ({{ $brand['best']['network'] }}): {{ $brand['best']['text'] ?? 'sin texto' }} — {{ $brand['best']['interactions'] }} interacciones, {{ $brand['best']['views'] }} visualizaciones.</p>
             @endif

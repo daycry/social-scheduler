@@ -37,12 +37,12 @@ function acct(User $user, Brand $brand, Network $network): SocialAccount
 
 it('Analytics: el resumen suma por red, indica las redes sin dato y construye la linea temporal', function () {
     $ig = acct($this->user, $this->brand, Network::Instagram);
-    $yt = acct($this->user, $this->brand, Network::YouTube);
+    $fb = acct($this->user, $this->brand, Network::Facebook);
     $tt = acct($this->user, $this->brand, Network::TikTok);
 
     snap($ig, '2026-10-01', [Metric::FOLLOWERS => 100, Metric::VIEWS => 10, Metric::REACH => 8]);
     snap($ig, '2026-10-02', [Metric::FOLLOWERS => 110, Metric::VIEWS => 20]);
-    snap($yt, '2026-10-02', [Metric::FOLLOWERS => 500, Metric::VIEWS => 5, Metric::INTERACTIONS => 2]);
+    snap($fb, '2026-10-02', [Metric::FOLLOWERS => 500, Metric::VIEWS => 5, Metric::INTERACTIONS => 2]);
     snap($tt, '2026-10-02', []); // sin scopes: todo no disponible
 
     $s = $this->svc->summary($this->user, $this->brand, $this->period);
@@ -54,12 +54,12 @@ it('Analytics: el resumen suma por red, indica las redes sin dato y construye la
         ->and($cards['interactions']['total'])->toBe(2);
 
     $byNet = collect($cards['views']['by_network'])->keyBy('network');
-    expect($byNet['instagram']['value'])->toBe(30)->and($byNet['youtube']['value'])->toBe(5)
+    expect($byNet['instagram']['value'])->toBe(30)->and($byNet['facebook']['value'])->toBe(5)
         ->and($byNet['tiktok']['value'])->toBeNull()->and($byNet['tiktok']['available'])->toBeFalse();
 
     expect($cards['views']['series'])->toHaveCount(10)
         ->and($cards['views']['series'][1]['total'])->toBe(25)
-        ->and($cards['views']['series'][1]['values'])->toMatchArray(['instagram' => 20, 'youtube' => 5])
+        ->and($cards['views']['series'][1]['values'])->toMatchArray(['instagram' => 20, 'facebook' => 5])
         ->and($cards['views']['series'][5]['total'])->toBeNull();
 });
 

@@ -267,3 +267,45 @@ test('una página transparente se lee como blanca', function () {
         ->toBe(['fondo' => '#00000000', 'titular' => '#111111', 'boton' => '#2563eb'])
         ->and(safetyFills(($this->identity)($document, StudioService::SAMPLE_KIT, NAVY_KIT)['document'])['titular'])->toBe('#0b1120');
 });
+
+test('un texto a mano que no se lee sobre el relleno nuevo conserva también el relleno', function (array $style, array $kept, array $kit) {
+    $table = ($this->identity)(safetyDocument('#ffffff', [safetyTable($style), safetyLayer('titular', 'text', [0, 400, 800, 80], ['fill' => '#111111'])]), WHITE_KIT, $kit)['document']['pages'][0]['elements'][0]['table'];
+
+    expect($table)->toMatchArray($kept)
+        ->and(StudioTemplatePalette::contrast($table['textColor'], $table['cellFill']))->toBeGreaterThanOrEqual(4.5)
+        ->and(StudioTemplatePalette::contrast($table['headerColor'], $table['headerFill']))->toBeGreaterThanOrEqual(4.5);
+})->with([
+    'celdas' => [['textColor' => '#7f1d1d'], ['textColor' => '#7f1d1d', 'cellFill' => '#ffffff', 'headerFill' => '#f97316'], NAVY_KIT],
+    'cabecera' => [['headerColor' => '#fde68a', 'headerFill' => '#1e3a8a'], ['headerColor' => '#fde68a', 'headerFill' => '#1e3a8a'], NAVY_KIT],
+    'cabecera por defecto' => [['headerColor' => '#fefce8'], ['headerColor' => '#fefce8', 'headerFill' => '#7c3aed'], NAVY_KIT],
+    'cabecera del kit anterior' => [['headerColor' => '#fefce8', 'headerFill' => '#2563eb'], ['headerColor' => '#fefce8', 'headerFill' => '#2563eb'], NAVY_KIT],
+    'se sigue leyendo' => [['textColor' => '#7f1d1d'], ['textColor' => '#7f1d1d', 'cellFill' => '#fff7ed'], ['palette' => ['#fff7ed', '#ea580c', '#1c1917']]],
+]);
+
+test('un gráfico con textos o series a mano conserva el fondo si dejan de verse', function (array $chart, array $kept, array $series) {
+    $document = safetyDocument('#ffffff', [safetyLayer('grafico', 'chart', [0, 0, 900, 400], ['chart' => $chart]), safetyLayer('titular', 'text', [0, 500, 800, 80], ['fill' => '#111111'])]);
+    ['style' => $style, 'options' => $options] = ($this->identity)($document, WHITE_KIT, NAVY_KIT)['document']['pages'][0]['elements'][0]['chart'];
+
+    expect($style)->toMatchArray($kept)->and(array_slice($options['palette'], 0, count($series)))->toBe($series);
+    foreach (['text_color', 'axis_color'] as $text) {
+        expect(StudioTemplatePalette::contrast($style[$text], $style['background']))->toBeGreaterThanOrEqual(3);
+    }
+    expect(StudioTemplatePalette::contrast($style['grid_color'], $style['background']))->toBeLessThan(2);
+})->with([
+    'texto' => [['style' => ['text_color' => '#7f1d1d']], ['background' => '#ffffff', 'text_color' => '#7f1d1d'], ['#f97316']],
+    'eje' => [['style' => ['axis_color' => '#1e293b']], ['background' => '#ffffff', 'axis_color' => '#1e293b'], ['#f97316']],
+    'series' => [['options' => ['kind' => 'bar', 'palette' => ['#1e293b', '#0f172a']]], ['background' => '#ffffff'], ['#1e293b', '#0f172a']],
+    'serie añadida' => [['options' => ['kind' => 'bar', 'palette' => [...StudioChartSpec::PALETTE, '#1f2937']]], ['background' => '#ffffff'], StudioChartSpec::PALETTE],
+    'fondo medio a mano' => [['style' => ['background' => '#767676']], ['background' => '#767676', 'text_color' => '#ffffff', 'axis_color' => '#ffffff'], ['#f97316']],
+    'series visibles' => [['options' => ['kind' => 'bar', 'palette' => ['#ef4444', '#2563eb']]], ['background' => '#0b1120', 'text_color' => '#ffffff'], ['#ef4444', '#f97316']],
+]);
+
+test('volver a los colores del editor después de aplicar el kit es una elección de la persona', function () {
+    $applied = ($this->identity)(safetyDocument('#ffffff', [safetyTable([]), safetyLayer('titular', 'text', [0, 400, 800, 80], ['fill' => '#111111'])]), WHITE_KIT, NAVY_KIT)['document'];
+    expect($applied['pages'][0]['elements'][0]['table'])->toMatchArray(['cellFill' => '#0b1120', 'headerFill' => '#f97316']);
+
+    $applied['pages'][0]['elements'][0]['table'] = array_replace($applied['pages'][0]['elements'][0]['table'], ['cellFill' => '#ffffff', 'textColor' => '#111827']);
+    expect(($this->identity)($applied, NAVY_KIT, NAVY_KIT)['changed'])->toBeFalse()
+        ->and(($this->identity)($applied, NAVY_KIT, ['palette' => ['#0f172a', '#22c55e', '#f8fafc']])['document']['pages'][0]['elements'][0]['table'])
+        ->toMatchArray(['cellFill' => '#f8fafc', 'textColor' => '#111827', 'headerFill' => '#22c55e']);
+});

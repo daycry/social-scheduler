@@ -12,7 +12,7 @@ verificacion: obligatoria
 |---|---|---|---|
 | Fase 1 — Lote compatible | 1 | 1 | completado |
 | Fase 2 — Saltos mayores | 3 | 3 | completado |
-| Fase 3 — Cierre | 0 | 1 | en-progreso |
+| Fase 3 — Cierre | 1 | 1 | completado |
 
 ## Fase 1 — Lote compatible
 
@@ -63,10 +63,10 @@ verificacion: obligatoria
 
 ### T-05 — Revisión independiente y despliegue
 
-- **Estado**: en-progreso
-- **Verificación**: pendiente.
+- **Estado**: completado
+- **Verificación**: PR 85 a 88 fusionadas y `50e23d37` desplegado el 2026-12-22; `app:health` correcto, cola a cero y Python del Estudio con las versiones nuevas.
 
 **Criterios de aceptación**
 
 - [x] Revisión independiente hecha y sus hallazgos corregidos.
-- [ ] Desplegado en producción con el visto bueno del usuario.
+- [x] Desplegado en producción con el visto bueno del usuario.

@@ -45,7 +45,19 @@ test('Studio timeline v2 persists exact temporal data and retains it in a later 
     $created = $this->postJson($this->url, ['name' => 'Vídeo con música', 'document' => $doc])->assertCreated()->json('design');
     expect($created['document'])->toBe($doc);
     $this->patchJson('/studio/designs/'.$created['id'], ['name' => 'Conserva timeline', 'document' => $doc, 'revision' => 1])
-        ->assertOk()->assertJsonPath('design.revision', 2)->assertJsonPath('design.document', $doc);
+        ->assertOk()->assertJsonPath('design.revision', 2);
+    $this->getJson('/studio/designs/'.$created['id'])->assertOk()->assertJsonPath('design.document', $doc);
+});
+
+test('el nombre de página se limpia también en un documento con línea de tiempo', function () {
+    $doc = studioTimelineScene($this->video->uuid, $this->audio->uuid);
+    $doc['pages'][0]['name'] = "Porta\u{0007}da\ndos";
+
+    $created = $this->postJson($this->url, ['name' => 'Control', 'document' => $doc])->assertCreated()->json('design.document');
+
+    expect(array_column($created['pages'], 'name'))->toBe(['Portadados', 'Segunda'])
+        ->and($created['pages'][0]['transition'])->toBe($doc['pages'][0]['transition'])
+        ->and($created['pages'][0]['elements'])->toBe($doc['pages'][0]['elements']);
 });
 
 test('Studio timeline rejects explicit null in nonnullable temporal media values', function (string $field) {

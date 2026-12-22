@@ -11,6 +11,7 @@ use App\Models\Post;
 use App\Models\PostTarget;
 use App\Models\SocialAccount;
 use App\Models\User;
+use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -226,6 +227,15 @@ test('una creación que pudo llegar se busca antes de repetirla', function () {
     expect(($this->poll)()->external_id)->toBe('urn:li:share:901')->and(($this->sent)('POST', '/rest/posts'))->toBe(0);
 });
 
+test('una publicación con etiquetas se reconoce aunque LinkedIn las devuelva en su formato', function () {
+    ($this->linkedin)(progress: ['assets' => ['urn:li:video:V1'], 'posting' => true, 'create_attempts' => 1], text: 'Hola #café (nuevo) y #té');
+    ($this->linkedinApi)(fn () => Http::response('', 201, ['x-restli-id' => 'urn:li:share:222']), fn () => Http::response(['elements' => [
+        ['id' => 'urn:li:share:901', 'author' => 'urn:li:organization:777', 'commentary' => 'Hola {hashtag|\\#|café} \\(nuevo\\) y {hashtag|\\#|té}', 'createdAt' => now()->getTimestampMs()],
+    ]]));
+
+    expect(($this->poll)()->external_id)->toBe('urn:li:share:901')->and(($this->sent)('POST', '/rest/posts'))->toBe(0);
+});
+
 test('si LinkedIn ya dio el identificador, el sondeo no vuelve a crear la publicación', function () {
     ($this->linkedin)();
     $this->target->forceFill(['external_reference' => 'urn:li:share:901'])->save();
@@ -290,3 +300,39 @@ test('si el sondeo no puede comprobar un envío anterior, el destino queda con l
     expect($target->status)->toBe(PostStatus::Failed)->and($target->error_code)->toBe('no_verificable')->and($target->delivery_uncertain)->toBeTrue()
         ->and(($this->sent)('POST', '/rest/posts'))->toBe(0);
 });
+
+test('si el worker murió creando y la cuenta se desconecta, el usuario puede dar el destino por publicado', function () {
+    ($this->linkedin)(progress: ['assets' => ['urn:li:video:V1'], 'posting' => true, 'create_attempts' => 1, 'creating_until' => now()->subSecond()->timestamp]);
+    $this->target->account->forceFill(['status' => SocialAccount::STATUS_DISCONNECTED])->save();
+
+    $target = ($this->poll)();
+
+    expect($target->status)->toBe(PostStatus::Failed)->and($target->error_code)->toBe('cuenta_no_disponible')->and($target->mayBePublished())->toBeTrue();
+});
+
+test('si el worker muere en cada sondeo mientras crea, se para en el máximo de envíos y antes de fallar comprueba', function (string $network, bool $found) {
+    ($this->$network)();
+    $path = $network === 'linkedin' ? '/rest/posts' : '/v5/pins';
+    $creations = 0;
+    $dies = function () use (&$creations) {
+        $creations++;
+        throw new RuntimeException('worker muerto');
+    };
+    ($this->{$network.'Api'})($dies);
+    for ($i = 0; $i < 20 && $creations < 4; $i++) {
+        ($this->poll)();
+        $this->travel(1)->minutes();
+    }
+    $this->travel(2)->minutes(); // vence la reserva del último envío
+    if ($found) {
+        Http::swap(new HttpFactory);
+        $network === 'linkedin'
+            ? ($this->linkedinApi)($dies, fn () => Http::response(['elements' => [['id' => 'urn:li:share:901', 'author' => 'urn:li:organization:777', 'commentary' => 'Hola', 'createdAt' => now()->getTimestampMs()]]]))
+            : ($this->pinterestApi)($dies, [['id' => '9004', 'board_id' => '549755885175', 'title' => 'Hola', 'description' => 'Hola', 'created_at' => now()->toIso8601String()]]);
+    }
+
+    $target = ($this->poll)();
+
+    expect($creations)->toBe(4)->and($target->status)->toBe($found ? PostStatus::Published : PostStatus::Failed)
+        ->and($target->error_code)->toBe($found ? null : 'reintentos_agotados')->and($target->mayBePublished())->toBe(! $found);
+})->with(['linkedin', 'pinterest'])->with(['no aparece' => false, 'aparece' => true]);

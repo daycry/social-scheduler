@@ -312,7 +312,7 @@ final class StudioDatasetApiTest extends TestCase
         }
         $path = tempnam($this->fixtureDirectory, 'rpc');
         $stream = fopen($path, 'w+b');
-        fwrite($stream, '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"manage_studio_dataset","arguments":{"action":"import","brand_id":'.$this->brand->id.',"name":"Large MCP","format":"json","text":"');
+        fwrite($stream, '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"manage_studio_dataset","arguments":{"action":"import","brand_id":"'.$this->brand->uuid.'","name":"Large MCP","format":"json","text":"');
         $columns = [];
         for ($i = 0; $i < 100; $i++) {
             $columns[] = ['id' => 'c'.$i, 'label' => ''];

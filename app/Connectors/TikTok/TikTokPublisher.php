@@ -11,6 +11,7 @@ use App\Connectors\Exceptions\PermanentPublishException;
 use App\Connectors\Exceptions\QuotaExceededException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Exceptions\TransientPublishException;
+use App\Connectors\Exceptions\UnverifiablePublishException;
 use App\Connectors\Network;
 use App\Connectors\Support\MediaChunkReader;
 use App\Connectors\Support\TrustedUrl;
@@ -151,7 +152,15 @@ class TikTokPublisher implements Publisher, StatusPoller
     public function findPublished(SocialAccount $account, PublishRequest $request): ?PublishResult
     {
         // TikTok no lista lo publicado: con publish_id se consulta su estado; sin el, no hay constancia.
-        return $request->reference !== null ? $this->poll($account, $request) : null;
+        if ($request->reference !== null) {
+            return $this->poll($account, $request);
+        }
+        // Solo las fotos se publican sin mas pasos: un video cuya sesion se perdio no sale hasta que se sube.
+        if ($request->mayHaveCreated()) {
+            throw new UnverifiablePublishException('TikTok', 'se perdió la respuesta de un envío anterior y TikTok no deja buscarlo');
+        }
+
+        return null;
     }
 
     /**
@@ -420,13 +429,13 @@ class TikTokPublisher implements Publisher, StatusPoller
             $body['is_aigc'] = filter_var($request->options['is_aigc'], FILTER_VALIDATE_BOOLEAN);
         }
 
-        $init = $this->api($account, '/v2/post/publish/content/init/', $body);
+        $init = $request->createOnce([], fn () => $this->api($account, '/v2/post/publish/content/init/', $body));
 
         if (($init['publish_id'] ?? '') === '') {
             throw new PermanentPublishException('TikTok no devolvió el publish_id.', 'sin_id');
         }
 
-        return PublishResult::processing((string) $init['publish_id']);
+        return PublishResult::processing((string) $init['publish_id'], progress: []);
     }
 
     /**

@@ -128,11 +128,17 @@ class PollPublishStatus implements ShouldBeUnique, ShouldQueue
             return;
         }
 
+        // Ya se envio el maximo de veces y la ultima pasada murio sin anotar el resultado: solo se comprueba.
+        $exhausted = $creations >= (int) config('publishing.max_attempts', 4);
         $budget = StepBudget::start();
 
         try {
             // La segunda vuelta (credenciales renovadas) parte de la referencia y el progreso que la primera dejo guardados.
-            $result = $renewal->attempt($account, fn (bool $renewed): PublishResult => $poller->poll($account, $requests->make($renewed ? $target->refresh() : $target, $account, $budget)), $budget);
+            $result = $renewal->attempt($account, function (bool $renewed) use ($poller, $account, $requests, $target, $budget, $exhausted): ?PublishResult {
+                $request = $requests->make($renewed ? $target->refresh() : $target, $account, $budget);
+
+                return $exhausted ? $poller->findPublished($account, $request) : $poller->poll($account, $request);
+            }, $budget);
         } catch (SupersededPassException) {
             Log::notice('publish.superseded', ['target_id' => $target->id]);
 
@@ -171,6 +177,7 @@ class PollPublishStatus implements ShouldBeUnique, ShouldQueue
         }
 
         YouTubeDataService::whileAuthorized($account, fn () => match (true) {
+            $result === null => $outcomes->failed($target, 'reintentos_agotados', 'No se pudo publicar tras '.$creations.' intentos: la red no confirmó ninguno.'),
             $result->isPublished() => $outcomes->published($target, $result),
             $result->isFailed() => $outcomes->failed($target, 'rechazada', $result->message ?? 'La red no pudo procesar el contenido.'),
             // Termino la subida y empieza el procesado: el reloj de `poll_max_minutes` arranca ahora.

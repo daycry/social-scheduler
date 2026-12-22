@@ -3,6 +3,16 @@ import { JSDOM } from 'jsdom';
 // Este módulo se importa antes que Vue: Vue guarda la referencia a `document` al cargarse.
 const dom = new JSDOM('<!DOCTYPE html><html lang="es"><body></body></html>', { url: 'http://localhost/', pretendToBeVisual: true });
 export const { window } = dom;
+// El reloj de fotogramas de jsdom se cancela con el `clearInterval` global: si una prueba simula los relojes con uno pendiente, queda vivo y el
+// proceso no termina. Este guarda los relojes de verdad y cada fotograma se acaba solo.
+const { setTimeout: later, clearTimeout: forget } = globalThis;
+const frames = new Map();
+window.requestAnimationFrame = callback => {
+    const timer = later(() => { frames.delete(+timer); callback(performance.now()); }, 16);
+    frames.set(+timer, timer);
+    return +timer;
+};
+window.cancelAnimationFrame = id => { forget(frames.get(id)); frames.delete(id); };
 for (const key of Object.getOwnPropertyNames(window)) {
     if (!(key in globalThis)) Object.defineProperty(globalThis, key, { configurable: true, get: () => window[key], set: value => { window[key] = value; } });
 }

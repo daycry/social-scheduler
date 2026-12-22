@@ -70,6 +70,9 @@ class PublishRequestFactory
             claim: fn (string $key, mixed $expected, array $progress, ?string $reference): bool => $save($reference, $progress, fn (Builder $row) => $row
                 ->where('status', $status)
                 ->when($expected === null, fn (Builder $q) => $q->whereNull("progress->$key"), fn (Builder $q) => $q->where("progress->$key", $expected))),
+            // Tambien la referencia: LinkedIn guarda ahi el id en cuanto lo recibe, antes de cerrar el destino.
+            taken: fn (string $externalId): bool => PostTarget::withoutUserScope()->where('network', $target->network)->whereKeyNot($target->id)
+                ->where(fn (Builder $q) => $q->where('external_id', $externalId)->orWhere('external_reference', $externalId))->exists(),
         );
     }
 
@@ -139,8 +142,8 @@ class PublishRequestFactory
     }
 
     /**
-     * Peticion para reconciliar un intento anterior a una edicion: lleva la referencia, el progreso, el texto, la duracion y la
-     * ventana del contenido VIEJO (guardados en `progress.reconcile`), y comparte el presupuesto de tiempo de `$base`.
+     * Peticion para reconciliar un intento anterior a una edicion: lleva la referencia, el progreso, el texto, las opciones, la
+     * duracion y la ventana del contenido VIEJO (guardados en `progress.reconcile`), y comparte el presupuesto de tiempo de `$base`.
      *
      * @param  array<string, mixed>  $reconcile
      */
@@ -156,13 +159,14 @@ class PublishRequestFactory
             type: $base->type,
             text: array_key_exists('text', $reconcile) ? $reconcile['text'] : $base->text,
             media: $media,
-            options: $base->options,
+            options: $reconcile['options'] ?? $base->options,
             reference: $reconcile['reference'] ?? null,
             // La ventana del contenido viejo nunca empieza DESPUES del primer intento del destino (`$base->since` ya lo incluye): un `since`
             // guardado con una fecha reprogramada despues de un intento ambiguo perderia lo publicado entonces (revision F2 i2, N1).
             since: $this->earliest(isset($reconcile['since']) ? CarbonImmutable::parse($reconcile['since']) : null, $base->since),
             progress: (array) ($reconcile['progress'] ?? []),
             budget: $base->budget(),
+            taken: $base->isTaken(...),
         );
     }
 }

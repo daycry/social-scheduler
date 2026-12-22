@@ -107,7 +107,7 @@ class PostTransitions
     /**
      * Atributos de un destino que empieza un intento NUEVO. Si algun intento anterior pudo haber salido (referencia/contenedor,
      * progreso o `delivery_uncertain`, que ningun error posterior borra), la prueba de idempotencia NO se pierde: se guarda en `progress.reconcile`
-     * (referencia, progreso, texto, duracion del archivo y ventana del contenido viejo) y el siguiente claim la consulta en la red ANTES
+     * (referencia, progreso, texto, opciones, duracion del archivo y ventana del contenido viejo) y el siguiente claim la consulta en la red ANTES
      * de publicar (revision F3 i3 R1).
      *
      * @param  list<int>  $oldCommonMedia  ids de la media comun del post con la que se hizo el intento anterior
@@ -133,7 +133,9 @@ class PostTransitions
             ], fn ($v) => $v !== null) + [
                 // Tambien vacios: «sin texto» o «sin duracion» describen lo que se envio, no un dato que falte aqui.
                 'text' => $oldText,
+                'options' => $target->options ?? [],
                 'duration' => $this->firstDuration($target, $oldCommonMedia),
+                'doubt' => $target->deliveryInDoubt(),
                 'pending' => true,
             ];
         }

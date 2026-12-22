@@ -20,6 +20,7 @@ use App\Connectors\Support\MediaFile;
 use App\Connectors\Support\UploadPassBudget;
 use App\Enums\ContentType;
 use App\Models\SocialAccount;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -32,7 +33,7 @@ use Illuminate\Support\Facades\Log;
  * `procesando` con `progress.phase = uploading`, y `poll` sigue donde se quedo. Despues, otra pasada crea la publicacion.
  *
  * Idempotencia: los URN de la media subida se guardan en el acto (`PublishRequest::checkpoint`) y un reintento NO sube de nuevo;
- * `findPublished` busca entre las ultimas publicaciones del autor la de mismo texto creada desde `since`. El primer comentario usa
+ * `findPublished` busca entre las publicaciones del autor creadas desde `since` la del mismo archivo o, sin el, la del mismo texto. El primer comentario usa
  * `socialActions/{urn}/comments`.
  */
 class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
@@ -40,8 +41,12 @@ class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
     /** Caracteres reservados del formato de texto de LinkedIn (`#` se deja: asi se crean los hashtags). */
     private const RESERVED = ['\\', '|', '{', '}', '@', '[', ']', '(', ')', '<', '>', '*', '_', '~'];
 
-    /** Cuantas publicaciones recientes se revisan al buscar un duplicado. */
-    private const RECENT = 10;
+    /** Busqueda de lo ya publicado: publicaciones por pagina (100 es el maximo de LinkedIn) y paginas que se miran como mucho. */
+    private const SEARCH_PAGE = 100;
+
+    private const SEARCH_PAGES = 5;
+
+    private const NO_READ_ACCESS = 'falta el permiso de lectura y un intento anterior pudo enviarla';
 
     /** Comentarios que se revisan al buscar el primer comentario propio. */
     private const COMMENTS_PAGE = 50;
@@ -121,31 +126,78 @@ class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
         }
         // Listar las publicaciones del autor exige `r_member_social` (perfil) o `r_organization_social` (pagina). Sin el permiso NO se busca.
         if (! self::canRead($account)) {
-            $this->unverifiable();
+            $this->unverifiable(self::NO_READ_ACCESS);
         }
+
+        $since = $request->since?->getTimestamp();
+        $alike = false;
+        for ($page = 0; $page < self::SEARCH_PAGES; $page++) {
+            if ($page > 0 && ! $request->budget()->hasRoom()) {
+                throw new TransientPublishException('Sin tiempo para terminar de buscar la publicación en LinkedIn en este intento; se reintentará.', 'sin_tiempo');
+            }
+            $response = $this->recent($account, $author, $page * self::SEARCH_PAGE);
+            $posts = (array) ($response->json('elements') ?? []);
+            $created = null;
+            foreach ($posts as $post) {
+                $created = isset($post['createdAt']) ? (int) floor(((int) $post['createdAt']) / 1000) : null;
+                if (($post['author'] ?? null) !== $author || empty($post['id']) || ($since !== null && ($created === null || $created < $since))) {
+                    continue;
+                }
+                $same = $this->isSame($request, $post);
+                if ($same === false || $request->isTaken((string) $post['id'])) {
+                    continue;
+                }
+                if ($same) {
+                    return PublishResult::published((string) $post['id'], 'https://www.linkedin.com/feed/update/'.$post['id'].'/');
+                }
+                $alike = true;
+            }
+
+            // Van de mas nueva a mas antigua. Una pagina puede traer menos de las pedidas sin ser la ultima: lo dice el enlace a la siguiente.
+            $more = count($posts) >= self::SEARCH_PAGE || in_array('next', array_column((array) ($response->json('paging.links') ?? []), 'rel'), true);
+            if (! $more || ($since !== null && $created !== null && $created < $since)) {
+                if ($alike) {
+                    $this->unverifiable('hay otra publicación sin texto y LinkedIn no dice qué archivo lleva');
+                }
+
+                return null;
+            }
+        }
+
+        $this->unverifiable('hay demasiadas publicaciones posteriores al envío');
+    }
+
+    /** Una pagina de publicaciones del autor, de mas nueva a mas antigua. */
+    private function recent(SocialAccount $account, string $author, int $start): Response
+    {
         try {
-            $response = $this->client->api('GET', 'rest/posts', (string) $account->access_token, query: [
-                'author' => $author, 'q' => 'author', 'count' => self::RECENT, 'sortBy' => 'LAST_MODIFIED',
+            return $this->client->api('GET', 'rest/posts', (string) $account->access_token, query: [
+                'author' => $author, 'q' => 'author', 'start' => $start, 'count' => self::SEARCH_PAGE, 'sortBy' => 'CREATED',
             ], headers: ['X-RestLi-Method' => 'FINDER'], read: true);
         } catch (PermanentPublishException $e) {
             // Un 403 de la busqueda NO es un fallo de la publicacion: es «no verificable» (no se publica a ciegas ni se falla para siempre).
             if ($e->errorCode === 'permisos') {
-                $this->unverifiable();
+                $this->unverifiable(self::NO_READ_ACCESS);
             }
             throw $e;
         }
+    }
 
-        $text = self::escape((string) $request->text);
-        $since = $request->since?->getTimestamp();
-        foreach ((array) ($response->json('elements') ?? []) as $post) {
-            $created = isset($post['createdAt']) ? (int) floor(((int) $post['createdAt']) / 1000) : null;
-            if (($post['author'] ?? null) === $author && (string) ($post['commentary'] ?? '') === $text
-                && ($since === null || ($created !== null && $created >= $since)) && ! empty($post['id'])) {
-                return PublishResult::published((string) $post['id'], 'https://www.linkedin.com/feed/update/'.$post['id'].'/');
-            }
+    /**
+     * ¿Es la publicacion que se envio? El archivo subido la identifica; si la red no lo devuelve, decide el texto. `null` = no hay con que saberlo.
+     *
+     * @param  array<string, mixed>  $post
+     */
+    private function isSame(PublishRequest $request, array $post): ?bool
+    {
+        $sent = (array) ($request->progress['assets'] ?? []);
+        $media = array_filter([$post['content']['media']['id'] ?? null, ...array_column((array) ($post['content']['multiImage']['images'] ?? []), 'id')]);
+        if ($media !== [] && ($sent !== [] || $request->type === ContentType::LinkedInText)) {
+            return array_intersect($media, $sent) !== [];
         }
+        $text = (string) $request->text;
 
-        return null;
+        return self::plain((string) ($post['commentary'] ?? '')) !== $text ? false : ($text !== '' ? true : null);
     }
 
     /** Un id ya guardado (la creacion respondio pero el job no llego a cerrarse) es la prueba mas fiable y no necesita permisos de lectura. */
@@ -181,9 +233,9 @@ class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
     }
 
     /** Un intento anterior pudo enviarla y no hay forma de comprobarlo: se falla con un mensaje claro en vez de duplicar. */
-    private function unverifiable(): never
+    private function unverifiable(string $reason): never
     {
-        throw new UnverifiablePublishException('LinkedIn', 'falta el permiso de lectura y un intento anterior pudo enviarla');
+        throw new UnverifiablePublishException('LinkedIn', $reason);
     }
 
     public function comment(SocialAccount $account, string $externalId, string $text): string
@@ -235,6 +287,12 @@ class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
         }
 
         return $out;
+    }
+
+    /** Lo contrario de `escape`: el texto tal como se escribio. LinkedIn devuelve cada etiqueta como `{hashtag|\#|tema}`. */
+    private static function plain(string $commentary): string
+    {
+        return (string) preg_replace(['/\{hashtag\|\\\\?#\|([^{}|]+)\}/u', '/\\\\(.)/us'], ['#$1', '$1'], $commentary);
     }
 
     // ------------------------------------------------------------------ interno

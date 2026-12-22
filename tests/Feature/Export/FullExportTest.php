@@ -12,6 +12,7 @@ use App\Models\MediaAsset;
 use App\Models\Post;
 use App\Models\PostTarget;
 use App\Models\Report;
+use App\Models\ResourceFolder;
 use App\Models\SavedText;
 use App\Models\Site;
 use App\Models\SmartLink;
@@ -19,6 +20,7 @@ use App\Models\SmartLinkBlock;
 use App\Models\SocialAccount;
 use App\Models\Studio\Design;
 use App\Models\Studio\DesignExport;
+use App\Models\Studio\StudioAsset;
 use App\Models\Studio\StudioBulkRun;
 use App\Models\Studio\StudioDataset;
 use App\Models\Studio\StudioDatasetRevision;
@@ -846,10 +848,33 @@ test('toda tabla con datos de un usuario está en el inventario o excluida con s
     $excluded = array_merge(...array_values(ExportInventory::EXCLUDED));
     $owned = array_filter(Schema::getTableListing(schemaQualified: false), fn (string $table) => Schema::hasColumn($table, 'user_id'));
 
-    // Ajenas al Estudio y sin decidir: al declararlas hay que quitarlas de aquí. Una tabla nueva no puede sumarse a esta lista.
-    expect(array_values(array_diff($owned, $exported, $excluded)))->toEqualCanonicalizing(['canva_connections', 'canva_jobs', 'full_exports', 'goal_alert_events', 'resource_folders', 'social_identities'])
+    expect(array_values(array_diff($owned, $exported, $excluded)))->toBe([])
         ->and(array_intersect($exported, $excluded))->toBe([])
         ->and(array_filter($excluded, fn (string $table) => ! Schema::hasTable($table)))->toBe([]);
+});
+
+test('las carpetas de Recursos van en el ZIP y cada recurso dice en cuál está', function () {
+    $brand = Brand::factory()->for($this->user)->create();
+    $folder = function (string $name, ?int $parent) use ($brand): ResourceFolder {
+        $folder = new ResourceFolder;
+        $folder->forceFill(['user_id' => $this->user->id, 'brand_id' => $brand->id, 'parent_id' => $parent, 'name' => $name])->save();
+
+        return $folder;
+    };
+    $parent = $folder('Campañas', null);
+    $child = $folder('Verano', $parent->id);
+    $media = MediaAsset::factory()->for($this->user)->create();
+    $asset = new StudioAsset;
+    $asset->forceFill(['user_id' => $this->user->id, 'brand_id' => $brand->id, 'media_asset_id' => $media->id, 'folder_id' => $child->id])->save();
+
+    $export = requestExport($this->user);
+    runExport($export);
+    $entries = zipEntries(exportZip($export));
+
+    expect(collect(json_decode($entries['datos/carpetas-de-recursos.json'], true, flags: JSON_THROW_ON_ERROR))->pluck('parent_id', 'id')->all())
+        ->toBe([$parent->uuid => null, $child->uuid => $parent->uuid])
+        ->and(collect(json_decode($entries['datos/recursos-del-estudio.json'], true, flags: JSON_THROW_ON_ERROR))->pluck('folder_id', 'media_asset_id')->all())
+        ->toBe([$media->uuid => $child->uuid]);
 });
 
 test('los lotes de diseños van en el ZIP con sus filas, sin su clave interna ni la copia del documento', function () {

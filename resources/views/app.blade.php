@@ -24,7 +24,7 @@
             })();
         </script>
 
-        <title inertia>{{ config('app.name', 'Social Scheduler') }}</title>
+        <title data-inertia>{{ config('app.name', 'Social Scheduler') }}</title>
 
         <link rel="icon" type="image/svg+xml" href="/favicon.svg">
         <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">

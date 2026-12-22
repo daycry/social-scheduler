@@ -132,7 +132,7 @@ test('Security: el historial cifrado solo se activa en contexto seguro (N2)', fu
     $user = User::factory()->create();
 
     $http = $this->actingAs($user)->get('http://metricool.test/profile');
-    expect($http->viewData('page')['encryptHistory'])->toBeFalse();
+    expect($http->viewData('page'))->not->toHaveKey('encryptHistory');
 
     $https = $this->actingAs($user)->get('https://metricool.test/profile');
     expect($https->viewData('page')['encryptHistory'])->toBeTrue();

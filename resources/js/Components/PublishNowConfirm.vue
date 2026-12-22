@@ -20,7 +20,7 @@ const emit = defineEmits(['confirm', 'cancel']);
         data-testid="publish-now-confirm"
         @close="emit('cancel')"
     >
-        <p id="publish-now-desc" class="break-words text-sm text-foreground-secondary">
+        <p id="publish-now-desc" class="wrap-break-word text-sm text-foreground-secondary">
             «{{ text || 'Sin texto' }}» se enviará en unos segundos a {{ [...new Set(networks)].join(', ') }}, sin
             esperar a ninguna hora programada. No se puede deshacer.
         </p>

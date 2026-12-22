@@ -27,7 +27,7 @@ const comparisonMessage = computed(() => props.comparison ? comparisonMessages[p
     >
         <details v-if="compact">
             <summary
-                class="cursor-pointer rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+                class="cursor-pointer rounded-sm focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-focus"
                 >{{ quality.label }}</summary
             >
             <p class="mt-1 max-w-md">{{ quality.detail }}</p>

@@ -571,7 +571,7 @@ const {
     <Head :title="`${name} · Estudio`" />
     <AuthenticatedLayout full-bleed>
         <template #header>
-            <h1 class="break-words text-xl font-bold text-foreground-strong">{{ name }}</h1>
+            <h1 class="wrap-break-word text-xl font-bold text-foreground-strong">{{ name }}</h1>
         </template>
         <div class="min-w-0 space-y-3">
             <EditorToolbar
@@ -731,14 +731,14 @@ const {
                         ><button
                             type="button"
                             class="flex-1 rounded-md px-2 py-2 text-xs font-medium"
-                            :class="leftPanel === 'elements' ? 'bg-surface shadow-sm' : 'text-foreground-subtle'"
+                            :class="leftPanel === 'elements' ? 'bg-surface shadow-xs' : 'text-foreground-subtle'"
                             v-bind="leftTabs.tabProps('elements')"
                             @click="leftPanel = 'elements'"
                             >Elementos</button
                         ><button
                             type="button"
                             class="flex-1 rounded-md px-2 py-2 text-xs font-medium"
-                            :class="leftPanel === 'assets' ? 'bg-surface shadow-sm' : 'text-foreground-subtle'"
+                            :class="leftPanel === 'assets' ? 'bg-surface shadow-xs' : 'text-foreground-subtle'"
                             v-bind="leftTabs.tabProps('assets')"
                             @click="leftPanel = 'assets'"
                             >Recursos</button
@@ -746,7 +746,7 @@ const {
                             v-if="access.is_owner"
                             type="button"
                             class="flex-1 rounded-md px-2 py-2 text-xs font-medium"
-                            :class="leftPanel === 'ai' ? 'bg-surface shadow-sm' : 'text-foreground-subtle'"
+                            :class="leftPanel === 'ai' ? 'bg-surface shadow-xs' : 'text-foreground-subtle'"
                             v-bind="leftTabs.tabProps('ai')"
                             @click="leftPanel = 'ai'"
                             >IA</button
@@ -948,7 +948,7 @@ const {
                     >
                         <div
                             v-show="!previewVisible"
-                            class="m-auto shrink-0 bg-white shadow-[0_10px_40px_-8px_rgb(var(--color-overlay-strong)/0.2)]"
+                            class="m-auto shrink-0 bg-white shadow-[0_10px_40px_-8px_--alpha(var(--color-overlay-strong)/20%)]"
                             :style="{ width: `${documentData.width * zoom / 100}px`, height: `${documentData.height * zoom / 100}px` }"
                             ><canvas ref="canvasElement"
                         /></div>
@@ -986,7 +986,7 @@ const {
                                 min="5"
                                 max="400"
                                 :value="zoom"
-                                class="w-16 rounded-lg border-border py-1 text-xs"
+                                class="w-16 rounded-lg border-border focus:border-focus py-1 text-xs"
                                 @change="setZoom($event.target.value)"
                             /><span>%</span
                             ><button
@@ -1118,21 +1118,21 @@ const {
                         ><button
                             type="button"
                             class="flex-1 rounded-md px-2 py-2 text-xs font-medium"
-                            :class="panel === 'layers' ? 'bg-surface shadow-sm' : 'text-foreground-subtle'"
+                            :class="panel === 'layers' ? 'bg-surface shadow-xs' : 'text-foreground-subtle'"
                             v-bind="rightTabs.tabProps('layers')"
                             @click="panel = 'layers'"
                             >Capas</button
                         ><button
                             type="button"
                             class="flex-1 rounded-md px-2 py-2 text-xs font-medium"
-                            :class="panel === 'properties' ? 'bg-surface shadow-sm' : 'text-foreground-subtle'"
+                            :class="panel === 'properties' ? 'bg-surface shadow-xs' : 'text-foreground-subtle'"
                             v-bind="rightTabs.tabProps('properties')"
                             @click="panel = 'properties'"
                             >Propiedades</button
                         ><button
                             type="button"
                             class="flex-1 rounded-md px-2 py-2 text-xs font-medium"
-                            :class="panel === 'page' ? 'bg-surface shadow-sm' : 'text-foreground-subtle'"
+                            :class="panel === 'page' ? 'bg-surface shadow-xs' : 'text-foreground-subtle'"
                             v-bind="rightTabs.tabProps('page')"
                             @click="panel = 'page'"
                             >Página</button
@@ -1258,12 +1258,13 @@ const {
                             ><p class="font-medium">{{ template ? 'Plantilla de marca' : 'Contenido reutilizable' }}</p
                             ><p class="leading-relaxed text-foreground-subtle"
                                 >Para crear campos sustituibles, escribe un nombre entre llaves dobles en un texto o una
-                                celda, por ejemplo <code class="rounded bg-surface-hover px-1" v-text="'{{nombre}}'" />.
-                                Guarda una copia como plantilla para reutilizarla.</p
+                                celda, por ejemplo
+                                <code class="rounded-sm bg-surface-hover px-1" v-text="'{{nombre}}'" />. Guarda una
+                                copia como plantilla para reutilizarla.</p
                             ><p
                                 v-if="unrecognizedFields.length"
                                 role="status"
-                                class="break-words rounded-lg bg-warning-soft px-3 py-2 leading-relaxed text-warning-ink"
+                                class="wrap-break-word rounded-lg bg-warning-soft px-3 py-2 leading-relaxed text-warning-ink"
                                 >No son campos: {{ unrecognizedFields.join(', ') }}. El nombre empieza por letra y no
                                 lleva espacios interiores ni símbolos.</p
                             ></div
@@ -1403,8 +1404,8 @@ const {
 </template>
 <style scoped>
 .studio-stage {
-    background-color: rgb(var(--color-editor-stage));
-    background-image: radial-gradient(rgb(var(--color-editor-stage-dot)) 0.7px, transparent 0.7px);
+    background-color: var(--color-editor-stage);
+    background-image: radial-gradient(var(--color-editor-stage-dot) 0.7px, transparent 0.7px);
     background-size: 14px 14px;
 }
 </style>

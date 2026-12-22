@@ -26,7 +26,7 @@ const label = computed(() => {
 <template>
     <span class="block min-w-0">
         <span
-            class="flex w-full items-center justify-center overflow-hidden rounded bg-surface-hover text-foreground-subtle"
+            class="flex w-full items-center justify-center overflow-hidden rounded-sm bg-surface-hover text-foreground-subtle"
             :class="square ? 'aspect-square' : 'aspect-video'"
         >
             <img

@@ -92,7 +92,7 @@ defineExpose({ insertAtCursor: (text, options) => editor.value?.insertAtCursor(t
                 :key="t.key"
                 type="button"
                 v-bind="tabProps(t.key)"
-                class="inline-flex max-w-[14rem] shrink-0 items-center gap-1.5 rounded-t border border-b-0 px-3 py-1.5 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                class="inline-flex max-w-56 shrink-0 items-center gap-1.5 rounded-t border border-b-0 px-3 py-1.5 text-sm font-medium focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
                 :class="selectedTab === t.key ? 'border-control-border bg-surface text-foreground-strong' : 'border-transparent bg-canvas text-foreground-secondary hover:bg-surface-hover'"
                 :data-testid="`tab-${t.key}`"
                 @click="selectTab(t.key)"
@@ -101,7 +101,7 @@ defineExpose({ insertAtCursor: (text, options) => editor.value?.insertAtCursor(t
                 <span class="truncate">{{ t.label }}</span>
                 <span
                     v-if="t.target && isUnlinked(t.target)"
-                    class="shrink-0 rounded bg-accent-marker px-1.5 text-xs text-accent-strong"
+                    class="shrink-0 rounded-sm bg-accent-marker px-1.5 text-xs text-accent-strong"
                     data-testid="own-badge"
                     >propio</span
                 >
@@ -121,14 +121,14 @@ defineExpose({ insertAtCursor: (text, options) => editor.value?.insertAtCursor(t
             <div v-else-if="!isUnlinked(active.target)" class="mt-2" data-testid="linked-panel">
                 <p class="flex flex-wrap items-center gap-2 text-sm text-foreground">
                     <span
-                        class="rounded bg-surface-hover px-2 py-0.5 text-xs font-medium text-foreground-secondary"
+                        class="rounded-sm bg-surface-hover px-2 py-0.5 text-xs font-medium text-foreground-secondary"
                         data-testid="linked-badge"
                         >Vinculada al texto común</span
                     >
                     Esta red publica el texto común.
                 </p>
                 <p
-                    class="mt-2 max-h-48 min-h-[3rem] overflow-y-auto whitespace-pre-line rounded border border-border bg-canvas p-3 text-sm text-foreground [overflow-wrap:anywhere]"
+                    class="mt-2 max-h-48 min-h-12 overflow-y-auto whitespace-pre-line rounded-sm border border-border bg-canvas p-3 text-sm text-foreground wrap-anywhere"
                     data-testid="linked-text"
                     >{{ form.text || 'El texto común está vacío.' }}</p
                 >
@@ -146,7 +146,7 @@ defineExpose({ insertAtCursor: (text, options) => editor.value?.insertAtCursor(t
             <div v-else class="mt-2" data-testid="own-panel">
                 <p class="flex flex-wrap items-center gap-2 text-sm text-foreground">
                     <span
-                        class="rounded bg-accent-marker px-2 py-0.5 text-xs font-medium text-accent-strong"
+                        class="rounded-sm bg-accent-marker px-2 py-0.5 text-xs font-medium text-accent-strong"
                         data-testid="own-indicator"
                         >Texto propio</span
                     >
@@ -173,7 +173,7 @@ defineExpose({ insertAtCursor: (text, options) => editor.value?.insertAtCursor(t
                     <div
                         v-else
                         role="alert"
-                        class="rounded border border-warning-panel-border bg-warning-soft p-3 text-sm text-warning-ink"
+                        class="rounded-sm border border-warning-panel-border bg-warning-soft p-3 text-sm text-warning-ink"
                         data-testid="relink-confirm"
                     >
                         <p>Se perderá el texto propio de esta red.</p>

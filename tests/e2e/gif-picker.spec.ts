@@ -88,16 +88,17 @@ async function enableFakeGiphy(
     seen: { queries: string[]; imported: string | null; external: string[] },
     search: (q: string) => { status?: number; body: unknown },
 ) {
-    // Se reescribe `data-page` en cuanto el parser crea el contenedor de Inertia, antes de que arranque la aplicación.
+    // Se reescribe el JSON inicial de Inertia en cuanto el parser lo ha leído, antes de que arranque la aplicación.
     await page.addInitScript(() => {
         const patch = () => {
-            const el = document.getElementById('app');
-            const raw = el?.getAttribute('data-page');
-            if (!el || !raw || el.dataset.giphyStub) return;
+            const el = document.querySelector<HTMLElement>('script[data-page="app"]');
+            const raw = el?.textContent;
+            // El siguiente elemento ya existe: el JSON ha llegado entero.
+            if (!el?.nextElementSibling || !raw || el.dataset.giphyStub) return;
             el.dataset.giphyStub = '1';
             const data = JSON.parse(raw);
             data.props.giphy = { enabled: true };
-            el.setAttribute('data-page', JSON.stringify(data));
+            el.textContent = JSON.stringify(data);
         };
         new MutationObserver(patch).observe(document, { childList: true, subtree: true, attributes: true });
     });

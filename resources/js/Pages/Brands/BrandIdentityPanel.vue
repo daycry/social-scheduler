@@ -177,7 +177,7 @@ function toggleKitFont(font, checked) {
                             :checked="selectedKitFonts.includes(font.id)"
                             :aria-label="`Incluir tipografía ${font.name} en la identidad`"
                             @change="toggleKitFont(font,$event.target.checked)"
-                        /><span class="min-w-0 break-words"
+                        /><span class="min-w-0 wrap-break-word"
                             >{{ font.name
                             }}<span class="block text-xs text-foreground-subtle"
                                 >{{ font.family }} · {{ font.style }} ·
@@ -225,10 +225,10 @@ function toggleKitFont(font, checked) {
                                     v-if="asset.preview_url"
                                     :src="asset.preview_url"
                                     alt=""
-                                    class="h-10 w-10 shrink-0 rounded bg-surface object-contain"
+                                    class="h-10 w-10 shrink-0 rounded-sm bg-surface object-contain"
                                     loading="lazy"
                                 />
-                                <div class="min-w-0 break-words text-sm"
+                                <div class="min-w-0 wrap-break-word text-sm"
                                     >{{ asset.name }}
                                     <span class="block text-xs text-foreground-subtle">Posición {{ index + 1 }}</span>
                                 </div>
@@ -269,7 +269,7 @@ function toggleKitFont(font, checked) {
                     <p
                         role="status"
                         aria-label="Cambios en los logotipos"
-                        class="break-words text-sm text-foreground-muted"
+                        class="wrap-break-word text-sm text-foreground-muted"
                         >{{ [logoStatus, watermarkNotice].filter(Boolean).join('. ') }}</p
                     >
                 </fieldset>

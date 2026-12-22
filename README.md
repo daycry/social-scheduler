@@ -10,7 +10,7 @@
 
 <!-- Stack -->
 
-[![PHP Version](https://img.shields.io/badge/PHP-%E2%89%A5%208.3-777bb4.svg?logo=php&logoColor=white)](composer.json)
+[![PHP Version](https://img.shields.io/badge/PHP-%E2%89%A5%208.4-777bb4.svg?logo=php&logoColor=white)](composer.json)
 [![Laravel](https://img.shields.io/badge/Laravel-13-ff2d20.svg?logo=laravel&logoColor=white)](https://laravel.com)
 [![Vue](https://img.shields.io/badge/Vue-3%20+%20Inertia-42b883.svg?logo=vuedotjs&logoColor=white)](https://inertiajs.com)
 [![MySQL](https://img.shields.io/badge/MySQL-%E2%89%A5%208.0-4479a1.svg?logo=mysql&logoColor=white)](https://dev.mysql.com)
@@ -62,7 +62,7 @@ Laravel 13 + Inertia (Vue 3), cola `database` y media en el disco del servidor (
 
 ## Requisitos
 
-- PHP ≥ 8.3 (producción y CI: 8.5) con `sodium`, Composer 2, Node 22.
+- PHP ≥ 8.4 (producción y CI: 8.5) con `sodium`, Composer 2, Node 22.
 - MySQL ≥ 8.0 o MariaDB ≥ 10.6 (la cola `database` necesita `SKIP LOCKED`). Local verificado: MySQL 8.4.3 (Laragon).
 
 ## Puesta en marcha local (Laragon, `https://metricool.test`)

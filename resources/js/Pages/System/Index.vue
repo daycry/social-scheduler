@@ -76,7 +76,7 @@ function date(value) {
                         <h3 class="font-semibold text-foreground-strong"
                             >{{ names[key] ?? key }} · {{ !check.ok ? 'Fallo' : check.warn ? 'Aviso' : 'Correcto' }}</h3
                         >
-                        <p class="break-words text-sm text-foreground-secondary">{{ check.detail }}</p>
+                        <p class="wrap-break-word text-sm text-foreground-secondary">{{ check.detail }}</p>
                     </li>
                 </ul>
             </section>
@@ -94,7 +94,7 @@ function date(value) {
                         :key="queue.name"
                         class="min-w-0 rounded-lg border border-border bg-surface p-4"
                     >
-                        <h3 class="break-words font-semibold text-foreground-strong">{{ queue.name }}</h3>
+                        <h3 class="wrap-break-word font-semibold text-foreground-strong">{{ queue.name }}</h3>
                         <p v-if="!queue.available" class="text-sm text-warning-ink"
                             >No se pudo leer el estado de la sonda.</p
                         >

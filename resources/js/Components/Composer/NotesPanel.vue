@@ -23,7 +23,7 @@ const over = computed(() => length.value > NOTES_MAX);
             id="notes"
             v-model="form.notes"
             rows="4"
-            class="field mt-2 min-h-[6rem] resize-y"
+            class="field mt-2 min-h-24 resize-y"
             aria-describedby="notes-hint notes-count"
             :aria-invalid="over || !!notesError"
             data-testid="notes-input"

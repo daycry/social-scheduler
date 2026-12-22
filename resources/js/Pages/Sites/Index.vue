@@ -61,11 +61,11 @@ const accessLabel = (m) => ({ public: 'Público', password: 'Con contraseña', t
                             </div>
                             <p class="text-xs text-foreground-secondary">
                                 <span
-                                    class="rounded bg-surface-hover px-2 py-0.5"
+                                    class="rounded-sm bg-surface-hover px-2 py-0.5"
                                     >{{ s.is_published ? 'Publicado' : 'Borrador' }}</span
                                 >
                                 <span
-                                    class="ml-1 rounded bg-surface-hover px-2 py-0.5"
+                                    class="ml-1 rounded-sm bg-surface-hover px-2 py-0.5"
                                     >{{ accessLabel(s.access_mode) }}</span
                                 >
                             </p>
@@ -112,7 +112,7 @@ const accessLabel = (m) => ({ public: 'Público', password: 'Con contraseña', t
                                         type="text"
                                         maxlength="40"
                                         required
-                                        class="field !rounded-l-none"
+                                        class="field rounded-l-none!"
                                         data-testid="new-site-slug"
                                     />
                                 </div>

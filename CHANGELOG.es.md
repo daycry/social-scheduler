@@ -5,6 +5,15 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Sin publicar]
 
+### Changed — librerías al día
+
+- Laravel 13.49, Vue 3.5.48, Vite 8.4.5, Playwright 1.66, el runtime de Python del Estudio y las acciones de CI pasan a su última versión compatible. `composer audit` ya no necesita excepciones.
+- `laravel/passkeys` 0.3: las passkeys nuevas funcionan en iOS sin el error de identificador, las ya registradas siguen valiendo y la auditoría conserva la causa de cada rechazo.
+- Inertia 3 en el servidor y en el navegador: axios deja de formar parte de la aplicación y los fallos de servidor y de red se atienden en un único sitio.
+- Tailwind 4, configurado en la propia hoja de estilos. Las casillas de toda la aplicación comparten un único estilo con el color de acento. Los navegadores mínimos pasan a ser Safari 16.4, Chrome 111 y Firefox 128.
+- El mínimo pasa a PHP 8.4, que exigen Pest 5 y Symfony 8. TypeScript sigue en la 6 hasta que `vue-tsc` admita la 7.
+- Al desplegar hay que ejecutar `setup-runtime.py --download-model` para actualizar el Python del Estudio.
+
 ### Changed — Cifras de YouTube aparte
 
 - El resumen, «Todas las marcas», los informes, los CSV, el correo semanal, las campañas, el reciclado, las etiquetas sugeridas y los objetivos de toda la marca dejan de sumar YouTube con otras redes. Cada canal tiene su apartado, así que los totales de la web coinciden con los del MCP y la API. No se borra ningún dato.

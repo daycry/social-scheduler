@@ -180,7 +180,7 @@ const when = computed(() => {
 
         <div>
             <div class="space-y-5">
-                <div v-if="brands.length === 0" class="rounded-lg bg-surface p-6 text-foreground-secondary shadow-sm">
+                <div v-if="brands.length === 0" class="rounded-lg bg-surface p-6 text-foreground-secondary shadow-xs">
                     Aún no tienes marcas.
                     <Link :href="route('brands.create')" class="link">Crea una marca</Link> para generar informes.
                 </div>
@@ -237,22 +237,10 @@ const when = computed(() => {
                                         >Formato</legend
                                     >
                                     <label class="flex items-center gap-1"
-                                        ><input
-                                            v-model="form.formats"
-                                            type="checkbox"
-                                            value="pdf"
-                                            class="rounded border-control-border"
-                                        />
-                                        PDF</label
+                                        ><input v-model="form.formats" type="checkbox" value="pdf" /> PDF</label
                                     >
                                     <label class="flex items-center gap-1"
-                                        ><input
-                                            v-model="form.formats"
-                                            type="checkbox"
-                                            value="csv"
-                                            class="rounded border-control-border"
-                                        />
-                                        CSV</label
+                                        ><input v-model="form.formats" type="checkbox" value="csv" /> CSV</label
                                     >
                                 </fieldset>
                             </FormField>
@@ -278,7 +266,7 @@ const when = computed(() => {
                                             <span class="flex flex-wrap gap-1">
                                                 <button
                                                     type="button"
-                                                    class="rounded border border-control-border bg-surface px-2 py-1 text-xs text-foreground-secondary disabled:opacity-50"
+                                                    class="rounded-sm border border-control-border bg-surface px-2 py-1 text-xs text-foreground-secondary disabled:opacity-50"
                                                     :disabled="i === 0"
                                                     :aria-label="`Subir bloque ${i + 1}: ${label(b.type)}`"
                                                     @click="moveBlock(i, -1)"
@@ -286,7 +274,7 @@ const when = computed(() => {
                                                 >
                                                 <button
                                                     type="button"
-                                                    class="rounded border border-control-border bg-surface px-2 py-1 text-xs text-foreground-secondary disabled:opacity-50"
+                                                    class="rounded-sm border border-control-border bg-surface px-2 py-1 text-xs text-foreground-secondary disabled:opacity-50"
                                                     :disabled="i === blocks.length - 1"
                                                     :aria-label="`Bajar bloque ${i + 1}: ${label(b.type)}`"
                                                     @click="moveBlock(i, 1)"
@@ -294,7 +282,7 @@ const when = computed(() => {
                                                 >
                                                 <button
                                                     type="button"
-                                                    class="rounded border border-danger-border bg-surface px-2 py-1 text-xs text-danger"
+                                                    class="rounded-sm border border-danger-border bg-surface px-2 py-1 text-xs text-danger"
                                                     :aria-label="`Quitar bloque ${i + 1}: ${label(b.type)}`"
                                                     @click="removeBlock(i)"
                                                     >Quitar</button
@@ -497,7 +485,7 @@ const when = computed(() => {
                                 :data-schedule="s.id"
                             >
                                 <div class="min-w-0">
-                                    <p class="break-words font-medium text-foreground-strong"
+                                    <p class="wrap-break-word font-medium text-foreground-strong"
                                         >{{ s.template }} · {{ s.frequency === 'weekly' ? 'Semanal' : 'Mensual' }} ·
                                         {{ s.active ? 'Activo' : 'En pausa' }}</p
                                     >
@@ -510,13 +498,13 @@ const when = computed(() => {
                                 <div class="flex gap-2">
                                     <button
                                         type="button"
-                                        class="rounded border border-control-border bg-surface px-2 py-1 text-xs text-foreground-secondary"
+                                        class="rounded-sm border border-control-border bg-surface px-2 py-1 text-xs text-foreground-secondary"
                                         @click="toggleSchedule(s)"
                                         >{{ s.active ? 'Pausar' : 'Reanudar' }}</button
                                     >
                                     <button
                                         type="button"
-                                        class="rounded border border-danger-border bg-surface px-2 py-1 text-xs text-danger"
+                                        class="rounded-sm border border-danger-border bg-surface px-2 py-1 text-xs text-danger"
                                         @click="removeSchedule(s)"
                                         >Eliminar envío</button
                                     >

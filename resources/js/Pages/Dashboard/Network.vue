@@ -52,7 +52,7 @@ const gainedLost = computed(() =>
     ['followers_gained', 'followers_lost']
         .map(metric)
         .filter((entry) => entry !== undefined)
-        .map((m) => ({ name: m.label, color: m.key === 'followers_gained' ? 'rgb(var(--color-success-fill))' : 'rgb(var(--color-danger-fill))', points: m.series })),
+        .map((m) => ({ name: m.label, color: m.key === 'followers_gained' ? 'var(--color-success-fill)' : 'var(--color-danger-fill)', points: m.series })),
 );
 // Red cuyas cifras van solas: la página es de una cuenta y, si hay más, se elige cuál.
 const routeParams = computed(() => ({
@@ -205,7 +205,7 @@ const dt = computed(() => createDateFormatter(props.brand?.timezone, { dateStyle
                                     <p class="text-xs font-medium text-foreground-subtle">{{ m.label }}</p>
                                     <span
                                         v-if="detail.comparison && m.delta_pct !== null"
-                                        class="rounded px-1.5 text-xs"
+                                        class="rounded-sm px-1.5 text-xs"
                                         :class="deltaClass(m.delta_pct)"
                                         >{{ fmtPct(m.delta_pct) }}</span
                                     >

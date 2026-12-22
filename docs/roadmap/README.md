@@ -4,6 +4,7 @@
 
 | Fecha | Slug | Estado spec | Estado evaluación | Coste estimado | Spec | Evaluación | Plan |
 |-------|------|-------------|-------------------|----------------|------|------------|------|
+| 2026-12-22 | dependencias | aprobada por encargo del usuario | no solicitada | — | — | — | [plan](2026-12-22-dependencias/improvement-plan.md) · [ledger](2026-12-22-dependencias/tasks.md) **5/5**; PR 85-88 fusionadas y desplegadas el 2026-12-22 |
 | 2026-12-22 | youtube-cifras-aparte | aprobada por encargo del usuario | no solicitada | — | — | — | [plan](2026-12-22-youtube-cifras-aparte/improvement-plan.md) · [ledger](2026-12-22-youtube-cifras-aparte/tasks.md) **5/5** |
 | 2026-12-22 | youtube-solo-web | aprobada por encargo del usuario | no solicitada | — | — | — | [plan](2026-12-22-youtube-solo-web/improvement-plan.md) · [ledger](2026-12-22-youtube-solo-web/tasks.md) **8/8** |
 | 2026-12-22 | mcp-transferencias | aprobada por encargo del usuario | no solicitada | — | — | — | [plan](2026-12-22-mcp-transferencias/improvement-plan.md) · [ledger](2026-12-22-mcp-transferencias/tasks.md) **4/4** |

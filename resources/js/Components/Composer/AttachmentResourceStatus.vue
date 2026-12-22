@@ -32,7 +32,7 @@ function dismiss(event) {
             {{ draft ? 'Adjunto al borrador' : 'Adjunto a la publicación' }} ·
             {{ available ? 'Disponible en Recursos de la marca' : retrying ? 'Añadiendo a Recursos…' : 'Aún no está en Recursos' }}
         </p>
-        <p v-if="manage && !available && link?.state === 'failed'" :id="warningId" class="break-words text-danger">
+        <p v-if="manage && !available && link?.state === 'failed'" :id="warningId" class="wrap-break-word text-danger">
             No se pudo añadir a Recursos. {{ link.error }}
         </p>
         <button

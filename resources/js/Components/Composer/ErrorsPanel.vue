@@ -93,7 +93,7 @@ const focusControl = (id) => {
                             <circle cx="12" cy="12" r="9" />
                             <path d="M12 11v6m0-10v1" />
                         </svg>
-                        <span class="min-w-0 break-words pt-1">
+                        <span class="min-w-0 wrap-break-word pt-1">
                             <strong v-if="e.accountName" class="font-semibold"
                                 >{{ e.networkLabel }} · {{ e.accountName }}: </strong
                             >{{ e.message }}

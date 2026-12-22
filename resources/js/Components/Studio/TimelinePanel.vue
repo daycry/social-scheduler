@@ -41,7 +41,7 @@ const phaseShare = (clip, phase) => {
             <label class="flex items-center gap-2 text-xs"
                 >FPS<select
                     :value="document.timeline.fps"
-                    class="rounded-lg border-border py-1.5 text-xs"
+                    class="rounded-lg border-border focus:border-focus py-1.5 text-xs"
                     :disabled="busy || playing"
                     @change="emit('fps', Number($event.target.value))"
                     ><option v-for="fps in [12,15,24,25,30,50,60]" :key="fps" :value="fps">{{ fps }}</option></select
@@ -56,7 +56,7 @@ const phaseShare = (clip, phase) => {
                     :max="duration"
                     step="0.001"
                     :value="format(time)"
-                    class="ml-2 w-24 rounded-lg border-border py-1.5 text-xs"
+                    class="ml-2 w-24 rounded-lg border-border focus:border-focus py-1.5 text-xs"
                     :disabled="busy"
                     @change="emit('seek', Number($event.target.value))"
             /></label>
@@ -123,7 +123,7 @@ const phaseShare = (clip, phase) => {
                         :step="1 / document.timeline.fps"
                         :value="format(window.start)"
                         :disabled="busy || playing"
-                        class="w-28 rounded-lg border-border text-xs"
+                        class="w-28 rounded-lg border-border focus:border-focus text-xs"
                         @change="emit('window', { start: Number($event.target.value) })"
                 /></label>
                 <label class="space-y-1 text-xs text-foreground-muted"
@@ -135,7 +135,7 @@ const phaseShare = (clip, phase) => {
                         :step="1 / document.timeline.fps"
                         :value="format(window.duration)"
                         :disabled="busy || playing"
-                        class="w-28 rounded-lg border-border text-xs"
+                        class="w-28 rounded-lg border-border focus:border-focus text-xs"
                         @change="emit('window', { duration: Number($event.target.value) })"
                 /></label>
                 <button type="button" class="btn-tool" :disabled="busy || playing || !canSplit" @click="emit('split')"

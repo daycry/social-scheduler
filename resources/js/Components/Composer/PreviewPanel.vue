@@ -11,7 +11,7 @@ const { firstPreview, mediaById, previewText, previewItems, previewTarget, accou
                 de {{ accountName(previewTarget.account_id) }}</template
             ></h2
         >
-        <div class="space-y-2 rounded border border-border p-3">
+        <div class="space-y-2 rounded-sm border border-border p-3">
             <video
                 v-if="firstPreview?.kind === 'video'"
                 :key="firstPreview.url"
@@ -20,17 +20,17 @@ const { firstPreview, mediaById, previewText, previewItems, previewTarget, accou
                 playsinline
                 preload="metadata"
                 aria-label="Vídeo de la publicación"
-                class="max-h-72 w-full rounded bg-black object-contain"
+                class="max-h-72 w-full rounded-sm bg-black object-contain"
             />
             <img
                 v-else-if="firstPreview"
                 :src="firstPreview.url"
                 :alt="firstPreview.alt"
-                class="max-h-48 w-full rounded object-cover"
+                class="max-h-48 w-full rounded-sm object-cover"
             />
             <p
                 v-else-if="previewItems.length"
-                class="rounded bg-surface-hover p-6 text-center text-sm text-foreground-muted"
+                class="rounded-sm bg-surface-hover p-6 text-center text-sm text-foreground-muted"
                 >{{ previewItems[0].asset?.kind === 'video' ? 'Vídeo' : 'Imagen' }}</p
             >
             <ol
@@ -44,7 +44,7 @@ const { firstPreview, mediaById, previewText, previewItems, previewTarget, accou
                     :key="item.id"
                     data-testid="preview-media-item"
                     :data-media-id="item.id"
-                    class="[overflow-wrap:anywhere]"
+                    class="wrap-anywhere"
                 >
                     {{ i + 1 }}.
                     {{ item.asset?.name ?? `Archivo ${item.id}`
@@ -55,7 +55,7 @@ const { firstPreview, mediaById, previewText, previewItems, previewTarget, accou
                     >
                 </li>
             </ol>
-            <p class="whitespace-pre-line [overflow-wrap:anywhere] text-sm text-foreground">{{ previewText }}</p>
+            <p class="whitespace-pre-line wrap-anywhere text-sm text-foreground">{{ previewText }}</p>
         </div>
     </div>
 </template>

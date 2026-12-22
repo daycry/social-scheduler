@@ -163,7 +163,7 @@ const askForceTarget = async (target) => {
                     </p>
                     <p
                         v-if="t.first_comment"
-                        class="mt-0.5 line-clamp-3 whitespace-pre-line text-xs text-foreground-muted [overflow-wrap:anywhere]"
+                        class="mt-0.5 line-clamp-3 whitespace-pre-line text-xs text-foreground-muted wrap-anywhere"
                         >{{ t.first_comment }}</p
                     >
                     <p

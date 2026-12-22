@@ -130,7 +130,7 @@ async function mediaError(event) {
 
                 <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2 text-sm">
                     <dt class="text-foreground-secondary">Tipo</dt>
-                    <dd class="break-words">{{ kindLabels[asset.kind] }} ({{ asset.mime }})</dd>
+                    <dd class="wrap-break-word">{{ kindLabels[asset.kind] }} ({{ asset.mime }})</dd>
                     <dt class="text-foreground-secondary">Tamaño</dt>
                     <dd>{{ formatBytes(asset.size) }}</dd>
                     <template v-if="asset.width && asset.height">
@@ -143,7 +143,7 @@ async function mediaError(event) {
                     </template>
                     <template v-if="folder">
                         <dt class="text-foreground-secondary">Carpeta</dt>
-                        <dd class="break-words">{{ folder }}</dd>
+                        <dd class="wrap-break-word">{{ folder }}</dd>
                     </template>
                     <template v-if="asset.created_at">
                         <dt class="text-foreground-secondary">Subido</dt>
@@ -215,7 +215,7 @@ async function mediaError(event) {
                         >Borrar el archivo</button
                     >
                 </div>
-                <p v-if="problem" role="alert" class="break-words text-sm text-danger">{{ problem }}</p>
+                <p v-if="problem" role="alert" class="wrap-break-word text-sm text-danger">{{ problem }}</p>
                 <div role="status" class="text-sm"
                     ><p v-if="playback">{{ playback }}</p
                     ><p v-if="message">{{ message }}</p></div
@@ -227,7 +227,7 @@ async function mediaError(event) {
                     >
                     <p v-else-if="loading" role="status" class="text-sm">Buscando usos…</p>
                     <ul v-else-if="uses.length" class="divide-y divide-control-border text-sm">
-                        <li v-for="use in uses" :key="use.type + use.id" class="break-words py-2">
+                        <li v-for="use in uses" :key="use.type + use.id" class="wrap-break-word py-2">
                             <span class="font-medium">{{ labels[use.type] }}</span> ·
                             {{ use.brand
                             }}<template v-if="use.date"> · {{ moment(use.date) }}</template>

@@ -18,7 +18,7 @@ const initial = computed(() => (props.draft.title || '?').trim().charAt(0).toUpp
         <p class="mb-2 text-xs font-medium text-foreground-muted">Vista previa en vivo</p>
         <div
             data-testid="smartlink-preview"
-            class="mx-auto w-full max-w-xs rounded-3xl border border-control-border p-5 text-center shadow-sm"
+            class="mx-auto w-full max-w-xs rounded-3xl border border-control-border p-5 text-center shadow-xs"
             :style="{ background: dark ? '#111827' : '#f9fafb', color: dark ? '#f9fafb' : '#111827' }"
         >
             <img

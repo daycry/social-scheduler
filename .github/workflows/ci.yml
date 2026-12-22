@@ -34,7 +34,7 @@ jobs:
       docs_only: ${{ steps.classify.outputs.docs_only }}
     steps:
       # En una PR se extrae el commit de fusion: su primer padre es main y la diferencia, la PR entera.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 2
       - name: Classify
@@ -51,14 +51,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ env.PHP_VERSION }}
           extensions: mbstring, intl, pdo_mysql, pdo_sqlite, bcmath, gd
           coverage: none
       - name: Composer cache (vendor)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: vendor
           key: composer-vendor-php${{ env.PHP_VERSION }}-${{ hashFiles('composer.lock') }}
@@ -74,13 +74,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ env.PHP_VERSION }}
           extensions: mbstring, intl, pdo_mysql, pdo_sqlite, bcmath, gd
           coverage: none
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -90,7 +90,7 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-studio.txt
       - name: Cache apt archives (ffmpeg)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/apt-archives
           key: apt-ffmpeg-${{ runner.os }}-${{ hashFiles('scripts/ci/apt-install.sh') }}
@@ -103,7 +103,7 @@ jobs:
       - name: Private Studio font runtime
         run: python scripts/studio/setup-runtime.py
       - name: Composer cache (vendor)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: vendor
           key: composer-vendor-php${{ env.PHP_VERSION }}-${{ hashFiles('composer.lock') }}
@@ -126,14 +126,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
       # Los tests de audio/video de tests/frontend generan y decodifican medios con ffmpeg (libx264).
       - name: Cache apt archives (ffmpeg)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/apt-archives
           key: apt-ffmpeg-${{ runner.os }}-${{ hashFiles('scripts/ci/apt-install.sh') }}
@@ -150,7 +150,7 @@ jobs:
           extensions: mbstring, intl, pdo_mysql, pdo_sqlite, bcmath, gd
           coverage: none
       - name: Composer cache (vendor)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: vendor
           key: composer-vendor-php${{ env.PHP_VERSION }}-${{ hashFiles('composer.lock') }}
@@ -174,13 +174,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
       - name: Cache apt archives (ffmpeg, Chromium)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/apt-archives
           key: apt-chromium-${{ runner.os }}-${{ hashFiles('scripts/ci/apt-install.sh', 'package-lock.json') }}
@@ -197,7 +197,7 @@ jobs:
           extensions: mbstring, intl, pdo_mysql, pdo_sqlite, bcmath, gd
           coverage: none
       - name: Composer cache (vendor)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: vendor
           key: composer-vendor-php${{ env.PHP_VERSION }}-${{ hashFiles('composer.lock') }}
@@ -210,7 +210,7 @@ jobs:
         id: playwright
         run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
       - name: Chromium cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
@@ -232,8 +232,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -243,7 +243,7 @@ jobs:
           extensions: mbstring, intl, pdo_sqlite, bcmath
           coverage: none
       - name: Composer cache (vendor)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: vendor
           key: composer-vendor-php${{ env.PHP_VERSION }}-no-dev-${{ hashFiles('composer.lock') }}
@@ -260,14 +260,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
           cache: pip
           cache-dependency-path: requirements-studio.txt
       - name: Pinned background model cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: storage/app/private/studio-models
           key: studio-bg-model-${{ hashFiles('scripts/studio/background-model.json') }}
@@ -305,14 +305,14 @@ jobs:
       DB_USERNAME: root
       DB_PASSWORD: secret
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ env.PHP_VERSION }}
           extensions: mbstring, intl, pdo_mysql, pdo_sqlite, bcmath, gd
           coverage: none
       - name: Composer cache (vendor)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: vendor
           key: composer-vendor-php${{ env.PHP_VERSION }}-${{ hashFiles('composer.lock') }}
@@ -329,8 +329,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       # Version exacta fijada. `minimal` falla con errores estructurales del contrato (los `summary` que faltan son avisos).
@@ -343,12 +343,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ env.PHP_VERSION }}
           coverage: none
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: composer audit

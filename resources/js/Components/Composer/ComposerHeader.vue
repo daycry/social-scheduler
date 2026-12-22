@@ -23,7 +23,7 @@ const add = () => createCampaign(newName.value, { onCreated: () => { adding.valu
                 <select
                     v-model="form.campaign_id"
                     :disabled="savingCampaign"
-                    class="field max-w-[11rem] py-1 text-sm sm:max-w-[16rem]"
+                    class="field max-w-44 py-1 text-sm sm:max-w-[16rem]"
                     data-testid="campaign-select"
                     @change="saveCampaign"
                 >

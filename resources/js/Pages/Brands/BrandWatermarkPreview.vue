@@ -19,7 +19,7 @@ const style = computed(() => {
     <figure class="space-y-2">
         <figcaption class="text-sm font-medium">Vista previa de la marca de agua · Publicación cuadrada</figcaption>
         <div
-            class="relative aspect-square w-full max-w-xs overflow-hidden rounded-lg bg-gradient-to-br from-slate-200 via-slate-400 to-slate-700"
+            class="relative aspect-square w-full max-w-xs overflow-hidden rounded-lg bg-linear-to-br from-slate-200 via-slate-400 to-slate-700"
         >
             <img
                 :src="asset.preview_url"

@@ -1,3 +1,4 @@
+import { HttpNetworkError } from '@inertiajs/core';
 import { router } from '@inertiajs/vue3';
 import { ref, shallowRef } from 'vue';
 
@@ -60,31 +61,35 @@ export const DOWNLOAD_FAILURE = {
     reload: true,
 };
 
+/** @type {ServerFailure} */
+const NEW_VERSION = {
+    title: 'Hay una versión nueva',
+    message: 'Recarga la página para ver los datos al día. Si tienes texto sin guardar, cópialo antes.',
+    reload: true,
+};
+
+/** Una página de la aplicación con estado de error (la pantalla de OAuth) se pinta: ella misma explica el fallo. @param {{ headers: object }} response */
+const isAppPage = ({ headers }) => 'x-inertia' in headers;
+
 /**
  * Opciones de una visita cuyos fallos no se anuncian: un sondeo, que lo vuelve a intentar en su siguiente vuelta, o una visita que
  * explica sus propios fallos en la página.
- * Inertia conserva en la visita las opciones propias, aunque su tipo no las declare.
+ * Inertia conserva en la visita la marca `silent`, aunque su tipo no la declare: la usa `announceDownload`.
  * @template {object} T
  * @param {T} options
  */
-export const silent = (options) => ({ ...options, silent: true });
-/** @param {object} visit */
-const isSilent = (visit) => 'silent' in visit;
+export const silent = (options) => ({
+    ...options,
+    silent: true,
+    onHttpException: isAppPage,
+    /** Un error de programación no es un fallo de red: tiene que llegar a la consola. @param {Error} error */
+    onNetworkError: (error) => !(error instanceof HttpNetworkError || failedDownloads.has(error)),
+});
 
 /** @typedef {import('@inertiajs/core').GlobalEventsMap['start']['details']['visit']} Visit */
-/** @typedef {{ method?: string, url?: string, headers?: Record<string, unknown> }} RequestConfig */
 
-/** Visitas sin terminar: Inertia no dice a cuál corresponde un fallo. @type {Set<Visit>} */
-const inFlight = new Set();
-/** Si el fallo de esta petición es de una visita que debe anunciarlo. @param {RequestConfig | undefined} request */
-const isAnnounced = (request) =>
-    [...inFlight].some(
-        (visit) =>
-            !isSilent(visit) &&
-            visit.method === request?.method &&
-            visit.url.href.split('#')[0] === request.url &&
-            [...visit.only, ...visit.reset].join(',') === (request.headers?.['X-Inertia-Partial-Data'] ?? ''),
-    );
+/** Visitas sin terminar: ni la descarga del código de una página ni el evento `location` dicen de qué visita son. @type {Set<Visit>} */
+const running = new Set();
 
 /** Fallos de descarga que ya ha tratado `announceDownload`. @type {WeakSet<object>} */
 const failedDownloads = new WeakSet();
@@ -97,7 +102,7 @@ const failedDownloads = new WeakSet();
  */
 export const announceDownload = (download) =>
     download.catch((error) => {
-        if (![...inFlight].some((visit) => !visit.async && isSilent(visit))) serverFailure.value = DOWNLOAD_FAILURE;
+        if (![...running].some((visit) => !visit.async && 'silent' in visit)) serverFailure.value = DOWNLOAD_FAILURE;
         failedDownloads.add(error);
         throw error;
     });
@@ -106,12 +111,14 @@ export const announceDownload = (download) =>
  * Un solo sitio para los fallos del servidor en las visitas de Inertia:
  *  - `page.props.errors` de una acción sin `onError` (los formularios tienen el suyo y pintan cada error junto a su campo);
  *  - respuestas que no son de Inertia, que si no abrirían la página de error dentro de un modal sin nombre;
- *  - cortes de red.
+ *  - cortes de red;
+ *  - versión nueva publicada: Inertia recarga la página al navegar, pero abandona en silencio las recargas en segundo plano.
  * Las visitas `silent` no interrumpen; una recarga que ha pedido la persona sí avisa.
  * @param {{ showTraces?: boolean }} [options] En desarrollo interesa ver la traza de Laravel de un error interno.
  */
 export function installServerErrors({ showTraces = false } = {}) {
     let ownErrors = true; // quien inició la última visita se ocupa de sus errores
+    let newVersionAnnounced = false;
 
     const stops = [
         router.on('before', ({ detail: { visit } }) => {
@@ -121,10 +128,21 @@ export function installServerErrors({ showTraces = false } = {}) {
             actionError.value = '';
         }),
         router.on('start', ({ detail: { visit } }) => {
-            inFlight.add(visit);
+            running.add(visit);
+            // Una recarga anterior a la acción traería datos ya superados si respondiera después que ella.
+            if (!visit.async && !visit.only.length && visit.url.href !== window.location.href)
+                router.cancelAll({ sync: false, prefetch: false });
         }),
         router.on('finish', ({ detail: { visit } }) => {
-            inFlight.delete(visit);
+            running.delete(visit);
+        }),
+        router.on('location', ({ detail: { versionChange } }) => {
+            const reloads = [...running].filter((visit) => visit.async);
+            if (!versionChange || reloads.length === 0) return;
+            // Un sondeo se repite: avisa una vez. Una recarga pedida por la persona avisa siempre.
+            if (newVersionAnnounced && reloads.every((visit) => 'silent' in visit)) return;
+            newVersionAnnounced = true;
+            serverFailure.value = NEW_VERSION;
         }),
         // El aviso es de la página donde se pulsó: al cambiar de dirección (también con Atrás) ya no procede.
         router.on('navigate', () => {
@@ -133,19 +151,19 @@ export function installServerErrors({ showTraces = false } = {}) {
         router.on('error', ({ detail: { errors } }) => {
             if (!ownErrors) actionError.value = [...new Set(Object.values(errors).flat())].join(' ');
         }),
-        router.on('invalid', (event) => {
+        router.on('httpException', (event) => {
             const { response } = event.detail;
+            if (isAppPage(response)) return;
             if (showTraces && response.status >= 500) return;
             event.preventDefault();
-            if (isAnnounced(response.config)) serverFailure.value = describeFailure(response);
+            serverFailure.value = describeFailure(response);
         }),
-        router.on('exception', (event) => {
-            const { exception } = event.detail;
-            if (failedDownloads.has(exception)) return event.preventDefault();
-            if (!('isAxiosError' in exception)) return;
+        router.on('networkError', (event) => {
+            const { error } = event.detail;
+            if (failedDownloads.has(error)) return event.preventDefault();
+            if (!(error instanceof HttpNetworkError)) return;
             event.preventDefault();
-            if (isAnnounced(/** @type {{ config?: RequestConfig }} */ (exception).config))
-                serverFailure.value = OFFLINE;
+            serverFailure.value = OFFLINE;
         }),
     ];
 

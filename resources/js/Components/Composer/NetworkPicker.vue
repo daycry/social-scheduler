@@ -38,7 +38,7 @@ const noticesFor = (account) => {
                     :aria-pressed="!!targetFor(account.id)"
                     :aria-label="`${account.network_label}: ${account.name}${account.status !== 'activa' ? '. Requiere reconexión' : ''}`"
                     :disabled="!editable || account.available === false"
-                    class="inline-flex max-w-full items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-60"
+                    class="inline-flex max-w-full items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-medium transition focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-60"
                     :class="targetFor(account.id) ? 'border-accent-fill bg-accent-soft text-accent-strong' : 'border-control-border bg-surface text-foreground-secondary hover:bg-canvas'"
                     @click="toggleAccount(account, !targetFor(account.id))"
                 >
@@ -47,12 +47,12 @@ const noticesFor = (account) => {
                     <span v-if="targetFor(account.id)" aria-hidden="true">✓</span>
                     <span
                         v-if="account.available === false"
-                        class="rounded bg-surface-hover px-1.5 text-xs text-foreground-muted"
+                        class="rounded-sm bg-surface-hover px-1.5 text-xs text-foreground-muted"
                         >No disponible</span
                     >
                     <span
                         v-else-if="account.status !== 'activa'"
-                        class="rounded bg-warning-soft px-1.5 text-xs text-warning-ink"
+                        class="rounded-sm bg-warning-soft px-1.5 text-xs text-warning-ink"
                         >Requiere reconexión</span
                     >
                 </button>

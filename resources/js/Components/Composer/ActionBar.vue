@@ -115,7 +115,7 @@ const confirmLibrary = () => saveToLibrary(libraryName.value, { onSaved: closeLi
                 ref="menu"
                 role="menu"
                 aria-labelledby="actions-menu-button"
-                class="absolute left-0 top-full z-30 mt-1 min-w-[14rem] rounded-lg border border-border bg-surface py-1 shadow-lg"
+                class="absolute left-0 top-full z-30 mt-1 min-w-56 rounded-lg border border-border bg-surface py-1 shadow-lg"
                 @keydown="onMenuKey"
             >
                 <li v-for="item in items" :key="item.key" role="none">
@@ -124,7 +124,7 @@ const confirmLibrary = () => saveToLibrary(libraryName.value, { onSaved: closeLi
                         role="menuitem"
                         tabindex="-1"
                         :disabled="item.disabled"
-                        class="block w-full px-4 py-2 text-left text-sm text-foreground hover:bg-surface-hover focus:bg-surface-hover focus:outline-none disabled:cursor-not-allowed disabled:text-foreground-subtle"
+                        class="block w-full px-4 py-2 text-left text-sm text-foreground hover:bg-surface-hover focus:bg-surface-hover focus:outline-hidden disabled:cursor-not-allowed disabled:text-foreground-subtle"
                         @click="choose(item)"
                         >{{ item.label }}</button
                     >
@@ -196,7 +196,7 @@ const confirmLibrary = () => saveToLibrary(libraryName.value, { onSaved: closeLi
         </label>
         <p
             id="library-error"
-            class="mt-1 min-h-[1.25rem] text-sm text-danger"
+            class="mt-1 min-h-5 text-sm text-danger"
             role="alert"
             >{{ libraryErrors.name ?? libraryErrors.campaign_id ?? libraryErrors.brand ?? '' }}</p
         >

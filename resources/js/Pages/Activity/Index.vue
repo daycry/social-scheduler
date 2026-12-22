@@ -111,7 +111,7 @@ const submit = () => {
             />
             <div
                 v-else
-                class="card overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                class="card overflow-x-auto focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                 role="region"
                 aria-label="Historial de actividad"
                 tabindex="0"

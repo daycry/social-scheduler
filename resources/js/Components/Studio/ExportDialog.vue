@@ -234,7 +234,7 @@ defineExpose({ publish });
                             ><div class="flex items-center justify-between gap-2"
                                 ><label class="flex min-w-0 items-center gap-2 text-sm"
                                     ><input v-model="selectedPages" type="checkbox" :value="page.id" /><span
-                                        class="break-words"
+                                        class="wrap-break-word"
                                         >{{ index + 1 }}. {{ page.name }}</span
                                     ></label
                                 ><span v-if="native" class="flex shrink-0 gap-1"

@@ -164,7 +164,7 @@ onBeforeUnmount(()=>{disposed=true;invalidate();invalidateData();disposeScene();
                 ></div
             >
             <template v-if="draft">
-                <section ref="dataPanel" v-show="tab==='data'" v-bind="panelProps('data')" class="space-y-4">
+                <section ref="dataPanel" v-show="tab==='data'" v-bind="panelProps('data')" class="flex flex-col gap-4">
                     <div class="rounded-xl border border-accent-border bg-accent-soft p-4"
                         ><p class="text-sm font-semibold"
                             >Tabla {{ draft.binding.dataset.id }} · Revisión
@@ -185,7 +185,11 @@ onBeforeUnmount(()=>{disposed=true;invalidate();invalidateData();disposeScene();
                             >La revisión sólo cambia al elegirla y aplicar el gráfico. Puedes deshacer ese cambio.</p
                         ></div
                     >
-                    <button type="button" class="btn-secondary px-3 text-xs" :disabled="dataBusy" @click="viewData"
+                    <button
+                        type="button"
+                        class="btn-secondary self-start px-3 text-xs"
+                        :disabled="dataBusy"
+                        @click="viewData"
                         >Ver datos del gráfico</button
                     >
                     <p v-if="!columns.length" class="text-sm text-foreground-muted"

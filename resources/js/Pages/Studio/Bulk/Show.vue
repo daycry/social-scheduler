@@ -68,7 +68,7 @@ const cancel = async () => {
                     ><Icon name="chevronLeft" class="h-4 w-4"
                 /></Link>
                 <div class="min-w-0">
-                    <h1 class="break-words text-xl font-bold text-foreground-strong">{{ run.name }}</h1>
+                    <h1 class="wrap-break-word text-xl font-bold text-foreground-strong">{{ run.name }}</h1>
                     <p v-if="run.design" class="truncate text-sm text-foreground-muted"
                         >Creado con el diseño «{{ run.design.name }}»</p
                     >

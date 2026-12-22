@@ -76,7 +76,7 @@ const toggleDay = (day) => {
                                     class="disabled:opacity-50"
                                     @update:checked="toggle(account, $event)"
                                 />
-                                <span class="min-w-0 break-words text-sm font-medium">{{ account.name }}</span>
+                                <span class="min-w-0 wrap-break-word text-sm font-medium">{{ account.name }}</span>
                                 <NetworkChip :network="account.network" :label="account.network_label" />
                                 <span v-if="unavailable(account)" class="text-xs text-foreground-muted">{{
                                     unavailable(account)
@@ -132,7 +132,7 @@ const toggleDay = (day) => {
                                 type="radio"
                                 name="bulk-schedule"
                                 :value="mode.value"
-                                class="mt-0.5 border-control-border bg-surface text-check focus:ring-focus focus:ring-offset-surface"
+                                class="mt-0.5"
                             />
                             <span
                                 >{{ mode.label

@@ -29,7 +29,7 @@ const seriesFor = (channel, card) => [{
         :data-channel="channel.id"
         :aria-label="channel.label"
     >
-        <h2 class="break-words text-base font-semibold text-foreground-strong"
+        <h2 class="wrap-break-word text-base font-semibold text-foreground-strong"
             >{{ channel.label }}{{ channel.brand ? ` (${channel.brand.name})` : '' }}</h2
         >
         <MetricsNotice :network="channel.network" />

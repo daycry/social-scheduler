@@ -385,7 +385,7 @@ onMounted(() => {
                         >
                             <div class="flex flex-wrap items-center justify-between gap-3">
                                 <div class="min-w-0">
-                                    <p class="break-words font-medium text-foreground-strong">{{ d.title }}</p>
+                                    <p class="wrap-break-word font-medium text-foreground-strong">{{ d.title }}</p>
                                     <a
                                         v-if="d.open_url"
                                         :href="d.open_url"
@@ -479,7 +479,10 @@ onMounted(() => {
                             :class="template?.id === t.id ? 'border-accent-fill bg-accent-soft' : 'border-border'"
                             :data-testid="`canva-template-${t.id}`"
                         >
-                            <span class="min-w-0 break-words font-medium text-foreground-strong">{{ t.title }}</span>
+                            <span
+                                class="min-w-0 wrap-break-word font-medium text-foreground-strong"
+                                >{{ t.title }}</span
+                            >
                             <SecondaryButton
                                 type="button"
                                 :disabled="!features.autofill?.available"

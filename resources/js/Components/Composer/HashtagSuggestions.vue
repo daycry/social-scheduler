@@ -123,7 +123,7 @@ const lift = (t) => (t.lift_pct == null ? null : `${t.lift_pct > 0 ? '+' : ''}${
                         <li v-for="t in g.result.tags" :key="t.tag">
                             <button
                                 type="button"
-                                class="rounded-full border border-accent-marker bg-accent-soft px-2.5 py-1 text-sm font-medium text-accent-strong hover:bg-accent-marker focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                                class="rounded-full border border-accent-marker bg-accent-soft px-2.5 py-1 text-sm font-medium text-accent-strong hover:bg-accent-marker focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
                                 data-testid="hashtag-chip"
                                 :title="`${t.uses} usos · ${Math.round(t.avg_interactions)} interacciones de media`"
                                 @click="pick(t)"

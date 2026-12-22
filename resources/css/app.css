@@ -1,159 +1,186 @@
 @import '@fontsource-variable/inter/wght.css';
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import 'tailwindcss' source(none);
+@source '../js';
+@source '../views';
+@plugin '@tailwindcss/forms';
+
+/* `static`: también se emiten los colores que solo leen los estilos en línea y el JavaScript. */
+@theme static {
+    /* Un `ring-2` sin color usa el del foco. */
+    --default-ring-color: var(--color-focus);
+
+    /* `nav`: ancho a partir del cual los ocho modulos de la cabecera caben con su texto (T-85). */
+    --breakpoint-nav: 1400px;
+
+    --font-sans:
+        'Inter Variable', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+        'Segoe UI Symbol', 'Noto Color Emoji';
+
+    --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 1px 3px rgb(15 23 42 / 0.06);
+    --shadow-chrome-active: inset 0 -2px var(--color-chrome-active);
+
+    --color-canvas: rgb(248 250 252);
+    --color-surface: rgb(255 255 255);
+    --color-surface-raised: rgb(255 255 255);
+    --color-surface-hover: rgb(241 245 249);
+    --color-surface-pressed: rgb(226 232 240);
+    --color-border: rgb(226 232 240);
+    --color-border-subtle: rgb(241 245 249);
+    --color-control-border: rgb(124 138 157);
+    --color-foreground: rgb(30 41 59);
+    --color-foreground-strong: rgb(15 23 42);
+    --color-foreground-secondary: rgb(51 65 85);
+    --color-foreground-muted: rgb(71 85 105);
+    --color-foreground-subtle: rgb(94 110 133);
+    --color-accent: rgb(79 70 229);
+    --color-accent-strong: rgb(67 56 202);
+    --color-accent-soft: rgb(238 242 255);
+    --color-accent-marker: rgb(224 231 255);
+    --color-accent-border: rgb(165 180 252);
+    --color-accent-fill: rgb(79 70 229);
+    --color-accent-hover: rgb(96 98 237);
+    --color-accent-active: rgb(67 56 202);
+    --color-on-accent: rgb(255 255 255);
+    --color-check: rgb(79 70 229);
+    --color-danger: rgb(209 33 33);
+    --color-danger-fill: rgb(220 38 38);
+    --color-danger-hover: rgb(224 40 40);
+    --color-danger-active: rgb(185 28 28);
+    --color-danger-badge: rgb(190 18 60);
+    --color-on-danger: rgb(255 255 255);
+    --color-danger-ink: rgb(127 29 29);
+    --color-danger-soft: rgb(254 242 242);
+    --color-danger-border: rgb(254 202 202);
+    --color-success-ink: rgb(6 78 59);
+    --color-success-soft: rgb(236 253 245);
+    --color-success-border: rgb(167 243 208);
+    --color-success-fill: rgb(4 120 87);
+    --color-on-success: rgb(255 255 255);
+    --color-warning-ink: rgb(120 53 15);
+    --color-warning-soft: rgb(255 251 235);
+    --color-warning-border: rgb(253 230 138);
+    --color-warning-panel-border: rgb(252 211 77);
+    --color-warning-outline: rgb(217 119 6);
+    --color-info-ink: rgb(12 74 110);
+    --color-info-soft: rgb(240 249 255);
+    --color-info-border: rgb(186 230 253);
+    --color-calendar-event-ink: rgb(112 26 117);
+    --color-calendar-event-soft: rgb(253 244 255);
+    --color-calendar-event-border: rgb(245 208 254);
+    --color-editor-stage: rgb(238 240 245);
+    --color-editor-stage-dot: rgb(197 201 211);
+    --color-focus: rgb(99 102 241);
+    --color-overlay: rgb(107 114 128);
+    --color-overlay-strong: rgb(15 23 42);
+    --color-chrome: rgb(15 23 42);
+    --color-chrome-panel: rgb(22 32 51);
+    --color-chrome-hover: rgb(39 46 63);
+    --color-chrome-border: rgb(101 116 139);
+    --color-chrome-text: rgb(226 232 240);
+    --color-chrome-muted: rgb(203 213 225);
+    --color-chrome-strong: rgb(255 255 255);
+    --color-chrome-accent: rgb(165 180 252);
+    --color-chrome-avatar-start: rgb(79 70 229);
+    --color-chrome-avatar-end: rgb(15 118 110);
+    --color-chrome-active: rgb(129 140 248);
+    --color-chrome-decoration: rgb(99 102 241);
+    --color-chrome-teal: rgb(45 212 191);
+    --color-chrome-sky: rgb(56 189 248);
+    --color-progress: rgb(75 85 99);
+}
 
 @layer base {
-    /* Canales RGB para que las utilidades de Tailwind admitan opacidad. */
     :root {
         color-scheme: light;
         --chart-brand-share: 96%;
-        --color-canvas: 248 250 252;
-        --color-surface: 255 255 255;
-        --color-surface-raised: 255 255 255;
-        --color-surface-hover: 241 245 249;
-        --color-surface-pressed: 226 232 240;
-        --color-border: 226 232 240;
-        --color-border-subtle: 241 245 249;
-        --color-control-border: 124 138 157;
-        --color-foreground: 30 41 59;
-        --color-foreground-strong: 15 23 42;
-        --color-foreground-secondary: 51 65 85;
-        --color-foreground-muted: 71 85 105;
-        --color-foreground-subtle: 94 110 133;
-        --color-accent: 79 70 229;
-        --color-accent-strong: 67 56 202;
-        --color-accent-soft: 238 242 255;
-        --color-accent-marker: 224 231 255;
-        --color-accent-border: 165 180 252;
-        --color-accent-fill: 79 70 229;
-        --color-accent-hover: 96 98 237;
-        --color-accent-active: 67 56 202;
-        --color-on-accent: 255 255 255;
-        --color-check: 79 70 229;
-        --color-danger: 209 33 33;
-        --color-danger-fill: 220 38 38;
-        --color-danger-hover: 224 40 40;
-        --color-danger-active: 185 28 28;
-        --color-danger-badge: 190 18 60;
-        --color-on-danger: 255 255 255;
-        --color-danger-ink: 127 29 29;
-        --color-danger-soft: 254 242 242;
-        --color-danger-border: 254 202 202;
-        --color-success-ink: 6 78 59;
-        --color-success-soft: 236 253 245;
-        --color-success-border: 167 243 208;
-        --color-success-fill: 4 120 87;
-        --color-on-success: 255 255 255;
-        --color-warning-ink: 120 53 15;
-        --color-warning-soft: 255 251 235;
-        --color-warning-border: 253 230 138;
-        --color-warning-panel-border: 252 211 77;
-        --color-warning-outline: 217 119 6;
-        --color-info-ink: 12 74 110;
-        --color-info-soft: 240 249 255;
-        --color-info-border: 186 230 253;
-        --color-calendar-event-ink: 112 26 117;
-        --color-calendar-event-soft: 253 244 255;
-        --color-calendar-event-border: 245 208 254;
-        --color-editor-stage: 238 240 245;
-        --color-editor-stage-dot: 197 201 211;
-        --color-focus: 99 102 241;
-        --color-overlay: 107 114 128;
-        --color-overlay-strong: 15 23 42;
-        --color-chrome: 15 23 42;
-        --color-chrome-panel: 22 32 51;
-        --color-chrome-hover: 39 46 63;
-        --color-chrome-border: 101 116 139;
-        --color-chrome-text: 226 232 240;
-        --color-chrome-muted: 203 213 225;
-        --color-chrome-strong: 255 255 255;
-        --color-chrome-accent: 165 180 252;
-        --color-chrome-avatar-start: 79 70 229;
-        --color-chrome-avatar-end: 15 118 110;
-        --color-chrome-active: 129 140 248;
-        --color-chrome-decoration: 99 102 241;
-        --color-chrome-teal: 45 212 191;
-        --color-chrome-sky: 56 189 248;
-        --color-progress: 75 85 99;
     }
 
     :root.dark {
         color-scheme: dark;
         --chart-brand-share: 53%;
-        --color-canvas: 15 23 42;
-        --color-surface: 22 32 51;
-        --color-surface-raised: 30 41 59;
-        --color-surface-hover: 40 54 77;
-        --color-surface-pressed: 49 65 89;
-        --color-border: 60 76 100;
-        --color-border-subtle: 46 59 82;
-        --color-control-border: 122 142 169;
-        --color-foreground: 226 232 240;
-        --color-foreground-strong: 248 250 252;
-        --color-foreground-secondary: 203 213 225;
-        --color-foreground-muted: 174 189 209;
-        --color-foreground-subtle: 161 178 202;
-        --color-accent: 165 180 252;
-        --color-accent-strong: 199 210 254;
-        --color-accent-soft: 40 45 80;
-        --color-accent-marker: 48 58 102;
-        --color-accent-border: 99 102 177;
-        --color-accent-fill: 165 180 252;
-        --color-accent-hover: 199 210 254;
-        --color-accent-active: 129 140 248;
-        --color-on-accent: 15 23 42;
-        --color-check: 99 102 241;
-        --color-danger: 252 165 165;
-        --color-danger-fill: 248 113 113;
-        --color-danger-hover: 252 165 165;
-        --color-danger-active: 244 100 100;
-        --color-danger-badge: 253 164 175;
-        --color-on-danger: 53 13 24;
-        --color-danger-ink: 254 202 202;
-        --color-danger-soft: 61 32 40;
-        --color-danger-border: 142 71 90;
-        --color-success-ink: 167 243 208;
-        --color-success-soft: 21 54 46;
-        --color-success-border: 67 123 102;
-        --color-success-fill: 110 231 183;
-        --color-on-success: 8 42 32;
-        --color-warning-ink: 253 230 138;
-        --color-warning-soft: 51 43 29;
-        --color-warning-border: 167 122 57;
-        --color-warning-panel-border: 167 122 57;
-        --color-warning-outline: 167 122 57;
-        --color-info-ink: 186 230 253;
-        --color-info-soft: 24 50 72;
-        --color-info-border: 72 120 143;
-        --color-calendar-event-ink: 245 208 254;
-        --color-calendar-event-soft: 58 33 64;
-        --color-calendar-event-border: 118 72 128;
-        --color-editor-stage: 12 19 34;
-        --color-editor-stage-dot: 60 76 100;
-        --color-focus: 165 180 252;
-        --color-overlay: 2 6 23;
-        --color-overlay-strong: 2 6 23;
-        --color-chrome: 10 16 32;
-        --color-chrome-panel: 15 23 42;
-        --color-chrome-hover: 35 48 74;
-        --color-chrome-border: 107 126 154;
-        --color-chrome-text: 220 230 243;
-        --color-chrome-muted: 190 205 225;
-        --color-chrome-strong: 255 255 255;
-        --color-chrome-accent: 199 210 254;
-        --color-chrome-avatar-start: 79 70 229;
-        --color-chrome-avatar-end: 15 118 110;
-        --color-chrome-active: 165 180 252;
-        --color-chrome-decoration: 129 140 248;
-        --color-chrome-teal: 45 212 191;
-        --color-chrome-sky: 56 189 248;
-        --color-progress: 165 180 252;
+        --color-canvas: rgb(15 23 42);
+        --color-surface: rgb(22 32 51);
+        --color-surface-raised: rgb(30 41 59);
+        --color-surface-hover: rgb(40 54 77);
+        --color-surface-pressed: rgb(49 65 89);
+        --color-border: rgb(60 76 100);
+        --color-border-subtle: rgb(46 59 82);
+        --color-control-border: rgb(122 142 169);
+        --color-foreground: rgb(226 232 240);
+        --color-foreground-strong: rgb(248 250 252);
+        --color-foreground-secondary: rgb(203 213 225);
+        --color-foreground-muted: rgb(174 189 209);
+        --color-foreground-subtle: rgb(161 178 202);
+        --color-accent: rgb(165 180 252);
+        --color-accent-strong: rgb(199 210 254);
+        --color-accent-soft: rgb(40 45 80);
+        --color-accent-marker: rgb(48 58 102);
+        --color-accent-border: rgb(99 102 177);
+        --color-accent-fill: rgb(165 180 252);
+        --color-accent-hover: rgb(199 210 254);
+        --color-accent-active: rgb(129 140 248);
+        --color-on-accent: rgb(15 23 42);
+        --color-check: rgb(99 102 241);
+        --color-danger: rgb(252 165 165);
+        --color-danger-fill: rgb(248 113 113);
+        --color-danger-hover: rgb(252 165 165);
+        --color-danger-active: rgb(244 100 100);
+        --color-danger-badge: rgb(253 164 175);
+        --color-on-danger: rgb(53 13 24);
+        --color-danger-ink: rgb(254 202 202);
+        --color-danger-soft: rgb(61 32 40);
+        --color-danger-border: rgb(142 71 90);
+        --color-success-ink: rgb(167 243 208);
+        --color-success-soft: rgb(21 54 46);
+        --color-success-border: rgb(67 123 102);
+        --color-success-fill: rgb(110 231 183);
+        --color-on-success: rgb(8 42 32);
+        --color-warning-ink: rgb(253 230 138);
+        --color-warning-soft: rgb(51 43 29);
+        --color-warning-border: rgb(167 122 57);
+        --color-warning-panel-border: rgb(167 122 57);
+        --color-warning-outline: rgb(167 122 57);
+        --color-info-ink: rgb(186 230 253);
+        --color-info-soft: rgb(24 50 72);
+        --color-info-border: rgb(72 120 143);
+        --color-calendar-event-ink: rgb(245 208 254);
+        --color-calendar-event-soft: rgb(58 33 64);
+        --color-calendar-event-border: rgb(118 72 128);
+        --color-editor-stage: rgb(12 19 34);
+        --color-editor-stage-dot: rgb(60 76 100);
+        --color-focus: rgb(165 180 252);
+        --color-overlay: rgb(2 6 23);
+        --color-overlay-strong: rgb(2 6 23);
+        --color-chrome: rgb(10 16 32);
+        --color-chrome-panel: rgb(15 23 42);
+        --color-chrome-hover: rgb(35 48 74);
+        --color-chrome-border: rgb(107 126 154);
+        --color-chrome-text: rgb(220 230 243);
+        --color-chrome-muted: rgb(190 205 225);
+        --color-chrome-strong: rgb(255 255 255);
+        --color-chrome-accent: rgb(199 210 254);
+        --color-chrome-avatar-start: rgb(79 70 229);
+        --color-chrome-avatar-end: rgb(15 118 110);
+        --color-chrome-active: rgb(165 180 252);
+        --color-chrome-decoration: rgb(129 140 248);
+        --color-chrome-teal: rgb(45 212 191);
+        --color-chrome-sky: rgb(56 189 248);
+        --color-progress: rgb(165 180 252);
     }
 
-    html {
-        -webkit-text-size-adjust: 100%;
+    /* Un borde sin color propio usa el del tema. */
+    *,
+    ::before,
+    ::after,
+    ::backdrop,
+    ::file-selector-button {
+        border-color: var(--color-border);
+    }
+
+    button:not(:disabled),
+    [role='button']:not(:disabled) {
+        cursor: pointer;
     }
 
     body {
@@ -188,32 +215,34 @@
         padding-inline-end: 0.75rem;
     }
 
-    :where(:root.dark) :is([type='checkbox'], [type='radio']) {
+    /* Van aquí y no en cada casilla: una clase de fondo o de borde taparía el estado marcado, que pone el plugin forms. */
+    [type='checkbox'],
+    [type='radio'] {
         @apply border-control-border bg-surface text-check focus:ring-focus focus:ring-offset-surface;
     }
 
-    :where(:root.dark) :is([type='checkbox'], [type='radio']):checked {
-        background-color: currentColor;
+    [type='checkbox'] {
+        @apply rounded-sm;
     }
 
     /* Foco visible y consistente para teclado. */
     :focus-visible {
-        @apply outline-none ring-2 ring-focus ring-offset-2 ring-offset-canvas;
+        @apply outline-hidden ring-2 ring-focus ring-offset-2 ring-offset-canvas;
     }
 }
 
 @layer components {
     .base-dialog {
-        @apply bg-surface-raised text-foreground;
+        @apply m-auto bg-surface-raised text-foreground;
     }
 
     /* Algunos navegadores no heredan las propiedades personalizadas en ::backdrop. */
     .base-dialog::backdrop {
-        background-color: rgb(var(--color-overlay, 107 114 128) / 0.75);
+        background-color: --alpha(var(--color-overlay, rgb(107 114 128)) / 75%);
     }
 
     :root.dark .base-dialog::backdrop {
-        background-color: rgb(var(--color-overlay, 2 6 23) / 0.75);
+        background-color: --alpha(var(--color-overlay, rgb(2 6 23)) / 75%);
     }
 
     body:has(> dialog:modal) {
@@ -225,7 +254,15 @@
     }
 
     .field {
-        @apply block w-full max-w-full rounded-lg border-control-border bg-surface text-sm text-foreground-strong shadow-sm placeholder:text-foreground-subtle focus:border-focus focus:ring-focus;
+        @apply block w-full max-w-full rounded-lg border-control-border bg-surface text-sm text-foreground-strong shadow-xs placeholder:text-foreground-subtle focus:border-focus focus:ring-focus;
+    }
+
+    .field[type='file'] {
+        @apply border p-1.5;
+    }
+
+    .field[type='file']::file-selector-button {
+        @apply me-3 rounded-md border border-control-border bg-canvas px-3 py-1 font-semibold text-foreground-secondary;
     }
 
     .dropdown-item {
@@ -233,7 +270,7 @@
     }
 
     .composer-preset-section {
-        @apply min-w-0 rounded-2xl border border-border bg-surface shadow-sm;
+        @apply min-w-0 rounded-2xl border border-border bg-surface shadow-xs;
     }
 
     .composer-preset-heading {
@@ -267,7 +304,7 @@
 
     .composer-preset-toggle::after {
         content: '';
-        @apply absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-surface shadow-sm transition-transform;
+        @apply absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-surface shadow-xs transition-transform;
     }
 
     .composer-preset-toggle:checked::after {
@@ -285,49 +322,61 @@
         }
     }
 
-    .btn {
+    .btn,
+    .btn-primary,
+    .btn-primary-split,
+    .btn-secondary,
+    .btn-danger-outline,
+    .btn-tool,
+    .btn-tool-danger,
+    .btn-toggle,
+    .btn-danger {
         @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
     }
 
-    .btn-primary {
-        @apply btn bg-accent-fill text-on-accent shadow-sm hover:bg-accent-hover active:bg-accent-active;
+    .btn-primary,
+    .btn-primary-split {
+        @apply bg-accent-fill text-on-accent shadow-xs hover:bg-accent-hover active:bg-accent-active;
     }
 
-    .btn-secondary {
-        @apply btn border border-control-border bg-surface text-foreground-secondary shadow-sm hover:bg-canvas;
+    .btn-primary-split {
+        @apply border-l border-focus;
     }
 
-    .btn-tool {
-        @apply btn-secondary min-h-[30px] px-2.5 py-1.5 text-xs font-medium;
+    .btn-secondary,
+    .btn-danger-outline,
+    .btn-tool,
+    .btn-tool-danger,
+    .btn-toggle {
+        @apply border border-control-border bg-surface text-foreground-secondary shadow-xs hover:bg-canvas;
     }
 
+    .btn-tool,
+    .btn-tool-danger,
+    .btn-toggle {
+        @apply min-h-[30px] px-2.5 py-1.5 text-xs font-medium;
+    }
+
+    .btn-danger-outline,
     .btn-tool-danger {
-        @apply btn-tool text-danger;
+        @apply text-danger;
     }
 
-    /* Opción de un grupo excluyente. El estado se anuncia con aria-pressed. */
+    .btn-danger {
+        @apply bg-danger-fill text-on-danger shadow-xs hover:bg-danger-hover active:bg-danger-active;
+    }
+
+    /* Los dos siguientes anuncian su estado con aria-pressed o aria-selected. */
+    .btn-toggle {
+        @apply aria-pressed:border-focus aria-pressed:bg-accent-marker aria-pressed:text-accent-strong aria-selected:border-focus aria-selected:bg-accent-marker aria-selected:text-accent-strong;
+    }
+
     .chip {
         @apply inline-flex min-h-9 items-center gap-1.5 rounded-full border border-control-border bg-surface px-3 text-sm font-medium text-foreground-secondary transition hover:bg-canvas aria-pressed:border-accent-fill aria-pressed:bg-accent-soft aria-pressed:text-accent-strong;
     }
 
-    .btn-toggle {
-        @apply btn-tool aria-pressed:border-focus aria-pressed:bg-accent-marker aria-pressed:text-accent-strong aria-selected:border-focus aria-selected:bg-accent-marker aria-selected:text-accent-strong;
-    }
-
-    .btn-danger-outline {
-        @apply btn-secondary text-danger;
-    }
-
-    .btn-primary-split {
-        @apply btn-primary border-l border-focus;
-    }
-
     .btn-icon-close {
         @apply flex h-9 w-9 items-center justify-center rounded-lg text-2xl text-foreground-subtle hover:bg-surface-hover;
-    }
-
-    .btn-danger {
-        @apply btn bg-danger-fill text-on-danger shadow-sm hover:bg-danger-hover active:bg-danger-active;
     }
 
     /* Cada proveedor conserva los colores de su botón de marca en ambos temas. */
@@ -345,7 +394,11 @@
     }
 
     .chart-series {
-        --chart-series: color-mix(in srgb, var(--series-color) var(--chart-brand-share), rgb(var(--color-foreground-strong)));
+        --chart-series: color-mix(
+            in srgb,
+            var(--series-color) var(--chart-brand-share),
+            var(--color-foreground-strong)
+        );
     }
 
     .datasets-dialog select.field {
@@ -358,12 +411,12 @@
     }
 
     .datasets-dialog :is(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
-        outline: 3px solid rgb(var(--color-focus));
+        outline: 3px solid var(--color-focus);
         outline-offset: 2px;
     }
 
     .link {
-        @apply rounded font-medium text-accent underline-offset-2 hover:text-accent-strong hover:underline;
+        @apply rounded-sm font-medium text-accent underline-offset-2 hover:text-accent-strong hover:underline;
     }
 }
 
@@ -379,7 +432,7 @@
     left: 0;
     width: 100%;
     height: 2px;
-    background: rgb(var(--color-progress));
+    background: var(--color-progress);
     transform-origin: 0 50%;
     animation: nprogress-indeterminate 1.4s ease-in-out infinite;
 }

@@ -48,7 +48,7 @@ onBeforeUnmount(() => {
             v-if="url"
             :src="url"
             :alt="label"
-            class="max-h-full max-w-full object-contain shadow-sm"
+            class="max-h-full max-w-full object-contain shadow-xs"
             data-testid="document-preview"
         />
         <span

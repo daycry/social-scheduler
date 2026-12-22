@@ -34,7 +34,7 @@ const { activate } = useInsertableField(area, (text) => { target.value.first_com
         >
         <p
             v-if="blocked"
-            class="rounded border border-warning-panel-border bg-warning-soft p-2 text-xs text-warning-ink"
+            class="rounded-sm border border-warning-panel-border bg-warning-soft p-2 text-xs text-warning-ink"
             role="status"
             data-testid="first-comment-reconnect"
         >

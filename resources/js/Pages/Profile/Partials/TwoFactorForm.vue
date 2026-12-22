@@ -138,7 +138,7 @@ const downloadCodes = () => {
                 <li
                     v-for="code in recoveryCodes"
                     :key="code"
-                    class="break-all rounded bg-surface px-3 py-1.5"
+                    class="break-all rounded-sm bg-surface px-3 py-1.5"
                     >{{ code }}</li
                 >
             </ul>
@@ -178,14 +178,14 @@ const downloadCodes = () => {
                     alt="Código QR para configurar la app de autenticación. Si no puedes escanearlo, usa la clave de configuración que aparece debajo."
                     width="192"
                     height="192"
-                    class="totp-qr h-48 w-48 rounded border border-border p-1"
+                    class="totp-qr h-48 w-48 rounded-sm border border-border p-1"
                 />
 
                 <div>
                     <p class="text-sm text-foreground-muted">Clave de configuración</p>
                     <div class="mt-1 flex flex-wrap items-center gap-3">
                         <code
-                            class="break-all rounded bg-surface-hover px-2 py-1 font-mono text-sm text-foreground-strong"
+                            class="break-all rounded-sm bg-surface-hover px-2 py-1 font-mono text-sm text-foreground-strong"
                             >{{ setup.secret }}</code
                         >
                         <SecondaryButton @click="copy(setup.secret, 'secret')">Copiar clave</SecondaryButton>
@@ -334,12 +334,7 @@ const downloadCodes = () => {
 
                 <div class="mt-6 flex justify-end gap-3">
                     <SecondaryButton :disabled="disableForm.processing" @click="closeDisable">Cancelar</SecondaryButton>
-                    <DangerButton
-                        type="submit"
-                        :class="{ 'opacity-25': disableForm.processing }"
-                        :disabled="disableForm.processing"
-                        >Desactivar</DangerButton
-                    >
+                    <DangerButton type="submit" :disabled="disableForm.processing">Desactivar</DangerButton>
                 </div>
             </form>
         </DialogShell>

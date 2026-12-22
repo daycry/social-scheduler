@@ -178,7 +178,7 @@ const reset = () => {
                         >
                         <ul class="mt-2 space-y-1 text-sm text-foreground">
                             <li v-for="a in accounts" :key="a.id" class="flex flex-wrap items-center gap-2"
-                                ><code class="rounded bg-surface-hover px-1">{{ a.identifier }}</code>
+                                ><code class="rounded-sm bg-surface-hover px-1">{{ a.identifier }}</code>
                                 <NetworkChip :network="a.network" :label="a.network_label" /> {{ a.name }}</li
                             >
                         </ul>
@@ -199,7 +199,7 @@ const reset = () => {
                         {{ preview.summary.invalid }} con errores. Todavía no se ha creado nada.
                     </p>
                     <div
-                        class="card overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                        class="card overflow-x-auto focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                         role="region"
                         aria-label="Filas del CSV con su estado"
                         tabindex="0"
@@ -224,7 +224,7 @@ const reset = () => {
                                 >
                                     <td class="px-3 py-2">{{ r.row }}</td>
                                     <td class="px-3 py-2">{{ r.date ?? 'Borrador' }}</td>
-                                    <td class="max-w-xs whitespace-pre-line break-words px-3 py-2">{{ r.text }}</td>
+                                    <td class="max-w-xs whitespace-pre-line wrap-break-word px-3 py-2">{{ r.text }}</td>
                                     <td class="px-3 py-2">
                                         <span
                                             v-for="a in r.accounts"
@@ -239,7 +239,12 @@ const reset = () => {
                                         <template v-else>
                                             <span class="font-medium text-danger-ink">Con errores (no se creará)</span>
                                             <ul class="mt-1 list-disc space-y-0.5 pl-4 text-danger-ink">
-                                                <li v-for="(e, i) in r.errors" :key="i" class="break-words">{{ e }}</li>
+                                                <li
+                                                    v-for="(e, i) in r.errors"
+                                                    :key="i"
+                                                    class="wrap-break-word"
+                                                    >{{ e }}</li
+                                                >
                                             </ul>
                                         </template>
                                     </td>
@@ -279,7 +284,7 @@ const reset = () => {
                         {{ outcome.summary.skipped === 1 ? 'fila omitida' : 'filas omitidas' }}.
                     </p>
                     <div
-                        class="card overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                        class="card overflow-x-auto focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                         role="region"
                         aria-label="Resultado de cada fila"
                         tabindex="0"
@@ -301,7 +306,7 @@ const reset = () => {
                                     :data-testid="`import-result-${r.row}`"
                                 >
                                     <td class="px-3 py-2">{{ r.row }}</td>
-                                    <td class="max-w-xs whitespace-pre-line break-words px-3 py-2">{{ r.text }}</td>
+                                    <td class="max-w-xs whitespace-pre-line wrap-break-word px-3 py-2">{{ r.text }}</td>
                                     <td class="px-3 py-2">
                                         <Link
                                             v-if="r.post_id !== null"
@@ -312,7 +317,12 @@ const reset = () => {
                                         <template v-else>
                                             <span class="font-medium text-danger-ink">Omitida</span>
                                             <ul class="mt-1 list-disc space-y-0.5 pl-4 text-danger-ink">
-                                                <li v-for="(e, i) in r.errors" :key="i" class="break-words">{{ e }}</li>
+                                                <li
+                                                    v-for="(e, i) in r.errors"
+                                                    :key="i"
+                                                    class="wrap-break-word"
+                                                    >{{ e }}</li
+                                                >
                                             </ul>
                                         </template>
                                     </td>

@@ -137,7 +137,7 @@ onBeforeUnmount(() => search.close());
         <Icon name="search" class="h-5 w-5" />
         <span class="hidden text-sm 2xl:inline">Buscar</span>
         <kbd
-            class="hidden rounded border px-1.5 text-[11px] 2xl:inline"
+            class="hidden rounded-sm border px-1.5 text-[11px] 2xl:inline"
             :class="light ? 'border-control-border text-foreground-muted' : 'border-chrome-border text-chrome-muted'"
             aria-hidden="true"
             >{{
@@ -152,7 +152,7 @@ onBeforeUnmount(() => search.close());
         role="dialog"
         close-on-backdrop
         :return-focus-to="returnTo"
-        class="mx-auto my-6 max-h-[calc(100dvh_-_3rem)] w-[calc(100vw_-_2rem)] max-w-2xl overflow-y-auto rounded-lg border-0 p-0 shadow-xl max-sm:my-0 max-sm:h-dvh max-sm:max-h-none max-sm:w-screen max-sm:max-w-none max-sm:rounded-none sm:mt-20"
+        class="mx-auto my-6 max-h-[calc(100dvh-3rem)] w-[calc(100vw-2rem)] max-w-2xl overflow-y-auto rounded-lg border-0 p-0 shadow-xl max-sm:my-0 max-sm:h-dvh max-sm:max-h-none max-sm:w-screen max-sm:max-w-none max-sm:rounded-none sm:mt-20"
         aria-labelledby="command-palette-title"
         aria-describedby="command-palette-hint"
         @close="close"

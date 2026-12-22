@@ -122,7 +122,7 @@ const discard = () => {
             <li
                 v-for="r in rows"
                 :key="r.account_id"
-                class="min-w-0 rounded border border-accent-marker bg-surface p-2 text-sm"
+                class="min-w-0 rounded-sm border border-accent-marker bg-surface p-2 text-sm"
                 data-testid="ai-adapt-version"
             >
                 <p class="flex min-w-0 items-center gap-1.5 text-xs font-medium text-foreground-strong">
@@ -130,7 +130,7 @@ const discard = () => {
                     <span class="truncate">{{ r.label }}</span>
                     <span
                         v-if="r.text && !r.stale"
-                        class="shrink-0 rounded bg-surface-hover px-1.5 py-0.5 text-foreground-secondary"
+                        class="shrink-0 rounded-sm bg-surface-hover px-1.5 py-0.5 text-foreground-secondary"
                         data-testid="ai-adapt-count"
                         >{{ formatThousands(r.chars)
                         }}<template v-if="r.max != null"> / {{ formatThousands(r.max) }}</template></span
@@ -141,7 +141,7 @@ const discard = () => {
                 >
                 <p
                     v-else-if="r.text"
-                    class="mt-1 whitespace-pre-line break-words text-foreground-strong"
+                    class="mt-1 whitespace-pre-line wrap-break-word text-foreground-strong"
                     >{{ r.text }}</p
                 >
                 <p v-else class="mt-1 text-xs text-warning-ink" data-testid="ai-adapt-rejected"

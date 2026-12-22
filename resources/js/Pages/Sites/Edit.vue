@@ -171,7 +171,7 @@ const pageTitle = (key) => props.site.pages.find((p) => p.key === key)?.title ??
                 <Link :href="route('sites.index', { brand_id: brand.id })" class="text-sm underline">Sitios</Link>
                 <h1 class="text-xl font-bold text-foreground-strong">{{ site.title }}</h1>
                 <span
-                    class="rounded bg-surface-hover px-2 py-0.5 text-xs"
+                    class="rounded-sm bg-surface-hover px-2 py-0.5 text-xs"
                     data-testid="site-state"
                     >{{ site.is_published ? (site.dirty ? 'Publicado, con cambios sin publicar' : 'Publicado') : 'Borrador' }}</span
                 >
@@ -236,14 +236,14 @@ const pageTitle = (key) => props.site.pages.find((p) => p.key === key)?.title ??
                                 <input
                                     v-model="form.theme_color"
                                     type="color"
-                                    class="h-9 w-16 cursor-pointer rounded border border-control-border p-0.5"
+                                    class="h-9 w-16 cursor-pointer rounded-sm border border-control-border p-0.5"
                                     aria-label="Color del tema"
                                 />
                             </label>
                             <p v-else class="text-sm text-foreground-secondary"
                                 >Color del kit:
                                 <span
-                                    class="rounded px-2 py-0.5 text-xs font-semibold"
+                                    class="rounded-sm px-2 py-0.5 text-xs font-semibold"
                                     :style="{ background: theme.accent, color: theme.on_accent }"
                                     >{{ theme.accent }}</span
                                 ></p
@@ -285,7 +285,7 @@ const pageTitle = (key) => props.site.pages.find((p) => p.key === key)?.title ??
                             >
                         </ul>
 
-                        <div v-if="page" class="space-y-3 rounded border border-border p-3">
+                        <div v-if="page" class="space-y-3 rounded-sm border border-border p-3">
                             <div class="grid gap-3 sm:grid-cols-2">
                                 <FormField :error="form.errors[`pages.${current}.title`]" v-slot="{ control }">
                                     <label class="block text-sm">
@@ -320,8 +320,7 @@ const pageTitle = (key) => props.site.pages.find((p) => p.key === key)?.title ??
                             </div>
                             <div class="flex flex-wrap items-center gap-3 text-sm">
                                 <label class="flex items-center gap-2"
-                                    ><input v-model="page.menu" type="checkbox" class="rounded border-control-border" />
-                                    Mostrar en el menú</label
+                                    ><input v-model="page.menu" type="checkbox" /> Mostrar en el menú</label
                                 >
                                 <button
                                     type="button"

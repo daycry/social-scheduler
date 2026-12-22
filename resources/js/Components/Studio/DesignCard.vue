@@ -29,8 +29,8 @@ const opener = computed(() => {
         <component
             v-bind="opener"
             :is="opener.is"
-            class="flex aspect-[4/3] w-full items-center justify-center rounded-2xl border p-6 transition"
-            :class="archived ? 'border-dashed border-control-border bg-surface-hover' : 'border-border bg-surface group-hover:border-accent-border group-hover:shadow-sm'"
+            class="flex aspect-4/3 w-full items-center justify-center rounded-2xl border p-6 transition"
+            :class="archived ? 'border-dashed border-control-border bg-surface-hover' : 'border-border bg-surface group-hover:border-accent-border group-hover:shadow-xs'"
         >
             <Icon v-if="archived" name="trash" class="h-8 w-8 text-foreground-subtle" />
             <img
@@ -38,13 +38,13 @@ const opener = computed(() => {
                 :src="design.thumbnail_url"
                 alt=""
                 loading="lazy"
-                class="max-h-full max-w-full rounded border border-border object-contain"
+                class="max-h-full max-w-full rounded-sm border border-border object-contain"
                 :style="{ aspectRatio }"
                 data-testid="design-thumbnail"
             />
             <span
                 v-else
-                class="flex h-full max-w-full items-center justify-center rounded border border-border bg-canvas px-5 text-center text-xs font-medium leading-relaxed text-foreground-subtle"
+                class="flex h-full max-w-full items-center justify-center rounded-sm border border-border bg-canvas px-5 text-center text-xs font-medium leading-relaxed text-foreground-subtle"
                 :style="{ aspectRatio }"
                 data-testid="design-thumbnail-pending"
             >
@@ -72,7 +72,7 @@ const opener = computed(() => {
                         :aria-label="`Opciones de ${design.name}`"
                         :aria-expanded="open"
                     >
-                        <Icon name="more" class="h-5 w-5 stroke-[3]" />
+                        <Icon name="more" class="h-5 w-5 stroke-3" />
                     </button>
                 </template>
                 <template #content>

@@ -125,6 +125,12 @@ class StudioService
         });
     }
 
+    /** El diseño que se va a guardar, sin su documento: llega entero en la petición. Quien no tiene acceso recibe un 404. */
+    public function forSaving(User $user, string $uuid): Design
+    {
+        return Design::query()->visibleTo($user->id)->withoutDocument()->where('uuid', $uuid)->firstOrFail();
+    }
+
     public function update(User $user, Design $design, array $data, ?array $kitReference = null): Design
     {
         $actor = $user;

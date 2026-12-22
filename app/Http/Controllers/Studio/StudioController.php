@@ -177,8 +177,7 @@ class StudioController extends Controller
 
     public function update(UpdateDesignRequest $request, string $design): JsonResponse|RedirectResponse
     {
-        $design = Design::query()->visibleTo($request->user()->id)->withoutDocument()->where('uuid', $design)->firstOrFail();
-        $design = $this->studio->update($request->user(), $design, $request->except('folder_id'));
+        $design = $this->studio->update($request->user(), $this->studio->forSaving($request->user(), $design), $request->except('folder_id'));
 
         return $request->expectsJson() ? response()->json(['design' => $this->studio->saved($design)])
             : redirect()->route('studio.designs.edit', $design)->with('success', 'Diseño guardado.');

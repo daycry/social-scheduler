@@ -22,6 +22,8 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\McpClient;
 
+require_once __DIR__.'/../OAuth/Helpers.php';
+
 uses(McpClient::class);
 
 beforeEach(function () {

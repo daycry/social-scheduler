@@ -190,3 +190,17 @@ test('text limits count Unicode code points like the server rather than UTF-16 c
     document.pages[0].elements[0].text += '🌿';
     assert.throws(() => validateDocument(document), StudioDocumentError);
 });
+
+test('el documento conserva el último kit aplicado y rechaza uno mal formado, en las dos versiones', () => {
+    const kit = { palette: ['#000000', '#FFFFFF'], roles: ['#ffffff', '#f97316', '#000000', '#f97316'], deduced: true };
+    const timeline = { fps: 30, audio_tracks: [] };
+    for (const version of [{}, { schema_version: 2, timeline }]) {
+        const document = { ...blankDocument(), ...version };
+        assert.equal(Object.hasOwn(validateDocument(document), 'kit'), false);
+        assert.deepEqual(validateDocument({ ...document, kit }).kit, kit);
+        for (const change of [{ palette: [] }, { palette: ['rojo'] }, { palette: Array(51).fill('#000000') }, { roles: ['#000000'] }, { deduced: 1 }, { deduced: undefined }, { otro: true }]) {
+            assert.throws(() => validateDocument({ ...document, kit: { ...kit, ...change } }), StudioDocumentError);
+        }
+        for (const invalid of [null, 'kit', []]) assert.throws(() => validateDocument({ ...document, kit: invalid }), StudioDocumentError);
+    }
+});

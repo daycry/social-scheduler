@@ -4,7 +4,7 @@ use App\Http\Controllers\Studio\StudioBulkController;
 use App\Http\Middleware\RequireApiAbility;
 use Illuminate\Support\Facades\Route;
 
-Route::prefix('api/v1')->name('api.')->middleware(['auth:sanctum', 'throttle:api-v1'])->group(function () {
+Route::prefix('api/v1')->name('api.')->middleware(['auth:sanctum', 'verified.api', 'throttle:api-v1'])->group(function () {
     Route::middleware(RequireApiAbility::class.':designs:read')->group(function () {
         Route::get('brands/{brand}/studio/bulk', [StudioBulkController::class, 'index'])->whereUuid('brand')->name('studio.bulk.index');
         Route::post('studio/designs/{design}/bulk/preview', [StudioBulkController::class, 'preview'])->whereUuid('design')->middleware('throttle:studio.bulk.preview')->name('studio.bulk.preview');

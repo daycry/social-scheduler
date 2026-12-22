@@ -5,6 +5,9 @@ namespace App\Services\Studio;
 /** Lleva los colores y fuentes de un kit a las capas que no siguen un rol de tema: equipara lo que usa el diseño con lo que propone el kit. */
 final class StudioKitSubstitution
 {
+    /** Orden de las funciones en `kit.roles` y en `theme.palette`. */
+    private const ROLES = ['ink', 'accent', 'paper', 'pop'];
+
     /** @var array<string, string> */
     private array $colors = [];
 
@@ -14,6 +17,9 @@ final class StudioKitSubstitution
     private ?StudioDataIdentity $data = null;
 
     private int $keptFonts = 0;
+
+    /** @var array{palette: list<string>, roles: list<string>, deduced: bool}|null kit que recordará el documento */
+    private ?array $applied = null;
 
     private function __construct(private readonly array $document, private readonly array $reference, private readonly array $kit)
     {
@@ -30,6 +36,9 @@ final class StudioKitSubstitution
             $page['elements'] = $substitution->elements($page['elements']);
         }
         unset($page);
+        if ($substitution->applied !== null) {
+            $document['kit'] = $substitution->applied;
+        }
 
         return ['document' => $document, 'kept_fonts' => $substitution->keptFonts];
     }
@@ -40,30 +49,69 @@ final class StudioKitSubstitution
         if ($brand === []) {
             return;
         }
+        $applied = $this->document['kit'] ?? null;
+        $previous = $applied['palette'] ?? $this->reference['palette'] ?? [];
         [$used, $texts] = $this->documentColors();
-        $slots = $this->slots($used, $texts);
-        $previous = $this->reference['palette'] ?? [];
+        $slots = $applied['deduced'] ?? false ? array_combine(self::ROLES, $applied['roles']) : $this->slots($used, $texts);
+        $followed = array_flip(array_map(StudioTemplatePalette::key(...), $previous));
         // El blanco y el negro están en casi cualquier diseño: no bastan para saber que nació con el kit de referencia.
-        $common = array_flip(StudioTemplatePalette::COMMON);
-        $kitColors = fn (array $pairs): array => array_diff_key(array_intersect_key($pairs, $used), $common);
+        $own = fn (array $colors): array => array_diff_key(array_intersect_key($colors, $used), array_flip(StudioTemplatePalette::COMMON));
         // Nadie eligió el orden de la paleta de muestra: sus colores son el acento, la tinta y el papel del editor.
         $sample = $previous === StudioService::SAMPLE_KIT['palette'];
         $equivalents = $sample ? [] : self::pairs($previous, $brand);
-        $branded = $sample || $kitColors($equivalents) !== [];
-        $resolved = $this->palette($brand, array_map(fn (string $color): string => $equivalents[StudioTemplatePalette::key($color)] ?? $color, $slots), $branded);
+        $branded = match ($applied['deduced'] ?? null) {
+            true => isset($followed[StudioTemplatePalette::key($slots['accent'])]),
+            false => true,
+            null => $sample || $own($followed) !== [],
+        };
+        $current = match (true) {
+            $applied !== null => StudioTemplatePalette::withSurfaces(...$applied['roles']),
+            $previous !== [] => $this->palette($previous, $slots, $branded),
+            default => null,
+        };
+        $same = $applied !== null && StudioDocument::equals($previous, $brand);
+        $resolved = $same ? $current : $this->palette($brand, array_map(fn (string $color): string => $equivalents[StudioTemplatePalette::key($color)] ?? $color, $slots), $branded);
         if ($sample) {
             $equivalents = self::pairs($previous, [$resolved['accent'], $resolved['ink'], $resolved['paper']]);
         }
-        $this->data = new StudioDataIdentity($equivalents, $resolved, $brand, $previous === [] ? null : new StudioDataIdentity([], $this->palette($previous, $slots, $branded), $previous));
+        $this->data = $same
+            ? new StudioDataIdentity([], $resolved, $brand, reapplied: true)
+            : new StudioDataIdentity($equivalents, $resolved, $brand, $current === null ? null : new StudioDataIdentity([], $current, $previous));
+        $deduced = $applied['deduced'] ?? (! isset($this->document['theme']) && ($sample || ! $branded));
+        $this->applied = ['palette' => $brand, 'roles' => array_map(fn (string $role): string => $resolved[$role], self::ROLES), 'deduced' => $deduced];
+        if ($same) {
+            return;
+        }
         if (isset($this->document['theme'])) {
-            $this->colors = $kitColors($equivalents);
-        } elseif (! $sample && $branded) {
-            $this->colors = array_intersect_key($equivalents, $used);
-        } else {
-            foreach ($slots as $slot => $color) {
-                $this->colors[StudioTemplatePalette::key($color)] = StudioTemplatePalette::withOpacityOf($resolved[$slot], $color);
+            $this->colors = $own($equivalents);
+
+            return;
+        }
+        $functions = [];
+        foreach (self::ROLES as $role) {
+            if (isset($slots[$role]) && ($deduced || isset($followed[StudioTemplatePalette::key($slots[$role])]))) {
+                $functions[StudioTemplatePalette::key($slots[$role])] ??= StudioTemplatePalette::withOpacityOf($resolved[$role], $slots[$role]);
             }
         }
+        // De los demás colores de la marca anterior sin equivalente en la nueva, los vivos pasan a ser el acento y los neutros que se leen sobre el papel, la tinta.
+        $rest = array_map(fn (string $color): string => StudioTemplatePalette::withOpacityOf(match (true) {
+            ! StudioTemplatePalette::isNeutral($color) => $resolved['accent'],
+            StudioTemplatePalette::contrast($color, $slots['paper']) >= StudioTemplatePalette::TEXT_MINIMUM => $resolved['ink'],
+            default => $color,
+        }, $color), array_intersect_key($used, $followed));
+        $positions = array_intersect_key($equivalents, $used);
+        if ($deduced || $own($positions) === []) {
+            $this->colors = $functions + ($deduced ? $positions : []) + $rest;
+
+            return;
+        }
+        // Manda la posición en la paleta. Un color de la marca anterior sin ella se queda, salvo un vivo cuando el kit nuevo tiene un acento distinto de la tinta.
+        $accents = array_diff(array_map(StudioTemplatePalette::key(...), $brand), [StudioTemplatePalette::key($resolved['ink'])]);
+        $this->colors = $positions + array_filter(
+            $functions + $rest,
+            fn (string $target, string $color): bool => ! StudioTemplatePalette::isNeutral($color) && in_array(StudioTemplatePalette::key(StudioTemplatePalette::withOpacityOf($target, '#000000')), $accents, true),
+            ARRAY_FILTER_USE_BOTH,
+        );
     }
 
     /**

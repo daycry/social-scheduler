@@ -228,7 +228,10 @@ final class StudioContrastRepair
         return self::withFillRole(array_replace($element, ['fill' => $shade]), ['color' => $fill, 'on' => $worst, 'min' => $minimum, 'value' => $shade]);
     }
 
-    /** Tono más parecido a un color que alcanza el contraste pedido. Sobre varios colores a la vez puede no haberlo: entonces, el que más contrasta. */
+    /**
+     * Tono más parecido a un color que alcanza el contraste pedido. Sobre varios colores a la vez puede no haberlo: entonces vale el que se lea y,
+     * si tampoco lo hay, el propio color, salvo que se confunda con el fondo.
+     */
     private static function shade(string $fill, array $surface, float $minimum): string
     {
         $contrasts = [$fill => self::worst($fill, $surface)];
@@ -240,7 +243,8 @@ final class StudioContrastRepair
         }
 
         return array_find_key($contrasts, fn (float $contrast): bool => $contrast >= $minimum)
-            ?? array_search(max($contrasts), $contrasts, true);
+            ?? array_find_key($contrasts, fn (float $contrast): bool => $contrast >= self::TEXT_LEGIBLE)
+            ?? ($contrasts[$fill] >= self::FIGURE_MINIMUM ? $fill : array_search(max($contrasts), $contrasts, true));
     }
 
     private static function withFillRole(array $element, ?array $role): array

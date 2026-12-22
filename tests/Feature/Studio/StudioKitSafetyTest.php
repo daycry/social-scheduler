@@ -406,6 +406,21 @@ test('sobre un degradado transparente se corrige el texto donde ya se leía', fu
     expect(StudioTemplatePalette::contrast(safetyFills($result)['titular'], '#000000'))->toBeGreaterThanOrEqual(4.5);
 });
 
+test('sobre un degradado sin un color que se lea en todo él solo se corrige lo necesario', function (array $stops, string $accent, float $minimum, bool $kept) {
+    $document = safetyDocument('#ffffff', [safetyLayer('titular', 'text', [90, 400, 800, 80], ['fill' => '#ffffff'])]);
+    $document['pages'][0]['background'] = safetyGradient('#111111', '#222222');
+    $page = ($this->identity)($document, ['palette' => ['#111111', '#222222', '#ffffff']], ['palette' => [...$stops, $accent]])['document']['pages'][0];
+    $contrasts = array_map(fn (string $stop): float => StudioTemplatePalette::contrast($page['elements'][0]['fill'], $stop), array_column($page['background']['stops'], 'color'));
+
+    expect(array_column($page['background']['stops'], 'color'))->toBe($stops)
+        ->and(min($contrasts))->toBeGreaterThanOrEqual($minimum)
+        ->and($page['elements'][0]['fill'] === $accent)->toBe($kept);
+})->with([
+    'se lee aunque no llegue a 4,5' => [['#ffffff', '#6b7280'], '#94a3b8', 3, false],
+    'no se puede leer, pero no desaparece' => [['#ffffff', '#991f29'], '#fff7ed', 2.5, false],
+    'no se puede leer y se distingue: queda el de la marca' => [['#00ff00', '#0000ff'], '#ff0000', 2, true],
+]);
+
 test('en un grupo cada texto se mide en su propio sitio de la página', function (array $place, array $children) {
     $result = ($this->identity)(safetyDocument('#ffffff', [
         safetyLayer('foto', 'image', [0, 0, 1080, 540]),

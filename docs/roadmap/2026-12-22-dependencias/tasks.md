@@ -11,7 +11,7 @@ verificacion: obligatoria
 | Fase | Completadas | Total | Estado |
 |---|---|---|---|
 | Fase 1 — Lote compatible | 0 | 1 | en-progreso |
-| Fase 2 — Saltos mayores | 0 | 3 | borrador |
+| Fase 2 — Saltos mayores | 0 | 3 | en-progreso |
 | Fase 3 — Cierre | 0 | 1 | borrador |
 
 ## Fase 1 — Lote compatible
@@ -31,12 +31,12 @@ verificacion: obligatoria
 
 ### T-02 — Inertia 3
 
-- **Estado**: borrador
+- **Estado**: en-progreso
 - **Verificación**: pruebas de Node con Inertia real, Pest y Playwright.
 
 **Criterios de aceptación**
 
-- [ ] Los fallos de servidor, los cortes de red y los sondeos silenciosos se comportan como antes.
+- [x] Los fallos de servidor, los cortes de red y los sondeos silenciosos se comportan como antes.
 - [ ] CI en verde.
 
 ### T-03 — Tailwind 4

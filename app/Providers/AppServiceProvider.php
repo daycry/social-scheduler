@@ -46,6 +46,8 @@ use App\Models\Report;
 use App\Models\User;
 use App\Notifications\QueueJobFailedAlert;
 use App\Services\Auth\Social\FakeSocialiteProvider;
+use App\Services\Passkeys\StoreAttestation;
+use App\Services\Passkeys\VerifyAssertion;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
@@ -62,6 +64,8 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\ValidationException;
+use Laravel\Passkeys\Actions\StorePasskey;
+use Laravel\Passkeys\Actions\VerifyPasskey;
 use Laravel\Passkeys\Events\PasskeyDeleted;
 use Laravel\Passkeys\Events\PasskeyRegistered;
 use Laravel\Passkeys\Events\PasskeyVerified;
@@ -83,6 +87,8 @@ class AppServiceProvider extends ServiceProvider
         // a traves de PasskeyGateway. Hay que ignorarlas antes de que arranque el provider del paquete.
         Passkeys::ignoreRoutes();
         Passkeys::usePasskeyModel(Passkey::class);
+        $this->app->bind(StorePasskey::class, StoreAttestation::class);
+        $this->app->bind(VerifyPasskey::class, VerifyAssertion::class);
 
         // Fuentes de competidores (T-25), una por red detras del contrato `CompetitorSource`.
         $this->app->singleton(CompetitorSources::class, fn ($app) => new CompetitorSources([

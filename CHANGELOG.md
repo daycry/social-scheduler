@@ -5,6 +5,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed — up-to-date libraries
+
+- Laravel 13.49, Vue 3.5.48, Vite 8.4.5, Playwright 1.66, the Studio Python runtime and the CI actions move to their latest compatible version. `composer audit` no longer needs exceptions.
+- `laravel/passkeys` 0.3: new passkeys work on iOS without the user handle error, existing ones remain valid and the audit log keeps the cause of each rejection.
+- When deploying, run `setup-runtime.py --download-model` to update the Studio Python runtime.
+
 ### Changed — YouTube figures on their own
 
 - The dashboard, «Todas las marcas», reports, CSV exports, weekly digest, campaigns, post recycling, hashtag suggestions, and brand-wide goals no longer add YouTube to other networks. Each channel has its own section, so web totals now match MCP and the API. No data is deleted.

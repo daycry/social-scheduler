@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Laravel 13.49, Vue 3.5.48, Vite 8.4.5, Playwright 1.66, the Studio Python runtime and the CI actions move to their latest compatible version. `composer audit` no longer needs exceptions.
 - `laravel/passkeys` 0.3: new passkeys work on iOS without the user handle error, existing ones remain valid and the audit log keeps the cause of each rejection.
+- Inertia 3 on the server and in the browser: axios is no longer part of the application, and server and network failures are handled in a single place.
 - When deploying, run `setup-runtime.py --download-model` to update the Studio Python runtime.
 
 ### Changed — YouTube figures on their own

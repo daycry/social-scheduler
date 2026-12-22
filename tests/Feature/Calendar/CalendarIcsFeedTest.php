@@ -231,7 +231,7 @@ it('cifra el historial de Inertia solo cuando la respuesta lleva la URL secreta'
     $this->actingAs($this->user)->post(route('calendar.feed.store'));
     $with = $this->actingAs($this->user)->get(route('calendar.index'))->getOriginalContent()->getData()['page'];
 
-    expect($with['encryptHistory'] ?? false)->toBeTrue()->and($without['encryptHistory'] ?? false)->toBeFalse();
+    expect($with['encryptHistory'])->toBeTrue()->and($without)->not->toHaveKey('encryptHistory');
 });
 
 it('el feed tiene su propio limitador por token, distinto del de SmartLinks', function () {

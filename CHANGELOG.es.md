@@ -9,6 +9,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 - Laravel 13.49, Vue 3.5.48, Vite 8.4.5, Playwright 1.66, el runtime de Python del Estudio y las acciones de CI pasan a su última versión compatible. `composer audit` ya no necesita excepciones.
 - `laravel/passkeys` 0.3: las passkeys nuevas funcionan en iOS sin el error de identificador, las ya registradas siguen valiendo y la auditoría conserva la causa de cada rechazo.
+- Inertia 3 en el servidor y en el navegador: axios deja de formar parte de la aplicación y los fallos de servidor y de red se atienden en un único sitio.
 - Al desplegar hay que ejecutar `setup-runtime.py --download-model` para actualizar el Python del Estudio.
 
 ### Changed — Cifras de YouTube aparte

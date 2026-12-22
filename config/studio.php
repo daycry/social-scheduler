@@ -7,10 +7,8 @@ return [
     'python' => env('STUDIO_PYTHON_BINARY', is_file($python) ? $python : (PHP_OS_FAMILY === 'Windows' ? 'python' : 'python3')),
     // Ruta de Chromium para el renderizado (la leen los scripts Node por STUDIO_CHROMIUM_PATH); vacia = el de Playwright.
     'chromium_path' => env('STUDIO_CHROMIUM_PATH'),
-    'thumbnail_queue' => 'studio',
     'preview_wait_ms' => 25_000,
     'av' => [
-        'queue' => 'studio',
         'lease_seconds' => 180,
         'disk' => ['snapshot' => 8 * 1024 ** 3, 'pcm' => 8 * 1024 ** 3, 'segment' => 8 * 1024 ** 3, 'output' => 8 * 1024 ** 3],
     ],
@@ -24,8 +22,9 @@ return [
     // Creación en lote: filas por lote y lotes en curso por usuario. Las exportaciones que lanza comparten el tope de `batch.max_active`.
     'bulk' => ['max_rows' => (int) env('STUDIO_BULK_MAX_ROWS', 100), 'max_active_runs' => (int) env('STUDIO_BULK_MAX_ACTIVE_RUNS', 3)],
     // Marca de agua (T-91): la superposición se hace en memoria con GD; las imágenes mayores no la admiten.
-    // Tamaño máximo (bytes) de cada fichero de imagen exportado por el servidor.
-    'export' => ['max_file_bytes' => 64_000_000],
+    // `max_file_bytes`: tamaño máximo de cada fichero de imagen exportado por el servidor. `files_days`: días que se puede descargar una
+    // exportación desde que está lista (0 = siempre); después `studio:prune-exports` borra su fichero.
+    'export' => ['max_file_bytes' => 64_000_000, 'files_days' => (int) env('STUDIO_EXPORT_FILES_DAYS', 30)],
     'watermark' => ['max_pixels' => 25_000_000, 'logo_max_pixels' => 16_000_000],
     'revisions' => ['min_interval_seconds' => (int) env('STUDIO_REVISION_MIN_INTERVAL', 300)],
     'fonts' => [
@@ -33,6 +32,8 @@ return [
         'max_bytes' => 8 * 1024 * 1024,
         'max_decoded_bytes' => 32 * 1024 * 1024,
         'probe_timeout' => 20,
+        // Tipografías por marca, archivadas incluidas.
+        'max_per_brand' => (int) env('STUDIO_FONTS_MAX_PER_BRAND', 100),
     ],
     'images' => [
         'model_path' => env('STUDIO_BACKGROUND_MODEL_PATH', storage_path('app/private/studio-models/isnet-general-use.onnx')),

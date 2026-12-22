@@ -34,6 +34,8 @@ final class Abilities
 
     public const MEDIA_WRITE = 'media:write';
 
+    public const REPORTS_READ = 'reports:read';
+
     public const REPORTS_WRITE = 'reports:write';
 
     public const INBOX_READ = 'inbox:read';
@@ -69,8 +71,8 @@ final class Abilities
             self::BRANDS_READ => 'Leer marcas y cuentas conectadas',
             self::POSTS_READ => 'Leer publicaciones, su estado y el calendario',
             self::POSTS_WRITE => 'Crear, programar, editar, cancelar y borrar publicaciones',
-            self::POSTS_APPROVE => 'Aprobar y rechazar publicaciones pendientes de aprobacion',
-            self::STATS_READ => 'Leer estadisticas de marcas, redes y publicaciones',
+            self::POSTS_APPROVE => 'Aprobar y rechazar publicaciones pendientes de aprobación',
+            self::STATS_READ => 'Leer estadísticas de marcas, redes y publicaciones',
             self::DESIGNS_READ => 'Leer diseños, recursos, kits y exportaciones de las marcas',
             self::DESIGNS_WRITE => 'Crear y editar diseños, kits y exportaciones de las marcas',
             self::RESOURCES_USES => 'Consultar dónde se utiliza un recurso',
@@ -79,17 +81,18 @@ final class Abilities
             self::RESOURCES_UPLOAD => 'Reservar espacio y preparar subidas a Recursos',
             self::MEDIA_READ => 'Leer archivos de la biblioteca y consultar su estado',
             self::MEDIA_WRITE => 'Subir, importar y borrar archivos de la biblioteca',
-            self::REPORTS_WRITE => 'Generar informes PDF/CSV y consultar su estado',
+            self::REPORTS_READ => 'Consultar el estado de los informes y descargarlos',
+            self::REPORTS_WRITE => 'Generar informes PDF/CSV',
             self::INBOX_READ => 'Leer los comentarios recibidos en '.$inboxNetworks,
-            self::INBOX_WRITE => 'Responder a comentarios de '.$inboxNetworks.' y anadirles notas internas',
+            self::INBOX_WRITE => 'Responder a comentarios de '.$inboxNetworks.' y añadirles notas internas',
             self::SITES_READ => 'Leer los sitios publicados de las marcas y su URL',
             self::SITES_WRITE => 'Publicar y despublicar los sitios de las marcas',
-            self::SMARTLINKS_READ => 'Leer el SmartLink de las marcas y sus estadisticas de visitas y clics',
+            self::SMARTLINKS_READ => 'Leer el SmartLink de las marcas y sus estadísticas de visitas y clics',
             self::SMARTLINKS_WRITE => 'Crear, editar y publicar el SmartLink de las marcas',
-            self::COMPETITORS_WRITE => 'Dar de alta y de baja competidores de las marcas (la baja borra su historico)',
-            self::CANVA_READ => 'Ver el estado de Canva de una marca, listar sus disenos y plantillas de marca de Canva y consultar trabajos de importacion',
-            self::CANVA_WRITE => 'Exportar disenos de Canva a la biblioteca, enviar recursos a Canva y rellenar plantillas de marca con Autofill (no compra ni publica nada)',
-            self::DESIGNS_AI => 'Generar y editar imagenes con IA en el estudio (consume la cuota del proveedor configurado)',
+            self::COMPETITORS_WRITE => 'Dar de alta y de baja competidores de las marcas (la baja borra su histórico)',
+            self::CANVA_READ => 'Ver el estado de Canva de una marca, listar sus diseños y plantillas de marca de Canva y consultar trabajos de importación',
+            self::CANVA_WRITE => 'Exportar diseños de Canva a la biblioteca, enviar recursos a Canva y rellenar plantillas de marca con Autofill (no compra ni publica nada)',
+            self::DESIGNS_AI => 'Generar y editar imágenes con IA en el estudio (consume la cuota del proveedor configurado)',
         ];
     }
 

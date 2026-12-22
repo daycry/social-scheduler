@@ -2,6 +2,7 @@ export interface TreeNode {
     id: string;
     parent: string | null;
     name: string;
+    files?: number;
 }
 export interface ResourceSelection {
     ids: string[];
@@ -17,6 +18,8 @@ export interface QueueRow {
     resume: ((signal: AbortSignal) => Promise<{id:string}>) | null;
     asset: { id: string } | null;
     controller: AbortController | null;
+    /** Veces que ha esperado por el límite de altas por minuto. */
+    waits: number;
 }
 export type UploadFile = (
     file: File,

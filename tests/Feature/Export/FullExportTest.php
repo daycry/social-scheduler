@@ -890,3 +890,21 @@ test('los lotes de diseños van en el ZIP con sus filas, sin su clave interna ni
         ->and($item)->toMatchArray(['run_id' => $run->uuid, 'values' => ['PROPIO-celda'], 'design_id' => $seed['design']->uuid])
         ->and(implode($entries))->not->toContain('CLAVE-INTERNA')->not->toContain('COPIA-DEL-DOCUMENTO');
 });
+
+test('con un disco que lanza excepciones, un fichero ausente se anota y la exportación termina; un fallo de lectura no se disfraza de ausencia (N-BE-11)', function () {
+    Storage::fake('local', ['throw' => true]);
+    $seed = seedExportData($this->user, 'PROPIO');
+    Storage::disk('local')->delete($seed['media']->path);
+
+    $export = runExport(requestExport($this->user));
+
+    expect($export->status)->toBe(DataExport::STATUS_READY);
+    $manifest = json_decode(zipEntries(exportZip($export))['manifest.json'], true, flags: JSON_THROW_ON_ERROR);
+    expect(collect($manifest['skipped'])->firstWhere('path', 'medios/'.$seed['media']->uuid.'-PROPIO-foto.jpg')['reason'] ?? null)->toBe('El fichero ya no está en el almacenamiento.');
+
+    // Sigue ahi pero no se puede leer (aqui, un directorio con ese nombre): es un fallo, no una ausencia. Windows no deja abrirlo; Linux, leerlo.
+    Storage::disk('local')->makeDirectory($seed['media']->path);
+    $export = requestExport($this->user);
+    expect(rescue(fn () => runExport($export), fn (Throwable $e) => $e, false))->toBeInstanceOf(Throwable::class)
+        ->and($export->fresh()->status)->not->toBe(DataExport::STATUS_READY);
+});

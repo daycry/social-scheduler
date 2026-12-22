@@ -44,7 +44,7 @@ class CollectAccountSnapshot implements ShouldBeUnique, ShouldQueue
         /** Solo si ese dia aun no esta asentado (reintentos de dias anteriores: sin flujos completos). */
         public readonly bool $onlyIfMissing = false,
     ) {
-        $this->onQueue((string) config('social.analytics.queue', 'metrics'));
+        $this->onQueue((string) config('queue.map.metrics'));
     }
 
     public function uniqueId(): string

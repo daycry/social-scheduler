@@ -42,13 +42,16 @@ final class StudioDatasetContentLengthTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        Schema::create('users', fn (Blueprint $table) => $table->id());
+        Schema::create('users', function (Blueprint $table) {
+            $table->id();
+            $table->timestamp('email_verified_at')->nullable();
+        });
         Schema::create('brands', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->constrained();
             $table->uuid('uuid')->unique();
         });
-        DB::table('users')->insert([['id' => 1], ['id' => 2]]);
+        DB::table('users')->insert([['id' => 1, 'email_verified_at' => now()], ['id' => 2, 'email_verified_at' => now()]]);
         DB::table('brands')->insert([
             ['id' => 1, 'user_id' => 1, 'uuid' => (string) Str::uuid7()],
             ['id' => 2, 'user_id' => 2, 'uuid' => (string) Str::uuid7()],

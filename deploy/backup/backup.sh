@@ -12,8 +12,9 @@
 #   BACKUP_DIR           carpeta local de respaldos (por defecto: $APP_DIR/storage/backups; fuera de storage/app)
 #   BACKUP_PASSFILE      OBLIGATORIO: fichero (chmod 600, fuera del repo) con la frase de cifrado
 #   BACKUP_DEST          destino externo opcional: ruta montada, usuario@host:ruta (rsync) o rclone:remoto:ruta
-#   BACKUP_KEEP_DAYS     maximo de dias que vive un respaldo local desde su creacion (por defecto 14; 0 = no borrar)
+#   BACKUP_KEEP_DAYS     maximo de dias que vive un respaldo local, salvo el ultimo completo (por defecto 14; 0 = no borrar)
 #   MYSQLDUMP_BIN        binario mysqldump (por defecto: mysqldump)
+#   PHP_BIN              PHP CLI que calcula los HMAC (por defecto: php8.5, como deploy.sh)
 # El APP_KEY NO se incluye: guardalo en un gestor de secretos (ver deploy/backup/README.md).
 set -euo pipefail
 umask 077
@@ -24,7 +25,7 @@ for arg in "$@"; do
     case "$arg" in
         --db-only) DB_ONLY=1 ;;
         --dry-run) DRY_RUN=1 ;;
-        -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
         *) echo "Argumento desconocido: $arg" >&2; exit 2 ;;
     esac
 done
@@ -35,6 +36,7 @@ ENV_FILE="${ENV_FILE:-$APP_DIR/.env}"
 BACKUP_DIR="${BACKUP_DIR:-$APP_DIR/storage/backups}"
 BACKUP_KEEP_DAYS="${BACKUP_KEEP_DAYS:-14}"
 MYSQLDUMP_BIN="${MYSQLDUMP_BIN:-mysqldump}"
+PHP_BIN="${PHP_BIN:-php8.5}"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 DB_FILE="db-$STAMP.sql.gz.enc"
 MEDIA_FILE="media-$STAMP.tar.gz.enc"
@@ -58,7 +60,7 @@ if [ -z "${BACKUP_PASSFILE:-}" ] || [ ! -r "$BACKUP_PASSFILE" ] || [ ! -s "$BACK
     echo "!! BACKUP_PASSFILE debe apuntar a un fichero legible con la frase de cifrado." >&2
     exit 2
 fi
-for bin in "$MYSQLDUMP_BIN" openssl gzip tar; do
+for bin in "$MYSQLDUMP_BIN" "$PHP_BIN" openssl gzip tar; do
     command -v "$bin" >/dev/null 2>&1 || { echo "!! Falta el binario: $bin" >&2; exit 2; }
 done
 [ -r "$ENV_FILE" ] || { echo "!! No se puede leer $ENV_FILE" >&2; exit 2; }
@@ -86,7 +88,8 @@ case "$(env_get DB_CONNECTION)" in
 esac
 
 WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"; rm -f "$BACKUP_DIR"/*.part' EXIT
+# Solo los parciales propios: el diario y el previo al despliegue pueden coincidir en la misma carpeta.
+trap 'rm -rf "$WORK"; rm -f "$BACKUP_DIR/$DB_FILE.part" "$BACKUP_DIR/$MEDIA_FILE.part"' EXIT
 # La contrasena viaja en un fichero 600 temporal, no en la linea de comandos (se veria en `ps`).
 {
     echo "[client]"
@@ -98,10 +101,23 @@ trap 'rm -rf "$WORK"; rm -f "$BACKUP_DIR"/*.part' EXIT
 
 mkdir -p "$BACKUP_DIR"
 encrypt() { openssl enc -aes-256-cbc -pbkdf2 -iter "$KDF_ITER" -salt -pass "file:$PASS_PATH"; }
-# Subclave derivada de la frase (no es la frase): CBC no autentica, asi que cada fichero lleva un HMAC-SHA256
-# que restore.sh verifica ANTES de descifrar.
-HMAC_KEY="$({ printf 'backup-hmac-v1:'; cat "$BACKUP_PASSFILE"; } | openssl dgst -sha256 -r | cut -d' ' -f1 | tr -d '\r')"
-write_hmac() { openssl dgst -sha256 -mac HMAC -macopt "hexkey:$HMAC_KEY" -r < "$1" | cut -d' ' -f1 | tr -d '\r' > "$1.hmac"; }
+# CBC no autentica: cada fichero lleva un HMAC-SHA256 que restore.sh verifica ANTES de descifrar. La frase va por la entrada estandar.
+write_hmac() { "$PHP_BIN" "$SCRIPT_DIR/hmac.php" "$1" < "$BACKUP_PASSFILE" > "$1.hmac"; }
+
+# storage/app sin lo que se vuelve a descargar (el modelo de quitar fondo) ni los temporales. tar sale con 1 si un fichero cambia
+# mientras lo lee (la app sigue en marcha): la copia vale y se avisa. Con 2 o mas la copia no es fiable y el respaldo falla.
+media_tar() {
+    local code=0
+    tar -C "$APP_DIR/storage/app" \
+        --exclude='./private/studio-models' --exclude='./private/studio-audio-probe' \
+        --exclude='./private/studio-exports/*/*/*/work' --exclude='./exports-tmp' \
+        -cf - . || code=$?
+    if [ "$code" -eq 1 ]; then
+        echo "!! Algun fichero de storage/app cambio mientras se copiaba: esa copia puede llevarlo a medias." >&2
+        return 0
+    fi
+    return "$code"
+}
 
 echo "-> volcado de la BD -> $DB_FILE"
 "$MYSQLDUMP_BIN" --defaults-extra-file="$WORK/my.cnf" --single-transaction --quick --routines --no-tablespaces     "$(env_get DB_DATABASE)" | gzip -c | encrypt > "$BACKUP_DIR/$DB_FILE.part"
@@ -111,7 +127,7 @@ files=("$BACKUP_DIR/$DB_FILE" "$BACKUP_DIR/$DB_FILE.hmac")
 
 if [ "$DB_ONLY" -eq 0 ]; then
     echo "-> copia de storage/app -> $MEDIA_FILE"
-    tar -C "$APP_DIR/storage/app" -cf - . | gzip -c | encrypt > "$BACKUP_DIR/$MEDIA_FILE.part"
+    media_tar | gzip -c | encrypt > "$BACKUP_DIR/$MEDIA_FILE.part"
     mv "$BACKUP_DIR/$MEDIA_FILE.part" "$BACKUP_DIR/$MEDIA_FILE"
     write_hmac "$BACKUP_DIR/$MEDIA_FILE"
     files+=("$BACKUP_DIR/$MEDIA_FILE" "$BACKUP_DIR/$MEDIA_FILE.hmac")
@@ -145,11 +161,24 @@ if [ "$BACKUP_KEEP_DAYS" -gt 0 ]; then
     # Rotacion local (y del destino si es una ruta); la del almacenamiento remoto va por su ciclo de vida.
     # Con la rotacion diaria, borrar lo que supera (N-1) dias asegura que ninguna copia pase de N dias
     # desde su creacion (`-mtime +N` redondea a dias enteros y las dejaba vivir hasta N+2).
+    # Nunca se borra la copia recien hecha, ni la ultima completa (la que cita last-backup), ni un parcial de menos de un dia: puede ser de otro respaldo en marcha.
+    # La media solo la rota un respaldo completo: el previo al despliegue no deja una copia nueva que la sustituya.
     ROTATE_MINUTES=$(( (BACKUP_KEEP_DAYS - 1) * 1440 ))
-    find "$BACKUP_DIR" -maxdepth 1 -type f \( -name 'db-*.enc*' -o -name 'media-*.enc*' \) -mmin "+$ROTATE_MINUTES" -delete
+    old=(-name 'db-*.enc*')
+    [ "$DB_ONLY" -eq 1 ] || old+=(-o -name 'media-*.enc*')
+    keep=(! -name "*-$STAMP.*")
+    if [ -f "$BACKUP_DIR/last-backup" ]; then
+        while read -r name; do keep+=(! -name "$name" ! -name "$name.hmac"); done \
+            < <(sed -nE 's/^(db|media)=//p' "$BACKUP_DIR/last-backup")
+    fi
+    rotate() {
+        find "$1" -maxdepth 1 -type f \( "${old[@]}" \) "${keep[@]}" \
+            \( ! -name '*.part' -mmin "+$ROTATE_MINUTES" -o -name '*.part' -mmin +1440 \) -delete
+    }
+    rotate "$BACKUP_DIR"
     case "${BACKUP_DEST:-}" in
         ""|rclone:*|*:*) ;;
-        *) find "$BACKUP_DEST" -maxdepth 1 -type f \( -name 'db-*.enc*' -o -name 'media-*.enc*' \) -mmin "+$ROTATE_MINUTES" -delete ;;
+        *) rotate "$BACKUP_DEST" ;;
     esac
 fi
 

@@ -12,7 +12,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('batch_posts')]
-#[Description('Accion masiva sobre hasta 100 publicaciones: schedule, reschedule (shift_days/shift_hours, admite negativos), cancel, delete, approve o reject (comment obligatorio). Cada elemento se autoriza y se ejecuta aparte y devuelve ok o error sin parar el lote. idempotency_key repite la misma respuesta sin volver a ejecutar.')]
+#[Description('Acción masiva sobre hasta 100 publicaciones: schedule, reschedule (shift_days/shift_hours, admite negativos), cancel, delete, approve o reject (comment obligatorio). Cada elemento se autoriza y se ejecuta aparte y devuelve ok o error sin parar el lote. idempotency_key repite la misma respuesta sin volver a ejecutar.')]
 class BatchPosts extends SchedulerTool
 {
     protected function ability(): string
@@ -32,7 +32,7 @@ class BatchPosts extends SchedulerTool
 
     public function schema(JsonSchema $schema): array
     {
-        return ['action' => $schema->string()->enum(['schedule', 'reschedule', 'cancel', 'delete', 'approve', 'reject'])->required(), 'post_ids' => $schema->array()->items($schema->string()->format(PublicId::FORMAT))->description('UUID de publicaciones (maximo 100)')->required(), 'shift_days' => $schema->integer()->description('reschedule: dias a desplazar'), 'shift_hours' => $schema->integer()->description('reschedule: horas a desplazar'), 'comment' => $schema->string()->description('reject: motivo'), 'signatures' => $schema->object()->description('approve/reject: mapa UUID => content_signature revisada de cada publicacion'), 'idempotency_key' => $schema->string()->description('Clave de idempotencia (hasta 120 caracteres: letras, numeros . _ : -)')];
+        return ['action' => $schema->string()->enum(['schedule', 'reschedule', 'cancel', 'delete', 'approve', 'reject'])->required(), 'post_ids' => $schema->array()->items($schema->string()->format(PublicId::FORMAT))->description('UUID de publicaciones (máximo 100)')->required(), 'shift_days' => $schema->integer()->description('reschedule: días a desplazar'), 'shift_hours' => $schema->integer()->description('reschedule: horas a desplazar'), 'comment' => $schema->string()->description('reject: motivo'), 'signatures' => $schema->object()->description('approve/reject: mapa UUID => content_signature revisada de cada publicación'), 'idempotency_key' => $schema->string()->description('Clave de idempotencia (hasta 120 caracteres: letras, números . _ : -)')];
     }
 
     protected function run(Request $request, User $user): array

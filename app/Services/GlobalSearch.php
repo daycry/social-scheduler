@@ -128,7 +128,7 @@ class GlobalSearch
     /** @return list<array<string, mixed>> */
     private function designs(User $user, string $term): array
     {
-        $shared = DesignShare::query()->where('user_id', $user->id)->whereIn('role', StudioCollab::ROLES)->select('design_id');
+        $shared = DesignShare::query()->inForceFor($user->id)->whereIn('role', StudioCollab::ROLES)->select('design_id');
 
         return Design::withoutUserScope()
             ->leftJoin('brands', 'brands.id', '=', 'studio_designs.brand_id')

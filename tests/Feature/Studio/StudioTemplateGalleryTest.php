@@ -2,6 +2,7 @@
 
 use App\Models\Brand;
 use App\Models\Studio\Design;
+use App\Models\Studio\DesignShare;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -59,4 +60,34 @@ test('Mis diseños no aplica un filtro de plantillas que la página ya no muestr
 
     $this->get(route('studio.index', ['brand_id' => $this->brand->uuid, 'templates' => 1]))->assertOk()
         ->assertInertia(fn (Assert $page) => $page->component('Studio/Index')->has('designs.designs', 2)->missing('filters.templates'));
+});
+
+test('una plantilla deja de serlo sin crear una revisión y sigue entre los diseños', function () {
+    $template = ($this->design)('Mi plantilla', true);
+
+    foreach (range(1, 2) as $attempt) {
+        $this->deleteJson(route('studio.designs.template.destroy', $template))->assertOk()
+            ->assertJsonPath('design.id', $template->uuid)->assertJsonPath('design.is_template', false)->assertJsonPath('design.revision', 1);
+    }
+
+    $this->get(route('studio.templates.index', ['brand_id' => $this->brand->uuid]))->assertInertia(fn (Assert $page) => $page->has('designs.designs', 0));
+    $this->get(route('studio.index', ['brand_id' => $this->brand->uuid]))->assertInertia(fn (Assert $page) => $page->has('designs.designs', 1));
+});
+
+test('nadie más que el propietario puede quitar la condición de plantilla', function () {
+    $template = ($this->design)('Mi plantilla', true);
+    $editor = User::factory()->create();
+    DesignShare::query()->create(['design_id' => $template->id, 'owner_id' => $this->user->id, 'user_id' => $editor->id, 'role' => 'editor']);
+
+    $this->actingAs($editor)->deleteJson(route('studio.designs.template.destroy', $template))->assertNotFound();
+    $this->actingAs(User::factory()->create())->deleteJson(route('studio.designs.template.destroy', $template))->assertNotFound();
+    expect(Design::withoutUserScope()->findOrFail($template->id)->is_template)->toBeTrue();
+});
+
+test('guardar desde un editor abierto antes no devuelve la condición de plantilla', function () {
+    $template = ($this->design)('Mi plantilla', true);
+    $this->deleteJson(route('studio.designs.template.destroy', $template))->assertOk();
+
+    $this->patchJson(route('studio.designs.update', $template), ['revision' => 1, 'name' => 'Otro nombre', 'document' => $template->document])->assertOk()
+        ->assertJsonPath('design.is_template', false);
 });

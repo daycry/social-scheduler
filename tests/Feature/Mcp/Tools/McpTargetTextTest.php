@@ -102,7 +102,7 @@ test('McpTargetText: el maximo y los hashtags se validan por red con el texto ef
 
     // La regla de PostRequest (tipo) tambien se hereda.
     [$err, $msg] = $this->callTool($this->key, 'create_post', mtArgs([['account_id' => $this->ig->uuid, 'content_type' => 'instagram_image', 'text' => ['no' => 'cadena']]]));
-    expect($err)->toBeTrue()->and($msg)->toContain('Datos no validos');
+    expect($err)->toBeTrue()->and($msg)->toContain('Datos no válidos');
 });
 
 test('McpTargetText: un post de otro usuario no filtra el texto por destino', function () {

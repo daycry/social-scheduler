@@ -1,7 +1,7 @@
 // Etiquetas de usuario de Instagram sobre una imagen (`user_tags`): [{ username, x, y }] con x e y entre 0 y 1 desde la esquina superior
 // izquierda, como las pide la API de publicación de Instagram. Funciones puras: las usa el editor y las prueba `test:unit`.
 export const MAX_USER_TAGS = 20;
-export const USERNAME_PATTERN = /^[a-z0-9._]{1,30}$/;
+const USERNAME_PATTERN = /^[a-z0-9._]{1,30}$/;
 
 export const normalizeUsername = (value) => String(value ?? '').trim().replace(/^@/, '').toLowerCase();
 

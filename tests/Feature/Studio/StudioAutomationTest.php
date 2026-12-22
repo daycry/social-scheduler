@@ -31,6 +31,8 @@ beforeEach(function () {
     $this->user = User::factory()->create();
     $this->brand = Brand::factory()->for($this->user)->create();
     $this->actingAs($this->user);
+    // Un kit elegido por la marca: su orden vale como referencia, al contrario que el de la paleta de muestra.
+    app(StudioService::class)->updateKit($this->user, $this->brand, ['palette' => ['#7c3aed', '#111827', '#ffffff', '#f1f5f9']]);
     $this->source = app(StudioService::class)->create($this->user, $this->brand, ['name' => 'Original', 'document' => automationDocument()]);
     $this->url = '/studio/designs/'.$this->source->uuid;
 });

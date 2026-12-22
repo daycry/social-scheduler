@@ -26,7 +26,7 @@ test('MediaValidatorHashtags: 30 hashtags pasan en Instagram y 31 fallan con el 
     expect(hashtagErrors(checkText(ContentType::InstagramReel, textWithHashtags(30))))->toBe([]);
 
     expect(hashtagErrors(checkText(ContentType::InstagramReel, textWithHashtags(31))))
-        ->toBe(['El texto tiene 31 hashtags y un reel de Instagram admite como maximo 30.']);
+        ->toBe(['El texto tiene 31 hashtags y un reel de Instagram admite como máximo 30.']);
 });
 
 test('MediaValidatorHashtags: el tope vale para todos los tipos de Instagram', function () {
@@ -59,6 +59,6 @@ test('MediaValidatorHashtags: un # precedido de letra, numero o / (URL) no es ha
 
 test('MediaValidatorHashtags: el limite de caracteres se mide sobre el texto recortado', function () {
     $texto = '  '.str_repeat('a', 2200).'  ';
-    expect(checkText(ContentType::InstagramImage, $texto))->not->toContain('El texto tiene 2204 caracteres y una imagen de Instagram admite como maximo 2200.');
+    expect(checkText(ContentType::InstagramImage, $texto))->not->toContain('El texto tiene 2204 caracteres y una imagen de Instagram admite como máximo 2200.');
     expect(array_filter(checkText(ContentType::InstagramImage, $texto), fn ($e) => str_contains($e, 'caracteres')))->toBe([]);
 });

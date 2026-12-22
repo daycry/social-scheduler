@@ -177,6 +177,49 @@ test('las plantillas propias tienen su sección, explican cómo crearlas y avisa
     }
 });
 
+test('una plantilla deja de serlo desde su tarjeta y una página vacía permite volver', { tag: '@responsive' }, async ({ page }, info) => {
+    const user = e2eUser(info.project.name);
+    cleanComposerBrands(user.email);
+    const brand = seedComposerBrand(user.email, `studio-release-${stamp()}-${info.project.name}`);
+    try {
+        await loginAs(page, user);
+        await page.goto(`/studio/templates?brand_id=${brand.id}`);
+        await page.evaluate(async (brandId) => {
+            const token = decodeURIComponent((document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]+)/) ?? [])[1] ?? '');
+            for (const name of ['Tarifa', 'Cartel']) {
+                const response = await fetch(`/brands/${brandId}/studio/designs`, {
+                    method: 'POST',
+                    headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-XSRF-TOKEN': token },
+                    body: JSON.stringify({
+                        name,
+                        is_template: true,
+                        document: { schema_version: 1, width: 1080, height: 1080, pages: [{ id: 'p1', background: '#ffffff', elements: [] }] },
+                    }),
+                });
+                if (!response.ok) throw new Error(await response.text());
+            }
+        }, brand.id);
+        await page.goto(`/studio/templates?brand_id=${brand.id}&limit=1`);
+        const own = page.getByRole('region', { name: 'Tus plantillas', exact: true });
+        await own.getByRole('link', { name: 'Siguiente', exact: true }).click();
+        await own.getByRole('button', { name: 'Opciones de Tarifa', exact: true }).click();
+        await own.getByRole('button', { name: 'Dejar de ser plantilla', exact: true }).click();
+        const dialog = page.getByRole('alertdialog', { name: 'Dejar de ser plantilla', exact: true });
+        await expect(dialog).toContainText('Mis diseños');
+        await dialog.getByRole('button', { name: 'Dejar de ser plantilla', exact: true }).click();
+
+        await expect(own.getByRole('heading', { name: 'No quedan plantillas en esta página' })).toBeVisible();
+        await expect(own).toContainText('1 en total');
+        await own.getByRole('link', { name: 'Primera página', exact: true }).click();
+        await expect(own.getByRole('heading', { name: 'Cartel', exact: true })).toBeVisible();
+
+        await page.goto(`/studio?brand_id=${brand.id}`);
+        await expect(page.getByRole('link', { name: 'Editar Tarifa', exact: true })).toBeVisible();
+    } finally {
+        cleanComposerBrands(user.email);
+    }
+});
+
 test('las pestañas de herramientas del editor caben en su panel', { tag: '@responsive' }, async ({ page }, info) => {
     const user = e2eUser(info.project.name);
     cleanComposerBrands(user.email);

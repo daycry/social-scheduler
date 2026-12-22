@@ -9,6 +9,7 @@ use App\Models\Concerns\HasPublicUuid;
 use App\Models\Studio\BrandKit;
 use App\Models\Studio\StudioAsset;
 use App\Scopes\UserScope;
+use App\Services\Media\ResourceUsage;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -102,63 +103,10 @@ class MediaAsset extends Model
         return $this->belongsToMany(Post::class, 'post_media')->withoutGlobalScope(UserScope::class);
     }
 
-    /**
-     * Media que un destino sin publicar usa en su lista propia, como archivo o como portada (`post_target_media`, T-17/T-06): no esta en
-     * `post_media`, asi que `posts()` no la ve. Una sola consulta indexada, sin cargar filas.
-     */
-    public function usedByTargetMedia(): bool
-    {
-        return DB::table('post_target_media as m')->join('post_targets as t', 't.id', '=', 'm.post_target_id')
-            ->where('t.status', '!=', PostStatus::Published->value)
-            ->where(fn ($q) => $q->where('m.media_asset_id', $this->id)->orWhere('m.cover_id', $this->id))->exists();
-    }
-
-    /**
-     * Media que una serie recurrente activa usa en su contenido (media comun, y media y portada de cada destino): las ocurrencias futuras la
-     * necesitan aunque aun no existan como post. `post_series_media` es el indice relacional que mantiene `PostSeries` (solo series activas).
-     */
-    public function usedBySeries(): bool
-    {
-        return DB::table('post_series_media')->where('media_asset_id', $this->id)->exists();
-    }
-
-    /** Media en la cola de una autolista (`autolist_item_media`, mantenida por `AutolistItem`). */
-    public function usedByAutolist(): bool
-    {
-        return DB::table('autolist_item_media')->where('media_asset_id', $this->id)->exists();
-    }
-
-    /**
-     * Consulta studio_export_resources para proteger los medios de exportaciones listas del propietario
-     * durante la ventana studio.export_media_guard_days (0 desactiva esta protección).
-     */
-    public function usedByExport(): bool
-    {
-        $days = (int) config('studio.export_media_guard_days', 30);
-        if ($days <= 0) {
-            return false;
-        }
-
-        return DB::table('studio_design_exports')->where('user_id', $this->user_id)->where('status', 'ready')
-            ->where('created_at', '>=', now()->subDays($days))
-            ->whereIn('id', DB::table('studio_export_resources')->where('media_asset_id', $this->id)->select('export_id'))->exists();
-    }
-
-    public function usedByStudio(): bool
-    {
-        return StudioAsset::withoutUserScope()->where('media_asset_id', $this->id)->exists();
-    }
-
-    /** ¿El archivo se usa en publicaciones, automatizaciones sociales o exportaciones recientes? */
-    public function usedByPosts(): bool
-    {
-        return $this->publicationUsageReason() !== null;
-    }
-
     /** Motivo legible por el que no se puede borrar (`null` = libre). */
     public function usageReason(?Brand $fromBrand = null): ?string
     {
-        $reason = $this->brandKitUsageReason() ?? $this->publicationUsageReason();
+        $reason = $this->brandKitUsageReason() ?? app(ResourceUsage::class)->deletionReason($this);
         if ($reason !== null) {
             return $reason;
         }
@@ -170,7 +118,7 @@ class MediaAsset extends Model
             return $other !== null ? "Esta imagen está vinculada a Recursos de otra marca («{$other}»)." : null;
         }
 
-        return $this->usedByStudio() ? 'El archivo está vinculado a Recursos del Estudio.' : null;
+        return StudioAsset::withoutUserScope()->where('media_asset_id', $this->id)->exists() ? 'El archivo está vinculado a Recursos del Estudio.' : null;
     }
 
     private function brandKitUsageReason(): ?string
@@ -186,26 +134,18 @@ class MediaAsset extends Model
         return $logo !== null ? "Esta imagen es el logotipo de la marca «{$logo}» en Identidad. Quítala de Identidad antes de borrarla." : null;
     }
 
-    private function publicationUsageReason(): ?string
-    {
-        return match (true) {
-            $this->posts()->exists() || $this->usedByTargetMedia() => 'El archivo se usa en una publicacion; quitalo de ella antes de borrarlo.',
-            $this->usedBySeries() => 'El archivo se usa en una serie recurrente activa; quitalo de ella o cancela la serie antes de borrarlo.',
-            $this->usedByAutolist() => 'El archivo se usa en una autolista; quitalo de su cola antes de borrarlo.',
-            $this->usedByExport() => 'El archivo se usa en una exportacion reciente del estudio; espera a que pase la ventana de proteccion o elimina la exportacion.',
-            default => null,
-        };
-    }
-
     /**
-     * Suelta las referencias de los destinos YA publicados (el historial no necesita el archivo; sin esto la FK restrict impediria borrarlo):
-     * quita la fila si es su archivo y deja la portada en null. Dos sentencias, sin recorrer filas.
+     * Suelta las referencias de lo YA publicado (el historial no necesita el archivo; sin esto la FK restrict impediría borrarlo):
+     * quita la fila si es su archivo y deja la portada en null. Sin recorrer filas.
      */
-    public function releasePublishedTargetMedia(): void
+    public function releasePublishedMedia(): void
     {
-        $published = DB::table('post_targets')->where('status', PostStatus::Published->value)->select('id');
-        DB::table('post_target_media')->where('media_asset_id', $this->id)->whereIn('post_target_id', $published)->delete();
-        DB::table('post_target_media')->where('cover_id', $this->id)->whereIn('post_target_id', $published)->update(['cover_id' => null]);
+        $published = PostStatus::Published->value;
+        $targets = DB::table('post_targets')->where('status', $published)->select('id');
+        DB::table('post_target_media')->where('media_asset_id', $this->id)->whereIn('post_target_id', $targets)->delete();
+        DB::table('post_target_media')->where('cover_id', $this->id)->whereIn('post_target_id', $targets)->update(['cover_id' => null]);
+        DB::table('post_media')->where('media_asset_id', $this->id)
+            ->whereIn('post_id', DB::table('posts')->where('status', $published)->whereNull('deleted_at')->select('id'))->delete();
     }
 
     public function isVideo(): bool
@@ -284,7 +224,10 @@ class MediaAsset extends Model
             // Para previsualizar la media ya guardada (post reabierto, creado por MCP, elegido de la biblioteca): solo para su dueño.
             'preview_url' => $this->previewable() ? route('media.file', $this, absolute: false) : null,
             'thumbnail_url' => $this->thumbnailUrl(),
-        ] + ($this->isPdf() ? ['download_url' => $this->previewable() ? route('media.download', $this, absolute: false) : null] : []); // solo un PDF se descarga como adjunto
+            'thumbnail_pending' => $this->isReady() && in_array($this->kind, [self::KIND_IMAGE, self::KIND_VIDEO], true) && $this->thumbnail_etag === null && $this->thumbnail_failed_at === null,
+            'download_url' => $this->previewable() ? route('media.download', $this, absolute: false) : null,
+            'created_at' => $this->created_at?->toIso8601String(),
+        ];
     }
 
     /** @return array{provider: string, label: string, design_id: ?string, url: ?string, title: ?string}|null */

@@ -8,6 +8,7 @@ use App\Models\Brand;
 use App\Models\MediaAsset;
 use App\Models\Studio\DesignExport;
 use App\Models\Studio\StudioAsset;
+use App\Models\Studio\StudioFont;
 use App\Models\User;
 use App\Services\Media\DesignResourceIndex;
 use App\Services\Media\DriveFileSource;
@@ -18,12 +19,16 @@ use App\Services\Studio\StudioAudioFiles;
 use App\Services\Studio\StudioAudioProbe;
 use App\Services\Studio\StudioAudioProbeUnavailable;
 use Aws\Exception\AwsException;
+use GuzzleHttp\Psr7\LimitStream;
+use GuzzleHttp\Psr7\Stream;
+use GuzzleHttp\Psr7\StreamWrapper;
 use Illuminate\Database\ConcurrencyErrorDetector;
 use Illuminate\Database\DeadlockException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Number;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use RuntimeException;
@@ -88,13 +93,16 @@ class MediaUploadService
         }
     }
 
+    /** Espacio ocupado: los archivos de Recursos (con las subidas en curso) y las tipografías propias. */
     public function quota(User $user, bool $lock = false): array
     {
-        $used = MediaAsset::ownedBy($user)->whereIn('status', [MediaAsset::STATUS_READY, MediaAsset::STATUS_PENDING])
+        $media = MediaAsset::ownedBy($user)->whereIn('status', [MediaAsset::STATUS_READY, MediaAsset::STATUS_PENDING])
             ->when($lock, fn ($query) => $query->lockForUpdate())
             ->sum(DB::raw("CASE WHEN status = 'pendiente' THEN declared_size ELSE COALESCE(size, declared_size) END"));
 
-        return ['used' => (int) $used, 'limit' => (int) config('media.quota_bytes')];
+        $fonts = StudioFont::ownedBy($user->id)->sum('size');
+
+        return ['used' => (int) $media + (int) $fonts, 'limit' => (int) config('media.quota_bytes')];
     }
 
     private function ticket(MediaAsset $asset, int $size, string $mime): array
@@ -144,7 +152,7 @@ class MediaUploadService
         $kind = $this->kindFor($mime, $allowAudio, $allowDocument);
 
         if ($size < 1 || $size > (int) config("media.max_bytes.$kind")) {
-            throw new InvalidArgumentException('El fichero supera el tamaño máximo permitido para '.$this->kindNoun($kind).'.');
+            throw new InvalidArgumentException($this->tooLarge($kind));
         }
 
         $asset = new MediaAsset([
@@ -174,18 +182,18 @@ class MediaUploadService
     /**
      * Importa media desde una URL publica: valida la URL con `UrlGuard` (sin ninguna peticion a destinos internos), aplica el
      * limite de importaciones vivas por usuario, registra el asset `pendiente` y encola la descarga en la cola `media`.
-     * Lo comparten el endpoint web y la herramienta MCP.
+     * Lo comparten el endpoint web y la herramienta MCP. `$resource` es el destino de `ResourceLibrary::importDestination()`.
      *
      * @throws UnsafeUrlException si la URL no es segura.
      * @throws InvalidArgumentException si hay demasiadas importaciones en curso o el almacenamiento no es local.
      */
-    public function importFromUrl(User $user, string $url): MediaAsset
+    public function importFromUrl(User $user, string $url, ?array $resource = null): MediaAsset
     {
         $this->fetcher->validate($url);
 
         $source = new UrlSource($this->fetcher, $url);
 
-        $asset = $this->beginLimited($user, MediaAsset::SOURCE_URL, $source->reference(), $source->name());
+        $asset = $this->beginLimited($user, MediaAsset::SOURCE_URL, $source->reference(), $source->name(), $resource);
 
         ImportRemoteMedia::dispatch($asset->id, $url);
 
@@ -199,12 +207,12 @@ class MediaUploadService
      * @throws InvalidArgumentException si la URL no es de Giphy o hay demasiadas importaciones en curso.
      * @throws UnsafeUrlException si la URL no es segura.
      */
-    public function importFromGiphy(User $user, string $url): MediaAsset
+    public function importFromGiphy(User $user, string $url, ?array $resource = null): MediaAsset
     {
         $source = new GiphySource($this->fetcher, $url); // lanza InvalidArgumentException fuera de la lista
         $this->fetcher->validate($url);
 
-        $asset = $this->beginLimited($user, MediaAsset::SOURCE_GIPHY, $source->reference(), $source->name());
+        $asset = $this->beginLimited($user, MediaAsset::SOURCE_GIPHY, $source->reference(), $source->name(), $resource);
 
         ImportRemoteMedia::dispatch($asset->id, $url);
 
@@ -217,7 +225,7 @@ class MediaUploadService
      *
      * @throws InvalidArgumentException si el fileId, el token, el tipo, el tamano o el limite de importaciones no valen.
      */
-    public function importFromDrive(User $user, string $fileId, #[\SensitiveParameter] string $token): MediaAsset
+    public function importFromDrive(User $user, string $fileId, #[\SensitiveParameter] string $token, ?array $resource = null): MediaAsset
     {
         $source = new DriveFileSource($this->fetcher, $fileId, $token);
         $meta = $source->inspect();
@@ -225,10 +233,10 @@ class MediaUploadService
         $kind = $this->kindFor($meta['mime']);
 
         if ($meta['size'] !== null && $meta['size'] > (int) config("media.max_bytes.$kind")) {
-            throw new InvalidArgumentException('El fichero supera el tamaño máximo permitido para '.($kind === 'video' ? 'vídeos' : 'imágenes').'.');
+            throw new InvalidArgumentException($this->tooLarge($kind));
         }
 
-        $asset = $this->beginLimited($user, MediaAsset::SOURCE_DRIVE, $source->reference(), $meta['name']);
+        $asset = $this->beginLimited($user, MediaAsset::SOURCE_DRIVE, $source->reference(), $meta['name'], $resource);
 
         // `dispatch(new ...)` y no `::dispatch($id, $ref, $token)`: los argumentos variadicos de `dispatch` irian en claro en la traza de una excepcion (CWE-532).
         dispatch(new ImportRemoteMedia($asset->id, $fileId, $token));
@@ -240,9 +248,9 @@ class MediaUploadService
      * El recuento y el alta van en UNA transaccion con la fila del usuario bloqueada: dos peticiones simultaneas se serializan
      * en vez de pasar las dos el limite (comprobar y crear por separado dejaba una carrera).
      */
-    private function beginLimited(User $user, string $source, string $reference, string $name): MediaAsset
+    private function beginLimited(User $user, string $source, string $reference, string $name, ?array $resource): MediaAsset
     {
-        return DB::transaction(function () use ($user, $source, $reference, $name) {
+        return DB::transaction(function () use ($user, $source, $reference, $name, $resource) {
             User::query()->whereKey($user->id)->lockForUpdate()->value('id');
 
             $live = MediaAsset::ownedBy($user->id)
@@ -253,7 +261,7 @@ class MediaUploadService
                 throw new InvalidArgumentException('Ya tienes '.self::MAX_LIVE_IMPORTS.' importaciones en curso; espera a que terminen.');
             }
 
-            return $this->beginImport($user, $source, $reference, $name);
+            return $this->beginImport($user, $source, $reference, $name, $resource);
         });
     }
 
@@ -263,7 +271,7 @@ class MediaUploadService
      *
      * @param  'url'|'drive'|'giphy'  $source
      */
-    public function beginImport(User $user, string $source, string $reference, string $name): MediaAsset
+    public function beginImport(User $user, string $source, string $reference, string $name, ?array $resource = null): MediaAsset
     {
         if ($this->storage->isS3()) {
             throw new InvalidArgumentException('La importacion remota necesita el almacenamiento local (MEDIA_DISK=local).');
@@ -279,7 +287,7 @@ class MediaUploadService
             'status' => MediaAsset::STATUS_PENDING,
             'source' => $source,
             'source_ref' => Str::limit($reference, 500, ''),
-            'import_state' => ['bytes' => 0, 'total' => null, 'passes' => 0],
+            'import_state' => ['bytes' => 0, 'total' => null, 'passes' => 0] + ($resource === null ? [] : ['resource' => $resource]),
         ]);
         $asset->user_id = $user->id;
         $this->saveReserved($user, $asset);
@@ -307,7 +315,9 @@ class MediaUploadService
         if ($asset->kind === MediaAsset::KIND_AUDIO) {
             return $this->audioFiles->locked($asset, fn () => $this->audioFiles->receiveLocal($asset->refresh(), $stream));
         }
-        $this->storage->disk()->writeStream($asset->path, $stream);
+        // La cuota se reservó con el tamaño declarado: no se escribe más. El byte de más deja que `finalize` vea el exceso y lo rechace.
+        // `new Stream` y no `Utils::streamFor`, que copiaría antes todo `php://input` a un temporal.
+        $this->storage->disk()->writeStream($asset->path, StreamWrapper::getResource(new LimitStream(new Stream($stream), $asset->declared_size + 1)));
 
         return $this->finalize($asset);
     }
@@ -402,7 +412,7 @@ class MediaUploadService
         $disk = $this->storage->disk();
 
         if (! $disk->exists($asset->path)) {
-            return $this->invalidUploadAttributes('El fichero no llego al almacenamiento.');
+            return $this->invalidUploadAttributes('El fichero no llegó al almacenamiento.');
         }
 
         $size = (int) $disk->size($asset->path);
@@ -410,7 +420,7 @@ class MediaUploadService
         if ($size > (int) config("media.max_bytes.{$asset->kind}")) {
             $disk->delete($asset->path);
 
-            return $this->invalidUploadAttributes('El fichero supera el tamano maximo permitido.');
+            return $this->invalidUploadAttributes('El fichero supera el tamaño máximo permitido.');
         }
 
         // La URL prefirmada no puede limitar el tamano del PUT: se comprueba aqui el objeto REAL contra lo declarado
@@ -418,7 +428,7 @@ class MediaUploadService
         if ($size > $asset->declared_size) {
             $disk->delete($asset->path);
 
-            return $this->invalidUploadAttributes('El fichero pesa mas de lo declarado al iniciar la subida.');
+            return $this->invalidUploadAttributes('El fichero pesa más de lo declarado al iniciar la subida.');
         }
 
         try {
@@ -515,7 +525,7 @@ class MediaUploadService
                     throw new \DomainException('La imagen se usa como marca de agua en una exportación pendiente.');
                 }
 
-                $locked->releasePublishedTargetMedia();
+                $locked->releasePublishedMedia();
                 $locked->delete();
             });
         } catch (QueryException $error) {
@@ -527,7 +537,7 @@ class MediaUploadService
             if (isset($protected[$asset->uuid])) {
                 throw new \DomainException($protected[$asset->uuid]);
             }
-            throw new \DomainException('El archivo se usa en una publicacion; quitalo de ella antes de borrarlo.');
+            throw new \DomainException('El archivo se usa en una publicación; quítalo de ella antes de borrarlo.');
         }
 
         $this->removeObject($asset);
@@ -682,15 +692,17 @@ class MediaUploadService
         return ['status' => MediaAsset::STATUS_INVALID, 'error' => $reason, 'upload_id' => null];
     }
 
-    /** Lo que el usuario ve en «el fichero supera el maximo para {tipo}». */
-    public function kindNoun(string $kind): string
+    /** Motivo de rechazo de un fichero grande, con el máximo de esta instalación. */
+    public function tooLarge(string $kind): string
     {
-        return match ($kind) {
+        $noun = match ($kind) {
             MediaAsset::KIND_VIDEO => 'vídeos',
             MediaAsset::KIND_PDF => 'PDF',
             MediaAsset::KIND_AUDIO => 'audio',
             default => 'imágenes',
         };
+
+        return "El fichero supera el tamaño máximo permitido para $noun: ".str_replace('.', ',', Number::fileSize((int) config("media.max_bytes.$kind"), maxPrecision: 1)).'.';
     }
 
     /**
@@ -715,7 +727,7 @@ class MediaUploadService
             }
         }
 
-        throw new InvalidArgumentException('Tipo de fichero no admitido. Usa JPG, PNG, WebP, MP4 o MOV.');
+        throw new InvalidArgumentException('Tipo de archivo no admitido. Usa JPG, PNG, WebP, MP4 o MOV'.($allowAudio ? ', MP3, WAV, M4A, AAC u OGG' : '').($allowDocument ? ', o un PDF' : '').'.');
     }
 
     public function extensionFor(string $mime): string

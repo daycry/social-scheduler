@@ -47,7 +47,7 @@ final class ReportBlocks
         }
 
         if (count($blocks) > self::MAX_BLOCKS) {
-            throw new InvalidArgumentException('Un informe admite como maximo '.self::MAX_BLOCKS.' bloques.');
+            throw new InvalidArgumentException('Un informe admite como máximo '.self::MAX_BLOCKS.' bloques.');
         }
 
         $out = [];
@@ -56,23 +56,23 @@ final class ReportBlocks
             $type = is_array($block) ? ($block['type'] ?? null) : null;
 
             if (! is_string($type) || ! in_array($type, self::TYPES, true)) {
-                throw new InvalidArgumentException('Tipo de bloque no valido.');
+                throw new InvalidArgumentException('Tipo de bloque no válido.');
             }
 
             $title = isset($block['title']) && is_string($block['title']) ? trim($block['title']) : null;
             $text = isset($block['text']) && is_string($block['text']) ? trim($block['text']) : null;
 
             if ($title !== null && mb_strlen($title) > self::MAX_TITLE) {
-                throw new InvalidArgumentException('El titulo de un bloque admite como maximo '.self::MAX_TITLE.' caracteres.');
+                throw new InvalidArgumentException('El título de un bloque admite como máximo '.self::MAX_TITLE.' caracteres.');
             }
 
             if ($type === self::TEXT) {
                 if ($text === null || $text === '') {
-                    throw new InvalidArgumentException('La nota de texto no puede estar vacia.');
+                    throw new InvalidArgumentException('La nota de texto no puede estar vacía.');
                 }
 
                 if (mb_strlen($text) > self::MAX_TEXT) {
-                    throw new InvalidArgumentException('La nota de texto admite como maximo '.self::MAX_TEXT.' caracteres.');
+                    throw new InvalidArgumentException('La nota de texto admite como máximo '.self::MAX_TEXT.' caracteres.');
                 }
             } else {
                 $text = null;

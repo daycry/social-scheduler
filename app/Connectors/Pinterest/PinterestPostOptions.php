@@ -34,7 +34,7 @@ final class PinterestPostOptions
         if ($type->network()->value !== 'pinterest') {
             foreach (['pinterest_board_id', 'pinterest_title', 'pinterest_link'] as $k) {
                 if ($asked($k)) {
-                    $errors[] = "La opcion $k solo existe en Pinterest.";
+                    $errors[] = "La opción $k solo existe en Pinterest.";
                 }
             }
 
@@ -48,7 +48,7 @@ final class PinterestPostOptions
 
         $max = (int) config('social.pinterest.title_max', 100);
         if ($asked('pinterest_title') && (! is_string($options['pinterest_title']) || mb_strlen($options['pinterest_title']) > $max)) {
-            $errors[] = "El titulo del pin debe ser texto de hasta $max caracteres.";
+            $errors[] = "El título del pin debe ser texto de hasta $max caracteres.";
         }
 
         if ($asked('pinterest_link')) {

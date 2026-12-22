@@ -9,6 +9,6 @@ class PinterestUploadRejectedException extends PermanentPublishException
 {
     public function __construct(public readonly int $status)
     {
-        parent::__construct('Pinterest rechazo la subida del video (HTTP '.$status.').', 'subida_rechazada');
+        parent::__construct('Pinterest rechazó la subida del video (HTTP '.$status.').', 'subida_rechazada');
     }
 }

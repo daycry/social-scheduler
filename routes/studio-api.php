@@ -16,7 +16,7 @@ require __DIR__.'/studio-collab-api.php';
 require __DIR__.'/studio-datasets-api.php';
 
 // The application loads this file with the stateless api middleware, without a second prefix.
-Route::prefix('api/v1')->name('api.')->middleware(['auth:sanctum', 'throttle:api-v1'])->group(function () {
+Route::prefix('api/v1')->name('api.')->middleware(['auth:sanctum', 'verified.api', 'throttle:api-v1'])->group(function () {
     Route::middleware(RequireApiAbility::class.':designs:read')->group(function () {
         Route::get('brands/{brand}/design-fonts', [StudioFontController::class, 'index'])->whereUuid('brand')->name('studio.fonts.index');
         Route::get('brands/{brand}/design-fonts/{font}', [StudioFontController::class, 'show'])->whereUuid(['brand', 'font'])->name('studio.fonts.show');
@@ -41,6 +41,7 @@ Route::prefix('api/v1')->name('api.')->middleware(['auth:sanctum', 'throttle:api
         Route::delete('designs/{design}', [StudioApiController::class, 'destroy'])->whereUuid('design')->name('studio.designs.destroy');
         Route::post('designs/{design}/duplicate', [StudioApiController::class, 'duplicate'])->whereUuid('design')->name('studio.designs.duplicate');
         Route::post('designs/{design}/restore', [StudioApiController::class, 'restore'])->withTrashed()->whereUuid('design')->name('studio.designs.restore');
+        Route::delete('designs/{design}/template', [StudioApiController::class, 'releaseTemplate'])->whereUuid('design')->name('studio.designs.template.destroy');
         foreach (['template', 'instantiate', 'resize', 'variants', 'apply-kit'] as $operation) {
             Route::post('designs/{design}/'.$operation, [StudioApiController::class, 'automation'])
                 ->defaults('operation', $operation)->whereUuid('design')->name('studio.designs.'.$operation);

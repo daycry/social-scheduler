@@ -6,6 +6,7 @@ const props = defineProps({
     linkId: { type: String, default: null },
     count: { type: Number, required: true },
     subscribers: { type: Array, required: true },
+    busy: Boolean, // otra acción de la página en curso: lanzar una ahora la interrumpiría
 });
 const ask = useConfirm();
 const removeSubscriber = async (s) => {
@@ -14,7 +15,7 @@ const removeSubscriber = async (s) => {
 };
 const clearSubscribers = async () => {
     const target = route('smartlinks.subscribers.clear', props.linkId);
-    if (await ask({ message: '¿Borrar TODOS los suscriptores? No se puede deshacer.', confirmLabel: 'Borrar suscriptores' })) router.delete(target, { preserveScroll: true });
+    if (await ask({ message: '¿Eliminar TODOS los suscriptores? No se puede deshacer.', confirmLabel: 'Eliminar suscriptores' })) router.delete(target, { preserveScroll: true });
 };
 </script>
 
@@ -33,8 +34,9 @@ const clearSubscribers = async () => {
                     type="button"
                     class="font-medium text-danger underline"
                     data-testid="subscribers-clear"
+                    :disabled="busy"
                     @click="clearSubscribers"
-                    >Borrar todos</button
+                    >Eliminar todos</button
                 >
             </span>
         </div>
@@ -45,6 +47,7 @@ const clearSubscribers = async () => {
                     type="button"
                     class="text-xs font-medium text-danger underline"
                     :aria-label="`Eliminar a ${s.email}`"
+                    :disabled="busy"
                     @click="removeSubscriber(s)"
                     >Eliminar</button
                 >

@@ -61,6 +61,7 @@ class SocialAccountService
             try {
                 BackfillMetrics::dispatch($account->id);
             } catch (Throwable $e) {
+                report($e);
                 Log::warning('analytics.backfill_dispatch_failed', ['account_id' => $account->id, 'exception' => $e::class]);
             }
         }
@@ -271,6 +272,7 @@ class SocialAccountService
                 try {
                     $changed->user->notify(new ReconnectRequired($changed, $reason));
                 } catch (Throwable $e) {
+                    report($e);
                     Log::error('social.reconnect_notification_failed', ['account_id' => $changed->id, 'exception' => $e::class]);
                 }
             }

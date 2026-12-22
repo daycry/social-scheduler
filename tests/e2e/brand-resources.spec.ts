@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import {
@@ -18,6 +18,22 @@ async function folder(page: Page, name: string) {
     await dialog.getByLabel('Nombre').fill(name);
     await dialog.getByRole('button', { name: 'Guardar' }).click();
     await expect(page.getByRole('treeitem', { name, exact: true })).toBeVisible();
+}
+
+/** Las acciones de un archivo están en su detalle en todas las anchuras. */
+async function detail(page: Page, name: string) {
+    await page.getByRole('list', { name: 'Archivos', exact: true }).getByRole('button', { name, exact: true }).click();
+    return page.getByRole('dialog', { name, exact: true });
+}
+
+/** Con el dedo no se arrastra: la selección se mueve con «Mover a…». */
+async function move(page: Page, item: Locator, target: Locator, destination: string, touch: boolean) {
+    if (!touch) return item.dragTo(target);
+    const select = item.getByRole('button', { name: /^Seleccionar / });
+    if ((await select.getAttribute('aria-pressed')) !== 'true') await select.click();
+    await page.getByRole('toolbar', { name: 'Acciones de selección' }).getByRole('button', { name: 'Mover a…' }).click();
+    await page.getByLabel('Carpeta de destino').selectOption({ label: destination });
+    await page.getByRole('button', { name: 'Confirmar' }).click();
 }
 
 test.describe('Recursos de la marca', { tag: '@responsive' }, () => {
@@ -92,24 +108,26 @@ test.describe('Recursos de la marca', { tag: '@responsive' }, () => {
             mimeType: 'image/png',
             buffer: readFileSync('tests/Fixtures/images/astronaut.png'),
         });
-        await expect(page.getByRole('status').filter({ hasText: 'Conflicto de prueba' })).toBeVisible();
-        await page.getByRole('button', { name: 'Reintentar' }).click();
+        const uploads = page.getByRole('region', { name: 'Estado de las subidas' });
+        await expect(uploads.getByRole('listitem')).toContainText('Conflicto de prueba');
+        await expect(uploads.getByRole('status')).toContainText('1 con error');
+        await uploads.getByRole('button', { name: 'Reintentar' }).click();
         const files = page.getByRole('list', { name: 'Archivos' });
         await expect(files).toContainText('Cartel.png');
         expect(puts).toBe(1);
-        await files.getByRole('button', { name: 'Renombrar' }).click();
+        await (await detail(page, 'Cartel.png')).getByRole('button', { name: 'Renombrar' }).click();
         await page.getByLabel('Nombre', { exact: true }).fill('Campaña.png');
         await page.getByRole('button', { name: 'Guardar' }).click();
+        const panel = page.getByRole('dialog', { name: 'Campaña.png', exact: true });
+        await expect(panel.getByRole('status').filter({ hasText: 'Archivo renombrado.' })).toBeVisible();
         await expect(files).toContainText('Campaña.png');
-        const move = files.getByRole('button', { name: 'Mover a…' });
-        await move.press('Enter');
+        await panel.getByRole('button', { name: 'Mover a…' }).press('Enter');
         await page.getByLabel('Carpeta de destino').selectOption({ label: 'Raíz de la marca / Destino' });
         await page.getByRole('button', { name: 'Guardar' }).click();
-        await expect(move).toBeFocused();
+        // El diálogo sigue abierto con el motivo y el destino elegido: basta con volver a guardar.
+        const mover = page.getByRole('dialog', { name: 'Mover archivo a…' });
+        await expect(mover.getByRole('alert')).toContainText('Conflicto de prueba');
         await expect(files).toContainText('Campaña.png');
-        await expect(page.getByRole('status').filter({ hasText: 'Conflicto de prueba' })).toBeVisible();
-        await move.click();
-        await page.getByLabel('Carpeta de destino').selectOption({ label: 'Raíz de la marca / Destino' });
         await page.getByRole('button', { name: 'Guardar' }).click();
         await expect(files.getByText('Campaña.png')).toHaveCount(0);
         await page.getByRole('treeitem', { name: 'Destino', exact: true }).click();
@@ -117,8 +135,72 @@ test.describe('Recursos de la marca', { tag: '@responsive' }, () => {
         await expectNoOverflow(page);
     });
 
+    test('volver atrás enseña lo subido, «Recursos» avisa con una subida en curso y el foco vuelve al menú', async ({ page, isMobile }) => {
+        const image = (name: string) => ({ name, mimeType: 'image/png', buffer: readFileSync('tests/Fixtures/images/astronaut.png') });
+        const files = page.getByRole('list', { name: 'Archivos', exact: true });
+        await page.goto(base);
+        await page.getByLabel('Seleccionar archivos').setInputFiles([image('Uno.png'), image('Dos.png')]);
+        await expect(files.getByRole('listitem')).toHaveCount(2);
+        await files.getByRole('button', { name: 'Seleccionar Uno.png' }).click();
+        await page.getByRole('button', { name: 'Usar en publicación' }).click();
+        await page.waitForURL(/posts\/create/);
+        await expect(postMediaSection(page)).toContainText('Uno.png');
+        await page.goBack();
+        await expect(files.getByRole('listitem')).toHaveCount(2);
+
+        if (!isMobile) {
+            const actions = files.getByRole('button', { name: 'Acciones de Uno.png' });
+            await files.getByRole('button', { name: 'Seleccionar Uno.png' }).click();
+            await actions.click();
+            await page.keyboard.press('Tab');
+            await page.keyboard.press('Escape');
+            await expect(actions).toBeFocused();
+            await expect(actions).toHaveAttribute('aria-expanded', 'false');
+            await expect(files.getByRole('button', { name: 'Seleccionar Uno.png' })).toHaveAttribute('aria-pressed', 'true');
+            await actions.click();
+            await files.getByRole('listitem').filter({ hasText: 'Uno.png' }).getByRole('button', { name: 'Quitar de esta marca' }).click();
+            await page.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click();
+            await expect(actions).toBeFocused();
+        }
+
+        await page.route('**/media/*/upload', () => {}); // la transferencia no termina
+        await page.getByLabel('Seleccionar archivos').setInputFiles(image('Tres.png'));
+        const uploads = page.getByRole('region', { name: 'Estado de las subidas' });
+        await expect(uploads).toContainText('Tres.png');
+        // Con el menú de la marca plegado en el móvil, el enlace se activa desde el teclado: es la misma visita.
+        await page.locator(`nav a[href$="${base}"]`).filter({ hasText: 'Recursos' }).last().dispatchEvent('click');
+        const guard = page.getByTestId('unsaved-guard');
+        await expect(guard).toContainText('Hay archivos subiendo');
+        await expectNoOverflow(page);
+        await guard.getByRole('button', { name: 'Seguir editando' }).click();
+        await expect(uploads).toContainText('Tres.png');
+    });
+
+    test('un archivo se añade a otra marca y sigue en la actual', async ({ page }, info) => {
+        const other = seedComposerBrand(e2eUser(info.project.name).email, 'segunda-' + stamp());
+        await page.goto(base);
+        await page.getByLabel('Seleccionar archivos').setInputFiles({
+            name: 'Logotipo.png',
+            mimeType: 'image/png',
+            buffer: readFileSync('tests/Fixtures/images/astronaut.png'),
+        });
+        const files = page.getByRole('list', { name: 'Archivos', exact: true });
+        const panel = await detail(page, 'Logotipo.png');
+        await panel.getByRole('button', { name: 'Añadir a otra marca' }).click();
+        const dialog = page.getByRole('dialog', { name: 'Añadir a otra marca' });
+        await dialog.getByLabel('Marca').selectOption(other.id);
+        await expectNoOverflow(page);
+        await dialog.getByRole('button', { name: 'Confirmar' }).click();
+        await expect(panel.getByRole('status').filter({ hasText: '1 archivo añadido a' })).toBeVisible();
+        await panel.getByRole('button', { name: 'Cerrar' }).click();
+        await expect(files).toContainText('Logotipo.png');
+        await page.goto('/brands/' + other.id + '/resources');
+        await expect(files).toContainText('Logotipo.png');
+    });
+
     test('soltar archivos sobre una carpeta y mover por arrastre en tema oscuro y movimiento reducido', async ({
         page,
+        isMobile,
     }) => {
         await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
         await page.goto(base);
@@ -134,18 +216,19 @@ test.describe('Recursos de la marca', { tag: '@responsive' }, () => {
         }, bytes);
         await destination.dispatchEvent('drop', { dataTransfer: files });
         await files.dispose();
-        await expect(page.getByRole('list', { name: 'Subidas' }).getByText('listo', { exact: true })).toHaveCount(2);
+        await expect(page.getByRole('list', { name: 'Subidas' }).getByText('Listo', { exact: true })).toHaveCount(2);
         await destination.getByText('Carteles', { exact: true }).click();
         const entries = page.getByRole('list', { name: 'Archivos' });
         await expect(entries.getByRole('listitem')).toHaveCount(2);
-        await entries
-            .getByRole('listitem')
-            .filter({ hasText: 'Portada.png' })
-            .dragTo(
-                page
-                    .getByRole('treeitem', { name: 'Raíz de la marca', exact: true })
-                    .getByText('Raíz de la marca', { exact: true }),
-            );
+        await move(
+            page,
+            entries.getByRole('listitem').filter({ hasText: 'Portada.png' }),
+            page
+                .getByRole('treeitem', { name: 'Raíz de la marca', exact: true })
+                .getByText('Raíz de la marca', { exact: true }),
+            'Raíz de la marca',
+            isMobile,
+        );
         await expect(entries.getByRole('listitem')).toHaveCount(1);
         await page
             .getByRole('treeitem', { name: 'Raíz de la marca', exact: true })
@@ -231,7 +314,7 @@ test.describe('Recursos de la marca', { tag: '@responsive' }, () => {
             const files = page.getByRole('list', { name: 'Archivos' });
             await expect(files.getByRole('listitem')).toHaveCount(1);
             await expect(files.getByRole('listitem')).toContainText(name);
-            const open = files.getByRole('button', { name: 'Ver detalle' });
+            const open = files.getByRole('button', { name, exact: true });
             await open.click();
             const panel = page.getByRole('dialog', { name });
             await expect(panel.locator(tag + '[controls]')).toBeVisible();
@@ -272,19 +355,19 @@ test.describe('Recursos de la marca', { tag: '@responsive' }, () => {
         await expect(page.getByLabel('Orden', { exact: true })).toHaveValue('recent');
         await page.getByLabel('Tipo', { exact: true }).selectOption('image');
         await page.getByText('Más filtros', { exact: true }).click();
-        for (const label of ['Desde', 'Hasta', 'Tamaño mínimo (bytes)', 'Tamaño máximo (bytes)']) {
+        for (const label of ['Desde', 'Hasta', 'Tamaño mínimo (MB)', 'Tamaño máximo (MB)']) {
             await expect(page.getByLabel(label, { exact: true })).toBeVisible();
         }
         await page.getByLabel('Sin usar', { exact: true }).check();
         const files = page.getByRole('list', { name: 'Archivos' });
         await expect(files.getByRole('listitem')).toHaveCount(1);
         await expect(files).toContainText('Bosque');
-        await page.getByLabel('Origen: exportación', { exact: true }).check();
+        await page.getByLabel('Exportado del Estudio', { exact: true }).check();
         await expect(page.getByRole('heading', { name: 'No hay coincidencias' })).toBeVisible();
         await page.getByRole('button', { name: 'Mostrar todos los archivos' }).click();
         await expect(page.getByLabel('Tipo', { exact: true })).toHaveValue('');
         await expect(page.getByLabel('Sin usar', { exact: true })).not.toBeChecked();
-        await expect(page.getByLabel('Origen: exportación', { exact: true })).not.toBeChecked();
+        await expect(page.getByLabel('Exportado del Estudio', { exact: true })).not.toBeChecked();
         await expect(files.getByRole('listitem')).toHaveCount(4);
         await expectNoOverflow(page);
     });
@@ -309,23 +392,24 @@ test.describe('Recursos de la marca', { tag: '@responsive' }, () => {
         await select.press('Control+a');
         await select.press('Meta+Backspace');
         await page.getByRole('dialog').getByRole('button', { name: 'Confirmar' }).click();
-        await expect(page.getByRole('status').filter({ hasText: '3 completados' })).toContainText('diseño');
+        await expect(page.getByRole('status').filter({ hasText: '3 archivos quitados.' })).toBeVisible();
+        await expect(page.getByRole('alert').filter({ hasText: '1 archivo no ha cambiado:' })).toBeAttached();
+        await expect(page.getByRole('list', { name: 'Archivos sin cambiar' })).toContainText('diseño');
         await expect(select).toBeFocused();
         await select.press('F2');
         const rename = page.getByRole('dialog').getByLabel('Nombre');
         await rename.press('Control+a');
         await expect(rename).toHaveValue('Alba');
         await rename.press('Escape');
-        await page.getByRole('button', { name: 'Ver detalle' }).click();
-        const detail = page.getByRole('dialog', { name: 'Alba' });
-        await expect(detail.getByRole('listitem').filter({ hasText: 'Diseño' })).toContainText('Alba');
+        const panel = await detail(page, 'Alba');
+        await expect(panel.getByRole('listitem').filter({ hasText: 'Diseño' })).toContainText('Alba');
         await page.route('**/resources/batch', (r) =>
             r.fulfill({ status: 503, json: { message: 'Servicio temporalmente no disponible' } }),
         );
-        await detail.getByRole('button', { name: 'Usar en publicación' }).click();
-        await expect(detail.getByRole('status')).toContainText('Servicio temporalmente no disponible');
-        await expect.poll(() => detail.evaluate((el) => el.contains(document.activeElement))).toBe(true);
-        await detail.getByRole('button', { name: 'Crear diseño con esta imagen' }).click();
+        await panel.getByRole('button', { name: 'Usar en publicación' }).click();
+        await expect(panel.getByRole('alert')).toContainText('Servicio temporalmente no disponible');
+        await expect.poll(() => panel.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+        await panel.getByRole('button', { name: 'Crear diseño con esta imagen' }).click();
         await expect(page).toHaveURL(/\/studio\/designs\/[^/?]+/);
     });
 
@@ -339,6 +423,31 @@ test.describe('Recursos de la marca', { tag: '@responsive' }, () => {
         const attachments = postMediaSection(page);
         await expect(attachments.getByRole('listitem').nth(0)).toContainText('Bosque');
         await expect(attachments.getByRole('listitem').nth(1)).toContainText('Alba');
+        await expectNoOverflow(page);
+    });
+
+    test('mueve la selección entera, busca en toda la marca y conserva el filtro al recargar', async ({ page, isMobile }) => {
+        seedResources();
+        await page.goto(base);
+        await folder(page, 'Campañas');
+        const files = page.getByRole('list', { name: 'Archivos', exact: true });
+        for (const name of ['Alba', 'Bosque']) await page.getByRole('button', { name: 'Seleccionar ' + name, exact: true }).click();
+        const destination = page.getByRole('list', { name: 'Subcarpetas' }).getByRole('button', { name: /^Campañas/ });
+        await move(page, files.getByRole('listitem').filter({ hasText: 'Alba' }), destination, 'Raíz de la marca / Campañas', isMobile);
+        await expect(page.getByRole('status').filter({ hasText: '2 archivos movidos.' })).toBeVisible();
+        await expect(files.getByRole('listitem')).toHaveCount(2);
+        await expect(destination).toContainText('2 archivos');
+        await destination.click();
+        await expect(files.getByRole('listitem')).toHaveCount(2);
+        await page.getByRole('searchbox').fill('a');
+        await expect(page.getByRole('heading', { name: 'Resultados en toda la marca' })).toBeVisible();
+        await expect(files.getByRole('listitem')).toHaveCount(3);
+        await page.getByRole('button', { name: 'Solo en Campañas' }).click();
+        await expect(files.getByRole('listitem')).toHaveCount(1);
+        await expect(page).toHaveURL(/folder_id=.*search=a|search=a.*folder_id=/);
+        await page.reload();
+        await expect(page.getByRole('searchbox')).toHaveValue('a');
+        await expect(files.getByRole('listitem')).toHaveCount(1);
         await expectNoOverflow(page);
     });
 
@@ -389,17 +498,18 @@ test.describe('Recursos de la marca', { tag: '@responsive' }, () => {
             await picker.getByLabel(context === 'Estudio' ? 'Subir recursos de marca' : 'Subir archivos a la carpeta').setInputFiles({
                 name: 'Cartel-Z.png', mimeType: 'image/png', buffer: readFileSync('tests/Fixtures/images/astronaut.png'),
             });
-            await expect(picker.getByRole('list', { name: 'Subidas' })).toContainText('listo');
+            await expect(picker.getByRole('list', { name: 'Subidas' })).toContainText('Listo');
             await picker.getByLabel('Orden', { exact: true }).selectOption('name');
             const searched = page.waitForResponse(r => r.url().includes('search=Cartel') && r.ok());
             await picker.getByRole('searchbox').fill('Cartel');
             await searched;
-            const choose = picker.getByRole('button', { name: 'Añadir Cartel-Z.png', exact: true });
+            const choose = picker.getByRole('button', { name: (context === 'compositor' ? 'Seleccionar' : 'Añadir') + ' Cartel-Z.png', exact: true });
             await expect(choose).toHaveCount(0);
             await picker.getByRole('button', { name: 'Cargar más' }).press('Enter');
             await expect(choose).toBeVisible();
             await expectNoOverflow(page);
             await choose.press('Enter');
+            if (context === 'compositor') await picker.getByRole('button', { name: 'Añadir 1 archivo', exact: true }).press('Enter');
             if (opener) await expect(opener).toBeFocused();
             if (context === 'compositor') await expect(postMediaSection(page)).toContainText('Cartel-Z.png');
             if (context === 'Identidad') await expect(page.getByRole('group', { name: 'Logotipos de marca' })).toContainText('Cartel-Z.png');
@@ -450,10 +560,7 @@ test.describe('Recursos de la marca', { tag: '@responsive' }, () => {
         await page.goto(base);
         const files = page.getByRole('list', { name: 'Archivos' }).getByRole('listitem');
         await expect(files).toHaveCount(50);
-        await files.last().evaluate((el) => {
-            const viewport = el.closest('ul')!.parentElement!;
-            viewport.scrollTop = viewport.scrollHeight;
-        });
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
         await expect(files).toHaveCount(100);
         await page.goto('/brands/' + brand + '/posts/create');
         await page.getByRole('button', { name: 'Añadir archivos', exact: true }).click();

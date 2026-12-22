@@ -76,12 +76,14 @@ test('manejador real: una respuesta mayor que el tope se corta y da un error cla
     Http::allowStrayRequests(); // este test habla con un servidor HTTP local (127.0.0.1) a proposito
     app()->instance(UrlGuard::class, new MastodonLoopbackGuard($GLOBALS['mastodon_loopback']['port']));
     config(['social.mastodon.max_response_bytes' => 100_000]);
-    $before = memory_get_peak_usage(true);
+    // Memoria usada, no la reservada en bloques de 2 MB: esa depende de las pruebas anteriores del proceso.
+    memory_reset_peak_usage();
+    $before = memory_get_usage();
 
     expect(fn () => app(MastodonClient::class)->instance('https://mastodon.example'))->toThrow(MastodonException::class, 'demasiado grande');
 
     // Se corto cerca del tope: no se descargaron los 8 MB en memoria.
-    expect(memory_get_peak_usage(true) - $before)->toBeLessThan(4 * 1024 * 1024);
+    expect(memory_get_peak_usage() - $before)->toBeLessThan(4 * 1024 * 1024);
 });
 
 test('manejador real: una respuesta pequena sigue funcionando', function () {

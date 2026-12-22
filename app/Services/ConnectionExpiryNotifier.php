@@ -66,6 +66,7 @@ class ConnectionExpiryNotifier
         try {
             $account->user->notify(new ConnectionExpiring($account, ConnectionExpiry::message($account, $deadline['reason']), $deadline['at']->copy()->setTimezone($this->timezone($account))->locale('es')->isoFormat('D [de] MMMM [de] YYYY')));
         } catch (Throwable $e) {
+            report($e);
             Log::error('social.expiry_notification_failed', ['account_id' => $account->id, 'exception' => $e::class]);
 
             return false;

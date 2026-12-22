@@ -7,16 +7,15 @@ use App\Models\Studio\StudioAiJob;
 use App\Models\User;
 use App\Services\BrandService;
 use App\Services\Studio\StudioAi;
+use App\Support\DailyQuota;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
-    Cache::flush();
     Http::preventStrayRequests();
     Queue::fake();
     Storage::fake('local');
@@ -124,7 +123,7 @@ test('texto e imágenes de distintos proveedores comparten saldo y conservan el 
 test('la cuota conserva reservas anteriores, fallos ambiguos, reembolsos y el máximo global de texto', function () {
     config(['social.ai.shared_daily_limit' => 4, 'social.ai.global_daily_limit' => 1]);
     $day = now('UTC')->toDateString();
-    Cache::put('ai:'.$this->user->id.':'.$day, 1, now()->addHour());
+    DailyQuota::add('ai:'.$this->user->id, $day, 1);
     $legacy = ['user_id' => $this->user->id, 'brand_id' => $this->brand->id, 'kind' => 'generate',
         'provider' => 'openai', 'model' => 'legacy', 'prompt' => 'Anterior', 'count' => 1,
         'status' => 'failed', 'fingerprint' => str_repeat('a', 64)];
@@ -136,9 +135,9 @@ test('la cuota conserva reservas anteriores, fallos ambiguos, reembolsos y el m�
     $this->getJson(route('ai.status'))->assertOk()->assertJsonPath('remaining', 2);
     Http::fake(['api.anthropic.com/*' => Http::sequence()->push([], 529)->pushFailedConnection()]);
     $this->postJson(route('ai.suggest'), ['brief' => 'Reembolsable'])->assertUnprocessable()->assertJsonPath('remaining', 2);
-    expect((int) Cache::get('ai:global:'.$day))->toBe(0);
+    expect(DailyQuota::used('ai:global', $day))->toBe(0);
     $this->postJson(route('ai.suggest'), ['brief' => 'Resultado incierto'])->assertUnprocessable()->assertJsonPath('remaining', 1);
-    expect((int) Cache::get('ai:global:'.$day))->toBe(1);
+    expect(DailyQuota::used('ai:global', $day))->toBe(1);
     $this->postJson(route('ai.suggest'), ['brief' => 'Tope global'])->assertUnprocessable()->assertJsonPath('remaining', 1);
     $this->postJson($this->studio.'/ai-jobs', ['provider' => 'google', 'kind' => 'generate', 'prompt' => 'Una planta'])->assertAccepted();
     $this->getJson($this->studio.'/ai')->assertOk()->assertJsonPath('quota.remaining', 0);

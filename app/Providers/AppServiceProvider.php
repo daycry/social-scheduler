@@ -61,6 +61,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\ValidationException;
 use Laravel\Passkeys\Events\PasskeyDeleted;
 use Laravel\Passkeys\Events\PasskeyRegistered;
 use Laravel\Passkeys\Events\PasskeyVerified;
@@ -248,6 +249,16 @@ class AppServiceProvider extends ServiceProvider
             ->by('mcp-oauth-register:'.self::ipKey($request->ip())));
         RateLimiter::for('two-factor-manage', fn (Request $request) => Limit::perMinute((int) config('rate_limits.two_factor_manage'))
             ->by('2fa-manage:'.($request->user()?->id ?? $request->ip())));
+        // Un contador por ruta. El aviso sale como error del correo en el propio formulario (429 en JSON).
+        RateLimiter::for('guest-auth', function (Request $request) {
+            $route = $request->route()?->uri();
+            $blocked = function (Request $request, array $headers): never {
+                $seconds = (int) ($headers['Retry-After'] ?? 60);
+                throw ValidationException::withMessages(['email' => trans('auth.throttle', ['seconds' => $seconds, 'minutes' => (int) ceil($seconds / 60)])])->status(429);
+            };
+
+            return Limit::perMinute((int) config('rate_limits.guest_auth'))->by("guest-auth:{$route}:".self::ipKey($request->ip()))->response($blocked);
+        });
 
         // Los límites que ya tienen configuración de dominio conservan sus claves y variables de entorno.
         RateLimiter::for('giphy', fn (Request $request) => Limit::perMinute((int) config('social.giphy.per_user_per_minute', 20))

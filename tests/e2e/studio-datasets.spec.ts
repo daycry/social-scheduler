@@ -7,7 +7,7 @@ import downloadObserver from './isolated/datasets/download-observer.cjs';
 import osEnvironment from './isolated/datasets/os-environment.cjs';
 import { environment, runRoot } from './isolated/runtime';
 import isolation from './isolated/datasets/isolation.cjs';
-import { artisan, cleanComposerBrands, e2eUser, expectNoOverflow, loginAs, stamp } from './helpers';
+import { animationsDone, artisan, cleanComposerBrands, e2eUser, expectNoOverflow, loginAs, stamp } from './helpers';
 
 osEnvironment.applyTo(environment);
 
@@ -68,6 +68,10 @@ async function draft(page: Page, d: Locator, info: TestInfo, name: string) { con
 async function close(page: Page, discard = false) { await dialog(page).getByRole('button', { name: /^Cerrar tablas de datos/ }).click(); if (discard) await page.getByRole('alertdialog').getByRole('button', { name: 'Descartar cambios', exact: true }).click(); await expect(dialog(page)).not.toBeVisible(); }
 async function capture(page: Page, info: TestInfo, name: string) { await expectNoOverflow(page); await page.screenshot({ path: info.outputPath(name), fullPage: true }); }
 async function auditDialog(page: Page, info: TestInfo) {
+    // Pulsar «Descargar tabla» deja el diálogo desplazado y la cabecera fija puede tapar a medias «Nombre de la tabla»: axe no puede medir una
+    // etiqueta tapada y la da por incompleta (bgOverlap). Depende de la altura del texto de cada sistema; arriba del todo no hay nada tapado.
+    await dialog(page).locator(':scope > div').evaluate(element => element.scrollTo({ top: 0, behavior: 'instant' }));
+    await animationsDone(page);
     const result = await new AxeBuilder({ page }).include('dialog[aria-label="Tablas de datos de marca"]').analyze();
     fs.writeFileSync(info.outputPath('axe-dialog.json'), JSON.stringify(result, null, 2));
     expect(result.violations, 'Real axe dialog violations, including labels/roles/contrast').toEqual([]);

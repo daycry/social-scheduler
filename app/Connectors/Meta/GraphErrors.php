@@ -3,8 +3,7 @@
 namespace App\Connectors\Meta;
 
 /**
- * Tablas de clasificacion de errores de Graph que comparten GraphClient (Facebook e Instagram) y ThreadsClient. Solo los codigos de
- * credencial y de limite de uso; los subcodigos de Instagram se quedan en GraphClient.
+ * Tablas de clasificacion de errores de Graph que comparten GraphClient (Facebook e Instagram) y ThreadsClient. Los subcodigos de Instagram se quedan en GraphClient.
  */
 final class GraphErrors
 {
@@ -25,5 +24,17 @@ final class GraphErrors
     public static function isRateLimit(int $code): bool
     {
         return in_array($code, self::RATE_LIMIT_CODES, true);
+    }
+
+    /** Falta un permiso o la capacidad de la app (3, 10, 200, 299); Graph a veces solo lo dice en el texto. */
+    public static function isPermission(int $code, string $message): bool
+    {
+        return in_array($code, [3, 10, 200, 299], true) || str_starts_with($message, '(#10)') || str_starts_with($message, '(#200)');
+    }
+
+    /** Fallo interno o servicio no disponible: pasajero. */
+    public static function isUnavailable(int $code): bool
+    {
+        return in_array($code, [1, 2], true);
     }
 }

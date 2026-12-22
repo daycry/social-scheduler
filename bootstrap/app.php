@@ -6,6 +6,7 @@ use App\Http\Controllers\HealthController;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LimitStudioDatasetPayload;
 use App\Http\Middleware\McpGuard;
+use App\Http\Middleware\RequireVerifiedEmail;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\TrustProxiesFromConfig;
 use App\Services\Studio\StudioAudioProbeUnavailable;
@@ -13,6 +14,7 @@ use App\Support\CrossUserAccessLogger;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Foundation\Http\Middleware\TrimStrings;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Middleware\TrustProxies;
@@ -36,7 +38,6 @@ return Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->prepend(LimitStudioDatasetPayload::class);
         // Design documents are typed data: whitespace and empty text/strokes carry visual meaning.
         $studioJson = static fn (Request $request): bool => $request->isJson()
             && ($request->is('studio*', 'brands/*/studio*', 'api/v1/*')
@@ -50,10 +51,14 @@ return Application::configure(basePath: dirname(__DIR__))
         // Baja one-click de informes y del resumen semanal (RFC 8058): el cliente de correo no tiene token CSRF; la firma de la URL protege la peticion.
         $middleware->validateCsrfTokens(except: ['report-schedules/*/unsubscribe', 'digest/*/unsubscribe']);
 
+        // Cada petición web compara la contraseña con la de la sesión: al cambiarla, las demás sesiones y sus «Recordarme» se cierran.
+        $middleware->authenticateSessions();
         $middleware->web(append: [
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
         ]);
+
+        $middleware->alias(['verified.api' => RequireVerifiedEmail::class]);
 
         // Detras de un proxy TLS (ngrok) route() generaria http:// y el redirect_uri de OAuth no
         // coincidiria. Los proxies salen de config('app.trusted_proxies') (TRUSTED_PROXIES) en cada
@@ -62,8 +67,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // Solo se aceptan peticiones dirigidas al host de APP_URL (y subdominios): un Host o
         // X-Forwarded-Host falso no puede envenenar URLs absolutas (p. ej. el enlace de reset).
         $middleware->trustHosts();
-        // /mcp: Origin + limite por IP + log de 401, antes de la autenticacion (ver McpGuard).
-        $middleware->append([SecurityHeaders::class, McpGuard::class]);
+        // /mcp: Origin + limite por IP + log de 401, antes de la autenticacion (ver McpGuard). El cuerpo se lee despues, acotado, y siempre
+        // antes de TrimStrings, el primero que consulta la entrada.
+        $middleware->insertBefore(TrimStrings::class, [SecurityHeaders::class, McpGuard::class, LimitStudioDatasetPayload::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // La web y la API reciben el mismo 404 de un recurso inexistente.

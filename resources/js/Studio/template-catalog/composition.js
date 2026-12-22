@@ -1,5 +1,7 @@
 import { newElement } from '../document.js';
+import { studioFontLibraryFamily } from '../font-library.js';
 
+const bold = 800;
 const placeholder = '#000000';
 const readable = 4.5;
 const visible = 2;
@@ -106,6 +108,9 @@ export function composition(document, family, motion, nextId) {
                 const height = Math.ceil(fontSize * 1.13 * (1 + (lines - 1) * lineHeight)) + 4;
                 const animation = motion && entrances[name];
                 const font = { family: family.fonts[role], weight: fontWeight, size: fontSize };
+                // Los titulares de un solo grosor ya pesan mucho: su equivalente en la fuente de la marca es una negrita.
+                const single = role === 'display' && studioFontLibraryFamily(font.family).weights.length === 1;
+                const wanted = single ? bold : fontWeight;
                 const base = typeof color === 'string' ? { color } : color;
                 add(
                     'text',
@@ -119,7 +124,7 @@ export function composition(document, family, motion, nextId) {
                         fontWeight,
                         lineHeight,
                         ...props,
-                        theme: { font: { role, ...font, value: font } },
+                        theme: { font: { role, ...font, weight: wanted, value: font } },
                         ...(animation && {
                             animation: {
                                 in: { type: animation[0], delay: animation[1], duration: 0.55, easing: 'ease_out' },

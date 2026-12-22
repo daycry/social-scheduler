@@ -9,7 +9,7 @@ defineProps({
     draggedOver: String,
     movable: Boolean,
 });
-const emit = defineEmits(['select', 'focusNode', 'toggle', 'dropNode', 'overNode', 'dragNode']);
+const emit = defineEmits(['select', 'focusNode', 'toggle', 'dropNode', 'overNode', 'dragNode', 'dragEnd']);
 </script>
 <template>
     <li
@@ -24,7 +24,7 @@ const emit = defineEmits(['select', 'focusNode', 'toggle', 'dropNode', 'overNode
         :data-node="node.id"
         class="min-w-0 rounded focus-visible:outline-accent"
         @focus.self="emit('focusNode', node.id)"
-        @dragover.prevent.stop="emit('overNode', node.id)"
+        @dragover.stop="emit('overNode', $event, node.id)"
         @drop.prevent.stop="emit('dropNode', $event, node.id)"
     >
         <div
@@ -36,6 +36,7 @@ const emit = defineEmits(['select', 'focusNode', 'toggle', 'dropNode', 'overNode
             "
             :draggable="movable && !['root', 'unclassified'].includes(node.id)"
             @dragstart.stop="emit('dragNode', $event, node)"
+            @dragend="emit('dragEnd')"
             @click.stop="emit('select', node.id)"
         >
             <span
@@ -46,7 +47,10 @@ const emit = defineEmits(['select', 'focusNode', 'toggle', 'dropNode', 'overNode
                 >{{ expanded.has(node.id) ? '▾' : '▸' }}</span
             >
             <span v-else aria-hidden="true" class="w-4 shrink-0"></span>
-            <span class="min-w-0 break-words py-1">{{ node.name }}</span>
+            <span class="min-w-0 flex-1 break-words py-1">{{ node.name }}</span>
+            <span v-if="node.files" aria-hidden="true" class="shrink-0 px-1 text-xs text-foreground-muted">{{
+                node.files
+            }}</span>
         </div>
         <ul
             v-if="expanded.has(node.id) && nodes.some((item) => item.parent === node.id)"
@@ -66,8 +70,9 @@ const emit = defineEmits(['select', 'focusNode', 'toggle', 'dropNode', 'overNode
                 @focus-node="(id) => emit('focusNode', id)"
                 @toggle="(id) => emit('toggle', id)"
                 @drop-node="(event, id) => emit('dropNode', event, id)"
-                @over-node="(id) => emit('overNode', id)"
+                @over-node="(event, id) => emit('overNode', event, id)"
                 @drag-node="(event, item) => emit('dragNode', event, item)"
+                @drag-end="emit('dragEnd')"
             />
         </ul>
     </li>

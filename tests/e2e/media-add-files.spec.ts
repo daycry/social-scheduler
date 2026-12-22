@@ -69,7 +69,8 @@ test.describe('Añadir archivos a una publicación', { tag: '@responsive' }, () 
         await sources(page).click();
         await choose.click();
         await expect(picker.getByRole('button', { name: 'portada.png, ya añadido' })).toBeDisabled();
-        await picker.getByRole('button', { name: 'Añadir cartel.png', exact: true }).click();
+        await picker.getByRole('button', { name: 'Seleccionar cartel.png', exact: true }).click();
+        await picker.getByRole('button', { name: 'Añadir 1 archivo', exact: true }).click();
         await expect(choose).toBeFocused();
         const rows = postMediaSection(page).getByRole('listitem');
         await expect(rows).toHaveCount(2);
@@ -149,7 +150,8 @@ test.describe('Añadir archivos a una publicación', { tag: '@responsive' }, () 
         expect(posterId).toBeTruthy();
         const posterUrl = `/media/${posterId}/thumbnail`;
         await expectNoOverflow(page);
-        await card.getByRole('button', { name: 'Añadir clip.mp4' }).press('Enter');
+        await card.getByRole('button', { name: 'Seleccionar clip.mp4' }).press('Enter');
+        await picker.getByRole('button', { name: 'Añadir 1 archivo', exact: true }).press('Enter');
         await expect(choose).toBeFocused();
         const attached = postMediaSection(page).getByRole('listitem').filter({ hasText: 'clip.mp4' });
         await expect(attached.locator('img')).toHaveAttribute('src', posterUrl);

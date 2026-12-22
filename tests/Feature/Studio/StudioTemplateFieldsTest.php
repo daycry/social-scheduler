@@ -4,6 +4,7 @@ use App\Models\Brand;
 use App\Models\User;
 use App\Services\Studio\StudioTemplateFields;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
 
 uses(RefreshDatabase::class);
 
@@ -45,4 +46,16 @@ test('usar la plantilla rellena textos y celdas con tildes y espacios, y avisa d
 
     $this->postJson(route('studio.designs.instantiate', $template['id']), ['revision' => 1, 'fields' => ['precio' => str_repeat('9', 501)] + $fields])
         ->assertUnprocessable()->assertJsonValidationErrors('fields');
+});
+
+test('los nombres de campo se comparan en NFC, venga la tilde junta o separada', function () {
+    $decomposed = Normalizer::normalize('año', Normalizer::FORM_D);
+    expect($decomposed)->not->toBe('año');
+    $document = studioFieldsDocument(['{{'.$decomposed.'}}', '{{año}}']);
+    $texts = fn (array $values): array => array_column(StudioTemplateFields::substitute($document, $values)['pages'][0]['elements'], 'text');
+
+    expect(StudioTemplateFields::names($document))->toBe(['año'])
+        ->and($texts(['año' => '2027']))->toBe(['2027', '2027'])
+        ->and($texts([$decomposed => '2027']))->toBe(['2027', '2027'])
+        ->and(fn () => $texts(['año' => '2027', $decomposed => '2028']))->toThrow(ValidationException::class);
 });

@@ -40,6 +40,20 @@ export function useDesignActions({ error, busy }) {
         });
     }
 
+    async function releaseTemplate(design) {
+        if (busy.value) return;
+        const confirmed = await ask({
+            title: 'Dejar de ser plantilla',
+            message: `«${design.name}» saldrá de «Tus plantillas» y seguirá en «Mis diseños» con todo su contenido.`,
+            confirmLabel: 'Dejar de ser plantilla',
+        });
+        if (!confirmed) return;
+        await run(async () => {
+            await studioRequest('DELETE', route('studio.designs.template.destroy', design.id));
+            router.reload({ only: ['designs'] });
+        });
+    }
+
     const restore = (design) =>
         run(async () => {
             await studioRequest('POST', route('studio.designs.restore', design.id));
@@ -102,6 +116,7 @@ export function useDesignActions({ error, busy }) {
         moveOpen,
         moveTarget,
         archive,
+        releaseTemplate,
         restore,
         duplicate,
         requestApproval,

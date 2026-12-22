@@ -11,7 +11,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('list_pending_approvals')]
-#[Description('Publicaciones pendientes de aprobacion que puedes decidir: las tuyas y las de las marcas donde eres aprobador invitado.')]
+#[Description('Publicaciones pendientes de aprobación que puedes decidir: las tuyas y las de las marcas donde eres aprobador invitado.')]
 class ListPendingApprovals extends SchedulerTool
 {
     protected function ability(): string

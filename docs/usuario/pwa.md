@@ -20,7 +20,7 @@ Elige qué tipos llegan por push en las preferencias. La cola comprueba de nuevo
 
 ## Configuración del operador y aceptación pendiente
 
-Los ejemplos públicos de entorno declaran PUSH_ENABLED, PUSH_VAPID_SUBJECT, PUSH_VAPID_PUBLIC_KEY, PUSH_VAPID_PRIVATE_KEY, PUSH_QUEUE, PUSH_MAX_DEVICES_PER_USER y PUSH_SETTINGS_PER_MINUTE. No contienen claves operativas. La cola predeterminada es poll y el límite por usuario es 20 dispositivos y 30 escrituras por minuto; ambos son configurables. El subject VAPID debe ser un mailto válido o una URL HTTPS. Las claves deben ser base64url canónicas de P-256 y corresponder entre sí.
+Los ejemplos públicos de entorno declaran PUSH_ENABLED, PUSH_VAPID_SUBJECT, PUSH_VAPID_PUBLIC_KEY, PUSH_VAPID_PRIVATE_KEY, PUSH_MAX_DEVICES_PER_USER y PUSH_SETTINGS_PER_MINUTE. No contienen claves operativas. La cola es notifications y el límite por usuario es 20 dispositivos y 30 escrituras por minuto; ambos son configurables. El subject VAPID debe ser un mailto válido o una URL HTTPS. Las claves deben ser base64url canónicas de P-256 y corresponder entre sí.
 
 La implementación utiliza minishlink/web-push 11 para aes128gcm y VAPID, con el guard HTTPS/IP pública del proyecto, IP fijada y sin proxy ni redirecciones. Los límites HTTP son tres segundos para conectar y diez para la petición; la resolución DNS previa depende del resolver del sistema y no queda limitada por esos tiempos. El job declara veinte segundos de timeout, efectivo en un worker con soporte de señales. La respuesta remota se cierra sin leer ni guardar su contenido.
 
@@ -28,6 +28,6 @@ El guard no distingue públicamente entre una dirección privada y un nombre que
 
 El payload cifrado es mínimo (`{}`); el worker estático fija el título, el cuerpo y el destino. La columna técnica `last_attempted_at` adquiere el lock de escritura SQLite y se revierte al reintentar: no es un historial durable de intentos. La lista muestra la fecha de la última suscripción y del último envío confirmado.
 
-Después de desplegar los listeners, regenera el manifiesto de eventos con `php artisan event:cache` y reinicia los workers según el procedimiento de despliegue. Laravel los descubre por su método handle tipado; no se registran también a mano. Si `PUSH_QUEUE` difiere de `poll`, esa cola requiere su propio worker. Comprueba que el fichero público `/sw.js` responde como JavaScript en el servidor real; las pruebas locales no acreditan la configuración de Hestia/Nginx de producción.
+Después de desplegar los listeners, regenera el manifiesto de eventos con `php artisan event:cache` y reinicia los workers según el procedimiento de despliegue. Laravel los descubre por su método handle tipado; no se registran también a mano. El scheduler atiende la cola `notifications`. Comprueba que el fichero público `/sw.js` responde como JavaScript en el servidor real; las pruebas locales no acreditan la configuración de Hestia/Nginx de producción.
 
 **M-07 sigue a la espera del usuario:** generar y desplegar las claves propias, HTTPS de producción y comprobar instalación, permiso y recepción real en los dispositivos objetivo. Las pruebas locales usan claves EC exclusivamente de fixture, PushSender falso o HTTP simulado con cifrado/firma reales; no acreditan recepción en un dispositivo ni entrega por un proveedor real. Tampoco acreditan un worker nativo en segundo plano.

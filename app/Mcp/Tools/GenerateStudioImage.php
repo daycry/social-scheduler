@@ -33,13 +33,13 @@ class GenerateStudioImage extends SchedulerTool
             'action' => $schema->string()->enum(['status', 'start', 'get'])->required(),
             'kind' => $schema->string()->enum(StudioAi::KINDS)->description('Obligatorio para start'),
             'provider' => $schema->string()->enum(['openai', 'google'])->description('Obligatorio para start; debe estar configurado'),
-            'prompt' => $schema->string()->description('Descripcion (obligatoria en generate y edit)'),
-            'aspect' => $schema->string()->enum(StudioAi::ASPECTS)->description('Proporcion; en outpaint, la de destino'),
+            'prompt' => $schema->string()->description('Descripción (obligatoria en generate y edit)'),
+            'aspect' => $schema->string()->enum(StudioAi::ASPECTS)->description('Proporción; en outpaint, la de destino'),
             'style' => $schema->string()->enum(array_keys(StudioAi::STYLES)),
             'count' => $schema->integer()->min(1)->max(3)->description('Variantes (1-3)'),
             'media_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del recurso multimedia. Imagen de esta marca (edit, outpaint, variation)'),
             'mask' => $schema->object()->description('Zona a editar {x,y,width,height} en fracciones 0-1 de la imagen'),
-            'idempotency_key' => $schema->string()->description('8-64 caracteres [A-Za-z0-9_-]; repetir la peticion devuelve el mismo trabajo'),
+            'idempotency_key' => $schema->string()->description('8-64 caracteres [A-Za-z0-9_-]; repetir la petición devuelve el mismo trabajo'),
             'job_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del trabajo. Trabajo de esta marca, obligatorio para get'),
         ];
     }

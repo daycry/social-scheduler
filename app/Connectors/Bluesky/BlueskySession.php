@@ -40,7 +40,7 @@ class BlueskySession
 
         // CWE-345: el DID de la sesion tiene que ser el que se resolvio. Un PDS propio podria devolver el de otra cuenta y suplantarla.
         if (($session['did'] ?? null) !== $did) {
-            throw new BlueskyException('Bluesky devolvio una sesion que no corresponde a esa cuenta.', 'DidMismatch', 400);
+            throw new BlueskyException('Bluesky devolvió una sesión que no corresponde a esa cuenta.', 'DidMismatch', 400);
         }
 
         return ['did' => $did, 'handle' => $this->verifiedHandle($did, $identifier, (string) ($session['handle'] ?? '')), 'pds' => $pds, 'session' => $session];
@@ -159,7 +159,7 @@ class BlueskySession
 
         $password = (string) $account->credential_secret;
         if ($password === '') {
-            throw new ReconnectRequiredException('La sesion de Bluesky caduco y no hay app password guardada: vuelve a conectar la cuenta.');
+            throw new ReconnectRequiredException('La sesión de Bluesky caducó y no hay app password guardada: vuelve a conectar la cuenta.');
         }
 
         try {
@@ -169,7 +169,7 @@ class BlueskySession
                 throw $e;
             }
 
-            throw new ReconnectRequiredException('Bluesky rechazo la app password (puede haberse revocado): vuelve a conectar la cuenta con una nueva.');
+            throw new ReconnectRequiredException('Bluesky rechazó la app password (puede haberse revocado): vuelve a conectar la cuenta con una nueva.');
         }
     }
 
@@ -178,12 +178,12 @@ class BlueskySession
     {
         $access = (string) ($session['accessJwt'] ?? '');
         if ($access === '') {
-            throw new BlueskyException('Bluesky no devolvio una sesion valida.', 'InvalidSession', 502);
+            throw new BlueskyException('Bluesky no devolvió una sesión válida.', 'InvalidSession', 502);
         }
 
         $expected = (string) ($account->meta['did'] ?? $account->external_id);
         if (isset($session['did']) && $session['did'] !== $expected) {
-            throw new BlueskyException('Bluesky devolvio una sesion que no corresponde a esa cuenta.', 'DidMismatch', 400);
+            throw new BlueskyException('Bluesky devolvió una sesión que no corresponde a esa cuenta.', 'DidMismatch', 400);
         }
 
         return new RefreshResult(
@@ -211,7 +211,7 @@ class BlueskySession
         try {
             return Cache::lock("bsky-session:{$account->id}", 30)->block(10, $callback);
         } catch (LockTimeoutException) {
-            throw new BlueskyException('La sesion de Bluesky esta siendo renovada por otro proceso; se reintentara.', 'SessionLocked', 503);
+            throw new BlueskyException('La sesión de Bluesky está siendo renovada por otro proceso; se reintentará.', 'SessionLocked', 503);
         }
     }
 }

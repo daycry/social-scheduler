@@ -18,7 +18,7 @@ const drain = () => {
 /** Real document thumbnails, with two temporary canvases at most. */
 const render = (document, page, assets, options) => new Promise((resolve, reject) => {
     waiting.push({ resolve, reject, work: async () => {
-        const { exportPage } = await import('./exports.js');
+        const [{ exportPage }] = await Promise.all([import('./exports.js'), import('./font-library-assets.js')]);
         return exportPage(document, page.id, assets, { ...options, format: 'webp', scale: Math.min(4, PREVIEW_SIZE / Math.max(document.width, document.height)), quality: 0.85 });
     } });
     drain();

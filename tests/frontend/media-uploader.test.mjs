@@ -205,21 +205,21 @@ test('a completed import remains attached and can retry the same resource link',
         }),
     );
     const uploaded = t.mock.fn();
+    let finish;
     const dependencies = {
         MediaUploader: {},
         AttachmentResourceStatus: {},
-        GifPicker: {},
-        MediaLibraryPicker: {},
+        useDeferredDialog: () => ({}),
         MediaThumbnail: {},
         OpenStudioImage: {},
         Link: {},
         ref,
-        nextTick,
+        watch,
         onBeforeUnmount() {},
-        useDrivePicker: () => ({}),
-        route: () => '/media/import-id',
-        useComposerContext: () => ({ brand: ref({ id: 'brand' }), resourceLinks: register, onUploaded: uploaded }),
-        requestJson: async () => ({ asset }),
+        MediaImportSources: {},
+        MediaImportStatus: {},
+        useMediaImports: ({ onReady }) => ((finish = onReady), { busy: ref(false) }),
+        useComposerContext: () => ({ brand: ref({ id: 'brand' }), resourceLinks: register, onUploaded: uploaded, importingMedia: ref(false) }),
     };
     const source = readFileSync(
         new URL('../../resources/js/Components/Composer/MediaSection.vue', import.meta.url),
@@ -229,9 +229,9 @@ test('a completed import remains attached and can retry the same resource link',
         .content.replace(/^import .*?;\r?$/gm, '')
         .replace('export default', 'return');
     const component = new Function(...Object.keys(dependencies), script)(...Object.values(dependencies));
-    const section = scope.run(() => component.setup({}, { expose() {} }));
-    section.imports.value.push({ id: asset.id, status: 'pendiente' });
-    await section.poll();
+    scope.run(() => component.setup({}, { expose() {} }));
+    finish(asset);
+    await Promise.resolve();
     assert.equal(uploaded.mock.callCount(), 1);
     assert.deepEqual(uploaded.mock.calls[0].arguments, [asset, null]);
     assert.equal(register.linkFor('brand', asset.id)?.retry, true);

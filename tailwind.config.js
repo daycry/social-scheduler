@@ -51,7 +51,6 @@ const colorTokens = [
     'calendar-event-soft',
     'calendar-event-border',
     'focus',
-    'overlay',
     'overlay-strong',
     'chrome',
     'chrome-panel',

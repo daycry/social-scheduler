@@ -7,6 +7,7 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import { useForm } from '@inertiajs/vue3';
+import { useClipboard } from '@/Composables/useClipboard';
 import { computed, nextTick, ref } from 'vue';
 
 const props = defineProps({
@@ -30,7 +31,7 @@ const disableCodeInput = ref(null);
 const disableRecoveryInput = ref(null);
 const confirmingDisable = ref(false);
 const disableWithRecovery = ref(false);
-const copied = ref('');
+const { copied, failed: copyFailed, copy } = useClipboard();
 
 const qrSrc = computed(() => (props.setup?.qrSvg ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(props.setup.qrSvg) : null));
 
@@ -92,15 +93,6 @@ const disable = () => {
         });
 };
 
-const copy = async (text, what) => {
-    try {
-        await navigator.clipboard.writeText(text);
-        copied.value = what;
-    } catch {
-        copied.value = '';
-    }
-};
-
 const downloadCodes = () => {
     const blob = new Blob([props.recoveryCodes.join('\n') + '\n'], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -158,6 +150,10 @@ const downloadCodes = () => {
             <p class="mt-2 text-sm text-warning-ink" role="status" aria-live="polite">
                 <template v-if="copied === 'codes'">Códigos copiados al portapapeles.</template>
             </p>
+            <p v-if="copyFailed === 'codes'" class="mt-2 text-sm text-danger" role="alert"
+                >No se ha podido copiar: los códigos no están en el portapapeles. Descárgalos o anótalos antes de
+                salir.</p
+            >
         </div>
 
         <!-- Estado: desactivado -->
@@ -197,6 +193,9 @@ const downloadCodes = () => {
                     <p class="mt-1 text-sm text-success-ink" role="status" aria-live="polite">
                         <template v-if="copied === 'secret'">Clave copiada al portapapeles.</template>
                     </p>
+                    <p v-if="copyFailed === 'secret'" class="mt-1 text-sm text-danger" role="alert"
+                        >No se ha podido copiar. Selecciona la clave y cópiala a mano.</p
+                    >
                 </div>
             </template>
             <p v-else-if="twoFactor.setupLocked" class="text-sm text-foreground-secondary" role="status">

@@ -31,7 +31,7 @@ test('invalid periods use the same field and message in web API and MCP', functi
         ->assertUnprocessable()->assertJsonPath("errors.$field.0", $message);
     foreach ([['get_stats', $range], ['get_stats', $period], ['generate_report', $range + ['format' => 'csv']]] as [$tool, $arguments]) {
         [$error, $text] = $this->callTool($key, $tool, $arguments);
-        expect($error)->toBeTrue()->and($text)->toBe("Datos no validos: $field: $message");
+        expect($error)->toBeTrue()->and($text)->toBe("Datos no válidos: $field: $message");
     }
 })->with([
     'reversed' => [['from' => '2026-10-10', 'to' => '2026-10-01'], 'from', 'El periodo es invalido: la fecha final es anterior a la inicial.'],

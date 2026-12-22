@@ -63,6 +63,8 @@ interface ComposerTarget {
     status: string;
     status_label: string;
     error_message: string | null;
+    /** Fallido, pero un envío anterior pudo llegar a la red. */
+    may_be_published: boolean;
     status_note: string | null;
     external_url: string | null;
     first_comment: string | null;

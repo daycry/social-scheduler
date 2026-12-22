@@ -2,10 +2,9 @@
 import { computed, ref } from 'vue';
 import AiSuggest from '@/Components/AiSuggest.vue';
 import AiAdapt from '@/Components/Composer/AiAdapt.vue';
-import EmojiPicker from '@/Components/Composer/EmojiPicker.vue';
-import UtmModal from '@/Components/Composer/UtmModal.vue';
 import SavedTextsMenu from '@/Components/Composer/SavedTextsMenu.vue';
 import HashtagSuggestions from '@/Components/Composer/HashtagSuggestions.vue';
+import { useDeferredDialog } from '@/Composables/useDeferredDialog';
 import { useComposerContext } from '@/Composables/useComposer';
 import { countHashtags } from '@/Composables/textCount';
 
@@ -15,9 +14,9 @@ import { countHashtags } from '@/Composables/textCount';
  */
 const emit = defineEmits(['emoji', 'insert']);
 const { brand, form, editable, selectedNetwork } = useComposerContext();
-const emojiOpen = ref(false);
+const emoji = useDeferredDialog(() => import('@/Components/Composer/EmojiPicker.vue'));
 const emojiButton = ref(null);
-const utmOpen = ref(false);
+const utm = useDeferredDialog(() => import('@/Components/Composer/UtmModal.vue'));
 const utmButton = ref(null);
 const hashtags = computed(() => countHashtags(form.text));
 </script>
@@ -36,15 +35,19 @@ const hashtags = computed(() => countHashtags(form.text));
                 type="button"
                 class="btn btn-secondary"
                 aria-haspopup="dialog"
-                :aria-expanded="emojiOpen"
-                @click="emojiOpen = !emojiOpen"
+                :aria-expanded="emoji.open"
+                @pointerenter="emoji.prepare"
+                @focus="emoji.prepare"
+                @click="emoji.open ? emoji.close() : emoji.show()"
                 ><span aria-hidden="true">🙂 </span>Insertar emoji</button
             >
-            <EmojiPicker
-                :open="emojiOpen"
-                :return-focus-to="emojiButton"
+            <component
+                :is="emoji.component"
+                v-if="emoji.component"
+                :open="emoji.open"
+                :trigger="emojiButton"
                 @pick="(c) => emit('emoji', c)"
-                @close="emojiOpen = false"
+                @close="emoji.close"
             />
         </div>
 
@@ -54,16 +57,20 @@ const hashtags = computed(() => countHashtags(form.text));
                 type="button"
                 class="btn btn-secondary"
                 aria-haspopup="dialog"
-                :aria-expanded="utmOpen"
+                :aria-expanded="utm.open"
                 data-testid="utm-open"
-                @click="utmOpen = true"
+                @pointerenter="utm.prepare"
+                @focus="utm.prepare"
+                @click="utm.show"
                 ><span aria-hidden="true">🔗 </span>Enlace con UTM</button
             >
-            <UtmModal
-                :open="utmOpen"
+            <component
+                :is="utm.component"
+                v-if="utm.component"
+                :open="utm.open"
                 :return-focus-to="utmButton"
                 @insert="(u) => emit('insert', u)"
-                @close="utmOpen = false"
+                @close="utm.close"
             />
         </div>
 

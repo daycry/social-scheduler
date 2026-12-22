@@ -13,6 +13,7 @@ use Tests\Support\McpClient;
 uses(McpClient::class);
 
 beforeEach(function () {
+    config(['queue.studio_connection' => 'sync']);
     Storage::fake('local');
     Storage::fake('exports');
     $this->user = User::factory()->create();

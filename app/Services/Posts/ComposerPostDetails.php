@@ -72,6 +72,7 @@ class ComposerPostDetails
                 'status' => $t->status->value,
                 'status_label' => $t->status->label(),
                 'error_message' => $t->error_message,
+                'may_be_published' => $t->mayBePublished(), // fallido, pero un envio pudo llegar a la red
                 'status_note' => $t->status_note,
                 'external_url' => $t->external_url,
                 // Primer comentario (C-01b) y su estado, independiente del estado de publicacion.

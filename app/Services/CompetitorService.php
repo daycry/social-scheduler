@@ -32,7 +32,7 @@ use InvalidArgumentException;
  */
 class CompetitorService
 {
-    public function __construct(private readonly CompetitorSources $sources, private readonly SocialAccountService $accounts) {}
+    public function __construct(private readonly CompetitorSources $sources, private readonly SocialAccountService $accounts, private readonly CredentialRenewal $renewal) {}
 
     public function source(Network $network): CompetitorSource
     {
@@ -108,7 +108,7 @@ class CompetitorService
             throw new PostValidationException(['brand' => ['La marca no pertenece al usuario.']]);
         }
         if (! $this->sources->has($network)) {
-            throw new PostValidationException(['network' => ["{$network->label()} no admite competidores en esta instalacion."]]);
+            throw new PostValidationException(['network' => ["{$network->label()} no admite competidores en esta instalación."]]);
         }
 
         $source = $this->source($network);
@@ -124,7 +124,7 @@ class CompetitorService
             throw new PostValidationException(['username' => ['Ya sigues a esa cuenta.']]);
         }
         if ((clone $query)->count() >= (int) config('social.competitors.max_per_brand', 10)) {
-            throw new PostValidationException(['username' => ['Has alcanzado el maximo de competidores para esta marca.']]);
+            throw new PostValidationException(['username' => ['Has alcanzado el máximo de competidores para esta marca.']]);
         }
 
         $account = $source->needsAccount() ? $this->queryAccount($user->id, $brand->id, null, $network) : null;
@@ -140,7 +140,8 @@ class CompetitorService
         }
 
         try {
-            $profile = $source->lookup($account, $username);
+            $lookup = fn (): array => $source->lookup($account, $username);
+            $profile = $account ? $this->renewal->attempt($account, $lookup) : $lookup();
         } catch (CompetitorNotFound $e) {
             throw new PostValidationException(['username' => [$e->getMessage()]]);
         } catch (ReconnectRequiredException $e) {
@@ -149,11 +150,11 @@ class CompetitorService
             }
             throw new PostValidationException(['username' => ["Tu cuenta de $label necesita reconectarse."]]);
         } catch (QuotaExceededException) {
-            throw new PostValidationException(['username' => ["La cuota diaria de $label para competidores esta agotada. Se libera pronto; intentalo mas tarde."]]);
+            throw new PostValidationException(['username' => ["La cuota diaria de $label para competidores está agotada. Se libera pronto; inténtalo más tarde."]]);
         } catch (TransientPublishException) {
-            throw new PostValidationException(['username' => ["$label no responde ahora mismo. Intentalo de nuevo en unos minutos."]]);
+            throw new PostValidationException(['username' => ["$label no responde ahora mismo. Inténtalo de nuevo en unos minutos."]]);
         } catch (ConnectorException) {
-            throw new PostValidationException(['username' => ["$label rechazo la consulta. Revisa los permisos de la cuenta conectada."]]);
+            throw new PostValidationException(['username' => ["$label rechazó la consulta. Revisa los permisos de la cuenta conectada."]]);
         }
 
         // El perfil trae el usuario canonico (un canal de YouTube o un handle de Bluesky pueden haberse escrito de otra forma).
@@ -278,18 +279,23 @@ class CompetitorService
             throw new PostValidationException(['username' => ["Has alcanzado el máximo de $perHour actualizaciones por hora. Inténtalo más tarde."]]);
         }
 
+        $account = $this->accountFor($competitor);
+        $refresh = fn (): int => $this->refreshPosts($competitor);
         try {
-            return $this->refreshPosts($competitor);
+            return $account ? $this->renewal->attempt($account, $refresh) : $refresh();
         } catch (CompetitorNotFound $e) {
             throw new PostValidationException(['username' => [$e->getMessage()]]);
         } catch (ReconnectRequiredException $e) {
+            if ($account) {
+                $this->accounts->flagReconnection($account, $e->getMessage());
+            }
             throw new PostValidationException(['username' => ["Tu cuenta de {$competitor->network->label()} necesita reconectarse."]]);
         } catch (QuotaExceededException) {
-            throw new PostValidationException(['username' => ["La cuota diaria de {$competitor->network->label()} para competidores esta agotada. Se libera pronto; intentalo mas tarde."]]);
+            throw new PostValidationException(['username' => ["La cuota diaria de {$competitor->network->label()} para competidores está agotada. Se libera pronto; inténtalo más tarde."]]);
         } catch (TransientPublishException) {
-            throw new PostValidationException(['username' => ["{$competitor->network->label()} no responde ahora mismo. Intentalo de nuevo en unos minutos."]]);
+            throw new PostValidationException(['username' => ["{$competitor->network->label()} no responde ahora mismo. Inténtalo de nuevo en unos minutos."]]);
         } catch (ConnectorException) {
-            throw new PostValidationException(['username' => ["{$competitor->network->label()} rechazo la consulta. Revisa los permisos de la cuenta conectada."]]);
+            throw new PostValidationException(['username' => ["{$competitor->network->label()} rechazó la consulta. Revisa los permisos de la cuenta conectada."]]);
         }
     }
 
@@ -306,7 +312,7 @@ class CompetitorService
             ->whereBetween('posted_at', [$from.' 00:00:00', $to.' 23:59:59'])->get()
             ->sortByDesc(fn (CompetitorPost $p) => $p->interactions() ?? -1)->take(max(1, min(25, $limit)))
             ->map(fn (CompetitorPost $p) => [
-                'id' => $p->id, 'caption' => $p->caption, 'media_type' => $p->media_type, 'permalink' => $p->permalink,
+                'id' => $p->uuid, 'caption' => $p->caption, 'media_type' => $p->media_type, 'permalink' => $p->permalink,
                 'likes' => $p->likes_count, 'comments' => $p->comments_count, 'interactions' => $p->interactions(),
                 'posted_at' => $p->posted_at?->toIso8601String(),
             ])->values()->all();
@@ -332,7 +338,7 @@ class CompetitorService
     {
         $network = ($input['network'] ?? null) === null ? Network::Instagram : Network::tryFrom((string) $input['network']);
         if ($network === null || ! $this->available($network)) {
-            throw new InvalidArgumentException('Red no valida para competidores. Usa una de: '.implode(', ', array_map(fn ($n) => $n->value, $this->networks())).'.');
+            throw new InvalidArgumentException('Red no válida para competidores. Usa una de: '.implode(', ', array_map(fn ($n) => $n->value, $this->networks())).'.');
         }
         $out = $this->comparison($user, $brand, $input['from'] ?? null, $input['to'] ?? null, (string) ($input['sort'] ?? 'followers'), $network);
         $top = is_numeric($input['top_posts'] ?? null) ? max(0, min(10, (int) $input['top_posts'])) : 0;

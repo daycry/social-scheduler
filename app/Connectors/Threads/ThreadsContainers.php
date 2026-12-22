@@ -30,13 +30,13 @@ class ThreadsContainers implements ContainerNetwork
         'FAILED_DOWNLOADING_VIDEO' => 'Threads no pudo descargar el video desde la URL de la media',
         'FAILED_PROCESSING_AUDIO' => 'Threads no pudo procesar el audio del video',
         'FAILED_PROCESSING_VIDEO' => 'Threads no pudo procesar el video',
-        'INVALID_ASPEC_RATIO' => 'la proporcion del video no es admitida',
-        'INVALID_ASPECT_RATIO' => 'la proporcion del video no es admitida',
+        'INVALID_ASPEC_RATIO' => 'la proporción del video no es admitida',
+        'INVALID_ASPECT_RATIO' => 'la proporción del video no es admitida',
         'INVALID_BIT_RATE' => 'la tasa de bits del video no es admitida',
-        'INVALID_DURATION' => 'la duracion del video no es admitida (de mas de 0 s a 5 min)',
+        'INVALID_DURATION' => 'la duración del video no es admitida (de más de 0 s a 5 min)',
         'INVALID_FRAME_RATE' => 'la tasa de fotogramas del video no es admitida (de 23 a 60 fps)',
-        'INVALID_AUDIO_CHANNELS' => 'el numero de canales de audio no es admitido (mono o estereo)',
-        'INVALID_AUDIO_CHANNEL_LAYOUT' => 'la disposicion de canales de audio no es admitida',
+        'INVALID_AUDIO_CHANNELS' => 'el número de canales de audio no es admitido (mono o estéreo)',
+        'INVALID_AUDIO_CHANNEL_LAYOUT' => 'la disposición de canales de audio no es admitida',
     ];
 
     public function __construct(private readonly ThreadsClient $client) {}
@@ -104,7 +104,7 @@ class ThreadsContainers implements ContainerNetwork
         $id = (string) ($created['id'] ?? '');
 
         if ($id === '') {
-            throw new PermanentPublishException('Threads no devolvio el contenedor de media.', 'sin_contenedor');
+            throw new PermanentPublishException('Threads no devolvió el contenedor de media.', 'sin_contenedor');
         }
 
         return $id;
@@ -120,7 +120,7 @@ class ThreadsContainers implements ContainerNetwork
     public function failureMessage(array $status): string
     {
         if ($status['code'] === 'EXPIRED') {
-            return 'El contenedor de media de Threads caduco antes de publicarse (24 h).';
+            return 'El contenedor de media de Threads caducó antes de publicarse (24 h).';
         }
 
         $detail = strtoupper(trim((string) $status['detail']));
@@ -137,7 +137,7 @@ class ThreadsContainers implements ContainerNetwork
         $id = (string) ($published['id'] ?? '');
 
         if ($id === '') {
-            throw new PermanentPublishException('Threads no devolvio el ID de la publicacion.', 'sin_id');
+            throw new PermanentPublishException('Threads no devolvió el ID de la publicación.', 'sin_id');
         }
 
         return $id;

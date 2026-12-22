@@ -85,7 +85,7 @@ class Ads
     private function assertAdAccount(string $id): void
     {
         if (preg_match('/^act_\d{1,30}$/', $id) !== 1) {
-            throw new InvalidArgumentException('Cuenta publicitaria no valida.');
+            throw new InvalidArgumentException('Cuenta publicitaria no válida.');
         }
     }
 }

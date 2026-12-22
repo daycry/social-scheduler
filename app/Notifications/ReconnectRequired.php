@@ -41,7 +41,7 @@ class ReconnectRequired extends Notification implements ShouldQueue
         $this->networkValue = $account->network->value;
         $this->networkLabel = $account->network->label();
         $this->accountName = $account->name;
-        $this->onQueue((string) config('social.refresh_queue', 'poll'));
+        $this->onQueue((string) config('queue.map.notifications'));
     }
 
     /** @return list<string> `database` primero: es el aviso que no puede perderse. */
@@ -63,8 +63,8 @@ class ReconnectRequired extends Notification implements ShouldQueue
 
         return (new MailMessage)
             ->subject("Reconecta tu cuenta de {$label}")
-            ->line("La conexion de {$label} «{$this->accountName}» ha dejado de funcionar y hay que volver a autorizarla.")
-            ->line('Tus publicaciones programadas se conservan, pero no se enviaran a esta cuenta hasta que la reconectes.')
+            ->line("La conexión de {$label} «{$this->accountName}» ha dejado de funcionar y hay que volver a autorizarla.")
+            ->line('Tus publicaciones programadas se conservan, pero no se enviarán a esta cuenta hasta que la reconectes.')
             ->action('Reconectar', route($brandUuid === null ? 'dashboard' : 'brands.connections.index', $brandUuid ?? []));
     }
 

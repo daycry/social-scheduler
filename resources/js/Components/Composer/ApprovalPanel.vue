@@ -13,19 +13,19 @@ const busy = ref(false);
 const error = ref('');
 
 const STATUS = { pendiente: 'Pendiente de aprobación', aprobado: 'Aprobado', rechazado: 'Rechazado' };
-const status = computed(() => post?.approval_status ?? null);
+const status = computed(() => post.value?.approval_status ?? null);
 
 const request = async () => {
     if (busy.value) return;
     busy.value = true;
     error.value = '';
-    const { ok, data } = await workflowRequest('POST', route('workflow.approval.request', post.id));
-    busy.value = false;
-    if (!ok) {
-        error.value = data?.message ?? 'No se pudo pedir la aprobación.';
-        return;
+    try {
+        const { ok, data } = await workflowRequest('POST', route('workflow.approval.request', post.value.id));
+        if (ok) router.reload({ preserveScroll: true });
+        else error.value = data?.message ?? 'No se pudo pedir la aprobación.';
+    } finally {
+        busy.value = false;
     }
-    router.reload({ preserveScroll: true });
 };
 </script>
 

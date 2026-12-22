@@ -22,7 +22,7 @@ use Throwable;
  * del VPS: cierra lo que ya no se puede publicar y retoma lo que quedo a medias.
  *
  *  1. Destinos pendientes cuya cuenta se elimino -> `fallida` (cuenta_no_disponible), con motivo.
- *  2. Destinos vencidos hace mas de `max_lateness_hours` -> `fallida` (vencida): no se publica contenido obsoleto.
+ *  2. Destinos automaticos vencidos hace mas de `max_lateness_hours` -> `fallida` (vencida): no se publica contenido obsoleto.
  *  3. Destinos `publicando` colgados (worker caido) -> se relanzan; el job consulta la red antes de publicar.
  *  4. Destinos `procesando` con sondeo vencido -> se vuelve a sondear.
  *  5. Destinos `procesando` cuya cuenta ya no esta activa: desconectada o borrada -> `fallida` (cuenta_no_disponible);
@@ -56,7 +56,7 @@ class PublishRecovery
             ->chunkById(100, function ($targets) use (&$n) {
                 foreach ($targets as $target) {
                     $this->guard($target, function () use ($target, &$n) {
-                        $this->outcomes->failed($target, 'cuenta_no_disponible', 'La cuenta de destino se elimino antes de publicar. Conectala de nuevo y reprograma la publicacion.');
+                        $this->outcomes->failed($target, 'cuenta_no_disponible', 'La cuenta de destino se eliminó antes de publicar. Conéctala de nuevo y reprograma la publicación.');
                         $n++;
                     });
                 }
@@ -80,10 +80,10 @@ class PublishRecovery
 
                     try {
                         if ($account === null || $account->status === SocialAccount::STATUS_DISCONNECTED) {
-                            $this->outcomes->failed($target, 'cuenta_no_disponible', 'La cuenta se elimino o desconecto antes de terminar de publicar. Revisa en la red si el contenido llego a publicarse y reprograma si no.');
+                            $this->outcomes->failed($target, 'cuenta_no_disponible', 'La cuenta se eliminó o desconectó antes de terminar de publicar. Revisa en la red si el contenido llegó a publicarse y reprograma si no.');
                             $n++;
                         } elseif ($account->status === SocialAccount::STATUS_RECONNECT && $account->updated_at?->lt($limit) && $target->updated_at?->lt($limit)) {
-                            $this->outcomes->failed($target, 'cuenta_no_disponible', "La cuenta lleva mas de $grace h sin reconectarse y no se pudo confirmar la publicacion. Reconectala, revisa en la red si se publico y reprograma si no.");
+                            $this->outcomes->failed($target, 'cuenta_no_disponible', "La cuenta lleva más de $grace h sin reconectarse y no se pudo confirmar la publicación. Reconéctala, revisa en la red si se publicó y reprograma si no.");
                             $n++;
                         }
                     } catch (InvalidPostTransition) {
@@ -106,13 +106,14 @@ class PublishRecovery
         $limit = now()->subHours((int) config('publishing.max_lateness_hours', 24));
         $n = 0;
 
-        PostTarget::withoutUserScope()->where('status', PostStatus::Scheduled->value)
+        // Un destino manual no vence: lo publica el usuario cuando puede y despues lo marca.
+        PostTarget::withoutUserScope()->where('status', PostStatus::Scheduled->value)->where('manual', false)
             ->whereIn('post_id', Post::withoutUserScope()->where('scheduled_at', '<', $limit)->select('id'))
             ->chunkById(100, function ($targets) use (&$n) {
                 foreach ($targets as $target) {
                     $hours = (int) config('publishing.max_lateness_hours', 24);
                     $this->guard($target, function () use ($target, $hours, &$n) {
-                        $this->outcomes->failed($target, 'vencida', "No se publico a su hora y ya han pasado mas de $hours h (cuenta sin reconectar o servidor detenido). Reprogramala para publicarla.");
+                        $this->outcomes->failed($target, 'vencida', "No se publicó a su hora y ya han pasado más de $hours h (cuenta sin reconectar o servidor detenido). Reprográmala para publicarla.");
                         $n++;
                     });
                 }
@@ -154,7 +155,7 @@ class PublishRecovery
             ->chunkById(100, function ($targets) {
                 foreach ($targets as $target) {
                     $this->guard($target, function () use ($target) {
-                        $reason = 'La red no devolvio el identificador de la publicacion, asi que no se puede comentar en ella. Comentalo a mano en la red.';
+                        $reason = 'La red no devolvió el identificador de la publicación, así que no se puede comentar en ella. Coméntalo a mano en la red.';
                         $target->forceFill(['first_comment_status' => FirstCommentStatus::Failed, 'first_comment_error' => $reason])->save();
                         User::find($target->user_id)?->notify(new FirstCommentFailed($target, $reason)); // como el resto de cierres en `fallido`
                     });
@@ -189,7 +190,7 @@ class PublishRecovery
             ->whereIn('social_account_id', SocialAccount::withoutUserScope()->where('status', SocialAccount::STATUS_ACTIVE)->select('id'))
             ->chunkById(100, function ($targets) use (&$n) {
                 foreach ($targets as $target) {
-                    PollPublishStatus::dispatch($target->id);
+                    dispatch(PollPublishStatus::for($target));
                     $n++;
                 }
             });
@@ -209,6 +210,9 @@ class PublishRecovery
         try {
             $fn();
         } catch (Throwable $e) {
+            if (! $e instanceof InvalidPostTransition) {
+                report($e); // no es la carrera esperada con el usuario o con otro worker
+            }
             Log::warning('publish.recovery_target_failed', ['target_id' => $target->id, 'exception' => $e::class, 'message' => $e->getMessage()]);
         }
     }

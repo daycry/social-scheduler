@@ -103,7 +103,18 @@ class PasskeyGateway
     /** Opciones de login sin usuario conocido (credencial discoverable), JSON para el navegador. */
     public function loginOptions(): array
     {
-        $options = ($this->verification)();
+        return $this->verificationOptions(null);
+    }
+
+    /** Opciones para que quien ya tiene la sesion confirme su identidad: solo admite sus passkeys. */
+    public function confirmationOptions(User $user): array
+    {
+        return $this->verificationOptions($user);
+    }
+
+    private function verificationOptions(?User $user): array
+    {
+        $options = ($this->verification)($user);
 
         $this->storeOptions(self::VERIFICATION_SESSION_KEY, $options->challenge, WebAuthn::toJson($options));
 
@@ -124,6 +135,24 @@ class PasskeyGateway
      */
     public function authenticate(array $credential): Passkey
     {
+        return $this->verify($credential, null, 'login', 'No se pudo entrar con la passkey. Inténtalo de nuevo o entra con tu contraseña.');
+    }
+
+    /**
+     * Como `authenticate`, pero la passkey tiene que ser de `$user`: confirma la identidad de quien ya tiene la sesion.
+     *
+     * @param  array<string, mixed>  $credential
+     *
+     * @throws PasskeyFailure
+     */
+    public function confirm(User $user, array $credential): void
+    {
+        $this->verify($credential, $user, 'confirmacion', 'No se pudo confirmar con la passkey. Inténtalo de nuevo o usa otra forma.');
+    }
+
+    /** @param  array<string, mixed>  $credential */
+    private function verify(array $credential, ?User $user, string $ceremony, string $rejection): Passkey
+    {
         $parsed = $this->parseCredential($credential);
         $options = $this->pullOptions(self::VERIFICATION_SESSION_KEY, PublicKeyCredentialRequestOptions::class, $parsed);
 
@@ -133,10 +162,10 @@ class PasskeyGateway
         $this->assertRelyingPartyHash($parsed, null);
 
         try {
-            return ($this->verifyPasskey)($parsed, $options);
+            return ($this->verifyPasskey)($parsed, $options, $user);
         } catch (Throwable $e) {
             if (! $this->isExpected($e)) {
-                throw $this->serverFailure($e, 'login', null);
+                throw $this->serverFailure($e, $ceremony, null);
             }
             if ($this->isDomainMismatch($e)) {
                 throw $this->domainFailure(null);
@@ -149,7 +178,7 @@ class PasskeyGateway
                     $e instanceof InvalidPasskeyException => PasskeyFailure::UNKNOWN_CREDENTIAL,
                     default => PasskeyFailure::VERIFICATION_FAILED,
                 },
-                'No se pudo entrar con la passkey. Inténtalo de nuevo o entra con tu contraseña.',
+                $rejection,
                 $e instanceof CounterException ? $this->ownerOf($parsed) : null,
             );
         }
@@ -313,7 +342,7 @@ class PasskeyGateway
     private function warnIfHandleSecretMissing(): void
     {
         if (app()->isProduction() && ! config('passkeys.user_handle_secret_explicit')) {
-            Log::warning('Passkeys: PASSKEYS_USER_HANDLE_SECRET esta vacio y el handle de usuario sale de APP_KEY. Define un secreto propio (rotarlo no invalida las passkeys ya registradas, solo cambia el handle de las nuevas).');
+            Log::warning('Passkeys: PASSKEYS_USER_HANDLE_SECRET está vacío y el handle de usuario sale de APP_KEY. Define un secreto propio (rotarlo no invalida las passkeys ya registradas, solo cambia el handle de las nuevas).');
         }
     }
 

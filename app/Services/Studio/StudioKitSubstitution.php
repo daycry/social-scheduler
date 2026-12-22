@@ -42,33 +42,78 @@ final class StudioKitSubstitution
         }
         [$used, $texts] = $this->documentColors();
         $slots = $this->slots($used, $texts);
-        $theme = $this->document['theme'] ?? null;
-        $resolved = StudioTemplatePalette::resolve(
-            $theme['palette'] ?? [$slots['ink'], $slots['accent'] ?? $slots['ink'], $slots['paper'], $slots['pop'] ?? $slots['accent'] ?? $slots['ink']],
-            $brand, $theme['darkPaper'] ?? null,
-        );
-        $equivalents = [];
-        foreach ($this->reference['palette'] ?? [] as $index => $color) {
-            if (isset($brand[$index])) {
-                $equivalents[StudioTemplatePalette::key($color)] = $brand[$index];
-            }
-        }
-        $this->data = new StudioDataIdentity($equivalents, $resolved, $brand);
-        $this->colors = array_intersect_key($equivalents, $used);
+        $previous = $this->reference['palette'] ?? [];
         // El blanco y el negro están en casi cualquier diseño: no bastan para saber que nació con el kit de referencia.
         $common = array_flip(StudioTemplatePalette::COMMON);
-        if ($theme !== null) {
-            $this->colors = array_diff_key($this->colors, $common);
+        $kitColors = fn (array $pairs): array => array_diff_key(array_intersect_key($pairs, $used), $common);
+        // Nadie eligió el orden de la paleta de muestra: sus colores son el acento, la tinta y el papel del editor.
+        $sample = $previous === StudioService::SAMPLE_KIT['palette'];
+        $equivalents = $sample ? [] : self::pairs($previous, $brand);
+        $branded = $sample || $kitColors($equivalents) !== [];
+        $resolved = $this->palette($brand, array_map(fn (string $color): string => $equivalents[StudioTemplatePalette::key($color)] ?? $color, $slots), $branded);
+        if ($sample) {
+            $equivalents = self::pairs($previous, [$resolved['accent'], $resolved['ink'], $resolved['paper']]);
+        }
+        $this->data = new StudioDataIdentity($equivalents, $resolved, $brand, $previous === [] ? null : new StudioDataIdentity([], $this->palette($previous, $slots, $branded), $previous));
+        if (isset($this->document['theme'])) {
+            $this->colors = $kitColors($equivalents);
+        } elseif (! $sample && $branded) {
+            $this->colors = array_intersect_key($equivalents, $used);
+        } else {
+            foreach ($slots as $slot => $color) {
+                $this->colors[StudioTemplatePalette::key($color)] = StudioTemplatePalette::withOpacityOf($resolved[$slot], $color);
+            }
+        }
+    }
 
-            return;
+    /**
+     * Función de cada color de un kit en este diseño. Donde el kit no tiene uno apto valen los del diseño, salvo que sigan a otra marca:
+     * entonces el acento es otro color del propio kit que se lea sobre el papel o, si no hay, la tinta.
+     *
+     * @param  array<string, string>  $slots
+     */
+    private function palette(array $colors, array $slots, bool $branded): array
+    {
+        $theme = $this->document['theme'] ?? null;
+        if ($theme !== null) {
+            return $this->onPage(StudioTemplatePalette::resolve($theme['palette'], $colors, $theme['darkPaper'] ?? null));
         }
-        if (array_diff_key($this->colors, $common) !== []) {
-            return;
+        // La opacidad es de la capa donde está cada color, no de su función.
+        $slots = array_map(fn (string $color): string => StudioTemplatePalette::withOpacityOf($color, '#000000'), $slots);
+        ['ink' => $ink, 'paper' => $paper] = $slots;
+        $accent = $branded ? $ink : $slots['accent'] ?? $ink;
+        $palette = StudioTemplatePalette::resolve([$ink, $accent, $paper, $slots['pop'] ?? $accent], $colors);
+        if ($branded && $palette['accent'] === $palette['ink']) {
+            $own = array_find($colors, fn (string $color): bool => ! StudioTemplatePalette::isTransparent($color) && $color !== $palette['ink'] && StudioTemplatePalette::contrast($color, $palette['paper']) >= 3);
+            $palette = StudioTemplatePalette::resolve([$ink, $own ?? $ink, $paper, $own ?? $ink], $colors);
         }
-        $this->colors = [];
-        foreach ($slots as $slot => $color) {
-            $this->colors[StudioTemplatePalette::key($color)] = $resolved[$slot];
+
+        return $this->onPage($palette);
+    }
+
+    /**
+     * Si un color se repite manda su primera posición.
+     *
+     * @return array<string, string> color de origen en la forma `StudioTemplatePalette::key` => color de destino
+     */
+    private static function pairs(array $from, array $to): array
+    {
+        $pairs = [];
+        foreach (array_intersect_key($from, $to) as $index => $color) {
+            $pairs[StudioTemplatePalette::key($color)] ??= $to[$index];
         }
+
+        return $pairs;
+    }
+
+    /** Una página transparente se ve sobre blanco: con una marca de fondo oscuro, la tinta es su color oscuro. */
+    private function onPage(array $palette): array
+    {
+        $transparent = array_all($this->document['pages'], fn (array $page): bool => is_string($page['background']) && StudioTemplatePalette::isTransparent($page['background']));
+
+        return $transparent && StudioTemplatePalette::luminance($palette['paper']) < StudioTemplatePalette::luminance($palette['ink'])
+            ? array_replace($palette, ['ink' => $palette['paper'], 'paper' => $palette['ink']])
+            : $palette;
     }
 
     /** @return array{0: array<string, string>, 1: array<string, string>} colores del diseño y, aparte, los de sus textos */
@@ -99,6 +144,9 @@ final class StudioKitSubstitution
         foreach ($this->document['pages'] as $page) {
             $collect($page['background'], $used);
         }
+        if ($used === []) {
+            $collect('#ffffff', $used);
+        }
         foreach ($this->document['pages'] as $page) {
             $visit($page['elements']);
         }
@@ -109,7 +157,7 @@ final class StudioKitSubstitution
     /** Deduce el papel de cada color: el fondo es el papel, el texto (o, sin textos, el neutro) que más contrasta es la tinta y los vivos son los acentos. */
     private function slots(array $used, array $texts): array
     {
-        $paper = $used === [] ? '#ffffff' : reset($used);
+        $paper = reset($used);
         $ink = null;
         foreach (array_diff_key($texts ?: array_filter($used, StudioTemplatePalette::isNeutral(...)), [StudioTemplatePalette::key($paper) => true]) as $color) {
             if ($ink === null || StudioTemplatePalette::contrast($color, $paper) > StudioTemplatePalette::contrast($ink, $paper)) {
@@ -213,7 +261,7 @@ final class StudioKitSubstitution
         if ($element['type'] !== 'text' || $brand === null || StudioTemplateTheme::follows($element, 'font')) {
             return $element;
         }
-        $font = ['weight' => $element['fontWeight'] ?? 400, 'style' => $element['fontStyle'] ?? 'normal'];
+        $font = ['weight' => $element['fontWeight'] ?? StudioDocument::DEFAULT_FONT_WEIGHT, 'style' => $element['fontStyle'] ?? 'normal'];
         $size = StudioTextFit::size(
             $element['text'],
             $element['width'],

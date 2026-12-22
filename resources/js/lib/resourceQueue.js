@@ -1,11 +1,16 @@
+import { HttpError } from './http.js';
+
 /** @typedef {import('../types/resources').QueueRow} QueueRow */
 /** @param {QueueRow[]} rows
  * @param {import('../types/resources').UploadFile} upload
  * @param {(asset: {id:string}, destination:string|null) => Promise<void>} link
  * @param {(id:string) => Promise<void>} release
- * @param {() => void | Promise<void>} onIdle */
-export function resourceQueue(rows, upload, link, release, onIdle = () => {}) {
+ * @param {() => void | Promise<void>} onIdle
+ * @param {(ms: number) => Promise<unknown>} pause */
+export function resourceQueue(rows, upload, link, release, onIdle = () => {}, pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))) {
     let active = 0;
+    /** Espera común cuando el servidor limita las altas por minuto. @type {Promise<unknown> | null} */
+    let cooldown = null;
     /** @param {QueueRow} row */
     async function run(row) {
         const controller = new AbortController();
@@ -43,6 +48,14 @@ export function resourceQueue(rows, upload, link, release, onIdle = () => {}) {
             await link(row.asset, row.destination);
             row.state = 'listo';
         } catch (failure) {
+            if (!controller.signal.aborted && failure instanceof HttpError && failure.status === 429 && row.waits < 5) {
+                row.waits++;
+                row.state = 'pendiente';
+                cooldown ??= pause((failure.retryAfter ?? 15) * 1000).finally(() => {
+                    cooldown = null;
+                });
+                return;
+            }
             row.state = controller.signal.aborted ? 'cancelado' : 'error';
             row.error = controller.signal.aborted
                 ? 'Subida cancelada.'
@@ -76,7 +89,10 @@ export function resourceQueue(rows, upload, link, release, onIdle = () => {}) {
         active++;
         try {
             let row;
-            while ((row = rows.find((item) => item.state === 'pendiente'))) await run(row);
+            while ((row = rows.find((item) => item.state === 'pendiente'))) {
+                if (cooldown) await cooldown;
+                else await run(row);
+            }
         } finally {
             active--;
             if (!active) await onIdle();
@@ -100,6 +116,7 @@ export function resourceQueue(rows, upload, link, release, onIdle = () => {}) {
                             progress: 0,
                             error: '',
                             controller: null,
+                            waits: 0,
                             reserved: null,
                             resume: null,
                             asset: null,
@@ -112,7 +129,17 @@ export function resourceQueue(rows, upload, link, release, onIdle = () => {}) {
         retry(row) {
             if (!['error', 'cancelado'].includes(row.state) || row.controller) return;
             row.state = 'pendiente';
+            row.waits = 0;
             return drain();
+        },
+        retryFailed() {
+            return Promise.all(rows.filter((row) => row.state === 'error').map((row) => this.retry(row)));
+        },
+        /** Retira de la lista lo que ya no necesita atención. */
+        clearFinished() {
+            for (let i = rows.length - 1; i >= 0; i--) {
+                if (rows[i].state === 'listo' || (rows[i].state === 'cancelado' && !rows[i].controller)) rows.splice(i, 1);
+            }
         },
         /** @param {QueueRow} row */
         async cancel(row) {

@@ -27,5 +27,8 @@ export interface PublicMediaAsset {
     thumbnail_url: string | null;
     /** Derivado del selector de Recursos, autorizado por marca y vínculo. */
     resource_thumbnail_url?: string | null;
-    download_url?: string | null;
+    /** La vista previa todavía se está generando. */
+    thumbnail_pending: boolean;
+    download_url: string | null;
+    created_at: string | null;
 }

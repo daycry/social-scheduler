@@ -1,5 +1,6 @@
 <script setup>
 import FlashBanner from '@/Components/FlashBanner.vue';
+import { actionError } from '@/Composables/serverErrors';
 import BrandLogo from '@/Components/BrandLogo.vue';
 import GlobalActions from '@/Components/GlobalActions.vue';
 import Dropdown from '@/Components/Dropdown.vue';
@@ -40,15 +41,18 @@ const q = computed(() => ctx.value.q);
 const moduleTitle = computed(() => current.value.label);
 
 // ---------------------------------------------------------------- selector de marca
+// Detalles que pertenecen a una marca: al cambiar de marca se va a su listado, porque ese elemento no existe en la otra.
+/** @type {Record<string, 'campaigns.index' | 'sites.index' | 'calendar.index'>} */
+const BRAND_DETAILS = { 'campaigns.show': 'campaigns.index', 'sites.edit': 'sites.index', 'posts.manual.show': 'calendar.index' };
 /** @param {string} id */
 const switchBrand = (id) => {
     const name = route().current();
     if (name === 'studio.templates.index') return router.get(route(name, { brand_id: id }));
     if (name?.startsWith('studio.')) return router.get(route('studio.index', { brand_id: id }));
     if (name === 'brands.show') return router.get(route('brands.show', { brand: id, tab: route().params.tab }));
-    if (name === 'brands.resources.index' || name === 'brands.connections.index' || name === 'brands.posts.create' || name === 'canva.index') {
-        return router.get(route(name, id));
-    }
+    // Páginas con la marca en la dirección (importar, editar, conexiones, recursos…): la misma página de la otra marca.
+    if (name && route().params.brand) return router.get(route(name, { brand: id }));
+    if (name && BRAND_DETAILS[name]) return router.get(route(BRAND_DETAILS[name], { brand_id: id }));
     const [path, qs] = page.url.split('?');
     /** @type {Record<string, string | number>} */
     const params = Object.fromEntries(new URLSearchParams(qs ?? ''));
@@ -340,6 +344,14 @@ const initials = computed(() => (user.value?.name ?? '?').split(/\s+/).map((p) =
                     class="mx-auto"
                     :class="fullBleed ? 'w-full min-w-0 p-3 sm:p-4' : 'max-w-7xl px-4 py-6 sm:px-6 lg:px-8'"
                 >
+                    <!-- Fijo al desplazarse: la acción rechazada puede estar muy abajo en la página. -->
+                    <FlashBanner
+                        :error="actionError"
+                        dismissible-error
+                        class="sticky top-16 z-30 mb-4"
+                        data-testid="action-error"
+                        @dismiss="actionError = ''"
+                    />
                     <FlashBanner
                         :success="page.flash?.success ?? page.props.flash?.success"
                         :error="page.flash?.error ?? page.props.flash?.error"

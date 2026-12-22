@@ -91,11 +91,7 @@ final class StudioTemplatePalette
 
     public static function mix(string $from, string $to, float $amount): string
     {
-        return '#'.implode('', array_map(
-            fn (int $channel, int $target) => sprintf('%02x', (int) round($channel * (1 - $amount) + $target * $amount)),
-            self::channels($from),
-            self::channels($to),
-        ));
+        return self::hex(array_map(fn (int $channel, int $target): float => $channel * (1 - $amount) + $target * $amount, self::channels($from), self::channels($to)));
     }
 
     public static function expanded(string $color): string
@@ -111,6 +107,14 @@ final class StudioTemplatePalette
         $digits = strtolower(self::expanded($color));
 
         return '#'.(strlen($digits) === 6 ? $digits.'ff' : $digits);
+    }
+
+    /** Un color con la opacidad de otro. */
+    public static function withOpacityOf(string $color, string $other): string
+    {
+        $alpha = substr(self::key($other), 7);
+
+        return '#'.substr(self::expanded($color), 0, 6).($alpha === 'ff' ? '' : $alpha);
     }
 
     public static function isTransparent(string $color): bool
@@ -135,6 +139,16 @@ final class StudioTemplatePalette
         return array_map(hexdec(...), str_split(substr(self::expanded($color), 0, 6), 2));
     }
 
+    /**
+     * Redondea como `Math.round` en el editor. En PHP 8.3, `round()` corrige antes la precisión y a veces da un valor más.
+     *
+     * @param  list<float>  $channels
+     */
+    private static function hex(array $channels): string
+    {
+        return '#'.implode('', array_map(fn (float $channel): string => sprintf('%02x', (int) floor($channel + 0.5)), $channels));
+    }
+
     private static function opaque(string $color): string
     {
         $digits = self::expanded($color);
@@ -146,10 +160,7 @@ final class StudioTemplatePalette
         }
         $alpha = hexdec(substr($digits, 6, 2)) / 255;
 
-        return '#'.implode('', array_map(
-            fn (int $channel) => sprintf('%02x', (int) round($channel * $alpha + 255 * (1 - $alpha))),
-            self::channels($color),
-        ));
+        return self::hex(array_map(fn (int $channel): float => $channel * $alpha + 255 * (1 - $alpha), self::channels($color)));
     }
 
     public static function isNeutral(string $color): bool

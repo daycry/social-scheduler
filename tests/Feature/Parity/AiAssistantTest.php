@@ -2,13 +2,12 @@
 
 use App\Models\Brand;
 use App\Models\User;
+use App\Support\DailyQuota;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function () {
-    Cache::flush();
     Http::preventStrayRequests();
     $this->user = User::factory()->create();
     $this->brand = Brand::factory()->for($this->user)->create(['name' => 'Panaderia Sol']);
@@ -115,7 +114,7 @@ test('IA: C4 tope diario GLOBAL entre usuarios y un reembolso nunca deja el cont
     $this->actingAs($other)->postJson(route('ai.suggest'), ['brief' => 'dos'])->assertOk();
     $this->actingAs($this->user)->postJson(route('ai.suggest'), ['brief' => 'tres'])->assertStatus(422);
 
-    expect((int) Cache::get('ai:global:'.now('UTC')->toDateString()))->toBe(2); // la rechazada se devolvio
+    expect(DailyQuota::used('ai:global', now('UTC')->toDateString()))->toBe(2); // la rechazada se devolvio
 });
 
 test('IA: C4 un fallo del servicio tras cambiar de dia devuelve la reserva del dia original sin pasar de cero', function () {
@@ -129,8 +128,8 @@ test('IA: C4 un fallo del servicio tras cambiar de dia devuelve la reserva del d
 
     $this->actingAs($this->user)->postJson(route('ai.suggest'), ['brief' => 'x'])->assertStatus(422);
 
-    expect((int) Cache::get('ai:'.$this->user->id.':2026-11-01'))->toBe(0)
-        ->and((int) Cache::get('ai:'.$this->user->id.':2026-11-02'))->toBe(0);
+    expect(DailyQuota::used('ai:'.$this->user->id, '2026-11-01'))->toBe(0)
+        ->and(DailyQuota::used('ai:'.$this->user->id, '2026-11-02'))->toBe(0);
     Carbon\Carbon::setTestNow();
 });
 

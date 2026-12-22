@@ -33,7 +33,7 @@ class IdempotencyService
             return ['result' => $atomic ? DB::transaction($run) : $run(), 'replayed' => false];
         }
         if (strlen($key) > 120 || ! preg_match('/^[A-Za-z0-9._:\-]+$/', $key)) {
-            throw new PostValidationException(['idempotency_key' => ['La clave de idempotencia debe tener hasta 120 caracteres (letras, numeros, . _ : -).']]);
+            throw new PostValidationException(['idempotency_key' => ['La clave de idempotencia debe tener hasta 120 caracteres (letras, números, . _ : -).']]);
         }
 
         $hash = hash('sha256', json_encode($this->canonical($payload), JSON_UNESCAPED_UNICODE));
@@ -46,7 +46,7 @@ class IdempotencyService
                 throw new PostValidationException(['idempotency_key' => ['No se pudo reservar la clave de idempotencia. Reintenta.']]);
             }
             if ($existing->request_hash !== $hash) {
-                throw new PostValidationException(['idempotency_key' => ['Esta clave de idempotencia ya se uso con otra peticion.']]);
+                throw new PostValidationException(['idempotency_key' => ['Esta clave de idempotencia ya se usó con otra petición.']]);
             }
             if ($existing->response === null && $existing->created_at !== null && $existing->created_at->lt(now()->subMinutes(self::STALE_MINUTES))) {
                 $existing->delete(); // reserva huerfana: se retoma
@@ -54,7 +54,7 @@ class IdempotencyService
                 return $this->run($user, $scope, $key, $payload, $run, $atomic, $canReplay);
             }
             if ($existing->response === null) {
-                abort(409, 'La peticion con esta clave de idempotencia sigue en curso.');
+                abort(409, 'La petición con esta clave de idempotencia sigue en curso.');
             }
 
             $result = json_decode($existing->response, true);

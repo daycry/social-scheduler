@@ -7,11 +7,12 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 
 test('queues publish, poll, metrics and reports are configured', function () {
-    expect(config('queue.names'))->toBe(['publish', 'poll', 'metrics', 'reports', 'media', 'studio', 'studio-render']);
+    expect(array_values(config('queue.map')))->toBe(['publish', 'uploads', 'poll', 'notifications', 'background', 'metrics', 'reports', 'media', 'studio', 'studio-render', 'exports']);
     expect(config('queue.connections.database.driver'))->toBe('database');
 });
 
@@ -105,11 +106,20 @@ test('app:queue-probe sondea la cola media aunque QUEUE_NAMES no la liste (gap 4
     Queue::assertPushedOn('media', QueueProbeJob::class);
     Queue::assertPushedOn('studio-render', QueueProbeJob::class);
     Queue::assertPushedOn('exports', QueueProbeJob::class);
-    Queue::assertPushed(QueueProbeJob::class, 7);
+    Queue::assertPushedOn('uploads', QueueProbeJob::class);
+    Queue::assertPushedOn('notifications', QueueProbeJob::class);
+    Queue::assertPushedOn('background', QueueProbeJob::class);
+    Queue::assertPushed(QueueProbeJob::class, 10);
 });
 
-test('los .env de ejemplo listan la cola media en QUEUE_NAMES', function (string $file) {
-    expect(file_get_contents(base_path($file)))->toMatch('/^QUEUE_NAMES=.*,media/m');
+test('los .env de ejemplo vigilan todas las colas del mapa', function (string $file) {
+    preg_match('/^QUEUE_NAMES=(.*)$/m', file_get_contents(base_path($file)), $names);
+
+    // Vacía vigila el mapa entero; una lista a la que le falte una cola la deja sin aviso si se queda sin worker.
+    expect($names)->toHaveCount(2);
+    if (trim($names[1]) !== '') {
+        expect(array_diff(config('queue.map'), explode(',', trim($names[1]))))->toBe([]);
+    }
 })->with(['.env.example', '.env.production.example']);
 
 test('database queue persists a probe job per queue and a worker processes it', function () {
@@ -117,11 +127,11 @@ test('database queue persists a probe job per queue and a worker processes it', 
 
     Artisan::call('app:queue-probe');
     expect(DB::table('jobs')->pluck('queue')->sort()->values()->all())
-        ->toBe(['exports', 'media', 'metrics', 'poll', 'publish', 'reports', 'studio', 'studio-render']);
+        ->toBe(['background', 'exports', 'media', 'metrics', 'notifications', 'poll', 'publish', 'reports', 'studio', 'studio-render', 'uploads']);
 
     Artisan::call('queue:work', [
         'connection' => 'database',
-        '--queue' => 'publish,poll,metrics,reports,media,studio,studio-render,exports',
+        '--queue' => implode(',', config('queue.map')),
         '--stop-when-empty' => true,
         '--memory' => 1024, // el worker de prueba corre dentro del proceso de Pest: con la suite grande superaba los 128 MB por defecto y paraba tras el primer job
     ]);
@@ -191,13 +201,13 @@ test('app:queue-probe validates --wait and the queue names', function () {
 });
 
 test('empty QUEUE_NAMES falls back to the default queues', function () {
-    $_ENV['QUEUE_NAMES'] = '';
+    $_ENV['QUEUE_NAMES'] = $_SERVER['QUEUE_NAMES'] = '';
     putenv('QUEUE_NAMES=');
     $names = (require base_path('config/queue.php'))['names'];
-    unset($_ENV['QUEUE_NAMES']);
+    unset($_ENV['QUEUE_NAMES'], $_SERVER['QUEUE_NAMES']);
     putenv('QUEUE_NAMES');
 
-    expect($names)->toBe(['publish', 'poll', 'metrics', 'reports', 'media', 'studio', 'studio-render']);
+    expect($names)->toBe(['publish', 'uploads', 'poll', 'notifications', 'background', 'metrics', 'reports', 'media', 'studio', 'studio-render', 'exports']);
 });
 
 test('stale heartbeat is detected', function () {
@@ -258,7 +268,7 @@ test('deploy script builds before going down and gates on the manifest', functio
     $sh = file_get_contents(base_path('deploy/hestia/deploy.sh'));
 
     // El orden de los pasos (compilar antes de `down`, volcado antes de migrate) lo cubre DeployScriptTest.
-    expect($sh)->toContain('$NPM ci', '$NPM run build', 'public/build/manifest.json', 'trap on_failure ERR', 'PHP_BIN', 'test -f "$stage/$MANIFEST"');
+    expect($sh)->toContain('$NPM ci', '$NPM run build', 'public/build/manifest.json', "trap 'on_failure \$?' ERR", 'PHP_BIN', 'test -f "$stage/$MANIFEST"');
 });
 
 test('systemd unit is a template with recycling and restart policy', function () {
@@ -271,3 +281,9 @@ test('systemd unit is a template with recycling and restart policy', function ()
         ->toContain('NoNewPrivileges=true', 'PrivateTmp=true', 'ProtectSystem=strict', 'ReadWritePaths=')
         ->toContain('ProtectHome=read-only', 'Environment=PHP_BIN=', '${PHP_BIN} artisan queue:work');
 });
+
+it('los tokens y resultados que dejaron los spikes en copias locales siguen ignorados por git', function (string $file) {
+    $ignored = Process::path(base_path())->run(['git', 'check-ignore', '--no-index', $file]);
+
+    expect(trim($ignored->output()))->toBe($file);
+})->with(['spike/.env', 'spike/.tokens-meta.json', 'spike/.results-meta.json']);

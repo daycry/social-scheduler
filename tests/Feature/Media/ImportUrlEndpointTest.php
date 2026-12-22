@@ -51,7 +51,7 @@ test('ImportUrlEndpoint: una URL interna se rechaza con 422 en espanol y no crea
 ]);
 
 test('ImportUrlEndpoint: el mensaje de una URL interna esta en espanol', function () {
-    importPost('http://127.0.0.1/imagen.jpg')->assertStatus(422)->assertJsonPath('message', 'La URL apunta a una direccion no permitida.');
+    importPost('http://127.0.0.1/imagen.jpg')->assertStatus(422)->assertJsonPath('message', 'La URL apunta a una dirección no permitida.');
 });
 
 test('ImportUrlEndpoint: la url es obligatoria y no puede ser enorme', function () {

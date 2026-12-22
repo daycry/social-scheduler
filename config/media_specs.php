@@ -33,7 +33,7 @@ return [
 
         // ---------------------------------------------------------------- Instagram
         'instagram_image' => [
-            'label' => 'una publicacion de imagen de Instagram',
+            'label' => 'una publicación de imagen de Instagram',
             'media' => ['min' => 1, 'max' => 1, 'kinds' => ['image']],
             'text' => ['max' => 2200, 'required' => false, 'max_hashtags' => 30],
             'first_comment' => ['max' => 2200],
@@ -76,7 +76,7 @@ return [
 
         // ---------------------------------------------------------------- Facebook (paginas)
         'facebook_text' => [
-            'label' => 'una publicacion de texto o enlace de Facebook',
+            'label' => 'una publicación de texto o enlace de Facebook',
             'media' => ['min' => 0, 'max' => 0, 'kinds' => []],
             'text' => ['max' => 63206, 'required' => true],
             'first_comment' => ['max' => 8000],
@@ -108,7 +108,7 @@ return [
         // Varias fotos en una publicacion: cada foto se sube con `published=false` y se publican juntas con `attached_media` en `/feed`.
         // El tope de 10 fotos es conservador y SIN VERIFICAR en la documentacion oficial (que no lo declara).
         'facebook_photos' => [
-            'label' => 'una publicacion de varias fotos de Facebook',
+            'label' => 'una publicación de varias fotos de Facebook',
             'media' => ['min' => 2, 'max' => 10, 'kinds' => ['image']],
             'text' => ['max' => 63206, 'required' => false],
             'first_comment' => ['max' => 8000],
@@ -169,7 +169,7 @@ return [
         // El tope de bytes de imagen y video es de esta instalacion (`social.bluesky.*_max_bytes`, ver config/social.php) y se lee en
         // tiempo de validacion: una imagen mayor se recomprime en una copia (T-22) y un video mayor se rechaza al guardar.
         'bluesky_post' => [
-            'label' => 'una publicacion de Bluesky',
+            'label' => 'una publicación de Bluesky',
             'media' => ['min' => 0, 'max' => 4, 'kinds' => ['image']],
             'text' => ['max' => 300, 'max_bytes' => 3000, 'count' => 'graphemes', 'required' => false, 'required_without_media' => true],
             'first_comment' => ['max' => 300, 'max_bytes' => 3000, 'count' => 'graphemes'], // respuesta propia al post (`reply{root,parent}`), mismo limite y conteo que el texto
@@ -184,7 +184,7 @@ return [
             'video' => [
                 'mimes' => ['video/mp4'],
                 'max_bytes_config' => 'social.bluesky.video_max_bytes',
-                'too_big_message' => 'Bluesky solo admite videos de hasta :max en esta instalacion; este pesa :size.',
+                'too_big_message' => 'Bluesky solo admite videos de hasta :max en esta instalación; este pesa :size.',
                 'min_duration' => 1, 'max_duration' => 180,
             ],
         ],
@@ -195,7 +195,7 @@ return [
         // comentario es una respuesta propia (`threads_manage_replies`, ya pedido). Sin `max_hashtags` (Threads solo admite UNA etiqueta
         // de tema por post, la primera valida; no bloquea).
         'threads_text' => [
-            'label' => 'una publicacion de texto de Threads',
+            'label' => 'una publicación de texto de Threads',
             'media' => ['min' => 0, 'max' => 0, 'kinds' => []],
             'text' => ['max' => 500, 'count' => 'threads', 'required' => true, 'advise_hashtags' => 1],
             'first_comment' => ['max' => 500, 'count' => 'threads'], // respuesta propia (`reply_to_id`); exige threads_manage_replies
@@ -234,7 +234,7 @@ return [
         // Posts API (REST, `commentary` hasta 3000 caracteres). Imagenes JPEG/PNG/GIF y videos MP4 (3 s a 30 min). Varias imagenes = `multiImage` (2 a 20).
         // Primer comentario: `socialActions/{urn}/comments` (hasta 1250 caracteres).
         'linkedin_text' => [
-            'label' => 'una publicacion de texto de LinkedIn',
+            'label' => 'una publicación de texto de LinkedIn',
             'media' => ['min' => 0, 'max' => 0, 'kinds' => []],
             'text' => ['max' => 3000, 'required' => true],
             'first_comment' => ['max' => 1250],
@@ -247,7 +247,7 @@ return [
             'image' => ['mimes' => ['image/jpeg', 'image/png', 'image/gif'], 'max_bytes' => 36 * $mb],
         ],
         'linkedin_carousel' => [
-            'label' => 'una publicacion de varias imagenes de LinkedIn',
+            'label' => 'una publicación de varias imágenes de LinkedIn',
             'media' => ['min' => 2, 'max' => 20, 'kinds' => ['image']],
             'text' => ['max' => 3000, 'required' => false],
             'first_comment' => ['max' => 1250],
@@ -288,7 +288,7 @@ return [
         // Los limites son de CADA instancia (`GET /api/v2/instance`): `MastodonLimits::specFor()` sustituye aqui el maximo de texto, el de imagenes, los tipos y el peso
         // por los de la cuenta. Lo de abajo es el valor prudente cuando la cuenta aun no los tiene (500 caracteres, 4 imagenes; peso y tipos de `social.mastodon.*`).
         'mastodon_post' => [
-            'label' => 'una publicacion de Mastodon',
+            'label' => 'una publicación de Mastodon',
             'media' => ['min' => 0, 'max' => 4, 'kinds' => ['image']],
             'text' => ['max' => 500, 'count' => 'mastodon', 'required' => false, 'required_without_media' => true],
             'image' => ['mimes' => ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], 'max_bytes' => 8 * $mb],

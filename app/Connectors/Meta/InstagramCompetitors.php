@@ -34,7 +34,7 @@ class InstagramCompetitors implements CompetitorSource
     {
         $username = strtolower(ltrim(trim($input), '@'));
         if (preg_match(BusinessDiscovery::USERNAME_PATTERN, $username) !== 1) {
-            throw new InvalidArgumentException('Escribe un usuario de Instagram valido (letras, numeros, puntos y guiones bajos).');
+            throw new InvalidArgumentException('Escribe un usuario de Instagram válido (letras, números, puntos y guiones bajos).');
         }
 
         return $username;

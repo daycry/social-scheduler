@@ -23,7 +23,7 @@ class ReportTemplateController extends Controller
         $brand = Brand::query()->where('uuid', $data['brand_id'])->firstOrFail(); // marca ajena = 404
 
         if (ReportTemplate::query()->count() >= self::MAX_PER_USER) {
-            return back()->withErrors(['name' => 'Has llegado al maximo de '.self::MAX_PER_USER.' plantillas.']);
+            return back()->withErrors(['name' => 'Has llegado al máximo de '.self::MAX_PER_USER.' plantillas.']);
         }
 
         if (ReportTemplate::query()->where('brand_id', $brand->id)->where('name', $data['name'])->exists()) {

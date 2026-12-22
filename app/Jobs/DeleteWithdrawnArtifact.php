@@ -17,7 +17,7 @@ class DeleteWithdrawnArtifact implements ShouldQueue
 
     public function __construct(private readonly string $disk, private readonly string $path)
     {
-        $this->onQueue((string) config('reports.queue', 'reports'));
+        $this->onQueue((string) config('queue.map.reports'));
     }
 
     public function handle(): void

@@ -50,7 +50,7 @@ class FirstCommentFailed extends Notification implements ShouldQueue
         $this->networkLabel = $target->network->label();
         $this->accountName = $target->account?->name ?? 'cuenta eliminada';
         $this->excerpt = mb_substr((string) $target->first_comment, 0, 80);
-        $this->onQueue((string) config('publishing.poll_queue', 'poll'));
+        $this->onQueue((string) config('queue.map.notifications'));
     }
 
     /** @return list<string> */

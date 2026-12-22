@@ -20,11 +20,20 @@ final class ResourceLibrary
 
     public const ACTIONS = ['create_folder', 'move_folder', 'rename_folder', 'delete_folder', 'move_media', 'rename_media', 'attach'];
 
+    /** Marca y carpeta opcionales donde guardar una importación. */
+    public const IMPORT_RULES = ['brand_id' => ['nullable', 'uuid', 'required_with:folder_id'], 'folder_id' => ['nullable', 'uuid']];
+
     public function folders(Brand $brand): array
     {
         $folders = $this->query($brand)->orderBy('name')->orderBy('id')->get()->keyBy('id');
+        $files = StudioAsset::ownedBy($brand->user_id)->where('brand_id', $brand->id)->whereNotNull('folder_id')
+            ->whereIn('media_asset_id', MediaAsset::ownedBy($brand->user_id)->where('status', MediaAsset::STATUS_READY)->select('id'))
+            ->groupBy('folder_id')->selectRaw('folder_id, count(*) as total')->pluck('total', 'folder_id');
 
-        return $folders->map(fn ($folder) => ['id' => $folder->uuid, 'name' => $folder->name, 'parent_id' => $folders->get($folder->parent_id)?->uuid])->values()->all();
+        return $folders->map(fn ($folder) => [
+            'id' => $folder->uuid, 'name' => $folder->name, 'parent_id' => $folders->get($folder->parent_id)?->uuid,
+            'files' => (int) $files->get($folder->id, 0),
+        ])->values()->all();
     }
 
     private function query(Brand $brand): Builder
@@ -37,10 +46,44 @@ final class ResourceLibrary
         if ($uuid === null) {
             return null;
         }
-        $folder = $this->query($brand)->withTrashed()->where('uuid', $uuid)->firstOrFail();
+        $folder = $this->query($brand)->withTrashed()->where('uuid', $uuid)->firstOr(fn () => abort(404, 'La carpeta no está disponible.'));
         abort_if($folder->trashed(), 409, 'La carpeta de destino ya no existe.');
 
         return $folder;
+    }
+
+    /**
+     * Destino validado de una importación, que espera en `import_state.resource` hasta `linkImported()`.
+     *
+     * @return array{brand_id: string, folder_id: ?string}|null
+     */
+    public function importDestination(User $user, array $data): ?array
+    {
+        if (! isset($data['brand_id'])) {
+            return null;
+        }
+        $brand = Brand::ownedBy($user)->where('uuid', strtolower($data['brand_id']))->firstOr(fn () => abort(404, 'La marca no está disponible.'));
+
+        return ['brand_id' => $brand->uuid, 'folder_id' => $this->destination($brand, $data['folder_id'] ?? null)?->uuid];
+    }
+
+    /** Guarda una importación terminada en su destino: sin la carpeta queda en la raíz y sin la marca, sin clasificar. */
+    public function linkImported(MediaAsset $asset): void
+    {
+        $destination = $asset->import_state['resource'] ?? null;
+        if ($destination === null) {
+            return;
+        }
+        // Antes de leer nada: una carpeta que se borre a la vez ya no se vería como destino.
+        $this->lock($asset->user_id, $destination['brand_id']);
+        $brand = Brand::ownedBy($asset->user_id)->where('uuid', $destination['brand_id'])->first();
+        if ($brand === null) {
+            return;
+        }
+        StudioAsset::create([
+            'user_id' => $asset->user_id, 'brand_id' => $brand->id, 'media_asset_id' => $asset->id,
+            'folder_id' => $this->query($brand)->where('uuid', $destination['folder_id'])->value('id'),
+        ]);
     }
 
     /** Consulta como máximo los seis nodos de la rama. */
@@ -56,6 +99,19 @@ final class ResourceLibrary
         return $path;
     }
 
+    /** Archivo listo del propietario que ninguna marca tiene en sus Recursos. */
+    public function unclassified(User $user, string $uuid): MediaAsset
+    {
+        return MediaAsset::ownedBy($user)->where('uuid', strtolower($uuid))->where('status', MediaAsset::STATUS_READY)
+            ->whereNotIn('id', StudioAsset::ownedBy($user)->select('media_asset_id'))->firstOr(fn () => abort(404, 'Este archivo ya no está disponible.'));
+    }
+
+    /** Serializa los cambios del árbol de una marca. SQLite toma el bloqueo de escritura antes de leerlo; InnoDB bloquea la fila de la marca. */
+    private function lock(int $ownerId, string $brandUuid): void
+    {
+        DB::table('brands')->where('uuid', $brandUuid)->where('user_id', $ownerId)->update(['id' => DB::raw('id')]);
+    }
+
     public function change(User $user, Brand $brand, array $data): array
     {
         Ownership::assert($brand, $user);
@@ -66,14 +122,13 @@ final class ResourceLibrary
         }
 
         return DB::transaction(function () use ($user, $brand, $data) {
-            // SQLite toma el bloqueo de escritura antes de leer el árbol; InnoDB bloquea la fila de la marca.
-            DB::table('brands')->where('id', $brand->id)->where('user_id', $user->id)->update(['id' => DB::raw('id')]);
+            $this->lock($user->id, $brand->uuid);
             $parent = $this->destination($brand, $data['parent_id'] ?? null);
             if (isset($data['media_id'])) {
                 return $this->changeMedia($user, $brand, $data, $parent);
             }
             $folder = $data['action'] === 'create_folder' ? new ResourceFolder(['user_id' => $user->id, 'brand_id' => $brand->id])
-                : $this->query($brand)->where('uuid', $data['folder_id'])->firstOrFail();
+                : $this->query($brand)->where('uuid', $data['folder_id'])->firstOr(fn () => abort(404, 'La carpeta no está disponible.'));
             if ($data['action'] === 'delete_folder') {
                 return $this->removeFolder($brand, $folder, $data['confirmed'] ?? false);
             }
@@ -130,20 +185,18 @@ final class ResourceLibrary
 
     private function changeMedia(User $user, Brand $brand, array $data, ?ResourceFolder $parent): array
     {
-        $asset = MediaAsset::ownedBy($user)->where('uuid', $data['media_id'])->where('status', MediaAsset::STATUS_READY)->lockForUpdate()->firstOrFail();
-        $links = StudioAsset::ownedBy($user)->where('media_asset_id', $asset->id);
-        $current = $links->lockForUpdate()->get();
-        $local = $current->firstWhere('brand_id', $brand->id);
+        $asset = MediaAsset::ownedBy($user)->where('uuid', $data['media_id'])->where('status', MediaAsset::STATUS_READY)->lockForUpdate()
+            ->firstOr(fn () => abort(404, 'Este archivo ya no está disponible.'));
+        $local = StudioAsset::ownedBy($user)->where('media_asset_id', $asset->id)->where('brand_id', $brand->id)->lockForUpdate()->first();
         if ($data['action'] === 'attach') {
             if ($local?->resource_backfilled) {
                 $local->update(['resource_backfilled' => false]);
             }
             if ($local === null) {
-                abort_if($current->isNotEmpty(), 404);
                 StudioAsset::create(['user_id' => $user->id, 'brand_id' => $brand->id, 'media_asset_id' => $asset->id, 'folder_id' => $parent?->id]);
             }
         } else {
-            abort_unless($local, 404);
+            abort_unless($local, 404, 'Este archivo ya no está disponible.');
             if ($data['action'] === 'unlink') {
                 $reason = app(ResourceUsage::class)->localReason($brand, $asset);
                 abort_if($reason !== null, 409, $reason ?? '');

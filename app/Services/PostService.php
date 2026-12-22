@@ -108,6 +108,7 @@ class PostService
             $data['schedule'] = false;
             $data['publish_now'] = false;
         }
+        $this->throttlePublishNow($user, $data);
         $plan = $this->planner->plan($user, $brand, $data);
 
         return DB::transaction(function () use ($user, $brand, $plan, $requiresApproval, $sourceExport) {
@@ -151,6 +152,7 @@ class PostService
         if ($provenance !== null && (! Ownership::matches($provenance->export, $user) || (int) $provenance->export->brand_id !== $brand->id)) {
             throw new PostValidationException(['export' => ['La exportación no pertenece a la marca.']]);
         }
+        $this->throttlePublishNow($user, $data);
         $plan = $this->planner->plan($user, $brand, $data, $post->campaign_id,
             keepScheduledAt: $provenance !== null ? $post->scheduled_at : null,
         );
@@ -201,7 +203,7 @@ class PostService
 
         $notes = PostPlanner::normalizeNotes($notes);
         if (mb_strlen((string) $notes) > PostRequest::NOTES_MAX) {
-            throw new PostValidationException(['notes' => ['Las notas admiten como maximo '.PostRequest::NOTES_MAX.' caracteres.']]);
+            throw new PostValidationException(['notes' => ['Las notas admiten como máximo '.PostRequest::NOTES_MAX.' caracteres.']]);
         }
 
         $post->forceFill(['notes' => $notes])->save();
@@ -272,6 +274,14 @@ class PostService
         return $this->update($user, $post, $this->planner->dataFromPost($post, ['publish_now' => true]));
     }
 
+    /** Cupo por usuario de «publicar ahora», uno solo para la web, la API y MCP, al crear, editar o publicar. @param array<string, mixed> $data */
+    private function throttlePublishNow(User $user, array $data): void
+    {
+        if ($data['publish_now'] ?? false) {
+            ServiceThrottle::hit($user, 'publish-now', (int) config('rate_limits.publish_now'));
+        }
+    }
+
     /** Encola los destinos vencidos del post cuando la accion es «publicar ahora», pero solo si la transaccion llega a confirmarse. */
     private function dispatchAfterCommit(Post $post, array $plan): void
     {
@@ -313,11 +323,11 @@ class PostService
      *
      * @return array{post: Post, retried: int, skipped: int}
      */
-    public function retryFailed(User $user, Post $post): array
+    public function retryFailed(User $user, Post $post, ?PostTarget $only = null, bool $force = false): array
     {
         $this->assertOwns($user, $post);
 
-        return $this->scheduling->retryFailed($post);
+        return $this->scheduling->retryFailed($post, $only, $force);
     }
 
     /**
@@ -368,7 +378,7 @@ class PostService
     private function assertOwns(User $user, Post $post): void
     {
         if (! Ownership::matches($post, $user)) {
-            throw new PostValidationException(['post' => ['La publicacion no pertenece al usuario.']]);
+            throw new PostValidationException(['post' => ['La publicación no pertenece al usuario.']]);
         }
     }
 }

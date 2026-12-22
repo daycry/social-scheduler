@@ -19,6 +19,7 @@ use Illuminate\Contracts\Queue\Job;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\FakeGraph;
 use Tests\Support\McpClient;
@@ -65,8 +66,8 @@ test('Inbox: sincroniza comentarios de IG con Bearer, campos y respuestas propia
     $t = inboxPublishedTarget($this->ig, '17900000000000001');
     $this->graph->on('GET', '#^17900000000000001/comments$#', inboxIgComments());
 
-    $new = app(InboxService::class)->sync($this->ig);
-    $again = app(InboxService::class)->sync($this->ig);
+    $new = app(InboxService::class)->syncBatch($this->ig, 0, PHP_FLOAT_MAX)['new'];
+    $again = app(InboxService::class)->syncBatch($this->ig, 0, PHP_FLOAT_MAX)['new'];
 
     expect($new)->toBe(2)->and($again)->toBe(0)->and(InboxComment::withoutUserScope()->count())->toBe(3);
     $call = $this->graph->calls[0];
@@ -87,7 +88,7 @@ test('Inbox: sincroniza comentarios de Facebook (autor de la Pagina = propio)', 
         ]]],
     ]]);
 
-    expect(app(InboxService::class)->sync($this->fb))->toBe(1);
+    expect(app(InboxService::class)->syncBatch($this->fb, 0, PHP_FLOAT_MAX)['new'])->toBe(1);
     expect($this->graph->calls[0]['authorization'])->toBe('Bearer TOKEN-FB')->and($this->graph->calls[0]['params']['filter'])->toBe('toplevel');
     expect(InboxComment::withoutUserScope()->where('external_id', 'f1r')->value('is_own'))->toBeTruthy();
 });
@@ -96,7 +97,7 @@ test('Inbox: sin el permiso la cuenta no se sincroniza (no hay llamadas) y la pa
     $this->ig->forceFill(['scopes' => ['instagram_basic']])->save();
     inboxPublishedTarget($this->ig, '17900000000000001');
 
-    expect(app(InboxService::class)->sync($this->ig->fresh()))->toBe(0)->and($this->graph->calls)->toBe([]);
+    expect(app(InboxService::class)->syncBatch($this->ig->fresh(), 0, PHP_FLOAT_MAX)['new'])->toBe(0)->and($this->graph->calls)->toBe([]);
 
     $this->actingAs($this->user)->get(route('inbox.index'))->assertOk()
         ->assertInertia(fn ($p) => $p->component('Inbox/Index')->where('accounts', fn ($a) => $a->firstWhere('network', 'instagram')['can_read'] === false && $a->firstWhere('network', 'facebook')['can_read'] === true));
@@ -110,7 +111,7 @@ test('Inbox: solo publicaciones propias publicadas, recientes y con id externo',
     $draft->forceFill(['status' => PostStatus::Scheduled])->save();
     $this->graph->on('GET', '#/comments$#', ['data' => []]);
 
-    app(InboxService::class)->sync($this->ig);
+    app(InboxService::class)->syncBatch($this->ig, 0, PHP_FLOAT_MAX);
 
     expect(collect($this->graph->calls)->pluck('path')->all())->toBe(['17900000000000001/comments']);
 });
@@ -120,8 +121,8 @@ test('Inbox: bandeja con filtros de red y no leidos, y marcar leido', function (
     inboxPublishedTarget($this->fb, '555_777');
     $this->graph->on('GET', '#^17900000000000001/comments$#', inboxIgComments());
     $this->graph->on('GET', '#^555_777/comments$#', ['data' => [['id' => 'f1', 'message' => 'Hola', 'from' => ['id' => '99', 'name' => 'Marta'], 'created_time' => '2026-10-31T13:00:00+0000']]]);
-    app(InboxService::class)->sync($this->ig);
-    app(InboxService::class)->sync($this->fb);
+    app(InboxService::class)->syncBatch($this->ig, 0, PHP_FLOAT_MAX);
+    app(InboxService::class)->syncBatch($this->fb, 0, PHP_FLOAT_MAX);
 
     $this->actingAs($this->user)->get(route('inbox.index'))->assertInertia(fn ($p) => $p->has('comments.data', 3)->where('unread_count', 3)
         ->where('comments.data.0.author', 'Marta')->where('comments.data.2.my_replies.0.text', 'Gracias!'));
@@ -138,7 +139,7 @@ test('Inbox: bandeja con filtros de red y no leidos, y marcar leido', function (
 test('Inbox: responder publica en Graph (IG /replies, FB /comments), guarda la respuesta y marca leido', function () {
     inboxPublishedTarget($this->ig, '17900000000000001');
     $this->graph->on('GET', '#/comments$#', inboxIgComments());
-    app(InboxService::class)->sync($this->ig);
+    app(InboxService::class)->syncBatch($this->ig, 0, PHP_FLOAT_MAX);
     $c2 = InboxComment::withoutUserScope()->where('external_id', 'c2')->first();
 
     $this->graph->on('POST', '#^c2/replies$#', ['id' => 'c2r']);
@@ -163,7 +164,7 @@ test('Inbox: responder publica en Graph (IG /replies, FB /comments), guarda la r
 test('Inbox: ocultar y mostrar usan hide (IG) / is_hidden (FB) y reflejan el estado', function () {
     inboxPublishedTarget($this->ig, '17900000000000001');
     $this->graph->on('GET', '#/comments$#', inboxIgComments());
-    app(InboxService::class)->sync($this->ig);
+    app(InboxService::class)->syncBatch($this->ig, 0, PHP_FLOAT_MAX);
     $c2 = InboxComment::withoutUserScope()->where('external_id', 'c2')->first();
     $this->graph->on('POST', '#^c2$#', ['success' => true]);
 
@@ -193,6 +194,7 @@ test('Inbox: un error de Meta al responder se muestra legible y no guarda nada',
     $c->social_account_id = $this->ig->id;
     $c->save();
     $this->graph->on('POST', '#^c9/replies$#', FakeGraph::error(190, 'Invalid OAuth access token', null, 401));
+    $this->graph->on('POST', '#oauth/access_token$#', FakeGraph::error(190, 'Invalid OAuth access token', null, 401)); // tampoco deja renovar
 
     $this->actingAs($this->user)->post(route('inbox.reply', $c), ['text' => 'hola'])->assertSessionHasErrors('account');
     expect($this->ig->fresh()->status)->toBe(SocialAccount::STATUS_RECONNECT)->and(InboxComment::withoutUserScope()->where('is_own', true)->count())->toBe(0);
@@ -220,7 +222,7 @@ test('Inbox: los jobs despachan por cuenta activa de IG/FB en la cola poll y los
     Queue::fake();
     (new SyncInboxComments)->handle(app(InboxService::class));
     Queue::assertPushed(SyncAccountComments::class, 2);
-    Queue::assertPushedOn('poll', SyncAccountComments::class);
+    Queue::assertPushedOn('background', SyncAccountComments::class);
 
     $tt = SocialAccount::factory()->for($this->user)->create(['brand_id' => $this->brand->id, 'network' => Network::TikTok]);
     Queue::fake();
@@ -234,6 +236,7 @@ test('Inbox: el job sincroniza y un fallo transitorio de Meta no rompe (se liber
     $this->graph->on('GET', '#/comments$#', new TransientPublishException('red', 'red'));
 
     $queueJob = Mockery::mock(Job::class);
+    $queueJob->shouldReceive('attempts')->andReturn(1);
     $queueJob->shouldReceive('release')->once()->with(120);
     $job = new SyncAccountComments($this->ig->id);
     $job->setJob($queueJob);
@@ -245,7 +248,7 @@ test('Inbox: el job sincroniza y un fallo transitorio de Meta no rompe (se liber
 test('Inbox MCP: list_comments y reply_comment exigen su ability y respetan el aislamiento', function () {
     inboxPublishedTarget($this->ig, '17900000000000001');
     $this->graph->on('GET', '#/comments$#', inboxIgComments());
-    app(InboxService::class)->sync($this->ig);
+    app(InboxService::class)->syncBatch($this->ig, 0, PHP_FLOAT_MAX);
     $c2 = InboxComment::withoutUserScope()->where('external_id', 'c2')->first();
 
     $readOnly = $this->mcpKey($this->user, ['inbox:read']);
@@ -265,6 +268,42 @@ test('Inbox MCP: list_comments y reply_comment exigen su ability y respetan el a
     expect($err)->toBeTrue()->and($msg)->toContain('Comentario no encontrado');
     [, $none] = $this->callTool($this->mcpKey($other), 'list_comments');
     expect($none['comments'])->toBe([]);
+});
+
+test('Inbox: la misma respuesta al mismo comentario no se publica dos veces seguidas; otra distinta o tras un fallo, sí', function () {
+    inboxPublishedTarget($this->ig, '17900000000000001');
+    $this->graph->on('GET', '#/comments$#', inboxIgComments());
+    $inbox = app(InboxService::class);
+    $inbox->syncBatch($this->ig, 0, PHP_FLOAT_MAX);
+    $comment = InboxComment::withoutUserScope()->where('external_id', 'c2')->first();
+    $sent = fn (): int => count($this->graph->callsTo('POST', '#.*#'));
+
+    $this->graph->on('POST', '#^c2/replies$#', FakeGraph::seq(FakeGraph::error(100, 'no'), ['id' => 'r1'], ['id' => 'r2'], ['id' => 'r3']));
+    expect(fn () => $inbox->reply($this->user, $comment, 'Gracias'))->toThrow(Exception::class);
+    $inbox->reply($this->user, $comment, 'Gracias');
+    expect($sent())->toBe(2)
+        ->and(fn () => $inbox->reply($this->user, $comment, ' Gracias '))->toThrow(PostValidationException::class, 'hace un momento')
+        ->and($sent())->toBe(2);
+
+    $inbox->reply($this->user, $comment, 'Gracias, Ana');
+    $this->travel(6)->minutes();
+    $inbox->reply($this->user, $comment, 'Gracias');
+    expect($sent())->toBe(4);
+});
+
+// N-SG-11
+test('Inbox MCP: responder tiene el mismo límite por minuto que en la web y no llama a la red al superarlo', function () {
+    config(['rate_limits.limits' => array_replace(config('rate_limits.limits'), ['inbox.reply' => 2])]);
+    inboxPublishedTarget($this->ig, '17900000000000001');
+    $this->graph->on('GET', '#/comments$#', inboxIgComments());
+    app(InboxService::class)->syncBatch($this->ig, 0, PHP_FLOAT_MAX);
+    $comment = InboxComment::withoutUserScope()->where('external_id', 'c2')->first();
+    $this->graph->on('POST', '#^c2/replies$#', ['id' => 'c2r']);
+    $reply = fn (string $text) => $this->callTool($this->mcpKey($this->user, ['inbox:write']), 'reply_comment', ['comment_id' => $comment->uuid, 'text' => $text]);
+
+    expect($reply('uno')[0])->toBeFalse()->and($reply('dos')[0])->toBeFalse();
+    [$isError, $message] = $reply('tres');
+    expect($isError)->toBeTrue()->and($message)->toContain('Demasiadas peticiones')->and($this->graph->callsTo('POST', '#.*#'))->toHaveCount(2);
 });
 
 test('Inbox: B4 sigue paging.next en comentarios y en el hilo de respuestas, mas recientes primero y con tope', function () {
@@ -314,7 +353,7 @@ test('Inbox: B5 el job respeta el presupuesto de tiempo y se reencola con el des
 test('Inbox: B6/B7 una respuesta sin id de Meta no guarda un own- duplicable y la carrera con la sync no da 500', function () {
     inboxPublishedTarget($this->ig, '17900000000000001');
     $this->graph->on('GET', '#/comments$#', inboxIgComments());
-    app(InboxService::class)->sync($this->ig);
+    app(InboxService::class)->syncBatch($this->ig, 0, PHP_FLOAT_MAX);
     $c2 = InboxComment::withoutUserScope()->where('external_id', 'c2')->first();
 
     $this->graph->on('POST', '#^c2/replies$#', FakeGraph::seq(['id' => ''], ['id' => 'c2r']));
@@ -368,6 +407,7 @@ test('Inbox: N4 el reencolado con offset tiene unicidad propia y dos pasadas de 
     expect($lock->get())->toBeTrue();
 
     $queued = Mockery::mock(Job::class);
+    $queued->shouldReceive('attempts')->andReturn(1);
     $queued->shouldReceive('release')->once()->with(30);
     $job = new SyncAccountComments($this->ig->id, 25);
     $job->setJob($queued);
@@ -377,4 +417,78 @@ test('Inbox: N4 el reencolado con offset tiene unicidad propia y dos pasadas de 
     $lock->release();
     (new SyncAccountComments($this->ig->id, 25))->handle(app(InboxService::class), app(SocialAccountService::class));
     expect(Cache::lock('sync-account-comments:'.$this->ig->id, 5)->get())->toBeTrue(); // liberado al terminar
+});
+
+test('Inbox: una respuesta sin confirmar avisa de que puede estar publicada y reenviarla la busca antes de duplicarla (N-BE-14)', function (bool $arrived) {
+    inboxPublishedTarget($this->ig, '17900000000000001');
+    $before = inboxIgComments();
+    $after = $before;
+    if ($arrived) {
+        $after['data'][1]['replies'] = ['data' => [['id' => 'c2r', 'text' => 'Son 20 €', 'username' => 'mi_cuenta', 'timestamp' => '2026-11-01T12:00:05+0000']]];
+    }
+    $this->graph->on('GET', '#/comments$#', FakeGraph::seq($before, $after));
+    $this->graph->on('POST', '#^c2/replies$#', FakeGraph::seq(FakeGraph::error(2, 'Servicio no disponible', status: 503), ['id' => 'nueva']));
+    app(InboxService::class)->syncBatch($this->ig, 0, 60);
+    $c2 = InboxComment::withoutUserScope()->where('external_id', 'c2')->first();
+
+    $this->actingAs($this->user)->post(route('inbox.reply', $c2), ['text' => 'Son 20 €'])
+        ->assertSessionHasErrors(['text' => 'La red no ha confirmado la respuesta y puede que ya esté publicada. Si la envías otra vez, primero comprobaremos si llegó.']);
+    $this->actingAs($this->user)->post(route('inbox.reply', $c2), ['text' => 'Son 20 €'])->assertSessionHasNoErrors();
+
+    expect($this->graph->callsTo('POST', '#^c2/replies$#'))->toHaveCount($arrived ? 1 : 2)
+        ->and(InboxComment::withoutUserScope()->where('parent_external_id', 'c2')->pluck('external_id')->all())->toBe([$arrived ? 'c2r' : 'nueva'])
+        ->and($c2->fresh()->read_at)->not->toBeNull();
+})->with(['llegó' => true, 'no llegó' => false]);
+
+test('Inbox: la respuesta dudosa a un comentario anidado se busca en su hilo, aunque la red junte los espacios (N-BE-14)', function (string $network) {
+    $isIg = $network === 'instagram';
+    $account = $isIg ? $this->ig : $this->fb;
+    inboxPublishedTarget($account, '17900000000000001');
+    $row = fn (string $id, string $text, bool $own, string $at): array => $isIg
+        ? ['id' => $id, 'text' => $text, 'username' => $own ? 'mi_cuenta' : 'ana', 'timestamp' => $at]
+        : ['id' => $id, 'message' => $text, 'from' => $own ? ['id' => '555', 'name' => 'Mi Pagina'] : ['id' => '9', 'name' => 'Ana'], 'created_time' => $at];
+    $thread = fn (array ...$replies): array => ['data' => [$row('c1', 'Hola', false, '2026-10-31T10:00:00+0000') + [$isIg ? 'replies' : 'comments' => ['data' => $replies]]]];
+    $nested = $row('c1r1', '¿Precio?', false, '2026-10-31T11:00:00+0000');
+    $edge = $isIg ? 'replies' : 'comments';
+    // Meta cuelga la respuesta del comentario raíz del hilo, no del anidado.
+    $this->graph->on('GET', '#^17900000000000001/comments$#', FakeGraph::seq($thread($nested), $thread($nested, $row('c1r2', 'Son 20 € con envío', true, '2026-11-01T12:00:05+0000'))));
+    $this->graph->on('POST', "#^c1r1/$edge$#", FakeGraph::seq(FakeGraph::error(2, 'Servicio no disponible', status: 503), ['id' => 'duplicada']));
+    app(InboxService::class)->syncBatch($account, 0, 60);
+    $comment = InboxComment::withoutUserScope()->where('external_id', 'c1r1')->first();
+
+    $this->actingAs($this->user)->post(route('inbox.reply', $comment), ['text' => "Son 20 €\n\ncon envío"])->assertSessionHasErrors('text');
+    $this->post(route('inbox.reply', $comment), ['text' => "Son 20 €\n\ncon envío"])->assertSessionHasNoErrors();
+
+    expect($this->graph->callsTo('POST', "#^c1r1/$edge$#"))->toHaveCount(1);
+})->with(['instagram', 'facebook']);
+
+test('Inbox: una publicación que no se puede leer se salta y queda registrada (N-BE-15)', function () {
+    $target = inboxPublishedTarget($this->ig, '17900000000000001');
+    $this->graph->on('GET', '#/comments$#', FakeGraph::error(10, 'Permission denied'));
+    Log::spy();
+
+    expect(app(InboxService::class)->syncBatch($this->ig, 0, 60))->toBe(['new' => 0, 'next' => null]);
+
+    Log::shouldHaveReceived('warning')->withArgs(fn ($message, $context = []) => $message === 'inbox.post_skipped'
+        && $context['account_id'] === $this->ig->id && $context['target_id'] === $target->id && $context['network'] === 'instagram' && ($context['code'] ?? null) !== null)->once();
+});
+
+test('la etiqueta admite la misma longitud en la web, la API y el MCP, al filtrar y al ponerla (BE-17)', function () {
+    $target = inboxPublishedTarget($this->ig, '17900000000000001');
+    $comment = InboxComment::factory()->create(['user_id' => $this->user->id, 'brand_id' => $this->brand->id, 'social_account_id' => $this->ig->id, 'post_target_id' => $target->id]);
+    $key = $this->mcpKey($this->user);
+    $api = fn (string $label) => $this->withToken($key)->getJson('/api/v1/brands/'.$this->brand->uuid.'/comments?label='.$label);
+    [$fits, $long] = [str_repeat('a', InboxService::LABEL_MAX), str_repeat('a', InboxService::LABEL_MAX + 1)];
+
+    $api($fits)->assertOk();
+    $api($long)->assertUnprocessable()->assertJsonValidationErrors('label');
+    [$err] = $this->callTool($key, 'triage_comments', ['action' => 'label', 'comment_id' => $comment->uuid, 'label' => $long]);
+    expect($err)->toBeTrue();
+    app('auth')->forgetGuards();
+
+    $this->actingAs($this->user)->get(route('inbox.index', ['label' => $fits]))->assertOk();
+    $this->get(route('inbox.index', ['label' => $long]))->assertSessionHasErrors('label');
+    $this->post(route('inbox.label', $comment), ['label' => $long])->assertSessionHasErrors('label');
+    $this->post(route('inbox.label', $comment), ['label' => $fits])->assertSessionHasNoErrors();
+    expect($comment->labels()->pluck('label')->all())->toBe([$fits]);
 });

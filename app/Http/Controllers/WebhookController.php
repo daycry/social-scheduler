@@ -21,7 +21,7 @@ final class WebhookController extends Controller
     {
         $filters = $request->validate(['brand_id' => ['nullable', PublicId::FORMAT]] + CursorPage::RULES);
         $user = $request->user();
-        $brands = Brand::ownedBy($user->id)->orderBy('name')->orderBy('id')->get(['id', 'uuid', 'name']);
+        $brands = Brand::ownedBy($user->id)->orderBy('name')->orderBy('id')->get(['id', 'uuid', 'name', 'timezone']);
         $brand = isset($filters['brand_id']) ? $brands->firstWhere('uuid', $filters['brand_id']) : $brands->first();
         abort_if(isset($filters['brand_id']) && $brand === null, 404);
         $query = Webhook::ownedBy($user->id)->where('brand_id', $brand?->id)

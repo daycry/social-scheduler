@@ -90,7 +90,7 @@ test.describe('Autolistas RSS', { tag: '@responsive' }, () => {
         await page.getByRole('button', { name: 'Crear autolista' }).click();
         await settle(page);
 
-        await expect(page.getByText('La URL apunta a una direccion no permitida.')).toBeVisible();
+        await expect(page.getByText('La URL apunta a una dirección no permitida.')).toBeVisible();
         await expect(page.getByRole('heading', { name: 'Blog hostil', level: 2 })).toHaveCount(0);
     });
 });

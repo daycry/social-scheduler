@@ -1,5 +1,6 @@
 <script setup>
 import { computed, nextTick, ref } from 'vue';
+import PopoverPanel from '@/Components/PopoverPanel.vue';
 import { useComposerContext } from '@/Composables/useComposer';
 
 /**
@@ -15,7 +16,7 @@ const loading = ref(false);
 const failed = ref(false);
 const result = ref(null);
 const button = ref(null);
-const root = ref(null);
+const list = ref(null);
 
 const accountOf = (id) => accounts.value.find((a) => a.id === id);
 
@@ -44,38 +45,19 @@ const load = async () => {
 
 const close = () => {
     open.value = false;
-    nextTick(() => button.value?.focus());
 };
 const toggle = async () => {
     open.value = !open.value;
     if (!open.value) return;
     await load();
     await nextTick();
-    root.value?.querySelector('button')?.focus();
+    // Al llegar las sugerencias, el foco pasa a la primera si la persona sigue en el menú.
+    const first = list.value?.querySelector('button');
+    if (first?.closest('[role="dialog"]').contains(document.activeElement)) first.focus();
 };
 const pick = (tag) => {
     const text = `#${tag.tag}`;
     if (!insertIntoActive(text, { pad: true })) emit('insert', text, { pad: true });
-};
-const onKeydown = (e) => {
-    if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        close();
-    }
-};
-const onTab = (e) => {
-    const focusable = [...root.value.querySelectorAll('button')];
-    if (!focusable.length) return;
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-    }
 };
 const lift = (t) => (t.lift_pct == null ? null : `${t.lift_pct > 0 ? '+' : ''}${String(t.lift_pct).replace('.', ',')} %`);
 </script>
@@ -94,15 +76,13 @@ const lift = (t) => (t.lift_pct == null ? null : `${t.lift_pct > 0 ? '+' : ''}${
             ><span aria-hidden="true"># </span>Hashtags</button
         >
 
-        <div
-            v-if="open"
-            ref="root"
-            role="dialog"
-            aria-label="Hashtags sugeridos"
-            class="absolute inset-x-0 top-full z-30 mt-1 rounded-lg border border-border bg-surface p-3 shadow-lg sm:inset-x-auto sm:left-0 sm:w-96"
+        <PopoverPanel
+            :open="open"
+            :trigger="button"
+            label="Hashtags sugeridos"
+            class="inset-x-0 top-full sm:inset-x-auto sm:left-0 sm:w-96"
             data-testid="hashtags-menu"
-            @keydown="onKeydown"
-            @keydown.tab="onTab"
+            @close="close"
         >
             <p class="text-xs text-foreground-muted"
                 >De tu propio histórico (sin IA): los que has usado al menos {{ result?.min_uses ?? 2 }} veces, de mejor
@@ -119,7 +99,12 @@ const lift = (t) => (t.lift_pct == null ? null : `${t.lift_pct > 0 ? '+' : ''}${
                 data-testid="hashtags-empty"
                 >{{ result.reason }}</p
             >
-            <ul v-else-if="result" class="mt-2 flex max-h-60 flex-wrap gap-1.5 overflow-y-auto" aria-label="Hashtags">
+            <ul
+                v-else-if="result"
+                ref="list"
+                class="mt-2 flex max-h-60 flex-wrap gap-1.5 overflow-y-auto"
+                aria-label="Hashtags"
+            >
                 <li v-for="t in result.tags" :key="t.tag">
                     <button
                         type="button"
@@ -159,6 +144,6 @@ const lift = (t) => (t.lift_pct == null ? null : `${t.lift_pct > 0 ? '+' : ''}${
                     >Cerrar</button
                 ></p
             >
-        </div>
+        </PopoverPanel>
     </div>
 </template>

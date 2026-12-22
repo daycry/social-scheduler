@@ -21,7 +21,7 @@ class UrlGuard
     public const MAX_REDIRECTS = 5;
 
     /** Mensaje unico para «apunta a una red privada» y «no resuelve» (no es un oraculo de DNS interno, CWE-204). */
-    private const NOT_ALLOWED = 'La URL apunta a una direccion no permitida.';
+    private const NOT_ALLOWED = 'La URL apunta a una dirección no permitida.';
 
     /** @var list<array{string, int}> Rangos IPv4 bloqueados (red, prefijo). */
     private const BLOCKED_V4 = [
@@ -56,13 +56,13 @@ class UrlGuard
         $url = trim($url);
 
         if ($url === '' || strlen($url) > 2048 || preg_match('/[\x00-\x20\x7f\\\\]/', $url)) {
-            throw new UnsafeUrlException('La URL no es valida.');
+            throw new UnsafeUrlException('La URL no es válida.');
         }
 
         $parts = parse_url($url);
 
         if ($parts === false || ! isset($parts['scheme'], $parts['host'])) {
-            throw new UnsafeUrlException('La URL no es valida.');
+            throw new UnsafeUrlException('La URL no es válida.');
         }
 
         $scheme = strtolower($parts['scheme']);
@@ -74,7 +74,7 @@ class UrlGuard
         $authority = preg_match('#^[a-z][a-z0-9+.-]*://([^/?\#]*)#i', $url, $m) ? $m[1] : '';
 
         if (isset($parts['user']) || isset($parts['pass']) || str_contains($authority, '@')) {
-            throw new UnsafeUrlException('La URL no puede llevar usuario ni contrasena.');
+            throw new UnsafeUrlException('La URL no puede llevar usuario ni contraseña.');
         }
 
         $port = $parts['port'] ?? ($scheme === 'https' ? 443 : 80);
@@ -242,14 +242,14 @@ class UrlGuard
         $host = strtolower(rtrim(trim($host, '[]'), '.'));
 
         if ($host === '') {
-            throw new UnsafeUrlException('La URL no es valida.');
+            throw new UnsafeUrlException('La URL no es válida.');
         }
 
         if (! preg_match('/^[\x20-\x7e]+$/', $host)) {
             $ascii = function_exists('idn_to_ascii') ? idn_to_ascii($host, IDNA_NONTRANSITIONAL_TO_ASCII, INTL_IDNA_VARIANT_UTS46) : false;
 
             if ($ascii === false || $ascii === '') {
-                throw new UnsafeUrlException('El dominio de la URL no es valido.');
+                throw new UnsafeUrlException('El dominio de la URL no es válido.');
             }
 
             $host = strtolower($ascii);
@@ -270,7 +270,7 @@ class UrlGuard
 
         // Un nombre de dominio solo lleva letras, digitos, guiones y puntos: `%`, `_`, zonas IPv6 (`%25eth0`) y similares se rechazan.
         if (strlen($host) > 253 || ! preg_match('/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/', $host)) {
-            throw new UnsafeUrlException('El dominio de la URL no es valido.');
+            throw new UnsafeUrlException('El dominio de la URL no es válido.');
         }
 
         if ($host === 'localhost' || str_ends_with($host, '.localhost') || self::looksNumeric($host)) {

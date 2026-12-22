@@ -36,7 +36,7 @@ class SendScheduledReport implements ShouldQueue
     public function __construct(public readonly int $scheduleId)
     {
         $this->timeout = max(1, min(110, (int) config('reports.timeout', $this->timeout)));
-        $this->onQueue((string) config('reports.queue', 'reports'));
+        $this->onQueue((string) config('queue.map.reports'));
     }
 
     public function handle(ReportService $reports, JobFailureNotifier $failures): void
@@ -74,7 +74,7 @@ class SendScheduledReport implements ShouldQueue
 
         if (RateLimiter::increment($key, 86400, $reserved) > $limit) {
             RateLimiter::decrement($key, 86400, $reserved);
-            $schedule->update(['last_run_at' => now(), 'last_error' => 'Se alcanzo el limite diario de correos de informes. No se envio este informe.']);
+            $schedule->update(['last_run_at' => now(), 'last_error' => 'Se alcanzó el límite diario de correos de informes. No se envió este informe.']);
 
             return;
         }

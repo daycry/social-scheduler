@@ -313,6 +313,15 @@ test('Studio MCP: a brand approver reads its design without owner resources', fu
     expect($error)->toBeTrue();
 });
 
+test('Studio MCP: una plantilla propia deja de serlo', function () {
+    $template = app(StudioService::class)->create($this->user, $this->brand, ['name' => 'Tarifa', 'document' => StudioDocument::blank(), 'is_template' => true]);
+    [$foreign] = $this->callTool($this->mcpKey(User::factory()->create()), 'manage_design', ['action' => 'untemplate', 'design_id' => $template->uuid]);
+    expect($foreign)->toBeTrue()->and($template->refresh()->is_template)->toBeTrue();
+
+    [$error, $result] = $this->callTool($this->key, 'manage_design', ['action' => 'untemplate', 'design_id' => $template->uuid]);
+    expect($error)->toBeFalse()->and($result['design']['is_template'])->toBeFalse()->and($result['design']['revision'])->toBe(1);
+});
+
 test('Studio MCP: management duplicates independent revisions and restores only the owned archived design', function () {
     [$copyError, $copy] = $this->callTool($this->key, 'manage_design', ['action' => 'duplicate', 'design_id' => $this->design->uuid, 'name' => 'Copia MCP']);
     expect($copyError)->toBeFalse()->and($copy['id'])->not->toBe($this->design->id)->and($copy['revision'])->toBe(1);
@@ -449,6 +458,7 @@ test('Studio API: private asset bytes require bearer read scope with no session 
     $url = $this->postJson('/api/v1/brands/'.$this->brand->uuid.'/design-assets', ['media_id' => $asset->uuid], studioApiHeaders($this->key))->assertCreated()->json('asset.file_url');
     $this->get($url, studioApiHeaders($this->key))->assertOk()->assertHeader('Content-Type', 'image/png');
     $this->getJson($url, studioApiHeaders($this->mcpKey(User::factory()->create())))->assertNotFound();
+    app('auth')->forgetGuards(); // sin el usuario que la petición anterior dejó resuelto en el guard de la API
     $this->withHeader('Authorization', '')->actingAs($this->user)->getJson($url)->assertUnauthorized();
 });
 

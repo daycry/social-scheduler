@@ -3,14 +3,16 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Auth\SocialLoginController;
+use App\Http\Requests\Auth\ConfirmPasswordRequest;
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Services\Auth\ProfileUpdate;
 use App\Services\TwoFactor\TotpService;
 use App\Support\EncryptedHistory;
+use App\Support\PasswordConfirmation;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Redirect;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -27,8 +29,7 @@ class ProfileController extends Controller
         $pending = $user->two_factor_secret !== null && ! $user->hasTwoFactorEnabled();
         // El secreto pendiente solo se sirve con la contrasena confirmada hace poco (como las rutas de gestion, bajo
         // `password.confirm`): una sesion robada o abierta en otro dispositivo no puede leer la semilla de la activacion.
-        $passwordConfirmed = Date::now()->unix() - (int) $request->session()->get('auth.password_confirmed_at', 0)
-            < (int) config('auth.password_timeout', 10800);
+        $passwordConfirmed = PasswordConfirmation::isRecent($request);
         $revealSetup = $pending && $passwordConfirmed;
 
         // El historial del navegador guarda las props cifradas (secreto QR / codigos). El cifrado usa crypto.subtle, que
@@ -67,7 +68,7 @@ class ProfileController extends Controller
                 ];
             })->all(),
             // Passkeys: solo lo que pinta la lista (nada de credential_id, clave publica ni contador). `confirmed` dice si
-            // el alta/renombrado/borrado pasan ya por `password.confirm` o hay que pedir la contrasena antes (sin 423 visible).
+            // el alta/renombrado/borrado (y el cambio de correo) pasan ya por `password.confirm` o hay que confirmar antes (sin 423 visible).
             'passkeys' => [
                 'confirmed' => $passwordConfirmed,
                 'items' => $user->passkeys()->orderBy('created_at')->orderBy('id')->get(['id', 'uuid', 'name', 'created_at', 'last_used_at'])
@@ -84,17 +85,17 @@ class ProfileController extends Controller
     /**
      * Update the user's profile information.
      */
-    public function update(ProfileUpdateRequest $request): RedirectResponse
+    public function update(ProfileUpdateRequest $request, ProfileUpdate $profile): RedirectResponse
     {
-        $request->user()->fill($request->validated());
-
-        if ($request->user()->isDirty('email')) {
-            $request->user()->email_verified_at = null;
-        }
-
-        $request->user()->save();
+        $profile->apply($request->user(), $request->validated(), $request->ip());
 
         return Redirect::route('profile.edit');
+    }
+
+    /** Pide confirmar la identidad (la ruta va tras `password.confirm`) y vuelve al perfil, al campo del correo. */
+    public function changeEmail(): RedirectResponse
+    {
+        return Redirect::route('profile.edit', ['email' => 'change']);
     }
 
     public function updateTheme(Request $request): RedirectResponse
@@ -108,12 +109,8 @@ class ProfileController extends Controller
     /**
      * Delete the user's account.
      */
-    public function destroy(Request $request): RedirectResponse
+    public function destroy(ConfirmPasswordRequest $request): RedirectResponse
     {
-        $request->validate([
-            'password' => ['required', 'current_password'],
-        ]);
-
         $user = $request->user();
 
         Auth::logout();

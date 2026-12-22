@@ -10,7 +10,7 @@ const props = defineProps({
     archived: Boolean,
     busy: Boolean,
 });
-const emit = defineEmits(['use', 'duplicate', 'approval', 'move', 'archive', 'restore']);
+const emit = defineEmits(['use', 'duplicate', 'approval', 'move', 'release', 'archive', 'restore']);
 
 const editHref = computed(() => route('studio.designs.edit', props.design.id));
 const aspectRatio = computed(() => `${props.design.width ?? 1080} / ${props.design.height ?? 1080}`);
@@ -100,6 +100,14 @@ const opener = computed(() => {
                             data-testid="design-move"
                             @click="$emit('move')"
                             >Mover a carpeta</button
+                        >
+                        <button
+                            v-if="design.is_template"
+                            type="button"
+                            class="dropdown-item"
+                            :disabled="busy"
+                            @click="$emit('release')"
+                            >Dejar de ser plantilla</button
                         >
                         <button type="button" class="dropdown-item" :disabled="busy" @click="$emit('archive')"
                             >Mover a papelera</button

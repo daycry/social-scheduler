@@ -12,12 +12,14 @@ import { setBackHandler } from '@/Composables/backGuard';
  *  - cierre o recarga de la pestaña: `beforeunload`.
  *  - «Salir» (cerrar la sesión), que es un POST: al confirmar se repite con su método.
  * Protege los cambios y las subidas activas. Guardar, publicar o eliminar usan también una visita distinta de GET, y una recarga parcial
- * que conserva el estado (paginar una lista de la misma pantalla) no saca de la página.
+ * que conserva el estado (paginar una lista de la misma pantalla) no saca de la página. Volver a pedir la misma dirección monta la
+ * página de nuevo: conserva los datos del servidor, pero cancela las subidas.
  */
 const props = defineProps({
     dirty: Boolean,
     transferring: Boolean, // archivos subiendo o importándose
-    place: { type: String, required: true }, // «en esta publicación», «en este sitio»…
+    place: { type: String, default: 'en esta página' }, // «en esta publicación», «en este sitio»…
+    transferWarning: { type: String, default: 'Hay archivos subiendo o importándose. Si sales ahora, no se añadirán a la publicación.' },
 });
 const needsGuard = computed(() => props.dirty || props.transferring);
 
@@ -38,7 +40,9 @@ const samePage = (url) => {
 };
 
 const isLogout = (visit) => visit.method === 'post' && visit.url.pathname === new URL(route('logout'), window.location.href).pathname;
-const leavesPage = (visit) => isLogout(visit) || (visit.method === 'get' && !samePage(visit.url) && !(visit.only.length && visit.preserveState === true));
+const staysHere = (visit) =>
+    visit.preserveState === true ? visit.only.length > 0 || samePage(visit.url) : !props.transferring && samePage(visit.url);
+const leavesPage = (visit) => isLogout(visit) || (visit.method === 'get' && !staysHere(visit));
 
 const onBefore = (event) => {
     const visit = event.detail.visit;
@@ -116,7 +120,7 @@ onBeforeUnmount(() => {
         <p
             id="unsaved-desc"
             class="mt-2 text-sm text-foreground-secondary"
-            >{{ transferring ? 'Hay archivos subiendo o importándose. Si sales ahora, no se añadirán a la publicación.' : `Tienes cambios sin guardar ${place}. Si sales ahora, se perderán.` }}</p
+            >{{ transferring ? transferWarning : `Tienes cambios sin guardar ${place}. Si sales ahora, se perderán.` }}</p
         >
         <div class="mt-4 flex flex-wrap justify-end gap-2">
             <button data-dialog-initial-focus type="button" class="btn btn-primary" @click="stay"

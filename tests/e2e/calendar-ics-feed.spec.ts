@@ -7,6 +7,7 @@ import {
     e2eUser,
     expectNoOverflow,
     loginAs,
+    saveAndWait,
     seedComposerBrand,
     settle,
     stamp,
@@ -142,14 +143,13 @@ test.describe('Fechas señaladas y feed .ics', { tag: '@responsive' }, () => {
         expect(unfolded).toContain('SUMMARY:Navidad');
 
         // 3. Con las fechas ocultas, el feed no las lleva (las publicaciones sí).
-        await showDates(page).uncheck();
-        await settle(page);
+        const saveDates = (action: () => Promise<unknown>) => saveAndWait(page, 'PATCH', /\/calendar\/marketing-dates$/, action);
+        await saveDates(() => showDates(page).uncheck());
         const hidden = (await (await page.request.get(feedPath(url))).text()).replace(/\r\n[ \t]/g, '');
         expect(hidden).not.toContain('SUMMARY:Navidad');
         expect(hidden).toContain(`e2e ics propia\\, con coma\\; ${word}`);
         await expect(urlField).toBeVisible(); // la URL recién creada sigue en el panel tras cambiar la casilla
-        await showDates(page).check();
-        await settle(page);
+        await saveDates(() => showDates(page).check());
 
         // 4. Tras recargar, la URL ya no se muestra (solo el hash está guardado).
         await page.reload();

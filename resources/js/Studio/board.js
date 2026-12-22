@@ -4,9 +4,6 @@
  */
 const round = value => Math.round(value * 100) / 100;
 
-export const CONNECTOR_ROUTES = Object.freeze(['straight', 'elbow']);
-export const CONNECTOR_ARROWS = Object.freeze(['none', 'end', 'both']);
-
 /** Side midpoints facing each other: horizontal when the shapes are further apart sideways than vertically. */
 export function anchorPoints(from, to) {
     const centre = rect => ({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
@@ -20,7 +17,7 @@ export function anchorPoints(from, to) {
 }
 
 /** Orientation of the first segment of an existing route, so editing the route keeps its direction. */
-export function orientationOf(points) {
+function orientationOf(points) {
     const [a, b] = points;
     return Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1]);
 }
@@ -52,7 +49,7 @@ export function connectorCommands(points, arrow = 'end', strokeWidth = 4) {
     return commands;
 }
 
-export function commandsFrame(commands) {
+function commandsFrame(commands) {
     const xs = commands.map(command => command[1]);
     const ys = commands.map(command => command[2]);
     const minX = Math.min(...xs);

@@ -64,10 +64,10 @@ class MediaController extends Controller
     /** Importa media desde una URL publica (C-04a): valida con `UrlGuard`, responde 202 con el asset `pendiente` y descarga en la cola `media`. */
     public function importUrl(ImportMediaUrlRequest $request): JsonResponse
     {
-        $data = $request->validated();
+        $destination = $request->destination();
 
         try {
-            $asset = $this->uploads->importFromUrl($request->user(), $data['url']);
+            $asset = $this->uploads->importFromUrl($request->user(), $request->validated('url'), $destination);
         } catch (UnsafeUrlException|InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
@@ -82,9 +82,10 @@ class MediaController extends Controller
     public function importDrive(ImportDriveMediaRequest $request): JsonResponse
     {
         $data = $request->validated();
+        $destination = $request->destination();
 
         try {
-            $asset = $this->uploads->importFromDrive($request->user(), $data['file_id'], $data['access_token']);
+            $asset = $this->uploads->importFromDrive($request->user(), $data['file_id'], $data['access_token'], $destination);
         } catch (UnsafeUrlException|InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
@@ -156,11 +157,11 @@ class MediaController extends Controller
         return $thumbnails->response($request, $request->media());
     }
 
-    /** Descarga de un PDF de la biblioteca (T-27) como adjunto, solo para su dueño. Otro tipo de media no tiene descarga: se previsualiza o se publica. */
+    /** Descarga del original como adjunto, solo para su dueño. */
     public function download(MediaAsset $asset): BinaryFileResponse|RedirectResponse
     {
         $this->authorize('view', $asset);
-        abort_unless($asset->isPdf() && $asset->isReady(), 404);
+        abort_unless($asset->isReady(), 404);
 
         if ($this->storage->isS3()) {
             return redirect()->away($asset->downloadUrl(30));

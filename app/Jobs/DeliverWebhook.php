@@ -25,7 +25,7 @@ final class DeliverWebhook implements ShouldBeUnique, ShouldQueue
 
     public function __construct(public readonly int $deliveryId)
     {
-        $this->onQueue((string) config('webhooks.queue', 'poll'));
+        $this->onQueue((string) config('queue.map.background'));
     }
 
     public function uniqueId(): string

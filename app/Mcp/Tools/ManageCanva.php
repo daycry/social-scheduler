@@ -42,10 +42,10 @@ class ManageCanva extends SchedulerTool
     {
         return $this->brandSchema($schema) + [
             'action' => $schema->string()->enum(['status', 'designs', 'templates', 'export', 'send', 'autofill', 'get'])->required(),
-            'query' => $schema->string()->description('Busqueda de disenos (designs)'),
-            'continuation' => $schema->string()->description('Cursor de la pagina siguiente (designs)'),
+            'query' => $schema->string()->description('Búsqueda de diseños (designs)'),
+            'continuation' => $schema->string()->description('Cursor de la página siguiente (designs)'),
             'design_id' => $schema->string()->description('Id de un diseño de Canva obtenido con designs (export)'),
-            'format' => $schema->string()->enum(CanvaJobs::FORMATS)->description('Formato de exportacion (export)'),
+            'format' => $schema->string()->enum(CanvaJobs::FORMATS)->description('Formato de exportación (export)'),
             'title' => $schema->string()->description('Nombre del recurso importado (export)'),
             'transparent' => $schema->boolean()->description('PNG con fondo transparente (export, requiere plan de pago)'),
             'media_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del recurso multimedia. Recurso listo de la biblioteca (send)'),

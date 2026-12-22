@@ -59,7 +59,7 @@ class PublishFailed extends Notification implements ShouldQueue
         $this->excerpt = mb_substr((string) ($target->text ?? $post->text), 0, 80); // texto efectivo del destino
         $this->scheduledLocal = $post->scheduled_at?->copy()->setTimezone($brand?->timezone ?: 'UTC')->format('d/m/Y H:i');
         $this->errorCode = $target->error_code;
-        $this->onQueue((string) config('publishing.poll_queue', 'poll'));
+        $this->onQueue((string) config('queue.map.notifications'));
     }
 
     /** @return list<string> `database` primero: es el aviso que no puede perderse. */
@@ -72,7 +72,7 @@ class PublishFailed extends Notification implements ShouldQueue
     {
         $mail = (new MailMessage)
             ->subject("No se pudo publicar en {$this->networkLabel}")
-            ->line("La publicacion de {$this->brandName} en {$this->networkLabel} «{$this->accountName}»".($this->scheduledLocal ? " programada para el {$this->scheduledLocal}" : '').' no se ha podido publicar.')
+            ->line("La publicación de {$this->brandName} en {$this->networkLabel} «{$this->accountName}»".($this->scheduledLocal ? " programada para el {$this->scheduledLocal}" : '').' no se ha podido publicar.')
             ->line("Motivo: {$this->reason}");
 
         if ($this->excerpt !== '') {
@@ -81,7 +81,7 @@ class PublishFailed extends Notification implements ShouldQueue
 
         $postUuid = Post::withoutUserScope()->whereKey($this->postId)->value('uuid');
 
-        return $postUuid ? $mail->action('Revisar la publicacion', route('posts.edit', $postUuid)) : $mail;
+        return $postUuid ? $mail->action('Revisar la publicación', route('posts.edit', $postUuid)) : $mail;
     }
 
     /** @return array<string, mixed> */

@@ -6,7 +6,7 @@ Buzón de los comentarios (Instagram, Facebook, Threads, YouTube y Bluesky; TikT
 |---|---|
 | Conector Graph | `app/Connectors/Meta/Comments.php` |
 | Servicio | `app/Services/InboxService.php` |
-| Jobs | `SyncInboxComments` (despacha por cuenta), `SyncAccountComments` (cola `poll`) |
+| Jobs | `SyncInboxComments` (despacha por cuenta), `SyncAccountComments` (cola `background`) |
 | UI / MCP | `InboxController`, `resources/js/Pages/Inbox/Index.vue`; `list_comments`, `reply_comment`, `add_comment_note` |
 | Notas internas | `InboxNoteService`, `InboxNoteController`, `InboxCommentNote` (tabla `inbox_comment_notes`), `resources/js/Components/Inbox/CommentNotes.vue` |
 
@@ -32,5 +32,6 @@ Buzón de los comentarios (Instagram, Facebook, Threads, YouTube y Bluesky; TikT
 
 - Los conectores implementan `App\Connectors\Contracts\CommentSource` (`hasScopes`, `missingScopes`, `fetch`, `reply`) y se registran en `ConnectorRegistry::registerComments` (en `AppServiceProvider`). **Esa es la única fuente** de las redes del buzón: `InboxService::networks()` (sincronización, filtros y cuentas del MCP `list_comments`) y `InboxService::coverage()` (la tabla anterior en la pantalla) salen del registro; una red nueva con `CommentSource` aparece sin editar `InboxService`.
 - Ocultar es una capacidad aparte, `Contracts\HidesComments` (`setHidden`): hoy solo `Meta\Comments` (Instagram y Facebook, ambos con la misma instancia) la implementa. `can_hide` de comentarios y cuentas, la columna `hide` de la cobertura y el rechazo de `hide`/`unhide` en otras redes se derivan de `ConnectorRegistry::canHideComments()`.
+- **Una acción a la vez**: mientras se envía una respuesta (o cualquier otra acción) la página deshabilita las demás; empezar otra interrumpiría la primera y podría publicarla dos veces. Cada comentario conserva su borrador al cerrar la caja, filtrar o paginar.
 - **Triaje**: estado abierto/cerrado (`closed_at`, interno), etiquetas (`inbox_comment_labels`, hasta 10 por comentario), asignación a uno mismo o a un colaborador de la marca, acciones en lote (`read`, `unread`, `close`, `reopen`, hasta 100; los ids ajenos cuentan como omitidos) y respuestas guardadas (`inbox_saved_replies`, hasta 30). Filtros: red, no leídos, estado, asignado (`none`/`me`/id) y etiqueta. El filtro «Solo ocultos» se mantiene al recargar la URL. `InboxController` entrega `filters.hidden` como `true` para ocultos, `false` para visibles y `null` cuando se muestran ambos.
 - **MCP**: `list_comments` admite `network`, `status`, `label` y `assigned`; `triage_comments` (`inbox:write`) cierra, reabre, marca leído en lote, etiqueta y asigna.

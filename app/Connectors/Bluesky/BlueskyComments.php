@@ -91,7 +91,7 @@ class BlueskyComments implements CommentSource
         [$repo, $collection, $rkey] = explode('/', substr($postUri, 5), 3);
         $record = $this->client->getRecord(BlueskySession::pds($account), $repo, $collection, $rkey);
         if (! is_array($record) || empty($record['cid'])) {
-            throw new PermanentPublishException('Bluesky no encuentra la publicacion a la que comentar.', 'no_encontrado');
+            throw new PermanentPublishException('Bluesky no encuentra la publicación a la que comentar.', 'no_encontrado');
         }
         $ref = ['uri' => $postUri, 'cid' => (string) $record['cid']];
 
@@ -137,7 +137,7 @@ class BlueskyComments implements CommentSource
             }
         }
 
-        throw new CommentSearchInconclusiveException('No se pudo comprobar si el comentario ya existe: hay demasiadas publicaciones recientes para revisarlas todas. No se crea otro a ciegas: comprueba en la red si ya esta; si lo esta, pulsa «Ya esta publicado», y si no, «Publicar igualmente» (puede duplicarse si en realidad ya existe).', 'busqueda_inconclusa');
+        throw new CommentSearchInconclusiveException('No se pudo comprobar si el comentario ya existe: hay demasiadas publicaciones recientes para revisarlas todas. No se crea otro a ciegas: comprueba en la red si ya está; si lo está, pulsa «Ya está publicado», y si no, «Publicar igualmente» (puede duplicarse si en realidad ya existe).', 'busqueda_inconclusa');
     }
 
     /**
@@ -171,7 +171,7 @@ class BlueskyComments implements CommentSource
     private function assertUri(string $uri): void
     {
         if (preg_match('#^at://[A-Za-z0-9:._%-]+/[A-Za-z0-9.]+/[A-Za-z0-9._~:-]+$#', $uri) !== 1) {
-            throw new \InvalidArgumentException('URI de Bluesky no valida.');
+            throw new \InvalidArgumentException('URI de Bluesky no válida.');
         }
     }
 }

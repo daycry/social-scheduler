@@ -177,6 +177,13 @@ onScopeDispose(() => clearTimeout(searchTimer));
                     :timezone="brand.timezone"
                 />
                 <EmptyState
+                    v-else-if="pagination.total > 0"
+                    title="No quedan plantillas en esta página"
+                    description="Vuelve a la primera página para ver las demás."
+                >
+                    <template #icon><Icon name="bookmark" class="h-8 w-8" /></template>
+                </EmptyState>
+                <EmptyState
                     v-else-if="appliedQuery"
                     title="Ninguna plantilla tuya coincide con la búsqueda"
                     description="Prueba con otro nombre."
@@ -194,7 +201,7 @@ onScopeDispose(() => clearTimeout(searchTimer));
                     >
                 </EmptyState>
                 <Pagination
-                    v-if="ownRows.length"
+                    v-if="pagination.total > 0"
                     :page="pagination"
                     route-name="studio.templates.index"
                     :params="{ brand_id: brand.id, query: appliedQuery || undefined }"

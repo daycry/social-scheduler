@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Route;
 
 // API REST de media, buzon, informes, mejores horas, competidores, SmartLinks y sitios (T-29): los mismos servicios que usan la web y el MCP, con las
 // mismas abilities que el MCP. Se carga desde routes/studio-api.php (middleware `api`, sin segundo prefijo). La marca siempre va en la ruta.
-Route::prefix('api/v1')->name('api.')->middleware(['auth:sanctum', 'throttle:api-v1'])->group(function () {
+Route::prefix('api/v1')->name('api.')->middleware(['auth:sanctum', 'verified.api', 'throttle:api-v1'])->group(function () {
     Route::get('brands/{brand}/resources', [ResourceController::class, 'index'])->whereUuid('brand')->middleware(RequireApiAbility::class.':'.Abilities::MEDIA_READ)->middleware(AuditResourceFailure::class)->name('brands.resources.index');
     Route::get('brands/{brand}/resources/{media}/uses', [ResourceController::class, 'uses'])->whereUuid(['brand', 'media'])->middleware(RequireApiAbility::class.':'.Abilities::RESOURCES_USES)->middleware(AuditResourceFailure::class)->name('brands.resources.uses');
     Route::post('brands/{brand}/resources/batch', [ResourceController::class, 'batch'])->whereUuid('brand')->middleware(RequireApiAbility::class.':'.Abilities::RESOURCES_BATCH)->middleware(AuditResourceFailure::class)->name('brands.resources.batch');
@@ -39,10 +39,10 @@ Route::prefix('api/v1')->name('api.')->middleware(['auth:sanctum', 'throttle:api
     Route::post('comments/{comment}/reply', [InboxApiController::class, 'reply'])->whereUuid('comment')
         ->middleware([RequireApiAbility::class.':'.Abilities::INBOX_WRITE, 'throttle:api.comments.reply'])->name('comments.reply');
 
-    Route::middleware(RequireApiAbility::class.':'.Abilities::REPORTS_WRITE)->group(function () {
-        Route::post('brands/{brand}/reports', [ReportApiController::class, 'store'])->whereUuid('brand')->middleware('throttle:api.reports.store')->name('reports.store');
-        Route::get('reports/{report}', [ReportApiController::class, 'show'])->whereUuid('report')->name('reports.show');
-    });
+    Route::post('brands/{brand}/reports', [ReportApiController::class, 'store'])->whereUuid('brand')
+        ->middleware([RequireApiAbility::class.':'.Abilities::REPORTS_WRITE, 'throttle:api.reports.store'])->name('reports.store');
+    Route::get('reports/{report}', [ReportApiController::class, 'show'])->whereUuid('report')
+        ->middleware(RequireApiAbility::class.':'.Abilities::REPORTS_READ)->name('reports.show');
 
     Route::middleware(RequireApiAbility::class.':'.Abilities::STATS_READ)->group(function () {
         Route::get('brands/{brand}/best-times', [InsightsApiController::class, 'bestTimes'])->whereUuid('brand')->name('best-times');

@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
 import StudioDialog from './StudioDialog.vue';
+import ExportDownload from './ExportDownload.vue';
 import { studioRequest } from '@/Studio/api';
 import { exportFailure } from '@/Studio/export-conflict';
 import { createExportMonitor, createStudioExportClient } from '@/Studio/export-jobs';
@@ -208,16 +209,8 @@ onBeforeUnmount(() => { disposed = true; monitor.stop(); emit('busy', false); })
                                 @click="useExport(item.export, true)"
                                 >Usar en publicación</button
                             >
-                            <a
-                                v-if="item.export.download_url"
-                                :href="item.export.download_url"
-                                class="btn-secondary"
-                                download
-                                >Descargar</a
-                            >
-                        </div></li
-                    ></ul
-                >
+                            <ExportDownload :job="item.export" /> </div></li
+                ></ul>
                 <p v-if="tracking.error" role="alert" class="rounded-xl bg-warning-soft p-3 text-sm text-warning-ink"
                     >{{ tracking.error }}
                     <button type="button" class="font-medium underline" @click="monitor.start()"

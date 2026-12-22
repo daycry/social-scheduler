@@ -4,6 +4,7 @@ use App\Connectors\Data\PublishMedia;
 use App\Connectors\Data\PublishRequest;
 use App\Connectors\Exceptions\PermanentPublishException;
 use App\Connectors\Exceptions\TransientPublishException;
+use App\Connectors\Exceptions\UnverifiablePublishException;
 use App\Connectors\Meta\Facebook\FacebookPublisher;
 use App\Connectors\Network;
 use App\Enums\ContentType;
@@ -156,7 +157,7 @@ test('historia de foto: si /stories falla o no trae los campos esperados es inco
     $progress = mpPhotos(['7' => 'ph7']);
     $this->graph->on('GET', '#^'.MP_PAGE.'/stories$#', FakeGraph::seq(FakeGraph::error(100, 'Unsupported get request', null, 400), ['data' => [['id' => 'raro']]], ['paging' => []], ['data' => [['post_id' => 's1', 'media_id' => 'otra']]]));
 
-    expect(fn () => $this->fb->findPublished($this->account, mpRequest(ContentType::FacebookStory, [mpImage(7)], progress: $progress)))->toThrow(TransientPublishException::class);
+    expect(fn () => $this->fb->findPublished($this->account, mpRequest(ContentType::FacebookStory, [mpImage(7)], progress: $progress)))->toThrow(UnverifiablePublishException::class, 'Unsupported get request');
     expect(fn () => $this->fb->findPublished($this->account, mpRequest(ContentType::FacebookStory, [mpImage(7)], progress: $progress)))->toThrow(TransientPublishException::class, 'M-04');
     expect(fn () => $this->fb->findPublished($this->account, mpRequest(ContentType::FacebookStory, [mpImage(7)], progress: $progress)))->toThrow(TransientPublishException::class);
     expect($this->fb->findPublished($this->account, mpRequest(ContentType::FacebookStory, [mpImage(7)], progress: $progress)))->toBeNull();

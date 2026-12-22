@@ -12,6 +12,9 @@ use Tests\Support\McpClient;
 
 uses(McpClient::class);
 
+// Con la contraseña confirmada hace poco: pedirla se prueba en SensitiveAccessConfirmationTest.
+beforeEach(fn () => $this->withSession(['auth.password_confirmed_at' => time()]));
+
 test('McpAuth: key valida inicializa y lista las herramientas (API-01)', function () {
     $key = $this->mcpKey(User::factory()->create());
 
@@ -109,7 +112,7 @@ test('McpAuth: el secreto temporal no queda en claro en una sesion de base de da
     app()->forgetInstance('session.store');
     $user = User::factory()->create();
 
-    $this->actingAs($user)->post(route('api-keys.store', absolute: false), ['name' => 'Temporal', 'abilities' => ['brands:read']])
+    $this->actingAs($user)->withSession(['auth.password_confirmed_at' => time()])->post(route('api-keys.store', absolute: false), ['name' => 'Temporal', 'abilities' => ['brands:read']])
         ->assertRedirect(route('api-keys.index', absolute: false));
 
     expect(app('session.store')->getHandler())->toBeInstanceOf(DatabaseSessionHandler::class);

@@ -45,7 +45,7 @@ test('el colector guarda cuenta y pin de Pinterest y la pagina de la red los mue
 
     $collector = app(SnapshotCollector::class);
     $collector->collectAccount($this->account, CarbonImmutable::parse('2026-11-09'));
-    $collector->collectPosts($this->account, 24 * 30);
+    $collector->collectPostsBatch($this->account, 24 * 30, 0, PHP_FLOAT_MAX);
 
     $user = $this->account->user;
     $brand = Brand::withoutGlobalScopes()->findOrFail($this->account->brand_id);
@@ -81,7 +81,7 @@ test('G4: el informe de la marca incluye la red Pinterest con sus metricas y su 
     ]);
     $collector = app(SnapshotCollector::class);
     $collector->collectAccount($this->account, CarbonImmutable::parse('2026-11-09'));
-    $collector->collectPosts($this->account, 24 * 30);
+    $collector->collectPostsBatch($this->account, 24 * 30, 0, PHP_FLOAT_MAX);
 
     $brand = Brand::withoutGlobalScopes()->findOrFail($this->account->brand_id);
     $data = app(ReportService::class)->dataset($this->account->user, $brand, Period::make('2026-11-01', '2026-11-09'));

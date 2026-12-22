@@ -6,9 +6,11 @@ use App\Connectors\ConnectorRegistry;
 use App\Connectors\Contracts\CommentSource;
 use App\Connectors\Contracts\HidesComments;
 use App\Connectors\Exceptions\ConnectorException;
+use App\Connectors\Exceptions\PublishException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Exceptions\ScopeMissingException;
 use App\Connectors\Exceptions\TransientPublishException;
+use App\Connectors\Meta\Comments;
 use App\Connectors\Network;
 use App\Enums\PostStatus;
 use App\Exceptions\PostValidationException;
@@ -22,9 +24,12 @@ use App\Models\User;
 use App\Support\CursorPage;
 use App\Support\Ownership;
 use App\Support\PermissionHelp;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
@@ -36,6 +41,9 @@ use Throwable;
  */
 class InboxService
 {
+    /** Longitud maxima de una etiqueta: la misma al ponerla y al filtrar, en la web, la API y el MCP. */
+    public const LABEL_MAX = 40;
+
     /** Notas de las redes con una fuente registrada. Las capacidades salen del registro. */
     private const COVERAGE_NOTES = [
         'instagram' => 'Comentarios de publicaciones propias. Los mensajes directos requieren la revisión de la app de Meta.',
@@ -51,7 +59,7 @@ class InboxService
         'tiktok' => 'Fuera: TikTok no ofrece una API pública de comentarios para terceros.',
     ];
 
-    public function __construct(private readonly ConnectorRegistry $connectors, private readonly SocialAccountService $accounts) {}
+    public function __construct(private readonly ConnectorRegistry $connectors, private readonly SocialAccountService $accounts, private readonly CredentialRenewal $renewal) {}
 
     /**
      * Redes que el buzon lee: las que tienen una `CommentSource` registrada (T-43). TikTok no tiene API publica de comentarios para
@@ -153,24 +161,6 @@ class InboxService
     }
 
     /**
-     * Sincroniza los comentarios de las publicaciones recientes de UNA cuenta (sin limite de tiempo: uso fuera de cola).
-     * Devuelve cuantos comentarios nuevos entraron.
-     */
-    public function sync(SocialAccount $account): int
-    {
-        $new = 0;
-        $offset = 0;
-
-        do {
-            $r = $this->syncBatch($account, $offset, PHP_FLOAT_MAX);
-            $new += $r['new'];
-            $offset = $r['next'];
-        } while ($offset !== null);
-
-        return $new;
-    }
-
-    /**
      * Un bloque de publicaciones con presupuesto de tiempo (`$budgetSeconds`): lee desde `$offset` mientras quepa otra de la
      * duracion de la mas lenta; si no caben todas devuelve el desplazamiento por donde continuar (`next`), que el job reencola.
      * Los errores de una publicacion concreta (borrada en la red...) se saltan; credenciales y transitorios suben al job.
@@ -208,10 +198,15 @@ class InboxService
                 $rows = $this->source($account->network)->fetch($account, (string) $target->external_id, $deadline);
             } catch (ReconnectRequiredException|TransientPublishException $e) {
                 throw $e;
-            } catch (ConnectorException) {
+            } catch (ConnectorException $e) {
+                // Publicacion borrada o sin permiso sobre ella: se salta, y queda dicho (si no, un permiso perdido parece una bandeja vacia).
+                Log::warning('inbox.post_skipped', [
+                    'account_id' => $account->id, 'network' => $account->network->value, 'target_id' => $target->id,
+                    'exception' => $e::class, 'code' => $e instanceof PublishException ? $e->errorCode : null,
+                ]);
                 $slowest = max($slowest, microtime(true) - $t0);
 
-                continue; // publicacion borrada o sin permiso sobre ella: se salta
+                continue;
             }
 
             // `fetch` devuelve lo mas reciente primero; se guarda del mas antiguo al mas nuevo para que los ids crezcan con el tiempo (cursor del MCP).
@@ -333,6 +328,7 @@ class InboxService
     public function reply(User $user, InboxComment $comment, string $text): InboxComment
     {
         $this->assertOwns($user, $comment);
+        ServiceThrottle::hit($user, 'inbox-reply', (int) config('rate_limits.limits')['inbox.reply']);
         $text = trim($text);
         $max = (int) config('social.inbox.reply_max_chars', 2200);
         if ($text === '' || mb_strlen($text) > $max) {
@@ -344,9 +340,34 @@ class InboxService
 
         $account = $this->moderationAccount($comment);
         // YouTube solo admite respuestas a comentarios de primer nivel: responder a una respuesta cuelga del comentario raiz del hilo.
-        $parentId = $comment->network === Network::YouTube ? ($comment->parent_external_id ?? $comment->external_id) : $comment->external_id;
+        $threadId = $comment->parent_external_id ?? $comment->external_id;
+        $parentId = $comment->network === Network::YouTube ? $threadId : $comment->external_id;
+        // Meta admite responder a una respuesta, pero la devuelve colgada del comentario raiz.
+        $listedUnder = in_array($comment->network, [Network::Instagram, Network::Facebook], true) ? $threadId : $parentId;
 
-        $id = $this->call($account, fn () => $this->source($account->network)->reply($account, $parentId, $text));
+        // La vez anterior la red no confirmo esta misma respuesta: antes de repetirla se mira si llego.
+        $doubtKey = 'inbox:reply-doubt:'.$comment->id.':'.hash('sha256', $text);
+        if (($doubt = Cache::get($doubtKey)) !== null && ($sent = $this->findOwnReply($account, $comment, $listedUnder, $text, Carbon::createFromTimestamp($doubt)))) {
+            Cache::forget($doubtKey);
+            $comment->forceFill(['read_at' => $comment->read_at ?? now()])->save();
+
+            return $sent;
+        }
+
+        // Un doble envio (doble clic, una pestana antigua o un reintento del cliente) no publica la respuesta dos veces.
+        $sentKey = 'inbox:reply-sent:'.$comment->id.':'.hash('sha256', $text);
+        if (! Cache::add($sentKey, true, now()->addMinutes(5))) {
+            throw new PostValidationException(['text' => ['Ya has enviado esta misma respuesta hace un momento.']]);
+        }
+
+        try {
+            $id = $this->sendReply($account, $parentId, $text, $doubtKey, $doubt ?? now()->getTimestamp());
+        } catch (Throwable $e) {
+            Cache::forget($sentKey);
+
+            throw $e;
+        }
+        Cache::forget($doubtKey);
 
         $comment->forceFill(['read_at' => $comment->read_at ?? now()])->save();
 
@@ -384,10 +405,48 @@ class InboxService
         } catch (UniqueConstraintViolationException) {
             return InboxComment::withoutUserScope()->where('social_account_id', $account->id)->where('external_id', $id)->first() ?? $reply;
         } catch (Throwable $e) {
+            report($e);
             Log::error('inbox.reply_persist_failed', ['comment_id' => $comment->id, 'exception' => $e::class]);
         }
 
         return $reply;
+    }
+
+    /** Envia la respuesta y devuelve su id. Si la red no la confirma, lo anota en `$doubtKey` con la hora del primer intento. */
+    private function sendReply(SocialAccount $account, string $parentId, string $text, string $doubtKey, int $since): string
+    {
+        return $this->call($account, function () use ($account, $parentId, $text, $doubtKey, $since): string {
+            try {
+                return $this->source($account->network)->reply($account, $parentId, $text);
+            } catch (TransientPublishException $e) {
+                if (! $e->mayHaveBeenSent()) {
+                    throw $e;
+                }
+                Cache::put($doubtKey, $since, now()->addDay());
+
+                throw new PostValidationException(['text' => ['La red no ha confirmado la respuesta y puede que ya esté publicada. Si la envías otra vez, primero comprobaremos si llegó.']]);
+            }
+        });
+    }
+
+    /** Vuelve a leer la publicacion en la red y devuelve la respuesta propia con ese texto escrita desde `$since`, si esta. */
+    private function findOwnReply(SocialAccount $account, InboxComment $comment, string $parentId, string $text, CarbonInterface $since): ?InboxComment
+    {
+        $target = PostTarget::ownedBy($comment->user_id)->find($comment->post_target_id);
+        if ($target === null) {
+            return null;
+        }
+        $rows = $this->call($account, fn (): array => $this->source($account->network)->fetch($account, (string) $target->external_id, null));
+        YouTubeDataService::whileVideoExists($account, $target, function () use ($account, $target, $rows): void {
+            foreach (array_reverse($rows) as $row) {
+                $this->upsert($account, $target, $row);
+            }
+        });
+
+        // Margen por la diferencia de reloj con la red.
+        return InboxComment::ownedBy($comment->user_id)->where('social_account_id', $account->id)->where('parent_external_id', $parentId)
+            ->where('is_own', true)->where('commented_at', '>=', $since->copy()->subMinutes(2))->get()
+            ->first(fn (InboxComment $c): bool => Comments::canon((string) $c->text) === Comments::canon($text));
     }
 
     public function setHidden(User $user, InboxComment $comment, bool $hidden): InboxComment
@@ -444,7 +503,7 @@ class InboxService
     private function call(SocialAccount $account, \Closure $work): mixed
     {
         try {
-            return $work();
+            return $this->renewal->attempt($account, $work);
         } catch (ScopeMissingException $e) {
             // Permiso opcional: falla esta accion y se explica, sin marcar la cuenta (sigue publicando).
             throw new PostValidationException(['account' => [$e->getMessage()]]);
@@ -473,8 +532,8 @@ class InboxService
     public function normalizeLabel(string $label): string
     {
         $label = mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $label)));
-        if ($label === '' || mb_strlen($label) > 40 || preg_match('/[\p{Cc}\p{Cf}<>]/u', $label) === 1) {
-            throw new PostValidationException(['label' => ['La etiqueta tiene de 1 a 40 caracteres, sin símbolos < o >.']]);
+        if ($label === '' || mb_strlen($label) > self::LABEL_MAX || preg_match('/[\p{Cc}\p{Cf}<>]/u', $label) === 1) {
+            throw new PostValidationException(['label' => ['La etiqueta tiene de 1 a '.self::LABEL_MAX.' caracteres, sin símbolos < o >.']]);
         }
 
         return $label;

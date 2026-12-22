@@ -78,7 +78,11 @@ async function createScheduled(page: Page, seed: Seed, text: string, minutes = 1
     await expect(page).toHaveURL(/\/calendar/);
 }
 
-async function newKey(page: Page, name: string, readOnly = true): Promise<string> {
+async function newKey(page: Page, owner: User, name: string, readOnly = true): Promise<string> {
+    await page.goto('/confirm-password');
+    await page.getByLabel('Contraseña', { exact: true }).fill(owner.password);
+    await page.getByRole('button', { name: 'Confirmar', exact: true }).click();
+    await page.waitForURL((url) => url.pathname !== '/confirm-password');
     await page.goto('/api-keys');
     await page.getByLabel(/Nombre \(p\. ej\./).fill(name);
     if (readOnly) await page.getByRole('button', { name: 'Solo lectura', exact: true }).click();
@@ -359,7 +363,7 @@ test('E2E-08 · calendario filtra y reprograma pendientes, bloquea las publicada
     await page.goto(`/calendar?view=list&brand_id=${seed.brandId}&network=facebook`);
     await expect(page.getByRole('main')).not.toContainText('OTRA MARCA no visible');
     await expect(page.getByRole('main')).not.toContainText('OTRA RED no visible');
-    const input = page.getByLabel(`Fecha de la publicación ${pending.postId}`, { exact: true });
+    const input = page.getByLabel('Fecha de «e2e t43 reprogramar»');
     const changed = dateAt(60);
     await input.fill(changed);
     await input.press('Tab');
@@ -385,7 +389,7 @@ test('E2E-08 · calendario filtra y reprograma pendientes, bloquea las publicada
     fixture('due', info.project.name, { minutes: 70 });
     await page.reload();
     await expect(page.getByRole('row').filter({ hasText: 'e2e t43 reprogramar' })).toContainText('Publicada');
-    await expect(page.getByLabel(`Fecha de la publicación ${pending.postId}`, { exact: true })).toHaveCount(0);
+    await expect(page.getByLabel('Fecha de «e2e t43 reprogramar»')).toHaveCount(0);
     await finish(page, info, 'e2e-08-calendario');
 });
 
@@ -513,7 +517,7 @@ test('E2E-11 · informes PDF y CSV generados por la cola y descargados con datos
 test('E2E-12 · API key visible una vez, revocada en UI y rechazada por MCP', async ({ page }, info) => {
     await login(page, user);
     const name = 'e2e t43 key revocable';
-    const key = await newKey(page, name);
+    const key = await newKey(page, user, name);
     expect((await rpc(page, key, 'tools/list')).response.status()).toBe(200);
     await page.reload();
     await expect(page.getByTestId('new-key')).toHaveCount(0);
@@ -530,7 +534,7 @@ test('API-01 · initialize, catálogo y flujo completo de herramientas con key v
     const seed = fixture<Seed>('seed', info.project.name);
     fixture('history', info.project.name);
     await login(page, user);
-    const key = await newKey(page, 'e2e t43 API initialize', false);
+    const key = await newKey(page, user, 'e2e t43 API initialize', false);
     const initialized = await rpc(page, key, 'initialize', {
         protocolVersion: '2025-03-26',
         capabilities: {},
@@ -612,7 +616,7 @@ test('API-03 · MCP rechaza leer una marca ajena sin revelar sus datos', async (
     const pageB = await context.newPage();
     try {
         await login(pageB, other);
-        const key = await newKey(pageB, 'e2e t43 API isolation');
+        const key = await newKey(pageB, other, 'e2e t43 API isolation');
         const result = await rpc(pageB, key, 'tools/call', {
             name: 'list_accounts',
             arguments: { brand_id: seed.brandId },

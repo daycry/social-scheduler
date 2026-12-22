@@ -66,7 +66,7 @@ final class ExportInventory
         'plantillas-de-informe' => ['table' => 'report_templates', 'json' => ['blocks']],
         'programaciones-de-informe' => ['table' => 'report_schedules', 'json' => ['recipients']],
         'biblioteca-de-media' => ['table' => 'media_assets', 'except' => ['disk', 'path', 'upload_id', 'source_ref', 'import_state', 'origin']],
-        'disenos' => ['table' => 'studio_designs', 'except' => ['document', 'thumbnail_path', 'approval_comment']],
+        'disenos' => ['table' => 'studio_designs', 'except' => ['document', 'thumbnail_path', 'approval_comment', 'copied_by_id']],
         'carpetas-de-disenos' => ['table' => 'studio_design_folders'],
         'exportaciones-del-estudio' => ['table' => 'studio_design_exports', 'except' => ['disk', 'path', 'render_state'], 'json' => ['pages', 'media_ids', 'options']],
         'lotes-de-disenos' => ['table' => 'studio_bulk_runs', 'except' => ['request_key', 'request_hash', 'document', 'kit_reference'], 'json' => ['columns', 'mapping', 'publication', 'export']],

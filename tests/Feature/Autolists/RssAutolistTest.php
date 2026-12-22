@@ -411,12 +411,14 @@ test('RSS manejador real: un cuerpo troceado mayor que el limite se corta sin le
     app()->instance(UrlGuard::class, new RssLoopbackGuard($GLOBALS['rss_loopback']['port']));
     config(['social.rss.max_bytes' => 100_000]);
     $list = rssList('https://feeds.example.test/huge.xml');
-    $before = memory_get_peak_usage(true);
+    // Memoria usada, no la reservada en bloques de 2 MB: esa depende de las pruebas anteriores del proceso.
+    memory_reset_peak_usage();
+    $before = memory_get_usage();
 
     $res = $this->svc->generate($list);
 
     expect($res['rss']['error'])->toContain('demasiado grande')->and(rssLabels($list))->toBe([]);
-    expect(memory_get_peak_usage(true) - $before)->toBeLessThan(4 * 1024 * 1024);
+    expect(memory_get_peak_usage() - $before)->toBeLessThan(4 * 1024 * 1024);
 });
 
 test('RSS manejador real: un feed lento corta por tiempo y uno normal se lee', function () {

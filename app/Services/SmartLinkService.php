@@ -17,7 +17,6 @@ use App\Support\DailyCounter;
 use App\Support\Ownership;
 use App\Support\PublicId;
 use App\Support\SafeUrl;
-use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -32,7 +31,7 @@ class SmartLinkService
 {
     public const MAX_BLOCKS = 30;
 
-    public const MESSAGES = ['slug.regex' => 'Usa de 3 a 40 caracteres: minusculas, numeros y guiones (sin guion al principio ni al final).'];
+    public const MESSAGES = ['slug.regex' => 'Usa de 3 a 40 caracteres: minúsculas, números y guiones (sin guion al principio ni al final).'];
 
     public function __construct(private readonly DailyCounter $counter) {}
 
@@ -121,12 +120,14 @@ class SmartLinkService
         $errors = [];
 
         if (count($blocks) > self::MAX_BLOCKS) {
-            $errors['blocks'][] = 'Maximo '.self::MAX_BLOCKS.' bloques.';
+            $errors['blocks'][] = 'Máximo '.self::MAX_BLOCKS.' bloques.';
         }
+        $existing = SmartLink::ownedBy($user->id)->where('brand_id', $brand->id)->first();
+        $saved = $existing?->blocks()->get()->keyBy('id') ?? collect();
         $prepared = [];
         $emails = 0;
         foreach ($blocks as $i => $b) {
-            [$attrs, $blockErrors] = $this->prepareBlock($b, $user, $brand);
+            [$attrs, $blockErrors] = $this->prepareBlock($b, $user, $brand, isset($b['id']) ? $saved->get((int) $b['id']) : null);
             foreach ($blockErrors as $field => $messages) {
                 $errors["blocks.$i.$field"] = $messages;
             }
@@ -145,7 +146,6 @@ class SmartLinkService
             }
         }
 
-        $existing = SmartLink::ownedBy($user->id)->where('brand_id', $brand->id)->first();
         $slugTaken = SmartLink::withoutUserScope()->where('slug', $data['slug'])->when($existing, fn ($q) => $q->whereKeyNot($existing->id))->exists();
         if ($slugTaken) {
             $errors['slug'][] = 'Ese enlace ya está en uso.';
@@ -239,12 +239,12 @@ class SmartLinkService
      *
      * @return array{0: array<string, mixed>, 1: array<string, list<string>>} atributos a guardar y errores por campo
      */
-    private function prepareBlock(array $b, User $user, Brand $brand): array
+    private function prepareBlock(array $b, User $user, Brand $brand, ?SmartLinkBlock $saved): array
     {
         $type = $b['type'] ?? null;
         $errors = [];
         if (! in_array($type, SmartLinkBlock::TYPES, true)) {
-            return [['type' => null], ['type' => ['Tipo de bloque no valido.']]];
+            return [['type' => null], ['type' => ['Tipo de bloque no válido.']]];
         }
 
         $label = self::clean($b['label'] ?? '');
@@ -318,8 +318,8 @@ class SmartLinkService
 
         // Visibilidad programada: fechas locales de la marca -> UTC.
         $tz = $brand->timezone ?: 'UTC';
-        $from = $this->parseLocal($b['visible_from'] ?? null, $tz, $errors, 'visible_from');
-        $until = $this->parseLocal($b['visible_until'] ?? null, $tz, $errors, 'visible_until');
+        $from = $this->parseLocal($b['visible_from'] ?? null, $tz, $errors, 'visible_from', $saved?->visible_from);
+        $until = $this->parseLocal($b['visible_until'] ?? null, $tz, $errors, 'visible_until', $saved?->visible_until);
         if ($from && $until && $until <= $from) {
             $errors['visible_until'][] = 'El fin de la visibilidad debe ser posterior al inicio.';
         }
@@ -330,7 +330,7 @@ class SmartLinkService
     }
 
     /** @param array<string, list<string>> $errors */
-    private function parseLocal(mixed $value, string $tz, array &$errors, string $field): ?Carbon
+    private function parseLocal(mixed $value, string $tz, array &$errors, string $field, ?Carbon $saved): ?Carbon
     {
         if ($value === null || $value === '') {
             return null;
@@ -341,6 +341,10 @@ class SmartLinkService
             $errors[$field][] = 'Fecha no válida.';
 
             return null;
+        }
+        // La que ya tenia el bloque vuelve tal cual al guardar otro cambio: no se le exige un rango que se mueve con el dia de hoy.
+        if ($saved !== null && $date->format('Y-m-d H:i') === $saved->copy()->utc()->format('Y-m-d H:i')) {
+            return $saved;
         }
         // Rango razonable: entre hace un año y diez años desde hoy, y siempre antes de 2038 (limite de TIMESTAMP en MySQL).
         if ($date < now()->subYear() || $date > now()->addYears(10) || $date >= Carbon::parse('2038-01-01 00:00:00', 'UTC')) {
@@ -412,7 +416,7 @@ class SmartLinkService
         }
         try {
             SmartLinkSubscriber::query()->create(['smart_link_id' => $link->id, 'smart_link_block_id' => $block->id, 'email' => $email]);
-        } catch (QueryException) {
+        } catch (UniqueConstraintViolationException) {
             // ya suscrito: respuesta identica
         }
         if (SmartLinkSubscriber::query()->where('smart_link_block_id', $block->id)->count() >= $max) {

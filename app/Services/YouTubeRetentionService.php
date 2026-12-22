@@ -55,6 +55,7 @@ final class YouTubeRetentionService
                     $failed += $this->sweepAccount($account, $expiryEnabled);
                 } catch (Throwable $e) {
                     $failed++;
+                    report($e);
                     Log::error('youtube.retention_account_failed', ['account_id' => $account->id, 'exception' => $e::class]);
                 }
             });

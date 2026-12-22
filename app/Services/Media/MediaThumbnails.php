@@ -14,6 +14,11 @@ use Symfony\Component\Process\Process;
 
 class MediaThumbnails
 {
+    private const SCALE = "scale=w='min(iw,480)':h='min(ih,480)':force_original_aspect_ratio=decrease";
+
+    /** Cuadrícula clara bajo la transparencia: el JPEG no tiene canal alfa y ffmpeg la dejaría en negro. */
+    private const BACKDROP = 'if(mod(floor(X/12)+floor(Y/12),2),214,240)*(1-alpha(X,Y)/255)';
+
     public function response(Request $request, MediaAsset $asset): Response
     {
         abort_unless($asset->isReady() && $asset->thumbnail_etag !== null, 404);
@@ -47,7 +52,7 @@ class MediaThumbnails
             $process = new Process([
                 config('media.ffmpeg'), '-nostdin', '-v', 'error', '-protocol_whitelist', 'file',
                 '-f', $format, '-threads', '1', '-i', $input, '-map', '0:v:0', '-frames:v', '1',
-                '-vf', "scale=w='min(iw,480)':h='min(ih,480)':force_original_aspect_ratio=decrease",
+                '-vf', $this->filters($asset->mime),
                 '-threads', '1', '-c:v', 'mjpeg', '-q:v', '5', '-f', 'image2pipe', 'pipe:1',
             ]);
             $jpeg = $process->setTimeout(config('media.ffmpeg_timeout'))->mustRun()->getOutput();
@@ -71,6 +76,16 @@ class MediaThumbnails
                 unlink($temporary);
             }
         }
+    }
+
+    private function filters(string $mime): string
+    {
+        if (! in_array($mime, ['image/png', 'image/webp'], true)) {
+            return self::SCALE;
+        }
+        $channels = array_map(fn ($c) => "$c='$c(X,Y)*alpha(X,Y)/255+".self::BACKDROP."'", ['r', 'g', 'b']);
+
+        return self::SCALE.',format=gbrap,geq='.implode(':', $channels).":a='255'";
     }
 
     private function localCopy(FilesystemAdapter $disk, string $path): string

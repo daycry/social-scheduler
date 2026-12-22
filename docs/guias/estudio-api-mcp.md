@@ -96,6 +96,7 @@ Las respuestas de crear/leer/actualizar un diseño son el objeto de diseño en e
 | `DELETE /designs/{design}` | `designs:write` | Archivado lógico; conserva revisiones y exportaciones. |
 | `POST /designs/{design}/duplicate` | `designs:write` | `201`, copia con historial independiente. |
 | `POST /designs/{design}/template` | `designs:write` | `201`, `{design}` de una copia como plantilla, con revisión de origen obligatoria. |
+| `DELETE /designs/{design}/template` | `designs:write` | `200`, `{design}`. La plantilla vuelve a ser un diseño, sin crear revisión; repetirlo no hace nada. |
 | `POST /designs/{design}/instantiate` | `designs:write` | `201`, `{design}` independiente, sustituyendo campos de una plantilla. |
 | `POST /designs/{design}/resize` | `designs:write` | `200`, `{design}` con nueva revisión y tamaño adaptado. |
 | `POST /designs/{design}/variants` | `designs:write` | `201`, `{designs}` independientes, hasta doce en una transacción. |
@@ -310,7 +311,7 @@ Las carpetas están aisladas por marca y usuario. Crear una devuelve `{"folder":
 
 ## Plantillas y automatización por marca
 
-El detalle añade `template_fields`, una lista de los campos `{{nombre}}` presentes en textos y celdas de tabla, incluidos los de grupos. Un nombre de campo empieza por letra o guion bajo, admite tildes, eñes y cifras, no lleva espacios interiores y tiene hasta 64 caracteres; `{{ nombre }}` equivale a `{{nombre}}`. `unrecognized_fields` enumera las llaves dobles que no forman un campo válido y que se quedarían tal cual. Guardar una plantilla requiere `revision` y admite `name`; la fuente se conserva. La instancia requiere la revisión de la plantilla y todos y solo sus campos, con valores de texto literales. `apply_brand_kit: true` solicita aplicar los estilos actuales de la marca; no instala fuentes. El nuevo diseño tiene IDs y revisiones independientes.
+El detalle añade `template_fields`, una lista de los campos `{{nombre}}` presentes en textos y celdas de tabla, incluidos los de grupos. Un nombre de campo empieza por letra o guion bajo, admite tildes, eñes y cifras, no lleva espacios interiores y tiene hasta 64 caracteres; `{{ nombre }}` equivale a `{{nombre}}`. Los nombres se devuelven y se comparan en Unicode NFC. `unrecognized_fields` enumera las llaves dobles que no forman un campo válido y que se quedarían tal cual. Guardar una plantilla requiere `revision` y admite `name`; la fuente se conserva. La instancia requiere la revisión de la plantilla y todos y solo sus campos, con valores de texto literales. `apply_brand_kit: true` solicita aplicar los estilos actuales de la marca; no instala fuentes. El nuevo diseño tiene IDs y revisiones independientes.
 
 ```json
 {"revision":3,"name":"Saludo de noviembre","fields":{"nombre":"Aipocalipsis"},"apply_brand_kit":true}
@@ -320,7 +321,7 @@ Envía ese cuerpo a `POST /api/v1/designs/{template}/instantiate`. Los envoltori
 
 Para redimensionar, envía `revision`, `width`, `height` y `mode` (`canvas`, `contain` o `cover`). Para variantes, envía `revision` y `variants: [{name,width,height,mode}]`; añade `fields` si la fuente contiene campos y `apply_brand_kit` si corresponde. Se permiten hasta doce variantes, con un máximo acumulado de 8 MiB de documentos y 20000 elementos. Si falla una variante no se crea ninguna.
 
-MCP reutiliza `manage_design` con acciones `template`, `instantiate`, `resize`, `variants` y `apply-kit`, además de las anteriores. El resto de argumentos son los del servicio compartido, junto a `design_id`; se requiere `designs:write`. El catálogo del servidor incluye fuentes, imagen, audio, subtítulos y datasets. Sigue el cursor nextCursor de tools/list hasta la última página. El [contrato de automatización](../roadmap/2026-11-03-creative-social-suite/t09-automation.md) detalla estilos, copias, modos y conflictos.
+MCP reutiliza `manage_design` con acciones `template`, `untemplate`, `instantiate`, `resize`, `variants` y `apply-kit`, además de las anteriores. El resto de argumentos son los del servicio compartido, junto a `design_id`; se requiere `designs:write`. El catálogo del servidor incluye fuentes, imagen, audio, subtítulos y datasets. Sigue el cursor nextCursor de tools/list hasta la última página. El [contrato de automatización](../roadmap/2026-11-03-creative-social-suite/t09-automation.md) detalla estilos, copias, modos y conflictos.
 
 Al restaurar desde el historial un documento anterior a un cambio de kit, `PATCH /designs/{design}` y MCP `update_design` admiten `kit_revision`: número de una revisión guardada del mismo diseño. El servidor recupera de ella la referencia del kit; no acepta referencias de otro diseño o usuario. El editor conserva ese dato en undo/redo, guardado y recuperación para que las aplicaciones posteriores del kit reconozcan los estilos restaurados. Sin ese argumento, una actualización conserva la referencia actual.
 
@@ -397,7 +398,7 @@ El `POST` responde `202` con el estado real, normalmente `pending` con la cola a
 
 El historial está paginado para limitar cada consulta. `GET /designs/{design}/exports?page=2&per_page=50` devuelve `exports` y `pagination:{current_page,last_page,per_page,total,has_more}`. La consulta del diseño completo devuelve 50 exportaciones por página y el mismo metadato bajo `exports_pagination`; usa `?exports_page=2` para otra página. El orden es por ID descendente, por lo que los trabajos nuevos aparecen al principio. Para seguir un trabajo concreto sin recorrer el historial, usa `GET /design-exports/{export}`. MCP permite `get_design` con `exports_page`.
 
-Cuando `status` sea `ready`, `download_url` contiene una URL firmada válida durante 10 minutos desde la consulta que la generó. Si caduca, vuelve a consultar el estado con Bearer para obtener otra. Esa URL concede acceso temporal al archivo por sí misma: la descarga no necesita reenviar la API key.
+Cuando `status` sea `ready`, `download_url` contiene una URL firmada válida durante 10 minutos desde la consulta que la generó. Si caduca, vuelve a consultar el estado con Bearer para obtener otra. Esa URL concede acceso temporal al archivo por sí misma: la descarga no necesita reenviar la API key. La descarga caduca en la fecha de `download_expires_at`, a los 30 días de estar lista (`STUDIO_EXPORT_FILES_DAYS`): `download_url` pasa a `null` y `download_notice` dice si el archivo sigue en Recursos o hay que volver a exportar. `download_expires_at` es `null` si no caduca: el archivo no está en Recursos y tampoco se puede volver a exportar porque el diseño está archivado o su revisión ya no existe.
 
 ```bash
 # Ejecutar solo después de comprobar status=ready.
@@ -449,7 +450,7 @@ La siguiente llamada tiene la forma `{"jsonrpc":"2.0","id":2,"method":"tools/lis
 | `manage_design_export` | `export_id`, `action`: get (designs:read), cancel/retry (designs:write), post (designs:write y posts:write). Devuelve progreso/descarga o borrador; no publica. |
 | `manage_brand_kit` | Marca; `kit` omitido consulta y, si está presente, actualiza sus campos. Requiere `designs:write` en ambos casos; `get_design` permite leer el kit con `designs:read`. |
 | `attach_design_asset` | Marca y `media_id` propio listo. Registra el recurso y devuelve sus metadatos. `designs:write`. |
-| `manage_design` | `design_id` y una acción. `duplicate` crea una copia independiente. `archive` y `restore` conservan revisiones y exportaciones. `template`, `instantiate`, `resize`, `variants` y `apply-kit` requieren la revisión actual. `designs:write`. |
+| `manage_design` | `design_id` y una acción. `duplicate` crea una copia independiente. `archive` y `restore` conservan revisiones y exportaciones. `untemplate` hace que una plantilla vuelva a ser un diseño. `template`, `instantiate`, `resize`, `variants` y `apply-kit` requieren la revisión actual. `designs:write`. |
 | `batch_designs` | `action: slots\|preview\|create\|list\|get\|cancel\|retry`. Un diseño por fila de una tabla y, si se pide, un borrador por diseño. Las lecturas requieren `designs:read`; los cambios, `designs:write`, y también `posts:write` si hay borradores. Las cuentas y `preview` con `publication` requieren `brands:read`. Ver [Crear diseños en lote](#crear-diseños-en-lote). |
 | `manage_design_folder` | Marca y `action: list\|create\|rename\|move\|delete`; `name` obligatorio al crear y renombrar, `folder_id` al renombrar y eliminar, `design_id` (y `folder_id`, vacío = «Sin carpeta») al mover. `list` requiere `designs:read`; el resto, `designs:write`. Eliminar pasa los diseños a «Sin carpeta». |
 | `manage_studio_font` | Marca y acción. Para fuentes remotas, prefiere `import_url`. `list` y `get` requieren `designs:read`. Los cambios requieren `designs:write`. |
@@ -470,7 +471,7 @@ Flujo reproducible de las herramientas de diseño, adaptando los IDs a cada resp
 
 1. `list_designs({"brand_id":"01938900-0000-7000-8000-000000000012"})` para consultar los diseños existentes. Usa el `next_cursor` devuelto como `cursor` para continuar.
 2. `manage_brand_kit({"brand_id":"01938900-0000-7000-8000-000000000012","kit":{"palette":["#7c3aed","#ffffff"],"fonts":["Arial"],"voice":"Clara"}})` para preparar la marca. Repetir sin `kit` consulta el resultado.
-3. Si necesitas un recurso nuevo, usa la herramienta previa `import_media_from_url({"url":"https://tu-dominio.example/foto.png"})` con una URL pública válida. Consulta `list_media({"status":"pendiente"})` hasta que el archivo pase a `listo`; `list_media({"status":"invalido"})` da el motivo de fallo. La importación requiere `media:write` y la consulta con `list_media` requiere `media:read`.
+3. Si necesitas un recurso nuevo, usa la herramienta previa `import_media_from_url({"url":"https://tu-dominio.example/foto.png"})` con una URL pública válida; con `brand_id` y `folder_id` queda además en los Recursos de esa marca (requiere `resources:write`). Consulta `list_media({"status":"pendiente"})` hasta que el archivo pase a `listo`; `list_media({"status":"invalido"})` da el motivo de fallo. La importación requiere `media:write` y la consulta con `list_media` requiere `media:read`.
 4. `attach_design_asset({"brand_id":"01938900-0000-7000-8000-000000000012","media_id":"01938900-0000-7000-8000-000000000701"})`. Utiliza el ID real devuelto en un elemento `image`/`video` del documento, no la URL de importación.
 5. `create_design({"brand_id":"01938900-0000-7000-8000-000000000012","name":"Campaña","document":DOCUMENTO_V1})` con el objeto completo del ejemplo anterior. Para un logo, registra primero la imagen y actualiza después `kit.logos` con su ID.
 6. `preview_design({"design_id":"01938900-0000-7000-8000-000000000042","page_id":"page_1"})` para ver la composición guardada. Consulta `get_design({"design_id":"01938900-0000-7000-8000-000000000042"})` para recuperar el documento y la revisión que vas a ajustar.
@@ -718,7 +719,8 @@ El renderer abre un navegador aislado con tráfico de red bloqueado. PHP lee los
 | Lote `pending` o `processing` que no avanza | Comprobar los workers de las colas `studio` y `studio-render` y el scheduler, que ejecuta `studio:recover-bulk` cada minuto. |
 | Exportación `failed` | Leer `error`; comprobar `studio-renderer.js`, Node, Playwright/Chromium, permisos de Storage, fuentes y límites. Corregir la causa; en MP4/GIF puede usarse retry desde failed/cancelled, conservando la revisión. |
 | Tipografía distinta | Comparar las fuentes realmente instaladas en cliente y worker. |
-| Descarga caducada | Obtener otra `download_url` consultando el estado autenticado. |
+| Enlace caducado | Obtener otra `download_url` consultando el estado autenticado. |
+| `download_url` nula y `download_notice` con texto | La descarga caducó (`STUDIO_EXPORT_FILES_DAYS`, 30 días). Usa los `media_ids` si el aviso dice que el archivo sigue en Recursos; si no, vuelve a exportar el diseño. |
 
 La guía no ejecuta instalaciones, migraciones ni pruebas contra el servidor. Para los requisitos generales de PHP, colas, almacenamiento y proxy, sigue el [despliegue del proyecto](../modulos/despliegue.md).
 

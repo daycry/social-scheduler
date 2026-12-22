@@ -270,7 +270,6 @@ test('editor undo restores metadata and selects a surviving page when the edited
         const initialName = state.name.value;
         const initialKit = state.kitRevision.value;
         state.name.value = 'Campaña revisada';
-        state.template.value = true;
         state.kitRevision.value = 8;
         state.documentData.value.pages.push({ ...state.documentData.value.pages[0], id: 'page-to-undo', elements: [] });
         state.pageId.value = 'page-to-undo';
@@ -278,14 +277,12 @@ test('editor undo restores metadata and selects a surviving page when the edited
         assert.equal(state.canUndo.value, true);
         await state.restoreHistory('undo');
         assert.equal(state.name.value, initialName);
-        assert.equal(state.template.value, false);
         assert.equal(state.kitRevision.value, initialKit);
         assert.equal(state.pageId.value, initialPage);
         assert.equal(editor.loaded.at(-1).pageId, initialPage);
         assert.equal(state.canRedo.value, true);
         await state.restoreHistory('redo');
         assert.equal(state.name.value, 'Campaña revisada');
-        assert.equal(state.template.value, true);
         assert.equal(state.kitRevision.value, 8);
         assert.equal(state.documentData.value.pages[1].id, 'page-to-undo');
         assert.equal(state.dirty.value, true);

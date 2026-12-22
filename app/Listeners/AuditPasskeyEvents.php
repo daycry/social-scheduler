@@ -4,6 +4,7 @@ namespace App\Listeners;
 
 use App\Models\User;
 use App\Services\AuditLog;
+use Illuminate\Support\Facades\Auth;
 use Laravel\Passkeys\Events\PasskeyDeleted;
 use Laravel\Passkeys\Events\PasskeyRegistered;
 use Laravel\Passkeys\Events\PasskeyVerified;
@@ -21,9 +22,10 @@ class AuditPasskeyEvents
         $this->record($event->user, 'auth.passkey.registered', $event->passkey->id);
     }
 
+    /** Sin sesion es un acceso; con ella, la confirmacion de identidad que pide `password.confirm`. */
     public function verified(PasskeyVerified $event): void
     {
-        $this->record($event->user, 'auth.passkey.login', $event->passkey->id);
+        $this->record($event->user, Auth::check() ? 'auth.passkey.confirmed' : 'auth.passkey.login', $event->passkey->id);
     }
 
     public function deleted(PasskeyDeleted $event): void

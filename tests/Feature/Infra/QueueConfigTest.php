@@ -16,15 +16,15 @@ test('the queues used by the Studio jobs are configurable', function () {
         ->and((new RenderStudioThumbnail(1))->queue)->toBe('studio')
         ->and(config('queue.names'))->toContain('studio-render');
 
-    config(['queue.studio_render' => 'creative', 'studio.thumbnail_queue' => 'previews', 'studio.av.queue' => 'av', 'media.import_queue' => 'imports']);
+    config(['queue.map.studio_render' => 'creative', 'queue.map.studio' => 'av', 'queue.map.media' => 'imports', 'queue.studio_connection' => 'redis']);
 
     foreach ([new RunStudioAiJob(1), new ProcessStudioImage(1), new RenderStudioDesign(1)] as $job) {
         expect($job->queue)->toBe('creative');
     }
 
     $av = new ProcessStudioAvPhase('lease');
-    expect($av->queue)->toBe('av')->and($av->connection)->toBe('database')
-        ->and((new RenderStudioThumbnail(1))->queue)->toBe('previews')
+    expect($av->queue)->toBe('av')->and($av->connection)->toBe('redis')
+        ->and((new RenderStudioThumbnail(1))->queue)->toBe('av')
         ->and((new DeleteStudioFontFile('local', 'fonts/example.woff2'))->queue)->toBe('imports');
 });
 
@@ -52,7 +52,7 @@ test('Redis leaves enough room for long jobs', function () {
 test('database health reports a stalled render queue omitted from legacy queue names', function () {
     $this->freezeTime();
     config(['queue.names' => ['media', 'studio']]);
-    $stalledSince = now()->subSeconds(config('health.queue_max_age.studio-render') + 1)->timestamp;
+    $stalledSince = now()->subSeconds(config('health.queue_max_age.studio_render') + 1)->timestamp;
     DB::table('jobs')->insert([
         'queue' => 'studio-render', 'payload' => '{}', 'attempts' => 0, 'reserved_at' => null,
         'available_at' => $stalledSince, 'created_at' => $stalledSince,

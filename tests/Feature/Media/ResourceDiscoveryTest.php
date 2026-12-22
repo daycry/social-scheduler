@@ -15,6 +15,7 @@ use App\Services\MediaUploadService;
 use App\Services\Studio\StudioDocumentMigration;
 use App\Services\Studio\StudioService;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Log;
@@ -79,12 +80,12 @@ test('los filtros combinados y el cursor coinciden entre canales', function () {
     $expected = $files->take(2)->pluck('uuid')->all();
     $key = $this->mcpKey($this->user);
     foreach ([$this->url, '/api/v1/media'] as $url) {
-        $page = $this->withToken($key)->getJson($url.'?'.http_build_query($filters))->assertOk()->json();
+        $page = $this->actingAs($this->user)->withToken($key)->getJson($url.'?'.http_build_query($filters))->assertOk()->json();
         expect(array_column($page['media'], 'id'))->toBe($expected);
     }
     [$error,$page] = $this->callTool($key, 'list_media', $filters);
     expect($error)->toBeFalse()->and(array_column($page['media'], 'id'))->toBe($expected);
-    $first = $this->getJson($this->url.'?limit=1&max_size=100')->assertOk()->json();
+    $first = $this->actingAs($this->user)->getJson($this->url.'?limit=1&max_size=100')->assertOk()->json();
     $this->getJson($this->url.'?max_size=110&cursor='.urlencode($first['next_cursor']))->assertUnprocessable();
 });
 
@@ -99,6 +100,8 @@ test('el detalle enumera usos y vínculos visibles con paridad', function () {
     $path = $this->url.'/'.$file->uuid.'/uses';
     $result = $this->getJson($path)->assertOk()->json();
     expect(array_column($result['uses'], 'type'))->toEqualCanonicalizing(['post', 'design', 'kit', 'brand']);
+    // Los enlaces a las páginas solo los recibe la web.
+    $result['uses'] = array_map(fn ($use) => Arr::except($use, 'url'), $result['uses']);
     $key = $this->mcpKey($this->user);
     $this->withToken($key)->getJson('/api/v1'.$path)->assertExactJson($result);
     [$error,$data] = $this->callTool($key, 'manage_resources', ['action' => 'uses', 'brand_id' => $this->brand->uuid, 'media_id' => $file->uuid]);
@@ -156,7 +159,7 @@ test('el lote limita tamaño y frecuencia en cada canal', function ($channel) {
         }
     };
     $send(array_map(fn () => (string) Str::uuid7(), range(1, 51)), 422);
-    foreach (range(1, 10) as $i) {
+    foreach (range(1, 30) as $i) {
         $send([$file->uuid], 200);
     }
     $send([$file->uuid], 429);
@@ -339,7 +342,7 @@ test('los UUID en mayúsculas se normalizan en el lote', function () {
 
 test('componer no consume el cupo destructivo', function () {
     $a = ($this->file)();
-    foreach (range(1, 10) as $i) {
+    foreach (range(1, 30) as $i) {
         $this->postJson($this->url.'/batch', ['operation' => 'compose', 'media_ids' => [$a->uuid]])->assertOk();
     }
     $this->postJson($this->url.'/batch', ['operation' => 'unlink', 'media_ids' => [$a->uuid]])->assertOk();

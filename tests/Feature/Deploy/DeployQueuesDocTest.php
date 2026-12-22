@@ -14,7 +14,7 @@ function queuesUsedByApp(): array
 {
     $queues = [];
     $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(app_path(), FilesystemIterator::SKIP_DOTS));
-    $named = "(?:\(string\)\s*)?(?:config\(\s*'([^']+)'\s*,\s*'([^']+)'\s*\)|'([^']+)')";
+    $named = "(?:\(string\)\s*)?config\(\s*'(queue\.map\.[a-z_]+)'\s*\)";
 
     foreach ($iterator as $file) {
         if ($file->getExtension() !== 'php') {
@@ -23,12 +23,12 @@ function queuesUsedByApp(): array
         $code = file_get_contents($file->getPathname());
         $declared = false;
 
-        // onQueue(config('clave', 'defecto')) / push(..., queue: config(...)) -> valor efectivo; literal -> literal.
+        // onQueue(config('queue.map.x')) / push(..., queue: config(...)) -> valor efectivo.
         foreach (["/onQueue\(\s*$named/", "/\bqueue:\s*$named/"] as $regex) {
             preg_match_all($regex, $code, $m, PREG_SET_ORDER);
             foreach ($m as $hit) {
                 $declared = true;
-                $queues[] = ($hit[1] ?? '') !== '' ? (string) config($hit[1], $hit[2]) : $hit[3];
+                $queues[] = (string) config($hit[1]);
             }
         }
 
@@ -60,7 +60,7 @@ function mentionsQueueWorker(string $doc, string $queue): bool
 }
 
 test('el codigo usa las colas esperadas (el escaner no es vacuo)', function () {
-    expect(queuesUsedByApp())->toContain('publish', 'poll', 'metrics', 'reports', 'media', 'studio', 'studio-render');
+    expect(queuesUsedByApp())->toContain('publish', 'poll', 'metrics', 'reports', 'media', 'studio', 'studio-render', 'uploads', 'notifications', 'background');
 });
 
 test('cada cola usada por el codigo tiene un worker documentado en Hestia', function () {

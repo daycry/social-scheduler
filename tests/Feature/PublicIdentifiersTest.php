@@ -88,7 +88,7 @@ test('MCP read results contain public identifiers', function () {
 });
 
 test('public identifiers cover the MCP read catalogue and every API v1 GET route', function () {
-    config(['services.mcp.per_minute' => 120]);
+    config(['services.mcp.per_minute' => 120, 'queue.studio_connection' => 'sync']);
     canvaEnvironment();
     canvaConnect($this->user, $this->brand, CANVA_BT_SCOPES, ['brand_template', 'autofill']);
     canvaBrandTemplateFakes();
@@ -396,7 +396,8 @@ test('public identifiers cover the props of authenticated Inertia GET routes', f
         'design' => $design->uuid,
     ];
 
-    $this->withoutExceptionHandling()->actingAs($this->user);
+    // El consentimiento OAuth exige la contraseña confirmada.
+    $this->withoutExceptionHandling()->actingAs($this->user)->withSession(['auth.password_confirmed_at' => time()]);
     $visited = [];
     foreach (Route::getRoutes() as $entry) {
         $name = $entry->getName();

@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import {
+    artisan,
     cleanComposerBrands,
     clearUserThrottle,
     e2eUser,
@@ -89,7 +90,7 @@ test(
             await input.fill(url);
             await page.keyboard.press('Enter');
             await expect(page.getByTestId('media-import-error')).toContainText(
-                'La URL apunta a una direccion no permitida.',
+                'La URL apunta a una dirección no permitida.',
             );
             await expect(page.getByTestId('media-import-item')).toHaveCount(0);
         }
@@ -245,6 +246,51 @@ test(
         await item.getByRole('button', { name: 'Descartar' }).click();
         await expect(item).toHaveCount(0);
         await expect(page.getByText('Todavía no has añadido archivos')).toBeVisible();
+    },
+);
+
+test(
+    'E2E-08 · Recursos importa a la carpeta abierta y enseña las importaciones fallidas al volver a entrar',
+    { tag: '@responsive' },
+    async ({ page }, info) => {
+        const failed = artisan(`
+            $brand = App\\Models\\Brand::withoutGlobalScopes()->where('uuid', '${brand.id}')->firstOrFail();
+            $folder = App\\Models\\ResourceFolder::forceCreate(['user_id' => $brand->user_id, 'brand_id' => $brand->id, 'name' => 'Verano']);
+            $asset = App\\Models\\MediaAsset::factory()->create(['user_id' => $brand->user_id, 'original_name' => 'rota.png', 'status' => 'invalido',
+                'error' => 'El servidor remoto respondió 404.', 'source' => 'url', 'import_state' => ['resource' => ['brand_id' => $brand->uuid, 'folder_id' => $folder->uuid]]]);
+            echo $asset->uuid;`);
+        const base = `/brands/${brand.id}/resources`;
+        await page.goto(base);
+        const item = page.getByTestId('media-import-item');
+        await expect(item).toContainText('No se pudo importar rota.png: El servidor remoto respondió 404.');
+
+        await page.getByRole('treeitem', { name: 'Verano', exact: true }).click();
+        await page.getByRole('button', { name: 'Importar', exact: true }).click();
+        await page.getByLabel('Desde URL').fill('http://127.0.0.1/imagen.jpg');
+        await page.keyboard.press('Enter');
+        await expect(page.getByTestId('media-import-error')).toContainText('no permitida');
+
+        await item.getByRole('button', { name: 'Descartar' }).click();
+        await expect(item).toHaveCount(0);
+        await page.reload();
+        await expect(page.getByRole('heading', { name: 'Recursos', exact: true })).toBeVisible();
+        await expect(item).toHaveCount(0);
+        expect(failed).toMatch(/[0-9a-f-]{36}/);
+
+        const sent: Record<string, unknown>[] = [];
+        await mockImport(page, [{ asset: fakeAsset({ bytes: 500, total: 2000 }) }]);
+        page.on('request', (r) => {
+            if (r.url().endsWith('/media/import-url')) sent.push(r.postDataJSON());
+        });
+        await page.getByRole('button', { name: 'Importar', exact: true }).click();
+        await page.getByLabel('Desde URL').fill('https://cdn.example.com/foto.jpg');
+        await page.keyboard.press('Enter');
+        await expect(item).toContainText('Importando foto.jpg en Verano');
+        expect(sent).toEqual([
+            { url: 'https://cdn.example.com/foto.jpg', brand_id: brand.id, folder_id: expect.stringMatching(/^[0-9a-f-]{36}$/) },
+        ]);
+        await expectNoOverflow(page);
+        await axeNow(page, `Recursos importando (${info.project.name})`);
     },
 );
 

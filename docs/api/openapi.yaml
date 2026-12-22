@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Social Scheduler API v1
   version: 1.0.0
-  description: "API v1 única de la aplicación (publicaciones, marcas, cuentas, media, buzón, informes, estadísticas, SmartLinks, sitios, diseños nativos por marca, IA, Canva y flujo de trabajo). Convenciones comunes: la marca va siempre en la ruta (`/brands/{brand}/…`), los recursos se identifican con UUID y los listados nuevos usan cursores opacos (`limit`, `cursor`, `has_more`, `next_cursor`), los errores son JSON (`message` y, en validación, `errors`) y el 429 va en castellano con `Retry-After`. Contrato de diseños nativos por marca, IA, Canva, publicaciones y flujo de trabajo (aprobaciones, series, lotes, colaboradores, publicación manual y reintento). UI y MCP usan los mismos servicios. Las exportaciones identifican una revisión concreta."
+  description: "API v1 única de la aplicación (publicaciones, marcas, cuentas, media, buzón, informes, estadísticas, SmartLinks, sitios, diseños nativos por marca, IA, Canva y flujo de trabajo). Convenciones comunes: la marca va siempre en la ruta (`/brands/{brand}/…`), los recursos se identifican con UUID y los listados nuevos usan cursores opacos (`limit`, `cursor`, `has_more`, `next_cursor`), los errores son JSON (`message` y, en validación, `errors`) y el 429 va en castellano con `Retry-After`. La cuenta de la clave debe tener el correo verificado: si no, cualquier operación responde 403 con el motivo en `message`. Contrato de diseños nativos por marca, IA, Canva, publicaciones y flujo de trabajo (aprobaciones, series, lotes, colaboradores, publicación manual y reintento). UI y MCP usan los mismos servicios. Las exportaciones identifican una revisión concreta."
 servers:
   - url: /api/v1
 security:
@@ -418,6 +418,12 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: Revisión desactualizada }
         '422': { $ref: '#/components/responses/ValidationError' }
+    delete:
+      operationId: releaseStudioTemplate
+      description: Requiere designs:write. La plantilla vuelve a ser un diseño con el mismo contenido. No crea revisión y repetirlo no hace nada.
+      responses:
+        '200': { description: Diseño que ya no es plantilla, content: { application/json: { schema: { $ref: '#/components/schemas/DesignResult' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
   /designs/{design}/instantiate:
     parameters:
       - $ref: '#/components/parameters/Design'
@@ -633,6 +639,7 @@ paths:
         - { name: sort, in: query, schema: { type: string, enum: [recent, name] } }
         - { name: date_from, in: query, schema: { type: string, format: date } }
         - { name: date_to, in: query, schema: { type: string, format: date } }
+        - { name: 'ids[]', in: query, description: Solo estos archivos (hasta 50) dentro del listado pedido, schema: { type: array, maxItems: 50, items: { type: string, format: uuid } } }
         - { name: min_size, in: query, schema: { type: integer, minimum: 0 } }
         - { name: max_size, in: query, schema: { type: integer, minimum: 0 } }
         - { name: unused, in: query, schema: { type: integer, enum: [0, 1] } }
@@ -941,7 +948,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
     post:
       operationId: uploadStudioFont
-      description: Requiere designs:write. Parsea bytes TTF/OTF/WOFF/WOFF2 y normaliza WOFF2 privado; máximo 8 MiB de entrada y 32 MiB sfnt declarado. No acepta URL.
+      description: Requiere designs:write. Parsea bytes TTF/OTF/WOFF/WOFF2 y normaliza WOFF2 privado; máximo 8 MiB de entrada y 32 MiB sfnt declarado. No acepta URL. Hasta 20 subidas por minuto y usuario; el máximo de tipografías por marca y la cuota de almacenamiento devuelven 422.
       requestBody:
         required: true
         content:
@@ -956,6 +963,7 @@ paths:
       responses:
         '201': { description: Fuente validada y almacenada, content: { application/json: { schema: { $ref: '#/components/schemas/StudioFontResult' } } } }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
         '503': { description: Ejecutor tipográfico no disponible }
   /brands/{brand}/design-fonts/{font}:
     parameters:
@@ -1217,7 +1225,7 @@ paths:
       summary: Consultar los recursos y las carpetas de la marca
       tags:
         - Media
-      description: media:read. La primera página incluye folders (id, name, parent_id) y, en folder y unclassified, path y quota (used, limit en bytes). La carpeta omitida indica la raíz. Los ámbitos picker (imagen y vídeo) y studio (imagen, vídeo y audio) admiten folder_id. Una búsqueda o filtro activo abarca toda la marca e indica folder_id en los resultados. En picker, recent ordena por el vínculo más reciente.
+      description: media:read. La primera página incluye folders (id, name, parent_id, files) y, en folder y unclassified, path y quota (used, limit en bytes). La carpeta omitida indica la raíz. Los ámbitos folder, picker (imagen y vídeo) y studio (imagen, vídeo y audio) admiten folder_id. Con folder_id, la búsqueda y los filtros se limitan a esa carpeta. Sin él abarcan toda la marca y cada resultado indica su folder_id. recent ordena por la fecha en que el archivo se añadió a la marca.
       parameters:
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Cursor"
@@ -1244,12 +1252,13 @@ paths:
               - name
         - { name: date_from, in: query, description: Fecha inicial incluida (zona de la marca o UTC sin marca), schema: { type: string, format: date } }
         - { name: date_to, in: query, description: Fecha final incluida (zona de la marca o UTC sin marca), schema: { type: string, format: date } }
+        - { name: 'ids[]', in: query, description: Solo estos archivos (hasta 50) dentro del listado pedido, schema: { type: array, maxItems: 50, items: { type: string, format: uuid } } }
         - { name: min_size, in: query, description: Tamaño mínimo en bytes, schema: { type: integer, minimum: 0 } }
         - { name: max_size, in: query, description: Tamaño máximo en bytes, schema: { type: integer, minimum: 0 } }
         - {
             name: unused,
             in: query,
-            description: 'Sin usos en publicaciones, series, autolistas, diseños o historial, kits y exportaciones protegidas',
+            description: 'Sin usos en publicaciones, series, autolistas, plantillas, SmartLinks, sitios, imagen de marca, diseños o historial, kits y exportaciones protegidas',
             schema: { type: integer, enum: [0, 1] },
           }
         - {
@@ -1334,7 +1343,7 @@ paths:
         - { name: scope, in: query, schema: { type: string, enum: [folder, unclassified], default: folder } }
       operationId: resourceUses
       summary: Consultar dónde se usa un archivo
-      description: resources:uses. Devuelve el total y los primeros 50 usos visibles, ordenados por tipo y UUID. Incluye series, autolistas, marcas de agua pendientes e historial de diseños.
+      description: resources:uses. Devuelve el total y los primeros 50 usos visibles, ordenados por tipo y UUID. Incluye series, autolistas, plantillas, SmartLinks, sitios, imagen de marca, marcas de agua pendientes e historial de diseños. published y history informan, pero no impiden borrar el archivo.
       tags: [Media]
       responses:
         '200':
@@ -1353,11 +1362,13 @@ paths:
                       type: object
                       required: [type, id, brand_id, brand, name]
                       properties:
-                        type: { type: string, enum: [post, series, autolist, design, history, watermark, export, kit, brand] }
+                        type: { type: string, enum: [post, published, trash, series, autolist, template, smartlink, site, avatar, design, history, watermark, export, kit, brand] }
                         id: { type: string, format: uuid }
                         name: { type: string, maxLength: 120, nullable: true }
                         brand_id: { type: string, format: uuid }
                         brand: { type: string }
+                        status: { type: string, nullable: true, description: Estado de la publicación }
+                        date: { type: string, format: date-time, nullable: true, description: Fecha prevista de la publicación }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/MissingAbility' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1366,7 +1377,7 @@ paths:
     post:
       operationId: batchBrandResources
       summary: Operar sobre una selección ordenada de archivos
-      description: resources:batch. Hasta diez lotes de move, unlink o delete por minuto y propietario entre los tres canales. Compose queda fuera de ese cupo. Mover exige parent_id (null para raíz). Quitar comprueba usos locales. Borrar aplica las protecciones globales. Compose devuelve la dirección del borrador si todos los archivos son publicables.
+      description: resources:batch. Hasta treinta lotes de move, attach, unlink o delete por minuto y propietario entre los tres canales. Compose queda fuera de ese cupo. Mover y añadir (attach) exigen parent_id (null para raíz). attach añade archivos propios a los Recursos de la marca de la ruta, aunque ya estén en otra marca; el archivo sigue siendo uno. Quitar comprueba usos locales. Borrar aplica las protecciones globales y admite scope=unclassified para archivos sin clasificar. Un archivo que solo aparece en publicaciones ya publicadas se puede borrar. Compose devuelve la dirección del borrador si todos los archivos son publicables.
       tags: [Media]
       requestBody:
         required: true
@@ -1376,7 +1387,8 @@ paths:
               type: object
               required: [operation, media_ids]
               properties:
-                operation: { type: string, enum: [move, unlink, delete, compose] }
+                operation: { type: string, enum: [move, attach, unlink, delete, compose] }
+                scope: { type: string, enum: [folder, unclassified], default: folder, description: Solo con delete }
                 media_ids:
                   { type: array, uniqueItems: true, minItems: 1, maxItems: 50, items: { type: string, format: uuid } }
                 parent_id: { type: string, format: uuid, nullable: true }
@@ -1403,7 +1415,7 @@ paths:
       summary: Organizar carpetas y archivos
       tags:
         - Media
-      description: resources:write. folder_id o media_id identifica el origen. parent_id indica el destino (null para raíz). Borrar una carpeta ocupada exige confirmed y promueve el contenido directo. attach vincula un archivo sin clasificar y se puede reintentar con el mismo UUID. El nombre cambia en todas las marcas y publicaciones que usan este archivo.
+      description: resources:write. folder_id o media_id identifica el origen. parent_id indica el destino (null para raíz). Borrar una carpeta ocupada exige confirmed y promueve el contenido directo. attach añade un archivo propio a los Recursos de la marca de la ruta, aunque ya esté en otra marca, y se puede reintentar con el mismo UUID. El nombre cambia en todas las marcas y publicaciones que usan este archivo.
       requestBody:
         required: true
         content:
@@ -1613,12 +1625,13 @@ paths:
               - name
         - { name: date_from, in: query, description: Fecha inicial incluida (zona de la marca o UTC sin marca), schema: { type: string, format: date } }
         - { name: date_to, in: query, description: Fecha final incluida (zona de la marca o UTC sin marca), schema: { type: string, format: date } }
+        - { name: 'ids[]', in: query, description: Solo estos archivos (hasta 50) dentro del listado pedido, schema: { type: array, maxItems: 50, items: { type: string, format: uuid } } }
         - { name: min_size, in: query, description: Tamaño mínimo en bytes, schema: { type: integer, minimum: 0 } }
         - { name: max_size, in: query, description: Tamaño máximo en bytes, schema: { type: integer, minimum: 0 } }
         - {
             name: unused,
             in: query,
-            description: 'Sin usos en publicaciones, series, autolistas, diseños o historial, kits y exportaciones protegidas',
+            description: 'Sin usos en publicaciones, series, autolistas, plantillas, SmartLinks, sitios, imagen de marca, diseños o historial, kits y exportaciones protegidas',
             schema: { type: integer, enum: [0, 1] },
           }
         - {
@@ -1655,12 +1668,14 @@ paths:
     post:
       operationId: importMediaFromUrl
       tags: [Media]
-      description: "media:write. Importa media desde una URL pública http/https. Devuelve el asset en estado `pendiente`: la descarga ocurre en segundo plano; consulta `GET /media/{asset}`. Se rechazan direcciones internas y credenciales en la URL. Máximo 3 importaciones en curso."
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [url], properties: { url: { type: string, maxLength: 2048 } } } } } }
+      description: "media:write. Importa media desde una URL pública http/https. Devuelve el asset en estado `pendiente`: la descarga ocurre en segundo plano; consulta `GET /media/{asset}`. Se rechazan direcciones internas y credenciales en la URL. Máximo 3 importaciones en curso. Con `brand_id` queda en los Recursos de esa marca al terminar (en `folder_id`, o en la raíz) y exige además resources:write."
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [url], properties: { url: { type: string, maxLength: 2048 }, brand_id: { type: string, format: uuid, nullable: true, description: Marca propia en cuyos Recursos se guarda }, folder_id: { type: string, format: uuid, nullable: true, description: Carpeta de esa marca. Necesita brand_id } } } } } }
       responses:
         '202': { description: Importación en curso, content: { application/json: { schema: { type: object, required: [asset], properties: { asset: { $ref: '#/components/schemas/MediaAsset' } } } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/MissingAbility' }
+        '404': { description: La marca o la carpeta no existen o pertenecen a otro propietario. }
+        '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
   /media/{asset}:
@@ -1727,7 +1742,7 @@ paths:
         - $ref: '#/components/parameters/Cursor'
         - { name: network, in: query, schema: { type: string, enum: [instagram, facebook, threads, bluesky, youtube] } }
         - { name: status, in: query, schema: { type: string, enum: [open, closed] } }
-        - { name: label, in: query, schema: { type: string, maxLength: 50 } }
+        - { name: label, in: query, schema: { type: string, maxLength: 40 } }
         - { name: assigned, in: query, description: "none, me o el id de un usuario", schema: { type: string, maxLength: 20 } }
         - { name: unread, in: query, schema: { type: boolean } }
       responses:
@@ -1784,7 +1799,7 @@ paths:
     get:
       operationId: getReport
       tags: [Informes]
-      description: "reports:write. Estado del informe (pending, processing, ready, failed) y, si está listo, una URL firmada de descarga que NO exige sesión y caduca en unos minutos; vuelve a consultarlo para renovarla."
+      description: "reports:read. Estado del informe (pending, processing, ready, failed) y, si está listo, una URL firmada de descarga que NO exige sesión y caduca en unos minutos; vuelve a consultarlo para renovarla."
       responses:
         '200': { description: Informe, content: { application/json: { schema: { $ref: '#/components/schemas/Report' } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -1937,10 +1952,10 @@ paths:
     get: {"operationId": "getManualPostContent", "tags": ["Workflow"], "description": "posts:read. Contenido listo para copiar de los destinos manuales (`targets[].manual=true`): texto, media con su enlace de descarga y la red.", "responses": {"200": {"description": "Contenido manual", "content": {"application/json": {"schema": {"type": "object", "properties": {"post_id": {"type": "string", "format": "uuid"}, "targets": {"type": "array", "items": {"type": "object", "additionalProperties": true}}}, "required": ["post_id", "targets"]}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability posts:read"}, "404": {"$ref": "#/components/responses/NotFound"}}}
   /posts/{post}/targets/{target}/manual-published:
     parameters: [{"$ref": "#/components/parameters/Post"}, {"name": "target", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
-    post: {"operationId": "markManualTargetPublished", "tags": ["Workflow"], "description": "posts:write. Marca como publicado un destino manual que ya publicaste a mano. `url` es opcional y debe empezar por https://. Idempotente.", "requestBody": {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"url": {"type": "string", "format": "uri", "pattern": "^https://"}}, "additionalProperties": false}}}}, "responses": {"200": {"description": "Destino marcado", "content": {"application/json": {"schema": {"type": "object", "properties": {"post": {"$ref": "#/components/schemas/Post"}, "target": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "status": {"type": "string"}, "external_url": {"type": "string", "nullable": true}}}}}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability posts:write"}, "404": {"$ref": "#/components/responses/NotFound"}, "422": {"$ref": "#/components/responses/ValidationError"}, "409": {"description": "Conflicto o transición no permitida", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}}}
+    post: {"operationId": "markManualTargetPublished", "tags": ["Workflow"], "description": "posts:write. Marca como publicado un destino que ya está en la red: uno manual que publicaste a mano, o uno fallido cuyo envío no se pudo comprobar (`may_be_published`). `url` es opcional y debe empezar por https://. Idempotente.", "requestBody": {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"url": {"type": "string", "format": "uri", "pattern": "^https://"}}, "additionalProperties": false}}}}, "responses": {"200": {"description": "Destino marcado", "content": {"application/json": {"schema": {"type": "object", "properties": {"post": {"$ref": "#/components/schemas/Post"}, "target": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "status": {"type": "string"}, "external_url": {"type": "string", "nullable": true}}}}}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability posts:write"}, "404": {"$ref": "#/components/responses/NotFound"}, "422": {"$ref": "#/components/responses/ValidationError"}, "409": {"description": "Conflicto o transición no permitida", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}}}
   /posts/{post}/retry:
     parameters: [{"$ref": "#/components/parameters/Post"}]
-    post: {"operationId": "retryPost", "tags": ["Workflow"], "description": "posts:write. Reintenta los destinos con error de una publicación propia. Idempotente: lo que ya está en curso, programado o publicado no se toca, así que nunca publica dos veces.", "responses": {"200": {"description": "Reintento", "content": {"application/json": {"schema": {"type": "object", "properties": {"post": {"$ref": "#/components/schemas/Post"}, "retried": {"type": "integer", "minimum": 0}, "skipped": {"type": "integer", "minimum": 0}}}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability posts:write"}, "404": {"$ref": "#/components/responses/NotFound"}, "409": {"description": "Conflicto o transición no permitida", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}}}
+    post: {"operationId": "retryPost", "tags": ["Workflow"], "description": "posts:write. Reintenta los destinos con error de una publicación propia. Idempotente: lo que ya está en curso, programado o publicado no se toca, y un envío anterior dudoso se comprueba en la red antes de repetirlo. Si la red no deja comprobarlo, el destino falla con `may_be_published`; con `force` y `target_id` se publica igualmente, con riesgo de duplicarlo.", "requestBody": {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"target_id": {"type": "string", "format": "uuid", "nullable": true, "description": "Reintenta solo este destino. Obligatorio con force."}, "force": {"type": "boolean", "default": false}}}}}}, "responses": {"422": {"$ref": "#/components/responses/ValidationError"}, "200": {"description": "Reintento", "content": {"application/json": {"schema": {"type": "object", "properties": {"post": {"$ref": "#/components/schemas/Post"}, "retried": {"type": "integer", "minimum": 0}, "skipped": {"type": "integer", "minimum": 0}}}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability posts:write"}, "404": {"$ref": "#/components/responses/NotFound"}, "409": {"description": "Conflicto o transición no permitida", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}}}
   /series:
     get: {"operationId": "listPostSeries", "tags": ["Workflow"], "description": "posts:read. Series recurrentes del usuario (hasta 100).", "responses": {"200": {"description": "Series", "content": {"application/json": {"schema": {"type": "object", "properties": {"series": {"type": "array", "items": {"$ref": "#/components/schemas/PostSeries"}}}}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability posts:read"}}}
   /brands/{brand}/series:
@@ -1949,7 +1964,7 @@ paths:
   /series/{series}:
     parameters: [{"name": "series", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
     get: {"operationId": "getPostSeries", "tags": ["Workflow"], "description": "posts:read. Serie con hasta 60 ocurrencias.", "responses": {"200": {"description": "Serie", "content": {"application/json": {"schema": {"type": "object", "properties": {"series": {"$ref": "#/components/schemas/PostSeries"}}}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability posts:read"}, "404": {"$ref": "#/components/responses/NotFound"}}}
-    patch: {"operationId": "updatePostSeries", "tags": ["Workflow"], "description": "posts:write. Cambia las ocurrencias futuras sin editar; una serie cancelada responde 422.", "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PostSeriesInput"}}}}, "responses": {"200": {"description": "Serie actualizada", "content": {"application/json": {"schema": {"type": "object", "properties": {"series": {"$ref": "#/components/schemas/PostSeries"}}}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability posts:write"}, "404": {"$ref": "#/components/responses/NotFound"}, "422": {"$ref": "#/components/responses/ValidationError"}}}
+    patch: {"operationId": "updatePostSeries", "tags": ["Workflow"], "description": "posts:write. Cambia las ocurrencias futuras sin editar; una serie cancelada responde 422. Pasar `requires_approval` de true a false programa las pendientes y exige además posts:approve.", "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PostSeriesInput"}}}}, "responses": {"200": {"description": "Serie actualizada", "content": {"application/json": {"schema": {"type": "object", "properties": {"series": {"$ref": "#/components/schemas/PostSeries"}}}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability posts:write, o posts:approve al desactivar la aprobación"}, "404": {"$ref": "#/components/responses/NotFound"}, "422": {"$ref": "#/components/responses/ValidationError"}}}
     delete: {"operationId": "cancelPostSeries", "tags": ["Workflow"], "description": "posts:write. Cancela la serie y borra las ocurrencias futuras pendientes.", "responses": {"200": {"description": "Serie cancelada", "content": {"application/json": {"schema": {"type": "object", "properties": {"series": {"$ref": "#/components/schemas/PostSeries"}}}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability posts:write"}, "404": {"$ref": "#/components/responses/NotFound"}}}
   /series/{series}/recover:
     parameters: [{"name": "series", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
@@ -2016,6 +2031,7 @@ paths:
         - { name: sort, in: query, schema: { type: string, enum: [recent, name] } }
         - { name: date_from, in: query, schema: { type: string, format: date } }
         - { name: date_to, in: query, schema: { type: string, format: date } }
+        - { name: 'ids[]', in: query, description: Solo estos archivos (hasta 50) dentro del listado pedido, schema: { type: array, maxItems: 50, items: { type: string, format: uuid } } }
         - { name: min_size, in: query, schema: { type: integer, minimum: 0 } }
         - { name: max_size, in: query, schema: { type: integer, minimum: 0 } }
         - { name: unused, in: query, schema: { type: integer, enum: [0, 1] } }
@@ -2311,6 +2327,7 @@ components:
         status: { type: string, enum: [listo, pendiente, invalido] }
         error: { type: string, nullable: true }
         source: { type: string, nullable: true }
+        created_at: { type: string, format: date-time, nullable: true }
         bytes: { type: integer, nullable: true, description: "Progreso de una importación" }
         total: { type: integer, nullable: true }
     ResourceFolder:
@@ -2328,6 +2345,7 @@ components:
           type: string
           format: uuid
           nullable: true
+        files: { type: integer, minimum: 0, description: Archivos listos que hay directamente en la carpeta. Solo en el árbol. }
     MediaPage:
       allOf:
         - $ref: '#/components/schemas/CursorPage'
@@ -3121,7 +3139,9 @@ components:
         media_ids: { type: array, nullable: true, items: { type: string, format: uuid } }
         options: { type: object, nullable: true }
         error: { type: string, nullable: true }
-        download_url: { type: string, nullable: true, description: URL firmada de descarga válida durante 10 minutos; null hasta disponer de artefacto listo }
+        download_url: { type: string, nullable: true, description: URL firmada de descarga válida durante 10 minutos; null hasta disponer de artefacto listo o si la descarga ha caducado }
+        download_expires_at: { type: string, format: date-time, nullable: true, description: Fecha hasta la que se puede descargar; null si no hay descarga o si no caduca (el archivo no se podría recuperar desde Recursos ni exportando de nuevo) }
+        download_notice: { type: string, nullable: true, description: Motivo por el que una exportación lista ya no se puede descargar y dónde obtener el archivo (en Recursos o exportando de nuevo); null si no ha caducado }
         progress: { $ref: '#/components/schemas/ExportProgress' }
         can_cancel: { type: boolean, description: Solo audiovisual pending/processing }
         can_retry: { type: boolean, description: Solo audiovisual failed/cancelled }
@@ -3330,7 +3350,7 @@ components:
         category_label_limit: { type: integer, minimum: 1, maximum: 80, default: 24 }
     PostTargetInput: {"type": "object", "properties": {"account_id": {"type": "string", "format": "uuid"}, "content_type": {"type": "string", "maxLength": 40}, "text": {"type": "string", "nullable": true, "maxLength": 70000, "description": "null u omitido = vinculado al texto común"}, "first_comment": {"type": "string", "nullable": true, "maxLength": 10000}, "manual": {"type": "boolean", "nullable": true, "description": "Destino que se publica a mano; el sistema avisa al vencer"}, "media": {"type": "array", "nullable": true, "maxItems": 35, "description": "Media propia del destino (targets[].media). null u omitido = hereda la común", "items": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "alt": {"type": "string", "nullable": true, "maxLength": 5000}, "cover_id": {"type": "string", "format": "uuid", "nullable": true}}, "required": ["id"], "additionalProperties": false}}, "options": {"type": "object", "additionalProperties": true, "description": "Opciones por red (YouTube, TikTok, Instagram, Facebook, LinkedIn, Pinterest...), validadas por PostRequest"}}, "required": ["account_id", "content_type"]}
     PostInput: {"type": "object", "properties": {"text": {"type": "string", "nullable": true, "maxLength": 70000}, "notes": {"type": "string", "nullable": true, "description": "Notas internas, nunca se publican"}, "scheduled_at": {"type": "string", "nullable": true, "maxLength": 40, "description": "Sin zona se interpreta en la zona de la marca"}, "campaign_id": {"type": "string", "format": "uuid", "nullable": true}, "schedule": {"type": "boolean"}, "requires_approval": {"type": "boolean", "nullable": true}, "publish_now": {"type": "boolean", "nullable": true}, "media": {"type": "array", "nullable": true, "maxItems": 35, "items": {"type": "string", "format": "uuid"}}, "targets": {"type": "array", "nullable": true, "maxItems": 40, "items": {"$ref": "#/components/schemas/PostTargetInput"}}}, "required": ["schedule"]}
-    Post: {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "brand_id": {"type": "string", "format": "uuid"}, "brand_name": {"type": "string", "nullable": true}, "text": {"type": "string", "nullable": true}, "notes": {"type": "string", "nullable": true}, "campaign_id": {"type": "string", "format": "uuid", "nullable": true}, "status": {"type": "string"}, "scheduled_at_utc": {"type": "string", "format": "date-time", "nullable": true}, "scheduled_at_local": {"type": "string", "nullable": true}, "timezone": {"type": "string"}, "approval_status": {"type": "string", "nullable": true}, "approval_comment": {"type": "string", "nullable": true}, "series_id": {"type": "string", "format": "uuid", "nullable": true}, "editable": {"type": "boolean"}, "media_ids": {"type": "array", "items": {"type": "string", "format": "uuid"}}, "targets": {"type": "array", "items": {"type": "object", "properties": {"account_id": {"type": "string", "format": "uuid"}, "target_id": {"type": "string", "format": "uuid"}, "network": {"type": "string"}, "content_type": {"type": "string"}, "text": {"type": "string", "nullable": true}, "effective_text": {"type": "string", "nullable": true}, "media": {"type": "array", "nullable": true, "items": {"type": "object", "additionalProperties": true}}, "effective_media": {"type": "array", "items": {"type": "object", "additionalProperties": true}}, "options": {"type": "object", "additionalProperties": true}, "status": {"type": "string"}, "error_message": {"type": "string", "nullable": true}, "external_url": {"type": "string", "nullable": true}, "manual": {"type": "boolean"}, "manual_pending": {"type": "boolean"}}, "additionalProperties": true}}}, "additionalProperties": true}
+    Post: {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "brand_id": {"type": "string", "format": "uuid"}, "brand_name": {"type": "string", "nullable": true}, "text": {"type": "string", "nullable": true}, "notes": {"type": "string", "nullable": true}, "campaign_id": {"type": "string", "format": "uuid", "nullable": true}, "status": {"type": "string"}, "scheduled_at_utc": {"type": "string", "format": "date-time", "nullable": true}, "scheduled_at_local": {"type": "string", "nullable": true}, "timezone": {"type": "string"}, "approval_status": {"type": "string", "nullable": true}, "approval_comment": {"type": "string", "nullable": true}, "series_id": {"type": "string", "format": "uuid", "nullable": true}, "editable": {"type": "boolean"}, "media_ids": {"type": "array", "items": {"type": "string", "format": "uuid"}}, "targets": {"type": "array", "items": {"type": "object", "properties": {"account_id": {"type": "string", "format": "uuid"}, "target_id": {"type": "string", "format": "uuid"}, "network": {"type": "string"}, "content_type": {"type": "string"}, "text": {"type": "string", "nullable": true}, "effective_text": {"type": "string", "nullable": true}, "media": {"type": "array", "nullable": true, "items": {"type": "object", "additionalProperties": true}}, "effective_media": {"type": "array", "items": {"type": "object", "additionalProperties": true}}, "options": {"type": "object", "additionalProperties": true}, "status": {"type": "string"}, "error_message": {"type": "string", "nullable": true}, "may_be_published": {"type": "boolean", "description": "Fallido, pero un envío anterior pudo llegar a la red."}, "external_url": {"type": "string", "nullable": true}, "manual": {"type": "boolean"}, "manual_pending": {"type": "boolean"}}, "additionalProperties": true}}}, "additionalProperties": true}
     PostApproval: {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "brand_id": {"type": "string", "format": "uuid"}, "brand_name": {"type": "string", "nullable": true}, "text": {"type": "string", "nullable": true}, "approval_status": {"type": "string", "nullable": true}, "approval_comment": {"type": "string", "nullable": true}, "content_signature": {"type": "string", "nullable": true, "description": "Versión del contenido; approve y reject deben enviarla"}, "requested_by": {"type": "string"}, "scheduled_at_local": {"type": "string", "nullable": true}, "networks": {"type": "array", "items": {"type": "string"}}}, "additionalProperties": true}
     PostApprovalResult: {"type": "object", "properties": {"post": {"$ref": "#/components/schemas/PostApproval"}}}
     PostBatchInput: {"type": "object", "properties": {"action": {"type": "string", "enum": ["schedule", "reschedule", "cancel", "delete", "approve", "reject"]}, "post_ids": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"type": "string", "format": "uuid"}}, "shift_days": {"type": "integer", "minimum": -365, "maximum": 365, "description": "reschedule"}, "shift_hours": {"type": "integer", "minimum": -8760, "maximum": 8760, "description": "reschedule"}, "comment": {"type": "string", "nullable": true, "maxLength": 2000, "description": "reject: obligatorio"}, "signatures": {"type": "object", "additionalProperties": {"type": "string"}, "description": "approve y reject: UUID de publicación => content_signature revisada"}, "idempotency_key": {"type": "string", "description": "Alternativa a la cabecera Idempotency-Key"}}, "required": ["action", "post_ids"], "additionalProperties": false}

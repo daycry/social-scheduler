@@ -54,6 +54,7 @@ class PostPresenter
                 'options' => $t->options ?? [],
                 'status' => $t->status->value,
                 'error_message' => $t->error_message,
+                'may_be_published' => $t->mayBePublished(), // fallido, pero un envio pudo llegar a la red
                 'status_note' => $t->status_note,
                 'external_url' => $t->external_url,
                 // Publicacion manual (T-19): `manual_pending` = vencido y avisado, a la espera de que el usuario lo marque como publicado.

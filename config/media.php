@@ -19,10 +19,13 @@ return [
     // El Estudio y Recursos admiten audio en el ámbito de una marca.
     'allowed_audio_mimes' => ['audio/mpeg', 'audio/wav', 'audio/mp4', 'audio/aac', 'audio/ogg'],
 
-    /* Tamano maximo de subida (bytes). Los limites por red/tipo viven en config/media_specs.php. */
+    /*
+    | Tamano maximo de subida (bytes). Los limites por red/tipo viven en config/media_specs.php. Con el disco local el fichero pasa por
+    | Nginx y PHP, que admiten 512 MB (deploy/hestia/nginx-overrides.conf); con R2 va directo al bucket.
+    */
     'max_bytes' => [
         'image' => (int) env('MEDIA_MAX_IMAGE_BYTES', 30 * 1024 * 1024),
-        'video' => (int) env('MEDIA_MAX_VIDEO_BYTES', 4 * 1024 * 1024 * 1024),
+        'video' => (int) env('MEDIA_MAX_VIDEO_BYTES', env('MEDIA_DISK', 'local') === 'local' ? 512 * 1024 ** 2 : 4 * 1024 ** 3),
         'audio' => (int) env('MEDIA_MAX_AUDIO_BYTES', 100 * 1024 * 1024),
         'pdf' => (int) env('MEDIA_MAX_PDF_BYTES', 50 * 1024 * 1024),
     ],
@@ -67,7 +70,7 @@ return [
     /*
     | Importacion remota (URL / Drive, C-04a). Cada pasada del job `ImportRemoteMedia` descarga como mucho este presupuesto
     | de segundos y se vuelve a encolar con `Range`; debe quedar por debajo de `$timeout` del job (110) y del `--timeout` del
-    | worker (120). El job va en la cola `import_queue`. Requiere `MEDIA_DISK=local` (el parcial se anexa en disco).
+    | worker (120). El job va en la cola `queue.map.media`. Requiere `MEDIA_DISK=local` (el parcial se anexa en disco).
     */
     'import_budget_seconds' => (int) env('MEDIA_IMPORT_BUDGET_SECONDS', 80),
     // Segundos del presupuesto que se reservan para `finalize()` (ffprobe...): la descarga corta antes.
@@ -86,5 +89,4 @@ return [
     'import_expected_chunk_bytes' => (int) env('MEDIA_IMPORT_EXPECTED_CHUNK_BYTES', 8 * 1024 * 1024),
     'import_max_passes' => (int) env('MEDIA_IMPORT_MAX_PASSES', 200),
     'import_min_pass_seconds' => (float) env('MEDIA_IMPORT_MIN_PASS_SECONDS', 1),
-    'import_queue' => env('MEDIA_IMPORT_QUEUE', 'media'),
 ];

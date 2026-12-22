@@ -12,9 +12,11 @@ import LayerPanel from '@/Components/Studio/LayerPanel.vue';
 import StudioImageJob from '@/Components/Studio/StudioImageJob.vue';
 import StudioAiPanel from '@/Components/Studio/StudioAiPanel.vue';
 import TimelinePanel from '@/Components/Studio/TimelinePanel.vue';
+import '@/Studio/font-library-assets';
 import { blankDocument, cloneDocument, duplicatePage, findPage, validateDocument } from '@/Studio/document';
 import { useStudioHistory } from '@/Studio/composables/useStudioHistory';
 import { studioRequest } from '@/Studio/api';
+import { commentPages } from '@/Studio/layers';
 import { STUDIO_RESIZE_MODES } from '@/Studio/resize-modes';
 import FormatPresetSelect from '@/Components/Studio/FormatPresetSelect.vue';
 import { useTimelineEditing } from '@/Studio/composables/useTimelineEditing';
@@ -252,7 +254,6 @@ const {
 const snapshot = () => ({
     document: cloneDocument(documentData.value),
     name: name.value,
-    is_template: template.value,
     kit_revision: kitRevision.value,
 });
 const {
@@ -292,7 +293,6 @@ const { canUndo, canRedo, commitHistory, resetHistory, restore } = useStudioHist
     applySnapshot: async (state) => {
         documentData.value = state.document;
         name.value = state.name;
-        template.value = state.is_template;
         kitRevision.value = state.kit_revision;
         if (!findPage(documentData.value, pageId.value)) pageId.value = documentData.value.pages[0].id;
         designWidth.value = documentData.value.width;
@@ -1377,7 +1377,8 @@ const {
                 v-if="collabOpen"
                 :design-id="initialContext.designId"
                 :access="access"
-                :pages="documentData.pages.map((item, index) => ({ id: item.id, name: item.name || `Página ${index + 1}` }))"
+                :pages="commentPages(documentData)"
+                :timezone="brand.timezone"
                 :page-id="pageId"
                 :element-id="collabElement"
                 :revision="revision"

@@ -37,7 +37,7 @@ class RefreshPostMetrics implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
     public function __construct(public readonly int $accountId, public readonly int $hours = 0, public readonly int $offset = 0)
     {
-        $this->onQueue((string) config('social.analytics.queue', 'metrics'));
+        $this->onQueue((string) config('queue.map.metrics'));
     }
 
     public function uniqueId(): string

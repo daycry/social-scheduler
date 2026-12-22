@@ -190,7 +190,7 @@ test('GoalAlert: optional email is queued separately after commit while the in-a
     $service->evaluate($owner, $goal);
     $service->evaluate($owner, $goal);
     expect($owner->notifications()->count())->toBe(1);
-    Queue::assertPushed(SendQueuedNotifications::class, fn ($job) => $job->channels === ['mail'] && $job->afterCommit === true && $job->queue === 'poll');
+    Queue::assertPushed(SendQueuedNotifications::class, fn ($job) => $job->channels === ['mail'] && $job->afterCommit === true && $job->queue === 'notifications');
     Queue::assertPushed(SendQueuedNotifications::class, 1);
     $job = Queue::pushed(SendQueuedNotifications::class)->sole();
     expect($job->notification->shouldSend($owner, 'mail'))->toBeTrue();
@@ -293,9 +293,9 @@ test('GoalAlert: an already expired non-renewable LinkedIn connection remains a 
 });
 
 test('GoalAlert: mail uses its own configured queue independently of token refresh work', function () {
-    config(['goals.mail_queue' => 'poll', 'social.refresh_queue' => 'media']);
+    config(['queue.map.notifications' => 'avisos']);
     $notification = new GoalAlert(1, ['goal_id' => 1], mailOnly: true);
-    expect($notification->queue)->toBe('poll');
+    expect($notification->queue)->toBe('avisos');
 });
 
 test('GoalAlert: engagement drop uses a relative percentage instead of percentage points', function () {

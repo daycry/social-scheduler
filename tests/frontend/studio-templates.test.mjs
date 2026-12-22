@@ -415,6 +415,31 @@ test('un color o una fuente elegidos a mano no vuelven al tema', () => {
     assert.equal(document.pages[0].background, '#ffffff');
 });
 
+test('el grosor elegido a mano se conserva al reaplicar el tema', () => {
+    const kit = { palette: ['#ffffff', '#2563eb', '#111111'], fonts: ['Montserrat', 'DM Sans'] };
+    const document = createFromTemplate('dato-cuadrado', kit);
+    const number = document.pages[0].elements.find(({ name }) => name === 'Cifra');
+    assert.equal(number.fontWeight, 800);
+    number.fontWeight = 400;
+    for (let pass = 0; pass < 2; pass++) {
+        applyTheme(document, kit);
+        assert.equal(number.fontWeight, 400);
+    }
+});
+
+test('un tema vacío no se conserva aunque llegue como lista', () => {
+    for (const empty of [{}, []]) {
+        const document = createFromTemplate('editorial-cuadrado');
+        document.pages[0].theme = empty;
+        document.pages[0].elements[0].theme = empty;
+        const [page] = validateDocument(document).pages;
+        assert.deepEqual([Object.hasOwn(page, 'theme'), Object.hasOwn(page.elements[0], 'theme')], [false, false]);
+    }
+    const document = createFromTemplate('editorial-cuadrado');
+    document.pages[0].theme = ['ink'];
+    assert.throws(() => validateDocument(document), /theme/);
+});
+
 test('el editor y el servidor comparten los resultados de cada plantilla con cada kit', () => {
     // Tras cambiar una plantilla o una regla del tema: node scripts/studio/build-template-themes.mjs
     assert.deepEqual(themeDigests(themeFixture), themeFixture.digests);

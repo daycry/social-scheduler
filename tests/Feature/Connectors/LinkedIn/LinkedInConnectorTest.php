@@ -75,7 +75,7 @@ test('sin los permisos de Community Management solo se ofrece el perfil', functi
 
 test('un error del canje se traduce a un mensaje legible', function () {
     Http::fake(['www.linkedin.com/oauth/v2/accessToken' => Http::response(['error' => 'invalid_request', 'error_description' => 'redirect_uri does not match'], 400)]);
-    expect(fn () => $this->connector->exchangeCode('MAL', 'https://app.test/cb'))->toThrow(ConnectorException::class, 'LinkedIn rechazo la conexion');
+    expect(fn () => $this->connector->exchangeCode('MAL', 'https://app.test/cb'))->toThrow(ConnectorException::class, 'LinkedIn rechazó la conexión');
 });
 
 test('un codigo invalido o caducado pide reconectar', function () {

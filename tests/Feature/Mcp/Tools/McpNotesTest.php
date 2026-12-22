@@ -77,7 +77,7 @@ test('McpNotes: mas de 5.000 caracteres se rechaza y el vacio borra', function (
     $post = mcpNotesPost(['notes' => 'algo']);
 
     [$err, $msg] = $this->callTool($this->key, 'update_post_notes', ['post_id' => $post->uuid, 'notes' => str_repeat('a', 5001)]);
-    expect($err)->toBeTrue()->and($msg)->toContain('Datos no validos');
+    expect($err)->toBeTrue()->and($msg)->toContain('Datos no válidos');
 
     [$err, $res] = $this->callTool($this->key, 'update_post_notes', ['post_id' => $post->uuid, 'notes' => '']);
     expect($err)->toBeFalse()->and($res['notes'])->toBeNull();

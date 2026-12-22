@@ -231,7 +231,7 @@ test('el inbox salta la publicacion sin permiso y sigue leyendo las demas', func
         'graph.threads.com/*/OK1/conversation*' => Http::response(['data' => [['id' => 'R1', 'text' => 'hola', 'username' => 'otra', 'timestamp' => '2026-11-01T10:00:00+0000']]]),
     ]);
 
-    app(InboxService::class)->sync($account);
+    app(InboxService::class)->syncBatch($account, 0, PHP_FLOAT_MAX);
 
     expect(InboxComment::withoutUserScope()->where('external_id', 'R1')->exists())->toBeTrue()
         ->and($account->fresh()->status)->toBe('activa');

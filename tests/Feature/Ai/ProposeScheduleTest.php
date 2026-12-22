@@ -6,16 +6,15 @@ use App\Models\Brand;
 use App\Models\SocialAccount;
 use App\Models\User;
 use App\Services\AiAssistant;
+use App\Support\DailyQuota;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
 // T-49 · C-04c / CA-16 / D6: AiAssistant::proposeSchedule. La IA SIEMPRE está simulada (Http::fake a la Messages API): nada de red real.
 
 beforeEach(function () {
-    Cache::flush();
     Http::preventStrayRequests();
     // Lunes 2 de noviembre de 2026, 09:00 en Madrid (08:00 UTC).
     Carbon::setTestNow('2026-11-02 08:00:00');
@@ -256,5 +255,5 @@ test('una respuesta que no se entiende no fuerza ninguna fecha y gasta el uso (l
 
     expect(fn () => $this->ai->proposeSchedule($this->user, $this->brand, 'cuando te venga bien'))->toThrow(PostValidationException::class, 'No he podido');
     expect($this->ai->remaining($this->user))->toBe(19)
-        ->and((int) Cache::get('ai:global:'.now('UTC')->toDateString()))->toBe(1);
+        ->and(DailyQuota::used('ai:global', now('UTC')->toDateString()))->toBe(1);
 });

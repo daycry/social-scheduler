@@ -35,3 +35,17 @@ test('listar las plantillas por API exige el permiso de lectura de diseños', fu
     $token = User::factory()->create()->createToken('api', ['posts:read'])->plainTextToken;
     $this->getJson('/api/v1/design-templates', ['Authorization' => 'Bearer '.$token])->assertForbidden();
 });
+
+test('la API quita la condición de plantilla con permiso de escritura y solo a un diseño propio', function () {
+    $user = User::factory()->create();
+    $brand = Brand::factory()->for($user)->create();
+    $headers = fn (User $user, array $abilities): array => ['Authorization' => 'Bearer '.$user->createToken('api', $abilities)->plainTextToken];
+    $design = app(StudioService::class)->create($user, $brand, ['name' => 'Tarifa', 'document' => StudioDocument::blank(), 'is_template' => true]);
+    $url = '/api/v1/designs/'.$design->uuid.'/template';
+
+    $this->deleteJson($url, [], $headers($user, ['designs:read']))->assertForbidden();
+    $this->app['auth']->forgetGuards();
+    $this->deleteJson($url, [], $headers(User::factory()->create(), ['designs:write']))->assertNotFound();
+    $this->app['auth']->forgetGuards();
+    $this->deleteJson($url, [], $headers($user, ['designs:write']))->assertOk()->assertJsonPath('design.is_template', false);
+});

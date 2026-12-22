@@ -13,7 +13,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('update_post')]
-#[Description('Edita una publicacion que aun no se ha publicado ni esta publicandose: sustituye texto, fecha, media y destinos (con su texto propio, targets[].text; omitirlo vuelve el destino a la plantilla; y su media propia, targets[].media: omitirla vuelve a la media comun) por los indicados.')]
+#[Description('Edita una publicación que aún no se ha publicado ni está publicándose: sustituye texto, fecha, media y destinos (con su texto propio, targets[].text; omitirlo vuelve el destino a la plantilla; y su media propia, targets[].media: omitirla vuelve a la media común) por los indicados.')]
 class UpdatePost extends SchedulerTool
 {
     use PostPayload;
@@ -35,7 +35,7 @@ class UpdatePost extends SchedulerTool
 
     protected function run(Request $request, User $user): array
     {
-        $post = $this->owned(Post::class, $user, $request->get('post_id'), 'post_id', 'Publicacion');
+        $post = $this->owned(Post::class, $user, $request->get('post_id'), 'post_id', 'Publicación');
         $data = $this->validatedPayload($request, ['post_id' => ['required', PublicId::FORMAT]]);
         unset($data['post_id']);
 

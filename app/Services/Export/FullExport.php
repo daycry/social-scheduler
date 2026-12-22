@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use League\Flysystem\Local\LocalFilesystemAdapter;
+use League\Flysystem\UnableToReadFile;
 use RuntimeException;
 use Throwable;
 
@@ -518,7 +519,15 @@ final class FullExport
 
             return;
         }
-        $source = $disk->readStream($path);
+        try {
+            $source = $disk->readStream($path);
+        } catch (UnableToReadFile $e) {
+            // Con `throw` (R2) una ausencia llega como excepcion, igual que un fallo de red: solo se anota si de verdad no esta.
+            if ($disk->exists($path)) {
+                throw $e;
+            }
+            $source = null;
+        }
         if (! is_resource($source)) {
             $this->skipped[] = ['path' => $entry, 'reason' => 'El fichero ya no está en el almacenamiento.'];
 

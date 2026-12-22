@@ -6,8 +6,8 @@ import { maskPathError } from './mask-path.js';
 import { TEMPLATE_PHOTO_SIZE, TEMPLATE_PHOTOS } from './template-photos.js';
 
 /** The persisted document is application data, never executable Fabric JSON. */
-export const ELEMENT_TYPES = Object.freeze(['text', 'rect', 'ellipse', 'triangle', 'line', 'path', 'image', 'video', 'group', 'chart', 'table', 'connector']);
-export const DOCUMENT_LIMITS = Object.freeze({ bytes: 2 * 1024 * 1024, pages: 100, elements: 500, depth: 8, minSize: 40, maxSize: 8000 });
+const ELEMENT_TYPES = Object.freeze(['text', 'rect', 'ellipse', 'triangle', 'line', 'path', 'image', 'video', 'group', 'chart', 'table', 'connector']);
+const DOCUMENT_LIMITS = Object.freeze({ bytes: 2 * 1024 * 1024, pages: 100, elements: 500, depth: 8, minSize: 40, maxSize: 8000 });
 // Colors persisted in Studio designs are independent of the interface theme.
 export const STUDIO_DOCUMENT_COLORS = Object.freeze({
     element: '#7c3aed',
@@ -73,7 +73,7 @@ export function newElement(type = 'rect', patch = {}) {
     return Object.assign(element, patch);
 }
 
-export function defaultTable() {
+function defaultTable() {
     return { rows: [['Concepto', 'Enero', 'Febrero'], ['Ventas', '120', '140'], ['Visitas', '900', '1050']], header: true, fontSize: 28, textColor: STUDIO_DOCUMENT_COLORS.text, headerFill: STUDIO_DOCUMENT_COLORS.element, headerColor: STUDIO_DOCUMENT_COLORS.white, cellFill: STUDIO_DOCUMENT_COLORS.white, borderColor: STUDIO_DOCUMENT_COLORS.tableBorder, align: 'left' };
 }
 
@@ -195,7 +195,7 @@ function normalizeShadowLayer(value, path) {
 }
 
 /** Una sombra (objeto) o varias apiladas (lista de 1 a MAX_SHADOWS; la primera queda encima). Conserva la forma recibida. */
-export function normalizeShadow(value, path = 'shadow') {
+function normalizeShadow(value, path = 'shadow') {
     if (!Array.isArray(value)) return normalizeShadowLayer(value, path);
     if (value.length < 1 || value.length > MAX_SHADOWS) fail(path, `indica entre 1 y ${MAX_SHADOWS} sombras.`);
     return value.map((layer, i) => normalizeShadowLayer(layer, `${path}.${i}`));
@@ -281,6 +281,8 @@ function normalizeFontRole(role, path) {
 
 /** Papeles de tema de una página o capa: qué color o fuente de la marca sigue cada propiedad y el último valor que recibió. */
 function normalizeTheme(theme, node, path) {
+    // PHP guarda un objeto vacío como una lista vacía.
+    if (theme === undefined || (Array.isArray(theme) && theme.length === 0)) return {};
     if (!plain(theme)) fail(path, 'debe ser un objeto.');
     return Object.fromEntries(Object.entries(theme).map(([property, role]) => {
         const where = `${path}.${property}`;
@@ -357,7 +359,8 @@ function normalizeElement(value, path, ids, count, depth) {
         flipX: bool(value.flipX, `${path}.flipX`), flipY: bool(value.flipY, `${path}.flipY`),
     };
     if (value.shadow != null) result.shadow = normalizeShadow(value.shadow, `${path}.shadow`);
-    if (value.theme !== undefined) result.theme = normalizeTheme(value.theme, 'element', `${path}.theme`);
+    const theme = normalizeTheme(value.theme, 'element', `${path}.theme`);
+    if (Object.keys(theme).length) result.theme = theme;
     if (type === 'text') {
         const family = text(value.fontFamily, 100, `${path}.fontFamily`, 'Arial');
         if (!/^[\p{L}\p{N}][\p{L}\p{N} .,_-]{0,99}$/u.test(family) || /[\r\n]/.test(family)) fail(`${path}.fontFamily`, 'familia tipográfica inválida.');
@@ -441,14 +444,14 @@ function normalizeElement(value, path, ids, count, depth) {
     return result;
 }
 
-export const MAX_TABLE_CELLS = 2000;
+const MAX_TABLE_CELLS = 2000;
 
-export function tableCells(elements) {
+function tableCells(elements) {
     return elements.reduce((sum, element) => sum + (element.type === 'table' ? element.table.rows.length * element.table.rows[0].length : element.type === 'group' ? tableCells(element.elements) : 0), 0);
 }
 
 /** A connector end must be another (non-connector) element of the same page; anything else is cleared. */
-export function linkConnectors(elements) {
+function linkConnectors(elements) {
     const valid = new Set();
     const collect = items => items.forEach(item => { if (item.type !== 'connector') valid.add(item.id); if (item.type === 'group') collect(item.elements); });
     collect(elements);
@@ -483,7 +486,8 @@ export function validateDocument(document) {
             if (typeof page.notes !== 'string') fail(`${path}.notes`, 'debe ser texto de hasta 20000 caracteres.');
             result.notes = text(page.notes, 20000, `${path}.notes`);
         }
-        if (page.theme !== undefined) result.theme = normalizeTheme(page.theme, 'page', `${path}.theme`);
+        const theme = normalizeTheme(page.theme, 'page', `${path}.theme`);
+        if (Object.keys(theme).length) result.theme = theme;
         return result;
     });
     const result = { schema_version: 1, width, height, pages };

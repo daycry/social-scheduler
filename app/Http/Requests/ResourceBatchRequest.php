@@ -11,7 +11,7 @@ class ResourceBatchRequest extends FormRequest
 
     public const ID = ['required', PublicId::FORMAT, 'distinct:ignore_case'];
 
-    public const OPERATIONS = ['move', 'unlink', 'delete', 'compose'];
+    public const OPERATIONS = ['move', 'attach', 'unlink', 'delete', 'compose'];
 
     public static function normalizeIds(array $ids): array
     {
@@ -31,7 +31,8 @@ class ResourceBatchRequest extends FormRequest
             'operation' => ['required', 'in:'.implode(',', self::OPERATIONS)],
             'media_ids' => self::IDS,
             'media_ids.*' => self::ID,
-            'parent_id' => ['present_if:operation,move', 'prohibited_unless:operation,move', 'nullable', PublicId::FORMAT],
+            'parent_id' => ['present_if:operation,move,attach', 'prohibited_unless:operation,move,attach', 'nullable', PublicId::FORMAT],
+            'scope' => ['sometimes', 'in:folder,unclassified', 'prohibited_unless:operation,delete'],
         ];
     }
 }

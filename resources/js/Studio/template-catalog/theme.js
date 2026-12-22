@@ -52,6 +52,9 @@ function brandFont(role, fonts, activeFamilies) {
     return activeFamilies.has(candidate) ? { family: candidate, weights: [100, 900] } : null;
 }
 
+const nearestWeight = (weight, weights) =>
+    weights?.length ? Math.min(weights.at(-1), Math.max(weights[0], weight)) : weight;
+
 /** Devuelve true si la fuente de la marca no cabe y la capa conserva la de la plantilla. */
 function applyFont(element, fonts, activeFamilies) {
     const role = element.theme?.font;
@@ -60,14 +63,16 @@ function applyFont(element, fonts, activeFamilies) {
     if (element.fontWeight !== role.value.weight) role.weight = element.fontWeight;
 
     const style = element.fontStyle;
-    let next = { family: role.family, weight: role.weight, size: role.size };
+    // La fuente propia puede no tener el grosor que la plantilla pide a la de la marca.
+    const own =
+        element.fontFamily === role.family
+            ? element.fontWeight
+            : nearestWeight(role.weight, studioFontLibraryFamily(role.family)?.weights);
+    let next = { family: role.family, weight: own, size: role.size };
     let kept = false;
     const brand = brandFont(role.role, fonts, activeFamilies);
     if (brand && brand.family !== role.family) {
-        // Las fuentes de un solo grosor de los titulares ya pesan mucho: su equivalente es una negrita.
-        const single = role.role === 'display' && studioFontLibraryFamily(role.family)?.weights.length === 1;
-        const wanted = single && role.weight === 400 ? 800 : role.weight;
-        const weight = Math.min(brand.weights.at(-1), Math.max(brand.weights[0], wanted));
+        const weight = nearestWeight(role.weight, brand.weights);
         const size = fittedFontSize(
             element.text,
             element.width,

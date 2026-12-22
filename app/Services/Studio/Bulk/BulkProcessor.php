@@ -12,6 +12,7 @@ use App\Models\Studio\StudioBulkItem;
 use App\Models\Studio\StudioBulkRun;
 use App\Models\User;
 use App\Services\Studio\StudioAutomation;
+use App\Services\Studio\StudioExportCapacity;
 use App\Services\Studio\StudioExports;
 use App\Services\Studio\StudioRenderer;
 use App\Services\Studio\StudioService;
@@ -47,6 +48,7 @@ final class BulkProcessor
         private readonly StudioRenderer $renderer,
         private readonly StudioExports $exports,
         private readonly BulkTargets $targets,
+        private readonly StudioExportCapacity $capacity,
     ) {}
 
     /** @return bool si queda trabajo */
@@ -94,7 +96,7 @@ final class BulkProcessor
         $design = $item->design_id === null ? null : Design::ownedBy($user->id)->find($item->design_id);
         $export = $item->export_id === null ? null : DesignExport::ownedBy($user->id)->find($item->export_id);
         $reusable = $design !== null && $export !== null && $this->usable($user, $export, $design);
-        if ($run->export !== null && ! $reusable && ! $this->hasRoom($user)) {
+        if ($run->export !== null && ! $reusable && ! $this->capacity->hasRoom($user)) {
             return false;
         }
 
@@ -156,7 +158,7 @@ final class BulkProcessor
         }
         if ($run->publication !== null) {
             if ($design !== null && $this->canBeLighter($user, $export, $plan)) {
-                if ($this->hasRoom($user)) {
+                if ($this->capacity->hasRoom($user)) {
                     $item->fill(['export_id' => $this->export($user, $design, ['format' => 'jpeg', 'quality' => self::LIGHT_QUALITY] + $run->export)->id])->save();
                 }
 
@@ -190,11 +192,6 @@ final class BulkProcessor
 
         return $limit !== null && ($export->format !== 'jpeg' || $export->options['quality'] > self::LIGHT_QUALITY)
             && MediaAsset::ownedBy($user->id)->whereIn('uuid', $export->media_ids)->where('size', '>', $limit)->exists();
-    }
-
-    private function hasRoom(User $user): bool
-    {
-        return DesignExport::ownedBy($user->id)->whereIn('status', ['pending', 'processing'])->count() < (int) config('studio.batch.max_active', 24);
     }
 
     /** @param  array{format: string, quality: ?float, watermark: bool}  $options */

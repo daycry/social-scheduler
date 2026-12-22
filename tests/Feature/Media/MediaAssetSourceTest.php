@@ -42,6 +42,6 @@ test('MediaAssetSource: una subida directa no lleva progreso', function () {
 
 test('MediaAssetSource: la configuracion trae el presupuesto y la cola «media»', function () {
     expect(config('media.import_budget_seconds'))->toBe(80)
-        ->and(config('media.import_queue'))->toBe('media')
+        ->and(config('queue.map.media'))->toBe('media')
         ->and(config('queue.names'))->toContain('media');
 });

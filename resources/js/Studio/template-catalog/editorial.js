@@ -146,7 +146,7 @@ function neon(page, format) {
     for (const [index, thickness] of [0.05, 0.075, 0.1, 0.13].entries()) {
         const y = radius * (0.12 + index * 0.23);
         const half = Math.sqrt(radius ** 2 - y ** 2) + 2;
-        draw.rect('Franja del horizonte', [sunX - half, sunY + y, half * 2, radius * thickness], neonPaper);
+        draw.rect('Franja del horizonte', [sunX - half, sunY + y, half * 2, radius * thickness], paper);
     }
     draw.rect('Trazo de luz', layout.trace, figure(pop, neonPaper));
     // La muestra incluye el punto más claro del degradado y el cruce de dos líneas de rejilla.

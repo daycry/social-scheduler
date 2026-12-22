@@ -15,6 +15,9 @@ use App\Services\SeriesService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Tests\Support\McpClient;
+
+uses(McpClient::class);
 
 // T-32: las ocurrencias de una serie heredan la configuracion de aprobacion de la serie (requires_approval).
 
@@ -136,3 +139,30 @@ test('con aprobacion, una serie genera un unico aviso por tanda a los aprobadore
     app(SeriesService::class)->update($this->user, $series->fresh(), ['text' => 'Otro texto']); // la edicion tampoco avisa una a una
     expect($approver->notifications()->where('data->type', 'approval_requested')->count())->toBeLessThanOrEqual(2);
 });
+
+// N-SG-09: quitar la aprobación de una serie programa sus pendientes, así que vale lo mismo que aprobarlas.
+test('una clave sin posts:approve no puede quitar la aprobación de una serie, por la API ni por MCP', function () {
+    $series = app(SeriesService::class)->create($this->user, $this->brand, approvalSeriesInput(['requires_approval' => true]));
+    $pending = fn () => seriesPosts($series)->every(fn (Post $p) => $p->approval_status === Post::APPROVAL_PENDING && $p->status === PostStatus::Draft);
+    $url = '/api/v1/series/'.$series->uuid;
+    $write = $this->mcpKey($this->user, ['posts:read', 'posts:write'], 'escribe');
+
+    foreach ([false, null] as $value) {
+        $this->withToken($write)->patchJson($url, ['requires_approval' => $value, 'text' => 'Colado'])->assertForbidden()->assertJsonPath('message', 'Falta el permiso posts:approve.');
+    }
+    [$isError, $message] = $this->callTool($write, 'manage_post_series', ['action' => 'update', 'series_id' => $series->uuid, 'requires_approval' => false]);
+    expect($isError)->toBeTrue()->and($message)->toContain('posts:approve')
+        ->and($pending())->toBeTrue()->and($series->fresh()->payload['requires_approval'])->toBeTrue()->and($series->fresh()->payload['text'])->toBe('Serie');
+
+    // Lo demás se edita con posts:write, también repitiendo el valor vigente.
+    $this->withToken($write)->patchJson($url, ['requires_approval' => true, 'text' => 'Nuevo texto'])->assertOk();
+    expect($pending())->toBeTrue();
+});
+
+test('quitar la aprobación funciona con posts:approve y desde la web', function (bool $web) {
+    $series = app(SeriesService::class)->create($this->user, $this->brand, approvalSeriesInput(['requires_approval' => true]));
+    $web
+        ? $this->actingAs($this->user)->patchJson(route('workflow.series.update', $series->uuid), ['requires_approval' => false])->assertOk()
+        : $this->withToken($this->mcpKey($this->user, ['posts:write', 'posts:approve']))->patchJson('/api/v1/series/'.$series->uuid, ['requires_approval' => false])->assertOk();
+    expect(seriesPosts($series)->every(fn (Post $p) => $p->status === PostStatus::Scheduled))->toBeTrue();
+})->with(['web' => true, 'clave' => false]);

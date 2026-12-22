@@ -24,6 +24,8 @@ class StudioDocument
 
     public const DEFAULT_FONT_SIZE = 64;
 
+    public const DEFAULT_FONT_WEIGHT = 400;
+
     private const THEME_SLOTS = ['ink', 'accent', 'paper', 'pop', 'card', 'block'];
 
     private const PAGE_THEME_PATHS = '/^background(?:\.stops\.\d{1,2}\.color)?$/D';
@@ -56,6 +58,7 @@ class StudioDocument
     public function validate(User $user, Brand $brand, array $document): array
     {
         Ownership::assert($brand, $user);
+        $document = self::withoutEmptyThemes($document);
         if (($document['schema_version'] ?? null) === 2) {
             return $this->timeline->validate($user, $brand, $document, $this);
         }
@@ -126,6 +129,42 @@ class StudioDocument
         }
 
         return $document;
+    }
+
+    /** Un `theme: {}` no dice nada y al guardarlo se convierte en una lista vacía. */
+    private static function withoutEmptyThemes(array $document): array
+    {
+        $clean = function (array $nodes) use (&$clean): array {
+            foreach ($nodes as $index => $node) {
+                if (! is_array($node)) {
+                    continue;
+                }
+                if (($node['theme'] ?? null) === []) {
+                    unset($nodes[$index]['theme']);
+                }
+                if (is_array($node['elements'] ?? null)) {
+                    $nodes[$index]['elements'] = $clean($node['elements']);
+                }
+            }
+
+            return $nodes;
+        };
+        if (is_array($document['pages'] ?? null)) {
+            $document['pages'] = $clean($document['pages']);
+        }
+
+        return $document;
+    }
+
+    /** Compara documentos sin tener en cuenta el orden de las claves: MySQL las reordena al guardar una columna JSON. */
+    public static function equals(mixed $first, mixed $second): bool
+    {
+        if (is_array($first) && is_array($second)) {
+            return count($first) === count($second)
+                && array_all($first, fn (mixed $value, int|string $key): bool => array_key_exists($key, $second) && self::equals($value, $second[$key]));
+        }
+
+        return $first === $second || ((is_int($first) || is_float($first)) && (is_int($second) || is_float($second)) && $first == $second);
     }
 
     private function elements(mixed $elements, string $path, int $depth, int &$count, array &$seen, array &$needed): void

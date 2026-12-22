@@ -10,12 +10,8 @@ use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Network;
 use App\Models\SocialAccount;
 use Carbon\CarbonImmutable;
-use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\PendingRequest;
-use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -39,8 +35,7 @@ class MetaConnector implements OAuthConnector
     /** Permiso necesario para PUBLICAR en Instagram (conectar para leer funciona sin el). */
     private const IG_PUBLISH_SCOPES = ['instagram_content_publish'];
 
-    /** Codigos de error de Graph que significan "credencial invalida/revocada/caducada". */
-    private const REAUTH_CODES = [102, 190, 458, 459, 460, 463, 464, 467];
+    public function __construct(private readonly GraphConnectionClient $graph = new GraphConnectionClient) {}
 
     public function provider(): string
     {
@@ -77,7 +72,7 @@ class MetaConnector implements OAuthConnector
 
     public function exchangeCode(string $code, string $redirectUri): array
     {
-        $short = $this->exchange('oauth/access_token', [
+        $short = $this->graph->exchange([
             'client_id' => config('services.meta.client_id'),
             'client_secret' => config('services.meta.client_secret'),
             'redirect_uri' => $redirectUri,
@@ -85,7 +80,7 @@ class MetaConnector implements OAuthConnector
         ]);
 
         if (empty($short['access_token'])) {
-            throw new ConnectorException('Meta no devolvio un token de acceso. Vuelve a intentar la conexion.');
+            throw new ConnectorException('Meta no devolvió un token de acceso. Vuelve a intentar la conexión.');
         }
 
         $long = $this->exchangeForLongLived($short['access_token']);
@@ -119,7 +114,7 @@ class MetaConnector implements OAuthConnector
             $candidates[] = new ConnectionCandidate(
                 network: Network::Facebook,
                 externalId: (string) $page['id'],
-                name: $page['name'] ?? 'Pagina '.$page['id'],
+                name: $page['name'] ?? 'Página '.$page['id'],
                 username: null,
                 accessToken: $pageToken,
                 refreshToken: $userToken,
@@ -147,7 +142,7 @@ class MetaConnector implements OAuthConnector
         }
 
         if ($candidates === []) {
-            throw new ConnectorException('No se encontro ninguna Pagina de Facebook que administres. Revisa que tu usuario tenga rol en la Pagina y que hayas marcado la Pagina durante la autorizacion.');
+            throw new ConnectorException('No se encontró ninguna Página de Facebook que administres. Revisa que tu usuario tenga rol en la Página y que hayas marcado la Página durante la autorización.');
         }
 
         return $candidates;
@@ -158,11 +153,11 @@ class MetaConnector implements OAuthConnector
         $userToken = $account->refresh_token;
 
         if (! $userToken) {
-            throw new ReconnectRequiredException('La cuenta no tiene token de renovacion: reconecta Meta.');
+            throw new ReconnectRequiredException('La cuenta no tiene token de renovación: reconecta Meta.');
         }
 
         if ($account->data_access_expires_at && $account->data_access_expires_at->isPast()) {
-            throw new ReconnectRequiredException('El acceso a datos de Meta (90 dias) ha caducado: vuelve a iniciar sesion para renovarlo.');
+            throw new ReconnectRequiredException('El acceso a datos de Meta (90 días) ha caducado: vuelve a iniciar sesión para renovarlo.');
         }
 
         // FB e IG de la misma Pagina (y todas las Paginas del mismo login) comparten token de usuario: el
@@ -171,14 +166,14 @@ class MetaConnector implements OAuthConnector
         $newUserToken = $long['access_token'];
 
         if (($debug['is_valid'] ?? true) === false) {
-            throw new ReconnectRequiredException('Meta ha invalidado el acceso (cambio de contrasena, permisos retirados o app eliminada): reconecta la cuenta.');
+            throw new ReconnectRequiredException('Meta ha invalidado el acceso (cambio de contraseña, permisos retirados o app eliminada): reconecta la cuenta.');
         }
 
         $pageId = $account->meta['page_id'] ?? $account->external_id;
         $pageToken = $account->access_token;
 
         try {
-            $page = $this->get($pageId, ['fields' => 'access_token', 'access_token' => $newUserToken]);
+            $page = $this->graph->get($pageId, ['fields' => 'access_token'], $newUserToken);
             $pageToken = $page['access_token'] ?? $pageToken;
         } catch (ReconnectRequiredException $e) {
             throw $e; // 190 / acceso revocado a la Pagina: no se da por renovada con el token viejo
@@ -222,7 +217,7 @@ class MetaConnector implements OAuthConnector
     /** @return array{access_token: string, expires_in?: int} */
     private function exchangeForLongLived(string $token): array
     {
-        $long = $this->exchange('oauth/access_token', [
+        $long = $this->graph->exchange([
             'grant_type' => 'fb_exchange_token',
             'client_id' => config('services.meta.client_id'),
             'client_secret' => config('services.meta.client_secret'),
@@ -230,7 +225,7 @@ class MetaConnector implements OAuthConnector
         ]);
 
         if (empty($long['access_token'])) {
-            throw new ConnectorException('Meta no devolvio un token de larga duracion.');
+            throw new ConnectorException('Meta no devolvió un token de larga duración.');
         }
 
         return $long;
@@ -243,7 +238,7 @@ class MetaConnector implements OAuthConnector
             // `debug_token` solo admite GET (un POST devuelve 100/33 «Unsupported post request», comprobado 2026-10-21): el
             // token de APP (`client_id|client_secret`) va en `Authorization: Bearer` y el inspeccionado (`input_token`) en la
             // query, que Graph exige ahi. Es una llamada servidor a servidor por TLS; el secreto de la app nunca va en la URL.
-            $data = $this->fetch($this->graph('debug_token'), ['input_token' => $token], config('services.meta.client_id').'|'.config('services.meta.client_secret'));
+            $data = $this->graph->get('debug_token', ['input_token' => $token], config('services.meta.client_id').'|'.config('services.meta.client_secret'));
         } catch (ConnectorException $e) {
             if ($e instanceof ReconnectRequiredException) {
                 throw $e;
@@ -252,7 +247,7 @@ class MetaConnector implements OAuthConnector
             Log::notice('meta.debug_token_failed');
 
             if ($strict) {
-                throw new ConnectorException('No se pudieron comprobar los permisos concedidos en Meta. Vuelve a intentar la conexion en unos minutos.');
+                throw new ConnectorException('No se pudieron comprobar los permisos concedidos en Meta. Vuelve a intentar la conexión en unos minutos.');
             }
 
             // En el refresco no es critico: se conserva lo que ya hay y se reintenta en la siguiente pasada.
@@ -262,7 +257,7 @@ class MetaConnector implements OAuthConnector
         $info = $data['data'] ?? [];
 
         if ($strict && $info === []) {
-            throw new ConnectorException('Meta no devolvio informacion sobre los permisos concedidos. Vuelve a intentar la conexion.');
+            throw new ConnectorException('Meta no devolvió información sobre los permisos concedidos. Vuelve a intentar la conexión.');
         }
 
         return $info;
@@ -273,13 +268,13 @@ class MetaConnector implements OAuthConnector
     {
         $pages = [];
 
-        foreach ($this->getAll('me/accounts', ['access_token' => $userToken, 'fields' => self::PAGE_FIELDS, 'limit' => 100]) as $page) {
+        foreach ($this->graph->all('me/accounts', ['fields' => self::PAGE_FIELDS, 'limit' => 100], $userToken) as $page) {
             $pages[$page['id']] = $page;
         }
 
         // Paginas de portfolios empresariales (no salen en me/accounts).
         try {
-            $businesses = $this->getAll('me/businesses', ['access_token' => $userToken, 'fields' => 'id,name', 'limit' => 100]);
+            $businesses = $this->graph->all('me/businesses', ['fields' => 'id,name', 'limit' => 100], $userToken);
         } catch (ConnectorException) {
             $businesses = [];
         }
@@ -287,7 +282,7 @@ class MetaConnector implements OAuthConnector
         foreach ($businesses as $business) {
             foreach (['owned_pages', 'client_pages'] as $edge) {
                 try {
-                    $edgePages = $this->getAll($business['id'].'/'.$edge, ['access_token' => $userToken, 'fields' => self::PAGE_FIELDS, 'limit' => 100]);
+                    $edgePages = $this->graph->all($business['id'].'/'.$edge, ['fields' => self::PAGE_FIELDS, 'limit' => 100], $userToken);
                 } catch (ConnectorException) {
                     continue;
                 }
@@ -300,147 +295,6 @@ class MetaConnector implements OAuthConnector
         }
 
         return array_values($pages);
-    }
-
-    /**
-     * Recorre una lista de Graph siguiendo `paging.next` (con tope `social.meta.max_pages`) y devuelve
-     * los elementos de todas las paginas. `paging.next` ya trae todos los parametros (incluido el token).
-     *
-     * @return list<array<string, mixed>>
-     */
-    private function getAll(string $path, array $query): array
-    {
-        $items = [];
-        $max = max(1, (int) config('social.meta.max_pages', 10));
-        $token = isset($query['access_token']) ? (string) $query['access_token'] : null;
-        $page = $this->get($path, $query);
-
-        for ($i = 1; ; $i++) {
-            array_push($items, ...($page['data'] ?? []));
-            $next = $page['paging']['next'] ?? null;
-
-            if (! is_string($next) || $next === '' || $i >= $max || ! str_starts_with($next, 'https://graph.facebook.com/')) {
-                return $items;
-            }
-
-            $page = $this->fetch($next, [], $token);
-        }
-    }
-
-    /**
-     * GET contra Graph API. Traduce errores a excepciones con mensaje legible:
-     * credencial invalida -> ReconnectRequiredException; permisos -> mensaje claro; 5xx/red -> transitorio.
-     *
-     * @return array<string, mixed>
-     */
-    private function get(string $path, array $query): array
-    {
-        return $this->fetch($this->graph($path), $query);
-    }
-
-    /**
-     * Seguridad (CWE-598): ningun token ni secreto viaja en la URL (acaba en logs de proxy/acceso). El `access_token` de la
-     * consulta (de usuario, de Pagina o el de app `client_id|client_secret`) se envia SIEMPRE en `Authorization: Bearer`,
-     * tambien el que Graph incrusta en los enlaces `paging.next`. Los parametros no secretos (fields, limit) siguen en la query.
-     *
-     * @return array<string, mixed>
-     */
-    private function fetch(string $url, array $query, ?string $token = null): array
-    {
-        [$url, $linkToken] = $this->withoutToken($url);
-        $token = isset($query['access_token']) ? (string) $query['access_token'] : ($token ?? $linkToken);
-        unset($query['access_token']);
-
-        try {
-            $http = $this->http();
-            $http = $token !== null && $token !== '' ? $http->withToken($token) : $http;
-            // Con $query vacio hay que pasar null: un array vacio pisaria la query string de `paging.next`.
-            $response = $http->get($url, $query === [] ? null : $query);
-        } catch (ConnectionException) {
-            throw new ConnectorException('No se pudo contactar con Meta. Se reintentara mas tarde.');
-        }
-
-        return $this->parse($response);
-    }
-
-    /**
-     * POST (formulario) a Graph para los intercambios con secretos (`client_secret`, `code`, `fb_exchange_token`): viajan en el
-     * CUERPO, nunca en la query. Graph admite POST con parametros en el cuerpo en `oauth/access_token`; si un despliegue
-     * necesitara GET, `META_OAUTH_METHOD=get` lo restablece (los secretos volverian a la query: solo como ultimo recurso).
-     *
-     * @return array<string, mixed>
-     */
-    private function exchange(string $path, array $params, ?string $bearer = null): array
-    {
-        if (strtolower((string) config('social.meta.oauth_method', 'post')) === 'get') {
-            return $this->fetch($this->graph($path), $params, $bearer);
-        }
-
-        try {
-            $http = $bearer !== null ? $this->http()->withToken($bearer) : $this->http();
-            $response = $http->asForm()->post($this->graph($path), $params);
-        } catch (ConnectionException) {
-            throw new ConnectorException('No se pudo contactar con Meta. Se reintentara mas tarde.');
-        }
-
-        return $this->parse($response);
-    }
-
-    /** @return array{0: string, 1: ?string} URL sin `access_token` y el token que llevaba. */
-    private function withoutToken(string $url): array
-    {
-        $parts = parse_url($url);
-        if (! isset($parts['query'])) {
-            return [$url, null];
-        }
-
-        parse_str($parts['query'], $params);
-        $token = isset($params['access_token']) ? (string) $params['access_token'] : null;
-        unset($params['access_token']);
-
-        $clean = ($parts['scheme'] ?? 'https').'://'.($parts['host'] ?? '').($parts['path'] ?? '');
-
-        return [$params === [] ? $clean : $clean.'?'.http_build_query($params), $token];
-    }
-
-    /** @return array<string, mixed> */
-    private function parse(Response $response): array
-    {
-        $json = $response->json() ?? [];
-
-        if ($response->successful() && ! isset($json['error'])) {
-            return $json;
-        }
-
-        $error = $json['error'] ?? [];
-        $code = (int) ($error['code'] ?? 0);
-        $message = (string) ($error['message'] ?? 'respuesta inesperada');
-
-        Log::warning('meta.api_error', ['status' => $response->status(), 'code' => $code, 'subcode' => $error['error_subcode'] ?? null]);
-
-        if (in_array($code, self::REAUTH_CODES, true)) {
-            throw new ReconnectRequiredException('Meta rechazo las credenciales ('.$message.'). Reconecta la cuenta.');
-        }
-
-        if (in_array($code, [10, 200, 299], true) || str_starts_with($message, '(#200)') || str_starts_with($message, '(#10)')) {
-            throw new ConnectorException('Permisos insuficientes en Meta: '.$message.'. Revisa los permisos concedidos y vuelve a conectar.');
-        }
-
-        if ($response->serverError() || in_array($code, [1, 2, 4, 17, 32, 341, 613], true)) {
-            throw new ConnectorException('Meta no esta disponible temporalmente ('.$message.').');
-        }
-
-        throw new ConnectorException('Meta devolvio un error: '.$message);
-    }
-
-    private function http(): PendingRequest
-    {
-        return Http::timeout((int) config('social.http_timeout', 15))->acceptJson();
-    }
-
-    private function graph(string $path): string
-    {
-        return 'https://graph.facebook.com/'.$this->version().'/'.ltrim($path, '/');
     }
 
     private function version(): string

@@ -63,6 +63,7 @@ final class FakePasskeys
                 }
 
                 $passkey = $this->getPasskey($credential);
+                $this->ensurePasskeyBelongsToUser($passkey, $user);
 
                 if (FakePasskeys::$verifyFailure === 'counter') {
                     throw CounterException::create(1, 5, 'Invalid counter.');

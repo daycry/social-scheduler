@@ -3,11 +3,24 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToUser;
+use App\Models\Concerns\PrunesByAge;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class WebhookDelivery extends Model
 {
     use BelongsToUser;
+    use PrunesByAge;
+
+    protected static function retentionKey(): string
+    {
+        return 'webhooks_days';
+    }
+
+    protected static function pruneScope(Builder $query): Builder
+    {
+        return $query->where('status', '!=', 'pending');
+    }
 
     public const STATES = ['pending' => 'Pendiente', 'delivered' => 'Entregada', 'blocked' => 'Bloqueada', 'failed' => 'Fallida', 'exhausted' => 'Reintentos agotados', 'cancelled' => 'Cancelada'];
 

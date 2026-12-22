@@ -1,0 +1,185 @@
+<?php
+
+use App\Connectors\Data\PublishRequest;
+use App\Enums\ContentType;
+use App\Enums\PostStatus;
+use App\Jobs\PollPublishStatus;
+use App\Jobs\PublishPostTarget;
+use App\Models\Brand;
+use App\Models\MediaAsset;
+use App\Models\Post;
+use App\Models\PostTarget;
+use App\Models\SocialAccount;
+use App\Models\User;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Tests\Support\NewNetworksFake;
+
+// Segunda revisión, puntos 1 a 3: hay redes que crean la publicación dentro del sondeo. Dos sondeos a la vez no la crean dos veces (tampoco
+// si se pierde la caché), nada que no se haya enviado se da por publicado y un fallo al crearla se reintenta como el de una publicación.
+
+beforeEach(function () {
+    Http::preventStrayRequests();
+    Notification::fake();
+    Queue::fake();
+    Storage::fake('local');
+    Storage::disk('local')->put('m/v.mp4', 'AAAABBBBCCCC');
+    config(['publishing.backoff_seconds' => [60, 300, 900], 'publishing.max_attempts' => 4]);
+
+    /** Destino `procesando` con lo que dejó guardado la pasada anterior. */
+    $this->processing = function (SocialAccount $account, ContentType $type, string $reference, ?array $progress = null, array $options = [], ?string $text = 'Hola'): void {
+        $post = Post::factory()->create(['brand_id' => $account->brand_id, 'user_id' => $account->user_id, 'text' => $text, 'scheduled_at' => now()->subMinutes(5), 'status' => PostStatus::Publishing]);
+        $kind = $type === ContentType::InstagramCarousel ? ['kind' => 'image', 'mime' => 'image/jpeg'] : ['kind' => 'video', 'mime' => 'video/mp4'];
+        foreach (range(0, $type === ContentType::InstagramCarousel ? 1 : 0) as $position) {
+            $post->media()->attach(MediaAsset::factory()->create($kind + ['user_id' => $account->user_id, 'disk' => 'local', 'path' => $position === 0 ? 'm/v.mp4' : "m/$position.jpg", 'size' => 12])->id, ['position' => $position]);
+        }
+        $this->target = PostTarget::factory()->create([
+            'post_id' => $post->id, 'user_id' => $account->user_id, 'social_account_id' => $account->id, 'network' => $account->network, 'content_type' => $type, 'options' => $options,
+            'status' => PostStatus::Processing, 'external_reference' => $reference, 'progress' => $progress, 'attempts' => 1, 'started_at' => now(), 'next_attempt_at' => now(),
+        ]);
+    };
+    $this->linkedin = function (bool $page = true, ?array $progress = ['assets' => ['urn:li:video:V1']], ?string $text = 'Hola'): void {
+        $account = NewNetworksFake::linkedinAccount($page ? [] : ['scopes' => ['w_member_social']], $page ? 'page' : 'profile');
+        ($this->processing)($account, ContentType::LinkedInVideo, 'urn:li:video:V1', $progress, text: $text);
+    };
+    $this->pinterest = fn (?array $progress = null) => ($this->processing)(NewNetworksFake::pinterestAccount(), ContentType::PinterestVideo, '8001', $progress, ['pinterest_board_id' => '549755885175']);
+    $this->poll = function (): PostTarget {
+        app()->call([new PollPublishStatus($this->target->id), 'handle']);
+
+        return $this->target->fresh();
+    };
+    /** El otro worker, una sola vez y mientras este espera la respuesta. Con `$cacheLost`, sin el cerrojo de la caché. */
+    $this->other = function (bool $cacheLost): void {
+        if (! ($this->nested ?? false)) {
+            $this->nested = true;
+            if ($cacheLost) {
+                Cache::lock('poll-publish-status:'.$this->target->id)->forceRelease();
+            }
+            $this->during = ($this->poll)();
+        }
+    };
+    $this->sent = fn (string $method, string $path): int => Http::recorded(fn (Request $r) => $r->method() === $method && str_ends_with((string) parse_url($r->url(), PHP_URL_PATH), $path))->count();
+
+    $this->linkedinApi = function (Closure $create, ?Closure $search = null): void {
+        Http::fake(['api.linkedin.com/rest/posts*' => fn (Request $r) => $r->method() === 'POST' ? $create() : ($search ? $search() : Http::response(['elements' => []]))]);
+    };
+    $this->pinterestApi = function (Closure $create, array $pins = []): void {
+        Http::fake([
+            'api.pinterest.com/v5/media/8001' => Http::response(['status' => 'succeeded']),
+            'api.pinterest.com/v5/pins*' => fn (Request $r) => $r->method() === 'POST' ? $create() : Http::response(['items' => $pins]),
+        ]);
+    };
+});
+
+test('dos sondeos a la vez crean una sola publicación en LinkedIn', function (bool $page, bool $cacheLost) {
+    ($this->linkedin)($page);
+    ($this->linkedinApi)(function () use ($cacheLost) {
+        ($this->other)($cacheLost);
+
+        return Http::response('', 201, ['x-restli-id' => 'urn:li:share:901']);
+    });
+
+    $target = ($this->poll)();
+
+    expect($this->during->status)->toBe(PostStatus::Processing)
+        ->and($target->status)->toBe(PostStatus::Published)->and($target->external_id)->toBe('urn:li:share:901')
+        ->and(($this->sent)('POST', '/rest/posts'))->toBe(1);
+    Notification::assertNothingSent();
+})->with(['página' => true, 'perfil sin lectura' => false])->with(['con cerrojo' => false, 'sin caché' => true]);
+
+test('dos sondeos a la vez crean un solo pin', function (bool $cacheLost) {
+    ($this->pinterest)();
+    ($this->pinterestApi)(function () use ($cacheLost) {
+        ($this->other)($cacheLost);
+
+        return Http::response(['id' => '9004'], 201);
+    });
+
+    $target = ($this->poll)();
+
+    expect($this->during->status)->toBe(PostStatus::Processing)
+        ->and($target->status)->toBe(PostStatus::Published)->and($target->external_id)->toBe('9004')
+        ->and(($this->sent)('POST', '/v5/pins'))->toBe(1);
+    Notification::assertNothingSent();
+})->with(['con cerrojo' => false, 'sin caché' => true]);
+
+test('si dos sondeos sin caché buscan a la vez tras un fallo, solo uno repite la creación', function () {
+    ($this->linkedin)(progress: ['assets' => ['urn:li:video:V1'], 'posting' => true, 'create_attempts' => 1]);
+    ($this->linkedinApi)(fn () => Http::response('', 201, ['x-restli-id' => 'urn:li:share:902']), function () {
+        ($this->other)(true);
+
+        return Http::response(['elements' => []]);
+    });
+
+    $target = ($this->poll)();
+
+    expect($this->during->status)->toBe(PostStatus::Published)->and($target->status)->toBe(PostStatus::Published)
+        ->and(($this->sent)('POST', '/rest/posts'))->toBe(1);
+    Notification::assertNothingSent();
+});
+
+test('un sondeo que coincide con otro no cierra dos veces la subida', function () {
+    ($this->linkedin)(progress: ['phase' => 'uploading', 'linkedin_upload' => [
+        'video' => 'urn:li:video:V1', 'token' => 'T', 'size' => 12, 'expires_at' => null, 'restarts' => 0, 'cover_url' => null, 'parts' => [], 'etags' => ['e1'],
+    ]]);
+    Http::fake(['api.linkedin.com/rest/videos?action=finalizeUpload' => function () {
+        ($this->other)(false);
+
+        return Http::response('', 200);
+    }]);
+
+    expect(($this->poll)()->progress)->toBe(['assets' => ['urn:li:video:V1']])->and(($this->sent)('POST', '/rest/videos'))->toBe(1);
+});
+
+test('dos sondeos sin caché que montan el mismo carrusel publican un solo contenedor', function () {
+    $user = User::factory()->create();
+    $account = SocialAccount::factory()->for($user)->create(['brand_id' => Brand::factory()->for($user)->create()->id, 'network' => 'instagram', 'external_id' => '17841']);
+    ($this->processing)($account, ContentType::InstagramCarousel, 'carousel', ['children' => ['c1', 'c2'], 'ready' => ['c1', 'c2']]);
+    $parents = 0;
+    Http::fake(function (Request $r) use (&$parents) {
+        $path = (string) parse_url($r->url(), PHP_URL_PATH);
+        if (str_ends_with($path, '/17841/media')) {
+            $id = 'p'.++$parents;
+            ($this->other)(true);
+
+            return Http::response(['id' => $id]);
+        }
+
+        return Http::response(str_ends_with($path, '/media_publish') ? ['id' => '18300'] : ['status_code' => 'FINISHED']);
+    });
+
+    expect(($this->poll)()->status)->toBe(PostStatus::Published)->and(($this->sent)('POST', '/media_publish'))->toBe(1);
+    Notification::assertNothingSent();
+});
+
+test('dos sondeos sin caché que reabren la misma subida caducada de TikTok suben un solo vídeo', function () {
+    $user = User::factory()->create();
+    $account = SocialAccount::factory()->for($user)->create(['brand_id' => Brand::factory()->for($user)->create()->id, 'network' => 'tiktok', 'external_id' => 'OPEN1']);
+    ($this->processing)($account, ContentType::TikTokVideo, 'v_old', [
+        'phase' => 'uploading', 'upload_url' => 'https://open-upload.tiktokapis.com/video/?upload_id=U0', 'upload_url_at' => now()->subMinutes(56)->timestamp, 'restarts' => 0, 'chunk_size' => 12, 'chunk_count' => 1, 'next' => 0, 'size' => 12,
+    ]);
+    $opened = 0;
+    Http::fake([
+        '*/inbox/video/init/' => function () use (&$opened) {
+            $n = ++$opened;
+            ($this->other)(true);
+
+            return Http::response(['data' => ['publish_id' => "v_$n", 'upload_url' => "https://open-upload.tiktokapis.com/video/?upload_id=U$n"], 'error' => ['code' => 'ok', 'message' => '']]);
+        },
+        'open-upload.tiktokapis.com/*' => Http::response('', 201),
+    ]);
+
+    $target = ($this->poll)();
+
+    expect($target->external_reference)->toBe('v_2')->and($target->progress['phase'])->toBe('processing')
+        ->and(Http::recorded(fn (Request $r) => $r->method() === 'PUT')->count())->toBe(1);
+});
+
+test('la reserva de una creación dura más que cualquier trabajo que publique', function () {
+    expect(PublishRequest::CREATION_LEASE)->toBeGreaterThan((new PollPublishStatus(1))->timeout)
+        ->toBeGreaterThan((new PublishPostTarget(1))->timeout);
+});

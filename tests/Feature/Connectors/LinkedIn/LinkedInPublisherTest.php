@@ -234,14 +234,22 @@ test('perfil con r_member_social busca; un 403 de la busqueda es no verificable,
 });
 
 test('publicar anota el envio antes de la peticion y guarda el id al terminar', function () {
-    Http::fake(['api.linkedin.com/rest/posts' => Http::response('', 201, ['x-restli-id' => 'urn:li:share:901'])]);
     $saved = [];
+    Http::fake(['api.linkedin.com/rest/posts' => function () use (&$saved) {
+        expect($saved)->toHaveCount(1)->and($saved[0])->toMatchArray(['assets' => [], 'posting' => true, 'create_attempts' => 1]);
 
-    $this->publisher->publish($this->account, liRequest(ContentType::LinkedInText, 'x', checkpoint: function ($ref, $progress) use (&$saved) {
+        return Http::response('', 201, ['x-restli-id' => 'urn:li:share:901']);
+    }]);
+
+    $this->publisher->publish($this->account, new PublishRequest(targetId: 1, type: ContentType::LinkedInText, text: 'x', media: [], checkpoint: function ($ref, $progress) use (&$saved) {
         $saved[] = [$ref, $progress];
+    }, claim: function ($key, $expected, $progress) use (&$saved) {
+        $saved[] = $progress;
+
+        return $expected === null;
     }));
 
-    expect($saved[0])->toBe([null, ['assets' => [], 'posting' => true]])->and($saved[1][0])->toBe('urn:li:share:901');
+    expect($saved[1])->toBe(['urn:li:share:901', ['assets' => []]]);
 });
 
 test('el primer comentario en perfil sin r_member_social esta desactivado con motivo y no llama a la red', function () {

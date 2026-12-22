@@ -194,7 +194,8 @@ class ContainerPublishFlow
         $parent = $this->network->createContainer($account, $this->network->parentParams($request, $children));
         $budget->spent();
         $progress = ['children' => $children, 'ready' => $ready, 'parent' => $parent];
-        $request->checkpoint($parent, $progress);
+        // Solo se publica el padre que queda guardado: si otra pasada monto el suyo a la vez, este se abandona sin publicar.
+        $request->claim('parent', null, $progress, $parent);
 
         // 4) Estado del padre y, si esta listo, publicar.
         $parentRequest = new PublishRequest(

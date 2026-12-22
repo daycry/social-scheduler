@@ -10,9 +10,7 @@ use App\Connectors\Data\PublishRequest;
 use App\Connectors\Data\PublishResult;
 use App\Connectors\Exceptions\CommentNotAllowedException;
 use App\Connectors\Exceptions\CommentSearchInconclusiveException;
-use App\Connectors\Exceptions\ConnectorException;
 use App\Connectors\Exceptions\PermanentPublishException;
-use App\Connectors\Exceptions\PublishException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Exceptions\TransientPublishException;
 use App\Connectors\Exceptions\UnverifiablePublishException;
@@ -75,9 +73,6 @@ class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
         }
 
         [$content, $assets] = $this->content($request, $assets, $author, $token);
-        // Desde aqui un fallo de red puede haber dejado la publicacion creada sin que lo sepamos: se anota antes de enviar para que un
-        // reintento sin forma de comprobarlo (perfil sin `r_member_social`) no cree un duplicado a ciegas (ver `findPublished`).
-        $request->checkpoint(null, ['assets' => $assets, 'posting' => true]);
         $body = [
             'author' => $author,
             'commentary' => self::escape((string) $request->text),
@@ -87,15 +82,9 @@ class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
             'isReshareDisabledByAuthor' => ($request->options['linkedin_disable_reshare'] ?? false) === true,
         ] + ($content !== null ? ['content' => $content] : []);
 
-        try {
-            $response = $this->client->api('POST', 'rest/posts', $token, $body);
-        } catch (ConnectorException $e) {
-            // LinkedIn la ha rechazado: no se envio nada, y la marca impediria publicarla en el siguiente intento.
-            if (! $e instanceof PublishException || ! $e->mayHaveBeenSent()) {
-                $request->checkpoint(null, ['assets' => $assets]);
-            }
-            throw $e;
-        }
+        // Un fallo de red puede dejarla creada sin que lo sepamos: `createOnce` lo anota, y un reintento que no pueda comprobarlo (perfil sin
+        // `r_member_social`) no crea un duplicado a ciegas (ver `findPublished`).
+        $response = $request->createOnce(['assets' => $assets], fn () => $this->client->api('POST', 'rest/posts', $token, $body));
         $urn = $response->header('x-restli-id') ?: (string) ($response->json('id') ?? '');
         if ($urn === '') {
             throw new PermanentPublishException('LinkedIn aceptó la publicación pero no devolvió su identificador.', 'sin_id');
@@ -181,12 +170,12 @@ class LinkedInPublisher implements FirstCommenter, Publisher, StatusPoller
     }
 
     /**
-     * No hay forma de saber si LinkedIn ya publico. Si un intento anterior llego a enviar la peticion (`progress.posting`) y no hay id guardado,
+     * No hay forma de saber si LinkedIn ya publico. Si un intento anterior llego a enviar la peticion (`mayHaveCreated`) y no hay id guardado,
      * se falla con un mensaje claro en vez de duplicar; si nunca se envio nada, se puede publicar.
      */
     private function unverifiable(PublishRequest $request): ?PublishResult
     {
-        if (($request->progress['posting'] ?? false) === true) {
+        if ($request->mayHaveCreated()) {
             throw new UnverifiablePublishException('LinkedIn', 'falta el permiso de lectura y un intento anterior pudo enviarla');
         }
 

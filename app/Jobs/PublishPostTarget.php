@@ -11,6 +11,7 @@ use App\Connectors\Exceptions\PermanentPublishException;
 use App\Connectors\Exceptions\PublishException;
 use App\Connectors\Exceptions\QuotaExceededException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
+use App\Connectors\Exceptions\SupersededPassException;
 use App\Connectors\Exceptions\TransientPublishException;
 use App\Connectors\Exceptions\UnverifiablePublishException;
 use App\Connectors\Support\StepBudget;
@@ -120,6 +121,8 @@ class PublishPostTarget implements ShouldBeUnique, ShouldQueue
             }
 
             YouTubeDataService::whileAuthorized($account, fn () => $this->apply($outcomes, $target, $attempt, $result));
+        } catch (SupersededPassException) {
+            Log::notice('publish.superseded', ['target_id' => $target->id]);
         } catch (ReconnectRequiredException $e) {
             YouTubeDataService::whileAuthorized($account, fn () => $this->requireReconnection($accounts, $outcomes, $account, $target, $attempt, $e->getMessage()));
         } catch (QuotaExceededException $e) {

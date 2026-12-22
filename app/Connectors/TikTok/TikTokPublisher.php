@@ -191,7 +191,7 @@ class TikTokPublisher implements Publisher, StatusPoller
                 throw new PermanentPublishException('El archivo de video está vacío.', 'media_invalida');
             }
 
-            [$publishId, $progress] = $this->openUpload($account, $request, $reader, 0);
+            [$publishId, $progress] = $this->openUpload($account, $request, $reader);
 
             return $this->uploadChunks($account, $request, $publishId, $progress, $media, $reader);
         } finally {
@@ -201,11 +201,12 @@ class TikTokPublisher implements Publisher, StatusPoller
 
     /**
      * Abre la sesion de subida (`init`) y guarda YA su publish_id y progreso. La `upload_url` vale 1 hora desde que se emite
-     * (doc. de TikTok): `upload_url_at` permite detectar la caducidad; `restarts` cuenta los reinicios por caducidad.
+     * (doc. de TikTok): `upload_url_at` permite detectar la caducidad; `restarts` cuenta los reinicios por caducidad. Con `$restarts` (los ya
+     * hechos) reabre una caducada, y solo si no la ha reabierto otra pasada: cada sesion que recibe el video entero es una publicacion.
      *
      * @return array{0: string, 1: array<string, mixed>} [publish_id, progress]
      */
-    private function openUpload(SocialAccount $account, PublishRequest $request, MediaChunkReader $reader, int $restarts): array
+    private function openUpload(SocialAccount $account, PublishRequest $request, MediaChunkReader $reader, ?int $restarts = null): array
     {
         [$chunk, $count] = $this->plan($reader->size);
         $source = ['source' => 'FILE_UPLOAD', 'video_size' => $reader->size, 'chunk_size' => $chunk, 'total_chunk_count' => $count];
@@ -227,8 +228,8 @@ class TikTokPublisher implements Publisher, StatusPoller
 
         // El publish_id y el estado de la subida se guardan ANTES del primer PUT: si el job muere a mitad (o en el
         // ultimo trozo), el reintento reconcilia con este publish_id en vez de abrir un borrador nuevo.
-        $progress = ['phase' => 'uploading', 'upload_url' => $uploadUrl, 'upload_url_at' => now()->timestamp, 'restarts' => $restarts, 'chunk_size' => $chunk, 'chunk_count' => $count, 'next' => 0, 'size' => $reader->size];
-        $request->checkpoint($publishId, $progress);
+        $progress = ['phase' => 'uploading', 'upload_url' => $uploadUrl, 'upload_url_at' => now()->timestamp, 'restarts' => $restarts === null ? 0 : $restarts + 1, 'chunk_size' => $chunk, 'chunk_count' => $count, 'next' => 0, 'size' => $reader->size];
+        $restarts === null ? $request->checkpoint($publishId, $progress) : $request->claim('restarts', $restarts, $progress, $publishId);
 
         return [$publishId, $progress];
     }
@@ -257,7 +258,7 @@ class TikTokPublisher implements Publisher, StatusPoller
 
         Log::notice('tiktok.upload_url_expired', ['target_id' => $request->targetId, 'restarts' => $restarts]);
 
-        [$publishId, $fresh] = $this->openUpload($account, $request, $reader, $restarts + 1);
+        [$publishId, $fresh] = $this->openUpload($account, $request, $reader, $restarts);
 
         return $this->uploadChunks($account, $request, $publishId, $fresh, $media, $reader);
     }

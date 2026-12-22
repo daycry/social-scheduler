@@ -15,6 +15,8 @@ use App\Models\SocialAccount;
 use App\Support\TargetMedia;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Closure;
+use Illuminate\Database\Eloquent\Builder;
 
 /** Construye la peticion normalizada de un destino (texto, media con URL firmada, opciones). */
 class PublishRequestFactory
@@ -26,6 +28,27 @@ class PublishRequestFactory
         $target->setRelation('post', $post); // el texto efectivo usa este post (tambien si esta en la papelera)
 
         $media = $this->effectiveMedia($target, $post, $ttl);
+        $status = $target->status;
+        // Escritura directa y minima: sin cambio de estado, para sobrevivir a un fallo del paso siguiente.
+        $save = function (?string $reference, ?array $progress, ?Closure $only = null) use ($target, $account): bool {
+            $changes = $reference !== null ? ['external_reference' => $reference] : [];
+            if ($progress !== null) {
+                $changes['progress'] = $progress === [] ? null : json_encode($progress);
+            }
+            if ($changes === []) {
+                return true;
+            }
+            if ($target->network === Network::YouTube) {
+                $changes['youtube_verified_at'] = now();
+            }
+            $row = PostTarget::withoutUserScope()->whereKey($target->id);
+            if ($only !== null) {
+                $only($row);
+            }
+            $saved = YouTubeDataService::whileAuthorized($account, fn () => $row->update($changes + ['updated_at' => now()]));
+
+            return $saved !== null && ($only === null || $saved === 1);
+        };
 
         return new PublishRequest(
             targetId: $target->id,
@@ -41,22 +64,12 @@ class PublishRequestFactory
             // sigue dentro de la ventana y no se duplica.
             since: $this->searchWindowStart($target, $post->scheduled_at),
             progress: array_diff_key((array) ($target->progress ?? []), ['reconcile' => 1]),
-            checkpoint: function (?string $reference, ?array $progress) use ($target, $account): bool {
-                $changes = $reference !== null ? ['external_reference' => $reference] : [];
-                if ($progress !== null) {
-                    $changes['progress'] = $progress === [] ? null : json_encode($progress);
-                }
-                if ($changes === []) {
-                    return true;
-                }
-                if ($target->network === Network::YouTube) {
-                    $changes['youtube_verified_at'] = now();
-                }
-
-                // Escritura directa y minima: sin cambio de estado, para sobrevivir a un fallo del paso siguiente.
-                return YouTubeDataService::whileAuthorized($account, fn () => PostTarget::withoutUserScope()->whereKey($target->id)->update($changes + ['updated_at' => now()])) !== null;
-            },
+            checkpoint: fn (?string $reference, ?array $progress): bool => $save($reference, $progress),
             budget: $budget,
+            // Un solo UPDATE con la condicion dentro: de varias pasadas a la vez solo una cambia la fila.
+            claim: fn (string $key, mixed $expected, array $progress, ?string $reference): bool => $save($reference, $progress, fn (Builder $row) => $row
+                ->where('status', $status)
+                ->when($expected === null, fn (Builder $q) => $q->whereNull("progress->$key"), fn (Builder $q) => $q->where("progress->$key", $expected))),
         );
     }
 

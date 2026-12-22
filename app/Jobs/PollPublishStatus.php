@@ -4,11 +4,13 @@ namespace App\Jobs;
 
 use App\Connectors\ConnectorRegistry;
 use App\Connectors\Contracts\StatusPoller;
+use App\Connectors\Data\PublishRequest;
 use App\Connectors\Data\PublishResult;
 use App\Connectors\Exceptions\ConnectorException;
 use App\Connectors\Exceptions\PermanentPublishException;
 use App\Connectors\Exceptions\QuotaExceededException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
+use App\Connectors\Exceptions\SupersededPassException;
 use App\Connectors\Support\StepBudget;
 use App\Enums\PostStatus;
 use App\Models\PostTarget;
@@ -22,7 +24,7 @@ use App\Services\YouTubeDataService;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -30,6 +32,9 @@ use Throwable;
  * Sondea el estado de un destino `procesando` (contenedor de IG, video de FB, publish_id de TikTok) hasta
  * que acabe: publicada, fallida, o `poll_max_minutes` sin terminar. Un error pasajero al sondear NUNCA
  * falla el destino: se vuelve a sondear en la siguiente pasada (el despachador recupera los sondeos vencidos).
+ *
+ * Varias redes suben o crean la publicacion durante el sondeo, asi que solo corre uno a la vez por destino: el cerrojo cubre la pasada
+ * entera y, si se pierde la cache, `PublishRequest::claim` deja que solo una cree.
  */
 class PollPublishStatus implements ShouldBeUnique, ShouldQueue
 {
@@ -63,10 +68,15 @@ class PollPublishStatus implements ShouldBeUnique, ShouldQueue
 
     public function handle(ConnectorRegistry $connectors, PublishOutcomes $outcomes, PublishRequestFactory $requests, SocialAccountService $accounts, QuotaPolicy $quota, CredentialRenewal $renewal): void
     {
-        // Solo un sondeo a la vez por destino: relee con lock y sale si ya no esta `procesando`.
-        $target = DB::transaction(fn () => PostTarget::withoutUserScope()->lockForUpdate()->find($this->targetId));
+        // Con el cerrojo ocupado termina sin tocar nada: el resultado lo guarda la otra pasada, y si murio, el despachador vuelve a sondear.
+        Cache::lock('poll-publish-status:'.$this->targetId, $this->timeout + 10)->get(fn () => $this->poll($connectors, $outcomes, $requests, $accounts, $quota, $renewal));
+    }
 
-        if (! $target || $target->status !== PostStatus::Processing) {
+    private function poll(ConnectorRegistry $connectors, PublishOutcomes $outcomes, PublishRequestFactory $requests, SocialAccountService $accounts, QuotaPolicy $quota, CredentialRenewal $renewal): void
+    {
+        $target = PostTarget::withoutUserScope()->find($this->targetId);
+
+        if (! $target || $target->status !== PostStatus::Processing || PublishRequest::isCreating($target->progress)) {
             return;
         }
 
@@ -116,6 +126,10 @@ class PollPublishStatus implements ShouldBeUnique, ShouldQueue
         try {
             // La segunda vuelta (credenciales renovadas) parte de la referencia y el progreso que la primera dejo guardados.
             $result = $renewal->attempt($account, fn (bool $renewed): PublishResult => $poller->poll($account, $requests->make($renewed ? $target->refresh() : $target, $account, $budget)), $budget);
+        } catch (SupersededPassException) {
+            Log::notice('publish.superseded', ['target_id' => $target->id]);
+
+            return;
         } catch (PermanentPublishException $e) {
             YouTubeDataService::whileAuthorized($account, fn () => $outcomes->failed($target, $e->errorCode ?? 'rechazada', $e->getMessage()));
 

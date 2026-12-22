@@ -223,12 +223,13 @@ class PinterestPublisher implements Publisher, StatusPoller
             'alt_text' => $alt !== null && $alt !== '' ? $alt : null,
         ], fn ($v) => $v !== null) + ['media_source' => $source];
 
-        $pin = $this->client->api('POST', 'v5/pins', $token, $body)->json() ?? [];
+        $progress = array_intersect_key($request->progress, ['pinterest_registrations' => 1]);
+        $pin = $request->createOnce($progress, fn () => $this->client->api('POST', 'v5/pins', $token, $body))->json() ?? [];
         if (empty($pin['id'])) {
             throw new PermanentPublishException('Pinterest aceptó el pin pero no devolvió su identificador.', 'sin_id');
         }
 
-        return PublishResult::published((string) $pin['id'], 'https://www.pinterest.com/pin/'.$pin['id'].'/');
+        return PublishResult::published((string) $pin['id'], 'https://www.pinterest.com/pin/'.$pin['id'].'/', progress: []);
     }
 
     /** @return array<string, mixed> */

@@ -135,6 +135,10 @@ it('la CI falla si se omiten mas tests de los previstos', function (string $form
     'pest: dentro del tope' => ['junit', "<testsuites><testcase name=\"a\"/><testcase name=\"b\"><skipped/></testcase><testcase name=\"c\">\n<skipped/></testcase></testsuites>", true, '2'],
     'pest: por encima del tope' => ['junit', "<testsuites><testcase name=\"a\"/><testcase name=\"b\"><skipped/></testcase><testcase name=\"c\">\n<skipped/></testcase></testsuites>", false, '1'],
     'pest: ninguno' => ['junit', '<testsuites/>', false],
+    'resumen de pest: dentro del tope' => ['pest', "\n  \e[90mTests:\e[39m    \e[33;1m9 skipped\e[39;22m\e[90m,\e[39m \e[32;1m6427 passed\e[39;22m (50638 assertions)\n", true, '9'],
+    'resumen de pest: por encima del tope' => ['pest', "  Tests:    10 skipped, 6426 passed (50638 assertions)\n", false, '9'],
+    'resumen de pest: ninguno omitido' => ['pest', "  Tests:    6436 passed (50638 assertions)\n", true],
+    'resumen de pest: sin resumen' => ['pest', "  Duration: 1s\n", false, '9'],
     'python: todos' => ['unittest', "Ran 8 tests in 4.5s\n\nOK\n", true],
     'python: uno omitido' => ['unittest', "Ran 8 tests in 4.5s\n\nOK (skipped=1)\n", false],
     'python: ninguno' => ['unittest', "Ran 0 tests in 0.0s\n\nNO TESTS RAN\n", false],
@@ -144,7 +148,8 @@ it('la CI falla si se omiten mas tests de los previstos', function (string $form
 it('el job de Pest vigila los tests omitidos', function () {
     $runs = collect(ciWorkflow('ci')['jobs']['php']['steps'])->pluck('run')->implode("\n");
 
-    expect($runs)->toContain('--log-junit pest-junit.xml', 'max-skipped.sh junit pest-junit.xml 9');
+    expect($runs)->toContain('| tee pest.log', 'max-skipped.sh pest pest.log 9')
+        ->and(collect(ciWorkflow('ci')['jobs']['php']['steps'])->firstWhere('name', 'Tests')['shell'])->toBe('bash');
 });
 
 it('el nocturno trae el modelo de imagen y ejecuta el audio y video dentro del cgroup limitado', function () {

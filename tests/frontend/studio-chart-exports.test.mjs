@@ -117,7 +117,7 @@ test('completed resource LRU releases canonical byte quota for a new pinned revi
  let code=await fs.readFile(new URL('../../resources/js/Studio/chart-resources.js',import.meta.url),'utf8');
  const bytes=new TextEncoder().encode('{"columns":[{"id":"cat","label":"Category"}],"rows":[{"id":"r","values":["A"]}]}');
  // Scale only the canonical accounting limits; exercise actual byte loading/hash/parser with tiny snapshots.
- code=code.replace('MAX_BYTES = 52000000, TOTAL_BYTES = 64000000',`MAX_BYTES = ${bytes.length}, TOTAL_BYTES = ${Math.floor(bytes.length*64/52)}`);
+ for(const [limit,value] of [['MAX_BYTES = 52000000',`MAX_BYTES = ${bytes.length}`],['TOTAL_BYTES = 64000000',`TOTAL_BYTES = ${Math.floor(bytes.length*64/52)}`]]){assert.ok(code.includes(limit));code=code.replace(limit,value);}
  code=code.replace(/from '\.\/([^']+)'/g,(_specifier,file)=>`from ${JSON.stringify(new URL('../../resources/js/Studio/'+file,import.meta.url).href)}`);
  const {createChartResources}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
  globalThis.location=new URL('https://studio.test/editor');const sha256=digest(bytes);let calls=0;

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { HttpNetworkError } from '@inertiajs/core';
 import { effectScope, nextTick, ref } from 'vue';
 import { HttpError } from '../../resources/js/lib/http.js';
 import { useStudioCreation } from '../../resources/js/Composables/useStudioCreation.js';
@@ -39,7 +40,7 @@ function mount(t, { save = async () => ready, page = 'Studio/Editor', waitForVis
         ...state, brandId, busy, error, requests, visits, flashes,
         succeed: (component = 'Studio/Editor') => pending.onSuccess({ component }),
         finish: (visit = finished) => pending.onFinish(visit),
-        failNetwork: () => pending.onNetworkError(new Error('Network error')),
+        failNetwork: () => pending.onNetworkError(new HttpNetworkError('Network error', ready.href)),
     };
 }
 

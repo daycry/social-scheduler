@@ -10,10 +10,10 @@ const { router, useForm } = inertia;
 let uninstall;
 afterEach(() => { uninstall?.(); modules.errors.serverFailure.value = null; modules.errors.actionError.value = ''; });
 
-function open(t, respond, { page, layout = modules.layout.default, showTraces, props, resolve } = {}) {
+function open(t, respond, { page, pages, layout = modules.layout.default, showTraces, props, resolve } = {}) {
     uninstall = modules.errors.installServerErrors({ showTraces });
     return visitPage(t, {
-        modules, beside: [modules.dialog.default], respond, props, resolve,
+        modules, beside: [modules.dialog.default], respond, pages, props, resolve,
         page: page ?? { render: () => runtime.h(layout, null, { default: () => [
             runtime.h('button', { onClick: () => router.post('/publicar', {}, { preserveScroll: true }) }, 'Publicar'),
             runtime.h('button', { onClick: () => { void modules.polling.reloadProps(['posts'])(new AbortController().signal); } }, 'Sondear'),
@@ -205,4 +205,57 @@ test('«Usar» una plantilla solo crea un borrador aunque se pulse dos veces y m
     assert.equal(view.requests.length, 1);
     assert.match(banner(view), /La plantilla ya no es válida/);
     assert.equal(use().disabled, false);
+});
+
+test('una página de la aplicación con estado de error se pinta en lugar de abrir el diálogo', async t => {
+    const view = await open(t, () => ({ status: 400, component: 'Consentimiento', url: '/oauth/authorize', props: {} }), {
+        page: { render: () => runtime.h('button', { onClick: () => useForm({}).post('/confirm-password') }, 'Confirmar') },
+        pages: { Consentimiento: { render: () => runtime.h('p', 'El cliente no está registrado') } },
+    });
+    await view.click('Confirmar');
+    assert.match(view.text(), /El cliente no está registrado/);
+    assert.equal(dialog(), null);
+});
+
+const newVersion = () => ({ status: 409, html: '', headers: { 'x-inertia-location': 'http://localhost/', 'x-inertia-version': 'nueva' } });
+
+test('con una versión nueva publicada, un sondeo ofrece recargar una sola vez', async t => {
+    const view = await open(t, newVersion);
+    await view.click('Sondear');
+    assert.match(dialog().textContent, /Hay una versión nueva/);
+    assert.ok(view.button('Recargar la página', dialog()));
+    await view.click(view.button('Cerrar', dialog()));
+    await view.click('Sondear');
+    assert.equal(dialog(), null);
+});
+
+test('con una versión nueva publicada, una recarga pedida por la persona avisa siempre', async t => {
+    const view = await open(t, newVersion);
+    for (let time = 0; time < 2; time++) {
+        await view.click('Actualizar estado');
+        assert.match(dialog().textContent, /Hay una versión nueva/);
+        await view.click(view.button('Cerrar', dialog()));
+    }
+});
+
+test('un sondeo lento no deshace en pantalla el resultado de una acción posterior', async t => {
+    const slow = Promise.withResolvers();
+    const view = await open(t, request => request.method === 'post' ? { props: { posts: 'nuevo' } } : slow.promise, {
+        props: { posts: 'viejo' },
+        page: { props: ['posts'], render() { return [
+            runtime.h('i', this.posts),
+            runtime.h('button', { onClick: () => { void modules.polling.reloadProps(['posts'])(new AbortController().signal); } }, 'Sondear'),
+            runtime.h('button', { onClick: () => router.post('/publicar', {}, { preserveState: true }) }, 'Publicar'),
+        ]; } },
+    });
+    await view.click('Sondear');
+    await view.click('Publicar');
+    slow.resolve({ props: { posts: 'viejo' } });
+    await settle();
+    assert.equal(view.find('i').textContent, 'nuevo');
+});
+
+test('un error de programación en una visita silenciosa no se oculta', () => {
+    const { onNetworkError } = modules.errors.silent({});
+    assert.equal(onNetworkError(new TypeError('fallo de código')), true);
 });

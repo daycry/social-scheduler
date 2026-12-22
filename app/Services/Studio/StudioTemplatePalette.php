@@ -109,6 +109,14 @@ final class StudioTemplatePalette
         return '#'.(strlen($digits) === 6 ? $digits.'ff' : $digits);
     }
 
+    /** Un color con la opacidad de otro. */
+    public static function withOpacityOf(string $color, string $other): string
+    {
+        $alpha = substr(self::key($other), 7);
+
+        return '#'.substr(self::expanded($color), 0, 6).($alpha === 'ff' ? '' : $alpha);
+    }
+
     public static function isTransparent(string $color): bool
     {
         return str_ends_with(self::key($color), '00');

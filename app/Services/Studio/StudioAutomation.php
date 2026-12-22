@@ -194,6 +194,7 @@ class StudioAutomation
         if (! isset($document['theme'])) {
             $document = $this->withoutRoles($document);
         }
+        $document = StudioContrastRepair::withoutStale($document);
         ['document' => $result, 'kept_fonts' => $keptFonts] = StudioKitSubstitution::apply(StudioContrastRepair::undo($document), $reference, $kit);
         if (isset($document['theme'])) {
             $families = $this->fonts->activeFamilies($user, $brand, array_slice($kit['fonts'] ?? [], 0, 2));

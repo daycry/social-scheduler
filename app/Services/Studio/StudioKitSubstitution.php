@@ -61,7 +61,7 @@ final class StudioKitSubstitution
             $this->colors = array_intersect_key($equivalents, $used);
         } else {
             foreach ($slots as $slot => $color) {
-                $this->colors[StudioTemplatePalette::key($color)] = $resolved[$slot];
+                $this->colors[StudioTemplatePalette::key($color)] = StudioTemplatePalette::withOpacityOf($resolved[$slot], $color);
             }
         }
     }
@@ -78,6 +78,8 @@ final class StudioKitSubstitution
         if ($theme !== null) {
             return $this->onPage(StudioTemplatePalette::resolve($theme['palette'], $colors, $theme['darkPaper'] ?? null));
         }
+        // La opacidad es de la capa donde está cada color, no de su función.
+        $slots = array_map(fn (string $color): string => StudioTemplatePalette::withOpacityOf($color, '#000000'), $slots);
         ['ink' => $ink, 'paper' => $paper] = $slots;
         $accent = $branded ? $ink : $slots['accent'] ?? $ink;
         $palette = StudioTemplatePalette::resolve([$ink, $accent, $paper, $slots['pop'] ?? $accent], $colors);

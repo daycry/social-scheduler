@@ -10,6 +10,8 @@ use App\Services\Studio\StudioService;
 use App\Services\Studio\StudioTemplatePalette;
 use App\Services\Studio\StudioTemplates;
 use Illuminate\Support\Facades\DB;
+use Random\Engine\Mt19937;
+use Random\Randomizer;
 
 const WHITE_KIT = ['palette' => ['#ffffff', '#2563eb', '#111111']];
 const NAVY_KIT = ['palette' => ['#0b1120', '#f97316', '#ffffff']];
@@ -268,6 +270,185 @@ test('una página transparente se lee como blanca', function () {
         ->and(safetyFills(($this->identity)($document, StudioService::SAMPLE_KIT, NAVY_KIT)['document'])['titular'])->toBe('#0b1120');
 });
 
+/** @return array{type: string, angle: int, stops: list<array{offset: int, color: string}>} */
+function safetyGradient(string ...$colors): array
+{
+    return ['type' => 'linear', 'angle' => 90, 'stops' => array_map(fn (string $color, int $index): array => ['offset' => $index, 'color' => $color], $colors, array_keys($colors))];
+}
+
+test('el texto y el velo translúcido que cubre una foto conservan sus colores', function (array $veil, array $reference, array $kit) {
+    $result = ($this->identity)(safetyDocument('#ffffff', [
+        safetyLayer('foto', 'image', [0, 0, 1080, 540]),
+        safetyLayer('velo', 'rect', [0, 0, 1080, 540], $veil),
+        safetyLayer('titular', 'text', [90, 90, 800, 80], ['fill' => '#ffffff', 'stroke' => '#111827', 'shadow' => ['color' => '#111827', 'blur' => 4, 'offsetX' => 0, 'offsetY' => 2]]),
+        safetyLayer('pie', 'text', [90, 700, 800, 60], ['fill' => '#111827']),
+    ]), $reference, $kit)['document'];
+
+    expect(safetyFills($result))->toMatchArray(['velo' => $veil['fill'], 'titular' => '#ffffff', 'fondo' => $kit['palette'][0]])
+        ->and($result['pages'][0]['elements'][2])->toMatchArray(['stroke' => '#111827'])
+        ->and($result['pages'][0]['elements'][2]['shadow']['color'])->toBe('#111827')
+        ->and($result['pages'][0]['elements'][3]['fill'])->not->toBe('#111827');
+})->with([
+    'negro a la mitad' => [['fill' => '#000000', 'opacity' => 0.5]], 'tinta suave' => [['fill' => '#111827', 'opacity' => 0.4]], 'tinta intensa' => [['fill' => '#111827', 'opacity' => 0.6]],
+    'color con alfa' => [['fill' => '#00000099']], 'degradado' => [['fill' => safetyGradient('#11182700', '#111827')]],
+])->with(['muestra' => [StudioService::SAMPLE_KIT], 'kit anterior' => [['palette' => ['#ffffff', '#2563eb', '#111827']]]])
+    ->with(['oscuro' => [NAVY_KIT], 'claro' => [['palette' => ['#fff7ed', '#ea580c', '#1c1917']]]]);
+
+test('un velo que solo cubre parte de una foto conserva su color', function (array $photo, array $text) {
+    $result = ($this->identity)(safetyDocument('#ffffff', [
+        safetyLayer('foto', 'image', $photo),
+        safetyLayer('velo', 'rect', [0, 0, 1080, 1080], ['fill' => '#111827', 'opacity' => 0.4]),
+        safetyLayer('titular', 'text', $text, ['fill' => '#ffffff']),
+        safetyLayer('pie', 'text', [90, 1000, 800, 60], ['fill' => '#111827']),
+    ]), StudioService::SAMPLE_KIT, NAVY_KIT)['document'];
+
+    expect(safetyFills($result))->toMatchArray(['velo' => '#111827']);
+})->with([
+    'franja sin texto' => [[0, 0, 1080, 300], [90, 800, 800, 80]],
+    'foto pequeña con texto' => [[200, 200, 200, 200], [210, 260, 180, 80]],
+]);
+
+test('una foto oculta o muy tenue no tapa el fondo', function (array $photo) {
+    $result = ($this->identity)(safetyDocument('#ffffff', [
+        safetyLayer('foto', 'image', [0, 0, 1080, 1080], $photo),
+        safetyLayer('titular', 'text', [90, 90, 800, 80], ['fill' => '#111827']),
+    ]), StudioService::SAMPLE_KIT, NAVY_KIT)['document'];
+
+    expect(safetyFills($result))->toMatchArray(['fondo' => '#0b1120', 'titular' => '#ffffff']);
+})->with(['oculta' => [['visible' => false]], 'tenue' => [['opacity' => 0.2]]]);
+
+test('un panel de un grupo translúcido sobre una foto cuenta como velo', function () {
+    $result = ($this->identity)(safetyDocument('#ffffff', [
+        safetyLayer('foto', 'image', [0, 0, 1080, 1080]),
+        safetyLayer('grupo', 'group', [0, 0, 1080, 540], ['opacity' => 0.7, 'elements' => [
+            safetyLayer('panel', 'rect', [0, 0, 1080, 540], ['fill' => '#111827']), safetyLayer('titular', 'text', [90, 90, 800, 80], ['fill' => '#ffffff']),
+        ]]),
+    ]), StudioService::SAMPLE_KIT, NAVY_KIT)['document'];
+
+    expect(array_column($result['pages'][0]['elements'][1]['elements'], 'fill'))->toBe(['#111827', '#ffffff']);
+});
+
+test('si el tema de la plantilla aclara el velo, el texto añadido a mano se corrige', function () {
+    $document = safetyDocument('#ffffff', [
+        safetyLayer('foto', 'image', [0, 0, 1080, 1080]),
+        safetyLayer('velo', 'rect', [0, 0, 1080, 1080], ['fill' => '#111827', 'opacity' => 0.8, 'theme' => ['fill' => ['slot' => 'ink', 'value' => '#111827']]]),
+        safetyLayer('titular', 'text', [90, 90, 800, 80], ['fill' => '#f8fafc']),
+    ]);
+    $document['theme'] = ['palette' => ['#111827', '#7c3aed', '#ffffff', '#f59e0b']];
+    $fills = safetyFills(($this->identity)($document, StudioService::SAMPLE_KIT, NAVY_KIT)['document']);
+
+    expect($fills['velo'])->toBe('#ffffff')->and(StudioTemplatePalette::contrast($fills['titular'], '#ffffff'))->toBeGreaterThanOrEqual(4.5);
+});
+
+test('una tabla de celdas translúcidas se lee sobre la mezcla con el panel', function () {
+    $table = ($this->identity)(safetyDocument('#ffffff', [
+        safetyLayer('panel', 'rect', [0, 0, 1000, 300], ['fill' => '#1f2937']),
+        safetyTable(['cellFill' => '#ffffff26', 'textColor' => '#f0f0f0', 'headerFill' => '#ffffff26', 'headerColor' => '#ffffff']),
+        safetyLayer('titular', 'text', [0, 400, 800, 80], ['fill' => '#111827']),
+    ]), StudioService::SAMPLE_KIT, WHITE_KIT)['document']['pages'][0]['elements'][1]['table'];
+
+    expect($table)->toMatchArray(['cellFill' => '#ffffff26', 'textColor' => '#f0f0f0', 'headerColor' => '#ffffff']);
+});
+
+test('un marco sin relleno sobre una foto sigue a la marca', function (string $fill) {
+    $result = ($this->identity)(safetyDocument('#ffffff', [
+        safetyLayer('foto', 'image', [0, 0, 1080, 1080]),
+        safetyLayer('marco', 'rect', [40, 40, 1000, 1000], ['fill' => $fill, 'stroke' => '#2563eb', 'strokeWidth' => 8]),
+    ]), WHITE_KIT, NAVY_KIT)['document'];
+
+    expect($result['pages'][0]['elements'][1]['stroke'])->toBe('#f97316');
+})->with(['', '#00000000']);
+
+test('un color translúcido cambia de tono pero no de opacidad', function () {
+    $result = ($this->identity)(safetyDocument('#fef3c7', [
+        safetyLayer('velo', 'rect', [0, 0, 1080, 540], ['fill' => '#7c3aed80']),
+        safetyLayer('boton', 'rect', [0, 600, 400, 200], ['fill' => '#0f766e']),
+        safetyLayer('titular', 'text', [90, 900, 800, 80], ['fill' => '#1c1917']),
+    ]), [], ['palette' => ['#2563eb']])['document'];
+
+    expect(safetyFills($result))->toMatchArray(['velo' => '#2563eb80', 'boton' => '#2563eb']);
+
+    // Sin colores vivos en el kit, la cabecera de la tabla toma el del velo, pero maciza.
+    $neutral = ($this->identity)(safetyDocument('#ffffff', [
+        safetyLayer('velo', 'rect', [0, 0, 1080, 540], ['fill' => '#7c3aed80']), safetyTable([]), safetyLayer('titular', 'text', [90, 900, 800, 80], ['fill' => '#1c1917']),
+    ]), [], ['palette' => ['#ffffff', '#111111']])['document'];
+    expect($neutral['pages'][0]['elements'][1]['table']['headerFill'])->toBe('#7c3aed');
+});
+
+test('al corregir el contraste se conserva la opacidad del color', function () {
+    $result = ($this->identity)(safetyDocument('#ffffff', [
+        safetyLayer('nota', 'text', [90, 90, 800, 80], ['fill' => '#7f1d1dcc']),
+        safetyLayer('pie', 'text', [90, 700, 800, 60], ['fill' => '#111111']),
+    ]), WHITE_KIT, NAVY_KIT)['document'];
+
+    expect(safetyFills($result)['nota'])->toEndWith('cc')->not->toBe('#7f1d1dcc');
+});
+
+test('sobre un color, el velo se mide mezclado con lo que tiene debajo', function () {
+    // El gris al 40 % sobre blanco queda claro: el texto oscuro se lee y, al oscurecer la página, tiene que aclararse.
+    $result = ($this->identity)(safetyDocument('#ffffff', [
+        safetyLayer('velo', 'rect', [0, 0, 1080, 540], ['fill' => '#808080', 'opacity' => 0.4]),
+        safetyLayer('titular', 'text', [90, 90, 800, 80], ['fill' => '#7f1d1d']),
+        safetyLayer('pie', 'text', [90, 700, 800, 60], ['fill' => '#111111']),
+    ]), WHITE_KIT, NAVY_KIT)['document'];
+
+    expect($result['pages'][0]['elements'][0]['fill'])->toBe('#808080')
+        ->and(StudioTemplatePalette::contrast(safetyFills($result)['titular'], StudioTemplatePalette::mix('#0b1120', '#808080', 0.4)))->toBeGreaterThanOrEqual(4.5);
+});
+
+test('sobre un degradado transparente se corrige el texto donde ya se leía', function () {
+    $result = ($this->identity)(safetyDocument('#ffffff', [
+        safetyLayer('velo', 'rect', [0, 0, 1080, 1080], ['fill' => safetyGradient('#00000000', '#000000')]),
+        safetyLayer('titular', 'text', [90, 900, 800, 80], ['fill' => '#ffffff']),
+        safetyLayer('pie', 'text', [90, 90, 800, 60], ['fill' => '#111111']),
+    ]), WHITE_KIT, NAVY_KIT)['document'];
+
+    expect(StudioTemplatePalette::contrast(safetyFills($result)['titular'], '#000000'))->toBeGreaterThanOrEqual(4.5);
+});
+
+test('en un grupo cada texto se mide en su propio sitio de la página', function (array $place, array $children) {
+    $result = ($this->identity)(safetyDocument('#ffffff', [
+        safetyLayer('foto', 'image', [0, 0, 1080, 540]),
+        array_replace(safetyLayer('grupo', 'group', [90, 300, 800, 700], ['elements' => [
+            safetyLayer('encima', 'text', $children[0], ['fill' => '#ffffff']),
+            safetyLayer('fuera', 'text', $children[1], ['fill' => '#111827']),
+        ]]), $place),
+        safetyLayer('titular', 'text', [90, 1000, 800, 60], ['fill' => '#111827']),
+    ]), StudioService::SAMPLE_KIT, NAVY_KIT)['document'];
+
+    expect(array_column($result['pages'][0]['elements'][1]['elements'], 'fill', 'id'))->toBe(['encima' => '#ffffff', 'fuera' => '#ffffff']);
+
+    $light = ($this->identity)(safetyDocument('#111827', [
+        safetyLayer('foto', 'image', [0, 0, 1080, 540]),
+        array_replace(safetyLayer('grupo', 'group', [90, 300, 800, 700], ['elements' => [
+            safetyLayer('encima', 'text', $children[0], ['fill' => '#ffffff']),
+            safetyLayer('fuera', 'text', $children[1], ['fill' => '#ffffff']),
+        ]]), $place),
+    ]), StudioService::SAMPLE_KIT, WHITE_KIT)['document'];
+
+    expect(array_column($light['pages'][0]['elements'][1]['elements'], 'fill', 'id'))->toBe(['encima' => '#ffffff', 'fuera' => '#111111']);
+})->with([
+    'recto' => [[], [[0, 0, 800, 80], [0, 500, 800, 80]]],
+    'escalado' => [['scaleX' => 0.5, 'scaleY' => 0.5], [[0, 0, 800, 80], [0, 1200, 800, 80]]],
+    // Girado media vuelta desde su esquina, lo que en el grupo está arriba queda abajo.
+    'girado' => [['x' => 890, 'y' => 1000, 'rotation' => 180], [[0, 600, 800, 80], [0, 100, 800, 80]]],
+    'volteado' => [['flipY' => true], [[0, 600, 800, 80], [0, 0, 800, 80]]],
+]);
+
+test('una foto girada se mide donde se ve', function (array $photo) {
+    $result = ($this->identity)(safetyDocument('#ffffff', [
+        $photo,
+        safetyLayer('encima', 'text', [90, 90, 800, 80], ['fill' => '#ffffff']),
+        safetyLayer('fuera', 'text', [90, 900, 800, 60], ['fill' => '#111111']),
+    ]), WHITE_KIT, NAVY_KIT)['document'];
+
+    expect(safetyFills($result))->toMatchArray(['encima' => '#ffffff', 'fuera' => '#ffffff']);
+})->with([
+    'suelta' => [safetyLayer('foto', 'image', [1080, 0, 600, 1080], ['rotation' => 90])],
+    'reflejada' => [safetyLayer('grupo', 'group', [0, 0, 2000, 1080], ['flipX' => true, 'elements' => [safetyLayer('foto', 'image', [1000, 0, 1000, 600])]])],
+    'en un grupo girado' => [safetyLayer('grupo', 'group', [1080, 0, 600, 1080], ['rotation' => 90, 'elements' => [safetyLayer('foto', 'image', [0, 0, 600, 1080])]])],
+]);
+
 test('un texto a mano que no se lee sobre el relleno nuevo conserva también el relleno', function (array $style, array $kept, array $kit) {
     $table = ($this->identity)(safetyDocument('#ffffff', [safetyTable($style), safetyLayer('titular', 'text', [0, 400, 800, 80], ['fill' => '#111111'])]), WHITE_KIT, $kit)['document']['pages'][0]['elements'][0]['table'];
 
@@ -308,4 +489,199 @@ test('volver a los colores del editor después de aplicar el kit es una elecció
     expect(($this->identity)($applied, NAVY_KIT, NAVY_KIT)['changed'])->toBeFalse()
         ->and(($this->identity)($applied, NAVY_KIT, ['palette' => ['#0f172a', '#22c55e', '#f8fafc']])['document']['pages'][0]['elements'][0]['table'])
         ->toMatchArray(['cellFill' => '#f8fafc', 'textColor' => '#111827', 'headerFill' => '#22c55e']);
+});
+
+test('reaplicar el kit conserva una corrección que ya no se puede volver a medir', function (Closure $change) {
+    $yellow = ['palette' => ['#ffffff', '#ffe600', '#111111']];
+    $repaired = ($this->identity)(safetyDocument('#ffffff', [
+        safetyLayer('enlace', 'text', [0, 400, 800, 80], ['fill' => '#1d4ed8']), safetyLayer('titular', 'text', [0, 600, 800, 80], ['fill' => '#111111']),
+    ]), ['palette' => ['#ffffff', '#1d4ed8', '#111111']], $yellow)['document'];
+    expect($repaired['pages'][0]['elements'][0]['theme']['fill']['color'])->toBe('#ffe600');
+    $changed = $change($repaired);
+
+    $result = ($this->identity)($changed, $yellow, $yellow);
+    expect($result['changed'])->toBeFalse()->and($result['document'])->toEqual($changed);
+})->with([
+    'texto atenuado' => [fn (array $document): array => array_replace_recursive($document, ['pages' => [['elements' => [['opacity' => 0.4]]]]])],
+    'fondo degradado' => [fn (array $document): array => array_replace_recursive($document, ['pages' => [['background' => safetyGradient('#ffffff', '#111111')]]])],
+    'foto debajo' => [function (array $document): array {
+        $document['pages'][0]['elements'] = [$document['pages'][0]['elements'][0], $document['pages'][0]['elements'][1]];
+        array_unshift($document['pages'][0]['elements'], safetyLayer('foto', 'image', [0, 380, 1080, 120]));
+
+        return $document;
+    }],
+]);
+
+test('editar a mano un color corregido y reaplicar el kit no crea una revisión', function () {
+    $this->studio->updateKit($this->user, $this->brand, ['palette' => ['#ffffff', '#1d4ed8', '#111111']]);
+    $design = $this->studio->create($this->user, $this->brand, ['name' => 'Enlace', 'document' => safetyDocument('#ffffff', [
+        safetyLayer('enlace', 'text', [0, 400, 800, 80], ['fill' => '#1d4ed8']), safetyLayer('titular', 'text', [0, 600, 800, 80], ['fill' => '#111111']),
+    ])]);
+    $this->studio->updateKit($this->user, $this->brand, ['palette' => ['#ffffff', '#ffe600', '#111111']]);
+    $document = $this->postJson('/studio/designs/'.$design->uuid.'/apply-kit', ['revision' => 1])->assertOk()->assertJsonPath('kit.changed', true)->json('design.document');
+    expect($document['pages'][0]['elements'][0]['theme']['fill']['color'])->toBe('#ffe600');
+
+    $document['pages'][0]['elements'][0]['fill'] = '#047857';
+    DB::table('studio_designs')->where('id', $design->id)->update(['document' => json_encode($document, JSON_PRESERVE_ZERO_FRACTION)]);
+    $this->postJson('/studio/designs/'.$design->uuid.'/apply-kit', ['revision' => 2])->assertOk()
+        ->assertJsonPath('kit.changed', false)->assertJsonPath('design.revision', 2);
+});
+
+test('al cambiar otra vez de marca se pide el contraste del diseño original', function () {
+    // Verde 3,09 sobre blanco; el amarillo se oscurece hasta 3,4 y el naranja, con 3,19, ya basta.
+    $kit = fn (string $accent): array => ['palette' => ['#ffffff', $accent, '#111111']];
+    $document = safetyDocument('#ffffff', [
+        safetyLayer('enlace', 'text', [0, 400, 800, 80], ['fill' => '#65a30d']), safetyLayer('titular', 'text', [0, 600, 800, 80], ['fill' => '#111111']),
+    ]);
+    $yellow = ($this->identity)($document, $kit('#65a30d'), $kit('#ffe600'))['document'];
+
+    expect(StudioTemplatePalette::contrast(safetyFills($yellow)['enlace'], '#ffffff'))->toBeGreaterThan(3.19)
+        ->and(safetyFills(($this->identity)($yellow, $kit('#ffe600'), $kit('#d97706'))['document'])['enlace'])->toBe('#d97706');
+});
+
+test('un texto atenuado a propósito no se corrige', function () {
+    $result = ($this->identity)(safetyDocument('#ffffff', [
+        safetyLayer('marca de agua', 'text', [0, 400, 800, 80], ['fill' => '#1d4ed8', 'opacity' => 0.4]), safetyLayer('titular', 'text', [0, 600, 800, 80], ['fill' => '#111111']),
+    ]), ['palette' => ['#ffffff', '#1d4ed8', '#111111']], ['palette' => ['#ffffff', '#ffe600', '#111111']])['document'];
+
+    expect(safetyFills($result)['marca de agua'])->toBe('#ffe600');
+});
+
+test('en una página transparente el contraste se mide sobre blanco', function () {
+    $result = ($this->identity)(safetyDocument('#00000000', [
+        safetyLayer('enlace', 'text', [0, 400, 800, 80], ['fill' => '#1d4ed8']), safetyLayer('titular', 'text', [0, 600, 800, 80], ['fill' => '#111111']),
+    ]), ['palette' => ['#ffffff', '#1d4ed8', '#111111']], ['palette' => ['#ffffff', '#ffe600', '#111111']])['document'];
+
+    expect($result['pages'][0]['elements'][0]['theme']['fill'])->toMatchArray(['color' => '#ffe600', 'on' => '#ffffff'])
+        ->and(StudioTemplatePalette::contrast(safetyFills($result)['enlace'], '#ffffff'))->toBeGreaterThanOrEqual(4.5);
+});
+
+test('un gráfico transparente se lee sobre lo que tiene debajo', function (array $under, string $fill, array $expected) {
+    $style = ['background' => $fill, 'text_color' => '#ffffff', 'axis_color' => '#e5e7eb', 'grid_color' => '#94a3b8'];
+    $result = ($this->identity)(safetyDocument('#ffffff', [
+        $under,
+        safetyLayer('grafico', 'chart', [0, 0, 900, 400], ['chart' => ['style' => $style]]),
+        safetyLayer('titular', 'text', [0, 600, 800, 80], ['fill' => '#111827']),
+    ]), StudioService::SAMPLE_KIT, NAVY_KIT)['document'];
+
+    expect($result['pages'][0]['elements'][1]['chart']['style'])->toMatchArray($expected);
+})->with([
+    'panel oscuro' => [safetyLayer('panel', 'rect', [0, 0, 1000, 500], ['fill' => '#1f2937'])], 'foto' => [safetyLayer('foto', 'image', [0, 0, 1000, 500])],
+])->with(['sin fondo' => ['#00000000'], 'fondo translúcido' => ['#00000040']])->with([[['text_color' => '#ffffff', 'axis_color' => '#e5e7eb']]]);
+
+/**
+ * Pinta por su cuenta lo que hay bajo cada texto, con matrices afines y sin usar el código que se prueba.
+ *
+ * @return array<string, array{color: string, sobre: ?list<string>}> null si hay una foto debajo; un degradado da un color por parada
+ */
+function safetyReadings(array $document): array
+{
+    $times = fn (array $a, array $b): array => [
+        $a[0] * $b[0] + $a[2] * $b[1], $a[1] * $b[0] + $a[3] * $b[1], $a[0] * $b[2] + $a[2] * $b[3], $a[1] * $b[2] + $a[3] * $b[3],
+        $a[0] * $b[4] + $a[2] * $b[5] + $a[4], $a[1] * $b[4] + $a[3] * $b[5] + $a[5],
+    ];
+    $alpha = fn (string $color): float => hexdec(substr(StudioTemplatePalette::key($color), 7)) / 255;
+    $paint = fn (?array $under, mixed $fill, float $opacity): ?array => collect(is_array($fill) ? array_column($fill['stops'], 'color') : [$fill])
+        ->pipe(fn ($stops) => match (true) {
+            $stops->every(fn (string $stop): bool => $alpha($stop) * $opacity >= 1) => $stops->all(),
+            $under === null => null,
+            default => collect($under)->flatMap(fn (string $color) => $stops->map(fn (string $stop): string => StudioTemplatePalette::mix($color, $stop, $alpha($stop) * $opacity)))->all(),
+        });
+    $flat = [];
+    $flatten = function (array $elements, array $outer, float $opacity) use (&$flatten, &$flat, $times): void {
+        foreach ($elements as $element) {
+            ['width' => $w, 'height' => $h] = $element;
+            $angle = deg2rad($element['rotation'] ?? 0);
+            $matrix = $times($outer, [cos($angle), sin($angle), -sin($angle), cos($angle), $element['x'], $element['y']]);
+            $matrix = $times($matrix, [$element['scaleX'] ?? 1, 0, 0, $element['scaleY'] ?? 1, 0, 0]);
+            $matrix = ($element['flipX'] ?? false) ? $times($matrix, [-1, 0, 0, 1, $w, 0]) : $matrix;
+            $element['type'] === 'group'
+                ? $flatten($element['elements'], $matrix, $opacity * ($element['opacity'] ?? 1))
+                : $flat[] = [$element, $matrix, $opacity * ($element['opacity'] ?? 1)];
+        }
+    };
+    $flatten($document['pages'][0]['elements'], [1, 0, 0, 1, 0, 0], 1);
+    $page = $paint(['#ffffff'], $document['pages'][0]['background'], 1);
+    $readings = [];
+    foreach ($flat as $index => [$element, $m]) {
+        [$cx, $cy] = [$m[0] * $element['width'] / 2 + $m[2] * $element['height'] / 2 + $m[4], $m[1] * $element['width'] / 2 + $m[3] * $element['height'] / 2 + $m[5]];
+        $under = $page;
+        foreach (array_slice($flat, 0, $index) as [$layer, $n, $opacity]) {
+            $det = $n[0] * $n[3] - $n[1] * $n[2];
+            [$dx, $dy] = [$cx - $n[4], $cy - $n[5]];
+            [$x, $y] = [($n[3] * $dx - $n[2] * $dy) / $det, ($n[0] * $dy - $n[1] * $dx) / $det];
+            if ($x >= 0 && $x <= $layer['width'] && $y >= 0 && $y <= $layer['height']) {
+                $under = match ($layer['type']) {
+                    'image' => null, 'rect' => $paint($under, $layer['fill'], $opacity), default => $under,
+                };
+            }
+        }
+        if ($element['type'] === 'text') {
+            $readings[$element['id']] = ['color' => $element['fill'], 'sobre' => $under];
+        } elseif ($element['type'] === 'table') {
+            foreach (['textColor' => 'cellFill', 'headerColor' => 'headerFill'] as $text => $fill) {
+                $readings[$element['id'].'.'.$text] = ['color' => $element['table'][$text], 'sobre' => $paint($under, $element['table'][$fill], 1)];
+            }
+        }
+    }
+
+    return $readings;
+}
+
+test('ningún texto que se leía deja de leerse ni cambia sobre una foto', function () {
+    // Generador propio: ninguna otra llamada altera la serie.
+    $random = new Randomizer(new Mt19937(20261222));
+    $hex = fn (): string => sprintf('#%06x', $random->getInt(0, 0xFFFFFF));
+    $of = fn (array $options): mixed => $options[$random->getInt(0, count($options) - 1)];
+    $table = ['textColor' => '#111827', 'headerFill' => '#7c3aed', 'headerColor' => '#ffffff', 'cellFill' => '#ffffff', 'borderColor' => '#cbd5e1'];
+    $grays = array_map(fn (int $level): string => sprintf('#%1$02x%1$02x%1$02x', $level), range(0, 255, 5));
+    $read = $photos = 0;
+    foreach (range(1, 1500) as $case) {
+        $kit = fn (): array => ['palette' => [$of(['#ffffff', '#0b1120', '#fff7ed', $hex()]), $hex(), $of(['#111111', '#f8fafc', $hex()])]];
+        $reference = $of([StudioService::SAMPLE_KIT, $kit(), $kit()]);
+        $color = fn (): string => $of([...$reference['palette'], '#ffffff', '#000000', '#111827', $hex()]);
+        $id = 0;
+        $layer = function (int $depth) use (&$layer, &$id, $random, $of, $color, $table): array {
+            $type = $of(['image', 'image', 'veil', 'veil', 'rect', 'text', 'text', 'text', 'table', ...($depth < 2 ? ['group', 'group'] : [])]);
+            $box = [$random->getInt(-100, 700), $random->getInt(-100, 700), $random->getInt(200, 900), $random->getInt(60, 700)];
+            $extra = ['rotation' => $of([0, 0, 0, 90, 180, $random->getInt(-360, 360)]), 'scaleX' => $of([1, 1, 0.5, 1.7]), 'scaleY' => $of([1, 1, 0.6, 1.4]), 'flipX' => $of([false, false, true])] + match ($type) {
+                'group' => ['opacity' => $of([1, 1, 0.8]), 'elements' => array_map(fn (): array => $layer($depth + 1), range(1, $random->getInt(1, 4)))],
+                'veil' => $of([['fill' => $color(), 'opacity' => $random->getInt(1, 19) / 20], ['fill' => $color().sprintf('%02x', $random->getInt(1, 254))], ['fill' => safetyGradient($color().'00', $color().$of(['', 'cc']))]]),
+                'table' => ['table' => ['rows' => [['Mes', 'Ventas'], ['Enero', '10']], 'header' => true] + array_replace($table, $random->getInt(0, 1) ? [] : [$random->pickArrayKeys($table, 1)[0] => $color()], $random->getInt(0, 3) ? [] : ['cellFill' => $of(['#ffffff00', '#ffffff80'])])],
+                'image' => [],
+                default => ['fill' => $color()],
+            };
+
+            return safetyLayer('capa_'.(++$id), $type === 'veil' ? 'rect' : $type, $box, $extra);
+        };
+        $document = safetyDocument($color(), array_map(fn (): array => $layer(0), range(1, $random->getInt(3, 7))));
+        if ($random->getInt(0, 4) === 0) {
+            $document['pages'][0]['background'] = safetyGradient($color(), $color());
+        }
+        $target = $kit();
+        ['document' => $result] = ($this->identity)($document, $reference, $target);
+        $after = safetyReadings($result);
+        $trace = "caso $case: ".json_encode([$reference['palette'], $target['palette'], $document['pages'][0], $result['pages'][0]]);
+        foreach (safetyReadings($document) as $name => ['color' => $old, 'sobre' => $before]) {
+            ['color' => $new, 'sobre' => $now] = $after[$name];
+            if ($before === null) {
+                $photos++;
+                $new === $old || $this->fail("$name cambia sobre una foto, de $old a $new. $trace");
+
+                continue;
+            }
+            // Sobre un degradado puede no existir un color que se lea en todas sus paradas.
+            $needed = array_intersect_key($now, array_filter($before, fn (string $surface): bool => StudioTemplatePalette::contrast($old, $surface) >= 3));
+            $possible = array_any($grays, fn (string $gray): bool => array_all($needed, fn (string $surface): bool => StudioTemplatePalette::contrast($gray, $surface) >= 3.5));
+            foreach ($possible ? $before : [] as $stop => $surface) {
+                if (StudioTemplatePalette::contrast($old, $surface) >= 4.5) {
+                    $read++;
+                    $contrast = StudioTemplatePalette::contrast($new, $now[$stop]);
+                    $contrast >= 3 || $this->fail("$name ($new sobre {$now[$stop]}) baja a $contrast. $trace");
+                }
+            }
+        }
+    }
+
+    expect($read)->toBeGreaterThan(3500)->and($photos)->toBeGreaterThan(200);
 });

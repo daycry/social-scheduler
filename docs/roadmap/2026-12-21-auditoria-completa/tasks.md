@@ -169,7 +169,7 @@ verificacion: obligatoria
 ### T-14 — Piezas comunes de interfaz
 
 - **Estado**: completado
-- **Verificación**: https://github.com/daycry/social-scheduler/pull/76. Pest 6.424 de 6.433, con 9 omitidas; Node 1.416 de 1.416. FE-01, FE-02, FE-03 y FE-05 corregidos. FE-18, los sondeos, ya se corrigió en la fase 4 con `usePolling`. Una revisión independiente.
+- **Verificación**: https://github.com/daycry/social-scheduler/pull/76. Pest 6.424 de 6.433, con 9 omitidas; Node 1.416 de 1.416. FE-01, FE-02, FE-03 y FE-05 corregidos. FE-18, los sondeos, ya se corrigió en la fase 4 con `usePolling`. Una revisión independiente. Recorrido final en la app con todas las fases juntas, a 1440 y 390 px: once pantallas, usar una plantilla, crear un lote, detalle de un recurso, papelera y eliminar. Salieron dos fallos, corregidos en sus ramas con prueba: un mensaje técnico al crear un lote sin elegir columnas y una miniatura rota si faltaba su archivo. Después, Pest 6.433 de 6.442, con 9 omitidas; Node 1.416 de 1.416.
 
 **Criterios de aceptación**
 

@@ -157,6 +157,10 @@ function generalFakeAi(): void
         },
         'generativelanguage.googleapis.com/*' => fn () => Http::response(['steps' => [['type' => 'model_output', 'content' => [['type' => 'image', 'mime_type' => 'image/png', 'data' => base64_encode($png())]]]]]),
         'api.anthropic.com/*' => function (Request $request) {
+            $reply = static fn (array $data) => Http::response([
+                'stop_reason' => 'end_turn',
+                'content' => [['type' => 'text', 'text' => json_encode((object) $data, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]],
+            ]);
             $content = $request['messages'][0]['content'] ?? '';
             $capture = storage_path('ai-identity-capture');
             if (is_file($capture) && is_string($content)) {
@@ -166,41 +170,69 @@ function generalFakeAi(): void
                 ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)."\n", FILE_APPEND | LOCK_EX);
             }
             if (is_array($content)) {
-                return Http::response(['content' => [['type' => 'text', 'text' => 'Un círculo amarillo sobre un fondo violeta liso']]]);
+                return $reply(['text' => 'Un círculo amarillo sobre un fondo violeta liso']);
             }
+
             $input = json_decode((string) $content, true);
-            if (is_array($input) && ($input['brief'] ?? null) === 'e2e-respuesta-invalida') {
-                return Http::response(['content' => [['type' => 'text', 'text' => '{}']]]);
+            if (($input['brief'] ?? null) === 'e2e-respuesta-invalida') {
+                return $reply([]);
             }
-            if (is_array($input) && isset($input['destinos'])) {
-                // T-82 («Adaptar a cada red»): una version corta por destino; con «e2e-excede» en el texto, Bluesky devuelve una que no cabe (301 > 300).
+            if (isset($input['idea'])) {
+                return $reply(['options' => [
+                    ['text' => 'Al horno: '.$input['idea'], 'orden' => 1],
+                    ['text' => 'Lo que preparamos hoy: '.$input['idea'], 'orden' => 2],
+                    ['text' => 'Para compartir: '.$input['idea'], 'orden' => 3],
+                ]]);
+            }
+            if (isset($input['objetivo'], $input['texto'])) {
+                return $reply(['options' => [['text' => 'En pocas palabras: '.$input['texto'], 'orden' => 1]]]);
+            }
+            if (isset($input['destinos'])) {
                 $versions = [];
                 foreach ($input['destinos'] as $destino) {
-                    $versions[$destino['id']] = $destino['red'] === 'bluesky' && str_contains($input['texto'], 'e2e-excede')
-                        ? str_repeat('a', 301)
-                        : 'Adaptado a '.$destino['red'].': '.mb_substr($input['texto'], 0, 40);
+                    $versions[] = [
+                        'text' => $destino['red'] === 'bluesky' && str_contains($input['texto'], 'e2e-excede')
+                            ? str_repeat('a', 301)
+                            : 'Adaptado a '.$destino['red'].': '.mb_substr($input['texto'], 0, 40),
+                        'id' => $destino['id'],
+                    ];
                 }
 
-                return Http::response(['content' => [['type' => 'text', 'text' => json_encode(['versions' => $versions], JSON_UNESCAPED_UNICODE)]]]);
+                return $reply(['versions' => $versions]);
             }
-            if (is_array($input) && isset($input['briefing'], $input['cuentas'])) {
-                // T-93 (plan de contenido): tres publicaciones de solo texto en todas las cuentas ofrecidas, una por dia a partir de pasado manana a las 09:00.
-                $base = CarbonImmutable::parse($input['ahora'])->addDays(2)->setTime(9, 0);
+            if (isset($input['briefing'], $input['cuentas'])) {
+                $base = CarbonImmutable::parse($input['ahora'])->addDays(2);
                 $items = array_map(fn (int $i) => [
-                    'datetime' => $base->addDays($i)->format('Y-m-d\TH:i'),
-                    'accounts' => array_column($input['cuentas'], 'id'),
                     'text' => 'Plan e2e '.($i + 1).': '.mb_substr($input['briefing'], 0, 40),
+                    'datetime' => $base->addDays($i)->format('Y-m-d'),
+                    'has_time' => false,
+                    'accounts' => array_column($input['cuentas'], 'id'),
                 ], [0, 1, 2]);
 
-                return Http::response(['content' => [['type' => 'text', 'text' => json_encode(['items' => $items], JSON_UNESCAPED_UNICODE)]]]);
+                return $reply(['items' => $items]);
             }
-            if (is_array($input) && isset($input['campos'])) {
-                $rows = array_map(fn ($item) => array_combine($input['campos'], array_map(fn ($field) => $field.' de '.$item, $input['campos'])), $input['elementos']);
+            if (isset($input['campos'])) {
+                $rows = array_map(fn (string $item, int $index) => [
+                    'valores' => array_map(fn (string $field) => ['texto' => $field.' de '.$item, 'campo' => $field], $input['campos']),
+                    'elemento' => $index + 1,
+                ], $input['elementos'], array_keys($input['elementos']));
 
-                return Http::response(['content' => [['type' => 'text', 'text' => json_encode(['filas' => $rows], JSON_UNESCAPED_UNICODE)]]]);
+                return $reply(['filas' => $rows]);
+            }
+            if (isset($input['frase'])) {
+                return $reply(['datetime' => CarbonImmutable::parse($input['ahora'])->addDay()->setTime(9, 0)->format('Y-m-d\TH:i'), 'networks' => []]);
+            }
+            if (isset($input['subtitulos'])) {
+                return $reply(['cues' => array_map(fn (array $cue) => ['text' => $cue['text'], 'id' => $cue['id']], $input['subtitulos'])]);
+            }
+            if (isset($input[0]['metricas'])) {
+                return $reply(['text' => 'El resumen compara las cifras registradas con las de la semana anterior.']);
             }
 
-            return Http::response(['content' => [['type' => 'text', 'text' => json_encode(['headlines' => ['Verano sin límites', 'Tu mejor ola', 'Solo esta semana'], 'copies' => ['Descubre la colección que huele a mar.', 'Reserva hoy y llévate un regalo.', 'Edición limitada para quienes no esperan.']], JSON_UNESCAPED_UNICODE)]]]);
+            return $reply([
+                'headlines' => ['Verano sin límites', 'Tu mejor ola', 'Solo esta semana'],
+                'copies' => ['Conoce la colección que huele a mar.', 'Reserva hoy y llévate un regalo.', 'Edición limitada para quienes no esperan.'],
+            ]);
         },
     ]);
 }

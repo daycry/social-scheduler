@@ -180,9 +180,6 @@ onBeforeUnmount(() => { disposed = true; });
         >
 
         <template v-if="status">
-            <p v-if="status.configured || textEnabled" class="text-xs text-foreground-subtle">
-                Para generar contenido, se usan la voz y la guía de estilo guardadas en la ficha de esta marca.
-            </p>
             <p v-if="status.quota && (status.configured || textEnabled)" class="text-xs text-foreground-subtle">
                 Cuota compartida de hoy: quedan {{ status.quota.remaining }} de {{ status.quota.daily_limit }}.
             </p>
@@ -197,6 +194,9 @@ onBeforeUnmount(() => { disposed = true; });
 
             <form v-else class="space-y-3" aria-label="Generar o editar imagen con IA" @submit.prevent="submit">
                 <h3 class="text-xs font-semibold text-foreground">Imágenes con IA</h3>
+                <p class="text-xs text-foreground-subtle"
+                    >Se envían al proveedor la guía de estilo y la paleta de la marca.</p
+                >
                 <div>
                     <label class="mb-1 block text-xs font-medium" for="ai-provider">Proveedor</label>
                     <select id="ai-provider" v-model="form.provider" class="field text-xs"
@@ -401,6 +401,9 @@ onBeforeUnmount(() => { disposed = true; });
 
             <div class="space-y-3 border-t border-border-subtle pt-4" aria-label="Textos con IA">
                 <h3 class="text-xs font-semibold text-foreground">Textos con IA</h3>
+                <p class="text-xs text-foreground-subtle"
+                    >Los titulares y copies usan la voz y la guía de estilo de la marca.</p
+                >
                 <AiNotConfigured v-if="!textEnabled" data-testid="ai-text-unconfigured" />
                 <template v-else>
                     <p class="text-[10px] text-foreground-subtle">Quedan {{ textRemaining }} peticiones hoy.</p>

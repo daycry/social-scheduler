@@ -518,20 +518,22 @@ return [
 
     /*
     | Asistente IA opcional (T-14). Desactivado por defecto: solo se ofrece con AI_ASSISTANT_ENABLED=true Y ANTHROPIC_API_KEY.
-    | Llama a la Messages API de Anthropic con Http (sin SDK). No se envian datos personales: solo el brief que escribe el
-    | usuario, el nombre de la marca y la red de destino.
+    | Usa un único modelo de Anthropic mediante Http con respuestas JSON con esquema. Los datos de entrada se redactan
+    | antes del envío. Las mejores horas del plan se consultan en el servidor. El resumen semanal usa las cifras agregadas de siempre.
     */
     'ai' => [
         'enabled' => (bool) env('AI_ASSISTANT_ENABLED', false),
         'api_key' => env('ANTHROPIC_API_KEY'),
-        'model' => env('AI_ASSISTANT_MODEL', 'claude-sonnet-5-5'),
-        'max_tokens' => (int) env('AI_ASSISTANT_MAX_TOKENS', 600),
-        'timeout' => (int) env('AI_ASSISTANT_TIMEOUT', 30),
+        'model' => env('AI_ASSISTANT_MODEL', 'claude-sonnet-5-6'),
+        /* Los presupuestos de salida visible se suman al margen de razonamiento en cada petición. */
+        'max_tokens' => (int) env('AI_ASSISTANT_MAX_TOKENS', 1500),
+        'thinking_tokens' => (int) env('AI_ASSISTANT_THINKING_TOKENS', 2000),
+        /* Dejar vacío para modelos que no admitan effort. */
+        'effort' => env('AI_ASSISTANT_EFFORT', 'low'),
+        /* Nginx corta la petición web a los 60 segundos (fastcgi_read_timeout). */
+        'timeout' => min(55, (int) env('AI_ASSISTANT_TIMEOUT', 50)),
         /* «Adaptar a cada red» (T-82): tope de tokens de salida de una adaptacion (se dimensiona por la entrada y las redes, sin pasar de esto). */
         'adapt_max_tokens' => (int) env('AI_ASSISTANT_ADAPT_MAX_TOKENS', 8000),
-        /* «Adaptar a cada red»: tope del tiempo de espera (s); crece desde `timeout` con los tokens a generar. Nunca pasa de 55: Nginx corta a los
-           60 s (`fastcgi_read_timeout`, deploy/hestia/nginx-overrides.conf) y la peticion moriria antes que la llamada. */
-        'adapt_max_timeout' => min(55, (int) env('AI_ASSISTANT_ADAPT_MAX_TIMEOUT', 50)),
         /* Limite por usuario: peticiones al dia. */
         'daily_limit' => (int) env('AI_ASSISTANT_DAILY_LIMIT', 20),
         /* Cuota UTC compartida por usuario: una unidad por petición de texto o variante de imagen. */

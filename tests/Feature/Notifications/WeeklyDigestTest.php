@@ -242,7 +242,7 @@ describe('parrafo de IA', function () {
     });
 
     test('con IA configurada y activada por el usuario el parrafo va en el resumen y solo viajan cifras y nombres de marca', function () {
-        Http::fake(['api.anthropic.com/*' => Http::response(['content' => [['type' => 'text', 'text' => 'Semana al alza en visualizaciones.']]])]);
+        Http::fake(['api.anthropic.com/*' => Http::response(['stop_reason' => 'end_turn', 'content' => [['type' => 'text', 'text' => json_encode(['text' => 'Semana al alza en visualizaciones.'])]]])]);
         $this->user->forceFill(['weekly_digest_ai' => true])->save();
         $this->brand->forceFill(['name' => 'Alfa contacto@ejemplo.test'])->save();
 
@@ -253,6 +253,7 @@ describe('parrafo de IA', function () {
             $body = json_encode($request->data(), JSON_UNESCAPED_UNICODE);
 
             return str_contains($body, 'Alfa') && str_contains($body, '105')
+                && $request['output_config']['format']['schema']['required'] === ['text']
                 && ! str_contains($body, 'contacto@ejemplo.test') && ! str_contains($body, $this->user->email) && ! str_contains($body, $this->user->name);
         });
         Mail::assertSent(WeeklyDigestMail::class, fn (WeeklyDigestMail $mail) => $mail->digest['ai'] === 'Semana al alza en visualizaciones.'
@@ -290,7 +291,7 @@ describe('parrafo de IA', function () {
     });
 
     test('una respuesta desmesurada de la IA se descarta entera', function () {
-        Http::fake(['api.anthropic.com/*' => Http::response(['content' => [['type' => 'text', 'text' => str_repeat('a', WeeklyDigest::AI_MAX_CHARS + 1)]]])]);
+        Http::fake(['api.anthropic.com/*' => Http::response(['stop_reason' => 'end_turn', 'content' => [['type' => 'text', 'text' => json_encode(['text' => str_repeat('a', WeeklyDigest::AI_MAX_CHARS + 1)])]]])]);
         $this->user->forceFill(['weekly_digest_ai' => true])->save();
 
         digestRun();

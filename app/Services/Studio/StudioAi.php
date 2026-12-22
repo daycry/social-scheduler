@@ -7,8 +7,10 @@ use App\Exceptions\StorageQuotaExceeded;
 use App\Jobs\Studio\RunStudioAiJob;
 use App\Models\Brand;
 use App\Models\MediaAsset;
+use App\Models\Studio\BrandKit;
 use App\Models\Studio\StudioAiJob;
 use App\Models\User;
+use App\Services\Ai\Prompts;
 use App\Services\AiAssistant;
 use App\Services\JobFailureNotifier;
 use App\Services\MediaUploadService;
@@ -39,10 +41,15 @@ class StudioAi
     public const ASPECTS = ['1:1', '3:2', '2:3', '16:9', '9:16'];
 
     public const STYLES = [
-        'natural' => '', 'photo' => 'Fotografía realista, iluminación natural.', 'illustration' => 'Ilustración digital con trazos limpios.',
-        '3d' => 'Render 3D con materiales suaves.', 'minimal' => 'Estilo minimalista, composición limpia y mucho espacio libre.',
-        'watercolor' => 'Acuarela con texturas de papel.',
+        'natural' => 'Acabado natural con colores, luces y texturas propios de la escena.',
+        'photo' => 'Fotografía realista con luz natural, texturas creíbles y profundidad de campo coherente.',
+        'illustration' => 'Ilustración digital de trazos definidos, formas legibles y sombras intencionadas.',
+        '3d' => 'Render 3D con materiales suaves, volumen claro y sombras coherentes con la fuente de luz.',
+        'minimal' => 'Composición minimalista con pocos elementos, contraste claro y espacio alrededor del sujeto.',
+        'watercolor' => 'Acuarela con lavados translúcidos y bordes suaves. Deja que se vea la textura del papel.',
     ];
+
+    private const MAX_GUIDELINES = 2000;
 
     public function __construct(
         private readonly StudioAssets $assets,
@@ -179,7 +186,7 @@ class StudioAi
             // Conserva la identidad que ya está autorizada al reservar. La clave de idempotencia
             // sigue identificando la petición original aunque se edite el kit posteriormente.
             $params = ['aspect' => $payload['aspect'], 'style' => $payload['style'], 'mask' => $payload['mask']]
-                + $this->assistant->brandContext($user, $brand);
+                + $this->imageBrandContext($user, $brand);
             $job = new StudioAiJob(['brand_id' => $brand->id, 'source_media_id' => $source?->id, 'kind' => $kind, 'provider' => $provider->id(), 'model' => $provider->model(),
                 'prompt' => $prompt, 'params' => $params, 'count' => $payload['count'],
                 'status' => 'queued', 'input_sha256' => $inputSha, 'fingerprint' => $fingerprint, 'idempotency_key' => $key]);
@@ -304,20 +311,9 @@ class StudioAi
     private function buildRequest(User $user, Brand $brand, StudioAiJob $job, float $deadline): AiImageRequest
     {
         $params = (array) $job->params;
-        $style = self::STYLES[$params['style'] ?? 'natural'] ?? '';
-        $instruction = match ($job->kind) {
-            'outpaint' => 'Amplía la escena de forma natural rellenando las zonas transparentes, manteniendo el estilo, la iluminación y la parte existente sin cambios.',
-            'variation' => 'Crea una variación de esta imagen conservando su composición y su tema.',
-            default => '',
-        };
-        $prompt = trim($instruction.' '.$job->prompt.' '.$style);
-        if (isset($params['identidad_marca'])) {
-            $prompt = 'Genera o edita la imagen indicada en "solicitud". '.AiAssistant::BRAND_IDENTITY_RULE.' '
-                .json_encode(['solicitud' => $prompt, 'identidad_marca' => $params['identidad_marca']], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-        }
         $aspect = (string) ($params['aspect'] ?? '1:1');
         if ($job->kind === 'generate') {
-            return new AiImageRequest('generate', $prompt, $aspect, $job->count, deadline: $deadline);
+            return new AiImageRequest('generate', $this->imagePrompt($job, $params, $aspect), $aspect, $job->count, deadline: $deadline);
         }
         $source = $this->assets->owned($user, $brand, (int) $job->source_media_id);
         if (! hash_equals((string) $job->input_sha256, $this->hash($source))) {
@@ -325,18 +321,41 @@ class StudioAi
         }
         $side = (int) config('studio.ai.max_edit_side', 1536);
         [$png, $w, $h] = ImageCanvas::normalize((string) Storage::disk($source->disk)->get($source->path), $side);
+        if ($job->kind !== 'outpaint') {
+            $aspect = self::nearest($w, $h);
+        }
+        $prompt = $this->imagePrompt($job, $params, $aspect);
         if ($job->kind === 'edit') {
             $rect = (array) $params['mask'];
 
-            return new AiImageRequest('edit', $prompt, self::nearest($w, $h), $job->count, $png, ImageCanvas::mask($w, $h, $rect), $deadline);
+            return new AiImageRequest('edit', $prompt, $aspect, $job->count, $png, ImageCanvas::mask($w, $h, $rect), $deadline);
         }
         if ($job->kind === 'outpaint') {
-            [$canvas, $mask, $cw, $ch] = ImageCanvas::outpaint($png, $aspect, $side);
+            [$canvas, $mask] = ImageCanvas::outpaint($png, $aspect, $side);
 
             return new AiImageRequest('outpaint', $prompt, $aspect, $job->count, $canvas, $mask, $deadline);
         }
 
-        return new AiImageRequest('variation', $prompt, self::nearest($w, $h), $job->count, $png, deadline: $deadline);
+        return new AiImageRequest('variation', $prompt, $aspect, $job->count, $png, deadline: $deadline);
+    }
+
+    private function imageBrandContext(User $user, Brand $brand): array
+    {
+        $kit = BrandKit::ownedBy($user)->where('brand_id', $brand->id)->first(['guidelines', 'palette']);
+        $guidelines = mb_substr(trim($this->assistant->redact((string) $kit?->guidelines)), 0, self::MAX_GUIDELINES);
+        $palette = array_slice(array_values(array_filter($kit?->palette ?? [], fn ($color) => is_string($color) && preg_match('/\A#[0-9a-f]{6}\z/i', $color))), 0, 8);
+        $identity = array_filter(['guidelines' => $guidelines, 'palette' => $palette]);
+
+        return $identity === [] ? [] : ['identidad_marca' => $identity];
+    }
+
+    private function imagePrompt(StudioAiJob $job, array $params, string $aspect): string
+    {
+        $style = self::STYLES[$params['style'] ?? 'natural'] ?? self::STYLES['natural'];
+        // Los trabajos ya en cola pueden guardar voz. Solo se leen los campos visuales de la instantánea.
+        $identity = array_intersect_key((array) ($params['identidad_marca'] ?? []), array_flip(['guidelines', 'palette']));
+
+        return Prompts::image($job->kind, $aspect, $style, $job->prompt, $identity);
     }
 
     private static function nearest(int $w, int $h): string

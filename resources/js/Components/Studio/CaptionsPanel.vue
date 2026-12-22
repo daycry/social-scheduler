@@ -73,7 +73,7 @@ function chooseFont(value) {
 }
 // Traducción con IA (T-35): el asistente configurado (Claude) propone la traducción; no se guarda nada hasta pulsar «Aplicar». Los textos solo
 // se envían al pulsar «Traducir con IA» y sin correos, teléfonos ni enlaces. Sin asistente activado se muestra el mismo aviso que el resto de textos con IA.
-const TRANSLATE_BATCH = { cues: 40, chars: 12000 };
+const TRANSLATE_BATCH = { cues: 40, chars: 6000 };
 const LANGUAGES = ['inglés', 'francés', 'alemán', 'italiano', 'portugués', 'catalán', 'español'];
 const aiText = ref(null), language = ref('inglés'), proposal = ref(null);
 const { busy: translating, error: translateError, run: runTranslation } = useRequest();

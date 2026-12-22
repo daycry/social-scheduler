@@ -3,20 +3,20 @@ import test from 'node:test';
 import { HttpError } from '../../resources/js/lib/http.js';
 import { createAiStatus } from '../../resources/js/Composables/useAiStatus.js';
 
-test('a composer shares one status request and the updated quota', async () => {
+test('el compositor comparte la consulta de estado y el saldo actualizado', async () => {
     const calls = [];
     const status = createAiStatus({
         resolveRoute: name => name,
         transport: async (method, url, options) => {
             calls.push([method, url, options.json]);
-            return method === 'GET' ? { enabled: true, remaining: 4 } : { text: 'Propuesta', remaining: 3 };
+            return method === 'GET' ? { enabled: true, remaining: 4 } : { suggestions: ['Propuesta'], remaining: 3 };
         },
     });
 
     await Promise.all([status.load(), status.load()]);
     assert.equal(status.enabled.value, true);
     assert.equal(status.remaining.value, 4);
-    assert.equal((await status.call('ai.suggest', { brief: 'Taller' })).text, 'Propuesta');
+    assert.deepEqual((await status.call('ai.suggest', { brief: 'Taller' })).suggestions, ['Propuesta']);
     assert.equal(status.remaining.value, 3);
     assert.deepEqual(calls, [['GET', 'ai.status', undefined], ['POST', 'ai.suggest', { brief: 'Taller' }]]);
 });

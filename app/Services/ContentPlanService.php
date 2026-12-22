@@ -7,6 +7,8 @@ use App\Exceptions\PostValidationException;
 use App\Models\Brand;
 use App\Models\SocialAccount;
 use App\Models\User;
+use App\Services\Ai\ClaudeClient;
+use App\Services\Ai\GeneratedMarkers;
 use App\Support\LocalDateTime;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
@@ -18,7 +20,7 @@ use Illuminate\Support\Facades\DB;
  * fecha; el usuario las revisa, edita y desmarca, y solo al confirmar se crean (borradores o programadas) en UNA transaccion.
  *
  * Reparto de confianza:
- *  - la respuesta del modelo es un dato NO confiable: esquema estricto (`items`, cada uno con exactamente `datetime`, `accounts` y `text`),
+ *  - la respuesta del modelo es un dato NO confiable: esquema estricto (`items`, cada uno con fecha, indicador de hora explícita, cuentas y texto),
  *    tope de elementos, fecha futura y unica en la zona de la marca, solo cuentas ofrecidas (de ESTA marca, activas y con un tipo de solo
  *    texto) y el tipo de contenido lo decide el servidor, nunca el modelo. Lo que no cumple se descarta y se avisa; un texto que no cabe en
  *    una red NO se recorta: queda marcado para que el usuario lo edite;
@@ -33,6 +35,8 @@ use Illuminate\Support\Facades\DB;
 class ContentPlanService
 {
     /** Longitud maxima de un texto del plan (caracteres): por encima no es un texto de red social sino un abuso. */
+    private const NO_SLOT = 'No quedan horas libres ese día.';
+
     public const MAX_TEXT = 5000;
 
     /** Tope duro de publicaciones por plan: por encima, el limite de tokens de salida obligaria a pedir textos demasiado cortos. */
@@ -45,6 +49,7 @@ class ContentPlanService
         private readonly PostService $posts,
         private readonly MediaValidator $validator,
         private readonly IdempotencyService $idempotency,
+        private readonly BestTimesService $bestTimes,
     ) {}
 
     /** Maximo de publicaciones de un plan (config, acotado por el tope de un lote). */
@@ -95,7 +100,7 @@ class ContentPlanService
     /**
      * Pide al asistente el lote y lo normaliza. NO crea nada.
      *
-     * @return array{items: list<array{key: string, scheduled_at: string, label: string, account_ids: list<int>, text: string, problems: list<array{account_id: int, message: string}>}>, notices: list<string>}
+     * @return array{items: list<array{key: string, scheduled_at: string, label: string, account_ids: list<int>, text: string, problems: list<array{account_id: int, message: string, markers?: list<string>}>}>, notices: list<string>}
      *
      * @throws PostValidationException marca sin cuentas de solo texto, briefing no valido, IA desactivada, limite diario, fallo del servicio o respuesta sin elementos validos
      */
@@ -109,32 +114,78 @@ class ContentPlanService
         $max = self::maxItems();
         $targets = array_map(fn (array $o) => ['account_id' => $o['account']->id, 'content_type' => $o['type'], 'account' => $o['account']], $offered);
         $reply = $this->ai->planContent($user, $brand, $briefing, $targets, $max);
-
-        $raw = $this->decode($reply);
-        if ($raw === null) {
-            throw new PostValidationException(['briefing' => ['La respuesta del asistente llegó incompleta o no es válida. Inténtalo de nuevo.']]);
+        $raw = $reply['items'] ?? null;
+        if (array_keys($reply) !== ['items'] || ! is_array($raw) || ! array_is_list($raw)) {
+            throw new PostValidationException(['briefing' => [ClaudeClient::INVALID]]);
         }
 
         $zone = $brand->timezone ?: 'UTC';
         $byId = collect($offered)->keyBy(fn (array $o) => (string) $o['account']->id);
         $items = [];
-        $discarded = 0;
+        $used = [];
+        $maps = [];
+        $normalized = [];
         $foreign = 0;
+        foreach ($raw as $index => $candidate) {
+            $ignored = 0;
+            $item = $this->normalizeItem($candidate, $byId, $zone, $ignored);
+            $normalized[$index] = [$item, $ignored];
+            if ($item !== null && $item['at'] !== null) {
+                $used[$item['datetime']] = true;
+            }
+        }
+
+        $fromAnalytics = false;
+        $withoutSlot = false;
+        $discarded = 0;
         $seen = 0;
-        foreach ($raw as $candidate) {
+        foreach ($normalized as [$item, $ignored]) {
             if (count($items) >= $max) {
                 break;
             }
             $seen++;
-            $item = $this->normalizeItem($candidate, $byId, $zone, $foreign);
-            $item === null ? $discarded++ : $items[] = $item;
+            $foreign += $ignored;
+            if ($item === null) {
+                $discarded++;
+
+                continue;
+            }
+
+            $at = $item['at'];
+            if ($at === null) {
+                $networks = collect($item['account_ids'])->map(fn (int $id) => $byId[$id]['account']->network)->unique();
+                foreach ($networks as $network) {
+                    $maps[$network->value] ??= $this->bestTimes->heatmap($user, $brand, $network);
+                }
+                $relevant = $networks->map(fn ($network) => $maps[$network->value])->all();
+                [$at, $fromBestTimes] = $this->chooseHour($item['datetime'], $zone, $relevant, $used);
+                $fromAnalytics = $fromAnalytics || $fromBestTimes;
+            }
+            if ($at === null) {
+                $withoutSlot = true;
+
+                continue;
+            }
+
+            $local = $at->format('Y-m-d\TH:i');
+            $used[$local] = true;
+            $items[] = [
+                'scheduled_at' => $local,
+                'label' => $at->locale('es')->isoFormat('dddd, D [de] MMMM [de] YYYY, HH:mm'),
+                'account_ids' => $item['account_ids'],
+                'text' => $item['text'],
+                'problems' => $this->problems($item['text'], $item['account_ids'], $byId),
+            ];
         }
 
         if ($items === []) {
-            throw new PostValidationException(['briefing' => ['No he podido proponer publicaciones válidas con ese briefing. Prueba a concretar el tema, las fechas y las redes.']]);
+            throw new PostValidationException(['briefing' => [$withoutSlot ? self::NO_SLOT : 'No he podido proponer publicaciones válidas con ese briefing. Prueba a concretar el tema, las fechas y las redes.']]);
         }
 
-        $notices = [];
+        $notices = $fromAnalytics ? ['Las horas que no indicaste salen de tus mejores horas de publicación.'] : [];
+        if ($withoutSlot) {
+            $notices[] = self::NO_SLOT;
+        }
         $asked = $this->ai->planTextMax($targets, $max);
         if ($asked < min(array_map(fn (array $t) => (int) $this->validator->spec($t['content_type'], null, $t['account'])['text']['max'], $targets))) {
             $notices[] = "Con $max publicaciones por plan el asistente escribe textos de hasta $asked caracteres: pídele menos publicaciones si necesitas textos más largos.";
@@ -193,6 +244,8 @@ class ContentPlanService
                         $problems[] = 'Escribe el texto de la publicación.';
                     } elseif (mb_strlen($text) > self::MAX_TEXT) {
                         $problems[] = 'El texto admite como máximo '.self::MAX_TEXT.' caracteres.';
+                    } elseif (GeneratedMarkers::in($text) !== []) {
+                        $problems[] = GeneratedMarkers::UNRESOLVED;
                     }
 
                     if ($problems === []) {
@@ -229,13 +282,17 @@ class ContentPlanService
      *
      * @param  list<int>  $accountIds
      * @param  \Illuminate\Support\Collection<string, array{account: SocialAccount, type: ContentType}>  $byId
-     * @return list<array{account_id: int, message: string}>
+     * @return list<array{account_id: int, message: string, markers?: list<string>}>
      */
     private function problems(string $text, array $accountIds, $byId): array
     {
         $problems = [];
+        $markers = array_values(array_unique(GeneratedMarkers::in($text)));
         foreach ($accountIds as $id) {
             $o = $byId[(string) $id];
+            if ($markers !== []) {
+                $problems[] = ['account_id' => $id, 'message' => GeneratedMarkers::UNRESOLVED, 'markers' => $markers];
+            }
             if (($errors = $this->validator->textErrors($o['type'], $text, $o['account'])) !== []) {
                 $problems[] = ['account_id' => $id, 'message' => implode(' ', $errors)];
             }
@@ -244,27 +301,38 @@ class ContentPlanService
         return $problems;
     }
 
-    /**
-     * @param  \Illuminate\Support\Collection<string, array{account: SocialAccount, type: ContentType}>  $byId
-     * @return array{scheduled_at: string, label: string, account_ids: list<int>, text: string, problems: list<array{account_id: int, message: string}>}|null null = descartado
-     */
+    /** @return array{datetime: string, at: ?CarbonImmutable, account_ids: list<int>, text: string}|null */
     private function normalizeItem(mixed $candidate, $byId, string $zone, int &$foreign): ?array
     {
-        // Esquema estricto: exactamente `datetime`, `accounts` y `text`. Una clave de mas (p. ej. `content_type`) descarta el elemento.
-        if (! is_array($candidate) || array_is_list($candidate) || count($candidate) !== 3 || ! is_string($candidate['datetime'] ?? null) || ! is_array($candidate['accounts'] ?? null)
+        if (! is_array($candidate) || count($candidate) !== 4 || ! is_string($candidate['datetime'] ?? null)
+            || ! is_bool($candidate['has_time'] ?? null) || ! is_array($candidate['accounts'] ?? null)
             || ! array_is_list($candidate['accounts']) || ! is_string($candidate['text'] ?? null)) {
             return null;
         }
 
-        $ignored = [];
-        $at = $this->parseDate($candidate['datetime'], $zone, $ignored);
-        if ($at === null) {
+        $datetime = $candidate['datetime'];
+        $at = null;
+        if ($candidate['has_time']) {
+            $ignored = [];
+            $at = $this->parseDate($datetime, $zone, $ignored);
+            if ($at === null) {
+                return null;
+            }
+        } elseif (! preg_match('/^(\d{4})-(\d{2})-(\d{2})(?:T\d{2}:\d{2})?$/D', $datetime, $date) || ! checkdate((int) $date[2], (int) $date[3], (int) $date[1])) {
             return null;
+        }
+
+        if (! $candidate['has_time']) {
+            $today = CarbonImmutable::now($zone);
+            $day = substr($datetime, 0, 10);
+            if ($day < $today->toDateString() || $day > $today->addDays((int) config('social.ai.schedule_max_days', 365))->toDateString()) {
+                return null;
+            }
         }
 
         $ids = [];
         foreach ($candidate['accounts'] as $id) {
-            if ((is_string($id) || is_int($id)) && $byId->has((string) $id)) {
+            if (is_string($id) && $byId->has($id)) {
                 $ids[(int) $id] = (int) $id;
             } else {
                 $foreign++;
@@ -274,15 +342,42 @@ class ContentPlanService
         if ($ids === [] || $text === '' || mb_strlen($text) > self::MAX_TEXT) {
             return null;
         }
-        $ids = array_values($ids);
 
         return [
-            'scheduled_at' => $at->format('Y-m-d\TH:i'),
-            'label' => $at->locale('es')->isoFormat('dddd, D [de] MMMM [de] YYYY, HH:mm'),
-            'account_ids' => $ids,
+            'datetime' => $candidate['has_time'] ? $datetime : substr($datetime, 0, 10),
+            'at' => $at,
+            'account_ids' => array_values($ids),
             'text' => $text,
-            'problems' => $this->problems($text, $ids, $byId),
         ];
+    }
+
+    /** @return array{?CarbonImmutable, bool} */
+    private function chooseHour(string $date, string $zone, array $maps, array $used): array
+    {
+        $day = CarbonImmutable::parse($date, 'UTC')->dayOfWeekIso;
+        $rank = [];
+        foreach ($maps as $map) {
+            if (! $map['available']) {
+                continue;
+            }
+            $top = array_column(array_filter($map['top'], fn (array $slot) => $slot['dow'] === $day), 'hour');
+            foreach ($map['matrix'][$day - 1] as $hour => $score) {
+                if ($score > 0) {
+                    $priority = [in_array($hour, $top, true), $score, $map['counts'][$day - 1][$hour], -$hour];
+                    $rank[$hour] = max($rank[$hour] ?? $priority, $priority);
+                }
+            }
+        }
+        arsort($rank);
+        foreach (array_unique([...array_keys($rank), 9, 13, 18, ...range(10, 21)]) as $hour) {
+            $local = $date.'T'.sprintf('%02d:00', $hour);
+            $ignored = [];
+            if (! isset($used[$local]) && ($at = $this->parseDate($local, $zone, $ignored)) !== null) {
+                return [$at, isset($rank[$hour])];
+            }
+        }
+
+        return [null, false];
     }
 
     /**
@@ -317,18 +412,5 @@ class ContentPlanService
         $text = str_replace(["\r\n", "\r"], "\n", $text);
 
         return trim((string) preg_replace('/[\x00-\x09\x0B-\x1F\x7F-\x9F\x{200B}\x{2060}\x{FEFF}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', '', $text));
-    }
-
-    /**
-     * Los elementos de la respuesta (`{"items": [...]}`, con o sin bloque de codigo) o null si no cumple el esquema.
-     *
-     * @return list<mixed>|null
-     */
-    private function decode(string $reply): ?array
-    {
-        $json = preg_replace('/^```(?:json)?\s*(.*?)\s*```$/s', '$1', trim($reply)) ?? $reply;
-        $data = json_decode($json, true);
-
-        return is_array($data) && array_keys($data) === ['items'] && is_array($data['items']) && array_is_list($data['items']) ? $data['items'] : null;
     }
 }

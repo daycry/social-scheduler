@@ -18,7 +18,7 @@ use Illuminate\Testing\TestResponse;
 beforeEach(function () {
     Http::preventStrayRequests();
     Storage::fake('local');
-    config(['social.ai' => ['enabled' => true, 'api_key' => 'sk-ant-TEST', 'model' => 'claude-sonnet-5-5', 'max_tokens' => 600, 'timeout' => 30, 'daily_limit' => 20, 'global_daily_limit' => 0, 'vision' => true]]);
+    config(['social.ai' => ['enabled' => true, 'api_key' => 'sk-ant-TEST', 'model' => config('social.ai.model'), 'max_tokens' => 1500, 'daily_limit' => 20, 'global_daily_limit' => 0, 'vision' => true]]);
     $this->user = User::factory()->create();
     $this->brand = Brand::factory()->for($this->user)->create(['name' => 'Panadería Sol']);
     $this->ig = SocialAccount::factory()->for($this->user)->create(['brand_id' => $this->brand->id, 'network' => Network::Instagram]);
@@ -31,12 +31,16 @@ beforeEach(function () {
 
 function claudeText(string $text): array
 {
-    return ['content' => [['type' => 'text', 'text' => $text]]];
+    return ['stop_reason' => 'end_turn', 'content' => [['type' => 'text', 'text' => $text]]];
 }
 
 function fakeVersions(array $versions): void
 {
-    Http::fake(['api.anthropic.com/*' => Http::response(claudeText(json_encode(['versions' => $versions], JSON_UNESCAPED_UNICODE)))]);
+    $rows = [];
+    foreach ($versions as $id => $text) {
+        $rows[] = ['id' => (string) $id, 'text' => $text];
+    }
+    Http::fake(['api.anthropic.com/*' => Http::response(claudeText(json_encode(['versions' => $rows], JSON_UNESCAPED_UNICODE)))]);
 }
 
 function adapt(array $overrides = []): TestResponse
@@ -150,7 +154,7 @@ test('los enlaces, correos y teléfonos redactados se restauran en la versión d
     Http::fake(function (Request $r) {
         preg_match('/\[enlace\d+\]/', (string) $r['messages'][0]['content'], $m);
 
-        return Http::response(claudeText(json_encode(['versions' => [(string) $this->ig->id => "Mira {$m[0]}", (string) $this->bs->id => "Mira {$m[0]}"]])));
+        return Http::response(claudeText(json_encode(['versions' => [['id' => (string) $this->ig->id, 'text' => "Mira {$m[0]}"], ['id' => (string) $this->bs->id, 'text' => "Mira {$m[0]}"]]])));
     });
 
     adapt(['text' => 'Mira https://sol.test/pan'])->assertOk()->assertJsonPath('results.0.text', 'Mira https://sol.test/pan');
@@ -175,7 +179,7 @@ describe('alt text desde el compositor', function () {
     });
 
     test('genera un alt text editable de una imagen propia y consume una unidad', function () {
-        Http::fake(['api.anthropic.com/*' => Http::response(claudeText('  "Una barra de pan sobre una mesa de madera"  '))]);
+        Http::fake(['api.anthropic.com/*' => Http::response(claudeText('{"text":"Una barra de pan sobre una mesa de madera"}'))]);
 
         $response = $this->actingAs($this->user)->postJson(route('ai.alt'), ['media_id' => $this->image->uuid])
             ->assertOk()->assertJsonPath('text', 'Una barra de pan sobre una mesa de madera')->assertJsonPath('remaining', 19);
@@ -191,7 +195,7 @@ describe('alt text desde el compositor', function () {
     });
 
     test('una imagen de la biblioteca sin vínculo a Recursos, o de otra marca del mismo usuario, también se puede describir', function () {
-        Http::fake(['api.anthropic.com/*' => Http::response(claudeText('Una barra de pan'))]);
+        Http::fake(['api.anthropic.com/*' => Http::response(claudeText('{"text":"Una barra de pan"}'))]);
 
         $this->actingAs($this->user)->postJson(route('ai.alt'), ['media_id' => $this->image->uuid])->assertOk()->assertJsonPath('text', 'Una barra de pan');
     });
@@ -220,7 +224,7 @@ test('una URL que contiene un correo se enmascara entera y vuelve intacta', func
         preg_match('/\[enlace\d+\]/', $body, $m);
         $this->sentBody = $body;
 
-        return Http::response(claudeText(json_encode(['versions' => [(string) $this->ig->id => "Mira {$m[0]}", (string) $this->bs->id => "Mira {$m[0]}"]])));
+        return Http::response(claudeText(json_encode(['versions' => [['id' => (string) $this->ig->id, 'text' => "Mira {$m[0]}"], ['id' => (string) $this->bs->id, 'text' => "Mira {$m[0]}"]]])));
     });
 
     adapt(['text' => 'Mira https://sol.test/c?to=hola@sol.test ya'])->assertOk()->assertJsonPath('results.0.text', 'Mira https://sol.test/c?to=hola@sol.test');
@@ -235,7 +239,7 @@ test('al modelo se le da el límite efectivo: el máximo menos lo que crece el t
         $input = json_decode((string) $r['messages'][0]['content'], true);
         $max = collect($input['destinos'])->firstWhere('red', 'bluesky')['maximo'];
 
-        return Http::response(claudeText(json_encode(['versions' => [(string) $this->ig->id => 'Hola [enlace1]', (string) $this->bs->id => 'Hola [enlace1]']])));
+        return Http::response(claudeText(json_encode(['versions' => [['id' => (string) $this->ig->id, 'text' => 'Hola [enlace1]'], ['id' => (string) $this->bs->id, 'text' => 'Hola [enlace1]']]])));
     });
 
     adapt(['text' => "Hola $url"])->assertOk()->assertJsonPath('results.1.text', "Hola $url");
@@ -277,14 +281,14 @@ test('el presupuesto de salida crece con la entrada y las redes y respeta el top
     adapt(['text' => str_repeat('palabra ', 600), 'targets' => $targets]);
     adapt(['text' => 'corto', 'targets' => $targets]);
 
-    expect($tokens[0])->toBeGreaterThan(4096)->and($tokens[1])->toBe(500)->and($tokens[2])->toBeLessThan($tokens[0]);
+    expect($tokens[0])->toBeGreaterThan(4096)->and($tokens[1])->toBe(2500)->and($tokens[2])->toBeLessThan($tokens[0]);
 });
 
 test('un marcador literal escrito por el usuario no colisiona con los del servidor', function () {
     Http::fake(function (Request $r) {
         $texto = json_decode((string) $r['messages'][0]['content'], true)['texto'];
 
-        return Http::response(claudeText(json_encode(['versions' => [(string) $this->ig->id => "Resumen: $texto", (string) $this->bs->id => "Resumen: $texto"]], JSON_UNESCAPED_UNICODE)));
+        return Http::response(claudeText(json_encode(['versions' => [['id' => (string) $this->ig->id, 'text' => "Resumen: $texto"], ['id' => (string) $this->bs->id, 'text' => "Resumen: $texto"]]], JSON_UNESCAPED_UNICODE)));
     });
 
     adapt(['text' => 'Escribe a [email3] y mira https://sol.test/x'])->assertOk()
@@ -301,3 +305,52 @@ test('Mastodon se valida con el limite de la cuenta (los de su instancia), no co
     expect($response->json('results.0.error'))->toContain('301')->toContain('300');
     Http::assertSent(fn (Request $r) => str_contains((string) $r->body(), 'maximo\\":\\"300 caracteres (cada enlace cuenta 23)'));
 });
+
+test('rechaza dos versiones con el mismo id aunque estén todos los destinos', function () {
+    $rows = [
+        ['id' => (string) $this->ig->id, 'text' => 'Primera'],
+        ['id' => (string) $this->ig->id, 'text' => 'Repetida'],
+        ['id' => (string) $this->bs->id, 'text' => 'Segunda'],
+    ];
+    Http::fake(['api.anthropic.com/*' => Http::response(claudeText(json_encode(['versions' => $rows])))]);
+
+    adapt()->assertUnprocessable()->assertJsonPath('remaining', 19);
+});
+
+test('rechaza un id ajeno aunque el número de versiones sea correcto', function () {
+    fakeVersions([(string) $this->ig->id => 'Instagram.', '999999' => 'Otra cuenta.']);
+
+    adapt()->assertUnprocessable()->assertJsonPath('remaining', 19);
+});
+
+test('adapta solo los destinos con margen tras restaurar los enlaces', function () {
+    $url = 'https://example.test/'.str_repeat('x', 279);
+    fakeVersions([(string) $this->ig->id => 'Consulta [enlace1]']);
+
+    adapt(['text' => "Mira $url"])->assertOk()
+        ->assertJsonPath('results.0.text', "Consulta $url")
+        ->assertJsonPath('results.1.text', null)
+        ->assertJsonPath('results.1.error', fn (string $message) => str_contains($message, 'ocupan todo el límite'));
+    Http::assertSent(fn (Request $r) => array_column(json_decode($r['messages'][0]['content'], true)['destinos'], 'red') === ['instagram']);
+});
+
+test('si ningún destino tiene margen no llama ni consume cuota', function () {
+    Http::fake();
+    $url = 'https://example.test/'.str_repeat('x', 279);
+
+    adapt(['text' => $url, 'targets' => [$this->targets[1]]])->assertOk()
+        ->assertJsonPath('results.0.error', fn (string $message) => str_contains($message, 'ocupan todo el límite'))
+        ->assertJsonPath('remaining', 20);
+    Http::assertNothingSent();
+});
+
+test('distingue un marcador repetido de uno no pedido', function (string $reply, string $message) {
+    fakeVersions([(string) $this->ig->id => $reply, (string) $this->bs->id => 'Mira [enlace1]']);
+
+    adapt(['text' => 'Mira https://sol.test/pan'])->assertOk()
+        ->assertJsonPath('results.0.error', fn (?string $error) => $error !== null && str_contains($error, $message))
+        ->assertJsonPath('results.1.text', 'Mira https://sol.test/pan');
+})->with([
+    ['[enlace1] y [enlace1]', 'aparece más de una vez'],
+    ['Mira [enlace1] y [email]', 'no está en tu texto'],
+]);

@@ -3,6 +3,7 @@
 use App\Jobs\Studio\RunStudioAiJob;
 use App\Models\Brand;
 use App\Models\MediaAsset;
+use App\Models\Studio\BrandKit;
 use App\Models\Studio\Design;
 use App\Models\Studio\StudioAiJob;
 use App\Models\Studio\StudioAsset;
@@ -325,7 +326,7 @@ test('MCP: generate_studio_image consulta el estado, encola y lee el trabajo con
 
 function claudeReply(string $text): array
 {
-    return ['content' => [['type' => 'text', 'text' => $text]]];
+    return ['stop_reason' => 'end_turn', 'content' => [['type' => 'text', 'text' => $text]]];
 }
 
 function aiTemplate($test, string $text = 'Oferta {{producto}} a {{precio}}')
@@ -360,14 +361,14 @@ test('texto: una respuesta que no cumple el esquema se rechaza', function () {
 test('texto: rellena una plantilla desde una lista reutilizando los campos {{campo}} y sin crear diseños', function () {
     config(['social.ai.enabled' => true, 'social.ai.api_key' => 'sk-ant-test']);
     $template = aiTemplate($this);
-    Http::fake(['api.anthropic.com/*' => Http::response(claudeReply(json_encode(['filas' => [['producto' => 'Café', 'precio' => '2 €'], ['producto' => 'Té', 'precio' => '3 €']]])))]);
+    Http::fake(['api.anthropic.com/*' => Http::response(claudeReply(json_encode(['filas' => [['elemento' => 1, 'valores' => [['campo' => 'producto', 'texto' => 'Café'], ['texto' => '2 €', 'campo' => 'precio']]], ['valores' => [['texto' => 'Té', 'campo' => 'producto'], ['texto' => '3 €', 'campo' => 'precio']], 'elemento' => 2]]])))]);
     $designs = fn () => Design::withoutUserScope()->count();
     $before = $designs();
     $this->actingAs($this->user)->postJson('/brands/'.$this->brand->uuid.'/studio/ai-text', ['action' => 'fill_template', 'design_id' => $template->uuid, 'items' => ['café 2 euros', 'té 3 euros']])
         ->assertOk()->assertJsonPath('result.fields', ['precio', 'producto'])->assertJsonPath('result.rows.1.fields.producto', 'Té')->assertJsonPath('result.revision', $template->revision);
     expect($designs())->toBe($before);
     // Filas con campos de más o de menos, o un número distinto de filas, se rechazan.
-    Http::fake(['api.anthropic.com/*' => Http::response(claudeReply(json_encode(['filas' => [['producto' => 'Café']]])))]);
+    Http::fake(['api.anthropic.com/*' => Http::response(claudeReply(json_encode(['filas' => [['elemento' => 1, 'valores' => [['texto' => 'Café', 'campo' => 'producto']]]]])))]);
     $this->postJson('/brands/'.$this->brand->uuid.'/studio/ai-text', ['action' => 'fill_template', 'design_id' => $template->uuid, 'items' => ['café']])->assertUnprocessable();
     // Un diseño que no es plantilla o de otro usuario no se puede usar.
     $this->postJson('/brands/'.$this->brand->uuid.'/studio/ai-text', ['action' => 'fill_template', 'design_id' => (string) Str::uuid7(), 'items' => ['a']])->assertNotFound();
@@ -375,7 +376,7 @@ test('texto: rellena una plantilla desde una lista reutilizando los campos {{cam
 
 test('texto: sugiere texto alternativo enviando la imagen reducida a Claude', function () {
     config(['social.ai.enabled' => true, 'social.ai.api_key' => 'sk-ant-test']);
-    Http::fake(['api.anthropic.com/*' => Http::response(claudeReply('  "Un cuadrado rosa sobre fondo liso"  '))]);
+    Http::fake(['api.anthropic.com/*' => Http::response(claudeReply('{"text":"Un cuadrado rosa sobre fondo liso"}'))]);
     $this->actingAs($this->user)->postJson('/brands/'.$this->brand->uuid.'/studio/ai-text', ['action' => 'alt_text', 'media_id' => $this->image->uuid])
         ->assertOk()->assertJsonPath('result.alt', 'Un cuadrado rosa sobre fondo liso');
     Http::assertSent(function (Request $r) {
@@ -502,4 +503,59 @@ test('el proveedor no recibe el trabajo si el almacenamiento se agota mientras e
     Http::assertNothingSent();
     expect($job->fresh()->error_code)->toBe('storage_quota')->and($job->fresh()->error)->toContain('liberar espacio');
     expect(app(StudioAi::class)->status($this->user)['quota']['used'])->toBe(0);
+});
+
+test('el prompt de imagen se organiza en secciones y encuadra en la proporción pedida', function () {
+    Http::fake(['api.openai.com/*' => Http::response(openAiOk())]);
+    expect(($this->run)(['kind' => 'generate', 'provider' => 'openai', 'prompt' => 'Un faro', 'style' => 'photo', 'aspect' => '9:16'])->status)->toBe('ready');
+
+    Http::assertSent(fn (Request $r) => str_contains($r['prompt'], "Encargo\n")
+        && str_contains($r['prompt'], "Estilo\n") && str_contains($r['prompt'], "Composición\n")
+        && str_contains($r['prompt'], 'vertical') && str_contains($r['prompt'], 'zona segura')
+        && str_contains($r['prompt'], "Reglas\n") && str_contains($r['prompt'], 'marcas de agua'));
+});
+
+test('el texto alternativo usa un esquema y termina en una palabra completa', function () {
+    config(['social.ai.enabled' => true, 'social.ai.api_key' => 'sk-ant-test']);
+    $text = str_repeat('detalle ', 24).'extraordinario';
+    Http::fake(['api.anthropic.com/*' => Http::response(claudeReply(json_encode(['text' => $text])))]);
+    $url = route('ai.alt');
+    $reply = $this->actingAs($this->user)->postJson($url, ['media_id' => $this->image->uuid])->assertOk();
+    expect($reply->json('text'))->toBe(trim(str_repeat('detalle ', 24)));
+
+    Http::assertSent(fn (Request $r) => $r['output_config']['format']['schema']['required'] === ['text']
+        && str_contains($r['system'], 'transcribe') && str_contains($r['system'], 'por su aspecto'));
+});
+
+test('la descripción y la guía de longitud máxima caben en el prompt del proveedor', function (string $provider) {
+    BrandKit::query()->create([
+        'brand_id' => $this->brand->id, 'user_id' => $this->user->id,
+        'guidelines' => str_repeat("\x01", 2000), 'palette' => array_fill(0, 8, '#123456'), 'fonts' => [], 'logos' => [],
+    ]);
+    Http::fake([
+        'api.openai.com/*' => Http::response(openAiOk()),
+        'generativelanguage.googleapis.com/*' => Http::response(googleOk()),
+    ]);
+
+    $job = ($this->run)(['kind' => 'generate', 'provider' => $provider, 'prompt' => str_repeat("\x02", 1000), 'aspect' => '16:9', 'style' => 'watercolor']);
+    expect($job->status)->toBe('ready');
+
+    Http::assertSent(function (Request $request) use ($provider) {
+        $prompt = $provider === 'openai' ? $request['prompt'] : $request['input'][0]['text'];
+
+        return strlen($prompt) >= 18000 && strlen($prompt) < ($provider === 'openai' ? 32000 : 131072) && str_contains($prompt, 'horizontal');
+    });
+})->with(['openai', 'google']);
+
+test('el encargo de imagen conserva su web y teléfono y la guía de marca se redacta', function () {
+    BrandKit::query()->create([
+        'brand_id' => $this->brand->id, 'user_id' => $this->user->id, 'guidelines' => 'Referencias en https://marca.test y 912 345 678',
+        'palette' => [], 'fonts' => [], 'logos' => [],
+    ]);
+    Http::fake(['api.openai.com/*' => Http::response(openAiOk())]);
+    $prompt = 'Cartel con https://cartel.test y 600-12-34-56';
+
+    expect(($this->run)(['kind' => 'generate', 'provider' => 'openai', 'prompt' => $prompt])->status)->toBe('ready');
+    Http::assertSent(fn (Request $r) => str_contains($r['prompt'], $prompt)
+        && ! str_contains($r['prompt'], 'marca.test') && ! str_contains($r['prompt'], '912 345 678'));
 });

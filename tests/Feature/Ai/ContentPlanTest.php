@@ -7,6 +7,7 @@ use App\Models\Post;
 use App\Models\SocialAccount;
 use App\Models\User;
 use App\Services\AiAssistant;
+use App\Services\BestTimesService;
 use App\Services\ContentPlanService;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Carbon;
@@ -22,7 +23,7 @@ beforeEach(function () {
     Cache::flush();
     Http::preventStrayRequests();
     Carbon::setTestNow('2026-11-30 08:00:00'); // lunes, 09:00 en Madrid
-    config(['social.ai' => ['enabled' => true, 'api_key' => 'sk-ant-TEST', 'model' => 'claude-sonnet-5-5', 'max_tokens' => 600, 'timeout' => 30, 'daily_limit' => 20, 'global_daily_limit' => 0, 'plan_max_items' => 3]]);
+    config(['social.ai' => ['enabled' => true, 'api_key' => 'sk-ant-TEST', 'model' => config('social.ai.model'), 'max_tokens' => 1500, 'daily_limit' => 20, 'global_daily_limit' => 0, 'plan_max_items' => 3]]);
     $this->user = User::factory()->create();
     $this->brand = Brand::factory()->for($this->user)->create(['timezone' => 'Europe/Madrid', 'name' => 'Panadería Sol']);
     $this->bs = SocialAccount::factory()->for($this->user)->create(['brand_id' => $this->brand->id, 'network' => Network::Bluesky, 'name' => 'Sol BS']);
@@ -38,12 +39,12 @@ beforeEach(function () {
 
 function planItem(array $overrides = []): array
 {
-    return $overrides + ['datetime' => '2026-12-02T09:00', 'accounts' => [(string) test()->bs->id, (string) test()->ma->id], 'text' => 'Estrenamos pan de masa madre.'];
+    return $overrides + ['datetime' => '2026-12-02T09:00', 'has_time' => true, 'accounts' => [(string) test()->bs->id, (string) test()->ma->id], 'text' => 'Estrenamos pan de masa madre.'];
 }
 
 function fakePlan(array $items): void
 {
-    Http::fake(['api.anthropic.com/*' => Http::response(['content' => [['type' => 'text', 'text' => json_encode(['items' => $items], JSON_UNESCAPED_UNICODE)]]])]);
+    Http::fake(['api.anthropic.com/*' => Http::response(['stop_reason' => 'end_turn', 'content' => [['type' => 'text', 'text' => json_encode(['items' => $items], JSON_UNESCAPED_UNICODE)]]])]);
 }
 
 function propose(array $overrides = []): TestResponse
@@ -160,7 +161,7 @@ test('un texto que no cabe en una red queda marcado para revisión y nunca se re
 });
 
 test('JSON roto o sin elementos válidos: 422 sin crear nada y el uso se gasta (el proveedor respondió)', function () {
-    Http::fake(['api.anthropic.com/*' => Http::response(['content' => [['type' => 'text', 'text' => 'Claro, aquí tienes tu plan: ...']]])]);
+    Http::fake(['api.anthropic.com/*' => Http::response(['stop_reason' => 'end_turn', 'content' => [['type' => 'text', 'text' => 'Claro, aquí tienes tu plan: ...']]])]);
 
     propose()->assertStatus(422)->assertJsonPath('remaining', 19);
     fakePlan([planItem(['datetime' => '2020-01-01T09:00'])]);
@@ -332,7 +333,7 @@ test('al modelo se le pide una longitud máxima por texto acotada', function () 
     Http::assertSent(function ($request) {
         $sent = json_decode($request['messages'][0]['content'], true);
 
-        return $sent['maximo_texto'] === 500 && $request['max_tokens'] === 300 + 3 * (500 + 80);
+        return $sent['maximo_texto'] === 500 && $request['max_tokens'] === 2300 + 3 * (500 + 80);
     });
 });
 
@@ -343,7 +344,7 @@ test('si 10 textos no caben en el tope de tokens se acorta el texto pedido en lu
     $response = propose()->assertOk();
     expect(implode(' ', $response->json('notices')))->toContain('hasta 90 caracteres');
 
-    Http::assertSent(fn ($request) => json_decode($request['messages'][0]['content'], true)['maximo_texto'] === 90 && $request['max_tokens'] === 2000);
+    Http::assertSent(fn ($request) => json_decode($request['messages'][0]['content'], true)['maximo_texto'] === 90 && $request['max_tokens'] === 4000);
 });
 
 test('una clave mal formada o sin registro no se marca como ya usada y se puede reintentar', function () {
@@ -359,4 +360,86 @@ test('un plan no puede pedir más publicaciones que el tope duro aunque la confi
     config(['social.ai.plan_max_items' => 100]);
 
     expect(ContentPlanService::maxItems())->toBe(20);
+});
+
+test('las horas que faltan se eligen en el servidor sin solapar las explícitas', function () {
+    fakePlan([
+        planItem(['datetime' => '2026-12-02T03:45', 'has_time' => false]),
+        planItem(['datetime' => '2026-12-02T09:00', 'has_time' => true, 'text' => 'Segundo']),
+        planItem(['datetime' => '2026-12-02T05:30', 'has_time' => false, 'text' => 'Tercero']),
+    ]);
+
+    propose()->assertOk()->assertJsonPath('items.0.scheduled_at', '2026-12-02T13:00')
+        ->assertJsonPath('items.1.scheduled_at', '2026-12-02T09:00')
+        ->assertJsonPath('items.2.scheduled_at', '2026-12-02T18:00');
+});
+
+test('prioriza el top del día, después otras franjas de sus redes y avisa sin enviar la analítica', function () {
+    $matrix = array_fill(0, 7, array_fill(0, 24, null));
+    $counts = array_fill(0, 7, array_fill(0, 24, 1));
+    $matrix[2][11] = 67.25;
+    $matrix[2][12] = 81.75;
+    $matrix[2][15] = 53.75;
+    $this->mock(BestTimesService::class)
+        ->shouldReceive('heatmap')->once()->with(Mockery::any(), Mockery::any(), Network::Bluesky)
+        ->andReturn(['available' => true, 'matrix' => $matrix, 'counts' => $counts, 'top' => [
+            ['dow' => 2, 'hour' => 14],
+            ['dow' => 3, 'hour' => 11],
+        ]]);
+    $account = [(string) $this->bs->id];
+    fakePlan([
+        planItem(['datetime' => '2026-12-02', 'has_time' => false, 'accounts' => $account, 'text' => 'Primera']),
+        planItem(['datetime' => '2026-12-02', 'has_time' => false, 'accounts' => $account, 'text' => 'Segunda']),
+        planItem(['datetime' => '2026-12-02', 'has_time' => false, 'accounts' => $account, 'text' => 'Tercera']),
+    ]);
+
+    propose()->assertOk()->assertJsonPath('items.0.scheduled_at', '2026-12-02T11:00')
+        ->assertJsonPath('items.1.scheduled_at', '2026-12-02T12:00')
+        ->assertJsonPath('items.2.scheduled_at', '2026-12-02T15:00')
+        ->assertJsonPath('notices.0', 'Las horas que no indicaste salen de tus mejores horas de publicación.');
+
+    Http::assertSent(fn ($request) => ! str_contains($request['messages'][0]['content'], '67.25')
+        && ! str_contains($request['messages'][0]['content'], '11:00'));
+});
+
+test('reparte cinco publicaciones sin hora en cinco huecos del mismo día', function () {
+    config(['social.ai.plan_max_items' => 5]);
+    fakePlan(array_map(fn ($i) => planItem(['datetime' => '2026-12-02', 'has_time' => false, 'text' => "Publicación $i"]), range(1, 5)));
+
+    $hours = collect(propose()->assertOk()->json('items'))->pluck('scheduled_at')->all();
+    expect($hours)->toBe(['2026-12-02T09:00', '2026-12-02T13:00', '2026-12-02T18:00', '2026-12-02T10:00', '2026-12-02T11:00']);
+});
+
+test('en el día actual usa horas futuras y avisa si ya no quedan huecos', function () {
+    Carbon::setTestNow('2026-11-30 18:20:00'); // 19:20 en Madrid.
+    fakePlan(array_map(fn ($i) => planItem(['datetime' => '2026-11-30', 'has_time' => false, 'text' => "Publicación $i"]), range(1, 3)));
+
+    $reply = propose()->assertOk()->assertJsonPath('notices.0', 'No quedan horas libres ese día.');
+    expect(collect($reply->json('items'))->pluck('scheduled_at')->all())->toBe(['2026-11-30T20:00', '2026-11-30T21:00']);
+
+    Carbon::setTestNow('2026-11-30 20:30:00'); // 21:30 en Madrid.
+    propose()->assertUnprocessable()->assertJsonPath('message', 'No quedan horas libres ese día.');
+});
+
+test('ignora una hora inexistente por el cambio de hora y las franjas sin interacciones', function () {
+    $matrix = array_fill(0, 7, array_fill(0, 24, null));
+    $matrix[6][2] = 100;
+    $matrix[6][17] = 0;
+    $this->mock(BestTimesService::class)
+        ->shouldReceive('heatmap')->once()->with(Mockery::any(), Mockery::any(), Network::Bluesky)
+        ->andReturn(['available' => true, 'matrix' => $matrix, 'counts' => array_fill(0, 7, array_fill(0, 24, 1)), 'top' => [
+            ['dow' => 7, 'hour' => 2], ['dow' => 7, 'hour' => 17],
+        ]]);
+    fakePlan([planItem(['datetime' => '2027-03-28', 'has_time' => false, 'accounts' => [(string) $this->bs->id]])]);
+
+    $reply = propose()->assertOk()->assertJsonPath('items.0.scheduled_at', '2027-03-28T09:00');
+    expect($reply->json('notices'))->not->toContain('Las horas que no indicaste salen de tus mejores horas de publicación.');
+});
+
+test('un marcador no pedido deja la publicación del plan marcada para editar', function () {
+    fakePlan([planItem(['text' => 'Visita [enlace]'])]);
+
+    propose()->assertOk()->assertJsonPath('items.0.text', 'Visita [enlace]')
+        ->assertJsonPath('items.0.problems.0.account_id', $this->bs->uuid)
+        ->assertJsonPath('items.0.problems.0.message', fn (string $message) => str_contains($message, 'enlace'));
 });

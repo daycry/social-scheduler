@@ -47,9 +47,9 @@ test('envía la identidad autorizada y redactada en los prompts de texto de amba
     BrandKit::withoutUserScope()->create(['palette' => [], 'fonts' => [], 'logos' => [], 'brand_id' => $foreign->id, 'user_id' => $other->id, 'voice' => 'IDENTIDAD AJENA']);
     Http::fake(['api.anthropic.com/*' => function (Request $request) {
         $content = json_decode($request['messages'][0]['content'], true);
-        $text = isset($content['cantidad']) ? '{"headlines":["Titular"],"copies":["Texto"]}' : 'Texto';
+        $text = isset($content['cantidad']) ? '{"headlines":["Titular"],"copies":["Texto"]}' : '{"options":[{"text":"Texto","orden":1}]}';
 
-        return Http::response(['content' => [['type' => 'text', 'text' => $text]]]);
+        return Http::response(['stop_reason' => 'end_turn', 'content' => [['type' => 'text', 'text' => $text]]]);
     }]);
 
     $this->postJson(route('ai.suggest'), ['brand_id' => $this->brand->uuid, 'brief' => 'Presentamos una novedad'])->assertOk();
@@ -76,14 +76,14 @@ test('envía la identidad autorizada y redactada en los prompts de texto de amba
 
 test('el trabajo de imagen conserva una instantánea redactada de la identidad sin cambiar su idempotencia', function () {
     $kit = BrandKit::query()->create([
-        'palette' => [], 'fonts' => [], 'logos' => [],
+        'palette' => ['#123456', '#abc', '#00ffaa', 'inválido', '#111111', '#222222', '#333333', '#444444', '#555555', '#666666', '#777777'], 'fonts' => [], 'logos' => [],
         'brand_id' => $this->brand->id, 'user_id' => $this->user->id,
         'guidelines' => 'Colores inspirados en el bosque. https://privado.example.test',
         'voice' => 'Natural y sencilla. 612-34-5678',
     ]);
     $payload = ['provider' => 'openai', 'kind' => 'generate', 'count' => 1, 'prompt' => 'Un árbol al atardecer', 'idempotency_key' => 'shared-identity-1'];
     $job = $this->postJson($this->studio.'/ai-jobs', $payload)->assertAccepted()->json('job.id');
-    $kit->update(['voice' => 'Un tono que se editó después']);
+    $kit->update(['guidelines' => 'Una guía que se editó después', 'palette' => ['#000000']]);
     $this->postJson($this->studio.'/ai-jobs', $payload)->assertAccepted()->assertJsonPath('job.id', $job);
     Queue::assertPushed(RunStudioAiJob::class, 1);
     Http::fake(['api.openai.com/*' => Http::response(['data' => []])]);
@@ -94,9 +94,11 @@ test('el trabajo de imagen conserva una instantánea redactada de la identidad s
         $prompt = $request['prompt'];
 
         return str_contains($prompt, '"identidad_marca"') && str_contains($prompt, 'Un árbol al atardecer')
-            && str_contains($prompt, 'Colores inspirados en el bosque') && str_contains($prompt, 'Natural y sencilla')
+            && str_contains($prompt, 'Colores inspirados en el bosque') && ! str_contains($prompt, 'Natural y sencilla')
+            && str_contains($prompt, '["#123456","#00ffaa","#111111","#222222","#333333","#444444","#555555","#666666"]')
+            && ! str_contains($prompt, '#777777')
             && ! str_contains($prompt, 'privado.example.test') && ! str_contains($prompt, '612-34-5678')
-            && ! str_contains($prompt, 'Un tono que se editó después');
+            && ! str_contains($prompt, 'Una guía que se editó después');
     });
 });
 
@@ -105,7 +107,7 @@ test('texto e imágenes de distintos proveedores comparten saldo y conservan el 
         'social.ai.shared_daily_limit' => 4,
         'studio.ai.user_limits.'.$this->user->id.'.openai' => 2,
     ]);
-    Http::fake(['api.anthropic.com/*' => Http::response(['content' => [['type' => 'text', 'text' => 'Texto']]])]);
+    Http::fake(['api.anthropic.com/*' => Http::response(['stop_reason' => 'end_turn', 'content' => [['type' => 'text', 'text' => '{"options":[{"text":"Texto","orden":1}]}']]])]);
     $first = ['provider' => 'openai', 'kind' => 'generate', 'count' => 2, 'prompt' => 'En el bosque', 'idempotency_key' => 'shared-openai-1'];
     $job = $this->postJson($this->studio.'/ai-jobs', $first)->assertAccepted()->json('job.id');
     $this->postJson($this->studio.'/ai-jobs', array_replace($first, ['count' => 1, 'idempotency_key' => 'shared-openai-2']))->assertUnprocessable()->assertJsonValidationErrors('count');
@@ -204,4 +206,19 @@ test('el rollback del borrado de marca revierte la transferencia de cuota', func
     $this->assertDatabaseHas('brands', ['id' => $this->brand->id]);
     $this->assertDatabaseCount('studio_ai_jobs', 1);
     $this->assertDatabaseCount('studio_ai_deleted_brand_usage', 0);
+});
+
+test('un trabajo antiguo conserva la guía de la instantánea y descarta la voz al enviarlo', function () {
+    $job = app(StudioAi::class)->create($this->user, $this->brand, [
+        'provider' => 'openai', 'kind' => 'generate', 'prompt' => 'Un árbol',
+    ]);
+    $job->forceFill(['params' => $job->params + ['identidad_marca' => [
+        'guidelines' => 'Iluminación suave', 'voice' => 'Una voz que no debe llegar',
+    ]]])->save();
+    Http::fake(['api.openai.com/*' => Http::response(['data' => []])]);
+
+    app(StudioAi::class)->process($job->id);
+
+    Http::assertSent(fn (Request $request) => str_contains($request['prompt'], 'Iluminación suave')
+        && ! str_contains($request['prompt'], 'Una voz que no debe llegar'));
 });

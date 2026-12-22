@@ -92,99 +92,93 @@ const addOnEnter = () => {
         data-testid="utm-modal"
         @close="close"
     >
-        <div class="p-4">
-            <p class="text-xs text-foreground-muted"
-                >Añade parámetros de seguimiento a un enlace. Se inserta en el texto, donde tengas el cursor.</p
+        <p class="text-xs text-foreground-muted"
+            >Añade parámetros de seguimiento a un enlace. Se inserta en el texto, donde tengas el cursor.</p
+        >
+
+        <div class="mt-3">
+            <label for="utm-url" class="block text-sm font-medium text-foreground"
+                >Dirección (URL) <span class="text-danger" aria-hidden="true">*</span></label
             >
+            <input
+                id="utm-url"
+                ref="urlInput"
+                data-dialog-initial-focus
+                v-model="fields.url"
+                type="url"
+                inputmode="url"
+                autocomplete="off"
+                required
+                class="field mt-1"
+                placeholder="https://ejemplo.com/oferta"
+                :aria-invalid="!!urlError"
+                aria-describedby="utm-url-error"
+                @blur="touchedUrl = true"
+                @keydown.enter.prevent="addOnEnter"
+            />
+            <p
+                id="utm-url-error"
+                class="mt-1 text-xs text-danger"
+                role="alert"
+                data-testid="utm-url-error"
+                >{{ urlError }}</p
+            >
+        </div>
 
-            <div class="mt-3">
-                <label for="utm-url" class="block text-sm font-medium text-foreground"
-                    >Dirección (URL) <span class="text-danger" aria-hidden="true">*</span></label
-                >
-                <input
-                    id="utm-url"
-                    ref="urlInput"
-                    data-dialog-initial-focus
-                    v-model="fields.url"
-                    type="url"
-                    inputmode="url"
-                    autocomplete="off"
-                    required
-                    class="field mt-1"
-                    placeholder="https://ejemplo.com/oferta"
-                    :aria-invalid="!!urlError"
-                    aria-describedby="utm-url-error"
-                    @blur="touchedUrl = true"
-                    @keydown.enter.prevent="addOnEnter"
-                />
-                <p
-                    id="utm-url-error"
-                    class="mt-1 text-xs text-danger"
-                    role="alert"
-                    data-testid="utm-url-error"
-                    >{{ urlError }}</p
-                >
-            </div>
+        <div v-for="f in UTM_FIELDS" :key="f.key" class="mt-3">
+            <label :for="`utm-${f.key}`" class="block text-sm font-medium text-foreground"
+                >{{ f.label }} <span class="font-normal text-foreground-muted">({{ f.key }})</span
+                ><span v-if="f.required" class="text-danger" aria-hidden="true"> *</span></label
+            >
+            <input
+                :id="`utm-${f.key}`"
+                v-model="fields[f.key]"
+                type="text"
+                autocomplete="off"
+                :required="f.required"
+                class="field mt-1"
+                @keydown.enter.prevent="addOnEnter"
+                :aria-describedby="`utm-${f.key}-hint`"
+            />
+            <p :id="`utm-${f.key}-hint`" class="mt-0.5 text-xs text-foreground-muted">{{ f.hint }}</p>
+        </div>
 
-            <div v-for="f in UTM_FIELDS" :key="f.key" class="mt-3">
-                <label :for="`utm-${f.key}`" class="block text-sm font-medium text-foreground"
-                    >{{ f.label }} <span class="font-normal text-foreground-muted">({{ f.key }})</span
-                    ><span v-if="f.required" class="text-danger" aria-hidden="true"> *</span></label
-                >
-                <input
-                    :id="`utm-${f.key}`"
-                    v-model="fields[f.key]"
-                    type="text"
-                    autocomplete="off"
-                    :required="f.required"
-                    class="field mt-1"
-                    @keydown.enter.prevent="addOnEnter"
-                    :aria-describedby="`utm-${f.key}-hint`"
-                />
-                <p :id="`utm-${f.key}-hint`" class="mt-0.5 text-xs text-foreground-muted">{{ f.hint }}</p>
-            </div>
+        <div class="mt-3">
+            <p class="text-sm font-medium text-foreground">Resultado</p>
+            <p
+                class="mt-1 min-h-[2.5rem] break-all rounded border border-border bg-canvas p-2 text-xs text-foreground"
+                data-testid="utm-result"
+                aria-live="polite"
+                >{{ result || 'Completa la dirección y los campos obligatorios para ver el enlace.' }}</p
+            >
+        </div>
 
-            <div class="mt-3">
-                <p class="text-sm font-medium text-foreground">Resultado</p>
-                <p
-                    class="mt-1 min-h-[2.5rem] break-all rounded border border-border bg-canvas p-2 text-xs text-foreground"
-                    data-testid="utm-result"
-                    aria-live="polite"
-                    >{{ result || 'Completa la dirección y los campos obligatorios para ver el enlace.' }}</p
-                >
-            </div>
+        <div class="mt-3">
+            <label class="flex items-center gap-2 text-sm text-foreground">
+                <input v-model="shorten" type="checkbox" data-testid="utm-shorten" />
+                Acortar el enlace y contar sus clics
+            </label>
+            <p class="mt-0.5 text-xs text-foreground-muted"
+                >Crea un enlace corto tuyo; lo verás con sus clics en SmartLinks.</p
+            >
+            <p class="mt-1 text-xs text-danger" role="alert" data-testid="utm-short-error">{{ shortError }}</p>
+        </div>
 
-            <div class="mt-3">
-                <label class="flex items-center gap-2 text-sm text-foreground">
-                    <input v-model="shorten" type="checkbox" data-testid="utm-shorten" />
-                    Acortar el enlace y contar sus clics
-                </label>
-                <p class="mt-0.5 text-xs text-foreground-muted"
-                    >Crea un enlace corto tuyo; lo verás con sus clics en SmartLinks.</p
-                >
-                <p class="mt-1 text-xs text-danger" role="alert" data-testid="utm-short-error">{{ shortError }}</p>
-            </div>
-
-            <div class="mt-4 flex flex-wrap justify-end gap-2">
-                <button type="button" class="btn btn-secondary px-3 py-1 text-sm" data-testid="utm-clear" @click="clear"
-                    >Limpiar</button
-                >
-                <button
-                    type="button"
-                    class="btn btn-secondary px-3 py-1 text-sm"
-                    data-testid="utm-cancel"
-                    @click="close"
-                    >Cancelar</button
-                >
-                <button
-                    type="button"
-                    class="btn btn-primary px-3 py-1 text-sm"
-                    :disabled="!result || shortening"
-                    data-testid="utm-add"
-                    @click="add"
-                    >Añadir</button
-                >
-            </div>
+        <div class="mt-4 flex flex-wrap justify-end gap-2">
+            <button type="button" class="btn btn-secondary px-3 py-1 text-sm" data-testid="utm-clear" @click="clear"
+                >Limpiar</button
+            >
+            <button type="button" class="btn btn-secondary px-3 py-1 text-sm" data-testid="utm-cancel" @click="close"
+                >Cancelar</button
+            >
+            <button
+                type="button"
+                class="btn btn-primary px-3 py-1 text-sm"
+                :disabled="!result || shortening"
+                data-testid="utm-add"
+                @click="add"
+                >Añadir</button
+            >
         </div>
     </DialogShell>
 </template>

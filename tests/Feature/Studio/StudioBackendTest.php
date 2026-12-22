@@ -148,7 +148,8 @@ test('Studio: video default end is nullable and survives create and update witho
         'trimStart' => 2, 'trimEnd' => null, 'volume' => 1, 'muted' => false];
     $payload = ['name' => 'Clip sin recorte final', 'document' => studioDocument([$element])];
     $id = $this->postJson($this->createUrl, $payload)->assertCreated()->json('design.id');
-    $this->patchJson('/studio/designs/'.$id, $payload + ['revision' => 1])->assertOk()->assertJsonPath('design.document.pages.0.elements.0.trimEnd', null);
+    $this->patchJson('/studio/designs/'.$id, $payload + ['revision' => 1])->assertOk();
+    $this->getJson('/studio/designs/'.$id)->assertOk()->assertJsonPath('design.document.pages.0.elements.0', fn (array $clip) => array_key_exists('trimEnd', $clip) && $clip['trimEnd'] === null);
 });
 
 test('Studio: shadow maximum shared with editor accepts blur 500', function () {

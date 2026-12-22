@@ -2,6 +2,7 @@
 
 use App\Jobs\Studio\RenderStudioPreview;
 use App\Models\Brand;
+use App\Models\Studio\Design;
 use App\Models\Studio\DesignExport;
 use App\Models\Studio\DesignRevision;
 use App\Models\Studio\StudioFont;
@@ -9,6 +10,9 @@ use App\Models\User;
 use App\Services\Studio\StudioCollab;
 use App\Services\Studio\StudioFonts;
 use App\Services\Studio\StudioService;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -43,7 +47,9 @@ test('preview_design devuelve un JPEG acotado de la primera página de la revisi
     $bytes = base64_decode($response->json('result.content.0.data'), true);
     expect(bin2hex(substr($bytes, 0, 3)))->toBe('ffd8ff');
     expect(array_slice(getimagesizefromstring($bytes), 0, 2))->toBe([$expected, $expected / 2]);
-    expect(Storage::disk('local')->allFiles())->toBe([])->and(DesignExport::withoutUserScope()->count())->toBe(0);
+    $disk = Storage::disk('local');
+    expect($disk->allDirectories('studio-previews'))->toBe(['studio-previews/'.$this->user->id])->and($disk->allFiles())->toHaveCount(1)
+        ->and($disk->get($disk->allFiles()[0]))->toBe($bytes)->and(DesignExport::withoutUserScope()->count())->toBe(0);
     Process::assertRanTimes(fn () => true, 1);
 })->with([[null, 1024], [2048, 2048], [48, 48]]);
 
@@ -229,25 +235,81 @@ test('preview_design acepta un JPEG de página superior a dos MB a 2048 px', fun
     expect(strlen(base64_decode($response->json('result.content.0.data'), true)))->toBeGreaterThan(2_000_000);
 });
 
-test('preview_design elimina los directorios de trabajo huérfanos de más de una hora', function () {
-    $disk = Storage::disk('local');
-    $old = 'studio-previews/'.$this->user->id.'/14b38579-63e6-4d3e-860f-d26047743b91';
-    $recent = 'studio-previews/'.$this->user->id.'/894e15fd-1361-4ba0-bcf4-8ef4430ff042';
-    foreach ([$old, $recent] as $directory) {
-        $disk->put($directory.'/partial.jpg', 'parcial');
-    }
-    touch($disk->path($old), time() - 3700);
-    fakeDesignPreviewRender('cover', '#ffffff');
+test('la caché guarda la ruta de la vista previa, no la imagen', function () {
+    config(['cache.default' => 'database']);
+    fakeDesignPreviewRender('cover', '#ffffff', padding: 500_000);
 
-    [$error, $message] = $this->callTool($this->key, 'preview_design', ['design_id' => $this->design->uuid]);
+    [$error, $message, $response] = $this->callTool($this->key, 'preview_design', ['design_id' => $this->design->uuid]);
 
-    expect($error)->toBeFalse((string) $message);
-    expect($disk->directoryExists($old))->toBeFalse()->and($disk->directoryExists($recent))->toBeTrue();
+    expect($error)->toBeFalse((string) $message)
+        ->and(strlen(base64_decode($response->json('result.content.0.data'), true)))->toBeGreaterThan(500_000)
+        ->and(DB::table('cache')->get()->max(fn ($row) => strlen($row->value)))->toBeLessThan(2_000);
 });
 
-function fakeDesignPreviewRender(string $pageId, string $background, int $padding = 0): void
+test('una vista previa reciente cuyo archivo falta se vuelve a generar', function () {
+    fakeDesignPreviewRender('cover', '#ffffff');
+    $args = ['design_id' => $this->design->uuid];
+    $this->callTool($this->key, 'preview_design', $args);
+    Storage::disk('local')->deleteDirectory('studio-previews');
+
+    [$error, $message, $response] = $this->callTool($this->key, 'preview_design', $args);
+
+    expect($error)->toBeFalse((string) $message);
+    $response->assertJsonPath('result.content.0.type', 'image');
+    Process::assertRanTimes(fn () => true, 2);
+});
+
+test('un render sustituido o cuyo diseño se eliminó no deja su imagen', function (Closure $meanwhile) {
+    Queue::fake();
+    config(['studio.preview_wait_ms' => 10]);
+    $this->callTool($this->key, 'preview_design', ['design_id' => $this->design->uuid]);
+    $job = Queue::pushed(RenderStudioPreview::class)->sole();
+    fakeDesignPreviewRender('cover', '#ffffff', before: fn () => $meanwhile($job, $this->design));
+
+    app()->call([$job, 'handle']);
+
+    Process::assertRanTimes(fn () => true, 1);
+    expect(Storage::disk('local')->allFiles())->toBe([]);
+})->with([
+    'sustituido' => fn (RenderStudioPreview $job) => Cache::put('studio:preview:pending:'.$job->userId, ['attempt' => 'otro', 'fingerprint' => 'otra', 'started' => false], 60),
+    'eliminado' => fn (RenderStudioPreview $job, Design $design) => $design->forceDelete(),
+]);
+
+test('studio:prune-previews borra los restos de un corte y las vistas previas caducadas', function () {
+    $disk = Storage::disk('local');
+    $root = 'studio-previews/'.$this->user->id.'/';
+    $files = [
+        'carpeta huérfana' => [$root.'14b38579-63e6-4d3e-860f-d26047743b91/partial.jpg', 3700, false],
+        'carpeta en curso' => [$root.'894e15fd-1361-4ba0-bcf4-8ef4430ff042/partial.jpg', 60, true],
+        'imagen caducada' => [$root.'12-5f0c8a7e-7a53-4c39-9c0b-1c0f8d3f2f11.jpg', 1000, false],
+        'imagen vigente' => [$root.'12-7d1b6c52-0f4e-4f35-8a9d-2f6a5b1c9e22.webp', 500, true],
+        'archivo ajeno' => [$root.'nota.txt', 9000, true],
+    ];
+    foreach ($files as [$path, $age]) {
+        $disk->put($path, 'x');
+        touch($disk->path($path), time() - $age);
+        if (str_contains($path, '/partial')) {
+            touch($disk->path(dirname($path)), time() - $age);
+        }
+    }
+
+    $this->artisan('studio:prune-previews')->assertSuccessful();
+
+    foreach ($files as $name => [$path, , $kept]) {
+        expect($disk->exists($path))->toBe($kept, $name);
+    }
+    $event = collect(app(Schedule::class)->events())->first(fn ($event) => str_contains((string) $event->command, 'studio:prune-previews'));
+    expect($event)->not->toBeNull()->and($event->expression)->toBe('0 * * * *');
+});
+
+test('una llamada no retiene la petición más de diez segundos', function () {
+    expect(config('studio.preview_wait_ms'))->toBeLessThanOrEqual(10_000);
+});
+
+function fakeDesignPreviewRender(string $pageId, string $background, int $padding = 0, ?Closure $before = null): void
 {
-    Process::fake(function ($process) use ($pageId, $background, $padding) {
+    Process::fake(function ($process) use ($pageId, $background, $padding, $before) {
+        $before === null || $before();
         $input = json_decode($process->input, true, flags: JSON_THROW_ON_ERROR);
         $page = collect($input['document']['pages'])->firstWhere('id', $pageId);
         expect($input['pageIds'])->toBe([$pageId])->and($page['background'])->toBe($background)

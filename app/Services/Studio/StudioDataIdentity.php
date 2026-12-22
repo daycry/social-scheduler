@@ -8,11 +8,6 @@ namespace App\Services\Studio;
  */
 final class StudioDataIdentity
 {
-    private const TEXT_MINIMUM = 4.5;
-
-    /** Por debajo de este contraste, un texto elegido a mano ya no se lee. */
-    private const TEXT_LEGIBLE = 3.0;
-
     private const SERIES_MINIMUM = 1.3;
 
     /** Por debajo de este contraste, una serie elegida a mano se confunde con el fondo. */
@@ -21,13 +16,13 @@ final class StudioDataIdentity
     private const MAX_SERIES = 12;
 
     /** Colores con los que el editor crea una tabla. */
-    private const TABLE = ['textColor' => '#111827', 'headerFill' => '#7c3aed', 'headerColor' => '#ffffff', 'cellFill' => '#ffffff', 'borderColor' => '#cbd5e1'];
+    public const TABLE = ['textColor' => '#111827', 'headerFill' => '#7c3aed', 'headerColor' => '#ffffff', 'cellFill' => '#ffffff', 'borderColor' => '#cbd5e1'];
 
     /** Texto => relleno sobre el que se lee. */
     private const TABLE_TEXTS = ['textColor' => 'cellFill', 'headerColor' => 'headerFill'];
 
     /** Colores con los que el editor crea un gráfico. */
-    private const CHART = ['text_color' => '#111827', 'axis_color' => '#64748b', 'grid_color' => '#e2e8f0', 'background' => '#ffffff'];
+    public const CHART = ['text_color' => '#111827', 'axis_color' => '#64748b', 'grid_color' => '#e2e8f0', 'background' => '#ffffff'];
 
     private const CHART_TEXTS = ['text_color' => 'background', 'axis_color' => 'background'];
 
@@ -36,12 +31,18 @@ final class StudioDataIdentity
      * @param  array{ink: string, accent: string, paper: string, pop: string, card: string, block: string}  $palette
      * @param  list<string>  $brand  colores del kit nuevo
      * @param  self|null  $previous  identidad del kit anterior, para reconocer los colores que puso
+     * @param  bool  $reapplied  el diseño ya tiene este kit: solo lo reciben las tablas y los gráficos que se acaban de añadir
      */
-    public function __construct(private readonly array $colors, private readonly array $palette, private readonly array $brand, private readonly ?self $previous = null) {}
+    public function __construct(private readonly array $colors, private readonly array $palette, private readonly array $brand, private readonly ?self $previous = null, private readonly bool $reapplied = false) {}
 
     public function table(array $table): array
     {
-        return array_replace($table, $this->recolor(array_replace(self::TABLE, array_intersect_key($table, self::TABLE)), self::TABLE, self::TABLE_TEXTS, fn (self $identity, array $style): array => $identity->tableColors($style)));
+        $colors = array_replace(self::TABLE, array_intersect_key($table, self::TABLE));
+        if ($this->reapplied && ! self::untouched($colors, self::TABLE)) {
+            return $table;
+        }
+
+        return array_replace($table, $this->recolor($colors, self::TABLE, self::TABLE_TEXTS, fn (self $identity, array $style): array => $identity->tableColors($style)));
     }
 
     public function chart(array $chart): array
@@ -49,8 +50,11 @@ final class StudioDataIdentity
         $current = $chart['style'] ?? [];
         $colors = array_replace(self::CHART, array_intersect_key($current, self::CHART));
         $series = $chart['options']['palette'] ?? [];
-        $assigned = $series === [] || self::same($series, StudioChartSpec::PALETTE)
-            || ($this->previous !== null && self::same($series, $this->previous->series($colors['background'])));
+        $initial = $series === [] || self::same($series, StudioChartSpec::PALETTE);
+        if ($this->reapplied && ! ($initial && self::untouched($colors, self::CHART))) {
+            return $chart;
+        }
+        $assigned = $initial || ($this->previous !== null && self::same($series, $this->previous->series($colors['background'])));
         $assign = fn (self $identity, array $style): array => $identity->chartColors($style);
         $style = $this->recolor($colors, self::CHART, self::CHART_TEXTS, $assign);
         $mapped = array_map($this->mapped(...), $series);
@@ -79,7 +83,7 @@ final class StudioDataIdentity
         $next = array_map($this->mapped(...), $chosen);
         $surfaces = $next + $assign($this, $style);
         foreach (array_intersect_key($texts, $chosen) as $text => $fill) {
-            if (self::fades([$style[$text]], [$next[$text]], $style[$fill], $surfaces[$fill], self::TEXT_LEGIBLE)) {
+            if (self::fades([$style[$text]], [$next[$text]], $style[$fill], $surfaces[$fill], StudioTemplatePalette::TEXT_LEGIBLE)) {
                 $kept[] = $fill;
             }
         }
@@ -99,11 +103,18 @@ final class StudioDataIdentity
         $assigned = array_filter($style, fn (string $color, string $property): bool => self::same([$color], [$previous[$property]]), ARRAY_FILTER_USE_BOTH);
         $initial = array_filter($style, fn (string $color, string $property): bool => self::same([$color], [$defaults[$property]]), ARRAY_FILTER_USE_BOTH);
 
-        return array_diff_key($style, $assigned, array_diff_key($assigned, $initial) === [] ? $initial : []);
+        // Un solo color puede coincidir por casualidad con el que habría puesto el kit; dos ya no.
+        return array_diff_key($style, $assigned, count(array_diff_key($assigned, $initial)) < 2 ? $initial : []);
+    }
+
+    /** Una tabla o un gráfico recién añadidos llevan los colores del editor, quizá sin relleno. */
+    private static function untouched(array $style, array $defaults): bool
+    {
+        return array_all($style, fn (string $color, string $property): bool => StudioTemplatePalette::isTransparent($color) || self::same([$color], [$defaults[$property]]));
     }
 
     /**
-     * Indica si algún color que se distinguía de su relleno deja de hacerlo con los nuevos.
+     * Indica si algún color que se distinguía de su relleno deja de hacerlo con los nuevos, o si uno que ya se veía mal empeora.
      *
      * @param  list<string>  $before
      * @param  list<string>  $after
@@ -111,7 +122,7 @@ final class StudioDataIdentity
     private static function fades(array $before, array $after, string $oldFill, string $newFill, float $minimum): bool
     {
         return ! StudioTemplatePalette::isTransparent($oldFill) && ! StudioTemplatePalette::isTransparent($newFill)
-            && array_any($before, fn (string $color, int $index): bool => StudioTemplatePalette::contrast($color, $oldFill) >= $minimum && StudioTemplatePalette::contrast($after[$index], $newFill) < $minimum);
+            && array_any($before, fn (string $color, int $index): bool => StudioTemplatePalette::contrast($after[$index], $newFill) < min($minimum, StudioTemplatePalette::contrast($color, $oldFill)));
     }
 
     /** @param array<string, string> $style */
@@ -139,7 +150,7 @@ final class StudioDataIdentity
 
         return [
             'text_color' => $text,
-            'axis_color' => StudioTemplatePalette::contrast($axis, $background) >= self::TEXT_LEGIBLE ? $axis : $text,
+            'axis_color' => StudioTemplatePalette::contrast($axis, $background) >= StudioTemplatePalette::TEXT_LEGIBLE ? $axis : $text,
             'grid_color' => StudioTemplatePalette::mix($background, $text, 0.12),
             'background' => $this->palette['paper'],
         ];
@@ -171,7 +182,7 @@ final class StudioDataIdentity
 
     private static function legible(string $text, string $surface): string
     {
-        return StudioTemplatePalette::contrast($text, $surface) >= self::TEXT_MINIMUM ? $text : StudioTemplatePalette::extreme($surface);
+        return StudioTemplatePalette::contrast($text, $surface) >= StudioTemplatePalette::TEXT_MINIMUM ? $text : StudioTemplatePalette::extreme($surface);
     }
 
     /**

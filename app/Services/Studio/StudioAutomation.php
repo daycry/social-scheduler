@@ -63,8 +63,7 @@ class StudioAutomation
             $elements = 0;
             foreach ($variants as $variant) {
                 $copy = $variant === null ? $document : self::resize($document, (int) $variant['width'], (int) $variant['height'], $variant['mode'] ?? 'contain');
-                $copy = $this->independent($copy);
-                $copy = $this->documents->validate($user, $brand, $copy);
+                $copy = $this->independent($copy); // `create` la valida; si falla, la transacción deshace el lote entero
                 $bytes += strlen(json_encode($copy, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_LINE_TERMINATORS));
                 self::visit($copy, function (array $element) use (&$elements): array {
                     $elements++;
@@ -202,9 +201,12 @@ class StudioAutomation
             $result = $themed['document'];
             $keptFonts += $themed['kept_fonts'];
         }
-        $result = $this->replaceLogos($user, $brand, StudioContrastRepair::apply($document, $result), $reference['logos'] ?? [], $kit['logos'] ?? []);
+        $result = $this->replaceLogos($user, $brand, StudioContrastRepair::apply($document, $result, $kit['palette'] ?? []), $reference['logos'] ?? [], $kit['logos'] ?? []);
 
-        return ['document' => $result, 'changed' => ! StudioDocument::equals($result, $document), 'kept_fonts' => $keptFonts];
+        // Recordar el kit no es un cambio que la persona pueda ver.
+        $visible = fn (array $document): array => array_diff_key($document, ['kit' => true]);
+
+        return ['document' => $result, 'changed' => ! StudioDocument::equals($visible($result), $visible($document)), 'kept_fonts' => $keptFonts];
     }
 
     /** Una capa pegada desde una plantilla en otro diseño trae roles de una paleta que el documento no tiene. Los ajustes de contraste no dependen de ella. */

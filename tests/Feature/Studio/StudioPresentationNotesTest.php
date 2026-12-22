@@ -76,7 +76,7 @@ final class StudioPresentationNotesTest extends TestCase
                 $this->patchJson($url, ['name' => 'Edited', 'document' => $changed, 'revision' => 1])->assertOk();
                 $snapshot = DesignRevision::withoutUserScope()->where('design_id', DB::table('studio_designs')->where('uuid', $created['id'])->value('id'))->where('revision', 1)->firstOrFail();
                 $this->assertSame($doc, $snapshot->document);
-                $this->patchJson($url, ['name' => 'Recovered', 'document' => $snapshot->document, 'revision' => 2])->assertOk()->assertJsonPath('design.document', $doc);
+                $this->patchJson($url, ['name' => 'Recovered', 'document' => $snapshot->document, 'revision' => 2])->assertOk();
                 $this->getJson($url)->assertOk()->assertJsonPath('design.document', $doc);
             }
         }

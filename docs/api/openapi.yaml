@@ -512,6 +512,21 @@ paths:
       responses:
         '200': { description: Diseño restaurado, content: { application/json: { schema: { $ref: '#/components/schemas/Design' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
+  /designs/{design}/permanent:
+    parameters:
+      - $ref: '#/components/parameters/Design'
+    delete:
+      operationId: deleteStudioDesignForever
+      description: Requiere designs:write. Elimina para siempre un diseño propio de la papelera, con sus revisiones, comentarios, enlaces, accesos (también los de las copias que hicieron sus invitados), miniatura y descargas, y cancela sus exportaciones en curso. Conserva los archivos de Recursos, las publicaciones y los lotes. No se puede deshacer.
+      responses:
+        '200':
+          description: Diseño eliminado
+          content:
+            application/json:
+              schema: { type: object, required: [deleted], properties: { deleted: { type: boolean, enum: [true] } } }
+        '403': { $ref: '#/components/responses/MissingAbility' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /brands/{brand}/design-folders:
     parameters:
       - $ref: '#/components/parameters/Brand'
@@ -989,6 +1004,7 @@ paths:
       operationId: downloadStudioFont
       responses:
         '200': { description: Bytes WOFF2 privados, content: { font/woff2: { schema: { type: string, format: binary } } } }
+        '304': { description: Sin cambios desde la copia indicada en If-None-Match }
         '404': { $ref: '#/components/responses/NotFound' }
   /brands/{brand}/design-fonts/{font}/archive:
     parameters:
@@ -2014,7 +2030,7 @@ paths:
     post: {"operationId": "studioAiText", "tags": ["Studio AI"], "description": "designs:ai. IA de texto del estudio (asistente de la aplicación, no los proveedores de imagen). `copy` (brief, count) devuelve titulares y textos; `fill_template` (design_id, items) rellena una plantilla; `alt_text` (media_id) describe una imagen propia; `translate_captions` (language, cues) devuelve una PROPUESTA de traducción de hasta 100 subtítulos [{id, text}] (máximo 12000 caracteres; mismos ids y orden, sin guardar nada; los textos se envían al asistente sin correos, teléfonos ni enlaces). Sin el asistente activado responde 422. Propiedades desconocidas se rechazan.", "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"action": {"type": "string", "enum": ["copy", "fill_template", "alt_text", "translate_captions"]}, "language": {"type": "string", "minLength": 2, "maxLength": 40}, "cues": {"type": "array", "maxItems": 100, "items": {"type": "object", "properties": {"id": {"type": "string", "maxLength": 64}, "text": {"type": "string", "maxLength": 500}}, "required": ["id", "text"], "additionalProperties": false}}, "brief": {"type": "string"}, "count": {"type": "integer", "minimum": 1}, "design_id": {"type": "string", "format": "uuid"}, "items": {"type": "array", "items": {"type": "object", "additionalProperties": true}}, "media_id": {"type": "string", "format": "uuid"}}, "required": ["action"], "additionalProperties": false}}}}, "responses": {"200": {"description": "Resultado según la acción", "content": {"application/json": {"schema": {"type": "object", "properties": {"result": {"type": "object", "additionalProperties": true}}}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability designs:ai"}, "404": {"$ref": "#/components/responses/NotFound"}, "422": {"$ref": "#/components/responses/ValidationError"}, "429": {"description": "Cuota agotada"}}}
   /brands/{brand}/design-assets/{media}/file:
     parameters: [{"$ref": "#/components/parameters/Brand"}, {"$ref": "#/components/parameters/Media"}]
-    get: {"operationId": "getDesignAssetFile", "tags": ["Studio"], "description": "designs:read. Bytes de un recurso privado de la marca; admite `Range`.", "responses": {"200": {"description": "Fichero", "content": {"*/*": {"schema": {"type": "string", "format": "binary"}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability designs:read"}, "404": {"$ref": "#/components/responses/NotFound"}, "206": {"description": "Rango parcial"}}}
+    get: {"operationId": "getDesignAssetFile", "tags": ["Studio"], "description": "designs:read. Bytes de un recurso privado de la marca; admite `Range` y revalidación con `ETag`.", "responses": {"200": {"description": "Fichero", "content": {"*/*": {"schema": {"type": "string", "format": "binary"}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability designs:read"}, "404": {"$ref": "#/components/responses/NotFound"}, "206": {"description": "Rango parcial"}, "304": {"description": "Sin cambios desde la copia indicada en `If-None-Match`"}, "416": {"description": "Rango no válido"}}}
   /designs/{design}/shared/resources:
     parameters:
       - $ref: '#/components/parameters/Design'
@@ -2054,10 +2070,10 @@ paths:
         '422': { $ref: '#/components/responses/ValidationError' }
   /designs/{design}/shared/assets/{media}:
     parameters: [{"$ref": "#/components/parameters/Design"}, {"$ref": "#/components/parameters/Media"}]
-    get: {"operationId": "getSharedDesignAsset", "tags": ["Studio collaboration"], "description": "designs:read. Recurso de un diseño compartido con el usuario; solo si el diseño lo usa. Admite `Range`.", "responses": {"200": {"description": "Fichero", "content": {"*/*": {"schema": {"type": "string", "format": "binary"}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability designs:read"}, "404": {"$ref": "#/components/responses/NotFound"}, "206": {"description": "Rango parcial"}}}
+    get: {"operationId": "getSharedDesignAsset", "tags": ["Studio collaboration"], "description": "designs:read. Recurso de un diseño compartido con el usuario; solo si el diseño lo usa. Admite `Range` y revalidación con `ETag`.", "responses": {"200": {"description": "Fichero", "content": {"*/*": {"schema": {"type": "string", "format": "binary"}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability designs:read"}, "404": {"$ref": "#/components/responses/NotFound"}, "206": {"description": "Rango parcial"}, "304": {"description": "Sin cambios desde la copia indicada en `If-None-Match`"}, "416": {"description": "Rango no válido"}}}
   /designs/{design}/shared/fonts/{font}:
     parameters: [{"$ref": "#/components/parameters/Design"}, {"name": "font", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
-    get: {"operationId": "getSharedDesignFont", "tags": ["Studio collaboration"], "description": "designs:read. Tipografía privada usada por un diseño compartido con el usuario.", "responses": {"200": {"description": "Fichero de fuente", "content": {"*/*": {"schema": {"type": "string", "format": "binary"}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability designs:read"}, "404": {"$ref": "#/components/responses/NotFound"}}}
+    get: {"operationId": "getSharedDesignFont", "tags": ["Studio collaboration"], "description": "designs:read. Tipografía privada usada por un diseño compartido con el usuario.", "responses": {"200": {"description": "Fichero de fuente", "content": {"*/*": {"schema": {"type": "string", "format": "binary"}}}}, "304": {"description": "Sin cambios desde la copia indicada en `If-None-Match`"}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability designs:read"}, "404": {"$ref": "#/components/responses/NotFound"}}}
   /designs/{design}/collab:
     parameters: [{"$ref": "#/components/parameters/Design"}]
     get: {"operationId": "getDesignCollaboration", "tags": ["Studio collaboration"], "description": "designs:read. Estado de colaboración: acceso del usuario, revisión y, solo para el propietario, comparticiones y enlaces; comentarios y versiones.", "responses": {"200": {"description": "Estado", "content": {"application/json": {"schema": {"type": "object", "properties": {"access": {"type": "object", "additionalProperties": true}, "revision": {"type": "integer"}, "shares": {"type": "array", "items": {"$ref": "#/components/schemas/DesignShare"}}, "links": {"type": "array", "items": {"$ref": "#/components/schemas/DesignLink"}}, "comments": {"type": "array", "items": {"$ref": "#/components/schemas/DesignComment"}}, "versions": {"type": "array", "items": {"type": "object", "additionalProperties": true}}}, "additionalProperties": true}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability designs:read"}, "404": {"$ref": "#/components/responses/NotFound"}}}
@@ -2960,6 +2976,15 @@ components:
       properties:
         palette: { type: array, minItems: 4, maxItems: 4, items: { type: string }, description: 'Tinta, acento, papel y color secundario' }
         darkPaper: { type: string, description: Papel oscuro de las plantillas que siempre son oscuras }
+    AppliedKit:
+      type: object
+      additionalProperties: false
+      required: [palette, roles, deduced]
+      description: Último kit de marca que recibió el diseño. Lo escribe apply-kit; consérvalo al editar para que reaplicar el mismo kit no cambie nada y los colores puestos a mano se mantengan con el siguiente.
+      properties:
+        palette: { type: array, minItems: 1, maxItems: 50, items: { type: string }, description: Colores del kit aplicado }
+        roles: { type: array, minItems: 4, maxItems: 4, items: { type: string }, description: 'Tinta, acento, papel y color secundario que tomó el diseño' }
+        deduced: { type: boolean, description: Es true si el diseño no tenía los colores de la marca y se dedujo la función de cada uno }
     NodeTheme:
       type: object
       description: Papel de marca de cada color y de la fuente. La clave es la ruta del valor (fill, stroke, background, fill.stops.0.color, shadow.color) o font. Un papel solo se aplica mientras el valor actual coincide con value.
@@ -2980,6 +3005,7 @@ components:
         width: { type: integer, minimum: 40, maximum: 8000 }
         height: { type: integer, minimum: 40, maximum: 8000 }
         theme: { $ref: '#/components/schemas/DocumentTheme' }
+        kit: { $ref: '#/components/schemas/AppliedKit' }
         pages:
           type: array
           minItems: 1

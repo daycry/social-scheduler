@@ -8,12 +8,12 @@ use App\Models\Studio\DesignExport;
 use App\Models\User;
 use App\Services\Studio\StudioCollab;
 use App\Services\Studio\StudioPreview;
+use App\Services\Studio\StudioPreviewFiles;
 use App\Services\Studio\StudioPreviewRenderer;
 use App\Services\Studio\StudioRenderFailure;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
@@ -40,7 +40,7 @@ class RenderStudioPreview implements ShouldQueue
             ->onQueue((string) config('queue.map.studio'));
     }
 
-    public function handle(StudioPreview $preview, StudioPreviewRenderer $renderer, StudioCollab $collab): void
+    public function handle(StudioPreview $preview, StudioPreviewRenderer $renderer, StudioPreviewFiles $files, StudioCollab $collab): void
     {
         if (! $preview->claim($this)) {
             return;
@@ -48,23 +48,27 @@ class RenderStudioPreview implements ShouldQueue
 
         $disk = Storage::disk('local');
         $directory = null;
+        $designId = null;
         try {
-            $this->cleanOrphans();
             $user = User::find($this->userId) ?? throw new StudioRenderFailure('El usuario de la vista previa ya no existe.');
             $source = $this->source;
             if (isset($source['design_id'])) {
+                $designId = $source['design_id'];
                 $design = Design::withoutUserScope()->find($source['design_id']) ?? throw new StudioRenderFailure('Diseño no encontrado.');
                 $owner = $collab->authorize($user, $design, 'view');
                 $brand = Brand::ownedBy($owner)->find($design->brand_id) ?? throw new StudioRenderFailure('Marca no encontrada.');
                 $document = $preview->document($design, $source['revision']);
-                $directory = 'studio-previews/'.$owner->id.'/'.$this->attempt;
+                $directory = $files->folder($owner);
                 $result = $renderer->page($owner, $brand, $document, $source['page_id'], $source['max_side'], $directory);
             } else {
                 $export = DesignExport::ownedBy($user)->find($source['export_id']) ?? throw new StudioRenderFailure('Exportación no encontrada.');
+                $designId = $export->design_id;
+                $owner = $user;
                 $asset = $preview->asset($user, $export, $source['at_ms']);
-                $directory = 'studio-previews/'.$user->id.'/'.$this->attempt;
+                $directory = $files->folder($user);
                 $result = $renderer->export($asset, $export->format, $source['at_ms'], $source['max_side'], $directory);
             }
+            $result['path'] = $files->keep($owner->id, $designId, $result['path']);
         } catch (ValidationException $e) {
             $result = ['validation' => $e->errors()];
         } catch (StudioRenderFailure $e) {
@@ -77,26 +81,15 @@ class RenderStudioPreview implements ShouldQueue
             }
         }
 
-        $preview->complete($this, $result);
+        // Otro intento lo ha sustituido, o el diseño se eliminó mientras se dibujaba.
+        $current = $preview->complete($this, $result);
+        if (isset($result['path']) && (! $current || ! Design::withoutUserScope()->withTrashed()->whereKey($designId)->exists())) {
+            $disk->delete($result['path']);
+        }
     }
 
     public function failed(?Throwable $exception): void
     {
         app(StudioPreview::class)->complete($this, ['error' => 'No se pudo completar la vista previa en el worker. Vuelve a llamar en unos segundos.']);
-    }
-
-    private function cleanOrphans(): void
-    {
-        $disk = Storage::disk('local');
-        $cutoff = now()->subHour()->timestamp;
-        foreach ($disk->directories('studio-previews') as $owner) {
-            foreach ($disk->directories($owner) as $directory) {
-                $path = $disk->path($directory);
-                $modified = @filemtime($path);
-                if (Str::isUuid(basename($directory)) && $modified !== false && $modified < $cutoff) {
-                    $disk->deleteDirectory($directory);
-                }
-            }
-        }
     }
 }

@@ -10,7 +10,7 @@ const props = defineProps({
     archived: Boolean,
     busy: Boolean,
 });
-const emit = defineEmits(['use', 'duplicate', 'approval', 'move', 'release', 'archive', 'restore']);
+const emit = defineEmits(['use', 'duplicate', 'approval', 'move', 'release', 'archive', 'restore', 'remove']);
 
 const editHref = computed(() => route('studio.designs.edit', props.design.id));
 const aspectRatio = computed(() => `${props.design.width ?? 1080} / ${props.design.height ?? 1080}`);
@@ -76,14 +76,18 @@ const opener = computed(() => {
                     </button>
                 </template>
                 <template #content>
-                    <button
-                        v-if="archived"
-                        type="button"
-                        class="dropdown-item"
-                        :disabled="busy"
-                        @click="$emit('restore')"
-                        >Restaurar</button
-                    >
+                    <template v-if="archived">
+                        <button type="button" class="dropdown-item" :disabled="busy" @click="$emit('restore')"
+                            >Restaurar</button
+                        >
+                        <button
+                            type="button"
+                            class="dropdown-item text-danger"
+                            :disabled="busy"
+                            @click="$emit('remove')"
+                            >Eliminar para siempre</button
+                        >
+                    </template>
                     <template v-else>
                         <Link v-if="design.is_template" :href="editHref" class="dropdown-item">Editar plantilla</Link>
                         <button type="button" class="dropdown-item" :disabled="busy" @click="$emit('duplicate')">{{

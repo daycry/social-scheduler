@@ -43,8 +43,10 @@ const pageError = computed(() => (ownGrid.value?.dialogOpen ? '' : error.value |
 
 // El catálogo se filtra al escribir; las plantillas propias están paginadas y las busca el servidor.
 let searchTimer;
+let leaving = false; // buscar ahora cancelaría la visita que abre el diseño recién creado
 const searchOwn = () => {
     clearTimeout(searchTimer);
+    if (leaving) return;
     const query = search.value.trim();
     if (query === appliedQuery.value) return;
     router.get(
@@ -57,7 +59,18 @@ watch(search, () => {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(searchOwn, 350);
 });
-onScopeDispose(() => clearTimeout(searchTimer));
+const stopWatching = [
+    router.on('start', ({ detail: { visit } }) => {
+        if (!visit.async) leaving = visit.url.pathname !== window.location.pathname;
+    }),
+    router.on('finish', ({ detail: { visit } }) => {
+        if (!visit.async) leaving = false;
+    }),
+];
+onScopeDispose(() => {
+    stopWatching.forEach((stop) => stop());
+    clearTimeout(searchTimer);
+});
 </script>
 
 <template>

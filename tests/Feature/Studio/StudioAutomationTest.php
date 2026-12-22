@@ -246,7 +246,8 @@ test('Studio automation review: undo restores the historical kit reference befor
     app(StudioService::class)->updateKit($this->user, $this->brand, ['palette' => ['#222222', '#111827', '#ffffff']]);
     $this->postJson($this->url.'/apply-kit', ['revision' => 1])->assertOk()->assertJsonPath('design.document.pages.0.elements.0.fill', '#222222');
     $this->patchJson($this->url, ['revision' => 2, 'name' => $original['name'], 'document' => $original['document'], 'kit_revision' => 1])
-        ->assertOk()->assertJsonPath('design.kit_reference.palette.0', '#7c3aed');
+        ->assertOk();
+    $this->getJson($this->url)->assertOk()->assertJsonPath('design.kit_reference.palette.0', '#7c3aed');
     app(StudioService::class)->updateKit($this->user, $this->brand, ['palette' => ['#333333', '#111827', '#ffffff']]);
     $this->postJson($this->url.'/apply-kit', ['revision' => 3])->assertOk()->assertJsonPath('design.document.pages.0.elements.0.fill', '#333333');
     $this->patchJson($this->url, ['revision' => 4, 'name' => $original['name'], 'document' => $original['document'], 'kit_revision' => 99999])->assertUnprocessable();

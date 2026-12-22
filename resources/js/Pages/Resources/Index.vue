@@ -133,9 +133,10 @@ function rememberAddress() {
         props: (current) => ({ ...current, filters: { ...parameters.value }, initial: { folders: folders.value, quota: quota.value } }),
     });
 }
-watch(parameters, () => {
+watch(parameters, (now, before) => {
     clearTimeout(addressTimer);
-    addressTimer = setTimeout(rememberAddress, 400);
+    if (now.search === before.search) rememberAddress();
+    else addressTimer = setTimeout(rememberAddress, 400);
 });
 const mode = ref('grid');
 const viewKey = 'ss.resources.view';

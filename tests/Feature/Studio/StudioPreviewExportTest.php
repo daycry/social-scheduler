@@ -55,7 +55,9 @@ test('preview_design reescala el primer archivo de un export de imagen listo', f
     $response->assertJsonPath('result.content.0.type', 'image')->assertJsonPath('result.content.0.mimeType', 'image/webp');
     $info = getimagesizefromstring(base64_decode($response->json('result.content.0.data'), true));
     expect(array_slice($info, 0, 2))->toBe([120, 60])->and($info['mime'])->toBe('image/webp');
-    expect(Storage::disk('local')->allFiles())->toBe([])->and(Storage::disk('exports')->allFiles())->toBe(["media/preview.$format"]);
+    // Queda solo la vista previa temporal, no la carpeta de trabajo con la copia del original.
+    expect(Storage::disk('local')->allFiles())->toHaveCount(1)->and(Storage::disk('local')->directories('studio-previews/'.$this->user->id))->toBe([])
+        ->and(Storage::disk('exports')->allFiles())->toBe(["media/preview.$format"]);
 })->with(['png', 'jpeg', 'webp']);
 
 test('preview_design busca un fotograma antes de abrir la entrada con el ffmpeg de media', function (string $format, array $timestamp, string $seconds) {
@@ -107,7 +109,8 @@ test('preview_design usa directamente el archivo de un export en un disco local'
 
     [$error, $message] = $this->callTool($this->key, 'preview_design', ['export_id' => $export->uuid, 'max_side' => 120]);
 
-    expect($error)->toBeFalse((string) $message)->and($disk->allFiles())->toBe([$asset->path]);
+    expect($error)->toBeFalse((string) $message)->and($disk->allFiles('media'))->toBe([$asset->path])
+        ->and($disk->directories('studio-previews/'.$this->user->id))->toBe([]);
     Process::assertRanTimes(fn () => true, 1);
 });
 

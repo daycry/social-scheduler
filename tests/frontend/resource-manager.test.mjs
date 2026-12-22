@@ -114,7 +114,8 @@ function openManager(send, refresh = async () => {}, document = { getElementById
     const window = new EventTarget(),
         mounts = [],
         exits = [],
-        visits = [];
+        visits = [],
+        addresses = [];
     const components = Object.fromEntries(
         ['Head', 'AuthenticatedLayout', 'DialogShell', 'FlashBanner', 'Icon', 'UnsavedGuard', 'FolderBranch', 'ResourceCard',
             'ResourceDetail', 'ResourceFilters', 'ResourceUploadRows'].map((name) => [name, {}]),
@@ -145,7 +146,7 @@ function openManager(send, refresh = async () => {}, document = { getElementById
                 idle,
             ),
         selectResources,
-        router: { visit: (url) => visits.push(url), replace() {} },
+        router: { visit: (url) => visits.push(url), replace: ({ url }) => addresses.push(url) },
         ref: Vue.ref,
         reactive: Vue.reactive,
         computed: Vue.computed,
@@ -170,8 +171,20 @@ function openManager(send, refresh = async () => {}, document = { getElementById
         { expose() {} },
     );
     mounts.forEach((fn) => fn());
-    return { vm, window, visits, close: () => exits.forEach((fn) => fn()) };
+    return { vm, window, visits, addresses, close: () => exits.forEach((fn) => fn()) };
 }
+
+test('la carpeta abierta queda en la dirección al momento y lo que se escribe en la búsqueda, al terminar', async () => {
+    const { vm, addresses, close } = openManager(async () => {});
+    vm.select('verano');
+    await Vue.nextTick();
+    const opened = ['brands.resources.index', 'brands.resources.index?folder_id=verano'];
+    assert.deepEqual(addresses, opened);
+    vm.filterChanged('search', 'taza');
+    await Vue.nextTick();
+    assert.deepEqual(addresses, opened);
+    close();
+});
 
 test('los atajos seleccionan, respetan Intro en los botones y conservan la edición de texto', () => {
     const { vm } = openManager(async () => ({ uses: [] }));

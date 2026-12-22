@@ -24,8 +24,8 @@ class AdvanceStudioBulkRun implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
     public function __construct(public readonly int $runId)
     {
-        $this->onConnection(app()->runningUnitTests() ? config('queue.default') : 'database')
-            ->onQueue((string) config('studio.thumbnail_queue', 'studio'));
+        $this->onConnection((string) config('queue.studio_connection'))
+            ->onQueue((string) config('queue.map.studio'));
     }
 
     public function uniqueId(): string

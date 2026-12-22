@@ -6,9 +6,12 @@ use App\Models\Brand;
 use App\Models\User;
 use Illuminate\Support\Facades\Storage;
 
-/** Prepara los recursos privados para un render de páginas o miniatura del Estudio. */
+/** Deja en la carpeta del trabajo los recursos privados de un render de páginas o miniatura del Estudio; `render.mjs` los lee de ahí. */
 final class StudioRenderResources
 {
+    /** Subcarpeta con las copias. Quien lanza el render la borra al terminar. */
+    public const FOLDER = 'resources';
+
     public function __construct(
         private readonly StudioAssets $assets,
         private readonly StudioFonts $fonts,
@@ -31,8 +34,8 @@ final class StudioRenderResources
         $fontIds = $this->fonts->resolvedIdsFromDocument($user->id, $brand->id, $sampled);
         $chartFiles = $this->charts->materialize($user, $brand, ['pages' => $sampledPages], $directory);
         $bytes = 0;
-        $assets = $this->inlineAssets($user, $brand, $assetIds, $bytes);
-        $fonts = $this->inlineFonts($user, $brand, $fontIds, $bytes);
+        $assets = $this->stageAssets($user, $brand, $assetIds, $directory, $bytes);
+        $fonts = $this->stageFonts($user, $brand, $fontIds, $directory, $bytes);
 
         return ['assets' => $assets, 'fonts' => $fonts, 'chartFiles' => $chartFiles];
     }
@@ -70,56 +73,74 @@ final class StudioRenderResources
     }
 
     /**
-     * Recursos del diseno incrustados como `data:` para el renderizador; `$bytes` acumula el tope de 64 MB compartido con las fuentes.
+     * Copia los recursos del diseño a la carpeta del trabajo; `$bytes` acumula el tope de 64 MB compartido con las fuentes.
      *
      * @param  array<string, true>  $assetIds
      * @return list<array<string, mixed>>
      */
-    private function inlineAssets(User $user, Brand $brand, array $assetIds, int &$bytes): array
+    private function stageAssets(User $user, Brand $brand, array $assetIds, string $directory, int &$bytes): array
     {
         $assets = [];
         foreach ($this->assets->many($user, $brand, array_keys($assetIds)) as $asset) {
-            $source = Storage::disk($asset->disk);
-            $size = $source->size($asset->path);
+            $size = Storage::disk($asset->disk)->size($asset->path);
             $bytes += $size;
             if ($bytes > 64000000) {
                 throw new StudioRenderFailure('Los recursos del trabajo superan 64 MB. Reduce su tamaño.');
             }
-            $content = $source->get($asset->path);
-            if (! is_string($content) || strlen($content) !== $size) {
+            $file = self::FOLDER.'/asset-'.$asset->uuid;
+            if (! $this->copy($asset->disk, $asset->path, $directory.'/'.$file, $size)) {
                 throw new StudioRenderFailure('No se pudo leer un recurso del diseño.');
             }
-            $assets[] = ['id' => $asset->uuid] + $asset->only(['kind', 'mime', 'width', 'height', 'duration']) + ['preview_url' => 'data:'.$asset->mime.';base64,'.base64_encode($content)];
+            $assets[] = ['id' => $asset->uuid] + $asset->only(['kind', 'mime', 'width', 'height', 'duration']) + ['file' => $file, 'bytes' => $size];
         }
 
         return $assets;
     }
 
     /**
-     * Fuentes privadas del diseno verificadas (tamano, firma WOFF2 y hash) e incrustadas; comparten el tope de bytes con los recursos.
+     * Copia las fuentes privadas del diseño y verifica la copia (tamaño, firma WOFF2 y hash); comparten el tope de bytes con los recursos.
      *
      * @param  list<string>  $fontIds
      * @return list<array<string, mixed>>
      */
-    private function inlineFonts(User $user, Brand $brand, array $fontIds, int &$bytes): array
+    private function stageFonts(User $user, Brand $brand, array $fontIds, string $directory, int &$bytes): array
     {
         $fonts = [];
         foreach ($this->fonts->many($user, $brand, $fontIds) as $font) {
-            $source = Storage::disk($font->disk);
-            $size = $source->size($font->path);
+            $size = Storage::disk($font->disk)->size($font->path);
             $bytes += $size;
             if ($size !== $font->size || $size > 8 * 1024 * 1024 || $bytes > 64000000) {
                 throw new StudioRenderFailure('Las fuentes o los recursos del trabajo superan su tamaño permitido.');
             }
-            $content = $source->get($font->path);
-            if (! is_string($content) || strlen($content) !== $size || substr($content, 0, 4) !== 'wOF2' || ! hash_equals($font->sha256, hash('sha256', $content))) {
+            $file = self::FOLDER.'/font-'.$font->uuid;
+            $path = Storage::disk('local')->path($directory.'/'.$file);
+            if (! $this->copy($font->disk, $font->path, $directory.'/'.$file, $size)
+                || file_get_contents($path, length: 4) !== 'wOF2' || ! hash_equals($font->sha256, hash_file('sha256', $path))) {
                 throw new StudioRenderFailure('No se pudo verificar una fuente privada del diseño.');
             }
             $metadata = $this->fonts->present($font);
-            $metadata['file_url'] = 'data:font/woff2;base64,'.base64_encode($content);
-            $fonts[] = $metadata;
+            unset($metadata['file_url']);
+            $fonts[] = $metadata + ['file' => $file, 'bytes' => $size];
         }
 
         return $fonts;
+    }
+
+    /** Copia por flujo, sin cargar el fichero en memoria. Falso si no se pudo leer entero. */
+    private function copy(string $disk, string $path, string $target, int $size): bool
+    {
+        $stream = Storage::disk($disk)->readStream($path);
+        if (! is_resource($stream)) {
+            return false;
+        }
+        try {
+            $local = Storage::disk('local');
+
+            return $local->writeStream($target, $stream) && $local->size($target) === $size;
+        } finally {
+            if (is_resource($stream)) {
+                fclose($stream);
+            }
+        }
     }
 }

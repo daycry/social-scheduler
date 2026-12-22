@@ -10,11 +10,10 @@ use App\Models\User;
 use App\Services\MediaListing;
 use App\Support\Ownership;
 use Closure;
-use Illuminate\Filesystem\AwsS3V3Adapter;
+use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -171,64 +170,13 @@ class StudioAssets
     }
 
     /** Same-origin private proxy works for local and R2 assets without exposing bucket credentials or relying on CORS. */
-    public function file(User $user, Brand $brand, string $uuid, ?string $range = null): StreamedResponse
+    public function file(User $user, Brand $brand, string $uuid, Request $request): StreamedResponse
     {
         $asset = $this->ownedByUuid($user, $brand, $uuid);
-        $disk = Storage::disk($asset->disk);
-        abort_unless($asset->path !== null && $disk->exists($asset->path), 404);
-        $size = (int) $disk->size($asset->path);
-        abort_unless($size > 0, 404);
-        $start = 0;
-        $end = $size - 1;
-        $headers = ['Content-Type' => $asset->mime, 'X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store', 'Accept-Ranges' => 'bytes'];
-        if ($range !== null) {
-            if (preg_match('/^bytes=(\d*)-(\d*)$/D', trim($range), $matches) !== 1 || ($matches[1] === '' && $matches[2] === '')) {
-                return response()->stream(static function (): void {}, 416, $headers + ['Content-Range' => 'bytes */'.$size]);
-            }
-            if ($matches[1] === '') {
-                $length = (int) $matches[2];
-                $start = max(0, $size - $length);
-                if ($length <= 0) {
-                    $start = $size;
-                }
-            } else {
-                $start = (int) $matches[1];
-                $end = $matches[2] === '' ? $end : min($end, (int) $matches[2]);
-            }
-            if ($start >= $size || $start > $end) {
-                return response()->stream(static function (): void {}, 416, $headers + ['Content-Range' => 'bytes */'.$size]);
-            }
-            $headers['Content-Range'] = "bytes $start-$end/$size";
-        }
-        if ($disk instanceof AwsS3V3Adapter && $range !== null) {
-            $result = $disk->getClient()->getObject(['Bucket' => config('filesystems.disks.'.$asset->disk.'.bucket'), 'Key' => $asset->path, 'Range' => "bytes=$start-$end"]);
-            $stream = $result['Body']->detach();
-        } else {
-            $stream = $disk->readStream($asset->path);
-            if (is_resource($stream) && $start > 0 && fseek($stream, $start) !== 0) {
-                fclose($stream);
-                abort(416, 'El almacenamiento no admite ese rango.');
-            }
-        }
-        abort_unless(is_resource($stream), 404);
-        $length = $end - $start + 1;
-        $headers['Content-Length'] = (string) $length;
+        abort_unless($asset->path !== null, 404);
 
-        return response()->stream(function () use ($stream, $length): void {
-            try {
-                $remaining = $length;
-                while ($remaining > 0 && ! feof($stream)) {
-                    $bytes = fread($stream, min(65536, $remaining));
-                    if ($bytes === false || $bytes === '') {
-                        break;
-                    }
-                    echo $bytes;
-                    $remaining -= strlen($bytes);
-                }
-            } finally {
-                fclose($stream);
-            }
-        }, $range === null ? 200 : 206, $headers);
+        // Cada subida estrena ruta: la ruta identifica el contenido.
+        return StudioFileResponse::make($request, $asset->disk, $asset->path, $asset->mime, hash('sha256', $asset->disk.'|'.$asset->path));
     }
 
     public function assertBrand(User $user, Brand $brand): void

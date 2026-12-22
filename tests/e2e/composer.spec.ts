@@ -856,7 +856,8 @@ test(
         await page.getByRole('button', { name: /^Instagram: e2e Instagram/ }).click();
         await guardarBorrador(page);
         await expect(page.getByRole('heading', { level: 1, name: /Editar publicación/ })).toBeVisible();
-        await settle(page);
+        // El estado de la IA llega después de navegar y cambia sus botones: se mide con ellos ya resueltos.
+        await expect(page.getByTestId('ai-adapt-run')).toHaveAttribute('aria-describedby', /./);
         await expectNoOverflow(page);
         await axeNow(page, 'editar publicación');
         expect(w.errors).toEqual([]);

@@ -41,7 +41,8 @@ test('an animation per object persists exactly and survives a later revision', f
     $created = $this->postJson($this->url, ['name' => 'Animado', 'document' => $doc])->assertCreated()->json('design');
     expect($created['document'])->toBe($doc);
     $this->patchJson('/studio/designs/'.$created['id'], ['name' => 'Animado', 'document' => $doc, 'revision' => 1])
-        ->assertOk()->assertJsonPath('design.document.pages.0.elements.0.animation', $animation);
+        ->assertOk();
+    $this->getJson('/studio/designs/'.$created['id'])->assertOk()->assertJsonPath('design.document.pages.0.elements.0.animation', $animation);
 });
 
 test('cropped phases preserve their original duration and signed anchoring delay', function (array $animation) {

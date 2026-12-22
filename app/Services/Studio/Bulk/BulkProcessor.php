@@ -204,7 +204,7 @@ final class BulkProcessor
     private function attempt(StudioBulkItem $item, callable $step): bool
     {
         try {
-            return DB::transaction($step);
+            return DB::transaction($step, attempts: 3);
         } catch (ValidationException|PostValidationException $e) {
             $this->fail($item, collect($e->errors())->flatten()->unique()->implode(' '));
         } catch (Throwable $e) {

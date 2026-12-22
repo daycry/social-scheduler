@@ -582,7 +582,7 @@ test('una imagen que pesa más de lo que admite la red se exporta una vez más c
     finishBulk($run);
 
     expect(DesignExport::query()->where('format', 'jpeg')->get()->map(fn (DesignExport $export) => $export->options['quality'])->sort()->values()->all())->toBe([0.7, 0.7, 0.7, 0.94, 0.94, 0.94])
-        ->and($run->items()->pluck('error', 'status')->all())->toBe($fits ? ['ready' => null] : ['failed' => 'La imagen pesa 12 MB y una foto de Facebook admite como maximo 10 MB.']);
+        ->and($run->items()->pluck('error', 'status')->all())->toBe($fits ? ['ready' => null] : ['failed' => 'La imagen pesa 12 MB y una foto de Facebook admite como máximo 10 MB.']);
     if (! $fits) {
         $this->postJson(route('studio.bulk.retry', $run))->assertOk();
         finishBulk($run);

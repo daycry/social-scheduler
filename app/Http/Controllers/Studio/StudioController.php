@@ -26,6 +26,7 @@ use App\Services\Studio\StudioAutomation;
 use App\Services\Studio\StudioAvControl;
 use App\Services\Studio\StudioBatchExport;
 use App\Services\Studio\StudioCollab;
+use App\Services\Studio\StudioDesignRemoval;
 use App\Services\Studio\StudioEditor;
 use App\Services\Studio\StudioExports;
 use App\Services\Studio\StudioFrames;
@@ -163,7 +164,7 @@ class StudioController extends Controller
         $role = $this->collab->role($request->user(), $design);
         $owner = $this->collab->authorize($request->user(), $design, 'view');
 
-        return $this->shared->asset($owner, $design, $role, $media, $request->header('Range'));
+        return $this->shared->asset($owner, $design, $role, $media, $request);
     }
 
     public function sharedFont(Request $request, Design $design, string $font): StreamedResponse
@@ -171,14 +172,14 @@ class StudioController extends Controller
         $role = $this->collab->role($request->user(), $design);
         $owner = $this->collab->authorize($request->user(), $design, 'view');
 
-        return $this->shared->font($owner, $design, $role, $font);
+        return $this->shared->font($owner, $design, $role, $font, $request);
     }
 
-    public function update(UpdateDesignRequest $request, Design $design): JsonResponse|RedirectResponse
+    public function update(UpdateDesignRequest $request, string $design): JsonResponse|RedirectResponse
     {
-        $design = $this->studio->update($request->user(), $design, $request->except('folder_id'));
+        $design = $this->studio->update($request->user(), $this->studio->forSaving($request->user(), $design), $request->except('folder_id'));
 
-        return $request->expectsJson() ? response()->json(['design' => $this->studio->present($request->user(), $design)])
+        return $request->expectsJson() ? response()->json(['design' => $this->studio->saved($design)])
             : redirect()->route('studio.designs.edit', $design)->with('success', 'Diseño guardado.');
     }
 
@@ -203,6 +204,13 @@ class StudioController extends Controller
 
         return $request->expectsJson() ? response()->json(['design' => $this->studio->present($request->user(), $restored)])
             : redirect()->route('studio.index', ['brand_id' => $design->brand?->uuid]);
+    }
+
+    public function forceDestroy(Request $request, Design $design, StudioDesignRemoval $removal): JsonResponse
+    {
+        $removal->forever($request->user(), $design);
+
+        return response()->json(['deleted' => true]);
     }
 
     public function releaseTemplate(Request $request, Design $design): JsonResponse
@@ -235,7 +243,7 @@ class StudioController extends Controller
 
     public function assetFile(Request $request, Brand $brand, string $media): StreamedResponse
     {
-        return $this->assets->file($request->user(), $brand, $media, $request->header('Range'));
+        return $this->assets->file($request->user(), $brand, $media, $request);
     }
 
     public function folders(Request $request, Brand $brand): JsonResponse

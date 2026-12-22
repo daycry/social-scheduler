@@ -128,7 +128,7 @@ test('los comentarios de una capa agrupada la nombran', async t => {
 });
 
 test('cada hilo conserva su propia respuesta y enviar una no vacía la otra', async t => {
-    const sent = Promise.withResolvers();
+    let sent = Promise.withResolvers();
     const calls = mockApi(t, {
         'studio.comments.index': { comments: [comment, { ...comment, id: 'c2', author_name: 'Berto' }] }, 'studio.shares.index': { shares: [] }, 'studio.links.index': { links: [] }, 'studio.versions.index': { versions: [] },
         'studio.comments.store': () => sent.promise,
@@ -151,4 +151,15 @@ test('cada hilo conserva su propia respuesta y enviar una no vacía la otra', as
     assert.equal(box('c2').value, 'Para Berto');
     await view.click(reply(0));
     assert.equal(box('c1').value, '');
+
+    // Lo que se escribe en el mismo hilo mientras se envía tampoco se pierde; si no se escribe nada, la caja se cierra.
+    await view.click(reply(1));
+    for (const [written, left] of [['Para Berto, y algo más', 'Para Berto, y algo más'], [null, undefined]]) {
+        sent = Promise.withResolvers();
+        await view.submit(box('c2').closest('form'));
+        if (written) await view.fill(box('c2'), written);
+        sent.resolve({});
+        await settle();
+        assert.equal(box('c2')?.value, left);
+    }
 });

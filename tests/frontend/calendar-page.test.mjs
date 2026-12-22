@@ -209,3 +209,46 @@ test('semana y mes colocan cada publicación en su celda, en orden, y con su pro
     assert.deepEqual(filled(month), [['Publicación número 1', 'Publicación número 2'], ['Publicación número 3']]);
     assert.equal(month.all('[data-testid="marketing-date"]').length, 2);
 });
+
+test('en la semana, arrastrar una tarjeta a otra franja la reprograma a esa hora', async t => {
+    const locked = post(3, { editable: false, can_publish_now: false });
+    const view = await open(t, 'week', [post(1), locked]);
+    const card = n => view.all('article').find(node => node.textContent.includes(`Publicación número ${n}`));
+    assert.equal(card(1).getAttribute('draggable'), 'true');
+    assert.equal(card(3).getAttribute('draggable'), 'false');
+    const own = card(1).parentElement;
+    const nextDay = own.nextElementSibling;
+
+    await event(card(3), 'dragstart');
+    await event(nextDay, 'drop');
+    await event(card(1), 'dragstart');
+    await event(own, 'drop');
+    assert.equal(view.requests.length, 0, 'ni una bloqueada ni la que vuelve a su sitio');
+
+    await event(card(1), 'dragstart');
+    await event(nextDay, 'drop');
+    assert.equal(view.requests.length, 1);
+    assert.equal(new URL(view.requests[0].url).pathname, `/posts.reschedule/${id(1)}`);
+    assert.deepEqual(view.requests[0].data, { scheduled_at: '2026-12-12T10:00' });
+});
+
+test('las acciones masivas llevan una clave que se repite solo al reenviar el mismo lote', async t => {
+    const sent = [];
+    t.mock.method(globalThis, 'fetch', async (url, init) => {
+        sent.push({ url, key: new Headers(init.headers).get('Idempotency-Key'), body: JSON.parse(init.body) });
+        if (sent.length === 1) throw new TypeError('Failed to fetch');
+        return Response.json({ ok: 1, failed: 0, results: [] });
+    });
+    const view = await open(t, 'list', [post(1)]);
+    await view.click('[aria-label="Seleccionar «Publicación número 1» (2026-12-11 10:00)"]');
+    const run = () => view.click('[data-testid="batch-run"]');
+    await run();
+    assert.match(view.find('[data-testid="batch-error"]').textContent, /No se pudo conectar/);
+    await run();
+    await view.fill('[data-testid="batch-days"]', '2');
+    await run();
+    assert.deepEqual(sent.map(request => request.body.shift_days), [1, 1, 2]);
+    assert.match(sent[0].key, /^web-.{8,}/);
+    assert.equal(sent[1].key, sent[0].key);
+    assert.notEqual(sent[2].key, sent[0].key);
+});

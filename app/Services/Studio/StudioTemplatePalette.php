@@ -130,14 +130,12 @@ final class StudioTemplatePalette
 
     public static function luminance(string $color): float
     {
-        $luminance = 0.0;
-        $rgb = self::channels($color);
-        foreach ([0.2126, 0.7152, 0.0722] as $index => $weight) {
-            $channel = $rgb[$index] / 255;
-            $luminance += $weight * ($channel <= 0.04045 ? $channel / 12.92 : (($channel + 0.055) / 1.055) ** 2.4);
-        }
+        // Corregir un diseño grande mide cientos de miles de contrastes: los 256 valores de un canal se calculan una vez.
+        static $linear = null;
+        $linear ??= array_map(fn (int $value): float => $value / 255 <= 0.04045 ? $value / 255 / 12.92 : (($value / 255 + 0.055) / 1.055) ** 2.4, range(0, 255));
+        $rgb = hexdec(substr(self::expanded($color), 0, 6));
 
-        return $luminance;
+        return 0.2126 * $linear[$rgb >> 16] + 0.7152 * $linear[$rgb >> 8 & 0xFF] + 0.0722 * $linear[$rgb & 0xFF];
     }
 
     private static function channels(string $color): array

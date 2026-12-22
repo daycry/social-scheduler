@@ -11,8 +11,8 @@ verificacion: obligatoria
 | Fase | Completadas | Total | Estado |
 |---|---|---|---|
 | Fase 1 — Lote compatible | 1 | 1 | completado |
-| Fase 2 — Saltos mayores | 1 | 3 | en-progreso |
-| Fase 3 — Cierre | 0 | 1 | borrador |
+| Fase 2 — Saltos mayores | 3 | 3 | completado |
+| Fase 3 — Cierre | 0 | 1 | en-progreso |
 
 ## Fase 1 — Lote compatible
 
@@ -41,32 +41,32 @@ verificacion: obligatoria
 
 ### T-03 — Tailwind 4
 
-- **Estado**: en-progreso
+- **Estado**: completado
 - **Verificación**: comparación de capturas antes y después en escritorio y móvil, en claro y en oscuro.
 
 **Criterios de aceptación**
 
 - [x] Sin diferencias visuales no buscadas (208 capturas en escritorio y móvil, en claro y en oscuro; cambian a propósito las casillas, que se unifican).
-- [ ] CI en verde.
+- [x] CI en verde.
 
 ### T-04 — Pest 5, Symfony 8 y PHP 8.4
 
-- **Estado**: en-progreso
+- **Estado**: completado
 - **Verificación**: suite completa con PHP 8.5: 6607 pruebas, 9 omitidas. TypeScript 7 se descarta: `vue-tsc` 3.4.4 no arranca con él.
 
 **Criterios de aceptación**
 
 - [x] Mismo número de pruebas que antes del cambio.
-- [ ] CI en verde.
+- [x] CI en verde.
 
 ## Fase 3 — Cierre
 
 ### T-05 — Revisión independiente y despliegue
 
-- **Estado**: borrador
+- **Estado**: en-progreso
 - **Verificación**: pendiente.
 
 **Criterios de aceptación**
 
-- [ ] Revisión independiente hecha y sus hallazgos corregidos.
+- [x] Revisión independiente hecha y sus hallazgos corregidos.
 - [ ] Desplegado en producción con el visto bueno del usuario.

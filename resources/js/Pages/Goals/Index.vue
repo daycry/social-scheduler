@@ -1,12 +1,12 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue';
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { computed, ref, watch } from 'vue';
+import { Head } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import BrandSwitch from '@/Components/BrandSwitch.vue';
 import EmptyState from '@/Components/EmptyState.vue';
 import Pagination from '@/Components/Pagination.vue';
 import { createDateFormatter } from '@/lib/format';
-import { useConfirm } from '@/Composables/useConfirm';
+import { useCrudForm } from '@/Composables/useCrudForm';
 
 /** @import { GoalInput, GoalView, GoalsPageProps } from '@/types/goals' */
 const props = defineProps({
@@ -19,24 +19,41 @@ const props = defineProps({
     limits: { type: /** @type {import('vue').PropType<GoalsPageProps['limits']>} */ (Object), required: true },
     pagination: { type: /** @type {import('vue').PropType<GoalsPageProps['pagination']>} */ (Object), required: true },
 });
-const ask = useConfirm();
-const editing = ref(/** @type {string | null} */ (null));
-const deleting = ref(/** @type {string | null} */ (null));
 const navigating = ref(false);
-const nameInput = ref(/** @type {HTMLInputElement | null} */ (null));
 const numbers = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 4 });
-/** @returns {GoalInput} */
-const defaults = () => ({
-    name: '',
-    kind: 'milestone',
-    metric: 'followers',
-    threshold: 1000,
-    social_account_id: null,
-    enabled: true,
-    mail_enabled: false,
+const { form, editing, busy, firstField, reset, edit, submit, remove } = useCrudForm({
+    /** @returns {GoalInput} */
+    defaults: () => ({
+        name: '',
+        kind: 'milestone',
+        metric: 'followers',
+        threshold: 1000,
+        social_account_id: null,
+        enabled: true,
+        mail_enabled: false,
+    }),
+    /** @param {GoalView} goal @returns {GoalInput} */
+    values: ({ name, kind, metric, threshold, social_account_id, enabled, mail_enabled }) => ({
+        name,
+        kind,
+        metric,
+        threshold,
+        social_account_id,
+        enabled,
+        mail_enabled,
+    }),
+    urls: {
+        store: () => route('brands.goals.store', props.brand?.id ?? ''),
+        update: (id) => route('goals.update', id),
+        destroy: (id) => route('goals.destroy', id),
+    },
+    removal: (goal) => ({
+        title: 'Eliminar objetivo',
+        message: `¿Eliminar «${goal.name}»?`,
+        confirmLabel: 'Eliminar objetivo',
+    }),
+    locked: navigating,
 });
-const form = useForm(defaults());
-const busy = computed(() => form.processing || navigating.value || deleting.value !== null);
 const integer = computed(
     () => form.kind === 'token_expiry' || (form.kind === 'milestone' && form.metric === 'followers'),
 );
@@ -79,66 +96,6 @@ watch(
     },
     { flush: 'sync' },
 );
-
-function reset() {
-    editing.value = null;
-    form.defaults(defaults());
-    form.reset();
-    form.clearErrors();
-}
-
-/** @param {GoalView} goal */
-async function edit(goal) {
-    if (busy.value) return;
-    if (form.isDirty && !(await ask('¿Descartar los cambios pendientes del formulario?'))) return;
-    const data = {
-        name: goal.name,
-        kind: goal.kind,
-        metric: goal.metric,
-        threshold: goal.threshold,
-        social_account_id: goal.social_account_id,
-        enabled: goal.enabled,
-        mail_enabled: goal.mail_enabled,
-    };
-    form.defaults(data);
-    form.reset();
-    form.clearErrors();
-    editing.value = goal.id;
-    await nextTick();
-    nameInput.value?.focus();
-}
-
-function submit() {
-    if (busy.value || !props.brand) return;
-    const options = { preserveScroll: true, onSuccess: reset };
-    if (editing.value !== null) form.put(route('goals.update', editing.value), options);
-    else form.post(route('brands.goals.store', props.brand.id), options);
-}
-
-/** @param {GoalView} goal */
-async function remove(goal) {
-    if (
-        busy.value ||
-        !(await ask({
-            title: 'Eliminar objetivo',
-            message: `¿Eliminar «${goal.name}»?`,
-            confirmLabel: 'Eliminar objetivo',
-        }))
-    )
-        return;
-    router.delete(route('goals.destroy', goal.id), {
-        preserveScroll: true,
-        onStart: () => {
-            deleting.value = goal.id;
-        },
-        onFinish: () => {
-            deleting.value = null;
-        },
-        onSuccess: () => {
-            if (editing.value === goal.id) reset();
-        },
-    });
-}
 </script>
 
 <template>
@@ -172,7 +129,7 @@ async function remove(goal) {
                         >
                         <input
                             id="goal-name"
-                            ref="nameInput"
+                            ref="firstField"
                             v-model="form.name"
                             :aria-invalid="form.errors.name ? 'true' : undefined"
                             :aria-describedby="form.errors.name ? 'goal-error-name' : undefined"

@@ -2,12 +2,9 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import FormField from '@/Components/FormField.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { useCrudForm } from '@/Composables/useCrudForm';
+import { Head } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
-
-import { useConfirm } from '@/Composables/useConfirm';
-
-const ask = useConfirm();
 
 /** Textos guardados (C-01a): fragmentos y grupos de hashtags por usuario; sin marca = «Todas las marcas». */
 const props = defineProps({
@@ -18,9 +15,18 @@ const props = defineProps({
 
 const search = ref('');
 const brandFilter = ref(''); // '' = todos · 'all' = solo «Todas las marcas» · id de marca
-const editing = ref(null);
 
-const form = useForm({ kind: 'fragmento', title: '', body: '', brand_id: '' });
+const { form, editing, busy, firstField, reset, edit, submit, remove } = useCrudForm({
+    defaults: () => ({ kind: 'fragmento', title: '', body: '', brand_id: '' }),
+    values: (t) => ({ kind: t.kind, title: t.title, body: t.body, brand_id: t.brand_id ?? '' }),
+    payload: (d) => ({ ...d, brand_id: d.brand_id === '' ? null : d.brand_id }),
+    urls: {
+        store: () => route('saved-texts.store'),
+        update: (id) => route('saved-texts.update', id),
+        destroy: (id) => route('saved-texts.destroy', id),
+    },
+    removal: (t) => ({ message: `¿Eliminar el texto «${t.title}»?`, confirmLabel: 'Eliminar texto' }),
+});
 
 const visible = computed(() => {
     const q = search.value.trim().toLowerCase();
@@ -30,32 +36,6 @@ const visible = computed(() => {
         return !q || t.title.toLowerCase().includes(q) || t.body.toLowerCase().includes(q);
     });
 });
-
-const reset = () => {
-    editing.value = null;
-    form.reset();
-    form.clearErrors();
-};
-
-const edit = (t) => {
-    editing.value = t.id;
-    form.kind = t.kind;
-    form.title = t.title;
-    form.body = t.body;
-    form.brand_id = t.brand_id ?? '';
-    form.clearErrors();
-};
-
-const submit = () => {
-    form.transform((d) => ({ ...d, brand_id: d.brand_id === '' ? null : d.brand_id }));
-    const opts = { preserveScroll: true, onSuccess: reset };
-    if (editing.value) form.put(route('saved-texts.update', editing.value), opts);
-    else form.post(route('saved-texts.store'), opts);
-};
-
-const remove = async (t) => {
-    if (await ask({ message: `¿Eliminar el texto «${t.title}»?`, confirmLabel: 'Eliminar texto' })) router.delete(route('saved-texts.destroy', t.id), { preserveScroll: true, onSuccess: () => editing.value === t.id && reset() });
-};
 </script>
 
 <template>
@@ -99,6 +79,7 @@ const remove = async (t) => {
                         <label class="block text-sm">
                             <span class="block text-xs font-medium text-foreground-muted">Título</span>
                             <input
+                                ref="firstField"
                                 v-bind="control"
                                 v-model="form.title"
                                 type="text"
@@ -123,11 +104,10 @@ const remove = async (t) => {
                     </label>
                 </FormField>
                 <div class="flex flex-wrap items-center gap-3">
-                    <PrimaryButton
-                        :disabled="form.processing"
-                        >{{ editing ? 'Guardar cambios' : 'Guardar texto' }}</PrimaryButton
+                    <PrimaryButton :disabled="busy">{{ editing ? 'Guardar cambios' : 'Guardar texto' }}</PrimaryButton>
+                    <button v-if="editing" type="button" class="btn btn-secondary" :disabled="busy" @click="reset"
+                        >Cancelar</button
                     >
-                    <button v-if="editing" type="button" class="btn btn-secondary" @click="reset">Cancelar</button>
                 </div>
             </form>
 
@@ -172,6 +152,7 @@ const remove = async (t) => {
                             <button
                                 type="button"
                                 class="btn btn-secondary"
+                                :disabled="busy"
                                 :aria-label="`Editar ${t.title}`"
                                 @click="edit(t)"
                                 >Editar</button
@@ -179,6 +160,7 @@ const remove = async (t) => {
                             <button
                                 type="button"
                                 class="text-xs font-medium text-danger underline"
+                                :disabled="busy"
                                 :aria-label="`Eliminar ${t.title}`"
                                 @click="remove(t)"
                                 >Eliminar</button

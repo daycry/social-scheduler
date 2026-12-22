@@ -87,6 +87,10 @@ Por debajo está `BaseDialog.vue`, que abre un diálogo nativo con el estado `op
 
 Para confirmar una acción destructiva, obtén la función de `useConfirm()` y espera su resultado antes de enviar la mutación. Captura antes de la confirmación los identificadores que dependan de las props de la vista, como la marca o el sitio activo. Usa una etiqueta que nombre la acción confirmada. Puedes pasar el mensaje directamente o configurar el título y las etiquetas. El diálogo común coloca el foco en la cancelación y resuelve en falso si la vista que abrió la confirmación se desmonta.
 
+## Formularios sobre una lista
+
+Las pantallas con un formulario que crea y edita los elementos de su propia lista (Objetivos, Webhooks, Textos guardados y Campañas) usan `useCrudForm()` de `Composables/useCrudForm.js`. Recibe los valores de un elemento nuevo, los de uno existente, las rutas y la pregunta de borrado, y devuelve el formulario y sus acciones. Abrir otro elemento con cambios sin guardar pregunta antes, el foco pasa al primer campo y, al guardar o al eliminar lo que se edita, el formulario queda listo para crear.
+
 ## Comprobación de tipos
 
 Ejecuta `npm run typecheck` después de instalar las dependencias de Composer y npm. `tsc` comprueba Playwright. `vue-tsc` comprueba los módulos de `tsconfig.frontend.json` y sus dependencias con `checkJs`. El alcance incluye utilidades HTTP, componentes comunes, navegación, las tres vistas de Analítica, Calendario, Inbox e Informes. Los contratos de las props compartidas y las respuestas JSON se definen en `resources/js/types`. Al cambiarlos, comprueba la forma que entrega el controlador o servicio de Laravel y sus casos con datos y sin ellos.

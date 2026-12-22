@@ -10,12 +10,13 @@ import BulkDataStep from '@/Components/Studio/Bulk/BulkDataStep.vue';
 import BulkMappingStep from '@/Components/Studio/Bulk/BulkMappingStep.vue';
 import BulkPublicationStep from '@/Components/Studio/Bulk/BulkPublicationStep.vue';
 import BulkReviewStep from '@/Components/Studio/Bulk/BulkReviewStep.vue';
+import { useConfirm } from '@/Composables/useConfirm';
 import { providePickerUploads } from '@/Composables/useResourceUploads';
 import { studioRequest } from '@/Studio/api';
 import { createChartResources } from '@/Studio/chart-resources';
 import {
-    buildTable, createSummary, emptyPublication, mappingPayload, mergeMapping, parseCells, publicationErrors, publicationPayload,
-    removeRow, requestFor, restoreDraft, setCells, stepOf, tableText, validationIssues,
+    buildTable, createSummary, emptyPublication, keepEdits, mappingPayload, mergeMapping, parseCells, publicationErrors, publicationPayload,
+    removeRow, requestFor, restoreDraft, setCells, stepOf, tableText, unsavedRows, validationIssues, withoutEdit,
 } from '@/Studio/bulk';
 import { bulkCreateProps } from './props';
 
@@ -23,11 +24,12 @@ const props = defineProps(bulkCreateProps);
 const STEPS = ['Datos', 'Qué cambia', 'Publicaciones', 'Revisión'];
 const storageKey = `studio-bulk:${props.design.id}`;
 const { uploading } = providePickerUploads();
+const ask = useConfirm();
 const chartResources = createChartResources({ brandId: props.brand.id });
 
 const restored = restoreDraft(sessionStorage.getItem(storageKey), props.slots, props.accounts);
-const blank = () => ({ step: 0, text: '', mapping: null, publication: emptyPublication(), name: `${props.design.name} (lote)`.slice(0, 255), images: {}, request: null });
-const draft = reactive(restored ?? blank());
+const blank = () => ({ step: 0, text: '', mapping: null, publication: emptyPublication(), name: `${props.design.name} (lote)`.slice(0, 255), images: {}, edits: {}, watermark: null, request: null });
+const draft = reactive({ ...blank(), ...restored });
 const recovered = ref(restored !== null);
 const preview = shallowRef(null);
 const issues = ref([]);
@@ -82,34 +84,50 @@ const back = (step) => {
     issues.value = [];
     void show(step);
 };
-const body = (step) => ({
-    source: { columns: table.value.columns, rows: table.value.rows },
+const retype = (text) => {
+    draft.text = text;
+    draft.edits = {}; // las filas pueden ser ya otras
+};
+const body = (step, { columns, rows } = table.value, watermark = draft.watermark) => ({
+    source: { columns, rows },
     name: draft.name,
+    ...(watermark === null ? {} : { watermark }),
     ...(step >= 1 ? { mapping: mappingPayload(draft.mapping) } : {}),
     ...(step >= 2 && draft.publication.enabled ? { publication: publicationPayload(draft.publication) } : {}),
 });
 
-/** Comprueba en el servidor lo elegido hasta este paso, sin crear nada. Devuelve null si hay algo que corregir antes de seguir. */
-const check = async (step) => {
+/** Pide la revisión de unos datos sin tocar lo que hay en pantalla. Devuelve null si se canceló. */
+const inspect = async (payload) => {
     checking?.abort();
     const request = new AbortController();
     checking = request;
     busy.value = 'check';
-    error.value = '';
-    issues.value = [];
     try {
-        const result = await studioRequest('POST', route('studio.bulk.preview', props.design.id), body(step), { signal: request.signal });
-        if (request.signal.aborted) return null;
-        issues.value = result.issues.filter(({ field }) => stepOf(field) <= step || step === 2);
-        return result;
+        const result = await studioRequest('POST', route('studio.bulk.preview', props.design.id), payload, { signal: request.signal });
+        return request.signal.aborted ? null : { result };
     } catch (failure) {
-        if (request.signal.aborted) return null;
-        issues.value = validationIssues(failure.data);
-        if (!issues.value.length) error.value = failure.message;
-        return null;
+        return request.signal.aborted ? null : { failure };
     } finally {
         if (checking === request) busy.value = '';
     }
+};
+/** Comprueba en el servidor lo elegido hasta este paso, sin crear nada. Devuelve null si hay algo que corregir antes de seguir. */
+const check = async (step) => {
+    error.value = '';
+    issues.value = [];
+    const answer = await inspect(body(step));
+    if (!answer) return null;
+    if (answer.failure) {
+        issues.value = validationIssues(answer.failure.data);
+        if (!issues.value.length) error.value = answer.failure.message;
+        return null;
+    }
+    issues.value = answer.result.issues.filter(({ field }) => stepOf(field) <= step || step === 2);
+    return answer.result;
+};
+const present = (result) => {
+    preview.value = result;
+    draft.edits = keepEdits(draft.edits, result.rows);
 };
 /** Lleva al primer paso con algo pendiente. Devuelve true si no hay nada que corregir antes de `step`. */
 const settled = (step) => {
@@ -140,27 +158,56 @@ const next = async () => {
             settled(3);
             return;
         }
-        preview.value = result;
+        present(result);
         if (settled(3)) await show(3);
     }
 };
 const review = async () => {
     const result = await check(2);
-    if (result) preview.value = result;
+    if (result) present(result);
     settled(3);
 };
-const applyTable = async (changed) => {
-    if (changed.rows.length === 0) {
-        error.value = 'La fila no se puede quedar vacía: es la única del lote.';
+/** Aplica un cambio de la revisión solo si el servidor lo comprueba: si no, la pantalla sigue como estaba y el motivo queda a la vista. */
+const change = async (position, changed, watermark = draft.watermark) => {
+    error.value = '';
+    const answer = await inspect(body(2, changed, watermark));
+    if (!answer) return;
+    if (answer.failure) {
+        error.value = `No se ha aplicado el cambio. ${validationIssues(answer.failure.data)[0]?.message ?? answer.failure.message}`;
         return;
     }
-    draft.text = tableText(changed);
-    await review();
+    if (position !== null) {
+        draft.edits = withoutEdit(draft.edits, position, changed.rows.length < table.value.rows.length);
+        draft.text = tableText(changed);
+    }
+    draft.watermark = watermark;
+    issues.value = answer.result.issues;
+    present(answer.result);
+    settled(3);
+};
+const fix = async (position) => {
+    const changed = setCells(table.value, position, draft.edits[position]);
+    if (changed.rows.length === 0) error.value = 'La fila no se puede quedar vacía: es la única del lote.';
+    else await change(position, changed);
+};
+const edit = (position, column, text) => {
+    draft.edits = { ...draft.edits, [position]: { ...draft.edits[position], [column]: text } };
 };
 
 const create = async () => {
     if (!canCreate.value) return;
-    const payload = { ...body(2), revision: preview.value.design.revision };
+    const unsaved = unsavedRows(draft.edits, table.value);
+    if (unsaved.length) {
+        const accepted = await ask({
+            title: 'Hay correcciones sin guardar',
+            message: `Lo que has escrito en ${unsaved.length === 1 ? 'la fila' : 'las filas'} ${unsaved.join(', ')} no se usará. Guárdalo antes de crear el lote o créalo sin esos cambios.`,
+            confirmLabel: 'Crear sin esos cambios',
+            cancelLabel: 'Volver a la revisión',
+        });
+        if (!accepted || !canCreate.value) return;
+    }
+    // Lo que se ha revisado, aunque el kit de la marca cambie entretanto.
+    const payload = { ...body(2, table.value, preview.value.watermark.applied), revision: preview.value.design.revision };
     draft.request = requestFor(draft.request, payload, () => crypto.randomUUID());
     busy.value = 'create';
     error.value = '';
@@ -277,13 +324,14 @@ onBeforeUnmount(() => {
 
                 <BulkDataStep
                     v-if="draft.step === 0"
-                    v-model:text="draft.text"
+                    :text="draft.text"
                     :table="table"
                     :error="dataError || stepIssues.map(({ message }) => message).join(' ')"
                     :slots="slots"
                     :limits="limits"
                     :images="draft.images"
                     :brand="brand"
+                    @update:text="retype"
                 />
                 <BulkMappingStep
                     v-else-if="draft.step === 1"
@@ -309,6 +357,7 @@ onBeforeUnmount(() => {
                         v-model:name="draft.name"
                         :preview="preview"
                         :table="table"
+                        :edits="draft.edits"
                         :image-columns="imageColumns"
                         :images="draft.images"
                         :fonts="fonts"
@@ -316,8 +365,10 @@ onBeforeUnmount(() => {
                         :brand="brand"
                         :with-drafts="draft.publication.enabled"
                         :busy="busy !== ''"
-                        @fix="(position, cells) => applyTable(setCells(table, position, cells))"
-                        @remove="applyTable(removeRow(table, $event))"
+                        @edit="edit"
+                        @fix="fix"
+                        @remove="change($event, removeRow(table, $event))"
+                        @watermark="change(null, table, $event)"
                         @picked="draft.images[$event.id] = $event.name"
                     />
                     <button v-else-if="!busy" type="button" class="btn-secondary" @click="review"

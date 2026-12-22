@@ -134,6 +134,67 @@ test.describe('Creación en lote', { tag: '@responsive' }, () => {
         await expectNoOverflow(page);
     });
 
+    test('la revisión avisa de los textos que no caben y de la marca de agua, y no pierde lo escrito al guardar otra fila', async ({ page }, info) => {
+        test.setTimeout(180_000);
+        const user = e2eUser(info.project.name);
+        const { brand, design } = seedDesign(user.email, `lote-revision-${stamp()}`);
+        artisan(
+            String.raw`$u = App\Models\User::where('email', ${q(user.email)})->firstOrFail(); $b = App\Models\Brand::withoutUserScope()->where('uuid', ${q(brand.id)})->firstOrFail(); ` +
+                String.raw`$logo = App\Models\MediaAsset::ownedBy($u)->where('original_name', 'pan.jpg')->latest('id')->firstOrFail()->uuid; ` +
+                String.raw`app(App\Services\Studio\StudioService::class)->updateKit($u, $b, ['logos' => [$logo], 'watermark' => ['enabled' => true, 'logo_id' => $logo]]);`,
+        );
+        await loginAs(page, user);
+        await page.goto(`/studio/designs/${design}/bulk`);
+        const long = 'Pan de masa madre con semillas de calabaza';
+        await page.getByTestId('bulk-table').fill(`Título\tPrecio\tFoto\n${long}\t1\tpan.jpg\n${`${long} `.repeat(4)}\t2\tpan.jpg\nUno\t3\tuno.jpg\nDos\t4\tdos.jpg`);
+        await next(page);
+        await step(page, 'Elige qué cambia en cada diseño');
+        await next(page);
+        await step(page, 'Publicaciones (opcional)');
+        await next(page);
+        await step(page, 'Revisa antes de crear');
+
+        await expect(page.getByTestId('bulk-problems')).toContainText('2 filas necesitan un cambio');
+        await expect(page.getByTestId('bulk-warnings')).toContainText('El texto no cabe en «Título».');
+        await expect(page.getByTestId('bulk-create')).toHaveText('Crear 2 diseños');
+        await expect(page.getByTestId('bulk-watermark')).toContainText(`Se añadirá la marca de agua de ${brand.name}`);
+        await expectNoOverflow(page);
+        await axeSeriousCritical(page, 'lote: avisos de la revisión');
+
+        const photo = (row: number) => page.getByTestId(`bulk-problem-${row}`).getByLabel(/^Foto/);
+        await photo(3).fill('leche.jpg');
+        await photo(4).fill('muestra.jpg');
+        // Si la comprobación falla, la pantalla sigue como estaba, con todo lo escrito.
+        await page.route('**/bulk/preview', (route) => route.abort());
+        await page.getByTestId('bulk-problem-3').getByRole('button', { name: 'Guardar corrección' }).click();
+        await expect(page.getByRole('alert').filter({ hasText: 'No se ha aplicado el cambio.' })).toBeVisible();
+        await expect(page.getByTestId('bulk-problems')).toContainText('2 filas necesitan un cambio');
+        await expect(photo(3)).toHaveValue('leche.jpg');
+        await page.unroute('**/bulk/preview');
+        await page.getByTestId('bulk-problem-3').getByRole('button', { name: 'Guardar corrección' }).click();
+        await expect(page.getByTestId('bulk-problem-3')).toHaveCount(0);
+        await expect(photo(4)).toHaveValue('muestra.jpg');
+        // Quitar una fila anterior cambia el número de las demás, no lo escrito en ellas.
+        await page.getByRole('button', { name: 'Quitar la fila 2' }).click();
+        await expect(page.getByTestId('bulk-warnings')).toHaveCount(0);
+        await expect(photo(3)).toHaveValue('muestra.jpg');
+
+        await page.getByTestId('bulk-create').click();
+        const confirm = page.getByTestId('confirm-dialog');
+        await expect(confirm).toContainText('Lo que has escrito en la fila 3 no se usará');
+        await confirm.getByRole('button', { name: 'Volver a la revisión' }).click();
+        await page.getByTestId('bulk-problem-3').getByRole('button', { name: 'Guardar corrección' }).click();
+        await expect(page.getByTestId('bulk-problems')).toHaveCount(0);
+        await page.getByLabel('Añadir la marca de agua a las imágenes').click();
+        await expect(page.getByTestId('bulk-watermark')).toContainText('Las imágenes saldrán sin marca de agua.');
+        await expect(page.getByLabel('Añadir la marca de agua a las imágenes')).not.toBeChecked();
+        await page.getByTestId('bulk-create').click();
+        await expect(page).toHaveURL(/\/studio\/bulk\/[a-f0-9-]{36}$/);
+
+        const run = JSON.parse(artisan(String.raw`$b = App\Models\Brand::withoutUserScope()->where('uuid', ${q(brand.id)})->firstOrFail(); $r = App\Models\Studio\StudioBulkRun::withoutUserScope()->where('brand_id', $b->id)->sole(); echo json_encode([$r->export['watermark'], $r->items()->pluck('status')]);`));
+        expect(run).toEqual([false, ['pending', 'pending', 'pending']]);
+    });
+
     test('todo el recorrido se hace con el teclado, y salir a medias pide confirmación', async ({ page }, info) => {
         test.setTimeout(120_000);
         const user = e2eUser(info.project.name);

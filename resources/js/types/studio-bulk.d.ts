@@ -54,6 +54,17 @@ export interface BulkProblem {
     message: string;
 }
 
+export interface BulkPreviewRow {
+    position: number;
+    name: string;
+    scheduled_at: string | null;
+    problems: BulkProblem[];
+    warnings: BulkProblem[];
+}
+
+// Correcciones escritas y sin guardar: texto por columna de cada fila, por su número.
+export type BulkEdits = Record<number, Record<string, string>>;
+
 export interface BulkIssue {
     field: string;
     message: string;
@@ -66,9 +77,10 @@ export interface BulkPreview {
     columns: string[];
     mapping: BulkMapping;
     issues: BulkIssue[];
-    rows: { position: number; name: string; scheduled_at: string | null; problems: BulkProblem[] }[];
+    rows: BulkPreviewRow[];
     summary: { total: number; ready: number; with_problems: number };
     format: 'png' | 'jpeg' | 'webp';
+    watermark: { available: boolean; applied: boolean };
     previews: { position: number; name: string; document: Record<string, unknown> }[];
     assets: Record<string, unknown>[];
 }
@@ -81,6 +93,8 @@ export interface BulkDraft {
     publication: BulkPublicationState;
     name: string;
     images: Record<string, string>;
+    edits: BulkEdits;
+    watermark: boolean | null; // null: lo que diga el kit de la marca
     request: { key: string; body: string } | null;
 }
 

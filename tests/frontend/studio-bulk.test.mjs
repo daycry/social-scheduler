@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-    buildTable, correction, createSummary, decodeTableFile, detectDelimiter, emptyPublication, mappingPayload, mergeMapping, parseCells,
-    publicationErrors, publicationPayload, removeRow, requestFor, restoreDraft, runProgress, setCells, stepOf, tableText, usedColumns, validationIssues,
+    buildTable, correction, createSummary, decodeTableFile, detectDelimiter, emptyPublication, keepEdits, mappingPayload, mergeMapping, parseCells,
+    publicationErrors, publicationPayload, removeRow, requestFor, restoreDraft, runProgress, setCells, stepOf, tableText, unsavedRows, usedColumns, withoutEdit, validationIssues,
 } from '../../resources/js/Studio/bulk.js';
 
 const limits = { rows: 100, columns: 30 };
@@ -137,4 +137,36 @@ test('al recargar se recupera el trabajo sin huecos ni cuentas que ya no existen
     assert.deepEqual(Object.keys(draft.publication.targets), ['a']);
     assert.equal(draft.request.key, 'k');
     assert.equal(restoreDraft(JSON.stringify({ step: 0, text: ' ', mapping: null, publication }), [], []), null);
+});
+
+test('unas pulgadas en la cabecera no esconden los separadores que las siguen', () => {
+    assert.equal(detectDelimiter('Tamaño 5"\tTexto\n1\t2'), '\t');
+    assert.equal(detectDelimiter('Medida 5";Precio, IVA;Foto'), ';');
+    assert.equal(detectDelimiter('"Dice ""a;b;c""",Precio'), ',');
+    assert.deepEqual(table('Tamaño 5"\tTexto\n1\t2'), { columns: ['Tamaño 5"', 'Texto'], rows: [['1', '2']], skipped: 0 });
+});
+
+test('la línea «sep=» de Excel fija el separador y no es una fila', () => {
+    assert.deepEqual(table('sep=;\r\nA, con coma;B\r\n1;2'), { columns: ['A, con coma', 'B'], rows: [['1', '2']], skipped: 0 });
+    assert.deepEqual(table('\uFEFFSEP=|\nA|B\n1|2').columns, ['A', 'B']);
+    assert.deepEqual(table('sep=\tA\n1\t2').columns, ['sep=', 'A']);
+});
+
+test('guardar o quitar una fila conserva lo escrito en las demás, también cuando cambian de número', () => {
+    const edits = { 1: { a: 'uno' }, 3: { a: 'tres', b: 'x' }, 4: { a: 'cuatro' } };
+    assert.deepEqual(withoutEdit(edits, 3, false), { 1: { a: 'uno' }, 4: { a: 'cuatro' } });
+    assert.deepEqual(withoutEdit(edits, 3, true), { 1: { a: 'uno' }, 3: { a: 'cuatro' } });
+    assert.deepEqual(withoutEdit(edits, 2, true), { 1: { a: 'uno' }, 2: { a: 'tres', b: 'x' }, 3: { a: 'cuatro' } });
+});
+
+test('solo cuenta como sin guardar lo que se ve y es distinto de la tabla', () => {
+    const source = table('a\tb\n1\t2\n3\t4\n5\t6');
+    const problem = (column) => ({ code: 'x', column, message: '' });
+    const rows = [
+        { position: 1, problems: [problem('a')], warnings: [] },
+        { position: 2, problems: [], warnings: [problem('b')] },
+        { position: 3, problems: [], warnings: [] },
+    ];
+    assert.deepEqual(keepEdits({ 1: { a: 'x', b: 'y' }, 2: { b: 'z' }, 3: { a: 'w' } }, rows), { 1: { a: 'x' }, 2: { b: 'z' } });
+    assert.deepEqual(unsavedRows({ 1: { a: '1 ' }, 2: { b: 'z' } }, source), [2]);
 });

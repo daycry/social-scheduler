@@ -1,4 +1,4 @@
-/** @import { BulkCorrection, BulkDraft, BulkMapping, BulkPublicationState, BulkRunItem, BulkRunSummary, BulkSchedule, BulkTable } from '@/types/studio-bulk' */
+/** @import { BulkCorrection, BulkDraft, BulkEdits, BulkMapping, BulkPreviewRow, BulkPublicationState, BulkRunItem, BulkRunSummary, BulkSchedule, BulkTable } from '@/types/studio-bulk' */
 
 /** Más que de sobra para cien filas de texto; un archivo mayor suele ser otro (un vídeo, un Excel con fotos). */
 export const MAX_TABLE_BYTES = 2_000_000;
@@ -35,10 +35,19 @@ export function decodeTableFile(buffer) {
 export function detectDelimiter(text) {
     const counts = { '\t': 0, ';': 0, ',': 0 };
     let quoted = false;
-    for (const char of text) {
-        if (char === '"') quoted = !quoted;
-        else if (!quoted && char === '\n') break;
-        else if (!quoted && char in counts) counts[/** @type {keyof typeof counts} */ (char)]++;
+    let cell = '';
+    for (let i = 0; i < text.length; i++) {
+        const char = text[i];
+        if (quoted) {
+            if (char !== '"') continue;
+            if (text[i + 1] === '"') i++;
+            else quoted = false;
+        } else if (char === '\n') break;
+        else if (char in counts) {
+            counts[/** @type {keyof typeof counts} */ (char)]++;
+            cell = '';
+        } else if (char === '"' && cell.trim() === '') quoted = true;
+        else cell += char;
     }
     if (counts['\t']) return '\t';
     if (!counts[';'] && !counts[',']) return null;
@@ -51,8 +60,11 @@ export function detectDelimiter(text) {
  * @returns {string[][]}
  */
 export function parseCells(text) {
-    const source = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
-    const delimiter = detectDelimiter(source);
+    const content = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+    // Excel guarda a veces el separador en una primera línea «sep=;», que no es una fila.
+    const declared = content.match(/^sep=([^\n])\n/i);
+    const source = declared ? content.slice(declared[0].length) : content;
+    const delimiter = declared ? declared[1] : detectDelimiter(source);
     /** @type {string[][]} */
     const rows = [];
     /** @type {string[]} */
@@ -137,6 +149,33 @@ export const tableText = ({ columns, rows }) =>
 
 /** @param {BulkTable} table @param {number} position @returns {BulkTable} */
 export const removeRow = (table, position) => ({ ...table, rows: table.rows.filter((_, index) => index !== position - 1) });
+
+/** Columnas que se pueden corregir de una fila: las de sus problemas y sus avisos. @param {Pick<BulkPreviewRow, 'problems' | 'warnings'>} row */
+export const fixableColumns = ({ problems, warnings }) => [...new Set([...problems, ...warnings].flatMap(({ column }) => column ?? []))];
+
+/**
+ * Lo escrito sin la fila que se acaba de guardar o quitar. Si salió de la tabla, las siguientes cambian de número.
+ * @param {BulkEdits} edits @param {number} position @param {boolean} removed
+ * @returns {BulkEdits}
+ */
+export const withoutEdit = (edits, position, removed) =>
+    Object.fromEntries(Object.entries(edits).filter(([row]) => Number(row) !== position).map(([row, cells]) => [removed && Number(row) > position ? Number(row) - 1 : row, cells]));
+
+/**
+ * Lo escrito en las celdas que la revisión sigue enseñando.
+ * @param {BulkEdits} edits @param {Pick<BulkPreviewRow, 'position' | 'problems' | 'warnings'>[]} rows
+ * @returns {BulkEdits}
+ */
+export const keepEdits = (edits, rows) =>
+    Object.fromEntries(
+        rows
+            .map((row) => /** @type {const} */ ([row.position, Object.fromEntries(Object.entries(edits[row.position] ?? {}).filter(([column]) => fixableColumns(row).includes(column)))]))
+            .filter(([, cells]) => Object.keys(cells).length),
+    );
+
+/** Filas con algo escrito distinto de lo que hay en la tabla. @param {BulkEdits} edits @param {BulkTable} table */
+export const unsavedRows = (edits, { columns, rows }) =>
+    Object.keys(edits).map(Number).filter((position) => Object.entries(edits[position]).some(([column, text]) => text.trim() !== rows[position - 1][columns.indexOf(column)]));
 
 /** @returns {BulkPublicationState} */
 export const emptyPublication = () => ({

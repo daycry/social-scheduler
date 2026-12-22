@@ -1,15 +1,16 @@
 <script setup>
-import { computed, reactive, watch } from 'vue';
+import { computed } from 'vue';
 import DocumentPreview from '@/Components/Studio/DocumentPreview.vue';
-import BulkCellField from './BulkCellField.vue';
+import BulkRowFix from './BulkRowFix.vue';
 import { createDateFormatter } from '@/lib/format';
 import { plural } from '@/Studio/bulk';
 
-/** Paso 4: las tres primeras filas dibujadas de verdad y los problemas de cada fila, con su corrección al lado. */
+/** Paso 4: las tres primeras filas dibujadas de verdad y los problemas y avisos de cada fila, con su corrección al lado. */
 const name = defineModel('name', { type: String, required: true });
 const props = defineProps({
     preview: { type: Object, required: true },
     table: { type: Object, required: true },
+    edits: { type: Object, required: true },
     imageColumns: { type: Array, required: true },
     images: { type: Object, required: true },
     fonts: { type: Array, required: true },
@@ -18,27 +19,20 @@ const props = defineProps({
     withDrafts: Boolean,
     busy: Boolean,
 });
-const emit = defineEmits(['fix', 'remove', 'picked']);
+const emit = defineEmits(['edit', 'fix', 'remove', 'watermark', 'picked']);
 const date = computed(() => createDateFormatter(props.brand.timezone, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }, 'Sin fecha'));
-const problems = computed(() =>
-    props.preview.rows
-        .filter((row) => row.problems.length)
-        .map((row) => ({ ...row, columns: [...new Set(row.problems.map(({ column }) => column).filter((column) => column !== null))] })),
+const groups = computed(() =>
+    [
+        { key: 'problems', title: (count) => `${plural(count, 'fila necesita', 'filas necesitan')} un cambio`, help: '', rows: props.preview.rows.filter((row) => row.problems.length) },
+        {
+            key: 'warnings',
+            title: (count) => plural(count, 'fila con un aviso', 'filas con un aviso'),
+            help: 'Se crearán igual, con la letra más pequeña. Acorta el texto si quieres que quepa.',
+            rows: props.preview.rows.filter((row) => !row.problems.length && row.warnings.length),
+        },
+    ].filter(({ rows }) => rows.length),
 );
 const ready = computed(() => props.preview.rows.filter((row) => !row.problems.length));
-
-// Lo escrito en cada celda hasta que se guarda. Cada revisión nueva parte de la tabla ya corregida.
-const edits = reactive({});
-const cell = (position, column) => props.table.rows[position - 1][props.table.columns.indexOf(column)];
-watch(
-    problems,
-    (rows) => {
-        for (const position of Object.keys(edits)) delete edits[position];
-        for (const { position, columns } of rows) edits[position] = Object.fromEntries(columns.map((column) => [column, cell(position, column)]));
-    },
-    { immediate: true },
-);
-const changed = ({ position, columns }) => columns.some((column) => edits[position][column] !== cell(position, column));
 </script>
 
 <template>
@@ -77,63 +71,49 @@ const changed = ({ position, columns }) => columns.some((column) => edits[positi
             >
         </section>
 
-        <section v-if="problems.length" aria-labelledby="bulk-problems-title" data-testid="bulk-problems">
-            <h3 id="bulk-problems-title" class="text-sm font-semibold text-foreground-strong"
-                >{{ plural(problems.length, 'fila necesita', 'filas necesitan') }} un cambio</h3
+        <section v-if="preview.watermark.available" aria-labelledby="bulk-watermark-title" data-testid="bulk-watermark">
+            <h3 id="bulk-watermark-title" class="text-sm font-semibold text-foreground-strong">Marca de agua</h3>
+            <label class="mt-2 flex items-center gap-2 text-sm"
+                ><input
+                    type="checkbox"
+                    :checked="preview.watermark.applied"
+                    :disabled="busy"
+                    aria-describedby="bulk-watermark-help"
+                    @click.prevent="emit('watermark', !preview.watermark.applied)"
+                />Añadir la marca de agua a las imágenes</label
             >
+            <p id="bulk-watermark-help" class="mt-1 break-words text-sm text-foreground-muted">{{
+                preview.watermark.applied ? `Se añadirá la marca de agua de ${brand.name}. No se ve en estas vistas previas.` : 'Las imágenes saldrán sin marca de agua.'
+            }}</p>
+        </section>
+
+        <section
+            v-for="group in groups"
+            :key="group.key"
+            :aria-labelledby="`bulk-${group.key}-title`"
+            :data-testid="`bulk-${group.key}`"
+        >
+            <h3 :id="`bulk-${group.key}-title`" class="text-sm font-semibold text-foreground-strong">{{
+                group.title(group.rows.length)
+            }}</h3>
+            <p v-if="group.help" class="mt-1 text-sm text-foreground-muted">{{ group.help }}</p>
             <ul class="mt-3 space-y-3">
-                <li
-                    v-for="row in problems"
+                <BulkRowFix
+                    v-for="row in group.rows"
                     :key="row.position"
-                    class="rounded-xl border border-warning-border bg-warning-soft p-4"
-                    :data-testid="`bulk-problem-${row.position}`"
-                >
-                    <form
-                        class="space-y-3"
-                        :aria-label="`Corregir la fila ${row.position}`"
-                        @submit.prevent="emit('fix', row.position, { ...edits[row.position] })"
-                    >
-                        <div class="text-sm text-warning-ink">
-                            <p class="break-words font-medium">Fila {{ row.position }} · {{ row.name }}</p>
-                            <ul class="mt-1 list-disc space-y-0.5 pl-5">
-                                <li v-for="problem in row.problems" :key="problem.message" class="break-words">{{
-                                    problem.message
-                                }}</li>
-                            </ul>
-                        </div>
-                        <div v-if="edits[row.position]" class="grid gap-3 sm:grid-cols-2">
-                            <BulkCellField
-                                v-for="column in row.columns"
-                                :key="column"
-                                v-model="edits[row.position][column]"
-                                :label="column"
-                                :context="`fila ${row.position}`"
-                                :image="imageColumns.includes(column)"
-                                :brand-id="brand.id"
-                                :images="images"
-                                @picked="emit('picked', $event)"
-                            />
-                        </div>
-                        <div class="flex flex-wrap gap-2">
-                            <button
-                                v-if="row.columns.length"
-                                type="submit"
-                                class="btn-secondary"
-                                :disabled="busy || !edits[row.position] || !changed(row)"
-                                >Guardar corrección</button
-                            >
-                            <button
-                                v-if="preview.rows.length > 1"
-                                type="button"
-                                class="btn-danger-outline"
-                                :disabled="busy"
-                                :aria-label="`Quitar la fila ${row.position}`"
-                                @click="emit('remove', row.position)"
-                                >Quitar fila</button
-                            >
-                        </div>
-                    </form>
-                </li>
+                    :row="row"
+                    :table="table"
+                    :edits="edits"
+                    :image-columns="imageColumns"
+                    :images="images"
+                    :brand-id="brand.id"
+                    :removable="preview.rows.length > 1"
+                    :busy="busy"
+                    @edit="(column, text) => emit('edit', row.position, column, text)"
+                    @fix="emit('fix', row.position)"
+                    @remove="emit('remove', row.position)"
+                    @picked="emit('picked', $event)"
+                />
             </ul>
         </section>
 

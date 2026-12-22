@@ -84,10 +84,12 @@ test('un autoguardado del editor no pisa un cambio de carpeta ni falla con una c
     $this->patchJson(route('studio.designs.move', $this->design->uuid), ['folder_id' => $this->folderB->uuid])->assertOk();
     $payload = ['name' => 'Diseño', 'document' => StudioDocument::blank(), 'revision' => 1, 'folder_id' => $this->folderA->uuid, 'autosave' => true];
 
-    $this->patchJson(route('studio.designs.update', $this->design->uuid), $payload)->assertOk()->assertJsonPath('design.folder_id', $this->folderB->uuid);
+    $this->patchJson(route('studio.designs.update', $this->design->uuid), $payload)->assertOk();
+    expect($this->design->fresh()->folder_id)->toBe($this->folderB->id);
 
     $this->deleteJson(route('studio.folders.destroy', $this->folderB->uuid))->assertOk();
-    $this->patchJson(route('studio.designs.update', $this->design->uuid), ['revision' => 2, 'folder_id' => $this->folderB->uuid] + $payload)->assertOk()->assertJsonPath('design.folder_id', null);
+    $this->patchJson(route('studio.designs.update', $this->design->uuid), ['revision' => 2, 'folder_id' => $this->folderB->uuid] + $payload)->assertOk();
+    expect($this->design->fresh()->folder_id)->toBeNull();
 });
 
 test('API: renombrar, mover y borrar respetan abilities y propietario', function () {
@@ -135,9 +137,10 @@ test('guardar el diseño (con o sin autoguardado, con la carpeta vieja, borrada 
     $this->patchJson(route('studio.designs.move', $this->design->uuid), ['folder_id' => $this->folderB->uuid])->assertOk();
     $save = fn (int $revision, mixed $folder, bool $autosave) => $this->patchJson(route('studio.designs.update', $this->design->uuid), ['name' => 'Diseño', 'document' => StudioDocument::blank(), 'revision' => $revision, 'folder_id' => $folder, 'autosave' => $autosave]);
 
-    $save(1, $this->folderA->uuid, false)->assertOk()->assertJsonPath('design.folder_id', $this->folderB->uuid); // guardado manual con la carpeta vieja
+    $save(1, $this->folderA->uuid, false)->assertOk(); // guardado manual con la carpeta vieja
+    expect($this->design->fresh()->folder_id)->toBe($this->folderB->id);
     $this->deleteJson(route('studio.folders.destroy', $this->folderB->uuid))->assertOk();
-    $save(2, $this->folderB->uuid, false)->assertOk()->assertJsonPath('design.folder_id', null); // carpeta ya borrada: ni bloquea ni la restaura
-    $save(3, $this->foreignFolder->uuid, false)->assertOk()->assertJsonPath('design.folder_id', null); // ni siquiera una ajena
-    expect($this->design->fresh()->revision)->toBe(4);
+    $save(2, $this->folderB->uuid, false)->assertOk(); // carpeta ya borrada: ni bloquea ni la restaura
+    $save(3, $this->foreignFolder->uuid, false)->assertOk(); // ni siquiera una ajena
+    expect($this->design->fresh()->only(['revision', 'folder_id']))->toBe(['revision' => 4, 'folder_id' => null]);
 });

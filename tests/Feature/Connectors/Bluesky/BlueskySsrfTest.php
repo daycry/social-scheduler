@@ -107,7 +107,7 @@ test('una redireccion (302 a la metadata) no se sigue: error sin tocar el destin
     ]);
 
     expect(fn () => $this->client->createSession('https://pds.example.com', BlueskyFake::DID, 'p'))
-        ->toThrow(BlueskyException::class, 'redireccion');
+        ->toThrow(BlueskyException::class, 'redirección');
     Http::assertSentCount(1);
     Http::assertNotSent(fn ($r) => str_contains($r->url(), '169.254'));
 });
@@ -116,7 +116,7 @@ test('los hosts fijos (AppView, video, entryway) han de estar en la lista de per
     config(["social.bluesky.$key" => 'https://evil.example.com']);
     Http::fake();
 
-    expect(fn () => $this->client->{$method}())->toThrow(BlueskyException::class, 'no esta permitido');
+    expect(fn () => $this->client->{$method}())->toThrow(BlueskyException::class, 'no está permitido');
     Http::assertNothingSent();
 })->with([['appview', 'appview'], ['video_service', 'videoService']]);
 
@@ -244,7 +244,7 @@ test('manejador real: la peticion llega por la IP fijada (CURLOPT_RESOLVE) y un 
     expect($session['did'])->toBe(BlueskyFake::DID);
 
     expect(fn () => $this->client->getRecord('https://pds.example.com', BlueskyFake::DID, 'app.bsky.feed.post', 'rk'))
-        ->toThrow(BlueskyException::class, 'redireccion');
+        ->toThrow(BlueskyException::class, 'redirección');
 
     // Se hizo la peticion inicial, pero NO la del `Location`.
     expect(bskyLoopbackHits())->toBe(['/xrpc/com.atproto.server.createSession', '/xrpc/com.atproto.repo.getRecord']);

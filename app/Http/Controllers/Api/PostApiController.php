@@ -81,7 +81,7 @@ class PostApiController extends ApiController
         return $this->respond($request, 'cancel_post', 'post', $post->id, function () use ($request, $post) {
             // Cancelar solo tiene sentido con algo programado: un borrador (ya cancelado) no admite la operacion.
             if ($post->status === PostStatus::Draft) {
-                throw new PostStateConflict('La publicacion ya es un borrador: no hay programacion que cancelar.');
+                throw new PostStateConflict('La publicación ya es un borrador: no hay programación que cancelar.');
             }
 
             return $this->presenter->present($this->posts->unschedule($request->user(), $post));

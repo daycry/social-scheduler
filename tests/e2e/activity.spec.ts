@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
-    artisan, axeSeriousCritical, cleanComposerBrands, e2eUser, expectNoOverflow,
+    artisan, axeSeriousCritical, cleanComposerBrands, confirmPassword, e2eUser, expectNoOverflow,
     loginAs, READONLY, seedComposerBrand, settle, stamp, watch,
 } from './helpers';
 
@@ -15,6 +15,7 @@ test('E2E-15 · Actividad: acciones reales, filtros, paginación y aislamiento',
 
     try {
         await loginAs(page, user);
+        await confirmPassword(page, user.password);
         await page.goto('/api-keys');
         const keyName = `e2e-activity-${stamp()}`;
         await page.getByLabel(/Nombre \(p\. ej\./).fill(keyName);

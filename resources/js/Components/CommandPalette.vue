@@ -26,7 +26,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
  * y se filtran al instante; el contenido del usuario llega del servidor (`search`) con debounce y cancelación, ya acotado a lo que puede ver.
  * Todo se pinta como texto con `{{ }}`: nada de HTML del servidor.
  *
- * Los atajos se registran en GlobalActions. La navegación usa el router y pasa por UnsavedGuard en el compositor.
+ * Los atajos se registran en GlobalActions. La navegación usa el router y pasa por UnsavedGuard en los editores.
  */
 defineProps({
     /** Botón para cabeceras claras (el compositor); por defecto, para la cabecera oscura del shell. */
@@ -152,7 +152,7 @@ onBeforeUnmount(() => search.close());
         role="dialog"
         close-on-backdrop
         :return-focus-to="returnTo"
-        class="dialog-panel max-w-2xl max-sm:my-0 max-sm:h-dvh max-sm:max-h-none max-sm:w-screen max-sm:max-w-none max-sm:rounded-none sm:mt-20"
+        class="mx-auto my-6 max-h-[calc(100dvh_-_3rem)] w-[calc(100vw_-_2rem)] max-w-2xl overflow-y-auto rounded-lg border-0 p-0 shadow-xl max-sm:my-0 max-sm:h-dvh max-sm:max-h-none max-sm:w-screen max-sm:max-w-none max-sm:rounded-none sm:mt-20"
         aria-labelledby="command-palette-title"
         aria-describedby="command-palette-hint"
         @close="close"

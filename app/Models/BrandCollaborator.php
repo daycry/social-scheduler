@@ -22,9 +22,15 @@ class BrandCollaborator extends Model
 
     protected $guarded = ['id'];
 
+    /** Permisos en vigor: solo cuentan los de invitados que han demostrado que su correo es suyo. */
+    public function scopeInForce(Builder $query): Builder
+    {
+        return $query->whereHas('guest', fn (Builder $guest) => $guest->whereNotNull('email_verified_at'));
+    }
+
     public function scopeApproverFor(Builder $query, int $userId): Builder
     {
-        return $query->where('user_id', $userId)->where('role', self::ROLE_APPROVER);
+        return $query->inForce()->where('user_id', $userId)->where('role', self::ROLE_APPROVER);
     }
 
     public function guest(): BelongsTo

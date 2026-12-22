@@ -40,7 +40,7 @@ class BlueskyClient
         } elseif (preg_match('/^did:plc:[A-Za-z0-9]+$/', $did)) {
             $url = $this->hosts()->fixed(rtrim((string) config('social.bluesky.plc_directory'), '/')).'/'.$did;
         } else {
-            throw new BlueskyException('Ese identificador de Bluesky no es valido.', 'InvalidDid', 400);
+            throw new BlueskyException('Ese identificador de Bluesky no es válido.', 'InvalidDid', 400);
         }
 
         $doc = $this->send($url, fn (PendingRequest $http, string $u) => $http->get($u));
@@ -113,7 +113,7 @@ class BlueskyClient
         $data = $this->send(rtrim($pds, '/').'/xrpc/com.atproto.repo.uploadBlob', fn (PendingRequest $http, string $u) => $http->withToken($token)->withBody($bytes, $mime)->post($u));
         $blob = $data['blob'] ?? null;
 
-        return is_array($blob) ? $blob : throw new BlueskyException('Bluesky no devolvio el blob subido.', 'InvalidBlob', 502);
+        return is_array($blob) ? $blob : throw new BlueskyException('Bluesky no devolvió el blob subido.', 'InvalidBlob', 502);
     }
 
     /**
@@ -166,7 +166,7 @@ class BlueskyClient
         $data = $this->get($pds, 'com.atproto.server.getServiceAuth', ['aud' => $aud, 'lxm' => $lxm, 'exp' => time() + $expiresIn], $token);
         $service = (string) ($data['token'] ?? '');
 
-        return $service !== '' ? $service : throw new BlueskyException('Bluesky no devolvio el token de servicio.', 'InvalidServiceAuth', 502);
+        return $service !== '' ? $service : throw new BlueskyException('Bluesky no devolvió el token de servicio.', 'InvalidServiceAuth', 502);
     }
 
     /** @return array<string, mixed> canUpload, remainingDailyVideos, remainingDailyBytes, message, error */
@@ -222,7 +222,7 @@ class BlueskyClient
         $path = (string) parse_url($url, PHP_URL_PATH);
 
         if (($path !== '' && $path !== '/') || parse_url($url, PHP_URL_QUERY) !== null || parse_url($url, PHP_URL_FRAGMENT) !== null) {
-            throw new BlueskyException('El servidor de esa cuenta de Bluesky no es valido.', 'PdsInvalid', 400);
+            throw new BlueskyException('El servidor de esa cuenta de Bluesky no es válido.', 'PdsInvalid', 400);
         }
 
         return 'https://'.$v->host;
@@ -253,7 +253,7 @@ class BlueskyClient
         }
 
         if ($response->status() >= 300 && $response->status() < 400) {
-            throw new BlueskyException('Bluesky respondio con una redireccion que no se admite.', 'RedirectBlocked', 400);
+            throw new BlueskyException('Bluesky respondió con una redirección que no se admite.', 'RedirectBlocked', 400);
         }
 
         $json = $response->json();
@@ -265,7 +265,7 @@ class BlueskyClient
             // El mensaje lo escribe el servidor remoto: se limpia (sin control ni saltos) y se acota; un cuerpo que no sea JSON nunca se devuelve.
             $message = is_string($json['message'] ?? null) ? trim((string) preg_replace('/[\x00-\x1f\x7f\s]+/u', ' ', $json['message'])) : '';
 
-            throw new BlueskyException($message !== '' ? mb_substr($message, 0, 200) : 'Bluesky respondio con un error.', $code, $response->status(), $json);
+            throw new BlueskyException($message !== '' ? mb_substr($message, 0, 200) : 'Bluesky respondió con un error.', $code, $response->status(), $json);
         }
 
         return $json;

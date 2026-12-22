@@ -39,7 +39,7 @@ class FullExportController extends Controller
                 'include_media' => $download->include_media,
                 'expires_at' => $download->expires_at->toIso8601String(),
             ],
-            'excluded' => ExportInventory::EXCLUDED,
+            'excluded' => array_keys(ExportInventory::EXCLUDED),
             'limits' => [
                 'max_gb' => round((int) config('exports.max_bytes') / 1_073_741_824, 1),
                 'retention_hours' => (int) config('exports.retention_hours'),

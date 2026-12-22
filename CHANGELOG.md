@@ -5,6 +5,71 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — Studio bulk design creation
+
+- A pasted table, a CSV file, or a table saved in the brand becomes one design per row and, optionally, one draft post per design with its account, text, and date. The wizard shows previews before creating anything and never publishes. Also available in the API and MCP (`batch_designs`).
+- Optional settings: `STUDIO_BULK_MAX_ROWS`, `STUDIO_BULK_MAX_ACTIVE_RUNS`, and `RETENTION_STUDIO_BULK_RUNS_DAYS`.
+
+### Added — Studio template gallery
+
+- `/studio/templates` lists templates with search, categories, formats, and previews in the brand colors. The API adds `GET /api/v1/design-templates` and a `template` parameter when creating a design.
+- A custom template can be turned back into a regular design from the web, the API, and MCP.
+
+### Changed — Resources
+
+- The composer, SmartLinks, Sites, brand image, Studio, and Canva share one resource picker. Searching with no folder selected covers the whole brand.
+- The manager supports multiple selection, drag and drop, downloading, moving, renaming, importing from a URL, Google Drive, or GIF into the open folder, and adding a file to another brand.
+- Files in use cannot be deleted, and the manager shows where they are used. Published posts no longer prevent deleting a file.
+- Studio downloads expire after 30 days (`STUDIO_EXPORT_FILES_DAYS`; 0 = never). They can be generated again.
+
+### Changed — Publishing, queues, and connectors
+
+- `config/queue.php` holds a single queue map. `SOCIAL_REFRESH_QUEUE`, `SOCIAL_AUTOLISTS_QUEUE`, `GOALS_QUEUE`, `GOALS_MAIL_QUEUE`, `WEBHOOK_QUEUE`, `PUSH_QUEUE`, and `PUBLISH_COMMENT_QUEUE` are no longer read.
+- Connectors share the HTTP client, OAuth, and file reading. LinkedIn videos upload in parts and resume where they stopped.
+- New `reports:read` permission, granted to keys that already had `reports:write`.
+- Webhook deliveries and metric snapshots have a configurable retention period.
+
+### Changed — Deployment, backups, and CI
+
+- An interrupted deployment or rollback no longer opens the site with mismatched code and dependencies. The script waits for running jobs and prevents two deployments at once.
+- `backup.sh` and `restore.sh` require PHP CLI (`PHP_BIN`, `php8.5` by default). Restoring supports passwords with any character.
+- CI runs PHP 8.5, also tests migrations on MySQL, and fails if more tests are skipped than expected. The nightly run reports failures.
+
+### Changed — A lighter Studio
+
+- A design in the trash can be deleted permanently from the web, the API, and MCP. Its Resources files and posts are left untouched.
+- Saving, opening, and exporting a design run fewer database queries and use less memory. Browsers cache Studio files, and access is checked on every use.
+
+### Changed — Shared interface
+
+- Dialogs, inline forms, calendar cards, and requests use the same building blocks across the application.
+- The interface font is served by the application instead of Google. Pages only publish the routes that the interface uses.
+
+### Fixed — Duplicate or stalled posts
+
+- Retrying no longer publishes twice: the application first looks for the published post and, if the network does not allow checking, leaves the decision to the user.
+- Autolists and series report when they stop publishing, and keep the local time across daylight saving changes.
+- The same reply to the same comment is not sent twice.
+
+### Fixed — Studio brand identity and templates
+
+- Applying the brand identity keeps text readable and preserves manual choices. Template text also fits when other fonts are used.
+- Fields support accents, ñ, spaces, and tables, and malformed fields are reported.
+- Thumbnails of transparent images no longer show a black background and are rebuilt when missing.
+
+### Fixed — Interface
+
+- Sites, SmartLinks, the composer, and the inbox keep what is typed while the server responds, and leaving with changes asks first.
+- Server errors, network failures, and new versions are explained in the application's own notice.
+- A pending search in the gallery no longer prevents opening a newly created design.
+
+### Security — Accounts, guests, and limits
+
+- Changing the password closes all other sessions. Changing the email address, creating an API key, or authorizing an MCP client requires confirming identity.
+- Designs can only be shared with accounts that have a verified email address, and revoking access also covers the copies that person made.
+- The web, the API, and MCP apply the same usage limits, and the maximum request size is small by default.
+- `phpseclib` 4.0.5, `league/commonmark` 2.11.1, and `parse5` 8.1.1 fix known vulnerabilities.
+
 ### Fixed — Google AI images
 
 - Google image generation requests JPEG, the only output format the Interactions API supports. Every request previously failed with "The provider rejected the request".

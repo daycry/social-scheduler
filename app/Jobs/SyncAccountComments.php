@@ -31,7 +31,7 @@ class SyncAccountComments implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
     public function __construct(public readonly int $accountId, public readonly int $offset = 0)
     {
-        $this->onQueue((string) config('social.inbox.queue', 'poll'));
+        $this->onQueue((string) config('queue.map.background'));
     }
 
     public function uniqueId(): string
@@ -51,7 +51,7 @@ class SyncAccountComments implements ShouldBeUniqueUntilProcessing, ShouldQueue
         // Dos pasadas simultaneas de la MISMA cuenta (p. ej. offset 0 y offset 25) no se pisan: la que llega tarde espera y se reintenta.
         $lock = Cache::lock('sync-account-comments:'.$this->accountId, (int) $this->timeout + 30);
         if (! $lock->get()) {
-            $this->release(30);
+            $this->retryLater(30);
 
             return;
         }

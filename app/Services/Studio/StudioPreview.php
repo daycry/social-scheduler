@@ -12,6 +12,7 @@ use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -106,18 +107,26 @@ final class StudioPreview
         });
     }
 
-    public function complete(RenderStudioPreview $job, array $result, bool $onlyIfQueued = false): void
+    /**
+     * Guarda el resultado del intento vigente: la ruta de la imagen o el motivo del fallo.
+     *
+     * @param  array{path: string, mime: string}|array{error: string}|array{validation: array<string, list<string>>}  $result
+     */
+    public function complete(RenderStudioPreview $job, array $result, bool $onlyIfQueued = false): bool
     {
         $key = $this->pendingKey($job);
-        Cache::lock($key.':lock', 10)->block(2, function () use ($key, $job, $result, $onlyIfQueued) {
+
+        return Cache::lock($key.':lock', 10)->block(2, function () use ($key, $job, $result, $onlyIfQueued): bool {
             $pending = Cache::get($key);
             if (($pending['attempt'] ?? null) !== $job->attempt || ($onlyIfQueued && $pending['started'])) {
-                return;
+                return false;
             }
-            if (! Cache::put($this->resultKey($job), $result, isset($result['data']) ? 600 : 30)) {
+            if (! Cache::put($this->resultKey($job), $result, isset($result['path']) ? StudioPreviewFiles::TTL_SECONDS : 30)) {
                 throw new StudioRenderFailure('No se pudo guardar el resultado de la vista previa.');
             }
             Cache::forget($key);
+
+            return true;
         });
     }
 
@@ -127,15 +136,18 @@ final class StudioPreview
      */
     private function waitFor(User $user, array $source): array
     {
-        $deadline = hrtime(true) + (int) config('studio.preview_wait_ms', 25_000) * 1_000_000;
-        $fingerprint = hash('sha256', serialize(['uuid-documents', $source]));
+        $deadline = hrtime(true) + (int) config('studio.preview_wait_ms') * 1_000_000;
+        $fingerprint = hash('sha256', serialize(['preview-files', $source]));
         $job = new RenderStudioPreview((int) $user->id, $source, $fingerprint, (string) Str::uuid(), now()->timestamp + self::QUEUE_WAIT_SECONDS);
         $key = $this->pendingKey($job);
         $resultKey = $this->resultKey($job);
         try {
             $state = Cache::lock($key.':lock', 10)->block(2, function () use ($key, $resultKey, $job, $fingerprint) {
                 if (($result = Cache::get($resultKey)) !== null) {
-                    return $result;
+                    if (! isset($result['path']) || Storage::disk('local')->exists($result['path'])) {
+                        return $result;
+                    }
+                    Cache::forget($resultKey);
                 }
                 if (($pending = Cache::get($key)) !== null) {
                     if ($pending['fingerprint'] !== $fingerprint) {
@@ -191,7 +203,7 @@ final class StudioPreview
             throw new StudioRenderFailure($result['error']);
         }
 
-        return ['data' => base64_decode($result['data']), 'mime' => $result['mime']];
+        return ['data' => Storage::disk('local')->get($result['path']) ?? throw new StudioRenderFailure(self::RETRY_MESSAGE), 'mime' => $result['mime']];
     }
 
     private function pendingKey(RenderStudioPreview $job): string

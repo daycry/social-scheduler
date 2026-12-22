@@ -2,12 +2,8 @@
 import FormField from '@/Components/FormField.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
-import { Head, router, useForm } from '@inertiajs/vue3';
-import { ref } from 'vue';
-
-import { useConfirm } from '@/Composables/useConfirm';
-
-const ask = useConfirm();
+import { useCrudForm } from '@/Composables/useCrudForm';
+import { Head, router } from '@inertiajs/vue3';
 
 /** Campañas (C-03): etiquetas por marca con color y fechas que agrupan posts enteros. */
 const props = defineProps({
@@ -15,40 +11,22 @@ const props = defineProps({
     campaigns: Array,
 });
 
-const editing = ref(null);
-const form = useForm({ brand_id: props.brand?.id ?? null, name: '', color: '#4f46e5', starts_on: '', ends_on: '' });
-
-const reset = () => {
-    editing.value = null;
-    form.reset();
-    form.brand_id = props.brand?.id ?? null;
-    form.clearErrors();
-};
-
-const edit = (c) => {
-    editing.value = c.id;
-    form.name = c.name;
-    form.color = c.color;
-    form.starts_on = c.starts_on ?? '';
-    form.ends_on = c.ends_on ?? '';
-    form.clearErrors();
-};
-
-const submit = () => {
-    form.brand_id = props.brand?.id ?? null;
-    form.transform((d) => ({ ...d, starts_on: d.starts_on || null, ends_on: d.ends_on || null }));
-    const opts = { preserveScroll: true, onSuccess: reset };
-    if (editing.value) form.put(route('campaigns.update', editing.value), opts);
-    else form.post(route('campaigns.store'), opts);
-};
+const { form, editing, busy, firstField, reset, edit, submit, remove } = useCrudForm({
+    defaults: () => ({ name: '', color: '#4f46e5', starts_on: '', ends_on: '' }),
+    values: (c) => ({ name: c.name, color: c.color, starts_on: c.starts_on ?? '', ends_on: c.ends_on ?? '' }),
+    payload: (d) => ({ ...d, brand_id: props.brand.id, starts_on: d.starts_on || null, ends_on: d.ends_on || null }),
+    urls: {
+        store: () => route('campaigns.store'),
+        update: (id) => route('campaigns.update', id),
+        destroy: (id) => route('campaigns.destroy', id),
+    },
+    removal: (c) => ({
+        message: `¿Eliminar la campaña «${c.name}»? Sus publicaciones se conservan, pero quedan sin campaña.`,
+        confirmLabel: 'Eliminar campaña',
+    }),
+});
 
 const archive = (c) => router.put(route('campaigns.archive', c.id), { archived: !c.archived }, { preserveScroll: true });
-
-const remove = async (c) => {
-    if (await ask({ message: `¿Eliminar la campaña «${c.name}»? Sus publicaciones se conservan, pero quedan sin campaña.`, confirmLabel: 'Eliminar campaña' })) {
-        router.delete(route('campaigns.destroy', c.id), { preserveScroll: true, onSuccess: () => editing.value === c.id && reset() });
-    }
-};
 
 const range = (c) => {
     if (c.starts_on && c.ends_on) return `${c.starts_on} → ${c.ends_on}`;
@@ -84,6 +62,7 @@ const range = (c) => {
                             <label class="block text-sm sm:col-span-2">
                                 <span class="block text-xs font-medium text-foreground-muted">Nombre</span>
                                 <input
+                                    ref="firstField"
                                     v-bind="control"
                                     v-model="form.name"
                                     type="text"
@@ -122,10 +101,12 @@ const range = (c) => {
                     </FormField>
                     <div class="flex flex-wrap items-center gap-3">
                         <PrimaryButton
-                            :disabled="form.processing"
+                            :disabled="busy"
                             >{{ editing ? 'Guardar cambios' : 'Crear campaña' }}</PrimaryButton
                         >
-                        <button v-if="editing" type="button" class="btn btn-secondary" @click="reset">Cancelar</button>
+                        <button v-if="editing" type="button" class="btn btn-secondary" :disabled="busy" @click="reset"
+                            >Cancelar</button
+                        >
                     </div>
                 </form>
 
@@ -170,6 +151,7 @@ const range = (c) => {
                                 <button
                                     type="button"
                                     class="btn btn-secondary"
+                                    :disabled="busy"
                                     :aria-label="`Editar ${c.name}`"
                                     @click="edit(c)"
                                     >Editar</button
@@ -177,6 +159,7 @@ const range = (c) => {
                                 <button
                                     type="button"
                                     class="btn btn-secondary"
+                                    :disabled="busy"
                                     :aria-label="`${c.archived ? 'Restaurar' : 'Archivar'} ${c.name}`"
                                     @click="archive(c)"
                                     >{{ c.archived ? 'Restaurar' : 'Archivar' }}</button
@@ -184,6 +167,7 @@ const range = (c) => {
                                 <button
                                     type="button"
                                     class="text-xs font-medium text-danger underline"
+                                    :disabled="busy"
                                     :aria-label="`Eliminar ${c.name}`"
                                     @click="remove(c)"
                                     >Eliminar</button

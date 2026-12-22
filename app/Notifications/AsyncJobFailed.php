@@ -28,7 +28,7 @@ class AsyncJobFailed extends Notification implements ShouldQueue
         public readonly string $subject = '',
         public readonly ?int $brandId = null,
     ) {
-        $this->onQueue((string) config('social.refresh_queue', 'poll'));
+        $this->onQueue((string) config('queue.map.notifications'));
     }
 
     /** @return list<string> `database` primero: es el aviso que no puede perderse. */

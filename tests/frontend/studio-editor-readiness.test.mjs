@@ -41,7 +41,7 @@ async function mountPendingEditor({ compile = compileTimeline, request, player, 
     let resolveCanvas, canvasOptions;
     const canvasPromise = new Promise(resolve => { resolveCanvas = resolve; });
     const dependencies = { providePickerUploads: () => ({ uploading }), hasOpenModal: () => false, shortcutAction, ...vue, ...documentCore, useStudioHistory, useStudioSave, useTimelineEditing, useEditorDialogs, useEditorPanels, onTabsKeydown, useEditorLibrary,
-        usePresentation, useEditorDesignOperations, studioRequest: request,
+        usePresentation, useEditorDesignOperations, requestJson: request,
         useTimelinePlayback: options => useTimelinePlayback(options, {
             compile, createPreview: player?.create,
             now: player?.performance?.now,
@@ -78,7 +78,7 @@ async function mountPendingEditor({ compile = compileTimeline, request, player, 
         let grid, panel, layout;
         function walk(node) {
             if (!node || typeof node !== 'object') return;
-            if (typeof node.props?.class === 'string' && node.props.class.includes('190px_minmax')) grid = node;
+            if (typeof node.props?.class === 'string' && node.props.class.includes('232px_minmax')) grid = node;
             if (node.type?.name === 'LayerPanel') panel = node;
             if (node.type?.name === 'AuthenticatedLayout') layout = node;
             if (Array.isArray(node.children)) node.children.forEach(walk);
@@ -207,11 +207,11 @@ test('a manual editor save waits for an in-flight autosave and still forces a re
     const writes = [];
     let acknowledge;
     const inFlight = new Promise(resolve => { acknowledge = resolve; });
-    const editor = await mountPendingEditor({ request(method, url, payload) {
+    const editor = await mountPendingEditor({ request(method, url, { json: payload }) {
         assert.equal(method, 'PATCH');
         assert.equal(url, '/fixture/studio.designs.update/1');
         writes.push(payload);
-        return payload.autosave ? inFlight : Promise.resolve({ design: { revision: 6, template_fields: ['Title'] } });
+        return payload.autosave ? inFlight : Promise.resolve({ design: { revision: 6, template_fields: ['Title'], unrecognized_fields: ['{{dos palabras}}'] } });
     } });
 
     try {
@@ -231,6 +231,7 @@ test('a manual editor save waits for an in-flight autosave and still forces a re
         ]);
         assert.equal(state.revision.value, 6);
         assert.deepEqual(state.templateFields.value, ['Title']);
+        assert.deepEqual(state.unrecognizedFields.value, ['{{dos palabras}}']);
         assert.equal(state.status.value, 'Guardado');
         assert.equal(state.dirty.value, false);
     } finally { acknowledge({ design: { revision: 5 } }); await editor.close(); }
@@ -269,7 +270,6 @@ test('editor undo restores metadata and selects a surviving page when the edited
         const initialName = state.name.value;
         const initialKit = state.kitRevision.value;
         state.name.value = 'Campaña revisada';
-        state.template.value = true;
         state.kitRevision.value = 8;
         state.documentData.value.pages.push({ ...state.documentData.value.pages[0], id: 'page-to-undo', elements: [] });
         state.pageId.value = 'page-to-undo';
@@ -277,14 +277,12 @@ test('editor undo restores metadata and selects a surviving page when the edited
         assert.equal(state.canUndo.value, true);
         await state.restoreHistory('undo');
         assert.equal(state.name.value, initialName);
-        assert.equal(state.template.value, false);
         assert.equal(state.kitRevision.value, initialKit);
         assert.equal(state.pageId.value, initialPage);
         assert.equal(editor.loaded.at(-1).pageId, initialPage);
         assert.equal(state.canRedo.value, true);
         await state.restoreHistory('redo');
         assert.equal(state.name.value, 'Campaña revisada');
-        assert.equal(state.template.value, true);
         assert.equal(state.kitRevision.value, 8);
         assert.equal(state.documentData.value.pages[1].id, 'page-to-undo');
         assert.equal(state.dirty.value, true);
@@ -391,7 +389,7 @@ test('editor unmount prevents in-flight autosave completion from sending newer e
     const requests = [];
     let acknowledge;
     const response = new Promise(resolve => { acknowledge = resolve; });
-    const editor = await mountPendingEditor({ request(method, url, payload) {
+    const editor = await mountPendingEditor({ request(method, url, { json: payload }) {
         requests.push({ method, url, payload });
         return response;
     } });
@@ -597,7 +595,7 @@ test('una subida protege la salida del editor aun con el documento limpio', asyn
 
 test('Ctrl+S repetido guarda una vez los cambios al terminar la acción del lienzo', async () => {
     const writes = [];
-    const editor = await mountPendingEditor({ request: async (_method, _url, payload) => {
+    const editor = await mountPendingEditor({ request: async (_method, _url, { json: payload }) => {
         writes.push(payload);
         return { design: { revision: 5 } };
     } });

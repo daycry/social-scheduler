@@ -27,7 +27,7 @@ En Windows, `composer dev` llama a `php artisan dev`, que ejecuta `concurrently`
 La cola es `database`, así que sin worker nada se publica. En local:
 
 ```bash
-php artisan queue:work database --queue=publish,poll,metrics,reports,media,studio,studio-render
+php artisan queue:work database --queue=publish,uploads,poll,notifications,background,metrics,reports,media,studio,studio-render
 php artisan schedule:work          # sustituye al cron de producción
 ```
 
@@ -58,12 +58,12 @@ Con Laragon (`https://metricool.test`) el RP ID de las passkeys sale de `APP_URL
 ```bash
 composer test            # Pest, SQLite en memoria
 vendor/bin/pint --test   # estilo
-npm run lint             # ESLint en componentes Vue
-npm run format:check     # comprueba el formato de Vue
+npm run lint             # ESLint en componentes y módulos de resources/js
+npm run format:check     # comprueba el formato de componentes y módulos
 npm run build            # compila assets
 ```
 
-Usa `npm run format` para aplicar Prettier a los componentes Vue. CI ejecuta `lint` y `format:check` antes de los tests de Node.
+Usa `npm run format` para aplicar Prettier a los componentes y a los módulos de `resources/js`. CI ejecuta `lint` y `format:check` antes de los tests de Node.
 
 Cuando dos elementos en línea necesitan un espacio entre ellos, `&#32;` permite conservarlo al partir los elementos en líneas distintas. Se usa en la insignia de notas del calendario, las respuestas guardadas del inbox y la marca «Nuevo» de los mensajes del sitio.
 
@@ -71,15 +71,31 @@ Los tests usan conectores simulados: no tocan las redes. Estructura de `tests/Fe
 
 ## Peticiones HTTP de la interfaz
 
-Para pedir JSON en rutas de Laravel desde Vue, usa `requestJson()` de `resources/js/lib/http.js`. Un error HTTP incluye `status`, `data` y los errores de validación en `errors`. Pasa el `AbortSignal` cuando una navegación o una petición posterior pueda invalidar el resultado. Para un cuerpo que se consume fuera del cliente, como una descarga o un formulario multipart, usa `sessionFetch()`.
+`resources/js/lib/http.js` es el único cliente HTTP de la interfaz, también en el Estudio. `requestJson()` pide JSON con la sesión web y devuelve los datos (`null` si la respuesta no trae JSON); `requestText()` devuelve el cuerpo tal cual, por ejemplo para las tablas que conservan la precisión de sus números. Si el servidor rechaza la petición lanzan un `HttpError` con `status`, `data`, los errores de validación en `errors`, la espera de un 429 en `retryAfter` y un `message` que se puede enseñar: los errores de todos los campos o el mensaje del servidor. Con la sesión caducada (401 o 419) el mensaje pide recargar. Un corte de red es un `TypeError` con un mensaje legible. `errorMessage` permite que una pantalla elija otro texto. Pasa el `AbortSignal` cuando una navegación o una petición posterior pueda invalidar el resultado, y `newIdempotencyKey()` a las acciones que no deben repetirse.
+
+Una acción con botón usa `useRequest()` (`Composables/useRequest.js`): `run(acción, alFallar)` marca `busy`, rellena `error` y no admite dos a la vez.
+
+Solo llaman a `fetch` por su cuenta las lecturas que no son de la API web: los ficheros de fuentes del Estudio, el byte de prueba del reproductor de Recursos (puede estar en el almacenamiento firmado) y la prueba de conexión del MCP, que se identifica con la clave y nunca con la sesión.
 
 `uploadMedia()` centraliza la preparación de la subida, el envío local o al almacenamiento firmado y la confirmación. Admite progreso y cancelación. Las peticiones al almacenamiento firmado omiten la sesión de Laravel.
 
+## Rutas en el navegador
+
+`route()` solo conoce las rutas que `config/ziggy.php` deja escribir en la página. Las de la API, el MCP, las vueltas de otros servicios y las que el servidor entrega ya firmadas se quedan fuera. Sin sesión se vuelca el grupo `guest`: las de acceso, registro y revisión de un diseño por enlace. `ZiggyRoutesTest` recorre `resources/js` y falla si se usa un nombre que no se vuelca, o si el grupo `guest` no coincide con lo que usan sus páginas. Para que la prueba lo vea, un nombre variable se escribe con una plantilla (`` `studio.bulk.${action}` ``), nunca concatenado con `+`, y sus partes aparecen en el mismo fichero.
+
+Al entrar en la cuenta Inertia no recarga la página: `lib/sessionRoutes.js` avisa de que solo tiene las rutas públicas y la respuesta trae las demás, que se añaden antes de pintar. Con Atrás o Adelante Inertia pinta lo que guardó sin preguntar al servidor; si el documento solo tiene las rutas públicas, una página privada se vuelve a pedir y acaba en el acceso.
+
 ## Diálogos
 
-`BaseDialog.vue` abre un diálogo nativo con el estado `open` y emite `close` cuando la persona pide cerrarlo. El componente padre actualiza su propio estado y puede mantener el diálogo abierto, por ejemplo mientras confirma el descarte. `closeable` permite impedir el cierre y `close-on-backdrop` lo habilita desde el fondo. `opened` se emite cuando el estado abre el diálogo. Define el nombre accesible con `aria-labelledby` o `aria-label` y marca el primer control con `data-dialog-initial-focus` cuando importe una acción concreta. Si existe un botón de apertura específico, pásalo a `return-focus-to` como elemento o componente. Los diálogos anidados usan el cierre y foco propios de cada diálogo. Monta los resultados y avisos de una acción dentro de su diálogo para que se puedan usar mientras el resto de la página está inerte.
+`DialogShell.vue` es la carcasa común de los diálogos: título, cierre y contenido desplazable con la cabecera siempre a la vista. Recibe `open` y `title`, que también da el nombre accesible, y emite `close`. `size` elige el ancho (`sm`, `md`, `lg`, `xl`, `full`), `side` lo convierte en un panel lateral, `eyebrow` añade una línea sobre el título y `focus-title` lleva el foco al título al abrir. El aspa se llama «Cerrar» y el título; `close-label` lo cambia y `:close-button="false"` la quita cuando el contenido ya ofrece «Cancelar». Las confirmaciones (`role="alertdialog"`) no llevan aspa: se cierran con sus propias respuestas.
+
+Por debajo está `BaseDialog.vue`, que abre un diálogo nativo con el estado `open` y emite `close` cuando la persona pide cerrarlo. El componente padre actualiza su propio estado y puede mantener el diálogo abierto, por ejemplo mientras confirma el descarte. `closeable` permite impedir el cierre y `close-on-backdrop` lo habilita desde el fondo. `opened` se emite cuando el estado abre el diálogo. Los atributos y opciones de `BaseDialog` se pasan a `DialogShell` tal cual; solo usan `BaseDialog` sin carcasa la búsqueda global, que no tiene título visible, y la presentación del Estudio, que ocupa la pantalla con sus controles. Marca el primer control con `data-dialog-initial-focus` cuando importe una acción concreta. Si existe un botón de apertura específico, pásalo a `return-focus-to` como elemento o componente. Los diálogos anidados usan el cierre y foco propios de cada diálogo. Monta los resultados y avisos de una acción dentro de su diálogo para que se puedan usar mientras el resto de la página está inerte.
 
 Para confirmar una acción destructiva, obtén la función de `useConfirm()` y espera su resultado antes de enviar la mutación. Captura antes de la confirmación los identificadores que dependan de las props de la vista, como la marca o el sitio activo. Usa una etiqueta que nombre la acción confirmada. Puedes pasar el mensaje directamente o configurar el título y las etiquetas. El diálogo común coloca el foco en la cancelación y resuelve en falso si la vista que abrió la confirmación se desmonta.
+
+## Formularios sobre una lista
+
+Las pantallas con un formulario que crea y edita los elementos de su propia lista (Objetivos, Webhooks, Textos guardados y Campañas) usan `useCrudForm()` de `Composables/useCrudForm.js`. Recibe los valores de un elemento nuevo, los de uno existente, las rutas y la pregunta de borrado, y devuelve el formulario y sus acciones. Abrir otro elemento con cambios sin guardar pregunta antes, el foco pasa al primer campo y, al guardar o al eliminar lo que se edita, el formulario queda listo para crear.
 
 ## Comprobación de tipos
 

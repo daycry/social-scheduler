@@ -7,8 +7,11 @@ use App\Models\Studio\DesignExport;
 use App\Models\Studio\StudioAsset;
 use App\Models\Studio\StudioFont;
 use App\Models\User;
+use App\Services\Studio\StudioAssets;
 use App\Services\Studio\StudioExports;
 use App\Services\Studio\StudioRenderer;
+use App\Services\Studio\StudioRenderFailure;
+use App\Services\Studio\StudioRenderResources;
 use App\Services\Studio\StudioService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
@@ -95,7 +98,7 @@ test('signed downloads expire and bind both export and owner without leaking sto
     $export->update(['path' => 'studio-exports/'.$this->user->id.'/'.$export->id.'/fake/page-001.pdf']);
     Storage::disk('local')->put($export->path, '%PDF-1.7 test');
     $url = app(StudioExports::class)->present($this->user, $export)['download_url'];
-    $this->get($url)->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
+    $this->get($url)->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff')->assertDownload('design-'.$this->design->uuid.'-r1.pdf'); // UUID, no el id interno (N-SG-10)
     $this->get(str_replace('/'.$export->uuid.'/'.$this->user->uuid.'?', '/'.$export->uuid.'/'.(string) Str::uuid7().'?', $url))->assertForbidden();
     $this->travel(11)->minutes();
     $this->get($url)->assertForbidden();
@@ -187,6 +190,7 @@ test('renderer packages only referenced private fonts with verified bytes and no
     $packet = null;
     Process::fake(function ($process) use (&$packet) {
         $packet = json_decode($process->input, true);
+        $packet['bytes'] = file_get_contents($process->command[2].'/'.$packet['fonts'][0]['file']);
         file_put_contents($process->command[2].DIRECTORY_SEPARATOR.'page-001.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>');
 
         return Process::result(output: '{"files":[{"name":"page-001.svg","mime":"image/svg+xml"}]}');
@@ -194,14 +198,39 @@ test('renderer packages only referenced private fonts with verified bytes and no
     app(StudioRenderer::class)->render($export->id);
     expect($export->refresh()->status)->toBe('ready', $export->error ?? '')
         ->and($packet['fonts'] ?? [])->toHaveCount(1)
-        ->and($packet['fonts'][0]['file_url'])->toBe('data:font/woff2;base64,'.base64_encode($bytes))
-        ->and($packet['fonts'][0])->not->toHaveKey('path')->not->toHaveKey('disk');
-    Storage::disk('local')->put($font->path, str_repeat('x', strlen($bytes)));
-    $failed = app(StudioRenderer::class)->export($this->user, $design, ['revision' => 1, 'format' => 'svg', 'pages' => ['page_one']]);
-    app(StudioRenderer::class)->render($failed->id);
-    expect($failed->refresh()->status)->toBe('failed');
+        ->and($packet['bytes'])->toBe($bytes)
+        ->and($packet['fonts'][0]['bytes'])->toBe(strlen($bytes))
+        ->and(array_map('basename', Storage::disk('local')->directories(dirname($export->path))))->toBe([])
+        ->and($packet['fonts'][0])->not->toHaveKeys(['path', 'disk', 'file_url']);
+    // Ni bytes ajenos, ni una fuente WOFF2 distinta del mismo tamaño llegan a Chromium.
+    foreach ([str_repeat('x', strlen($bytes)), substr($bytes, 0, -1).chr(ord($bytes[-1]) ^ 1)] as $changed) {
+        Storage::disk('local')->put($font->path, $changed);
+        $failed = app(StudioRenderer::class)->export($this->user, $design, ['revision' => 1, 'format' => 'svg', 'pages' => ['page_one']]);
+        app(StudioRenderer::class)->render($failed->id);
+        expect($failed->refresh()->status)->toBe('failed');
+    }
     Process::assertRanTimes(fn () => true, 1);
     expect(StudioAsset::withoutUserScope()->count())->toBe(0);
+});
+
+test('un recurso que se copia a medias no llega a Chromium', function () {
+    $photo = MediaAsset::factory()->for($this->user)->create(['mime' => 'image/png']);
+    Storage::disk($photo->disk)->put($photo->path, 'imagen completa');
+    app(StudioAssets::class)->attach($this->user, $this->brand, $photo->id);
+    $document = $this->document;
+    $document['pages'][0]['elements'] = [['id' => 'foto', 'type' => 'image', 'asset_id' => $photo->uuid, 'x' => 0, 'y' => 0, 'width' => 10, 'height' => 10]];
+    $disk = Mockery::mock(Storage::disk($photo->disk));
+    $disk->shouldReceive('readStream')->with($photo->path)->once()->andReturnUsing(function () {
+        fwrite($stream = fopen('php://temp', 'r+b'), 'imagen');
+        rewind($stream);
+
+        return $stream;
+    });
+    Storage::set($photo->disk, $disk);
+    $directory = 'studio-previews/'.$this->user->id.'/'.str()->uuid();
+
+    expect(fn () => app(StudioRenderResources::class)->prepare($this->user, $this->brand, $document, ['page_one'], [], $directory))
+        ->toThrow(StudioRenderFailure::class, 'No se pudo leer un recurso del diseño.');
 });
 
 test('la cuota de almacenamiento explica el fallo del render', function () {

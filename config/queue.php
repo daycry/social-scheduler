@@ -1,6 +1,24 @@
 <?php
 
-$studioRenderQueue = trim((string) env('STUDIO_RENDER_QUEUE')) ?: 'studio-render';
+/*
+| Mapa unico de colas: trabajo => nombre de la cola. Todo `onQueue()` sale de aqui (lo comprueba `Infra/QueueMapTest`).
+|
+| `uploads`, `notifications` y `background` las atiende el planificador (routes/console.php): no necesitan worker propio en el servidor.
+| Las demas, el worker de cron o systemd descrito en deploy/hestia/README.md: cambiar su nombre exige cambiar ese worker.
+*/
+$map = [
+    'publish' => env('PUBLISH_QUEUE', 'publish'), // publicar y el primer comentario
+    'uploads' => env('UPLOADS_QUEUE', 'uploads'), // pasadas de una subida por partes (hasta 100 s cada una)
+    'poll' => env('PUBLISH_POLL_QUEUE', 'poll'), // sondeos de lo que la red esta procesando
+    'notifications' => env('NOTIFICATIONS_QUEUE', 'notifications'), // correos y avisos push
+    'background' => env('BACKGROUND_QUEUE', 'background'), // tokens, webhooks, bandeja de comentarios y autolistas
+    'metrics' => env('SOCIAL_ANALYTICS_QUEUE', 'metrics'),
+    'reports' => env('REPORTS_QUEUE', 'reports'),
+    'media' => env('MEDIA_IMPORT_QUEUE', 'media'), // importaciones, miniaturas y Canva
+    'studio' => 'studio', // MP4/GIF y vistas previas; su unidad systemd fija el nombre
+    'studio_render' => trim((string) env('STUDIO_RENDER_QUEUE')) ?: 'studio-render',
+    'exports' => env('EXPORTS_QUEUE', 'exports'),
+];
 
 return [
 
@@ -31,11 +49,13 @@ return [
     |
     */
 
-    /*
-    | Colas de la aplicacion por prioridad (se pasan a `queue:work --queue=`).
-    */
-    'names' => array_values(array_filter(array_map('trim', explode(',', (string) env('QUEUE_NAMES') ?: 'publish,poll,metrics,reports,media,studio,'.$studioRenderQueue)))),
-    'studio_render' => $studioRenderQueue,
+    'map' => $map,
+
+    // Colas vigiladas (`App\Support\Queues`): todas las del mapa. QUEUE_NAMES las limita, p. ej. para omitir `studio` si no hay unidad.
+    'names' => array_values(array_filter(array_map('trim', explode(',', (string) env('QUEUE_NAMES') ?: implode(',', $map))))),
+
+    // Conexion de los trabajos del estudio que esperan turno en la tabla de trabajos; tiene que usar el driver `database`.
+    'studio_connection' => env('STUDIO_QUEUE_CONNECTION', 'database'),
 
     'connections' => [
 

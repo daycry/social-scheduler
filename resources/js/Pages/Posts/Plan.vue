@@ -7,11 +7,10 @@ import { countHashtags, formatThousands } from '@/Composables/textCount';
 import { countText } from '@/Composables/textLength';
 import { useAiStatus } from '@/Composables/useAiStatus';
 import { useConfirm } from '@/Composables/useConfirm';
-import { newIdempotencyKey } from '@/Composables/useWorkflow';
 import FormField from '@/Components/FormField.vue';
 import { planItemErrors } from '@/lib/form-errors';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { HttpError, requestJson } from '@/lib/http';
+import { HttpError, newIdempotencyKey, requestJson } from '@/lib/http';
 import { Head, Link } from '@inertiajs/vue3';
 import { computed, nextTick, ref, useId } from 'vue';
 

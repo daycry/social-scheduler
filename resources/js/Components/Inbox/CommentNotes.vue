@@ -3,6 +3,7 @@
 import { computed, ref } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
 import FormField from '@/Components/FormField.vue';
+import { createDateFormatter } from '@/lib/format';
 import { useConfirm } from '@/Composables/useConfirm';
 
 const ask = useConfirm();
@@ -14,6 +15,8 @@ const ask = useConfirm();
 const props = defineProps({
     comment: { type: /** @type {import('vue').PropType<Pick<InboxComment, 'id' | 'author' | 'notes'>>} */ (Object), required: true },
     noteMax: { type: Number, default: 2000 },
+    busy: Boolean, // otra acción de la bandeja en curso
+    timezone: { type: /** @type {import('vue').PropType<string | null>} */ (String), default: null },
 });
 
 const open = ref(false);
@@ -21,8 +24,7 @@ const form = useForm({ body: '' });
 // El contador y el límite cuentan code points, igual que `max:` del servidor; `maxlength` (UTF-16) los desalinearía con emojis.
 const length = computed(() => [...form.body].length);
 const tooLong = computed(() => length.value > props.noteMax);
-/** @param {string | null} iso */
-const fmt = (iso) => (iso ? new Intl.DateTimeFormat('es-ES', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso)) : '');
+const fmt = computed(() => createDateFormatter(props.timezone, { dateStyle: 'medium', timeStyle: 'short' }));
 
 const toggle = () => {
     open.value = !open.value;
@@ -67,9 +69,10 @@ const remove = async (note) => {
                     type="button"
                     class="shrink-0 text-xs text-danger underline"
                     data-testid="comment-note-delete"
+                    :disabled="busy"
                     @click="remove(n)"
                 >
-                    Borrar<span class="sr-only"> nota</span>
+                    Eliminar<span class="sr-only"> la nota «{{ n.body }}»</span>
                 </button>
             </li>
         </ul>
@@ -81,7 +84,8 @@ const remove = async (note) => {
             data-testid="comment-note-toggle"
             @click="toggle"
         >
-            {{ open ? 'Cancelar nota' : 'Añadir nota interna' }}
+            {{ open ? 'Cancelar nota' : 'Añadir nota interna'
+            }}<span class="sr-only"> al comentario de {{ comment.author || 'Anónimo' }}</span>
         </button>
 
         <form v-if="open" class="space-y-2" @submit.prevent="add">
@@ -94,6 +98,7 @@ const remove = async (note) => {
                         rows="2"
                         required
                         class="field"
+                        :readonly="form.processing"
                         placeholder="Solo la ve tu equipo; no se publica…"
                         data-testid="comment-note-input"
                     ></textarea>
@@ -108,7 +113,7 @@ const remove = async (note) => {
             <button
                 type="submit"
                 class="btn btn-primary"
-                :disabled="form.processing || tooLong || !form.body.trim()"
+                :disabled="busy || tooLong || !form.body.trim()"
                 data-testid="comment-note-save"
                 >Guardar nota</button
             >

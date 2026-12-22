@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { useForm, usePage } from '@inertiajs/vue3';
-import BaseDialog from '@/Components/BaseDialog.vue';
+import DialogShell from '@/Components/DialogShell.vue';
 
 const props = defineProps({
     postId: { type: String, required: true },
@@ -55,15 +55,14 @@ function duplicate() {
             >Guarda los cambios antes de duplicar.</p
         >
     </div>
-    <BaseDialog
+    <DialogShell
         :open="open"
         :closeable="!form.processing"
-        aria-labelledby="duplicate-post-title"
-        class="w-[calc(100vw-2rem)] max-w-lg rounded-xl p-6 shadow-xl backdrop:bg-overlay-strong/40"
+        title="Duplicar publicación"
+        :close-button="false"
         @close="open = false"
     >
         <form class="space-y-4" @submit.prevent="duplicate">
-            <h2 id="duplicate-post-title" class="text-lg font-semibold text-foreground-strong">Duplicar publicación</h2>
             <p class="text-sm text-foreground-muted"
                 >Crea un borrador independiente a partir de la versión guardada. Revisa las cuentas de destino antes de
                 programarlo.</p
@@ -95,5 +94,5 @@ function duplicate() {
                 >
             </div>
         </form>
-    </BaseDialog>
+    </DialogShell>
 </template>

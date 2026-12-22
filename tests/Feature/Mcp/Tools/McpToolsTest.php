@@ -108,10 +108,10 @@ test('McpTools: el calendario devuelve las publicaciones del periodo y filtra po
 
 test('McpTools: los errores de validacion llegan como mensaje legible y no guardan nada', function () {
     [$err, $msg] = $this->callTool($this->key, 'create_post', mcpPostArgs(['scheduled_at' => '2026-10-01 10:00']));
-    expect($err)->toBeTrue()->and($msg)->toBeString()->toContain('Datos no validos');
+    expect($err)->toBeTrue()->and($msg)->toBeString()->toContain('Datos no válidos');
 
     [$err, $msg] = $this->callTool($this->key, 'create_post', mcpPostArgs(['targets' => [['account_id' => $this->ig->uuid, 'content_type' => 'tipo_raro']]]));
-    expect($err)->toBeTrue()->and($msg)->toContain('Datos no validos');
+    expect($err)->toBeTrue()->and($msg)->toContain('Datos no válidos');
 
     [$err, $msg] = $this->callTool($this->key, 'create_post', ['brand_id' => $this->brand->uuid, 'text' => 'x']); // falta schedule
     expect($err)->toBeTrue()->and($msg)->toContain('schedule');
@@ -147,7 +147,7 @@ test('McpTools: 31 hashtags en Instagram se rechazan con el mismo mensaje que en
     [$err, $msg] = $this->callTool($this->key, 'create_post', mcpPostArgs(['text' => $text]));
 
     expect($err)->toBeTrue()
-        ->and($msg)->toContain('El texto tiene 31 hashtags y una publicacion de imagen de Instagram admite como maximo 30.')
+        ->and($msg)->toContain('El texto tiene 31 hashtags y una publicación de imagen de Instagram admite como máximo 30.')
         ->and(Post::withoutUserScope()->count())->toBe(0);
 });
 

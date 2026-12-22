@@ -42,7 +42,7 @@ class StudioAvQueue
             return false;
         }
         try {
-            $id = Queue::connection('database')->push(new ProcessStudioAvPhase($lease->id), queue: config('studio.av.queue', 'studio'));
+            $id = Queue::connection(config('queue.studio_connection'))->push(new ProcessStudioAvPhase($lease->id), queue: config('queue.map.studio'));
             if (is_scalar($id) && ctype_digit((string) $id) && (int) $id > 0) {
                 StudioAvLease::whereKey($lease->id)->update(['queue_job_id' => (int) $id]);
             }
@@ -57,8 +57,10 @@ class StudioAvQueue
 
     public function pending(StudioAvLease $lease): bool
     {
+        $queue = 'queue.connections.'.config('queue.studio_connection');
+
         return $lease->status === 'running' && $lease->started_at === null && $lease->queue_job_id !== null
-            && DB::connection(config('queue.connections.database.connection'))->table(config('queue.connections.database.table', 'jobs'))
+            && DB::connection(config("$queue.connection"))->table(config("$queue.table", 'jobs'))
                 ->where('id', $lease->queue_job_id)->exists();
     }
 

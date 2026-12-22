@@ -7,6 +7,7 @@ use App\Models\Canva\CanvaJob;
 use App\Models\MediaAsset;
 use App\Models\Post;
 use App\Models\PublishAttempt;
+use App\Models\Studio\StudioAsset;
 use App\Models\User;
 use App\Services\Canva\CanvaJobs;
 use App\Services\Canva\CanvaSource;
@@ -229,7 +230,7 @@ test('el MP4 exportado entra en Recursos de su marca y conserva el recurso al re
     $import('reimported');
     $duplicate = MediaAsset::ownedBy($this->user->id)->where('source', 'canva')->whereKeyNot($asset->id)->sole();
     expect($duplicate->isReady())->toBeTrue()
-        ->and($duplicate->usedByStudio())->toBeFalse()
+        ->and(StudioAsset::withoutUserScope()->where('media_asset_id', $duplicate->id)->exists())->toBeFalse()
         ->and(array_column(app(StudioAssets::class)->page($this->user, $this->brand, [], false)['assets'], 'id'))->toBe([$asset->uuid]);
 });
 

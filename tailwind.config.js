@@ -51,7 +51,6 @@ const colorTokens = [
     'calendar-event-soft',
     'calendar-event-border',
     'focus',
-    'overlay',
     'overlay-strong',
     'chrome',
     'chrome-panel',
@@ -85,7 +84,7 @@ export default {
             // `nav`: ancho a partir del cual los ocho modulos de la cabecera caben con su texto (T-85).
             screens: { nav: '1400px' },
             fontFamily: {
-                sans: ['Inter', ...defaultTheme.fontFamily.sans],
+                sans: ['Inter Variable', ...defaultTheme.fontFamily.sans],
             },
             colors: {
                 ...Object.fromEntries(colorTokens.map((name) => [name, `rgb(var(--color-${name}) / <alpha-value>)`])),

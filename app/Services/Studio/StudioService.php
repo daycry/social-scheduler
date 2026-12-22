@@ -11,6 +11,7 @@ use App\Models\Studio\DesignRevision;
 use App\Models\Studio\DesignShare;
 use App\Models\Studio\StudioFont;
 use App\Models\User;
+use App\Notifications\StudioDesignActivity;
 use App\Services\IdempotencyService;
 use App\Services\Media\DesignResourceIndex;
 use App\Services\MediaListing;
@@ -25,6 +26,9 @@ use Illuminate\Validation\ValidationException;
 
 class StudioService
 {
+    /** Lo que se muestra mientras la marca no elige colores ni fuentes. Nunca se guarda como identidad propia. */
+    public const SAMPLE_KIT = ['palette' => ['#7c3aed', '#111827', '#ffffff'], 'fonts' => ['Arial'], 'logos' => [], 'guidelines' => '', 'voice' => ''];
+
     public function __construct(private readonly StudioDocument $documents, private readonly StudioAssets $assets, private readonly StudioCollab $collab, private readonly StudioFonts $fonts, private readonly StudioWatermark $watermark) {}
 
     /**
@@ -121,11 +125,16 @@ class StudioService
         });
     }
 
+    /** El diseño que se va a guardar, sin su documento: llega entero en la petición. Quien no tiene acceso recibe un 404. */
+    public function forSaving(User $user, string $uuid): Design
+    {
+        return Design::query()->visibleTo($user->id)->withoutDocument()->where('uuid', $uuid)->firstOrFail();
+    }
+
     public function update(User $user, Design $design, array $data, ?array $kitReference = null): Design
     {
         $actor = $user;
         $user = $this->collab->authorize($actor, $design, 'edit');
-        $current = $this->owned($user, $design);
         $data = $this->input($data, true);
         // Guardar nunca cambia la carpeta (T-33): se mueve solo con su endpoint (`moveDesign`). Asi un guardado del editor con la carpeta con la
         // que se abrio no deshace un «Mover a carpeta» hecho despues, ni falla (ni bloquea el guardado o la exportacion) con una carpeta ya borrada.
@@ -133,15 +142,15 @@ class StudioService
         if ($actor->id !== $user->id) {
             unset($data['is_template']); // la condición de plantilla es decisión del propietario: un editor invitado no la cambia
         }
-        $brand = Brand::ownedBy($user->id)->findOrFail($current->brand_id);
         // Autoguardado del editor: llega con `kit_revision` en cada PATCH, asi que ese campo no impide fundirlo (A-07).
         $autosave = ($data['autosave'] ?? false) === true && $kitReference === null;
 
-        return DB::transaction(function () use ($user, $actor, $current, $data, $brand, $kitReference, $autosave): Design {
-            $locked = Design::ownedBy($user->id)->lockForUpdate()->findOrFail($current->id);
+        return DB::transaction(function () use ($user, $actor, $design, $data, $kitReference, $autosave): Design {
+            $locked = Design::ownedBy($user->id)->withoutDocument()->lockForUpdate()->findOrFail($design->id);
+            $brand = Brand::ownedBy($user->id)->findOrFail($locked->brand_id);
             if ($locked->revision !== (int) $data['revision']) {
-                $last = DesignRevision::withoutUserScope()->where('design_id', $locked->id)->where('revision', $locked->revision)->first();
-                $by = $last?->author_id !== null ? User::query()->whereKey($last->author_id)->value('name') : null;
+                $authorId = DesignRevision::withoutUserScope()->where('design_id', $locked->id)->where('revision', $locked->revision)->value('author_id');
+                $by = $authorId !== null ? User::query()->whereKey($authorId)->value('name') : null;
                 throw new StudioDesignConflict($locked->revision, $by);
             }
             $document = $this->documents->validate($user, $brand, $data['document']);
@@ -149,7 +158,7 @@ class StudioService
                 $locked->kit_reference = self::reference($kitReference);
             } elseif (isset($data['kit_revision'])) {
                 $snapshot = DesignRevision::ownedBy($user->id)
-                    ->where('design_id', $locked->id)->where('revision', $data['kit_revision'])->first();
+                    ->where('design_id', $locked->id)->where('revision', $data['kit_revision'])->first(['id', 'kit_reference']);
                 if ($snapshot !== null) {
                     $locked->kit_reference = self::reference($snapshot->kit_reference);
                 } elseif (! $autosave) {
@@ -161,7 +170,7 @@ class StudioService
             return $this->saveRevision($locked, ['name' => trim($data['name']), 'document' => $document,
                 'width' => $document['width'], 'height' => $document['height'], 'page_count' => count($document['pages']),
                 'is_template' => $data['is_template'] ?? $locked->is_template], $actor->id, $autosave, isset($data['kit_revision']) ? (int) $data['kit_revision'] : null);
-        });
+        }, attempts: 3);
     }
 
     /** Persist an edit or a document migration. The caller must lock the design inside its transaction. */
@@ -184,28 +193,33 @@ class StudioService
 
     /**
      * «Guardar como copia» tras un conflicto: el trabajo local de quien edita se conserva en un diseño nuevo de la misma marca.
-     * La copia pertenece al propietario del original; si la guarda un editor, este conserva acceso de editor a ella.
+     * La copia pertenece al propietario del original; si la guarda un editor, este conserva acceso de editor a ella mientras lo tenga
+     * al original (lo pierde al retirárselo o al eliminar el original: `StudioCollab::withdraw`) y el propietario recibe un aviso.
      */
     public function saveCopy(User $actor, Design $design, array $data): Design
     {
-        $owner = $this->collab->authorize($actor, $design, 'edit');
-        $source = $this->owned($owner, $design);
-        $brand = Brand::ownedBy($owner->id)->findOrFail($source->brand_id);
-
-        return DB::transaction(function () use ($actor, $owner, $brand, $source, $data): Design {
+        return DB::transaction(function () use ($actor, $design, $data): Design {
+            // El bloqueo del original ordena la copia con una retirada de acceso simultánea: el permiso se comprueba después.
+            Design::withoutUserScope()->whereKey($design->id)->lockForUpdate()->first();
+            $owner = $this->collab->authorize($actor, $design, 'edit');
+            $source = $this->owned($owner, $design);
+            $brand = Brand::ownedBy($owner->id)->findOrFail($source->brand_id);
             $copy = $this->create($owner, $brand, ['name' => trim((string) ($data['name'] ?? '')) !== '' ? $data['name'] : mb_substr($source->name, 0, 240).' (copia)',
                 'document' => $data['document'] ?? $source->document, 'folder_id' => $source->folder_id, 'is_template' => false], $source->kit_reference ?? []);
-            if ($actor->id !== $owner->id) {
+            $isGuest = $actor->id !== $owner->id;
+            $copy->update(['copied_from_id' => $source->id, 'copied_by_id' => $isGuest ? $actor->id : null]);
+            if ($isGuest) {
                 DesignShare::query()->create(['design_id' => $copy->id, 'owner_id' => $owner->id, 'user_id' => $actor->id, 'role' => 'editor']);
+                $owner->notify(new StudioDesignActivity('copied', $copy->uuid, $copy->name, $actor->name.' ha creado la copia «'.$copy->name.'» a partir de «'.$source->name.'».'));
             }
 
             return $copy;
-        });
+        }, attempts: 3);
     }
 
     public function archive(User $user, Design $design): void
     {
-        $this->owned($user, $design)->delete();
+        DB::transaction(fn () => $this->owned($user, $design)->delete(), attempts: 3);
     }
 
     public function restore(User $user, Design $design): Design
@@ -250,7 +264,16 @@ class StudioService
             $data['folder_id'] = null;
         }
 
-        return $data + ['role' => $role, 'template_fields' => StudioAutomation::fields($current->document), 'fonts' => $this->fonts->neededFor($user, Brand::withoutUserScope()->findOrFail($current->brand_id), $current->document, $api)];
+        return $data + ['role' => $role, 'template_fields' => StudioTemplateFields::names($current->document), 'unrecognized_fields' => StudioTemplateFields::unrecognized($current->document), 'fonts' => $this->fonts->neededFor($user, Brand::withoutUserScope()->findOrFail($current->brand_id), $current->document, $api)];
+    }
+
+    /** Lo que el editor necesita tras guardar: ya tiene el documento, así que no se vuelve a leer ni a enviar. */
+    public function saved(Design $design): array
+    {
+        $document = $design->document;
+
+        return ['id' => $design->uuid, 'name' => $design->name, 'revision' => $design->revision, 'is_template' => $design->is_template, 'updated_at' => $design->updated_at,
+            'template_fields' => StudioTemplateFields::names($document), 'unrecognized_fields' => StudioTemplateFields::unrecognized($document)];
     }
 
     /** Preserve legacy meaning without recapturing a newer brand kit or serializing an empty list. */
@@ -294,6 +317,15 @@ class StudioService
         return $current;
     }
 
+    /** Una plantilla propia vuelve a ser un diseño. No cambia su contenido: no crea revisión, y repetirlo no hace nada. */
+    public function releaseTemplate(User $user, Design $design): Design
+    {
+        $current = $this->owned($user, $design);
+        $current->forceFill(['is_template' => false])->save();
+
+        return $current;
+    }
+
     public function createFolder(User $user, Brand $brand, string $name): DesignFolder
     {
         $this->assets->assertBrand($user, $brand);
@@ -321,17 +353,26 @@ class StudioService
         $this->assets->assertBrand($user, $brand);
         $kit = BrandKit::ownedBy($user->id)->where('brand_id', $brand->id)->first();
 
-        $data = $kit?->only(['palette', 'fonts', 'font_ids', 'logos', 'guidelines', 'voice']) ?? ['palette' => ['#7c3aed', '#111827', '#ffffff'], 'fonts' => ['Arial'], 'logos' => [], 'guidelines' => '', 'voice' => ''];
+        $data = $kit?->only(['palette', 'fonts', 'font_ids', 'logos', 'guidelines', 'voice']) ?? self::SAMPLE_KIT;
+        $data['palette'] ??= self::SAMPLE_KIT['palette'];
+        $data['fonts'] ??= self::SAMPLE_KIT['fonts'];
 
         return $data + ['watermark' => StudioWatermark::resolve($kit?->watermark)];
     }
 
-    public function systemTemplateKit(User $user, Brand $brand): array
+    /** Solo lo que ha elegido la marca, sin la identidad de muestra. */
+    public function chosenKit(User $user, Brand $brand): array
     {
         $this->assets->assertBrand($user, $brand);
-        $kit = BrandKit::ownedBy($user->id)->where('brand_id', $brand->id)->first(['palette', 'fonts']);
+        $fields = ['palette', 'fonts', 'font_ids', 'logos'];
+        $kit = BrandKit::ownedBy($user->id)->where('brand_id', $brand->id)->first($fields);
 
-        return $kit?->only(['palette', 'fonts']) ?? [];
+        return array_filter($kit?->only($fields) ?? [], fn (?array $values) => $values !== null);
+    }
+
+    public function systemTemplateKit(User $user, Brand $brand): array
+    {
+        return array_intersect_key($this->chosenKit($user, $brand), array_flip(['palette', 'fonts']));
     }
 
     public function updateKit(User $user, Brand $brand, array $data): array
@@ -392,7 +433,8 @@ class StudioService
                 throw ValidationException::withMessages(['font_ids' => ['La familia debe corresponder a la tipografía seleccionada.']]);
             }
         }
-        $kit = BrandKit::withoutUserScope()->updateOrCreate(['user_id' => $user->id, 'brand_id' => $brand->id], $merged);
+        $changes = array_intersect_key($merged, $data + ['logos' => true, 'watermark' => true]);
+        $kit = BrandKit::withoutUserScope()->updateOrCreate(['user_id' => $user->id, 'brand_id' => $brand->id], $changes);
         DB::table('studio_brand_kit_fonts')->where('kit_id', $kit->id)->delete();
         foreach ($fonts as $font) {
             DB::table('studio_brand_kit_fonts')->insert(['kit_id' => $kit->id, 'font_id' => $font->id]);
@@ -481,23 +523,26 @@ class StudioService
         $replace = null;
         $interval = (int) config('studio.revisions.min_interval_seconds', 300);
         if ($autosave && $interval > 0) {
-            $previous = DesignRevision::withoutUserScope()->where('design_id', $design->id)->where('revision', '<', $design->revision)->whereNull('superseded_at')->orderByDesc('revision')->first();
+            $previous = DesignRevision::withoutUserScope()->where('design_id', $design->id)->where('revision', '<', $design->revision)->whereNull('superseded_at')->orderByDesc('revision')
+                ->first(['id', 'revision', 'author_id', 'autosave', 'created_at']);
             if ($previous !== null && $previous->autosave && $previous->revision > 1 && (int) $previous->author_id === (int) $author
                 && $previous->created_at !== null && $previous->created_at->gt(now()->subSeconds($interval))
-                && $previous->revision !== $kitRevision && ! DesignRevision::pinnedByExport($design->id, $previous->revision)) {
+                && $previous->revision !== $kitRevision && ! $previous->pinnedByExport()) {
                 $replace = $previous;
             }
         }
-        $revision = DesignRevision::create(['user_id' => $design->user_id, 'author_id' => $author, 'design_id' => $design->id, 'revision' => $design->revision, 'name' => $design->name,
-            'document' => $design->document, 'kit_reference' => $design->kit_reference]
+        $revision = (new DesignRevision)->fill(['user_id' => $design->user_id, 'author_id' => $author, 'design_id' => $design->id, 'revision' => $design->revision,
+            'name' => $design->name, 'kit_reference' => $design->kit_reference]
             + ($autosave ? ['autosave' => true] : []) + ($replace !== null ? ['created_at' => $replace->created_at] : []));
+        // El documento ya está en la fila del diseño: la base de datos lo copia, sin enviarlo ni analizarlo otra vez.
+        $revision->setRawAttributes($revision->getAttributes() + ['document' => DB::raw('(select document from studio_designs where id = '.(int) $design->id.')')]);
+        $revision->save();
         app(DesignResourceIndex::class)->addRevision($revision->id, $mediaIds);
         if ($replace !== null) {
             $replace->forceFill(['superseded_at' => now()])->save();
             // Tope: una sola sustituida por diseño y autor. La anterior (si no la fija una exportación) se borra con sus usos de tipografía.
             DesignRevision::withoutUserScope()->where('design_id', $design->id)->where('author_id', $author)->whereNotNull('superseded_at')->where('id', '!=', $replace->id)
-                ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('studio_design_exports')->whereColumn('studio_design_exports.design_id', 'studio_design_revisions.design_id')
-                    ->whereColumn('studio_design_exports.revision', 'studio_design_revisions.revision')->where('studio_design_exports.status', '!=', 'ready'))->delete();
+                ->unpinned()->delete();
         }
         foreach ($fonts as $font) {
             DB::table('studio_font_usages')->insert(['user_id' => $design->user_id, 'font_id' => $font->id, 'revision_id' => $revision->id]);

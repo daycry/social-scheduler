@@ -1,9 +1,9 @@
 // Plantillas de instalación del servidor MCP por cliente y prueba de conexión desde el navegador.
 // La key solo vive en memoria (prop `newKey` tras crearla): nunca se guarda ni se reenvía al servidor de la app.
 
-export const SERVER_NAME = 'social-scheduler';
-export const KEY_ENV = 'SCHEDULER_MCP_KEY';
-export const KEY_PLACEHOLDER = '<TU_API_KEY>';
+const SERVER_NAME = 'social-scheduler';
+const KEY_ENV = 'SCHEDULER_MCP_KEY';
+const KEY_PLACEHOLDER = '<TU_API_KEY>';
 
 const json = (value) => JSON.stringify(value, null, 2);
 
@@ -38,8 +38,8 @@ export function mcpClients(endpoint, newKey) {
             id: 'claude-desktop',
             label: 'Claude Desktop',
             intro:
-                'Claude Desktop no admite cabeceras en conectores remotos, así que se usa el puente mcp-remote (necesita Node.js). '
-                + 'Añade este bloque a claude_desktop_config.json (Ajustes → Desarrollador → Editar configuración) y reinicia Claude Desktop por completo.',
+                'Claude Desktop no admite cabeceras en conectores remotos, así que se usa el puente mcp-remote (necesita Node.js). ' +
+                'Añade este bloque a claude_desktop_config.json (Ajustes → Desarrollador → Editar configuración) y reinicia Claude Desktop por completo.',
             steps: [
                 {
                     label: 'Windows: %APPDATA%\\Claude\\claude_desktop_config.json · macOS: ~/Library/Application Support/Claude/claude_desktop_config.json',
@@ -48,7 +48,15 @@ export function mcpClients(endpoint, newKey) {
                             [SERVER_NAME]: {
                                 command: 'npx',
                                 // Sin espacios en los args: Claude Desktop en Windows no los escapa al lanzar npx.
-                                args: ['-y', 'mcp-remote', endpoint, '--header', 'Authorization:${AUTH_HEADER}', '--transport', 'http-only'],
+                                args: [
+                                    '-y',
+                                    'mcp-remote',
+                                    endpoint,
+                                    '--header',
+                                    'Authorization:${AUTH_HEADER}',
+                                    '--transport',
+                                    'http-only',
+                                ],
                                 env: { AUTH_HEADER: `Bearer ${key}` },
                             },
                         },
@@ -74,8 +82,8 @@ export function mcpClients(endpoint, newKey) {
             id: 'opencode',
             label: 'OpenCode',
             intro:
-                'Guarda la key en una variable de entorno y añade el servidor a ~/.config/opencode/opencode.json '
-                + '(o a opencode.json en la raíz de un proyecto).',
+                'Guarda la key en una variable de entorno y añade el servidor a ~/.config/opencode/opencode.json ' +
+                '(o a opencode.json en la raíz de un proyecto).',
             steps: [
                 ...envSteps(key),
                 {
@@ -111,7 +119,7 @@ class ProbeError extends Error {}
 
 // Cuerpo JSON-RPC de la respuesta a la petición `id`: JSON directo o SSE (varios eventos, cada uno con una o
 // varias líneas `data:`). Devuelve null si no es JSON-RPC.
-export function parseRpcBody(text, contentType, id) {
+function parseRpcBody(text, contentType, id) {
     const parse = (raw) => {
         try {
             const value = JSON.parse(raw);
@@ -123,7 +131,12 @@ export function parseRpcBody(text, contentType, id) {
     if (!(contentType || '').includes('text/event-stream')) return parse(text);
 
     const events = text.split(/\r?\n\r?\n/).map((block) =>
-        block.split(/\r?\n/).filter((l) => l.startsWith('data:')).map((l) => l.slice(5).replace(/^ /, '')).join('\n'));
+        block
+            .split(/\r?\n/)
+            .filter((l) => l.startsWith('data:'))
+            .map((l) => l.slice(5).replace(/^ /, ''))
+            .join('\n'),
+    );
 
     return events.map(parse).find((msg) => msg && msg.id === id) ?? null;
 }
@@ -158,7 +171,9 @@ export async function testConnection(endpoint, key, fetchImpl = fetch) {
         const response = await post({ jsonrpc: '2.0', id: requestId, method, params });
         const body = parseRpcBody(await response.text(), response.headers.get('content-type'), requestId);
         if (!response.ok) {
-            throw new ProbeError(MESSAGES[response.status] || body?.error?.message || `El servidor respondió ${response.status}.`);
+            throw new ProbeError(
+                MESSAGES[response.status] || body?.error?.message || `El servidor respondió ${response.status}.`,
+            );
         }
         if (!body) throw new ProbeError(NOT_MCP);
         if (body.error) throw new ProbeError(body.error.message || 'Error del servidor MCP.');

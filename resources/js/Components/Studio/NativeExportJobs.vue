@@ -1,5 +1,6 @@
 <script setup>
 import ClientPagination from '@/Components/ClientPagination.vue';
+import ExportDownload from '@/Components/Studio/ExportDownload.vue';
 import { exportFailure } from '@/Studio/export-conflict';
 import { onBeforeUnmount, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
@@ -159,13 +160,7 @@ onBeforeUnmount(() => { disposed = true; view++; monitor.stop(); emit('busy', fa
                         @click="control(job, 'retry')"
                         >Reintentar</button
                     >
-                    <a
-                        v-if="job.status === 'ready' && job.download_url"
-                        :href="job.download_url"
-                        class="btn-secondary text-xs"
-                        download
-                        >Descargar {{ job.format.toUpperCase() }}</a
-                    >
+                    <ExportDownload :job="job" compact>Descargar {{ job.format.toUpperCase() }}</ExportDownload>
                     <button
                         v-if="canUseInPost(job)"
                         type="button"

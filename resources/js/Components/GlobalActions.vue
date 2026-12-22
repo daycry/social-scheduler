@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, ref } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
-import BaseDialog from '@/Components/BaseDialog.vue';
+import DialogShell from '@/Components/DialogShell.vue';
 import Checkbox from '@/Components/Checkbox.vue';
 import CommandPalette from '@/Components/CommandPalette.vue';
 import FormField from '@/Components/FormField.vue';
@@ -89,23 +89,16 @@ async function openGuide() {
         @click="helpOpen = true"
         >?</button
     >
-    <BaseDialog
+    <DialogShell
         v-if="helpOpen"
         open
         close-on-backdrop
         role="dialog"
-        aria-labelledby="global-help-title"
+        title="Ayuda y atajos"
+        focus-title
         aria-describedby="global-help-description"
-        class="dialog-panel max-w-lg space-y-4 p-4 sm:p-6"
         @close="helpOpen = false"
     >
-        <h2
-            id="global-help-title"
-            tabindex="-1"
-            data-dialog-initial-focus
-            class="text-lg font-semibold text-foreground-strong"
-            >Ayuda y atajos</h2
-        >
         <p id="global-help-description" class="text-sm text-foreground-muted"
             >Los atajos globales actúan fuera de los campos de edición y de los diálogos.</p
         >
@@ -147,8 +140,7 @@ async function openGuide() {
                 @click="openGuide"
                 >{{ guideLabel }}</button
             >
-            <button type="button" class="btn-primary" @click="helpOpen = false">Cerrar ayuda</button>
         </div>
-    </BaseDialog>
+    </DialogShell>
     <Onboarding ref="onboarding" :return-focus-to="helpButton" />
 </template>

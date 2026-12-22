@@ -44,7 +44,8 @@ function neutral(color, light) {
     const max = Math.max(...rgb);
     const min = Math.min(...rgb);
     const saturation = max === min ? 0 : (max - min) / (255 - Math.abs(max + min - 255));
-    return saturation < 0.25 || light > 0.9 || light < 0.04;
+    // Un blanco roto tiene mucha saturación con muy poco color.
+    return saturation < 0.25 || max - min < 26 || light > 0.9 || light < 0.04;
 }
 
 export function isNeutral(color) {
@@ -52,35 +53,73 @@ export function isNeutral(color) {
     return neutral(solid, luminance(solid));
 }
 
+export function contrast(first, second) {
+    const [a, b] = [luminance(first) + 0.05, luminance(second) + 0.05];
+    return Math.max(a, b) / Math.min(a, b);
+}
+
+export function mix(from, to, amount) {
+    const target = channels(to);
+    return (
+        '#' +
+        channels(from)
+            .map((channel, index) =>
+                Math.round(channel * (1 - amount) + target[index] * amount)
+                    .toString(16)
+                    .padStart(2, '0'),
+            )
+            .join('')
+    );
+}
+
+/**
+ * Las tarjetas son blancas salvo que desaparezcan sobre el papel; entonces se tiñen con la tinta.
+ * `block` es un segundo bloque junto al acento: la tinta, o su versión aclarada si la marca usa el mismo color para ambos.
+ */
+function withSurfaces({ ink, accent, paper, pop }) {
+    const dark = luminance(paper) < darkLuminance;
+    const card = !dark && contrast('#ffffff', paper) >= 1.08 ? '#ffffff' : mix(paper, ink, dark ? 0.12 : 0.07);
+    const block = contrast(ink, accent) >= 1.3 ? ink : mix(ink, paper, 0.25);
+    return { ink, accent, paper, pop, card, block };
+}
+
 // Keep StudioTemplatePalette.php in sync. Both runtimes use the same test fixtures.
 export function brandPalette([defaultInk, defaultAccent, defaultPaper, defaultPop], colors = [], darkPaper = null) {
     const palette = colors.filter((color) => typeof color === 'string' && hex.test(color)).map(opaque);
-    const paperFallback = darkPaper ?? defaultPaper;
-    if (!palette.length) return { ink: defaultInk, accent: defaultAccent, paper: paperFallback, pop: defaultPop };
+    if (!palette.length)
+        return withSurfaces({
+            ink: defaultInk,
+            accent: defaultAccent,
+            paper: darkPaper ?? defaultPaper,
+            pop: defaultPop,
+        });
 
     const entries = palette.map((color) => {
         const light = luminance(color);
         return { color, light, neutral: neutral(color, light) };
     });
-    const neutrals = entries.filter((entry) => entry.neutral).sort((a, b) => a.light - b.light);
+    const byLight = entries.toSorted((a, b) => a.light - b.light);
+    const neutrals = byLight.filter((entry) => entry.neutral);
     const darkest = neutrals[0];
     const lightest = neutrals.at(-1);
-    const dark = darkPaper !== null || entries[0].light < darkLuminance;
-    const lightPaper = lightest?.light >= darkLuminance ? lightest.color : paperFallback;
-    const paper = darkPaper ?? (dark ? (darkest?.color ?? paperFallback) : lightPaper);
-    const ink = dark ? (lightest?.color ?? '#ffffff') : (darkest?.color ?? defaultInk);
+    // Solo un neutro oscuro sirve de papel. Un color de marca oscuro (azul marino, verde botella) pasa a ser la tinta.
+    const dark = darkPaper !== null || (entries[0].neutral && entries[0].light < darkLuminance);
+    const paper = darkPaper ?? (dark ? darkest.color : lightest?.light >= 0.5 ? lightest.color : defaultPaper);
+    const brandInk = byLight[0].light < darkLuminance ? byLight[0].color : null;
+    // Sobre cualquier papel se lee el blanco o el negro.
+    const inks = [...(dark ? [lightest?.color] : [darkest?.color, brandInk, defaultInk]), '#000000', '#ffffff'];
+    const ink = inks.find((color) => color && contrast(color, paper) >= 4.5);
 
-    const surface = luminance(paper) + 0.05;
-    const ranked = entries
+    const vivid = entries
         .filter((entry) => !entry.neutral)
-        .map(({ color, light }) => {
-            const tone = light + 0.05;
-            return { color, contrast: Math.max(tone, surface) / Math.min(tone, surface) };
-        })
-        .filter(({ contrast }) => contrast >= 3)
+        .map(({ color }) => ({ color, contrast: contrast(color, paper) }))
         .sort((a, b) => b.contrast - a.contrast);
-    const accent = ranked[0]?.color ?? defaultAccent;
+    // Un vivo claro (amarillo sobre blanco) sigue siendo el color de la marca si no hay otro que contraste más.
+    const ranked = [3, 1.3]
+        .map((minimum) => vivid.filter((entry) => entry.contrast >= minimum))
+        .find((candidates) => candidates.length);
+    const accent = ranked?.[0].color ?? (contrast(defaultAccent, paper) >= 3 ? defaultAccent : ink);
     const accentKey = expanded(accent).toLowerCase();
-    const pop = ranked.find(({ color }) => expanded(color).toLowerCase() !== accentKey)?.color ?? accent;
-    return { ink, accent, paper, pop };
+    const pop = ranked?.find(({ color }) => expanded(color).toLowerCase() !== accentKey)?.color ?? accent;
+    return withSurfaces({ ink, accent, paper, pop });
 }

@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\PostService;
 use App\Support\Ownership;
 use App\Support\PublicId;
+use Carbon\CarbonInterface;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +25,7 @@ use Illuminate\Validation\ValidationException;
 
 class StudioExports
 {
-    private const PUBLIC_COLUMNS = ['id', 'uuid', 'user_id', 'brand_id', 'design_id', 'revision', 'format', 'pages', 'media_ids', 'options', 'status', 'error', 'disk', 'path', 'render_progress', 'created_at', 'updated_at'];
+    public const PUBLIC_COLUMNS = ['id', 'uuid', 'user_id', 'brand_id', 'design_id', 'revision', 'format', 'pages', 'media_ids', 'options', 'status', 'error', 'disk', 'path', 'ready_at', 'file_expired_at', 'render_progress', 'created_at', 'updated_at'];
 
     public function __construct(
         private readonly StudioService $studio,
@@ -145,20 +146,41 @@ class StudioExports
         $designUuids = Design::ownedBy($user->id)->withTrashed()->whereIn('id', $exports->pluck('design_id'))->pluck('uuid', 'id');
         $mediaUuids = MediaAsset::ownedBy($user->id)->whereIn('uuid', $exports->pluck('media_ids')->flatten()->filter()->unique())->pluck('uuid')->flip();
 
-        return $exports->map(fn (DesignExport $export) => $this->serialize($user, $export, $brandUuids[$export->brand_id], $designUuids[$export->design_id] ?? null, $mediaUuids->all()))->all();
+        $days = DesignExport::downloadDays();
+        $downloadable = $days > 0 ? $exports->where('status', 'ready')->whereNotNull('path')->pluck('id') : collect();
+        $expiring = $downloadable->isEmpty() ? collect() : DesignExport::ownedBy($user->id)->whereKey($downloadable)->recoverable()->pluck('id')->flip();
+
+        return $exports->map(function (DesignExport $export) use ($user, $brandUuids, $designUuids, $mediaUuids, $expiring, $days) {
+            $expiresAt = $expiring->has($export->id) ? $export->ready_at->addDays($days) : null;
+            $media = collect($export->media_ids);
+            $notice = $export->downloadNotice($expiresAt, $media->isNotEmpty() && $media->every(fn ($id) => $mediaUuids->has($id)));
+
+            return $this->serialize($user, $export, $brandUuids[$export->brand_id], $designUuids[$export->design_id] ?? null, $mediaUuids->all())
+                + $this->download($user, $export, $expiresAt, $notice);
+        })->all();
     }
 
     private function serialize(User $user, DesignExport $current, string $brandUuid, ?string $designUuid, array $mediaUuids): array
     {
-
         return $current->only(['revision', 'format', 'pages', 'options', 'status', 'error', 'created_at', 'updated_at']) + [
             'id' => $current->uuid, 'brand_id' => $brandUuid, 'design_id' => $designUuid,
             'media_ids' => $current->media_ids === null ? null : array_values(array_filter($current->media_ids, fn ($id) => isset($mediaUuids[$id]))),
-            'download_url' => $current->status === 'ready' && $current->disk === 'local' && $current->path
-                ? URL::temporarySignedRoute('studio.exports.download', now()->addMinutes(10), ['export' => $current->uuid, 'owner' => $user->uuid]) : null,
             'progress' => $current->render_progress,
             'can_cancel' => $current->render_progress !== null && in_array($current->format, ['mp4', 'gif'], true) && in_array($current->status, ['pending', 'processing'], true),
             'can_retry' => $current->render_progress !== null && in_array($current->format, ['mp4', 'gif'], true) && in_array($current->status, ['failed', 'cancelled'], true),
+        ];
+    }
+
+    /** @return array{download_url: ?string, download_expires_at: ?CarbonInterface, download_notice: ?string} */
+    private function download(User $user, DesignExport $export, ?CarbonInterface $expiresAt, ?string $notice): array
+    {
+        $available = $notice === null && $export->status === 'ready' && $export->disk === 'local' && $export->path;
+
+        return [
+            'download_url' => $available
+                ? URL::temporarySignedRoute('studio.exports.download', now()->addMinutes(10), ['export' => $export->uuid, 'owner' => $user->uuid]) : null,
+            'download_expires_at' => $available ? $expiresAt : null,
+            'download_notice' => $notice,
         ];
     }
 
@@ -199,6 +221,7 @@ class StudioExports
             ->value('uuid');
     }
 
+    /** Crea un borrador con los archivos de la exportación (o los cambia en uno existente). `scheduled_at` es solo la fecha propuesta: nunca lo programa. */
     public function createPost(User $user, DesignExport $export, array $data = []): Post
     {
         $export = $this->owned($user, $export);
@@ -210,6 +233,7 @@ class StudioExports
         $data = Validator::make($data, [
             'text' => ['missing_with:post_id', 'nullable', 'string', 'max:100000'],
             'targets' => ['missing_with:post_id', 'array'],
+            'scheduled_at' => ['missing_with:post_id', 'nullable', 'date'],
             'post_id' => ['sometimes', 'required', 'integer', 'min:1'],
         ])->validate();
         $source = isset($data['post_id'])
@@ -223,7 +247,7 @@ class StudioExports
                 }
 
                 return $this->posts->create($user, $brand, [
-                    'text' => $data['text'] ?? null, 'schedule' => false,
+                    'text' => $data['text'] ?? null, 'schedule' => false, 'scheduled_at' => $data['scheduled_at'] ?? null,
                     'media' => DesignExport::internalMediaIds($user->id, $current->media_ids), 'targets' => $data['targets'] ?? [],
                 ], sourceExport: $current);
             });

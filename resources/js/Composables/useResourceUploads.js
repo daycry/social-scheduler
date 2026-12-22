@@ -1,7 +1,6 @@
 import { computed, inject, onScopeDispose, provide, reactive, shallowReactive } from 'vue';
 import { resourceQueue } from '../lib/resourceQueue.js';
-import { uploadMedia, fieldErrorDetails } from '../lib/http.js';
-import { studioRequest } from '../Studio/api.js';
+import { requestJson, uploadMedia } from '../lib/http.js';
 
 export function useResourceUploads(rows, brandId, linked, idle) {
     return resourceQueue(
@@ -9,21 +8,22 @@ export function useResourceUploads(rows, brandId, linked, idle) {
         (file, options, folder) =>
             uploadMedia(file, {
                 ...options,
-                errorDetails: fieldErrorDetails,
                 storeUrl: route('brands.resources.upload', {
                     brand: brandId,
                     ...(folder ? { folder_id: folder } : {}),
                 }),
             }),
         async (asset, folder) => {
-            await studioRequest('POST', route('brands.resources.action', brandId), {
-                action: 'attach',
-                media_id: asset.id,
-                parent_id: folder,
+            await requestJson('POST', route('brands.resources.action', brandId), {
+                json: {
+                    action: 'attach',
+                    media_id: asset.id,
+                    parent_id: folder,
+                },
             });
             linked(asset, folder);
         },
-        (id) => studioRequest('DELETE', route('media.destroy', id)),
+        (id) => requestJson('DELETE', route('media.destroy', id)),
         idle,
     );
 }
@@ -39,7 +39,7 @@ function brandQueue(brandId) {
         (asset, folder) => listeners.forEach((listener) => listener.linked(asset, folder)),
         () => Promise.all(Array.from(listeners, (listener) => listener.idle())),
     );
-    const uploading = computed(() => rows.some(row => ['pendiente', 'subiendo', 'vinculando'].includes(row.state)));
+    const uploading = computed(() => rows.some((row) => ['pendiente', 'subiendo', 'vinculando'].includes(row.state)));
     return { rows, queue, listeners, uploading };
 }
 
@@ -53,7 +53,7 @@ export function providePickerUploads() {
     onScopeDispose(() => {
         for (const { rows, queue } of brands.values()) rows.forEach(queue.cancel);
     });
-    return { uploading: computed(() => Array.from(brands.values()).some(brand => brand.uploading.value)) };
+    return { uploading: computed(() => Array.from(brands.values()).some((brand) => brand.uploading.value)) };
 }
 
 export function usePickerUploads(brandId, linked, idle) {

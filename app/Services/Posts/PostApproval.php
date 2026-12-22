@@ -45,7 +45,7 @@ class PostApproval
         }
 
         if ($plan['status'] === PostStatus::Scheduled && ! $post->isPublishable()) {
-            throw new PostValidationException(['approval' => ['La publicacion requiere aprobacion antes de programarse.']]);
+            throw new PostValidationException(['approval' => ['La publicación requiere aprobación antes de programarse.']]);
         }
 
         return $plan;
@@ -109,7 +109,7 @@ class PostApproval
                 return false; // ya salio o esta saliendo: no se retiene
             }
             foreach ($targets->where('status', PostStatus::Scheduled) as $target) {
-                $this->transitions->apply($target, PostStatus::Draft, $this->transitions->freshAttempt($target, $this->transitions->effectiveText($target, $locked->text), $locked->scheduled_at));
+                $this->transitions->apply($target, PostStatus::Draft, $this->transitions->repeatAttempt($target, $locked, $locked->scheduled_at));
             }
             $locked->syncStatus();
             $this->markPending($locked->fresh());
@@ -141,7 +141,7 @@ class PostApproval
         $changed = false;
         foreach (PostTarget::withoutUserScope()->where('post_id', $locked->id)->orderBy('id')->lockForUpdate()->get() as $target) {
             if ($target->status === PostStatus::Draft) {
-                $this->transitions->apply($target, PostStatus::Scheduled, $this->transitions->freshAttempt($target, $this->transitions->effectiveText($target, $locked->text), $locked->scheduled_at) + ['manual_notified_at' => null, 'manual_reminded_at' => null]);
+                $this->transitions->apply($target, PostStatus::Scheduled, $this->transitions->repeatAttempt($target, $locked, $locked->scheduled_at) + ['manual_notified_at' => null, 'manual_reminded_at' => null]);
                 $changed = true;
             }
         }
@@ -166,7 +166,7 @@ class PostApproval
         }
 
         $brandName = (string) Brand::withoutUserScope()->whereKey($post->brand_id)->value('name');
-        $message = $edited ? 'Una publicacion aprobada de «'.$brandName.'» se ha editado y vuelve a necesitar tu aprobacion.' : 'Hay una publicacion de «'.$brandName.'» que pide tu aprobacion.';
+        $message = $edited ? 'Una publicación aprobada de «'.$brandName.'» se ha editado y vuelve a necesitar tu aprobación.' : 'Hay una publicación de «'.$brandName.'» que pide tu aprobación.';
         foreach ($this->collaboration->approvers((int) $post->brand_id) as $approver) {
             $approver->notify(new PostWorkflowActivity('approval_requested', $post->uuid, $post->brand?->uuid, $brandName, $message, (string) $post->text));
         }

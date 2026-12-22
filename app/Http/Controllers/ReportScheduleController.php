@@ -29,7 +29,7 @@ class ReportScheduleController extends Controller
         $template = ReportTemplate::query()->where('brand_id', $brand->id)->where('uuid', $data['report_template_id'])->firstOrFail(); // plantilla ajena o de otra marca = 404
 
         if (ReportSchedule::query()->count() >= self::MAX_PER_USER) {
-            return back()->withErrors(['recipients' => 'Has llegado al maximo de '.self::MAX_PER_USER.' programaciones.']);
+            return back()->withErrors(['recipients' => 'Has llegado al máximo de '.self::MAX_PER_USER.' programaciones.']);
         }
 
         ReportSchedule::create([
@@ -72,7 +72,7 @@ class ReportScheduleController extends Controller
 
         $schedule->update($changes);
 
-        return to_route('reports.index', ['brand_id' => $brand?->uuid])->with('success', 'Programacion actualizada.');
+        return to_route('reports.index', ['brand_id' => $brand?->uuid])->with('success', 'Programación actualizada.');
     }
 
     public function destroy(ReportSchedule $schedule): RedirectResponse
@@ -80,7 +80,7 @@ class ReportScheduleController extends Controller
         $brandId = Brand::query()->whereKey($schedule->brand_id)->value('uuid');
         $schedule->delete();
 
-        return to_route('reports.index', ['brand_id' => $brandId])->with('success', 'Programacion eliminada.');
+        return to_route('reports.index', ['brand_id' => $brandId])->with('success', 'Programación eliminada.');
     }
 
     /** Pagina de confirmacion de la baja (GET firmado): sin efectos secundarios, para que escaneres y prefetchers de correo no den de baja a nadie. */

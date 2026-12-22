@@ -19,7 +19,7 @@ class UploadPassBudget
 
     public function __construct(private readonly Network $network, private readonly int $minSliceDefault) {}
 
-    /** Arranca el reloj de la pasada (`$startedAt` solo para reanudar un reloj ya en marcha, p. ej. en pruebas). */
+    /** Arranca el reloj de la pasada (`$startedAt`: el del job, que puede llevar ya una comprobacion o una renovacion de credenciales). */
     public function begin(?float $startedAt = null): void
     {
         $startedAt ??= microtime(true);

@@ -1,7 +1,33 @@
 <?php
 
+use App\Models\Post;
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
+
+/**
+ * Carpeta temporal propia de cada proceso: varios tests comprueban que no quedan ficheros sueltos en sys_get_temp_dir(), y con --parallel
+ * verian los de los demas. PHP la resuelve una sola vez, en la primera llamada: por eso se fija aqui y se comprueba. Los hijos la heredan.
+ */
+(function () {
+    $temporary = (getenv('TMPDIR') ?: getenv('TMP') ?: getenv('TEMP') ?: '/tmp').DIRECTORY_SEPARATOR.'pest-'.getmypid();
+    (new Filesystem)->ensureDirectoryExists($temporary);
+    foreach (['TMPDIR', 'TMP', 'TEMP'] as $name) {
+        putenv("$name=$temporary");
+    }
+    if (realpath(sys_get_temp_dir()) !== realpath($temporary)) {
+        throw new RuntimeException('Algo ha usado la carpeta temporal del sistema antes de tests/Pest.php.');
+    }
+    register_shutdown_function(function () use ($temporary) {
+        // Git deja sus objetos en solo lectura y Windows no borra un fichero asi.
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($temporary, FilesystemIterator::SKIP_DOTS)) as $file) {
+            if (! $file->isLink() && ! $file->isWritable()) {
+                chmod($file->getPathname(), 0600);
+            }
+        }
+        (new Filesystem)->deleteDirectory($temporary);
+    });
+})();
 
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
@@ -21,10 +47,16 @@ expect()->extend('toBeNearColor', function (array $rgb, int $tolerance = 8) {
     return $this;
 });
 
+/** Firma del contenido que se aprueba, tal como la manda la pantalla de aprobacion. */
+function wfSig(Post $post): string
+{
+    return (string) $post->fresh()->approval_signature;
+}
+
 /** Genera un par EC P-256 de prueba, configura VAPID con el y devuelve las claves de una suscripcion de navegador. */
 function pushTestKeys(): array
 {
-    $config = storage_path('push-fixture-openssl.cnf');
+    $config = tempnam(sys_get_temp_dir(), 'push-openssl-');
     file_put_contents($config, "[req]\ndistinguished_name = dn\n[dn]\nCN = push-fixture\n");
     $key = openssl_pkey_new(['config' => $config, 'private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
     $ec = openssl_pkey_get_details($key)['ec'];

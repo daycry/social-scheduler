@@ -1,7 +1,8 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import BaseDialog from '@/Components/BaseDialog.vue';
+import DialogShell from '@/Components/DialogShell.vue';
 import { useComposerContext } from '@/Composables/useComposer';
+import { requestJson, serverMessage } from '@/lib/http';
 
 const props = defineProps({ account: { type: Object, required: true } });
 const { brand, editable, targetFor } = useComposerContext();
@@ -24,12 +25,9 @@ let searchTimer;
 let searchAbort;
 
 const endpoint = (audio) => route('brands.instagram-audio', { brand: brand.value.id, account: props.account.id, ...(audio ? { audio } : {}) });
-async function read(url, signal) {
-    const response = await fetch(url, { signal, credentials: 'same-origin', headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
-    const json = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(json.message || 'No se pudo consultar el catálogo de audio. Inténtalo de nuevo.');
-    return json;
-}
+const read = (url, signal) => requestJson('GET', url, {
+    signal, errorMessage: (data) => serverMessage(data) || 'No se pudo consultar el catálogo de audio. Inténtalo de nuevo.',
+});
 async function refreshTrack() {
     const mine = ++trackSequence;
     track.value = null;
@@ -218,27 +216,17 @@ onBeforeUnmount(() => { ++searchSequence; ++trackSequence; clearTimeout(searchTi
             {{ selection ? 'Cambiar audio' : 'Añadir audio' }}
         </button>
 
-        <BaseDialog
+        <DialogShell
             v-if="open"
             open
             close-on-backdrop
-            class="dialog-panel max-w-2xl"
-            :aria-labelledby="`audio-title-${account.id}`"
+            title="Añadir audio al Reel"
+            size="lg"
+            data-testid="instagram-audio-picker"
             :return-focus-to="trigger"
             @close="close"
         >
-            <div
-                class="space-y-3 p-4 sm:p-6"
-                data-testid="instagram-audio-picker"
-                role="group"
-                :aria-labelledby="`audio-title-${account.id}`"
-            >
-                <div class="flex items-center justify-between gap-2">
-                    <h2 :id="`audio-title-${account.id}`" class="text-lg font-medium text-foreground-strong"
-                        >Añadir audio al Reel</h2
-                    >
-                    <button type="button" class="btn btn-secondary" @click="close">Cerrar</button>
-                </div>
+            <div class="space-y-3">
                 <label class="block text-sm font-medium"
                     >Buscar canción o audio
                     <input
@@ -338,6 +326,6 @@ onBeforeUnmount(() => { ++searchSequence; ++trackSequence; clearTimeout(searchTi
                     >Cargar más audios</button
                 >
             </div>
-        </BaseDialog>
+        </DialogShell>
     </div>
 </template>

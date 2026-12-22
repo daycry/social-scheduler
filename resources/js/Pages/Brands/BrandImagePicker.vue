@@ -3,8 +3,7 @@ import { providePickerUploads } from '@/Composables/useResourceUploads';
 import { uploadBrandImage } from './brandImageUpload.js';
 import { computed, nextTick, ref } from 'vue';
 import MediaLibraryPicker from '@/Components/Composer/MediaLibraryPicker.vue';
-import { fieldErrorDetails, uploadMedia } from '@/lib/http';
-import { attachStudioAsset, studioRequest } from '@/Studio/api';
+import { requestJson, uploadMedia } from '@/lib/http';
 
 providePickerUploads();
 const props = defineProps({
@@ -49,12 +48,12 @@ async function upload(event) {
         choose(await uploadBrandImage({
             ...props, file,
             upload: (selected, onInitiated) => uploadMedia(selected, {
-                onInitiated, errorDetails: fieldErrorDetails, onStatus: message => { progress.value = message; },
+                onInitiated, onStatus: message => { progress.value = message; },
             }),
-            remove: id => studioRequest('DELETE', route('media.destroy', id)),
-            attach: id => {
+            remove: id => requestJson('DELETE', route('media.destroy', id)),
+            attach: async id => {
                 progress.value = 'Añadiendo la imagen a Recursos…';
-                return attachStudioAsset(props.brandId, id);
+                return (await requestJson('POST', route('studio.assets.store', props.brandId), { json: { media_id: id } })).asset;
             },
         }));
     } catch (failure) {

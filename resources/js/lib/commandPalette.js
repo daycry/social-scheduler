@@ -16,14 +16,14 @@ import { HttpError, requestJson } from './http.js';
  */
 
 export const MIN_LENGTH = 2;
-export const MAX_LENGTH = 100;
-export const DEBOUNCE_MS = 250;
+const MAX_LENGTH = 100;
+const DEBOUNCE_MS = 250;
 export const PAGE_LIMIT = 8;
 
 const PAGE_TYPE = 'page';
 
 /** Encabezado de cada grupo, en el orden en que se muestran. */
-export const GROUP_LABELS = /** @type {const} */ ({
+const GROUP_LABELS = /** @type {const} */ ({
     page: 'Páginas y acciones',
     post: 'Publicaciones',
     brand: 'Marcas',
@@ -36,7 +36,7 @@ export const GROUP_LABELS = /** @type {const} */ ({
 });
 
 /** Icono de cada tipo de resultado del servidor. */
-export const TYPE_ICONS = /** @type {Record<string, string>} */ ({
+const TYPE_ICONS = /** @type {Record<string, string>} */ ({
     post: 'doc',
     brand: 'tag',
     design: 'palette',
@@ -48,7 +48,7 @@ export const TYPE_ICONS = /** @type {Record<string, string>} */ ({
 });
 
 /** Minúsculas y sin tildes, para comparar «Campañas» con «campanas». @param {string} text */
-export function fold(text) {
+function fold(text) {
     return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }
 
@@ -116,15 +116,21 @@ export function formatLocalDate(value) {
     if (!match) return '';
     const [, year, month, day, hours, minutes] = match;
     // Se construye y se escribe en UTC: la hora de la marca no pasa por la zona del navegador (que podría saltarse esa hora en un cambio de horario).
-    const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day), Number(hours ?? 0), Number(minutes ?? 0)));
-    return new Intl.DateTimeFormat('es', { timeZone: 'UTC', dateStyle: 'medium', ...(hours === undefined ? {} : { timeStyle: 'short' }) }).format(date);
+    const date = new Date(
+        Date.UTC(Number(year), Number(month) - 1, Number(day), Number(hours ?? 0), Number(minutes ?? 0)),
+    );
+    return new Intl.DateTimeFormat('es', {
+        timeZone: 'UTC',
+        dateStyle: 'medium',
+        ...(hours === undefined ? {} : { timeStyle: 'short' }),
+    }).format(date);
 }
 
 /**
  * @param {SearchResult} result
  * @returns {PaletteEntry}
  */
-export function resultEntry(result) {
+function resultEntry(result) {
     return {
         key: `${result.type}-${result.id}`,
         type: result.type,
@@ -173,7 +179,10 @@ export function nextIndex(current, key, count) {
  * @param {string | undefined} key clave de la opción que estaba activa
  */
 export function restoreIndex(entries, key) {
-    return Math.max(0, entries.findIndex((entry) => entry.key === key));
+    return Math.max(
+        0,
+        entries.findIndex((entry) => entry.key === key),
+    );
 }
 
 /**
@@ -197,7 +206,9 @@ function searchErrorMessage(error) {
  * @returns {Promise<SearchResult[]>}
  */
 export async function fetchResults(query, signal) {
-    const data = /** @type {{results: SearchResult[]}} */ (await requestJson('GET', route('search', { q: query }, false), { signal }));
+    const data = /** @type {{results: SearchResult[]}} */ (
+        await requestJson('GET', route('search', { q: query }, false), { signal })
+    );
     return data.results;
 }
 
@@ -206,7 +217,13 @@ export async function fetchResults(query, signal) {
  * una respuesta que llega tras otra más reciente (o tras cerrar) se descarta aunque el transporte no respete la cancelación.
  * @param {{request: (query: string, signal: AbortSignal) => Promise<SearchResult[]>, onChange: (state: RemoteState) => void, delay?: number, setTimer?: typeof setTimeout, clearTimer?: typeof clearTimeout}} options
  */
-export function createRemoteSearch({ request, onChange, delay = DEBOUNCE_MS, setTimer = setTimeout, clearTimer = clearTimeout }) {
+export function createRemoteSearch({
+    request,
+    onChange,
+    delay = DEBOUNCE_MS,
+    setTimer = setTimeout,
+    clearTimer = clearTimeout,
+}) {
     /** @type {ReturnType<typeof setTimeout> | null} */
     let timer = null;
     /** @type {AbortController | null} */
@@ -235,7 +252,8 @@ export function createRemoteSearch({ request, onChange, delay = DEBOUNCE_MS, set
             const results = await request(query, mine.signal);
             if (id === sequence) publish({ status: 'ready', results });
         } catch (error) {
-            if (id === sequence && !mine.signal.aborted) publish({ status: 'error', results: [], error: searchErrorMessage(error) });
+            if (id === sequence && !mine.signal.aborted)
+                publish({ status: 'error', results: [], error: searchErrorMessage(error) });
         } finally {
             if (controller === mine) controller = null;
         }

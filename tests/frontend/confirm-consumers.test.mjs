@@ -2,8 +2,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { babelParse, compileScript, parse } from '@vue/compiler-sfc';
-import { computed, effectScope, nextTick, reactive, ref, watch } from 'vue';
+import { computed, effectScope, nextTick, reactive, ref, shallowRef, watch } from 'vue';
+import { useRequest } from '../../resources/js/Composables/useRequest.js';
+import { postLabel } from '../../resources/js/lib/postLabel.js';
 import { firstGroupError } from '../../resources/js/lib/form-errors.js';
+import { adoptSaved } from '../../resources/js/lib/saved-form.js';
 
 function mount(t, path, initialProps, extra = {}) {
     const source = readFileSync(new URL('../../resources/js/' + path, import.meta.url), 'utf8');
@@ -21,18 +24,19 @@ function mount(t, path, initialProps, extra = {}) {
     const requests = [];
     const props = reactive(initialProps);
     const dependencies = {
-        computed, reactive, ref, watch, onMounted() {}, useForm: data => data, AuthenticatedLayout: {},
+        computed, reactive, ref, shallowRef, watch, onMounted() {}, useForm: data => data, AuthenticatedLayout: {},
         PrimaryButton: {}, SecondaryButton: {}, StatusBadge: {}, CredentialsForm: {}, NetworkIcon: {}, Head: {}, Link: {},
         useId: () => 'fixture-id', focusFirstFormError() {}, focusEditedBlock() {}, createBlockKey: key => key,
-        createDateFormatter: () => () => '', firstGroupError,
-        useConfirm: () => () => answer.promise, nextTick,
+        createDateFormatter: () => () => '', endOfDay: day => day, firstGroupError, postLabel, adoptSaved,
+        useChosenAssets: () => ({ assetOf() {}, choose() {} }), providePickerUploads: () => ({ uploading: ref(false) }),
+        useNetworks: () => ({ label: value => value }),
+        useActionLock: () => ref(false), useConfirm: () => () => answer.promise, nextTick,
         onTabsKeydown() {}, useTabs: () => ({ tabProps: () => ({}), panelProps: () => ({}) }),
         route: (name, params) => JSON.stringify({ name, params }),
         router: { delete: target => requests.push(target), post: target => requests.push(target), reload() {} },
         usePolling: () => ({ exhausted: ref(false), restart() {} }),
-        studioRequest: async (method, target) => { requests.push({ method, target }); return { comments: [] }; },
-        newIdempotencyKey: () => 'test-key', workflowError: () => 'Error',
-        workflowRequest: async (method, target, body) => { requests.push({ method, target, body }); return { ok: true, data: {} }; },
+        requestJson: async (method, target, { json } = {}) => { requests.push({ method, target, body: json }); return { comments: [] }; },
+        newIdempotencyKey: () => 'test-key', useRequest,
         ...extra,
     };
     for (const [identifier, imported] of Object.entries(result.imports)) {
@@ -114,6 +118,41 @@ test('a possible duplicate comment waits for explicit confirmation before postin
     assert.deepEqual(mutations, [[{ name: 'posts.first-comment.retry', params: [8, 3] }, { force: true }]]);
 });
 
+test('publishing an unverified target anyway waits for confirmation and names only that target', async t => {
+    const target = { id: 3, may_be_published: true };
+    const post = ref({ id: 8, targets: [target, { id: 4, may_be_published: true }] });
+    const calls = [];
+    const panel = mount(t, 'Components/Composer/TargetStatusPanel.vue', {}, {
+        useComposerContext: () => ({ post, accountName() {}, firstCommentMax: ref({}) }),
+        countChars: text => text.length,
+        requestJson: async (method, url, { json }) => {
+            calls.push([method, JSON.parse(url), json]);
+        },
+        router: { reload() {} },
+    });
+    const action = panel.state.askForceTarget(target);
+    assert.deepEqual(calls, []);
+    panel.answer.resolve(true);
+    await action;
+    assert.deepEqual(calls, [['POST', { name: 'workflow.retry', params: 8 }, { target_id: 3, force: true }]]);
+});
+
+test('an unverified target that got published during the confirmation is not published again', async t => {
+    const target = { id: 3, may_be_published: true };
+    const post = ref({ id: 8, targets: [target] });
+    const calls = [];
+    const panel = mount(t, 'Components/Composer/TargetStatusPanel.vue', {}, {
+        useComposerContext: () => ({ post, accountName() {}, firstCommentMax: ref({}) }),
+        countChars: text => text.length,
+        requestJson: async (...args) => calls.push(args),
+    });
+    const action = panel.state.askForceTarget(target);
+    post.value.targets = [{ ...target, may_be_published: false }];
+    panel.answer.resolve(true);
+    await action;
+    assert.deepEqual(calls, []);
+});
+
 for (const [path, prop, otherProps, method, routeName, args = []] of [
     ['Pages/Sites/Edit.vue', 'site', { pages: [] }, 'destroy', 'sites.destroy'],
     ['Components/Sites/SiteAccessPanel.vue', 'site', {}, 'revokeAll', 'sites.revoke-access'],
@@ -135,7 +174,7 @@ test('a failed Studio revocation does not show an old design error on a new desi
     const request = Promise.withResolvers();
     t.after(() => { request.resolve({ comments: [] }); });
     const panel = mount(t, 'Components/Studio/StudioCollabPanel.vue', { designId: 8, access: {} }, {
-        studioRequest: () => request.promise,
+        requestJson: () => request.promise,
     });
     const action = panel.state.removeComment({ id: 3 });
     panel.answer.resolve(true);

@@ -353,6 +353,26 @@ test('la deteccion de waitForTimeout ve las llamadas y no los comentarios', () =
     assert.equal(waitForTimeoutCalls('await quietFor(page, 400);'), 0);
 });
 
+// settle() es `networkidle`: tras un clic vuelve al instante si la página ya estaba en reposo. Si la línea siguiente consulta el servidor por
+// otra vía, puede leer antes de que se guarde (así estuvieron en rojo short-links, sites y calendar-ics-feed en el nocturno).
+function readsBeforeSave(src) {
+    const lines = src.split('\n').filter((line) => line.trim() !== '' && !/^\s*\/\//.test(line));
+    return lines.filter(
+        (line, i) =>
+            /await settle\(/.test(line) &&
+            /\.(click|check|uncheck|setChecked|selectOption|press)\(/.test(lines[i - 1] ?? '') &&
+            /\brequest\.|\.goto\(|\.reload\(/.test(lines[i + 1] ?? ''),
+    ).length;
+}
+
+test('ningún E2E consulta el servidor tras un clic con settle(): usa saveAndWait()', () => {
+    const offenders = sourcesIn('tests/e2e').filter((file) => readsBeforeSave(read(file)) > 0);
+    assert.deepEqual(offenders, [], 'espera la petición que guarda con saveAndWait() de tests/e2e/helpers.ts');
+    const racy = "await save.click();\nawait settle(page);\nconst res = await page.request.get(url);";
+    assert.equal(readsBeforeSave(racy), 1);
+    assert.equal(readsBeforeSave("await save.click();\nawait settle(page);\nawait expect(page.getByText('Guardado')).toBeVisible();"), 0);
+});
+
 // E-16: `.first()` desambigua en silencio y esconde selectores ambiguos (se rompe cuando la página repite el texto). Cupo por fichero = los que
 // quedan tras revisar uno a uno (cada uno es el primero de una lista ordenada a propósito, un primer resultado o un primer fotograma, o consta
 // como pendiente de acotar en el ledger de T-18). Un `.first()` nuevo exige acotar con un ámbito, getByRole con name o una fila concreta; si de

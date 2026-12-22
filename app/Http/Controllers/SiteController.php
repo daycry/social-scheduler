@@ -2,12 +2,12 @@
 
 namespace App\Http\Controllers;
 
-use App\Exceptions\PostValidationException;
 use App\Models\Brand;
 use App\Models\MediaAsset;
 use App\Models\Site;
 use App\Models\SiteToken;
 use App\Models\Studio\DesignExport;
+use App\Services\MediaListing;
 use App\Services\Sites\SiteAccess;
 use App\Services\Sites\SiteBlockNormalizer;
 use App\Services\Sites\SitePublicInteractions;
@@ -26,7 +26,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /** Sitios · gestion (T-15): lista, constructor del borrador, vista previa, publicacion, acceso y analitica. Solo el propietario. */
 class SiteController extends Controller
 {
-    public function __construct(private readonly SiteService $sites, private readonly SiteAccess $access, private readonly SitePublicInteractions $interactions, private readonly SiteRenderer $renderer) {}
+    public function __construct(private readonly SiteService $sites, private readonly SiteAccess $access, private readonly SitePublicInteractions $interactions, private readonly SiteRenderer $renderer, private readonly MediaListing $media) {}
 
     public function index(Request $request): InertiaResponse
     {
@@ -45,11 +45,7 @@ class SiteController extends Controller
         $data = $request->validate(['brand_id' => ['required', PublicId::FORMAT], 'title' => ['required', 'string', 'max:100'], 'slug' => ['required', 'string', 'max:40']]);
         $brand = Brand::query()->where('uuid', $data['brand_id'])->firstOrFail();
 
-        try {
-            $site = $this->sites->create($request->user(), $brand, $data['title'], $data['slug']);
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors())->withInput();
-        }
+        $site = $this->sites->create($request->user(), $brand, $data['title'], $data['slug']);
 
         return redirect()->route('sites.edit', $site)->with('success', 'Sitio creado. Edita las páginas y publícalo cuando esté listo.');
     }
@@ -79,8 +75,7 @@ class SiteController extends Controller
             'stats' => $this->interactions->stats($site),
             'messages' => $messages->map(fn ($m) => ['id' => $m->uuid, 'name' => $m->name, 'email' => $m->email, 'message' => $m->message, 'created_at' => $m->created_at, 'unread' => $m->read_at === null])->values(),
             'messages_meta' => ['page' => $messages->currentPage(), 'last' => $messages->lastPage(), 'total' => $messages->total(), 'unread' => $unread],
-            'images' => MediaAsset::query()->where('kind', MediaAsset::KIND_IMAGE)->where('status', MediaAsset::STATUS_READY)->latest()->limit(100)->get()
-                ->map(fn (MediaAsset $m) => ['id' => $m->uuid, 'name' => $m->original_name, 'url' => route('sites.preview-media', ['site' => $site->uuid, 'media' => $m->uuid], false)])->values(),
+            'images' => $this->media->chosen($user, $this->sites->mediaIds($site->draft['pages'])),
             'exports' => DesignExport::query()->where('brand_id', $brand->id)->where('status', 'ready')->latest('id')->limit(50)->with('design')->get()
                 ->map(fn (DesignExport $x) => ['id' => $x->uuid, 'label' => ($x->design?->name ?? 'Diseño').' · revisión '.$x->revision, 'pages' => count((array) $x->media_ids)])->values(),
             'limits' => ['pages' => SiteBlockNormalizer::MAX_PAGES, 'blocks' => SiteBlockNormalizer::MAX_BLOCKS],
@@ -91,22 +86,14 @@ class SiteController extends Controller
     {
         $request->validate(['title' => ['required', 'string', 'max:100'], 'slug' => ['required', 'string', 'max:40'], 'pages' => ['required', 'array', 'max:'.SiteBlockNormalizer::MAX_PAGES]]);
 
-        try {
-            $this->sites->saveDraft($request->user(), $site, $request->all());
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors())->withInput();
-        }
+        $this->sites->saveDraft($request->user(), $site, $request->all());
 
         return back()->with('success', 'Borrador guardado. Lo publicado no cambia hasta que vuelvas a publicar.');
     }
 
     public function publish(Request $request, Site $site): RedirectResponse
     {
-        try {
-            $this->sites->publish($request->user(), $site);
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors());
-        }
+        $this->sites->publish($request->user(), $site);
 
         return back()->with('success', 'Sitio publicado: '.$site->url());
     }
@@ -122,11 +109,7 @@ class SiteController extends Controller
     {
         $data = $request->validate(['access_mode' => ['required', 'in:'.implode(',', Site::ACCESS_MODES)], 'password' => ['nullable', 'string', 'max:128'], 'noindex' => ['nullable', 'boolean']]);
 
-        try {
-            $this->access->updateAccess($request->user(), $site, $data['access_mode'], $data['password'] ?? null, (bool) ($data['noindex'] ?? false));
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors());
-        }
+        $this->access->updateAccess($request->user(), $site, $data['access_mode'], $data['password'] ?? null, (bool) ($data['noindex'] ?? false));
 
         return back()->with('success', 'Acceso actualizado. Las sesiones anteriores se han cerrado si cambió el modo o la contraseña.');
     }
@@ -135,11 +118,7 @@ class SiteController extends Controller
     {
         $data = $request->validate(['label' => ['required', 'string', 'max:60'], 'days' => ['nullable', 'integer', 'min:1', 'max:365']]);
 
-        try {
-            [, $plain] = $this->access->createToken($request->user(), $site, $data['label'], isset($data['days']) ? (int) $data['days'] : null);
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors());
-        }
+        [, $plain] = $this->access->createToken($request->user(), $site, $data['label'], isset($data['days']) ? (int) $data['days'] : null);
 
         return back()->with('site_token', ['label' => $data['label'], 'url' => $site->url().'?t='.$plain])->with('success', 'Enlace creado. Cópialo ahora: no se vuelve a mostrar.');
     }

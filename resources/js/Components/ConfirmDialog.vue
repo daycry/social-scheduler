@@ -1,5 +1,5 @@
 <script setup>
-import BaseDialog from '@/Components/BaseDialog.vue';
+import DialogShell from '@/Components/DialogShell.vue';
 import { inject } from 'vue';
 import { confirmKey } from '@/Composables/useConfirm';
 
@@ -9,19 +9,18 @@ const { pending } = state;
 </script>
 
 <template>
-    <BaseDialog
+    <DialogShell
         v-if="pending"
         :key="pending.id"
         open
         role="alertdialog"
-        aria-labelledby="confirm-title"
+        :title="pending.title"
+        size="sm"
         aria-describedby="confirm-message"
-        class="dialog-panel m-auto max-w-md p-5 backdrop:bg-overlay-strong/50"
         data-testid="confirm-dialog"
         @close="pending.cancel"
     >
-        <h2 id="confirm-title" class="text-lg font-semibold text-foreground-strong">{{ pending.title }}</h2>
-        <p id="confirm-message" class="mt-2 break-words text-sm text-foreground-secondary">{{ pending.message }}</p>
+        <p id="confirm-message" class="break-words text-sm text-foreground-secondary">{{ pending.message }}</p>
         <div class="mt-4 flex flex-wrap justify-end gap-2">
             <button
                 data-dialog-initial-focus
@@ -32,5 +31,5 @@ const { pending } = state;
             >
             <button type="button" class="btn-danger" @click="pending.accept">{{ pending.confirmLabel }}</button>
         </div>
-    </BaseDialog>
+    </DialogShell>
 </template>

@@ -1,25 +1,23 @@
 <script setup>
 import Pagination from '@/Components/Pagination.vue';
-import { createDateFormatter, createZonedDateFormatter } from '@/lib/format';
+import { createZonedDateFormatter } from '@/lib/format';
 import { useStudioCreation } from '@/Composables/useStudioCreation';
 import { studioIndexProps } from './index-props';
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import Icon from '@/Components/Icon.vue';
 import EmptyState from '@/Components/EmptyState.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import FlashBanner from '@/Components/FlashBanner.vue';
-import TemplateCard from '@/Components/Studio/TemplateCard.vue';
-import StudioDialog from '@/Components/Studio/StudioDialog.vue';
+import DesignGrid from '@/Components/Studio/DesignGrid.vue';
+import DialogShell from '@/Components/DialogShell.vue';
 import FormatPresetSelect from '@/Components/Studio/FormatPresetSelect.vue';
-import TemplateInstanceDialog from '@/Components/Studio/TemplateInstanceDialog.vue';
 import StudioFontsDialog from '@/Components/Studio/StudioFontsDialog.vue';
 import StudioDatasetsDialog from '@/Components/Studio/StudioDatasetsDialog.vue';
 import { blankDocument } from '@/Studio/document';
-import { STUDIO_TEMPLATES, createFromTemplate } from '@/Studio/templates';
-import { studioRequest } from '@/Studio/api';
-import { workflowError, workflowRequest } from '@/Composables/useWorkflow';
+import { requestJson } from '@/lib/http';
+import { useRequest } from '@/Composables/useRequest';
 import presets from '@/Studio/format-presets.json';
 
 import { useConfirm } from '@/Composables/useConfirm';
@@ -27,8 +25,7 @@ import { useConfirm } from '@/Composables/useConfirm';
 const ask = useConfirm();
 
 const props = defineProps(studioIndexProps);
-const error = ref('');
-const busy = ref(false);
+const { busy, error, run } = useRequest();
 const query = ref(props.filters?.query ?? '');
 const selectedFolder = ref(props.filters?.folder_id ?? '');
 const {
@@ -37,13 +34,13 @@ const {
 } = useStudioCreation({
     getBrandId: () => props.brand?.id,
     router, busy, error,
-    async save({ brandId, template, name, width: documentWidth, height: documentHeight }) {
-        const { design, message } = await studioRequest('POST', route('studio.designs.store', brandId), {
+    async save({ brandId, name, width: documentWidth, height: documentHeight }) {
+        const { design, message } = await requestJson('POST', route('studio.designs.store', brandId), { json: {
             name,
-            document: template ? createFromTemplate(template.key, props.templateKit, props.fonts) : blankDocument(documentWidth, documentHeight),
+            document: blankDocument(documentWidth, documentHeight),
             folder_id: selectedFolder.value || null,
             is_template: false,
-        });
+        } });
         return { href: route('studio.designs.edit', design.id, false), message };
     },
 });
@@ -52,44 +49,24 @@ const folderOpen = ref(false);
 const foldersOpen = ref(false);
 const renaming = ref(null);
 const renameName = ref('');
-const moving = ref(null);
-const moveOpen = ref(false);
-const moveTarget = ref('');
-const instanceOpen = ref(false);
-const instanceTemplate = ref(null);
 const fontsOpen = ref(false);
 const datasetsOpen = ref(false);
+const designGrid = ref(null);
 const pageError = computed(() => {
-    if (folderOpen.value || foldersOpen.value || moveOpen.value) return '';
+    if (folderOpen.value || foldersOpen.value || designGrid.value?.dialogOpen) return '';
     return error.value || (createOpen.value ? '' : openDesignError.value);
 });
 const rows = computed(() => props.designs?.designs ?? []);
 const archived = computed(() => !!props.filters?.archived);
-// Miniaturas (T-35): se generan en segundo plano por la cola; mientras falten, se recarga el listado unas pocas veces (la caducada se regenera sola).
-const missingThumbnails = computed(() => rows.value.some(design => design.thumbnail_status === 'pending'));
-let thumbnailTimer = null, thumbnailTries = 0;
-const pollThumbnails = () => {
-    thumbnailTimer = setTimeout(() => {
-        if (thumbnailTries++ >= 3 || !missingThumbnails.value) return;
-        router.reload({ only: ['designs'], onFinish: pollThumbnails });
-    }, 8000);
-};
-watch([folderOpen, foldersOpen, moveOpen], (open, previous) => {
+watch([folderOpen, foldersOpen], (open, previous) => {
     if (open.some((visible, index) => visible && !previous[index])) error.value = '';
 });
-watch(missingThumbnails, missing => { clearTimeout(thumbnailTimer); thumbnailTries = 0; if (missing) pollThumbnails(); }, { immediate: true });
-onBeforeUnmount(() => clearTimeout(thumbnailTimer));
-const templatesOnly = computed(() => !!props.filters?.templates);
-const catalogFormat = ref('');
-const catalogSearch = ref('');
-const catalogFormats = presets.filter(({ key }) => STUDIO_TEMPLATES.some(template => template.format === key));
-const searchText = value => value.trim().normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
-const catalogResults = computed(() => {
-    const term = searchText(catalogSearch.value);
-    return STUDIO_TEMPLATES.filter(template =>
-        (!catalogFormat.value || template.format === catalogFormat.value)
-        && searchText(`${template.name} ${template.category}`).includes(term),
-    );
+/** Lo que explica una lista vacía son los filtros aplicados, no lo que se está escribiendo. */
+const empty = computed(() => {
+    if (props.filters?.query) return { title: 'No hay diseños con esa búsqueda', description: 'Prueba con otro nombre o carpeta.' };
+    if (archived.value) return { title: 'La papelera está vacía', description: 'Aquí verás los diseños que muevas a la papelera.' };
+    if (props.filters?.folder_id) return { title: 'Esta carpeta está vacía', description: 'Mueve un diseño a la carpeta o crea uno nuevo en ella.', create: 'Crear diseño aquí' };
+    return { title: 'Aquí empieza tu próxima idea', description: 'Crea un diseño o elige una plantilla para empezar.', create: 'Crear mi primer diseño' };
 });
 const pagination = computed(() => ({
     total: props.designs.total,
@@ -102,76 +79,30 @@ const listingParams = computed(() => ({
     brand_id: props.brand?.id,
     query: props.filters?.query || undefined,
     folder_id: props.filters?.folder_id || undefined,
-    templates: templatesOnly.value ? 1 : undefined,
     archived: archived.value ? 1 : undefined,
 }));
 
 const filter = (patch = {}) => router.get(route('studio.index'), {
     brand_id: props.brand?.id, query: query.value || undefined, folder_id: selectedFolder.value || undefined,
-    templates: templatesOnly.value ? 1 : undefined, archived: archived.value ? 1 : undefined, limit: props.filters?.limit, ...patch,
+    archived: archived.value ? 1 : undefined, limit: props.filters?.limit, ...patch,
 }, { preserveScroll: true, preserveState: true });
 
-const mutate = async (design, action) => {
-    if (busy.value) return;
-    if (action === 'archive' && !(await ask({
-        title: 'Mover a papelera',
-        message: `¿Mover el diseño «${design.name}» a la papelera? Podrás restaurarlo después.`,
-        confirmLabel: 'Mover a papelera',
-    }))) return;
-    if (busy.value) return;
-    busy.value = true; error.value = '';
-    try {
-        const result = await studioRequest(action === 'archive' ? 'DELETE' : 'POST', route(`studio.designs.${action === 'archive' ? 'destroy' : action}`, design.id), action === 'duplicate' ? { name: `${design.name} — copia` } : undefined);
-        if (action === 'duplicate') router.visit(route('studio.designs.edit', result.design.id));
-        else router.reload({ only: ['designs'] });
-    } catch (e) { error.value = e.message; } finally { busy.value = false; }
-};
-const requestApproval = async design => {
-    if (busy.value) return;
-    busy.value = true;
-    error.value = '';
-    try {
-        const result = await workflowRequest('POST', route('workflow.design-approval.request', design.id));
-        if (result.ok) router.visit(route('approvals.index'));
-        else error.value = workflowError(result);
-    } finally {
-        busy.value = false;
-    }
-};
-const useTemplate = async design => {
-    if (busy.value) return;
-    busy.value = true; error.value = '';
-    try {
-        const result = await studioRequest('GET', route('studio.designs.show', design.id));
-        instanceTemplate.value = result.design; instanceOpen.value = true;
-    } catch (e) { error.value = e.message; } finally { busy.value = false; }
-};
-const instantiateTemplate = async payload => {
-    if (busy.value || !instanceTemplate.value) return;
-    busy.value = true; error.value = '';
-    try {
-        const result = await studioRequest('POST', route('studio.designs.instantiate', instanceTemplate.value.id), payload);
-        instanceOpen.value = false; router.visit(route('studio.designs.edit', result.design.id));
-    } catch (e) { error.value = e.message; } finally { busy.value = false; }
-};
-const createFolder = async () => {
-    if (!newFolder.value.trim() || busy.value) return;
-    busy.value = true; error.value = '';
-    try {
-        await studioRequest('POST', route('studio.folders.store', props.brand.id), { name: newFolder.value.trim() });
+const createFolder = () => {
+    if (!newFolder.value.trim()) return;
+    return run(async () => {
+        await requestJson('POST', route('studio.folders.store', props.brand.id), { json: { name: newFolder.value.trim() } });
         folderOpen.value = false; newFolder.value = ''; router.reload({ only: ['folders'] });
-    } catch (e) { error.value = e.message; } finally { busy.value = false; }
+    });
 };
 const focusFolder = (id, selector) => nextTick(() => document.querySelector(`[data-testid="folder-${id}"] ${selector}`)?.focus());
 const startRename = folder => { renaming.value = folder.id; renameName.value = folder.name; error.value = ''; focusFolder(folder.id, '[data-testid="folder-rename-input"]'); };
 const cancelRename = folder => { renaming.value = null; focusFolder(folder.id, '[data-testid="folder-rename"]'); };
-const renameFolder = async folder => {
-    if (!renameName.value.trim() || busy.value) return;
-    busy.value = true; error.value = '';
-    try {
-        await studioRequest('PATCH', route('studio.folders.update', folder.id), { name: renameName.value.trim() });
+const renameFolder = folder => {
+    if (!renameName.value.trim()) return;
+    return run(async () => {
+        await requestJson('PATCH', route('studio.folders.update', folder.id), { json: { name: renameName.value.trim() } });
         renaming.value = null; router.reload({ only: ['folders'], onSuccess: () => focusFolder(folder.id, '[data-testid="folder-rename"]') });
-    } catch (e) { error.value = e.message; } finally { busy.value = false; }
+    });
 };
 const askDelete = async folder => {
     if (busy.value) return;
@@ -181,27 +112,15 @@ const askDelete = async folder => {
         title: 'Borrar carpeta',
         message: `¿Borrar la carpeta «${folder.name}»?${count ? ` ${where}` : ''}`,
         confirmLabel: 'Borrar carpeta',
-    })) || busy.value) return;
+    }))) return;
 
     const id = folder.id;
-    busy.value = true; error.value = '';
-    try {
-        await studioRequest('DELETE', route('studio.folders.destroy', id));
+    await run(async () => {
+        await requestJson('DELETE', route('studio.folders.destroy', id));
         if (String(selectedFolder.value) === String(id)) { selectedFolder.value = ''; filter({ folder_id: undefined }); } else router.reload({ only: ['folders', 'designs'] });
-    } catch (e) { error.value = e.message; } finally { busy.value = false; }
+    });
 };
-const askMove = design => { moving.value = design; moveTarget.value = design.folder_id ?? ''; error.value = ''; moveOpen.value = true; };
-const moveDesign = async () => {
-    if (!moving.value || busy.value) return;
-    busy.value = true; error.value = '';
-    try {
-        await studioRequest('PATCH', route('studio.designs.move', moving.value.id), { folder_id: moveTarget.value || null });
-        moveOpen.value = false; moving.value = null; router.reload({ only: ['designs', 'folders'] });
-    } catch (e) { error.value = e.message; } finally { busy.value = false; }
-};
-const designDateOptions = { day: 'numeric', month: 'short' };
-const date = computed(() => createDateFormatter(props.brand?.timezone, designDateOptions));
-const sharedDate = createZonedDateFormatter(designDateOptions);
+const sharedDate = createZonedDateFormatter({ day: 'numeric', month: 'short' });
 </script>
 
 <template>
@@ -210,13 +129,18 @@ const sharedDate = createZonedDateFormatter(designDateOptions);
         <template #header>
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <h1 class="text-xl font-bold text-foreground-strong">Estudio creativo</h1>
-                <PrimaryButton v-if="brand" type="button" class="gap-2" :disabled="busy" @click="createOpen = true">
-                    <Icon name="plus" class="h-5 w-5" />{{ createdDesign ? 'Ver diseño creado' : 'Nuevo diseño' }}
-                </PrimaryButton>
+                <div v-if="brand" class="flex flex-wrap gap-2">
+                    <Link :href="route('studio.templates.index', { brand_id: brand.id })" class="btn-secondary gap-2">
+                        <Icon name="bookmark" class="h-5 w-5" />Empezar con una plantilla
+                    </Link>
+                    <PrimaryButton type="button" class="gap-2" :disabled="busy" @click="createOpen = true">
+                        <Icon name="plus" class="h-5 w-5" />{{ createdDesign ? 'Ver diseño creado' : 'Nuevo diseño' }}
+                    </PrimaryButton>
+                </div>
                 <Link v-else :href="route('brands.create')" class="btn-primary">Crear una marca</Link>
             </div>
         </template>
-        <div class="min-w-0 space-y-8">
+        <div class="grid min-w-0 grid-cols-1 gap-8">
             <FlashBanner :info="!createOpen ? creationNotice : ''" :error="pageError">
                 <template #info>
                     <button
@@ -277,12 +201,14 @@ const sharedDate = createZonedDateFormatter(designDateOptions);
                                 @click="fontsOpen = true"
                                 >Tipografías de marca</button
                             ><Link
-                                :href="route('brands.show', { brand: brand.id, tab: 'identity' })"
+                                :href="route('studio.bulk.index', brand.id)"
                                 class="text-sm font-medium text-accent-strong"
-                                >Identidad de marca <span aria-hidden="true">↗</span></Link
-                            ></div
-                        ></div
-                    >
+                                >Lotes</Link
+                            ><Link
+                                :href="route('brands.show', { brand: brand.id, tab: 'identity' })"
+                                class="inline-flex items-center gap-1 text-sm font-medium text-accent-strong"
+                                >Identidad de marca<Icon name="chevronRight" class="h-4 w-4" /></Link></div
+                    ></div>
                     <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
                         <button
                             v-for="preset in presets"
@@ -314,7 +240,7 @@ const sharedDate = createZonedDateFormatter(designDateOptions);
                             <h2
                                 id="studio-designs-title"
                                 class="text-xl font-semibold tracking-tight"
-                                >{{ archived ? 'Papelera' : templatesOnly ? 'Tus plantillas' : 'Mis diseños' }}</h2
+                                >{{ archived ? 'Papelera' : 'Mis diseños' }}</h2
                             >
                         </div>
                         <form class="flex w-full max-w-sm items-center gap-2" role="search" @submit.prevent="filter()"
@@ -329,27 +255,18 @@ const sharedDate = createZonedDateFormatter(designDateOptions);
                         >
                     </div>
                     <div class="flex flex-wrap items-center gap-2 text-xs">
-                        <button
-                            type="button"
-                            class="rounded-full border px-3 py-2"
-                            :class="!templatesOnly && !archived ? 'border-accent-border bg-accent-soft text-accent-strong' : 'border-border bg-surface'"
-                            @click="filter({ templates: undefined, archived: undefined })"
-                            >Todos</button
-                        >
-                        <button
-                            type="button"
-                            class="rounded-full border px-3 py-2"
-                            :class="templatesOnly ? 'border-accent-border bg-accent-soft text-accent-strong' : 'border-border bg-surface'"
-                            @click="filter({ templates: 1, archived: undefined })"
-                            >Plantillas de diseño</button
-                        >
-                        <button
-                            type="button"
-                            class="rounded-full border px-3 py-2"
-                            :class="archived ? 'border-accent-border bg-accent-soft text-accent-strong' : 'border-border bg-surface'"
-                            @click="filter({ archived: 1, templates: undefined })"
-                            >Papelera de diseños</button
-                        >
+                        <div role="group" aria-label="Mostrar" class="flex flex-wrap gap-2">
+                            <button
+                                type="button"
+                                class="chip"
+                                :aria-pressed="!archived"
+                                @click="filter({ archived: undefined })"
+                                >Todos</button
+                            >
+                            <button type="button" class="chip" :aria-pressed="archived" @click="filter({ archived: 1 })"
+                                >Papelera de diseños</button
+                            >
+                        </div>
                         <label class="sr-only" for="studio-folder-filter">Carpeta</label
                         ><select
                             id="studio-folder-filter"
@@ -378,112 +295,26 @@ const sharedDate = createZonedDateFormatter(designDateOptions);
                             ><Icon name="folder" class="h-4 w-4" />Nueva carpeta</button
                         >
                     </div>
-                    <div
+                    <DesignGrid
                         v-if="rows.length"
-                        class="grid grid-cols-1 gap-5 min-[440px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
-                    >
-                        <article v-for="design in rows" :key="design.id" class="group min-w-0">
-                            <Link
-                                v-if="!archived"
-                                :href="route('studio.designs.edit', design.id)"
-                                class="flex aspect-[4/3] items-center justify-center rounded-2xl border border-border bg-surface p-6 transition group-hover:border-accent-border group-hover:shadow-sm"
-                                :aria-label="`Editar ${design.name}`"
-                            >
-                                <img
-                                    v-if="design.thumbnail_url"
-                                    :src="design.thumbnail_url"
-                                    alt=""
-                                    loading="lazy"
-                                    class="max-h-full max-w-full rounded border border-border object-contain"
-                                    :style="{ aspectRatio: `${design.width ?? 1080} / ${design.height ?? 1080}` }"
-                                    data-testid="design-thumbnail"
-                                />
-                                <div
-                                    v-else
-                                    class="flex h-full max-w-full items-center justify-center rounded border border-border bg-canvas px-5 text-center"
-                                    :style="{ aspectRatio: `${design.width ?? 1080} / ${design.height ?? 1080}` }"
-                                    data-testid="design-thumbnail-pending"
-                                    ><span class="text-xs font-medium leading-relaxed text-foreground-subtle"
-                                        >{{ design.name
-                                        }}<span class="mt-2 block text-[10px] font-normal"
-                                            >{{ design.width }} × {{ design.height }} · {{ design.page_count }}
-                                            {{ design.page_count === 1 ? 'página' : 'páginas' }}</span
-                                        ></span
-                                    ></div
-                                >
-                            </Link>
-                            <div
-                                v-else
-                                class="flex aspect-[4/3] items-center justify-center rounded-2xl border border-dashed border-control-border bg-surface-hover"
-                                ><Icon name="trash" class="h-8 w-8 text-foreground-subtle"
-                            /></div>
-                            <div class="mt-3 flex items-start gap-2"
-                                ><div class="min-w-0 flex-1"
-                                    ><h3 class="truncate text-sm font-semibold">{{ design.name }}</h3
-                                    ><p class="mt-1 text-xs text-foreground-subtle"
-                                        >{{ date(design.updated_at)
-                                        }}<span v-if="design.is_template"> · Plantilla</span></p
-                                    ></div
-                                ><details class="relative"
-                                    ><summary
-                                        class="flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-lg hover:bg-surface-hover"
-                                        :aria-label="`Opciones de ${design.name}`"
-                                        >•••</summary
-                                    ><div
-                                        class="absolute right-0 z-20 mt-1 min-w-40 rounded-xl border border-border bg-surface p-1 shadow-lg"
-                                        ><button
-                                            v-if="!archived"
-                                            type="button"
-                                            class="block w-full rounded-lg px-3 py-2 text-left text-xs hover:bg-canvas"
-                                            :disabled="busy"
-                                            @click="mutate(design, 'duplicate')"
-                                            >Duplicar diseño</button
-                                        ><button
-                                            v-if="!archived"
-                                            type="button"
-                                            class="block w-full rounded-lg px-3 py-2 text-left text-xs hover:bg-canvas"
-                                            :disabled="busy"
-                                            @click="requestApproval(design)"
-                                            >Solicitar aprobación</button
-                                        ><button
-                                            v-if="!archived"
-                                            type="button"
-                                            class="block w-full rounded-lg px-3 py-2 text-left text-xs hover:bg-canvas"
-                                            :disabled="busy"
-                                            data-testid="design-move"
-                                            @click="askMove(design)"
-                                            >Mover a carpeta</button
-                                        ><button
-                                            type="button"
-                                            class="block w-full rounded-lg px-3 py-2 text-left text-xs hover:bg-canvas"
-                                            :disabled="busy"
-                                            @click="mutate(design, archived ? 'restore' : 'archive')"
-                                            >{{ archived ? 'Restaurar' : 'Mover a papelera' }}</button
-                                        ></div
-                                    ></details
-                                ></div
-                            >
-                            <button
-                                v-if="design.is_template && !archived"
-                                type="button"
-                                class="mt-3 w-full rounded-xl border border-accent-border bg-accent-soft px-4 py-2.5 text-sm font-semibold text-accent-strong hover:border-accent-border hover:bg-accent-marker disabled:opacity-50"
-                                :disabled="busy"
-                                @click="useTemplate(design)"
-                                >Usar plantilla</button
-                            >
-                        </article>
-                    </div>
-                    <EmptyState
-                        v-else
-                        :title="query ? 'No hay diseños con esa búsqueda' : archived ? 'La papelera está vacía' : 'Aquí empieza tu próxima idea'"
-                        :description="query ? 'Prueba con otro nombre o carpeta.' : 'Crea un diseño o elige una plantilla para empezar.'"
-                    >
+                        ref="designGrid"
+                        v-model:error="error"
+                        v-model:busy="busy"
+                        :designs="rows"
+                        :folders="folders"
+                        :timezone="brand.timezone"
+                        :archived="archived"
+                    />
+                    <EmptyState v-else :title="empty.title" :description="empty.description">
                         <template #icon>
                             <Icon :name="archived ? 'trash' : 'palette'" class="h-8 w-8" />
                         </template>
-                        <template v-if="!archived" #default>
-                            <PrimaryButton type="button" :disabled="busy || !!createdDesign" @click="createOpen = true"
-                                >Crear mi primer diseño</PrimaryButton
+                        <template v-if="empty.create" #default>
+                            <PrimaryButton
+                                type="button"
+                                :disabled="busy || !!createdDesign"
+                                @click="createOpen = true"
+                                >{{ empty.create }}</PrimaryButton
                             >
                         </template>
                     </EmptyState>
@@ -494,57 +325,14 @@ const sharedDate = createZonedDateFormatter(designDateOptions);
                         label="Paginación de diseños"
                     />
                 </section>
-
-                <section v-if="!archived" class="space-y-4" aria-labelledby="studio-templates-title"
-                    ><div
-                        ><h2 id="studio-templates-title" class="text-xl font-semibold tracking-tight"
-                            >Una idea para empezar</h2
-                        ><p class="mt-1 text-sm text-foreground-subtle"
-                            >Plantillas editables que puedes adaptar a tu marca.</p
-                        ></div
-                    ><div class="grid gap-3 sm:grid-cols-2"
-                        ><label class="min-w-0 text-sm font-medium"
-                            >Buscar plantillas
-                            <input
-                                v-model="catalogSearch"
-                                type="search"
-                                class="mt-1 block w-full rounded-xl border-control-border text-sm"
-                            />
-                        </label>
-                        <label class="min-w-0 text-sm font-medium"
-                            >Formato de plantilla
-                            <select
-                                v-model="catalogFormat"
-                                class="mt-1 block w-full rounded-xl border-control-border text-sm"
-                            >
-                                <option value="">Todos los formatos</option>
-                                <option
-                                    v-for="format in catalogFormats"
-                                    :key="format.key"
-                                    :value="format.key"
-                                    >{{ format.label }}</option
-                                >
-                            </select>
-                        </label></div
-                    ><p
-                        role="status"
-                        class="text-sm text-foreground-muted"
-                        >{{ catalogResults.length === 0 ? 'No se encontraron plantillas.' : catalogResults.length === 1 ? '1 plantilla' : `${catalogResults.length} plantillas` }}</p
-                    ><div class="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5"
-                        ><TemplateCard
-                            v-for="template in catalogResults"
-                            :key="template.key"
-                            :template="template"
-                            :kit="templateKit"
-                            :fonts="fonts"
-                            :disabled="busy || !!createdDesign"
-                            @create="create(template)"
-                        /> </div
-                ></section>
             </template>
         </div>
 
-        <StudioDialog v-model="createOpen" :title="createdDesign ? 'Diseño creado' : 'Nuevo diseño'">
+        <DialogShell
+            :open="createOpen"
+            :title="createdDesign ? 'Diseño creado' : 'Nuevo diseño'"
+            @close="createOpen = false"
+        >
             <form class="space-y-5" @submit.prevent="create()"
                 ><fieldset v-if="!createdDesign" class="min-w-0 space-y-5">
                     <div
@@ -607,8 +395,8 @@ const sharedDate = createZonedDateFormatter(designDateOptions);
                     ></div
                 ></form
             >
-        </StudioDialog>
-        <StudioDialog v-model="folderOpen" title="Nueva carpeta"
+        </DialogShell>
+        <DialogShell :open="folderOpen" title="Nueva carpeta" @close="folderOpen = false"
             ><form class="space-y-4" @submit.prevent="createFolder"
                 ><label class="block text-sm font-medium"
                     >Nombre de la carpeta<input
@@ -620,9 +408,9 @@ const sharedDate = createZonedDateFormatter(designDateOptions);
                 ><FlashBanner :error="error" /><button type="submit" class="btn-primary" :disabled="busy"
                     >Crear carpeta</button
                 ></form
-            ></StudioDialog
+            ></DialogShell
         >
-        <StudioDialog v-model="foldersOpen" title="Carpetas">
+        <DialogShell :open="foldersOpen" title="Carpetas" @close="foldersOpen = false">
             <p v-if="!folders?.length" class="text-sm text-foreground-muted">Todavía no hay carpetas en esta marca.</p>
             <ul v-else class="space-y-2">
                 <li
@@ -675,32 +463,7 @@ const sharedDate = createZonedDateFormatter(designDateOptions);
                 </li>
             </ul>
             <FlashBanner :error="error" />
-        </StudioDialog>
-        <StudioDialog v-model="moveOpen" title="Mover a carpeta">
-            <form class="space-y-4" @submit.prevent="moveDesign">
-                <label class="block text-sm font-medium" for="studio-move-target"
-                    >Carpeta de «{{ moving?.name }}»</label
-                >
-                <select id="studio-move-target" v-model="moveTarget" class="field" data-testid="move-target"
-                    ><option value="">Sin carpeta</option
-                    ><option
-                        v-for="folder in folders"
-                        :key="folder.id"
-                        :value="folder.id"
-                        >{{ folder.name }}</option
-                    ></select
-                >
-                <FlashBanner :error="error" />
-                <button type="submit" class="btn-primary" :disabled="busy" data-testid="move-confirm">Mover</button>
-            </form>
-        </StudioDialog>
-        <TemplateInstanceDialog
-            v-model="instanceOpen"
-            :template="instanceTemplate"
-            :busy="busy"
-            :error="error"
-            @create="instantiateTemplate"
-        />
+        </DialogShell>
         <StudioFontsDialog v-if="brand" v-model="fontsOpen" :brand-id="brand.id" />
         <StudioDatasetsDialog v-if="brand" v-model="datasetsOpen" :brand-id="brand.id" :brand-name="brand.name" />
     </AuthenticatedLayout>

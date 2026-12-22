@@ -65,6 +65,7 @@ const { canUsePasskeys, httpsNotice } = useSecureContext();
                     <UpdateProfileInformationForm
                         :must-verify-email="mustVerifyEmail"
                         :status="status"
+                        :identity-confirmed="passkeys.confirmed"
                         class="max-w-xl"
                     />
                 </div>

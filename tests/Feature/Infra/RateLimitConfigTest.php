@@ -23,12 +23,14 @@ test('named route groups keep their default limits and windows', function (strin
     ['post-batches', 10, 60],
     ['studio-shares', 10, 60],
     ['studio-copies', 10, 60],
+    ['studio-exports', 30, 60],
     ['studio-link-comments', 10, 60],
     ['studio-link-view', 60, 60],
     ['two-factor-manage', 10, 60],
     ['passkey-login', 10, 60],
     ['passkey-login-options', 30, 60],
     ['passkey-manage', 20, 60],
+    ['identity-confirm', 20, 60],
     ['social-login', 20, 60],
     ['mcp-oauth-register', 10, 3600],
     ['mcp-oauth-authorize', 30, 60],
@@ -70,7 +72,7 @@ test('named limits have distinct registrations', function () {
         ...array_keys(config('rate_limits.limits')),
         ...array_keys(config('rate_limits.groups')),
         ...array_keys(config('rate_limits.per_ip')),
-        'publish-now', 'studio-link-comments', 'mcp-oauth-register', 'two-factor-manage', 'giphy', 'mcp', 'mcp-ip',
+        'publish-now', 'studio-link-comments', 'mcp-oauth-register', 'guest-auth', 'two-factor-manage', 'giphy', 'mcp', 'mcp-ip',
     ];
 
     expect(array_values(array_unique($names)))->toBe($names);

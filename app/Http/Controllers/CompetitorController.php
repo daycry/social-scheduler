@@ -85,11 +85,7 @@ class CompetitorController extends Controller
         $network = Network::tryFrom((string) ($data['network'] ?? '')) ?? Network::Instagram;
         $brand = Brand::query()->where('uuid', $data['brand_id'])->firstOrFail(); // UserScope: una marca ajena es 404
 
-        try {
-            $competitor = $this->competitors->add($request->user(), $brand, $data['username'], $network);
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors())->withInput();
-        }
+        $competitor = $this->competitors->add($request->user(), $brand, $data['username'], $network);
 
         return redirect()->route('competitors.index', ['brand_id' => $brand->uuid] + $this->networkQuery($network))->with('success', "Siguiendo a @{$competitor->username}.");
     }
@@ -108,27 +104,19 @@ class CompetitorController extends Controller
     {
         $this->authorize('delete', $competitor);
 
-        try {
-            $n = $this->competitors->refreshPostsFor($request->user(), $competitor);
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors());
-        }
+        $n = $this->competitors->refreshPostsFor($request->user(), $competitor);
 
         return back()->with('success', "Publicaciones de @{$competitor->username} actualizadas ($n).");
     }
 
     /** Comparativa en CSV (rango y orden elegidos), con la neutralizacion de formulas de `CsvWriter`. */
-    public function export(Request $request): StreamedResponse|RedirectResponse
+    public function export(Request $request): StreamedResponse
     {
         $q = $request->validate(['from' => ['nullable', 'date_format:Y-m-d'], 'to' => ['nullable', 'date_format:Y-m-d'], 'sort' => ['nullable', 'in:'.implode(',', CompetitorService::SORTS)], 'network' => ['nullable', 'in:'.$this->networkValues()]]);
         $brand = CurrentBrand::resolve($request);
         abort_if($brand === null, 404);
 
-        try {
-            $comparison = $this->competitors->comparison($request->user(), $brand, $q['from'] ?? null, $q['to'] ?? null, $q['sort'] ?? 'followers', Network::tryFrom((string) ($q['network'] ?? '')) ?? Network::Instagram);
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors());
-        }
+        $comparison = $this->competitors->comparison($request->user(), $brand, $q['from'] ?? null, $q['to'] ?? null, $q['sort'] ?? 'followers', Network::tryFrom((string) ($q['network'] ?? '')) ?? Network::Instagram);
         $rows = $this->competitors->csvRows($comparison);
         $csv = CsvWriter::forConfiguredLocale();
         $name = 'competidores-'.$comparison['range']['from'].'_'.$comparison['range']['to'].'.csv';

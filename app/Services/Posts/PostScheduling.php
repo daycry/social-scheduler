@@ -2,7 +2,6 @@
 
 namespace App\Services\Posts;
 
-use App\Connectors\Google\YouTubeResumableUpload;
 use App\Enums\PostStatus;
 use App\Exceptions\PostValidationException;
 use App\Jobs\DispatchDuePosts;
@@ -22,7 +21,7 @@ class PostScheduling
     /** `error_code` de un destino al que le falta un archivo de su media (migracion T-06): no se reintenta hasta editar su media. */
     public const MEDIA_MISSING = 'media_inexistente';
 
-    public const MEDIA_MISSING_RETRY = 'A un destino le falta un archivo de su media: editalo y vuelve a elegir la media antes de reintentar.';
+    public const MEDIA_MISSING_RETRY = 'A un destino le falta un archivo de su media: edítalo y vuelve a elegir la media antes de reintentar.';
 
     public function __construct(private readonly PostPlanner $planner, private readonly PostTransitions $transitions) {}
 
@@ -33,12 +32,11 @@ class PostScheduling
             foreach ($this->transitions->lockEditable($post, allowOrphans: true) as $target) {
                 if ($this->transitions->isOrphanedProcessing($target)) {
                     // Cancelar un destino atascado `procesando` (cuenta no activa): se cierra como fallido y vuelve a borrador.
-                    $this->transitions->apply($target, PostStatus::Failed, ['error_code' => 'cuenta_no_disponible', 'error_message' => 'Cancelada por el usuario: la cuenta ya no esta disponible.']);
+                    $this->transitions->apply($target, PostStatus::Failed, ['error_code' => 'cuenta_no_disponible', 'error_message' => 'Cancelada por el usuario: la cuenta ya no está disponible.']);
                 }
                 if ($target->status !== PostStatus::Draft) {
                     // Al volver a borrador el estado residual del intento anterior se descarta (el contenido puede cambiar).
-                    $this->transitions->apply($target, PostStatus::Draft, $this->transitions->freshAttempt($target, $this->transitions->effectiveText($target, $post->text), $post->scheduled_at));
-                    YouTubeResumableUpload::forgetSession($target->id);
+                    $this->transitions->apply($target, PostStatus::Draft, $this->transitions->repeatAttempt($target, $post, $post->scheduled_at));
                 }
             }
             $post->syncStatus();
@@ -68,7 +66,7 @@ class PostScheduling
             // Un destino de una red apagada en esta instalacion (p. ej. BLUESKY_ENABLED=false) no se reprograma: volveria a fallar.
             $off = $targets->first(fn (PostTarget $t) => ! $t->content_type->network()->isAvailable());
             if ($off !== null) {
-                throw new PostValidationException(['post' => [$off->content_type->network()->label().' no esta disponible en esta instalacion: quita ese destino antes de reprogramar.']]);
+                throw new PostValidationException(['post' => [$off->content_type->network()->label().' no está disponible en esta instalación: quita ese destino antes de reprogramar.']]);
             }
 
             // Mover una ocurrencia a mano la saca de la serie: `reconcile()` no la devuelve a su fecha.
@@ -76,8 +74,7 @@ class PostScheduling
             PostTarget::withoutUserScope()->where('post_id', $post->id)->where('manual', true)->update(['manual_notified_at' => null, 'manual_reminded_at' => null]);
             $targets->filter(fn (PostTarget $t) => $t->status === PostStatus::Failed)
                 ->each(function (PostTarget $t) use ($post, $oldScheduledAt) {
-                    $this->transitions->transition($t, PostStatus::Scheduled, $this->transitions->freshAttempt($t, $this->transitions->effectiveText($t, $post->text), $oldScheduledAt));
-                    YouTubeResumableUpload::forgetSession($t->id); // la sesion de subida del intento anterior no se reutiliza
+                    $this->transitions->transition($t, PostStatus::Scheduled, $this->transitions->repeatAttempt($t, $post, $oldScheduledAt));
                 });
             $post->syncStatus();
         });
@@ -89,7 +86,7 @@ class PostScheduling
     public function delete(Post $post): void
     {
         DB::transaction(function () use ($post) {
-            $targets = $this->transitions->lockEditable($post, 'No se puede borrar una publicacion que ya se ha publicado o se esta publicando.', allowOrphans: true);
+            $targets = $this->transitions->lockEditable($post, 'No se puede borrar una publicación que ya se ha publicado o se está publicando.', allowOrphans: true);
 
             // Nada pendiente sobrevive en la papelera: un `procesando` huerfano se cierra como fallido y lo programado vuelve a
             // borrador (restaurar nunca reactiva una publicacion; el usuario la reprograma).
@@ -97,8 +94,7 @@ class PostScheduling
                 if ($this->transitions->isOrphanedProcessing($target)) {
                     $this->transitions->apply($target, PostStatus::Failed, ['error_code' => 'cuenta_no_disponible', 'error_message' => 'Enviada a la papelera: la cuenta ya no estaba disponible.']);
                 } elseif ($target->status === PostStatus::Scheduled) {
-                    $this->transitions->apply($target, PostStatus::Draft, $this->transitions->freshAttempt($target, $this->transitions->effectiveText($target, $post->text), $post->scheduled_at));
-                    YouTubeResumableUpload::forgetSession($target->id);
+                    $this->transitions->apply($target, PostStatus::Draft, $this->transitions->repeatAttempt($target, $post, $post->scheduled_at));
                 }
             }
             $post->syncStatus();
@@ -111,19 +107,26 @@ class PostScheduling
      * esta en vuelo, programado o publicado no se toca, asi que repetir la accion (o pulsarla con el job en curso) nunca publica dos veces;
      * el `claim()` de `PublishPostTarget` y su `ShouldBeUnique` son la segunda defensa. Exige que el post pueda publicarse (aprobado).
      *
+     * Con `$only` se reintenta solo ese destino. `$force` («Publicar igualmente») lo publica sin comprobar si el envio anterior salio.
+     *
      * @return array{post: Post, retried: int, skipped: int}
      */
-    public function retryFailed(Post $post): array
+    public function retryFailed(Post $post, ?PostTarget $only = null, bool $force = false): array
     {
+        if ($force && $only === null) {
+            throw new \InvalidArgumentException('Publicar igualmente exige un destino.');
+        }
+
         if (! $post->isPublishable()) {
-            throw new PostValidationException(['approval' => ['La publicacion requiere aprobacion antes de publicarse.']]);
+            throw new PostValidationException(['approval' => ['La publicación requiere aprobación antes de publicarse.']]);
         }
 
         $retried = [];
         $skipped = 0;
         $blocked = 0;
-        DB::transaction(function () use ($post, &$retried, &$skipped, &$blocked) {
-            $targets = PostTarget::withoutUserScope()->where('post_id', $post->id)->orderBy('id')->lockForUpdate()->get();
+        DB::transaction(function () use ($post, $only, $force, &$retried, &$skipped, &$blocked) {
+            $targets = PostTarget::withoutUserScope()->where('post_id', $post->id)->orderBy('id')->lockForUpdate()->get()
+                ->filter(fn (PostTarget $target): bool => $only === null || $target->is($only));
             $locked = Post::withoutUserScope()->lockForUpdate()->findOrFail($post->id);
             foreach ($targets as $target) {
                 if ($target->status !== PostStatus::Failed || ! $target->content_type->network()->isAvailable()) {
@@ -138,8 +141,8 @@ class PostScheduling
 
                     continue;
                 }
-                $this->transitions->apply($target, PostStatus::Scheduled, $this->transitions->freshAttempt($target, $this->transitions->effectiveText($target, $locked->text), $locked->scheduled_at) + ['manual_notified_at' => null, 'manual_reminded_at' => null]);
-                YouTubeResumableUpload::forgetSession($target->id);
+                $attempt = $force ? $this->transitions->forcedAttempt() : $this->transitions->repeatAttempt($target, $locked, $locked->scheduled_at);
+                $this->transitions->apply($target, PostStatus::Scheduled, $attempt + ['manual_notified_at' => null, 'manual_reminded_at' => null]);
                 $retried[] = $target->id;
             }
             if ($retried !== []) {

@@ -113,7 +113,7 @@ test('FacebookPublish: no sube a URLs de subida que no sean de Meta', function (
     $this->graph->on('POST', '#/video_reels$#', ['video_id' => '9002', 'upload_url' => 'https://evil.example.com/steal']);
 
     expect(fn () => $this->fb->publish($this->account, fbRequest(ContentType::FacebookReel, [fbVideo()])))
-        ->toThrow(PermanentPublishException::class, 'URL de subida no valida');
+        ->toThrow(PermanentPublishException::class, 'URL de subida no válida');
     expect($this->graph->callsTo('POST', '#steal#'))->toBeEmpty();
 });
 
@@ -191,3 +191,9 @@ test('FacebookPublish: de extremo a extremo por la cola los 4 tipos quedan publi
         ['GET', '#^4$#', ['status' => ['video_status' => 'ready'], 'permalink_url' => '/reel/4']],
     ]],
 ]);
+
+test('un vídeo listo cuya publicación no ha empezado sigue en proceso', function () {
+    $this->graph->on('GET', '#^8009$#', ['status' => ['video_status' => 'ready', 'publishing_phase' => ['status' => 'not_started']], 'permalink_url' => '/reel/8009']);
+
+    expect($this->fb->poll($this->account, new PublishRequest(1, ContentType::FacebookReel, 'x', [], reference: '8009'))->isProcessing())->toBeTrue();
+});

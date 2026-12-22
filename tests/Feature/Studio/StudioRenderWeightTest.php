@@ -97,5 +97,5 @@ test('studio editor can load a weight older than one catalog page and share the 
     $design = app(StudioService::class)->create($user, $brand, ['name' => 'Font sharing', 'document' => $document]);
     $identity = app(StudioEditor::class)->identityProps($user, $brand);
     expect(array_column($identity['fonts'], 'id'))->toContain($font->uuid);
-    expect(app(StudioSharedFiles::class)->font($user, $design, 'viewer', $font->uuid)->getStatusCode())->toBe(200);
+    expect(app(StudioSharedFiles::class)->font($user, $design, 'viewer', $font->uuid, request())->getStatusCode())->toBe(200);
 });

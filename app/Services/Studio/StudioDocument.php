@@ -14,6 +14,24 @@ use Illuminate\Validation\ValidationException;
 /** Validates our public scene format, never a renderer's executable class graph. */
 class StudioDocument
 {
+    /** Fotos de muestra de las plantillas. template-photos.js guarda los mismos nombres y sus archivos. */
+    public const TEMPLATE_PHOTOS = ['desk-before', 'desk-after', 'stoneware-cup'];
+
+    private const TEMPLATE_PHOTO_SIZE = 768;
+
+    /** Fuente y cuerpo de un texto que no los indica; document.js aplica los mismos. */
+    public const DEFAULT_FONT = 'Arial';
+
+    public const DEFAULT_FONT_SIZE = 64;
+
+    public const DEFAULT_FONT_WEIGHT = 400;
+
+    private const THEME_SLOTS = ['ink', 'accent', 'paper', 'pop', 'card', 'block'];
+
+    private const PAGE_THEME_PATHS = '/^background(?:\.stops\.\d{1,2}\.color)?$/D';
+
+    private const ELEMENT_THEME_PATHS = '/^(?:font|fill(?:\.stops\.\d{1,2}\.color)?|stroke|shadow(?:\.\d)?\.color)$/D';
+
     public const MIN_DIMENSION = 40;
 
     public const MAX_DIMENSION = 8000;
@@ -40,10 +58,11 @@ class StudioDocument
     public function validate(User $user, Brand $brand, array $document): array
     {
         Ownership::assert($brand, $user);
+        $document = self::withoutEmptyThemes($document);
         if (($document['schema_version'] ?? null) === 2) {
             return $this->timeline->validate($user, $brand, $document, $this);
         }
-        $this->keys($document, ['schema_version', 'width', 'height', 'pages'], 'document');
+        $this->keys($document, ['schema_version', 'width', 'height', 'pages', 'theme', 'kit'], 'document');
         $encoded = json_encode($document, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_LINE_TERMINATORS);
         $this->ensure($encoded !== false && strlen($encoded) <= 2 * 1024 * 1024, 'document', 'El documento supera el límite de 2 MiB o contiene valores no finitos.');
         $this->ensure(($document['schema_version'] ?? null) === 1, 'document.schema_version', 'Versión de documento no compatible.');
@@ -52,12 +71,18 @@ class StudioDocument
         }
         $pages = $document['pages'] ?? null;
         $this->ensure(is_array($pages) && array_is_list($pages) && count($pages) >= 1 && count($pages) <= 100, 'document.pages', 'Indica entre 1 y 100 páginas.');
+        if (array_key_exists('theme', $document)) {
+            $this->documentTheme($document['theme']);
+        }
+        if (array_key_exists('kit', $document)) {
+            $this->appliedKit($document['kit']);
+        }
         $seen = [];
         $needed = [];
         foreach ($pages as $i => $page) {
             $path = "document.pages.$i";
             $this->ensure(is_array($page), $path, 'La página debe ser un objeto.');
-            $this->keys($page, ['id', 'name', 'background', 'duration', 'elements', 'notes'], $path);
+            $this->keys($page, ['id', 'name', 'background', 'duration', 'elements', 'notes', 'theme'], $path);
             $this->identifier($page['id'] ?? null, $path.'.id', $seen);
             $this->optionalString($page, 'name', 255, $path);
             if (isset($page['name'])) {
@@ -67,6 +92,9 @@ class StudioDocument
             $this->ensure(array_key_exists('background', $page), $path.'.background', 'Indica el fondo de la página.');
             $this->paint($page['background'], $path.'.background');
             $this->optionalNumber($page, 'duration', 0.1, 3600, $path);
+            if (array_key_exists('theme', $page)) {
+                $this->theme($page['theme'], self::PAGE_THEME_PATHS, $path.'.theme');
+            }
             $count = 0;
             $this->elements($page['elements'] ?? null, $path.'.elements', 1, $count, $seen, $needed);
             $this->ensure(self::tableCells($page['elements']) <= self::MAX_TABLE_CELLS, $path.'.elements', 'Las tablas de la página superan las '.self::MAX_TABLE_CELLS.' celdas. Reduce filas o columnas.');
@@ -106,6 +134,42 @@ class StudioDocument
         return $document;
     }
 
+    /** Un `theme: {}` no dice nada y al guardarlo se convierte en una lista vacía. */
+    private static function withoutEmptyThemes(array $document): array
+    {
+        $clean = function (array $nodes) use (&$clean): array {
+            foreach ($nodes as $index => $node) {
+                if (! is_array($node)) {
+                    continue;
+                }
+                if (($node['theme'] ?? null) === []) {
+                    unset($nodes[$index]['theme']);
+                }
+                if (is_array($node['elements'] ?? null)) {
+                    $nodes[$index]['elements'] = $clean($node['elements']);
+                }
+            }
+
+            return $nodes;
+        };
+        if (is_array($document['pages'] ?? null)) {
+            $document['pages'] = $clean($document['pages']);
+        }
+
+        return $document;
+    }
+
+    /** Compara documentos sin tener en cuenta el orden de las claves: MySQL las reordena al guardar una columna JSON. */
+    public static function equals(mixed $first, mixed $second): bool
+    {
+        if (is_array($first) && is_array($second)) {
+            return count($first) === count($second)
+                && array_all($first, fn (mixed $value, int|string $key): bool => array_key_exists($key, $second) && self::equals($value, $second[$key]));
+        }
+
+        return $first === $second || ((is_int($first) || is_float($first)) && (is_int($second) || is_float($second)) && $first == $second);
+    }
+
     private function elements(mixed $elements, string $path, int $depth, int &$count, array &$seen, array &$needed): void
     {
         $this->ensure(is_array($elements) && array_is_list($elements), $path, 'Los elementos deben ser una lista.');
@@ -117,7 +181,7 @@ class StudioDocument
             $this->ensure(is_array($element), $p, 'El elemento debe ser un objeto.');
             $type = $element['type'] ?? null;
             $this->ensure(is_string($type) && in_array($type, self::TYPES, true), $p.'.type', 'Tipo de elemento no compatible.');
-            $common = ['id', 'type', 'name', 'x', 'y', 'width', 'height', 'scaleX', 'scaleY', 'rotation', 'skewX', 'skewY', 'opacity', 'locked', 'visible', 'fill', 'stroke', 'strokeWidth', 'flipX', 'flipY', 'shadow'];
+            $common = ['id', 'type', 'name', 'x', 'y', 'width', 'height', 'scaleX', 'scaleY', 'rotation', 'skewX', 'skewY', 'opacity', 'locked', 'visible', 'fill', 'stroke', 'strokeWidth', 'flipX', 'flipY', 'shadow', 'theme'];
             $extra = match ($type) {
                 'text' => ['text', 'fontFamily', 'font_id', 'fontSize', 'fontWeight', 'fontStyle', 'textAlign', 'underline', 'lineHeight', 'charSpacing', 'perspective'],
                 'rect' => ['radius', 'mask', 'perspective'],
@@ -174,6 +238,9 @@ class StudioDocument
                     $this->shadow($shadow, $p.'.shadow');
                 }
             }
+            if (array_key_exists('theme', $element)) {
+                $this->theme($element['theme'], self::ELEMENT_THEME_PATHS, $p.'.theme');
+            }
             if ($type === 'text') {
                 $this->ensure(is_string($element['text'] ?? null) && mb_strlen($element['text']) <= 10000, $p.'.text', 'El texto debe tener hasta 10000 caracteres.');
                 if (array_key_exists('fontFamily', $element)) {
@@ -221,9 +288,9 @@ class StudioDocument
             if (in_array($type, ['image', 'video'], true)) {
                 $id = $element['asset_id'] ?? null;
                 if ($type === 'image' && array_key_exists('template_photo', $element)) {
-                    $this->ensure($id === null && in_array($element['template_photo'], ['desk-before', 'desk-after', 'stoneware-cup'], true), $p.'.template_photo', 'Selecciona una fotografía de plantilla válida.');
+                    $this->ensure($id === null && in_array($element['template_photo'], self::TEMPLATE_PHOTOS, true), $p.'.template_photo', 'Selecciona una fotografía de plantilla válida.');
                     foreach (['cropX', 'cropY'] as $offset) {
-                        $this->ensure(($element[$offset] ?? 0) < 768, $p.'.'.$offset, 'El origen del recorte queda fuera de la fotografía.');
+                        $this->ensure(($element[$offset] ?? 0) < self::TEMPLATE_PHOTO_SIZE, $p.'.'.$offset, 'El origen del recorte queda fuera de la fotografía.');
                     }
                 } else {
                     $this->ensure(Str::isUuid($id), $p.'.asset_id', 'Indica el UUID de un recurso registrado en esta marca.');
@@ -457,6 +524,60 @@ class StudioDocument
             $this->number($stop['offset'] ?? null, 0, 1, $path.'.stops.'.$i.'.offset');
             $this->ensure($stop['offset'] >= $last && self::color($stop['color'] ?? null), $path.'.stops.'.$i, 'Las paradas deben estar ordenadas y contener un color hexadecimal.');
             $last = $stop['offset'];
+        }
+    }
+
+    /** Paleta propia de la plantilla: se usa donde el kit de la marca no elige colores. */
+    private function documentTheme(mixed $theme): void
+    {
+        $this->ensure(is_array($theme), 'document.theme', 'El tema debe ser un objeto.');
+        $this->keys($theme, ['palette', 'darkPaper'], 'document.theme');
+        $palette = $theme['palette'] ?? null;
+        $this->ensure(is_array($palette) && array_is_list($palette) && count($palette) === 4 && array_all($palette, self::color(...)), 'document.theme.palette', 'Indica los colores de tinta, acento, papel y contrapunto.');
+        $this->ensure(! array_key_exists('darkPaper', $theme) || self::color($theme['darkPaper']), 'document.theme.darkPaper', 'El papel oscuro debe ser un color hexadecimal.');
+    }
+
+    /** Último kit que recibió el diseño: sus colores, la función de cada uno y si hubo que deducirla porque el diseño no era de la marca. */
+    private function appliedKit(mixed $kit): void
+    {
+        $this->ensure(is_array($kit), 'document.kit', 'El kit aplicado debe ser un objeto.');
+        $this->keys($kit, ['palette', 'roles', 'deduced'], 'document.kit');
+        foreach (['palette' => [1, 50], 'roles' => [4, 4]] as $key => [$minimum, $maximum]) {
+            $colors = $kit[$key] ?? null;
+            $this->ensure(is_array($colors) && array_is_list($colors) && count($colors) >= $minimum && count($colors) <= $maximum && array_all($colors, self::color(...)), 'document.kit.'.$key, 'Los colores del kit aplicado no son válidos.');
+        }
+        $this->ensure(is_bool($kit['deduced'] ?? null), 'document.kit.deduced', 'Indica si se dedujo la función de cada color.');
+    }
+
+    /** Papeles de tema de una página o capa: qué color o fuente de la marca sigue cada propiedad y el último valor que recibió. */
+    private function theme(mixed $theme, string $paths, string $path): void
+    {
+        $this->ensure(is_array($theme), $path, 'El tema debe ser un objeto.');
+        foreach ($theme as $property => $role) {
+            $p = $path.'.'.$property;
+            $this->ensure(preg_match($paths, (string) $property) === 1 && is_array($role), $p, 'La propiedad no admite tema.');
+            if ($property === 'font') {
+                $this->keys($role, ['role', 'family', 'weight', 'size', 'value'], $p);
+                $this->ensure(in_array($role['role'] ?? null, ['display', 'text'], true), $p.'.role', 'El papel de la fuente debe ser display o text.');
+                $value = $role['value'] ?? null;
+                $this->ensure(is_array($value), $p.'.value', 'Indica la última fuente aplicada.');
+                $this->keys($value, ['family', 'weight', 'size'], $p.'.value');
+                foreach ([$p => $role, $p.'.value' => $value] as $where => $font) {
+                    $this->ensure(self::validFont($font['family'] ?? null), $where.'.family', 'Indica una familia tipográfica, sin CSS ni URLs.');
+                    $this->ensure(self::validFontWeight($font['weight'] ?? null), $where.'.weight', self::FONT_WEIGHT_MESSAGE);
+                    $this->number($font['size'] ?? null, 1, 1000, $where.'.size');
+                }
+
+                continue;
+            }
+            $this->keys($role, ['slot', 'color', 'on', 'min', 'alpha', 'value'], $p);
+            $this->ensure(array_key_exists('slot', $role) ? in_array($role['slot'], self::THEME_SLOTS, true) : self::color($role['color'] ?? null), $p, 'Indica un papel de la paleta o un color hexadecimal.');
+            if (array_key_exists('on', $role)) {
+                $this->ensure(in_array($role['on'], self::THEME_SLOTS, true) || self::color($role['on']), $p.'.on', 'El fondo debe ser un papel de la paleta o un color hexadecimal.');
+                $this->number($role['min'] ?? null, 1, 4.5, $p.'.min');
+            }
+            $this->ensure(! array_key_exists('alpha', $role) || (is_string($role['alpha']) && preg_match('/^[a-f0-9]{2}$/iD', $role['alpha']) === 1), $p.'.alpha', 'La opacidad debe tener dos cifras hexadecimales.');
+            $this->ensure(self::color($role['value'] ?? null), $p.'.value', 'Indica el último color aplicado.');
         }
     }
 

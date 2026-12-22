@@ -1,13 +1,24 @@
 /** @import { PropType } from 'vue' */
-/** @import { StudioIndexPageProps } from '@/types/studio-index' */
+/** @import { StudioIndexPageProps, StudioTemplatesPageProps } from '@/types/studio-index' */
 
 /** @satisfies {Required<import('vue').ComponentObjectPropsOptions<StudioIndexPageProps>>} */
 export const studioIndexProps = {
     brand: /** @type {PropType<StudioIndexPageProps['brand']>} */ (Object),
     designs: /** @type {PropType<StudioIndexPageProps['designs']>} */ (Object),
-    templateKit: { type: /** @type {PropType<StudioIndexPageProps['templateKit']>} */ (Object), default: () => ({}) },
     folders: /** @type {PropType<StudioIndexPageProps['folders']>} */ (Array),
     filters: /** @type {PropType<StudioIndexPageProps['filters']>} */ (Object),
-    fonts: { type: /** @type {PropType<StudioIndexPageProps['fonts']>} */ (Array), default: () => [] },
     shared: { type: /** @type {PropType<StudioIndexPageProps['shared']>} */ (Array), default: () => [] },
+};
+
+/** @satisfies {Required<import('vue').ComponentObjectPropsOptions<StudioTemplatesPageProps>>} */
+export const studioTemplatesProps = {
+    brand: /** @type {PropType<StudioTemplatesPageProps['brand']>} */ (Object),
+    designs: { type: /** @type {PropType<StudioTemplatesPageProps['designs']>} */ (Object), required: true },
+    folders: { type: /** @type {PropType<StudioTemplatesPageProps['folders']>} */ (Array), required: true },
+    filters: { type: /** @type {PropType<StudioTemplatesPageProps['filters']>} */ ([Object, Array]), required: true },
+    templateKit: {
+        type: /** @type {PropType<StudioTemplatesPageProps['templateKit']>} */ (Object),
+        default: () => ({}),
+    },
+    fonts: { type: /** @type {PropType<StudioTemplatesPageProps['fonts']>} */ (Array), default: () => [] },
 };

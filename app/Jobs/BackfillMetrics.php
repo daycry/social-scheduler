@@ -50,7 +50,7 @@ class BackfillMetrics implements ShouldBeUniqueUntilProcessing, ShouldQueue
         /** Closed-day label fixed by the first batch; offsets must not move when the queue crosses midnight. */
         public readonly ?string $throughDate = null,
     ) {
-        $this->onQueue((string) config('social.analytics.queue', 'metrics'));
+        $this->onQueue((string) config('queue.map.metrics'));
     }
 
     public function uniqueId(): string
@@ -103,6 +103,12 @@ class BackfillMetrics implements ShouldBeUniqueUntilProcessing, ShouldQueue
         if ($ok && $next < $total) {
             self::dispatch($this->accountId, $next, $newest->format('Y-m-d'));
         }
+    }
+
+    /** Ninguna pasada posterior repite el historico inicial: si se agotan los intentos tiene que verse en los trabajos fallidos. */
+    protected function retryLater(int $delay): void
+    {
+        $this->release($delay);
     }
 
     /** Reloj del presupuesto (segundos con fraccion). Pasa por `now()` para que los tests lo avancen con `Carbon::setTestNow` en vez de dormir. */

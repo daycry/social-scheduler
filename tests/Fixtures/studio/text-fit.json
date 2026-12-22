@@ -1,0 +1,156 @@
+{
+    "cases": [
+        {
+            "name": "misma medida",
+            "text": "Resultados\ndel mes",
+            "width": 920,
+            "original": {
+                "family": "Space Grotesk",
+                "weight": 700,
+                "style": "normal"
+            },
+            "replacement": {
+                "family": "Inter",
+                "weight": 700,
+                "style": "normal"
+            },
+            "size": 154,
+            "spacing": -30,
+            "lines": 2,
+            "fitted": 154
+        },
+        {
+            "name": "fuente más ancha",
+            "text": "Otra\nmirada",
+            "width": 920,
+            "original": {
+                "family": "Fraunces",
+                "weight": 800,
+                "style": "normal"
+            },
+            "replacement": {
+                "family": "Unbounded",
+                "weight": 800,
+                "style": "normal"
+            },
+            "size": 232,
+            "spacing": -30,
+            "lines": 2,
+            "fitted": 196
+        },
+        {
+            "name": "cursiva",
+            "text": "Mira dos\nveces",
+            "width": 916,
+            "original": {
+                "family": "Playfair Display",
+                "weight": 600,
+                "style": "italic"
+            },
+            "replacement": {
+                "family": "Montserrat",
+                "weight": 600,
+                "style": "italic"
+            },
+            "size": 212,
+            "spacing": -20,
+            "lines": 2,
+            "fitted": 203
+        },
+        {
+            "name": "no cabe ni en el mínimo",
+            "text": "MONTE",
+            "width": 330,
+            "original": {
+                "family": "Bebas Neue",
+                "weight": 400,
+                "style": "normal"
+            },
+            "replacement": {
+                "family": "Unbounded",
+                "weight": 800,
+                "style": "normal"
+            },
+            "size": 170,
+            "spacing": 0,
+            "lines": null,
+            "fitted": null
+        },
+        {
+            "name": "salto automático",
+            "text": "Una frase larga que ocupa dos o tres líneas de la caja",
+            "width": 400,
+            "original": {
+                "family": "Inter",
+                "weight": 400,
+                "style": "normal"
+            },
+            "replacement": {
+                "family": "Montserrat",
+                "weight": 400,
+                "style": "normal"
+            },
+            "size": 48,
+            "spacing": 0,
+            "lines": 4,
+            "fitted": 48
+        },
+        {
+            "name": "fuente propia sin medidas",
+            "text": "Hola marca",
+            "width": 500,
+            "original": {
+                "family": "Marca privada",
+                "weight": 400,
+                "style": "normal"
+            },
+            "replacement": {
+                "family": "Inter",
+                "weight": 700,
+                "style": "normal"
+            },
+            "size": 80,
+            "spacing": 0,
+            "lines": 2,
+            "fitted": 80
+        },
+        {
+            "name": "palabra más ancha que su caja",
+            "text": "Extraordinario",
+            "width": 200,
+            "original": {
+                "family": "Inter",
+                "weight": 400,
+                "style": "normal"
+            },
+            "replacement": {
+                "family": "DM Sans",
+                "weight": 400,
+                "style": "normal"
+            },
+            "size": 60,
+            "spacing": 0,
+            "lines": null,
+            "fitted": 60
+        },
+        {
+            "name": "acentos y símbolos",
+            "text": "¿Año nuevo? −25 % · 18 €",
+            "width": 800,
+            "original": {
+                "family": "Anton",
+                "weight": 400,
+                "style": "normal"
+            },
+            "replacement": {
+                "family": "Inter",
+                "weight": 800,
+                "style": "normal"
+            },
+            "size": 64,
+            "spacing": 10,
+            "lines": 1,
+            "fitted": 59
+        }
+    ]
+}

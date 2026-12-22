@@ -11,6 +11,9 @@ use Inertia\Testing\AssertableInertia as Assert;
 
 require_once __DIR__.'/Helpers.php';
 
+// Con la contraseña confirmada hace poco: pedirla se prueba en SensitiveAccessConfirmationTest.
+beforeEach(fn () => $this->withSession(['auth.password_confirmed_at' => time()]));
+
 test('OAuthAuthorize CA-16: sin sesion redirige a /login y el intended conserva los parametros', function () {
     $params = authorizeParams(oauthClient());
 

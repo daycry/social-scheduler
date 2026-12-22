@@ -7,6 +7,7 @@ use App\Models\Brand;
 use App\Models\MediaAsset;
 use App\Models\Studio\BrandKit;
 use App\Services\BrandService;
+use App\Services\MediaListing;
 use App\Services\Studio\StudioEditor;
 use App\Services\Studio\StudioWatermark;
 use App\Support\PublicId;
@@ -31,11 +32,11 @@ class BrandController extends Controller
         ]);
     }
 
-    public function create(Request $request): Response
+    public function create(): Response
     {
         $this->authorize('create', Brand::class);
 
-        return Inertia::render('Brands/Form', ['brand' => null, 'images' => $this->images($request)]);
+        return Inertia::render('Brands/Form', ['brand' => null]);
     }
 
     public function store(BrandRequest $request): RedirectResponse
@@ -58,11 +59,13 @@ class BrandController extends Controller
         ]);
     }
 
-    public function edit(Request $request, Brand $brand): Response
+    public function edit(Brand $brand): Response
     {
         $this->authorize('update', $brand);
 
-        return Inertia::render('Brands/Form', ['brand' => $brand, 'images' => $this->images($request), 'avatar_url' => $this->avatarUrl($brand)]);
+        $avatar = $brand->avatar_media_id ? MediaAsset::query()->find($brand->avatar_media_id) : null;
+
+        return Inertia::render('Brands/Form', ['brand' => $brand, 'avatar' => $avatar ? MediaListing::present($avatar, web: true) : null]);
     }
 
     public function update(BrandRequest $request, Brand $brand): RedirectResponse
@@ -78,7 +81,7 @@ class BrandController extends Controller
         $this->authorize('delete', $brand);
         $this->brands->delete($brand);
 
-        return redirect()->route('brands.index');
+        return redirect()->route('brands.index')->with('success', "Marca «{$brand->name}» eliminada.");
     }
 
     /**
@@ -100,13 +103,6 @@ class BrandController extends Controller
         }
 
         return redirect()->away($url)->header('Cache-Control', 'private, max-age=3600');
-    }
-
-    /** Imagenes listas del usuario que puede elegir como avatar. */
-    private function images(Request $request): array
-    {
-        return MediaAsset::query()->where('kind', MediaAsset::KIND_IMAGE)->where('status', MediaAsset::STATUS_READY)
-            ->latest()->limit(50)->get()->map(fn (MediaAsset $m) => $m->toPublicArray())->values()->all();
     }
 
     /** URL temporal del avatar; si el disco no puede firmarla, la marca simplemente no muestra imagen. */

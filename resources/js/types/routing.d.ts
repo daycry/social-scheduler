@@ -1,8 +1,9 @@
 // @routes supplies Ziggy's route helper to every Inertia page.
-import type { route as ziggyRoute } from 'ziggy-js';
+import type { Config, route as ziggyRoute } from 'ziggy-js';
 
 declare global {
     var route: typeof ziggyRoute;
+    const Ziggy: Config;
 }
 
 declare module 'ziggy-js' {

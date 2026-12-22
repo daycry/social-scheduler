@@ -1,7 +1,8 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
-import { workflowError, workflowRequest } from '@/Composables/useWorkflow';
+import { requestJson } from '@/lib/http';
+import { useClipboard } from '@/Composables/useClipboard';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { ref } from 'vue';
 
@@ -13,28 +14,21 @@ const props = defineProps({ post: Object, targets: Array });
 
 const urls = ref({});
 const errors = ref({});
-const copied = ref(null);
+const { copied, failed: copyFailed, copy } = useClipboard();
 const busy = ref(null);
 
-const copy = async (target) => {
-    try {
-        await navigator.clipboard.writeText(target.text ?? '');
-        copied.value = target.target_id;
-    } catch {
-        copied.value = null;
-    }
-};
 const markPublished = async (target) => {
     if (busy.value) return;
     busy.value = target.target_id;
     errors.value = { ...errors.value, [target.target_id]: '' };
     const url = (urls.value[target.target_id] ?? '').trim();
-    const result = await workflowRequest('POST', route('workflow.manual.published', [props.post.id, target.target_id]), { url: url || null });
-    busy.value = null;
-    if (result.ok) {
+    try {
+        await requestJson('POST', route('workflow.manual.published', [props.post.id, target.target_id]), { json: { url: url || null } });
         router.reload({ preserveScroll: true });
-    } else {
-        errors.value = { ...errors.value, [target.target_id]: workflowError(result) };
+    } catch (failure) {
+        errors.value = { ...errors.value, [target.target_id]: failure.message };
+    } finally {
+        busy.value = null;
     }
 };
 </script>
@@ -87,11 +81,14 @@ const markPublished = async (target) => {
                         type="button"
                         class="btn btn-secondary mt-2 px-3 py-1 text-sm"
                         data-testid="manual-copy"
-                        @click="copy(t)"
+                        @click="copy(t.text ?? '', t.target_id)"
                         >Copiar texto</button
                     >
                     <span v-if="copied === t.target_id" class="ms-2 text-xs text-success-ink" role="status"
                         >Copiado.</span
+                    >
+                    <p v-if="copyFailed === t.target_id" class="mt-1 text-xs text-danger" role="alert"
+                        >No se ha podido copiar. Selecciona el texto y cópialo a mano.</p
                     >
                 </div>
 

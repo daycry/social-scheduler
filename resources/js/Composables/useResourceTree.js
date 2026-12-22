@@ -5,7 +5,7 @@ export function useResourceTree(folders, selected, select, includeUnclassified =
     const focused = ref(selected.value);
     const nodes = computed(() => [
         { id: 'root', name: 'Raíz de la marca', parent: null },
-        ...folders.value.map((f) => ({ id: f.id, name: f.name, parent: f.parent_id ?? 'root' })),
+        ...folders.value.map((f) => ({ id: f.id, name: f.name, parent: f.parent_id ?? 'root', files: f.files })),
         ...(includeUnclassified ? [{ id: 'unclassified', name: 'Sin clasificar', parent: null }] : []),
     ]);
     const folderName = (id) => nodes.value.find((n) => n.id === (id ?? 'root'))?.name ?? 'Carpeta';
@@ -23,12 +23,11 @@ export function useResourceTree(folders, selected, select, includeUnclassified =
             .map((node) => node.name)
             .join(' / ');
     const expanded = reactive(new Set(['root']));
-    for (
-        let node = nodes.value.find((n) => n.id === selected.value);
-        node?.parent;
-        node = nodes.value.find((n) => n.id === node.parent)
-    )
-        expanded.add(node.parent);
+    /** Despliega las carpetas que contienen la indicada. */
+    function reveal(id) {
+        for (const node of ancestors(id).slice(0, -1)) expanded.add(node.id);
+    }
+    reveal(selected.value);
     const tree = ref(null);
     function focusNode(id) {
         focused.value = id;
@@ -58,5 +57,5 @@ export function useResourceTree(folders, selected, select, includeUnclassified =
         focusNode(treeKey(nodes.value, expanded, focused.value, key));
     }
 
-    return { nodes, folderName, ancestors, path, expanded, tree, focused, focusNode, toggle, keydown };
+    return { nodes, folderName, ancestors, path, reveal, expanded, tree, focused, focusNode, toggle, keydown };
 }

@@ -9,6 +9,7 @@ use App\Models\Studio\DesignLink;
 use App\Models\Studio\DesignShare;
 use App\Models\User;
 use App\Notifications\StudioDesignActivity;
+use App\Services\ServiceThrottle;
 use App\Support\Ownership;
 use App\Support\PublicId;
 use Illuminate\Support\Carbon;
@@ -59,7 +60,7 @@ class StudioCollab
             return ['role' => null, 'can_approve' => false];
         }
 
-        $sharedRole = DesignShare::query()->where('design_id', $design->id)->where('user_id', $user->id)->value('role');
+        $sharedRole = DesignShare::query()->inForceFor($user->id)->where('design_id', $design->id)->value('role');
         $approver = BrandCollaborator::query()->approverFor($user->id)
             ->where('brand_id', $design->brand_id)->where('owner_id', $design->user_id)->exists();
 
@@ -112,13 +113,14 @@ class StudioCollab
             ->map(fn (DesignShare $share) => $this->presentShare($share))->all();
     }
 
-    /** Respuesta uniforme: nada distingue un email registrado de uno que no lo está (devuelve null y no crea nada). */
+    /** Respuesta uniforme: nada distingue un email registrado y verificado de uno que no lo está (devuelve null y no crea nada). */
     public function share(User $actor, Design $design, mixed $email, mixed $role): ?DesignShare
     {
         $this->authorize($actor, $design, 'manage');
+        ServiceThrottle::hit($actor, 'studio-shares', (int) config('rate_limits.groups.studio-shares'));
         $data = validator(['email' => $email, 'role' => $role], ['email' => ['required', 'string', 'email', 'max:255'], 'role' => ['required', 'in:'.implode(',', self::ROLES)]],
             ['email.required' => 'Indica el email de la persona.', 'email.email' => 'Indica un email válido.', 'role.in' => 'El rol debe ser lector, comentarista o editor.'])->validate();
-        $guest = User::query()->where('email', Str::lower(trim($data['email'])))->first();
+        $guest = User::query()->where('email', Str::lower(trim($data['email'])))->whereNotNull('email_verified_at')->first();
         if ($guest === null || $guest->id === $actor->id) {
             return null;
         }
@@ -131,36 +133,91 @@ class StudioCollab
                 throw ValidationException::withMessages(['email' => ['Este diseño ya está compartido con el máximo de personas.']]);
             }
             $share = $existing ?? new DesignShare(['design_id' => $design->id, 'owner_id' => $actor->id, 'user_id' => $guest->id]);
-            $changed = $existing === null || $existing->role !== $data['role'];
+            $previous = $existing?->role;
             $share->role = $data['role'];
             $share->save();
-            if ($changed) {
+            $this->capCopies($design, $share, $previous);
+            if ($previous !== $data['role']) {
                 $guest->notify(new StudioDesignActivity('shared', $design->uuid, $design->name, $actor->name.' ha compartido contigo «'.$design->name.'» como '.mb_strtolower(self::LABELS[$data['role']]).'.'));
             }
 
             return $share->load('guest:id,uuid,name,email');
-        });
+        }, attempts: 3);
     }
 
     public function updateShare(User $actor, Design $design, string $shareId, mixed $role): DesignShare
     {
         $this->authorize($actor, $design, 'manage');
         $data = validator(['role' => $role], ['role' => ['required', 'in:'.implode(',', self::ROLES)]], ['role.in' => 'El rol debe ser lector, comentarista o editor.'])->validate();
-        $share = DesignShare::query()->where('design_id', $design->id)->where('uuid', $shareId)->firstOrFail();
-        if ($share->role !== $data['role']) {
+        [$share, $changed] = DB::transaction(function () use ($design, $shareId, $data): array {
+            Design::withoutUserScope()->whereKey($design->id)->lockForUpdate()->first();
+            $share = DesignShare::query()->where('design_id', $design->id)->where('uuid', $shareId)->firstOrFail();
+            $previous = $share->role;
             $share->update(['role' => $data['role']]);
+            $this->capCopies($design, $share, $previous);
+
+            return [$share, $share->wasChanged('role')];
+        }, attempts: 3);
+        if ($changed) {
             User::query()->find($share->user_id)?->notify(new StudioDesignActivity('role', $design->uuid, $design->name, 'Tu rol en «'.$design->name.'» ahora es '.mb_strtolower(self::LABELS[$data['role']]).'.'));
         }
 
         return $share->load('guest:id,uuid,name,email');
     }
 
+    /** Retira el acceso al diseño y a las copias que esa persona sacó de él (también a las copias de sus copias). */
     public function revokeShare(User $actor, Design $design, string $shareId): void
     {
         $this->authorize($actor, $design, 'manage');
-        $share = DesignShare::query()->where('design_id', $design->id)->where('uuid', $shareId)->firstOrFail();
-        $share->delete();
+        $share = DB::transaction(function () use ($design, $shareId): DesignShare {
+            Design::withoutUserScope()->whereKey($design->id)->lockForUpdate()->first();
+            $share = DesignShare::query()->where('design_id', $design->id)->where('uuid', $shareId)->firstOrFail();
+            $this->withdraw($design, $share->user_id);
+
+            return $share;
+        }, attempts: 3);
         User::query()->find($share->user_id)?->notify(new StudioDesignActivity('revoked', $design->uuid, $design->name, 'Ya no tienes acceso a «'.$design->name.'».'));
+    }
+
+    /** Retira a todos los invitados de un diseño que se va a eliminar: sin él ya no habría desde dónde retirarles las copias. */
+    public function withdrawAll(Design $design): void
+    {
+        foreach (DesignShare::query()->where('design_id', $design->id)->pluck('user_id') as $userId) {
+            $this->withdraw($design, $userId);
+        }
+    }
+
+    /** Exige el diseño ya bloqueado. */
+    private function withdraw(Design $design, int $userId): void
+    {
+        DesignShare::query()->whereIn('design_id', [$design->id, ...$this->copiesBy($design, $userId)])->where('user_id', $userId)->delete();
+    }
+
+    /** Al bajar de rol, esa persona no conserva uno mayor en las copias que sacó del diseño. Subirlo o repetirlo no las cambia. */
+    private function capCopies(Design $design, DesignShare $share, ?string $previous): void
+    {
+        if ($previous === null || self::RANK[$share->role] >= self::RANK[$previous]) {
+            return;
+        }
+        $higher = array_filter(self::ROLES, fn (string $role) => self::RANK[$role] > self::RANK[$share->role]);
+        DesignShare::query()->whereIn('design_id', $this->copiesBy($design, $share->user_id))->where('user_id', $share->user_id)
+            ->whereIn('role', $higher)->update(['role' => $share->role]);
+    }
+
+    /**
+     * Copias del diseño creadas por esa persona, con las copias de sus copias y las archivadas, bloqueadas. Exige el diseño ya bloqueado.
+     *
+     * @return list<int>
+     */
+    private function copiesBy(Design $design, int $userId): array
+    {
+        $copies = [];
+        for ($ids = [$design->id]; $ids !== [];) {
+            $ids = Design::withoutUserScope()->withTrashed()->whereIn('copied_from_id', $ids)->where('copied_by_id', $userId)->lockForUpdate()->pluck('id')->all();
+            array_push($copies, ...$ids);
+        }
+
+        return $copies;
     }
 
     public function presentShare(DesignShare $share): array
@@ -171,6 +228,9 @@ class StudioCollab
     /** Diseños que otros usuarios han compartido con este usuario (no archivados), del más reciente al más antiguo. */
     public function sharedWith(User $user): array
     {
+        if (! $user->hasVerifiedEmail()) {
+            return [];
+        }
         $brandGrants = BrandCollaborator::query()->approverFor($user->id)->select(['id', 'brand_id', 'owner_id']);
 
         return Design::withoutUserScope()
@@ -211,6 +271,7 @@ class StudioCollab
     public function createLink(User $actor, Design $design, mixed $role, mixed $expiresAt = null): array
     {
         $this->authorize($actor, $design, 'manage');
+        ServiceThrottle::hit($actor, 'studio-links', (int) config('rate_limits.groups.studio-links'));
         $data = validator(['role' => $role, 'expires_at' => $expiresAt], ['role' => ['required', 'in:'.implode(',', self::LINK_ROLES)], 'expires_at' => ['nullable', 'date', 'after:now', 'before:'.now()->addYear()->toDateTimeString()]],
             ['role.in' => 'Un enlace solo puede ser de lectura o de comentario.', 'expires_at.after' => 'La caducidad debe ser futura.', 'expires_at.before' => 'La caducidad no puede superar un año.', 'expires_at.date' => 'Indica una fecha de caducidad válida.'])->validate();
 
@@ -225,7 +286,7 @@ class StudioCollab
                 'expires_at' => isset($data['expires_at']) ? Carbon::parse($data['expires_at']) : null]);
 
             return [$link, $token];
-        });
+        }, attempts: 3);
     }
 
     public function revokeLink(User $actor, Design $design, string $linkId): DesignLink

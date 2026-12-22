@@ -11,7 +11,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
-use Illuminate\Support\Str;
 
 /**
  * Miniaturas del listado del estudio (T-35). La miniatura es la primera pagina del diseno reducida a `MAX_SIDE` px, en JPEG, guardada en el
@@ -22,6 +21,8 @@ use Illuminate\Support\Str;
  */
 class StudioThumbnails
 {
+    public const ROOT = 'studio-thumbnails';
+
     public const MAX_SIDE = 480;
 
     /** Disenos sin miniatura que un listado encola como mucho (el resto se encola en visitas siguientes). */
@@ -29,7 +30,7 @@ class StudioThumbnails
 
     private const RETRY_AFTER_FAILURE_MINUTES = 10;
 
-    public function __construct(private readonly StudioRenderer $renderer) {}
+    public function __construct(private readonly StudioRenderer $renderer, private readonly StudioPreviewFiles $files) {}
 
     public static function enabled(): bool
     {
@@ -74,6 +75,12 @@ class StudioThumbnails
         return $rows;
     }
 
+    /** El archivo anotado no está en el disco: se olvida para que el siguiente listado la vuelva a pedir, salvo que ya haya otra. */
+    public function forgetMissing(string $design, string $path): void
+    {
+        DB::table('studio_designs')->where('uuid', $design)->where('thumbnail_path', $path)->update(['thumbnail_path' => null]);
+    }
+
     /** Renderiza la miniatura de la revision actual del diseno (la que lee al empezar). No lanza: un fallo solo aplaza esa revision. */
     public function generate(int $designId): void
     {
@@ -93,11 +100,13 @@ class StudioThumbnails
             return;
         }
         $disk = Storage::disk('local');
-        $directory = 'studio-thumbnails/'.$design->user_id;
-        // Carpeta de trabajo con la forma que exige `StudioChartFiles` (`studio-exports/{usuario}/{n}/{uuid}`): aqui `{n}` es el diseno y la carpeta se borra al acabar.
-        $work = 'studio-exports/'.$design->user_id.'/'.$design->id.'/'.Str::uuid();
+        $directory = self::ROOT.'/'.$design->user_id;
+        $user = User::find($design->user_id);
+        if ($user === null) {
+            return;
+        }
+        $work = $this->files->folder($user);
         try {
-            $user = User::findOrFail($design->user_id);
             $document = $design->document;
             $rendered = $this->renderer->previewPage($user, $brand, $document, (string) $document['pages'][0]['id'], self::MAX_SIDE, $work);
             $path = $directory.'/'.$design->id.'-r'.$revision.'.jpg';
@@ -110,6 +119,11 @@ class StudioThumbnails
             DB::table('studio_designs')->where('id', $design->id)->update([
                 'thumbnail_path' => $path, 'thumbnail_revision' => $revision, 'thumbnail_font_catalog_version' => $catalogVersion,
             ]);
+            if (! DB::table('studio_designs')->where('id', $design->id)->exists()) {
+                $disk->delete($path); // el diseño se eliminó mientras se dibujaba
+
+                return;
+            }
             if ($previous !== null && $previous !== $path) {
                 $disk->delete($previous);
             }
@@ -119,6 +133,25 @@ class StudioThumbnails
         } finally {
             $disk->deleteDirectory($work);
         }
+    }
+
+    /** Borra las miniaturas que ningún diseño usa: las que el disco no dejó borrar y las de un trabajo que se cortó sin guardar su ruta. */
+    public function prune(): int
+    {
+        $disk = Storage::disk('local');
+        $limit = now()->subHour()->getTimestamp();
+        $removed = 0;
+        foreach ($disk->directories(self::ROOT) as $owner) {
+            foreach (array_chunk($disk->files($owner), 500) as $files) {
+                $designs = array_filter(array_map(fn (string $file) => preg_match('/^(\d+)-r\d+\.jpg$/D', basename($file), $match) ? (int) $match[1] : null, array_combine($files, $files)));
+                $used = DB::table('studio_designs')->whereIn('id', array_unique($designs))->whereNotNull('thumbnail_path')->pluck('thumbnail_path')->flip();
+                foreach (array_keys($designs) as $file) {
+                    $removed += (int) (! $used->has($file) && @filemtime($disk->path($file)) < $limit && $disk->delete($file));
+                }
+            }
+        }
+
+        return $removed;
     }
 
     /** Aplaza la revision actual del diseno unos minutos tras un fallo (render, timeout o kill del worker). */

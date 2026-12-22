@@ -5,6 +5,7 @@ use App\Models\MediaAsset;
 use App\Models\Studio\Design;
 use App\Models\Studio\DesignLink;
 use App\Models\Studio\DesignRevision;
+use App\Models\Studio\DesignShare;
 use App\Models\User;
 use App\Notifications\StudioDesignActivity;
 use App\Services\Studio\StudioAssets;
@@ -148,7 +149,7 @@ test('Colaboración: un editor invitado no cambia carpeta ni plantilla y no ve c
     collabShare($this, $this->editor, 'editor');
     collabAs($this, $this->editor);
     $res = $this->patchJson($this->base, ['name' => 'Del editor', 'document' => collabDocument('E'), 'revision' => 2, 'folder_id' => null, 'is_template' => true])->assertOk();
-    $res->assertJsonPath('design.folder_id', null)->assertJsonPath('design.is_template', false);
+    $res->assertJsonPath('design.is_template', false);
     $stored = Design::withoutUserScope()->find($this->design->id);
     expect($stored->folder?->uuid)->toBe($folder)->and($stored->is_template)->toBeFalse()->and($stored->name)->toBe('Del editor');
     $this->get($this->base.'/edit')->assertInertia(fn ($page) => $page->where('folders', [])->where('design.folder_id', null));
@@ -252,6 +253,94 @@ test('Colaboración: edición concurrente de dos clientes devuelve 409 en españ
     $this->postJson($this->base.'/versions/'.$versions[1]['id'].'/restore', ['revision' => 2])->assertStatus(409);
 });
 
+// N-SG-03: la copia de un invitado no puede servirle para conservar el acceso después de retirárselo en el original.
+test('Colaboración: retirar el acceso al original lo retira también de las copias que creó esa persona', function () {
+    collabShare($this, $this->editor, 'editor');
+    collabShare($this, $this->reader, 'editor');
+    $copy = fn (string $base, string $name) => $this->postJson($base.'/copies', ['name' => $name])->assertCreated()->json('design.id');
+    collabAs($this, $this->editor);
+    $first = $copy($this->base, 'Copia de Edgar');
+    $nested = $copy('/studio/designs/'.$first, 'Copia de la copia');
+    collabAs($this, $this->reader);
+    $foreign = $copy($this->base, 'Copia de Luis');
+    collabAs($this, $this->owner);
+    $own = $copy($this->base, 'Copia de Olga');
+    $this->postJson('/studio/designs/'.$own.'/shares', ['email' => $this->editor->email, 'role' => 'reader'])->assertSuccessful();
+    // Una copia archivada no puede reaparecer con el acceso intacto al restaurarla.
+    Design::withoutUserScope()->where('uuid', $first)->firstOrFail()->delete();
+
+    $share = collect($this->getJson($this->base.'/shares')->json('shares'))->firstWhere('email', $this->editor->email)['id'];
+    $this->deleteJson($this->base.'/shares/'.$share)->assertOk();
+    Design::withoutUserScope()->withTrashed()->where('uuid', $first)->firstOrFail()->restore();
+
+    collabAs($this, $this->editor);
+    foreach ([$this->design->uuid, $first, $nested] as $id) {
+        $this->getJson('/studio/designs/'.$id)->assertNotFound();
+    }
+    // Lo que la propietaria compartió a propósito y las copias de otras personas no cambian.
+    $this->getJson('/studio/designs/'.$own)->assertOk();
+    collabAs($this, $this->reader);
+    $this->getJson('/studio/designs/'.$foreign)->assertOk();
+    expect($this->editor->fresh()->notifications->filter(fn ($n) => $n->data['type'] === 'studio_design_revoked')->count())->toBe(1);
+});
+
+test('Colaboración: bajar de rol en el original lo baja también en las copias que creó esa persona, y subirlo no las cambia', function (string $via) {
+    collabShare($this, $this->editor, 'editor');
+    collabShare($this, $this->reader, 'editor');
+    $copy = fn (string $base) => $this->postJson($base.'/copies', ['name' => 'Copia'])->assertCreated()->json('design.id');
+    collabAs($this, $this->editor);
+    $first = $copy($this->base);
+    $nested = $copy('/studio/designs/'.$first);
+    collabAs($this, $this->reader);
+    $foreign = $copy($this->base);
+    collabAs($this, $this->owner);
+    $change = function (string $role) use ($via): void {
+        if ($via === 'invitar de nuevo') {
+            $this->postJson($this->base.'/shares', ['email' => $this->editor->email, 'role' => $role])->assertSuccessful();
+
+            return;
+        }
+        $share = collect($this->getJson($this->base.'/shares')->json('shares'))->firstWhere('email', $this->editor->email)['id'];
+        $this->patchJson($this->base.'/shares/'.$share, ['role' => $role])->assertOk();
+    };
+    $roles = fn () => collect([$this->design->uuid, $first, $nested, $foreign])->map(fn ($id) => DesignShare::query()
+        ->where('design_id', Design::withoutUserScope()->withTrashed()->where('uuid', $id)->value('id'))->whereIn('user_id', [$this->editor->id, $this->reader->id])->orderBy('id')->pluck('role', 'user_id')->all())->all();
+    Design::withoutUserScope()->where('uuid', $first)->firstOrFail()->delete();
+
+    $change('commenter');
+    $others = [$this->reader->id => 'editor'];
+    $low = [$this->editor->id => 'commenter'];
+    expect($roles())->toEqual([$low + $others, $low, $low, $others]);
+
+    // La propietaria decide qué hacer con cada copia: devolver el rol en el original no se lo devuelve en ellas.
+    $change('editor');
+    expect($roles())->toEqual([[$this->editor->id => 'editor'] + $others, $low, $low, $others]);
+
+    // Tampoco se pierde el rol que la propietaria puso a mano en una copia al subir, o repetir, el del original.
+    $change('reader');
+    DesignShare::query()->where('user_id', $this->editor->id)->where('design_id', Design::withoutUserScope()->where('uuid', $nested)->value('id'))->update(['role' => 'editor']);
+    $change('reader');
+    $change('commenter');
+    $reader = [$this->editor->id => 'reader'];
+    expect($roles())->toEqual([$low + $others, $reader, [$this->editor->id => 'editor'], $others]);
+})->with(['cambiar el rol', 'invitar de nuevo']);
+
+test('Colaboración: la persona propietaria recibe un aviso cuando un invitado crea una copia, y no por las suyas', function () {
+    collabShare($this, $this->editor, 'editor');
+    $this->postJson($this->base.'/copies', ['name' => 'Propia'])->assertCreated();
+    expect($this->owner->fresh()->notifications)->toHaveCount(0);
+
+    collabAs($this, $this->editor);
+    $copy = $this->postJson($this->base.'/copies', ['name' => 'Copia de Edgar'])->assertCreated()->json('design');
+    expect($copy)->not->toHaveKeys(['copied_from_id', 'copied_by_id']);
+
+    $notices = $this->owner->fresh()->notifications;
+    expect($notices)->toHaveCount(1)->and($notices->first()->data)->toMatchArray([
+        'type' => 'studio_design_copied', 'design_id' => $copy['id'], 'url' => route('studio.designs.edit', $copy['id'], false),
+        'message' => 'Edgar Editor ha creado la copia «Copia de Edgar» a partir de «Campaña compartida».',
+    ]);
+});
+
 test('Colaboración: enlaces con token aleatorio guardado como hash, caducidad y revocación inmediata', function () {
     $this->actingAs($this->owner);
     $created = $this->postJson($this->base.'/links', ['role' => 'reader'])->assertCreated()->json('link');
@@ -295,6 +384,23 @@ test('Colaboración: validación y límite de la creación de enlaces', function
     }
     $this->postJson($this->base.'/links', ['role' => 'reader'])->assertStatus(429);
 });
+
+// N-SG-11: el límite vive en el servicio, así que MCP no lo esquiva y comparte el cupo con la web y la API.
+test('Colaboración: compartir y crear enlaces por MCP tienen el mismo límite por minuto que en la web y la API', function (string $path, array $web, array $mcp) {
+    config(['rate_limits.groups.studio-shares' => 2, 'rate_limits.groups.studio-links' => 2]);
+    $key = $this->mcpKey($this->owner);
+    $call = fn () => $this->callTool($key, 'manage_design_collaboration', ['design_id' => $this->design->uuid] + $mcp);
+
+    expect($call()[0])->toBeFalse()->and($call()[0])->toBeFalse();
+    [$isError, $message] = $call();
+    expect($isError)->toBeTrue()->and($message)->toContain('Demasiadas peticiones');
+    $this->actingAs($this->owner)->postJson($this->base.$path, $web)->assertTooManyRequests();
+    // Otra persona no gasta ese cupo, tampoco sobre un diseño que no puede gestionar.
+    expect($this->callTool($this->mcpKey($this->stranger), 'manage_design_collaboration', ['design_id' => $this->design->uuid] + $mcp)[1])->not->toContain('Demasiadas');
+})->with([
+    'compartir' => ['/shares', ['email' => 'nadie@example.test', 'role' => 'reader'], ['action' => 'share', 'email' => 'nadie@example.test', 'role' => 'reader']],
+    'enlace' => ['/links', ['role' => 'reader'], ['action' => 'create_link', 'link_role' => 'reader']],
+]);
 
 test('Colaboración: un enlace de comentario permite comentar con nombre y uno de lectura no', function () {
     $this->actingAs($this->owner);

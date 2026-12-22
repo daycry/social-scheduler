@@ -51,7 +51,7 @@ test('Studio fonts: uploads a real licensed font and serves normalized WOFF2 byt
     $font = $response->json('font');
     expect($font['css_family'])->toBe('StudioFont_'.str_replace('-', '', $font['id']).'_'.substr($font['sha256'], 0, 16))
         ->and($font)->not->toHaveKeys(['path', 'disk', 'user_id']);
-    $file = $this->get($font['file_url'])->assertOk()->assertHeader('Content-Type', 'font/woff2')->assertHeader('Cache-Control', 'no-store, private')
+    $file = $this->get($font['file_url'])->assertOk()->assertHeader('Content-Type', 'font/woff2')->assertHeader('Cache-Control', 'no-cache, private')
         ->assertHeader('X-Content-Type-Options', 'nosniff');
     $bytes = $file->streamedContent();
     expect(substr($bytes, 0, 4))->toBe('wOF2')->and(hash('sha256', $bytes))->toBe($font['sha256'])->and(strlen($bytes))->toBe($font['size']);

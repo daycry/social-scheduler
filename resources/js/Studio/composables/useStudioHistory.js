@@ -5,8 +5,14 @@ import { createHistory } from '../history.js';
 export function useStudioHistory({ snapshot, applySnapshot }) {
     const history = createHistory(snapshot());
     const version = ref(0);
-    const canUndo = computed(() => { version.value; return history.canUndo; });
-    const canRedo = computed(() => { version.value; return history.canRedo; });
+    const canUndo = computed(() => {
+        version.value;
+        return history.canUndo;
+    });
+    const canRedo = computed(() => {
+        version.value;
+        return history.canRedo;
+    });
 
     function commitHistory() {
         history.commit(snapshot());

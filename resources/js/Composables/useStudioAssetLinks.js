@@ -1,8 +1,8 @@
 import { nextTick, onScopeDispose, reactive, ref } from 'vue';
-import { studioRequest } from '../Studio/api.js';
+import { requestJson } from '../lib/http.js';
 
 const attachResource = (brandId, id, options) =>
-    studioRequest('POST', route('brands.posts.resources.store', brandId), { media_id: id }, options);
+    requestJson('POST', route('brands.posts.resources.store', brandId), { json: { media_id: id }, ...options });
 
 export function useStudioAssetLinks({ attach = attachResource, timeoutMs = 15000 } = {}) {
     const links = reactive(new Map());

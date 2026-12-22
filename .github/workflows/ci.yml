@@ -6,7 +6,7 @@ name: CI
 # solo afecta al que esta en curso) y al fusionar varios PRs seguidos se perderia el del commit intermedio; ci-failure-notify.yml
 # lo daria por rojo y deploy.sh no lo veria en verde.
 # El check requerido de la proteccion de main (deploy/github/protect-main.sh, CHECK_CONTEXT=tests) es el job
-# agregador `tests` del final: pasa solo si pasan TODOS los demas jobs.
+# agregador `tests` del final: pasa solo si pasan todos los demas jobs.
 on:
   push:
     branches: [main]
@@ -19,26 +19,65 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  PHP_VERSION: '8.5' # la de produccion (PHP_BIN de deploy/hestia/deploy.sh)
+
 jobs:
-  php:
-    name: php (Pint + Pest)
+  # T-26. Una PR que solo toca documentacion no lanza la suite: los jobs se omiten y `tests` lo da por bueno. No se usa `paths-ignore`
+  # porque entonces el check requerido no llegaria nunca. En push a main se ejecuta siempre todo: deploy.sh se fia del check de ESE
+  # commit, y uno de documentacion detras de otro en rojo no debe darlo por desplegable.
+  changes:
+    name: changes (docs only?)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    services:
-      mysql:
-        image: mysql:8.0
-        env:
-          MYSQL_DATABASE: testing
-          MYSQL_ROOT_PASSWORD: secret
-        ports: ['3306:3306']
-        options: >-
-          --health-cmd="mysqladmin ping" --health-interval=10s
-          --health-timeout=5s --health-retries=5
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.classify.outputs.docs_only }}
+    steps:
+      # En una PR se extrae el commit de fusion: su primer padre es main y la diferencia, la PR entera.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Classify
+        id: classify
+        run: |
+          docs_only=false
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then docs_only="$(bash scripts/ci/docs-only.sh HEAD^1 HEAD)"; fi
+          echo "docs_only=$docs_only" | tee -a "$GITHUB_OUTPUT"
+
+  pint:
+    name: pint
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.4'
+          php-version: ${{ env.PHP_VERSION }}
+          extensions: mbstring, intl, pdo_mysql, pdo_sqlite, bcmath, gd
+          coverage: none
+      - name: Composer cache (vendor)
+        uses: actions/cache@v4
+        with:
+          path: vendor
+          key: composer-vendor-php${{ env.PHP_VERSION }}-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-vendor-php${{ env.PHP_VERSION }}-
+      - run: composer install --no-interaction --prefer-dist --no-scripts
+      - name: Pint
+        run: vendor/bin/pint --test
+
+  php:
+    name: php (Pest)
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
           extensions: mbstring, intl, pdo_mysql, pdo_sqlite, bcmath, gd
           coverage: none
       - uses: actions/setup-node@v4
@@ -67,19 +106,23 @@ jobs:
         uses: actions/cache@v4
         with:
           path: vendor
-          key: composer-vendor-php8.4-${{ hashFiles('composer.lock') }}
-          restore-keys: composer-vendor-php8.4-
+          key: composer-vendor-php${{ env.PHP_VERSION }}-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-vendor-php${{ env.PHP_VERSION }}-
       - run: composer install --no-interaction --prefer-dist
       - run: cp .env.example .env && php artisan key:generate
       # Pest renderiza vistas Inertia que leen el manifiesto de Vite: hace falta el build.
       - run: npm ci && npm run build
-      - name: Pint
-        run: vendor/bin/pint --test
       - name: Tests
-        run: composer test
+        shell: bash # con pipefail: tee no tapa un fallo de Pest
+        run: composer test -- --parallel --processes=4 2>&1 | tee pest.log
+      # Los 9 previstos necesitan el cgroup o el opt-in del nocturno. Si el tope cambia, que sea a proposito.
+      - name: Tests omitidos
+        run: bash scripts/ci/max-skipped.sh pest pest.log 9
 
   node:
     name: node (unit + build)
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -103,15 +146,15 @@ jobs:
       # vite importa vendor/tightenco/ziggy: el build necesita las dependencias de Composer.
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.4'
+          php-version: ${{ env.PHP_VERSION }}
           extensions: mbstring, intl, pdo_mysql, pdo_sqlite, bcmath, gd
           coverage: none
       - name: Composer cache (vendor)
         uses: actions/cache@v4
         with:
           path: vendor
-          key: composer-vendor-php8.4-${{ hashFiles('composer.lock') }}
-          restore-keys: composer-vendor-php8.4-
+          key: composer-vendor-php${{ env.PHP_VERSION }}-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-vendor-php${{ env.PHP_VERSION }}-
       - run: composer install --no-interaction --prefer-dist --no-scripts
       - run: npm ci
       - name: Vue lint
@@ -126,6 +169,8 @@ jobs:
 
   node-browser:
     name: node (browser)
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -134,12 +179,12 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Cache apt archives (ffmpeg)
+      - name: Cache apt archives (ffmpeg, Chromium)
         uses: actions/cache@v4
         with:
           path: ~/apt-archives
-          key: apt-ffmpeg-${{ runner.os }}-${{ hashFiles('scripts/ci/apt-install.sh') }}
-          restore-keys: apt-ffmpeg-${{ runner.os }}-
+          key: apt-chromium-${{ runner.os }}-${{ hashFiles('scripts/ci/apt-install.sh', 'package-lock.json') }}
+          restore-keys: apt-chromium-${{ runner.os }}-
       - name: ffmpeg for the Studio audio and video tests
         timeout-minutes: 20
         env:
@@ -148,15 +193,15 @@ jobs:
       # vite importa vendor/tightenco/ziggy: el build necesita las dependencias de Composer.
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.4'
+          php-version: ${{ env.PHP_VERSION }}
           extensions: mbstring, intl, pdo_mysql, pdo_sqlite, bcmath, gd
           coverage: none
       - name: Composer cache (vendor)
         uses: actions/cache@v4
         with:
           path: vendor
-          key: composer-vendor-php8.4-${{ hashFiles('composer.lock') }}
-          restore-keys: composer-vendor-php8.4-
+          key: composer-vendor-php${{ env.PHP_VERSION }}-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-vendor-php${{ env.PHP_VERSION }}-
       - run: composer install --no-interaction --prefer-dist --no-scripts
       - run: npm ci
       # Los tests de render cargan public/build/studio-*.js (salida de `npm run build`).
@@ -169,10 +214,12 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-      # Descarga solo si falta en la cache; con --with-deps instala siempre las librerias del sistema.
+      # Las librerias del sistema se instalan siempre; el navegador solo se descarga si falta en la cache.
       - name: Chromium
         timeout-minutes: 10
-        run: npx playwright install --with-deps chromium
+        env:
+          APT_ARCHIVES: ~/apt-archives
+        run: bash scripts/ci/chromium-install.sh
       # Los tests de tests/frontend que importan playwright (directa o transitivamente) los clasifica
       # scripts/test/run-node-tests.mjs; npm run test:unit nunca lanza un navegador.
       - name: Node browser tests
@@ -180,6 +227,8 @@ jobs:
 
   typecheck:
     name: typecheck (TypeScript + Vue)
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -190,14 +239,14 @@ jobs:
           cache: npm
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.4'
+          php-version: ${{ env.PHP_VERSION }}
           extensions: mbstring, intl, pdo_sqlite, bcmath
           coverage: none
       - name: Composer cache (vendor)
         uses: actions/cache@v4
         with:
           path: vendor
-          key: composer-vendor-php8.4-no-dev-${{ hashFiles('composer.lock') }}
+          key: composer-vendor-php${{ env.PHP_VERSION }}-no-dev-${{ hashFiles('composer.lock') }}
       - run: composer install --no-dev --no-interaction --prefer-dist
       - run: npm ci
       # Ziggy genera las declaraciones de las rutas registradas en Laravel.
@@ -206,6 +255,8 @@ jobs:
 
   studio-runtime:
     name: studio runtime (python)
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -229,8 +280,52 @@ jobs:
       - name: Studio runtime tests
         run: storage/framework/studio-python/bin/python -m unittest discover -s tests/studio_runtime -p 'test_*.py' -v
 
+  # Pest usa SQLite en memoria: aqui se comprueba que las migraciones entran en el motor de produccion, en la version minima admitida.
+  migrations-mysql:
+    name: migrations (MySQL 8.0)
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_DATABASE: testing
+          MYSQL_ROOT_PASSWORD: secret
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping" --health-interval=10s
+          --health-timeout=5s --health-retries=5
+    env:
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: testing
+      DB_USERNAME: root
+      DB_PASSWORD: secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          extensions: mbstring, intl, pdo_mysql, pdo_sqlite, bcmath, gd
+          coverage: none
+      - name: Composer cache (vendor)
+        uses: actions/cache@v4
+        with:
+          path: vendor
+          key: composer-vendor-php${{ env.PHP_VERSION }}-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-vendor-php${{ env.PHP_VERSION }}-
+      - run: composer install --no-interaction --prefer-dist
+      - run: cp .env.example .env && php artisan key:generate
+      - name: Migrate
+        run: php artisan migrate --force
+
   openapi:
     name: openapi (lint)
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -242,6 +337,7 @@ jobs:
       - name: Lint docs/api/openapi.yaml
         run: npx --yes @redocly/cli@2.77.0 lint --extends minimal docs/api/openapi.yaml
 
+  # Cuenta para `tests`: una vulnerabilidad conocida bloquea el merge (docs/CONSTITUTION.md). Corre tambien en PR de documentacion.
   audit:
     name: audit (composer + npm)
     runs-on: ubuntu-latest
@@ -250,7 +346,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.4'
+          php-version: ${{ env.PHP_VERSION }}
           coverage: none
       - uses: actions/setup-node@v4
         with:
@@ -260,19 +356,22 @@ jobs:
       - name: npm audit (production)
         run: npm audit --omit=dev
 
-  # Check requerido de main (`tests`): agrega el resultado de todos los jobs. Si se anade un job, anadelo a `needs`.
+  # Check requerido de main (`tests`): agrega el resultado de los demas jobs. Si se anade un job, anadelo a `needs`.
   tests:
     name: tests
-    needs: [php, node, node-browser, typecheck, studio-runtime, openapi, audit]
+    needs: [changes, pint, php, node, node-browser, typecheck, studio-runtime, migrations-mysql, openapi, audit]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Todos los jobs en verde
         env:
+          DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
-          echo "Resultados: $RESULTS"
+          echo "Resultados: $RESULTS (solo documentacion: ${DOCS_ONLY:-sin clasificar})"
           for result in $RESULTS; do
-            [ "$result" = "success" ] || { echo "::error::Algun job de CI no termino en success ($result)"; exit 1; }
+            [ "$result" = "success" ] && continue
+            [ "$result" = "skipped" ] && [ "$DOCS_ONLY" = "true" ] && continue
+            echo "::error::Algun job de CI no termino en success ($result)"; exit 1
           done

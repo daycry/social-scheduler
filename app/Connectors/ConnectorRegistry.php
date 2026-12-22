@@ -102,7 +102,7 @@ class ConnectorRegistry
     public function forProvider(string $provider): Connector
     {
         return $this->connectors[$provider]
-            ?? throw new ConnectorException("Proveedor de conexion desconocido: $provider.");
+            ?? throw new ConnectorException("Proveedor de conexión desconocido: $provider.");
     }
 
     public function forNetwork(Network $network): Connector

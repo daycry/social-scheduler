@@ -13,7 +13,7 @@ import { onTabsKeydown, useTabs } from '@/Composables/useTabs';
  * o PERSONALIZADA con su propio texto (indicador visible y «Volver al texto común»). Se pueden mezclar; si se edita el texto común,
  * solo cambian las redes vinculadas.
  */
-const { form, accounts, editable, byNetwork, currentTab, isUnlinked, hasOwnText, unlink, relink, unlinkedCount, textOf, openTargetText, charsOf } = useComposerContext();
+const { form, accounts, editable, byNetwork, currentTab, isUnlinked, hasOwnText, unlink, relink, unlinkedCount, openTargetText, charsOf } = useComposerContext();
 
 const editor = ref(null);
 const confirming = ref(null); // cuenta cuyo «Volver al texto común» espera confirmación

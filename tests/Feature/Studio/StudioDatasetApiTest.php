@@ -235,6 +235,8 @@ final class StudioDatasetApiTest extends TestCase
         $url = '/brands/'.$this->brand->uuid.'/studio/datasets';
         $this->actingAs($this->owner)->getJson($url)->assertOk();
         $this->app['env'] = 'local';
+        // Sin la cookie de sesión el cuerpo se descarta (LimitStudioDatasetPayload).
+        $this->withCredentials()->withCookie(config('session.cookie'), 'sesion-web');
         $this->postJson($url, ['name' => 'Web', 'table' => $this->table()])->assertStatus(419);
         $this->withSession(['_token' => 'dataset-csrf'])->postJson($url, ['_token' => 'dataset-csrf', 'name' => 'Web', 'table' => $this->table()])->assertCreated();
         $this->owner->forceFill(['email_verified_at' => null])->save();
@@ -275,7 +277,7 @@ final class StudioDatasetApiTest extends TestCase
         $response = app(\Illuminate\Contracts\Http\Kernel::class)->handle($request);
         $this->assertSame(422, $response->getStatusCode());
         fclose($stream);
-        $probe = Request::create($this->url(), 'POST', [], [], [], ['CONTENT_TYPE' => 'application/json'], '{"a":" b "}');
+        $probe = Request::create($this->url(), 'POST', [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$this->key], '{"a":" b "}');
         $probe->setUserResolver(fn () => $this->owner);
         $probe->setRouteResolver(fn () => 'route-sentinel');
         $probe->headers->set('X-Test-Header', 'sentinel');
@@ -310,7 +312,7 @@ final class StudioDatasetApiTest extends TestCase
         }
         $path = tempnam($this->fixtureDirectory, 'rpc');
         $stream = fopen($path, 'w+b');
-        fwrite($stream, '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"manage_studio_dataset","arguments":{"action":"import","brand_id":'.$this->brand->id.',"name":"Large MCP","format":"json","text":"');
+        fwrite($stream, '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"manage_studio_dataset","arguments":{"action":"import","brand_id":"'.$this->brand->uuid.'","name":"Large MCP","format":"json","text":"');
         $columns = [];
         for ($i = 0; $i < 100; $i++) {
             $columns[] = ['id' => 'c'.$i, 'label' => ''];
@@ -447,7 +449,7 @@ final class StudioDatasetApiTest extends TestCase
         $observed = [];
         foreach (['text/plain', 'application/JSON', null, 'application/json'] as $mime) {
             foreach ([null, '1'] as $length) {
-                $server = ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/mcp', 'HTTP_HOST' => 'localhost', 'HTTP_ACCEPT' => 'application/json, text/event-stream'];
+                $server = ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/mcp', 'HTTP_HOST' => 'localhost', 'HTTP_ACCEPT' => 'application/json, text/event-stream', 'HTTP_AUTHORIZATION' => 'Bearer '.$this->key];
                 if ($mime !== null) {
                     $server['CONTENT_TYPE'] = $mime;
                 }

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { chromium } from 'playwright';
 import { build } from 'vite';
+import { stageRenderResources } from './support/render-resources.mjs';
 
 let browser, page, videoBytes, fontGate = null, fontRequested = null;
 const fontBytes = readFileSync(new URL('../Fixtures/fonts/SpaceGrotesk-Variable.woff2', import.meta.url));
@@ -127,9 +128,9 @@ test('caption static frames survive scale rerender and include private vector te
     assert.deepEqual(result.pdf, [37, 80, 68, 70, 45]);
 });
 
-test('caption private font SVG passes the actual closed-network server render entry', () => {
+test('caption private font SVG passes the actual closed-network server render entry', async () => {
     const directory = path.resolve('storage/framework/testing/t11-captions/studio-exports/1/1', randomUUID());
-    const input = { document: source(), assets: [], fonts: [{ ...font, file_url: `data:font/woff2;base64,${fontBytes.toString('base64')}` }], format: 'svg', pageIds: ['a', 'b'],
+    const input = { document: source(), assets: [], fonts: await stageRenderResources(directory, 'font', [{ ...font, data: fontBytes }]), format: 'svg', pageIds: ['a', 'b'],
         frame_times: [{ page_id: 'a', time: 0.75 }, { page_id: 'b', time: 0.25 }] };
     const output = execFileSync('node', ['scripts/studio/render.mjs', directory], { input: JSON.stringify(input), encoding: 'utf8', timeout: 90000, maxBuffer: 4 * 1024 * 1024 });
     const manifest = JSON.parse(output); assert.equal(manifest.files.length, 2);

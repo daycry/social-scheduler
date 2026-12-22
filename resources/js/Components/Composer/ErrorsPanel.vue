@@ -9,7 +9,7 @@ import { useComposerContext } from '@/Composables/useComposer';
  * anuncian los errores cuando aparecen. Mientras haya errores en vivo, Programar y Publicar ahora se deshabilitan
  * (`ActionBar`); Guardar borrador y Guardar como plantilla siguen disponibles.
  */
-const { errorList, openTargetText, hasOwnText, form } = useComposerContext();
+const { errorList, activeTab, openTargetText, hasOwnText, form } = useComposerContext();
 
 // El error de un texto propio (máximo de caracteres o de hashtags) lleva a la pestaña de esa red; el resto, al control de siempre.
 const focusError = (e) => {
@@ -19,7 +19,9 @@ const focusError = (e) => {
         nextTick(() => focusControl(`text-target-${e.accountId}`));
         return;
     }
-    focusControl(e.focusId);
+    // El texto común solo está en la página con su pestaña abierta.
+    if (e.focusId === 'text') activeTab.value = 'template';
+    nextTick(() => focusControl(e.focusId));
 };
 
 const focusControl = (id) => {

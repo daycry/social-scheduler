@@ -14,7 +14,6 @@ use App\Connectors\Google\YouTubeVideoMetadata;
 use App\Connectors\Google\YouTubeVideoStatus;
 use App\Enums\ContentType;
 use App\Models\SocialAccount;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
 function ytcAccount(): SocialAccount
@@ -52,18 +51,13 @@ test('YouTubeClient: una llamada sin pasada de subida usa su tope propio y con l
     expect($client->pass()->callTimeout(15.0))->toBeLessThanOrEqual(1.0);
 });
 
-test('YouTubeResumableUpload: sin sesion guardada, resume pide reprogramar y forgetSession borra la sesion de cache', function () {
+test('YouTubeResumableUpload: sin sesion guardada, resume pide reprogramar', function () {
     $client = new YouTubeClient;
     $upload = new YouTubeResumableUpload($client, new YouTubeVideoStatus($client));
     $media = new PublishMedia(1, 'video', 'video/mp4', 'https://cdn.test/v.mp4', disk: 'local', path: 'v.mp4');
     $request = new PublishRequest(88, ContentType::YouTubeVideo, 'Titulo', [$media], [], PublishResult::UPLOADING);
 
-    expect(fn () => $upload->resume(ytcAccount(), $request))->toThrow(PermanentPublishException::class, 'sesion de subida');
-
-    Cache::put('youtube:upload:88', 'https://www.googleapis.com/upload?id=1', now()->addDay());
-    YouTubeResumableUpload::forgetSession(88);
-
-    expect(Cache::get('youtube:upload:88'))->toBeNull();
+    expect(fn () => $upload->resume(ytcAccount(), $request))->toThrow(PermanentPublishException::class, 'sesión de subida');
 });
 
 test('YouTubeVideoMetadata: el tag propio va primero, es opaco y estable por destino', function () {

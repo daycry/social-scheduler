@@ -15,11 +15,13 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 
 | | |
 |---|---|
-| **Estado** | borrador |
+| **Estado** | cancelado |
 | **Fecha** | 2026-12-04 |
 | **Plan** | [`improvement-plan.md`](./improvement-plan.md) |
 | **Spec** | [`spec.md`](./spec.md) |
 | **Auditoría** | [`audit.md`](./audit.md) |
+
+> **Plan cerrado el 2026-12-22.** No se ejecuta como estaba escrito: lo sustituye la [auditoría completa](../2026-12-21-auditoria-completa/tasks.md). Cada tarea lleva su **Resultado**: 48 hechas, 13 en parte, 25 aplazadas y 2 descartadas, más T-10, que ya estaba completada. Las casillas de los criterios quedan como estaban: no se han comprobado una a una.
 
 > **⚠️ Ledger canónico de progreso.** Este fichero es la **fuente única de verdad** del avance del plan. **Cualquier** implementador —el agente `implementer`, el chat principal, o un orquestador SDD externo— **debe** marcar aquí cada tarea (checkbox + estado) al completarla y actualizar el resumen. Los ledgers propios de otras herramientas son **espejo**, no fuente.
 
@@ -51,14 +53,15 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 
 ## Fase 1 — Red de seguridad
 
-**Estado**: borrador · **Ola**: A · **Estimado**: 24.5h · **Real**: — · **Tokens est.**: 992k
+**Estado**: cancelado · **Ola**: A · **Estimado**: 24.5h · **Real**: — · **Tokens est.**: 992k
 
 > Arreglar los fallos reales y recuperar las señales que hoy no avisan.
 
 ### T-01 — E2E nocturno en verde y con aviso
 
 - **Descripción**: El nocturno lleva 5 de 5 noches en rojo. Corregir las dos regresiones del corte a UUID, separar los specs que exigen cgroup, descargar el modelo de fondos con caché y avisar cuando falle.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-04](../2026-12-21-auditoria-completa/tasks.md): nocturno en verde (ejecución 51004008377) y aviso si falla.
 - **Clase**: corrección (test RED que reproduce el fallo antes del arreglo)
 - **Origen**: PR-01, PR-08
 - **Tiempo humano**: est. 6h · real —
@@ -85,7 +88,8 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 ### T-02 — CI en la versión de PHP de producción
 
 - **Descripción**: La CI prueba 8.4 y producción corre 8.5. Pasar todos los jobs a 8.5 y renovar la clave de caché de Composer.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-04](../2026-12-21-auditoria-completa/tasks.md): CI en PHP 8.5.
 - **Clase**: proceso (sin código de aplicación)
 - **Origen**: PR-04
 - **Tiempo humano**: est. 1.5h · real —
@@ -110,7 +114,8 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 ### T-03 — Nombres de página en documentos con línea de tiempo y escape del PPTX
 
 - **Descripción**: `StudioTimeline::validate` descarta el documento que devuelve el validador espacial, donde se limpian los nombres de página. Un nombre con caracteres de control llega al XML del PPTX.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-13](../2026-12-21-auditoria-completa/tasks.md): nombres de página limpios también con línea de tiempo.
 - **Clase**: corrección (test RED que reproduce el fallo antes del arreglo)
 - **Origen**: SB-07
 - **Tiempo humano**: est. 1.5h · real —
@@ -135,7 +140,8 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 ### T-04 — La publicación manual no vence a las 24 h
 
 - **Descripción**: `PublishRecovery::failExpired` no excluye los destinos manuales: a las 24 h quedan «fallidos» y ya no se pueden marcar como publicados.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-06](../2026-12-21-auditoria-completa/tasks.md): la publicación manual no vence.
 - **Clase**: corrección (test RED que reproduce el fallo antes del arreglo)
 - **Origen**: BE-01
 - **Tiempo humano**: est. 2h · real —
@@ -160,7 +166,8 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 ### T-05 — Runtime del Estudio en el despliegue y smoke real
 
 - **Descripción**: `deploy.sh` no instala ni comprueba Chromium ni el runtime de Python, y la salud da Chromium por bueno con cualquier carpeta. Ya causó dos averías en producción.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en parte en [T-03](../2026-12-21-auditoria-completa/tasks.md): el despliegue instala el Chromium del Estudio y comprueba que arranca; no dibuja un diseño de prueba.
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Origen**: PR-03, PR-06
 - **Tiempo humano**: est. 6h · real —
@@ -187,7 +194,8 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 ### T-06 — `audit` fuera del check obligatorio y Dependabot
 
 - **Descripción**: `composer audit` es la primera causa de rojos (7 de 22) y bloquea PR ajenos y el despliegue cuando aparece un aviso nuevo.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Descartada en [T-04](../2026-12-21-auditoria-completa/tasks.md): `audit` sigue siendo obligatorio, como pide la constitución.
 - **Clase**: proceso (sin código de aplicación)
 - **Origen**: PR-05
 - **Tiempo humano**: est. 2h · real —
@@ -213,7 +221,8 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 ### T-07 — Reglas de ignore versionadas y ficheros ignorados fuera del índice
 
 - **Descripción**: Las reglas viven en `.git/info/exclude` y no cubren el journal del hook: 24 ficheros sin seguimiento con citas de la conversación. 84 ficheros (49,7 MB) siguen versionados pese a estar ignorados.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-04](../2026-12-21-auditoria-completa/tasks.md): `.gitignore` versionado.
 - **Clase**: proceso (sin código de aplicación)
 - **Origen**: PR-14, PR-15
 - **Tiempo humano**: est. 1.5h · real —
@@ -237,7 +246,8 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 ### T-08 — Diagnóstico de errores inesperados
 
 - **Descripción**: 28 capturas registran solo la clase de la excepción y la recuperación de vídeo traga cinco sin log. Un error inesperado acaba 40 minutos después en «se quedó colgada» sin causa.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-06](../2026-12-21-auditoria-completa/tasks.md): los errores inesperados guardan mensaje y traza, sin credenciales.
 - **Clase**: corrección (test RED que reproduce el fallo antes del arreglo)
 - **Origen**: BE-05, SB-18
 - **Tiempo humano**: est. 4h · real —
@@ -263,14 +273,15 @@ verificacion: obligatoria   # cada T-XX lleva `- **Verificación**:`; lo exige l
 
 ## Fase 2 — Disco y ciclo de vida del Estudio
 
-**Estado**: borrador · **Ola**: A · **Estimado**: 28h · **Real**: — · **Tokens est.**: 1134k
+**Estado**: cancelado · **Ola**: A · **Estimado**: 28h · **Real**: — · **Tokens est.**: 1134k
 
 > Que el uso de disco del VPS deje de crecer con cada exportación y que todo se pueda borrar.
 
 ### T-09 — Limpieza de intermedios de vídeo y retención de exportaciones listas
 
 - **Descripción**: Una exportación lista conserva para siempre el fichero local y, en vídeo, PCM, WAV y segmentos. Al aceptar el registro se liberan los intermedios; pasado el plazo se borra el fichero local y la descarga sale de la biblioteca.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-10](../2026-12-21-auditoria-completa/tasks.md): los ficheros de descarga caducan.
 - **Clase**: corrección (test RED que reproduce el fallo antes del arreglo)
 - **Origen**: SB-01
 - **Tiempo humano**: est. 7h · real —
@@ -329,7 +340,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-11 — Eliminar definitivamente diseños y exportaciones
 
 - **Descripción**: Archivar es el final: un diseño archivado conserva documento, revisiones, exportaciones y miniatura para siempre.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-13](../2026-12-21-auditoria-completa/tasks.md): eliminar para siempre un diseño de la papelera.
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Origen**: SB-12
 - **Tiempo humano**: est. 6h · real —
@@ -355,7 +367,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-12 — Carpetas de trabajo propias y limpieza diaria
 
 - **Descripción**: Tras un corte del worker quedan carpetas de render huérfanas. Las miniaturas trabajan dentro de `studio-exports/` usando el id del diseño como si fuera de exportación.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-13](../2026-12-21-auditoria-completa/tasks.md): miniaturas en su carpeta y limpieza tras un corte.
 - **Clase**: corrección (test RED que reproduce el fallo antes del arreglo)
 - **Origen**: SB-13
 - **Tiempo humano**: est. 2h · real —
@@ -381,7 +394,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-13 — Tope de activas, deduplicación y límite de peticiones en exportaciones
 
 - **Descripción**: Un doble clic crea dos exportaciones y un usuario puede encolar renders de 110 s sin límite, en la misma cola que la IA.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-05](../2026-12-21-auditoria-completa/tasks.md): tope común de exportaciones y límite de peticiones.
 - **Clase**: corrección (test RED que reproduce el fallo antes del arreglo)
 - **Origen**: SB-11
 - **Tiempo humano**: est. 2h · real —
@@ -406,7 +420,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-14 — Retención de webhooks y de las tablas que crecen
 
 - **Descripción**: `webhook_events`, `webhook_deliveries` y otras ocho tablas no tienen poda.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-06](../2026-12-21-auditoria-completa/tasks.md): retención de webhooks e instantáneas; comentarios y competidores siguen sin caducar.
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Origen**: BE-09
 - **Tiempo humano**: est. 4h · real —
@@ -429,14 +444,15 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 
 ## Fase 3 — Fiabilidad de la publicación
 
-**Estado**: borrador · **Ola**: B · **Estimado**: 35h · **Real**: — · **Tokens est.**: 1418k
+**Estado**: cancelado · **Ola**: B · **Estimado**: 35h · **Real**: — · **Tokens est.**: 1418k
 
 > Menos reconexiones manuales, subidas que no se cortan y reintentos que no duplican.
 
 ### T-15 — Renovar el token antes de usarlo
 
 - **Descripción**: Un 401 por token caducado marca la cuenta como «requiere reconexión» aunque el refresh token sea válido.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-06](../2026-12-21-auditoria-completa/tasks.md): un rechazo se renueva una vez antes de pedir la reconexión.
 - **Clase**: corrección (test RED que reproduce el fallo antes del arreglo)
 - **Origen**: BE-02
 - **Tiempo humano**: est. 6h · real —
@@ -462,7 +478,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-16 — Vídeo de LinkedIn por partes y reanudable
 
 - **Descripción**: El vídeo (hasta 500 MB) se sube entero en un trabajo de 110 s; si no cabe, se reintenta desde cero hasta agotar intentos.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-07](../2026-12-21-auditoria-completa/tasks.md): vídeo de LinkedIn por partes.
 - **Clase**: corrección (test RED que reproduce el fallo antes del arreglo)
 - **Origen**: BE-03
 - **Tiempo humano**: est. 6h · real —
@@ -486,7 +503,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-17 — Códigos de error tipados y reintento seguro
 
 - **Descripción**: La lista de errores «ambiguos» solo conoce el 5xx de Meta. Tras un 5xx de otra red, editar el texto puede publicar sin comprobar si ya salió.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-06](../2026-12-21-auditoria-completa/tasks.md): la duda sobre un envío es un dato del destino.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: BE-04
 - **Tiempo humano**: est. 6h · real —
@@ -512,7 +530,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-18 — Scheduler: publicar primero y series aisladas
 
 - **Descripción**: La poda de media y la recuperación del Estudio corren en primer plano antes de publicar, y una excepción en una serie corta el resto.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-06](../2026-12-21-auditoria-completa/tasks.md): publicar va primero y una serie rota no para las demás.
 - **Clase**: corrección (test RED que reproduce el fallo antes del arreglo)
 - **Origen**: BE-07
 - **Tiempo humano**: est. 3h · real —
@@ -537,7 +556,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-19 — Mapa único de colas y cola de subidas
 
 - **Descripción**: La cola `poll` mezcla subidas de 85 s con refresco de tokens, webhooks y avisos. Los nombres de cola están en nueve claves, más cuatro del Estudio.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-07](../2026-12-21-auditoria-completa/tasks.md): mapa único de colas.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: BE-06, SB-20
 - **Tiempo humano**: est. 6h · real —
@@ -564,7 +584,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-20 — Reintentos por cuota sin `failed_jobs`
 
 - **Descripción**: Una cuota 429 agota `$tries`, deja un trabajo fallido y gasta la única alerta de la hora.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-06](../2026-12-21-auditoria-completa/tasks.md): esperar a una red que limita no acaba en trabajos fallidos.
 - **Clase**: corrección (test RED que reproduce el fallo antes del arreglo)
 - **Origen**: BE-08
 - **Tiempo humano**: est. 2h · real —
@@ -588,7 +609,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-21 — Estado duradero fuera de la caché
 
 - **Descripción**: La sesión de subida de YouTube y los cupos diarios viven en la caché; el rollback la vacía.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-07](../2026-12-21-auditoria-completa/tasks.md): subidas a medias y cupos fuera de la caché.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: BE-15
 - **Tiempo humano**: est. 6h · real —
@@ -613,14 +635,15 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 
 ## Fase 4 — WhatsApp como red de publicación manual
 
-**Estado**: borrador · **Ola**: B · **Estimado**: 14h · **Real**: — · **Tokens est.**: 567k
+**Estado**: cancelado · **Ola**: B · **Estimado**: 14h · **Real**: — · **Tokens est.**: 567k
 
 > Programar publicaciones para un canal de WhatsApp sin usar vías no oficiales.
 
 ### T-22 — Comprobación de la vía oficial y prueba de compartir en móvil
 
 - **Descripción**: Confirmar en el changelog de la WhatsApp Business Platform que sigue sin haber API de canales y probar en Android e iOS si la hoja de compartir permite elegir un canal.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Aplazada: red nueva: es una iniciativa propia.
 - **Clase**: manual (lo ejecuta o decide el usuario)
 - **Origen**: F
 - **Tiempo humano**: est. 2h · real —
@@ -645,7 +668,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-23 — Red WhatsApp solo manual: conexión, tipos y límites
 
 - **Descripción**: Red sin API: se conecta con el nombre y el enlace del canal, sus destinos son siempre manuales y valida texto y media como las demás.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Aplazada: red nueva: es una iniciativa propia.
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Origen**: F
 - **Tiempo humano**: est. 7h · real —
@@ -672,7 +696,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-24 — Aviso con «Compartir» desde el móvil, MCP y guía
 
 - **Descripción**: A la hora programada llega el aviso (también por push). La página manual ofrece «Compartir» con texto y archivo, copiar, descargar y abrir el canal.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Aplazada: red nueva: es una iniciativa propia.
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Origen**: F
 - **Tiempo humano**: est. 5h · real —
@@ -697,14 +722,15 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 
 ## Fase 5 — CI y verificación más rápidas
 
-**Estado**: borrador · **Ola**: B · **Estimado**: 32.5h · **Real**: — · **Tokens est.**: 1316k
+**Estado**: cancelado · **Ola**: B · **Estimado**: 32.5h · **Real**: — · **Tokens est.**: 1316k
 
 > Bajar la CI de un PR de 10 a unos 5 minutos y cubrir todo el código con las comprobaciones.
 
 ### T-25 — Pest en paralelo
 
 - **Descripción**: Pest en serie ocupa 407 s. `paratest` ya está instalado; lo bloquean una función global compartida y el estado de los tests de vídeo.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-04](../2026-12-21-auditoria-completa/tasks.md): Pest en paralelo.
 - **Clase**: proceso (sin código de aplicación)
 - **Origen**: PR-02
 - **Tiempo humano**: est. 6h · real —
@@ -721,17 +747,20 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 - [ ] Ninguna función global de test vive en un fichero de test.
 - [ ] Los tests con estado compartido están en el grupo `serial`.
 - [ ] La CI ejecuta la suite en paralelo y luego el grupo `serial`.
-- [ ] Pint corre en un job propio.
+- [x] Pint corre en un job propio.
 
 **Subtareas**
 - [ ] Mover funciones globales a `tests/Support`
 - [ ] Marcar el grupo `serial`
 - [ ] Ajustar la CI y medir
 
+**Notas (2026-12-21)**: Rama `fix/procesos-auditoria`. No hace falta grupo `serial`: cada proceso tiene su carpeta temporal y su entorno, y la suite entera pasa en paralelo (5.583 aprobados, 9 omitidos, PHP 8.3 y 8.5). `wfSig()`, la única función que usaban dos ficheros, está en `tests/Pest.php`. Pint tiene su propio job (`pint`). Pendiente: medir en la CI.
+
 ### T-26 — Saltar la suite en PR solo de documentación
 
 - **Descripción**: Un PR de un fichero de documentación paga 20 minutos de CI.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-04](../2026-12-21-auditoria-completa/tasks.md): la documentación no ejecuta la suite en las PR.
 - **Clase**: proceso (sin código de aplicación)
 - **Origen**: PR-07
 - **Tiempo humano**: est. 2h · real —
@@ -745,18 +774,21 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 - **Verificación**: Un PR solo de `docs/` termina en menos de 1 minuto con el check `tests` en verde.
 
 **Criterios de aceptación**
-- [ ] Un job `changes` decide si hay código.
-- [ ] El agregador `tests` acepta `skipped` cuando solo hay documentación.
-- [ ] `deploy.sh` sigue aceptando ese commit.
+- [x] Un job `changes` decide si hay código.
+- [x] El agregador `tests` acepta `skipped` cuando solo hay documentación.
+- [x] `deploy.sh` sigue aceptando ese commit.
 
 **Subtareas**
-- [ ] Job `changes`
-- [ ] Condiciones en los jobs y en el agregador
+- [x] Job `changes`
+- [x] Condiciones en los jobs y en el agregador
+
+**Notas (2026-12-21)**: Rama `fix/procesos-auditoria`. Un push a `main` ejecuta siempre toda la suite, porque `deploy.sh` se fía del check de ese commit. Pendiente: verlo en una PR real.
 
 ### T-27 — Caché de apt y Chromium en todos los jobs
 
 - **Descripción**: El paso de Chromium sigue lanzando apt contra el mirror en cada ejecución.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-04](../2026-12-21-auditoria-completa/tasks.md): caché en los trabajos de CI.
 - **Clase**: proceso (sin código de aplicación)
 - **Origen**: PR-08
 - **Tiempo humano**: est. 1.5h · real —
@@ -770,17 +802,20 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 - **Verificación**: Diez ejecuciones seguidas sin rojo de infraestructura.
 
 **Criterios de aceptación**
-- [ ] `--with-deps` reutiliza la caché de paquetes.
-- [ ] Ningún job descarga Chromium si la caché acierta.
+- [x] `--with-deps` reutiliza la caché de paquetes.
+- [x] Ningún job descarga Chromium si la caché acierta.
 
 **Subtareas**
-- [ ] Configurar `Dir::Cache::Archives` global
+- [x] Configurar `Dir::Cache::Archives` global
 - [ ] Comprobar aciertos de caché
+
+**Notas (2026-12-21)**: Rama `fix/procesos-auditoria`. También en el nocturno. Pendiente: comprobar los aciertos en la CI.
 
 ### T-28 — Migraciones contra MySQL en CI
 
 - **Descripción**: El MySQL del job `php` arranca y no se usa; las migraciones nunca corren contra el motor de producción.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-04](../2026-12-21-auditoria-completa/tasks.md): migraciones en MySQL en cada PR.
 - **Clase**: proceso (sin código de aplicación)
 - **Origen**: PR-09
 - **Tiempo humano**: est. 2h · real —
@@ -794,17 +829,20 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 - **Verificación**: Job `migrate-mysql` en verde y 29 s menos en el job `php`.
 
 **Criterios de aceptación**
-- [ ] El job `php` no levanta MySQL.
+- [x] El job `php` no levanta MySQL.
 - [ ] Un job paralelo migra contra la versión de MySQL de producción y forma parte del check `tests`.
 
 **Subtareas**
 - [ ] Confirmar motor y versión de producción
-- [ ] Job nuevo
+- [x] Job nuevo
+
+**Notas (2026-12-21)**: Rama `fix/procesos-auditoria`. Job `migrations-mysql` con MySQL 8.0, la versión mínima admitida; las 125 migraciones entran en MySQL 8.4.3 en local. Pendiente: confirmar el motor y la versión de producción.
 
 ### T-29 — Comando único de verificación local
 
 - **Descripción**: No hay un comando ni un hook que diga qué ejecutar antes del PR, y `composer test` agota la memoria.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-04](../2026-12-21-auditoria-completa/tasks.md): `composer check` reúne las comprobaciones.
 - **Clase**: proceso (sin código de aplicación)
 - **Origen**: PR-11
 - **Tiempo humano**: est. 2h · real —
@@ -818,19 +856,22 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 - **Verificación**: `composer check` y `composer test` terminan en local sin opciones extra.
 
 **Criterios de aceptación**
-- [ ] `composer test` funciona con el límite de memoria en `phpunit.xml`.
-- [ ] `composer check` ejecuta Pint, lint, formato y typecheck.
+- [x] `composer test` funciona con el límite de memoria en `phpunit.xml`.
+- [x] `composer check` ejecuta Pint, lint, formato y typecheck.
 - [ ] `CLAUDE.md` dice qué ejecutar antes de abrir un PR.
 - [ ] Un `pre-push` versionado llama a `composer check`.
 
 **Subtareas**
-- [ ] Script y límite de memoria
+- [x] Script y límite de memoria
 - [ ] Hook y documentación
+
+**Notas (2026-12-22)**: Rama `fix/procesos-auditoria`. `composer check` existe y está documentado en `docs/guias/testing.md`. Sin hook `pre-push`, por decisión de la revisión. Pendiente: la línea de `CLAUDE.md`.
 
 ### T-30 — ESLint y Prettier sobre todo el JavaScript
 
 - **Descripción**: Lint y formato solo cubren `.vue`. Quedan fuera 113 `.js`, los scripts de render y los tests.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en parte en [T-14](../2026-12-21-auditoria-completa/tasks.md): ESLint y Prettier cubren los `.js` de la aplicación; los scripts y las pruebas siguen fuera.
 - **Clase**: proceso (sin código de aplicación)
 - **Origen**: PR-12, FE-07
 - **Tiempo humano**: est. 6h · real —
@@ -856,7 +897,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-31 — Typecheck por exclusión
 
 - **Descripción**: El typecheck cubre una lista blanca de 37 ficheros (18 %). Ya dejó pasar un fallo a producción.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Aplazada: el typecheck sigue por lista; ampliarlo no corrige ningún fallo conocido.
 - **Clase**: proceso (sin código de aplicación)
 - **Origen**: PR-10, FE-07
 - **Tiempo humano**: est. 8h · real —
@@ -882,7 +924,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-32 — Análisis estático de PHP con baseline
 
 - **Descripción**: No hay análisis estático sobre 75.000 líneas de PHP.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Aplazada: pide una dependencia nueva.
 - **Clase**: proceso (sin código de aplicación)
 - **Origen**: PR-13
 - **Tiempo humano**: est. 5h · real —
@@ -906,14 +949,15 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 
 ## Fase 6 — Contrato único del documento
 
-**Estado**: borrador · **Ola**: C · **Estimado**: 33.5h · **Real**: — · **Tokens est.**: 1357k
+**Estado**: cancelado · **Ola**: C · **Estimado**: 33.5h · **Real**: — · **Tokens est.**: 1357k
 
 > Que PHP y JS interpreten las mismas reglas del documento, declaradas una sola vez.
 
 ### T-33 — Corpus de conformidad PHP y JS
 
 - **Descripción**: Colección de documentos válidos e inválidos con el resultado esperado, ejecutada por Pest y por los tests de Node. Es la red de seguridad del resto de la fase.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Aplazada: las divergencias comprobadas en plantillas tienen casos comunes en PHP y JS; el resto no ha dado fallos.
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Origen**: SB-06
 - **Tiempo humano**: est. 6h · real —
@@ -939,7 +983,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-34 — Esquema declarativo compartido
 
 - **Descripción**: Límites, enumerados, claves por tipo y rangos pasan a `document-schema.json`, leído por los dos validadores como ya se hace con los presets y la biblioteca de fuentes.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Aplazada: refactor grande sin fallo detrás.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: SB-06
 - **Tiempo humano**: est. 12h · real —
@@ -965,7 +1010,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-35 — Normalización y valores por defecto en un solo sitio
 
 - **Descripción**: PHP valida sin normalizar y JS rellena valores por defecto. Un documento creado por MCP se guarda incompleto y el PHP repite valores por defecto dispersos.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Aplazada: depende de T-34.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: SB-06
 - **Tiempo humano**: est. 6h · real —
@@ -992,7 +1038,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-36 — Ids nuevos en una sola función
 
 - **Descripción**: Hay tres implementaciones; la de plantillas no recorre grupos ni reenlaza conectores.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-11](../2026-12-21-auditoria-completa/tasks.md): las copias usan una sola función de identificadores.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: SB-10
 - **Tiempo humano**: est. 1.5h · real —
@@ -1016,7 +1063,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-37 — Autoguardado ligero
 
 - **Descripción**: Cada autoguardado lee cuatro veces la fila con el documento y lo devuelve entero.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-13](../2026-12-21-auditoria-completa/tasks.md): el autoguardado baja de 19 a 13 consultas y el documento viaja una vez.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: SB-05
 - **Tiempo humano**: est. 3h · real —
@@ -1041,7 +1089,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-38 — Caché de recursos y fuentes inmutables
 
 - **Descripción**: Imágenes, vídeos y fuentes se sirven con `no-store`; la fuente se lee entera y se resume en cada petición.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-13](../2026-12-21-auditoria-completa/tasks.md): caché privada con ETag.
 - **Clase**: corrección (test RED que reproduce el fallo antes del arreglo)
 - **Origen**: SB-17
 - **Tiempo humano**: est. 2h · real —
@@ -1065,7 +1114,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-39 — Consultas repetidas al abrir el editor
 
 - **Descripción**: Abrir el editor pide kit y fuentes dos veces; las automatizaciones validan el mismo documento hasta tres veces.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-13](../2026-12-21-auditoria-completa/tasks.md): el editor no repite consultas.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: SB-23
 - **Tiempo humano**: est. 3h · real —
@@ -1088,14 +1138,15 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 
 ## Fase 7 — Plantillas
 
-**Estado**: borrador · **Ola**: C · **Estimado**: 60h · **Real**: — · **Tokens est.**: 2430k
+**Estado**: cancelado · **Ola**: C · **Estimado**: 60h · **Real**: — · **Tokens est.**: 2430k
 
 > Un único sistema de plantillas, con fotos, campos tipados y tema de marca que sobrevive a la edición.
 
 ### T-40 — Modelo único de plantilla y siembra del catálogo
 
 - **Descripción**: Tabla `studio_templates` con ámbito (sistema, usuario, marca), categoría, descripción, formato, miniatura, documento, esquema de campos y roles de tema. El catálogo compilado se siembra ahí; `is_template` desaparece.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en parte en [T-11](../2026-12-21-auditoria-completa/tasks.md): catálogo y plantillas propias en la misma galería y en la API; siguen en dos almacenes.
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Origen**: A-01, A-04, SB-08
 - **Tiempo humano**: est. 12h · real —
@@ -1122,7 +1173,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-41 — Tema por roles persistente
 
 - **Descripción**: Los roles de color y fuente se guardan con el diseño, anclados al id del elemento, para que «aplicar kit» vuelva a tematizar tras editar.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-11](../2026-12-21-auditoria-completa/tasks.md): papeles de color y fuente en el documento.
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Origen**: A-03, SB-09
 - **Tiempo humano**: est. 7h · real —
@@ -1148,7 +1200,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-42 — Campos tipados de texto e imagen
 
 - **Descripción**: Cada campo declara clave, tipo, etiqueta, valor por defecto y si es obligatorio. El tipo imagen marca un elemento `image` como hueco con su máscara y recorte.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en parte en [T-12](../2026-12-21-auditoria-completa/tasks.md): los lotes rellenan textos e imágenes; no hay tipo de campo en la plantilla.
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Origen**: A-02
 - **Tiempo humano**: est. 10h · real —
@@ -1175,7 +1228,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-43 — Galería de plantillas en la biblioteca y en el editor
 
 - **Descripción**: Un componente de galería con búsqueda, categoría, formato y ámbito, usado en la biblioteca y en una pestaña nueva del editor para añadir una página desde plantilla.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-11](../2026-12-21-auditoria-completa/tasks.md): galería propia.
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Origen**: A-05
 - **Tiempo humano**: est. 8h · real —
@@ -1201,7 +1255,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-44 — Guardar y publicar plantillas con metadatos
 
 - **Descripción**: «Guardar como plantilla» pide categoría, descripción y ámbito, genera miniatura y deja editar la plantilla después.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en parte en [T-11](../2026-12-21-auditoria-completa/tasks.md): categorías y formatos; sin publicar plantillas propias como de sistema.
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Origen**: A-04
 - **Tiempo humano**: est. 5h · real —
@@ -1226,7 +1281,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-45 — Plantillas en API y MCP
 
 - **Descripción**: Listar plantillas con sus campos y crear un diseño desde cualquiera, sin exigir `revision`.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-11](../2026-12-21-auditoria-completa/tasks.md): catálogo en API y MCP.
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Origen**: SB-16
 - **Tiempo humano**: est. 4h · real —
@@ -1253,7 +1309,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-46 — Seis familias nuevas con fotografía
 
 - **Descripción**: Familias con hueco de imagen: retrato con cita, producto destacado, portada de Reel con foto, collage de tres, antes y después con fotos y anuncio a sangre. En los tres formatos y con las reglas de la dirección de arte.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Aplazada: contenido nuevo, no corrección.
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Origen**: A-02
 - **Tiempo humano**: est. 14h · real —
@@ -1279,14 +1336,15 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 
 ## Fase 8 — Editor: precisión y biblioteca
 
-**Estado**: borrador · **Ola**: C · **Estimado**: 36h · **Real**: — · **Tokens est.**: 1458k
+**Estado**: cancelado · **Ola**: C · **Estimado**: 36h · **Real**: — · **Tokens est.**: 1458k
 
 > Que colocar y alinear elementos sea tan cómodo como en Canva y que haya algo más que cuatro formas.
 
 ### T-47 — Partir `createStudioCanvas` por responsabilidad
 
 - **Descripción**: Un cierre de 512 líneas mezcla selección, portapapeles, conectores, vídeo, dibujo y zoom. Se parte en módulos antes de añadir funciones.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Aplazada: solo estructura.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: A-10
 - **Tiempo humano**: est. 8h · real —
@@ -1311,7 +1369,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-48 — Partir `Editor.vue` en paneles
 
 - **Descripción**: 1.436 líneas con tres paneles y siete diálogos en línea.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Aplazada: solo estructura.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: A-11
 - **Tiempo humano**: est. 6h · real —
@@ -1336,7 +1395,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-49 — Guías inteligentes con imán
 
 - **Descripción**: Al mover o redimensionar aparecen guías contra los bordes y centros de la página, la zona segura del preset y los demás elementos, con imán.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Aplazada: mejora del editor, no elegida en esta ronda.
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Origen**: A-06
 - **Tiempo humano**: est. 6h · real —
@@ -1363,7 +1423,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-50 — Alinear y distribuir
 
 - **Descripción**: Seis alineaciones y dos distribuciones sobre la selección o respecto a la página.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Aplazada: mejora del editor, no elegida en esta ronda.
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Origen**: A-07
 - **Tiempo humano**: est. 5h · real —
@@ -1389,7 +1450,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-51 — Biblioteca de formas e iconos
 
 - **Descripción**: Catálogo de formas como trazados (flechas, bocadillos, sellos, cintas, estrella, polígono, corazón) y un juego de iconos con licencia libre, con búsqueda.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Aplazada: mejora del editor, no elegida en esta ronda.
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Origen**: A-08
 - **Tiempo humano**: est. 8h · real —
@@ -1416,7 +1478,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-52 — Estilos de texto de marca
 
 - **Descripción**: Tres botones (titular, subtítulo, cuerpo) que toman fuentes, pesos y color del kit de la marca.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Aplazada: mejora del editor, no elegida en esta ronda.
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Origen**: A-09
 - **Tiempo humano**: est. 3h · real —
@@ -1439,14 +1502,15 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 
 ## Fase 9 — Creación en lote
 
-**Estado**: borrador · **Ola**: C · **Estimado**: 30h · **Real**: — · **Tokens est.**: 1215k
+**Estado**: cancelado · **Ola**: C · **Estimado**: 30h · **Real**: — · **Tokens est.**: 1215k
 
 > Mejora propuesta: una plantilla más una tabla de datos produce las piezas y sus borradores programados.
 
 ### T-53 — Servicio de lote: plantilla + tabla → diseños
 
 - **Descripción**: A partir de una plantilla, una tabla de datos y un mapa columna → campo, crea un diseño por fila en una carpeta, con tope, validación previa y huella para no duplicar.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-12](../2026-12-21-auditoria-completa/tasks.md): servicio de lotes.
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Origen**: A-12
 - **Tiempo humano**: est. 10h · real —
@@ -1473,7 +1537,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-54 — Asistente de lote en la web
 
 - **Descripción**: Cuatro pasos: plantilla, tabla, emparejar columnas con campos (con propuesta automática por nombre) y vista previa de tres filas antes de generar.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-12](../2026-12-21-auditoria-completa/tasks.md): asistente web.
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Origen**: A-12
 - **Tiempo humano**: est. 8h · real —
@@ -1498,7 +1563,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-55 — Del lote a borradores programados
 
 - **Descripción**: Exporta cada diseño de la tanda y crea un borrador por pieza con texto tomado de una columna, cuentas elegidas y cadencia (cada N días a una hora, o los mejores horarios).
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-12](../2026-12-21-auditoria-completa/tasks.md): borradores con fecha.
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Origen**: A-12
 - **Tiempo humano**: est. 8h · real —
@@ -1525,7 +1591,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-56 — Lote por MCP y documentación
 
 - **Descripción**: Herramienta para lanzar una tanda desde una tabla existente o filas en línea y consultar su progreso.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-12](../2026-12-21-auditoria-completa/tasks.md): API y MCP documentados.
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Origen**: A-12
 - **Tiempo humano**: est. 4h · real —
@@ -1551,14 +1618,15 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 
 ## Fase 10 — Render eficiente
 
-**Estado**: borrador · **Ola**: D · **Estimado**: 25h · **Real**: — · **Tokens est.**: 1013k
+**Estado**: cancelado · **Ola**: D · **Estimado**: 25h · **Real**: — · **Tokens est.**: 1013k
 
 > Menos memoria y menos arranques de Chromium por pieza.
 
 ### T-57 — Recursos por fichero en el render estático
 
 - **Descripción**: El render estático pasa los recursos en base64 por la entrada estándar. Se adopta el modelo del render de vídeo: ficheros en la carpeta del intento y un manifiesto pequeño.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-13](../2026-12-21-auditoria-completa/tasks.md): la memoria de PHP baja de 130 a 4 MB con 46 MB de imágenes.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: SB-03
 - **Tiempo humano**: est. 10h · real —
@@ -1585,7 +1653,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-58 — Miniaturas por tandas
 
 - **Descripción**: Una visita al listado puede arrancar 12 Chromium. Un trabajo por marca renderiza la tanda con un solo proceso y un contexto por diseño.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Aplazada: una miniatura tarda menos de un segundo; la tanda no compensa todavía.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: SB-04
 - **Tiempo humano**: est. 6h · real —
@@ -1610,7 +1679,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-59 — Vista previa en fichero y espera corta
 
 - **Descripción**: La vista previa espera hasta 25 s dentro de la petición y guarda varios MB en la caché de base de datos.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-13](../2026-12-21-auditoria-completa/tasks.md): vista previa en fichero y 10 s de espera como máximo.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: SB-22
 - **Tiempo humano**: est. 3h · real —
@@ -1634,7 +1704,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-60 — Tramos de vídeo adaptativos
 
 - **Descripción**: Cada tramo de 2 s arranca Chromium y carga el proyecto: unos 30 arranques por minuto de vídeo.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Descartada en [T-13](../2026-12-21-auditoria-completa/tasks.md): medido: ahorraría entre un 2 y un 5 % por tramo.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: SB-21
 - **Tiempo humano**: est. 6h · real —
@@ -1658,14 +1729,15 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 
 ## Fase 11 — API y MCP del Estudio
 
-**Estado**: borrador · **Ola**: D · **Estimado**: 32h · **Real**: — · **Tokens est.**: 1296k
+**Estado**: cancelado · **Ola**: D · **Estimado**: 32h · **Real**: — · **Tokens est.**: 1296k
 
 > Que Claude edite un diseño sin mover el documento entero y que web, API y MCP hablen igual.
 
 ### T-61 — Un controlador de diseños para web y API
 
 - **Descripción**: Dos controladores con doce métodos idénticos y semánticas cruzadas en exportaciones.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Aplazada: solo estructura: ambos controladores usan los mismos servicios.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: SB-15
 - **Tiempo humano**: est. 7h · real —
@@ -1692,7 +1764,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-62 — `get_design` con `include`
 
 - **Descripción**: `get_design` copia `StudioEditor::api` y devuelve documento, kit, todos los recursos e historial de exportaciones.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en parte en [T-13](../2026-12-21-auditoria-completa/tasks.md): un único presentador en API y MCP; sin `include`.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: SB-14, SB-16
 - **Tiempo humano**: est. 3h · real —
@@ -1716,7 +1789,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-63 — `patch_design`: edición parcial por id
 
 - **Descripción**: Operaciones `set`, `add`, `remove` y `reorder` por id de elemento o página, aplicadas sobre el documento bloqueado y validadas con el validador común.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Aplazada: ampliación de MCP, no corrección.
 - **Clase**: capacidad nueva (test RED escrito antes del código)
 - **Origen**: SB-16
 - **Tiempo humano**: est. 10h · real —
@@ -1743,7 +1817,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-64 — Convención única de herramientas MCP
 
 - **Descripción**: Dos convenciones de nombre, herramientas solapadas, listados sin cursor, marcas que no se aceptan por nombre y `get_report` con permiso de escritura.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Aplazada: cambiaría nombres que ya usan los clientes conectados.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: BE-18, SB-16
 - **Tiempo humano**: est. 8h · real —
@@ -1772,7 +1847,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-65 — Esquema MCP generado del esquema compartido
 
 - **Descripción**: `StudioPayload` describe a mano un subconjunto del documento: tercera copia de las reglas.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Aplazada: depende de T-34.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: SB-16
 - **Tiempo humano**: est. 4h · real —
@@ -1795,14 +1871,15 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 
 ## Fase 12 — Frontend: una sola aplicación
 
-**Estado**: borrador · **Ola**: E · **Estimado**: 83h · **Real**: — · **Tokens est.**: 3362k
+**Estado**: cancelado · **Ola**: E · **Estimado**: 83h · **Real**: — · **Tokens est.**: 3362k
 
 > Las mismas piezas en la parte social, el Estudio y Canva.
 
 ### T-66 — Cliente HTTP único y `useAsyncAction`
 
 - **Descripción**: Tres clientes, seis `fetch` crudos y el bloque de carga y error copiado unas 25 veces.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-14](../2026-12-21-auditoria-completa/tasks.md): `lib/http.js` y `useRequest`.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: FE-01
 - **Tiempo humano**: est. 7h · real —
@@ -1828,7 +1905,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-67 — `TitledDialog` común
 
 - **Descripción**: Un motor de diálogo y cinco carcasas con tres opacidades de fondo.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-14](../2026-12-21-auditoria-completa/tasks.md): `DialogShell` en toda la aplicación.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: FE-05
 - **Tiempo humano**: est. 6h · real —
@@ -1853,7 +1931,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-68 — `usePopover` para los desplegables
 
 - **Descripción**: Ocho desplegables hechos a mano; cuatro no cierran al hacer clic fuera.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-08](../2026-12-21-auditoria-completa/tasks.md): desplegables con una pieza común.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: FE-06
 - **Tiempo humano**: est. 5h · real —
@@ -1877,7 +1956,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-69 — Biblioteca del Estudio y Canva con las piezas comunes
 
 - **Descripción**: Menús con `<details>`, chips sin `aria-pressed`, campos, avisos, estados vacíos y sondeos propios.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-08](../2026-12-21-auditoria-completa/tasks.md): sondeos, estados y tarjetas comunes.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: FE-04, FE-18
 - **Tiempo humano**: est. 7h · real —
@@ -1903,7 +1983,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-70 — `useResourceForm` en los CRUD en línea
 
 - **Descripción**: El mismo formulario de alta y edición en cuatro páginas, con comportamientos distintos.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-14](../2026-12-21-auditoria-completa/tasks.md): `useCrudForm` en las cuatro páginas.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: FE-02
 - **Tiempo humano**: est. 5h · real —
@@ -1927,7 +2008,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-71 — Calendario: tarjeta única y agrupado por mapa
 
 - **Descripción**: La tarjeta está copiada en tres vistas y cada celda filtra todos los ítems.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-14](../2026-12-21-auditoria-completa/tasks.md): tarjeta común en semana y mes, y publicaciones agrupadas una vez.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: FE-03
 - **Tiempo humano**: est. 7h · real —
@@ -1954,7 +2036,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-72 — `MediaPicker` único
 
 - **Descripción**: Cinco formas de elegir un archivo; dos solo ven los últimos 50 o 100, sin miniatura.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-10](../2026-12-21-auditoria-completa/tasks.md): un único selector de Recursos.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: FE-11
 - **Tiempo humano**: est. 6h · real —
@@ -1979,7 +2062,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-73 — Carga: diálogos diferidos, Inter local y rutas filtradas
 
 - **Descripción**: El compositor es un trozo de 182 KB, Inter se pide a Google y cada HTML lleva las 513 rutas.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-14](../2026-12-21-auditoria-completa/tasks.md): Inter local, rutas filtradas y diálogos diferidos.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: FE-09, FE-12, FE-13, FE-20
 - **Tiempo humano**: est. 5h · real —
@@ -2006,7 +2090,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-74 — Formato, paginación, tablas y títulos comunes
 
 - **Descripción**: Formato de números y fechas disperso, cuatro paginaciones, once tablas con ocho estilos y títulos escritos a mano.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en parte en [T-08](../2026-12-21-auditoria-completa/tasks.md): fechas y paginación principal comunes; quedan tablas y títulos propios.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: FE-14, FE-15, FE-19, FE-20
 - **Tiempo humano**: est. 9h · real —
@@ -2034,7 +2119,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-75 — Bloques de Sitios y SmartLinks
 
 - **Descripción**: Diez editores de bloque en 670 líneas de plantilla y la carcasa duplicada entre dos páginas.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-08](../2026-12-21-auditoria-completa/tasks.md): `BlockCard` común.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: FE-10
 - **Tiempo humano**: est. 12h · real —
@@ -2059,7 +2145,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-76 — Partir `useComposer` y la confirmación de Plan
 
 - **Descripción**: `useComposer` es una función de 572 líneas, el fichero con más cambios del frontend, fuera del typecheck. `Posts/Plan.vue` mezcla la confirmación idempotente con la interfaz.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Aplazada: solo estructura; el compositor gana pruebas en esta ronda.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: FE-16, FE-17
 - **Tiempo humano**: est. 14h · real —
@@ -2084,14 +2171,15 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 
 ## Fase 13 — Backend: duplicación y contratos
 
-**Estado**: borrador · **Ola**: E · **Estimado**: 53h · **Real**: — · **Tokens est.**: 2147k
+**Estado**: cancelado · **Ola**: E · **Estimado**: 53h · **Real**: — · **Tokens est.**: 2147k
 
 > Que añadir una red o un caso de uso toque un solo sitio.
 
 ### T-77 — Cliente HTTP común de conectores y lectura de media
 
 - **Descripción**: LinkedIn y Pinterest tienen clientes gemelos, la validación del host de subida está escrita seis veces y leer la media, otras seis.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-07](../2026-12-21-auditoria-completa/tasks.md): cliente y lectura de media comunes.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: BE-10, BE-22
 - **Tiempo humano**: est. 8h · real —
@@ -2115,7 +2203,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-78 — OAuth2 común
 
 - **Descripción**: Canje y refresco repetidos en cinco conectores, con divergencias en la caducidad.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-07](../2026-12-21-auditoria-completa/tasks.md): OAuth 2.0 común.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: BE-11
 - **Tiempo humano**: est. 4h · real —
@@ -2139,7 +2228,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-79 — Cliente de TikTok y capa única en Meta y Google
 
 - **Descripción**: TikTok no tiene cliente y su publisher tiene 612 líneas. Meta y Google tienen dos capas HTTP con tablas de error distintas.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en parte en [T-07](../2026-12-21-auditoria-completa/tasks.md): Meta y Google, una capa; TikTok sigue con la suya.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: BE-12, BE-13
 - **Tiempo humano**: est. 10h · real —
@@ -2165,7 +2255,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-80 — Contrato de opciones por red
 
 - **Descripción**: Normalización, errores y capacidades por red están repartidos en tres ficheros; web y API difieren.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Aplazada: sin fallo detrás.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: BE-14
 - **Tiempo humano**: est. 7h · real —
@@ -2191,7 +2282,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-81 — Errores de dominio y reglas de validación compartidas
 
 - **Descripción**: La traducción de errores está escrita tres veces con respuestas distintas, y las reglas de validación, en tres estilos que ya divergen.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en parte en [T-07](../2026-12-21-auditoria-completa/tasks.md): validación común en la bandeja y traducción única de errores por canal.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: BE-16, BE-17
 - **Tiempo humano**: est. 10h · real —
@@ -2218,7 +2310,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-82 — Partir Inbox, IA, Autolistas y Media
 
 - **Descripción**: Cuatro servicios de 570 a 730 líneas con varias responsabilidades cada uno; doce policies repetidas.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Aplazada: solo estructura.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: BE-19, BE-20, BE-21, BE-23
 - **Tiempo humano**: est. 14h · real —
@@ -2245,14 +2338,15 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 
 ## Fase 14 — Estructura, operación y cierre
 
-**Estado**: borrador · **Ola**: E · **Estimado**: 25h · **Real**: — · **Tokens est.**: 1013k
+**Estado**: cancelado · **Ola**: E · **Estimado**: 25h · **Real**: — · **Tokens est.**: 1013k
 
 > Dejar ordenados los espacios de nombres, las migraciones, el runbook y la documentación.
 
 ### T-83 — Subespacios de nombres del Estudio
 
 - **Descripción**: 69 clases en un espacio plano; el conflicto 409 no es uniforme.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Aplazada: solo estructura.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: SB-24
 - **Tiempo humano**: est. 4h · real —
@@ -2276,7 +2370,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-84 — Volcado de esquema y migraciones con fecha real
 
 - **Descripción**: Catorce migraciones con fecha futura obligan a comprobar `hasColumn` en las nuevas.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en parte en [T-04](../2026-12-21-auditoria-completa/tasks.md): una prueba impide nuevas migraciones con fecha futura; las ya aplicadas se quedan.
 - **Clase**: refactor (caracterización en verde antes de mover código)
 - **Origen**: SB-19
 - **Tiempo humano**: est. 5h · real —
@@ -2301,7 +2396,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-85 — Runbook único, tag por despliegue y changelog por versión
 
 - **Descripción**: La documentación de despliegue está duplicada y se contradice; no hay tags ni versiones.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en parte en [T-03](../2026-12-21-auditoria-completa/tasks.md): un único runbook; sin etiqueta por despliegue.
 - **Clase**: proceso (sin código de aplicación)
 - **Origen**: PR-16, PR-18
 - **Tiempo humano**: est. 6h · real —
@@ -2328,7 +2424,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-86 — Índices de documentación con test y archivo de ledgers
 
 - **Descripción**: Índices con 6 y 19 documentos sin enlazar, cifras escritas a mano y un ledger cerrado de 5.698 líneas sin archivar.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en parte en [T-04](../2026-12-21-auditoria-completa/tasks.md): índices al día; los ledgers antiguos no se archivan.
 - **Clase**: proceso (sin código de aplicación)
 - **Origen**: PR-19, PR-15
 - **Tiempo humano**: est. 4h · real —
@@ -2354,7 +2451,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-87 — Ensayo de rollback y destino remoto de copias
 
 - **Descripción**: El rollback solo está probado en seco y las dos copias diarias están en el mismo disco del VPS.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Aplazada: necesita el VPS y un destino externo: lo decide el dueño.
 - **Clase**: manual (lo ejecuta o decide el usuario)
 - **Origen**: PR-17
 - **Tiempo humano**: est. 2h · real —
@@ -2378,7 +2476,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-88 — Decisiones de repositorio
 
 - **Descripción**: El repositorio es público y `CONTINUE-HERE.md` publica dominio, cuentas y horarios de copias. Hay 39 ramas fusionadas sin borrar.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en parte en [T-04](../2026-12-21-auditoria-completa/tasks.md): `CONTINUE-HERE.md` sale del repositorio; quedan ramas fusionadas sin borrar.
 - **Clase**: manual (lo ejecuta o decide el usuario)
 - **Origen**: PR-20
 - **Tiempo humano**: est. 1h · real —
@@ -2393,7 +2492,7 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 
 **Criterios de aceptación**
 - [ ] Visibilidad decidida.
-- [ ] `CONTINUE-HERE.md` contiene solo el estado vigente.
+- [x] `CONTINUE-HERE.md` contiene solo el estado vigente. (Borrado el 2026-12-21; lo vigente está en `docs/`.)
 - [ ] Borrado de rama al fusionar activado y ramas antiguas purgadas.
 
 **Subtareas**
@@ -2403,7 +2502,8 @@ El [gestor de Recursos](../2026-12-10-gestor-de-recursos/improvement-plan.md) co
 ### T-89 — Cierre: documentación, changelog y retro
 
 - **Descripción**: Actualizar módulos y guías, sincronizar el changelog, pasar la spec a implementada y hacer la retro con real frente a estimado.
-- **Estado**: borrador
+- **Estado**: cancelado
+- **Resultado**: Hecha en [T-02](../2026-12-21-auditoria-completa/tasks.md): este cierre.
 - **Clase**: proceso (sin código de aplicación)
 - **Origen**: —
 - **Tiempo humano**: est. 3h · real —

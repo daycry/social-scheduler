@@ -51,7 +51,6 @@ interface StudioIndexFilters {
     folder_id?: string | null;
     limit?: string | null;
     cursor?: string | null;
-    templates?: '0' | '1' | null;
     archived?: '0' | '1' | null;
 }
 
@@ -71,10 +70,15 @@ export interface StudioIndexPageProps {
     brand: BrandWithTimezone | null;
     // Sin marca, designs.designs está vacío y los metadatos de paginación conservan su forma.
     designs: CursorPage & { total: number; designs: DesignListRow[] };
-    templateKit?: Partial<Pick<StudioKit, 'palette' | 'fonts'>>;
     folders: { id: string; name: string; designs_count: number }[];
     filters: StudioIndexFilters | [];
-    // Sin marca se omite y Vue aplica el valor por defecto.
-    fonts?: StudioFont[];
     shared: SharedDesign[];
+}
+
+// StudioController::templates entrega las plantillas propias; el catálogo integrado viaja en el código de la página.
+export interface StudioTemplatesPageProps extends Omit<StudioIndexPageProps, 'shared' | 'filters'> {
+    filters: Omit<StudioIndexFilters, 'folder_id' | 'archived'> | [];
+    // Sin marca se omiten y Vue aplica el valor por defecto.
+    templateKit?: Partial<Pick<StudioKit, 'palette' | 'fonts'>>;
+    fonts?: StudioFont[];
 }

@@ -11,9 +11,13 @@ const kits = {
     dark: { palette: ['#20182c', '#d75787', '#292333', '#ffc64a'], fonts: ['Space Grotesk', 'Inter'] },
     light: { palette: ['#fceadc', '#ffc691', '#fbf7f0', '#324ea1'], fonts: ['Unbounded', 'DM Sans'] },
     aipocalipsis: { palette: paletteFixtures.cases.aipocalipsis.palette },
+    // Un solo color de marca y fuentes anchas o manuscritas: los casos que más encogen los textos.
+    navy: { palette: ['#0b3d91'], fonts: ['Montserrat', 'Montserrat'] },
+    yellow: { palette: ['#ffe600'], fonts: ['Caveat', 'JetBrains Mono'] },
+    wide: { palette: ['#7c3aed', '#111827', '#ffffff'], fonts: ['Unbounded', 'Unbounded'] },
 };
 
-test('a kit only replaces full-page backgrounds with neutrals and Neón stays dark', () => {
+test('a kit only replaces full-page backgrounds with neutrals or its dark ink and Neón stays dark', () => {
     const originals = new Map(templateSheetDesigns().map(({ template, document }) => [template.key, document]));
     for (const [kitName, kit] of Object.entries(kits)) {
         for (const { template, document } of templateSheetDesigns(undefined, kit)) {
@@ -27,7 +31,7 @@ test('a kit only replaces full-page backgrounds with neutrals and Neón stays da
                     );
                 }
                 if (typeof background === 'string' && background !== original) {
-                    assert.ok(isNeutral(background), `${label}: fondo vivo ${background}`);
+                    assert.ok(isNeutral(background) || luminance(background) < 0.1, `${label}: fondo vivo ${background}`);
                 }
             }
         }
@@ -35,7 +39,7 @@ test('a kit only replaces full-page backgrounds with neutrals and Neón stays da
 });
 
 test(
-    'all Studio template pages render and meet text quality with three brand kits and the default palette',
+    'all Studio template pages render and meet text quality with six brand kits and the default palette',
     { timeout: 600000 },
     async () => {
         const renderer = await openStudioRenderer();

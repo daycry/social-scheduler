@@ -91,7 +91,7 @@ class ImageDownscaler
             $wait = (int) config('media_specs.downscale_lock_wait', 60);
             if ($budget !== null) {
                 if (! $budget->allows(after: 2)) {
-                    throw new TransientPublishException('Sin tiempo para reducir la imagen en este intento; se reintentara.', 'sin_tiempo');
+                    throw new TransientPublishException('Sin tiempo para reducir la imagen en este intento; se reintentará.', 'sin_tiempo');
                 }
                 $wait = max(1, min($wait, (int) floor($budget->remaining() - 3 * (float) config('social.http_timeout', 15))));
             }
@@ -109,7 +109,7 @@ class ImageDownscaler
             });
         } catch (LockTimeoutException) {
             // No es un fallo de la imagen: otro proceso la esta reduciendo. La cola lo reintenta y encuentra la copia hecha.
-            throw new TransientPublishException('Otra publicacion esta reduciendo esta imagen: se reintentara en unos minutos.', 'media_ocupada');
+            throw new TransientPublishException('Otra publicación está reduciendo esta imagen: se reintentará en unos minutos.', 'media_ocupada');
         }
     }
 
@@ -367,7 +367,7 @@ class ImageDownscaler
                 if ($budget !== null) {
                     // Reserva las dos llamadas posteriores (uploadBlob y createRecord): el reductor no se come su tiempo.
                     if (! $budget->allows(after: 2) || $budget->remaining() < 1) {
-                        throw new TransientPublishException('Sin tiempo para reducir la imagen en este intento; se reintentara.', 'sin_tiempo');
+                        throw new TransientPublishException('Sin tiempo para reducir la imagen en este intento; se reintentará.', 'sin_tiempo');
                     }
                     $timeout = max(1.0, min($timeout, $budget->remaining() - 2 * (float) config('social.http_timeout', 15)));
                 }
@@ -381,7 +381,7 @@ class ImageDownscaler
                 try {
                     $process->run();
                 } catch (ProcessTimedOutException) {
-                    throw new TransientPublishException('La reduccion de la imagen no cabe en el tiempo del intento; se reintentara.', 'sin_tiempo');
+                    throw new TransientPublishException('La reducción de la imagen no cabe en el tiempo del intento; se reintentará.', 'sin_tiempo');
                 }
 
                 if (! $process->isSuccessful()) {
@@ -412,7 +412,7 @@ class ImageDownscaler
     private function shrinkWithGd(string $file, array $info, string $out, int $maxBytes): bool
     {
         if (! self::fitsInMemory((int) $info[0], (int) $info[1], max(0, self::freeMemory() - (int) filesize($file)))) {
-            throw new PermanentPublishException('La imagen es demasiado grande para reducirla en este servidor (instala ffmpeg o usa una imagen mas pequena).', 'archivo_grande');
+            throw new PermanentPublishException('La imagen es demasiado grande para reducirla en este servidor (instala ffmpeg o usa una imagen más pequeña).', 'archivo_grande');
         }
 
         $original = (string) file_get_contents($file);

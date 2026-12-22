@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Exceptions\PostValidationException;
 use App\Models\ShortLink;
 use App\Services\ShortLinkService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
@@ -22,13 +21,7 @@ class ShortLinkController extends Controller
     {
         $data = $request->validate(ShortLinkService::rules());
 
-        try {
-            $link = $this->links->create($request->user(), $data['url'], $data['label'] ?? null);
-        } catch (PostValidationException $e) {
-            return $request->expectsJson()
-                ? response()->json(['message' => $e->errors()['url'][0], 'errors' => $e->errors()], 422)
-                : back()->withErrors($e->errors())->withInput();
-        }
+        $link = $this->links->create($request->user(), $data['url'], $data['label'] ?? null);
 
         if ($request->expectsJson()) {
             return response()->json(['id' => $link->uuid, 'code' => $link->code, 'short_url' => $link->shortUrl()], 201);

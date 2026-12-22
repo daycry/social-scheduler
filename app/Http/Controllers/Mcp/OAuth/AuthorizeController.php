@@ -13,7 +13,7 @@ use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Pantalla de consentimiento de /oauth/authorize (sesion web + CSRF + `auth`). El GET no tiene efectos laterales;
+ * Pantalla de consentimiento de /oauth/authorize (sesion web + CSRF + `auth` + `password.confirm`). El GET no tiene efectos laterales;
  * el POST aprueba o deniega y vuelve al cliente con `code` o `error`. Un client_id o redirect_uri invalidos NUNCA redirigen.
  */
 class AuthorizeController extends Controller
@@ -25,6 +25,10 @@ class AuthorizeController extends Controller
         } catch (OAuthException $e) {
             return $this->failure($request, $e);
         }
+
+        // Si la confirmación de la contraseña caduca con esta página abierta, `password.confirm` devuelve aquí tras el POST. Se guarda a
+        // mano porque la página no envía Referer y una visita de Inertia no actualiza la URL anterior de la sesión.
+        $request->session()->setPreviousUrl($request->fullUrl());
 
         $host = parse_url($req->redirectUri, PHP_URL_HOST);
         $port = parse_url($req->redirectUri, PHP_URL_PORT);

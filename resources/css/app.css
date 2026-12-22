@@ -1,3 +1,5 @@
+@import '@fontsource-variable/inter/wght.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -214,10 +216,6 @@
         background-color: rgb(var(--color-overlay, 2 6 23) / 0.75);
     }
 
-    .dialog-panel {
-        @apply mx-auto my-6 max-h-[calc(100dvh_-_3rem)] w-[calc(100vw_-_2rem)] overflow-y-auto rounded-lg border-0 p-0 shadow-xl;
-    }
-
     body:has(> dialog:modal) {
         overflow: hidden;
     }
@@ -305,6 +303,11 @@
 
     .btn-tool-danger {
         @apply btn-tool text-danger;
+    }
+
+    /* Opción de un grupo excluyente. El estado se anuncia con aria-pressed. */
+    .chip {
+        @apply inline-flex min-h-9 items-center gap-1.5 rounded-full border border-control-border bg-surface px-3 text-sm font-medium text-foreground-secondary transition hover:bg-canvas aria-pressed:border-accent-fill aria-pressed:bg-accent-soft aria-pressed:text-accent-strong;
     }
 
     .btn-toggle {

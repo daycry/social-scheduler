@@ -4,19 +4,25 @@ namespace App\Services\Studio;
 
 use App\Models\Brand;
 use App\Models\User;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\File;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class StudioTemplates
 {
     private ?array $entries = null;
 
-    public function __construct(private StudioService $studio, private StudioAutomation $automation) {}
+    public function __construct(private StudioService $studio, private StudioAutomation $automation, private StudioFonts $fonts) {}
 
     public function all(): array
     {
         return array_values($this->entries());
+    }
+
+    /** Catálogo sin los documentos, para elegir una plantilla. */
+    public function catalog(): array
+    {
+        return array_map(fn (array $template) => Arr::only($template, ['key', 'name', 'family', 'category', 'description', 'format', 'width', 'height', 'pages', 'motion']), $this->all());
     }
 
     public function keys(): array
@@ -31,23 +37,11 @@ class StudioTemplates
             throw ValidationException::withMessages(['template' => 'Claves válidas: '.implode(', ', $this->keys()).'.']);
         }
 
-        $document = $template['document'];
+        // Igual que `createFromTemplate` en el editor: la plantilla ya garantiza la lectura de sus textos, así que solo hay que aplicar su tema.
         $kit = $this->studio->systemTemplateKit($user, $brand);
-        if ($kit !== []) {
-            $document = $this->automation->applyKit($user, $brand, $document, $template['kit'], $kit);
-        }
+        $families = $this->fonts->activeFamilies($user, $brand, array_slice($kit['fonts'] ?? [], 0, 2));
 
-        // The build uses reproducible IDs. Each saved design owns an independent copy.
-        foreach ($document['pages'] as &$page) {
-            $page['id'] = 'page_'.Str::uuid();
-            foreach ($page['elements'] as &$element) {
-                $element['id'] = $element['type'].'_'.Str::uuid();
-            }
-            unset($element);
-        }
-        unset($page);
-
-        return $document;
+        return $this->automation->independent(StudioTemplateTheme::apply($template['document'], $kit, $families)['document']);
     }
 
     private function entries(): array

@@ -77,7 +77,7 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
             await expect(page).toHaveURL((url) => url.pathname === postPath);
             await expect(thumbnail).not.toHaveAttribute('src', firstPreview!);
             await expect(thumbnail).toHaveAttribute('src', new RegExp(`/media/${exported.export.media_ids[0]}(?:/|$)`));
-            await expect(page.getByRole('button', { name: 'Quitar', exact: true })).toHaveCount(1);
+            await expect(page.getByRole('button', { name: 'Quitar el archivo 1', exact: true })).toHaveCount(1);
             await capture(page, info, 'publicación-reexportada');
 
             const postId = postPath.match(/\/posts\/([a-f0-9-]{36})\/edit$/)?.[1];
@@ -148,7 +148,7 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
                 );
                 await page
                     .getByTestId('canva-design-DAFe2eRebaj1')
-                    .getByRole('button', { name: 'Exportar a la biblioteca' })
+                    .getByRole('button', { name: 'Exportar a Recursos' })
                     .click();
                 const { job } = await (await start).json();
                 const card = page.getByTestId(`canva-job-${job.id}`);
@@ -288,7 +288,7 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
                 { assetPath, id: asset.id },
             );
             expect(repeated).toEqual({ status: 201, id: asset.id });
-            await expect(page.getByRole('button', { name: 'Quitar', exact: true })).toHaveCount(1);
+            await expect(page.getByRole('button', { name: 'Quitar el archivo 1', exact: true })).toHaveCount(1);
 
             artisan(String.raw`Illuminate\Support\Facades\Artisan::call('queue:work', ['connection'=>'database','--queue'=>'media','--stop-when-empty'=>true,'--tries'=>1,'--sleep'=>0]);`);
             const editor = await context.newPage();
@@ -304,14 +304,15 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
                 await editor.close();
             }
 
-            await page.getByRole('button', { name: 'Quitar', exact: true }).click();
+            await page.getByRole('button', { name: 'Quitar el archivo 1', exact: true }).click();
             await page.getByRole('button', { name: 'Elegir de Recursos', exact: true }).click();
             const picker = page.getByRole('dialog', { name: 'Elegir de Recursos' });
-            const item = picker.getByRole('button', { name: 'Añadir imagen-del-compositor.png', exact: true });
+            const item = picker.getByRole('button', { name: 'Seleccionar imagen-del-compositor.png', exact: true });
             await expect(item).toHaveCount(1);
             await item.click();
+            await picker.getByRole('button', { name: 'Añadir 1 archivo', exact: true }).click();
             await expect(picker).toBeHidden();
-            await expect(page.getByRole('button', { name: 'Quitar', exact: true })).toHaveCount(1);
+            await expect(page.getByRole('button', { name: 'Quitar el archivo 1', exact: true })).toHaveCount(1);
             await capture(page, info, 'archivo-seleccionado-de-la-biblioteca');
 
             const openImage = async (source: Page) => {
@@ -363,7 +364,7 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
             await openImage(page);
             await expect(text).toHaveValue('Borrador todavía sin guardar');
             await expect(page).toHaveURL(/\/posts\/create$/);
-            await expect(page.getByRole('button', { name: 'Quitar', exact: true })).toHaveCount(1);
+            await expect(page.getByRole('button', { name: 'Quitar el archivo 1', exact: true })).toHaveCount(1);
 
             artisan(String.raw`$b = App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail();
                 app(App\Services\LibraryService::class)->store($b->user, $b, 'Plantilla con imagen', null, [App\Models\MediaAsset::withoutUserScope()->where('uuid', '${asset.id}')->firstOrFail()->id]);`);
@@ -405,7 +406,7 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
                 .getByRole('listitem')
                 .filter({ hasText: 'Diseño para volver a adjuntar-1.png' });
             const thumbnail = row.locator('img');
-            await expect(row).toContainText('Imagen no disponible');
+            await expect(row).toContainText('Generando vista previa…');
             await expect(thumbnail).toHaveCount(0);
             artisan(
                 String.raw`Illuminate\Support\Facades\Artisan::call('queue:work', ['connection'=>'database','--queue'=>'media','--stop-when-empty'=>true,'--tries'=>1,'--sleep'=>0]);`,
@@ -417,12 +418,13 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
             await expect(row).toContainText('Aún no está en Recursos');
             await row.getByRole('button', { name: 'Añadir a Recursos Diseño para volver a adjuntar-1.png' }).click();
             await expect(row).toContainText('Disponible en Recursos de la marca');
-            await page.getByRole('button', { name: 'Quitar', exact: true }).click();
+            await page.getByRole('button', { name: 'Quitar el archivo 1', exact: true }).click();
             await page.getByRole('button', { name: 'Elegir de Recursos', exact: true }).click();
             const picker = page.getByRole('dialog', { name: 'Elegir de Recursos' });
             await picker
-                .getByRole('button', { name: 'Añadir Diseño para volver a adjuntar-1.png', exact: true })
+                .getByRole('button', { name: 'Seleccionar Diseño para volver a adjuntar-1.png', exact: true })
                 .click();
+            await picker.getByRole('button', { name: 'Añadir 1 archivo', exact: true }).click();
             await expect(picker).toBeHidden();
             await expect(thumbnail).toHaveAttribute('src', preview);
 
@@ -471,7 +473,7 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
             await expect(page).toHaveURL((url) => url.pathname === postPath);
             await expect(thumbnail).toHaveAttribute('src', preview);
             expect(JSON.parse(artisan(lookup + provenance))).toEqual([null, 0]);
-            await expect(page.getByRole('button', { name: 'Quitar', exact: true })).toHaveCount(1);
+            await expect(page.getByRole('button', { name: 'Quitar el archivo 1', exact: true })).toHaveCount(1);
         } finally {
             cleanComposerBrands(owner.email);
         }
@@ -511,7 +513,7 @@ test.describe('Flujos compartidos', { tag: '@responsive' }, () => {
             await expect(page.getByRole('listitem').getByText(/sesión.*caduc/i)).toBeVisible();
             await dismiss.click();
             await expect(page.getByText('Adjunto al borrador · Aún no está en Recursos')).toBeFocused();
-            await expect(page.getByRole('button', { name: 'Quitar', exact: true })).toHaveCount(1);
+            await expect(page.getByRole('button', { name: 'Quitar el archivo 1', exact: true })).toHaveCount(1);
             expect(attempts).toBe(2);
         } finally {
             cleanComposerBrands(owner.email);
@@ -586,11 +588,11 @@ test.describe('Sistema de diseño y navegación del Estudio', { tag: '@responsiv
             await openMenu();
             await expect(currentLink('Identidad de marca')).toHaveCount(1);
             await expect(currentLink('Estudio')).toHaveCount(1);
-            for (const [query, label] of [
-                ['&templates=1', 'Plantillas de diseño'],
-                ['&archived=1', 'Papelera de diseños'],
+            for (const [url, label] of [
+                [`/studio/templates?brand_id=${brand.id}`, 'Plantillas de diseño'],
+                [`/studio?brand_id=${brand.id}&archived=1`, 'Papelera de diseños'],
             ]) {
-                await page.goto(`/studio?brand_id=${brand.id}${query}`);
+                await page.goto(url);
                 await openMenu();
                 await expect(currentLink(label)).toHaveCount(1);
                 if (label === 'Papelera de diseños') await capture(page, info, 'papelera-activa');

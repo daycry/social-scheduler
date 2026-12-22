@@ -16,6 +16,7 @@ use App\Support\SystemAccess;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Middleware;
+use Tighten\Ziggy\Ziggy;
 
 class HandleInertiaRequests extends Middleware
 {
@@ -32,6 +33,12 @@ class HandleInertiaRequests extends Middleware
     public function version(Request $request): ?string
     {
         return parent::version($request);
+    }
+
+    /** Grupo de `config/ziggy.php` que se vuelca en la página; null si van todas las de la aplicación. */
+    public static function routeGroup(Request $request): ?string
+    {
+        return $request->user() === null ? 'guest' : null;
     }
 
     /**
@@ -65,7 +72,22 @@ class HandleInertiaRequests extends Middleware
             'onboarding' => fn () => $this->onboarding($request),
             // Marcas con un OAuth de varias cuentas sin confirmar: aviso en toda la app hasta que se elijan (o se descarten).
             'pendingConnections' => fn () => $request->user() ? $this->pendingConnections($request) : [],
+            ...$this->sessionRoutes($request),
         ];
+    }
+
+    /**
+     * Quien acaba de entrar sin recargar la página solo tiene las rutas públicas, y lo dice con la cabecera: ver lib/sessionRoutes.js.
+     *
+     * @return array<string, mixed>
+     */
+    private function sessionRoutes(Request $request): array
+    {
+        if (! $request->hasHeader('X-Guest-Routes') || self::routeGroup($request) !== null) {
+            return [];
+        }
+
+        return ['sessionRoutes' => Inertia::always(fn () => (new Ziggy)->toArray()['routes'])];
     }
 
     private function onboarding(Request $request): ?string

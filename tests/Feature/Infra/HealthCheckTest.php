@@ -46,7 +46,7 @@ test('queues within their threshold do not warn', function () {
 
 test('/health strict tolera un lote de studio-render y detecta si supera su umbral propio', function () {
     $this->freezeTime();
-    $queue = config('queue.studio_render');
+    $queue = config('queue.map.studio_render');
     pendingJob($queue, 3000);
 
     $this->get('/health?strict=1', ['X-Health-Token' => 'secreto'])

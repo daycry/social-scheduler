@@ -46,7 +46,7 @@ test('PDF and the nine lazy dialogs stay outside the static editor graph', () =>
     }
     readImports(editorPath);
     for (const name of [
-        'ExportDialog', 'BatchExportDialog', 'PresentationDialog', 'StudioDialog', 'StudioCollabPanel',
+        'ExportDialog', 'BatchExportDialog', 'PresentationDialog', 'StudioCollabPanel',
         'VariantsDialog', 'StudioFontsDialog', 'StudioChartsDialog', 'StudioDatasetsDialog',
     ]) {
         assert.ok(!graph.has(new URL(`Components/Studio/${name}.vue`, js).href), name);

@@ -129,7 +129,7 @@ const submit = () => {
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-border-subtle">
-                        <tr v-for="entry in entries" :key="entry.id" data-testid="activity-entry">
+                        <tr v-for="(entry, index) in entries" :key="index" data-testid="activity-entry">
                             <td class="whitespace-nowrap px-4 py-3">{{ formatDate(entry.created_at) }}</td>
                             <td class="px-4 py-3">{{ entry.user }}</td>
                             <td class="px-4 py-3">{{ entry.brand ?? 'Sin marca identificada' }}</td>

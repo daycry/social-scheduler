@@ -85,16 +85,16 @@ final class InstagramPostOptions
 
         if ($asked('location_id')) {
             if (! self::supports($type)) {
-                $errors[] = 'La ubicacion solo esta disponible para imagenes, Reels y carruseles de Instagram.';
+                $errors[] = 'La ubicación solo está disponible para imágenes, Reels y carruseles de Instagram.';
             } elseif (! is_string($options['location_id']) || preg_match('/^\d{1,20}$/D', $options['location_id']) !== 1) {
-                $errors[] = 'La ubicacion de Instagram debe ser el id numerico de un lugar (location_id).';
+                $errors[] = 'La ubicación de Instagram debe ser el id numérico de un lugar (location_id).';
             }
         }
 
         if ($asked('user_tags')) {
             $tags = $options['user_tags'];
             if ($type !== ContentType::InstagramImage) {
-                $errors[] = 'Las etiquetas de usuario con coordenadas solo estan disponibles en las imagenes de Instagram.';
+                $errors[] = 'Las etiquetas de usuario con coordenadas solo están disponibles en las imágenes de Instagram.';
             } elseif (! is_array($tags) || ! array_is_list($tags) || count($tags) > self::MAX_USER_TAGS) {
                 $errors[] = 'Indica una lista de hasta '.self::MAX_USER_TAGS.' etiquetas de usuario, cada una con username, x e y.';
             } else {
@@ -104,7 +104,7 @@ final class InstagramPostOptions
                         && (is_int($tag['x'] ?? null) || is_float($tag['x'] ?? null)) && (is_int($tag['y'] ?? null) || is_float($tag['y'] ?? null))
                         && $tag['x'] >= 0 && $tag['x'] <= 1 && $tag['y'] >= 0 && $tag['y'] <= 1 && ! in_array(strtolower($tag['username']), $seen, true);
                     if (! $ok) {
-                        $errors[] = 'Cada etiqueta de usuario necesita un username de Instagram valido y distinto, y coordenadas x e y entre 0 y 1.';
+                        $errors[] = 'Cada etiqueta de usuario necesita un username de Instagram válido y distinto, y coordenadas x e y entre 0 y 1.';
                         break;
                     }
                     $seen[] = strtolower($tag['username']);

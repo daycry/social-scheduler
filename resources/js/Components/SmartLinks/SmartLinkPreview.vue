@@ -3,7 +3,7 @@ import { computed } from 'vue';
 
 const props = defineProps({
     draft: { type: Object, required: true },
-    images: { type: Array, default: () => [] },
+    avatar: { type: Object, default: null },
     defaultColor: { type: String, required: true },
 });
 // Color de la vista previa: el del formulario si es un #RRGGBB valido; si no, el color por defecto (el mismo que aplica la pagina publica).
@@ -11,7 +11,6 @@ const accent = computed(() => (/^#[0-9a-fA-F]{6}$/.test(props.draft.theme_color)
 const dark = computed(() => props.draft.theme_mode === 'dark');
 const previewBlocks = computed(() => props.draft.blocks.filter((b) => b.label?.trim() || ['divider', 'social', 'posts'].includes(b.type)));
 const initial = computed(() => (props.draft.title || '?').trim().charAt(0).toUpperCase());
-const avatarUrl = computed(() => props.images?.find((m) => m.id === props.draft.avatar_media_id)?.url ?? null);
 </script>
 
 <template>
@@ -24,8 +23,8 @@ const avatarUrl = computed(() => props.images?.find((m) => m.id === props.draft.
         >
             <img
                 loading="lazy"
-                v-if="avatarUrl"
-                :src="avatarUrl"
+                v-if="avatar?.preview_url"
+                :src="avatar.preview_url"
                 alt=""
                 class="mx-auto h-20 w-20 rounded-full border-4 object-cover"
                 :style="{ borderColor: accent }"

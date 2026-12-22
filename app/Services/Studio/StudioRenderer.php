@@ -32,6 +32,7 @@ class StudioRenderer
         private readonly StudioRenderResources $resources,
         private readonly JobFailureNotifier $notifier,
         private readonly StudioWatermark $watermarks,
+        private readonly StudioExportCapacity $capacity,
     ) {}
 
     /**
@@ -82,6 +83,7 @@ class StudioRenderer
         $extra = array_filter(['fit' => $fit, 'batch' => $internal['batch'] ?? null, 'watermark' => $watermark]);
 
         return DB::transaction(function () use ($user, $design, $data, $frameOptions, $native, $extra): DesignExport {
+            $this->capacity->reserve($user);
             $export = DesignExport::create(['user_id' => $user->id, 'brand_id' => $design->brand_id, 'design_id' => $design->id,
                 'revision' => $data['revision'], 'format' => $data['format'], 'pages' => $data['pages'], 'status' => 'pending',
                 'options' => ['scale' => (float) ($data['scale'] ?? 1), 'quality' => (float) ($data['quality'] ?? 0.94), 'transparent' => (bool) ($data['transparent'] ?? false)] + $frameOptions + $extra]);
@@ -98,7 +100,7 @@ class StudioRenderer
             }
 
             return $export->refresh();
-        });
+        }, attempts: 3);
     }
 
     public function render(int $exportId): void
@@ -142,6 +144,9 @@ class StudioRenderer
         $download = $this->files->packageDownload($export, $revision, $paths, $directory);
 
         DB::transaction(function () use ($mediaUuids, $export, $download): void {
+            if (! DesignExport::withoutUserScope()->whereKey($export->id)->lockForUpdate()->exists()) {
+                throw new StudioRenderFailure('El diseño se eliminó mientras se exportaba.');
+            }
             $export->forceFill(['status' => 'ready', 'disk' => 'local', 'path' => $download, 'media_ids' => $mediaUuids, 'error' => null])->save();
             DB::afterCommit(fn () => $this->notifier->exportDone($export));
         });
@@ -149,13 +154,16 @@ class StudioRenderer
 
     /**
      * El render fallo: la exportacion queda `failed` (con el motivo si es de dominio), se avisa y se limpia lo creado en este intento.
+     * Si el diseño se eliminó entretanto ya no hay exportación que cerrar: solo se limpia.
      *
      * @param  list<MediaAsset>  $createdMedia
      */
     private function abandon(DesignExport $export, \Throwable $e, array $createdMedia, string $directory): void
     {
-        $export->forceFill(['status' => 'failed', 'error' => ($e instanceof StudioRenderFailure || $e instanceof StorageQuotaExceeded) ? Str::limit($e->getMessage(), 350) : 'No se pudo renderizar esta revisión. Revisa sus recursos y la configuración del renderizador.'])->save();
-        $this->notifier->export($export);
+        $error = ($e instanceof StudioRenderFailure || $e instanceof StorageQuotaExceeded) ? Str::limit($e->getMessage(), 350) : 'No se pudo renderizar esta revisión. Revisa sus recursos y la configuración del renderizador.';
+        if (DesignExport::withoutUserScope()->whereKey($export->id)->update(['status' => 'failed', 'error' => $error]) === 1) {
+            $this->notifier->export($export->refresh());
+        }
         $this->files->discard($createdMedia, $directory);
     }
 
@@ -192,13 +200,16 @@ class StudioRenderer
     private function execute(User $user, Brand $brand, array $document, array $pageIds, array $times, string $format, array $options, string $directory): array
     {
         $disk = Storage::disk('local');
-        ['assets' => $assets, 'fonts' => $fonts, 'chartFiles' => $chartFiles] = $this->resources->prepare($user, $brand, $document, $pageIds, $times, $directory);
-        $disk->makeDirectory($directory);
-        $input = ['document' => $document, 'assets' => $assets, 'fonts' => $fonts, 'brandId' => $brand->uuid, 'chartFiles' => $chartFiles,
-            'format' => $format, 'pageIds' => $pageIds] + $options;
-        $result = Process::path(base_path())->timeout(100)->input(json_encode($input, JSON_THROW_ON_ERROR))->run([
-            config('studio.node', 'node'), base_path('scripts/studio/render.mjs'), $disk->path($directory),
-        ]);
+        try {
+            $resources = $this->resources->prepare($user, $brand, $document, $pageIds, $times, $directory);
+            $disk->makeDirectory($directory);
+            $input = ['document' => $document, 'brandId' => $brand->uuid, 'format' => $format, 'pageIds' => $pageIds] + $resources + $options;
+            $result = Process::path(base_path())->timeout(100)->input(json_encode($input, JSON_THROW_ON_ERROR))->run([
+                config('studio.node', 'node'), base_path('scripts/studio/render.mjs'), $disk->path($directory),
+            ]);
+        } finally {
+            $disk->deleteDirectory($directory.'/'.StudioRenderResources::FOLDER);
+        }
         if (! $result->successful()) {
             // El detalle (rutas, versiones de Playwright/Chromium) va solo al log del servidor; al usuario, el mensaje genérico.
             Log::warning('studio.render_failed', ['brand' => (int) $brand->id, 'exit_code' => $result->exitCode(),

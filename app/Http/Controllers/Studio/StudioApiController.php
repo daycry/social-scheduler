@@ -13,6 +13,7 @@ use App\Http\Requests\Studio\FolderNameRequest;
 use App\Http\Requests\Studio\ListDesignsApiRequest;
 use App\Http\Requests\Studio\ListExportsRequest;
 use App\Http\Requests\Studio\MoveDesignRequest;
+use App\Http\Requests\Studio\StoreDesignApiRequest;
 use App\Http\Requests\Studio\UpdateDesignRequest;
 use App\Models\Brand;
 use App\Models\Studio\Design;
@@ -22,12 +23,14 @@ use App\Services\Studio\StudioAssets;
 use App\Services\Studio\StudioAutomation;
 use App\Services\Studio\StudioAvControl;
 use App\Services\Studio\StudioCollab;
+use App\Services\Studio\StudioDesignRemoval;
 use App\Services\Studio\StudioEditor;
 use App\Services\Studio\StudioExports;
 use App\Services\Studio\StudioFrames;
 use App\Services\Studio\StudioRenderer;
 use App\Services\Studio\StudioService;
 use App\Services\Studio\StudioSharedFiles;
+use App\Services\Studio\StudioTemplates;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -41,9 +44,19 @@ class StudioApiController extends Controller
         return response()->json($this->studio->designs($request->user(), $brand, $this->studio->resolveFolder($request->user(), $brand->id, $request->validated())));
     }
 
-    public function store(Request $request, Brand $brand): JsonResponse
+    public function templates(StudioTemplates $templates): JsonResponse
     {
-        return response()->json($this->studio->present($request->user(), $this->studio->create($request->user(), $brand, $this->studio->resolveFolder($request->user(), $brand->id, $request->all())), true), 201);
+        return response()->json(['templates' => $templates->catalog()]);
+    }
+
+    public function store(StoreDesignApiRequest $request, Brand $brand, StudioTemplates $templates): JsonResponse
+    {
+        $data = $this->studio->resolveFolder($request->user(), $brand->id, $request->all());
+        if ($request->has('template')) {
+            $data['document'] = $templates->document($request->user(), $brand, $request->validated('template'));
+        }
+
+        return response()->json($this->studio->present($request->user(), $this->studio->create($request->user(), $brand, $data), true), 201);
     }
 
     public function show(EditorRequest $request, Design $design): JsonResponse
@@ -61,7 +74,7 @@ class StudioApiController extends Controller
         $role = $this->collab->role($request->user(), $design);
         $owner = $this->collab->authorize($request->user(), $design, 'view');
 
-        return $this->shared->asset($owner, $design, $role, $media, $request->header('Range'));
+        return $this->shared->asset($owner, $design, $role, $media, $request);
     }
 
     public function sharedFont(Request $request, Design $design, string $font): StreamedResponse
@@ -69,7 +82,7 @@ class StudioApiController extends Controller
         $role = $this->collab->role($request->user(), $design);
         $owner = $this->collab->authorize($request->user(), $design, 'view');
 
-        return $this->shared->font($owner, $design, $role, $font);
+        return $this->shared->font($owner, $design, $role, $font, $request);
     }
 
     public function update(UpdateDesignRequest $request, Design $design): JsonResponse
@@ -93,6 +106,18 @@ class StudioApiController extends Controller
     public function restore(Request $request, Design $design): JsonResponse
     {
         return response()->json($this->studio->present($request->user(), $this->studio->restore($request->user(), $design), true));
+    }
+
+    public function forceDestroy(Request $request, Design $design, StudioDesignRemoval $removal): JsonResponse
+    {
+        $removal->forever($request->user(), $design);
+
+        return response()->json(['deleted' => true]);
+    }
+
+    public function releaseTemplate(Request $request, Design $design): JsonResponse
+    {
+        return response()->json(['design' => $this->studio->present($request->user(), $this->studio->releaseTemplate($request->user(), $design), true)]);
     }
 
     public function automation(Request $request, Design $design, string $operation, StudioAutomation $automation): JsonResponse
@@ -152,7 +177,7 @@ class StudioApiController extends Controller
 
     public function assetFile(Request $request, Brand $brand, string $media): StreamedResponse
     {
-        return $this->assets->file($request->user(), $brand, $media, $request->header('Range'));
+        return $this->assets->file($request->user(), $brand, $media, $request);
     }
 
     public function exports(ListExportsRequest $request, Design $design): JsonResponse

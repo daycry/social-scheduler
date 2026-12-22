@@ -21,7 +21,7 @@ final class GoalAlert extends Notification implements ShouldQueue
     /** @param array<string, mixed> $payload */
     public function __construct(public readonly int $ownerId, public readonly array $payload, public readonly bool $mailOnly = false)
     {
-        $this->onQueue((string) config('goals.mail_queue', 'poll'));
+        $this->onQueue((string) config('queue.map.notifications'));
     }
 
     /** @return list<string> */

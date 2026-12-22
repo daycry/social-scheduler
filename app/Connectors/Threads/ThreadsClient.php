@@ -7,6 +7,8 @@ use App\Connectors\Exceptions\PermanentPublishException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Exceptions\TransientPublishException;
 use App\Connectors\Meta\GraphErrors;
+use App\Connectors\Network;
+use App\Connectors\Support\OAuth2Tokens;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -15,7 +17,7 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * Cliente HTTP de la Threads API (host `social.threads.graph_host`, `graph.threads.com`; versionado `social.threads.api_version`).
- * Propio y separado de `GraphClient` (T1): comparte con el solo la tabla de codigos de credencial y de limite (`GraphErrors`).
+ * Propio y separado de `GraphClient` (T1): comparte con el solo la tabla de codigos (`GraphErrors`).
  *
  * El token viaja como documenta Meta: en el CUERPO en los POST y en la query en los GET (nunca se registra). Con `THREADS_TOKEN_HEADER=true`
  * va en `Authorization: Bearer` (fuera de la URL y de los registros de proxy); la documentacion no lo describe, asi que es opt-in hasta
@@ -28,7 +30,7 @@ use Illuminate\Support\Facades\Log;
 class ThreadsClient
 {
     /** Mensaje para una cuenta que no es tester de la app (la app esta en modo desarrollo). */
-    public const NOT_TESTER_MESSAGE = 'Esta cuenta de Threads no es tester de la app. En developers.facebook.com, Ajustes de la app > Roles > Roles (o Permisos del sitio web de Threads) invita la cuenta como «Tester de Threads» y acepta la invitacion en Threads (Ajustes > Cuenta > Permisos del sitio web); despues vuelve a conectar.';
+    public const NOT_TESTER_MESSAGE = 'Esta cuenta de Threads no es tester de la app. En developers.facebook.com, Ajustes de la app > Roles > Roles (o Permisos del sitio web de Threads) invita la cuenta como «Tester de Threads» y acepta la invitación en Threads (Ajustes > Cuenta > Permisos del sitio web); después vuelve a conectar.';
 
     /** Detecta, en el texto de un error de la API o del callback, el caso de una cuenta sin rol de tester. */
     public static function looksLikeNotTester(?string $text): bool
@@ -60,43 +62,32 @@ class ThreadsClient
 
     /**
      * Intercambio de tokens, sin version (`oauth/access_token`, `access_token`, `refresh_access_token`). Los fallos son
-     * `ConnectorException` con un mensaje apto para el usuario.
+     * `ConnectorException` con un mensaje apto para el usuario; `$missing` es el de una respuesta correcta que no trae token.
      *
      * @return array<string, mixed>
      */
-    public function exchange(string $method, string $path, array $params): array
+    public function exchange(string $method, string $path, #[\SensitiveParameter] array $params, string $missing): array
     {
-        try {
-            $http = $this->http();
-            $response = strtoupper($method) === 'POST'
-                ? $http->asForm()->post($this->base().'/'.ltrim($path, '/'), $params)
-                : $http->get($this->base().'/'.ltrim($path, '/'), $params);
-        } catch (ConnectionException) {
-            throw new ConnectorException('No se pudo contactar con Threads. Se reintentara mas tarde.');
-        }
+        $url = $this->base().'/'.ltrim($path, '/');
 
-        $json = $response->json() ?? [];
+        return OAuth2Tokens::request(
+            Network::Threads,
+            fn (PendingRequest $http) => strtoupper($method) === 'POST' ? $http->asForm()->post($url, $params) : $http->get($url, $params),
+            function (Response $response, array $json) use ($missing): ConnectorException {
+                if ($response->successful() && ! isset($json['error']) && ! isset($json['error_type'])) {
+                    return new ConnectorException($missing);
+                }
 
-        if ($response->successful() && ! isset($json['error']) && ! isset($json['error_type'])) {
-            return $json;
-        }
+                [$code, , $message] = $this->errorOf($json);
 
-        [$code, $sub, $message] = $this->errorOf($json);
-        Log::warning('threads.oauth_error', ['status' => $response->status(), 'code' => $code, 'subcode' => $sub]);
-
-        if (GraphErrors::needsReconnect($code) || $response->status() === 401) {
-            throw new ReconnectRequiredException('Threads rechazo las credenciales ('.$message.'). Reconecta la cuenta.');
-        }
-
-        if ($response->serverError() || $response->status() === 429 || GraphErrors::isRateLimit($code)) {
-            throw new ConnectorException('Threads no esta disponible temporalmente ('.$message.').');
-        }
-
-        if (self::looksLikeNotTester($message)) {
-            throw new ConnectorException(self::NOT_TESTER_MESSAGE);
-        }
-
-        throw new ConnectorException('Threads rechazo la conexion: '.$message);
+                return match (true) {
+                    GraphErrors::needsReconnect($code), $response->status() === 401 => new ReconnectRequiredException('Threads rechazó las credenciales ('.$message.'). Reconecta la cuenta.'),
+                    $response->serverError(), $response->status() === 429, GraphErrors::isRateLimit($code) => new ConnectorException('Threads no está disponible temporalmente ('.$message.').'),
+                    self::looksLikeNotTester($message) => new ConnectorException(self::NOT_TESTER_MESSAGE),
+                    default => new ConnectorException('Threads rechazó la conexión: '.$message),
+                };
+            },
+        );
     }
 
     /** @param \Closure(PendingRequest): Response $call */
@@ -129,14 +120,14 @@ class ThreadsClient
     private function exceptionFor(Response $response, int $code, string $message): ConnectorException
     {
         if (GraphErrors::needsReconnect($code) || $response->status() === 401) {
-            return new ReconnectRequiredException('Threads rechazo las credenciales ('.$message.'). Reconecta la cuenta.');
+            return new ReconnectRequiredException('Threads rechazó las credenciales ('.$message.'). Reconecta la cuenta.');
         }
 
         if ($response->status() === 429 || GraphErrors::isRateLimit($code)) {
-            return new TransientPublishException('Threads limito temporalmente las peticiones ('.$message.').', 'rate_limit');
+            return new TransientPublishException('Threads limitó temporalmente las peticiones ('.$message.').', 'rate_limit');
         }
 
-        if (in_array($code, [3, 10, 200, 299], true) || str_starts_with($message, '(#10)') || str_starts_with($message, '(#200)')) {
+        if (GraphErrors::isPermission($code, $message)) {
             // Un rechazo de permisos puede ser de la CUENTA (el token no tiene el permiso: codigo 10, o 3/200/299 que nombran el permiso)
             // o de UN objeto concreto (publicacion borrada, ajena o no visible). Solo el primero justifica retirar el scope y pedir reconectar.
             if (self::aboutObject($code, $message)) {
@@ -146,11 +137,11 @@ class ThreadsClient
             return new PermanentPublishException('Faltan permisos en Threads para publicar ('.$message.'). Revisa los permisos concedidos y vuelve a conectar la cuenta.', 'permisos');
         }
 
-        if ($response->serverError() || in_array($code, [1, 2], true)) {
-            return new TransientPublishException('Threads no esta disponible temporalmente ('.$message.').', 'threads_no_disponible');
+        if ($response->serverError() || GraphErrors::isUnavailable($code)) {
+            return new TransientPublishException('Threads no está disponible temporalmente ('.$message.').', 'threads_no_disponible');
         }
 
-        return new PermanentPublishException('Threads rechazo la publicacion: '.$message, 'rechazada');
+        return new PermanentPublishException('Threads rechazó la publicación: '.$message, 'rechazada');
     }
 
     /**

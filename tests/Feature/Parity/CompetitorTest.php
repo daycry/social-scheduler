@@ -81,7 +81,8 @@ test('Competitors: errores de Meta (credenciales, limite, permisos) se traducen 
         FakeGraph::error(4, 'Limite', status: 400),
         FakeGraph::error(10, 'Permiso denegado', status: 403),
     ));
-    $expected = ['Tu cuenta de Instagram necesita reconectarse.', 'Instagram no responde ahora mismo. Intentalo de nuevo en unos minutos.', 'Instagram rechazo la consulta. Revisa los permisos de la cuenta conectada.'];
+    $this->graph->on('POST', '#oauth/access_token$#', FakeGraph::error(190, 'Token caducado', status: 401)); // tampoco deja renovar
+    $expected = ['Tu cuenta de Instagram necesita reconectarse.', 'Instagram no responde ahora mismo. Inténtalo de nuevo en unos minutos.', 'Instagram rechazó la consulta. Revisa los permisos de la cuenta conectada.'];
     foreach (['a1', 'a2', 'a3'] as $i => $u) {
         SocialAccount::withoutUserScope()->whereKey($this->ig->id)->update(['status' => SocialAccount::STATUS_ACTIVE]); // el primer error la marca para reconectar
         $this->actingAs($this->user)->post(route('competitors.store'), ['brand_id' => $this->brand->uuid, 'username' => $u])->assertSessionHasErrors(['username' => $expected[$i]]);

@@ -206,7 +206,7 @@ test.describe('2FA · doble factor (TOTP)', () => {
         await confirmPassword(page, user.password);
         await page.goto('/profile');
         await page.getByRole('button', { name: 'Desactivar doble factor' }).click();
-        const dialog = page.locator('form', { hasText: 'Desactivar el doble factor' });
+        const dialog = page.getByRole('alertdialog', { name: 'Desactivar el doble factor' });
         await expect(dialog).toBeVisible();
 
         // Cada rechazo vacía los campos y devuelve el foco a la contraseña: se espera a ese foco antes de volver a escribir.
@@ -308,7 +308,7 @@ test.describe('passkey · alta, login y avisos', () => {
         await expect(lista.getByRole('listitem')).toHaveCount(2);
 
         // CA-15: renombrar; vacío y de más de 100 caracteres se rechazan.
-        const rename = page.locator('form', { hasText: 'Renombrar la passkey' });
+        const rename = page.getByRole('dialog', { name: 'Renombrar la passkey' });
         await page.getByRole('button', { name: 'Renombrar la passkey Móvil' }).click();
         await rename.getByLabel('Nombre de la passkey').fill('Móvil 2');
         await rename.getByRole('button', { name: 'Guardar' }).click();
@@ -374,6 +374,36 @@ test.describe('passkey · alta, login y avisos', () => {
         await expect(page.getByRole('main')).not.toContainText(/no existe|ninguna cuenta|no hay ninguna/i);
         await expect(page).toHaveURL(/\/login/);
         await shot(page, info, 'e2e-06-passkey-borrada');
+    });
+
+    test('passkey · confirma la identidad para cambiar el correo y vuelve al campo', { tag: '@responsive' }, async ({ page, context }, info) => {
+        await sinAutocompletado(page);
+        await virtualAuthenticator(context, page);
+        await loginAs(page, user);
+        await confirmPassword(page, user.password);
+        await page.goto('/profile');
+        await addPasskey(page, 'Portátil', 'Añadir passkey');
+        await expect(page.getByRole('list', { name: 'Tus passkeys' }).getByText('Portátil')).toBeVisible();
+
+        // Sesión nueva, sin confirmar: el correo es de solo lectura y el nombre se guarda sin pedir nada.
+        await logout(page);
+        await loginAs(page, user);
+        await page.goto('/profile');
+        const correo = page.getByLabel('Correo electrónico', { exact: true });
+        await expect(correo).not.toBeEditable();
+        await page.locator('form', { has: correo }).getByRole('button', { name: 'Guardar', exact: true }).click();
+        await expect(page.getByText('Guardado.')).toBeVisible();
+        await shot(page, info, 'perfil-correo-sin-confirmar');
+
+        await page.getByRole('button', { name: 'Cambiar correo' }).click();
+        await page.waitForURL(/\/confirm-password/);
+        await shot(page, info, 'confirmar-identidad-passkey');
+        await page.getByRole('button', { name: 'Usar una passkey' }).click();
+        await page.waitForURL(/\/profile\?email=change$/);
+        await expect(correo).toBeEditable();
+        await expect(correo).toBeFocused();
+        await expectNoOverflow(page);
+        await shot(page, info, 'perfil-correo-confirmado');
     });
 
     test('passkey · el autocompletado de /login entra solo o, si no, con el botón (E2E-05/E2E-06)', async ({ page, context }) => {

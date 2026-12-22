@@ -230,18 +230,18 @@ const dt = computed(() => createDateFormatter(props.brand?.timezone, { dateStyle
                                 ></div
                             >
                             <div
-                                ><dt class="text-xs text-foreground-subtle">Visualizaciones por publicacion</dt
+                                ><dt class="text-xs text-foreground-subtle">Visualizaciones por publicación</dt
                                 ><dd class="text-lg font-semibold">{{ fmt(detail.kpis.per_post.views, 1) }}</dd></div
                             >
                             <div
-                                ><dt class="text-xs text-foreground-subtle">Interacciones por publicacion</dt
+                                ><dt class="text-xs text-foreground-subtle">Interacciones por publicación</dt
                                 ><dd
                                     class="text-lg font-semibold"
                                     >{{ fmt(detail.kpis.per_post.interactions, 1) }}</dd
                                 ></div
                             >
                             <div
-                                ><dt class="text-xs text-foreground-subtle">Engagement por publicacion</dt
+                                ><dt class="text-xs text-foreground-subtle">Engagement por publicación</dt
                                 ><dd
                                     class="text-lg font-semibold"
                                     >{{ detail.kpis.per_post.engagement_rate === null ? UNAVAILABLE : `${fmt(detail.kpis.per_post.engagement_rate, 2)} %` }}</dd

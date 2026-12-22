@@ -23,12 +23,12 @@ export function createConfirmState() {
     /** @param {ConfirmOptions | string} question @param {...(AbortSignal | null | undefined)} signals @returns {Promise<boolean>} */
     function ask(question, ...signals) {
         const sources = signals.filter((signal) => signal != null);
-        if (finish || sources.some(signal => signal.aborted)) return Promise.resolve(false);
+        if (finish || sources.some((signal) => signal.aborted)) return Promise.resolve(false);
         const options = typeof question === 'string' ? { message: question } : question;
-        return new Promise(resolve => {
+        return new Promise((resolve) => {
             const id = ++nextId;
             const cancel = () => answer(false, id);
-            finish = accepted => {
+            finish = (accepted) => {
                 for (const signal of sources) signal.removeEventListener('abort', cancel);
                 resolve(accepted);
             };

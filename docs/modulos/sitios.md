@@ -23,11 +23,11 @@ El editor separa el acceso, los mensajes de contacto y la vista previa en compon
 
 ## Constructor
 
-Hasta 5 sitios por marca, 12 páginas y 40 bloques por página, con menú, reordenado de páginas y bloques y tema del kit (o color propio). Bloques: título, texto enriquecido (marcado propio `**negrita**`, `*cursiva*`, enlaces y listas; nunca HTML), imagen, galería, botón, YouTube (`youtube-nocookie`), formulario de contacto, diseño del estudio, acordeón/FAQ y encuesta con resultados agregados. La vista previa es un iframe móvil, tablet y escritorio que usa el **mismo render** que la ruta pública.
+Hasta 5 sitios por marca, 12 páginas y 40 bloques por página, con menú, reordenado de páginas y bloques y tema del kit (o color propio). Bloques: título, texto enriquecido (marcado propio `**negrita**`, `*cursiva*`, enlaces y listas; nunca HTML), imagen, galería, botón, YouTube (`youtube-nocookie`), formulario de contacto, diseño del estudio, acordeón/FAQ y encuesta con resultados agregados. La vista previa es un iframe móvil, tablet y escritorio que usa el **mismo render** que la ruta pública. Salir con cambios sin guardar pide confirmación (`UnsavedGuard.vue`, el mismo aviso que el compositor y SmartLinks) y el marco de cada bloque es `BlockCard.vue`, común con SmartLinks.
 
 ## Publicación
 
-`publish` copia el borrador y el tema a una instantánea: editar solo cambia el borrador hasta volver a publicar (la interfaz muestra «con cambios sin publicar»). `unpublish` da 404 desde la petición siguiente. Las imágenes se sirven por `/s/{slug}/_m/{id}` solo si están en la instantánea.
+`publish` copia el borrador y el tema a una instantánea: editar solo cambia el borrador hasta volver a publicar (la interfaz muestra «con cambios sin publicar»). `unpublish` da 404 desde la petición siguiente; la interfaz pide confirmación antes. Las imágenes se sirven por `/s/{slug}/_m/{id}` solo si están en la instantánea.
 
 | Acceso | Comportamiento |
 |---|---|

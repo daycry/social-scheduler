@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import {
     artisan,
     cleanComposerBrands,
+    confirmPassword,
     e2eUser,
     loginAs,
     seedComposerBrand,
@@ -301,7 +302,8 @@ test('E2E-08 · sitio y diseño usan la confirmación compartida @responsive', a
         await expect(dialog).toContainText('Podrás restaurarlo después.');
         await page.keyboard.press('Escape');
         await expect(dialog).toHaveCount(0);
-        await expect(archiveDesign).toBeFocused();
+        await expect(options).toBeFocused();
+        await options.press('Enter');
         await archiveDesign.click();
         await dialog.getByRole('button', { name: 'Mover a papelera', exact: true }).press('Enter');
         await expect(page.getByRole('heading', { name: 'Diseño de la prueba' })).toHaveCount(0);
@@ -312,7 +314,9 @@ test('E2E-08 · sitio y diseño usan la confirmación compartida @responsive', a
 });
 
 test('E2E-09 · los avisos de API keys se muestran al crear y revocar @responsive', async ({ page }, info) => {
-    await loginAs(page, e2eUser(info.project.name));
+    const user = e2eUser(info.project.name);
+    await loginAs(page, user);
+    await confirmPassword(page, user.password);
     const name = `e2e-flash-${stamp()}-${info.project.name}`;
     await page.goto('/api-keys');
     await page.getByLabel(/Nombre \(p\. ej\./).fill(name);
@@ -456,7 +460,7 @@ test('E2E-09 · Studio recupera el foco al fallar la apertura de una plantilla e
     const brand = seedComposerBrand(user.email, `studio-inline-retry-${stamp()}-${info.project.name}`);
     try {
         await loginAs(page, user);
-        await page.goto(`/studio?brand_id=${brand.id}`);
+        await page.goto(`/studio/templates?brand_id=${brand.id}`);
         let abortEditor!: () => void;
         const pendingEditor = new Promise<void>((resolve) => {
             abortEditor = resolve;
@@ -478,10 +482,9 @@ test('E2E-09 · Studio recupera el foco al fallar la apertura de una plantilla e
             /\/studio\/designs\/[a-f0-9-]{36}\/edit$/.test(new URL(request.url()).pathname),
         );
         try {
-            await page
-                .getByRole('region', { name: 'Una idea para empezar' })
-                .getByRole('button', { name: /^Portada editorial · Cuadrado/ })
-                .click();
+            const card = page.getByRole('article').filter({ hasText: 'Portada editorial' });
+            await card.getByRole('button', { name: 'Cuadrado', exact: true }).click();
+            await card.getByRole('button', { name: 'Usar plantilla Portada editorial · Cuadrado', exact: true }).click();
             await request;
             await expect(page.getByText('Abriendo el editor…', { exact: true })).toBeVisible();
             await expect(page.getByText('Diseño creado.', { exact: true })).toHaveCount(0);
@@ -704,3 +707,67 @@ test('E2E-10 · avisos, informes y Studio enlazan sus páginas con un total exac
         `);
     }
 });
+
+test('la letra de la interfaz llega desde la propia aplicación, sin pedir nada a terceros', async ({ page }) => {
+    const hosts = new Set<string>();
+    page.on('request', (request) => hosts.add(new URL(request.url()).hostname));
+    await page.goto('/login');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const loaded = await page.evaluate(() =>
+        [...document.fonts].filter((font) => font.family.includes('Inter') && font.status === 'loaded').map((font) => font.weight),
+    );
+    expect(loaded).toContain('100 900');
+    expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily)).toMatch(/^"Inter Variable"/);
+    expect([...hosts]).toEqual([new URL(page.url()).hostname]);
+});
+
+test('entrar en la cuenta no recarga la página y deja listas las rutas de la aplicación', async ({ page }, info) => {
+    const w = watch(page);
+    const user = e2eUser(info.project.name);
+    let loads = 0;
+    page.on('load', () => loads++);
+    await loginAs(page, user);
+    await page.getByRole('link', { name: 'Planificación', exact: true }).click();
+    await page.waitForURL(/\/calendar/);
+    await settle(page);
+    expect(loads).toBe(1);
+    expect(w.errors).toEqual([]);
+});
+
+for (const lost of ['al salir', 'al perder la sesión']) {
+    test(`Atrás y Adelante hacia páginas privadas llevan al acceso ${lost}, no a una página en blanco`, async ({ page, context }, info) => {
+        const w = watch(page);
+        await loginAs(page, e2eUser(info.project.name));
+        await page.getByRole('link', { name: 'Planificación', exact: true }).click();
+        await page.waitForURL(/\/calendar/);
+        await page.getByRole('link', { name: 'Informes', exact: true }).click();
+        await page.waitForURL(/\/reports/);
+        await settle(page);
+        if (lost === 'al salir') {
+            await page.getByRole('button', { name: 'Menú de usuario', exact: true }).click();
+            await page.getByRole('button', { name: 'Salir', exact: true }).click();
+            await page.waitForURL((url) => url.pathname === '/');
+        } else {
+            await context.clearCookies();
+            await page.getByRole('link', { name: 'Planificación', exact: true }).click();
+            await page.waitForURL(/\/login$/);
+        }
+        await settle(page);
+        await page.reload();
+        await settle(page);
+
+        const access = page.getByRole('button', { name: 'Entrar', exact: true });
+        await page.goBack(); // Informes
+        await expect(access).toBeVisible();
+        await expect(page).toHaveURL(/\/login$/);
+        await page.goBack(); // Planificación
+        await expect(access).toBeVisible();
+        await page.goBack(); // Resumen
+        await expect(access).toBeVisible();
+        await page.goForward(); // Planificación
+        await expect(access).toBeVisible();
+        await expect(page).toHaveURL(/\/login$/);
+        expect(w.errors).toEqual([]);
+    });
+}

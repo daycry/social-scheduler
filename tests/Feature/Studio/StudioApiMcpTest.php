@@ -276,9 +276,9 @@ test('Studio MCP: create_design advertises preset keys and sizes without relaxin
     $properties = $create['inputSchema']['properties'];
     expect($properties)->toHaveKeys(['preset', 'template'])
         ->and($properties['template']['enum'])->toContain('educativo-carrusel')
-        ->and($properties['template']['description'])->toContain('educativo-carrusel (Carrusel educativo')
+        ->and($properties['template']['description'])->toContain('educativo-carrusel (Guía educativa')
         ->and($create['inputSchema']['required'])->not->toContain('document')
-        ->and($tools)->toHaveCount(67);
+        ->and($tools)->toHaveCount(68);
     $presets = app(StudioPresets::class)->all();
     expect($properties['preset']['enum'])->toBe(array_column($presets, 'key'))
         ->and($properties['document']['required'])->not->toContain('width', 'height')
@@ -311,6 +311,15 @@ test('Studio MCP: a brand approver reads its design without owner resources', fu
 
     [$error] = $this->callTool($key, 'get_design', ['design_id' => $this->design->uuid]);
     expect($error)->toBeTrue();
+});
+
+test('Studio MCP: una plantilla propia deja de serlo', function () {
+    $template = app(StudioService::class)->create($this->user, $this->brand, ['name' => 'Tarifa', 'document' => StudioDocument::blank(), 'is_template' => true]);
+    [$foreign] = $this->callTool($this->mcpKey(User::factory()->create()), 'manage_design', ['action' => 'untemplate', 'design_id' => $template->uuid]);
+    expect($foreign)->toBeTrue()->and($template->refresh()->is_template)->toBeTrue();
+
+    [$error, $result] = $this->callTool($this->key, 'manage_design', ['action' => 'untemplate', 'design_id' => $template->uuid]);
+    expect($error)->toBeFalse()->and($result['design']['is_template'])->toBeFalse()->and($result['design']['revision'])->toBe(1);
 });
 
 test('Studio MCP: management duplicates independent revisions and restores only the owned archived design', function () {
@@ -449,6 +458,7 @@ test('Studio API: private asset bytes require bearer read scope with no session 
     $url = $this->postJson('/api/v1/brands/'.$this->brand->uuid.'/design-assets', ['media_id' => $asset->uuid], studioApiHeaders($this->key))->assertCreated()->json('asset.file_url');
     $this->get($url, studioApiHeaders($this->key))->assertOk()->assertHeader('Content-Type', 'image/png');
     $this->getJson($url, studioApiHeaders($this->mcpKey(User::factory()->create())))->assertNotFound();
+    app('auth')->forgetGuards(); // sin el usuario que la petición anterior dejó resuelto en el guard de la API
     $this->withHeader('Authorization', '')->actingAs($this->user)->getJson($url)->assertUnauthorized();
 });
 
@@ -469,7 +479,7 @@ test('Studio MCP: create update read and kit use explicit token ownership and ab
 
 test('la biblioteca abre sin kit ni assets completos', function () {
     $this->actingAs($this->user)->getJson(route('studio.designs.index', $this->brand))
-        ->assertOk()->assertJsonMissingPath('kit')->assertJsonMissingPath('assets')->assertJsonStructure(['templateKit', 'fonts']);
+        ->assertOk()->assertJsonMissingPath('kit')->assertJsonMissingPath('assets')->assertJsonMissingPath('templateKit')->assertJsonStructure(['fonts']);
 });
 
 test('dos referencias entre mil recursos en editor API y MCP', function () {

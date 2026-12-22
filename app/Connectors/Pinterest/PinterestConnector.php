@@ -8,8 +8,8 @@ use App\Connectors\Data\RefreshResult;
 use App\Connectors\Exceptions\ConnectorException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Network;
+use App\Connectors\Support\OAuth2Tokens;
 use App\Models\SocialAccount;
-use Carbon\CarbonImmutable;
 
 /**
  * Conector de Pinterest (T-18, API v5): OAuth 2.0 con codigo (`/oauth/` + `POST /v5/oauth/token` con Basic). El acceso dura ~30 dias y el
@@ -66,13 +66,13 @@ class PinterestConnector implements OAuthConnector
         } catch (ReconnectRequiredException $e) {
             throw $e;
         } catch (ConnectorException) {
-            throw new ConnectorException('No se pudo leer el perfil de Pinterest. Vuelve a intentar la conexion en unos minutos.');
+            throw new ConnectorException('No se pudo leer el perfil de Pinterest. Vuelve a intentar la conexión en unos minutos.');
         }
 
         $username = isset($me['username']) ? (string) $me['username'] : null;
         $id = (string) ($me['id'] ?? $username ?? '');
         if ($id === '') {
-            throw new ConnectorException('Pinterest no devolvio el identificador de la cuenta.');
+            throw new ConnectorException('Pinterest no devolvió el identificador de la cuenta.');
         }
 
         $scopes = array_values(array_filter(preg_split('/[\s,]+/', (string) ($token['scope'] ?? '')) ?: [])) ?: (array) config('social.pinterest.scopes');
@@ -84,8 +84,8 @@ class PinterestConnector implements OAuthConnector
             username: $username,
             accessToken: $access,
             refreshToken: ! empty($token['refresh_token']) ? (string) $token['refresh_token'] : null,
-            tokenExpiresAt: $this->expiry($token['expires_in'] ?? null),
-            refreshExpiresAt: $this->expiry($token['refresh_token_expires_in'] ?? null),
+            tokenExpiresAt: OAuth2Tokens::expiresAt($token['expires_in'] ?? null),
+            refreshExpiresAt: OAuth2Tokens::expiresAt($token['refresh_token_expires_in'] ?? null),
             scopes: $scopes,
             meta: $this->boardsMeta($access),
         )];
@@ -103,7 +103,7 @@ class PinterestConnector implements OAuthConnector
     {
         $refresh = (string) $account->refresh_token;
         if ($refresh === '') {
-            throw new ReconnectRequiredException('La cuenta de Pinterest no tiene token de renovacion: reconecta la cuenta.');
+            throw new ReconnectRequiredException('La cuenta de Pinterest no tiene token de renovación: reconecta la cuenta.');
         }
 
         $data = $this->client->token(['grant_type' => 'refresh_token', 'refresh_token' => $refresh]);
@@ -111,8 +111,8 @@ class PinterestConnector implements OAuthConnector
         return new RefreshResult(
             accessToken: (string) $data['access_token'],
             refreshToken: ! empty($data['refresh_token']) ? (string) $data['refresh_token'] : null,
-            tokenExpiresAt: $this->expiry($data['expires_in'] ?? null) ?? $account->token_expires_at,
-            refreshExpiresAt: $this->expiry($data['refresh_token_expires_in'] ?? null),
+            tokenExpiresAt: OAuth2Tokens::expiresAt($data['expires_in'] ?? null) ?? $account->token_expires_at,
+            refreshExpiresAt: OAuth2Tokens::expiresAt($data['refresh_token_expires_in'] ?? null),
         );
     }
 
@@ -186,10 +186,5 @@ class PinterestConnector implements OAuthConnector
         }
 
         return ['boards' => array_values($boards), 'partial' => $partial];
-    }
-
-    private function expiry(mixed $seconds): ?CarbonImmutable
-    {
-        return is_numeric($seconds) && (int) $seconds > 0 ? CarbonImmutable::now()->addSeconds((int) $seconds) : null;
     }
 }

@@ -11,8 +11,8 @@ function mountPanel(client) {
     const compiled = compileScript(descriptor, { id: 'export-panel-regression' }).content
         .replace(/^import .*?;\r?$/gm, '').replace('export default', 'return');
     const visits = [], hooks = [], props = reactive({ active: true, format: 'mp4', designId: 7, prepare: async () => ({}) });
-    const factory = new Function('ref', 'watch', 'onBeforeUnmount', 'router', 'createStudioExportClient', 'createExportMonitor', 'ClientPagination', compiled);
-    const component = factory(ref, watch, fn => hooks.push(fn), { visit: url => visits.push(url) }, () => client, createExportMonitor, {});
+    const factory = new Function('ref', 'watch', 'onBeforeUnmount', 'router', 'createStudioExportClient', 'createExportMonitor', 'ClientPagination', 'ExportDownload', compiled);
+    const component = factory(ref, watch, fn => hooks.push(fn), { visit: url => visits.push(url) }, () => client, createExportMonitor, {}, {});
     const scope = effectScope();
     const state = scope.run(() => component.setup(props, { expose: () => {}, emit: () => {} }));
     return { props, state, visits, close() { for (const hook of hooks) hook(); scope.stop(); } };
@@ -56,10 +56,10 @@ test('guardar dos veces o reintentar un vínculo utiliza la misma exportación d
     const mocks = {
         ref, computed, watch, useId: () => 'test', nextTick, EXPORT_FORMATS: [], router: {}, route: String,
         exportDesign: async () => { renders.push(revision); return [{ blob: new Blob(['x']), extension: 'png', mime: 'image/png' }]; },
-        uploadStudioFile: async () => { uploads.push(revision); return { id: 'imagen' + revision }; },
-        studioRequest: async () => ({ export: { id: 'export' + revision } }),
+        uploadMedia: async () => { uploads.push(revision); return { id: 'imagen' + revision }; },
+        requestJson: async () => ({ export: { id: 'export' + revision } }),
         createStudioExportClient: () => ({ saveResources: async id => { saves.push(id); if (saves.length === 1) throw Error('Sin conexión'); } }),
-        exportFailure: error => ({ message: error.message }), StudioDialog: {}, NativeExportJobs: {},
+        exportFailure: error => ({ message: error.message }), DialogShell: {}, NativeExportJobs: {},
     };
     const component = new Function(...Object.keys(mocks), compiled)(...Object.values(mocks));
     const scope = effectScope();

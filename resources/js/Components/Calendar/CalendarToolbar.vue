@@ -3,6 +3,7 @@
 /** @import { NetworkOption } from '@/types/shell' */
 import ViewsMenu from '@/Components/Calendar/ViewsMenu.vue';
 import { onTabsKeydown } from '@/Composables/useTabs';
+import { POST_STATUSES } from '@/lib/postStatus';
 import { computed } from 'vue';
 
 const props = defineProps({
@@ -39,6 +40,12 @@ const setFilter = (key, event) => {
     if (input instanceof HTMLSelectElement || input instanceof HTMLInputElement) {
         go({ [key]: input.value || undefined });
     }
+};
+// La «×» del campo emite `search` (y en Chromium también Intro, a la vez que `keyup`): se navega solo si el texto cambia de verdad.
+/** @param {Event} event */
+const setSearch = (event) => {
+    const input = event.currentTarget;
+    if (input instanceof HTMLInputElement && input.value !== (props.filters.q ?? '')) setFilter('q', event);
 };
 </script>
 
@@ -114,12 +121,7 @@ const setFilter = (key, event) => {
                     @change="setFilter('status', $event)"
                 >
                     <option value="">Todos los estados</option>
-                    <option
-                        v-for="s in ['borrador', 'programada', 'publicando', 'procesando', 'publicada', 'fallida']"
-                        :key="s"
-                        :value="s"
-                        >{{ s }}</option
-                    >
+                    <option v-for="(label, value) in POST_STATUSES" :key="value" :value="value">{{ label }}</option>
                 </select>
                 <input
                     type="search"
@@ -127,7 +129,8 @@ const setFilter = (key, event) => {
                     placeholder="Buscar texto"
                     aria-label="Buscar texto"
                     class="field w-auto py-1.5"
-                    @keyup.enter="setFilter('q', $event)"
+                    @search="setSearch"
+                    @keyup.enter="setSearch"
                 />
                 <a :href="exportHref" class="btn-secondary" data-testid="export-posts">Exportar CSV</a>
             </template>

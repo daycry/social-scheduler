@@ -19,7 +19,7 @@ class ManageCompetitor extends SchedulerTool
     /** Las redes admitidas salen de las fuentes de competidores disponibles, no de una lista. */
     public function description(): string
     {
-        return 'Alta y baja de competidores de una marca (la comparativa la da compare_competitors). action: add (brand o brand_id, username publico de la cuenta, network '.app(CompetitorService::class)->networksHelp().'; consulta el perfil publico en la red y respeta el maximo de competidores por marca) o remove (competitor_id, el id que devuelve compare_competitors: deja de seguirlo y BORRA su historico, es IRREVERSIBLE desde aqui: exige confirm: true y la confirmacion humana explicita antes de llamarla). Ambas requieren competitors:write (posts:write no basta).';
+        return 'Alta y baja de competidores de una marca (la comparativa la da compare_competitors). action: add (brand o brand_id, username publico de la cuenta, network '.app(CompetitorService::class)->networksHelp().'; consulta el perfil público en la red y respeta el máximo de competidores por marca) o remove (competitor_id, el id que devuelve compare_competitors: deja de seguirlo y BORRA su histórico, es IRREVERSIBLE desde aquí: exige confirm: true y la confirmación humana explícita antes de llamarla). Ambas requieren competitors:write (posts:write no basta).';
     }
 
     protected function ability(): string
@@ -40,7 +40,7 @@ class ManageCompetitor extends SchedulerTool
             'username' => $schema->string()->description('add: @usuario, enlace del perfil o identificador de la cuenta publica'),
             'network' => $schema->string()->enum(array_map(fn ($n) => $n->value, app(CompetitorService::class)->networks()))->description('add: red del competidor (por defecto instagram)'),
             'competitor_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID del competidor. remove: id del competidor'),
-            'confirm' => $schema->boolean()->description('remove: debe ser true; la baja borra el historico del competidor'),
+            'confirm' => $schema->boolean()->description('remove: debe ser true; la baja borra el histórico del competidor'),
         ];
     }
 
@@ -54,7 +54,7 @@ class ManageCompetitor extends SchedulerTool
 
         if ($data['action'] === 'remove') {
             if ($request->get('confirm') !== true) {
-                throw new InvalidArgumentException('La baja de un competidor borra su historico y no se puede deshacer: confirm debe ser true tras la confirmacion humana. No se ha borrado nada.');
+                throw new InvalidArgumentException('La baja de un competidor borra su histórico y no se puede deshacer: confirm debe ser true tras la confirmación humana. No se ha borrado nada.');
             }
             /** @var Competitor $competitor */
             $competitor = $this->owned(Competitor::class, $user, $request->get('competitor_id'), 'competitor_id', 'Competidor', masculine: true);

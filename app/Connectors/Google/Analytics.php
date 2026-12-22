@@ -12,9 +12,7 @@ use App\Models\SocialAccount;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
 
 /**
  * Los informes diarios del canal y de los vídeos (reports.query) requieren yt-analytics.readonly y youtube.readonly.
@@ -223,27 +221,7 @@ class Analytics implements RangeInsightsReader
             throw new TransientPublishException('No se pudo contactar con YouTube (tiempo agotado o red).', 'red');
         }
 
-        return $this->parse($response);
-    }
-
-    /** @return array<string, mixed> */
-    private function parse(Response $response): array
-    {
-        if ($response->successful()) {
-            return $response->json() ?? [];
-        }
-
-        $reason = (string) ($response->json('error.errors.0.reason') ?? $response->json('error.status') ?? $response->status());
-        Log::warning('youtube.analytics_error', ['status' => $response->status(), 'reason' => $reason]);
-
-        // 401: el access token pudo caducar entre renovaciones; el refresco lo renueva (o escala a reconexion).
-        if ($response->serverError() || $response->status() === 401 || $response->status() === 429
-            || in_array($reason, ['quotaExceeded', 'rateLimitExceeded', 'userRateLimitExceeded', 'backendError'], true)) {
-            throw new TransientPublishException('YouTube no esta disponible temporalmente ('.$reason.').', 'youtube_no_disponible');
-        }
-
-        // 403 insufficient scope / API no habilitada, 400 metrica no admitida: "no disponible", no rompe el resto.
-        throw new PermanentPublishException('YouTube Analytics rechazo la consulta ('.$reason.').', $reason);
+        return $response->successful() ? ($response->json() ?? []) : throw YouTubeErrors::readingAnalytics($response);
     }
 
     private function num(mixed $v): int|float|null

@@ -9,17 +9,16 @@ use App\Connectors\Data\PublishResult;
 use App\Connectors\Exceptions\PermanentPublishException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Exceptions\TransientPublishException;
+use App\Connectors\Support\MediaFile;
 use App\Connectors\Support\StepBudget;
 use App\Enums\ContentType;
 use App\Models\SocialAccount;
 use App\Support\TextLength;
-use Illuminate\Support\Facades\Storage;
-use Throwable;
 
 /**
  * Publicacion en Mastodon (T-87): `POST /api/v2/media` por cada imagen (con su texto alternativo como `description`; un 202 se sondea con
  * `GET /api/v1/media/:id` dentro del presupuesto del paso) y `POST /api/v1/statuses` con `media_ids[]`, la visibilidad elegida (`public` por defecto) y una
- * `Idempotency-Key` determinista por destino e intento (la instancia la recuerda una hora: un reintento tras un timeout devuelve el estado ya creado en
+ * `Idempotency-Key` determinista por destino y contenido (la instancia la recuerda una hora: un reintento tras un timeout devuelve el estado ya creado en
  * lugar de duplicarlo). Los ids de las imagenes ya subidas se guardan en el progreso del destino para no subirlas otra vez al reintentar.
  *
  * Los limites son los de la instancia de ESA cuenta (`MastodonLimits`); si tienen mas de `limits_ttl_hours` se vuelven a leer antes de publicar.
@@ -70,8 +69,8 @@ class MastodonPublisher implements Publisher
     }
 
     /**
-     * Clave de idempotencia: la misma para todos los reintentos del MISMO contenido de un destino y de un intento de publicacion (`since` es el inicio de su
-     * ventana, fijo mientras dura) y distinta entre destinos. Lleva un hash del contenido (texto, visibilidad e imagenes con su alt): si se edita tras un
+     * Clave de idempotencia: la misma para todos los envios del MISMO contenido de un destino, tambien tras «Reintentar» (un destino se publica una sola vez,
+     * asi que la hora no forma parte de la clave), y distinta entre destinos. Lleva un hash del contenido (texto, visibilidad e imagenes con su alt): si se edita tras un
      * timeout ambiguo, la instancia (que recuerda la clave una hora) no devuelve el estado viejo y la edicion se publica; el coste es que, si el envio
      * anterior si llego a salir, queda tambien el estado antiguo en la instancia, visible para el usuario. Nunca contiene el token.
      */
@@ -83,7 +82,7 @@ class MastodonPublisher implements Publisher
             array_map(fn (PublishMedia $m) => [$m->id, trim((string) $m->alt)], $request->media),
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
-        return hash('sha256', 'mastodon-status|'.$request->targetId.'|'.($request->since?->getTimestamp() ?? 0).'|'.hash('sha256', (string) $content));
+        return hash('sha256', 'mastodon-status|'.$request->targetId.'|'.hash('sha256', (string) $content));
     }
 
     /**
@@ -173,14 +172,7 @@ class MastodonPublisher implements Publisher
             throw new PermanentPublishException('Una imagen pesa más de lo que admite tu instancia de Mastodon.', 'archivo_grande');
         }
 
-        try {
-            $bytes = (string) Storage::disk($media->disk)->get($media->path);
-        } catch (Throwable) {
-            throw new PermanentPublishException('No se pudo leer una de las imágenes.', 'media_ilegible');
-        }
-        if ($bytes === '') {
-            throw new PermanentPublishException('No se pudo leer una de las imágenes.', 'media_ilegible');
-        }
+        $bytes = MediaFile::bytes($media->disk, $media->path, 'No se pudo leer una de las imágenes.');
 
         $alt = trim((string) $media->alt);
         if ($limits['description_limit'] !== null) {

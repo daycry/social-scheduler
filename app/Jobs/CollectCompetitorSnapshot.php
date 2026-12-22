@@ -33,7 +33,7 @@ class CollectCompetitorSnapshot implements ShouldBeUnique, ShouldQueue
 
     public function __construct(public readonly int $competitorId, public readonly string $date)
     {
-        $this->onQueue((string) config('social.analytics.queue', 'metrics'));
+        $this->onQueue((string) config('queue.map.metrics'));
     }
 
     public function uniqueId(): string

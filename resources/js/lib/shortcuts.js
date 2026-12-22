@@ -38,10 +38,19 @@ const shortcuts = {
     ],
 };
 
-const editable = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"], [role="combobox"]:not(button)';
+const editable =
+    'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"], [role="combobox"]:not(button)';
 const modals = 'dialog[open], [aria-modal="true"]:not(dialog):not([hidden])';
 /** @type {Record<string, string>} */
-const keyNames = { Delete: 'Supr', Backspace: 'Retroceso', Escape: 'Esc', ArrowUp: '↑', ArrowLeft: '←', ArrowRight: '→', ArrowDown: '↓' };
+const keyNames = {
+    Delete: 'Supr',
+    Backspace: 'Retroceso',
+    Escape: 'Esc',
+    ArrowUp: '↑',
+    ArrowLeft: '←',
+    ArrowRight: '→',
+    ArrowDown: '↓',
+};
 
 /** @param {Document} [root] */
 export function hasOpenModal(root = document) {
@@ -65,18 +74,30 @@ function matches(event, binding, mac) {
  * @param {KeyboardEvent} event
  * @param {{ scope?: ShortcutScope, mac?: boolean, singleKeys?: boolean, modalOpen?: boolean, paletteOpen?: boolean, available?: (id: string) => boolean }} [options]
  */
-export function shortcutAction(event, {
-    scope = 'global', mac = isApplePlatform(), singleKeys = true, modalOpen = false, paletteOpen = false, available = () => true,
-} = {}) {
+export function shortcutAction(
+    event,
+    {
+        scope = 'global',
+        mac = isApplePlatform(),
+        singleKeys = true,
+        modalOpen = false,
+        paletteOpen = false,
+        available = () => true,
+    } = {},
+) {
     if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey) return undefined;
     if (scope === 'global' && paletteOpen) {
         return matches(event, searchBinding, mac) && available('search') ? 'search' : undefined;
     }
     if (modalOpen) return undefined;
     const blockedTargets = scope === 'global' ? `${editable}, canvas` : editable;
-    if (event.composedPath().some((node) => 'closest' in node && /** @type {Element} */ (node).closest(blockedTargets))) return undefined;
-    return shortcuts[scope].find((binding) =>
-        (scope !== 'global' || singleKeys || binding.modifier) && matches(event, binding, mac) && available(binding.id),
+    if (event.composedPath().some((node) => 'closest' in node && /** @type {Element} */ (node).closest(blockedTargets)))
+        return undefined;
+    return shortcuts[scope].find(
+        (binding) =>
+            (scope !== 'global' || singleKeys || binding.modifier) &&
+            matches(event, binding, mac) &&
+            available(binding.id),
     )?.id;
 }
 
@@ -88,12 +109,20 @@ function displayKeys(binding, mac) {
 
 /** @param {ShortcutScope} scope @param {{mac?: boolean, available?: (id: string) => boolean}} [options] */
 export function shortcutHelp(scope, { mac = isApplePlatform(), available = () => true } = {}) {
-    return shortcuts[scope].filter((binding) => available(binding.id)).map((binding) => ({
-        id: binding.id, keys: displayKeys(binding, mac), label: binding.label, single: scope === 'global' && !binding.modifier,
-    }));
+    return shortcuts[scope]
+        .filter((binding) => available(binding.id))
+        .map((binding) => ({
+            id: binding.id,
+            keys: displayKeys(binding, mac),
+            label: binding.label,
+            single: scope === 'global' && !binding.modifier,
+        }));
 }
 
 /** @param {boolean} mac */
 export function searchShortcut(mac) {
-    return { keys: displayKeys(searchBinding, mac), aria: `${mac ? 'Meta' : 'Control'}+${searchBinding.key.toUpperCase()}` };
+    return {
+        keys: displayKeys(searchBinding, mac),
+        aria: `${mac ? 'Meta' : 'Control'}+${searchBinding.key.toUpperCase()}`,
+    };
 }

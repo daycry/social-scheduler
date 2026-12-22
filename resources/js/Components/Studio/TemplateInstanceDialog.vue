@@ -1,30 +1,36 @@
 <script setup>
-import { ref, watch } from 'vue';
-import StudioDialog from './StudioDialog.vue';
+import { computed, ref, watch } from 'vue';
+import FormatPresetSelect from './FormatPresetSelect.vue';
+import ResizeModeSelect from './ResizeModeSelect.vue';
+import DialogShell from '@/Components/DialogShell.vue';
+import TemplateFields from './TemplateFields.vue';
 
 const props = defineProps({ modelValue: Boolean, template: Object, busy: Boolean, error: String });
 const emit = defineEmits(['update:modelValue', 'create']);
 const name = ref('');
 const fields = ref({});
 const applyKit = ref(false);
+const width = ref(0);
+const height = ref(0);
+const mode = ref('contain');
+const resized = computed(() => width.value !== props.template?.document.width || height.value !== props.template?.document.height);
 watch(() => [props.modelValue, props.template?.id], () => {
     if (!props.modelValue || !props.template) return;
     name.value = `${props.template.name.slice(0, 240)} — copia`;
     fields.value = Object.fromEntries((props.template.template_fields ?? []).map(key => [key, '']));
     applyKit.value = false;
+    width.value = props.template.document.width;
+    height.value = props.template.document.height;
+    mode.value = 'contain';
 }, { immediate: true });
 function create() {
     if (props.busy) return;
-    emit('create', { revision: props.template.revision, name: name.value.trim(), fields: { ...fields.value }, apply_brand_kit: applyKit.value });
+    emit('create', { revision: props.template.revision, name: name.value.trim(), fields: { ...fields.value }, apply_brand_kit: applyKit.value, ...(resized.value && { width: width.value, height: height.value, mode: mode.value }) });
 }
 </script>
 
 <template>
-    <StudioDialog
-        :model-value="modelValue"
-        title="Usar plantilla"
-        @update:model-value="value => { if (!busy) emit('update:modelValue', value); }"
-    >
+    <DialogShell :open="modelValue" title="Usar plantilla" :closeable="!busy" @close="emit('update:modelValue', false)">
         <form class="space-y-5" @submit.prevent="create">
             <p class="text-sm leading-relaxed text-foreground-subtle"
                 >Crea un diseño independiente a partir de
@@ -40,32 +46,19 @@ function create() {
                         required
                         autofocus
                 /></label>
-                <div
-                    v-if="template?.template_fields?.length"
-                    class="space-y-4 rounded-xl border border-accent-marker bg-accent-soft/60 p-4"
+                <TemplateFields
+                    v-model="fields"
+                    :names="template?.template_fields ?? []"
+                    title="Contenido de la plantilla"
+                />
+                <p
+                    v-if="template?.unrecognized_fields?.length"
+                    class="break-words rounded-xl bg-warning-soft p-3 text-sm text-warning-ink"
+                    >Estas llaves no son campos y saldrán tal cual: {{ template.unrecognized_fields.join(', ') }}.
+                    Corrígelas en «Editar plantilla».</p
                 >
-                    <div
-                        ><h3 class="text-sm font-semibold text-accent-strong">Contenido de la plantilla</h3
-                        ><p class="mt-1 text-xs leading-relaxed text-accent-strong"
-                            >Sustituye los campos por tu contenido. Puedes dejarlos vacíos; se conservan los espacios y
-                            saltos de línea.</p
-                        ></div
-                    >
-                    <label
-                        v-for="key in template.template_fields"
-                        :key="key"
-                        class="block break-words text-sm font-medium"
-                        >Campo
-                        {{ key
-                        }}<textarea
-                            v-model="fields[key]"
-                            :aria-label="`Campo ${key}`"
-                            class="field mt-1 min-w-0 font-normal"
-                            rows="2"
-                            maxlength="10000"
-                        />
-                    </label>
-                </div>
+                <FormatPresetSelect v-model:width="width" v-model:height="height" class="text-sm font-medium" />
+                <ResizeModeSelect v-if="resized" v-model="mode" />
                 <label class="flex items-start gap-3 text-sm"
                     ><input
                         v-model="applyKit"
@@ -93,5 +86,5 @@ function create() {
                 ></div
             >
         </form>
-    </StudioDialog>
+    </DialogShell>
 </template>

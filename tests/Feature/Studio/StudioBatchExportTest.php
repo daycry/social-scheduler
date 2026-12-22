@@ -131,6 +131,20 @@ test('an export whose library file was deleted is rendered again instead of reus
     expect($second['created'])->toBe(1)->and($second['reused'])->toBe(2);
 });
 
+test('an export whose download has expired is reused while its library file remains and does not renew the download', function () {
+    config(['studio.export.files_days' => 30]);
+    $first = $this->batch->start($this->user, $this->design, $this->request);
+    fakeBatchRenderer();
+    runRenders($first['exports']);
+    $this->travel(31)->days();
+
+    $second = $this->batch->start($this->user, $this->design, $this->request);
+
+    expect($second['created'])->toBe(0)->and($second['reused'])->toBe(3)
+        ->and($second['exports'][0])->download_url->toBeNull()->download_notice->toBe('La descarga ha caducado. El archivo sigue en Recursos.')
+        ->and(MediaAsset::ownedBy($this->user->id)->count())->toBe(3);
+});
+
 test('a different revision, mode, format or size is a different batch', function () {
     $this->batch->start($this->user, $this->design, $this->request);
     $this->batch->start($this->user, $this->design, ['mode' => 'contain'] + $this->request);

@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Social Scheduler API v1
   version: 1.0.0
-  description: "API v1 única de la aplicación (publicaciones, marcas, cuentas, media, buzón, informes, estadísticas, SmartLinks, sitios, diseños nativos por marca, IA, Canva y flujo de trabajo). Convenciones comunes: la marca va siempre en la ruta (`/brands/{brand}/…`), los recursos se identifican con UUID y los listados nuevos usan cursores opacos (`limit`, `cursor`, `has_more`, `next_cursor`), los errores son JSON (`message` y, en validación, `errors`) y el 429 va en castellano con `Retry-After`. Contrato de diseños nativos por marca, IA, Canva, publicaciones y flujo de trabajo (aprobaciones, series, lotes, colaboradores, publicación manual y reintento). UI y MCP usan los mismos servicios. Las exportaciones identifican una revisión concreta."
+  description: "API v1 única de la aplicación (publicaciones, marcas, cuentas, media, buzón, informes, estadísticas, SmartLinks, sitios, diseños nativos por marca, IA, Canva y flujo de trabajo). Convenciones comunes: la marca va siempre en la ruta (`/brands/{brand}/…`), los recursos se identifican con UUID y los listados nuevos usan cursores opacos (`limit`, `cursor`, `has_more`, `next_cursor`), los errores son JSON (`message` y, en validación, `errors`) y el 429 va en castellano con `Retry-After`. La cuenta de la clave debe tener el correo verificado: si no, cualquier operación responde 403 con el motivo en `message`. Contrato de diseños nativos por marca, IA, Canva, publicaciones y flujo de trabajo (aprobaciones, series, lotes, colaboradores, publicación manual y reintento). UI y MCP usan los mismos servicios. Las exportaciones identifican una revisión concreta."
 servers:
   - url: /api/v1
 security:
@@ -361,10 +361,19 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/CreateDesign' }
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/CreateDesign'
+                - $ref: '#/components/schemas/CreateDesignFromTemplate'
       responses:
         '201': { description: Diseño creado con revisión inicial, content: { application/json: { schema: { $ref: '#/components/schemas/Design' } } } }
         '422': { $ref: '#/components/responses/ValidationError' }
+  /design-templates:
+    get:
+      operationId: listStudioSystemTemplates
+      description: Catálogo completo de plantillas de sistema, igual para todas las marcas. Requiere designs:read.
+      responses:
+        '200': { description: Plantillas de sistema, content: { application/json: { schema: { type: object, required: [templates], properties: { templates: { type: array, items: { $ref: '#/components/schemas/SystemTemplate' } } } } } } }
   /designs/{design}:
     parameters:
       - $ref: '#/components/parameters/Design'
@@ -409,6 +418,12 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: Revisión desactualizada }
         '422': { $ref: '#/components/responses/ValidationError' }
+    delete:
+      operationId: releaseStudioTemplate
+      description: Requiere designs:write. La plantilla vuelve a ser un diseño con el mismo contenido. No crea revisión y repetirlo no hace nada.
+      responses:
+        '200': { description: Diseño que ya no es plantilla, content: { application/json: { schema: { $ref: '#/components/schemas/DesignResult' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
   /designs/{design}/instantiate:
     parameters:
       - $ref: '#/components/parameters/Design'
@@ -497,6 +512,21 @@ paths:
       responses:
         '200': { description: Diseño restaurado, content: { application/json: { schema: { $ref: '#/components/schemas/Design' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
+  /designs/{design}/permanent:
+    parameters:
+      - $ref: '#/components/parameters/Design'
+    delete:
+      operationId: deleteStudioDesignForever
+      description: Requiere designs:write. Elimina para siempre un diseño propio de la papelera, con sus revisiones, comentarios, enlaces, accesos (también los de las copias que hicieron sus invitados), miniatura y descargas, y cancela sus exportaciones en curso. Conserva los archivos de Recursos, las publicaciones y los lotes. No se puede deshacer.
+      responses:
+        '200':
+          description: Diseño eliminado
+          content:
+            application/json:
+              schema: { type: object, required: [deleted], properties: { deleted: { type: boolean, enum: [true] } } }
+        '403': { $ref: '#/components/responses/MissingAbility' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /brands/{brand}/design-folders:
     parameters:
       - $ref: '#/components/parameters/Brand'
@@ -624,6 +654,7 @@ paths:
         - { name: sort, in: query, schema: { type: string, enum: [recent, name] } }
         - { name: date_from, in: query, schema: { type: string, format: date } }
         - { name: date_to, in: query, schema: { type: string, format: date } }
+        - { name: 'ids[]', in: query, description: Solo estos archivos (hasta 50) dentro del listado pedido, schema: { type: array, maxItems: 50, items: { type: string, format: uuid } } }
         - { name: min_size, in: query, schema: { type: integer, minimum: 0 } }
         - { name: max_size, in: query, schema: { type: integer, minimum: 0 } }
         - { name: unused, in: query, schema: { type: integer, enum: [0, 1] } }
@@ -708,6 +739,125 @@ paths:
                 watermark: { type: boolean, nullable: true, description: 'Marca de agua del kit en PNG, JPEG y WebP. Omitido usa la marca de la marca; false la desactiva; true la fuerza y exige un logotipo configurado' }
       responses:
         '202': { description: Trabajo de render aceptado, content: { application/json: { schema: { $ref: '#/components/schemas/Export' } } } }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /brands/{brand}/studio/bulk:
+    parameters:
+      - $ref: '#/components/parameters/Brand'
+    get:
+      operationId: listStudioBulkRuns
+      summary: Lotes de una marca
+      description: designs:read. Del más reciente al más antiguo, 20 por página y sin sus filas.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Página de lotes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [runs, has_more, next_cursor, total]
+                properties:
+                  runs: { type: array, items: { $ref: '#/components/schemas/StudioBulkRun' } }
+                  has_more: { type: boolean }
+                  next_cursor: { type: string, nullable: true }
+                  total: { type: integer, minimum: 0 }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /studio/designs/{design}/bulk/preview:
+    parameters:
+      - $ref: '#/components/parameters/Design'
+    post:
+      operationId: previewStudioBulkRun
+      summary: Revisar un lote sin crear nada
+      description: designs:read. Con un cuerpo vacío devuelve los huecos del diseño y, si la credencial tiene brands:read, las cuentas; con source propone el mapeo que falte y señala los problemas y avisos de cada fila. Enviar publication exige brands:read. previews trae los tres primeros documentos ya resueltos. Un diseño con línea de tiempo responde 422.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StudioBulkInput' }
+      responses:
+        '200': { description: 'Huecos, mapeo, problemas y primeras filas resueltas', content: { application/json: { schema: { $ref: '#/components/schemas/StudioBulkPreview' } } } }
+        '403': { description: 'Falta designs:read, o brands:read si se envía publication' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /studio/designs/{design}/bulk:
+    parameters:
+      - $ref: '#/components/parameters/Design'
+    post:
+      operationId: createStudioBulkRun
+      summary: Crear un diseño por fila
+      description: designs:write; con publication, también posts:write. La cola crea los diseños en una carpeta nueva con el nombre del lote y, si se piden, sus borradores con fecha propuesta. Nunca programa ni publica. Las filas con problemas quedan failed con su motivo y no detienen a las demás.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/StudioBulkInput'
+                - type: object
+                  required: [request_key, source, mapping]
+                  properties:
+                    request_key: { type: string, maxLength: 120, description: 'Clave única de la petición (letras, números y . _ : -). Repetirla con el mismo contenido devuelve el mismo lote' }
+      responses:
+        '201': { description: Lote aceptado, content: { application/json: { schema: { $ref: '#/components/schemas/StudioBulkRunResponse' } } } }
+        '200': { description: Petición repetida; se devuelve el lote que ya existía, content: { application/json: { schema: { $ref: '#/components/schemas/StudioBulkRunResponse' } } } }
+        '403': { description: Falta designs:write o posts:write }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: El diseño ya no está en la revisión indicada o la clave se usó con otro contenido }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /studio/bulk/{run}:
+    parameters:
+      - { name: run, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getStudioBulkRun
+      summary: Estado de un lote y de cada fila
+      description: designs:read. Consúltalo hasta que status sea completed o cancelled.
+      responses:
+        '200': { description: Lote con sus filas, content: { application/json: { schema: { $ref: '#/components/schemas/StudioBulkRunResponse' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /studio/bulk/{run}/cancel:
+    parameters:
+      - { name: run, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: cancelStudioBulkRun
+      summary: Detener lo que falta de un lote
+      description: designs:write. Conserva los diseños y borradores ya creados. Repetirlo no cambia nada.
+      responses:
+        '200': { description: Lote cancelado, content: { application/json: { schema: { $ref: '#/components/schemas/StudioBulkRunResponse' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /studio/bulk/{run}/retry:
+    parameters:
+      - { name: run, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: retryStudioBulkRun
+      summary: Reintentar las filas que no terminaron
+      description: designs:write; si el lote crea borradores, también posts:write. Sin items reintenta todas las fallidas y canceladas. Una fila conserva el diseño, la exportación y el borrador que ya tuviera.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                items:
+                  type: array
+                  items:
+                    type: object
+                    required: [id]
+                    properties:
+                      id: { type: string, format: uuid }
+                      values:
+                        type: array
+                        description: Celdas corregidas
+                        items: { type: object, required: [column, value], properties: { column: { type: string }, value: { type: string } } }
+                      scheduled_at: { type: string, description: 'Fecha en la hora de la marca, AAAA-MM-DDTHH:MM' }
+      responses:
+        '200': { description: Filas de nuevo en cola, content: { application/json: { schema: { $ref: '#/components/schemas/StudioBulkRunResponse' } } } }
+        '403': { description: Falta designs:write o posts:write }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Alguna de esas filas ya se está creando o ya está lista }
         '422': { $ref: '#/components/responses/ValidationError' }
   /design-exports/{export}:
     parameters:
@@ -813,7 +963,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
     post:
       operationId: uploadStudioFont
-      description: Requiere designs:write. Parsea bytes TTF/OTF/WOFF/WOFF2 y normaliza WOFF2 privado; máximo 8 MiB de entrada y 32 MiB sfnt declarado. No acepta URL.
+      description: Requiere designs:write. Parsea bytes TTF/OTF/WOFF/WOFF2 y normaliza WOFF2 privado; máximo 8 MiB de entrada y 32 MiB sfnt declarado. No acepta URL. Hasta 20 subidas por minuto y usuario; el máximo de tipografías por marca y la cuota de almacenamiento devuelven 422.
       requestBody:
         required: true
         content:
@@ -828,6 +978,7 @@ paths:
       responses:
         '201': { description: Fuente validada y almacenada, content: { application/json: { schema: { $ref: '#/components/schemas/StudioFontResult' } } } }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
         '503': { description: Ejecutor tipográfico no disponible }
   /brands/{brand}/design-fonts/{font}:
     parameters:
@@ -853,6 +1004,7 @@ paths:
       operationId: downloadStudioFont
       responses:
         '200': { description: Bytes WOFF2 privados, content: { font/woff2: { schema: { type: string, format: binary } } } }
+        '304': { description: Sin cambios desde la copia indicada en If-None-Match }
         '404': { $ref: '#/components/responses/NotFound' }
   /brands/{brand}/design-fonts/{font}/archive:
     parameters:
@@ -1089,7 +1241,7 @@ paths:
       summary: Consultar los recursos y las carpetas de la marca
       tags:
         - Media
-      description: media:read. La primera página incluye folders (id, name, parent_id) y, en folder y unclassified, path y quota (used, limit en bytes). La carpeta omitida indica la raíz. Los ámbitos picker (imagen y vídeo) y studio (imagen, vídeo y audio) admiten folder_id. Una búsqueda o filtro activo abarca toda la marca e indica folder_id en los resultados. En picker, recent ordena por el vínculo más reciente.
+      description: media:read. La primera página incluye folders (id, name, parent_id, files) y, en folder y unclassified, path y quota (used, limit en bytes). La carpeta omitida indica la raíz. Los ámbitos folder, picker (imagen y vídeo) y studio (imagen, vídeo y audio) admiten folder_id. Con folder_id, la búsqueda y los filtros se limitan a esa carpeta. Sin él abarcan toda la marca y cada resultado indica su folder_id. recent ordena por la fecha en que el archivo se añadió a la marca.
       parameters:
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Cursor"
@@ -1116,12 +1268,13 @@ paths:
               - name
         - { name: date_from, in: query, description: Fecha inicial incluida (zona de la marca o UTC sin marca), schema: { type: string, format: date } }
         - { name: date_to, in: query, description: Fecha final incluida (zona de la marca o UTC sin marca), schema: { type: string, format: date } }
+        - { name: 'ids[]', in: query, description: Solo estos archivos (hasta 50) dentro del listado pedido, schema: { type: array, maxItems: 50, items: { type: string, format: uuid } } }
         - { name: min_size, in: query, description: Tamaño mínimo en bytes, schema: { type: integer, minimum: 0 } }
         - { name: max_size, in: query, description: Tamaño máximo en bytes, schema: { type: integer, minimum: 0 } }
         - {
             name: unused,
             in: query,
-            description: 'Sin usos en publicaciones, series, autolistas, diseños o historial, kits y exportaciones protegidas',
+            description: 'Sin usos en publicaciones, series, autolistas, plantillas, SmartLinks, sitios, imagen de marca, diseños o historial, kits y exportaciones protegidas',
             schema: { type: integer, enum: [0, 1] },
           }
         - {
@@ -1206,7 +1359,7 @@ paths:
         - { name: scope, in: query, schema: { type: string, enum: [folder, unclassified], default: folder } }
       operationId: resourceUses
       summary: Consultar dónde se usa un archivo
-      description: resources:uses. Devuelve el total y los primeros 50 usos visibles, ordenados por tipo y UUID. Incluye series, autolistas, marcas de agua pendientes e historial de diseños.
+      description: resources:uses. Devuelve el total y los primeros 50 usos visibles, ordenados por tipo y UUID. Incluye series, autolistas, plantillas, SmartLinks, sitios, imagen de marca, marcas de agua pendientes e historial de diseños. published y history informan, pero no impiden borrar el archivo.
       tags: [Media]
       responses:
         '200':
@@ -1225,11 +1378,13 @@ paths:
                       type: object
                       required: [type, id, brand_id, brand, name]
                       properties:
-                        type: { type: string, enum: [post, series, autolist, design, history, watermark, export, kit, brand] }
+                        type: { type: string, enum: [post, published, trash, series, autolist, template, smartlink, site, avatar, design, history, watermark, export, kit, brand] }
                         id: { type: string, format: uuid }
                         name: { type: string, maxLength: 120, nullable: true }
                         brand_id: { type: string, format: uuid }
                         brand: { type: string }
+                        status: { type: string, nullable: true, description: Estado de la publicación }
+                        date: { type: string, format: date-time, nullable: true, description: Fecha prevista de la publicación }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/MissingAbility' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1238,7 +1393,7 @@ paths:
     post:
       operationId: batchBrandResources
       summary: Operar sobre una selección ordenada de archivos
-      description: resources:batch. Hasta diez lotes de move, unlink o delete por minuto y propietario entre los tres canales. Compose queda fuera de ese cupo. Mover exige parent_id (null para raíz). Quitar comprueba usos locales. Borrar aplica las protecciones globales. Compose devuelve la dirección del borrador si todos los archivos son publicables.
+      description: resources:batch. Hasta treinta lotes de move, attach, unlink o delete por minuto y propietario entre los tres canales. Compose queda fuera de ese cupo. Mover y añadir (attach) exigen parent_id (null para raíz). attach añade archivos propios a los Recursos de la marca de la ruta, aunque ya estén en otra marca; el archivo sigue siendo uno. Quitar comprueba usos locales. Borrar aplica las protecciones globales y admite scope=unclassified para archivos sin clasificar. Un archivo que solo aparece en publicaciones ya publicadas se puede borrar. Compose devuelve la dirección del borrador si todos los archivos son publicables.
       tags: [Media]
       requestBody:
         required: true
@@ -1248,7 +1403,8 @@ paths:
               type: object
               required: [operation, media_ids]
               properties:
-                operation: { type: string, enum: [move, unlink, delete, compose] }
+                operation: { type: string, enum: [move, attach, unlink, delete, compose] }
+                scope: { type: string, enum: [folder, unclassified], default: folder, description: Solo con delete }
                 media_ids:
                   { type: array, uniqueItems: true, minItems: 1, maxItems: 50, items: { type: string, format: uuid } }
                 parent_id: { type: string, format: uuid, nullable: true }
@@ -1275,7 +1431,7 @@ paths:
       summary: Organizar carpetas y archivos
       tags:
         - Media
-      description: resources:write. folder_id o media_id identifica el origen. parent_id indica el destino (null para raíz). Borrar una carpeta ocupada exige confirmed y promueve el contenido directo. attach vincula un archivo sin clasificar y se puede reintentar con el mismo UUID. El nombre cambia en todas las marcas y publicaciones que usan este archivo.
+      description: resources:write. folder_id o media_id identifica el origen. parent_id indica el destino (null para raíz). Borrar una carpeta ocupada exige confirmed y promueve el contenido directo. attach añade un archivo propio a los Recursos de la marca de la ruta, aunque ya esté en otra marca, y se puede reintentar con el mismo UUID. El nombre cambia en todas las marcas y publicaciones que usan este archivo.
       requestBody:
         required: true
         content:
@@ -1485,12 +1641,13 @@ paths:
               - name
         - { name: date_from, in: query, description: Fecha inicial incluida (zona de la marca o UTC sin marca), schema: { type: string, format: date } }
         - { name: date_to, in: query, description: Fecha final incluida (zona de la marca o UTC sin marca), schema: { type: string, format: date } }
+        - { name: 'ids[]', in: query, description: Solo estos archivos (hasta 50) dentro del listado pedido, schema: { type: array, maxItems: 50, items: { type: string, format: uuid } } }
         - { name: min_size, in: query, description: Tamaño mínimo en bytes, schema: { type: integer, minimum: 0 } }
         - { name: max_size, in: query, description: Tamaño máximo en bytes, schema: { type: integer, minimum: 0 } }
         - {
             name: unused,
             in: query,
-            description: 'Sin usos en publicaciones, series, autolistas, diseños o historial, kits y exportaciones protegidas',
+            description: 'Sin usos en publicaciones, series, autolistas, plantillas, SmartLinks, sitios, imagen de marca, diseños o historial, kits y exportaciones protegidas',
             schema: { type: integer, enum: [0, 1] },
           }
         - {
@@ -1527,12 +1684,14 @@ paths:
     post:
       operationId: importMediaFromUrl
       tags: [Media]
-      description: "media:write. Importa media desde una URL pública http/https. Devuelve el asset en estado `pendiente`: la descarga ocurre en segundo plano; consulta `GET /media/{asset}`. Se rechazan direcciones internas y credenciales en la URL. Máximo 3 importaciones en curso."
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [url], properties: { url: { type: string, maxLength: 2048 } } } } } }
+      description: "media:write. Importa media desde una URL pública http/https. Devuelve el asset en estado `pendiente`: la descarga ocurre en segundo plano; consulta `GET /media/{asset}`. Se rechazan direcciones internas y credenciales en la URL. Máximo 3 importaciones en curso. Con `brand_id` queda en los Recursos de esa marca al terminar (en `folder_id`, o en la raíz) y exige además resources:write."
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [url], properties: { url: { type: string, maxLength: 2048 }, brand_id: { type: string, format: uuid, nullable: true, description: Marca propia en cuyos Recursos se guarda }, folder_id: { type: string, format: uuid, nullable: true, description: Carpeta de esa marca. Necesita brand_id } } } } } }
       responses:
         '202': { description: Importación en curso, content: { application/json: { schema: { type: object, required: [asset], properties: { asset: { $ref: '#/components/schemas/MediaAsset' } } } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/MissingAbility' }
+        '404': { description: La marca o la carpeta no existen o pertenecen a otro propietario. }
+        '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
   /media/{asset}:
@@ -1599,7 +1758,7 @@ paths:
         - $ref: '#/components/parameters/Cursor'
         - { name: network, in: query, schema: { type: string, enum: [instagram, facebook, threads, bluesky, youtube] } }
         - { name: status, in: query, schema: { type: string, enum: [open, closed] } }
-        - { name: label, in: query, schema: { type: string, maxLength: 50 } }
+        - { name: label, in: query, schema: { type: string, maxLength: 40 } }
         - { name: assigned, in: query, description: "none, me o el id de un usuario", schema: { type: string, maxLength: 20 } }
         - { name: unread, in: query, schema: { type: boolean } }
       responses:
@@ -1656,7 +1815,7 @@ paths:
     get:
       operationId: getReport
       tags: [Informes]
-      description: "reports:write. Estado del informe (pending, processing, ready, failed) y, si está listo, una URL firmada de descarga que NO exige sesión y caduca en unos minutos; vuelve a consultarlo para renovarla."
+      description: "reports:read. Estado del informe (pending, processing, ready, failed) y, si está listo, una URL firmada de descarga que NO exige sesión y caduca en unos minutos; vuelve a consultarlo para renovarla."
       responses:
         '200': { description: Informe, content: { application/json: { schema: { $ref: '#/components/schemas/Report' } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -1809,10 +1968,10 @@ paths:
     get: {"operationId": "getManualPostContent", "tags": ["Workflow"], "description": "posts:read. Contenido listo para copiar de los destinos manuales (`targets[].manual=true`): texto, media con su enlace de descarga y la red.", "responses": {"200": {"description": "Contenido manual", "content": {"application/json": {"schema": {"type": "object", "properties": {"post_id": {"type": "string", "format": "uuid"}, "targets": {"type": "array", "items": {"type": "object", "additionalProperties": true}}}, "required": ["post_id", "targets"]}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability posts:read"}, "404": {"$ref": "#/components/responses/NotFound"}}}
   /posts/{post}/targets/{target}/manual-published:
     parameters: [{"$ref": "#/components/parameters/Post"}, {"name": "target", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
-    post: {"operationId": "markManualTargetPublished", "tags": ["Workflow"], "description": "posts:write. Marca como publicado un destino manual que ya publicaste a mano. `url` es opcional y debe empezar por https://. Idempotente.", "requestBody": {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"url": {"type": "string", "format": "uri", "pattern": "^https://"}}, "additionalProperties": false}}}}, "responses": {"200": {"description": "Destino marcado", "content": {"application/json": {"schema": {"type": "object", "properties": {"post": {"$ref": "#/components/schemas/Post"}, "target": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "status": {"type": "string"}, "external_url": {"type": "string", "nullable": true}}}}}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability posts:write"}, "404": {"$ref": "#/components/responses/NotFound"}, "422": {"$ref": "#/components/responses/ValidationError"}, "409": {"description": "Conflicto o transición no permitida", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}}}
+    post: {"operationId": "markManualTargetPublished", "tags": ["Workflow"], "description": "posts:write. Marca como publicado un destino que ya está en la red: uno manual que publicaste a mano, o uno fallido cuyo envío no se pudo comprobar (`may_be_published`). `url` es opcional y debe empezar por https://. Idempotente.", "requestBody": {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"url": {"type": "string", "format": "uri", "pattern": "^https://"}}, "additionalProperties": false}}}}, "responses": {"200": {"description": "Destino marcado", "content": {"application/json": {"schema": {"type": "object", "properties": {"post": {"$ref": "#/components/schemas/Post"}, "target": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "status": {"type": "string"}, "external_url": {"type": "string", "nullable": true}}}}}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability posts:write"}, "404": {"$ref": "#/components/responses/NotFound"}, "422": {"$ref": "#/components/responses/ValidationError"}, "409": {"description": "Conflicto o transición no permitida", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}}}
   /posts/{post}/retry:
     parameters: [{"$ref": "#/components/parameters/Post"}]
-    post: {"operationId": "retryPost", "tags": ["Workflow"], "description": "posts:write. Reintenta los destinos con error de una publicación propia. Idempotente: lo que ya está en curso, programado o publicado no se toca, así que nunca publica dos veces.", "responses": {"200": {"description": "Reintento", "content": {"application/json": {"schema": {"type": "object", "properties": {"post": {"$ref": "#/components/schemas/Post"}, "retried": {"type": "integer", "minimum": 0}, "skipped": {"type": "integer", "minimum": 0}}}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability posts:write"}, "404": {"$ref": "#/components/responses/NotFound"}, "409": {"description": "Conflicto o transición no permitida", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}}}
+    post: {"operationId": "retryPost", "tags": ["Workflow"], "description": "posts:write. Reintenta los destinos con error de una publicación propia. Idempotente: lo que ya está en curso, programado o publicado no se toca, y un envío anterior dudoso se comprueba en la red antes de repetirlo. Si la red no deja comprobarlo, el destino falla con `may_be_published`; con `force` y `target_id` se publica igualmente, con riesgo de duplicarlo.", "requestBody": {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"target_id": {"type": "string", "format": "uuid", "nullable": true, "description": "Reintenta solo este destino. Obligatorio con force."}, "force": {"type": "boolean", "default": false}}}}}}, "responses": {"422": {"$ref": "#/components/responses/ValidationError"}, "200": {"description": "Reintento", "content": {"application/json": {"schema": {"type": "object", "properties": {"post": {"$ref": "#/components/schemas/Post"}, "retried": {"type": "integer", "minimum": 0}, "skipped": {"type": "integer", "minimum": 0}}}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability posts:write"}, "404": {"$ref": "#/components/responses/NotFound"}, "409": {"description": "Conflicto o transición no permitida", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}}}
   /series:
     get: {"operationId": "listPostSeries", "tags": ["Workflow"], "description": "posts:read. Series recurrentes del usuario (hasta 100).", "responses": {"200": {"description": "Series", "content": {"application/json": {"schema": {"type": "object", "properties": {"series": {"type": "array", "items": {"$ref": "#/components/schemas/PostSeries"}}}}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability posts:read"}}}
   /brands/{brand}/series:
@@ -1821,7 +1980,7 @@ paths:
   /series/{series}:
     parameters: [{"name": "series", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
     get: {"operationId": "getPostSeries", "tags": ["Workflow"], "description": "posts:read. Serie con hasta 60 ocurrencias.", "responses": {"200": {"description": "Serie", "content": {"application/json": {"schema": {"type": "object", "properties": {"series": {"$ref": "#/components/schemas/PostSeries"}}}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability posts:read"}, "404": {"$ref": "#/components/responses/NotFound"}}}
-    patch: {"operationId": "updatePostSeries", "tags": ["Workflow"], "description": "posts:write. Cambia las ocurrencias futuras sin editar; una serie cancelada responde 422.", "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PostSeriesInput"}}}}, "responses": {"200": {"description": "Serie actualizada", "content": {"application/json": {"schema": {"type": "object", "properties": {"series": {"$ref": "#/components/schemas/PostSeries"}}}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability posts:write"}, "404": {"$ref": "#/components/responses/NotFound"}, "422": {"$ref": "#/components/responses/ValidationError"}}}
+    patch: {"operationId": "updatePostSeries", "tags": ["Workflow"], "description": "posts:write. Cambia las ocurrencias futuras sin editar; una serie cancelada responde 422. Pasar `requires_approval` de true a false programa las pendientes y exige además posts:approve.", "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PostSeriesInput"}}}}, "responses": {"200": {"description": "Serie actualizada", "content": {"application/json": {"schema": {"type": "object", "properties": {"series": {"$ref": "#/components/schemas/PostSeries"}}}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability posts:write, o posts:approve al desactivar la aprobación"}, "404": {"$ref": "#/components/responses/NotFound"}, "422": {"$ref": "#/components/responses/ValidationError"}}}
     delete: {"operationId": "cancelPostSeries", "tags": ["Workflow"], "description": "posts:write. Cancela la serie y borra las ocurrencias futuras pendientes.", "responses": {"200": {"description": "Serie cancelada", "content": {"application/json": {"schema": {"type": "object", "properties": {"series": {"$ref": "#/components/schemas/PostSeries"}}}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability posts:write"}, "404": {"$ref": "#/components/responses/NotFound"}}}
   /series/{series}/recover:
     parameters: [{"name": "series", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
@@ -1871,7 +2030,7 @@ paths:
     post: {"operationId": "studioAiText", "tags": ["Studio AI"], "description": "designs:ai. IA de texto del estudio (asistente de la aplicación, no los proveedores de imagen). `copy` (brief, count) devuelve titulares y textos; `fill_template` (design_id, items) rellena una plantilla; `alt_text` (media_id) describe una imagen propia; `translate_captions` (language, cues) devuelve una PROPUESTA de traducción de hasta 100 subtítulos [{id, text}] (máximo 12000 caracteres; mismos ids y orden, sin guardar nada; los textos se envían al asistente sin correos, teléfonos ni enlaces). Sin el asistente activado responde 422. Propiedades desconocidas se rechazan.", "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"action": {"type": "string", "enum": ["copy", "fill_template", "alt_text", "translate_captions"]}, "language": {"type": "string", "minLength": 2, "maxLength": 40}, "cues": {"type": "array", "maxItems": 100, "items": {"type": "object", "properties": {"id": {"type": "string", "maxLength": 64}, "text": {"type": "string", "maxLength": 500}}, "required": ["id", "text"], "additionalProperties": false}}, "brief": {"type": "string"}, "count": {"type": "integer", "minimum": 1}, "design_id": {"type": "string", "format": "uuid"}, "items": {"type": "array", "items": {"type": "object", "additionalProperties": true}}, "media_id": {"type": "string", "format": "uuid"}}, "required": ["action"], "additionalProperties": false}}}}, "responses": {"200": {"description": "Resultado según la acción", "content": {"application/json": {"schema": {"type": "object", "properties": {"result": {"type": "object", "additionalProperties": true}}}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability designs:ai"}, "404": {"$ref": "#/components/responses/NotFound"}, "422": {"$ref": "#/components/responses/ValidationError"}, "429": {"description": "Cuota agotada"}}}
   /brands/{brand}/design-assets/{media}/file:
     parameters: [{"$ref": "#/components/parameters/Brand"}, {"$ref": "#/components/parameters/Media"}]
-    get: {"operationId": "getDesignAssetFile", "tags": ["Studio"], "description": "designs:read. Bytes de un recurso privado de la marca; admite `Range`.", "responses": {"200": {"description": "Fichero", "content": {"*/*": {"schema": {"type": "string", "format": "binary"}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability designs:read"}, "404": {"$ref": "#/components/responses/NotFound"}, "206": {"description": "Rango parcial"}}}
+    get: {"operationId": "getDesignAssetFile", "tags": ["Studio"], "description": "designs:read. Bytes de un recurso privado de la marca; admite `Range` y revalidación con `ETag`.", "responses": {"200": {"description": "Fichero", "content": {"*/*": {"schema": {"type": "string", "format": "binary"}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability designs:read"}, "404": {"$ref": "#/components/responses/NotFound"}, "206": {"description": "Rango parcial"}, "304": {"description": "Sin cambios desde la copia indicada en `If-None-Match`"}, "416": {"description": "Rango no válido"}}}
   /designs/{design}/shared/resources:
     parameters:
       - $ref: '#/components/parameters/Design'
@@ -1888,6 +2047,7 @@ paths:
         - { name: sort, in: query, schema: { type: string, enum: [recent, name] } }
         - { name: date_from, in: query, schema: { type: string, format: date } }
         - { name: date_to, in: query, schema: { type: string, format: date } }
+        - { name: 'ids[]', in: query, description: Solo estos archivos (hasta 50) dentro del listado pedido, schema: { type: array, maxItems: 50, items: { type: string, format: uuid } } }
         - { name: min_size, in: query, schema: { type: integer, minimum: 0 } }
         - { name: max_size, in: query, schema: { type: integer, minimum: 0 } }
         - { name: unused, in: query, schema: { type: integer, enum: [0, 1] } }
@@ -1910,10 +2070,10 @@ paths:
         '422': { $ref: '#/components/responses/ValidationError' }
   /designs/{design}/shared/assets/{media}:
     parameters: [{"$ref": "#/components/parameters/Design"}, {"$ref": "#/components/parameters/Media"}]
-    get: {"operationId": "getSharedDesignAsset", "tags": ["Studio collaboration"], "description": "designs:read. Recurso de un diseño compartido con el usuario; solo si el diseño lo usa. Admite `Range`.", "responses": {"200": {"description": "Fichero", "content": {"*/*": {"schema": {"type": "string", "format": "binary"}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability designs:read"}, "404": {"$ref": "#/components/responses/NotFound"}, "206": {"description": "Rango parcial"}}}
+    get: {"operationId": "getSharedDesignAsset", "tags": ["Studio collaboration"], "description": "designs:read. Recurso de un diseño compartido con el usuario; solo si el diseño lo usa. Admite `Range` y revalidación con `ETag`.", "responses": {"200": {"description": "Fichero", "content": {"*/*": {"schema": {"type": "string", "format": "binary"}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability designs:read"}, "404": {"$ref": "#/components/responses/NotFound"}, "206": {"description": "Rango parcial"}, "304": {"description": "Sin cambios desde la copia indicada en `If-None-Match`"}, "416": {"description": "Rango no válido"}}}
   /designs/{design}/shared/fonts/{font}:
     parameters: [{"$ref": "#/components/parameters/Design"}, {"name": "font", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
-    get: {"operationId": "getSharedDesignFont", "tags": ["Studio collaboration"], "description": "designs:read. Tipografía privada usada por un diseño compartido con el usuario.", "responses": {"200": {"description": "Fichero de fuente", "content": {"*/*": {"schema": {"type": "string", "format": "binary"}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability designs:read"}, "404": {"$ref": "#/components/responses/NotFound"}}}
+    get: {"operationId": "getSharedDesignFont", "tags": ["Studio collaboration"], "description": "designs:read. Tipografía privada usada por un diseño compartido con el usuario.", "responses": {"200": {"description": "Fichero de fuente", "content": {"*/*": {"schema": {"type": "string", "format": "binary"}}}}, "304": {"description": "Sin cambios desde la copia indicada en `If-None-Match`"}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability designs:read"}, "404": {"$ref": "#/components/responses/NotFound"}}}
   /designs/{design}/collab:
     parameters: [{"$ref": "#/components/parameters/Design"}]
     get: {"operationId": "getDesignCollaboration", "tags": ["Studio collaboration"], "description": "designs:read. Estado de colaboración: acceso del usuario, revisión y, solo para el propietario, comparticiones y enlaces; comentarios y versiones.", "responses": {"200": {"description": "Estado", "content": {"application/json": {"schema": {"type": "object", "properties": {"access": {"type": "object", "additionalProperties": true}, "revision": {"type": "integer"}, "shares": {"type": "array", "items": {"$ref": "#/components/schemas/DesignShare"}}, "links": {"type": "array", "items": {"$ref": "#/components/schemas/DesignLink"}}, "comments": {"type": "array", "items": {"$ref": "#/components/schemas/DesignComment"}}, "versions": {"type": "array", "items": {"type": "object", "additionalProperties": true}}}, "additionalProperties": true}}}}, "401": {"description": "Autenticación requerida"}, "403": {"description": "Falta la ability designs:read"}, "404": {"$ref": "#/components/responses/NotFound"}}}
@@ -2055,6 +2215,118 @@ components:
           required: [designs]
           properties:
             designs: { type: array, description: "Resúmenes sin documento", items: { type: object, additionalProperties: true } }
+    StudioBulkInput:
+      type: object
+      properties:
+        revision: { type: integer, minimum: 1, description: Revisión del diseño que se ha revisado; por defecto la actual }
+        name: { type: string, nullable: true, maxLength: 255, description: Nombre del lote y de su carpeta }
+        source:
+          type: object
+          description: Una tabla guardada (dataset_id) o las celdas (columns y rows). De 1 a 100 filas.
+          properties:
+            dataset_id: { type: string, format: uuid }
+            revision: { type: integer, minimum: 1 }
+            columns: { type: array, items: { type: string } }
+            rows: { type: array, items: { type: array, items: { type: string, nullable: true } } }
+        mapping:
+          type: object
+          required: [slots]
+          properties:
+            slots:
+              type: array
+              items: { type: object, required: [slot, column], properties: { slot: { type: string, description: key del hueco }, column: { type: string } } }
+            name_column: { type: string, nullable: true }
+        publication:
+          type: object
+          nullable: true
+          required: [targets]
+          properties:
+            targets:
+              type: array
+              minItems: 1
+              maxItems: 20
+              items:
+                type: object
+                required: [account_id]
+                properties:
+                  account_id: { type: string, format: uuid }
+                  content_type: { type: string, nullable: true }
+                  options: { type: object, nullable: true, properties: { pinterest_board_id: { type: string } } }
+            text_column: { type: string, nullable: true }
+            schedule:
+              type: object
+              nullable: true
+              required: [mode]
+              properties:
+                mode: { type: string, enum: [column, cadence, weekdays] }
+                column: { type: string }
+                start_date: { type: string, format: date }
+                time: { type: string, example: '10:30', description: Hora en la zona de la marca }
+                every_days: { type: integer, minimum: 1, maximum: 365 }
+                weekdays: { type: array, items: { type: integer, minimum: 1, maximum: 7 }, description: '1 lunes, 7 domingo' }
+        export: { type: boolean, default: true, description: false crea solo los diseños }
+        format: { type: string, nullable: true, enum: [png, jpeg, webp] }
+        quality: { type: number, nullable: true, minimum: 0.1, maximum: 1 }
+        watermark: { type: boolean, nullable: true, description: 'Añadir la marca de agua del kit a las imágenes; por defecto, si la marca la tiene activa' }
+    StudioBulkPreview:
+      type: object
+      properties:
+        design: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string }, revision: { type: integer }, pages: { type: integer } } }
+        slots: { type: array, items: { type: object, properties: { key: { type: string }, kind: { type: string }, label: { type: string }, page: { type: integer }, sample: { type: string, nullable: true } } } }
+        accounts: { type: array, items: { type: object }, description: Solo con brands:read }
+        columns: { type: array, items: { type: string } }
+        mapping: { type: object, nullable: true }
+        issues: { type: array, items: { type: object, properties: { field: { type: string }, message: { type: string } } } }
+        rows:
+          type: array
+          items:
+            type: object
+            properties:
+              position: { type: integer }
+              name: { type: string }
+              scheduled_at: { type: string, nullable: true }
+              problems: { type: array, items: { type: object, properties: { code: { type: string }, column: { type: string, nullable: true }, message: { type: string } } } }
+              warnings: { type: array, description: No impiden crear la fila, items: { type: object, properties: { code: { type: string, enum: [text_overflow] }, column: { type: string, nullable: true }, message: { type: string } } } }
+        summary: { type: object, nullable: true, properties: { total: { type: integer }, ready: { type: integer }, with_problems: { type: integer } } }
+        format: { type: string, nullable: true }
+        watermark: { type: object, properties: { available: { type: boolean, description: La marca tiene logotipo de marca de agua }, applied: { type: boolean, description: Se añadirá a las imágenes de este lote } } }
+        previews: { type: array, maxItems: 3, items: { type: object, properties: { position: { type: integer }, name: { type: string }, document: { type: object } } } }
+        assets: { type: array, items: { type: object } }
+    StudioBulkRunResponse:
+      type: object
+      required: [run]
+      properties:
+        run: { $ref: '#/components/schemas/StudioBulkRun' }
+    StudioBulkRun:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        brand_id: { type: string, format: uuid }
+        name: { type: string }
+        status: { type: string, enum: [pending, processing, completed, cancelled] }
+        design: { type: object, nullable: true, properties: { id: { type: string, format: uuid }, name: { type: string }, revision: { type: integer } } }
+        folder_id: { type: string, format: uuid, nullable: true }
+        with_posts: { type: boolean }
+        total: { type: integer }
+        counts: { type: object, additionalProperties: { type: integer } }
+        created_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time, nullable: true }
+        items:
+          type: array
+          description: Solo al consultar un lote
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              position: { type: integer }
+              name: { type: string }
+              status: { type: string, enum: [pending, exporting, ready, failed, cancelled] }
+              error: { type: string, nullable: true }
+              values: { type: array, description: En el orden de columns, items: { type: string, nullable: true } }
+              scheduled_at: { type: string, nullable: true }
+              design_id: { type: string, format: uuid, nullable: true }
+              export_id: { type: string, format: uuid, nullable: true }
+              post_id: { type: string, format: uuid, nullable: true }
     MediaAsset:
       type: object
       additionalProperties: true
@@ -2071,6 +2343,7 @@ components:
         status: { type: string, enum: [listo, pendiente, invalido] }
         error: { type: string, nullable: true }
         source: { type: string, nullable: true }
+        created_at: { type: string, format: date-time, nullable: true }
         bytes: { type: integer, nullable: true, description: "Progreso de una importación" }
         total: { type: integer, nullable: true }
     ResourceFolder:
@@ -2088,6 +2361,7 @@ components:
           type: string
           format: uuid
           nullable: true
+        files: { type: integer, minimum: 0, description: Archivos listos que hay directamente en la carpeta. Solo en el árbol. }
     MediaPage:
       allOf:
         - $ref: '#/components/schemas/CursorPage'
@@ -2694,6 +2968,34 @@ components:
           type: array
           maxItems: 64
           items: { $ref: '#/components/schemas/AudioTrack' }
+    DocumentTheme:
+      type: object
+      additionalProperties: false
+      required: [palette]
+      description: Paleta original de la plantilla. Se usa cuando el kit no define colores.
+      properties:
+        palette: { type: array, minItems: 4, maxItems: 4, items: { type: string }, description: 'Tinta, acento, papel y color secundario' }
+        darkPaper: { type: string, description: Papel oscuro de las plantillas que siempre son oscuras }
+    AppliedKit:
+      type: object
+      additionalProperties: false
+      required: [palette, roles, deduced]
+      description: Último kit de marca que recibió el diseño. Lo escribe apply-kit; consérvalo al editar para que reaplicar el mismo kit no cambie nada y los colores puestos a mano se mantengan con el siguiente.
+      properties:
+        palette: { type: array, minItems: 1, maxItems: 50, items: { type: string }, description: Colores del kit aplicado }
+        roles: { type: array, minItems: 4, maxItems: 4, items: { type: string }, description: 'Tinta, acento, papel y color secundario que tomó el diseño' }
+        deduced: { type: boolean, description: Es true si el diseño no tenía los colores de la marca y se dedujo la función de cada uno }
+    NodeTheme:
+      type: object
+      description: Papel de marca de cada color y de la fuente. La clave es la ruta del valor (fill, stroke, background, fill.stops.0.color, shadow.color) o font. Un papel solo se aplica mientras el valor actual coincide con value.
+      additionalProperties: { type: object }
+    KitResult:
+      type: object
+      required: [changed, kept_fonts]
+      description: Presente cuando la operación aplica el kit de marca.
+      properties:
+        changed: { type: boolean, description: Es false si el diseño ya tenía la identidad; en apply-kit no se crea una revisión }
+        kept_fonts: { type: integer, minimum: 0, description: Textos que conservan su fuente porque la de la marca no cabe }
     Document:
       type: object
       required: [schema_version, width, height, pages]
@@ -2702,6 +3004,8 @@ components:
         timeline: { $ref: '#/components/schemas/Timeline' }
         width: { type: integer, minimum: 40, maximum: 8000 }
         height: { type: integer, minimum: 40, maximum: 8000 }
+        theme: { $ref: '#/components/schemas/DocumentTheme' }
+        kit: { $ref: '#/components/schemas/AppliedKit' }
         pages:
           type: array
           minItems: 1
@@ -2714,6 +3018,7 @@ components:
               name: { type: string, maxLength: 255 }
               notes: { type: string, maxLength: 20000, description: 'Optional plain presenter notes; Unicode codepoints; whitespace and line endings preserved exactly.' }
               background: { oneOf: [{ type: string }, { type: object }] }
+              theme: { $ref: '#/components/schemas/NodeTheme' }
               duration: { type: number, minimum: 0.1, maximum: 3600 }
               transition: { $ref: '#/components/schemas/PageTransition' }
               elements:
@@ -2727,6 +3032,7 @@ components:
                     type: { type: string, enum: [text, rect, ellipse, triangle, line, path, image, video, group, chart] }
                     x: { type: number }
                     y: { type: number }
+                    theme: { $ref: '#/components/schemas/NodeTheme' }
                     timing: { $ref: '#/components/schemas/ElementTiming' }
                     playbackRate: { type: number, minimum: 0.25, maximum: 4 }
                     sourceOffset: { type: number, minimum: 0, maximum: 86400 }
@@ -2750,6 +3056,28 @@ components:
         document: { $ref: '#/components/schemas/Document' }
         folder_id: { type: string, format: uuid, nullable: true }
         is_template: { type: boolean }
+    CreateDesignFromTemplate:
+      type: object
+      required: [name, template]
+      properties:
+        name: { type: string, maxLength: 255 }
+        template: { type: string, description: 'Clave de GET /design-templates. El diseño nace con la identidad de la marca; no admite document' }
+        folder_id: { type: string, format: uuid, nullable: true }
+        is_template: { type: boolean }
+    SystemTemplate:
+      type: object
+      required: [key, name, family, category, description, format, width, height, pages, motion]
+      properties:
+        key: { type: string }
+        name: { type: string }
+        family: { type: string, description: Diseño al que pertenece; sus formatos comparten este valor }
+        category: { type: string }
+        description: { type: string }
+        format: { type: string }
+        width: { type: integer }
+        height: { type: integer }
+        pages: { type: integer, minimum: 1 }
+        motion: { type: boolean }
     UpdateDesign:
       allOf:
         - $ref: '#/components/schemas/CreateDesign'
@@ -2776,7 +3104,8 @@ components:
             id: { type: string, format: uuid }
             brand_id: { type: string, format: uuid }
             revision: { type: integer, minimum: 1 }
-            template_fields: { type: array, items: { type: string, pattern: '^[A-Za-z_][A-Za-z0-9_]{0,63}$' }, description: Campos ASCII únicos ordenados encontrados en textos anidados; no se incluyen en el listado ligero }
+            template_fields: { type: array, items: { type: string, pattern: '^[\p{L}_][\p{L}\p{M}\p{N}_]{0,63}$' }, description: 'Campos únicos ordenados de los textos y las celdas de tabla, incluidos los de grupos; no se incluyen en el listado ligero' }
+            unrecognized_fields: { type: array, items: { type: string }, description: 'Llaves dobles que no forman un campo válido, por ejemplo {{dos palabras}}; se quedan tal cual al usar la plantilla' }
             kit_reference: { type: object, nullable: true, description: Referencia de paleta/fuentes/logos al crear o aplicar el kit; no admite entradas del cliente }
             fonts: { type: array, items: { $ref: '#/components/schemas/StudioFont' }, description: "Tipografías privadas usadas por el documento, incluidas las archivadas; URLs Bearer en API y MCP" }
             assets:
@@ -2836,7 +3165,9 @@ components:
         media_ids: { type: array, nullable: true, items: { type: string, format: uuid } }
         options: { type: object, nullable: true }
         error: { type: string, nullable: true }
-        download_url: { type: string, nullable: true, description: URL firmada de descarga válida durante 10 minutos; null hasta disponer de artefacto listo }
+        download_url: { type: string, nullable: true, description: URL firmada de descarga válida durante 10 minutos; null hasta disponer de artefacto listo o si la descarga ha caducado }
+        download_expires_at: { type: string, format: date-time, nullable: true, description: Fecha hasta la que se puede descargar; null si no hay descarga o si no caduca (el archivo no se podría recuperar desde Recursos ni exportando de nuevo) }
+        download_notice: { type: string, nullable: true, description: Motivo por el que una exportación lista ya no se puede descargar y dónde obtener el archivo (en Recursos o exportando de nuevo); null si no ha caducado }
         progress: { $ref: '#/components/schemas/ExportProgress' }
         can_cancel: { type: boolean, description: Solo audiovisual pending/processing }
         can_retry: { type: boolean, description: Solo audiovisual failed/cancelled }
@@ -2896,7 +3227,7 @@ components:
         width: { type: integer, minimum: 40, maximum: 8000 }
         height: { type: integer, minimum: 40, maximum: 8000 }
         mode: { $ref: '#/components/schemas/ResizeMode' }
-      description: Solo plantillas. width y height se proporcionan juntas o se omiten. Copia independiente sin modificar plantilla; IDs nuevos, revisión inicial 1. Kit aplica slots de referencia al actual; si no hay referencias usa primera aparición de colores/fuentes. Logos solo reemplazan IDs que eran logos. Kit vacío solicitado devuelve 422.
+      description: Solo plantillas. width y height se proporcionan juntas o se omiten. Copia independiente sin modificar plantilla; IDs nuevos, revisión inicial 1. El kit se aplica según los papeles guardados en theme; en documentos sin ellos se sustituyen colores y fuentes y se corrigen el contraste y el ancho. Logos solo reemplazan IDs que eran logos. Kit vacío solicitado devuelve 422.
     ResizeDesign:
       type: object
       additionalProperties: false
@@ -2930,11 +3261,13 @@ components:
       required: [design]
       properties:
         design: { $ref: '#/components/schemas/Design' }
+        kit: { $ref: '#/components/schemas/KitResult' }
     DesignResults:
       type: object
       required: [designs]
       properties:
         designs: { type: array, minItems: 1, maxItems: 12, items: { $ref: '#/components/schemas/Design' } }
+        kit: { $ref: '#/components/schemas/KitResult' }
     StudioFont:
       type: object
       required: [id, brand_id, name, family, style, weight, format, mime, size, sha256, status, archived_at, file_url, css_family]
@@ -3043,7 +3376,7 @@ components:
         category_label_limit: { type: integer, minimum: 1, maximum: 80, default: 24 }
     PostTargetInput: {"type": "object", "properties": {"account_id": {"type": "string", "format": "uuid"}, "content_type": {"type": "string", "maxLength": 40}, "text": {"type": "string", "nullable": true, "maxLength": 70000, "description": "null u omitido = vinculado al texto común"}, "first_comment": {"type": "string", "nullable": true, "maxLength": 10000}, "manual": {"type": "boolean", "nullable": true, "description": "Destino que se publica a mano; el sistema avisa al vencer"}, "media": {"type": "array", "nullable": true, "maxItems": 35, "description": "Media propia del destino (targets[].media). null u omitido = hereda la común", "items": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "alt": {"type": "string", "nullable": true, "maxLength": 5000}, "cover_id": {"type": "string", "format": "uuid", "nullable": true}}, "required": ["id"], "additionalProperties": false}}, "options": {"type": "object", "additionalProperties": true, "description": "Opciones por red (YouTube, TikTok, Instagram, Facebook, LinkedIn, Pinterest...), validadas por PostRequest"}}, "required": ["account_id", "content_type"]}
     PostInput: {"type": "object", "properties": {"text": {"type": "string", "nullable": true, "maxLength": 70000}, "notes": {"type": "string", "nullable": true, "description": "Notas internas, nunca se publican"}, "scheduled_at": {"type": "string", "nullable": true, "maxLength": 40, "description": "Sin zona se interpreta en la zona de la marca"}, "campaign_id": {"type": "string", "format": "uuid", "nullable": true}, "schedule": {"type": "boolean"}, "requires_approval": {"type": "boolean", "nullable": true}, "publish_now": {"type": "boolean", "nullable": true}, "media": {"type": "array", "nullable": true, "maxItems": 35, "items": {"type": "string", "format": "uuid"}}, "targets": {"type": "array", "nullable": true, "maxItems": 40, "items": {"$ref": "#/components/schemas/PostTargetInput"}}}, "required": ["schedule"]}
-    Post: {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "brand_id": {"type": "string", "format": "uuid"}, "brand_name": {"type": "string", "nullable": true}, "text": {"type": "string", "nullable": true}, "notes": {"type": "string", "nullable": true}, "campaign_id": {"type": "string", "format": "uuid", "nullable": true}, "status": {"type": "string"}, "scheduled_at_utc": {"type": "string", "format": "date-time", "nullable": true}, "scheduled_at_local": {"type": "string", "nullable": true}, "timezone": {"type": "string"}, "approval_status": {"type": "string", "nullable": true}, "approval_comment": {"type": "string", "nullable": true}, "series_id": {"type": "string", "format": "uuid", "nullable": true}, "editable": {"type": "boolean"}, "media_ids": {"type": "array", "items": {"type": "string", "format": "uuid"}}, "targets": {"type": "array", "items": {"type": "object", "properties": {"account_id": {"type": "string", "format": "uuid"}, "target_id": {"type": "string", "format": "uuid"}, "network": {"type": "string"}, "content_type": {"type": "string"}, "text": {"type": "string", "nullable": true}, "effective_text": {"type": "string", "nullable": true}, "media": {"type": "array", "nullable": true, "items": {"type": "object", "additionalProperties": true}}, "effective_media": {"type": "array", "items": {"type": "object", "additionalProperties": true}}, "options": {"type": "object", "additionalProperties": true}, "status": {"type": "string"}, "error_message": {"type": "string", "nullable": true}, "external_url": {"type": "string", "nullable": true}, "manual": {"type": "boolean"}, "manual_pending": {"type": "boolean"}}, "additionalProperties": true}}}, "additionalProperties": true}
+    Post: {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "brand_id": {"type": "string", "format": "uuid"}, "brand_name": {"type": "string", "nullable": true}, "text": {"type": "string", "nullable": true}, "notes": {"type": "string", "nullable": true}, "campaign_id": {"type": "string", "format": "uuid", "nullable": true}, "status": {"type": "string"}, "scheduled_at_utc": {"type": "string", "format": "date-time", "nullable": true}, "scheduled_at_local": {"type": "string", "nullable": true}, "timezone": {"type": "string"}, "approval_status": {"type": "string", "nullable": true}, "approval_comment": {"type": "string", "nullable": true}, "series_id": {"type": "string", "format": "uuid", "nullable": true}, "editable": {"type": "boolean"}, "media_ids": {"type": "array", "items": {"type": "string", "format": "uuid"}}, "targets": {"type": "array", "items": {"type": "object", "properties": {"account_id": {"type": "string", "format": "uuid"}, "target_id": {"type": "string", "format": "uuid"}, "network": {"type": "string"}, "content_type": {"type": "string"}, "text": {"type": "string", "nullable": true}, "effective_text": {"type": "string", "nullable": true}, "media": {"type": "array", "nullable": true, "items": {"type": "object", "additionalProperties": true}}, "effective_media": {"type": "array", "items": {"type": "object", "additionalProperties": true}}, "options": {"type": "object", "additionalProperties": true}, "status": {"type": "string"}, "error_message": {"type": "string", "nullable": true}, "may_be_published": {"type": "boolean", "description": "Fallido, pero un envío anterior pudo llegar a la red."}, "external_url": {"type": "string", "nullable": true}, "manual": {"type": "boolean"}, "manual_pending": {"type": "boolean"}}, "additionalProperties": true}}}, "additionalProperties": true}
     PostApproval: {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "brand_id": {"type": "string", "format": "uuid"}, "brand_name": {"type": "string", "nullable": true}, "text": {"type": "string", "nullable": true}, "approval_status": {"type": "string", "nullable": true}, "approval_comment": {"type": "string", "nullable": true}, "content_signature": {"type": "string", "nullable": true, "description": "Versión del contenido; approve y reject deben enviarla"}, "requested_by": {"type": "string"}, "scheduled_at_local": {"type": "string", "nullable": true}, "networks": {"type": "array", "items": {"type": "string"}}}, "additionalProperties": true}
     PostApprovalResult: {"type": "object", "properties": {"post": {"$ref": "#/components/schemas/PostApproval"}}}
     PostBatchInput: {"type": "object", "properties": {"action": {"type": "string", "enum": ["schedule", "reschedule", "cancel", "delete", "approve", "reject"]}, "post_ids": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"type": "string", "format": "uuid"}}, "shift_days": {"type": "integer", "minimum": -365, "maximum": 365, "description": "reschedule"}, "shift_hours": {"type": "integer", "minimum": -8760, "maximum": 8760, "description": "reschedule"}, "comment": {"type": "string", "nullable": true, "maxLength": 2000, "description": "reject: obligatorio"}, "signatures": {"type": "object", "additionalProperties": {"type": "string"}, "description": "approve y reject: UUID de publicación => content_signature revisada"}, "idempotency_key": {"type": "string", "description": "Alternativa a la cabecera Idempotency-Key"}}, "required": ["action", "post_ids"], "additionalProperties": false}

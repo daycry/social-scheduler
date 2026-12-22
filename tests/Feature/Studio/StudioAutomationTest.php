@@ -31,6 +31,8 @@ beforeEach(function () {
     $this->user = User::factory()->create();
     $this->brand = Brand::factory()->for($this->user)->create();
     $this->actingAs($this->user);
+    // Un kit elegido por la marca: su orden vale como referencia, al contrario que el de la paleta de muestra.
+    app(StudioService::class)->updateKit($this->user, $this->brand, ['palette' => ['#7c3aed', '#111827', '#ffffff', '#f1f5f9']]);
     $this->source = app(StudioService::class)->create($this->user, $this->brand, ['name' => 'Original', 'document' => automationDocument()]);
     $this->url = '/studio/designs/'.$this->source->uuid;
 });
@@ -179,10 +181,10 @@ test('Studio automation: explicit empty kits and overflowing resized transforms 
 });
 
 test('Studio automation: ordinary duplicates preserve kit slot references across later kit changes', function () {
-    app(StudioService::class)->updateKit($this->user, $this->brand, ['palette' => ['#ff0000', '#00ff00', '#0000ff']]);
+    app(StudioService::class)->updateKit($this->user, $this->brand, ['palette' => ['#c00000', '#00ff00', '#ffffff']]);
     $copy = app(StudioService::class)->duplicate($this->user, $this->source);
     $result = $this->postJson('/studio/designs/'.$copy->uuid.'/apply-kit', ['revision' => 1])->assertOk()->json('design');
-    expect($result['document']['pages'][0]['elements'][0]['fill'])->toBe('#ff0000');
+    expect($result['document']['pages'][0]['elements'][0]['fill'])->toBe('#c00000');
 });
 
 test('Studio automation: only logo slots change assets while preserving their visual box', function () {
@@ -244,21 +246,23 @@ test('Studio automation review: undo restores the historical kit reference befor
     app(StudioService::class)->updateKit($this->user, $this->brand, ['palette' => ['#222222', '#111827', '#ffffff']]);
     $this->postJson($this->url.'/apply-kit', ['revision' => 1])->assertOk()->assertJsonPath('design.document.pages.0.elements.0.fill', '#222222');
     $this->patchJson($this->url, ['revision' => 2, 'name' => $original['name'], 'document' => $original['document'], 'kit_revision' => 1])
-        ->assertOk()->assertJsonPath('design.kit_reference.palette.0', '#7c3aed');
+        ->assertOk();
+    $this->getJson($this->url)->assertOk()->assertJsonPath('design.kit_reference.palette.0', '#7c3aed');
     app(StudioService::class)->updateKit($this->user, $this->brand, ['palette' => ['#333333', '#111827', '#ffffff']]);
     $this->postJson($this->url.'/apply-kit', ['revision' => 3])->assertOk()->assertJsonPath('design.document.pages.0.elements.0.fill', '#333333');
     $this->patchJson($this->url, ['revision' => 4, 'name' => $original['name'], 'document' => $original['document'], 'kit_revision' => 99999])->assertUnprocessable();
     expect($this->source->fresh()->revision)->toBe(4);
 });
 
-test('Studio automation review: fallback colors preserve the first canonical slot for equivalent hexadecimal colors', function () {
+test('Studio automation review: equivalent hexadecimal colors share the slot deduced for the design', function () {
     $document = automationDocument('Marca');
     $document['pages'][0]['elements'][0]['fill'] = ['type' => 'linear', 'angle' => 0, 'stops' => [['offset' => 0, 'color' => '#abc'], ['offset' => 1, 'color' => '#aabbcc']]];
     $this->source->forceFill(['document' => $document, 'kit_reference' => null])->save();
     app(StudioService::class)->updateKit($this->user, $this->brand, ['palette' => ['#000000', '#112233', '#445566']]);
     $this->postJson($this->url.'/apply-kit', ['revision' => 1])->assertOk()
-        ->assertJsonPath('design.document.pages.0.elements.0.fill.stops.0.color', '#112233')
-        ->assertJsonPath('design.document.pages.0.elements.0.fill.stops.1.color', '#112233');
+        ->assertJsonPath('design.document.pages.0.background', '#000000')
+        ->assertJsonPath('design.document.pages.0.elements.0.fill.stops.0.color', '#ffffff')
+        ->assertJsonPath('design.document.pages.0.elements.0.fill.stops.1.color', '#ffffff');
 });
 
 test('Studio automation review: substitution rejects excessive expansion before exhausting bounded process memory', function () {

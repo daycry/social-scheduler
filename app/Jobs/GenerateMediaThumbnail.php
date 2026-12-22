@@ -18,7 +18,7 @@ class GenerateMediaThumbnail implements ShouldBeUnique, ShouldQueue
 
     public function __construct(public readonly int $assetId)
     {
-        $this->onQueue('media');
+        $this->onQueue((string) config('queue.map.media'));
     }
 
     public function uniqueId(): string
@@ -37,7 +37,7 @@ class GenerateMediaThumbnail implements ShouldBeUnique, ShouldQueue
         } catch (Throwable $failure) {
             MediaAsset::ownedBy($asset->user_id)->whereKey($asset->id)->whereNull('thumbnail_etag')
                 ->toBase()->update(['thumbnail_failed_at' => now()]);
-            Log::warning('media.thumbnail_failed', ['media_id' => $this->assetId, 'exception' => $failure::class, 'code' => $failure->getCode()]);
+            Log::warning('media.thumbnail_failed', ['media_id' => $this->assetId, 'exception' => $failure::class, 'code' => $failure->getCode(), 'message' => mb_substr($failure->getMessage(), 0, 500)]);
         }
     }
 }

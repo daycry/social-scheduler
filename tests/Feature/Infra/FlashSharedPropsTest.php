@@ -6,6 +6,9 @@ use App\Models\User;
 use App\Services\Studio\StudioDocument;
 use Inertia\Testing\AssertableInertia as Assert;
 
+// Con la contraseña confirmada hace poco: pedirla se prueba en SensitiveAccessConfirmationTest.
+beforeEach(fn () => $this->withSession(['auth.password_confirmed_at' => time()]));
+
 it('shares only the public flash fields even on partial Inertia reloads', function () {
     $this->actingAs(User::factory()->create())
         ->withSession([

@@ -6,13 +6,20 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import EmptyState from '@/Components/EmptyState.vue';
 import BestTimeSuggestion from '@/Components/BestTimeSuggestion.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
-import PublishNowConfirm from '@/Components/Calendar/PublishNowConfirm.vue';
+import PublishNowConfirm from '@/Components/PublishNowConfirm.vue';
 import CalendarToolbar from '@/Components/Calendar/CalendarToolbar.vue';
 import CalendarFeedPanel from '@/Components/Calendar/CalendarFeedPanel.vue';
 import { useCalendarPublishNow } from '@/Composables/useCalendarPublishNow';
+import NetworkTag from '@/Components/Calendar/NetworkTag.vue';
+import PostBadge from '@/Components/Calendar/PostBadge.vue';
+import PostCard from '@/Components/Calendar/PostCard.vue';
+import PublishNowButton from '@/Components/Calendar/PublishNowButton.vue';
+import RescheduleField from '@/Components/Calendar/RescheduleField.vue';
 import BatchBar from '@/Components/Calendar/BatchBar.vue';
-import { workflowError, workflowRequest } from '@/Composables/useWorkflow';
+import { requestJson } from '@/lib/http';
 import { useNetworks } from '@/Composables/useNetworks';
+import { groupBy } from '@/lib/groupBy';
+import { itemDate, itemName } from '@/lib/postLabel';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 
@@ -79,12 +86,14 @@ const title = computed(() => {
         ? d.toLocaleDateString('es', { month: 'long', year: 'numeric', timeZone: 'UTC' })
         : rangeFormat.formatRange(new Date(`${props.from}T00:00:00Z`), new Date(`${props.to}T00:00:00Z`)).replace(/\./g, '');
 });
-/** @param {string} day @param {number | null} [hour] */
-const itemsAt = (day, hour = null) =>
-    props.items.filter((i) => i.local_date === day && (hour === null || Number(i.local_time.slice(0, 2)) === hour));
-
-/** Fechas señaladas de un día (no son publicaciones: no se arrastran ni se abren). @param {string} day */
-const marketingAt = (day) => props.marketing_dates.filter((d) => d.date === day);
+// Cada celda lee su grupo: las listas se recorren una vez por cambio de datos, no una por celda.
+/** @param {string} day @param {string} hour */
+const slot = (day, hour) => `${day} ${hour}`;
+const cells = computed(() =>
+    groupBy(props.items, (item) => (props.view === 'week' ? slot(item.local_date, item.local_time.slice(0, 2)) : item.local_date)),
+);
+// Fechas señaladas de cada día: no son publicaciones, así que no se arrastran ni se abren.
+const marketing = computed(() => groupBy(props.marketing_dates, (item) => item.date));
 const longDay = new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
 /** @param {string} iso */
 const longDayLabel = (iso) => longDay.format(new Date(`${iso}T00:00:00Z`));
@@ -106,18 +115,13 @@ const drop = (day, hour = null) => {
     const time = hour === null ? item.local_time : `${pad(hour)}:00`;
     reschedule(item, `${day}T${time}`);
 };
-/** @param {CalendarItem} item @param {string} value */
-const reschedule = (item, value) => {
-    if (!value || value === item.local_datetime) return;
-    router.patch(route('posts.reschedule', item.id), { scheduled_at: value }, { preserveScroll: true });
+/** @param {CalendarItem} item @param {string} value @param {() => void} [onFinish] */
+const reschedule = (item, value, onFinish) => {
+    if (value === item.local_datetime) return;
+    router.patch(route('posts.reschedule', item.id), { scheduled_at: value }, { preserveScroll: true, onFinish });
 };
 
 // ---------------------------------------------------------------- crear
-/** @param {CalendarItem} item @param {Event} event */
-const rescheduleFromInput = (item, event) => {
-    if (event.currentTarget instanceof HTMLInputElement) reschedule(item, event.currentTarget.value);
-};
-
 /** @type {ReturnType<typeof usePage<Pick<ShellPageProps, 'shell'>>>} */
 const page = usePage();
 const shellBrand = computed(() => page.props.shell?.currentBrand?.id ?? null);
@@ -130,16 +134,6 @@ const createAtBestTime = (value) => {
     if (createBrand.value) router.visit(route('brands.posts.create', { brand: createBrand.value, best_time: value.scheduled_at }));
 };
 
-// Etiqueta corta y color de la red desde el catalogo del servidor: texto oscurecido sobre un tinte claro del color de marca.
-/** @param {string} n */
-const networkOf = (n) => {
-    const c = catalog.color(n);
-
-    return {
-        short: catalog.shortLabel(n),
-        style: { backgroundColor: `color-mix(in srgb, ${c} 12%, rgb(var(--color-surface)))`, color: `color-mix(in srgb, ${c} 35%, rgb(var(--color-foreground-strong)))`, borderColor: `color-mix(in srgb, ${c} 35%, rgb(var(--color-control-border)))` },
-    };
-};
 /** @param {CalendarItem} item */
 const saveToLibrary = (item) =>
     router.post(route('library.store'), { post_id: item.id, name: (item.text || 'Mi plantilla').slice(0, 60) }, { preserveScroll: true });
@@ -149,12 +143,8 @@ const { confirming, opener, sending, askPublishNow, publishNow } = useCalendarPu
     getUndated: () => props.undated,
     getFlash: () => props.flash,
 });
-/** @param {CalendarItem} item */
-const dateLabel = (item) => (item.local_date ? `${item.local_date} ${item.local_time}` : 'Sin fecha');
 
 // ---------------------------------------------------------------- aprobación, manual, reintento y lotes (T-19)
-const APPROVAL = { pendiente: 'Pendiente de aprobación', aprobado: 'Aprobado', rechazado: 'Rechazado' };
-const APPROVAL_STYLE = { pendiente: 'bg-warning-soft text-warning-ink', aprobado: 'bg-success-soft text-success-ink', rechazado: 'bg-danger-soft text-danger-ink' };
 /** @type {import('vue').Ref<string[]>} */
 const selected = ref([]);
 const allRows = computed(() => [...props.items, ...props.undated]);
@@ -176,12 +166,15 @@ const retryNotice = ref('');
 const retry = async (item) => {
     if (retrying.value.has(item.id)) return;
     retrying.value = new Set(retrying.value).add(item.id);
-    /** @type {import('@/Composables/useWorkflow').WorkflowResult<{ retried: number }>} */
-    const result = await workflowRequest('POST', route('workflow.retry', item.id));
+    try {
+        const data = /** @type {{ retried: number }} */ (await requestJson('POST', route('workflow.retry', item.id)));
+        retryNotice.value = data.retried ? 'Reintento enviado.' : 'No había nada que reintentar: ya está en curso o publicada.';
+    } catch (failure) {
+        retryNotice.value = /** @type {Error} */ (failure).message;
+    }
     const next = new Set(retrying.value);
     next.delete(item.id);
     retrying.value = next;
-    retryNotice.value = result.ok ? (result.data?.retried ? 'Reintento enviado.' : 'No había nada que reintentar: ya está en curso o publicada.') : workflowError(result);
     router.reload({ only: ['items', 'undated', 'flash'] });
 };
 </script>
@@ -301,7 +294,7 @@ const retry = async (item) => {
                                 :class="d === today ? 'bg-accent-soft text-accent-strong' : 'text-foreground-muted'"
                                 >{{ weekdayLabel(d) }}
                                 <span
-                                    v-for="m in marketingAt(d)"
+                                    v-for="m in marketing.get(d)"
                                     :key="m.name"
                                     class="mt-1 block rounded border border-calendar-event-border bg-calendar-event-soft px-1 text-[11px] font-medium text-calendar-event-ink"
                                     data-testid="marketing-date"
@@ -320,73 +313,15 @@ const retry = async (item) => {
                                     @dragover.prevent
                                     @drop.prevent="drop(d, h)"
                                 >
-                                    <article
-                                        v-for="item in itemsAt(d, h)"
+                                    <PostCard
+                                        v-for="item in cells.get(slot(d, pad(h)))"
                                         :key="item.id"
-                                        :draggable="item.editable"
-                                        class="rounded border p-1 text-xs shadow-sm"
-                                        :class="item.editable ? 'cursor-move bg-surface' : 'bg-canvas'"
+                                        :item="item"
+                                        :sending="sending.has(item.id)"
                                         @dragstart="dragStart(item, $event)"
-                                    >
-                                        <Link :href="route('posts.edit', item.id)" class="block">
-                                            <span class="flex flex-wrap items-center gap-1">
-                                                <span class="text-foreground-muted">{{ item.local_time }}</span>
-                                                <span
-                                                    v-for="t in item.targets"
-                                                    :key="t.network + t.content_type + t.account_name"
-                                                    class="rounded border px-1"
-                                                    :style="networkOf(t.network).style"
-                                                    :title="`${t.network_label} · ${t.status_label}`"
-                                                    >{{ networkOf(t.network).short }}</span
-                                                >
-                                                <StatusBadge :status="item.status" :label="item.status_label" />
-                                                <span
-                                                    v-if="item.approval_status"
-                                                    class="rounded px-1 text-[11px] font-medium"
-                                                    :class="APPROVAL_STYLE[item.approval_status]"
-                                                    data-testid="approval-badge"
-                                                    >{{ APPROVAL[item.approval_status] }}</span
-                                                >
-                                                <span
-                                                    v-if="item.series_id"
-                                                    class="rounded bg-accent-soft px-1 text-[11px] font-medium text-accent-strong"
-                                                    data-testid="series-badge"
-                                                    >Serie</span
-                                                >
-                                                <span
-                                                    v-if="item.manual_pending"
-                                                    class="rounded bg-surface-hover px-1 text-[11px] text-foreground"
-                                                    data-testid="manual-badge"
-                                                    >Manual: toca publicar</span
-                                                >
-                                                <span
-                                                    v-if="item.has_notes"
-                                                    class="rounded bg-warning-soft px-1 text-[11px] text-warning-ink"
-                                                    data-testid="notes-indicator"
-                                                    title="Esta publicación tiene notas internas"
-                                                    ><span aria-hidden="true">📝 </span>Nota</span
-                                                >
-                                            </span>
-                                            <span
-                                                class="line-clamp-2 text-foreground"
-                                                >{{ item.text || 'Sin texto' }}</span
-                                            >
-                                        </Link>
-                                        <span
-                                            v-if="sending.has(item.id)"
-                                            role="status"
-                                            class="mt-0.5 block text-[11px] font-medium text-accent-strong"
-                                            >Enviando…</span
-                                        >
-                                        <button
-                                            v-else-if="item.can_publish_now"
-                                            type="button"
-                                            class="link mt-0.5 text-[11px]"
-                                            :aria-label="`Publicar ahora la publicación ${item.id}`"
-                                            @click="askPublishNow(item, $event)"
-                                            >Publicar ahora</button
-                                        >
-                                    </article>
+                                        @dragend="dragging = null"
+                                        @publish="askPublishNow(item, $event)"
+                                    />
                                 </div>
                             </template>
                         </div>
@@ -419,75 +354,22 @@ const retry = async (item) => {
                                     >{{ Number(d.slice(8)) }}</div
                                 >
                                 <p
-                                    v-for="m in marketingAt(d)"
+                                    v-for="m in marketing.get(d)"
                                     :key="m.name"
                                     class="rounded border border-calendar-event-border bg-calendar-event-soft px-1 text-[11px] font-medium text-calendar-event-ink"
                                     data-testid="marketing-date"
                                     ><span class="sr-only">Fecha señalada: </span>{{ m.name }}</p
                                 >
-                                <article
-                                    v-for="item in itemsAt(d)"
+                                <PostCard
+                                    v-for="item in cells.get(d)"
                                     :key="item.id"
-                                    :draggable="item.editable"
-                                    class="rounded border p-1 text-xs shadow-sm"
-                                    :class="item.editable ? 'cursor-move bg-surface' : 'bg-canvas'"
+                                    :item="item"
+                                    compact
+                                    :sending="sending.has(item.id)"
                                     @dragstart="dragStart(item, $event)"
-                                >
-                                    <Link :href="route('posts.edit', item.id)" class="block">
-                                        <span class="flex flex-wrap items-center gap-1">
-                                            <span class="text-foreground-subtle">{{ item.local_time }}</span>
-                                            <span
-                                                v-if="item.series_id"
-                                                class="rounded bg-accent-soft px-1 text-[11px] font-medium text-accent-strong"
-                                                data-testid="series-badge"
-                                                >Serie</span
-                                            >
-                                            <span
-                                                v-if="item.approval_status"
-                                                class="rounded px-1 text-[11px] font-medium"
-                                                :class="APPROVAL_STYLE[item.approval_status]"
-                                                data-testid="approval-badge"
-                                                >{{ APPROVAL[item.approval_status] }}</span
-                                            >
-                                            <span
-                                                v-if="item.manual_pending"
-                                                class="rounded bg-surface-hover px-1 text-[11px] text-foreground"
-                                                data-testid="manual-badge"
-                                                >Manual</span
-                                            >
-                                            <span
-                                                v-for="t in item.targets"
-                                                :key="t.network + t.content_type + t.account_name"
-                                                class="rounded border px-1"
-                                                :style="networkOf(t.network).style"
-                                                :title="`${t.network_label} · ${t.status_label}`"
-                                                >{{ networkOf(t.network).short }}</span
-                                            >
-                                            <span
-                                                v-if="item.has_notes"
-                                                class="rounded bg-warning-soft px-1 text-[11px] text-warning-ink"
-                                                data-testid="notes-indicator"
-                                                title="Esta publicación tiene notas internas"
-                                                ><span aria-hidden="true">📝 </span>Nota</span
-                                            >
-                                        </span>
-                                        <span class="line-clamp-1 text-foreground">{{ item.text || 'Sin texto' }}</span>
-                                    </Link>
-                                    <span
-                                        v-if="sending.has(item.id)"
-                                        role="status"
-                                        class="block text-[11px] font-medium text-accent-strong"
-                                        >Enviando…</span
-                                    >
-                                    <button
-                                        v-else-if="item.can_publish_now"
-                                        type="button"
-                                        class="link text-[11px]"
-                                        :aria-label="`Publicar ahora la publicación ${item.id}`"
-                                        @click="askPublishNow(item, $event)"
-                                        >Publicar ahora</button
-                                    >
-                                </article>
+                                    @dragend="dragging = null"
+                                    @publish="askPublishNow(item, $event)"
+                                />
                             </div>
                         </div>
                     </div>
@@ -538,21 +420,19 @@ const retry = async (item) => {
                                             type="checkbox"
                                             :value="item.id"
                                             class="h-4 w-4 rounded border-control-border text-accent"
-                                            :aria-label="`Seleccionar la publicación ${item.id}`"
+                                            :aria-label="`Seleccionar ${itemName(item)}`"
                                             :data-testid="`select-${item.id}`"
                                         />
                                     </td>
                                     <td class="whitespace-nowrap px-3 py-2">
                                         <template v-if="item.editable && item.local_datetime">
-                                            <input
-                                                type="datetime-local"
+                                            <RescheduleField
                                                 :value="item.local_datetime"
-                                                class="field w-auto py-1 text-xs"
-                                                :aria-label="`Fecha de la publicación ${item.id}`"
-                                                @change="rescheduleFromInput(item, $event)"
+                                                :label="`Fecha de ${itemName(item)}`"
+                                                @apply="(value, restore) => reschedule(item, value, restore)"
                                             />
                                         </template>
-                                        <template v-else>{{ dateLabel(item) }}</template>
+                                        <template v-else>{{ itemDate(item) }}</template>
                                         <div class="text-xs text-foreground-subtle">{{ item.brand_name }}</div>
                                     </td>
                                     <td class="max-w-xs px-3 py-2"
@@ -560,23 +440,15 @@ const retry = async (item) => {
                                             :href="route('posts.edit', item.id)"
                                             class="text-foreground-strong hover:underline"
                                             >{{ item.text || 'Sin texto' }}</Link
-                                        >&#32;<span
-                                            v-if="item.has_notes"
-                                            class="rounded bg-warning-soft px-1 text-[11px] text-warning-ink"
-                                            data-testid="notes-indicator"
-                                            title="Esta publicación tiene notas internas"
-                                            ><span aria-hidden="true">📝 </span>Nota</span
-                                        ></td
-                                    >
+                                        >&#32;<PostBadge v-if="item.has_notes" kind="notes"
+                                    /></td>
                                     <td class="px-3 py-2">
                                         <div class="flex flex-wrap gap-1">
-                                            <span
+                                            <NetworkTag
                                                 v-for="t in item.targets"
                                                 :key="t.network + t.content_type + t.account_name"
-                                                class="rounded border px-1 text-xs"
-                                                :style="networkOf(t.network).style"
-                                                >{{ t.network_label }}</span
-                                            >
+                                                :target="t"
+                                            />
                                         </div>
                                     </td>
                                     <td class="px-3 py-2">
@@ -584,19 +456,13 @@ const retry = async (item) => {
                                             v-if="item.approval_status || item.series_id"
                                             class="mb-1 flex flex-wrap gap-1"
                                         >
-                                            <span
+                                            <PostBadge
                                                 v-if="item.approval_status"
-                                                class="rounded px-1.5 py-0.5 text-[11px] font-medium"
-                                                :class="APPROVAL_STYLE[item.approval_status]"
-                                                data-testid="approval-badge"
-                                                >{{ APPROVAL[item.approval_status] }}</span
-                                            >
-                                            <span
-                                                v-if="item.series_id"
-                                                class="rounded bg-accent-soft px-1.5 py-0.5 text-[11px] font-medium text-accent-strong"
-                                                data-testid="series-badge"
-                                                >Serie</span
-                                            >
+                                                kind="approval"
+                                                :approval="item.approval_status"
+                                                roomy
+                                            />
+                                            <PostBadge v-if="item.series_id" kind="series" roomy />
                                         </div>
                                         <ul class="space-y-1">
                                             <li
@@ -604,14 +470,14 @@ const retry = async (item) => {
                                                 :key="t.network + t.content_type + t.account_name"
                                                 class="text-xs"
                                             >
-                                                <span class="font-medium">{{ networkOf(t.network).short }}</span>
+                                                <span class="font-medium">{{ catalog.shortLabel(t.network) }}</span>
                                                 <StatusBadge class="ml-1" :status="t.status" :label="t.status_label" />
-                                                <span
+                                                <PostBadge
                                                     v-if="t.manual"
-                                                    class="ml-1 rounded bg-surface-hover px-1 text-[11px] text-foreground"
-                                                    data-testid="manual-badge"
-                                                    >{{ t.manual_pending ? 'Manual: toca publicar' : 'Manual' }}</span
-                                                >
+                                                    kind="manual"
+                                                    :due="t.manual_pending"
+                                                    class="ml-1"
+                                                />
                                                 <a
                                                     v-if="t.external_url"
                                                     :href="t.external_url"
@@ -642,26 +508,19 @@ const retry = async (item) => {
                                             class="link"
                                             >{{ item.editable ? 'Editar' : 'Ver' }}</Link
                                         >
-                                        <span
-                                            v-if="sending.has(item.id)"
-                                            role="status"
-                                            class="ms-3 text-xs font-medium text-accent-strong"
-                                            >Enviando…</span
-                                        >
-                                        <button
-                                            v-else-if="item.can_publish_now"
-                                            type="button"
-                                            class="link ms-3"
-                                            :aria-label="`Publicar ahora la publicación ${item.id}`"
-                                            @click="askPublishNow(item, $event)"
-                                            >Publicar ahora</button
-                                        >
+                                        <PublishNowButton
+                                            v-if="sending.has(item.id) || item.can_publish_now"
+                                            class="ms-3"
+                                            :name="itemName(item)"
+                                            :sending="sending.has(item.id)"
+                                            @publish="askPublishNow(item, $event)"
+                                        />
                                         <button
                                             v-if="item.can_retry"
                                             type="button"
                                             class="link ms-3"
                                             :disabled="retrying.has(item.id)"
-                                            :aria-label="`Reintentar la publicación ${item.id}`"
+                                            :aria-label="`Reintentar ${itemName(item)}`"
                                             data-testid="retry"
                                             @click="retry(item)"
                                             >Reintentar</button
@@ -676,14 +535,14 @@ const retry = async (item) => {
                                             v-if="item.has_manual"
                                             :href="route('posts.manual.show', item.id)"
                                             class="link ms-3"
-                                            :aria-label="`Abrir el aviso manual de la publicación ${item.id}`"
+                                            :aria-label="`Aviso manual de ${itemName(item)}`"
                                             data-testid="manual-link"
                                             >Aviso manual</Link
                                         >
                                         <button
                                             type="button"
                                             class="link ms-3"
-                                            :aria-label="`Guardar la publicación ${item.id} como plantilla`"
+                                            :aria-label="`Guardar como plantilla ${itemName(item)}`"
                                             @click="saveToLibrary(item)"
                                             >Guardar como plantilla</button
                                         >
@@ -697,9 +556,10 @@ const retry = async (item) => {
         </div>
         <PublishNowConfirm
             v-if="confirming"
-            :item="confirming"
+            :text="confirming.text"
+            :networks="confirming.targets.map((t) => t.network_label)"
             :opener="opener"
-            @confirm="publishNow"
+            @confirm="publishNow(confirming)"
             @cancel="confirming = null"
         />
     </AuthenticatedLayout>

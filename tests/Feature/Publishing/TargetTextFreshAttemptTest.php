@@ -30,7 +30,7 @@ function tfPost(string $template, ?string $own): Post
 {
     $post = test()->service->create(test()->user, test()->brand, tfData($template, $own));
     // Intento ambiguo previo: sin esto no habria nada que reconciliar.
-    $post->targets->first()->forceFill(['attempts' => 1, 'error_code' => 'transitorio'])->save();
+    $post->targets->first()->forceFill(['attempts' => 1, 'error_code' => 'transitorio', 'delivery_uncertain' => true])->save();
 
     return $post->fresh();
 }

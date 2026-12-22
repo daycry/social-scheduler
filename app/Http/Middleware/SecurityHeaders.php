@@ -57,8 +57,8 @@ final class SecurityHeaders
         $response->headers->set($header, implode('; ', [
             "default-src 'self'",
             "script-src 'self' 'nonce-{$nonce}' https://accounts.google.com/gsi/client https://apis.google.com",
-            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-            "font-src 'self' data: https://fonts.gstatic.com",
+            "style-src 'self' 'unsafe-inline'",
+            "font-src 'self' data:",
             "img-src 'self' https: data: blob:",
             "media-src 'self' https: blob:",
             "connect-src 'self' https:",

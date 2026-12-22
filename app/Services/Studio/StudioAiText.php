@@ -66,7 +66,7 @@ class StudioAiText
         if (! $design->is_template) {
             throw ValidationException::withMessages(['design' => ['Selecciona una plantilla guardada.']]);
         }
-        $fields = StudioAutomation::fields((array) $design->document);
+        $fields = StudioTemplateFields::names((array) $design->document);
         if ($fields === []) {
             throw ValidationException::withMessages(['design' => ['Esta plantilla no tiene campos {{campo}} que rellenar.']]);
         }

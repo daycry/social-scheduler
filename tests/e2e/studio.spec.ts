@@ -109,7 +109,7 @@ test.describe('Editor del Estudio', { tag: '@responsive' }, () => {
             await page.reload();
             await page.getByRole('button', { name: 'Usar en publicación', exact: true }).click();
             await expect(page).toHaveURL(/\/posts\/[a-f0-9-]{36}\/edit$/);
-            await expect(page.getByRole('button', { name: 'Quitar', exact: true })).toHaveCount(1);
+            await expect(page.getByRole('button', { name: 'Quitar el archivo 1', exact: true })).toHaveCount(1);
             await expect(page.locator('aside img')).toBeVisible();
         } finally {
             cleanComposerBrands(user.email);
@@ -120,7 +120,7 @@ test.describe('Editor del Estudio', { tag: '@responsive' }, () => {
 
 const studioDialogNames = [
     'ExportDialog', 'PresentationDialog', 'StudioChartsDialog', 'StudioCollabPanel',
-    'StudioDatasetsDialog', 'StudioDialog', 'StudioFontsDialog', 'VariantsDialog',
+    'StudioDatasetsDialog', 'StudioFontsDialog', 'VariantsDialog',
 ];
 
 async function loadedResources(page: Page) {
@@ -308,7 +308,7 @@ test('Studio: folders are renamed, designs move between them and deleting a fold
         await expect(folders).toBeHidden();
 
         // Mover el diseño a la carpeta renombrada y verlo al filtrar por ella.
-        await page.locator('summary[aria-label^="Opciones de"]').click();
+        await page.getByRole('button', { name: /^Opciones de / }).click();
         await page.getByTestId('design-move').click();
         const move = page.getByRole('dialog', { name: 'Mover a carpeta' });
         await move.getByTestId('move-target').selectOption({ label: 'Campañas' });

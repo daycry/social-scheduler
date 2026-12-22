@@ -1,81 +1,48 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
+import PopoverPanel from '@/Components/PopoverPanel.vue';
 import { EMOJI_CATEGORIES, searchEmojis } from '@/Components/Composer/emojiData';
 
 /**
  * Selector de emoji propio: lista curada por categorías con buscador. Se abre desde un botón de la barra del editor
- * (`open` + `@close`); al cerrarse con Escape o al elegir, el foco vuelve al botón que lo abrió (`returnFocusTo`).
+ * (`open` + `@close`), al que vuelve el foco al cerrarse (`trigger`).
  * Los emojis son texto plano (se insertan con `@pick`); nada se pinta como HTML.
  */
 const props = defineProps({
     open: { type: Boolean, default: false },
-    returnFocusTo: { type: Object, default: null },
+    trigger: { type: Object, default: null },
 });
 const emit = defineEmits(['pick', 'close']);
 
 const query = ref('');
 const category = ref(EMOJI_CATEGORIES[0].id);
-const searchInput = ref(null);
-const root = ref(null);
 
 const results = computed(() => (query.value.trim() ? searchEmojis(query.value) : null));
 const current = computed(() => EMOJI_CATEGORIES.find((c) => c.id === category.value) ?? EMOJI_CATEGORIES[0]);
 const visible = computed(() => results.value ?? current.value.items.map(([char, name]) => ({ char, name })));
 
-watch(() => props.open, async (isOpen) => {
-    if (isOpen) {
-        query.value = '';
-        await nextTick();
-        searchInput.value?.focus();
-    }
+watch(() => props.open, (isOpen) => {
+    if (isOpen) query.value = '';
 });
 
-const close = () => {
-    emit('close');
-    nextTick(() => props.returnFocusTo?.focus?.());
-};
 const pick = (char) => {
     emit('pick', char);
-    close();
-};
-const onKeydown = (e) => {
-    if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        close();
-    }
-};
-// Atrapa el foco dentro del selector mientras está abierto.
-const onTab = (e) => {
-    const focusable = [...root.value.querySelectorAll('button, input')].filter((el) => !el.disabled);
-    if (!focusable.length) return;
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-    }
+    emit('close');
 };
 </script>
 
 <template>
-    <div
-        v-if="open"
-        ref="root"
-        role="dialog"
-        aria-label="Selector de emoji"
-        class="absolute inset-x-0 top-full z-30 mt-1 sm:inset-x-auto sm:left-0 sm:w-[22rem] sm:max-w-[calc(100vw-1.5rem)] rounded-lg border border-border bg-surface p-3 shadow-lg"
+    <PopoverPanel
+        :open="open"
+        :trigger="trigger"
+        label="Selector de emoji"
+        class="inset-x-0 top-full sm:inset-x-auto sm:left-0 sm:w-[22rem] sm:max-w-[calc(100vw-1.5rem)]"
         data-testid="emoji-picker"
-        @keydown="onKeydown"
-        @keydown.tab="onTab"
+        @close="emit('close')"
     >
         <label class="block text-xs font-medium text-foreground-muted" for="emoji-search">Buscar emoji</label>
         <input
             id="emoji-search"
-            ref="searchInput"
             v-model="query"
             type="search"
             autocomplete="off"
@@ -121,5 +88,5 @@ const onTab = (e) => {
             <kbd class="rounded border border-control-border px-1">Win</kbd> +
             <kbd class="rounded border border-control-border px-1">.</kbd>
         </p>
-    </div>
+    </PopoverPanel>
 </template>

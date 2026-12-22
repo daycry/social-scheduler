@@ -7,6 +7,7 @@ use App\Models\MediaAsset;
 use App\Models\Studio\Design;
 use App\Models\User;
 use App\Services\Media\ResourceLibrary;
+use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -52,19 +53,19 @@ class StudioSharedFiles
         return $this->assets->ownedByUuid($owner, $this->brand($owner, $design), $uuid);
     }
 
-    public function asset(User $owner, Design $design, string $role, string $media, ?string $range): StreamedResponse
+    public function asset(User $owner, Design $design, string $role, string $media, Request $request): StreamedResponse
     {
         abort_unless(in_array($role, ['owner', 'editor'], true) || in_array($media, StudioCollab::assetIds($design->document), true), 404);
 
-        return $this->assets->file($owner, $this->brand($owner, $design), $media, $range);
+        return $this->assets->file($owner, $this->brand($owner, $design), $media, $request);
     }
 
-    public function font(User $owner, Design $design, string $role, string $font): StreamedResponse
+    public function font(User $owner, Design $design, string $role, string $font, Request $request): StreamedResponse
     {
         $brand = $this->brand($owner, $design);
         abort_unless($role === 'editor' || in_array($font, $this->fonts->resolvedIdsFromDocument($owner->id, $brand->id, $design->document), true), 404);
 
-        return $this->fonts->file($owner, $brand, $font);
+        return $this->fonts->file($owner, $brand, $font, $request);
     }
 
     /**

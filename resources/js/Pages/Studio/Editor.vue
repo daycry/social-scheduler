@@ -3,8 +3,8 @@ import { providePickerUploads } from '@/Composables/useResourceUploads';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import Icon from '@/Components/Icon.vue';
 import ResourceBrowser from '@/Pages/Resources/ResourceBrowser.vue';
+import DialogShell from '@/Components/DialogShell.vue';
 import FlashBanner from '@/Components/FlashBanner.vue';
 import EditorToolbar from '@/Components/Studio/EditorToolbar.vue';
 import Inspector from '@/Components/Studio/Inspector.vue';
@@ -12,9 +12,11 @@ import LayerPanel from '@/Components/Studio/LayerPanel.vue';
 import StudioImageJob from '@/Components/Studio/StudioImageJob.vue';
 import StudioAiPanel from '@/Components/Studio/StudioAiPanel.vue';
 import TimelinePanel from '@/Components/Studio/TimelinePanel.vue';
+import '@/Studio/font-library-assets';
 import { blankDocument, cloneDocument, duplicatePage, findPage, validateDocument } from '@/Studio/document';
 import { useStudioHistory } from '@/Studio/composables/useStudioHistory';
-import { studioRequest } from '@/Studio/api';
+import { requestJson } from '@/lib/http';
+import { commentPages } from '@/Studio/layers';
 import { STUDIO_RESIZE_MODES } from '@/Studio/resize-modes';
 import FormatPresetSelect from '@/Components/Studio/FormatPresetSelect.vue';
 import { useTimelineEditing } from '@/Studio/composables/useTimelineEditing';
@@ -142,7 +144,7 @@ const {
     editWithAi,
 } = useEditorLibrary({
     initialAssets: props.assets,
-    loadDesign: () => studioRequest('GET', route('studio.designs.show', initialContext.designId)),
+    loadDesign: () => requestJson('GET', route('studio.designs.show', initialContext.designId)),
     initialFonts: props.fonts,
     error,
     leftPanel,
@@ -165,10 +167,10 @@ async function restoredVersion(design) {
 }
 async function saveAsCopy() {
     await run(async () => {
-        const result = await studioRequest('POST', route('studio.copies.store', initialContext.designId), {
+        const result = await requestJson('POST', route('studio.copies.store', initialContext.designId), { json: {
             name: `${name.value.trim() || 'Diseño sin título'} (mi copia)`,
             document: validateDocument(snapshot().document),
-        });
+        } });
         if (!contextActive.value) return;
         dirty.value = false;
         router.visit(result.edit_url);
@@ -252,12 +254,12 @@ const {
 const snapshot = () => ({
     document: cloneDocument(documentData.value),
     name: name.value,
-    is_template: template.value,
     kit_revision: kitRevision.value,
 });
 const {
     revision,
     templateFields,
+    unrecognizedFields,
     dirty,
     status,
     conflict,
@@ -276,7 +278,7 @@ const {
     notesError,
     error,
     isActive: () => contextActive.value,
-    persist: (payload) => studioRequest('PATCH', route('studio.designs.update', initialContext.designId), payload),
+    persist: (payload) => requestJson('PATCH', route('studio.designs.update', initialContext.designId), { json: payload }),
     beforeExport: () => {
         pauseTimeline(true);
         getAdapter()?.pause();
@@ -291,7 +293,6 @@ const { canUndo, canRedo, commitHistory, resetHistory, restore } = useStudioHist
     applySnapshot: async (state) => {
         documentData.value = state.document;
         name.value = state.name;
-        template.value = state.is_template;
         kitRevision.value = state.kit_revision;
         if (!findPage(documentData.value, pageId.value)) pageId.value = documentData.value.pages[0].id;
         designWidth.value = documentData.value.width;
@@ -320,7 +321,7 @@ const {
     downloadLocal,
     recover,
 } = useEditorDesignOperations({
-    request: (method, endpoint, payload) => studioRequest(method, route(endpoint, initialContext.designId), payload),
+    request: (method, endpoint, payload) => requestJson(method, route(endpoint, initialContext.designId), { json: payload }),
     documentData,
     name,
     template,
@@ -335,6 +336,7 @@ const {
     ensureAssets,
     revision,
     templateFields,
+    unrecognizedFields,
     conflict,
     dirty,
     status,
@@ -519,7 +521,6 @@ const {
     ExportDialog,
     BatchExportDialog,
     PresentationDialog,
-    StudioDialog,
     StudioCollabPanel,
     VariantsDialog,
     StudioFontsDialog,
@@ -528,7 +529,6 @@ const {
     loadPresentationDialog,
     exportMounted,
     batchMounted,
-    templateSaveMounted,
     fontsMounted,
     datasetsMounted,
     chartsMounted,
@@ -551,7 +551,6 @@ const {
 } = useEditorDialogs({
     error,
     isDisposed: () => !contextActive.value,
-    templateSaveOpen,
     variantsOpen,
     datasetsOpen,
     chartsOpen,
@@ -619,9 +618,8 @@ const {
                 <button
                     v-if="access.is_owner"
                     type="button"
-                    class="btn-tool aria-busy:cursor-wait aria-busy:opacity-60"
+                    class="btn-tool"
                     :disabled="!ready || busy || automationBusy || exportBusy || conflict"
-                    :aria-busy="dialogLoading.template || undefined"
                     @click="openTemplateSave"
                     >Guardar como plantilla</button
                 >
@@ -642,6 +640,9 @@ const {
                     :aria-busy="dialogLoading.batch || undefined"
                     @click="batchOpen = true"
                     >Exportar en lote</button
+                >
+                <Link v-if="access.is_owner" :href="route('studio.bulk.create', design.id)" class="btn-tool"
+                    >Crear en lote</Link
                 >
                 <button
                     v-if="access.is_owner"
@@ -715,7 +716,7 @@ const {
             <FlashBanner :info="fontBusy ? 'Cargando la tipografía antes de actualizar el texto…' : ''" />
 
             <div
-                class="grid min-w-0 items-start gap-3 xl:grid-cols-[190px_minmax(240px,1fr)_260px]"
+                class="grid min-w-0 items-start gap-3 xl:grid-cols-[232px_minmax(240px,1fr)_260px]"
                 :inert="!ready || automationBusy || fontBusy || undefined"
             >
                 <aside
@@ -1256,9 +1257,15 @@ const {
                         <div class="space-y-2 border-t border-border-subtle pt-4"
                             ><p class="font-medium">{{ template ? 'Plantilla de marca' : 'Contenido reutilizable' }}</p
                             ><p class="leading-relaxed text-foreground-subtle"
-                                >Para crear campos sustituibles, escribe un nombre entre llaves dobles en un texto, por
-                                ejemplo <code class="rounded bg-surface-hover px-1" v-text="'{{nombre}}'" />. Guarda una
-                                copia como plantilla para reutilizarla.</p
+                                >Para crear campos sustituibles, escribe un nombre entre llaves dobles en un texto o una
+                                celda, por ejemplo <code class="rounded bg-surface-hover px-1" v-text="'{{nombre}}'" />.
+                                Guarda una copia como plantilla para reutilizarla.</p
+                            ><p
+                                v-if="unrecognizedFields.length"
+                                role="status"
+                                class="break-words rounded-lg bg-warning-soft px-3 py-2 leading-relaxed text-warning-ink"
+                                >No son campos: {{ unrecognizedFields.join(', ') }}. El nombre empieza por letra y no
+                                lleva espacios interiores ni símbolos.</p
                             ></div
                         >
                     </section>
@@ -1321,11 +1328,12 @@ const {
             @choose-data="(draft, isCurrent) => prepareRelatedDialog('datasets', () => { if (isCurrent()) chooseChartData(draft); })"
             @apply="applyChart"
         />
-        <StudioDialog
-            v-if="contextActive && templateSaveMounted"
-            :model-value="templateSaveOpen"
+        <DialogShell
+            v-if="contextActive"
+            :open="templateSaveOpen"
             title="Guardar como plantilla"
-            @update:model-value="value => { if (!automationBusy) templateSaveOpen = value; }"
+            :closeable="!automationBusy"
+            @close="templateSaveOpen = false"
         >
             <FlashBanner
                 :success="templateCreated ? `Plantilla guardada en ${brand.name}. Tu diseño original se conserva.` : ''"
@@ -1360,20 +1368,27 @@ const {
                     ></div
                 ></form
             >
-        </StudioDialog>
-        <StudioDialog v-if="contextActive && collabMounted" v-model="collabOpen" title="Compartir y comentarios" wide>
+        </DialogShell>
+        <DialogShell
+            v-if="contextActive && collabMounted"
+            :open="collabOpen"
+            title="Compartir y comentarios"
+            size="lg"
+            @close="collabOpen = false"
+        >
             <StudioCollabPanel
                 v-if="collabOpen"
                 :design-id="initialContext.designId"
                 :access="access"
-                :pages="documentData.pages.map((item, index) => ({ id: item.id, name: item.name || `Página ${index + 1}` }))"
+                :pages="commentPages(documentData)"
+                :timezone="brand.timezone"
                 :page-id="pageId"
                 :element-id="collabElement"
                 :revision="revision"
                 id-prefix="editor-collab"
                 @restored="restoredVersion"
             />
-        </StudioDialog>
+        </DialogShell>
         <VariantsDialog
             v-if="contextActive && variantsMounted"
             v-model="variantsOpen"

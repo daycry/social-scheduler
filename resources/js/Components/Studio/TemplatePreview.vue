@@ -29,7 +29,7 @@ onBeforeUnmount(() => { generation++; observer?.disconnect(); if (url.value) URL
 <template>
     <div
         ref="container"
-        class="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-xl bg-surface-hover p-3"
+        class="flex aspect-[4/5] items-center justify-center overflow-hidden bg-surface-hover p-4"
         aria-hidden="true"
     >
         <img v-if="url" :src="url" alt="" class="max-h-full max-w-full object-contain shadow-sm" />

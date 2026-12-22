@@ -44,9 +44,12 @@ class StudioTimeline
             }
             unset($page);
         }
-        $spatial->validate($user, $brand, $base);
-        // Same connector rule as the spatial validator (it returns a normalized copy; timing keys live only here).
+        $normalized = $spatial->validate($user, $brand, $base);
+        // The spatial validator returns a normalized copy without timing keys: take its page names and apply the same connector rule here.
         foreach ($document['pages'] as $i => $page) {
+            if (isset($page['name'])) {
+                $document['pages'][$i]['name'] = $normalized['pages'][$i]['name'];
+            }
             $document['pages'][$i]['elements'] = StudioDocument::linkConnectors($page['elements']);
         }
         $timeline = $document['timeline'] ?? null;

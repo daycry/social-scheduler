@@ -3,7 +3,10 @@ import MediaLibraryPicker from '@/Components/Composer/MediaLibraryPicker.vue';
 import AiNotConfigured from '@/Components/AiNotConfigured.vue';
 import { useAiStatus } from '@/Composables/useAiStatus';
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
-import { studioRequest } from '@/Studio/api';
+import { useClipboard } from '@/Composables/useClipboard';
+import { usePolling } from '@/Composables/usePolling';
+import { requestJson } from '@/lib/http';
+import { useRequest } from '@/Composables/useRequest';
 
 const props = defineProps({
     brandId: String, designId: String, revision: Number, isTemplate: Boolean, assets: { type: Array, default: () => [] },
@@ -30,9 +33,7 @@ function chooseImage(asset) {
     pickerField.value = null;
 }
 const jobs = ref([]);
-const submitting = ref(false);
-const error = ref('');
-let timer = null;
+const { busy: submitting, error, run: runJob } = useRequest();
 let disposed = false;
 let statusRequest = 0;
 const { enabled: textEnabled, vision: textVision, remaining: textRemaining, syncStatus: syncTextStatus } = useAiStatus({ lazy: true });
@@ -52,7 +53,7 @@ const active = computed(() => jobs.value.some(j => ['queued', 'processing'].incl
 async function load() {
     const request = ++statusRequest;
     try {
-        const result = await studioRequest('GET', route('studio.ai.status', props.brandId));
+        const result = await requestJson('GET', route('studio.ai.status', props.brandId));
         if (disposed || request !== statusRequest) return;
         status.value = result;
         loadError.value = '';
@@ -73,78 +74,96 @@ watch(() => props.presetToken, () => {
 function key() { return (crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40).padEnd(8, 'x'); }
 async function submit() {
     if (!canSubmit.value) return;
-    submitting.value = true; error.value = '';
     const body = { kind: form.kind, provider: form.provider, count: form.count, idempotency_key: key() };
     if (needsPrompt.value || form.prompt.trim()) body.prompt = form.prompt.trim();
     if (form.kind === 'generate' || form.kind === 'outpaint') body.aspect = form.aspect;
     if (form.kind === 'generate') body.style = form.style;
     if (needsSource.value) body.media_id = form.media_id;
     if (form.kind === 'edit') body.mask = { x: form.mask.x / 100, y: form.mask.y / 100, width: form.mask.width / 100, height: form.mask.height / 100 };
-    try {
-        const result = await studioRequest('POST', route('studio.ai-jobs.store', props.brandId), body);
+    await runJob(async () => {
+        const result = await requestJson('POST', route('studio.ai-jobs.store', props.brandId), { json: body });
         track(result.job);
-        schedule();
+        polling.restart();
         load();
-    } catch (e) { error.value = e.message; } finally { submitting.value = false; }
+    });
 }
 function track(job) {
     const index = jobs.value.findIndex(j => j.id === job.id);
     if (index >= 0) jobs.value.splice(index, 1, job); else jobs.value.unshift(job);
     if (job.status === 'ready') job.output_assets.forEach(asset => emit('ready', asset));
 }
-function schedule() { clearTimeout(timer); if (!disposed && active.value) timer = setTimeout(poll, 1500); }
-async function poll() {
-    const pending = jobs.value.filter(j => ['queued', 'processing'].includes(j.status));
-    for (const job of pending) {
+const pollError = ref('');
+async function poll(signal) {
+    let failure = '';
+    for (const job of jobs.value.filter(j => ['queued', 'processing'].includes(j.status))) {
         try {
-            const result = await studioRequest('GET', route('studio.ai-jobs.show', { brand: props.brandId, job: job.id }));
-            if (disposed) return;
+            const result = await requestJson('GET', route('studio.ai-jobs.show', { brand: props.brandId, job: job.id }), { signal });
+            if (signal.aborted) return;
             track(result.job);
             if (['ready', 'failed'].includes(result.job.status)) load();
-        } catch (e) { error.value = e.message; }
+        } catch (e) {
+            if (signal.aborted) return;
+            failure = e.message;
+        }
     }
-    schedule();
+    pollError.value = failure;
 }
+// Espera creciente y con límite: un trabajo atascado o un servidor caído no se consulta sin fin.
+const polling = usePolling(active, poll, { initialDelay: 1500, maxDelay: 15000, maxAttempts: 40 });
+const pollingStopped = polling.exhausted;
 
 // Textos con Claude
-const text = reactive({ brief: '', busy: false, error: '', result: null, list: '', fill: null, fillBusy: false, fillError: '', created: {}, altId: null, alt: '', altBusy: false, altError: '' });
+const copyRequest = useRequest(), fillRequest = useRequest(), altRequest = useRequest();
+const text = reactive({
+    brief: '', result: null, busy: copyRequest.busy, error: copyRequest.error,
+    list: '', fill: null, created: {}, creating: null, fillBusy: fillRequest.busy, fillError: fillRequest.error,
+    altId: null, alt: '', altBusy: altRequest.busy, altError: altRequest.error,
+});
 async function textRequest(body) {
     try {
-        return (await studioRequest('POST', route('studio.ai-text', props.brandId), body)).result;
+        return (await requestJson('POST', route('studio.ai-text', props.brandId), { json: body })).result;
     } finally {
         if (!disposed) void load();
     }
 }
 async function generateCopy() {
-    if (text.busy || !text.brief.trim()) return;
-    text.busy = true; text.error = ''; text.result = null;
-    try { text.result = await textRequest({ action: 'copy', brief: text.brief.trim(), count: 3 }); } catch (e) { text.error = e.message; } finally { text.busy = false; }
+    if (!text.brief.trim()) return;
+    await copyRequest.run(async () => {
+        text.result = null;
+        text.result = await textRequest({ action: 'copy', brief: text.brief.trim(), count: 3 });
+    });
 }
 async function fillTemplate() {
     const items = text.list.split('\n').map(s => s.trim()).filter(Boolean);
-    if (text.fillBusy || !items.length) return;
-    text.fillBusy = true; text.fillError = ''; text.fill = null; text.created = {};
-    try { text.fill = await textRequest({ action: 'fill_template', design_id: props.designId, items }); } catch (e) { text.fillError = e.message; } finally { text.fillBusy = false; }
+    if (!items.length) return;
+    await fillRequest.run(async () => {
+        text.fill = null; text.created = {};
+        text.fill = await textRequest({ action: 'fill_template', design_id: props.designId, items });
+    });
 }
 async function createFromRow(index) {
+    if (text.creating !== null) return;
     const row = text.fill.rows[index];
-    text.fillError = '';
+    text.creating = index; text.fillError = '';
     try {
-        const result = await studioRequest('POST', route('studio.designs.instantiate', props.designId), { revision: text.fill.revision, name: row.item.slice(0, 120), fields: row.fields });
+        const result = await requestJson('POST', route('studio.designs.instantiate', props.designId), { json: { revision: text.fill.revision, name: row.item.slice(0, 120), fields: row.fields } });
         text.created = { ...text.created, [index]: result.design.id };
-    } catch (e) { text.fillError = e.message; }
+    } catch (e) { text.fillError = e.message; } finally { text.creating = null; }
 }
 async function suggestAlt() {
-    if (text.altBusy || !text.altId) return;
-    text.altBusy = true; text.altError = ''; text.alt = '';
-    try { text.alt = (await textRequest({ action: 'alt_text', media_id: text.altId })).alt; } catch (e) { text.altError = e.message; } finally { text.altBusy = false; }
+    if (!text.altId) return;
+    await altRequest.run(async () => {
+        text.alt = '';
+        text.alt = (await textRequest({ action: 'alt_text', media_id: text.altId })).alt;
+    });
 }
-async function copyAlt() { try { await navigator.clipboard.writeText(text.alt); } catch { /* el texto sigue visible para copiarlo a mano */ } }
+const clipboard = useClipboard();
+const altCopied = clipboard.copied, altCopyFailed = clipboard.failed;
 
 // La configuracion solo se pide al abrir la pestaña por primera vez (no en cada apertura del editor).
 let loaded = false;
 watch(() => props.active, open => { if (open && !loaded) { loaded = true; load(); } }, { immediate: true });
-onBeforeUnmount(() => { disposed = true; clearTimeout(timer); });
+onBeforeUnmount(() => { disposed = true; });
 </script>
 
 <template>
@@ -325,6 +344,13 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer); });
                     >{{ error }}</p
                 >
             </form>
+            <div v-if="pollingStopped" class="space-y-2" role="alert">
+                <p class="text-xs text-foreground-muted"
+                    >{{ pollError ? `${pollError} ` : '' }}La consulta automática se ha detenido. El trabajo puede
+                    continuar en el servidor.</p
+                >
+                <button type="button" class="btn-secondary text-xs" @click="polling.restart">Volver a consultar</button>
+            </div>
 
             <ul v-if="jobs.length" class="space-y-2" aria-label="Trabajos de IA">
                 <li
@@ -461,8 +487,9 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer); });
                                     v-else
                                     type="button"
                                     class="mt-1 rounded-lg border border-accent-border px-2 py-1 text-[10px] font-semibold text-accent-strong"
+                                    :disabled="text.creating !== null"
                                     @click="createFromRow(i)"
-                                    >Crear diseño</button
+                                    >{{ text.creating === i ? 'Creando…' : 'Crear diseño' }}</button
                                 ></li
                             >
                         </ul>
@@ -502,9 +529,13 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer); });
                             <button
                                 type="button"
                                 class="ml-1 text-[10px] font-semibold text-accent-strong underline"
-                                @click="copyAlt"
+                                @click="clipboard.copy(text.alt, 'alt')"
                                 >Copiar</button
                             ></p
+                        >
+                        <p v-if="altCopied" role="status" class="text-xs text-success-ink">Texto copiado.</p>
+                        <p v-if="altCopyFailed" role="alert" class="text-xs text-danger"
+                            >No se ha podido copiar. Selecciona el texto y cópialo a mano.</p
                         >
                     </div>
                 </template>

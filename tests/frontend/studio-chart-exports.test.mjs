@@ -6,6 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { createHash } from 'node:crypto';
 import { prepareStudioRenderInput } from '../../scripts/studio/render-input.mjs';
+import { stageRenderResources } from './support/render-resources.mjs';
 import { configureStudioRenderCache } from '../../resources/js/Studio/render-cache.js';
 const digest=data=>createHash('sha256').update(data).digest('hex');
 async function fixture() {
@@ -31,6 +32,19 @@ test('server rejects traversal unknown fields SHA size and symlink chart files',
  for(const patch of [{name:'../escape.json'},{extra:'private'},{bytes:descriptor.bytes+1},{sha256:'a'.repeat(64)}, {id:'01938900-0000-7000-8000-000000000000'}]) await assert.rejects(prepare(output,[{...descriptor,...patch}]));
  await fs.writeFile(path.join(output,descriptor.name),'corrupt');await assert.rejects(prepare(output,[descriptor]));
  await assert.rejects(prepare(output,Array(33).fill(descriptor)));
+});
+
+test('server reads staged resources only from their own render folder',async()=>{
+ const {output}=await fixture();const id='01938900-0000-7000-8000-000000000042';const data=Buffer.from('bytes de la imagen');
+ const [asset]=await stageRenderResources(output,'asset',[{id,mime:'image/png',data}]);
+ const {input,resources}=await prepareStudioRenderInput({assets:[{...asset}]},output);
+ const url=`https://studio-renderer.invalid/assets/${id}`;
+ assert.deepEqual(input.assets,[{id,mime:'image/png',studio_url:url,preview_url:url}]);assert.deepEqual(resources.get(url),{body:data,mime:'image/png'});
+ for(const patch of [{file:'../otro'},{file:`resources/font-${id}`},{bytes:data.length+1},{bytes:0},{bytes:64_000_001},{mime:'image/svg+xml'},{id:'otro'}]) await assert.rejects(prepareStudioRenderInput({assets:[{...asset,...patch}]},output));
+ await assert.rejects(prepareStudioRenderInput({assets:[{...asset},{...asset}]},output));
+ await assert.rejects(prepareStudioRenderInput({assets:[{...asset}]},output,{...fs,lstat:async file=>{const stat=await fs.lstat(file);return file.endsWith(id)?{...stat,size:stat.size,isFile:()=>false,isSymbolicLink:()=>true}:stat;}}));
+ const outside=path.join(path.dirname(output),'fuera');await fs.writeFile(outside,data);
+ await assert.rejects(prepareStudioRenderInput({assets:[{...asset}]},output,{...fs,realpath:async file=>file.endsWith(id)?outside:fs.realpath(file)}));
 });
 
 const loadBody=async relative=>(await fs.readFile(new URL('../../'+relative,import.meta.url),'utf8')).replace(/^import .*;\r?\n/gm,'').replaceAll('export async function','async function').replaceAll('export function','function').replaceAll('export const','const');
@@ -103,7 +117,7 @@ test('completed resource LRU releases canonical byte quota for a new pinned revi
  let code=await fs.readFile(new URL('../../resources/js/Studio/chart-resources.js',import.meta.url),'utf8');
  const bytes=new TextEncoder().encode('{"columns":[{"id":"cat","label":"Category"}],"rows":[{"id":"r","values":["A"]}]}');
  // Scale only the canonical accounting limits; exercise actual byte loading/hash/parser with tiny snapshots.
- code=code.replace('MAX_BYTES = 52000000, TOTAL_BYTES = 64000000',`MAX_BYTES = ${bytes.length}, TOTAL_BYTES = ${Math.floor(bytes.length*64/52)}`);
+ for(const [limit,value] of [['MAX_BYTES = 52000000',`MAX_BYTES = ${bytes.length}`],['TOTAL_BYTES = 64000000',`TOTAL_BYTES = ${Math.floor(bytes.length*64/52)}`]]){assert.ok(code.includes(limit));code=code.replace(limit,value);}
  code=code.replace(/from '\.\/([^']+)'/g,(_specifier,file)=>`from ${JSON.stringify(new URL('../../resources/js/Studio/'+file,import.meta.url).href)}`);
  const {createChartResources}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
  globalThis.location=new URL('https://studio.test/editor');const sha256=digest(bytes);let calls=0;

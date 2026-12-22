@@ -7,7 +7,7 @@ import { productCollection } from './template-catalog/product-collection.js';
 import { monthlyResults } from './template-catalog/monthly-results.js';
 import { socialFamilies } from './template-catalog/social.js';
 import { deckVariants, swissFamily } from './template-catalog/swiss.js';
-import { materialize, templateTheme } from './template-catalog/theme.js';
+import { applyTheme } from './template-catalog/theme.js';
 
 const variants = [
     { layout: 'square', format: 'instagram_square', suffix: 'cuadrado', label: 'Cuadrado' },
@@ -20,6 +20,7 @@ const entries = families.flatMap((family) =>
     variants.map(({ layout, format, suffix, label }) => ({
         key: `${family.key}-${suffix}`,
         name: `${family.family} · ${label}`,
+        label,
         format,
         layout,
         family,
@@ -32,7 +33,8 @@ const neon = editorialFamilies.find(({ key }) => key === 'neon');
 entries.push(
     {
         key: 'educativo-carrusel',
-        name: 'Carrusel educativo · Tres páginas',
+        name: 'Guía educativa · Carrusel',
+        label: 'Carrusel',
         format: 'instagram_carousel',
         layout: 'carousel',
         family: education,
@@ -41,6 +43,7 @@ entries.push(
     {
         key: monthlyResults.key,
         name: monthlyResults.family,
+        label: 'Carrusel',
         format: 'instagram_carousel',
         layout: 'carousel',
         family: monthlyResults,
@@ -49,6 +52,7 @@ entries.push(
     {
         key: productCollection.key,
         name: productCollection.family,
+        label: 'Carrusel',
         format: 'instagram_carousel',
         layout: 'carousel',
         family: productCollection,
@@ -58,6 +62,7 @@ entries.push(
     {
         key: 'neon-titulo',
         name: 'Título de vídeo neón',
+        label: 'Título de vídeo',
         format: 'landscape',
         layout: 'landscape',
         family: neon,
@@ -68,6 +73,7 @@ entries.push(
 function metadata({
     key,
     name,
+    label,
     format,
     family,
     pages,
@@ -78,6 +84,7 @@ function metadata({
     return {
         key,
         name,
+        label,
         format,
         family: family.family,
         category: family.category,
@@ -95,18 +102,25 @@ function metadata({
 export const STUDIO_TEMPLATES = Object.freeze(entries.map(metadata));
 const catalog = new Map(entries.map((entry, index) => [entry.key, { ...entry, metadata: STUDIO_TEMPLATES[index] }]));
 
-function instantiate(key, kit, privateFonts, nextId, record) {
+function instantiate(key, kit, privateFonts, nextId) {
     const entry = catalog.get(key);
     if (!entry) throw new Error('La plantilla seleccionada no está disponible.');
     const { width, height, motion } = entry.metadata;
-    const document = { schema_version: 1, width, height, pages: [] };
+    const { palette, darkPaper } = entry.family;
+    const document = {
+        schema_version: 1,
+        width,
+        height,
+        pages: [],
+        theme: { palette, ...(darkPaper && { darkPaper }) },
+    };
     if (motion) {
         document.schema_version = 2;
         document.timeline = { fps: 30, audio_tracks: [] };
     }
     const compose = entry.compose ?? entry.family.compose;
     compose(composition(document, entry.family, motion, nextId), entry.layout);
-    return validateDocument(materialize(document, templateTheme(entry.family, kit, privateFonts), record));
+    return validateDocument(applyTheme(document, kit, privateFonts).document);
 }
 
 export function createFromTemplate(key, kit = {}, privateFonts = []) {
@@ -114,18 +128,7 @@ export function createFromTemplate(key, kit = {}, privateFonts = []) {
 }
 
 export function compileStudioTemplate(key) {
-    const bindings = [];
     let sequence = 0;
-    const document = instantiate(
-        key,
-        {},
-        [],
-        (type) => `tpl_${key}_${type}_${++sequence}`,
-        (path, expression) => bindings.push({ path, expression }),
-    );
-    const {
-        metadata,
-        family: { palette, fonts, darkPaper },
-    } = catalog.get(key);
-    return { ...metadata, document, kit: { palette, fonts, bindings, ...(darkPaper && { darkPaper }) } };
+    const document = instantiate(key, {}, [], (type) => `tpl_${key}_${type}_${++sequence}`);
+    return { ...catalog.get(key).metadata, document };
 }

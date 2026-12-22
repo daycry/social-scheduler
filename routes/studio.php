@@ -5,6 +5,7 @@ use App\Http\Controllers\Studio\StudioController;
 use App\Http\Controllers\Studio\StudioFontController;
 use Illuminate\Support\Facades\Route;
 
+require __DIR__.'/studio-bulk.php';
 require __DIR__.'/studio-datasets.php';
 require __DIR__.'/studio-collab.php';
 
@@ -18,6 +19,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('brands/{brand}/studio/fonts/{font}/restore', [StudioFontController::class, 'restore'])->whereUuid(['brand', 'font'])->name('studio.fonts.restore');
     Route::get('brands/{brand}/studio/fonts/{font}/file', [StudioFontController::class, 'file'])->whereUuid(['brand', 'font'])->name('studio.fonts.file');
     Route::get('studio', [StudioController::class, 'index'])->name('studio.index');
+    Route::get('studio/templates', [StudioController::class, 'templates'])->name('studio.templates.index');
     Route::get('brands/{brand}/studio/designs', [StudioController::class, 'indexBrand'])->whereUuid('brand')->name('studio.designs.index');
     Route::post('brands/{brand}/studio/designs', [StudioController::class, 'store'])->whereUuid('brand')->name('studio.designs.store');
     Route::post('brands/{brand}/studio/designs/from-image', [StudioController::class, 'fromImage'])->whereUuid('brand')->name('studio.designs.from-image');
@@ -27,6 +29,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('studio/designs/{design}', [StudioController::class, 'destroy'])->whereUuid('design')->name('studio.designs.destroy');
     Route::post('studio/designs/{design}/duplicate', [StudioController::class, 'duplicate'])->whereUuid('design')->name('studio.designs.duplicate');
     Route::post('studio/designs/{design}/restore', [StudioController::class, 'restore'])->withTrashed()->whereUuid('design')->name('studio.designs.restore');
+    Route::delete('studio/designs/{design}/permanent', [StudioController::class, 'forceDestroy'])->withTrashed()->whereUuid('design')->name('studio.designs.force-destroy');
+    Route::delete('studio/designs/{design}/template', [StudioController::class, 'releaseTemplate'])->whereUuid('design')->name('studio.designs.template.destroy');
     foreach (['template', 'instantiate', 'resize', 'variants', 'apply-kit'] as $operation) {
         Route::post('studio/designs/{design}/'.$operation, [StudioController::class, 'automation'])
             ->defaults('operation', $operation)->whereUuid('design')->name('studio.designs.'.$operation);
@@ -43,13 +47,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('studio/folders/{folder}', [StudioController::class, 'destroyFolder'])->whereUuid('folder')->name('studio.folders.destroy');
     Route::get('studio/designs/{design}/exports', [StudioController::class, 'exports'])->whereUuid('design')->name('studio.exports.index');
     Route::post('studio/designs/{design}/exports', [StudioController::class, 'registerExport'])->whereUuid('design')->name('studio.exports.store');
-    Route::post('studio/designs/{design}/render', [StudioController::class, 'renderExport'])->whereUuid('design')->name('studio.exports.render');
-    Route::post('studio/designs/{design}/batch-export', [StudioController::class, 'batchExport'])->whereUuid('design')->name('studio.exports.batch');
+    Route::post('studio/designs/{design}/render', [StudioController::class, 'renderExport'])->whereUuid('design')->middleware('throttle:studio-exports')->name('studio.exports.render');
+    Route::post('studio/designs/{design}/batch-export', [StudioController::class, 'batchExport'])->whereUuid('design')->middleware('throttle:studio-exports')->name('studio.exports.batch');
     Route::get('studio/exports/{export}', [StudioController::class, 'showExport'])->whereUuid('export')->name('studio.exports.show');
     Route::post('studio/exports/{export}/resources', [StudioController::class, 'saveResources'])->whereUuid('export')->name('studio.exports.resources');
     Route::post('studio/exports/{export}/post', [StudioController::class, 'createPost'])->whereUuid('export')->name('studio.exports.post');
     Route::post('studio/exports/{export}/cancel', [StudioController::class, 'cancelExport'])->whereUuid('export')->name('studio.exports.cancel');
-    Route::post('studio/exports/{export}/retry', [StudioController::class, 'retryExport'])->whereUuid('export')->name('studio.exports.retry');
+    Route::post('studio/exports/{export}/retry', [StudioController::class, 'retryExport'])->whereUuid('export')->middleware('throttle:studio-exports')->name('studio.exports.retry');
 });
 
 require __DIR__.'/studio-images.php';

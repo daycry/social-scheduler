@@ -3,6 +3,9 @@ import test from 'node:test';
 import { compileScript, parse } from '@vue/compiler-sfc';
 import * as Vue from 'vue';
 import { selectResources } from '../../resources/js/lib/resourceTree.js';
+import { useResourceFilters } from '../../resources/js/Composables/useResourceFilters.js';
+import * as media from '../../resources/js/lib/media.js';
+import { HttpError } from '../../resources/js/lib/http.js';
 import { useResourceTree } from '../../resources/js/Composables/useResourceTree.js';
 import { resourceQueue } from '../../resources/js/lib/resourceQueue.js';
 import { readFileSync } from 'node:fs';
@@ -58,11 +61,8 @@ test('la navegación de teclado del árbol recorre solo los nodos visibles', asy
 });
 
 test('el gestor y el selector ofrecen carga incremental y miniaturas derivadas', () => {
-    for (const path of ['Pages/Resources/Index.vue', 'Pages/Resources/ResourceBrowser.vue']) {
-        const source = readFileSync(new URL('../../resources/js/' + path, import.meta.url), 'utf8');
-        assert.match(source, /Cargar más/);
-        assert.match(source, /MediaThumbnail/);
-    }
+    for (const path of ['Index', 'ResourceBrowser']) assert.match(resourceTemplate(path), /Cargar más/);
+    for (const path of ['ResourceCard', 'ResourceBrowser']) assert.match(resourceTemplate(path), /<MediaThumbnail/);
 });
 
 test('cancelar durante la reserva recupera su UUID y libera cuota sin enviar un PUT', async () => {
@@ -113,48 +113,78 @@ function openManager(send, refresh = async () => {}, document = { getElementById
         .replace('export default', 'return');
     const window = new EventTarget(),
         mounts = [],
-        exits = [];
-    const components = { Head: {}, AuthenticatedLayout: {}, BaseDialog: {}, MediaThumbnail: {}, FolderBranch: {} };
+        exits = [],
+        visits = [],
+        addresses = [];
+    const components = Object.fromEntries(
+        ['Head', 'AuthenticatedLayout', 'DialogShell', 'FlashBanner', 'Icon', 'UnsavedGuard', 'FolderBranch', 'ResourceCard',
+            'ResourceDetail', 'ResourceFilters', 'ResourceUploadRows'].map((name) => [name, {}]),
+    );
     const deps = {
         ...components,
+        ...media,
         document,
-        useResourceTree, ResourceUploadRows: {},
-        useResourceUploads: (rows,brand,linked,idle) => resourceQueue(rows, async file=>({id:file.name}), async (asset,folder)=>{
-            await send('POST','brands.resources.action',{action:'attach', media_id:asset.id, parent_id:folder}); linked(asset,folder);
-        }, async()=>{}, idle),
+        window,
+        localStorage: { getItem: () => null, setItem() {} },
+        useResourceTree,
+        useResourceFilters,
+        useLoadMore: () => Vue.ref(null),
+        useThumbnailPolling() {},
+        useMediaImports: () => ({ track() {} }),
+        MediaImportSources: {},
+        MediaImportStatus: {},
+        usePage: () => ({ props: { shell: { brands: [] } } }),
+        useResourceUploads: (rows, brand, linked, idle) =>
+            resourceQueue(
+                rows,
+                async (file) => ({ id: file.name }),
+                async (asset, folder) => {
+                    await send('POST', 'brands.resources.action', { action: 'attach', media_id: asset.id, parent_id: folder });
+                    linked(asset, folder);
+                },
+                async () => {},
+                idle,
+            ),
         selectResources,
-        ResourceDetail: {},
-        ResourceFilters: {},
-        router: {},
+        router: { visit: (url) => visits.push(url), replace: ({ url }) => addresses.push(url) },
         ref: Vue.ref,
         reactive: Vue.reactive,
         computed: Vue.computed,
+        watch: Vue.watch,
         nextTick: Vue.nextTick,
-        window,
         onMounted: (cb) => mounts.push(cb),
         onBeforeUnmount: (cb) => exits.push(cb),
         route: (name) => name,
-        studioRequest: send,
-        resourceQueue,
-        fieldErrorDetails: () => '',
-        treeKey: () => null,
-        uploadMedia: async (file) => ({ id: file.name }),
+        requestJson: (method, url, { json } = {}) => send(method, url, json),
         useResourcePage: () => ({
             assets: Vue.ref([{ id: 'cartel', name: 'Cartel.png' }]),
             loading: Vue.ref(false),
             error: Vue.ref(''),
             cursor: Vue.ref(null),
             refresh,
+            search() {},
             abort: () => {},
         }),
     };
     const vm = new Function(...Object.keys(deps), script)(...Object.values(deps)).setup(
-        { brand: { id: 'marca' }, filters: {}, initial: { folders: [] } },
+        { brand: { id: 'marca' }, filters: {}, limits: {}, initial: { folders: [], media: [] } },
         { expose() {} },
     );
     mounts.forEach((fn) => fn());
-    return { vm, window, close: () => exits.forEach((fn) => fn()) };
+    return { vm, window, visits, addresses, close: () => exits.forEach((fn) => fn()) };
 }
+
+test('la carpeta abierta queda en la dirección al momento y lo que se escribe en la búsqueda, al terminar', async () => {
+    const { vm, addresses, close } = openManager(async () => {});
+    vm.select('verano');
+    await Vue.nextTick();
+    const opened = ['brands.resources.index', 'brands.resources.index?folder_id=verano'];
+    assert.deepEqual(addresses, opened);
+    vm.filterChanged('search', 'taza');
+    await Vue.nextTick();
+    assert.deepEqual(addresses, opened);
+    close();
+});
 
 test('los atajos seleccionan, respetan Intro en los botones y conservan la edición de texto', () => {
     const { vm } = openManager(async () => ({ uses: [] }));
@@ -174,7 +204,7 @@ test('los atajos seleccionan, respetan Intro en los botones y conservan la edici
     assert.deepEqual(vm.selection.value.ids, []);
     key('ArrowRight');
     assert.deepEqual(vm.selection.value.ids, ['b']);
-    key('Enter', { target: { closest: (selector) => selector === 'button, a' } });
+    key('Enter', { target: { closest: (selector) => (selector === 'button, a' ? {} : null) } });
     assert.equal(vm.detail.value, null);
     key('F2');
     assert.equal(vm.editor.value.action, 'rename_media');
@@ -201,7 +231,7 @@ test('el texto recent se conserva como búsqueda aunque sea el orden por defecto
     const { vm } = openManager(async () => {});
     vm.filters.search = 'recent';
     vm.filters.sort = 'recent';
-    assert.deepEqual(vm.queryFilters.value, { search: 'recent' });
+    assert.deepEqual(vm.parameters.value, { search: 'recent' });
 });
 
 test('el lote mixto recupera solo el archivo protegido y lo mantiene seleccionado', async () => {
@@ -218,8 +248,9 @@ test('el lote mixto recupera solo el archivo protegido y lo mantiene seleccionad
     ];
     vm.selectAll();
     vm.prepareBatch('unlink', { currentTarget: { isConnected: false } });
-    const batch = vm.runBatch();
+    const batch = vm.runBatch(vm.batchDialog.value);
     assert.deepEqual(vm.assets.value, []);
+    assert.equal(vm.batchDialog.value.operation, 'unlink');
     finish({
         succeeded: 1,
         failed: 1,
@@ -234,12 +265,12 @@ test('el lote mixto recupera solo el archivo protegido y lo mantiene seleccionad
         ['a'],
     );
     assert.deepEqual(vm.selection.value.ids, ['a']);
+    assert.equal(vm.batchDialog.value, null);
+    assert.equal(vm.message.value, '1 archivo quitado.');
+    assert.equal(vm.problem.value, '1 archivo no ha cambiado:');
     assert.deepEqual(
         vm.outcomes.value.map((r) => [r.name, r.reason]),
-        [
-            ['Alba', 'Diseño vigente'],
-            ['Bosque', null],
-        ],
+        [['Alba', 'Diseño vigente']],
     );
 });
 
@@ -264,13 +295,13 @@ test('mover y renombrar son optimistas y restauran estado, foco y anuncio tras c
     reject(Error('Conflicto al renombrar'));
     await rename;
     assert.equal(item.name, 'Cartel.png');
-    assert.equal(vm.message.value, 'Conflicto al renombrar');
+    assert.equal(vm.problem.value, 'Conflicto al renombrar');
     const move = vm.mutate({ action: 'move_media', item, parent: 'carpeta' });
     assert.equal(vm.assets.value.length, 0);
     reject(Error('Destino eliminado'));
     await move;
     assert.equal(vm.assets.value[0].id, 'cartel');
-    assert.equal(vm.message.value, 'Destino eliminado');
+    assert.equal(vm.problem.value, 'Destino eliminado');
     assert.equal(focusCount, 2);
 });
 
@@ -323,18 +354,78 @@ test('borrar la carpeta enfocada devuelve el foco al árbol', async () => {
     assert.equal(target, '[data-node="root"]');
 });
 
-test('un arrastre de puntero mueve el archivo a la carpeta bajo el puntero', async () => {
+const transfer = (types = []) => ({ types, files: [], setData() {} });
+
+test('arrastrar un archivo de la selección mueve la selección entera y soltarla donde ya está no hace nada', async () => {
     const calls = [];
-    const { vm } = openManager(async (_method, _url, data) => calls.push(data));
-    const target = { closest: () => ({ dataset: { node: 'destino' } }) };
-    const source = { closest: () => null, querySelector: () => null };
-    vm.startFileDrag(
-        { button: 0, pointerId: 7, target: source, currentTarget: source, clientX: 120, clientY: 680 },
-        vm.assets.value[0],
-    );
-    vm.endFileDrag({ pointerId: 7, clientX: 110, clientY: 230, target });
-    await setImmediate();
-    assert.deepEqual(calls, [{ action: 'move_media', media_id: 'cartel', parent_id: 'destino' }]);
+    const { vm } = openManager(async (_method, url, data) => {
+        calls.push([url, data]);
+        return { succeeded: 2, failed: 0, results: ['a', 'b'].map((id) => ({ id, status: 200, reason: null })) };
+    });
+    vm.assets.value = ['a', 'b', 'c'].map((id) => ({ id, name: id }));
+    vm.selection.value = { ids: ['a', 'b'], anchor: 'a' };
+    const drag = (item) => vm.dragFile({ dataTransfer: transfer() }, item);
+    drag(vm.assets.value[0]);
+    vm.drop({ dataTransfer: transfer() }, 'root');
+    assert.deepEqual(calls, []);
+    drag(vm.assets.value[0]);
+    await vm.drop({ dataTransfer: transfer() }, 'destino');
+    assert.deepEqual(calls.pop(), ['brands.resources.batch', { operation: 'move', media_ids: ['a', 'b'], parent_id: 'destino' }]);
+    assert.equal(vm.message.value, '2 archivos movidos.');
+    vm.assets.value = [{ id: 'c', name: 'c' }];
+    drag(vm.assets.value[0]);
+    await vm.drop({ dataTransfer: transfer() }, 'destino');
+    assert.deepEqual(calls.pop(), ['brands.resources.action', { action: 'move_media', media_id: 'c', parent_id: 'destino' }]);
+});
+
+test('en «Sin clasificar» se añaden y borran varios archivos a la vez', async () => {
+    const calls = [];
+    const { vm } = openManager(async (_method, _url, data) => {
+        calls.push(data);
+        return { results: data.media_ids.map((id) => ({ id, status: 200, reason: null })) };
+    });
+    vm.selected.value = 'unclassified';
+    vm.assets.value = ['a', 'b'].map((id) => ({ id, name: id }));
+    assert.deepEqual(vm.operations.value, ['attach', 'delete']);
+    vm.selectAll();
+    vm.prepareBatch('delete', { currentTarget: null });
+    await vm.runBatch(vm.batchDialog.value);
+    await vm.runBatch({ operation: 'attach', ids: ['a'], parent: 'logos' });
+    assert.deepEqual(calls, [
+        { operation: 'delete', media_ids: ['a', 'b'], scope: 'unclassified' },
+        { operation: 'attach', media_ids: ['a'], parent_id: 'logos' },
+    ]);
+});
+
+test('el diálogo sigue abierto con lo escrito y el motivo cuando falla el guardado', async () => {
+    let failure = new HttpError('Ya existe una carpeta con ese nombre.', 422);
+    const { vm } = openManager(async () => {
+        if (failure) throw failure;
+    });
+    vm.openEditor('create_folder', null, { currentTarget: null });
+    vm.name.value = 'Fotos';
+    await vm.submit();
+    assert.equal(vm.editor.value.error, 'Ya existe una carpeta con ese nombre.');
+    assert.equal(vm.name.value, 'Fotos');
+    failure = null;
+    await vm.submit();
+    assert.equal(vm.editor.value, null);
+    assert.equal(vm.message.value, 'Carpeta creada.');
+});
+
+test('un filtro abarca toda la marca hasta que se elige una carpeta', () => {
+    const { vm } = openManager(async () => {});
+    vm.folders.value = [{ id: 'logos', name: 'Logos', parent_id: null }, { id: 'fotos', name: 'Fotos', parent_id: null }];
+    vm.select('logos');
+    assert.deepEqual(vm.parameters.value, { folder_id: 'logos' });
+    vm.filterChanged('search', 'cartel');
+    assert.deepEqual(vm.parameters.value, { search: 'cartel' });
+    vm.select('logos');
+    assert.deepEqual(vm.parameters.value, { search: 'cartel', folder_id: 'logos' });
+    vm.searchIn(true);
+    assert.deepEqual(vm.parameters.value, { search: 'cartel' });
+    vm.resetFilters();
+    assert.deepEqual(vm.parameters.value, { folder_id: 'logos' });
 });
 
 test('volver al origen mientras se guarda un movimiento carga la carpeta al confirmar', async () => {
@@ -446,7 +537,7 @@ test('refrescar una vista con dos páginas reconstruye el cursor y conserva su p
     const source = readFileSync(new URL('../../resources/js/Composables/useResourcePage.js', import.meta.url), 'utf8');
     const pageFactory = new Function(
         'ref',
-        'studioRequest',
+        'requestJson',
         source.replace(/^import .*?;$/gm, '').replace('export function', 'return function'),
     );
     const pages = [
@@ -522,8 +613,10 @@ test('un fallo de compose conserva el foco del diálogo', async () => {
         ids: ['cartel'],
         opener: { isConnected: true, focus: () => outside++ },
     };
-    await vm.runBatch();
-    assert.equal(vm.message.value, 'Sin conexión');
+    const batch = vm.batchDialog.value;
+    vm.batchDialog.value = null;
+    await vm.runBatch(batch);
+    assert.equal(vm.problem.value, 'Sin conexión');
     assert.equal(outside, 0);
 });
 
@@ -531,25 +624,29 @@ const resourceTemplate = (file) =>
     readFileSync(new URL('../../resources/js/Pages/Resources/' + file + '.vue', import.meta.url), 'utf8');
 test('los nueve filtros renderizan etiquetas exactas unidas a sus controles', async () => {
     const { renderToString } = await import('vue/server-renderer');
-    const template = parse(resourceTemplate('ResourceFilters')).descriptor.template.content;
-    const html = await renderToString(
-        Vue.createSSRApp({ template, setup: () => ({ fieldId: Vue.useId(), filters: {}, active: false, emit() {} }) }),
-    );
+    const { descriptor } = parse(resourceTemplate('ResourceFilters'));
+    const script = compileScript(descriptor, { id: 'resource-filters' })
+        .content.replace(/^import .*?;$/gm, '')
+        .replace('export default', 'return');
+    const filters = new Function('computed', 'ref', 'useId', script)(Vue.computed, Vue.ref, Vue.useId);
+    const component = { ...filters, setup: (props, context) => ({ ...filters.setup(props, context) }), template: descriptor.template.content };
+    const html = await renderToString(Vue.createSSRApp(component, { filters: { min_size: 5242880 }, active: false }));
+    assert.match(html, /value="5"/);
     const expected = {
         search: 'Buscar por nombre',
         kind: 'Tipo',
         sort: 'Orden',
         date_from: 'Desde',
         date_to: 'Hasta',
-        min_size: 'Tamaño mínimo (bytes)',
-        max_size: 'Tamaño máximo (bytes)',
+        min_size: 'Tamaño mínimo (MB)',
+        max_size: 'Tamaño máximo (MB)',
         unused: 'Sin usar',
-        origin: 'Origen: exportación',
+        origin: 'Exportado del Estudio',
     };
     for (const [field, label] of Object.entries(expected)) {
-        const id = html.match(new RegExp('<label for="([^"]+-' + field + ')">'))?.[1];
+        const id = html.match(new RegExp('<label for="([^"]+-' + field + ')"'))?.[1];
         assert.ok(id, field);
-        assert.ok(html.includes('<label for="' + id + '">' + label + '</label>'), label);
+        assert.match(html, new RegExp('<label for="' + id + '"[^>]*>' + label.replace(/[()]/g, '\\$&') + '</label>'), label);
         assert.equal(html.match(new RegExp('<(?:input|select) [^>]*\\bid="' + id + '"', 'g'))?.length, 1, id);
     }
 });
@@ -564,24 +661,35 @@ test('el detalle nombra la creación de diseño a partir de la imagen', () => {
     assert.ok(template.includes('Crear diseño con esta imagen'));
 });
 
-test('un fallo de subida queda visible en la región de estado', async () => {
+test('un fallo de subida queda en la lista, se reintenta con los demás y lo terminado se retira', async () => {
+    let rejects = true;
     const { vm } = openManager(async () => {
-        throw Error('Conflicto de prueba');
+        if (rejects) throw Error('Conflicto de prueba');
     });
-    vm.message.value = 'Carpeta creada.';
-    await vm.enqueue([{ name: 'Cartel.png' }], null);
-    assert.ok(vm.statusText.value.includes('Conflicto de prueba'));
+    await vm.enqueue([{ name: 'Cartel.png' }, { name: 'Fondo.png' }], null);
+    assert.deepEqual(vm.rows.map((row) => row.error), ['Conflicto de prueba', 'Conflicto de prueba']);
+    vm.queue.clearFinished();
+    assert.equal(vm.rows.length, 2);
+    rejects = false;
+    await vm.queue.retryFailed();
+    assert.deepEqual(vm.rows.map((row) => row.state), ['listo', 'listo']);
+    vm.queue.clearFinished();
+    assert.equal(vm.rows.length, 0);
 });
 
-function mountDetail(supported, httpOk = true, fetch = async () => ({ ok: httpOk })) {
+function mountDetail(httpOk = true, fetch = async () => ({ ok: httpOk })) {
     const source = resourceTemplate('ResourceDetail');
     const script = compileScript(parse(source).descriptor, { id: 'resource-detail' })
         .content.replace(/^import .*?;$/gm, '')
         .replace('export default', 'return');
     let mounted;
     const deps = {
-        BaseDialog: {},
-        studioRequest: async () => ({ uses: [], total: 0 }),
+        DialogShell: {},
+        StatusBadge: {},
+        Link: {},
+        ...media,
+        createDateFormatter: () => String,
+        requestJson: async () => ({ uses: [], total: 0 }),
         route: () => '/usos',
         ref: Vue.ref,
         onBeforeUnmount() {},
@@ -592,29 +700,22 @@ function mountDetail(supported, httpOk = true, fetch = async () => ({ ok: httpOk
         { asset: { mime: 'audio/mpeg', preview_url: '/archivo.mp3' } },
         { expose() {} },
     );
-    vm.player.value = {
-        canPlayType(mime) {
-            assert.equal(mime, 'audio/mpeg');
-            return supported;
-        },
-    };
+    vm.player.value = {};
     mounted();
     return vm;
 }
 
-test('el reproductor comprueba el MIME antes de asignar la URL', () => {
-    const unsupported = mountDetail('');
-    assert.equal(unsupported.player.value.src, undefined);
-    assert.match(unsupported.playback.value, /códec/);
-    const supported = mountDetail('probably');
-    assert.equal(supported.player.value.src, '/archivo.mp3');
+test('el reproductor intenta cualquier formato: canPlayType rechaza los .mov que el navegador sí reproduce', () => {
+    const vm = mountDetail();
+    assert.equal(vm.player.value.src, '/archivo.mp3');
+    assert.equal(vm.playback.value, '');
 });
 
 test('el reproductor distingue un error HTTP de un formato que no puede decodificar', async () => {
-    const missing = mountDetail('probably', false);
+    const missing = mountDetail(false);
     await missing.mediaError({ target: { error: { code: 4 } } });
     assert.match(missing.playback.value, /conexión/);
-    const intact = mountDetail('probably');
+    const intact = mountDetail();
     await intact.mediaError({ target: { error: { code: 4 } } });
     assert.match(intact.playback.value, /códec/);
     await intact.mediaError({ target: { error: { code: 2 } } });
@@ -623,7 +724,7 @@ test('el reproductor distingue un error HTTP de un formato que no puede decodifi
 
 test('el diagnóstico pide solo el primer byte y descarta el cuerpo aunque el servidor ignore Range', async () => {
     let request, cancelled = false;
-    const vm = mountDetail('probably', true, async (url, options) => {
+    const vm = mountDetail(true, async (url, options) => {
         request = { url, ...options };
         return { ok: true, body: { cancel: async () => { cancelled = true; } } };
     });
@@ -647,4 +748,25 @@ test('un fallo temporal de validación conserva el audio y reintenta sin subir s
     assert.equal(queue.rows[0].state,'listo');
     assert.equal(transfers,1);
     assert.equal(released,0);
+});
+
+test('al superar el límite por minuto la cola espera lo que pide el servidor y sigue sola', async () => {
+    const waits = [];
+    let calls = 0;
+    const queue = resourceQueue(
+        [],
+        async (file) => {
+            if (++calls === 1) throw Object.assign(new HttpError('Demasiadas peticiones', 429), { retryAfter: 7 });
+            return { id: file.name };
+        },
+        async () => {},
+        async () => {},
+        () => {},
+        async (ms) => {
+            waits.push(ms);
+        },
+    );
+    await queue.add([{ name: 'a' }, { name: 'b' }, { name: 'c' }, { name: 'd' }], null);
+    assert.deepEqual(waits, [7000]);
+    assert.deepEqual(queue.rows.map((row) => row.state), ['listo', 'listo', 'listo', 'listo']);
 });

@@ -42,6 +42,8 @@
         "resources/js/Pages/Inbox/Index.vue",
         "resources/js/Pages/Posts/compose-props.js",
         "resources/js/Pages/Studio/index-props.js",
+        "resources/js/Pages/Studio/Bulk/props.js",
+        "resources/js/Studio/bulk.js",
         "resources/js/Pages/Activity/Index.vue",
         "resources/js/Pages/System/Index.vue",
         "resources/js/Pages/Goals/Index.vue",

@@ -73,7 +73,7 @@ abstract class SchedulerTool extends Tool
         $audit = app(AuditLog::class);
         $user = $request->user();
         $action = $this->name();
-        $resourceId = collect($request->only(['post_id', 'report_id', 'design_id', 'export_id', 'dataset_id', 'comment_id', 'font_id', 'media_id', 'job_id', 'site_id', 'series_id', 'brand_id']))
+        $resourceId = collect($request->only(['post_id', 'report_id', 'design_id', 'export_id', 'dataset_id', 'comment_id', 'font_id', 'media_id', 'job_id', 'site_id', 'series_id', 'run_id', 'brand_id']))
             ->first(fn ($value) => Str::isUuid($value));
 
         if (! $user instanceof User) {
@@ -98,10 +98,6 @@ abstract class SchedulerTool extends Tool
             $audit->record($user, $action, AuditLog::DENIED, $e->resource, $e->id, $e->crossUser ? 'Recurso de otro usuario' : 'Recurso inexistente');
 
             return Response::error($e->getMessage());
-        } catch (ValidationException $e) {
-            $audit->record($user, $action, AuditLog::ERROR, $this->resource(), $resourceId, 'Validacion', brandId: $this->auditBrand());
-
-            return Response::error('Datos no validos: '.collect($e->errors())->map(fn ($m, $k) => "$k: ".implode(' ', $m))->implode(' | '));
         } catch (ModelNotFoundException $e) {
             $audit->record($user, $action, AuditLog::DENIED, $this->resource(), $resourceId, 'Recurso inexistente o ajeno');
 
@@ -116,10 +112,10 @@ abstract class SchedulerTool extends Tool
             $audit->record($user, $action, AuditLog::ERROR, $this->resource(), $resourceId, 'Conflicto de estado', brandId: $this->auditBrand());
 
             return Response::error('409: '.$e->getMessage());
-        } catch (PostValidationException $e) {
+        } catch (ValidationException|PostValidationException $e) {
             $audit->record($user, $action, AuditLog::ERROR, $this->resource(), $resourceId, 'Validacion', brandId: $this->auditBrand());
 
-            return Response::error('Datos no validos: '.collect($e->errors())->map(fn ($m, $k) => "$k: ".implode(' ', $m))->implode(' | '));
+            return Response::error('Datos no válidos: '.collect($e->errors())->map(fn ($m, $k) => "$k: ".implode(' ', $m))->implode(' | '));
         } catch (InvalidPostTransition|InvalidArgumentException $e) {
             $audit->record($user, $action, AuditLog::ERROR, $this->resource(), $resourceId, $e->getMessage(), brandId: $this->auditBrand());
 
@@ -129,7 +125,7 @@ abstract class SchedulerTool extends Tool
             $audit->record($user, $action, AuditLog::ERROR, $this->resource(), $resourceId, 'Error interno: '.class_basename($e), brandId: $this->auditBrand());
             report($e);
 
-            return Response::error('Error interno al ejecutar la herramienta. Intentalo de nuevo.');
+            return Response::error('Error interno al ejecutar la herramienta. Inténtalo de nuevo.');
         }
 
         $response = $this->resultResponse($result);

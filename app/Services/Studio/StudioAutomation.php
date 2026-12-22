@@ -13,30 +13,9 @@ use Illuminate\Validation\ValidationException;
 /** Shared template and transform operations; no renderer-specific executable data. */
 class StudioAutomation
 {
-    private const FIELD = '/\{\{([A-Za-z_][A-Za-z0-9_]{0,63})\}\}/u';
-
     public function __construct(private readonly StudioService $studio, private readonly StudioDocument $documents, private readonly StudioAssets $assets, private readonly StudioFonts $fonts) {}
 
-    public static function fields(array $document): array
-    {
-        $keys = [];
-        self::visit($document, function (array $element) use (&$keys): array {
-            if ($element['type'] === 'text') {
-                preg_match_all(self::FIELD, $element['text'], $matches);
-                foreach ($matches[1] as $key) {
-                    $keys[$key] = true;
-                }
-            }
-
-            return $element;
-        });
-        $keys = array_keys($keys);
-        sort($keys, SORT_STRING);
-
-        return $keys;
-    }
-
-    /** @return array{design?: array, designs?: array} */
+    /** @return array{design?: array, designs?: array, kit?: array{changed: bool, kept_fonts: int}} */
     public function perform(User $user, Design $design, string $action, array $data, bool $api = false): array
     {
         $source = $this->studio->owned($user, $design);
@@ -54,15 +33,21 @@ class StudioAutomation
                 }
             }
             if (in_array($action, ['instantiate', 'variants'], true)) {
-                $document = $this->substitute($document, $data['fields'] ?? []);
+                $document = StudioTemplateFields::substitute($document, $data['fields'] ?? []);
             }
+            $applied = [];
             if ($action === 'apply-kit' || ($data['apply_brand_kit'] ?? false)) {
-                $kit = array_intersect_key($this->studio->kit($user, $brand), array_flip(['palette', 'fonts', 'font_ids', 'logos']));
+                $kit = $this->studio->chosenKit($user, $brand);
                 if (($kit['palette'] ?? []) === [] && ($kit['fonts'] ?? []) === [] && ($kit['logos'] ?? []) === []) {
                     throw ValidationException::withMessages(['apply_brand_kit' => ['Añade colores, fuentes o logos al kit de esta marca.']]);
                 }
-                $document = $this->applyKit($user, $brand, $document, $reference, $kit);
-                $reference = $kit;
+                $result = $this->applyKit($user, $brand, $document, $reference, $kit);
+                $applied = ['kit' => ['changed' => $result['changed'], 'kept_fonts' => $result['kept_fonts']]];
+                if ($action === 'apply-kit' && ! $result['changed']) {
+                    return ['design' => $this->studio->present($user, $source, $api)] + $applied;
+                }
+                $document = $result['document'];
+                $reference = array_replace($reference, $kit);
             }
             if ($action === 'resize' || ($action === 'instantiate' && isset($data['width']))) {
                 $document = self::resize($document, (int) $data['width'], (int) $data['height'], $data['mode'] ?? 'contain');
@@ -70,7 +55,7 @@ class StudioAutomation
             if (in_array($action, ['resize', 'apply-kit'], true)) {
                 $updated = $this->studio->update($user, $source, ['revision' => $source->revision, 'name' => $source->name, 'document' => $document], $reference);
 
-                return ['design' => $this->studio->present($user, $updated, $api)];
+                return ['design' => $this->studio->present($user, $updated, $api)] + $applied;
             }
             $variants = $action === 'variants' ? $data['variants'] : [null];
             $prepared = [];
@@ -78,8 +63,7 @@ class StudioAutomation
             $elements = 0;
             foreach ($variants as $variant) {
                 $copy = $variant === null ? $document : self::resize($document, (int) $variant['width'], (int) $variant['height'], $variant['mode'] ?? 'contain');
-                $copy = $this->independent($copy);
-                $copy = $this->documents->validate($user, $brand, $copy);
+                $copy = $this->independent($copy); // `create` la valida; si falla, la transacción deshace el lote entero
                 $bytes += strlen(json_encode($copy, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_LINE_TERMINATORS));
                 self::visit($copy, function (array $element) use (&$elements): array {
                     $elements++;
@@ -96,7 +80,7 @@ class StudioAutomation
             }
             $created = array_map(fn (array $copy) => $this->studio->present($user, $this->studio->create($user, $brand, $copy, $reference), $api), $prepared);
 
-            return $action === 'variants' ? ['designs' => $created] : ['design' => $created[0]];
+            return ($action === 'variants' ? ['designs' => $created] : ['design' => $created[0]]) + $applied;
         });
     }
 
@@ -139,52 +123,8 @@ class StudioAutomation
         return $data;
     }
 
-    private function substitute(array $document, array $values): array
-    {
-        $required = self::fields($document);
-        $provided = array_keys($values);
-        if (array_diff($required, $provided) !== [] || array_diff($provided, $required) !== []) {
-            throw ValidationException::withMessages(['fields' => ['Indica todos y solo los campos de la plantilla: '.implode(', ', $required).'.']]);
-        }
-
-        // Validate the expansion mathematically before allocating any expanded text. Inputs can be
-        // small while repeated fields would produce hundreds of megabytes before document validation.
-        $flags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_LINE_TERMINATORS;
-        $bytes = strlen(json_encode($document, $flags));
-        $sizes = [];
-        foreach ($values as $key => $value) {
-            $sizes[$key] = ['characters' => mb_strlen($value), 'bytes' => strlen(json_encode($value, $flags)) - 2];
-        }
-        self::visit($document, function (array $element) use ($sizes, &$bytes): array {
-            if ($element['type'] === 'text') {
-                preg_match_all(self::FIELD, $element['text'], $matches);
-                $characters = mb_strlen($element['text']);
-                foreach (array_count_values($matches[1]) as $key => $count) {
-                    $tokenLength = strlen($key) + 4;
-                    $characters += $count * ($sizes[$key]['characters'] - $tokenLength);
-                    $bytes += $count * ($sizes[$key]['bytes'] - $tokenLength);
-                }
-                if ($characters > 10000) {
-                    throw ValidationException::withMessages(['fields' => ['La sustitución supera 10000 caracteres en un elemento de texto.']]);
-                }
-            }
-
-            return $element;
-        });
-        if ($bytes > 2 * 1024 * 1024) {
-            throw ValidationException::withMessages(['fields' => ['La sustitución supera el límite de documento de 2 MiB.']]);
-        }
-
-        return self::visit($document, function (array $element) use ($values): array {
-            if ($element['type'] === 'text') {
-                $element['text'] = preg_replace_callback(self::FIELD, fn (array $match) => $values[$match[1]], $element['text']);
-            }
-
-            return $element;
-        });
-    }
-
-    private function independent(array $document): array
+    /** Copia con identificadores nuevos: cada diseño guardado es independiente de su origen. */
+    public function independent(array $document): array
     {
         foreach ($document['pages'] as &$page) {
             $page['id'] = 'page_'.Str::uuid();
@@ -243,83 +183,62 @@ class StudioAutomation
         return $document;
     }
 
+    /**
+     * Los roles de tema mandan. Lo demás se sustituye por equivalencia y conserva la legibilidad que tenía.
+     *
+     * @return array{document: array, changed: bool, kept_fonts: int}
+     */
     public function applyKit(User $user, Brand $brand, array $document, array $reference, array $kit): array
     {
-        if (isset($reference['bindings'])) {
+        if (! isset($document['theme'])) {
+            $document = $this->withoutRoles($document);
+        }
+        $document = StudioContrastRepair::withoutStale($document);
+        ['document' => $result, 'kept_fonts' => $keptFonts] = StudioKitSubstitution::apply(StudioContrastRepair::undo($document), $reference, $kit);
+        if (isset($document['theme'])) {
             $families = $this->fonts->activeFamilies($user, $brand, array_slice($kit['fonts'] ?? [], 0, 2));
+            $themed = StudioTemplateTheme::apply($result, $kit, $families);
+            $result = $themed['document'];
+            $keptFonts += $themed['kept_fonts'];
+        }
+        $result = $this->replaceLogos($user, $brand, StudioContrastRepair::apply($document, $result, $kit['palette'] ?? []), $reference['logos'] ?? [], $kit['logos'] ?? []);
 
-            return (new StudioTemplateTheme)->apply($document, $reference, $kit, $families);
-        }
+        // Recordar el kit no es un cambio que la persona pueda ver.
+        $visible = fn (array $document): array => array_diff_key($document, ['kit' => true]);
 
-        $colors = $reference['palette'] ?? [];
-        $fonts = $reference['fonts'] ?? [];
-        if ($colors === []) {
-            $seenColors = [];
-            foreach ($document['pages'] as $page) {
-                $this->collectPaint($page['background'], $colors, $seenColors);
-            }
-            self::visit($document, function (array $element) use (&$colors, &$seenColors): array {
-                foreach (['fill', 'stroke'] as $key) {
-                    if (isset($element[$key])) {
-                        $this->collectPaint($element[$key], $colors, $seenColors);
-                    }
-                }
+        return ['document' => $result, 'changed' => ! StudioDocument::equals($visible($result), $visible($document)), 'kept_fonts' => $keptFonts];
+    }
 
-                return $element;
-            });
-        }
-        if ($fonts === []) {
-            $seenFonts = [];
-            self::visit($document, function (array $element) use (&$fonts, &$seenFonts): array {
-                if ($element['type'] === 'text') {
-                    $font = $element['fontFamily'] ?? 'Arial';
-                    if (! isset($seenFonts[$font])) {
-                        $fonts[] = $font;
-                        $seenFonts[$font] = true;
-                    }
-                }
-
-                return $element;
-            });
-        }
-        $colorMap = $fontMap = $logoMap = [];
-        foreach ($colors as $index => $color) {
-            if (isset($kit['palette'][$index])) {
-                $colorMap[$this->colorKey($color)] = $kit['palette'][$index];
-            }
-        }
-        foreach ($fonts as $index => $font) {
-            if (isset($kit['fonts'][$index])) {
-                $fontMap[$font] = $kit['fonts'][$index];
-            }
-        }
-        foreach ($reference['logos'] ?? [] as $index => $id) {
-            if (isset($kit['logos'][$index]) && $id !== $kit['logos'][$index]) {
-                $logoMap[$id] = $this->assets->ownedByUuid($user, $brand, $kit['logos'][$index]);
-            }
-        }
+    /** Una capa pegada desde una plantilla en otro diseño trae roles de una paleta que el documento no tiene. Los ajustes de contraste no dependen de ella. */
+    private function withoutRoles(array $document): array
+    {
         foreach ($document['pages'] as &$page) {
-            $page['background'] = $this->mapPaint($page['background'], $colorMap);
+            unset($page['theme']);
         }
         unset($page);
 
-        return self::visit($document, function (array $element) use ($colorMap, $fontMap, $logoMap): array {
-            foreach (['fill', 'stroke'] as $key) {
-                if (isset($element[$key])) {
-                    $element[$key] = $this->mapPaint($element[$key], $colorMap);
-                }
+        return self::visit($document, function (array $element): array {
+            $theme = array_filter($element['theme'] ?? [], StudioContrastRepair::repaired(...));
+
+            return array_replace(array_diff_key($element, ['theme' => true]), $theme === [] ? [] : ['theme' => $theme]);
+        });
+    }
+
+    private function replaceLogos(User $user, Brand $brand, array $document, array $current, array $logos): array
+    {
+        $replacements = [];
+        foreach ($current as $index => $id) {
+            if (isset($logos[$index]) && $id !== $logos[$index]) {
+                $replacements[$id] = $this->assets->ownedByUuid($user, $brand, $logos[$index]);
             }
-            if (isset($element['shadow'])) {
-                $element['shadow'] = array_is_list($element['shadow'])
-                    ? array_map(fn (array $layer): array => ['color' => $this->mapPaint($layer['color'], $colorMap)] + $layer, $element['shadow'])
-                    : ['color' => $this->mapPaint($element['shadow']['color'], $colorMap)] + $element['shadow'];
-            }
-            if ($element['type'] === 'text' && isset($fontMap[$element['fontFamily'] ?? 'Arial'])) {
-                $element['fontFamily'] = $fontMap[$element['fontFamily'] ?? 'Arial'];
-                unset($element['font_id']);
-            }
-            if ($element['type'] === 'image' && isset($element['asset_id'], $logoMap[$element['asset_id']])) {
-                $asset = $logoMap[$element['asset_id']];
+        }
+        if ($replacements === []) {
+            return $document;
+        }
+
+        return self::visit($document, function (array $element) use ($replacements): array {
+            if ($element['type'] === 'image' && isset($element['asset_id'], $replacements[$element['asset_id']])) {
+                $asset = $replacements[$element['asset_id']];
                 if (! $asset->width || ! $asset->height) {
                     throw ValidationException::withMessages(['apply_brand_kit' => ['El logo no tiene dimensiones válidas.']]);
                 }
@@ -335,41 +254,8 @@ class StudioAutomation
         });
     }
 
-    private function collectPaint(mixed $paint, array &$colors, array &$seen): void
-    {
-        foreach (is_array($paint) ? array_column($paint['stops'], 'color') : [$paint] as $color) {
-            $key = $this->colorKey($color);
-            if ($color !== '' && ! isset($seen[$key]) && ! str_ends_with($key, '00')) {
-                $colors[] = $color;
-                $seen[$key] = true;
-            }
-        }
-    }
-
-    private function colorKey(string $color): string
-    {
-        $color = strtolower($color);
-        if (strlen($color) === 4 || strlen($color) === 5) {
-            $color = '#'.implode('', array_map(fn (string $char) => $char.$char, str_split(substr($color, 1))));
-        }
-
-        return strlen($color) === 7 ? $color.'ff' : $color;
-    }
-
-    private function mapPaint(mixed $paint, array $map): mixed
-    {
-        if (is_string($paint)) {
-            return $map[$this->colorKey($paint)] ?? $paint;
-        }
-        foreach ($paint['stops'] as &$stop) {
-            $stop['color'] = $map[$this->colorKey($stop['color'])] ?? $stop['color'];
-        }
-        unset($stop);
-
-        return $paint;
-    }
-
-    private static function visit(array $document, callable $callback): array
+    /** @param callable(array): array $callback recibe cada capa, también las de los grupos */
+    public static function visit(array $document, callable $callback): array
     {
         $walk = function (array $elements) use (&$walk, $callback): array {
             return array_map(function (array $element) use (&$walk, $callback): array {

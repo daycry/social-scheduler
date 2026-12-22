@@ -29,7 +29,7 @@ class PasskeyAdded extends Notification implements ShouldQueue
     public function __construct(public readonly string $passkeyName, public readonly string $at, ?string $ip)
     {
         $this->maskedIp = self::maskIp($ip);
-        $this->onQueue((string) config('publishing.queue', 'publish'));
+        $this->onQueue((string) config('queue.map.notifications'));
     }
 
     /** @return list<string> */

@@ -45,7 +45,7 @@ class StudioFontController extends Controller
 
     public function file(Request $request, Brand $brand, string $font): StreamedResponse
     {
-        return $this->fonts->file($request->user(), $brand, $font);
+        return $this->fonts->file($request->user(), $brand, $font, $request);
     }
 
     public function destroy(Request $request, Brand $brand, string $font): Response

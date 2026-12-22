@@ -87,7 +87,7 @@ test('MediaUpload: en dev el asset se sube a la app y se extraen las dimensiones
 
 test('MediaUpload: rechaza tipos no admitidos y tamanos excesivos', function () {
     $this->actingAs($this->user)->postJson(route('media.store'), ['name' => 'x.exe', 'mime' => 'application/x-msdownload', 'size' => 10])
-        ->assertStatus(422)->assertJsonPath('message', 'Tipo de fichero no admitido. Usa JPG, PNG, WebP, MP4 o MOV.');
+        ->assertStatus(422)->assertJsonPath('message', 'Tipo de archivo no admitido. Usa JPG, PNG, WebP, MP4 o MOV.');
 
     config(['media.max_bytes.image' => 1000]);
     $this->actingAs($this->user)->postJson(route('media.store'), ['name' => 'x.jpg', 'mime' => 'image/jpeg', 'size' => 2000])

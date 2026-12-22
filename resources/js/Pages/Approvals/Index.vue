@@ -1,8 +1,10 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import EmptyState from '@/Components/EmptyState.vue';
-import { workflowError, workflowRequest } from '@/Composables/useWorkflow';
+import { useRequest } from '@/Composables/useRequest';
+import { requestJson } from '@/lib/http';
 import { Head, Link, router } from '@inertiajs/vue3';
+import { postLabel } from '@/lib/postLabel';
 import { ref } from 'vue';
 
 import { useConfirm } from '@/Composables/useConfirm';
@@ -13,83 +15,66 @@ const ask = useConfirm();
  * Aprobaciones (T-19): bandeja de publicaciones pendientes que puedes decidir (las tuyas y las de las marcas donde eres aprobador),
  * las tuyas ya decididas y la gestión de aprobadores invitados por marca. Aprobar/rechazar son idempotentes; rechazar exige comentario.
  */
-const props = defineProps({
+defineProps({
     pending: { type: Array, default: () => [] },
     mine: { type: Array, default: () => [] },
     brands: { type: Array, default: () => [] },
 });
 
 const message = ref('');
-const error = ref('');
-const busy = ref(false);
+const { busy, error, run } = useRequest();
 const rejecting = ref(null);
 const comment = ref('');
 const invite = ref({}); // por marca: email
 
 const done = (text) => {
     message.value = text;
-    error.value = '';
     router.reload({ preserveScroll: true, only: ['pending', 'mine', 'brands'] });
 };
-const fail = (result) => {
-    error.value = workflowError(result);
-    message.value = '';
-};
+/** Una decisión o un cambio de aprobadores: al fallar se retira el aviso de la acción anterior. */
+const decide = (action) => run(action, () => { message.value = ''; });
 
 const isDesign = (item) => item.kind === 'design';
 const keyFor = (item) => isDesign(item) ? 'design-' + item.id : String(item.id);
 const detail = (item) => route(isDesign(item) ? 'studio.designs.edit' : 'posts.edit', item.id);
-const action = (item, verb) => route('workflow.' + (isDesign(item) ? 'design-approval' : 'approval') + '.' + verb, item.id);
+const action = (item, verb) => route(isDesign(item) ? `workflow.design-approval.${verb}` : `workflow.approval.${verb}`, item.id);
 const labelFor = (item) => isDesign(item) ? 'el diseño' : 'la publicación';
 const decisionLabel = (item) => {
     if (isDesign(item)) return item.approval_status === 'aprobado' ? 'Aprobado' : 'Rechazado';
     return item.approval_status === 'aprobado' ? 'Aprobada' : 'Rechazada';
 };
 
-const approve = async (post) => {
-    if (busy.value) return;
-    busy.value = true;
-    const result = await workflowRequest('POST', action(post, 'approve'), { signature: post.content_signature });
-    busy.value = false;
-    result.ok ? done(isDesign(post) ? 'Diseño aprobado.' : 'Publicación aprobada.') : fail(result);
-};
+const approve = (post) =>
+    decide(async () => {
+        await requestJson('POST', action(post, 'approve'), { json: { signature: post.content_signature } });
+        done(isDesign(post) ? 'Diseño aprobado.' : 'Publicación aprobada.');
+    });
 const startReject = (post) => {
     rejecting.value = keyFor(post);
     comment.value = '';
 };
-const reject = async (post) => {
-    if (busy.value) return;
-    busy.value = true;
-    const result = await workflowRequest('POST', action(post, 'reject'), { comment: comment.value, signature: post.content_signature });
-    busy.value = false;
-    if (result.ok) {
+const reject = (post) =>
+    decide(async () => {
+        await requestJson('POST', action(post, 'reject'), { json: { comment: comment.value, signature: post.content_signature } });
         rejecting.value = null;
         done(isDesign(post) ? 'Diseño rechazado.' : 'Publicación rechazada.');
-    } else {
-        fail(result);
-    }
-};
+    });
 
-const sendInvite = async (brand) => {
+const sendInvite = (brand) => {
     const email = (invite.value[brand.id] ?? '').trim();
-    if (!email || busy.value) return;
-    busy.value = true;
-    const result = await workflowRequest('POST', route('workflow.collaborators.store', brand.id), { email, role: 'approver' });
-    busy.value = false;
-    if (result.ok) {
+    if (!email) return;
+    return decide(async () => {
+        const data = await requestJson('POST', route('workflow.collaborators.store', brand.id), { json: { email, role: 'approver' } });
         invite.value = { ...invite.value, [brand.id]: '' };
-        done(result.data?.message ?? 'Invitación enviada.');
-    } else {
-        fail(result);
-    }
+        done(data?.message ?? 'Invitación enviada.');
+    });
 };
 const revoke = async (brand, collaborator) => {
     if (busy.value || !(await ask({ message: `¿Quitar a ${collaborator.name ?? collaborator.email} como aprobador?`, confirmLabel: 'Quitar aprobador' }))) return;
-    if (busy.value) return;
-    busy.value = true;
-    const result = await workflowRequest('DELETE', route('workflow.collaborators.destroy', [brand.id, collaborator.id]));
-    busy.value = false;
-    result.ok ? done('Aprobador retirado.') : fail(result);
+    await decide(async () => {
+        await requestJson('DELETE', route('workflow.collaborators.destroy', [brand.id, collaborator.id]));
+        done('Aprobador retirado.');
+    });
 };
 const when = (local) => (local ? local.replace('T', ' ') : 'Sin fecha');
 </script>
@@ -145,7 +130,7 @@ const when = (local) => (local ? local.replace('T', ' ') : 'Sin fecha');
                                 type="button"
                                 class="btn btn-primary px-3 py-1 text-sm"
                                 :disabled="busy"
-                                :aria-label="`Aprobar ${labelFor(p)} ${p.id}`"
+                                :aria-label="`Aprobar ${labelFor(p)} ${postLabel(p.text, isDesign(p) ? null : when(p.scheduled_at_local))}`"
                                 data-testid="approve"
                                 @click="approve(p)"
                                 >Aprobar</button
@@ -154,7 +139,7 @@ const when = (local) => (local ? local.replace('T', ' ') : 'Sin fecha');
                                 type="button"
                                 class="btn btn-secondary px-3 py-1 text-sm"
                                 :disabled="busy"
-                                :aria-label="`Rechazar ${labelFor(p)} ${p.id}`"
+                                :aria-label="`Rechazar ${labelFor(p)} ${postLabel(p.text, isDesign(p) ? null : when(p.scheduled_at_local))}`"
                                 data-testid="reject-start"
                                 @click="startReject(p)"
                                 >Rechazar</button

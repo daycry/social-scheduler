@@ -4,6 +4,7 @@ import test from 'node:test';
 import { compileScript, parse } from '@vue/compiler-sfc';
 import { renderToString } from '@vue/server-renderer';
 import * as Vue from 'vue';
+import { useRequest } from '../../resources/js/Composables/useRequest.js';
 import { focusEditedBlock } from '../../resources/js/lib/form-errors.js';
 
 const source = readFileSync(new URL('../../resources/js/Pages/Brands/BrandIdentityPanel.vue', import.meta.url), 'utf8');
@@ -23,11 +24,12 @@ function component(inlineTemplate, save) {
         'BrandImagePicker',
         'BrandWatermarkPreview',
         'DEFAULT_BRAND_PALETTE',
-        'studioRequest',
+        'requestJson',
+        'useRequest',
         'route',
         'focusEditedBlock',
         script,
-    )(Vue, stub, stub, stub, stub, [], save, () => '/brand-kit', focusEditedBlock);
+    )(Vue, stub, stub, stub, stub, [], save, useRequest, () => '/brand-kit', focusEditedBlock);
 }
 const assets = ['foto', 'segundo', 'primero'].map((id) => ({
     id,
@@ -83,7 +85,7 @@ test('el kit lleno explica cómo añadir otra imagen', async () => {
 
 test('añadir, mover y quitar solo cambia el borrador hasta guardar', async () => {
     const writes = [];
-    const panel = component(false, (_method, _url, body) => writes.push(body));
+    const panel = component(false, async (_method, _url, { json }) => { writes.push(json); });
     const state = panel.setup(propsFor([], 2), { expose() {} });
     const [photo, second, first] = assets;
     state.selectImage(first, false);
@@ -103,6 +105,24 @@ test('añadir, mover y quitar solo cambia el borrador hasta guardar', async () =
     assert.deepEqual(writes[0].logos, [first.id, photo.id]);
     assert.equal(writes[0].watermark.logo_id, null);
     assert.equal(writes[0].watermark.enabled, false);
+});
+
+test('guardar solo un logotipo no envía los colores ni las fuentes que nadie ha elegido', async () => {
+    const writes = [];
+    const props = propsFor([], 30);
+    props.kit = { logos: [], palette: ['#7c3aed', '#111827', '#ffffff'], fonts: ['Arial'] };
+    const state = component(false, async (_method, _url, { json }) => { writes.push(json); }).setup(props, { expose() {} });
+    state.selectImage(assets[0], false);
+    await state.saveKit();
+    assert.deepEqual(['palette', 'fonts', 'font_ids'].filter((key) => key in writes[0]), []);
+    state.paletteText.value = '#0b3d91';
+    await state.saveKit();
+    assert.deepEqual(writes[1].palette, ['#0b3d91']);
+    assert.ok(!('fonts' in writes[1]));
+    state.paletteText.value = '';
+    state.fontsText.value = 'Inter';
+    await state.saveKit();
+    assert.deepEqual([writes[2].palette, writes[2].fonts, writes[2].font_ids], [[], ['Inter'], [null]]);
 });
 
 test('quitar el último logotipo apto desactiva una marca de agua pendiente de elegir', () => {
@@ -136,7 +156,7 @@ test('un logotipo histórico del kit que supera el límite se limpia y se anunci
     props.assets = assets.map(asset => asset.id === 'primero' ? { ...asset, size: 101 } : asset);
     props.kit.watermark = { enabled: true, logo_id: 'primero' };
     const writes = [];
-    const state = component(false, (_method, _url, body) => writes.push(body)).setup(props, { expose() {} });
+    const state = component(false, async (_method, _url, { json }) => { writes.push(json); }).setup(props, { expose() {} });
     await state.saveKit();
     assert.equal(writes[0].watermark.logo_id, null);
     assert.equal(writes[0].watermark.enabled, false);
@@ -149,7 +169,7 @@ test('se puede guardar un kit histórico cuya marca de agua apunta fuera del kit
     const writes = [];
     const props = propsFor(['primero'], 30);
     props.kit.watermark = { enabled: false, logo_id: 'ausente' };
-    const state = component(false, (_method, _url, body) => writes.push(body)).setup(props, { expose() {} });
+    const state = component(false, async (_method, _url, { json }) => { writes.push(json); }).setup(props, { expose() {} });
     await state.saveKit();
     assert.equal(writes[0].watermark.logo_id, null);
 });
@@ -166,11 +186,9 @@ test('el selector deja de anunciar la imagen al quitarla del kit', async () => {
         ...Vue,
         MediaLibraryPicker: {},
         providePickerUploads() {},
-        fieldErrorDetails: {},
         uploadBrandImage() {},
         uploadMedia() {},
-        attachStudioAsset() {},
-        studioRequest() {},
+        requestJson() {},
     };
     const picker = new Function(...Object.keys(dependencies), script)(...Object.values(dependencies));
     const props = Vue.reactive({ selectedIds: [] });

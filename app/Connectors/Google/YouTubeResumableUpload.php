@@ -8,19 +8,18 @@ use App\Connectors\Data\PublishResult;
 use App\Connectors\Exceptions\PermanentPublishException;
 use App\Connectors\Exceptions\TransientPublishException;
 use App\Connectors\Support\MediaChunkReader;
+use App\Connectors\Support\MediaFile;
+use App\Connectors\Support\TrustedUrl;
 use App\Models\SocialAccount;
-use App\Services\YouTubeDataService;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * Subida REANUDABLE de un video (`videos.insert` con `uploadType=resumable`): abre la sesion, envia el video en trozos leidos en
  * streaming del disco de media (`MediaChunkReader`; nunca esta entero en memoria) y, si el presupuesto de la pasada se agota,
- * devuelve `subiendo` para que el sondeo la continue desde lo que Google tenga. La URL de sesion se guarda en cache por destino:
+ * devuelve `subiendo` para que el sondeo la continue desde lo que Google tenga. La URL de sesion se guarda en `post_targets.progress`:
  * un reintento reutiliza la sesion (no abre otra ni vuelve a cobrar cuota local).
  *
  * Tiempo: cada pasada tiene un presupuesto BLANDO (`upload_budget_seconds`: no se empieza otro PUT si queda menos de
@@ -36,56 +35,47 @@ class YouTubeResumableUpload
 
     private const THUMBNAIL_UPLOAD = 'https://www.googleapis.com/upload/youtube/v3/thumbnails/set';
 
+    /** Clave de `progress` con la URL de sesion (credencial temporal: se borra al terminar la subida o al fallar el destino). */
+    public const SESSION = 'youtube_session';
+
     public function __construct(private readonly YouTubeClient $client, private readonly YouTubeVideoStatus $status) {}
 
-    /** Olvida la sesion de subida reanudable cacheada de un destino (al empezar de cero tras un error). */
-    public static function forgetSession(int $targetId): void
-    {
-        Cache::forget(self::sessionKey($targetId));
-    }
-
-    /** Primera pasada: cuota, sesion (la cacheada o una nueva) y envio de trozos. */
+    /** Primera pasada: cuota, sesion (la guardada o una nueva) y envio de trozos. */
     public function start(SocialAccount $account, PublishRequest $request, PublishMedia $media): PublishResult
     {
         $quota = $this->client->quota();
         $cost = (int) config('social.youtube.upload_cost', 1600);
 
-        // Un reintento reutiliza la sesion reanudable cacheada: ni abre otra ni vuelve a cobrar cuota local.
-        $cached = Cache::get(self::sessionKey($request->targetId));
-        $cached = is_string($cached) && $cached !== '' ? $cached : null;
+        // Un reintento reutiliza la sesion reanudable guardada: ni abre otra ni vuelve a cobrar cuota local.
+        $saved = self::savedSession($request);
 
-        if ($cached === null) {
+        if ($saved === null) {
             $quota->assertAvailable($cost);
         }
 
         $reader = MediaChunkReader::for($media);
-        $this->client->pass()->begin();
+        $this->client->pass()->begin($request->budget()->startedAt);
 
         try {
             if ($reader->size <= 0) {
-                throw new PermanentPublishException('El archivo de video esta vacio.', 'media_invalida');
+                throw new PermanentPublishException('El archivo de video está vacío.', 'media_invalida');
             }
 
-            if ($cached !== null) {
+            if ($saved !== null) {
                 try {
-                    return $this->continueUpload($account, $request, $cached, $media, $reader);
+                    return $this->continueUpload($account, $request, $saved, $media, $reader);
                 } catch (PermanentPublishException $e) {
                     if ($e->errorCode !== 'sesion_caducada') {
                         throw $e;
                     }
                     // La sesion guardada caduco (Google las borra a la semana): se abre una nueva, esta si cuesta cuota.
-                    self::forgetSession($request->targetId);
                     $quota->assertAvailable($cost);
                 }
             }
 
             $session = $this->openSession($account, $request, $media, $reader->size);
             $quota->charge($cost); // abrir la sesion ya cuenta como uso: un reintento no debe ignorarlo
-            $stored = YouTubeDataService::whileAuthorized($account, fn () => Cache::put(self::sessionKey($request->targetId), $session, now()->addDays(3)));
-            if ($stored === false) {
-                throw new TransientPublishException('No se pudo guardar la sesión de subida a YouTube.', 'cache_subida');
-            }
-            if ($stored === null) {
+            if (! $request->checkpoint(PublishResult::UPLOADING, ['phase' => 'uploading', self::SESSION => $session])) {
                 throw new PermanentPublishException('La conexión de YouTube cambió durante la subida.', 'conexion_cambiada');
             }
 
@@ -98,15 +88,15 @@ class YouTubeResumableUpload
     /** Pasadas siguientes (referencia `subiendo`): continua la sesion guardada. */
     public function resume(SocialAccount $account, PublishRequest $request): PublishResult
     {
-        $session = Cache::get(self::sessionKey($request->targetId));
+        $session = self::savedSession($request);
 
-        if (! is_string($session) || $session === '') {
-            throw new PermanentPublishException('Se perdio la sesion de subida a YouTube; reprograma la publicacion.', 'sesion_perdida');
+        if ($session === null) {
+            throw new PermanentPublishException('Se perdió la sesión de subida a YouTube; reprograma la publicación.', 'sesion_perdida');
         }
 
         $media = YouTubeVideoMetadata::videoOf($request);
         $reader = MediaChunkReader::for($media);
-        $this->client->pass()->begin();
+        $this->client->pass()->begin($request->budget()->startedAt);
 
         try {
             return $this->continueUpload($account, $request, $session, $media, $reader);
@@ -129,11 +119,7 @@ class YouTubeResumableUpload
         }
 
         $location = (string) $response->header('Location');
-        $host = (string) parse_url($location, PHP_URL_HOST);
-
-        if (parse_url($location, PHP_URL_SCHEME) !== 'https' || ! ($host === 'googleapis.com' || str_ends_with($host, '.googleapis.com'))) {
-            throw new PermanentPublishException('YouTube no devolvio una sesion de subida valida.', 'sin_sesion');
-        }
+        TrustedUrl::assertUpload($location, ['googleapis.com'], 'YouTube no devolvió una sesión de subida válida.');
 
         return $location;
     }
@@ -179,14 +165,14 @@ class YouTubeResumableUpload
 
                 // Google no avanza: tras varios intentos sin progreso se abandona (se reintenta mas tarde).
                 if ($received <= $offset && ++$recoveries > 3) {
-                    throw new TransientPublishException('YouTube no esta aceptando los trozos del video; se reintentara.', 'subida_sin_progreso');
+                    throw new TransientPublishException('YouTube no está aceptando los trozos del video; se reintentará.', 'subida_sin_progreso');
                 }
 
                 $offset = max($offset, $received);
             } elseif ($response === null || $response->serverError()) {
                 // Corte de red o 5xx: se pregunta a Google cuanto recibio y se continua desde ahi (protocolo reanudable).
                 if (++$recoveries > 3) {
-                    throw new TransientPublishException('La subida a YouTube se interrumpio varias veces; se reintentara.', 'subida_interrumpida');
+                    throw new TransientPublishException('La subida a YouTube se interrumpió varias veces; se reintentará.', 'subida_interrumpida');
                 }
 
                 $known = $this->queryOffset($account, $request, $session, $size);
@@ -197,9 +183,7 @@ class YouTubeResumableUpload
 
                 $offset = $known;
             } elseif (in_array($response->status(), [404, 410], true)) {
-                self::forgetSession($request->targetId);
-
-                throw new PermanentPublishException('La sesion de subida a YouTube caduco; reprograma la publicacion.', 'sesion_caducada');
+                throw new PermanentPublishException('La sesión de subida a YouTube caducó; reprograma la publicación.', 'sesion_caducada');
             } else {
                 throw $this->client->exceptionFor($response);
             }
@@ -257,7 +241,7 @@ class YouTubeResumableUpload
         }
 
         if (in_array($response->status(), [404, 410], true)) {
-            throw new PermanentPublishException('La sesion de subida a YouTube caduco; reprograma la publicacion.', 'sesion_caducada');
+            throw new PermanentPublishException('La sesión de subida a YouTube caducó; reprograma la publicación.', 'sesion_caducada');
         }
 
         throw $this->client->exceptionFor($response);
@@ -274,12 +258,11 @@ class YouTubeResumableUpload
         $id = (string) ($response->json('id') ?? '');
 
         if ($id === '') {
-            throw new PermanentPublishException('YouTube no devolvio el ID del video.', 'sin_id');
+            throw new PermanentPublishException('YouTube no devolvió el ID del video.', 'sin_id');
         }
 
         // Se guarda YA el ID: si el job muere ahora, el reintento sondea este video en vez de buscarlo o subirlo otra vez.
-        $request->checkpoint($id);
-        self::forgetSession($request->targetId);
+        $request->checkpoint($id, []);
         $this->setThumbnail($account, $request, $id);
 
         // El video existe pero YouTube aun lo procesa: se sondea `uploadStatus`.
@@ -293,15 +276,12 @@ class YouTubeResumableUpload
     private function setThumbnail(SocialAccount $account, PublishRequest $request, string $videoId): void
     {
         $cover = $request->firstMedia()?->cover;
-        if ($cover === null || $cover->disk === null || $cover->path === null) {
+        if ($cover === null) {
             return;
         }
 
         try {
-            $bytes = (string) Storage::disk($cover->disk)->get($cover->path);
-            if ($bytes === '') {
-                throw new \RuntimeException('portada vacia');
-            }
+            $bytes = MediaFile::bytes($cover->disk, $cover->path, 'No se pudo leer la portada.');
             $this->client->quota()->charge((int) config('social.youtube.thumbnail_cost', 50));
             $response = $this->client->uploadRequest($account)
                 ->withBody($bytes, $cover->mime)
@@ -320,17 +300,18 @@ class YouTubeResumableUpload
         $found = $this->status->findByTarget($account, $request);
 
         if ($found === null) {
-            throw new TransientPublishException('YouTube recibio el video pero aun no lo muestra; se comprobara en el siguiente intento.', 'subida_sin_confirmar');
+            throw new TransientPublishException('YouTube recibió el video pero aún no lo muestra; se comprobará en el siguiente intento.', 'subida_sin_confirmar');
         }
 
-        $request->checkpoint($found->reference ?? $found->externalId);
-        self::forgetSession($request->targetId);
+        $request->checkpoint($found->reference ?? $found->externalId, []);
 
         return $found;
     }
 
-    private static function sessionKey(int $targetId): string
+    private static function savedSession(PublishRequest $request): ?string
     {
-        return 'youtube:upload:'.$targetId;
+        $session = $request->progress[self::SESSION] ?? null;
+
+        return is_string($session) && $session !== '' ? $session : null;
     }
 }

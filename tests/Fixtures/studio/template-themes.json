@@ -1,0 +1,1165 @@
+{
+    "kits": {
+        "sin kit": {},
+        "estándar": {
+            "palette": [
+                "#7c3aed",
+                "#111827",
+                "#ffffff"
+            ],
+            "fonts": [
+                "Arial"
+            ]
+        },
+        "azul marino": {
+            "palette": [
+                "#0b3d91"
+            ],
+            "fonts": []
+        },
+        "verde y crema": {
+            "palette": [
+                "#14532d",
+                "#fefce8"
+            ],
+            "fonts": [
+                "montserrat",
+                "inter "
+            ]
+        },
+        "con alfa": {
+            "palette": [
+                "#7c3aed80",
+                "#fff",
+                "#111"
+            ],
+            "fonts": [
+                "Caveat"
+            ]
+        },
+        "negro": {
+            "palette": [
+                "#000000"
+            ],
+            "fonts": [
+                "Orbitron",
+                "Inter"
+            ]
+        },
+        "amarillo": {
+            "palette": [
+                "#ffe600"
+            ],
+            "fonts": [
+                "Unbounded",
+                "Unbounded"
+            ]
+        },
+        "aipocalipsis": {
+            "palette": [
+                "#04060f",
+                "#00ff88",
+                "#ff2d9b",
+                "#00d4ff",
+                "#ff6b35",
+                "#7b5ea7",
+                "#ffffff"
+            ],
+            "fonts": [
+                "Orbitron",
+                "DM Sans"
+            ]
+        },
+        "claro": {
+            "palette": [
+                "#ffffff",
+                "#2563eb",
+                "#f59e0b",
+                "#111111"
+            ],
+            "fonts": [
+                "Montserrat",
+                "Inter"
+            ]
+        },
+        "solo fuentes": {
+            "fonts": [
+                "Anton",
+                "JetBrains Mono"
+            ]
+        }
+    },
+    "samples": [
+        {
+            "palette": [
+                "#2e9a3d",
+                "#f4700d",
+                "#4ddfd0"
+            ],
+            "fonts": [
+                "Arial",
+                "Inter"
+            ]
+        },
+        {
+            "palette": [
+                "#ffffff80",
+                "#7638fd",
+                "#17564a",
+                "#32b97d",
+                "#ffffff80"
+            ],
+            "fonts": []
+        },
+        {
+            "palette": [
+                "#5035eb",
+                "#f3ce69",
+                "#a30ecb",
+                "#892ae4",
+                "#35ee64"
+            ],
+            "fonts": []
+        },
+        {
+            "palette": [
+                "#fff",
+                "#00000000",
+                "#000",
+                "#f0f85e",
+                "#74c032"
+            ],
+            "fonts": [
+                "Caveat"
+            ]
+        },
+        {
+            "palette": [
+                "#166123",
+                "#ffffff80",
+                "#00000000",
+                "#99e313",
+                "#0b1120"
+            ],
+            "fonts": [
+                "montserrat ",
+                "Fraunces"
+            ]
+        },
+        {
+            "palette": [
+                "#2df645",
+                "#00000000",
+                "#0bd5ee",
+                "#e678e7",
+                "#49157c"
+            ],
+            "fonts": []
+        },
+        {
+            "palette": [
+                "#c6a9cd",
+                "#fff",
+                "#5f54eb"
+            ],
+            "fonts": [
+                "Caveat"
+            ]
+        },
+        {
+            "palette": [],
+            "fonts": [
+                "Anton"
+            ]
+        },
+        {
+            "palette": [
+                "#5cfefb",
+                "#779d05"
+            ],
+            "fonts": []
+        },
+        {
+            "palette": [
+                "#2ddcc9",
+                "#7c3aed",
+                "#f1d65c"
+            ],
+            "fonts": [
+                "Bebas Neue",
+                "DM Sans"
+            ]
+        },
+        {
+            "palette": [
+                "#8cdc0c"
+            ],
+            "fonts": [
+                "montserrat ",
+                "Unbounded"
+            ]
+        },
+        {
+            "palette": [
+                "#25d194",
+                "#a14d6e",
+                "#7c958d",
+                "#8d3a42",
+                "#2af473"
+            ],
+            "fonts": [
+                "DM Sans",
+                "Inter"
+            ]
+        },
+        {
+            "palette": [
+                "#1ded29",
+                "#ffffff80",
+                "#0b1120"
+            ],
+            "fonts": []
+        },
+        {
+            "palette": [
+                "#00000000"
+            ],
+            "fonts": []
+        },
+        {
+            "palette": [
+                "#478c9f",
+                "#bcaedd",
+                "#e05682",
+                "#4bdaa8"
+            ],
+            "fonts": [
+                "Orbitron"
+            ]
+        },
+        {
+            "palette": [
+                "#f5f0e8",
+                "#7c3aed"
+            ],
+            "fonts": [
+                "DM Sans",
+                "Fraunces"
+            ]
+        },
+        {
+            "palette": [
+                "#ffffff80"
+            ],
+            "fonts": [
+                "Bebas Neue"
+            ]
+        },
+        {
+            "palette": [
+                "#608ca1"
+            ],
+            "fonts": [
+                "Orbitron",
+                "Inter"
+            ]
+        },
+        {
+            "palette": [
+                "#0b1120",
+                "#97e813",
+                "#509b86",
+                "#f5f0e8"
+            ],
+            "fonts": [
+                "Arial"
+            ]
+        },
+        {
+            "palette": [
+                "#c11d91",
+                "#000",
+                "#1029f5",
+                "#111827"
+            ],
+            "fonts": [
+                "DM Sans"
+            ]
+        },
+        {
+            "palette": [
+                "#429b2c",
+                "#c0bf50",
+                "#f5fd4d",
+                "#a23e79",
+                "#207604"
+            ],
+            "fonts": [
+                "DM Sans"
+            ]
+        },
+        {
+            "palette": [
+                "#111827",
+                "#dd4053",
+                "#ffffff80",
+                "#f5f0e8",
+                "#d19352"
+            ],
+            "fonts": [
+                "Fraunces"
+            ]
+        },
+        {
+            "palette": [
+                "#f5f0e8",
+                "#864737",
+                "#7379c9"
+            ],
+            "fonts": [
+                "No Existe"
+            ]
+        },
+        {
+            "palette": [],
+            "fonts": [
+                "Unbounded",
+                "montserrat "
+            ]
+        },
+        {
+            "palette": [
+                "#89267a",
+                "#aec871",
+                "#0b1120",
+                "#dddef2"
+            ],
+            "fonts": []
+        },
+        {
+            "palette": [],
+            "fonts": [
+                "Bebas Neue"
+            ]
+        },
+        {
+            "palette": [
+                "#fff",
+                "#00000000"
+            ],
+            "fonts": [
+                "DM Sans"
+            ]
+        },
+        {
+            "palette": [],
+            "fonts": [
+                "Caveat"
+            ]
+        },
+        {
+            "palette": [
+                "#00000000"
+            ],
+            "fonts": [
+                "DM Sans",
+                "montserrat "
+            ]
+        },
+        {
+            "palette": [
+                "#f3a346",
+                "#111827"
+            ],
+            "fonts": []
+        },
+        {
+            "palette": [
+                "#af54d1",
+                "#58ea6e",
+                "#d97a8f",
+                "#3fe6ea",
+                "#be2e42"
+            ],
+            "fonts": []
+        },
+        {
+            "palette": [
+                "#a18db5",
+                "#111827",
+                "#53a2a6",
+                "#8cdb8d"
+            ],
+            "fonts": [
+                "Bebas Neue",
+                "Montserrat"
+            ]
+        },
+        {
+            "palette": [
+                "#ffffff80",
+                "#7c3aed",
+                "#2de04e",
+                "#48a650",
+                "#FFFFFF"
+            ],
+            "fonts": [
+                "Montserrat",
+                "Inter"
+            ]
+        },
+        {
+            "palette": [
+                "#046700",
+                "#800c61",
+                "#27f435"
+            ],
+            "fonts": []
+        },
+        {
+            "palette": [
+                "#111827",
+                "#7b5bd6",
+                "#7c4342",
+                "#d17af1"
+            ],
+            "fonts": [
+                "Caveat"
+            ]
+        },
+        {
+            "palette": [
+                "#18059e"
+            ],
+            "fonts": [
+                "Caveat"
+            ]
+        },
+        {
+            "palette": [
+                "#eb691e",
+                "#a32df4"
+            ],
+            "fonts": [
+                "Caveat"
+            ]
+        },
+        {
+            "palette": [
+                "#68ac51",
+                "#00000000",
+                "#FFFFFF",
+                "#000"
+            ],
+            "fonts": []
+        },
+        {
+            "palette": [
+                "#0b1120",
+                "#fb1bd1",
+                "#82a9a0",
+                "#95f289",
+                "#a01911"
+            ],
+            "fonts": []
+        },
+        {
+            "palette": [
+                "#0b1120",
+                "#0b1120",
+                "#92ba59"
+            ],
+            "fonts": [
+                "Unbounded"
+            ]
+        },
+        {
+            "palette": [
+                "#7292ce"
+            ],
+            "fonts": [
+                "Montserrat"
+            ]
+        },
+        {
+            "palette": [],
+            "fonts": [
+                "Orbitron"
+            ]
+        },
+        {
+            "palette": [
+                "#000",
+                "#50113b",
+                "#06f87c",
+                "#d9a76b"
+            ],
+            "fonts": [
+                "Unbounded"
+            ]
+        },
+        {
+            "palette": [
+                "#111827"
+            ],
+            "fonts": [
+                "Anton"
+            ]
+        },
+        {
+            "palette": [
+                "#8f5c5e",
+                "#c07ea3",
+                "#34ea0f",
+                "#17d7de",
+                "#8b517d"
+            ],
+            "fonts": []
+        },
+        {
+            "palette": [],
+            "fonts": [
+                "montserrat "
+            ]
+        },
+        {
+            "palette": [],
+            "fonts": [
+                "Caveat",
+                "Unbounded"
+            ]
+        },
+        {
+            "palette": [
+                "#bf00c4",
+                "#a5d2d5",
+                "#031513",
+                "#4999ad"
+            ],
+            "fonts": []
+        },
+        {
+            "palette": [],
+            "fonts": []
+        },
+        {
+            "palette": [
+                "#281e05",
+                "#0545bc",
+                "#7c3aed",
+                "#8e3193",
+                "#78bf02"
+            ],
+            "fonts": []
+        },
+        {
+            "palette": [
+                "#111827",
+                "#f5f0e8",
+                "#4559aa",
+                "#d2e19a",
+                "#00000000"
+            ],
+            "fonts": [
+                "Unbounded",
+                "Bebas Neue"
+            ]
+        },
+        {
+            "palette": [
+                "#000",
+                "#0b1120",
+                "#ffffff80"
+            ],
+            "fonts": [
+                "Fraunces"
+            ]
+        },
+        {
+            "palette": [],
+            "fonts": []
+        },
+        {
+            "palette": [
+                "#24798a",
+                "#3c8c29"
+            ],
+            "fonts": [
+                "No Existe",
+                "No Existe"
+            ]
+        },
+        {
+            "palette": [
+                "#fff",
+                "#5a962f",
+                "#36f98c"
+            ],
+            "fonts": [
+                "Montserrat"
+            ]
+        },
+        {
+            "palette": [
+                "#00000000",
+                "#9a50f4",
+                "#f5f0e8"
+            ],
+            "fonts": [
+                "Fraunces"
+            ]
+        },
+        {
+            "palette": [
+                "#400efd",
+                "#cc2b81",
+                "#02d80e"
+            ],
+            "fonts": [
+                "Orbitron"
+            ]
+        },
+        {
+            "palette": [
+                "#4caa95",
+                "#0d45d8",
+                "#009fb4",
+                "#661f66"
+            ],
+            "fonts": [
+                "montserrat "
+            ]
+        },
+        {
+            "palette": [
+                "#8f0110",
+                "#7c3aed"
+            ],
+            "fonts": []
+        },
+        {
+            "palette": [
+                "#415916",
+                "#ffffff80"
+            ],
+            "fonts": [
+                "Montserrat",
+                "Inter"
+            ]
+        }
+    ],
+    "private_fonts": [
+        {
+            "family": "Orbitron",
+            "weight": 700,
+            "style": "normal",
+            "status": "ready"
+        }
+    ],
+    "digests": {
+        "kits": {
+            "sin kit": {
+                "editorial-cuadrado": "19b29147b83c 0",
+                "editorial-feed": "e558d146ddfe 0",
+                "editorial-historia": "0a1ab9cfff0f 0",
+                "neon-cuadrado": "64826b564396 0",
+                "neon-feed": "f4cecf2b876c 0",
+                "neon-historia": "d93a8afdc0a7 0",
+                "cita-cuadrado": "e83c350042d8 0",
+                "cita-feed": "0a1e7d347511 0",
+                "cita-historia": "6167cd9e5aed 0",
+                "dato-cuadrado": "992635b9a1bf 0",
+                "dato-feed": "f7d80195fa99 0",
+                "dato-historia": "97ef9f8b1971 0",
+                "lista-cuadrado": "b20b61b03c48 0",
+                "lista-feed": "4cd81e64051b 0",
+                "lista-historia": "7dcf491f14de 0",
+                "versus-cuadrado": "c3a3d1835d4e 0",
+                "versus-feed": "21b5deda7d92 0",
+                "versus-historia": "f9856f54883b 0",
+                "antes-despues-cuadrado": "2dfd231bb5ef 0",
+                "antes-despues-feed": "daa98176771d 0",
+                "antes-despues-historia": "cd36acb08ab9 0",
+                "evento-cuadrado": "bd3b7f98b84c 0",
+                "evento-feed": "1a0d1cae1818 0",
+                "evento-historia": "3a44f9ba9271 0",
+                "oferta-cuadrado": "22de12f998e2 0",
+                "oferta-feed": "e7c7621252e0 0",
+                "oferta-historia": "3c424af1c14c 0",
+                "resena-cuadrado": "dcdf93e4dc2d 0",
+                "resena-feed": "a4526fbb34c1 0",
+                "resena-historia": "5746860b1e73 0",
+                "educativo-cuadrado": "e852bac1805d 0",
+                "educativo-feed": "d3f15f76e677 0",
+                "educativo-historia": "94086fbb1fee 0",
+                "suizo-cuadrado": "b31a4a335adb 0",
+                "suizo-feed": "fdbee635ab80 0",
+                "suizo-historia": "bfc216b3dadf 0",
+                "educativo-carrusel": "67a07ffbbb8a 0",
+                "resultados-del-mes": "5d248cc58766 0",
+                "coleccion-producto": "816ec6eac0f6 0",
+                "suizo-portada": "018d19d4a15b 0",
+                "suizo-agenda": "4d048ed19815 0",
+                "neon-titulo": "47cdd1533223 0"
+            },
+            "estándar": {
+                "editorial-cuadrado": "0b742ff07b5a 0",
+                "editorial-feed": "125ad6fad083 0",
+                "editorial-historia": "458e762d78dc 0",
+                "neon-cuadrado": "b0c42695a679 0",
+                "neon-feed": "da3ae302ff68 0",
+                "neon-historia": "4098f54590c1 0",
+                "cita-cuadrado": "c9a9c9e872fb 0",
+                "cita-feed": "838df90412d7 0",
+                "cita-historia": "a6cd2c618c74 0",
+                "dato-cuadrado": "7e5322a1c1a5 0",
+                "dato-feed": "5630c1c3f3fe 0",
+                "dato-historia": "459c3ed3e4e4 0",
+                "lista-cuadrado": "e8616a782abf 0",
+                "lista-feed": "2078db698720 0",
+                "lista-historia": "29ec97ebcdb3 0",
+                "versus-cuadrado": "590e6c9e34b5 0",
+                "versus-feed": "07b44b2d7330 0",
+                "versus-historia": "1bcf9288d72a 0",
+                "antes-despues-cuadrado": "a4923c0eaa61 0",
+                "antes-despues-feed": "6cdff161ad4a 0",
+                "antes-despues-historia": "e6f5dfaed32b 0",
+                "evento-cuadrado": "55ba1550dcee 0",
+                "evento-feed": "af83cd62edbf 0",
+                "evento-historia": "bcdd8bea28c6 0",
+                "oferta-cuadrado": "1def7480f0a2 0",
+                "oferta-feed": "95354dac2590 0",
+                "oferta-historia": "7cb453b654fa 0",
+                "resena-cuadrado": "fd519e587c82 0",
+                "resena-feed": "0cff887bf433 0",
+                "resena-historia": "f9754e035436 0",
+                "educativo-cuadrado": "7db1d832e796 0",
+                "educativo-feed": "aa0a9ecc812f 0",
+                "educativo-historia": "0e3f297931e7 0",
+                "suizo-cuadrado": "ff7a2ff050ad 0",
+                "suizo-feed": "4f0ad96c110f 0",
+                "suizo-historia": "b3872c638aa6 0",
+                "educativo-carrusel": "df94c0590fce 0",
+                "resultados-del-mes": "10a35ae57f71 0",
+                "coleccion-producto": "3a8a61910c43 0",
+                "suizo-portada": "4c7ab7b1c523 0",
+                "suizo-agenda": "fb102eacd2c3 0",
+                "neon-titulo": "3dde8b1b8608 0"
+            },
+            "azul marino": {
+                "editorial-cuadrado": "b63ddb5fba2c 0",
+                "editorial-feed": "d4c12bc47008 0",
+                "editorial-historia": "6c7c6166652d 0",
+                "neon-cuadrado": "0da9dfd5e314 0",
+                "neon-feed": "d7bf155b3394 0",
+                "neon-historia": "9ada7df18a00 0",
+                "cita-cuadrado": "30354dcfda96 0",
+                "cita-feed": "0c94e0a1ecb7 0",
+                "cita-historia": "55f17e913d09 0",
+                "dato-cuadrado": "0d8b7396578f 0",
+                "dato-feed": "866895074e80 0",
+                "dato-historia": "936a3acef80e 0",
+                "lista-cuadrado": "bbe48243d566 0",
+                "lista-feed": "1a8a3bcd37d3 0",
+                "lista-historia": "212c79a392f8 0",
+                "versus-cuadrado": "74492d71feb2 0",
+                "versus-feed": "6397f0f0b261 0",
+                "versus-historia": "dcaeaee0686b 0",
+                "antes-despues-cuadrado": "5fe1ca9f71bb 0",
+                "antes-despues-feed": "a29319c94601 0",
+                "antes-despues-historia": "e2be4e7a4063 0",
+                "evento-cuadrado": "9acdfd7103d5 0",
+                "evento-feed": "63ceceea6e12 0",
+                "evento-historia": "22327c03987d 0",
+                "oferta-cuadrado": "d8a7c00e7a96 0",
+                "oferta-feed": "1db921122662 0",
+                "oferta-historia": "2c5094b04699 0",
+                "resena-cuadrado": "8b060b0af203 0",
+                "resena-feed": "5c52aec2c0cf 0",
+                "resena-historia": "8cc56b01c14e 0",
+                "educativo-cuadrado": "979cf3d2f464 0",
+                "educativo-feed": "e2dd74581eb3 0",
+                "educativo-historia": "263d864083f3 0",
+                "suizo-cuadrado": "dc6a7af3c155 0",
+                "suizo-feed": "4bf2e26627d5 0",
+                "suizo-historia": "b1c45119141a 0",
+                "educativo-carrusel": "28350fb58d47 0",
+                "resultados-del-mes": "8d4653101ef5 0",
+                "coleccion-producto": "c26a9af87d52 0",
+                "suizo-portada": "8804acafc58d 0",
+                "suizo-agenda": "8e545bfc356b 0",
+                "neon-titulo": "a0159dfe5bbb 0"
+            },
+            "verde y crema": {
+                "editorial-cuadrado": "223710a3f987 0",
+                "editorial-feed": "f176b1bdbdd0 0",
+                "editorial-historia": "b90707daa29b 0",
+                "neon-cuadrado": "d00f3838a2fa 0",
+                "neon-feed": "8b5c7b59e415 0",
+                "neon-historia": "56b706c60309 0",
+                "cita-cuadrado": "1e5d3086eb99 0",
+                "cita-feed": "e6d619297310 0",
+                "cita-historia": "43d85dbf6bff 0",
+                "dato-cuadrado": "dbbc7094bc63 0",
+                "dato-feed": "7d2535eae0fa 0",
+                "dato-historia": "36e6a74b24a4 0",
+                "lista-cuadrado": "ec7c51d97695 0",
+                "lista-feed": "4e78f02184a3 0",
+                "lista-historia": "597807a6bd7c 0",
+                "versus-cuadrado": "c694c3dee650 0",
+                "versus-feed": "ab32212e5321 0",
+                "versus-historia": "500a734a1302 0",
+                "antes-despues-cuadrado": "8e5e8add3721 0",
+                "antes-despues-feed": "97dca7c63b46 0",
+                "antes-despues-historia": "73081318fb31 0",
+                "evento-cuadrado": "52758ad2d749 0",
+                "evento-feed": "278cfb8cff66 0",
+                "evento-historia": "52467febff05 0",
+                "oferta-cuadrado": "a18cd36c3828 0",
+                "oferta-feed": "2ffc30ef8121 0",
+                "oferta-historia": "d434c6e1fc7a 0",
+                "resena-cuadrado": "6713c2197266 0",
+                "resena-feed": "46c1849a8650 0",
+                "resena-historia": "d83822a77773 0",
+                "educativo-cuadrado": "33e14ef3a324 0",
+                "educativo-feed": "3d42774c0475 0",
+                "educativo-historia": "f36c5f058505 0",
+                "suizo-cuadrado": "73f5f42f79c5 0",
+                "suizo-feed": "341d84e177ae 0",
+                "suizo-historia": "f0d0bacc928e 0",
+                "educativo-carrusel": "3eb1bfb2e73e 0",
+                "resultados-del-mes": "552744f9b39f 0",
+                "coleccion-producto": "e2020649991d 0",
+                "suizo-portada": "ca14c329425c 0",
+                "suizo-agenda": "a5309e122ff1 0",
+                "neon-titulo": "e9a2688ac428 0"
+            },
+            "con alfa": {
+                "editorial-cuadrado": "65e0ca78fb7f 0",
+                "editorial-feed": "2fe7042872f2 0",
+                "editorial-historia": "8fce341d43db 0",
+                "neon-cuadrado": "2eabddb039ea 0",
+                "neon-feed": "d790cfe3a8de 0",
+                "neon-historia": "d71073ded356 0",
+                "cita-cuadrado": "412782aacf99 0",
+                "cita-feed": "2ba9ce0dc8f5 0",
+                "cita-historia": "9d2bcf594faa 0",
+                "dato-cuadrado": "51bf51bc46d0 0",
+                "dato-feed": "94dd814f6aa3 0",
+                "dato-historia": "be445fee736d 0",
+                "lista-cuadrado": "9dbf80341b51 0",
+                "lista-feed": "a75f848881a2 0",
+                "lista-historia": "69370d349ed6 0",
+                "versus-cuadrado": "45d73a3b97d6 0",
+                "versus-feed": "a40ce437aa99 0",
+                "versus-historia": "67aabe694f90 0",
+                "antes-despues-cuadrado": "95a3300fe429 0",
+                "antes-despues-feed": "fed6a989060c 0",
+                "antes-despues-historia": "7d104be119d0 0",
+                "evento-cuadrado": "0f40c7c15f5b 0",
+                "evento-feed": "958ab4e89700 0",
+                "evento-historia": "44318dc5e863 0",
+                "oferta-cuadrado": "5e831db132ea 0",
+                "oferta-feed": "33f58f46dbb9 0",
+                "oferta-historia": "ef502b29b0e2 0",
+                "resena-cuadrado": "522379e62ce4 0",
+                "resena-feed": "a33e44bcb20c 0",
+                "resena-historia": "02776df9f51f 0",
+                "educativo-cuadrado": "65328469f7dc 0",
+                "educativo-feed": "02bf76430983 0",
+                "educativo-historia": "c9dfa421875a 0",
+                "suizo-cuadrado": "91740581f71a 0",
+                "suizo-feed": "e151a0375fc8 0",
+                "suizo-historia": "efe463fcd4e9 0",
+                "educativo-carrusel": "123f5d7ed86d 0",
+                "resultados-del-mes": "9c150bb58b82 0",
+                "coleccion-producto": "072aeafa7cd3 0",
+                "suizo-portada": "894b0a47244c 0",
+                "suizo-agenda": "3b19f2ed189d 0",
+                "neon-titulo": "f891f42533fc 0"
+            },
+            "negro": {
+                "editorial-cuadrado": "5e4673ebef2e 0",
+                "editorial-feed": "bad58ac1a46d 0",
+                "editorial-historia": "d7ff7fe3beea 0",
+                "neon-cuadrado": "cb827acc394d 0",
+                "neon-feed": "ec32fd608fa4 0",
+                "neon-historia": "31f0e0131e5a 0",
+                "cita-cuadrado": "07bbcf5e8bc9 0",
+                "cita-feed": "1d52ef5437ec 0",
+                "cita-historia": "38b6cae9b498 0",
+                "dato-cuadrado": "c1610a6a98f7 0",
+                "dato-feed": "3deee343978e 1",
+                "dato-historia": "56e303563843 1",
+                "lista-cuadrado": "1abf58500ed5 0",
+                "lista-feed": "c1b1259a9de6 0",
+                "lista-historia": "10feebc5430c 0",
+                "versus-cuadrado": "b85bd0945a85 0",
+                "versus-feed": "cbe72f71fccd 1",
+                "versus-historia": "87f8dca4c3c9 1",
+                "antes-despues-cuadrado": "d9bc734090f9 0",
+                "antes-despues-feed": "ca1162d126bb 0",
+                "antes-despues-historia": "4fd65519f248 0",
+                "evento-cuadrado": "f39807bbac9d 0",
+                "evento-feed": "36c59c2648a7 0",
+                "evento-historia": "d617fa1e2f55 0",
+                "oferta-cuadrado": "5297b79b201a 2",
+                "oferta-feed": "ded6218ac7ef 2",
+                "oferta-historia": "625371a21861 2",
+                "resena-cuadrado": "4ef2f2b35e26 0",
+                "resena-feed": "4a9ab195775b 0",
+                "resena-historia": "a50c871f5576 0",
+                "educativo-cuadrado": "bb5d9487974b 0",
+                "educativo-feed": "24341d874128 0",
+                "educativo-historia": "70e33bab532f 0",
+                "suizo-cuadrado": "cbab5d98989f 1",
+                "suizo-feed": "f2dcaa5fff93 1",
+                "suizo-historia": "a3c5e7f45d67 1",
+                "educativo-carrusel": "0c3f0c175baa 0",
+                "resultados-del-mes": "1bab6da1e5b6 0",
+                "coleccion-producto": "43b3031d8d99 0",
+                "suizo-portada": "979fa1041390 0",
+                "suizo-agenda": "d566be61cb3a 0",
+                "neon-titulo": "1adc8f199425 0"
+            },
+            "amarillo": {
+                "editorial-cuadrado": "f0cbcb1c4094 0",
+                "editorial-feed": "a97f1d4dee85 0",
+                "editorial-historia": "3d3028fc7a90 0",
+                "neon-cuadrado": "40d18f719287 0",
+                "neon-feed": "a7def0f88a74 0",
+                "neon-historia": "2d36803df495 0",
+                "cita-cuadrado": "19c6b0f8f309 0",
+                "cita-feed": "460d3316e2f7 0",
+                "cita-historia": "d46c935da992 0",
+                "dato-cuadrado": "49b186f4c89b 0",
+                "dato-feed": "0ae6b985a593 0",
+                "dato-historia": "4c63527e1664 0",
+                "lista-cuadrado": "a27ed96e357b 0",
+                "lista-feed": "c988ce422ea2 0",
+                "lista-historia": "26c647ce55ff 0",
+                "versus-cuadrado": "41d8d300871d 0",
+                "versus-feed": "ce3a0b6d3b0b 1",
+                "versus-historia": "2af0584143a2 1",
+                "antes-despues-cuadrado": "095daff12581 0",
+                "antes-despues-feed": "e77b54ebb6e2 0",
+                "antes-despues-historia": "87d137ff2abb 0",
+                "evento-cuadrado": "0e09e062b581 0",
+                "evento-feed": "3d5633f6361c 0",
+                "evento-historia": "f93dd96039f2 0",
+                "oferta-cuadrado": "080212930427 0",
+                "oferta-feed": "434cc424f145 0",
+                "oferta-historia": "5282855495d6 0",
+                "resena-cuadrado": "5f3740beb3e4 0",
+                "resena-feed": "464abd1f9d0f 0",
+                "resena-historia": "c8919eb691f8 0",
+                "educativo-cuadrado": "117095eaf22e 0",
+                "educativo-feed": "c429f6ba26e8 0",
+                "educativo-historia": "dae265026eeb 0",
+                "suizo-cuadrado": "868a1487767f 0",
+                "suizo-feed": "814341905d5b 0",
+                "suizo-historia": "93263cdc19ec 0",
+                "educativo-carrusel": "4dc6f7677ff9 0",
+                "resultados-del-mes": "c342458846ca 0",
+                "coleccion-producto": "b67848feeb2d 0",
+                "suizo-portada": "ae2bd47ce59c 0",
+                "suizo-agenda": "694938afd038 0",
+                "neon-titulo": "8ce13734e3eb 0"
+            },
+            "aipocalipsis": {
+                "editorial-cuadrado": "6b916e61ce1d 0",
+                "editorial-feed": "068b01dc8451 0",
+                "editorial-historia": "3524bdc5f9f2 0",
+                "neon-cuadrado": "c91d1e3df992 0",
+                "neon-feed": "0c7ad37e11f6 0",
+                "neon-historia": "16027dd0eda5 0",
+                "cita-cuadrado": "af064c2fb659 0",
+                "cita-feed": "dc2cc6cba42d 0",
+                "cita-historia": "416a6dc364e6 0",
+                "dato-cuadrado": "b4a64f0d132a 0",
+                "dato-feed": "3ae07bb92a25 1",
+                "dato-historia": "2ec998692ed8 1",
+                "lista-cuadrado": "f9dc4f207ba0 0",
+                "lista-feed": "7182f670d79a 0",
+                "lista-historia": "1e0287eefd01 0",
+                "versus-cuadrado": "c3f0db723c65 0",
+                "versus-feed": "c0297a17d747 1",
+                "versus-historia": "906dcec7f0ae 1",
+                "antes-despues-cuadrado": "76a937e9f6e6 0",
+                "antes-despues-feed": "d9b7ea1e0194 0",
+                "antes-despues-historia": "23358e1a9b19 0",
+                "evento-cuadrado": "1e7ee6b893ad 0",
+                "evento-feed": "234faaaa13e9 0",
+                "evento-historia": "885b15bf3867 0",
+                "oferta-cuadrado": "e743897346e7 2",
+                "oferta-feed": "6ff936d1ae42 2",
+                "oferta-historia": "5a27b19ef57b 2",
+                "resena-cuadrado": "86ec6688eecd 0",
+                "resena-feed": "7eba60b16699 0",
+                "resena-historia": "dd5dc0d3565a 0",
+                "educativo-cuadrado": "ec396fd5311b 0",
+                "educativo-feed": "ede851db770e 0",
+                "educativo-historia": "77bff780d588 0",
+                "suizo-cuadrado": "eb0041b77e99 1",
+                "suizo-feed": "00e8e4cdcdc9 1",
+                "suizo-historia": "c6e3f92e4207 1",
+                "educativo-carrusel": "9954d736d969 0",
+                "resultados-del-mes": "da7dac006588 0",
+                "coleccion-producto": "0aca6db597cb 0",
+                "suizo-portada": "5e3facb39583 0",
+                "suizo-agenda": "582f9316fe15 0",
+                "neon-titulo": "6849862435f8 0"
+            },
+            "claro": {
+                "editorial-cuadrado": "5348948e88ef 0",
+                "editorial-feed": "d0fbd1a4bc62 0",
+                "editorial-historia": "bcfebf419e40 0",
+                "neon-cuadrado": "474900fe958f 0",
+                "neon-feed": "1c9cac93c018 0",
+                "neon-historia": "ca927ac4dd93 0",
+                "cita-cuadrado": "eb4632749575 0",
+                "cita-feed": "389882f358bc 0",
+                "cita-historia": "297c780d58a6 0",
+                "dato-cuadrado": "5b5d82879daf 0",
+                "dato-feed": "7543a32072b2 0",
+                "dato-historia": "f815c6e09f1d 0",
+                "lista-cuadrado": "773d734e1cfe 0",
+                "lista-feed": "5f6e6e360bf5 0",
+                "lista-historia": "8dde91a5aa32 0",
+                "versus-cuadrado": "855680fd78ce 0",
+                "versus-feed": "0923039a2375 0",
+                "versus-historia": "84db035e7177 0",
+                "antes-despues-cuadrado": "e008141bc2f2 0",
+                "antes-despues-feed": "52de748b8445 0",
+                "antes-despues-historia": "198c20d7bba1 0",
+                "evento-cuadrado": "3d1674e5614c 0",
+                "evento-feed": "20cad4f2445a 0",
+                "evento-historia": "2f8c3a6f617d 0",
+                "oferta-cuadrado": "ea16e9cc8b87 0",
+                "oferta-feed": "1ebef473e904 0",
+                "oferta-historia": "7168a20516d9 0",
+                "resena-cuadrado": "a29356f66700 0",
+                "resena-feed": "e90402f6a11d 0",
+                "resena-historia": "9a644ead1c8b 0",
+                "educativo-cuadrado": "2385eed1155a 0",
+                "educativo-feed": "46e97bbbb229 0",
+                "educativo-historia": "cef2f8546c51 0",
+                "suizo-cuadrado": "574708b974a6 0",
+                "suizo-feed": "382600ee2f88 0",
+                "suizo-historia": "3a08b98065bd 0",
+                "educativo-carrusel": "b73764ad4c15 0",
+                "resultados-del-mes": "d5cb7a08a2ea 0",
+                "coleccion-producto": "3412f1378d9f 0",
+                "suizo-portada": "01a204305cbb 0",
+                "suizo-agenda": "8c0df3f2cb95 0",
+                "neon-titulo": "0c3f3de12952 0"
+            },
+            "solo fuentes": {
+                "editorial-cuadrado": "5ffa1de5dd19 0",
+                "editorial-feed": "743cd6e994fa 0",
+                "editorial-historia": "be964805398a 0",
+                "neon-cuadrado": "ae8cc775bfa1 0",
+                "neon-feed": "2a4cfcc081c4 0",
+                "neon-historia": "4e22291fc8f2 0",
+                "cita-cuadrado": "3fa8c1f45611 0",
+                "cita-feed": "e98c1b81aba4 0",
+                "cita-historia": "b59c0fc591a3 0",
+                "dato-cuadrado": "f85dd25424d9 0",
+                "dato-feed": "73c9ebf1a9e9 0",
+                "dato-historia": "fe0354cea52b 0",
+                "lista-cuadrado": "080f4052f449 0",
+                "lista-feed": "4a6364f43ebd 0",
+                "lista-historia": "6c97496cef54 0",
+                "versus-cuadrado": "d8083c143775 0",
+                "versus-feed": "48fe700525b6 0",
+                "versus-historia": "b6204a45548e 0",
+                "antes-despues-cuadrado": "008984a413cd 0",
+                "antes-despues-feed": "8cfc6cb7c7e4 0",
+                "antes-despues-historia": "d819c727d754 0",
+                "evento-cuadrado": "2334fda67fef 0",
+                "evento-feed": "14fe498f3ff1 0",
+                "evento-historia": "aa002c80d926 0",
+                "oferta-cuadrado": "cd80e1d552a4 0",
+                "oferta-feed": "e67765b8ae1f 0",
+                "oferta-historia": "2acef80d4512 0",
+                "resena-cuadrado": "4ee778462c42 0",
+                "resena-feed": "3859f9f3f028 0",
+                "resena-historia": "ba8b95fdaee5 0",
+                "educativo-cuadrado": "70ccdfc757e5 0",
+                "educativo-feed": "6e1b394edc65 0",
+                "educativo-historia": "82e4e3d469b5 0",
+                "suizo-cuadrado": "f9311ca66cf1 0",
+                "suizo-feed": "05bb817203ba 0",
+                "suizo-historia": "60c5dd28de4e 0",
+                "educativo-carrusel": "6a1fd583b276 0",
+                "resultados-del-mes": "15ddbd8aaa8a 0",
+                "coleccion-producto": "1b488681780e 0",
+                "suizo-portada": "6904602a6e10 0",
+                "suizo-agenda": "5e12d3c60619 0",
+                "neon-titulo": "0c45bea2e381 0"
+            }
+        },
+        "samples": [
+            "6d42b030c81e",
+            "4caf9aeee4bd",
+            "f481b6ff3195",
+            "14f88924b851",
+            "54a2615e4523",
+            "444089eff9d7",
+            "30ed9be57d56",
+            "83e5ca98e61f",
+            "21bde31f3267",
+            "4623bb9a0102",
+            "09942b3392b3",
+            "473b260fb73e",
+            "216ec40010dc",
+            "970514538d52",
+            "65312eb28370",
+            "64a6d95aa0b9",
+            "69a5da222b6e",
+            "3188464cffd9",
+            "1a868415fe46",
+            "0cdd6dc3c0d8",
+            "775352253b1b",
+            "d1a85847ecc6",
+            "74c8bea00060",
+            "40b8edab2f91",
+            "2b6e1fc6f1ba",
+            "2bb620e832b7",
+            "4787d496d177",
+            "ded611918e00",
+            "8c96a0aa51de",
+            "bf1846312ecf",
+            "08b74a01b335",
+            "dc31dbf68ca1",
+            "5b00059fe7f7",
+            "992715254b82",
+            "36c824cd5d9c",
+            "2abb5ebfdf61",
+            "cdd39517fc1a",
+            "0df2be927469",
+            "76769de98d83",
+            "a626d8a070e5",
+            "9c5e38c59e12",
+            "164ca837be60",
+            "7abaefa99b20",
+            "245623ef7ce8",
+            "25b337fcbc77",
+            "dffbe29b3a0c",
+            "b58dea45a1d1",
+            "18e55370108e",
+            "420accc788cf",
+            "a464fc67efc8",
+            "91e819bb49ab",
+            "cc89b004dbef",
+            "420accc788cf",
+            "e57b2478f166",
+            "8a97576e69d9",
+            "a3ce8364a048",
+            "10e3a5b29a79",
+            "012ce8273485",
+            "e300efd97881",
+            "3553b429cea3"
+        ]
+    }
+}

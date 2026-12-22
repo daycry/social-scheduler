@@ -16,7 +16,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('get_post_stats')]
-#[Description('Ultimas metricas conocidas de una publicacion por destino (red). null = no disponible (nunca 0).')]
+#[Description('Últimas métricas conocidas de una publicación por destino (red). null = no disponible (nunca 0).')]
 #[IsReadOnly]
 class GetPostStats extends SchedulerTool
 {
@@ -38,7 +38,7 @@ class GetPostStats extends SchedulerTool
     protected function run(Request $request, User $user): array
     {
         /** @var Post $post */
-        $post = $this->owned(Post::class, $user, $request->get('post_id'), 'post_id', 'Publicacion');
+        $post = $this->owned(Post::class, $user, $request->get('post_id'), 'post_id', 'Publicación');
         $post->loadMissing('targets');
 
         $latest = PostMetricSnapshot::ownedBy($user->id)->whereIn('post_target_id', $post->targets->pluck('id'))

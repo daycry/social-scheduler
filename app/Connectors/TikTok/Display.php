@@ -109,15 +109,15 @@ class Display implements InsightsReader
         Log::warning('tiktok.display_error', ['status' => $response->status(), 'code' => $code]);
 
         if ($code === 'access_token_invalid' || $response->status() === 401) {
-            throw new ReconnectRequiredException('TikTok rechazo las credenciales. Reconecta la cuenta.');
+            throw new ReconnectRequiredException('TikTok rechazó las credenciales. Reconecta la cuenta.');
         }
 
         if ($response->serverError() || $code === 'rate_limit_exceeded' || $response->status() === 429) {
-            throw new TransientPublishException('TikTok no esta disponible temporalmente ('.$code.').', 'tiktok_no_disponible');
+            throw new TransientPublishException('TikTok no está disponible temporalmente ('.$code.').', 'tiktok_no_disponible');
         }
 
         // scope_not_authorized, scope_permission_missed...: las metricas quedan "no disponibles" (decision G1).
-        throw new PermanentPublishException('TikTok rechazo la consulta de metricas ('.$code.').', $code);
+        throw new PermanentPublishException('TikTok rechazó la consulta de métricas ('.$code.').', $code);
     }
 
     private function num(mixed $v): int|float|null

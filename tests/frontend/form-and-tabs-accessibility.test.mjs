@@ -19,7 +19,7 @@ const fixtureModules = new Map([
     ['@inertiajs/vue3', `
         export const Head = () => null;
         export const Link = (_, { slots }) => slots.default?.();
-        export const router = {};
+        export const router = { on: () => () => {} };
         export const useForm = fields => ({
             ...fields, processing: false,
             errors: 'email' in fields ? { email: ${JSON.stringify(loginError)} } :
@@ -94,7 +94,7 @@ test('the login input points at its rendered validation error', async () => {
 
 test('installation tabs give a single tab stop and connect the visible panel to that tab', async () => {
     const html = await render('ApiKeys/Index.vue', {
-        keys: [], abilities: {}, presets: {}, endpoint: 'http://localhost/mcp',
+        keys: [], abilities: {}, presets: {}, endpoint: 'http://localhost/mcp', passwordConfirmed: true,
     });
     const tabs = html.match(/<button\b[^>]+role="tab"[^>]*>/g) ?? [];
     assert.ok(tabs.length > 1, 'the installation client has multiple tabs');
@@ -108,9 +108,15 @@ test('installation tabs give a single tab stop and connect the visible panel to 
     assert.match(panel, /tabindex="0"/);
 });
 
+test('API keys asks to confirm the identity before showing the creation form', async () => {
+    const html = await render('ApiKeys/Index.vue', { keys: [], abilities: {}, presets: {}, endpoint: 'http://localhost/mcp', passwordConfirmed: false });
+    assert.match(html, /<button[^>]*type="button"[^>]*>(?:<!--\[-->)?Confirmar identidad/);
+    assert.doesNotMatch(html, /<form\b/);
+});
+
 test('permissions associate validation errors beyond the first array entry', async () => {
     const html = await render('ApiKeys/Index.vue', {
-        keys: [], abilities: { 'posts:read': 'Publicaciones', 'brands:read': 'Marcas' }, presets: {}, endpoint: 'http://localhost/mcp',
+        keys: [], abilities: { 'posts:read': 'Publicaciones', 'brands:read': 'Marcas' }, presets: {}, endpoint: 'http://localhost/mcp', passwordConfirmed: true,
     });
     const fieldset = html.match(/<fieldset\b[^>]*>/)?.[0] ?? '';
     const errorId = fieldset.match(/aria-describedby="([^"]+)"/)?.[1];
@@ -186,7 +192,7 @@ test('Sites associates the URL error with the video input', async t => {
         },
         brand: { id: 1 }, limits: { pages: 5, blocks: 10 }, stats: { total: 0, by_page: {} }, theme: { accent: '#172554' },
     });
-    const input = html.match(/<input\b[^>]+aria-label="URL del video 1"[^>]*>/)?.[0] ?? '';
+    const input = html.match(/<input\b[^>]+aria-label="URL del vídeo 1"[^>]*>/)?.[0] ?? '';
     assert.match(input, /aria-invalid="true"/);
     const errorId = input.match(/aria-describedby="([^"]+)"/)?.[1];
     assert.ok(errorId && html.includes(`id="${errorId}"`) && html.includes(videoError));
@@ -211,6 +217,22 @@ test('Autolists describes the destination fieldset with an indexed validation me
     const fieldset = html.match(/<fieldset\b[^>]*>(?=<legend[^>]*>Cuentas de destino)/)?.[0] ?? '';
     const description = fieldset.match(/aria-describedby="([^"]+)"/)?.[1];
     assert.ok(description && html.includes(`id="${description}"`) && html.includes(targetError));
+});
+
+test('Autolists marks the next item the server says and shows why it stopped or skipped a slot', async () => {
+    const html = await render('Autolists/Index.vue', {
+        brand: { id: 1, name: 'Marca', timezone: 'Europe/Madrid' }, accounts: [], templates: [],
+        autolists: [{
+            id: 'l1', name: 'Lista', active: true, recycle: false, slots: [{ day: 2, time: '10:00' }], targets: [], next_item_id: 'b',
+            last_error: 'La cuenta «Uno» está desconectada', skipped: [{ at: '2026-11-03T09:00:00+00:00', reason: 'El texto es demasiado largo.' }],
+            items: [{ id: 'a', label: 'Primero' }, { id: 'b', label: 'Segundo' }],
+        }],
+    });
+    const next = html.match(/<li\b(?:(?!<\/li>)[^])*>siguiente<(?:(?!<\/li>)[^])*<\/li>/)?.[0] ?? '';
+    assert.match(next, /Segundo/);
+    assert.doesNotMatch(next, /Primero/);
+    assert.match(html, /Lista parada: La cuenta «Uno» está desconectada/);
+    assert.match(html, /Franja omitida \([^)]*3 nov[^)]*\): El texto es demasiado largo\./);
 });
 
 const sourceFile = file => readFileSync(new URL(`../../resources/js/${file}.vue`, import.meta.url), 'utf8');

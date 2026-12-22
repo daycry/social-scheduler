@@ -18,6 +18,7 @@ use App\Models\PostTarget;
 use App\Models\SocialAccount;
 use App\Models\User;
 use App\Notifications\FirstCommentFailed;
+use App\Services\CredentialRenewal;
 use App\Services\SocialAccountService;
 use App\Services\YouTubeDataService;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -61,7 +62,7 @@ class PostFirstComment implements ShouldBeUnique, ShouldQueue
     public function __construct(public readonly int $targetId, public readonly bool $force = false)
     {
         $this->requestedAt = now()->getTimestamp();
-        $this->onQueue((string) config('publishing.comment_queue', 'poll'));
+        $this->onQueue((string) config('queue.map.publish'));
     }
 
     public function uniqueId(): string
@@ -69,7 +70,7 @@ class PostFirstComment implements ShouldBeUnique, ShouldQueue
         return 'fc:'.$this->targetId;
     }
 
-    public function handle(ConnectorRegistry $connectors, SocialAccountService $accounts): void
+    public function handle(ConnectorRegistry $connectors, SocialAccountService $accounts, CredentialRenewal $renewal): void
     {
         $claim = $this->claim();
 
@@ -82,13 +83,13 @@ class PostFirstComment implements ShouldBeUnique, ShouldQueue
         $account = $target->social_account_id ? SocialAccount::withoutUserScope()->find($target->social_account_id) : null;
 
         if (! $account || $account->status === SocialAccount::STATUS_DISCONNECTED) {
-            $this->settle($target, FirstCommentStatus::Failed, 'La cuenta se desconecto o se elimino antes de comentar. Vuelve a conectarla y pulsa Reintentar.');
+            $this->settle($target, FirstCommentStatus::Failed, 'La cuenta se desconectó o se eliminó antes de comentar. Vuelve a conectarla y pulsa Reintentar.');
 
             return;
         }
 
         if (! $account->isActive()) {
-            $this->settle($target, FirstCommentStatus::Failed, 'La cuenta necesita reconectarse para comentar. Reconectala y pulsa Reintentar.');
+            $this->settle($target, FirstCommentStatus::Failed, 'La cuenta necesita reconectarse para comentar. Reconéctala y pulsa Reintentar.');
 
             return;
         }
@@ -106,7 +107,7 @@ class PostFirstComment implements ShouldBeUnique, ShouldQueue
         try {
             // Capas 2 y 3: la red manda. Si el comentario propio ya esta, se adopta; si no, se crea y se guarda el id.
             try {
-                $id = $commenter->findOwnComment($account, (string) $target->external_id, $text);
+                $id = $renewal->attempt($account, fn (): ?string => $commenter->findOwnComment($account, (string) $target->external_id, $text));
             } catch (CommentSearchInconclusiveException $e) {
                 // La busqueda acotada no llego al final de la lista. Se crea solo si ningun envio previo es posible
                 // (`first_comment_sent_at` nulo: se escribe ANTES del POST y Reintentar no la borra) o si el usuario fuerza
@@ -119,7 +120,7 @@ class PostFirstComment implements ShouldBeUnique, ShouldQueue
 
             if ($id === null && $exhausted) {
                 // Colgado en el ultimo intento y la red no tiene constancia: no se crea otro, se da por fallido.
-                $this->settle($target, FirstCommentStatus::Failed, 'El comentario se quedo colgado varias veces y se dio por fallido. Pulsa Reintentar para volver a intentarlo.');
+                $this->settle($target, FirstCommentStatus::Failed, 'El comentario se quedó colgado varias veces y se dio por fallido. Pulsa Reintentar para volver a intentarlo.');
 
                 return;
             }
@@ -127,7 +128,7 @@ class PostFirstComment implements ShouldBeUnique, ShouldQueue
             if ($id === null) {
                 // Marca persistida antes de tocar la red: si el POST da timeout pero la red lo crea, queda constancia.
                 $target->forceFill(['first_comment_sent_at' => now()])->save();
-                $id = $commenter->comment($account, (string) $target->external_id, $text);
+                $id = $renewal->attempt($account, fn (): string => $commenter->comment($account, (string) $target->external_id, $text));
             }
 
             YouTubeDataService::whileVideoExists($account, $target, fn () => $this->settle($target, FirstCommentStatus::Published, null, $id));
@@ -148,10 +149,11 @@ class PostFirstComment implements ShouldBeUnique, ShouldQueue
             // Inesperado: no se reintenta en caliente (podria duplicar). Queda `comentando` y lo recupera PublishRecovery,
             // que busca el comentario propio antes de volver a crearlo. Tope: si ya es la pasada agotada (los intentos de
             // `comment_max_attempts` se consumieron) NO se deja colgado otra vez: se cierra en `fallido` con motivo y aviso.
+            report($e);
             Log::error('first_comment.unexpected_error', ['target_id' => $target->id, 'exception' => $e::class, 'exhausted' => $exhausted]);
 
             if ($exhausted) {
-                $this->settle($target, FirstCommentStatus::Failed, 'Un error inesperado impidio comentar tras varios intentos y se dio por fallido. Pulsa Reintentar para volver a intentarlo o edita el comentario.');
+                $this->settle($target, FirstCommentStatus::Failed, 'Un error inesperado impidió comentar tras varios intentos y se dio por fallido. Pulsa Reintentar para volver a intentarlo o edita el comentario.');
             }
         }
     }
@@ -221,6 +223,7 @@ class PostFirstComment implements ShouldBeUnique, ShouldQueue
         try {
             User::find($target->user_id)?->notify(new FirstCommentFailed($target, $message));
         } catch (Throwable $e) {
+            report($e);
             Log::error('first_comment.failure_notification_failed', ['target_id' => $target->id, 'exception' => $e::class]);
         }
     }

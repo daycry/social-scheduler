@@ -165,7 +165,7 @@ test('InstagramPublish: un contenedor EXPIRED falla con el codigo contenedor_cad
     $this->graph->on('GET', '#^9301$#', ['status_code' => 'EXPIRED']);
 
     expect(fn () => $this->ig->poll($this->account, igRequest(ContentType::InstagramReel, [igVideo()], reference: '9301')))
-        ->toThrow(fn (PermanentPublishException $e) => expect($e->errorCode)->toBe('contenedor_caducado')->and($e->getMessage())->toContain('caduco'));
+        ->toThrow(fn (PermanentPublishException $e) => expect($e->errorCode)->toBe('contenedor_caducado')->and($e->getMessage())->toContain('caducó'));
 });
 
 test('InstagramPublish: un hijo de carrusel en ERROR falla igual que un contenedor unico', function () {

@@ -11,7 +11,7 @@ import { useConfirm } from '@/Composables/useConfirm';
 const ask = useConfirm();
 
 /** Papelera (PA-06). Las publicaciones borradas se pueden restaurar o eliminar para siempre. Se purgan al cabo de 30 días. */
-const props = defineProps({
+defineProps({
     pagination: Object,
     posts: Array,
     retention_days: Number,

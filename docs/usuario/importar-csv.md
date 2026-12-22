@@ -21,7 +21,7 @@ Puedes descargar un **CSV de ejemplo** desde la página. Lleva las columnas docu
 | `texto` | sí | Texto de la publicación. |
 | `cuentas` | sí | Una o varias cuentas **de esta marca** separadas por `\|`, escritas `red:UUID` (por ejemplo `facebook:019ac801-1729-7acc-85f4-4c36f766cd42`). Es el único formato: el id es único, así que dos cuentas con el mismo nombre, o con `\|` o espacios en el nombre, nunca se confunden. La página y los comentarios del CSV de ejemplo listan el identificador de cada cuenta junto a su nombre. |
 | `tipo` | no | Tipos de contenido separados por `\|` (por ejemplo `instagram_reel`). Cada uno se aplica a la cuenta de su red; debe haber una cuenta de esa red en la fila. Si falta, se usa el tipo por defecto de la red (Instagram: imagen, Facebook: texto o foto, Threads y LinkedIn: texto o imagen, Bluesky: publicación, YouTube y TikTok: vídeo, Pinterest: pin). |
-| `medios` | no | UUID de archivos de **tu** biblioteca separados por `\|`. |
+| `medios` | no | UUID de archivos de **tus** Recursos separados por `\|`. |
 | `aprobacion` | no | `sí` o `no`. Con `sí` la publicación nace como borrador pendiente de aprobar (la puede aprobar el propietario o un aprobador de la marca). |
 
 Una columna desconocida o repetida, o la falta de una obligatoria, es un error del fichero entero.

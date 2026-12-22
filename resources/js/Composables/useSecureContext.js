@@ -5,7 +5,8 @@ import { computed, ref } from 'vue';
  * `canUsePasskeys` decide si se pintan los controles de passkey; si no, la UI muestra `httpsNotice` y el
  * login con contraseña sigue funcionando igual (CA-20).
  */
-export const httpsNotice = 'Las passkeys requieren HTTPS y un navegador compatible. Puedes seguir entrando con tu contraseña.';
+export const httpsNotice =
+    'Las passkeys requieren HTTPS y un navegador compatible. Puedes seguir entrando con tu contraseña.';
 
 export function useSecureContext() {
     const secure = ref(typeof window !== 'undefined' && window.isSecureContext === true);
@@ -16,7 +17,8 @@ export function useSecureContext() {
 }
 
 /** Frases que el SERVIDOR manda ya en español y sin datos de la cuenta (PasskeyGateway/PasskeyFailure): se muestran tal cual. */
-const serverMessage = /^(No se pudo|La operación|La respuesta|Esta passkey|Demasiados|Ponle|El nombre|Este dispositivo)/;
+const serverMessage =
+    /^(No se pudo|La operación|La respuesta|Esta passkey|Demasiados|Ponle|El nombre|Este dispositivo)/;
 
 /**
  * Traduce un error del cliente `@laravel/passkeys` a un mensaje neutro en español. Nunca devuelve el mensaje crudo

@@ -16,7 +16,7 @@ Las paletas están en [app.css](../../resources/css/app.css), en `:root` y `:roo
 | Foco y fondo modal | `ring-focus`, `bg-overlay/75` |
 | Cabecera y panel de navegación de marca | `bg-chrome`, `bg-chrome-panel`, `text-chrome-muted`, `text-chrome-strong` |
 
-Usa `card`, `field`, `btn-primary`, `btn-secondary`, `btn-danger` y `link` donde encajen. Para acciones compactas usa `btn-tool`. Para un botón de selección, `btn-toggle` dibuja el estado expuesto con `aria-pressed` o `aria-selected`. Reutiliza `FormField` con `InputLabel` para enlazar errores y controles. En los diálogos, `BaseDialog` aporta superficie, texto y overlay, y `dialog-panel` aporta la geometría. Elige tokens por el uso del elemento y comprueba el par de colores cuando cambies su fondo o su opacidad.
+Usa `card`, `field`, `btn-primary`, `btn-secondary`, `btn-danger` y `link` donde encajen. Para acciones compactas usa `btn-tool`. Para un botón de selección, `btn-toggle` dibuja el estado expuesto con `aria-pressed` o `aria-selected`. Reutiliza `FormField` con `InputLabel` para enlazar errores y controles. En los diálogos, `BaseDialog` aporta superficie, texto y overlay, y `DialogShell` aporta la geometría, el título y el cierre. Elige tokens por el uso del elemento y comprueba el par de colores cuando cambies su fondo o su opacidad.
 
 En gráficos SVG, usa los tokens directamente para etiquetas, guías, rejillas y tooltips. `LineChart` mezcla el color de cada serie con `foreground-strong` mediante `--chart-brand-share`. La misma mezcla se aplica a trazos, puntos y muestras de la leyenda. «Mejores horas» usa cinco intensidades con pares AA para las etiquetas del mapa de calor. El dato numérico conserva su valor.
 

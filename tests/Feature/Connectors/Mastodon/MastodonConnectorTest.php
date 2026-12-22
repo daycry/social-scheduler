@@ -216,8 +216,8 @@ test('el validador aplica los limites de ESA cuenta: texto, numero de imagenes, 
     expect($validator->validate(ContentType::MastodonPost, [], str_repeat('a', 300), $account))->toBe([])
         ->and($validator->validate(ContentType::MastodonPost, [], str_repeat('a', 301), $account))->toHaveCount(1)
         ->and($validator->validate(ContentType::MastodonPost, [$image(), $image()], 'hola', $account))->toBe([])
-        ->and(implode(' ', $validator->validate(ContentType::MastodonPost, [$image(), $image(), $image()], 'hola', $account)))->toContain('como maximo 2')
-        ->and(implode(' ', $validator->validate(ContentType::MastodonPost, [$image(['size' => 3_000_000])], 'hola', $account)))->toContain('como maximo')
+        ->and(implode(' ', $validator->validate(ContentType::MastodonPost, [$image(), $image(), $image()], 'hola', $account)))->toContain('como máximo 2')
+        ->and(implode(' ', $validator->validate(ContentType::MastodonPost, [$image(['size' => 3_000_000])], 'hola', $account)))->toContain('como máximo')
         ->and(implode(' ', $validator->validate(ContentType::MastodonPost, [$image(['mime' => 'image/webp'])], 'hola', $account)))->toContain('solo admite');
 });
 
@@ -308,18 +308,19 @@ test('la visibilidad es una opcion del destino', function () {
     expect(maSent('/api/v1/statuses')[0]->data()['visibility'])->toBe('unlisted');
 });
 
-test('Idempotency-Key: la misma en todos los reintentos de un destino y distinta entre destinos, intentos y contenidos', function () {
+test('Idempotency-Key: la misma en todos los envíos de un destino, también tras «Reintentar» (otra hora), y distinta entre destinos (N-BE-06)', function () {
     $account = maAccount();
     Http::fake(['mastodon.example/api/v1/statuses' => Http::response(['id' => '1', 'url' => 'https://mastodon.example/@ana/1'])]);
 
     $this->publisher->publish($account, maRequest('hola'));
     $this->publisher->publish($account, maRequest('hola'));
     $this->publisher->publish($account, maRequest('hola', target: 8));
-    $other = new PublishRequest(targetId: 7, type: ContentType::MastodonPost, text: 'hola', media: [], since: CarbonImmutable::parse('2026-11-27 10:00:00'));
-    $this->publisher->publish($account, $other);
+    // «Reintentar» mueve la hora programada a ahora: el contenido es el mismo y la instancia tiene que devolver el estado ya creado.
+    $retried = new PublishRequest(targetId: 7, type: ContentType::MastodonPost, text: 'hola', media: [], since: CarbonImmutable::parse('2026-11-27 10:00:00'));
+    $this->publisher->publish($account, $retried);
 
     $keys = array_map(fn (Request $r) => $r->header('Idempotency-Key')[0], maSent('/api/v1/statuses'));
-    expect($keys[0])->toBe($keys[1])->not->toBe($keys[2])->not->toBe($keys[3])
+    expect($keys[0])->toBe($keys[1])->toBe($keys[3])->not->toBe($keys[2])
         ->and($keys[0])->toMatch('/^[a-f0-9]{64}$/')->not->toContain(MA_TOKEN);
 });
 

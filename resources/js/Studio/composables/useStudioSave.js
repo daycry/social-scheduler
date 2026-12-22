@@ -4,10 +4,19 @@ import { nextSave } from '../save-chain.js';
 
 /** Serializa el autoguardado y el guardado explícito sobre la revisión que confirma el servidor. */
 export function useStudioSave({
-    initialDesign, snapshot, persist, notesError, error, beforeExport, closeExport, operationBlocked, isActive = () => true,
+    initialDesign,
+    snapshot,
+    persist,
+    notesError,
+    error,
+    beforeExport,
+    closeExport,
+    operationBlocked,
+    isActive = () => true,
 }) {
     const revision = ref(initialDesign.revision);
     const templateFields = ref(initialDesign.template_fields ?? []);
+    const unrecognizedFields = ref(initialDesign.unrecognized_fields ?? []);
     const dirty = ref(false);
     const status = ref('Guardado');
     const conflict = ref(false);
@@ -30,7 +39,10 @@ export function useStudioSave({
 
     function scheduleSave() {
         cancelAutosave();
-        if (!disposed && isActive() && !conflict.value) timer = setTimeout(() => { saveNow(true); }, 1200);
+        if (!disposed && isActive() && !conflict.value)
+            timer = setTimeout(() => {
+                saveNow(true);
+            }, 1200);
     }
 
     function markDirty(message = conflict.value ? 'Conflicto de revisión' : 'Cambios pendientes') {
@@ -45,7 +57,10 @@ export function useStudioSave({
     async function saveNow(autosave = false, force = false) {
         cancelAutosave();
         if (disposed || !isActive()) return false;
-        if (notesError.value) { error.value = notesError.value; return false; }
+        if (notesError.value) {
+            error.value = notesError.value;
+            return false;
+        }
         if (conflict.value) return false;
         if (pendingSave) {
             const inflight = pendingAutosave;
@@ -66,13 +81,13 @@ export function useStudioSave({
                     name: saved.name.trim() || 'Diseño sin título',
                     document: validateDocument(saved.document),
                     revision: revision.value,
-                    is_template: saved.is_template,
                     kit_revision: saved.kit_revision,
                     autosave: autosave === true,
                 });
                 if (disposed || !isActive()) return false;
                 revision.value = result.design.revision;
                 templateFields.value = result.design.template_fields ?? [];
+                unrecognizedFields.value = result.design.unrecognized_fields ?? [];
                 if (version === changeVersion) {
                     dirty.value = false;
                     status.value = 'Guardado';
@@ -91,7 +106,9 @@ export function useStudioSave({
                 error.value = e.message;
                 return false;
             }
-        })().finally(() => { pendingSave = null; });
+        })().finally(() => {
+            pendingSave = null;
+        });
 
         const success = await pendingSave;
         if (success) {
@@ -102,11 +119,14 @@ export function useStudioSave({
     }
 
     const saveRequested = ref(false);
-    watch(() => saveRequested.value && !operationBlocked(), (ready) => {
-        if (!ready) return;
-        saveRequested.value = false;
-        void saveNow();
-    });
+    watch(
+        () => saveRequested.value && !operationBlocked(),
+        (ready) => {
+            if (!ready) return;
+            saveRequested.value = false;
+            void saveNow();
+        },
+    );
 
     function requestSave() {
         if (operationBlocked()) saveRequested.value = true;
@@ -128,7 +148,7 @@ export function useStudioSave({
     async function prepareExport() {
         if (disposed || !isActive()) throw new Error('El diseño ya no está abierto.');
         beforeExport();
-        if (!await saveNow()) throw new Error('Guarda o resuelve el conflicto del diseño antes de exportar.');
+        if (!(await saveNow())) throw new Error('Guarda o resuelve el conflicto del diseño antes de exportar.');
         return { ...snapshot(), revision: revision.value };
     }
 
@@ -149,7 +169,20 @@ export function useStudioSave({
     }
 
     return {
-        revision, templateFields, dirty, status, conflict, automationBusy, automationMessage,
-        markDirty, requestSave, saveNow, isSaving, onExportConflict, prepareExport, savedOperation,
+        revision,
+        templateFields,
+        unrecognizedFields,
+        dirty,
+        status,
+        conflict,
+        automationBusy,
+        automationMessage,
+        markDirty,
+        requestSave,
+        saveNow,
+        isSaving,
+        onExportConflict,
+        prepareExport,
+        savedOperation,
     };
 }

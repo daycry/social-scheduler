@@ -1,9 +1,11 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
 import { Link } from '@inertiajs/vue3';
-import StudioDialog from './StudioDialog.vue';
+import DialogShell from '@/Components/DialogShell.vue';
 import presets from '@/Studio/format-presets.json';
-import { STUDIO_RESIZE_MODES } from '@/Studio/resize-modes';
+import Icon from '@/Components/Icon.vue';
+import ResizeModeSelect from './ResizeModeSelect.vue';
+import TemplateFields from './TemplateFields.vue';
 
 const props = defineProps({ modelValue: Boolean, designName: String, templateFields: Array, busy: Boolean, error: String, results: Array });
 const emit = defineEmits(['update:modelValue', 'create']);
@@ -35,11 +37,12 @@ function create() {
 </script>
 
 <template>
-    <StudioDialog
-        :model-value="modelValue"
+    <DialogShell
+        :open="modelValue"
         title="Crear variantes"
-        wide
-        @update:model-value="value => { if (!busy) emit('update:modelValue', value); }"
+        size="lg"
+        :closeable="!busy"
+        @close="emit('update:modelValue', false)"
     >
         <div v-if="results?.length" class="space-y-5">
             <p role="status" class="rounded-xl bg-success-soft p-4 text-sm text-success-ink"
@@ -53,10 +56,10 @@ function create() {
                         :aria-label="design.name"
                         class="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-4 py-3 text-sm font-medium text-accent-strong hover:border-accent-border hover:bg-accent-soft"
                         ><span class="min-w-0 break-words">{{ design.name }}</span
-                        ><span class="shrink-0 text-xs font-normal text-foreground-subtle">Abrir ↗</span></Link
-                    ></li
-                ></ul
-            >
+                        ><span
+                            class="inline-flex shrink-0 items-center gap-1 text-xs font-normal text-foreground-subtle"
+                            >Abrir<Icon name="chevronRight" class="h-4 w-4" /></span></Link></li
+            ></ul>
             <div class="flex justify-end"
                 ><button type="button" class="btn-secondary" @click="emit('update:modelValue', false)"
                     >Cerrar variantes</button
@@ -120,37 +123,12 @@ function create() {
                                     step="1"
                                     required /></label></div></div
                 ></div>
-                <div
-                    ><label class="block text-sm font-medium"
-                        >Adaptación del contenido<select
-                            v-model="mode"
-                            aria-label="Adaptación del contenido"
-                            class="field mt-1"
-                            ><option
-                                v-for="option in STUDIO_RESIZE_MODES"
-                                :key="option.value"
-                                :value="option.value"
-                                >{{ option.label }}</option
-                            ></select
-                        ></label
-                    ><p
-                        class="mt-2 text-xs leading-relaxed text-foreground-subtle"
-                        >{{ mode === 'contain' ? 'Escala y centra el contenido conservando sus proporciones. Pueden quedar márgenes.' : mode === 'cover' ? 'Escala y centra conservando proporciones. Lo que quede fuera del lienzo no aparecerá en la exportación.' : 'Cambia las dimensiones del lienzo y conserva posiciones y tamaños de las capas.' }}</p
-                    ></div
-                >
-                <div v-if="templateFields?.length" class="space-y-3 rounded-xl bg-accent-soft p-4"
-                    ><h3 class="text-sm font-semibold text-accent-strong">Contenido para todas las variantes</h3
-                    ><label v-for="key in templateFields" :key="key" class="block break-words text-sm"
-                        >Campo
-                        {{ key
-                        }}<textarea
-                            v-model="fields[key]"
-                            :aria-label="`Campo ${key}`"
-                            class="field mt-1"
-                            rows="2"
-                            maxlength="10000"
-                        /></label
-                ></div>
+                <ResizeModeSelect v-model="mode" />
+                <TemplateFields
+                    v-model="fields"
+                    :names="templateFields ?? []"
+                    title="Contenido para todas las variantes"
+                />
                 <label class="flex items-start gap-3 text-sm"
                     ><input
                         v-model="applyKit"
@@ -177,5 +155,5 @@ function create() {
                 ></div
             >
         </form>
-    </StudioDialog>
+    </DialogShell>
 </template>

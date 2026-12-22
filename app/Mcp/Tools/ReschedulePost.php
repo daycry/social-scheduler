@@ -13,7 +13,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('reschedule_post')]
-#[Description('Cambia la fecha de una publicacion pendiente. Una ya publicada no se reprograma.')]
+#[Description('Cambia la fecha de una publicación pendiente. Una ya publicada no se reprograma.')]
 class ReschedulePost extends SchedulerTool
 {
     protected function ability(): string
@@ -37,7 +37,7 @@ class ReschedulePost extends SchedulerTool
     protected function run(Request $request, User $user): array
     {
         $data = $request->validate(['post_id' => ['required', PublicId::FORMAT], 'scheduled_at' => ['required', 'string', 'max:40']]);
-        $post = $this->owned(Post::class, $user, $data['post_id'], 'post_id', 'Publicacion');
+        $post = $this->owned(Post::class, $user, $data['post_id'], 'post_id', 'Publicación');
 
         return $this->presentPost(app(PostService::class)->reschedule($user, $post, $data['scheduled_at']));
     }

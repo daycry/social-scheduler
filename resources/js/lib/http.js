@@ -11,7 +11,7 @@ const defaultAppUrl = 'http://localhost/';
 /** @typedef {(data: HttpErrorData | null, status: number) => string | null | undefined} ErrorMessage */
 /** @typedef {{json?: unknown, body?: BodyInit, signal?: AbortSignal, headers?: HeadersInit, csrf?: () => string, fetchImpl?: typeof fetch}} SessionOptions */
 /** @typedef {{headers?: HeadersInit, session?: boolean, csrf: () => string, fetchImpl: typeof fetch, signal?: AbortSignal, onProgress?: (bytes: number) => void}} PutOptions */
-/** @typedef {Omit<SessionOptions, 'body' | 'headers' | 'json'> & {storeUrl?: string, completeUrl?: (id: string) => string, onProgress?: (loaded: number, size: number) => void, onStatus?: (status: string) => void, onInitiated?: (id: string) => void, errorDetails?: (data: HttpErrorData | null) => string}} UploadOptions */
+/** @typedef {Omit<SessionOptions, 'body' | 'headers' | 'json'> & {storeUrl?: string, completeUrl?: (id: string) => string, onProgress?: (loaded: number, size: number) => void, onStatus?: (status: string) => void, onInitiated?: (id: string) => void}} UploadOptions */
 
 export class HttpError extends Error {
     /**
@@ -26,8 +26,25 @@ export class HttpError extends Error {
         this.status = status;
         this.data = data;
         this.errors = data?.errors ?? {};
+        /** Segundos que pide esperar el servidor. @type {number | null} */
+        this.retryAfter = null;
     }
 }
+
+/** Corte de red: sigue siendo un `TypeError`, como el de `fetch`, para quien reintenta. */
+class NetworkError extends TypeError {
+    /** @param {unknown} cause */
+    constructor(cause) {
+        super('No se pudo conectar. Inténtalo de nuevo.', { cause });
+        this.name = 'NetworkError';
+    }
+}
+
+/** La red se puede cortar al pedir y también al leer la respuesta. @template T @param {Promise<T>} transfer @returns {Promise<T>} */
+const overNetwork = (transfer) =>
+    transfer.catch((error) => {
+        throw error instanceof TypeError ? new NetworkError(error) : error;
+    });
 
 export function readXsrfCookie(cookie = globalThis.document?.cookie ?? '') {
     const prefix = xsrfCookieName + '=';
@@ -63,7 +80,7 @@ function sessionHeaders(headers, csrf) {
 }
 
 /** @param {string} method @param {string | URL} url @param {SessionOptions} [options] */
-export async function sessionFetch(
+async function sessionFetch(
     method,
     url,
     { json, body, signal, headers, csrf = readXsrfCookie, fetchImpl = globalThis.fetch } = {},
@@ -72,47 +89,84 @@ export async function sessionFetch(
     if (json !== undefined && body !== undefined) throw new TypeError('Usa un solo cuerpo por petición.');
     const outgoing = sessionHeaders(headers, csrf);
     if (json !== undefined && !outgoing.has('Content-Type')) outgoing.set('Content-Type', 'application/json');
-    return fetchImpl(url, {
-        method,
-        credentials: 'same-origin',
-        redirect: 'error',
-        signal,
-        headers: outgoing,
-        body: json === undefined ? body : JSON.stringify(json),
-    });
+    return overNetwork(
+        fetchImpl(url, {
+            method,
+            credentials: 'same-origin',
+            redirect: 'error',
+            signal,
+            headers: outgoing,
+            body: json === undefined ? body : JSON.stringify(json),
+        }),
+    );
 }
 
 /** @param {Pick<JsonResponse, "json">} response */
-export async function readJson(response) {
+async function readJson(response) {
     try {
-        return await response.json();
+        return await overNetwork(response.json());
     } catch (error) {
         if (!(error instanceof SyntaxError)) throw error;
         return null;
     }
 }
 
-/** @param {HttpErrorData | null | undefined} data */
+/** Errores de validación de todos los campos, sin repetir. @param {HttpErrorData | null | undefined} data */
 export function fieldErrorDetails(data) {
-    return Object.values(data?.errors ?? {})
+    const messages = Object.values(data?.errors ?? {})
         .flat()
-        .filter((value) => typeof value === 'string')
-        .join(' ');
+        .filter((value) => typeof value === 'string');
+    return [...new Set(messages)].join(' ');
 }
+
+/** Con la sesión caducada (401) o el token vencido (419) Laravel responde en inglés, y repetir la acción no lo arregla. */
+const SESSION_EXPIRED =
+    'La sesión ha caducado. Recarga la página para continuar; si tienes texto sin guardar, cópialo antes.';
+
+/** El mensaje del servidor, si trae uno que se pueda leer. @param {HttpErrorData | null} data */
+export const serverMessage = (data) => (typeof data?.message === 'string' ? data.message.trim() : '');
 
 /** @param {JsonResponse} response @param {ErrorMessage} [errorMessage] */
-export async function assertOk(response, errorMessage) {
+async function assertOk(response, errorMessage) {
     if (response.ok) return;
     const data = /** @type {HttpErrorData | null} */ (await readJson(response));
-    const message = errorMessage?.(data, response.status) || data?.message || 'No se pudo completar la operación.';
-    throw new HttpError(message, response.status, data);
+    const message = [401, 419].includes(response.status)
+        ? SESSION_EXPIRED
+        : errorMessage?.(data, response.status) ||
+          fieldErrorDetails(data) ||
+          serverMessage(data) ||
+          'No se pudo completar la operación.';
+    const error = new HttpError(message, response.status, data);
+    error.retryAfter = Number(response.headers.get('Retry-After')) || null;
+    throw error;
 }
 
-/** @param {string} method @param {string | URL} url @param {SessionOptions & {errorMessage?: ErrorMessage}} [options] */
-export async function requestJson(method, url, { errorMessage, ...options } = {}) {
+/**
+ * Petición a la aplicación con la sesión web. Devuelve el JSON de la respuesta (`null` si no trae) y lanza:
+ *  - `HttpError` si el servidor la rechaza, con un mensaje para la persona, el estado, los datos y la espera que pide;
+ *  - un `TypeError` con mensaje legible si se corta la red;
+ *  - el motivo de la cancelación si se aborta `signal`.
+ * @param {string} method @param {string | URL} url @param {SessionOptions & {errorMessage?: ErrorMessage}} [options]
+ */
+export async function requestJson(method, url, options) {
+    return readJson(await request(method, url, options));
+}
+
+/** Como `requestJson`, con el cuerpo tal cual llega. @type {(...args: Parameters<typeof requestJson>) => Promise<string>} */
+export async function requestText(method, url, options) {
+    return overNetwork((await request(method, url, options)).text());
+}
+
+/** @type {(...args: Parameters<typeof requestJson>) => Promise<Response>} */
+async function request(method, url, { errorMessage, ...options } = {}) {
     const response = await sessionFetch(method, url, options);
     await assertOk(response, errorMessage);
-    return readJson(response);
+    return response;
+}
+
+/** Clave de idempotencia nueva: reenviar la misma acción con la misma clave no la repite. */
+export function newIdempotencyKey() {
+    return `web-${crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`}`;
 }
 
 /**
@@ -173,23 +227,36 @@ async function putMedia(url, body, { headers, session = false, csrf, fetchImpl, 
     if (onProgress && (session || !sameOrigin(url))) {
         return putWithProgress(url, body, outgoing, signal, onProgress);
     }
-    const response = await fetchImpl(url, {
-        method: 'PUT',
-        body,
-        headers: outgoing,
-        signal,
-        credentials: session ? 'same-origin' : 'omit',
-        redirect: 'error',
-    });
+    const response = await overNetwork(
+        fetchImpl(url, {
+            method: 'PUT',
+            body,
+            headers: outgoing,
+            signal,
+            credentials: session ? 'same-origin' : 'omit',
+            redirect: 'error',
+        }),
+    );
     if (response.ok) onProgress?.(body.size);
     return response;
 }
 
-const extensionMimes = new Map(Object.entries({
-    jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp',
-    mp4: 'video/mp4', mov: 'video/quicktime', m4a: 'audio/mp4', aac: 'audio/aac',
-    ogg: 'audio/ogg', mp3: 'audio/mpeg', wav: 'audio/wav', pdf: 'application/pdf',
-}));
+const extensionMimes = new Map(
+    Object.entries({
+        jpg: 'image/jpeg',
+        jpeg: 'image/jpeg',
+        png: 'image/png',
+        webp: 'image/webp',
+        mp4: 'video/mp4',
+        mov: 'video/quicktime',
+        m4a: 'audio/mp4',
+        aac: 'audio/aac',
+        ogg: 'audio/ogg',
+        mp3: 'audio/mpeg',
+        wav: 'audio/wav',
+        pdf: 'application/pdf',
+    }),
+);
 
 /** @param {File} file */
 export function mediaMime(file) {
@@ -206,7 +273,6 @@ export async function uploadMedia(
         onProgress,
         onStatus = () => {},
         onInitiated,
-        errorDetails,
         csrf = readXsrfCookie,
         fetchImpl = globalThis.fetch,
     } = {},
@@ -215,8 +281,9 @@ export async function uploadMedia(
     const transport = { signal, csrf, fetchImpl };
     /** @type {((bytes: number) => void) | undefined} */
     const report = onProgress ? (bytes) => onProgress(bytes, file.size) : undefined;
-    /** @param {string} fallback @returns {ErrorMessage} */
-    const mediaError = (fallback) => (data) => errorDetails?.(data) || data?.message || data?.asset?.error || fallback;
+    /** @param {string} fallback @param {string} [tooLarge] @returns {ErrorMessage} */
+    const mediaError = (fallback, tooLarge) => (data, status) =>
+        fieldErrorDetails(data) || (status === 413 && tooLarge) || data?.message || data?.asset?.error || fallback;
     signal?.throwIfAborted();
     onStatus('Preparando el archivo…');
     const { asset, upload } = /** @type {MediaUploadStart} */ (
@@ -233,23 +300,33 @@ export async function uploadMedia(
     signal?.throwIfAborted();
     /** @param {{number:number,etag:string}[]} parts @param {AbortSignal} [retrySignal] */
     async function complete(parts, retrySignal) {
-        const data = /** @type {MediaUploadResult | null} */ (await requestJson('POST', completeUrl(asset.id), {
-            ...transport, signal: retrySignal, json: parts.length ? {parts} : {},
-            errorMessage: mediaError('No se pudo completar la subida.'),
-        }));
+        const data = /** @type {MediaUploadResult | null} */ (
+            await requestJson('POST', completeUrl(asset.id), {
+                ...transport,
+                signal: retrySignal,
+                json: parts.length ? { parts } : {},
+                errorMessage: mediaError('No se pudo completar la subida.'),
+            })
+        );
         return validated(data?.asset);
     }
     /** @param {MediaAsset | undefined} ready */
     function validated(ready) {
-        if (ready?.status !== 'listo') throw new HttpError(ready?.error || 'El fichero no es válido.', 422, { asset: ready });
+        if (ready?.status !== 'listo')
+            throw new HttpError(ready?.error || 'El fichero no es válido.', 422, { asset: ready });
         return ready;
     }
     /** @type {{number:number,etag:string}[]} */
     const parts = [];
     /** @param {unknown} failure */
     function retryValidation(failure) {
-        if (mime.startsWith('audio/') && (failure instanceof TypeError || (failure instanceof HttpError && failure.status === 503))) {
-            throw Object.assign(failure, {resume: (/** @type {AbortSignal} */ retrySignal) => complete(parts, retrySignal)});
+        if (
+            mime.startsWith('audio/') &&
+            (failure instanceof TypeError || (failure instanceof HttpError && failure.status === 503))
+        ) {
+            throw Object.assign(failure, {
+                resume: (/** @type {AbortSignal} */ retrySignal) => complete(parts, retrySignal),
+            });
         }
         throw failure;
     }
@@ -262,7 +339,10 @@ export async function uploadMedia(
             headers: mime ? { 'Content-Type': mime } : undefined,
             onProgress: report,
         });
-        await assertOk(response, mediaError('La subida fue rechazada.')).catch(retryValidation);
+        await assertOk(
+            response,
+            mediaError('La subida fue rechazada.', 'El archivo supera el tamaño que admite el servidor.'),
+        ).catch(retryValidation);
         ready = /** @type {MediaUploadResult | null} */ (await readJson(response))?.asset;
     } else {
         if (upload.mode === 'single') {

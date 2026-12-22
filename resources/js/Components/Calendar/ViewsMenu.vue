@@ -1,15 +1,19 @@
 <script setup>
 /** @import { CalendarFilters, CalendarViewMode, SavedCalendarView } from '@/types/calendar' */
 import FormField from '@/Components/FormField.vue';
+import PopoverPanel from '@/Components/PopoverPanel.vue';
 import { nextTick, ref } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
+import { useNetworks } from '@/Composables/useNetworks';
+import { postStatusLabel } from '@/lib/postStatus';
 import { useConfirm } from '@/Composables/useConfirm';
 
 const ask = useConfirm();
+const networks = useNetworks();
 
 /**
  * Vistas guardadas del calendario (C-03a): elegir aplica marca, red, estado y vista; «Guardar vista» guarda los filtros actuales con
- * un nombre; cada vista se puede renombrar, fijar como predeterminada y borrar. Panel accesible: Escape lo cierra y el foco vuelve al botón.
+ * un nombre; cada vista se puede renombrar, fijar como predeterminada y eliminar. El panel es `PopoverPanel`.
  */
 const props = defineProps({
     views: { type: /** @type {import('vue').PropType<SavedCalendarView[]>} */ (Array), default: () => [] },
@@ -22,33 +26,18 @@ const props = defineProps({
 const open = ref(false);
 /** @type {import('vue').Ref<HTMLButtonElement | null>} */
 const button = ref(null);
-/** @type {import('vue').Ref<HTMLElement | null>} */
-const panel = ref(null);
 /** @type {import('vue').Ref<string | null>} */
 const editing = ref(null);
-const editName = ref('');
+/** @type {import('vue').Ref<HTMLInputElement[]>} El campo de la vista que se está renombrando (dentro de un `v-for`). */
+const renameField = ref([]);
+/** @param {SavedCalendarView} v */
+const renameButtonId = (v) => `view-rename-${v.id}`;
 const form = useForm(/** @type {{ name: string; filters?: SavedCalendarView['filters'] }} */ ({ name: '' }));
 const rename = useForm({ name: '' });
 
 const close = () => {
     open.value = false;
     editing.value = null;
-    nextTick(() => button.value?.focus());
-};
-const toggle = async () => {
-    open.value = !open.value;
-    if (open.value) {
-        await nextTick();
-        /** @type {HTMLElement | null | undefined} */ (panel.value?.querySelector('button, input'))?.focus();
-    }
-};
-/** @param {KeyboardEvent} e */
-const onKeydown = (e) => {
-    if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        close();
-    }
 };
 
 const current = () => ({
@@ -68,25 +57,33 @@ const save = () =>
         onSuccess: () => { form.reset(); },
     });
 /** @param {SavedCalendarView} v */
-const startRename = (v) => {
+const startRename = async (v) => {
     editing.value = v.id;
     rename.name = v.name;
     rename.clearErrors();
+    await nextTick();
+    renameField.value[0]?.focus();
+};
+/** @param {SavedCalendarView} v */
+const stopRename = async (v) => {
+    editing.value = null;
+    await nextTick();
+    document.getElementById(renameButtonId(v))?.focus();
 };
 /** @param {SavedCalendarView} v */
 const doRename = (v) =>
-    rename.put(route('calendar-views.update', v.id), { preserveScroll: true, onSuccess: () => { editing.value = null; } });
+    rename.put(route('calendar-views.update', v.id), { preserveScroll: true, onSuccess: () => stopRename(v) });
 /** @param {SavedCalendarView} v */
 const toggleDefault = (v) => router.put(route('calendar-views.update', v.id), { is_default: !v.is_default }, { preserveScroll: true });
 /** @param {SavedCalendarView} v */
 const remove = async (v) => {
-    if (await ask({ message: `¿Borrar la vista «${v.name}»?`, confirmLabel: 'Borrar vista' })) {
+    if (await ask({ message: `¿Eliminar la vista «${v.name}»?`, confirmLabel: 'Eliminar vista' })) {
         router.delete(route('calendar-views.destroy', v.id), { preserveScroll: true, onSuccess: () => button.value?.focus() });
     }
 };
 /** @param {SavedCalendarView} v */
 const summary = (v) =>
-    [v.filters.network, v.filters.status, v.filters.view && { week: 'semana', month: 'mes', list: 'lista' }[v.filters.view]].filter(Boolean).join(' · ') || 'Sin filtros';
+    [v.filters.network && networks.label(v.filters.network), v.filters.status && postStatusLabel(v.filters.status), v.filters.view && { week: 'semana', month: 'mes', list: 'lista' }[v.filters.view]].filter(Boolean).join(' · ') || 'Sin filtros';
 </script>
 
 <template>
@@ -98,20 +95,19 @@ const summary = (v) =>
             aria-haspopup="dialog"
             :aria-expanded="open"
             data-testid="views-open"
-            @click="toggle"
+            @click="open ? close() : (open = true)"
         >
             Vistas<span v-if="activeView" class="sr-only"> (hay una vista aplicada)</span
             ><span v-if="activeView" aria-hidden="true"> ●</span>
         </button>
 
-        <div
-            v-if="open"
-            ref="panel"
-            role="dialog"
-            aria-label="Vistas guardadas"
-            class="absolute inset-x-3 z-30 mt-1 rounded-lg border border-border bg-surface p-3 text-sm shadow-lg sm:inset-x-auto sm:right-0 sm:top-full sm:w-96"
+        <PopoverPanel
+            :open="open"
+            :trigger="button"
+            label="Vistas guardadas"
+            class="inset-x-3 text-sm sm:inset-x-auto sm:right-0 sm:top-full sm:w-96"
             data-testid="views-menu"
-            @keydown="onKeydown"
+            @close="close"
         >
             <p v-if="views.length === 0" class="text-foreground-muted" data-testid="views-empty"
                 >Aún no tienes vistas guardadas. Filtra el calendario y pulsa «Guardar vista».</p
@@ -124,6 +120,7 @@ const summary = (v) =>
                                 <span class="sr-only">Nuevo nombre de la vista {{ v.name }}</span>
                                 <input
                                     v-bind="control"
+                                    ref="renameField"
                                     v-model="rename.name"
                                     type="text"
                                     maxlength="120"
@@ -141,7 +138,7 @@ const summary = (v) =>
                                 data-testid="view-rename-save"
                                 >Guardar nombre</button
                             >
-                            <button type="button" class="btn btn-secondary px-3 py-1 text-xs" @click="editing = null"
+                            <button type="button" class="btn btn-secondary px-3 py-1 text-xs" @click="stopRename(v)"
                                 >Cancelar</button
                             >
                         </span>
@@ -165,7 +162,12 @@ const summary = (v) =>
                             <span class="block truncate text-xs text-foreground-muted">{{ summary(v) }}</span>
                         </button>
                         <span class="mt-1 flex flex-wrap gap-3 px-2 text-xs">
-                            <button type="button" class="underline" data-testid="view-rename" @click="startRename(v)"
+                            <button
+                                :id="renameButtonId(v)"
+                                type="button"
+                                class="underline"
+                                data-testid="view-rename"
+                                @click="startRename(v)"
                                 >Renombrar<span class="sr-only"> {{ v.name }}</span></button
                             >
                             <button
@@ -182,7 +184,7 @@ const summary = (v) =>
                                 class="text-danger underline"
                                 data-testid="view-delete"
                                 @click="remove(v)"
-                                >Borrar<span class="sr-only"> {{ v.name }}</span></button
+                                >Eliminar<span class="sr-only"> {{ v.name }}</span></button
                             >
                         </span>
                     </template>
@@ -220,6 +222,6 @@ const summary = (v) =>
                     >Guardar vista</button
                 >
             </form>
-        </div>
+        </PopoverPanel>
     </div>
 </template>

@@ -134,9 +134,9 @@ class CalendarController extends Controller
         } catch (PostValidationException $e) {
             return back()->with('error', $e->getMessage());
         } catch (InvalidArgumentException) {
-            return back()->with('error', 'La fecha no es valida.');
+            return back()->with('error', 'La fecha no es válida.');
         }
 
-        return back()->with('success', 'Publicacion reprogramada.');
+        return back()->with('success', 'Publicación reprogramada.');
     }
 }

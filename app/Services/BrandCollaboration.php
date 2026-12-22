@@ -30,7 +30,7 @@ class BrandCollaboration
             ->map(fn (BrandCollaborator $c) => $this->present($c->setRelation('brand', $brand)))->all();
     }
 
-    /** Devuelve null (y no crea nada) si el email no existe o es el del propio propietario: la respuesta al cliente es siempre la misma. */
+    /** Devuelve null (y no crea nada) si el email no existe, está sin verificar o es el del propio propietario: la respuesta al cliente es siempre la misma. */
     public function invite(User $actor, Brand $brand, mixed $email, mixed $role = BrandCollaborator::ROLE_APPROVER): ?BrandCollaborator
     {
         $this->assertOwner($actor, $brand);
@@ -38,9 +38,9 @@ class BrandCollaboration
         $data = validator(['email' => $email, 'role' => $role ?: BrandCollaborator::ROLE_APPROVER], [
             'email' => ['required', 'string', 'email', 'max:255'],
             'role' => ['required', 'in:'.implode(',', self::ROLES)],
-        ], ['email.required' => 'Indica el email de la persona.', 'email.email' => 'Indica un email valido.', 'role.in' => 'El rol debe ser aprobador.'])->validate();
+        ], ['email.required' => 'Indica el email de la persona.', 'email.email' => 'Indica un email válido.', 'role.in' => 'El rol debe ser aprobador.'])->validate();
 
-        $guest = User::query()->where('email', Str::lower(trim($data['email'])))->first();
+        $guest = User::query()->where('email', Str::lower(trim($data['email'])))->whereNotNull('email_verified_at')->first();
         if ($guest === null || $guest->id === $actor->id) {
             return null;
         }
@@ -49,7 +49,7 @@ class BrandCollaboration
             Brand::withoutUserScope()->whereKey($brand->id)->lockForUpdate()->first();
             $existing = BrandCollaborator::query()->where('brand_id', $brand->id)->where('user_id', $guest->id)->lockForUpdate()->first();
             if ($existing === null && BrandCollaborator::query()->where('brand_id', $brand->id)->count() >= BrandCollaborator::MAX_PER_BRAND) {
-                throw ValidationException::withMessages(['email' => ['Esta marca ya tiene el maximo de colaboradores.']]);
+                throw ValidationException::withMessages(['email' => ['Esta marca ya tiene el máximo de colaboradores.']]);
             }
             $collab = $existing ?? new BrandCollaborator(['brand_id' => $brand->id, 'owner_id' => $actor->id, 'user_id' => $guest->id]);
             $isNew = $existing === null;
@@ -85,7 +85,7 @@ class BrandCollaboration
     /** @return list<User> aprobadores invitados de la marca (el propietario aprueba por derecho propio y no se incluye) */
     public function approvers(int $brandId, ?int $ownerId = null): array
     {
-        $members = BrandCollaborator::query()->where('brand_id', $brandId)->where('role', BrandCollaborator::ROLE_APPROVER)
+        $members = BrandCollaborator::query()->inForce()->where('brand_id', $brandId)->where('role', BrandCollaborator::ROLE_APPROVER)
             ->when($ownerId !== null, fn ($query) => $query->where('owner_id', $ownerId));
 
         return User::query()->whereIn('id', $members->select('user_id'))->get()->all();

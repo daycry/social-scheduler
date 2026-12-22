@@ -61,7 +61,7 @@ function mount(t, { loadCharts = async () => ({}), loadDatasets = async () => ({
         setup() {
             const useEditorDialogs = createDialogs(computed, defineAsyncComponent, getCurrentInstance, onErrorCaptured, ref, watch, async () => ({}), loadCharts, loadDatasets);
             dialogs = useEditorDialogs({
-                error, isDisposed: () => false, templateSaveOpen: ref(false),
+                error, isDisposed: () => false,
                 variantsOpen: ref(false), datasetsOpen, chartsOpen,
             });
             return () => h('main', [h(sidePanel), h(exportDialog)]);
@@ -130,7 +130,7 @@ test('lazy dialog triggers keep their focus and expose visual and accessible loa
     const editor = readFileSync(new URL('../../resources/js/Pages/Studio/Editor.vue', import.meta.url), 'utf8');
     for (const [source, action] of [
         [toolbar, "$emit('export')"], [toolbar, "$emit('publish')"], [toolbar, "$emit('present')"],
-        ...['openCollab', 'openTemplateSave', 'openVariants', 'batchOpen = true', 'startChart', 'fontsOpen = true']
+        ...['openCollab', 'openVariants', 'batchOpen = true', 'startChart', 'fontsOpen = true']
             .map(action => [editor, action]),
     ]) {
         const buttons = source.match(/<(button|PrimaryButton)\b[^]*?<\/\1\s*>/g).filter(button => button.includes(`@click="${action}"`));

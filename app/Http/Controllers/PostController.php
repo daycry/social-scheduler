@@ -52,9 +52,9 @@ class PostController extends Controller
 {
     use AuthorizesRequests;
 
-    private const PUBLISHING_MESSAGE = 'Publicando ahora: se enviara en unos segundos.';
+    private const PUBLISHING_MESSAGE = 'Publicando ahora: se enviará en unos segundos.';
 
-    private const PAUSED_MESSAGE = 'Hay destinos en pausa por la cuota o el limite de ritmo de la red: se enviaran cuando se libere, no ahora.';
+    private const PAUSED_MESSAGE = 'Hay destinos en pausa por la cuota o el límite de ritmo de la red: se enviarán cuando se libere, no ahora.';
 
     public function __construct(
         private readonly PostService $posts,
@@ -77,16 +77,12 @@ class PostController extends Controller
     {
         $this->authorize('update', $brand);
 
-        try {
-            $post = $this->posts->create($request->user(), $brand, $request->composerPayload($brand));
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors())->withInput();
-        }
+        $post = $this->posts->create($request->user(), $brand, $request->composerPayload($brand));
 
         // Interruptores recordados por (marca, red): solo desde el compositor web (el MCP no los escribe).
         $this->presets->remember($request->user(), $brand, $post->targets);
 
-        return $this->afterSave($post, $request->boolean('publish_now') ? $this->publishingMessage($post) : 'Publicacion programada.', $request->boolean('publish_now'));
+        return $this->afterSave($post, $request->boolean('publish_now') ? $this->publishingMessage($post) : 'Publicación programada.', $request->boolean('publish_now'));
     }
 
     public function linkResource(AttachAssetRequest $request, Brand $brand, ComposerResources $resources): JsonResponse
@@ -129,28 +125,20 @@ class PostController extends Controller
     {
         $this->authorize('update', $post);
 
-        try {
-            $post = $this->posts->update($request->user(), $post, $request->composerPayload($post->brand, $post));
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors())->withInput();
-        }
+        $post = $this->posts->update($request->user(), $post, $request->composerPayload($post->brand, $post));
 
         $this->presets->remember($request->user(), $post->brand, $post->targets);
 
-        return $this->afterSave($post, $request->boolean('publish_now') ? $this->publishingMessage($post) : 'Publicacion actualizada.', $request->boolean('publish_now'));
+        return $this->afterSave($post, $request->boolean('publish_now') ? $this->publishingMessage($post) : 'Publicación actualizada.', $request->boolean('publish_now'));
     }
 
     public function destroy(Request $request, Post $post): RedirectResponse
     {
         $this->authorize('delete', $post);
 
-        try {
-            $this->posts->delete($request->user(), $post);
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors());
-        }
+        $this->posts->delete($request->user(), $post);
 
-        return redirect()->route('brands.show', $post->brand)->with('success', 'Publicacion eliminada.');
+        return redirect()->route('brands.show', $post->brand)->with('success', 'Publicación eliminada.');
     }
 
     /**
@@ -187,11 +175,7 @@ class PostController extends Controller
      */
     public function updateCampaign(PostCampaignRequest $request, Post $post): RedirectResponse
     {
-        try {
-            $this->posts->updateCampaign($request->user(), $post, $request->campaignId());
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors());
-        }
+        $this->posts->updateCampaign($request->user(), $post, $request->campaignId());
 
         return back()->with('success', 'Campaña actualizada.');
     }
@@ -312,14 +296,8 @@ class PostController extends Controller
             // Maximo del primer comentario por tipo (`media_specs`); los tipos que no lo admiten (TikTok, Stories) no aparecen (C-01b).
             'firstCommentMax' => collect(ContentType::cases())->filter->isOffered()
                 ->mapWithKeys(fn (ContentType $t) => [$t->value => config("media_specs.types.{$t->value}.first_comment.max")])->filter(),
-            // Google Picker (C-04b): sin `GOOGLE_PICKER_API_KEY`, `GOOGLE_PICKER_APP_ID` (con `drive.file` el Picker necesita `setAppId`; sin el el
-            // fichero elegido da 404) o client id no se expone nada y la UI no muestra el boton. La clave del Picker es publica por diseno
-            // (se restringe por dominio en Google Cloud); el token de Drive nunca pasa por aqui.
-            'drivePicker' => DriveFileSource::pickerConfigured() ? [
-                'api_key' => config('services.google.picker_api_key'),
-                'app_id' => config('services.google.picker_app_id'),
-                'client_id' => config('services.google.client_id'),
-            ] : null,
+            // Google Picker (C-04b): sin configurar, la UI no muestra el boton.
+            'drivePicker' => DriveFileSource::pickerConfig(),
             // Giphy (C-04b): solo un booleano. Sin `GIPHY_API_KEY` el boton «GIF» no aparece; la clave nunca llega a la pagina.
             'giphy' => ['enabled' => GiphyClient::configured()],
             'presets' => $this->presets->forBrand($user, $brand), // interruptores recordados por red: valores iniciales al activar una red

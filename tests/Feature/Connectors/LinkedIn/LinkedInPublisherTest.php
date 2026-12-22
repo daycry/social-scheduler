@@ -192,9 +192,13 @@ test('findPublished encuentra la publicacion reciente con el mismo texto y no un
         ['id' => 'urn:li:share:NEW', 'author' => 'urn:li:person:abc123', 'commentary' => 'Hola', 'createdAt' => $recent],
     ]])]);
 
-    $found = $this->publisher->findPublished($this->account, liRequest(ContentType::LinkedInText, 'Hola'));
+    expect($this->publisher->findPublished($this->account, liRequest(ContentType::LinkedInText, 'Hola')))->toBeNull(); // nada enviado: es de otra
+    Http::assertNothingSent();
+
+    $sent = ['posting' => true];
+    $found = $this->publisher->findPublished($this->account, liRequest(ContentType::LinkedInText, 'Hola', progress: $sent));
     expect($found?->externalId)->toBe('urn:li:share:NEW');
-    expect($this->publisher->findPublished($this->account, liRequest(ContentType::LinkedInText, 'Otro texto')))->toBeNull();
+    expect($this->publisher->findPublished($this->account, liRequest(ContentType::LinkedInText, 'Otro texto', progress: $sent)))->toBeNull();
     Http::assertSent(fn (Request $r) => str_contains($r->url(), 'q=author') && $r->header('X-RestLi-Method') === ['FINDER']);
 });
 
@@ -227,21 +231,28 @@ test('perfil con r_member_social busca; un 403 de la busqueda es no verificable,
     Http::fake(['api.linkedin.com/rest/posts*' => Http::response(['message' => 'no'], 403)]);
     $profile = NewNetworksFake::linkedinAccount();
 
-    expect($this->publisher->findPublished($profile, liRequest(ContentType::LinkedInText, 'Hola')))->toBeNull();
-    Http::assertSent(fn (Request $r) => str_contains($r->url(), 'q=author'));
     expect(fn () => $this->publisher->findPublished($profile, liRequest(ContentType::LinkedInText, 'Hola', progress: ['posting' => true])))
         ->toThrow(PermanentPublishException::class, 'comprobar');
+    Http::assertSent(fn (Request $r) => str_contains($r->url(), 'q=author'));
 });
 
 test('publicar anota el envio antes de la peticion y guarda el id al terminar', function () {
-    Http::fake(['api.linkedin.com/rest/posts' => Http::response('', 201, ['x-restli-id' => 'urn:li:share:901'])]);
     $saved = [];
+    Http::fake(['api.linkedin.com/rest/posts' => function () use (&$saved) {
+        expect($saved)->toHaveCount(1)->and($saved[0])->toMatchArray(['assets' => [], 'posting' => true, 'create_attempts' => 1]);
 
-    $this->publisher->publish($this->account, liRequest(ContentType::LinkedInText, 'x', checkpoint: function ($ref, $progress) use (&$saved) {
+        return Http::response('', 201, ['x-restli-id' => 'urn:li:share:901']);
+    }]);
+
+    $this->publisher->publish($this->account, new PublishRequest(targetId: 1, type: ContentType::LinkedInText, text: 'x', media: [], checkpoint: function ($ref, $progress) use (&$saved) {
         $saved[] = [$ref, $progress];
+    }, claim: function ($key, $expected, $progress) use (&$saved) {
+        $saved[] = $progress;
+
+        return $expected === null;
     }));
 
-    expect($saved[0])->toBe([null, ['assets' => [], 'posting' => true]])->and($saved[1][0])->toBe('urn:li:share:901');
+    expect($saved[1])->toBe(['urn:li:share:901', ['assets' => []]]);
 });
 
 test('el primer comentario en perfil sin r_member_social esta desactivado con motivo y no llama a la red', function () {

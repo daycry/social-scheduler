@@ -33,7 +33,7 @@ final class MastodonPostOptions
             return [];
         }
         if ($type->network()->value !== 'mastodon') {
-            return ['La opcion mastodon_visibility solo existe en Mastodon.'];
+            return ['La opción mastodon_visibility solo existe en Mastodon.'];
         }
 
         return is_string($options['mastodon_visibility']) && in_array($options['mastodon_visibility'], self::VISIBILITIES, true)

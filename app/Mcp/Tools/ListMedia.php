@@ -31,20 +31,20 @@ class ListMedia extends SchedulerTool
     {
         return [
             'brand_id' => $schema->string()->format('uuid')->description('Marca propietaria de la biblioteca'),
-            'folder_id' => $schema->string()->format('uuid')->description('Carpeta, en raíz si se omite'),
+            'folder_id' => $schema->string()->format('uuid')->description('Carpeta a la que se limitan la búsqueda y los filtros. Sin ella se lista la raíz, y con una búsqueda o un filtro, toda la marca'),
             'scope' => $schema->string()->enum(['folder', 'unclassified', 'picker', 'studio']),
             'sort' => $schema->string()->enum(['recent', 'name']),
             'date_from' => $schema->string()->format('date')->description('Fecha inicial incluida en la zona de la marca (UTC sin marca)'),
             'date_to' => $schema->string()->format('date')->description('Fecha final incluida en la zona de la marca (UTC sin marca)'),
             'min_size' => $schema->integer()->min(0)->description('Tamaño mínimo en bytes'),
             'max_size' => $schema->integer()->min(0)->description('Tamaño máximo en bytes'),
-            'unused' => $schema->boolean()->description('Sin usos en publicaciones, series, autolistas, diseños o historial, kits y exportaciones protegidas'),
+            'unused' => $schema->boolean()->description('Sin usos en publicaciones, series, autolistas, plantillas, SmartLinks, sitios, imagen de marca, diseños o historial, kits y exportaciones protegidas'),
             'origin' => $schema->string()->enum(['export']),
             'search' => $schema->string(),
             'status' => $schema->string()->enum(['listo', 'pendiente', 'invalido', 'todos'])->description('Estado a listar (por defecto listo). pendiente = importaciones en curso con su progreso; invalido = fallidas con su motivo'),
             'kind' => $schema->string()->enum(MediaListing::KINDS)->description('Con marca se incluyen imágenes, vídeos, audios y PDF. El selector solo ofrece imágenes y vídeos.'),
             'limit' => $schema->integer()->description('Cuantas devolver (1-100, por defecto 50)'),
-            'cursor' => $schema->string()->description('Cursor opaco: el next_cursor de la pagina anterior'),
+            'cursor' => $schema->string()->description('Cursor opaco: el next_cursor de la página anterior'),
         ];
     }
 

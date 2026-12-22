@@ -2,7 +2,6 @@
 
 namespace App\Services\Posts;
 
-use App\Connectors\Google\YouTubeResumableUpload;
 use App\Connectors\LinkedIn\LinkedInPostOptions;
 use App\Connectors\LinkedIn\LinkedInPublisher;
 use App\Connectors\Mastodon\MastodonPostOptions;
@@ -139,7 +138,7 @@ class PostPlanner
         if ($type->network() !== Network::YouTube) {
             foreach (self::YOUTUBE_OPTIONS as $k) {
                 if ($asked($k)) {
-                    $errors[] = "La opcion $k solo existe en YouTube.";
+                    $errors[] = "La opción $k solo existe en YouTube.";
                 }
             }
         }
@@ -147,7 +146,7 @@ class PostPlanner
         if ($type->network() !== Network::TikTok) {
             foreach (self::TIKTOK_DIRECT_OPTIONS as $k) {
                 if ($asked($k)) {
-                    $errors[] = "La opcion $k solo existe en TikTok.";
+                    $errors[] = "La opción $k solo existe en TikTok.";
                 }
             }
 
@@ -160,21 +159,21 @@ class PostPlanner
         }
         foreach (self::TIKTOK_DIRECT_OPTIONS as $k) {
             if ($asked($k) && ! $direct) {
-                $errors[] = "La opcion $k solo actua con la publicacion directa de TikTok: esta cuenta envia borradores a la bandeja.";
+                $errors[] = "La opción $k solo actúa con la publicación directa de TikTok: esta cuenta envía borradores a la bandeja.";
             }
         }
 
         if ($type === ContentType::TikTokPhoto) {
             foreach (['disable_duet', 'disable_stitch'] as $k) {
                 if ($asked($k)) {
-                    $errors[] = "La opcion $k solo existe en los videos de TikTok.";
+                    $errors[] = "La opción $k solo existe en los videos de TikTok.";
                 }
             }
         }
 
         // El borrador puede esperar a que se elija visibilidad; una elección privada no admite contenido de marca.
         if ($asked('brand_content_toggle') && $direct && ($options['privacy_level'] ?? null) === 'SELF_ONLY') {
-            $errors[] = 'El contenido de marca (colaboracion de pago) no puede ser privado: elige otra visibilidad en TikTok.';
+            $errors[] = 'El contenido de marca (colaboración de pago) no puede ser privado: elige otra visibilidad en TikTok.';
         }
 
         return $errors;
@@ -226,9 +225,9 @@ class PostPlanner
                 if (! TargetMedia::supportsAlt($type)) {
                     $errors[] = "$label: {$account->network->label()} no admite texto alternativo en {$type->label()}.";
                 } elseif ($asset->isVideo()) {
-                    $errors[] = "$label: el texto alternativo solo se aplica a imagenes (archivo $n).";
+                    $errors[] = "$label: el texto alternativo solo se aplica a imágenes (archivo $n).";
                 } elseif (mb_strlen($item['alt']) > TargetMedia::ALT_MAX) {
-                    $errors[] = "$label: el texto alternativo del archivo $n admite como maximo ".TargetMedia::ALT_MAX.' caracteres (tiene '.mb_strlen($item['alt']).').';
+                    $errors[] = "$label: el texto alternativo del archivo $n admite como máximo ".TargetMedia::ALT_MAX.' caracteres (tiene '.mb_strlen($item['alt']).').';
                 }
             }
 
@@ -243,7 +242,7 @@ class PostPlanner
                 } elseif ($cover->kind !== MediaAsset::KIND_IMAGE || ! $cover->isReady()) {
                     $errors[] = "$label: la portada del archivo $n debe ser una imagen lista.";
                 } elseif ($account->network === Network::YouTube && (int) ($cover->size ?? $cover->declared_size) > TargetMedia::YOUTUBE_COVER_MAX_BYTES) {
-                    $errors[] = "$label: la portada del archivo $n pesa mas de 2 MB, el maximo de las miniaturas de YouTube.";
+                    $errors[] = "$label: la portada del archivo $n pesa más de 2 MB, el máximo de las miniaturas de YouTube.";
                 }
             }
         }
@@ -272,14 +271,14 @@ class PostPlanner
             try {
                 $at = $this->parseWhen($data['scheduled_at'], $brand);
             } catch (Throwable) {
-                $errors['scheduled_at'][] = 'La fecha no es valida.';
+                $errors['scheduled_at'][] = 'La fecha no es válida.';
             }
         }
 
         if ($schedule && $at === null && ! isset($errors['scheduled_at'])) {
-            $errors['scheduled_at'][] = 'Indica la fecha y hora de publicacion.';
+            $errors['scheduled_at'][] = 'Indica la fecha y hora de publicación.';
         } elseif ($schedule && ! $publishNow && $at !== null && $at->lte(now()) && ! $this->sameInstant($at, $keepScheduledAt)) {
-            $errors['scheduled_at'][] = 'La fecha de publicacion debe ser futura.';
+            $errors['scheduled_at'][] = 'La fecha de publicación debe ser futura.';
         }
 
         // Media del usuario, lista, en el orden indicado.
@@ -321,8 +320,8 @@ class PostPlanner
             }
             if (! $type->isOffered()) {
                 $errors[$key][] = ! $account->network->isAvailable()
-                    ? "{$account->network->label()} no esta disponible en esta instalacion."
-                    : "{$type->label()} de {$account->network->label()} no esta disponible: necesita un dominio verificado en TikTok.";
+                    ? "{$account->network->label()} no está disponible en esta instalación."
+                    : "{$type->label()} de {$account->network->label()} no está disponible: necesita un dominio verificado en TikTok.";
 
                 continue;
             }
@@ -330,7 +329,7 @@ class PostPlanner
                 $errors[$key][] = "La cuenta {$account->name} necesita reconectarse antes de programar.";
             }
             if (isset($seen[$account->id.'|'.$type->value])) {
-                $errors[$key][] = 'Esa cuenta y tipo ya estan en la publicacion.';
+                $errors[$key][] = 'Esa cuenta y tipo ya están en la publicación.';
 
                 continue;
             }
@@ -432,6 +431,7 @@ class PostPlanner
     public function fill(Post $post, array $plan, ?Collection $existing = null, ?array $before = null, bool $preserveTargetStatuses = false, ?PostMediaProvenance $provenance = null): void
     {
         $existing ??= new Collection;
+        $this->assertNoDoubtIsDropped($plan['targets'], $existing);
         // La media comun es la base de los destinos que heredan; texto y media EFECTIVOS se comparan por destino (ADR-005, T-17).
         $commonIds = array_map(fn (MediaAsset $m) => (int) $m->id, $plan['media']);
         $previousCommonLinks = $before === null || $provenance !== null ? [] : $post->media()->newPivotQuery()
@@ -484,13 +484,12 @@ class PostPlanner
             $rescheduled = $before !== null && ! $this->sameInstant($before['scheduled_at'] ?? null, $plan['scheduled_at'] ?? null);
             // El aviso manual se rearma si cambia la hora, el modo manual o el contenido: el usuario volvera a recibirlo.
             $rearm = ($manual !== (bool) $current->manual || $rescheduled || $fresh) ? ['manual_notified_at' => null, 'manual_reminded_at' => null] : [];
-            $attributes = ['options' => $t['options'] ?: null, 'text' => $t['text'], 'media' => $t['media'], 'manual' => $manual, 'first_comment' => $t['first_comment'] ?? null] + $rearm + ($fresh ? $this->transitions->freshAttempt($current, $oldText, $before['scheduled_at'] ?? null) : []);
+            $attributes = ['options' => $t['options'] ?: null, 'text' => $t['text'], 'media' => $t['media'], 'manual' => $manual, 'first_comment' => $t['first_comment'] ?? null] + $rearm + ($fresh ? $this->transitions->freshAttempt($current, $oldText, $before['scheduled_at'] ?? null, $before['media'] ?? $commonIds) : []);
             if (! $fresh) {
                 $attributes += $this->transitions->releaseBackoff($current, (bool) ($plan['publish_now'] ?? false));
             }
             if ($fresh) {
                 $attributes = $this->transitions->keepRatePause($current, $attributes);
-                YouTubeResumableUpload::forgetSession($current->id);
             }
 
             if ($provenance !== null) {
@@ -517,6 +516,32 @@ class PostPlanner
         }
 
         $post->syncStatus();
+    }
+
+    /**
+     * Quitar un destino, o cambiarlo de tipo (que es otro destino), borra lo que hace falta para comprobar un envio sin respuesta: al
+     * volver a añadirlo se publicaria dos veces.
+     *
+     * @param  list<array{account: SocialAccount, type: ContentType}>  $planned
+     * @param  Collection<string, PostTarget>  $existing
+     */
+    private function assertNoDoubtIsDropped(array $planned, Collection $existing): void
+    {
+        $kept = array_map(fn (array $t) => $t['account']->id.'|'.$t['type']->value, $planned);
+        // Sin cuenta no hay a donde volver a publicarlo.
+        $doubtful = $existing->diffKeys(array_flip($kept))
+            ->filter(fn (PostTarget $t): bool => $t->social_account_id !== null && $t->deliveryInDoubt())->load('account');
+        $errors = [];
+        foreach ($doubtful as $target) {
+            $errors[] = "{$target->network->label()} ({$target->account->name}): no se sabe si el envío anterior llegó a publicarse, así que el destino no se puede quitar ni cambiar de tipo. "
+                .($target->mayBePublished()
+                    ? 'Míralo en la red: si está, pulsa «Ya está publicado»; si no, «Publicar igualmente».'
+                    : 'Se comprobará en la red antes del próximo envío; si no se puede, elige entonces «Ya está publicado» o «Publicar igualmente».');
+        }
+
+        if ($errors !== []) {
+            throw new PostValidationException(['targets' => $errors]);
+        }
     }
 
     private function sameInstant(?CarbonInterface $a, ?CarbonInterface $b): bool

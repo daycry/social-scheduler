@@ -21,7 +21,7 @@ class RenderStudioThumbnail implements ShouldBeUnique, ShouldQueue
 
     public function __construct(public readonly int $designId)
     {
-        $this->onQueue((string) config('studio.thumbnail_queue', 'studio'));
+        $this->onQueue((string) config('queue.map.studio'));
     }
 
     public function uniqueId(): string

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { uploadMedia, fieldErrorDetails } from '../../resources/js/lib/http.js';
+import { HttpError, uploadMedia } from '../../resources/js/lib/http.js';
 
 for (const mode of ['local', 'single']) {
     test('reintentar el audio conserva la reserva y la transferencia ' + mode, async () => {
@@ -43,14 +43,12 @@ test('el audio inválido conserva los detalles y libera la reserva sin proponer 
     await assert.rejects(
         uploadMedia(new File(['tono'], 'voz.wav', { type: 'audio/wav' }), {
             storeUrl: '/uploads',
-            errorDetails: fieldErrorDetails,
             fetchImpl: async () => replies.shift(),
         }),
         (error) => error.message === 'Audio no válido.' && !error.resume,
     );
 });
-test('Studio media preparation preserves typed field details in the displayed message', async (t) => {
-    const { StudioApiError, uploadStudioFile } = await import('../../resources/js/Studio/api.js');
+test('media preparation preserves typed field details in the displayed message', async (t) => {
     const previousRoute = globalThis.route;
     globalThis.route = () => '/media';
     t.after(() => {
@@ -62,8 +60,8 @@ test('Studio media preparation preserves typed field details in the displayed me
         Response.json({ message: 'Nombre no válido. (and 1 more)', errors }, { status: 422 }),
     );
 
-    await assert.rejects(uploadStudioFile(new File(['data'], 'test.png', { type: 'image/png' })), (error) => {
-        assert.ok(error instanceof StudioApiError);
+    await assert.rejects(uploadMedia(new File(['data'], 'test.png', { type: 'image/png' })), (error) => {
+        assert.ok(error instanceof HttpError);
         assert.equal(error.status, 422);
         assert.deepEqual(error.errors, errors);
         assert.equal(error.message, 'Nombre no válido. Formato no admitido.');
@@ -71,8 +69,7 @@ test('Studio media preparation preserves typed field details in the displayed me
     });
 });
 
-test('Studio media completion displays all validation details', async (t) => {
-    const { StudioApiError, uploadStudioFile } = await import('../../resources/js/Studio/api.js');
+test('media completion displays all validation details', async (t) => {
     const previousRoute = globalThis.route;
     globalThis.route = (name, id) => (name === 'media.store' ? '/media' : '/media/' + id + '/complete');
     t.after(() => {
@@ -87,8 +84,8 @@ test('Studio media completion displays all validation details', async (t) => {
     ];
     t.mock.method(globalThis, 'fetch', async () => replies.shift());
 
-    await assert.rejects(uploadStudioFile(new File(['data'], 'test.png', { type: 'image/png' })), (error) => {
-        assert.ok(error instanceof StudioApiError);
+    await assert.rejects(uploadMedia(new File(['data'], 'test.png', { type: 'image/png' })), (error) => {
+        assert.ok(error instanceof HttpError);
         assert.equal(error.status, 422);
         assert.equal(error.message, 'Falta una parte. Formato no válido.');
         return true;

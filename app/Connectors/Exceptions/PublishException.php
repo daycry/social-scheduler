@@ -13,4 +13,10 @@ abstract class PublishException extends ConnectorException
     {
         parent::__construct($message, 0, $previous);
     }
+
+    /** ¿Pudo la red recibir el contenido pese al error? Si es asi, nada se vuelve a enviar sin comprobarlo antes. */
+    public function mayHaveBeenSent(): bool
+    {
+        return false;
+    }
 }

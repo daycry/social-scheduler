@@ -40,7 +40,7 @@ test('300 grafemas se acepta (con emojis compuestos incluidos) y 301 se rechaza'
 
 test('el mensaje de 301 grafemas es el mismo para compositor y create_post (ambos usan MediaValidator)', function () {
     expect(bskyCheck(ContentType::BlueskyPost, [], str_repeat('a', 301))[0])
-        ->toBe('El texto tiene 301 caracteres y una publicacion de Bluesky admite como maximo 300.');
+        ->toBe('El texto tiene 301 caracteres y una publicación de Bluesky admite como máximo 300.');
 });
 
 test('el tope de 3000 bytes del lexicon tambien se aplica', function () {
@@ -50,13 +50,13 @@ test('el tope de 3000 bytes del lexicon tambien se aplica', function () {
 });
 
 test('un post necesita texto o una imagen', function () {
-    expect(bskyCheck(ContentType::BlueskyPost, [], ''))->toBe(['Una publicacion de Bluesky necesita texto o al menos una imagen.'])
+    expect(bskyCheck(ContentType::BlueskyPost, [], ''))->toBe(['Una publicación de Bluesky necesita texto o al menos una imagen.'])
         ->and(bskyCheck(ContentType::BlueskyPost, [bskyImage()], ''))->toBe([]);
 });
 
 test('hasta 4 imagenes y solo imagenes', function () {
     expect(bskyCheck(ContentType::BlueskyPost, array_fill(0, 4, bskyImage()), 'hola'))->toBe([])
-        ->and(bskyCheck(ContentType::BlueskyPost, array_fill(0, 5, bskyImage()), 'hola')[0])->toContain('maximo 4')
+        ->and(bskyCheck(ContentType::BlueskyPost, array_fill(0, 5, bskyImage()), 'hola')[0])->toContain('máximo 4')
         ->and(bskyCheck(ContentType::BlueskyPost, [bskyVideo()], 'hola')[0])->toContain('solo admite imagen');
 });
 
@@ -66,7 +66,7 @@ test('un video mayor que video_max_bytes se rechaza al guardar con el mensaje cl
     expect(bskyCheck(ContentType::BlueskyVideo, [bskyVideo(['size' => 52_428_800, 'declared_size' => 52_428_800])], 'hola'))->toBe([]);
 
     $errors = bskyCheck(ContentType::BlueskyVideo, [bskyVideo(['size' => 60_000_000, 'declared_size' => 60_000_000])], 'hola');
-    expect($errors)->toBe(['Bluesky solo admite videos de hasta 50 MB en esta instalacion; este pesa 57.22 MB.']);
+    expect($errors)->toBe(['Bluesky solo admite videos de hasta 50 MB en esta instalación; este pesa 57.22 MB.']);
 });
 
 test('el tope de video es configurable', function () {

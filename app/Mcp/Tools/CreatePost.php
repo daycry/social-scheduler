@@ -12,7 +12,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('create_post')]
-#[Description('Crea una publicacion en una marca: borrador (schedule=false) o programada (schedule=true, fecha futura). Se valida igual que en la web (limites y media por red, tambien con el texto propio de cada destino en targets[].text y su media propia en targets[].media).')]
+#[Description('Crea una publicación en una marca: borrador (schedule=false) o programada (schedule=true, fecha futura). Se valida igual que en la web (límites y media por red, también con el texto propio de cada destino en targets[].text y su media propia en targets[].media).')]
 class CreatePost extends SchedulerTool
 {
     use PostPayload;
@@ -29,7 +29,7 @@ class CreatePost extends SchedulerTool
 
     public function schema(JsonSchema $schema): array
     {
-        return $this->brandSchema($schema, 'Marca de la publicacion (obligatoria)') + $this->payloadSchema($schema);
+        return $this->brandSchema($schema, 'Marca de la publicación (obligatoria)') + $this->payloadSchema($schema);
     }
 
     protected function run(Request $request, User $user): array

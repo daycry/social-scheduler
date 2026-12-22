@@ -91,7 +91,7 @@ test('Posts: la validacion de media rechaza indicando el limite (CA-05)', functi
         $this->service->create($this->user, $this->brand, postData(['media' => [$long->id], 'targets' => [['account_id' => $this->ig->id, 'content_type' => 'instagram_reel']]]));
         $this->fail('debia rechazar');
     } catch (PostValidationException $e) {
-        expect($e->errors()['targets.0'][0])->toContain('admite como maximo 15 min');
+        expect($e->errors()['targets.0'][0])->toContain('admite como máximo 15 min');
     }
     expect(Post::withoutUserScope()->count())->toBe(0);
 });
@@ -103,7 +103,7 @@ test('Posts: el tipo debe corresponder a la red de la cuenta y no se duplican de
     expect(fn () => $this->service->create($this->user, $this->brand, postData(['targets' => [
         ['account_id' => $this->ig->id, 'content_type' => 'instagram_image'],
         ['account_id' => $this->ig->id, 'content_type' => 'instagram_image'],
-    ]])))->toThrow(PostValidationException::class, 'ya estan');
+    ]])))->toThrow(PostValidationException::class, 'ya están');
 });
 
 test('Posts: transiciones validas se persisten y las invalidas lanzan', function () {

@@ -7,6 +7,7 @@ use App\Http\Requests\DestroyMediaRequest;
 use App\Http\Requests\ImportMediaUrlRequest;
 use App\Http\Requests\ListMediaRequest;
 use App\Http\Requests\StoreMediaRequest;
+use App\Mcp\Abilities;
 use App\Models\MediaAsset;
 use App\Services\AuditLog;
 use App\Services\Media\UnsafeUrlException;
@@ -59,11 +60,14 @@ class MediaApiController extends ApiController
 
     public function importUrl(ImportMediaUrlRequest $request): JsonResponse
     {
-        $data = $request->validated();
+        if ($request->filled('brand_id') && ! $request->user()->tokenCan(Abilities::RESOURCES_WRITE)) {
+            $this->audit($request, 'import_media_from_url', AuditLog::DENIED, 'media', null, detail: 'Falta el permiso '.Abilities::RESOURCES_WRITE);
+            abort(403, 'Falta el permiso '.Abilities::RESOURCES_WRITE.'.');
+        }
 
         // UnsafeUrlException (UrlGuard) es un InvalidArgumentException: `respond()` lo traduce a 422.
-        return $this->respond($request, 'import_media_from_url', 'media', null, function () use ($request, $data) {
-            $asset = $this->uploads->importFromUrl($request->user(), $data['url']);
+        return $this->respond($request, 'import_media_from_url', 'media', null, function () use ($request) {
+            $asset = $this->uploads->importFromUrl($request->user(), $request->validated('url'), $request->destination());
 
             return ['id' => $asset->uuid, 'asset' => MediaListing::present($asset)];
         }, 202);
@@ -96,7 +100,7 @@ class MediaApiController extends ApiController
 
         $done = $response->getData(true)['asset'] ?? null;
 
-        return $done !== null && ($done['status'] ?? null) !== MediaAsset::STATUS_READY ? response()->json($response->getData(true) + ['message' => $done['error'] ?? 'El fichero no es valido.'], 422) : $response;
+        return $done !== null && ($done['status'] ?? null) !== MediaAsset::STATUS_READY ? response()->json($response->getData(true) + ['message' => $done['error'] ?? 'El fichero no es válido.'], 422) : $response;
     }
 
     public function destroy(DestroyMediaRequest $request): JsonResponse

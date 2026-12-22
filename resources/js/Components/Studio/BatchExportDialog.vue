@@ -1,8 +1,9 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
-import StudioDialog from './StudioDialog.vue';
-import { studioRequest } from '@/Studio/api';
+import DialogShell from '@/Components/DialogShell.vue';
+import ExportDownload from './ExportDownload.vue';
+import { requestJson } from '@/lib/http';
 import { exportFailure } from '@/Studio/export-conflict';
 import { createExportMonitor, createStudioExportClient } from '@/Studio/export-jobs';
 import presets from '@/Studio/format-presets.json';
@@ -79,11 +80,11 @@ async function start() {
         const snapshot = await props.prepare();
         const pages = snapshot.document.pages.filter(page => selectedPages.value.includes(page.id)).map(page => page.id);
         const chosen = chosenPresets.value;
-        const result = await studioRequest('POST', route('studio.exports.batch', props.designId), {
+        const result = await requestJson('POST', route('studio.exports.batch', props.designId), { json: {
             revision: snapshot.revision, pages, format: imageFormat.value, mode: mode.value,
             watermark: applyWatermark.value && watermarkAvailable.value,
             formats: chosen.map(preset => ({ width: preset.w, height: preset.h })),
-        });
+        } });
         if (disposed) return;
         items.value = chosen.map((preset, index) => ({ preset, export: result.exports[index] }));
         monitor.start();
@@ -100,11 +101,12 @@ onBeforeUnmount(() => { disposed = true; monitor.stop(); emit('busy', false); })
 </script>
 
 <template>
-    <StudioDialog
-        :model-value="modelValue"
+    <DialogShell
+        :open="modelValue"
         title="Exportar en lote"
-        wide
-        @update:model-value="value => { if (!busy) emit('update:modelValue', value); }"
+        size="lg"
+        :closeable="!busy"
+        @close="emit('update:modelValue', false)"
     >
         <form class="space-y-5" @submit.prevent="start">
             <p class="text-sm leading-relaxed text-foreground-subtle"
@@ -208,16 +210,8 @@ onBeforeUnmount(() => { disposed = true; monitor.stop(); emit('busy', false); })
                                 @click="useExport(item.export, true)"
                                 >Usar en publicación</button
                             >
-                            <a
-                                v-if="item.export.download_url"
-                                :href="item.export.download_url"
-                                class="btn-secondary"
-                                download
-                                >Descargar</a
-                            >
-                        </div></li
-                    ></ul
-                >
+                            <ExportDownload :job="item.export" /> </div></li
+                ></ul>
                 <p v-if="tracking.error" role="alert" class="rounded-xl bg-warning-soft p-3 text-sm text-warning-ink"
                     >{{ tracking.error }}
                     <button type="button" class="font-medium underline" @click="monitor.start()"
@@ -244,5 +238,5 @@ onBeforeUnmount(() => { disposed = true; monitor.stop(); emit('busy', false); })
                 ></div
             >
         </form>
-    </StudioDialog>
+    </DialogShell>
 </template>

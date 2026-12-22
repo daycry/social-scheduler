@@ -43,29 +43,43 @@ Con 2 workers el reparto es por ficheros, y `a11y.spec.ts` (66 casos) domina; co
 
 ## Pest: tiempos y `--parallel`
 
-- En serie, `pest` tarda ~5 min (3685 tests). Los tests que antes dormían o salían a la red ya no lo hacen: el reloj de `RemoteMediaImporter` y de `BackfillMetrics` se simula (`SteppedClockImporter`, `Carbon::setTestNow`) y los datasets de Bluesky simulan también `getRecord`. Con `Http::preventStrayRequests()` (TestCase) una petición sin simular falla al instante; si un test parece lento, mide con `vendor/bin/pest --profile`.
-- **`--parallel` no se usa todavía.** Baja la suite a ~90 s con 4 procesos, pero no es estable: `wfSig()` vive en `ApprovalTest.php` y lo usan otros dos ficheros, y los `StudioAv*Test` fallan cuando el worker ya ejecutó otros ficheros (estado compartido sin localizar). `Storage::fake` sí aísla los discos por proceso. Hasta resolverlo, `composer test` sigue en serie.
+- `php artisan test --compact --parallel --processes=4` es lo normal para la suite entera, en local y en la CI: ~5 min en Windows con 5.588 tests; en serie (`composer test`) tarda bastante más. El límite de memoria (1 GB) está en `phpunit.xml`. Los tests que antes dormían o salían a la red ya no lo hacen: el reloj de `RemoteMediaImporter` y de `BackfillMetrics` se simula (`SteppedClockImporter`, `Carbon::setTestNow`) y los datasets de Bluesky simulan también `getRecord`. Con `Http::preventStrayRequests()` (TestCase) una petición sin simular falla al instante; si un test parece lento, mide con `vendor/bin/pest --profile`.
+- **Reglas para que `--parallel` siga siendo fiable.** Los ficheros se reparten entre procesos sin orden fijo, así que un test no puede apoyarse en otro fichero ni ver lo que hace otro proceso:
+  - Una función que usan dos ficheros va en `tests/Pest.php` o en un fichero de apoyo que ambos cargan, nunca en uno de ellos.
+  - Los temporales van en `sys_get_temp_dir()`: `tests/Pest.php` da a cada proceso su propia carpeta y la borra al terminar. En `storage/` usa nombres únicos.
+  - Si un test cambia el entorno (`putenv`, `$_ENV`, `$_SERVER`), lo restaura.
+  - `Storage::fake` aísla los discos por proceso **solo con `--parallel`**: no lances dos suites en serie a la vez sobre la misma carpeta.
+
+## Antes de abrir una PR
+
+`composer check` ejecuta en local las comprobaciones estáticas de la CI: Pint, `npm run lint`, `npm run format:check` y `npm run typecheck`. No modifica ningún fichero y se detiene en el primer fallo. Los tests van aparte (`composer test`).
 
 ## CI (`.github/workflows/`)
 
 | Workflow / job | Cuándo | Qué ejecuta |
 |---|---|---|
-| `ci.yml` · `php` | PR y push a `main` | `vendor/bin/pint --test` y `composer test` (Pest completo); caché de `vendor` |
+| `ci.yml` · `changes` | PR y push a `main` | `scripts/ci/docs-only.sh`: dice si la PR solo toca documentación |
+| `ci.yml` · `pint` | ídem | `vendor/bin/pint --test` |
+| `ci.yml` · `php` | ídem | Pest completo en paralelo (`composer test -- --parallel --processes=4`); caché de `vendor` |
 | `ci.yml` · `node` | ídem | `npm run test:unit` (incluye el arnés E2E) y `npm run build`; instala `ffmpeg` |
-| `ci.yml` · `node-browser` | ídem | `npm run test:browser` con Chromium (`npx playwright install --with-deps chromium`, con caché de `~/.cache/ms-playwright` por versión de Playwright) y `ffmpeg` |
+| `ci.yml` · `node-browser` | ídem | `npm run test:browser` con Chromium (`scripts/ci/chromium-install.sh`, con caché del navegador por versión de Playwright y de los paquetes de apt) y `ffmpeg` |
 | `ci.yml` · `typecheck` | ídem | `npm run typecheck` comprueba Playwright con `tsc`, genera los tipos de rutas con Ziggy y ejecuta `vue-tsc` con `checkJs` sobre el alcance de `tsconfig.frontend.json` |
 | `ci.yml` · `studio-runtime` | ídem | `python -m unittest discover -s tests/studio_runtime -p 'test_*.py'` con el Python privado de Studio y el modelo de quitar fondo (`setup-runtime.py --download-model`, SHA-256 fijado, con caché) |
+| `ci.yml` · `migrations-mysql` | ídem | `php artisan migrate --force` sobre MySQL 8.0 vacío (Pest usa SQLite) |
 | `ci.yml` · `openapi` | ídem | `npx @redocly/cli@2.77.0 lint --extends minimal docs/api/openapi.yaml` |
-| `ci.yml` · `audit` | ídem | `composer audit --locked` y `npm audit --omit=dev` |
+| `ci.yml` · `audit` | ídem | `composer audit --locked` y `npm audit --omit=dev`. Corre también en las PR de documentación |
 | `ci.yml` · `tests` | ídem | agregador: pasa si pasan todos los anteriores; es el **check requerido** de `main` |
-| `nightly.yml` · `e2e` | cron diario 02:17 UTC y a mano | `npx playwright test --shard=i/4` en matriz (`E2E_WORKERS=2`); sube `storage/framework/testing/t43/` y `test-results/` como artefacto si falla |
-| `nightly.yml` · `native-av` | cron diario 02:17 UTC y a mano | `STUDIO_AV_NATIVE_TEST=1 php artisan test --filter=StudioAv` con ffmpeg, Chromium (con caché) y el runtime del estudio: los 8 casos nativos MP4/GIF (más el sondeo de 51 MB del dataset MCP); falla si queda alguno omitido; sube logs y `storage/framework/testing/` si falla |
+| `nightly.yml` · `e2e` | cron diario 02:17 UTC y a mano | `npx playwright test --shard=i/4` en matriz (`E2E_WORKERS=2`), con el modelo de quitar fondo y el worker de audio y vídeo en su cgroup (`E2E_AV_CGROUP=1`); sube `storage/framework/testing/t43/` y `test-results/` como artefacto si falla |
+| `nightly.yml` · `native-av` | cron diario 02:17 UTC y a mano | dentro de un cgroup delegado de 3 GiB (`scripts/ci/delegated-cgroup.sh`), `test_av_linux.py` y `STUDIO_AV_NATIVE_TEST=1 php artisan test --filter=StudioAv` con ffmpeg, Chromium (con caché) y el runtime del estudio: los 8 casos nativos MP4/GIF (más el sondeo de 51 MB del dataset MCP); `scripts/ci/max-skipped.sh` falla si el informe JUnit de Pest o el resumen de `unittest` tienen algún omitido o ningún test (la CI usa el mismo guion con el resumen de Pest y un tope de 9); sube logs y `storage/framework/testing/` si falla |
 
-- Una ejecución por commit: `push` solo a `main` (las ramas se prueban por su PR) y `concurrency` cancela las ejecuciones obsoletas de la misma rama/PR (en `main` no cancela). Cada job lleva `timeout-minutes`.
-- **`tests/studio_runtime`:** `test_av_linux.py` necesita un cgroup v2 delegado y acotado (`STUDIO_AV_CGROUP_TEST=1`), que un runner hospedado no ofrece; se omite solo (`skipUnless`) y `test_av_limits.py` solo corre en Windows. `test_background.py` usa el modelo real (MIT, ~214 MiB) que la CI descarga y cachea; sin él el test del modelo real se omite con motivo explícito, y el de checksum usa un fichero propio (no depende del modelo). Esos casos (8 omitidos en total) siguen requiriendo una prueba manual en un servidor real.
-- **Camino nativo MP4/GIF (`native-av`):** sin `STUDIO_AV_NATIVE_TEST=1` se omiten 8 casos de Pest (`StudioAvProcessTest` 1, `StudioAvPublicTest` 3, `StudioAvQueueTest` 2×2) porque renderizan de verdad con Node, FFmpeg y Chromium. En local (necesitas `ffmpeg`/`ffprobe` en el PATH, `npx playwright install chromium`, `npm run build` y `python scripts/studio/setup-runtime.py`): `STUDIO_AV_NATIVE_TEST=1 php artisan test --compact --filter=StudioAv` (166 pasan, 0 omitidos; ~50 s). El sondeo de 51 MB de `StudioDatasetApiTest` es otro opt-in y necesita más memoria que los 512 MB por defecto: `T12_DATASET_MCP_LARGE=1 php -d memory_limit=1G vendor/bin/pest --filter=test_mcp_large_escaped`. `test_av_linux.py` (`STUDIO_AV_CGROUP_TEST=1`) exige un cgroup v2 delegado y acotado, solo en Linux; el job lo intenta en un paso experimental (`continue-on-error`) con `systemd-run` y `Delegate=yes`, sin garantía en runners hospedados: la aceptación Linux sigue siendo manual en un servidor real.
+- Una ejecución por commit: `push` solo a `main` (las ramas se prueban por su PR) y `concurrency` cancela las ejecuciones obsoletas de la misma rama/PR (en `main` no cancela). Cada job lleva `timeout-minutes`. Todos usan el PHP de producción (`PHP_VERSION` al principio de cada workflow).
+- **PR solo de documentación:** si todos los ficheros son `.md` o imágenes de `docs/` y ningún test los nombra, los jobs se omiten y `tests` pasa. Un push a `main` ejecuta siempre todo, porque `deploy.sh` se fía del check de ese commit.
+- **Nocturno en rojo:** `ci-failure-notify.yml` abre la issue «Nightly E2E en rojo en main» si falla la ejecución programada, y la cierra cuando vuelve a verde.
+- `tests/Feature/Infra/CiWorkflowsTest.php` prueba los scripts de los workflows con `git` y `gh` de mentira.
+- **`tests/studio_runtime`:** `test_av_linux.py` necesita un cgroup v2 delegado y acotado (`STUDIO_AV_CGROUP_TEST=1`): en la CI se omite solo (`skipUnless`) y lo ejecuta el nocturno. Los dos tests de Job Object de `test_av_limits.py` solo corren en Windows. `test_background.py` usa el modelo real (Apache-2.0, ~170 MiB) que la CI descarga y cachea; sin él el test del modelo real se omite con motivo explícito, y el de checksum usa un fichero propio (no depende del modelo).
+- **Camino nativo MP4/GIF (`native-av`):** sin `STUDIO_AV_NATIVE_TEST=1` se omiten 8 casos de Pest (`StudioAvProcessTest` 1, `StudioAvPublicTest` 3, `StudioAvQueueTest` 2×2) porque renderizan de verdad con Node, FFmpeg y Chromium. En local (necesitas `ffmpeg`/`ffprobe` en el PATH, `npx playwright install chromium`, `npm run build` y `python scripts/studio/setup-runtime.py`): `STUDIO_AV_NATIVE_TEST=1 php artisan test --compact --filter=StudioAv` (166 pasan, 0 omitidos; ~50 s). El sondeo de 51 MB de `StudioDatasetApiTest` es otro opt-in : `T12_DATASET_MCP_LARGE=1 vendor/bin/pest --filter=test_mcp_large_escaped`. En Linux el render exige además un cgroup v2 propio de 3 GiB como máximo: `bash scripts/ci/delegated-cgroup.sh <orden>` lo crea con `systemd-run` (necesita `sudo`). Está probado en WSL; en un runner hospedado, pendiente de la primera ejecución del nocturno.
 - **OpenAPI:** el perfil `minimal` de Redocly falla con errores estructurales (tipos 3.1 en un documento 3.0.3, descripciones mal escapadas…); los `summary` que faltan son avisos (102 hoy). Versión fijada: súbela a propósito, no con `latest`.
-- **No están en la CI:** `ledger-lint` (es un script del plugin de agentes, fuera del repo; se ejecuta en local con el kit). `npm run test:browser` y el E2E completo tampoco corren por PR: el E2E va en el nocturno.
+- **No están en la CI:** `ledger-lint` (es un script del plugin de agentes, fuera del repo; se ejecuta en local con el kit). El E2E completo tampoco corre por PR: va en el nocturno.
 - Local: `actionlint` valida los workflows (`go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7`).
 
 ## Purga de ejecuciones antiguas

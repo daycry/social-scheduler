@@ -1,6 +1,6 @@
 <script setup>
 import DangerButton from '@/Components/DangerButton.vue';
-import BaseDialog from '@/Components/BaseDialog.vue';
+import DialogShell from '@/Components/DialogShell.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import SocialProviderIcon from '@/Components/SocialProviderIcon.vue';
 import FormField from '@/Components/FormField.vue';
@@ -108,35 +108,28 @@ const confirmUnlink = () => {
             </li>
         </ul>
 
-        <BaseDialog
+        <DialogShell
             v-if="unlinking !== null"
             open
             role="alertdialog"
             aria-describedby="unlink-account-description"
             :closeable="!unlinkForm.processing"
             close-on-backdrop
-            class="dialog-panel max-w-md"
-            :aria-label="`Desvincular ${nameOf(unlinking?.provider)}`"
+            size="sm"
+            :title="`Desvincular ${nameOf(unlinking?.provider)}`"
             @close="unlinking = null"
         >
-            <div class="p-6">
-                <h2 class="text-lg font-medium text-foreground-strong"
-                    >Desvincular {{ nameOf(unlinking?.provider) }}</h2
-                >
-                <p id="unlink-account-description" class="mt-1 text-sm text-foreground-muted">
-                    Dejarás de poder entrar con esa cuenta y no se volverá a vincular sola. Podrás vincularla de nuevo
-                    desde aquí cuando quieras.
-                </p>
+            <p id="unlink-account-description" class="text-sm text-foreground-muted">
+                Dejarás de poder entrar con esa cuenta y no se volverá a vincular sola. Podrás vincularla de nuevo desde
+                aquí cuando quieras.
+            </p>
 
-                <div class="mt-6 flex justify-end gap-3">
-                    <SecondaryButton :disabled="unlinkForm.processing" @click="unlinking = null"
-                        >Cancelar</SecondaryButton
-                    >
-                    <DangerButton type="button" :disabled="unlinkForm.processing" @click="confirmUnlink"
-                        >Desvincular</DangerButton
-                    >
-                </div>
+            <div class="mt-6 flex justify-end gap-3">
+                <SecondaryButton :disabled="unlinkForm.processing" @click="unlinking = null">Cancelar</SecondaryButton>
+                <DangerButton type="button" :disabled="unlinkForm.processing" @click="confirmUnlink"
+                    >Desvincular</DangerButton
+                >
             </div>
-        </BaseDialog>
+        </DialogShell>
     </section>
 </template>

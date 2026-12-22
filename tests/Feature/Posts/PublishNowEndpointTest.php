@@ -10,6 +10,9 @@ use App\Models\User;
 use App\Services\PostService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Queue;
+use Tests\Support\McpClient;
+
+uses(McpClient::class);
 
 // POST posts/{post}/publish-now: la accion «Publicar ahora» del calendario y la lista (y la que usa el compositor via publish_now).
 
@@ -124,6 +127,33 @@ test('PublishNowEndpoint: la ruta tiene limite de peticiones', function () {
     $this->actingAs($user)->put(route('posts.update', $post), ['text' => 'x', 'media' => [], 'targets' => []])->assertStatus(302);
 });
 
+// N-SG-13: el límite vive en PostService, así que crear y editar por la API o por MCP no lo esquivan.
+test('PublishNowEndpoint: publicar ahora comparte un solo límite entre la web, la API y MCP', function () {
+    config(['rate_limits.publish_now' => 2]);
+    $key = $this->mcpKey($this->user);
+    $body = ['text' => 'Ahora', 'schedule' => true, 'targets' => [['account_id' => $this->fb->uuid, 'content_type' => 'facebook_text']]];
+    $api = function (string $method, string $uri, array $data) use ($key) {
+        app('auth')->forgetGuards();
+
+        return $this->withToken($key)->json($method, '/api/v1/'.$uri, $data);
+    };
+    $draft = endpointPost();
+
+    $api('POST', 'brands/'.$this->brand->uuid.'/posts', $body + ['publish_now' => true])->assertCreated();
+    [$isError] = $this->callTool($key, 'create_post', ['brand_id' => $this->brand->uuid, 'publish_now' => true] + $body);
+    expect($isError)->toBeFalse();
+
+    $api('POST', 'brands/'.$this->brand->uuid.'/posts', $body + ['publish_now' => true])->assertTooManyRequests();
+    $api('PATCH', 'posts/'.$draft->uuid, ['publish_now' => true, 'schedule' => true])->assertTooManyRequests();
+    [$isError, $message] = $this->callTool($key, 'publish_post_now', ['post_id' => $draft->uuid]);
+    expect($isError)->toBeTrue()->and($message)->toContain('Demasiadas peticiones')->and($draft->fresh()->status)->toBe(PostStatus::Draft);
+    $this->actingAs($this->user)->post(route('posts.publish-now', $draft))->assertTooManyRequests();
+    Queue::assertPushed(PublishPostTarget::class, 2);
+
+    // Guardar o programar sin publicar ahora no gasta ni necesita cupo.
+    $api('POST', 'brands/'.$this->brand->uuid.'/posts', ['schedule' => false] + $body)->assertCreated();
+});
+
 test('PublishNowEndpoint: el calendario marca can_publish_now solo en borradores y programadas editables', function () {
     $draft = endpointPost();
     $scheduled = endpointPost(['schedule' => true, 'scheduled_at' => '2026-11-03 10:00']);
@@ -144,7 +174,7 @@ test('PublishNowEndpoint: con next_attempt_at en el futuro (reintento transitori
     $target->forceFill(['next_attempt_at' => now()->addMinutes(20), 'error_code' => 'transitorio'])->save();
 
     $this->actingAs($this->user)->post(route('posts.publish-now', $post))
-        ->assertSessionHas('success', 'Publicando ahora: se enviara en unos segundos.');
+        ->assertSessionHas('success', 'Publicando ahora: se enviará en unos segundos.');
 
     expect($target->fresh()->next_attempt_at)->toBeNull();
     Queue::assertPushed(PublishPostTarget::class, 1);

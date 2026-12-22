@@ -20,7 +20,7 @@ class RegisterController extends Controller
         // Tope global ademas del limite por IP (C2): quien rote de IP no puede inundar la tabla.
         $global = 'mcp-oauth-register:global';
         if (RateLimiter::tooManyAttempts($global, max(1, (int) config('services.mcp.oauth.register_global_per_hour', 200)))) {
-            return response()->json(['error' => 'temporarily_unavailable', 'error_description' => 'Demasiados registros; reintenta mas tarde.'], 429, ['Cache-Control' => 'no-store', 'Retry-After' => (string) RateLimiter::availableIn($global)]);
+            return response()->json(['error' => 'temporarily_unavailable', 'error_description' => 'Demasiados registros; reintenta más tarde.'], 429, ['Cache-Control' => 'no-store', 'Retry-After' => (string) RateLimiter::availableIn($global)]);
         }
         RateLimiter::hit($global, 3600);
 
@@ -39,7 +39,7 @@ class RegisterController extends Controller
 
         $name = $body['client_name'] ?? 'Cliente MCP';
         if (! is_string($name) || mb_strlen($name) > 100 || trim(strip_tags($name)) === '') {
-            return $this->error('invalid_client_metadata', 'client_name no es valido.');
+            return $this->error('invalid_client_metadata', 'client_name no es válido.');
         }
 
         $method = $body['token_endpoint_auth_method'] ?? 'none';
@@ -48,7 +48,7 @@ class RegisterController extends Controller
         if ($method !== 'none'
             || ! is_array($grants) || array_filter($grants, fn ($g) => ! is_string($g)) !== [] || array_diff($grants, ['authorization_code', 'refresh_token']) !== [] || ! in_array('authorization_code', $grants, true)
             || ! is_array($responses) || array_filter($responses, fn ($g) => ! is_string($g)) !== [] || $responses !== ['code']) {
-            return $this->error('invalid_client_metadata', 'Solo se admiten clientes publicos con authorization_code y response_type code.');
+            return $this->error('invalid_client_metadata', 'Solo se admiten clientes públicos con authorization_code y response_type code.');
         }
 
         $softwareId = $body['software_id'] ?? null;

@@ -2,16 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\StoreApiKeyRequest;
 use App\Mcp\Abilities;
 use App\Models\PersonalAccessToken;
 use App\Services\AuditLog;
 use App\Support\EncryptedHistory;
-use Carbon\Carbon;
+use App\Support\PasswordConfirmation;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
-use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -40,25 +40,23 @@ class ApiKeyController extends Controller
             'abilities' => Abilities::all(),
             'presets' => Abilities::presets(),
             'endpoint' => url('/mcp'),
+            // Crear una key pasa por `password.confirm`: la página pide la contraseña antes de enseñar el formulario.
+            'passwordConfirmed' => PasswordConfirmation::isRecent($request),
             'newKey' => $newKey,
             // UUID de la key recien creada: la vista retira el aviso si se revoca esa misma key.
             'newKeyId' => $newKey !== null ? $request->session()->get('new_key_id') : null,
         ]);
     }
 
-    public function store(Request $request, AuditLog $audit): RedirectResponse
+    /** Pide la contraseña (la ruta va tras `password.confirm`) y vuelve a la página. */
+    public function confirm(): RedirectResponse
     {
-        // La fecha elegida manda, con un tope configurable; sin fecha, el default (nunca 0 ni sin caducidad).
-        $maxDays = max(1, (int) config('services.mcp.key_max_days', 730));
-        $defaultDays = min($maxDays, max(1, (int) config('services.mcp.key_default_days', 365)));
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:100'],
-            'abilities' => ['required', 'array', 'min:1'],
-            'abilities.*' => ['string', Rule::in(Abilities::keys())],
-            'expires_at' => ['nullable', 'date', 'after:now', 'before_or_equal:'.now()->addDays($maxDays)->toDateString()],
-        ]);
+        return redirect()->route('api-keys.index');
+    }
 
-        $token = $request->user()->createToken($data['name'], array_values(array_unique($data['abilities'])), isset($data['expires_at']) ? Carbon::parse($data['expires_at'])->endOfDay() : now()->addDays($defaultDays));
+    public function store(StoreApiKeyRequest $request, AuditLog $audit): RedirectResponse
+    {
+        $token = $request->user()->createToken($request->validated('name'), array_values(array_unique($request->validated('abilities'))), $request->expiresAt());
         $audit->record($request->user(), 'api_key.created', AuditLog::OK, 'api_key', $token->accessToken->id, null, 'web');
         $secret = str($token->plainTextToken)->after('|')->toString();
 

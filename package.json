@@ -4,7 +4,7 @@
     "type": "module",
     "scripts": {
         "build": "npm run studio:templates && vite build && node scripts/studio/build.mjs",
-        "studio:templates": "node scripts/studio/build-templates.mjs",
+        "studio:templates": "node scripts/studio/build-templates.mjs && node scripts/studio/build-template-themes.mjs",
         "dev": "vite",
         "test:e2e": "playwright test",
         "test:e2e:roadmap": "playwright test -c playwright.roadmap.config.ts",
@@ -12,9 +12,9 @@
         "test:browser": "node scripts/test/run-node-tests.mjs browser",
         "test:purge": "node scripts/test/purge-testing.mjs",
         "typecheck": "tsc --noEmit -p tsconfig.json && php artisan ziggy:generate --types-only storage/framework/cache/typecheck/ziggy.d.ts && vue-tsc --noEmit -p tsconfig.frontend.json",
-        "lint": "eslint \"resources/js/**/*.vue\" --max-warnings 0",
-        "format": "prettier --write \"resources/js/**/*.vue\"",
-        "format:check": "prettier --check \"resources/js/**/*.vue\""
+        "lint": "eslint \"resources/js/**/*.{js,vue}\" --max-warnings 0",
+        "format": "prettier --write \"resources/js/**/*.{js,vue}\"",
+        "format:check": "prettier --check \"resources/js/**/*.{js,vue}\""
     },
     "devDependencies": {
         "@axe-core/playwright": "4.10.2",
@@ -59,5 +59,8 @@
         "fabric": "^7.4.0",
         "pdf-lib": "^1.17.1",
         "playwright": "^1.64.1"
+    },
+    "overrides": {
+        "parse5": "^8.1.1"
     }
 }

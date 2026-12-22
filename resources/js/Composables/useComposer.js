@@ -237,7 +237,7 @@ export function useComposer(props) {
         );
         const nowLocal = `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
         return at.slice(0, 16) <= nowLocal
-            ? normalizeErrors({ scheduled_at: ['La fecha de publicacion debe ser futura.'] })
+            ? normalizeErrors({ scheduled_at: ['La fecha de publicación debe ser futura.'] })
             : [];
     });
     const errorList = computed(() => {
@@ -246,8 +246,10 @@ export function useComposer(props) {
             (e) => !seen.has(e.id) && seen.add(e.id),
         );
     });
-    // Subida de media en curso (la reporta el uploader): no se programa, publica ni guarda en la biblioteca con la media a medias.
-    const uploadingMedia = ref(false);
+    // Subida o importación de media en curso (las reporta `MediaSection`): no se programa, publica ni guarda con la media a medias.
+    const uploadingFile = ref(false);
+    const importingMedia = ref(false);
+    const uploadingMedia = computed(() => uploadingFile.value || importingMedia.value);
     const hasBlockingErrors = computed(() => liveErrorList.value.length > 0 || uploadingMedia.value);
     const scheduleBlocked = computed(() => hasBlockingErrors.value || dateErrorList.value.length > 0);
     watch(
@@ -403,7 +405,7 @@ export function useComposer(props) {
         return textOf(tab) || 'Aquí verás el texto de tu publicación.';
     });
     // Primera media con vista previa local (imagen o vídeo recién subidos): { url, kind }.
-    // Si no hay vista previa local (post reabierto, creado por MCP o elegido de la biblioteca), se usa el fichero guardado.
+    // Si no hay vista previa local (post reabierto, creado por MCP o elegido de Recursos), se usa el fichero guardado.
     const previewOf = (id) => previews.value[id] ?? mediaById(id)?.preview_url ?? null;
     // La vista previa de una red muestra la media EFECTIVA de su pestaña (la propia o la común) y el alt que se publicará.
     const previewTarget = computed(() => form.targets.find((t) => t.account_id === currentTab.value) ?? null);
@@ -525,6 +527,8 @@ export function useComposer(props) {
         hasBlockingErrors,
         scheduleBlocked,
         dateErrorList,
+        uploadingFile,
+        importingMedia,
         uploadingMedia,
         submit,
         publishNow,

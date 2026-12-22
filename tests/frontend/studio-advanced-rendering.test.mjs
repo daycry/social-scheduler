@@ -330,3 +330,25 @@ test('crop and every supported filter change decoded output pixels rather than o
     assert.deepEqual(pixel(cropped, 10, 10).slice(0, 3), pixel(original, 42, 10).slice(0, 3));
     assert.equal(pixel(cropped, 40, 10)[3], 0);
 });
+
+test('el lienzo conserva los roles de tema al abrir, editar, duplicar y guardar una plantilla', async () => {
+    const { createFromTemplate } = await import('../../resources/js/Studio/templates.js');
+    const design = createFromTemplate('editorial-feed');
+    // Esta página no sirve las fuentes de la biblioteca.
+    for (const element of design.pages[0].elements) if (element.type === 'text') element.fontFamily = 'Arial';
+    const saved = await page.evaluate(async design => {
+        const element = document.createElement('canvas');
+        document.body.append(element);
+        const editor = await StudioCanvas.createStudioCanvas(element, { document: design, assets: [] });
+        try {
+            editor.select(design.pages[0].elements.find(({ name }) => name === 'Titular').id);
+            await editor.updateSelection({ x: 100 });
+            await editor.duplicate();
+            return editor.serializePage();
+        } finally { await editor.destroy(); element.remove(); }
+    }, design);
+    const themes = elements => elements.map(({ name, theme }) => [name, theme]);
+    const original = themes(design.pages[0].elements);
+    assert.deepEqual(themes(saved).slice(0, -1), original);
+    assert.deepEqual(themes(saved).at(-1), original.find(([name]) => name === 'Titular'));
+});

@@ -18,8 +18,8 @@ class ListDesignsRequest extends FormRequest
     /** @return array<string, mixed> */
     public function rules(): array
     {
-        // La portada sin marca muestra los diseños compartidos y no aplica filtros del listado de marca.
-        if ($this->routeIs('studio.index') && CurrentBrand::brands($this)->isEmpty()) {
+        // Sin marca, la portada y la galería se abren vacías y no aplican filtros del listado de marca.
+        if ($this->routeIs('studio.index', 'studio.templates.index') && CurrentBrand::brands($this)->isEmpty()) {
             return [];
         }
 

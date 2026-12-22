@@ -10,12 +10,16 @@ use App\Connectors\Exceptions\ConnectorException;
 use App\Connectors\Exceptions\PermanentPublishException;
 use App\Connectors\Exceptions\QuotaExceededException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
+use App\Connectors\Exceptions\SupersededPassException;
 use App\Connectors\Exceptions\TransientPublishException;
+use App\Connectors\Exceptions\UnverifiablePublishException;
+use App\Connectors\Support\StepBudget;
 use App\Enums\PostStatus;
 use App\Models\Post;
 use App\Models\PostTarget;
 use App\Models\PublishAttempt;
 use App\Models\SocialAccount;
+use App\Services\CredentialRenewal;
 use App\Services\Posts\PostTransitions;
 use App\Services\PublishOutcomes;
 use App\Services\PublishRequestFactory;
@@ -56,11 +60,11 @@ class PublishPostTarget implements ShouldBeUnique, ShouldQueue
     public int $uniqueFor = 600;
 
     /** Nota del destino cuando lo que se iba a publicar tras una edicion ya habia salido en el intento anterior. */
-    public const EDIT_NOT_APPLIED = 'La edicion no se aplico: la publicacion anterior ya habia salido en la red.';
+    public const EDIT_NOT_APPLIED = 'La edición no se aplicó: la publicación anterior ya había salido en la red.';
 
     public function __construct(public readonly int $targetId)
     {
-        $this->onQueue((string) config('publishing.queue', 'publish'));
+        $this->onQueue((string) config('queue.map.publish'));
     }
 
     public function uniqueId(): string
@@ -75,6 +79,7 @@ class PublishPostTarget implements ShouldBeUnique, ShouldQueue
         SocialAccountService $accounts,
         PostTransitions $transitions,
         QuotaPolicy $quota,
+        CredentialRenewal $renewal,
     ): void {
         $claim = $this->claim($outcomes, $transitions);
 
@@ -87,13 +92,13 @@ class PublishPostTarget implements ShouldBeUnique, ShouldQueue
         $account = $target->social_account_id ? SocialAccount::withoutUserScope()->find($target->social_account_id) : null;
 
         if (! $account || $account->status === SocialAccount::STATUS_DISCONNECTED) {
-            $outcomes->failed($target, 'cuenta_no_disponible', 'La cuenta de destino se desconecto o se elimino antes de publicar. Vuelve a conectarla y reprograma la publicacion.', $attempt);
+            $outcomes->failed($target, 'cuenta_no_disponible', 'La cuenta de destino se desconectó o se eliminó antes de publicar. Vuelve a conectarla y reprograma la publicación.', $attempt);
 
             return;
         }
 
         if (! $account->isActive()) {
-            $outcomes->awaitingReconnection($target, 'La cuenta necesita reconectarse; la publicacion se conserva y se enviara al reconectar.', $attempt);
+            $outcomes->awaitingReconnection($target, 'La cuenta necesita reconectarse; la publicación se conserva y se enviará al reconectar.', $attempt);
 
             return;
         }
@@ -101,60 +106,91 @@ class PublishPostTarget implements ShouldBeUnique, ShouldQueue
         $publisher = $connectors->publisherFor($target->network);
 
         if (! $publisher) {
-            $outcomes->failed($target, 'red_no_soportada', "Aun no se puede publicar en {$target->network->label()}.", $attempt);
+            $outcomes->failed($target, 'red_no_soportada', "Aún no se puede publicar en {$target->network->label()}.", $attempt);
 
             return;
         }
 
+        $budget = StepBudget::start();
+
         try {
-            $request = $requests->make($target, $account);
-            $result = null;
-
-            // Edicion tras un intento ambiguo: antes de publicar lo nuevo se comprueba si lo VIEJO ya salio (sin duplicar).
-            $reconcile = $target->progress['reconcile'] ?? null;
-            if (is_array($reconcile)) {
-                if ($this->reconcile($publisher, $account, $requests, $outcomes, $target, $attempt, $request, $reconcile)) {
-                    return;
-                }
-
-                if (! YouTubeDataService::whileAuthorized($account, fn () => $target->forceFill(['progress' => null])->save())) {
-                    return;
-                }
-            }
-
-            // Idempotencia: si ya hubo un intento (o una referencia externa), la red manda.
-            if ($exhausted || $target->attempts > 1 || $target->external_reference !== null) {
-                $result = $publisher->findPublished($account, $request);
-            }
-
-            if ($exhausted && $result === null) {
-                // Colgado en el ultimo intento y la red no tiene constancia: ahora si, fallo definitivo.
-                $outcomes->failed($target, 'reintentos_agotados', 'La publicacion se quedo colgada varias veces y se dio por fallida.', $attempt);
-
+            $result = $renewal->attempt($account, fn (bool $renewed): ?PublishResult => $this->send($publisher, $account, $requests, $outcomes, $target, $attempt, $budget, $exhausted, $renewed), $budget);
+            if ($result === null) {
                 return;
             }
 
-            $result ??= $publisher->publish($account, $request);
-
             YouTubeDataService::whileAuthorized($account, fn () => $this->apply($outcomes, $target, $attempt, $result));
+        } catch (SupersededPassException) {
+            Log::notice('publish.superseded', ['target_id' => $target->id]);
         } catch (ReconnectRequiredException $e) {
             YouTubeDataService::whileAuthorized($account, fn () => $this->requireReconnection($accounts, $outcomes, $account, $target, $attempt, $e->getMessage()));
         } catch (QuotaExceededException $e) {
             YouTubeDataService::whileAuthorized($account, fn () => $quota->apply($target, $e, $attempt));
         } catch (PermanentPublishException $e) {
+            $outcomes->rememberDoubt($target, $e);
             YouTubeDataService::whileAuthorized($account, fn () => $outcomes->failed($target, $e->errorCode ?? 'rechazada', $e->getMessage(), $attempt));
         } catch (TransientPublishException|ConnectorException $e) {
+            $outcomes->rememberDoubt($target, $e);
             YouTubeDataService::whileAuthorized($account, fn () => $outcomes->transient($target, $e->getMessage(), $e instanceof TransientPublishException ? $e->errorCode : null, $attempt));
         } catch (Throwable $e) {
             // Inesperado: no se reintenta en caliente (podria duplicar). Queda `publicando` y lo recupera
             // PublishRecovery, que consulta la red antes de volver a publicar.
+            report($e);
             Log::error('publish.unexpected_error', ['target_id' => $target->id, 'exception' => $e::class]);
         }
     }
 
     /**
+     * Publica el destino, comprobando antes en la red lo que pudo salir. Devuelve `null` si el destino ya ha quedado cerrado aqui.
+     *
+     * Con `$renewed` es la segunda vuelta de la misma pasada, con credenciales nuevas: parte de lo que la primera dejo guardado.
+     */
+    private function send(Publisher $publisher, SocialAccount $account, PublishRequestFactory $requests, PublishOutcomes $outcomes, PostTarget $target, PublishAttempt $attempt, StepBudget $budget, bool $exhausted, bool $renewed): ?PublishResult
+    {
+        if ($renewed) {
+            $target->refresh();
+        }
+        $request = $requests->make($target, $account, $budget);
+        $result = null;
+
+        // Edicion tras un intento ambiguo: antes de publicar lo nuevo se comprueba si lo VIEJO ya salio (sin duplicar).
+        $reconcile = $target->progress['reconcile'] ?? null;
+        if (is_array($reconcile)) {
+            if ($this->reconcile($publisher, $account, $requests, $outcomes, $target, $attempt, $request, $reconcile)) {
+                return null;
+            }
+
+            if (! YouTubeDataService::whileAuthorized($account, fn () => $target->forceFill(['progress' => null])->save())) {
+                return null;
+            }
+        }
+
+        // Idempotencia: si ya hubo un intento (o una referencia externa), la red manda.
+        if ($renewed || $exhausted || $target->attempts > 1 || $target->delivery_uncertain || $target->external_reference !== null) {
+            try {
+                $result = $publisher->findPublished($account, $request);
+            } catch (UnverifiablePublishException $e) {
+                if ($exhausted || $target->delivery_uncertain || $target->external_reference !== null || $request->progress !== []) {
+                    throw $e;
+                }
+                // Los intentos anteriores se rechazaron antes de enviar nada: no hay nada que duplicar.
+            }
+        }
+
+        if ($exhausted && $result === null) {
+            // Colgado en el ultimo intento y la red no tiene constancia: ahora si, fallo definitivo.
+            $outcomes->failed($target, 'reintentos_agotados', 'La publicación se quedó colgada varias veces y se dio por fallida.', $attempt);
+
+            return null;
+        }
+
+        return $result ?? $publisher->publish($account, $request);
+    }
+
+    /**
      * Reconcilia el intento previo a una edicion. Devuelve `true` si la red ya tenia el contenido viejo (el destino queda
      * `publicada`/`procesando` con la nota «la edicion no se aplico») y `false` si no hay constancia (se limpia el marcador y se publica).
+     * Si la red rechaza la consulta no se sabe: no se publica y decide el usuario.
      *
      * @param  array<string, mixed>  $reconcile
      */
@@ -163,12 +199,7 @@ class PublishPostTarget implements ShouldBeUnique, ShouldQueue
         try {
             $found = $publisher->findPublished($account, $requests->makeReconcile($request, $reconcile));
         } catch (PermanentPublishException $e) {
-            if ($reconcile['progress']['require_complete_lookup'] ?? false) {
-                throw $e;
-            }
-            Log::notice('publish.reconcile_inconclusive', ['target_id' => $target->id, 'code' => $e->errorCode]);
-
-            return false;
+            throw $e instanceof UnverifiablePublishException ? $e : new UnverifiablePublishException($target->network->label(), $e->getMessage(), $e);
         }
 
         $sent = $found !== null && ($found->isPublished() || ($found->isProcessing() && ! ($found->raw['not_published'] ?? false)));
@@ -231,7 +262,8 @@ class PublishPostTarget implements ShouldBeUnique, ShouldQueue
                 }
 
                 $exhausted = $target->attempts >= (int) config('publishing.max_attempts', 4);
-                $target->forceFill($exhausted ? ['started_at' => now()] : ['attempts' => $target->attempts + 1, 'started_at' => now()])->save();
+                // El worker murio con el intento abierto: no se sabe si llego a enviar.
+                $target->forceFill(['delivery_uncertain' => true, 'started_at' => now()] + ($exhausted ? [] : ['attempts' => $target->attempts + 1]))->save();
             } else {
                 return null;
             }
@@ -245,15 +277,15 @@ class PublishPostTarget implements ShouldBeUnique, ShouldQueue
         match (true) {
             $result->isPublished() => $outcomes->published($target, $result, $attempt),
             $result->isProcessing() => $this->startPolling($outcomes, $target, $result, $attempt),
-            default => $outcomes->failed($target, 'rechazada', $result->message ?? 'La red rechazo la publicacion.', $attempt),
+            default => $outcomes->failed($target, 'rechazada', $result->message ?? 'La red rechazó la publicación.', $attempt),
         };
     }
 
     private function startPolling(PublishOutcomes $outcomes, PostTarget $target, PublishResult $result, PublishAttempt $attempt): void
     {
-        $outcomes->processing($target, $result, $attempt);
+        $target = $outcomes->processing($target, $result, $attempt);
 
-        PollPublishStatus::dispatch($target->id)->delay(now()->addSeconds((int) config('publishing.poll_interval_seconds', 30)));
+        dispatch(PollPublishStatus::for($target)->delay(now()->addSeconds((int) config('publishing.poll_interval_seconds', 30))));
     }
 
     private function requireReconnection(SocialAccountService $accounts, PublishOutcomes $outcomes, SocialAccount $account, PostTarget $target, PublishAttempt $attempt, string $reason): void

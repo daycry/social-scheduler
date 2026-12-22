@@ -114,7 +114,7 @@ class HealthCheck
 
             $detail = sprintf(
                 'pendientes=%d fallidos_%dh=%d fallidos_total=%d colas=%s',
-                $pending, self::FAILED_WINDOW_HOURS, $failedRecent, $failedTotal, implode(',', config('queue.names')),
+                $pending, self::FAILED_WINDOW_HOURS, $failedRecent, $failedTotal, implode(',', Queues::monitored()),
             );
 
             $late = $this->lateQueues();
@@ -143,7 +143,10 @@ class HealthCheck
             ->whereNull('reserved_at')->where('available_at', '<=', $now)
             ->groupBy('queue')->selectRaw('queue, min(available_at) as oldest')->get();
 
-        $limits = (array) config('health.queue_max_age', []);
+        $limits = [];
+        foreach ((array) config('health.queue_max_age', []) as $key => $seconds) {
+            $limits[(string) config("queue.map.$key", $key)] = $seconds;
+        }
         $late = [];
         foreach ($rows as $row) {
             $age = $now - (int) $row->oldest;

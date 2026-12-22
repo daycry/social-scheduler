@@ -6,6 +6,10 @@ import { validateDocument } from '../../resources/js/Studio/document.js';
 import fonts from '../../resources/js/Studio/font-library.json' with { type: 'json' };
 import { compileStudioTemplate, STUDIO_TEMPLATES, createFromTemplate } from '../../resources/js/Studio/templates.js';
 import paletteFixtures from '../Fixtures/studio-template-palettes.json' with { type: 'json' };
+import themeFixture from '../Fixtures/studio/template-themes.json' with { type: 'json' };
+import { themeDigests } from '../../scripts/studio/build-template-themes.mjs';
+import { applyTheme } from '../../resources/js/Studio/template-catalog/theme.js';
+import { textLines } from '../../resources/js/Studio/text-fit.js';
 import { textBoxBounds, textOverlaps } from './studio-template-text-geometry.mjs';
 
 const families = [
@@ -19,7 +23,7 @@ const families = [
     'Cartel de evento',
     'Oferta',
     'Reseña',
-    'Carrusel educativo',
+    'Guía educativa',
     'Suizo',
 ];
 
@@ -45,8 +49,12 @@ test('Antes y después ofrece dos marcos iguales y etiquetas independientes en c
         const { elements } = createFromTemplate('antes-despues-' + format).pages[0];
         const photos = elements.filter(element => element.type === 'image');
         assert.deepEqual(photos.map(photo => photo.template_photo), ['desk-before', 'desk-after']);
-        assert.deepEqual(photos.map(photo => [photo.width * photo.scaleX, photo.height * photo.scaleY, photo.cropX, photo.cropY]),
-            [[480, 480, 0, 0], [480, 480, 0, 0]]);
+        const [before, after] = photos.map(photo => ({
+            frame: [photo.y, photo.width * photo.scaleX, photo.height * photo.scaleY], crop: [photo.cropX, photo.cropY] }));
+        assert.deepEqual(before, after);
+        const support = elements.find(({ name }) => name === 'Apoyo');
+        assert.equal(photos[0].x, support.x, 'las fotos empiezan en el margen del texto');
+        assert.ok(Math.abs(photos[1].x + after.frame[1] - (support.x + support.width)) < 0.01, 'y acaban en él');
         for (const name of ['Antes', 'Después']) {
             const label = elements.find(element => element.name === name);
             assert.equal(label.type, 'text');
@@ -126,18 +134,18 @@ const storyTitleMinimum = {
     '¿Cuál gana?': 180,
     'Antes y después': 180,
     'Cartel de evento': 180,
-    Oferta: 180,
-    'Carrusel educativo': 180,
+    Oferta: 176,
+    'Guía educativa': 180,
     Suizo: 180,
 };
 
 const storySizeMinimums = {
     Apoyo: 54,
-    Cifra: 520,
-    Precio: 340,
+    Cifra: 385,
+    Precio: 200,
     'Opción A': 160,
     'Opción B': 160,
-    Día: 280,
+    Día: 224,
     Paso: 60,
     'Paso 1': 60,
     'Paso 2': 60,
@@ -180,16 +188,12 @@ test('los textos de cuadrado y feed tienen al menos 32 px', () => {
     assert.deepEqual(failures, []);
 });
 
-test('la cifra y la unidad se juntan en el mismo eje y comparten la línea base', () => {
+test('la cifra lleva su unidad en el mismo texto y cabe en una línea', () => {
     for (const { key } of STUDIO_TEMPLATES.filter(({ family }) => family === 'El dato')) {
-        const [page] = createFromTemplate(key).pages;
-        const number = page.elements.find(({ name }) => name === 'Cifra');
-        const unit = page.elements.find(({ name }) => name === 'Unidad');
-        assert.deepEqual([number.textAlign, unit.textAlign], ['right', 'left'], key);
-        assert.ok(Math.abs(unit.x - (number.x + number.width + number.fontSize * 0.04)) < 0.01, key);
-        const baseline = ({ y, fontSize }) => y + fontSize * 1.13 * (1 - 0.222);
-        assert.ok(Math.abs(baseline(number) - baseline(unit)) < 1, key);
-        assert.ok(unit.fontSize >= number.fontSize * 0.25 && unit.fontSize <= number.fontSize / 3, key);
+        const number = createFromTemplate(key).pages[0].elements.find(({ name }) => name === 'Cifra');
+        assert.equal(number.text, '68 %', key);
+        const font = { family: number.fontFamily, weight: number.fontWeight, style: number.fontStyle };
+        assert.equal(textLines(number.text, number.width, font, number.fontSize, number.charSpacing), 1, key);
     }
 });
 
@@ -363,16 +367,82 @@ test('los kits adoptan los roles y mantienen 4,5:1 en la portada editorial', () 
     }
 });
 
-test('el kit adopta fuentes con holgura y conserva la fuente de origen cuando hace falta', () => {
-    const kit = { fonts: ['Unbounded', 'DM Sans'] };
-    const list = createFromTemplate('lista-historia', kit).pages[0].elements;
-    assert.equal(list.find(({ name }) => name === 'Titular').fontFamily, 'Unbounded');
-    assert.equal(list.find(({ name }) => name === 'Apoyo').fontFamily, 'DM Sans');
-    const comparison = createFromTemplate('antes-despues-historia', kit).pages[0].elements;
-    assert.equal(comparison.find(({ name }) => name === 'Titular').fontFamily, 'Space Grotesk');
-    const stats = createFromTemplate('dato-feed', { fonts: ['Inter'] }).pages[0].elements;
-    assert.equal(stats.find(({ name }) => name === 'Cifra').fontFamily, 'Anton');
-    assert.equal(stats.find(({ name }) => name === 'Apoyo').fontFamily, 'Inter');
+test('la fuente de la marca encoge lo necesario y solo se descarta si no cabe', () => {
+    const title = (key, kit) => createFromTemplate(key, kit).pages[0].elements.find(({ name }) => name === 'Titular');
+    const original = title('suizo-cuadrado');
+    const shrunk = title('suizo-cuadrado', { fonts: ['Unbounded', 'DM Sans'] });
+    assert.equal(shrunk.fontFamily, 'Unbounded');
+    assert.ok(shrunk.fontSize < original.fontSize && shrunk.fontSize >= original.fontSize * 0.6, String(shrunk.fontSize));
+
+    const document = createFromTemplate('versus-historia');
+    const layer = document.pages[0].elements.find(({ name }) => name === 'Opción B');
+    layer.width = 330;
+    assert.equal(applyTheme(document, { fonts: ['Unbounded'] }).keptFonts, 1);
+    assert.deepEqual([layer.fontFamily, layer.fontSize], ['Bebas Neue', layer.theme.font.size]);
+});
+
+test('los titulares usan la fuente de la marca en casi todo el catálogo', () => {
+    const { kits } = themeFixture;
+    for (const family of ['Inter', 'Montserrat', 'Unbounded', 'Caveat', 'Space Grotesk']) {
+        const kept = STUDIO_TEMPLATES.filter(({ key }) =>
+            createFromTemplate(key, { ...kits.claro, fonts: [family] }).pages[0].elements
+                .some(({ name, fontFamily }) => name === 'Titular' && fontFamily !== family));
+        assert.deepEqual(kept.map(({ key }) => key), [], family);
+    }
+});
+
+test('reaplicar un kit deja el documento como si se hubiera creado con él', () => {
+    for (const { key } of STUDIO_TEMPLATES) {
+        const template = compileStudioTemplate(key).document;
+        for (const [from, to] of [['aipocalipsis', 'claro'], ['claro', 'verde y crema'], ['sin kit', 'azul marino']]) {
+            const { kits, private_fonts: privateFonts } = themeFixture;
+            const direct = applyTheme(structuredClone(template), kits[to], privateFonts).document;
+            const previous = applyTheme(structuredClone(template), kits[from], privateFonts).document;
+            assert.deepEqual(applyTheme(previous, kits[to], privateFonts).document, direct, `${key}: ${from} → ${to}`);
+        }
+    }
+});
+
+test('un color o una fuente elegidos a mano no vuelven al tema', () => {
+    const document = createFromTemplate('editorial-cuadrado');
+    const title = document.pages[0].elements.find(({ name }) => name === 'Titular');
+    const support = document.pages[0].elements.find(({ name }) => name === 'Apoyo');
+    title.fill = '#123456';
+    title.fontFamily = 'Caveat';
+    applyTheme(document, themeFixture.kits.claro);
+    assert.deepEqual([title.fill, title.fontFamily], ['#123456', 'Caveat']);
+    assert.equal(support.fontFamily, 'Inter');
+    assert.equal(document.pages[0].background, '#ffffff');
+});
+
+test('el grosor elegido a mano se conserva al reaplicar el tema', () => {
+    const kit = { palette: ['#ffffff', '#2563eb', '#111111'], fonts: ['Montserrat', 'DM Sans'] };
+    const document = createFromTemplate('dato-cuadrado', kit);
+    const number = document.pages[0].elements.find(({ name }) => name === 'Cifra');
+    assert.equal(number.fontWeight, 800);
+    number.fontWeight = 400;
+    for (let pass = 0; pass < 2; pass++) {
+        applyTheme(document, kit);
+        assert.equal(number.fontWeight, 400);
+    }
+});
+
+test('un tema vacío no se conserva aunque llegue como lista', () => {
+    for (const empty of [{}, []]) {
+        const document = createFromTemplate('editorial-cuadrado');
+        document.pages[0].theme = empty;
+        document.pages[0].elements[0].theme = empty;
+        const [page] = validateDocument(document).pages;
+        assert.deepEqual([Object.hasOwn(page, 'theme'), Object.hasOwn(page.elements[0], 'theme')], [false, false]);
+    }
+    const document = createFromTemplate('editorial-cuadrado');
+    document.pages[0].theme = ['ink'];
+    assert.throws(() => validateDocument(document), /theme/);
+});
+
+test('el editor y el servidor comparten los resultados de cada plantilla con cada kit', () => {
+    // Tras cambiar una plantilla o una regla del tema: node scripts/studio/build-template-themes.mjs
+    assert.deepEqual(themeDigests(themeFixture), themeFixture.digests);
 });
 
 const fontRoles = JSON.parse(

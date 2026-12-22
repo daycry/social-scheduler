@@ -40,14 +40,11 @@ class NetworkError extends TypeError {
     }
 }
 
-/** @param {typeof fetch} fetchImpl @param {string | URL} url @param {RequestInit} init */
-async function send(fetchImpl, url, init) {
-    try {
-        return await fetchImpl(url, init);
-    } catch (error) {
+/** La red se puede cortar al pedir y también al leer la respuesta. @template T @param {Promise<T>} transfer @returns {Promise<T>} */
+const overNetwork = (transfer) =>
+    transfer.catch((error) => {
         throw error instanceof TypeError ? new NetworkError(error) : error;
-    }
-}
+    });
 
 export function readXsrfCookie(cookie = globalThis.document?.cookie ?? '') {
     const prefix = xsrfCookieName + '=';
@@ -92,20 +89,22 @@ async function sessionFetch(
     if (json !== undefined && body !== undefined) throw new TypeError('Usa un solo cuerpo por petición.');
     const outgoing = sessionHeaders(headers, csrf);
     if (json !== undefined && !outgoing.has('Content-Type')) outgoing.set('Content-Type', 'application/json');
-    return send(fetchImpl, url, {
-        method,
-        credentials: 'same-origin',
-        redirect: 'error',
-        signal,
-        headers: outgoing,
-        body: json === undefined ? body : JSON.stringify(json),
-    });
+    return overNetwork(
+        fetchImpl(url, {
+            method,
+            credentials: 'same-origin',
+            redirect: 'error',
+            signal,
+            headers: outgoing,
+            body: json === undefined ? body : JSON.stringify(json),
+        }),
+    );
 }
 
 /** @param {Pick<JsonResponse, "json">} response */
 async function readJson(response) {
     try {
-        return await response.json();
+        return await overNetwork(response.json());
     } catch (error) {
         if (!(error instanceof SyntaxError)) throw error;
         return null;
@@ -155,7 +154,7 @@ export async function requestJson(method, url, options) {
 
 /** Como `requestJson`, con el cuerpo tal cual llega. @type {(...args: Parameters<typeof requestJson>) => Promise<string>} */
 export async function requestText(method, url, options) {
-    return (await request(method, url, options)).text();
+    return overNetwork((await request(method, url, options)).text());
 }
 
 /** @type {(...args: Parameters<typeof requestJson>) => Promise<Response>} */
@@ -228,14 +227,16 @@ async function putMedia(url, body, { headers, session = false, csrf, fetchImpl, 
     if (onProgress && (session || !sameOrigin(url))) {
         return putWithProgress(url, body, outgoing, signal, onProgress);
     }
-    const response = await send(fetchImpl, url, {
-        method: 'PUT',
-        body,
-        headers: outgoing,
-        signal,
-        credentials: session ? 'same-origin' : 'omit',
-        redirect: 'error',
-    });
+    const response = await overNetwork(
+        fetchImpl(url, {
+            method: 'PUT',
+            body,
+            headers: outgoing,
+            signal,
+            credentials: session ? 'same-origin' : 'omit',
+            redirect: 'error',
+        }),
+    );
     if (response.ok) onProgress?.(body.size);
     return response;
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HttpError, readXsrfCookie, requestJson, uploadMedia } from '../../resources/js/lib/http.js';
+import { HttpError, readXsrfCookie, requestJson, requestText, uploadMedia } from '../../resources/js/lib/http.js';
 
 const tokenHeader = 'X-XSRF-TOKEN';
 const reply = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
@@ -53,6 +53,21 @@ test('a dropped connection is a TypeError callers can retry, with a readable mes
         assert.equal(error.cause, failure);
         return true;
     });
+});
+
+test('a connection dropped while reading the response has the same message, and a cancellation keeps its reason', async () => {
+    const broken = (failure, status = 200) => async () => new Response(new ReadableStream({ pull(controller) { controller.error(failure); } }), { status });
+    for (const [send, status] of [[requestJson, 200], [requestText, 200], [requestJson, 500]]) {
+        const failure = new TypeError('network error');
+        await assert.rejects(send('GET', '/studio/designs', { fetchImpl: broken(failure, status) }), error => {
+            assert.ok(error instanceof TypeError);
+            assert.equal(error.message, 'No se pudo conectar. Inténtalo de nuevo.');
+            assert.equal(error.cause, failure);
+            return true;
+        });
+        const cancelled = new DOMException('Cancelada', 'AbortError');
+        await assert.rejects(send('GET', '/studio/designs', { fetchImpl: broken(cancelled, status) }), error => error === cancelled);
+    }
 });
 
 test('a cancelled request keeps its own reason', async () => {

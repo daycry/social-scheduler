@@ -20,7 +20,8 @@ El contrato está segregado (`app/Connectors/Contracts/`):
 |---|---|
 | Registro de conectores | `app/Connectors/ConnectorRegistry.php` |
 | Contratos | `app/Connectors/Contracts/{Connector,OAuthConnector,CredentialConnector,Publisher,StatusPoller,InsightsReader,RangeInsightsReader}.php` |
-| Meta | `app/Connectors/Meta/MetaConnector.php`, `GraphClient.php` |
+| Base común | `app/Connectors/Support/ApiClient.php` (transporte y errores de LinkedIn y Pinterest), `OAuth2Tokens.php` (petición de token y caducidad), `MediaFile.php` (lectura de imágenes), `TrustedUrl.php` (dominio de las direcciones de subida) |
+| Meta | `app/Connectors/Meta/MetaConnector.php`, `GraphClient.php` (publicar y leer), `GraphConnectionClient.php` (conectar y renovar), `GraphErrors.php` |
 | Google | `app/Connectors/Google/GoogleConnector.php` |
 | TikTok | `app/Connectors/TikTok/TikTokConnector.php` |
 | Bluesky | `app/Connectors/Bluesky/{BlueskyConnector,BlueskySession,BlueskyClient,BlueskyPublisher,BlueskyInsights,Facets,Tid,BlueskyErrors}.php` |

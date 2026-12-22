@@ -354,19 +354,19 @@ class InboxService
             return $sent;
         }
 
-        $startedAt = now()->getTimestamp();
-        $id = $this->call($account, function () use ($account, $parentId, $text, $doubtKey, $doubt, $startedAt): string {
-            try {
-                return $this->source($account->network)->reply($account, $parentId, $text);
-            } catch (TransientPublishException $e) {
-                if (! $e->mayHaveBeenSent()) {
-                    throw $e;
-                }
-                Cache::put($doubtKey, $doubt ?? $startedAt, now()->addDay());
+        // Un doble envio (doble clic, una pestana antigua o un reintento del cliente) no publica la respuesta dos veces.
+        $sentKey = 'inbox:reply-sent:'.$comment->id.':'.hash('sha256', $text);
+        if (! Cache::add($sentKey, true, now()->addMinutes(5))) {
+            throw new PostValidationException(['text' => ['Ya has enviado esta misma respuesta hace un momento.']]);
+        }
 
-                throw new PostValidationException(['text' => ['La red no ha confirmado la respuesta y puede que ya esté publicada. Si la envías otra vez, primero comprobaremos si llegó.']]);
-            }
-        });
+        try {
+            $id = $this->sendReply($account, $parentId, $text, $doubtKey, $doubt ?? now()->getTimestamp());
+        } catch (Throwable $e) {
+            Cache::forget($sentKey);
+
+            throw $e;
+        }
         Cache::forget($doubtKey);
 
         $comment->forceFill(['read_at' => $comment->read_at ?? now()])->save();
@@ -410,6 +410,23 @@ class InboxService
         }
 
         return $reply;
+    }
+
+    /** Envia la respuesta y devuelve su id. Si la red no la confirma, lo anota en `$doubtKey` con la hora del primer intento. */
+    private function sendReply(SocialAccount $account, string $parentId, string $text, string $doubtKey, int $since): string
+    {
+        return $this->call($account, function () use ($account, $parentId, $text, $doubtKey, $since): string {
+            try {
+                return $this->source($account->network)->reply($account, $parentId, $text);
+            } catch (TransientPublishException $e) {
+                if (! $e->mayHaveBeenSent()) {
+                    throw $e;
+                }
+                Cache::put($doubtKey, $since, now()->addDay());
+
+                throw new PostValidationException(['text' => ['La red no ha confirmado la respuesta y puede que ya esté publicada. Si la envías otra vez, primero comprobaremos si llegó.']]);
+            }
+        });
     }
 
     /** Vuelve a leer la publicacion en la red y devuelve la respuesta propia con ese texto escrita desde `$since`, si esta. */

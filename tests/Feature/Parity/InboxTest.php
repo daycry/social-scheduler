@@ -270,18 +270,39 @@ test('Inbox MCP: list_comments y reply_comment exigen su ability y respetan el a
     expect($none['comments'])->toBe([]);
 });
 
+test('Inbox: la misma respuesta al mismo comentario no se publica dos veces seguidas; otra distinta o tras un fallo, sí', function () {
+    inboxPublishedTarget($this->ig, '17900000000000001');
+    $this->graph->on('GET', '#/comments$#', inboxIgComments());
+    $inbox = app(InboxService::class);
+    $inbox->syncBatch($this->ig, 0, PHP_FLOAT_MAX);
+    $comment = InboxComment::withoutUserScope()->where('external_id', 'c2')->first();
+    $sent = fn (): int => count($this->graph->callsTo('POST', '#.*#'));
+
+    $this->graph->on('POST', '#^c2/replies$#', FakeGraph::seq(FakeGraph::error(100, 'no'), ['id' => 'r1'], ['id' => 'r2'], ['id' => 'r3']));
+    expect(fn () => $inbox->reply($this->user, $comment, 'Gracias'))->toThrow(Exception::class);
+    $inbox->reply($this->user, $comment, 'Gracias');
+    expect($sent())->toBe(2)
+        ->and(fn () => $inbox->reply($this->user, $comment, ' Gracias '))->toThrow(PostValidationException::class, 'hace un momento')
+        ->and($sent())->toBe(2);
+
+    $inbox->reply($this->user, $comment, 'Gracias, Ana');
+    $this->travel(6)->minutes();
+    $inbox->reply($this->user, $comment, 'Gracias');
+    expect($sent())->toBe(4);
+});
+
 // N-SG-11
 test('Inbox MCP: responder tiene el mismo límite por minuto que en la web y no llama a la red al superarlo', function () {
     config(['rate_limits.limits' => array_replace(config('rate_limits.limits'), ['inbox.reply' => 2])]);
     inboxPublishedTarget($this->ig, '17900000000000001');
     $this->graph->on('GET', '#/comments$#', inboxIgComments());
-    app(InboxService::class)->sync($this->ig);
+    app(InboxService::class)->syncBatch($this->ig, 0, PHP_FLOAT_MAX);
     $comment = InboxComment::withoutUserScope()->where('external_id', 'c2')->first();
     $this->graph->on('POST', '#^c2/replies$#', ['id' => 'c2r']);
-    $reply = fn () => $this->callTool($this->mcpKey($this->user, ['inbox:write']), 'reply_comment', ['comment_id' => $comment->uuid, 'text' => 'hola']);
+    $reply = fn (string $text) => $this->callTool($this->mcpKey($this->user, ['inbox:write']), 'reply_comment', ['comment_id' => $comment->uuid, 'text' => $text]);
 
-    expect($reply()[0])->toBeFalse()->and($reply()[0])->toBeFalse();
-    [$isError, $message] = $reply();
+    expect($reply('uno')[0])->toBeFalse()->and($reply('dos')[0])->toBeFalse();
+    [$isError, $message] = $reply('tres');
     expect($isError)->toBeTrue()->and($message)->toContain('Demasiadas peticiones')->and($this->graph->callsTo('POST', '#.*#'))->toHaveCount(2);
 });
 

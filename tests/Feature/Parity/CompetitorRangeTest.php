@@ -121,7 +121,7 @@ test('Publicaciones: Business Discovery media con Bearer, upsert idempotente, li
 
     $top = $svc->topPosts($this->user, $c, '2026-11-01', '2026-11-30');
     expect(collect($top)->pluck('caption')->all())->toBe(['Mejor', 'Lanzamiento', 'Oculto'])->and($top[0]['interactions'])->toBe(340)->and($top[2]['interactions'])->toBeNull()
-        ->and($top[0])->not->toHaveKey('id'); // ni en la web ni en la comparativa de la API y MCP (N-SG-10)
+        ->and($top[0]['id'])->toBe(CompetitorPost::withoutUserScope()->where('external_id', 'm3')->value('uuid')); // nunca el id interno (N-SG-10)
 
     $cmp = $svc->comparison($this->user, $this->brand, '2026-11-01', '2026-11-30', 'avg_interactions');
     expect($cmp['competitors'][0]['avg_interactions'])->toBe(235)->and($cmp['competitors'][0]['posts_collected'])->toBe(3);

@@ -49,7 +49,7 @@ const removeMessage = async (m) => {
                 <p class="font-medium"
                     >{{ m.name }} · <span class="break-all text-xs font-normal">{{ m.email }}</span>&#32;<span
                         v-if="m.unread"
-                        class="rounded bg-warning-soft px-1 text-xs"
+                        class="rounded-sm bg-warning-soft px-1 text-xs"
                         >Nuevo</span
                     ></p
                 >

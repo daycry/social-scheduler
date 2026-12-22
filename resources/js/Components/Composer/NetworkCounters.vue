@@ -41,11 +41,13 @@ const rows = computed(() => form.targets.map((t) => {
         <li v-for="r in rows" :key="r.key" class="flex min-w-0 items-center gap-1.5">
             <NetworkIcon v-if="r.network" :network="r.network" size="sm" />
             <span class="truncate text-foreground-muted">{{ r.name }}</span>
-            <span v-if="r.own" class="shrink-0 rounded bg-accent-marker px-1.5 text-accent-strong">texto propio</span>
+            <span v-if="r.own" class="shrink-0 rounded-sm bg-accent-marker px-1.5 text-accent-strong"
+                >texto propio</span
+            >
             <span
                 data-testid="counter-chars"
                 aria-live="polite"
-                class="rounded px-1.5 py-0.5 font-medium"
+                class="rounded-sm px-1.5 py-0.5 font-medium"
                 :class="r.overChars ? 'bg-danger-soft text-danger-ink' : 'bg-surface-hover text-foreground-secondary'"
                 >{{ formatThousands(r.chars)
                 }}<template v-if="r.maxChars != null"> / {{ formatThousands(r.maxChars) }}</template
@@ -55,7 +57,7 @@ const rows = computed(() => form.targets.map((t) => {
                 v-if="r.maxHashtags != null"
                 data-testid="counter-hashtags"
                 aria-live="polite"
-                class="rounded px-1.5 py-0.5 font-medium"
+                class="rounded-sm px-1.5 py-0.5 font-medium"
                 :class="r.overHashtags ? 'bg-danger-soft text-danger-ink' : 'bg-surface-hover text-foreground-secondary'"
                 >{{ r.hashtags }} / {{ r.maxHashtags }} #<template v-if="r.overHashtags">
                     · supera el máximo</template
@@ -65,7 +67,7 @@ const rows = computed(() => form.targets.map((t) => {
                 v-if="r.adviseOver"
                 data-testid="counter-hashtags-advice"
                 role="status"
-                class="rounded bg-warning-soft px-1.5 py-0.5 font-medium text-warning-ink"
+                class="rounded-sm bg-warning-soft px-1.5 py-0.5 font-medium text-warning-ink"
                 >Threads solo admite {{ r.adviseHashtags }} etiqueta de tema por publicación: se usa la primera.</span
             >
         </li>

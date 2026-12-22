@@ -50,13 +50,8 @@ const revokeAll = async () => {
                 </label>
             </FormField>
             <label class="flex items-center gap-2"
-                ><input
-                    v-model="access.noindex"
-                    type="checkbox"
-                    class="rounded border-control-border"
-                    data-testid="access-noindex"
-                />
-                No indexar en buscadores (noindex)</label
+                ><input v-model="access.noindex" type="checkbox" data-testid="access-noindex" /> No indexar en
+                buscadores (noindex)</label
             >
             <p class="text-xs text-foreground-muted"
                 >Cambiar el modo o la contraseña cierra las sesiones de acceso ya abiertas. Los sitios con contraseña o
@@ -71,7 +66,7 @@ const revokeAll = async () => {
             <h3 class="text-sm font-semibold text-foreground-strong">Enlaces con token</h3>
             <div
                 v-if="newToken"
-                class="rounded border border-success-border bg-success-soft p-2"
+                class="rounded-sm border border-success-border bg-success-soft p-2"
                 data-testid="new-token"
             >
                 <p class="text-xs font-medium"

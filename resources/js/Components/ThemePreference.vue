@@ -28,10 +28,10 @@ function save() {
 </script>
 
 <template>
-    <form class="space-y-3" @submit.prevent="save">
+    <form class="flex flex-col gap-3" @submit.prevent="save">
         <FormField :error="form.errors.theme" v-slot="{ id, control }">
             <InputLabel :for="id" value="Tema" />
-            <select v-bind="control" v-model="selection" class="field mt-1" :disabled="form.processing">
+            <select v-bind="control" v-model="selection" class="field" :disabled="form.processing">
                 <option value="system">Sistema</option>
                 <option value="light">Claro</option>
                 <option value="dark">Oscuro</option>

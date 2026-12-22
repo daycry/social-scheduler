@@ -107,14 +107,14 @@ function mix(base, color, share) {
 }
 
 for (const [theme, selector] of [
-    ['light', ':root'],
+    ['light', '@theme static'],
     ['dark', ':root.dark'],
 ]) {
     test(`semantic tokens meet WCAG AA in ${theme}`, () => {
         const block = css.match(new RegExp(`${selector.replace('.', '\\.')}\\s*\\{([^}]+)\\}`));
         assert.ok(block, `Missing ${selector} theme tokens`);
         const tokens = Object.fromEntries(
-            [...block[1].matchAll(/--color-([\w-]+):\s*(\d+) (\d+) (\d+);/g)].map(([, name, ...rgb]) => [
+            [...block[1].matchAll(/--color-([\w-]+):\s*rgb\((\d+) (\d+) (\d+)\);/g)].map(([, name, ...rgb]) => [
                 name,
                 rgb.map(Number),
             ]),
@@ -150,7 +150,7 @@ for (const [theme, selector] of [
         );
         assert.deepEqual([...new Set(lowContrast)], [], `Animation stripe contrast in ${theme}`);
 
-        const chartShare = Number(block[1].match(/--chart-brand-share:\s*(\d+)%/)?.[1]) / 100;
+        const chartShare = Number([...css.matchAll(/--chart-brand-share:\s*(\d+)%/g)][theme === 'light' ? 0 : 1]?.[1]) / 100;
         assert.ok(chartShare > 0 && chartShare <= 1 && networkColors.length > 0);
         for (const [name, brand] of [...networkColors, ['accent-fill', tokens['accent-fill']]]) {
             const series = mix(tokens['foreground-strong'], brand, chartShare);

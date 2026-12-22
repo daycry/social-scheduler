@@ -107,7 +107,7 @@ const use = (suggestion) => {
             <ul v-if="suggestions.length" role="list" class="space-y-2">
                 <li v-for="(suggestion, index) in suggestions" :key="index" class="space-y-2 rounded-lg bg-canvas p-3">
                     <p
-                        class="whitespace-pre-line break-words text-foreground"
+                        class="whitespace-pre-line wrap-break-word text-foreground"
                         data-testid="ai-proposal-text"
                         >{{ suggestion }}</p
                     >

@@ -220,7 +220,6 @@ const ends = (s) => (s.ends_on ? `hasta el ${s.ends_on}` : s.max_occurrences ? `
                                     <label v-for="d in DAYS" :key="d[0]" class="inline-flex items-center gap-1 text-sm">
                                         <input
                                             type="checkbox"
-                                            class="h-4 w-4 rounded border-control-border text-accent"
                                             :checked="form.weekdays.includes(d[0])"
                                             :data-testid="`weekday-${d[0]}`"
                                             @change="toggleDay(d[0])"
@@ -331,7 +330,6 @@ const ends = (s) => (s.ends_on ? `hasta el ${s.ends_on}` : s.max_occurrences ? `
                                     <label class="inline-flex items-center gap-1">
                                         <input
                                             type="checkbox"
-                                            class="h-4 w-4 rounded border-control-border text-accent"
                                             :checked="a.id in form.targets"
                                             :data-testid="`series-account-${a.id}`"
                                             @change="toggleAccount(a, $event.target.checked)"
@@ -387,7 +385,6 @@ const ends = (s) => (s.ends_on ? `hasta el ${s.ends_on}` : s.max_occurrences ? `
                                     v-bind="control"
                                     v-model="form.requires_approval"
                                     type="checkbox"
-                                    class="h-4 w-4 rounded border-control-border text-accent"
                                     data-testid="series-requires-approval"
                                 />
                                 Cada publicación necesita aprobación antes de salir
@@ -466,7 +463,7 @@ const ends = (s) => (s.ends_on ? `hasta el ${s.ends_on}` : s.max_occurrences ? `
                             <li
                                 v-for="o in s.occurrences.slice(0, 12)"
                                 :key="o.date"
-                                class="rounded border border-border bg-canvas px-1.5 py-0.5 text-xs"
+                                class="rounded-sm border border-border bg-canvas px-1.5 py-0.5 text-xs"
                             >
                                 <Link
                                     v-if="o.post_id && o.status !== 'eliminada'"
@@ -528,7 +525,6 @@ const ends = (s) => (s.ends_on ? `hasta el ${s.ends_on}` : s.max_occurrences ? `
                                         v-bind="control"
                                         v-model="edit.requires_approval"
                                         type="checkbox"
-                                        class="h-4 w-4 rounded border-control-border text-accent"
                                         :data-testid="`series-edit-approval-${s.id}`"
                                     />
                                     Cada publicación necesita aprobación antes de salir

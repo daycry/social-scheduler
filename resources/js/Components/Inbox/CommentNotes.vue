@@ -63,7 +63,7 @@ const remove = async (note) => {
                 <span class="min-w-0">
                     <span class="text-xs text-warning-ink">Nota interna · {{ fmt(n.at) }}</span
                     ><br />
-                    <span class="whitespace-pre-line break-words">{{ n.body }}</span>
+                    <span class="whitespace-pre-line wrap-break-word">{{ n.body }}</span>
                 </span>
                 <button
                     type="button"

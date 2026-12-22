@@ -31,8 +31,8 @@ const shade = (value) => {
     const intensity = [15, 32, 48, 85, 100][level];
     const label = level < 3 ? 'foreground-strong' : 'on-accent';
     return {
-        backgroundColor: `color-mix(in srgb, rgb(var(--color-accent-fill)) ${intensity}%, rgb(var(--color-surface)))`,
-        color: `rgb(var(--color-${label}))`,
+        backgroundColor: `color-mix(in srgb, var(--color-accent-fill) ${intensity}%, var(--color-surface))`,
+        color: `var(--color-${label})`,
     };
 };
 
@@ -132,7 +132,7 @@ const change = (params) => router.get(route('best-times.index'), { brand_id: pro
                                     <td
                                         v-for="(v, h) in result.matrix[d]"
                                         :key="h"
-                                        class="h-8 min-w-7 rounded"
+                                        class="h-8 min-w-7 rounded-sm"
                                         :class="{ 'bg-surface-hover text-foreground-subtle': v === null || max === 0 }"
                                         :style="shade(v)"
                                         :title="v === null ? 'Sin datos' : `${day} ${h}:00 · ${v} de media (${result.counts[d][h]} publicaciones)`"

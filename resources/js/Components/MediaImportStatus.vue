@@ -22,7 +22,7 @@ const place = (item) => (props.folderName ? ` en ${props.folderName(item.folder_
             <li
                 v-for="item in items"
                 :key="item.id"
-                class="rounded border border-border px-2 py-1 text-sm"
+                class="rounded-sm border border-border px-2 py-1 text-sm"
                 data-testid="media-import-item"
             >
                 <template v-if="item.status === 'pendiente' && !item.stalled">

@@ -177,7 +177,7 @@ const restore = version => run(async () => {
 </script>
 
 <template>
-    <div class="space-y-4 text-sm">
+    <div class="flex flex-col gap-4 text-sm">
         <div
             class="flex gap-1 rounded-lg bg-surface-hover p-1"
             role="tablist"
@@ -190,7 +190,7 @@ const restore = version => run(async () => {
                 type="button"
                 v-bind="tabProps(id)"
                 class="flex-1 rounded-md px-2 py-2 text-xs font-medium"
-                :class="tab === id ? 'bg-surface shadow-sm text-foreground-strong' : 'text-foreground-muted'"
+                :class="tab === id ? 'bg-surface shadow-xs text-foreground-strong' : 'text-foreground-muted'"
                 @click="requestedTab = id"
                 >{{ label }}</button
             >
@@ -210,8 +210,7 @@ const restore = version => run(async () => {
 
         <section v-show="tab === 'comments'" class="space-y-4" v-bind="panelProps('comments')">
             <label v-if="resolvedCount" class="flex items-center gap-2 text-xs text-foreground-muted"
-                ><input v-model="showResolved" type="checkbox" class="rounded border-control-border" /> Mostrar hilos
-                resueltos ({{ resolvedCount }})</label
+                ><input v-model="showResolved" type="checkbox" /> Mostrar hilos resueltos ({{ resolvedCount }})</label
             >
             <p
                 v-if="!threads.length"
@@ -241,7 +240,7 @@ const restore = version => run(async () => {
                             ><strong class="font-semibold text-foreground-secondary">{{ item.author_name }}</strong
                             ><span v-if="item.is_guest"> (invitado)</span> · {{ when(item.created_at) }}</p
                         >
-                        <p class="whitespace-pre-wrap break-words text-sm text-foreground">{{ item.body }}</p>
+                        <p class="whitespace-pre-wrap wrap-break-word text-sm text-foreground">{{ item.body }}</p>
                         <button
                             v-if="item.can_delete"
                             type="button"

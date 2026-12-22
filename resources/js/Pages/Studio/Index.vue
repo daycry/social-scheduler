@@ -171,7 +171,7 @@ const sharedDate = createZonedDateFormatter({ day: 'numeric', month: 'short' });
                     <li v-for="item in shared" :key="item.id">
                         <Link
                             :href="route('studio.designs.edit', item.id)"
-                            class="block rounded-2xl border border-border bg-surface p-4 hover:border-accent-border focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+                            class="block rounded-2xl border border-border bg-surface p-4 hover:border-accent-border focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-focus"
                         >
                             <span class="block truncate text-sm font-semibold">{{ item.name }}</span>
                             <span class="mt-1 block text-xs text-foreground-muted"
@@ -214,14 +214,14 @@ const sharedDate = createZonedDateFormatter({ day: 'numeric', month: 'short' });
                             v-for="preset in presets"
                             :key="preset.key"
                             type="button"
-                            class="group flex items-center gap-3 rounded-2xl border border-border bg-surface p-4 text-left transition hover:-translate-y-0.5 hover:border-accent-border hover:shadow-sm"
+                            class="group flex items-center gap-3 rounded-2xl border border-border bg-surface p-4 text-left transition hover:-translate-y-0.5 hover:border-accent-border hover:shadow-xs"
                             :disabled="busy || !!createdDesign"
                             @click="width = preset.w; height = preset.h; createOpen = true"
                         >
                             <span
                                 class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-canvas group-hover:bg-accent-soft"
                                 ><span
-                                    class="block max-h-8 max-w-8 rounded border-2 border-accent-fill bg-accent-marker"
+                                    class="block max-h-8 max-w-8 rounded-sm border-2 border-accent-fill bg-accent-marker"
                                     :style="{ width: preset.w >= preset.h ? '28px' : `${28 * preset.w / preset.h}px`, height: preset.h >= preset.w ? '28px' : `${28 * preset.h / preset.w}px` }"
                             /></span>
                             <span
@@ -271,7 +271,7 @@ const sharedDate = createZonedDateFormatter({ day: 'numeric', month: 'short' });
                         ><select
                             id="studio-folder-filter"
                             v-model="selectedFolder"
-                            class="rounded-full border-border py-2 pl-3 pr-8 text-xs"
+                            class="rounded-full border-border focus:border-focus py-2 pl-3 pr-8 text-xs"
                             @change="filter()"
                             ><option value="">Todas las carpetas</option
                             ><option

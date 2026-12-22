@@ -146,7 +146,7 @@ const summary = (v) =>
                     <template v-else>
                         <button
                             type="button"
-                            class="block w-full rounded px-2 py-1 text-start hover:bg-surface-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                            class="block w-full rounded-sm px-2 py-1 text-start hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
                             :aria-current="activeView === v.id ? 'true' : undefined"
                             data-testid="view-apply"
                             @click="apply(v)"
@@ -192,7 +192,7 @@ const summary = (v) =>
             </ul>
 
             <form class="mt-2 space-y-1 border-t border-border-subtle pt-2" @submit.prevent="save">
-                <div data-testid="view-save-error" class="space-y-1">
+                <div data-testid="view-save-error" class="flex flex-col gap-1">
                     <FormField :error="form.errors.name" v-slot="{ control }">
                         <label class="block">
                             <span class="text-xs font-medium text-foreground-secondary"

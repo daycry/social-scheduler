@@ -361,7 +361,7 @@ function patchPerspective(axis, value) {
                     <label class="flex items-center justify-between gap-2 font-medium"
                         >Color de relleno<input
                             type="color"
-                            class="h-8 w-10 rounded border border-border p-0.5"
+                            class="h-8 w-10 rounded-sm border border-border p-0.5"
                             :value="solid.slice(0,7)"
                             @input="patch('fill', $event.target.value)"
                     /></label>

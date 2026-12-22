@@ -130,7 +130,7 @@ const pick = (gif) => emit('pick', { id: gif.id, title: gif.title, mp4: gif.mp4 
                 <li v-for="gif in results" :key="gif.id">
                     <button
                         type="button"
-                        class="block w-full overflow-hidden rounded border border-border bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                        class="block w-full overflow-hidden rounded-sm border border-border bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                         :aria-label="`Elegir el GIF ${gif.title || gif.id}`"
                         data-testid="gif-result"
                         @click="pick(gif)"

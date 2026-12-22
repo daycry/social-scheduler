@@ -158,6 +158,16 @@ onBeforeUnmount(() => {
         />
         <div class="min-w-0" :class="studio ? 'space-y-3' : 'grid gap-4 md:grid-cols-[12rem_minmax(0,1fr)]'">
             <div v-if="!readUrl" class="min-w-0 space-y-3">
+                <input
+                    ref="input"
+                    type="file"
+                    multiple
+                    tabindex="-1"
+                    class="sr-only"
+                    :aria-label="studio ? 'Subir recursos de marca' : 'Subir archivos a la carpeta'"
+                    :accept="resourceTypes.filter((mime) => kinds.includes(mime.split('/')[0])).join(',')"
+                    @change="upload"
+                />
                 <ul
                     ref="tree"
                     role="tree"
@@ -178,20 +188,10 @@ onBeforeUnmount(() => {
                     />
                 </ul>
                 <button type="button" class="btn-secondary w-full min-w-0" @click="input.click()"
-                    ><Icon name="upload" class="h-4 w-4 shrink-0" /><span class="min-w-0 break-words"
+                    ><Icon name="upload" class="h-4 w-4 shrink-0" /><span class="min-w-0 wrap-break-word"
                         >Subir a {{ folderName(selected) }}</span
                     ></button
                 >
-                <input
-                    ref="input"
-                    type="file"
-                    multiple
-                    tabindex="-1"
-                    class="sr-only"
-                    :aria-label="studio ? 'Subir recursos de marca' : 'Subir archivos a la carpeta'"
-                    :accept="resourceTypes.filter((mime) => kinds.includes(mime.split('/')[0])).join(',')"
-                    @change="upload"
-                />
             </div>
             <div class="min-w-0 space-y-3">
                 <ResourceUploadRows v-if="!readUrl" :rows="rows" :queue="queue" :folder-name="folderName" />
@@ -228,10 +228,14 @@ onBeforeUnmount(() => {
                                 >{{ chosen.findIndex((item) => item.id === asset.id) + 1 }}</span
                             >
                             <MediaThumbnail :asset="asset" resource square class="w-full" />
-                            <span class="line-clamp-2 break-words text-sm" :title="asset.name">{{ asset.name }}</span>
+                            <span
+                                class="line-clamp-2 wrap-break-word text-sm"
+                                :title="asset.name"
+                                >{{ asset.name }}</span
+                            >
                             <span
                                 v-if="!readUrl && 'folder_id' in asset"
-                                class="block break-words text-xs text-foreground-muted"
+                                class="block wrap-break-word text-xs text-foreground-muted"
                                 >{{
                                 path(asset.folder_id ?? 'root')
                                 }}</span

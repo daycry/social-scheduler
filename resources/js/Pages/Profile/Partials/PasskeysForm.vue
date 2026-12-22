@@ -181,7 +181,7 @@ onMounted(() => {
                         class="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
                     >
                         <div class="min-w-0">
-                            <p class="break-words font-medium text-foreground-strong">{{ passkey.name }}</p>
+                            <p class="wrap-break-word font-medium text-foreground-strong">{{ passkey.name }}</p>
                             <p class="text-sm text-foreground-muted">
                                 Añadida el {{ formatDate(passkey.created_at) }} ·
                                 <template v-if="passkey.last_used_at"

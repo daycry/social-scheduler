@@ -33,7 +33,7 @@ const actions = ref(null);
             @click="emit('toggle', $event)"
         >
             <span
-                class="grid h-6 w-6 place-items-center rounded border-2 shadow-sm"
+                class="grid h-6 w-6 place-items-center rounded-sm border-2 shadow-xs"
                 :class="selected ? 'border-accent bg-accent-fill text-on-accent' : 'border-control-border bg-surface text-transparent'"
                 ><Icon name="check" class="h-4 w-4"
             /></span>
@@ -43,7 +43,7 @@ const actions = ref(null);
             <div class="min-w-0 flex-1">
                 <button
                     type="button"
-                    class="line-clamp-2 min-h-6 max-w-full break-words text-left text-sm font-medium text-foreground-strong hover:underline"
+                    class="line-clamp-2 min-h-6 max-w-full wrap-break-word text-left text-sm font-medium text-foreground-strong hover:underline"
                     :title="asset.name"
                     @click="emit('open', $event)"
                     >{{ asset.name }}</button
@@ -53,7 +53,7 @@ const actions = ref(null);
                     }}<template v-if="asset.duration != null"> · {{ formatDuration(asset.duration) }}</template> ·
                     {{ formatBytes(asset.size) }}</p
                 >
-                <p v-if="location" class="break-words text-xs text-foreground-muted">{{ location }}</p>
+                <p v-if="location" class="wrap-break-word text-xs text-foreground-muted">{{ location }}</p>
             </div>
             <!-- En pantallas estrechas las mismas acciones están en el detalle, que se abre con el nombre. -->
             <Dropdown data-actions class="hidden shrink-0 sm:block">

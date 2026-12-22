@@ -66,10 +66,10 @@ const range = computed(() => {
                     :style="{ backgroundColor: campaign.color }"
                     aria-hidden="true"
                 ></span>
-                <h1 class="min-w-0 break-words text-xl font-bold text-foreground-strong">{{ campaign.name }}</h1>
+                <h1 class="min-w-0 wrap-break-word text-xl font-bold text-foreground-strong">{{ campaign.name }}</h1>
                 <span
                     v-if="campaign.archived"
-                    class="rounded bg-surface-pressed px-1.5 py-0.5 text-xs font-medium text-foreground-secondary"
+                    class="rounded-sm bg-surface-pressed px-1.5 py-0.5 text-xs font-medium text-foreground-secondary"
                     >Archivada</span
                 >
                 <span class="text-sm text-foreground-muted">{{ brand?.name }} · {{ range }}</span>
@@ -185,7 +185,7 @@ const range = computed(() => {
                     :aria-label="c.label"
                     data-testid="campaign-channel"
                 >
-                    <h2 class="break-words text-base font-semibold text-foreground-strong">{{ c.label }}</h2>
+                    <h2 class="wrap-break-word text-base font-semibold text-foreground-strong">{{ c.label }}</h2>
                     <MetricsNotice :network="c.network" />
                     <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
                         <div v-for="m in channelCards(c)" :key="m.key">
@@ -209,7 +209,7 @@ const range = computed(() => {
                     <h2 id="camp-posts" class="text-sm font-medium text-foreground-secondary">Publicaciones</h2>
                     <p
                         v-if="summary.posts_truncated"
-                        class="mt-2 rounded border border-warning-border bg-warning-soft p-2 text-xs text-warning-ink"
+                        class="mt-2 rounded-sm border border-warning-border bg-warning-soft p-2 text-xs text-warning-ink"
                         data-testid="campaign-posts-truncated"
                     >
                         Se muestran las {{ summary.posts_limit }} publicaciones más recientes de
@@ -220,7 +220,7 @@ const range = computed(() => {
                             <div class="flex flex-wrap items-baseline justify-between gap-2">
                                 <Link
                                     :href="route('posts.edit', p.id)"
-                                    class="min-w-0 break-words font-medium text-accent-strong underline"
+                                    class="min-w-0 wrap-break-word font-medium text-accent-strong underline"
                                     >{{ p.text || 'Sin texto' }}</Link
                                 >
                                 <span class="text-xs text-foreground-muted"

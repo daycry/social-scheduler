@@ -33,7 +33,9 @@ const running = computed(() => props.rows.length - finished.value - failed.value
         </div>
         <ul v-if="!folded" aria-label="Subidas" class="mt-2 max-h-60 divide-y divide-control-border overflow-y-auto">
             <li v-for="(row, i) in rows" :key="i" class="flex flex-wrap items-center gap-2 py-2">
-                <span class="min-w-0 flex-1 break-words">{{ row.file.name }} · {{ folderName(row.destination) }}</span>
+                <span class="min-w-0 flex-1 wrap-break-word"
+                    >{{ row.file.name }} · {{ folderName(row.destination) }}</span
+                >
                 <span>{{ labels[row.state] }}</span>
                 <progress
                     v-if="row.state === 'subiendo'"
@@ -56,7 +58,7 @@ const running = computed(() => props.rows.length - finished.value - failed.value
                     @click="queue.retry(row)"
                     >Reintentar</button
                 >
-                <span v-if="row.error" class="w-full break-words text-danger">{{ row.error }}</span>
+                <span v-if="row.error" class="w-full wrap-break-word text-danger">{{ row.error }}</span>
             </li>
         </ul>
     </section>

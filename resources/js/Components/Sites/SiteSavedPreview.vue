@@ -24,12 +24,12 @@ const { size, previewSrc, sizes } = useSitePreview(() => props.site, () => props
         <p class="text-xs text-foreground-muted"
             >Muestra el último borrador guardado con el mismo render del sitio publicado.</p
         >
-        <div class="overflow-hidden rounded border border-control-border bg-canvas">
+        <div class="overflow-hidden rounded-sm border border-control-border bg-canvas">
             <iframe
                 :key="previewSrc"
                 :src="previewSrc"
                 title="Vista previa del sitio"
-                class="mx-auto block h-[28rem] max-w-full border-0 bg-white"
+                class="mx-auto block h-112 max-w-full border-0 bg-white"
                 :style="{ width: sizes[size][1] }"
                 :data-size="size"
                 data-testid="preview-frame"

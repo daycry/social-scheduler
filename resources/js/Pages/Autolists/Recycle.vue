@@ -98,7 +98,7 @@ const send = (name, p) => {
                         >
                             <div class="flex flex-wrap items-start justify-between gap-3">
                                 <div class="min-w-0 flex-1">
-                                    <p class="break-words text-sm font-medium text-foreground-strong">
+                                    <p class="wrap-break-word text-sm font-medium text-foreground-strong">
                                         {{ p.text || '(solo archivos)' }}
                                     </p>
                                     <p class="mt-1 text-xs text-foreground-subtle">
@@ -156,7 +156,7 @@ const send = (name, p) => {
                             >
                                 <li v-for="t in p.targets" :key="t.id" class="flex items-center gap-1">
                                     <NetworkIcon :network="t.network" size="sm" />
-                                    <span class="break-words"
+                                    <span class="wrap-break-word"
                                         >{{ t.account ?? t.network }} ·
                                         {{ percent(t.engagement_rate)
                                         }}{{ t.counted ? '' : ' (aparte, no suma)' }}</span

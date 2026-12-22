@@ -19,7 +19,7 @@ defineProps({
 <template>
     <div class="space-y-6" data-testid="feature-empty">
         <section
-            class="card flex flex-col items-start gap-5 overflow-hidden bg-gradient-to-br from-surface to-accent-soft p-6 sm:flex-row sm:items-center sm:p-8"
+            class="card flex flex-col items-start gap-5 overflow-hidden bg-linear-to-br from-surface to-accent-soft p-6 sm:flex-row sm:items-center sm:p-8"
         >
             <NetworkIcon v-if="network" :network="network" size="lg" />
             <div class="min-w-0 flex-1">
@@ -36,7 +36,7 @@ defineProps({
                         <span
                             v-for="h in [30, 45, 38, 60, 52, 78, 90]"
                             :key="h"
-                            class="flex-1 rounded-t bg-gradient-to-t from-chrome-decoration to-chrome-teal"
+                            class="flex-1 rounded-t bg-linear-to-t from-chrome-decoration to-chrome-teal"
                             :style="{ height: h + '%' }"
                         ></span>
                     </template>
@@ -45,7 +45,7 @@ defineProps({
                             <span
                                 v-for="i in 8"
                                 :key="i"
-                                class="rounded"
+                                class="rounded-sm"
                                 :class="[2, 5, 6].includes(i) ? 'bg-chrome-active' : 'bg-surface-pressed'"
                             ></span>
                         </div>
@@ -60,16 +60,16 @@ defineProps({
                     <template v-else-if="c.kind === 'link'">
                         <div class="flex h-full w-full items-center justify-center gap-2">
                             <span class="h-8 w-8 rounded-full bg-accent-marker"></span>
-                            <span class="h-1.5 w-8 rounded bg-surface-pressed"></span>
+                            <span class="h-1.5 w-8 rounded-sm bg-surface-pressed"></span>
                             <span class="h-8 w-8 rounded-lg bg-chrome-teal"></span>
                         </div>
                     </template>
                     <template v-else>
                         <div class="flex h-full w-full flex-col justify-center gap-2">
-                            <span class="h-2 w-2/3 rounded bg-surface-pressed"></span>
-                            <span class="h-2 w-full rounded bg-surface-pressed"></span>
-                            <span class="h-2 w-5/6 rounded bg-surface-pressed"></span>
-                            <span class="h-2 w-1/3 rounded bg-chrome-teal"></span>
+                            <span class="h-2 w-2/3 rounded-sm bg-surface-pressed"></span>
+                            <span class="h-2 w-full rounded-sm bg-surface-pressed"></span>
+                            <span class="h-2 w-5/6 rounded-sm bg-surface-pressed"></span>
+                            <span class="h-2 w-1/3 rounded-sm bg-chrome-teal"></span>
                         </div>
                     </template>
                 </div>

@@ -263,7 +263,7 @@ async function revoke(device) {
                     class="card flex flex-wrap items-start justify-between gap-4 p-4"
                 >
                     <div class="min-w-0"
-                        ><h3 class="break-words font-semibold text-foreground-strong"
+                        ><h3 class="wrap-break-word font-semibold text-foreground-strong"
                             >{{ device.device_name
                             }}<span v-if="device.current" class="text-sm font-normal"> · Este navegador</span></h3
                         >

@@ -19,7 +19,7 @@ const empty = computed(() => props.names.filter((name) => !values.value[name]));
                       : `Quedan ${empty.length} campos sin rellenar. Su texto quedará en blanco en el diseño.`
             }}</p>
         </div>
-        <label v-for="name in names" :key="name" class="block break-words text-sm font-medium">
+        <label v-for="name in names" :key="name" class="block wrap-break-word text-sm font-medium">
             <span class="flex flex-wrap items-baseline justify-between gap-2"
                 ><span>Campo {{ name }}</span
                 ><span v-if="empty.includes(name)" class="text-xs font-normal text-warning-ink"

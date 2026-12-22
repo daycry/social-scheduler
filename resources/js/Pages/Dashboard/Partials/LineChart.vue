@@ -87,7 +87,7 @@ const hoverRows = computed(() => {
     <div>
         <div
             v-if="!hasData"
-            class="flex items-center justify-center rounded border border-dashed border-control-border bg-canvas text-sm text-foreground-subtle"
+            class="flex items-center justify-center rounded-sm border border-dashed border-control-border bg-canvas text-sm text-foreground-subtle"
             :style="{ height: `${height}px` }"
         >
             {{ UNAVAILABLE }} en este periodo
@@ -130,7 +130,7 @@ const hoverRows = computed(() => {
                         :key="i"
                         :points="seg.map((pt) => pt.join(',')).join(' ')"
                         fill="none"
-                        class="stroke-[color:var(--chart-series)]"
+                        class="stroke-(--chart-series)"
                         stroke-width="2"
                         stroke-linejoin="round"
                     />
@@ -140,7 +140,7 @@ const hoverRows = computed(() => {
                         :cx="seg[0][0]"
                         :cy="seg[0][1]"
                         r="3"
-                        class="fill-[color:var(--chart-series)]"
+                        class="fill-(--chart-series)"
                     />
                 </g>
                 <line
@@ -155,12 +155,12 @@ const hoverRows = computed(() => {
             </svg>
             <div
                 v-if="hover !== null"
-                class="pointer-events-none absolute right-2 top-1 rounded border border-border bg-surface-raised px-2 py-1 text-xs shadow"
+                class="pointer-events-none absolute right-2 top-1 rounded-sm border border-border bg-surface-raised px-2 py-1 text-xs shadow-sm"
             >
                 <div class="font-medium text-foreground-secondary">{{ dates[hover] }}</div>
                 <div v-for="r in hoverRows" :key="r.name" class="flex items-center gap-1">
                     <span
-                        class="chart-series inline-block h-2 w-2 rounded-full bg-[color:var(--chart-series)]"
+                        class="chart-series inline-block h-2 w-2 rounded-full bg-(--chart-series)"
                         :style="{ '--series-color': r.color }"
                     ></span>
                     <span class="text-foreground-muted">{{ r.name }}:</span>
@@ -173,7 +173,7 @@ const hoverRows = computed(() => {
             <div v-if="series.length > 1" class="mt-1 flex flex-wrap gap-3 text-xs text-foreground-muted">
                 <span v-for="s in series" :key="s.name" class="flex items-center gap-1">
                     <span
-                        class="chart-series inline-block h-2 w-2 rounded-full bg-[color:var(--chart-series)]"
+                        class="chart-series inline-block h-2 w-2 rounded-full bg-(--chart-series)"
                         :style="{ '--series-color': s.color }"
                     ></span
                     >{{ s.name }}

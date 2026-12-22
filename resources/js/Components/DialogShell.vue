@@ -24,7 +24,7 @@ const widths = { sm: 'max-w-md', md: 'max-w-lg', lg: 'max-w-3xl', xl: 'max-w-4xl
 const frame = computed(() =>
     props.side
         ? 'm-0 ml-auto h-dvh max-h-dvh w-full max-w-full sm:max-w-lg'
-        : `m-auto w-[calc(100vw_-_2rem)] rounded-xl ${widths[props.size]}`,
+        : `m-auto w-[calc(100vw-2rem)] rounded-xl ${widths[props.size]}`,
 );
 </script>
 
@@ -37,13 +37,13 @@ const frame = computed(() =>
         :class="frame"
         @close="emit('close')"
     >
-        <div class="flex flex-col" :class="side ? 'h-full' : 'max-h-[calc(100dvh_-_3rem)]'">
+        <div class="flex flex-col" :class="side ? 'h-full' : 'max-h-[calc(100dvh-3rem)]'">
             <header class="flex shrink-0 items-start justify-between gap-3 px-4 pb-3 pt-4 sm:px-6 sm:pt-6">
                 <div class="min-w-0">
                     <p v-if="eyebrow" class="truncate text-sm font-medium text-foreground-muted">{{ eyebrow }}</p>
                     <h2
                         ref="heading"
-                        class="break-words text-lg font-semibold text-foreground-strong"
+                        class="wrap-break-word text-lg font-semibold text-foreground-strong"
                         :tabindex="focusTitle ? -1 : undefined"
                         :data-dialog-initial-focus="focusTitle || undefined"
                         >{{ title }}</h2

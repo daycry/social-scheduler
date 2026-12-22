@@ -152,6 +152,20 @@ test('publicar dos tarjetas seguidas no vuelve a ofrecer la primera, que el serv
     assert.equal(sending(view), 1);
 });
 
+test('el rechazo de una tarjeta no libera otra que sigue enviándose', async t => {
+    const answers = [Promise.withResolvers(), Promise.withResolvers()];
+    let calls = 0;
+    const view = await open(t, 'list', [post(1), post(2)], { respond: () => answers[calls++].promise });
+    await publish(view, 'Publicar ahora «Publicación número 1» (2026-12-11 10:00)');
+    await publish(view, 'Publicar ahora «Publicación número 2» (2026-12-12 10:00)');
+    assert.equal(sending(view), 2);
+    answers[1].resolve({ props: { flash: { success: null, error: 'La publicación 2 no se puede publicar.' } } });
+    await settle();
+    assert.equal(view.button('Publicar ahora «Publicación número 1» (2026-12-11 10:00)'), undefined, 'la primera puede estar publicándose');
+    assert.ok(view.button('Publicar ahora «Publicación número 2» (2026-12-12 10:00)'));
+    assert.equal(sending(view), 1);
+});
+
 test('Escape cierra el menú de vistas aunque el foco se haya perdido, pero no con un diálogo encima', async t => {
     const view = await open(t, 'list', [post(1)], { views: [{ id: 'v1', name: 'Fallos', filters: { view: 'list' }, is_default: false }] });
     const menu = () => view.find('[data-testid="views-menu"]');

@@ -11,7 +11,7 @@ function compose(page) {
 
     const detail = page('Detalles');
     detail.text('Titular', 'De\ncerca', [86, 76, 524, 194], { ...display, lineHeight: 0.86, charSpacing: -20 });
-    detail.text('Apoyo', 'Dos detalles de\nla misma pieza.', [610, 372, 380, 46], {
+    detail.text('Apoyo', 'Dos detalles de\nla misma pieza.', [604, 372, 380, 46], {
         textAlign: 'right',
         lineHeight: 1.12,
     });

@@ -33,8 +33,9 @@ export function planItemErrors(errors) {
  */
 export async function focusFirstFormError(form) {
     await nextTick();
-    const first = [...(/** @type {NodeListOf<HTMLElement> | undefined} */ (form?.querySelectorAll('[aria-invalid="true"], [data-error-target="true"]')) ?? [])]
-        .find(control => control.getClientRects().length > 0 && !control.matches(':disabled'));
+    /** @type {NodeListOf<HTMLElement> | undefined} */
+    const invalid = form?.querySelectorAll('[aria-invalid="true"], [data-error-target="true"]');
+    const first = [...(invalid ?? [])].find(control => control.getClientRects().length > 0 && !control.matches(':disabled'));
     first?.focus();
 }
 

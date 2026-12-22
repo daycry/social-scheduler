@@ -55,7 +55,7 @@ class ManualPublishService
             $labels = PostTarget::withoutUserScope()->whereIn('id', $targetIds)->get()->map(fn (PostTarget $t) => $t->network->label())->unique()->implode(', ');
             $owner->notify(new PostWorkflowActivity(
                 'manual_due', $post->uuid, $brand?->uuid, (string) $brand?->name,
-                'Toca publicar a mano en '.$labels.' la publicacion de «'.$brand?->name.'». Abre el aviso para copiar el texto y descargar la media.',
+                'Toca publicar a mano en '.$labels.' la publicación de «'.$brand?->name.'». Abre el aviso para copiar el texto y descargar la media.',
                 (string) $post->text,
             ));
         }
@@ -103,10 +103,11 @@ class ManualPublishService
             try {
                 $owner->notify(new ManualPublishReminder(
                     $post->id, $brand?->id, (string) $brand?->name,
-                    'Recuerda: el '.($when ?? 'la hora prevista').' toca publicar a mano en '.$labels.' la publicacion de «'.$brand?->name.'». Abre el aviso para tener el texto y la media a mano.',
+                    'Recuerda: el '.($when ?? 'la hora prevista').' toca publicar a mano en '.$labels.' la publicación de «'.$brand?->name.'». Abre el aviso para tener el texto y la media a mano.',
                     (string) $post->text,
                 ));
             } catch (Throwable $e) {
+                report($e);
                 Log::error('manual_publish.reminder_failed', ['post_id' => $post->id, 'exception' => $e::class]);
             }
         }
@@ -153,7 +154,8 @@ class ManualPublishService
     }
 
     /**
-     * El usuario confirma que ya publico a mano. Idempotente: un destino ya publicado se devuelve tal cual. `url` es opcional y debe ser https.
+     * El usuario confirma que un destino ya esta en la red: uno manual que publico a mano, o uno fallido cuyo envio no se pudo comprobar.
+     * Idempotente: un destino ya publicado se devuelve tal cual. `url` es opcional y debe ser https.
      */
     public function markPublished(User $actor, Post $post, PostTarget $target, mixed $url = null): PostTarget
     {
@@ -170,17 +172,22 @@ class ManualPublishService
 
         return DB::transaction(function () use ($post, $target, $url): PostTarget {
             $locked = PostTarget::withoutUserScope()->lockForUpdate()->findOrFail($target->id);
-            if (! $locked->manual) {
-                throw new PostValidationException(['target' => ['Este destino no es de publicacion manual.']]);
-            }
             if ($locked->status === PostStatus::Published) {
                 return $locked; // idempotente
+            }
+            if ($locked->mayBePublished()) {
+                $note = 'Confirmaste que ya estaba publicada en la red.'.(trim((string) $locked->first_comment) !== '' ? ' El primer comentario no se ha enviado: publícalo tú.' : '');
+
+                return $this->posts->transition($locked, PostStatus::Published, ['external_url' => $url, 'progress' => null, 'status_note' => $note]);
+            }
+            if (! $locked->manual) {
+                throw new PostValidationException(['target' => ['Este destino no es de publicación manual ni tiene un envío por confirmar.']]);
             }
             if ($locked->status !== PostStatus::Scheduled) {
                 throw new PostValidationException(['target' => ['Solo se puede marcar como publicado un destino programado.']]);
             }
             if (! Post::withoutUserScope()->findOrFail($post->id)->isPublishable()) {
-                throw new PostValidationException(['approval' => ['La publicacion requiere aprobacion antes de publicarse.']]);
+                throw new PostValidationException(['approval' => ['La publicación requiere aprobación antes de publicarse.']]);
             }
 
             $this->posts->transition($locked, PostStatus::Publishing, ['attempts' => $locked->attempts + 1]);

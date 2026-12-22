@@ -70,7 +70,7 @@ class PostSeries extends Model
     {
         $found = $ids === [] ? [] : MediaAsset::ownedBy($this->user_id)->whereIn('id', $ids)->pluck('id')->all();
         if (count($found) !== count($ids)) {
-            throw new PostValidationException(['media' => ['Algun archivo de la serie no existe: '.implode(', ', array_diff($ids, $found)).'.']]);
+            throw new PostValidationException(['media' => ['Algún archivo de la serie no existe: '.implode(', ', array_diff($ids, $found)).'.']]);
         }
     }
 

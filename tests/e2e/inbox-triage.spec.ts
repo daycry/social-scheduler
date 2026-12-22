@@ -179,3 +179,30 @@ test('E2E-20c · lote (leer y cerrar) y respuestas guardadas', { tag: '@responsi
     await expect(page.getByTestId('saved-item')).toHaveCount(0);
     expect(w.errors, w.errors.join('\n')).toEqual([]);
 });
+
+test('E2E-20d · el foco vuelve al botón al terminar su acción y, si falla, al cerrar el aviso', { tag: '@responsive' }, async ({ page }) => {
+    await page.goto(`/inbox?brand_id=${brand.id}`);
+    await settle(page);
+    // Con la respuesta inmediata el navegador no llega a quitar el foco al botón deshabilitado.
+    let fail = false;
+    await page.route(/\/inbox\/[^/]+\/close$/, async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        if (fail) await route.fulfill({ status: 500, contentType: 'text/html', body: '<h1>Error</h1>' });
+        else await route.continue();
+    });
+    const comment = row(page, 'e2e comentario instagram');
+    const toggle = comment.getByTestId('toggle-close');
+    await toggle.focus();
+    await page.keyboard.press('Enter');
+    await expect(toggle).toBeDisabled();
+    await expect(comment.getByTestId('closed-badge')).toBeVisible();
+    await expect(toggle).toBeFocused();
+
+    fail = true;
+    await page.keyboard.press('Enter');
+    const failure = page.getByTestId('server-failure');
+    await expect(failure.getByRole('button', { name: 'Cerrar', exact: true })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(failure).toHaveCount(0);
+    await expect(toggle).toBeFocused();
+});

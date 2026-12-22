@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Notifications\AsyncJobDone;
 use App\Notifications\AsyncJobFailed;
 use App\Notifications\AsyncJobFailureSummary;
+use App\Notifications\AutolistGenerationFailed;
 use App\Notifications\ConnectionExpiring;
 use App\Notifications\FirstCommentFailed;
 use App\Notifications\GoalAlert;
@@ -37,6 +38,7 @@ final class NotificationPreferences
         'first_comment_failed' => ['Fallos del primer comentario', self::APP_PUSH, FirstCommentFailed::class],
         'media_missing' => ['Archivos de publicación que faltan', self::APP_PUSH, PostMediaMissing::class],
         'series_failed' => ['Fallos al generar series', self::APP_PUSH, SeriesGenerationFailed::class],
+        'autolist_failed' => ['Autolistas paradas o con franjas omitidas', self::APP_PUSH, AutolistGenerationFailed::class],
         'connection_expiring' => ['Conexiones a punto de caducar', self::ALL, ConnectionExpiring::class],
         'reconnect_required' => ['Cuentas que requieren reconexión', self::ALL, ReconnectRequired::class],
         'job_done' => ['Trabajos en segundo plano completados', self::APP_PUSH, AsyncJobDone::class],

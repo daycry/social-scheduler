@@ -112,7 +112,7 @@ class YouTubeComments implements CommentSource
         ]));
 
         if (! $response->successful()) {
-            if (in_array((string) ($response->json('error.errors.0.reason') ?? ''), ['commentsDisabled', 'videoNotFound'], true)) {
+            if (YouTubeErrors::commentsClosed($response)) {
                 throw self::commentsClosed();
             }
 
@@ -172,7 +172,7 @@ class YouTubeComments implements CommentSource
         }
 
         if ($more) {
-            throw new CommentSearchInconclusiveException('No se pudo comprobar si el comentario ya existe: el video tiene demasiados comentarios con ese texto. No se crea otro a ciegas: comprueba en la red si ya esta; si lo esta, pulsa «Ya esta publicado», y si no, «Publicar igualmente» (puede duplicarse si en realidad ya existe).', 'busqueda_inconclusa');
+            throw new CommentSearchInconclusiveException('No se pudo comprobar si el comentario ya existe: el video tiene demasiados comentarios con ese texto. No se crea otro a ciegas: comprueba en la red si ya está; si lo está, pulsa «Ya está publicado», y si no, «Publicar igualmente» (puede duplicarse si en realidad ya existe).', 'busqueda_inconclusa');
         }
 
         // 2) Red de seguridad: los 100 hilos mas recientes sin filtro.
@@ -250,7 +250,7 @@ class YouTubeComments implements CommentSource
         $response = $this->client->send($account, fn (PendingRequest $http) => $http->get(YouTubeClient::API.'/commentThreads', $query), false);
 
         if (! $response->successful()) {
-            if (in_array((string) ($response->json('error.errors.0.reason') ?? ''), ['commentsDisabled', 'videoNotFound'], true)) {
+            if (YouTubeErrors::commentsClosed($response)) {
                 throw self::commentsClosed();
             }
 
@@ -262,7 +262,7 @@ class YouTubeComments implements CommentSource
 
     private static function commentsClosed(): CommentNotAllowedException
     {
-        return new CommentNotAllowedException('YouTube no admite comentarios en este video (privado, con comentarios desactivados o «hecho para ninos»).', 'comentarios_cerrados');
+        return new CommentNotAllowedException('YouTube no admite comentarios en este video (privado, con comentarios desactivados o «hecho para niños»).', 'comentarios_cerrados');
     }
 
     /** @param array<string, mixed> $c */

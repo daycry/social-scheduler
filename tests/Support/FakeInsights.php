@@ -24,6 +24,9 @@ class FakeInsights implements InsightsReader
 
     public ?Throwable $error = null;
 
+    /** @var list<Throwable> Errores que se lanzan una sola vez, en orden, al leer la cuenta. */
+    public array $errors = [];
+
     public int $accountCalls = 0;
 
     public int $postCalls = 0;
@@ -38,8 +41,8 @@ class FakeInsights implements InsightsReader
         $this->accountCalls++;
         $this->days[] = $day->format('Y-m-d');
 
-        if ($this->error) {
-            throw $this->error;
+        if ($error = $this->error ?? array_shift($this->errors)) {
+            throw $error;
         }
 
         return $this->account;

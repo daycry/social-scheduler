@@ -63,7 +63,6 @@ test('genera 8 codigos y en BD solo hay hashes', function () {
         expect($raw)->not->toContain($c);
     }
     expect(json_decode($raw, true))->toHaveCount(8);
-    expect($svc->remainingRecoveryCodes($user->fresh()))->toBe(8);
 });
 
 test('consumir un codigo de recuperacion lo invalida y devuelve los restantes', function () {

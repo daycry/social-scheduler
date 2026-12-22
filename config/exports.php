@@ -14,9 +14,8 @@ return [
     // /tmp compartido; necesita espacio libre para el ZIP completo. `exports:prune` barre los restos.
     'tmp_dir' => env('EXPORTS_TMP_DIR', storage_path('app/exports-tmp')),
 
-    // Cola y conexión propias (config/queue.php, `retry_after` EXPORTS_QUEUE_RETRY_AFTER = 3700 s): un worker dedicado `queue:work exports --queue=exports`
+    // Conexión propia (config/queue.php, `retry_after` EXPORTS_QUEUE_RETRY_AFTER = 3700 s): un worker dedicado `queue:work exports --queue=exports`
     // con `--timeout` igual o mayor que `timeout` (ver docs/modulos/despliegue.md). La conexión `database` compartida no cambia.
-    'queue' => env('EXPORTS_QUEUE', 'exports'),
     'connection' => env('EXPORTS_QUEUE_CONNECTION', 'exports'),
 
     // Segundos máximos del job (manda sobre el `--timeout` del worker). El `retry_after` de la conexión `exports` es siempre mayor.

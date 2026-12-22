@@ -70,7 +70,7 @@ test('un pendiente o colgado sin external_id se cierra en fallido con motivo y n
     expect(app(PublishRecovery::class)->run()['comments'])->toBe(0);
 
     $t = $t->fresh();
-    expect($t->first_comment_status)->toBe(FirstCommentStatus::Failed)->and($t->first_comment_error)->toContain('identificador de la publicacion')
+    expect($t->first_comment_status)->toBe(FirstCommentStatus::Failed)->and($t->first_comment_error)->toContain('identificador de la publicación')
         ->and($this->net->commentCalls)->toBe(0)->and($this->net->findCommentCalls)->toBe(0);
     Notification::assertSentToTimes($this->user, FirstCommentFailed::class, 1);
     expect(app(PublishRecovery::class)->run()['comments'])->toBe(0);

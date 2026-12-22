@@ -5,9 +5,9 @@ use App\Models\Brand;
 use App\Models\MediaAsset;
 use App\Models\SocialAccount;
 use App\Models\User;
+use App\Support\DailyQuota;
 use App\Support\TargetMedia;
 use Illuminate\Http\Client\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
@@ -16,7 +16,6 @@ use Illuminate\Testing\TestResponse;
 // La IA va siempre simulada con Http::fake; nada llega a la red.
 
 beforeEach(function () {
-    Cache::flush();
     Http::preventStrayRequests();
     Storage::fake('local');
     config(['social.ai' => ['enabled' => true, 'api_key' => 'sk-ant-TEST', 'model' => 'claude-sonnet-5-5', 'max_tokens' => 600, 'timeout' => 30, 'daily_limit' => 20, 'global_daily_limit' => 0, 'vision' => true]]);
@@ -260,7 +259,7 @@ test('una respuesta inválida gasta el cupo del usuario y el global, porque la l
     Http::fake(['api.anthropic.com/*' => Http::response(claudeText('no es json'))]);
 
     adapt()->assertStatus(422)->assertJsonPath('remaining', 19);
-    expect((int) Cache::get('ai:global:'.now('UTC')->toDateString()))->toBe(1);
+    expect(DailyQuota::used('ai:global', now('UTC')->toDateString()))->toBe(1);
 });
 
 test('el presupuesto de salida crece con la entrada y las redes y respeta el tope de la config', function () {

@@ -34,15 +34,15 @@ class GenerateReport extends SchedulerTool
         return [
             ...$this->brandSchema($schema, 'Marca del informe (obligatoria)'),
             'format' => $schema->string()->enum(Report::FORMATS)->description('pdf o csv')->required(),
-            'from' => $schema->string()->description('Inicio YYYY-MM-DD (por defecto, 30 dias hasta ayer)'),
+            'from' => $schema->string()->description('Inicio YYYY-MM-DD (por defecto, 30 días hasta ayer)'),
             'to' => $schema->string()->description('Fin YYYY-MM-DD'),
             'compare' => $schema->string()->enum(Period::COMPARE_MODES)->description('none (por defecto), previous o year'),
             'template_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la plantilla. Plantilla de informe de ESA marca: usa sus bloques en el PDF (excluyente con blocks)'),
             'blocks' => $schema->array()->items($schema->object([
                 'type' => $schema->string()->enum(ReportBlocks::TYPES)->required(),
-                'title' => $schema->string()->description('Titulo opcional (80 caracteres)'),
+                'title' => $schema->string()->description('Título opcional (80 caracteres)'),
                 'text' => $schema->string()->description('Solo type=text: nota (2000 caracteres, texto plano)'),
-            ]))->description('Bloques ordenados del PDF (maximo '.ReportBlocks::MAX_BLOCKS.')'),
+            ]))->description('Bloques ordenados del PDF (máximo '.ReportBlocks::MAX_BLOCKS.')'),
         ];
     }
 

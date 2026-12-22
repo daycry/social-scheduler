@@ -88,6 +88,13 @@ test('T-18 · Conexiones: LinkedIn y Pinterest se conectan con el proveedor simu
         expect(html).not.toContain('t43-fake-access');
         await expectNoOverflow(page);
         await axeSeriousCritical(page, 'Conexiones con LinkedIn y Pinterest');
+        // Un usuario largo y sin espacios parte línea en su tarjeta.
+        artisan(
+            String.raw`$b = App\Models\Brand::withoutUserScope()->where('uuid', '${brand.id}')->firstOrFail(); App\Models\SocialAccount::withoutUserScope()->where('brand_id', $b->id)->where('network', 'linkedin')->update(['username' => str_repeat('usuariolargo', 5)]);`,
+        );
+        await page.reload();
+        await expect(page.locator('section[data-network="linkedin"]')).toContainText('usuariolargousuariolargo');
+        await expectNoOverflow(page);
         // El 409 es la redireccion de Inertia al proveedor (X-Inertia-Location), no un fallo.
         expect(
             w.errors.filter((e) => !/409/.test(e)),

@@ -17,6 +17,7 @@ use App\Models\PublishAttempt;
 use App\Models\SocialAccount;
 use App\Models\User;
 use App\Notifications\ReconnectRequired;
+use App\Services\ManualPublishService;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Support\Carbon;
@@ -314,4 +315,14 @@ test('Publishing: el despachador esta registrado en el scheduler cada minuto', f
     $event = collect(app(Schedule::class)->events())->first(fn ($e) => ($e->description ?? null) === 'dispatch-due-posts');
 
     expect($event)->not->toBeNull()->and($event->expression)->toBe('* * * * *');
+});
+
+test('Publishing: un destino manual no vence a las 24 h y se puede marcar como publicado días después (BE-01)', function () {
+    $manual = dueTarget(['scheduled_at' => now()->subHours(72)], ['manual' => true]);
+
+    tick();
+
+    expect($manual->fresh()->status)->toBe(PostStatus::Scheduled);
+    $done = app(ManualPublishService::class)->markPublished(User::query()->findOrFail($manual->user_id), $manual->post, $manual, 'https://example.com/p/1');
+    expect($done->status)->toBe(PostStatus::Published);
 });

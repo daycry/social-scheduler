@@ -47,7 +47,7 @@ final class BlueskyHosts
         $allowed = array_map('strtolower', (array) config('social.bluesky.allowed_hosts', []));
 
         if ($host === '' || ! in_array($host, $allowed, true)) {
-            throw new BlueskyException('El servidor de Bluesky configurado no esta permitido.', 'HostNotAllowed', 400);
+            throw new BlueskyException('El servidor de Bluesky configurado no está permitido.', 'HostNotAllowed', 400);
         }
 
         return $url;
@@ -59,7 +59,7 @@ final class BlueskyHosts
         $id = substr($did, strlen('did:web:'));
 
         if (! preg_match('/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i', $id)) {
-            throw new BlueskyException('Ese identificador de Bluesky no es valido.', 'InvalidDid', 400);
+            throw new BlueskyException('Ese identificador de Bluesky no es válido.', 'InvalidDid', 400);
         }
 
         return 'https://'.strtolower($id).'/.well-known/did.json';
@@ -67,6 +67,6 @@ final class BlueskyHosts
 
     private static function invalid(): BlueskyException
     {
-        return new BlueskyException('El servidor de esa cuenta de Bluesky no es valido.', 'PdsInvalid', 400);
+        return new BlueskyException('El servidor de esa cuenta de Bluesky no es válido.', 'PdsInvalid', 400);
     }
 }

@@ -44,7 +44,7 @@ class ListMedia extends SchedulerTool
             'status' => $schema->string()->enum(['listo', 'pendiente', 'invalido', 'todos'])->description('Estado a listar (por defecto listo). pendiente = importaciones en curso con su progreso; invalido = fallidas con su motivo'),
             'kind' => $schema->string()->enum(MediaListing::KINDS)->description('Con marca se incluyen imágenes, vídeos, audios y PDF. El selector solo ofrece imágenes y vídeos.'),
             'limit' => $schema->integer()->description('Cuantas devolver (1-100, por defecto 50)'),
-            'cursor' => $schema->string()->description('Cursor opaco: el next_cursor de la pagina anterior'),
+            'cursor' => $schema->string()->description('Cursor opaco: el next_cursor de la página anterior'),
         ];
     }
 

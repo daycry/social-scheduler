@@ -37,7 +37,7 @@ class AutolistItem extends Model
         $ids = array_values(array_unique(array_filter(array_map('intval', (array) $this->media))));
         $found = $ids === [] ? [] : MediaAsset::ownedBy($this->user_id)->whereIn('id', $ids)->pluck('id')->all();
         if (count($found) !== count($ids)) {
-            throw new PostValidationException(['media' => ['Algun archivo no existe: '.implode(', ', array_diff($ids, $found)).'.']]);
+            throw new PostValidationException(['media' => ['Algún archivo no existe: '.implode(', ', array_diff($ids, $found)).'.']]);
         }
         DB::transaction(function () use ($ids) {
             DB::table('autolist_item_media')->where('autolist_item_id', $this->id)->delete();
@@ -50,6 +50,16 @@ class AutolistItem extends Model
     public function autolist(): BelongsTo
     {
         return $this->belongsTo(Autolist::class)->withoutGlobalScope(UserScope::class);
+    }
+
+    /** Sin nada que publicar: su plantilla se borro, o no tiene texto ni media propios. */
+    public function isEmpty(): bool
+    {
+        if ($this->post_template_id !== null) {
+            return $this->template === null;
+        }
+
+        return trim((string) $this->text) === '' && (array) $this->media === [];
     }
 
     public function template(): BelongsTo

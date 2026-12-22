@@ -9,9 +9,10 @@ use App\Connectors\Data\RefreshResult;
 use App\Connectors\Exceptions\ConnectorException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Network;
+use App\Connectors\Support\OAuth2Tokens;
 use App\Models\SocialAccount;
-use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -99,7 +100,7 @@ class TikTokConnector implements OAuthConnector, RevokesAccessToken
         $openId = (string) ($user['open_id'] ?? $token['open_id'] ?? '');
 
         if ($openId === '') {
-            throw new ConnectorException('TikTok no devolvio el identificador de la cuenta.');
+            throw new ConnectorException('TikTok no devolvió el identificador de la cuenta.');
         }
 
         return [new ConnectionCandidate(
@@ -109,8 +110,8 @@ class TikTokConnector implements OAuthConnector, RevokesAccessToken
             username: $user['display_name'] ?? null,
             accessToken: $token['access_token'],
             refreshToken: $token['refresh_token'] ?? null,
-            tokenExpiresAt: $this->after($token['expires_in'] ?? null),
-            refreshExpiresAt: $this->after($token['refresh_expires_in'] ?? null),
+            tokenExpiresAt: OAuth2Tokens::expiresAt($token['expires_in'] ?? null),
+            refreshExpiresAt: OAuth2Tokens::expiresAt($token['refresh_expires_in'] ?? null),
             scopes: $scopes,
             meta: $this->creatorInfo($token['access_token']),
         )];
@@ -119,11 +120,11 @@ class TikTokConnector implements OAuthConnector, RevokesAccessToken
     public function refresh(SocialAccount $account): RefreshResult
     {
         if (! $account->refresh_token) {
-            throw new ReconnectRequiredException('La cuenta de TikTok no tiene token de renovacion: reconecta la cuenta.');
+            throw new ReconnectRequiredException('La cuenta de TikTok no tiene token de renovación: reconecta la cuenta.');
         }
 
         if ($account->refresh_expires_at && $account->refresh_expires_at->isPast()) {
-            throw new ReconnectRequiredException('El token de renovacion de TikTok (365 dias) ha caducado: reconecta la cuenta.');
+            throw new ReconnectRequiredException('El token de renovación de TikTok (365 días) ha caducado: reconecta la cuenta.');
         }
 
         $token = $this->token([
@@ -136,8 +137,8 @@ class TikTokConnector implements OAuthConnector, RevokesAccessToken
         return new RefreshResult(
             accessToken: $token['access_token'],
             refreshToken: $token['refresh_token'] ?? null,
-            tokenExpiresAt: $this->after($token['expires_in'] ?? null),
-            refreshExpiresAt: $this->after($token['refresh_expires_in'] ?? null),
+            tokenExpiresAt: OAuth2Tokens::expiresAt($token['expires_in'] ?? null) ?? $account->token_expires_at,
+            refreshExpiresAt: OAuth2Tokens::expiresAt($token['refresh_expires_in'] ?? null),
         );
     }
 
@@ -156,7 +157,7 @@ class TikTokConnector implements OAuthConnector, RevokesAccessToken
         if (! $response->successful() || ($code !== null && $code !== 'ok')) {
             Log::warning('tiktok.user_info_error', ['status' => $response->status(), 'code' => $code]);
 
-            throw new ConnectorException('TikTok rechazo la consulta del perfil ('.($code ?? $response->status()).'). Revisa el permiso user.info.basic.');
+            throw new ConnectorException('TikTok rechazó la consulta del perfil ('.($code ?? $response->status()).'). Revisa el permiso user.info.basic.');
         }
 
         return $response->json('data.user') ?? [];
@@ -193,45 +194,21 @@ class TikTokConnector implements OAuthConnector, RevokesAccessToken
     }
 
     /** @return array<string, mixed> */
-    private function token(array $form): array
+    private function token(#[\SensitiveParameter] array $form): array
     {
-        try {
-            $response = Http::timeout($this->timeout())->asForm()->acceptJson()
-                ->withHeaders(['Cache-Control' => 'no-cache'])
-                ->post(self::API.'/v2/oauth/token/', $form);
-        } catch (ConnectionException) {
-            throw new ConnectorException('No se pudo contactar con TikTok. Se reintentara mas tarde.');
-        }
+        return OAuth2Tokens::request(
+            Network::TikTok,
+            fn (PendingRequest $http) => $http->asForm()->withHeaders(['Cache-Control' => 'no-cache'])->post(self::API.'/v2/oauth/token/', $form),
+            function (Response $response, array $json): ConnectorException {
+                $error = (string) ($json['error'] ?? '');
 
-        return $this->parse($response);
-    }
-
-    /** @return array<string, mixed> */
-    private function parse(Response $response): array
-    {
-        $json = $response->json() ?? [];
-
-        if ($response->successful() && ! empty($json['access_token'])) {
-            return $json;
-        }
-
-        $error = (string) ($json['error'] ?? '');
-        Log::warning('tiktok.token_error', ['status' => $response->status(), 'error' => $error]);
-
-        if (in_array($error, ['invalid_grant', 'invalid_token', 'access_denied'], true)) {
-            throw new ReconnectRequiredException('TikTok rechazo la renovacion ('.$error.'): el acceso caduco o fue revocado. Reconecta la cuenta.');
-        }
-
-        if ($response->serverError()) {
-            throw new ConnectorException('TikTok no esta disponible temporalmente.');
-        }
-
-        throw new ConnectorException('TikTok devolvio un error al autorizar'.($error !== '' ? ' ('.$error.')' : '').'. Revisa las credenciales de la app y la URI de redireccion.');
-    }
-
-    private function after(mixed $seconds): ?CarbonImmutable
-    {
-        return is_numeric($seconds) ? CarbonImmutable::now()->addSeconds((int) $seconds) : null;
+                return match (true) {
+                    in_array($error, ['invalid_grant', 'invalid_token', 'access_denied'], true) => new ReconnectRequiredException('TikTok rechazó la renovación ('.$error.'): el acceso caducó o fue revocado. Reconecta la cuenta.'),
+                    $response->serverError() => new ConnectorException('TikTok no está disponible temporalmente.'),
+                    default => new ConnectorException('TikTok devolvió un error al autorizar'.($error !== '' ? ' ('.$error.')' : '').'. Revisa las credenciales de la app y la URI de redirección.'),
+                };
+            },
+        );
     }
 
     private function timeout(): int

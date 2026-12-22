@@ -27,7 +27,7 @@ En Windows, `composer dev` llama a `php artisan dev`, que ejecuta `concurrently`
 La cola es `database`, así que sin worker nada se publica. En local:
 
 ```bash
-php artisan queue:work database --queue=publish,poll,metrics,reports,media,studio,studio-render
+php artisan queue:work database --queue=publish,uploads,poll,notifications,background,metrics,reports,media,studio,studio-render
 php artisan schedule:work          # sustituye al cron de producción
 ```
 

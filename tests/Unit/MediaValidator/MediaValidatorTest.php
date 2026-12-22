@@ -71,32 +71,32 @@ test('MediaValidator: rechaza indicando el limite incumplido en los 13 tipos', f
         ->and(implode(' | ', $errors))->toContain($needle);
 })->with([
     'ig imagen png' => [ContentType::InstagramImage, fn () => [imgAsset(['mime' => 'image/png'])], 'x', 'solo admite JPEG'],
-    'ig imagen panoramica' => [ContentType::InstagramImage, fn () => [imgAsset(['width' => 3000, 'height' => 500])], 'x', 'proporcion'],
+    'ig imagen panoramica' => [ContentType::InstagramImage, fn () => [imgAsset(['width' => 3000, 'height' => 500])], 'x', 'proporción'],
     'ig carrusel 1 solo' => [ContentType::InstagramCarousel, fn () => [imgAsset()], 'x', 'necesita al menos 2 archivos'],
-    'ig carrusel 11' => [ContentType::InstagramCarousel, fn () => array_fill(0, 11, imgAsset()), 'x', 'como maximo 10 archivos'],
-    'ig reel largo (CA-05)' => [ContentType::InstagramReel, fn () => [vidAsset(['duration' => 1200])], 'x', 'dura 20 min y un reel de Instagram admite como maximo 15 min'],
+    'ig carrusel 11' => [ContentType::InstagramCarousel, fn () => array_fill(0, 11, imgAsset()), 'x', 'como máximo 10 archivos'],
+    'ig reel largo (CA-05)' => [ContentType::InstagramReel, fn () => [vidAsset(['duration' => 1200])], 'x', 'dura 20 min y un reel de Instagram admite como máximo 15 min'],
     'ig reel corto' => [ContentType::InstagramReel, fn () => [vidAsset(['duration' => 2])], 'x', 'al menos 3 s'],
     'ig reel imagen' => [ContentType::InstagramReel, fn () => [imgAsset()], 'x', 'solo admite video'],
-    'ig historia larga' => [ContentType::InstagramStory, fn () => [vidAsset(['duration' => 90])], 'x', 'como maximo 60 s'],
-    'ig historia 2 archivos' => [ContentType::InstagramStory, fn () => [imgAsset(), imgAsset()], 'x', 'como maximo 1 archivo'],
-    'fb texto vacio' => [ContentType::FacebookText, fn () => [], '   ', 'necesita texto'],
-    'fb texto con foto' => [ContentType::FacebookText, fn () => [imgAsset()], 'x', 'no admite imagenes ni videos'],
+    'ig historia larga' => [ContentType::InstagramStory, fn () => [vidAsset(['duration' => 90])], 'x', 'como máximo 60 s'],
+    'ig historia 2 archivos' => [ContentType::InstagramStory, fn () => [imgAsset(), imgAsset()], 'x', 'como máximo 1 archivo'],
+    'fb texto vacío' => [ContentType::FacebookText, fn () => [], '   ', 'necesita texto'],
+    'fb texto con foto' => [ContentType::FacebookText, fn () => [imgAsset()], 'x', 'no admite imágenes ni videos'],
     'fb foto sin media' => [ContentType::FacebookPhoto, fn () => [], 'x', 'necesita al menos un archivo'],
-    'fb video largo' => [ContentType::FacebookVideo, fn () => [vidAsset(['duration' => 1500])], 'x', 'como maximo 20 min'],
-    'fb reel horizontal' => [ContentType::FacebookReel, fn () => [vidAsset(['width' => 1920, 'height' => 1080])], 'x', 'proporcion'],
+    'fb video largo' => [ContentType::FacebookVideo, fn () => [vidAsset(['duration' => 1500])], 'x', 'como máximo 20 min'],
+    'fb reel horizontal' => [ContentType::FacebookReel, fn () => [vidAsset(['width' => 1920, 'height' => 1080])], 'x', 'proporción'],
     'fb fotos 1 sola' => [ContentType::FacebookPhotos, fn () => [imgAsset()], 'x', 'necesita al menos 2 archivos'],
-    'fb fotos 11' => [ContentType::FacebookPhotos, fn () => array_fill(0, 11, imgAsset()), 'x', 'como maximo 10 archivos'],
+    'fb fotos 11' => [ContentType::FacebookPhotos, fn () => array_fill(0, 11, imgAsset()), 'x', 'como máximo 10 archivos'],
     'fb fotos con video' => [ContentType::FacebookPhotos, fn () => [imgAsset(), vidAsset()], 'x', 'solo admite imagen'],
-    'fb historia 2 archivos' => [ContentType::FacebookStory, fn () => [imgAsset(), imgAsset()], 'x', 'como maximo 1 archivo'],
-    'fb historia larga' => [ContentType::FacebookStory, fn () => [vidAsset(['duration' => 90])], 'x', 'como maximo 60 s'],
+    'fb historia 2 archivos' => [ContentType::FacebookStory, fn () => [imgAsset(), imgAsset()], 'x', 'como máximo 1 archivo'],
+    'fb historia larga' => [ContentType::FacebookStory, fn () => [vidAsset(['duration' => 90])], 'x', 'como máximo 60 s'],
     'fb reel pocos fps' => [ContentType::FacebookReel, fn () => [vidAsset(['fps' => 15.0])], 'x', 'al menos 24 fps'],
-    'yt video corto sin texto grande' => [ContentType::YouTubeVideo, fn () => [vidAsset()], str_repeat('a', 5001), 'como maximo 5000'],
-    'yt short largo' => [ContentType::YouTubeShort, fn () => [vidAsset(['duration' => 200])], 'x', 'como maximo 3 min.'],
-    'yt short horizontal' => [ContentType::YouTubeShort, fn () => [vidAsset(['width' => 1920, 'height' => 1080])], 'x', 'proporcion'],
+    'yt video corto sin texto grande' => [ContentType::YouTubeVideo, fn () => [vidAsset()], str_repeat('a', 5001), 'como máximo 5000'],
+    'yt short largo' => [ContentType::YouTubeShort, fn () => [vidAsset(['duration' => 200])], 'x', 'como máximo 3 min.'],
+    'yt short horizontal' => [ContentType::YouTubeShort, fn () => [vidAsset(['width' => 1920, 'height' => 1080])], 'x', 'proporción'],
     'tiktok 22 fps' => [ContentType::TikTokVideo, fn () => [vidAsset(['fps' => 22.0])], 'x', 'va a 22 fps y un video de TikTok necesita al menos 23 fps'],
-    'tiktok largo' => [ContentType::TikTokVideo, fn () => [vidAsset(['duration' => 700])], 'x', 'como maximo 10 min'],
+    'tiktok largo' => [ContentType::TikTokVideo, fn () => [vidAsset(['duration' => 700])], 'x', 'como máximo 10 min'],
     'tiktok fotos png' => [ContentType::TikTokPhoto, fn () => [imgAsset(['mime' => 'image/png'])], 'x', 'solo admite JPEG, WebP'],
-    'tiktok 36 fotos' => [ContentType::TikTokPhoto, fn () => array_fill(0, 36, imgAsset()), 'x', 'como maximo 35'],
+    'tiktok 36 fotos' => [ContentType::TikTokPhoto, fn () => array_fill(0, 36, imgAsset()), 'x', 'como máximo 35'],
 ]);
 
 test('MediaValidator: casos limite exactos (el limite se acepta, un poco mas se rechaza)', function () {
@@ -112,16 +112,15 @@ test('MediaValidator: casos limite exactos (el limite se acepta, un poco mas se 
 });
 
 test('MediaValidator: una media sin subir o sin metadatos de video se rechaza', function () {
-    expect(checkMedia(ContentType::InstagramImage, [imgAsset(['status' => MediaAsset::STATUS_PENDING])]))->toContain('el archivo aun no esta subido o no es valido.');
-    expect(implode(' ', checkMedia(ContentType::InstagramReel, [vidAsset(['duration' => null])])))->toContain('No se pudo leer la duracion');
+    expect(checkMedia(ContentType::InstagramImage, [imgAsset(['status' => MediaAsset::STATUS_PENDING])]))->toContain('el archivo aún no está subido o no es válido.');
+    expect(implode(' ', checkMedia(ContentType::InstagramReel, [vidAsset(['duration' => null])])))->toContain('No se pudo leer la duración');
     expect(implode(' ', checkMedia(ContentType::TikTokVideo, [vidAsset(['fps' => null])])))->toContain('tasa de fotogramas');
 });
 
-test('MediaValidator: la historia resuelve su regla segun la media y assertValid lanza con todos los motivos', function () {
+test('MediaValidator: la historia resuelve su regla segun la media y se devuelven todos los motivos', function () {
     expect(ContentType::InstagramStory->specKey('video'))->toBe('instagram_story_video')
         ->and(ContentType::InstagramStory->specKey('image'))->toBe('instagram_story_image');
 
-    $v = app(MediaValidator::class);
-    expect(fn () => $v->assertValid(ContentType::InstagramReel, [vidAsset(['duration' => 1200, 'fps' => 10.0])], 'x'))
-        ->toThrow(InvalidArgumentException::class, 'admite como maximo 15 min');
+    expect(implode(' ', app(MediaValidator::class)->validate(ContentType::InstagramReel, [vidAsset(['duration' => 1200, 'fps' => 10.0])], 'x')))
+        ->toContain('admite como máximo 15 min')->toContain('necesita al menos 23 fps');
 });

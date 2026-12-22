@@ -39,21 +39,21 @@ class BatchService
             'shift_hours' => ['nullable', 'integer', 'between:-8760,8760'],
             'comment' => ['nullable', 'string', 'max:2000'],
             'signatures' => ['nullable', 'array'],
-        ], ['action.in' => 'La accion debe ser: '.implode(', ', self::ACTIONS).'.', 'post_ids.max' => 'Un lote admite como maximo '.self::MAX_ITEMS.' publicaciones.'])->validate();
+        ], ['action.in' => 'La acción debe ser: '.implode(', ', self::ACTIONS).'.', 'post_ids.max' => 'Un lote admite como máximo '.self::MAX_ITEMS.' publicaciones.'])->validate();
         Validator::make(['signatures' => array_keys($data['signatures'] ?? [])], ['signatures.*' => [PublicId::FORMAT]])->validate();
 
         $action = $data['action'];
         $days = (int) ($data['shift_days'] ?? 0);
         $hours = (int) ($data['shift_hours'] ?? 0);
         if ($action === 'reschedule' && $days === 0 && $hours === 0) {
-            throw new PostValidationException(['shift_days' => ['Indica cuantos dias u horas desplazar.']]);
+            throw new PostValidationException(['shift_days' => ['Indica cuántos días u horas desplazar.']]);
         }
         if ($action === 'reject' && trim((string) ($data['comment'] ?? '')) === '') {
             throw new PostValidationException(['comment' => ['Indica el motivo del rechazo.']]);
         }
 
         if (in_array($action, ['approve', 'reject'], true) && empty($data['signatures'])) {
-            throw new PostValidationException(['signatures' => ['Indica la version revisada de cada publicacion (signatures: id => content_signature).']]);
+            throw new PostValidationException(['signatures' => ['Indica la version revisada de cada publicación (signatures: id => content_signature).']]);
         }
 
         $results = [];
@@ -72,7 +72,7 @@ class BatchService
         $decision = in_array($action, ['approve', 'reject'], true);
         $allowed = $post !== null && ($decision ? $this->approvals->canDecide($actor, $post) : Ownership::matches($post, $actor));
         if (! $allowed) {
-            return ['post_id' => $id, 'ok' => false, 'error' => 'Publicacion no encontrada.'];
+            return ['post_id' => $id, 'ok' => false, 'error' => 'Publicación no encontrada.'];
         }
 
         try {
@@ -89,7 +89,7 @@ class BatchService
         } catch (Throwable $e) {
             report($e);
 
-            return ['post_id' => $id, 'ok' => false, 'error' => 'No se pudo completar la accion.'];
+            return ['post_id' => $id, 'ok' => false, 'error' => 'No se pudo completar la acción.'];
         }
 
         return ['post_id' => $id, 'ok' => true, 'status' => $result?->status->value ?? 'eliminada', 'approval_status' => $result?->approval_status];
@@ -98,10 +98,11 @@ class BatchService
     private function shift(User $actor, Post $post, int $days, int $hours): Post
     {
         if ($post->scheduled_at === null) {
-            throw new PostValidationException(['scheduled_at' => ['La publicacion no tiene fecha que desplazar.']]);
+            throw new PostValidationException(['scheduled_at' => ['La publicación no tiene fecha que desplazar.']]);
         }
 
-        return $this->posts->reschedule($actor, $post, $post->scheduled_at->copy()->addDays($days)->addHours($hours));
+        // Los dias se suman en la zona de la marca (misma hora local tambien al cambiar la hora) y las horas, como tiempo real.
+        return $this->posts->reschedule($actor, $post, $post->scheduledAtLocal()->addDays($days)->utc()->addHours($hours));
     }
 
     private function delete(User $actor, Post $post): ?Post

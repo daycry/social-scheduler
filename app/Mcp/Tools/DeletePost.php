@@ -14,7 +14,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 
 #[Name('delete_post')]
-#[Description('Borra una publicacion que aun no se ha publicado ni esta publicandose. Es irreversible.')]
+#[Description('Borra una publicación que aún no se ha publicado ni está publicándose. Es irreversible.')]
 #[IsDestructive]
 class DeletePost extends SchedulerTool
 {
@@ -35,7 +35,7 @@ class DeletePost extends SchedulerTool
 
     protected function run(Request $request, User $user): array
     {
-        $post = $this->owned(Post::class, $user, $request->get('post_id'), 'post_id', 'Publicacion');
+        $post = $this->owned(Post::class, $user, $request->get('post_id'), 'post_id', 'Publicación');
         $id = $post->uuid;
         app(PostService::class)->delete($user, $post);
 

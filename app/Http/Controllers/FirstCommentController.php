@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Exceptions\PostValidationException;
 use App\Models\Post;
 use App\Models\PostTarget;
 use App\Services\FirstCommentService;
@@ -22,11 +21,7 @@ class FirstCommentController extends Controller
         $this->guard($post, $target);
         $data = $request->validate(['first_comment' => ['required', 'string', 'max:10000']]);
 
-        try {
-            $this->comments->update($target, $data['first_comment']);
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors());
-        }
+        $this->comments->update($target, $data['first_comment']);
 
         return back()->with('success', 'Primer comentario actualizado.');
     }
@@ -37,11 +32,7 @@ class FirstCommentController extends Controller
 
         $force = $request->validate(['force' => ['sometimes', 'boolean']])['force'] ?? false;
 
-        try {
-            $this->comments->retry($target, (bool) $force);
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors());
-        }
+        $this->comments->retry($target, (bool) $force);
 
         return back()->with('success', $force ? 'Publicando el primer comentario igualmente.' : 'Reintentando el primer comentario.');
     }
@@ -50,11 +41,7 @@ class FirstCommentController extends Controller
     {
         $this->guard($post, $target);
 
-        try {
-            $this->comments->markPublished($target);
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors());
-        }
+        $this->comments->markPublished($target);
 
         return back()->with('success', 'Primer comentario marcado como publicado.');
     }

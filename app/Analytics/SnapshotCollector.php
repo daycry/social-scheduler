@@ -158,26 +158,6 @@ class SnapshotCollector
     }
 
     /**
-     * Snapshot (fechado hoy, UTC) de las publicaciones de la cuenta publicadas en las ultimas $withinHours horas.
-     * Sin limite de tiempo (usos fuera de cola); los jobs usan `collectPostsBatch`.
-     *
-     * @return int Numero de destinos guardados.
-     */
-    public function collectPosts(SocialAccount $account, int $withinHours): int
-    {
-        $saved = 0;
-        $offset = 0;
-
-        do {
-            $r = $this->collectPostsBatch($account, $withinHours, $offset, PHP_FLOAT_MAX);
-            $saved += $r['saved'];
-            $offset = $r['next'];
-        } while ($offset !== null);
-
-        return $saved;
-    }
-
-    /**
      * Un bloque de publicaciones con presupuesto de tiempo: lee desde $offset (orden estable por fecha de publicacion)
      * mientras quepan; si no caben todas devuelve el desplazamiento por donde continuar (`next`).
      *

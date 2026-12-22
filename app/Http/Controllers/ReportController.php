@@ -113,7 +113,7 @@ class ReportController extends Controller
             return back()->withErrors(['formats' => $e->getMessage()]);
         }
 
-        return to_route('reports.index', ['brand_id' => $brand->uuid, 'limit' => $data['limit'] ?? null])->with('success', 'Informe en cola. Se generara en unos instantes.');
+        return to_route('reports.index', ['brand_id' => $brand->uuid, 'limit' => $data['limit'] ?? null])->with('success', 'Informe en cola. Se generará en unos instantes.');
     }
 
     /** Vista previa de los bloques con datos reales de la marca y el rango (sin guardar nada ni encolar). */
@@ -152,7 +152,7 @@ class ReportController extends Controller
     {
         Gate::authorize('delete', $report);
 
-        abort_if($report->isActive(), 409, 'El informe aun se esta generando.');
+        abort_if($report->isActive(), 409, 'El informe aún se está generando.');
 
         $report->delete(); // el modelo borra tambien el fichero
 

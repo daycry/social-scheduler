@@ -288,7 +288,7 @@ test('metricas: la cuenta da visitas al perfil (views nulo) y la publicacion sus
     ]);
     $collector = app(SnapshotCollector::class);
     $collector->collectAccount($account->fresh(), Days::closed(Network::Threads));
-    $collector->collectPosts($account->fresh(), 48);
+    $collector->collectPostsBatch($account->fresh(), 48, 0, PHP_FLOAT_MAX);
 
     $snapshot = AccountSnapshot::withoutUserScope()->where('social_account_id', $account->id)->first();
     expect($snapshot->metrics[Metric::PROFILE_VIEWS])->not->toBeNull()->and($snapshot->metrics[Metric::VIEWS])->toBeNull()

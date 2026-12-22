@@ -13,7 +13,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('reject_post')]
-#[Description('Rechaza una publicacion pendiente con un comentario obligatorio: sigue en borrador y el propietario la edita y vuelve a pedir la aprobacion. Solo el propietario o un aprobador de la marca.')]
+#[Description('Rechaza una publicación pendiente con un comentario obligatorio: sigue en borrador y el propietario la edita y vuelve a pedir la aprobación. Solo el propietario o un aprobador de la marca.')]
 class RejectPost extends SchedulerTool
 {
     protected function ability(): string
@@ -28,7 +28,7 @@ class RejectPost extends SchedulerTool
 
     public function schema(JsonSchema $schema): array
     {
-        return ['post_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la publicación')->required(), 'comment' => $schema->string()->description('Motivo del rechazo (obligatorio, hasta 2000 caracteres)')->required(), 'signature' => $schema->string()->description('content_signature revisada; si el contenido cambio responde 409')->required()];
+        return ['post_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la publicación')->required(), 'comment' => $schema->string()->description('Motivo del rechazo (obligatorio, hasta 2000 caracteres)')->required(), 'signature' => $schema->string()->description('content_signature revisada; si el contenido cambió responde 409')->required()];
     }
 
     protected function run(Request $request, User $user): array

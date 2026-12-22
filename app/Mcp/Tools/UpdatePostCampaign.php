@@ -14,7 +14,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('update_post_campaign')]
-#[Description('Asigna o quita la campana de una publicacion (campaign_id de list_campaigns; null = quitarla). Funciona aunque la publicacion ya este publicada o en vuelo y no toca sus destinos. La campana debe ser de la misma marca y no estar archivada.')]
+#[Description('Asigna o quita la campaña de una publicación (campaign_id de list_campaigns; null = quitarla). Funciona aunque la publicación ya esté publicada o en vuelo y no toca sus destinos. La campaña debe ser de la misma marca y no estar archivada.')]
 class UpdatePostCampaign extends SchedulerTool
 {
     protected function ability(): string
@@ -31,7 +31,7 @@ class UpdatePostCampaign extends SchedulerTool
     {
         return [
             'post_id' => $schema->string()->format(PublicId::FORMAT)->description('UUID de la publicación')->required(),
-            'campaign_id' => $schema->string()->format(PublicId::FORMAT)->nullable()->description('UUID de la campaña (list_campaigns); null = quitar la campana')->required(),
+            'campaign_id' => $schema->string()->format(PublicId::FORMAT)->nullable()->description('UUID de la campaña (list_campaigns); null = quitar la campaña')->required(),
         ];
     }
 
@@ -41,7 +41,7 @@ class UpdatePostCampaign extends SchedulerTool
             'post_id' => ['required', PublicId::FORMAT],
             'campaign_id' => ['present', 'nullable', PublicId::FORMAT],
         ]);
-        $post = $this->owned(Post::class, $user, $data['post_id'], 'post_id', 'Publicacion');
+        $post = $this->owned(Post::class, $user, $data['post_id'], 'post_id', 'Publicación');
 
         return $this->presentPost(app(PostService::class)->updateCampaign($user, $post, PublicId::resolve(Campaign::ownedBy($user->id)->where('brand_id', $post->brand_id), $data['campaign_id'], 'campaign_id')));
     }

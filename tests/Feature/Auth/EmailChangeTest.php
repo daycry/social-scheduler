@@ -51,7 +51,7 @@ test('el correo anterior recibe un aviso, sin la dirección nueva, y queda en la
     Notification::assertSentOnDemand(AccountEmailChanged::class, function (AccountEmailChanged $notice, array $channels, AnonymousNotifiable $to) {
         $mail = $notice->toMail($to);
         $text = implode(' ', [$mail->subject, ...$mail->introLines, ...$mail->outroLines]);
-        expect($channels)->toBe(['mail'])->and($to->routes)->toBe(['mail' => 'ana@example.com'])->and($notice->queue)->toBe('publish')
+        expect($channels)->toBe(['mail'])->and($to->routes)->toBe(['mail' => 'ana@example.com'])->and($notice->queue)->toBe(config('queue.map.notifications'))
             ->and($text)->toContain('correo')->toContain('127.0.0.x')->toContain(config('legal.contact_email'))->not->toContain('nueva@example.com');
 
         return true;

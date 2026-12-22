@@ -133,8 +133,8 @@ test(
             await expect(page.getByTestId(`row-${b}`).getByTestId('approval-badge')).toHaveText('Rechazado');
             await axeSeriousCritical(page, 'calendario lista con aprobaciones');
             await page.goto('/notifications');
-            await expect(page.getByText(/ha rechazado tu publicacion: Falta el enlace de la campaña/)).toBeVisible();
-            await expect(page.getByText(/ha aprobado tu publicacion/)).toBeVisible();
+            await expect(page.getByText(/ha rechazado tu publicación: Falta el enlace de la campaña/)).toBeVisible();
+            await expect(page.getByText(/ha aprobado tu publicación/)).toBeVisible();
 
             // 4. Un post sin aprobar no se programa por ninguna vía: la regla vive en el servidor.
             const refused = php(

@@ -12,11 +12,11 @@ use App\Connectors\Exceptions\PermanentPublishException;
 use App\Connectors\Exceptions\QuotaExceededException;
 use App\Connectors\Exceptions\TransientPublishException;
 use App\Connectors\Support\MediaChunkReader;
+use App\Connectors\Support\MediaFile;
 use App\Connectors\Support\StepBudget;
 use App\Enums\ContentType;
 use App\Models\SocialAccount;
 use App\Services\Media\ImageDownscaler;
-use Illuminate\Support\Facades\Storage;
 use Throwable;
 
 /**
@@ -53,7 +53,7 @@ class BlueskyPublisher implements FirstCommenter, Publisher, StatusPoller
         try {
             $id = (new BlueskyComments($this->client, $this->session))->create($account, $externalId, $text);
 
-            return $id !== '' ? $id : throw new PermanentPublishException('Bluesky no devolvio el id del comentario.', 'sin_id');
+            return $id !== '' ? $id : throw new PermanentPublishException('Bluesky no devolvió el id del comentario.', 'sin_id');
         } catch (BlueskyException $e) {
             throw BlueskyErrors::translate($e);
         }
@@ -129,7 +129,7 @@ class BlueskyPublisher implements FirstCommenter, Publisher, StatusPoller
 
         $images = [];
         foreach ($request->media as $media) {
-            $request->budget()->allows() || throw new TransientPublishException('Sin tiempo para subir otra imagen a Bluesky en este intento; se reintentara.', 'sin_tiempo');
+            $request->budget()->allows() || throw new TransientPublishException('Sin tiempo para subir otra imagen a Bluesky en este intento; se reintentará.', 'sin_tiempo');
             $images[] = $this->uploadImage($account, $media, $request->budget());
             $request->budget()->spent();
         }
@@ -189,7 +189,7 @@ class BlueskyPublisher implements FirstCommenter, Publisher, StatusPoller
 
         $jobId = (string) ($job['jobId'] ?? ($job['jobStatus']['jobId'] ?? ''));
         if ($jobId === '') {
-            throw new PermanentPublishException('Bluesky no devolvio el trabajo de procesado del video.', 'sin_referencia');
+            throw new PermanentPublishException('Bluesky no devolvió el trabajo de procesado del video.', 'sin_referencia');
         }
 
         return PublishResult::processing($jobId, ['pds' => $pds], ['rkey' => $rkey, 'phase' => 'processing']);
@@ -199,7 +199,7 @@ class BlueskyPublisher implements FirstCommenter, Publisher, StatusPoller
     private function assertTime(StepBudget $budget, int $minSeconds = 0): void
     {
         if (! $budget->allows() || $budget->remaining() < $minSeconds) {
-            throw new TransientPublishException('Sin tiempo para subir el video a Bluesky en este intento; se reintentara.', 'sin_tiempo');
+            throw new TransientPublishException('Sin tiempo para subir el video a Bluesky en este intento; se reintentará.', 'sin_tiempo');
         }
     }
 
@@ -241,7 +241,7 @@ class BlueskyPublisher implements FirstCommenter, Publisher, StatusPoller
             $message = (string) ($limits['message'] ?? '');
 
             throw new PermanentPublishException(match (true) {
-                $code === 'unconfirmed_email' || str_contains(strtolower($message), 'email') => 'Bluesky solo permite subir videos con el email de la cuenta verificado: verificalo en los ajustes de Bluesky y reprograma la publicacion.',
+                $code === 'unconfirmed_email' || str_contains(strtolower($message), 'email') => 'Bluesky solo permite subir videos con el email de la cuenta verificado: verifícalo en los ajustes de Bluesky y reprograma la publicación.',
                 default => 'Bluesky no permite subir videos con esta cuenta ahora'.($message !== '' ? ': '.mb_substr($message, 0, 200) : '.'),
             }, 'video_no_permitido');
         }
@@ -249,7 +249,7 @@ class BlueskyPublisher implements FirstCommenter, Publisher, StatusPoller
         $videos = $limits['remainingDailyVideos'] ?? null;
         $bytes = $limits['remainingDailyBytes'] ?? null;
         if ((is_int($videos) && $videos <= 0) || (is_int($bytes) && $bytes < $size)) {
-            throw new QuotaExceededException('Has alcanzado el limite diario de videos de Bluesky para esta cuenta.');
+            throw new QuotaExceededException('Has alcanzado el límite diario de videos de Bluesky para esta cuenta.');
         }
     }
 
@@ -331,13 +331,13 @@ class BlueskyPublisher implements FirstCommenter, Publisher, StatusPoller
     private function uploadImage(SocialAccount $account, PublishMedia $media, StepBudget $budget): array
     {
         if ($media->isVideo() || $media->disk === null || $media->path === null) {
-            throw new PermanentPublishException('Bluesky solo admite imagenes en este tipo de publicacion.', 'tipo_no_admitido');
+            throw new PermanentPublishException('Bluesky solo admite imágenes en este tipo de publicación.', 'tipo_no_admitido');
         }
 
         // La recompresion corre aqui, en el job (nunca en la peticion web): si la imagen supera el tope de pixeles se rechaza con un
         // mensaje. La memoria se comprueba dentro del reductor, solo en el respaldo sin ffmpeg.
         if ((int) $media->size > (int) config('social.bluesky.image_max_bytes') && ImageDownscaler::exceedsPixelCap($media->width, $media->height)) {
-            throw new PermanentPublishException('La imagen es demasiado grande para Bluesky y no se puede reducir de forma segura. Usa una imagen mas pequena.', 'archivo_grande');
+            throw new PermanentPublishException('La imagen es demasiado grande para Bluesky y no se puede reducir de forma segura. Usa una imagen más pequeña.', 'archivo_grande');
         }
 
         $fit = $this->downscaler->fitFile($media->disk, $media->path, $media->id, (int) $media->size, $media->mime, (int) config('social.bluesky.image_max_bytes'), $budget);
@@ -345,15 +345,7 @@ class BlueskyPublisher implements FirstCommenter, Publisher, StatusPoller
             throw new PermanentPublishException('La imagen es demasiado grande para Bluesky y no se ha podido reducir.', 'archivo_grande');
         }
 
-        try {
-            $bytes = (string) Storage::disk($fit['disk'])->get($fit['path']);
-        } catch (Throwable) {
-            throw new PermanentPublishException('No se pudo leer una de las imagenes.', 'media_ilegible');
-        }
-
-        if ($bytes === '') {
-            throw new PermanentPublishException('No se pudo leer una de las imagenes.', 'media_ilegible');
-        }
+        $bytes = MediaFile::bytes($fit['disk'], $fit['path'], 'No se pudo leer una de las imágenes.');
 
         $blob = $this->session->call($account, fn (string $token, string $pds) => $this->client->uploadBlob($pds, $token, $bytes, $fit['mime']));
 
@@ -405,7 +397,7 @@ class BlueskyPublisher implements FirstCommenter, Publisher, StatusPoller
     private function published(SocialAccount $account, string $uri, array $created): PublishResult
     {
         if (! preg_match('~^at://[^/]+/app\.bsky\.feed\.post/([^/]+)$~', $uri, $m)) {
-            throw new PermanentPublishException('Bluesky no devolvio el identificador de la publicacion.', 'sin_id');
+            throw new PermanentPublishException('Bluesky no devolvió el identificador de la publicación.', 'sin_id');
         }
 
         $profile = (string) ($account->meta['handle'] ?? $account->username ?? $this->did($account));

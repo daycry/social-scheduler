@@ -342,7 +342,7 @@ class PasskeyGateway
     private function warnIfHandleSecretMissing(): void
     {
         if (app()->isProduction() && ! config('passkeys.user_handle_secret_explicit')) {
-            Log::warning('Passkeys: PASSKEYS_USER_HANDLE_SECRET esta vacio y el handle de usuario sale de APP_KEY. Define un secreto propio (rotarlo no invalida las passkeys ya registradas, solo cambia el handle de las nuevas).');
+            Log::warning('Passkeys: PASSKEYS_USER_HANDLE_SECRET está vacío y el handle de usuario sale de APP_KEY. Define un secreto propio (rotarlo no invalida las passkeys ya registradas, solo cambia el handle de las nuevas).');
         }
     }
 

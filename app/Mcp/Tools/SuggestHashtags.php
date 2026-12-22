@@ -14,7 +14,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('suggest_hashtags')]
-#[Description('Hashtags sugeridos para una marca a partir de su historico propio (sin IA): los usados al menos 2 veces en lo publicado, ordenados por la mejora de interacciones sobre la media. Opcional: red. available=false si aun no hay datos suficientes.')]
+#[Description('Hashtags sugeridos para una marca a partir de su histórico propio (sin IA): los usados al menos 2 veces en lo publicado, ordenados por la mejora de interacciones sobre la media. Opcional: red. available=false si aún no hay datos suficientes.')]
 #[IsReadOnly]
 class SuggestHashtags extends SchedulerTool
 {
@@ -40,7 +40,7 @@ class SuggestHashtags extends SchedulerTool
     {
         $brand = $this->brandFrom($request, $user);
         $raw = $request->get('network');
-        $network = filled($raw) ? (Network::tryFrom((string) $raw) ?? throw new InvalidArgumentException('Red no valida.')) : null;
+        $network = filled($raw) ? (Network::tryFrom((string) $raw) ?? throw new InvalidArgumentException('Red no válida.')) : null;
 
         return ['brand_id' => $brand->uuid, 'brand_name' => $brand->name] + app(HashtagStats::class)->suggest($user, $brand, $network);
     }

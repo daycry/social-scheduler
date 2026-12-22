@@ -13,7 +13,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('cancel_post')]
-#[Description('Cancela la programacion: la publicacion pendiente vuelve a borrador y no se publicara. No la borra (usa delete_post).')]
+#[Description('Cancela la programación: la publicación pendiente vuelve a borrador y no se publicará. No la borra (usa delete_post).')]
 class CancelPost extends SchedulerTool
 {
     protected function ability(): string
@@ -33,7 +33,7 @@ class CancelPost extends SchedulerTool
 
     protected function run(Request $request, User $user): array
     {
-        $post = $this->owned(Post::class, $user, $request->get('post_id'), 'post_id', 'Publicacion');
+        $post = $this->owned(Post::class, $user, $request->get('post_id'), 'post_id', 'Publicación');
 
         return $this->presentPost(app(PostService::class)->unschedule($user, $post));
     }

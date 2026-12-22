@@ -53,7 +53,7 @@ class BlueskyCompetitors implements CompetitorSource
         $handle = strtolower(ltrim($handle, '@'));
 
         if (strlen($handle) > 253 || preg_match(self::HANDLE_PATTERN, $handle) !== 1) {
-            throw new InvalidArgumentException('Escribe un usuario de Bluesky valido (por ejemplo ana.bsky.social).');
+            throw new InvalidArgumentException('Escribe un usuario de Bluesky válido (por ejemplo ana.bsky.social).');
         }
 
         return $handle;

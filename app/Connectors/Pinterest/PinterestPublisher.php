@@ -10,6 +10,8 @@ use App\Connectors\Data\PublishResult;
 use App\Connectors\Exceptions\PermanentPublishException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Exceptions\TransientPublishException;
+use App\Connectors\Exceptions\UnverifiablePublishException;
+use App\Connectors\Support\MediaFile;
 use App\Connectors\Support\StepBudget;
 use App\Enums\ContentType;
 use App\Models\SocialAccount;
@@ -22,11 +24,14 @@ use Illuminate\Support\Facades\Storage;
  * carrusel de 2 a 5 imagenes (`multiple_image_urls`) y video: se registra (`POST /v5/media`), se sube a la URL prefirmada, y el pin se crea
  * cuando `GET /v5/media/{id}` dice `succeeded` (el destino queda `procesando` con el `media_id` como referencia y lo cierra `poll`).
  * El tablero (`pinterest_board_id`) es obligatorio; titulo, enlace y alt son opcionales; la portada del video va como `cover_image_url`.
- * Antes de crear un pin se buscan los ultimos del usuario por si ya existe (reintento tras un timeout): nunca se duplica.
+ * Si un intento anterior pudo crear el pin, se busca entre los del usuario desde la fecha del envio antes de repetirlo.
  */
 class PinterestPublisher implements Publisher, StatusPoller
 {
-    private const RECENT = 25;
+    /** Busqueda de lo ya publicado: pines por pagina y paginas que se miran como mucho. */
+    private const SEARCH_PAGE = 100;
+
+    private const SEARCH_PAGES = 5;
 
     /** Registros de media por destino (el primero + un re-registro si la URL caduca o se rechaza). */
     private const MAX_REGISTRATIONS = 2;
@@ -51,7 +56,7 @@ class PinterestPublisher implements Publisher, StatusPoller
             throw $this->tooBig($max);
         }
         if ($media->disk === null || $media->path === null || ! Storage::disk($media->disk)->exists($media->path)) {
-            throw new PermanentPublishException('El video no esta disponible en el almacenamiento para subirlo a Pinterest.', 'media_no_disponible');
+            throw new PermanentPublishException('El video no está disponible en el almacenamiento para subirlo a Pinterest.', MediaFile::UNREADABLE);
         }
         $disk = Storage::disk($media->disk);
         $size = (int) $disk->size($media->path);
@@ -87,7 +92,7 @@ class PinterestPublisher implements Publisher, StatusPoller
             return PublishResult::processing($request->reference, ['media_status' => $state]);
         }
 
-        // El pin pudo crearse en un intento anterior cuya respuesta se perdio.
+        // El pin pudo crearse en un intento anterior cuya respuesta se perdio. Sin ese intento no se busca: otro pin igual pasaria por este.
         if (($existing = $this->findPublished($account, $request)) !== null) {
             return $existing;
         }
@@ -100,22 +105,52 @@ class PinterestPublisher implements Publisher, StatusPoller
     {
         $request->budget(); // el reloj del paso arranca antes que esta llamada de red (el job la hace antes de `publish`)
         $this->assertSupported($request);
-        $board = (string) ($request->options['pinterest_board_id'] ?? '');
-        $title = PinterestPostOptions::title($request->options, $request->text);
-        $description = (string) $request->text;
+        // Sin un envio anterior no se busca: otro pin con el mismo texto pasaria por este, que no saldria nunca.
+        if (! $request->mayHaveCreated()) {
+            return null;
+        }
+        $token = $this->token($account);
         $since = $request->since?->getTimestamp();
+        $bookmark = null;
+        $alike = false;
+        for ($page = 0; $page < self::SEARCH_PAGES; $page++) {
+            if ($page > 0 && ! $request->budget()->hasRoom()) {
+                throw new TransientPublishException('Sin tiempo para terminar de buscar el pin en Pinterest en este intento; se reintentará.', 'sin_tiempo');
+            }
+            $response = $this->client->api('GET', 'v5/pins', $token, query: ['page_size' => self::SEARCH_PAGE] + ($bookmark !== null ? ['bookmark' => $bookmark] : []), read: true);
+            $pins = array_values((array) ($response->json('items') ?? []));
+            $dates = array_map(fn (array $pin): int => (int) strtotime((string) ($pin['created_at'] ?? '')), $pins);
+            foreach ($pins as $i => $pin) {
+                if (($since !== null && $dates[$i] < $since) || empty($pin['id']) || ! $this->isSame($request, $pin) || $request->isTaken((string) $pin['id'])) {
+                    continue;
+                }
+                if ((string) ($pin['title'] ?? '').($pin['description'] ?? '') !== '') {
+                    return PublishResult::published((string) $pin['id'], 'https://www.pinterest.com/pin/'.$pin['id'].'/');
+                }
+                $alike = true; // sin titulo ni descripcion no hay con que saber si es este
+            }
 
-        $items = (array) ($this->client->api('GET', 'v5/pins', $this->token($account), query: ['page_size' => self::RECENT], read: true)->json('items') ?? []);
-        foreach ($items as $pin) {
-            $created = isset($pin['created_at']) ? strtotime((string) $pin['created_at']) : null;
-            if ((string) ($pin['board_id'] ?? '') === $board && (string) ($pin['title'] ?? '') === (string) $title
-                && (string) ($pin['description'] ?? '') === $description && ! empty($pin['id'])
-                && ($since === null || ($created !== false && $created !== null && $created >= $since))) {
-                return PublishResult::published((string) $pin['id'], 'https://www.pinterest.com/pin/'.$pin['id'].'/');
+            $bookmark = $response->json('bookmark') ?: null;
+            // Pinterest no documenta el orden: la fecha del envio solo cierra la busqueda si la pagina va de mas nuevo a mas antiguo.
+            $reached = $since !== null && $pins !== [] && end($dates) > 0 && end($dates) < $since && $dates[0] >= end($dates);
+            if ($bookmark === null || $reached) {
+                if ($alike) {
+                    throw new UnverifiablePublishException('Pinterest', 'hay otro pin sin título ni descripción en el mismo tablero');
+                }
+
+                return null;
             }
         }
 
-        return null;
+        throw new UnverifiablePublishException('Pinterest', 'hay demasiados pines posteriores al envío');
+    }
+
+    /** @param  array<string, mixed>  $pin */
+    private function isSame(PublishRequest $request, array $pin): bool
+    {
+        return (string) ($pin['board_id'] ?? '') === (string) ($request->options['pinterest_board_id'] ?? '')
+            && (string) ($pin['title'] ?? '') === (string) PinterestPostOptions::title($request->options, $request->text)
+            && (string) ($pin['description'] ?? '') === (string) $request->text;
     }
 
     // ------------------------------------------------------------------ interno
@@ -161,18 +196,18 @@ class PinterestPublisher implements Publisher, StatusPoller
         // «Registrar de nuevo una sola vez» vale para toda la vida del destino, no solo para este job: maximo 2 registros.
         $registrations = $this->registrations($request);
         if ($registrations >= self::MAX_REGISTRATIONS) {
-            throw new PermanentPublishException('Pinterest rechazo la subida del video varias veces: reprograma la publicacion.', 'subida_rechazada');
+            throw new PermanentPublishException('Pinterest rechazó la subida del video varias veces: reprograma la publicación.', 'subida_rechazada');
         }
 
         // Registrar (hasta `http_timeout`) + subir (minimo `upload_min_seconds`) tienen que caber en el paso: si no, se reprograma limpio.
         $needed = (int) config('social.http_timeout', 15) + (int) config('social.pinterest.upload_min_seconds', 15);
         if ($budget->remaining() < $needed) {
-            throw new TransientPublishException('Sin tiempo para subir el video a Pinterest en este intento; se reintentara.', 'sin_tiempo');
+            throw new TransientPublishException('Sin tiempo para subir el video a Pinterest en este intento; se reintentará.', 'sin_tiempo');
         }
         $registered = $this->client->api('POST', 'v5/media', $token, ['media_type' => 'video'])->json() ?? [];
         $budget->spent();
         if (empty($registered['media_id']) || empty($registered['upload_url'])) {
-            throw new PermanentPublishException('Pinterest no devolvio donde subir el video.', 'sin_subida');
+            throw new PermanentPublishException('Pinterest no devolvió dónde subir el video.', 'sin_subida');
         }
         $mediaId = (string) $registered['media_id'];
         $url = (string) $registered['upload_url'];
@@ -183,7 +218,7 @@ class PinterestPublisher implements Publisher, StatusPoller
         try {
             $this->upload($media, $disk, $size, $budget, $url, $parameters);
         } catch (PinterestUploadRejectedException $e) {
-            throw new PermanentPublishException('Pinterest rechazo la subida del video (HTTP '.$e->status.'): reprograma la publicacion.', 'subida_rechazada');
+            throw new PermanentPublishException('Pinterest rechazó la subida del video (HTTP '.$e->status.'): reprograma la publicación.', 'subida_rechazada');
         }
 
         return $mediaId;
@@ -193,13 +228,13 @@ class PinterestPublisher implements Publisher, StatusPoller
     {
         $timeout = min((int) config('social.pinterest.upload_timeout', 100), (int) floor($budget->remaining()));
         if ($timeout < (int) config('social.pinterest.upload_min_seconds', 15)) {
-            throw new TransientPublishException('Sin tiempo para subir el video a Pinterest en este intento; se reintentara.', 'sin_tiempo');
+            throw new TransientPublishException('Sin tiempo para subir el video a Pinterest en este intento; se reintentará.', 'sin_tiempo');
         }
 
         // En streaming: el video (hasta `media_specs.types.pinterest_video.video.max_bytes`) nunca se carga entero en memoria.
         $stream = $disk->readStream($media->path);
         if (! is_resource($stream)) {
-            throw new PermanentPublishException('El video no esta disponible en el almacenamiento para subirlo a Pinterest.', 'media_no_disponible');
+            throw new PermanentPublishException('El video no está disponible en el almacenamiento para subirlo a Pinterest.', MediaFile::UNREADABLE);
         }
         try {
             $this->client->upload($url, $parameters, $stream, $media->mime, $size, $timeout);
@@ -222,12 +257,13 @@ class PinterestPublisher implements Publisher, StatusPoller
             'alt_text' => $alt !== null && $alt !== '' ? $alt : null,
         ], fn ($v) => $v !== null) + ['media_source' => $source];
 
-        $pin = $this->client->api('POST', 'v5/pins', $token, $body)->json() ?? [];
+        $progress = array_intersect_key($request->progress, ['pinterest_registrations' => 1]);
+        $pin = $request->createOnce($progress, fn () => $this->client->api('POST', 'v5/pins', $token, $body))->json() ?? [];
         if (empty($pin['id'])) {
-            throw new PermanentPublishException('Pinterest acepto el pin pero no devolvio su identificador.', 'sin_id');
+            throw new PermanentPublishException('Pinterest aceptó el pin pero no devolvió su identificador.', 'sin_id');
         }
 
-        return PublishResult::published((string) $pin['id'], 'https://www.pinterest.com/pin/'.$pin['id'].'/');
+        return PublishResult::published((string) $pin['id'], 'https://www.pinterest.com/pin/'.$pin['id'].'/', progress: []);
     }
 
     /** @return array<string, mixed> */
@@ -250,7 +286,7 @@ class PinterestPublisher implements Publisher, StatusPoller
         }
         $max = (int) config('social.pinterest.description_max', 800);
         if (mb_strlen((string) $request->text) > $max) {
-            throw new PermanentPublishException("Pinterest admite hasta $max caracteres en la descripcion del pin.", 'texto_largo');
+            throw new PermanentPublishException("Pinterest admite hasta $max caracteres en la descripción del pin.", 'texto_largo');
         }
         if ($request->media === []) {
             throw new PermanentPublishException('Un pin de Pinterest necesita imagen o video.', 'sin_media');

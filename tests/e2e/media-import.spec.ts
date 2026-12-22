@@ -90,7 +90,7 @@ test(
             await input.fill(url);
             await page.keyboard.press('Enter');
             await expect(page.getByTestId('media-import-error')).toContainText(
-                'La URL apunta a una direccion no permitida.',
+                'La URL apunta a una dirección no permitida.',
             );
             await expect(page.getByTestId('media-import-item')).toHaveCount(0);
         }

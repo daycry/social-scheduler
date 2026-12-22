@@ -99,7 +99,7 @@ else
         "drain|drain_jobs"
         "code|rollback_code"
         "discover|rm -f bootstrap/cache/*.php && $PHP_BIN artisan package:discover --ansi"
-        "cache|$PHP_BIN artisan optimize:clear && $PHP_BIN artisan config:cache && $PHP_BIN artisan route:cache && $PHP_BIN artisan view:cache && $PHP_BIN artisan event:cache"
+        "cache|$PHP_BIN artisan config:cache && $PHP_BIN artisan route:cache && $PHP_BIN artisan view:cache && $PHP_BIN artisan event:cache"
         "queue|$PHP_BIN artisan queue:restart"
         "up|maintenance_off"
         "done|mark_deploy rolledback"

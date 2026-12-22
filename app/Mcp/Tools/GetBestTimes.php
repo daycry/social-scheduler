@@ -14,7 +14,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('get_best_times')]
-#[Description('Mejores horas para publicar en una red: engagement medio por dia de la semana y hora (zona de la marca) a partir de las publicaciones propias. available=false si hay pocos datos.')]
+#[Description('Mejores horas para publicar en una red: engagement medio por día de la semana y hora (zona de la marca) a partir de las publicaciones propias. available=false si hay pocos datos.')]
 #[IsReadOnly]
 class GetBestTimes extends SchedulerTool
 {
@@ -33,14 +33,14 @@ class GetBestTimes extends SchedulerTool
         return [
             ...$this->brandSchema($schema, 'Marca (obligatoria)'),
             'network' => $schema->string()->enum(Network::availableValues())->description(Network::listing())->required(),
-            'days' => $schema->integer()->description('Ventana en dias (7-365; por defecto 90)'),
+            'days' => $schema->integer()->description('Ventana en días (7-365; por defecto 90)'),
         ];
     }
 
     protected function run(Request $request, User $user): array
     {
         $brand = $this->brandFrom($request, $user);
-        $network = Network::tryFrom((string) $request->get('network')) ?? throw new InvalidArgumentException('Red no valida.');
+        $network = Network::tryFrom((string) $request->get('network')) ?? throw new InvalidArgumentException('Red no válida.');
         $days = $request->get('days');
 
         return app(BestTimesService::class)->heatmap($user, $brand, $network, is_numeric($days) ? (int) $days : null);

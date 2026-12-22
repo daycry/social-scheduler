@@ -51,17 +51,24 @@ export function useCalendarPublishNow({ getItems, getUndated, getFlash }) {
     const publishNow = (item) => {
         confirming.value = null;
         sending.value = new Set(sending.value).add(item.id);
-        let ok = false;
+        let resolved = false;
         router.post(route('posts.publish-now', item.id), {}, {
             preserveScroll: true,
             onSuccess: () => {
-                ok = true;
-                // Si la respuesta ya trae el estado nuevo (o un error), la tarjeta está liberada y no hay nada que sondear.
-                if (sending.value.has(item.id)) track(item.id);
+                resolved = true;
+                // Un rechazo (flash.error) solo libera la tarjeta que ha respondido: otra puede seguir publicándose.
+                if (getFlash()?.error) stopSending(item.id);
+                // Si la respuesta ya trae el estado nuevo, la tarjeta está liberada y no hay nada que sondear.
+                else if (sending.value.has(item.id)) track(item.id);
             },
-            // También sin respuesta válida: un error 500, un corte de red o una visita cancelada no pasan por `onError`.
+            // Otra acción ha interrumpido la visita, pero el servidor puede haberla atendido: no se vuelve a ofrecer, se sondea su estado.
+            onCancel: () => {
+                resolved = true;
+                track(item.id);
+            },
+            // También sin respuesta válida: un error 500 o un corte de red no pasan por `onError`.
             onFinish: () => {
-                if (!ok) stopSending(item.id);
+                if (!resolved) stopSending(item.id);
             },
         });
     };
@@ -69,12 +76,12 @@ export function useCalendarPublishNow({ getItems, getUndated, getFlash }) {
     const stopSending = (id) => {
         for (const ids of [sending, accepted]) ids.value = new Set([...ids.value].filter((other) => other !== id));
     };
-    // Un error del servidor (flash.error) o un estado distinto de pendiente liberan la tarjeta.
-    watch(() => [getItems(), getUndated(), getFlash()?.error], () => {
+    // Un estado distinto de pendiente libera la tarjeta.
+    watch(() => [getItems(), getUndated()], () => {
         const all = [...getItems(), ...getUndated()];
         for (const id of sending.value) {
             const item = all.find((i) => i.id === id);
-            if (!item || !PENDING.includes(item.status) || getFlash()?.error) stopSending(id);
+            if (!item || !PENDING.includes(item.status)) stopSending(id);
         }
     });
     // «Publicar ahora» desde el compositor redirige aquí con el id del post: se sondea igual que desde el calendario.

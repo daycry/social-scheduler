@@ -24,7 +24,7 @@ class RunCanvaJob implements ShouldQueue
 
     public function __construct(public readonly int $jobId)
     {
-        $this->onQueue((string) config('media.import_queue', 'media'));
+        $this->onQueue((string) config('queue.map.media'));
     }
 
     /** @return list<int> */

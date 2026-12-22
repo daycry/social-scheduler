@@ -19,7 +19,7 @@ const fixtureModules = new Map([
     ['@inertiajs/vue3', `
         export const Head = () => null;
         export const Link = (_, { slots }) => slots.default?.();
-        export const router = {};
+        export const router = { on: () => () => {} };
         export const useForm = fields => ({
             ...fields, processing: false,
             errors: 'email' in fields ? { email: ${JSON.stringify(loginError)} } :
@@ -217,6 +217,22 @@ test('Autolists describes the destination fieldset with an indexed validation me
     const fieldset = html.match(/<fieldset\b[^>]*>(?=<legend[^>]*>Cuentas de destino)/)?.[0] ?? '';
     const description = fieldset.match(/aria-describedby="([^"]+)"/)?.[1];
     assert.ok(description && html.includes(`id="${description}"`) && html.includes(targetError));
+});
+
+test('Autolists marks the next item the server says and shows why it stopped or skipped a slot', async () => {
+    const html = await render('Autolists/Index.vue', {
+        brand: { id: 1, name: 'Marca', timezone: 'Europe/Madrid' }, accounts: [], templates: [],
+        autolists: [{
+            id: 'l1', name: 'Lista', active: true, recycle: false, slots: [{ day: 2, time: '10:00' }], targets: [], next_item_id: 'b',
+            last_error: 'La cuenta «Uno» está desconectada', skipped: [{ at: '2026-11-03T09:00:00+00:00', reason: 'El texto es demasiado largo.' }],
+            items: [{ id: 'a', label: 'Primero' }, { id: 'b', label: 'Segundo' }],
+        }],
+    });
+    const next = html.match(/<li\b(?:(?!<\/li>)[^])*>siguiente<(?:(?!<\/li>)[^])*<\/li>/)?.[0] ?? '';
+    assert.match(next, /Segundo/);
+    assert.doesNotMatch(next, /Primero/);
+    assert.match(html, /Lista parada: La cuenta «Uno» está desconectada/);
+    assert.match(html, /Franja omitida \([^)]*3 nov[^)]*\): El texto es demasiado largo\./);
 });
 
 const sourceFile = file => readFileSync(new URL(`../../resources/js/${file}.vue`, import.meta.url), 'utf8');

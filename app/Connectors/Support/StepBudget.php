@@ -12,7 +12,7 @@ class StepBudget
 {
     private int $calls = 0;
 
-    private function __construct(private readonly float $startedAt, private readonly float $budget, private readonly float $perCall) {}
+    private function __construct(public readonly float $startedAt, private readonly float $budget, private readonly float $perCall) {}
 
     public static function start(): self
     {
@@ -32,6 +32,12 @@ class StepBudget
     public function allows(int $after = 0): bool
     {
         return $this->calls === 0 || (microtime(true) - $this->startedAt) + $this->perCall * (1 + max(0, $after)) <= $this->budget;
+    }
+
+    /** ¿Queda tiempo para una llamada en el peor caso? A diferencia de `allows()`, sin conceder la primera. */
+    public function hasRoom(): bool
+    {
+        return $this->remaining() >= $this->perCall;
     }
 
     /** Segundos que quedan del presupuesto (0 si se agoto). Sirve para acotar el timeout de una llamada larga que cierra el paso. */

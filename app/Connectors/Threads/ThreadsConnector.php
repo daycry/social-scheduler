@@ -8,8 +8,8 @@ use App\Connectors\Data\RefreshResult;
 use App\Connectors\Exceptions\ConnectorException;
 use App\Connectors\Exceptions\ReconnectRequiredException;
 use App\Connectors\Network;
+use App\Connectors\Support\OAuth2Tokens;
 use App\Models\SocialAccount;
-use Carbon\CarbonImmutable;
 
 /**
  * Conector de Threads (C-02, T1): OAuth propio en `threads.com` con el ID y el secreto DE THREADS (la app de Meta tiene dos pares).
@@ -58,21 +58,13 @@ class ThreadsConnector implements OAuthConnector
             'grant_type' => 'authorization_code',
             'redirect_uri' => $redirectUri,
             'code' => $code,
-        ]);
-
-        if (empty($short['access_token'])) {
-            throw new ConnectorException('Threads no devolvio un token de acceso. Vuelve a intentar la conexion.');
-        }
+        ], 'Threads no devolvió un token de acceso. Vuelve a intentar la conexión.');
 
         $long = $this->client->exchange('GET', 'access_token', [
             'grant_type' => 'th_exchange_token',
             'client_secret' => config('services.threads.client_secret'),
             'access_token' => $short['access_token'],
-        ]);
-
-        if (empty($long['access_token'])) {
-            throw new ConnectorException('Threads no devolvio un token de larga duracion.');
-        }
+        ], 'Threads no devolvió un token de larga duración.');
 
         $token = (string) $long['access_token'];
 
@@ -81,13 +73,13 @@ class ThreadsConnector implements OAuthConnector
         } catch (ReconnectRequiredException $e) {
             throw $e;
         } catch (ConnectorException) {
-            throw new ConnectorException('No se pudo leer el perfil de Threads. Vuelve a intentar la conexion en unos minutos.');
+            throw new ConnectorException('No se pudo leer el perfil de Threads. Vuelve a intentar la conexión en unos minutos.');
         }
 
         $id = (string) ($me['id'] ?? $short['user_id'] ?? '');
 
         if ($id === '') {
-            throw new ConnectorException('Threads no devolvio el identificador de la cuenta.');
+            throw new ConnectorException('Threads no devolvió el identificador de la cuenta.');
         }
 
         $username = isset($me['username']) ? (string) $me['username'] : null;
@@ -99,7 +91,7 @@ class ThreadsConnector implements OAuthConnector
             username: $username,
             accessToken: $token,
             refreshToken: null,
-            tokenExpiresAt: $this->expiry($long['expires_in'] ?? null),
+            tokenExpiresAt: OAuth2Tokens::expiresAt($long['expires_in'] ?? null),
             // Threads no lista los permisos concedidos: se guardan los pedidos (⚠️ confirmar en el smoke, T-64).
             scopes: (array) config('social.threads.scopes'),
         )];
@@ -116,21 +108,12 @@ class ThreadsConnector implements OAuthConnector
         $data = $this->client->exchange('GET', 'refresh_access_token', [
             'grant_type' => 'th_refresh_token',
             'access_token' => $token,
-        ]);
-
-        if (empty($data['access_token'])) {
-            throw new ConnectorException('Threads no devolvio el token renovado.');
-        }
+        ], 'Threads no devolvió el token renovado.');
 
         return new RefreshResult(
             accessToken: (string) $data['access_token'],
             refreshToken: null,
-            tokenExpiresAt: $this->expiry($data['expires_in'] ?? null) ?? $account->token_expires_at,
+            tokenExpiresAt: OAuth2Tokens::expiresAt($data['expires_in'] ?? null) ?? $account->token_expires_at,
         );
-    }
-
-    private function expiry(mixed $seconds): ?CarbonImmutable
-    {
-        return is_numeric($seconds) && (int) $seconds > 0 ? CarbonImmutable::now()->addSeconds((int) $seconds) : null;
     }
 }

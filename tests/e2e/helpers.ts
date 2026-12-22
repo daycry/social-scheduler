@@ -198,7 +198,7 @@ export function artisan(code: string, env: Record<string, string> = environment,
  * Procesa hasta vaciarlas las colas del Estudio (expresión PHP; por defecto, la de audio y vídeo). El render nativo se niega a arrancar en Linux
  * sin un cgroup propio de 3 GiB como máximo: con E2E_AV_CGROUP=1 (nocturno) este worker, y solo él, corre dentro de uno.
  */
-export function runStudioWorker(queues = "config('studio.av.queue')") {
+export function runStudioWorker(queues = "config('queue.map.studio')") {
     artisan(
         `Illuminate\\Support\\Facades\\Artisan::call('queue:work',['connection'=>'database','--queue'=>${queues},'--stop-when-empty'=>true,'--tries'=>1,'--timeout'=>100,'--sleep'=>0]);`,
         environment,

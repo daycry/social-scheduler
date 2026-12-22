@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { compileScript, parse } from '@vue/compiler-sfc';
-import { computed, effectScope, ref, watch } from 'vue';
+import { computed, effectScope, reactive, ref, watch } from 'vue';
 
 test('restoring a version addresses its public UUID and sends the current revision for concurrency', async () => {
     const design = '01938900-0000-7000-8000-000000000001';
@@ -12,6 +12,7 @@ test('restoring a version addresses its public UUID and sends the current revisi
     const restored = { id: design, revision: 4 };
     const dependencies = {
         computed,
+        reactive,
         ref,
         watch,
         onMounted() {},

@@ -15,7 +15,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('manage_saved_texts')]
-#[Description('Textos guardados del usuario: fragmentos y grupos de hashtags que el compositor inserta en una publicacion. action: list (con brand o brand_id, los de todas las marcas mas los de esa marca; paginado por cursor con limit y cursor), create (kind fragmento|hashtags, title, body y brand opcional; sin marca vale para todas), update (saved_text_id y los mismos campos: reemplaza el texto) o delete (saved_text_id). list requiere posts:read; el resto, posts:write.')]
+#[Description('Textos guardados del usuario: fragmentos y grupos de hashtags que el compositor inserta en una publicación. action: list (con brand o brand_id, los de todas las marcas más los de esa marca; paginado por cursor con limit y cursor), create (kind fragmento|hashtags, title, body y brand opcional; sin marca vale para todas), update (saved_text_id y los mismos campos: reemplaza el texto) o delete (saved_text_id). list requiere posts:read; el resto, posts:write.')]
 class ManageSavedTexts extends SchedulerTool
 {
     protected function ability(): string
@@ -43,7 +43,7 @@ class ManageSavedTexts extends SchedulerTool
             'title' => $schema->string()->description('create/update: hasta 120 caracteres'),
             'body' => $schema->string()->description('create/update: hasta 5000 caracteres'),
             'limit' => $schema->integer()->description('list: cuantos devolver (1-100, por defecto 50)'),
-            'cursor' => $schema->string()->description('list: el next_cursor de la pagina anterior'),
+            'cursor' => $schema->string()->description('list: el next_cursor de la página anterior'),
         ];
     }
 

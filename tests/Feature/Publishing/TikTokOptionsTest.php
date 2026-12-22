@@ -95,7 +95,7 @@ test('TikTokOptions: la validacion del destino rechaza lo que la cuenta no admit
     ]);
 
     // Cuenta en modo borrador: la opcion no se acepta.
-    expect(json_encode($validate(['disable_duet' => true])->json('errors')))->toContain('publicacion directa');
+    expect(json_encode($validate(['disable_duet' => true])->json('errors'), JSON_UNESCAPED_UNICODE))->toContain('publicación directa');
     // Valores vacios (false) no cuentan como pedidos.
     expect(json_encode($validate(['disable_duet' => false])->json('errors')))->not->toContain('opcion')->not->toContain('privado');
 

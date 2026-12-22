@@ -5,6 +5,7 @@ use App\Models\Post;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Routing\Exceptions\InvalidSignatureException;
 use Illuminate\Session\TokenMismatchException;
 use Illuminate\Support\Facades\Route;
 
@@ -14,6 +15,7 @@ beforeEach(function () {
     Route::middleware('web')->get('/_error/{caso}', fn (string $caso) => throw match ($caso) {
         '403' => new AuthorizationException('This action is unauthorized: secreto-interno'),
         '404' => (new ModelNotFoundException)->setModel(Post::class, ['secreto-interno']),
+        'firma' => new InvalidSignatureException,
         '419' => new TokenMismatchException('secreto-interno'),
         '500' => new RuntimeException('secreto-interno'),
         default => abort((int) $caso, 'secreto-interno', $caso === '429' ? ['Retry-After' => 12] : []),
@@ -33,6 +35,12 @@ test('cada error se explica en español sin mostrar detalles internos', function
 
 test('la página de límite de intentos indica la espera', function () {
     $this->get('/_error/429')->assertHeader('Retry-After', 12)->assertSee('Espera 12 segundos');
+});
+
+test('un enlace firmado caducado o manipulado lo dice y propone pedir otro', function () {
+    $this->get('/_error/firma')->assertForbidden()
+        ->assertSee('El enlace ha caducado o no es válido. Pide uno nuevo.')
+        ->assertDontSee('No tienes permiso');
 });
 
 test('una visita de Inertia recibe el código original y una página que no es de Inertia', function () {

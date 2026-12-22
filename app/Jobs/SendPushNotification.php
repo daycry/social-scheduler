@@ -34,7 +34,7 @@ final class SendPushNotification implements ShouldBeUnique, ShouldQueue
         ?string $pushOnlyType = null,
     ) {
         $this->pushOnlyType = $pushOnlyType;
-        $this->onQueue(config('push.queue', 'poll'));
+        $this->onQueue((string) config('queue.map.notifications'));
     }
 
     public function uniqueId(): string

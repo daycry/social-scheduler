@@ -177,7 +177,7 @@ test.describe('E2E-35 · tema del layout y controles comunes', { tag: '@responsi
                 await auditPage(page, '/confirm-password', 'Confirma que eres tú', scheme);
 
                 await page.goto('/brands');
-                await page.getByRole('button', { name: 'Eliminar', exact: true }).click();
+                await page.getByRole('button', { name: `Eliminar la marca ${brand.name}`, exact: true }).click();
                 const confirm = page.getByTestId('confirm-dialog');
                 await expect(confirm).toBeVisible();
                 await auditAxe(page, '[data-testid="confirm-dialog"]');

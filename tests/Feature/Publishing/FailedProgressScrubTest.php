@@ -34,7 +34,7 @@ test('un destino que acaba en fallida pierde de su progreso las URLs firmadas y 
         'upload_url' => 'https://upload.tiktokapis.com/?upload_id=SECRETO', 'phase' => 'uploading', 'next' => 3,
     ]);
 
-    $failed = app(PublishOutcomes::class)->failed($target, 'media_no_disponible', 'El video no esta disponible');
+    $failed = app(PublishOutcomes::class)->failed($target, 'media_no_disponible', 'El video no está disponible');
 
     $progress = PostTarget::withoutUserScope()->find($failed->id)->progress;
     expect($progress)->toBe(['pinterest_registrations' => 1, 'phase' => 'uploading', 'next' => 3])

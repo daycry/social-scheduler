@@ -51,6 +51,7 @@ test('a fresh migration installs an internal unique UUID on every scoped table',
         Models\Webhook::class,
         Models\PushSubscription::class,
         Models\Competitor::class,
+        Models\CompetitorPost::class,
         Models\PersonalAccessToken::class,
         Passkeys::passkeyModel(),
     ];

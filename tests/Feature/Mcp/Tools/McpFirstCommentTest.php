@@ -61,7 +61,7 @@ test('McpFirstComment: las reglas son las de la web (maximo por red, TikTok y St
     expect($err)->toBeTrue()->and($msg)->toContain('primer comentario');
 
     [$err, $msg] = $this->callTool($this->key, 'create_post', fcArgs(fcIg(['first_comment' => ['no' => 'cadena']])));
-    expect($err)->toBeTrue()->and($msg)->toContain('Datos no validos');
+    expect($err)->toBeTrue()->and($msg)->toContain('Datos no válidos');
 });
 
 test('McpFirstComment: update_post cambia el comentario y un vacio lo quita', function () {

@@ -29,7 +29,7 @@ Los cuerpos de los webhooks incluyen UUID v7 en los campos de los recursos, como
 | `DELETE /media/{asset}?brand_id={brand}` | `media:write` y `designs:write` | Borra desde Recursos de esa marca. Si el kit usa la imagen como logotipo o marca de agua, responde 409 con el motivo y conserva el fichero. |
 | `GET /brands/{brand}/comments` | `inbox:read` | Cursor; filtros `network`, `status`, `label`, `assigned`, `unread`. El texto y el autor son de terceros (`untrusted`). |
 | `POST /comments/{comment}/reply` | `inbox:write` | Publica en la red; irreversible. |
-| `POST /brands/{brand}/reports`, `GET /reports/{report}` | `reports:write` | Se encola (202) y se consulta; la descarga es una URL firmada que caduca. |
+| `POST /brands/{brand}/reports`, `GET /reports/{report}` | `reports:write` / `reports:read` | Se encola (202) y se consulta; la descarga es una URL firmada que caduca. |
 | `GET /brands/{brand}/best-times` | `stats:read` | `network` obligatorio, `days` 7-365. |
 | `GET /brands/{brand}/competitors` | `stats:read` | `from`, `to`, `sort`, `network`, `top_posts`. |
 | `GET/PUT /brands/{brand}/smart-link`, `GET …/smart-link/stats` | `smartlinks:read` / `smartlinks:write` | Un SmartLink por marca; el `PUT` crea (201) o reemplaza (200). Sin `published` nunca publica: uno nuevo queda sin publicar y uno existente conserva su estado. |

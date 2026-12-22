@@ -29,7 +29,7 @@ class ImportMediaFromUrl extends SchedulerTool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'url' => $schema->string()->description('URL publica http o https del archivo (maximo 2048 caracteres)')->required(),
+            'url' => $schema->string()->description('URL pública http o https del archivo (máximo 2048 caracteres)')->required(),
             'brand_id' => $schema->string()->format('uuid')->description('Marca propia en cuyos Recursos se guarda'),
             'folder_id' => $schema->string()->format('uuid')->description('Carpeta de esa marca; sin ella, la raíz. Necesita brand_id'),
         ];

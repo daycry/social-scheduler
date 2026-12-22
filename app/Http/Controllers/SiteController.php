@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Exceptions\PostValidationException;
 use App\Models\Brand;
 use App\Models\MediaAsset;
 use App\Models\Site;
@@ -46,11 +45,7 @@ class SiteController extends Controller
         $data = $request->validate(['brand_id' => ['required', PublicId::FORMAT], 'title' => ['required', 'string', 'max:100'], 'slug' => ['required', 'string', 'max:40']]);
         $brand = Brand::query()->where('uuid', $data['brand_id'])->firstOrFail();
 
-        try {
-            $site = $this->sites->create($request->user(), $brand, $data['title'], $data['slug']);
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors())->withInput();
-        }
+        $site = $this->sites->create($request->user(), $brand, $data['title'], $data['slug']);
 
         return redirect()->route('sites.edit', $site)->with('success', 'Sitio creado. Edita las páginas y publícalo cuando esté listo.');
     }
@@ -91,22 +86,14 @@ class SiteController extends Controller
     {
         $request->validate(['title' => ['required', 'string', 'max:100'], 'slug' => ['required', 'string', 'max:40'], 'pages' => ['required', 'array', 'max:'.SiteBlockNormalizer::MAX_PAGES]]);
 
-        try {
-            $this->sites->saveDraft($request->user(), $site, $request->all());
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors())->withInput();
-        }
+        $this->sites->saveDraft($request->user(), $site, $request->all());
 
         return back()->with('success', 'Borrador guardado. Lo publicado no cambia hasta que vuelvas a publicar.');
     }
 
     public function publish(Request $request, Site $site): RedirectResponse
     {
-        try {
-            $this->sites->publish($request->user(), $site);
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors());
-        }
+        $this->sites->publish($request->user(), $site);
 
         return back()->with('success', 'Sitio publicado: '.$site->url());
     }
@@ -122,11 +109,7 @@ class SiteController extends Controller
     {
         $data = $request->validate(['access_mode' => ['required', 'in:'.implode(',', Site::ACCESS_MODES)], 'password' => ['nullable', 'string', 'max:128'], 'noindex' => ['nullable', 'boolean']]);
 
-        try {
-            $this->access->updateAccess($request->user(), $site, $data['access_mode'], $data['password'] ?? null, (bool) ($data['noindex'] ?? false));
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors());
-        }
+        $this->access->updateAccess($request->user(), $site, $data['access_mode'], $data['password'] ?? null, (bool) ($data['noindex'] ?? false));
 
         return back()->with('success', 'Acceso actualizado. Las sesiones anteriores se han cerrado si cambió el modo o la contraseña.');
     }
@@ -135,11 +118,7 @@ class SiteController extends Controller
     {
         $data = $request->validate(['label' => ['required', 'string', 'max:60'], 'days' => ['nullable', 'integer', 'min:1', 'max:365']]);
 
-        try {
-            [, $plain] = $this->access->createToken($request->user(), $site, $data['label'], isset($data['days']) ? (int) $data['days'] : null);
-        } catch (PostValidationException $e) {
-            return back()->withErrors($e->errors());
-        }
+        [, $plain] = $this->access->createToken($request->user(), $site, $data['label'], isset($data['days']) ? (int) $data['days'] : null);
 
         return back()->with('site_token', ['label' => $data['label'], 'url' => $site->url().'?t='.$plain])->with('success', 'Enlace creado. Cópialo ahora: no se vuelve a mostrar.');
     }

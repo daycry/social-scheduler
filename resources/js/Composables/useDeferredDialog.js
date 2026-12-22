@@ -1,5 +1,5 @@
 import { onScopeDispose, shallowReactive } from 'vue';
-import { serverFailure } from './serverErrors.js';
+import { DOWNLOAD_FAILURE, serverFailure } from './serverErrors.js';
 
 /**
  * Diálogo cuyo código se descarga al pedirlo. `open` pasa a `true` cuando el diálogo ya se puede pintar entero: no hay parpadeo y el
@@ -27,7 +27,7 @@ export function useDeferredDialog(load) {
             try {
                 dialog.component = (await fetchDialog()).default;
             } catch {
-                if (wanted) serverFailure.value = { title: 'No se pudo abrir', message: 'Revisa tu conexión y vuelve a probar, o recarga la página. Si tienes texto sin guardar, cópialo antes.', reload: true };
+                if (wanted) serverFailure.value = DOWNLOAD_FAILURE;
                 wanted = false;
             }
             dialog.open = wanted;

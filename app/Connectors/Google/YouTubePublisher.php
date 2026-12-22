@@ -16,7 +16,7 @@ use App\Models\SocialAccount;
  *    y decide `QuotaPolicy`: reprogramar o fallar).
  *  - `YouTubeResumableUpload`: `videos.insert` con subida REANUDABLE, en trozos leidos en streaming del disco de media. Un job
  *    dura como maximo 110 s: la subida se corta tras `upload_budget_seconds` y el sondeo la CONTINUA (referencia `subiendo`;
- *    la URL de sesion se guarda en cache por destino) hasta completarla.
+ *    la URL de sesion se guarda en el `progress` del destino) hasta completarla.
  *  - `YouTubeVideoMetadata`: titulo, descripcion, tags y visibilidad pedida (`public` no se fuerza a privado). Short = video
  *    vertical <= 3 min (lo valida `config/media_specs.php`); se anade `#Shorts` salvo `options.shorts_hashtag = false`.
  *  - `YouTubeVideoStatus`: sondeo y búsqueda por el tag del destino.
@@ -27,7 +27,7 @@ use App\Models\SocialAccount;
  * Idempotencia: cada video lleva el tag propio `ss-<post_target_id>` (`snippet.tags`); `findPublished` mira los ultimos
  * videos del canal (lista de subidas, posteriores a `since`) y pide sus tags (`videos.list`): solo el video marcado con
  * el tag DE ESTE DESTINO cuenta como "ya publicado" (dos videos con el mismo titulo no se confunden). El ID del video se
- * guarda con `checkpoint` en cuanto se conoce, y un reintento reutiliza la sesion reanudable cacheada (no abre otra ni
+ * guarda con `checkpoint` en cuanto se conoce, y un reintento reutiliza la sesion reanudable guardada (no abre otra ni
  * vuelve a cobrar cuota).
  */
 class YouTubePublisher implements FirstCommenter, Publisher, StatusPoller
@@ -65,7 +65,16 @@ class YouTubePublisher implements FirstCommenter, Publisher, StatusPoller
 
     public function findPublished(SocialAccount $account, PublishRequest $request): ?PublishResult
     {
-        if ($request->reference !== null) {
+        if ($request->reference === PublishResult::UPLOADING) {
+            try {
+                return $this->upload->resume($account, $request);
+            } catch (PermanentPublishException $e) {
+                if (! in_array($e->errorCode, ['sesion_caducada', 'sesion_perdida'], true)) {
+                    throw $e;
+                }
+                // Sin sesion que consultar, la lista de subidas dice si el video llego a completarse.
+            }
+        } elseif ($request->reference !== null) {
             return $this->poll($account, $request);
         }
 

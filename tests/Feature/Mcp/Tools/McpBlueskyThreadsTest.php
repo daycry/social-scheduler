@@ -43,13 +43,13 @@ test('create_post valida Threads con el mismo mensaje que el compositor y acepta
 
     // 250 banderas: 500 puntos de codigo pero 2.000 bytes; el conteo conservador de Threads las rechaza.
     [$err, $msg] = $this->callTool($this->key, 'create_post', $args(str_repeat("\u{1F1EA}\u{1F1F8}", 250)));
-    expect($err)->toBeTrue()->and($msg)->toContain('admite como maximo 500');
+    expect($err)->toBeTrue()->and($msg)->toContain('admite como máximo 500');
 
     $web = $this->actingAs($this->user)->postJson(route('brands.posts.validate', $this->brand), [
         'text' => str_repeat("\u{1F1EA}\u{1F1F8}", 250), 'schedule' => false, 'media' => [],
         'targets' => [['account_id' => $this->threads->uuid, 'content_type' => 'threads_text']],
     ])->json('errors');
-    expect(json_encode($web, JSON_UNESCAPED_UNICODE))->toContain('admite como maximo 500');
+    expect(json_encode($web, JSON_UNESCAPED_UNICODE))->toContain('admite como máximo 500');
 
     [$err] = $this->callTool($this->key, 'create_post', $args(str_repeat('a', 500)));
     expect($err)->toBeFalse()->and(Post::withoutUserScope()->count())->toBe(1);
@@ -89,8 +89,8 @@ test('create_post con 301 grafemas en Bluesky falla con EXACTAMENTE el mismo men
     $messages = collect($web)->flatten()->filter(fn ($m) => is_string($m) && str_contains($m, '301'))->values();
 
     expect($err)->toBeTrue()->and($messages)->toHaveCount(1)
-        ->and($mcp)->toBe('Datos no validos: targets.0: '.$messages[0]) // el MCP solo antepone el prefijo y la ruta; el texto es el de la web
-        ->and($mcp)->toContain('Bluesky admite como maximo 300');
+        ->and($mcp)->toBe('Datos no válidos: targets.0: '.$messages[0]) // el MCP solo antepone el prefijo y la ruta; el texto es el de la web
+        ->and($mcp)->toContain('Bluesky admite como máximo 300');
 });
 
 test('CA-02 literal: web y MCP aceptan 300 grafemas con emoji compuesto y rechazan 301 con el mismo mensaje', function () {
@@ -113,6 +113,6 @@ test('CA-02 literal: web y MCP aceptan 300 grafemas con emoji compuesto y rechaz
     [$error, $message] = $this->callTool($this->key, 'create_post', $args($invalid));
     $webMessage = $web['targets.0'][0];
     expect($error)->toBeTrue()->and($webMessage)->toContain('301 caracteres')
-        ->and($message)->toBe('Datos no validos: targets.0: '.$webMessage)
+        ->and($message)->toBe('Datos no válidos: targets.0: '.$webMessage)
         ->and(Post::withoutUserScope()->count())->toBe(2);
 });

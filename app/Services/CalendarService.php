@@ -98,7 +98,7 @@ class CalendarService
         try {
             $anchor = CarbonImmutable::parse($filters['date'] ?? 'today', $tz)->startOfDay();
         } catch (\Throwable) {
-            throw new InvalidArgumentException('Fecha no valida.');
+            throw new InvalidArgumentException('Fecha no válida.');
         }
 
         [$from, $to] = $this->range($view, $anchor);

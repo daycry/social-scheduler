@@ -19,6 +19,7 @@ use App\Models\User;
 use App\Services\PostService;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\BlueskyFake;
@@ -107,7 +108,7 @@ test('CA-02/CA-03: texto con facets e imagenes, programado y publicado por el jo
 test('CA-02: 301 grafemas se rechaza al validar y al programar, con el mismo mensaje', function () {
     $account = flowConnect();
     $body = ['text' => str_repeat('a', 301), 'scheduled_at' => now()->addHour()->toIso8601String(), 'schedule' => true, 'media' => [], 'targets' => [['account_id' => $account->uuid, 'content_type' => 'bluesky_post']]];
-    $message = 'El texto tiene 301 caracteres y una publicacion de Bluesky admite como maximo 300.';
+    $message = 'El texto tiene 301 caracteres y una publicación de Bluesky admite como máximo 300.';
 
     $this->postJson(route('brands.posts.validate', $this->brand), $body)->assertOk()->assertJsonPath('errors', ['targets.0' => [$message]]);
     $this->post(route('brands.posts.store', $this->brand), $body)->assertSessionHasErrors(['targets.0' => $message]);
@@ -182,7 +183,7 @@ test('CA-04 literal: el segundo job recupera la rkey persistida tras timeout y u
         'pds.example.com/xrpc/com.atproto.repo.createRecord' => function ($request) use (&$createCalls, &$externals) {
             $createCalls++;
             $externals[$request['rkey']] = ['uri' => FLOW_URI.$request['rkey'], 'cid' => 'created-before-timeout', 'value' => $request['record']];
-            throw new ConnectionException('Respuesta perdida despues de crear el registro.');
+            throw new ConnectionException('Respuesta perdida después de crear el registro.');
         },
         'pds.example.com/xrpc/com.atproto.repo.getRecord*' => function ($request) use (&$lookupCalls, &$externals) {
             $lookupCalls++;
@@ -193,7 +194,7 @@ test('CA-04 literal: el segundo job recupera la rkey persistida tras timeout y u
             return Http::response($externals[$request['rkey']]);
         },
     ]);
-    $targetId = flowSchedule($account, 'bluesky_post', 'Una sola publicacion entre dos jobs');
+    $targetId = flowSchedule($account, 'bluesky_post', 'Una sola publicación entre dos jobs');
     Carbon::setTestNow('2026-11-01 13:01:00');
     expect(app(DispatchDuePosts::class)())->toBe(1);
 
@@ -201,8 +202,8 @@ test('CA-04 literal: el segundo job recupera la rkey persistida tras timeout y u
     $savedRkey = $first->progress['rkey'];
     expect($first->status)->toBe(PostStatus::Scheduled)->and($first->attempts)->toBe(1)
         ->and($first->next_attempt_at->isFuture())->toBeTrue()->and($first->external_id)->toBeNull()
-        ->and($first->attemptLog()->count())->toBe(1)
-        ->and($first->attemptLog()->first()->outcome)->toBe(PublishAttempt::OUTCOME_TRANSIENT)
+        ->and(flowAttempts($first)->count())->toBe(1)
+        ->and(flowAttempts($first)->first()->outcome)->toBe(PublishAttempt::OUTCOME_TRANSIENT)
         ->and(array_keys($externals))->toBe([$savedRkey])->and($createCalls)->toBe(1)->and($lookupCalls)->toBe(1);
 
     Carbon::setTestNow($first->next_attempt_at->copy()->addSecond());
@@ -210,8 +211,8 @@ test('CA-04 literal: el segundo job recupera la rkey persistida tras timeout y u
     $second = bskyFlowTarget($targetId);
     expect($second->status)->toBe(PostStatus::Published)->and($second->attempts)->toBe(2)
         ->and($second->progress['rkey'])->toBe($savedRkey)->and($second->external_id)->toBe(FLOW_URI.$savedRkey)
-        ->and($second->attemptLog()->count())->toBe(2)
-        ->and($second->attemptLog()->pluck('outcome')->all())->toBe([PublishAttempt::OUTCOME_TRANSIENT, PublishAttempt::OUTCOME_PUBLISHED])
+        ->and(flowAttempts($second)->count())->toBe(2)
+        ->and(flowAttempts($second)->pluck('outcome')->all())->toBe([PublishAttempt::OUTCOME_TRANSIENT, PublishAttempt::OUTCOME_PUBLISHED])
         ->and($createCalls)->toBe(1)->and($lookupCalls)->toBe(2)->and($externals)->toHaveCount(1);
 });
 
@@ -279,10 +280,16 @@ test('CA-06: metricas de cuenta y de post, con views nulo', function () {
     ]);
     $collector = app(SnapshotCollector::class);
     $collector->collectAccount($account->fresh(), Days::closed($account->network));
-    $collector->collectPosts($account->fresh(), 48);
+    $collector->collectPostsBatch($account->fresh(), 48, 0, PHP_FLOAT_MAX);
 
     $snapshot = AccountSnapshot::withoutUserScope()->where('social_account_id', $account->id)->first();
     expect($snapshot->metrics[Metric::FOLLOWERS])->toBe(321)->and($snapshot->metrics[Metric::POST_COUNT])->toBe(45)->and($snapshot->metrics[Metric::VIEWS])->toBeNull();
     $post = PostMetricSnapshot::withoutUserScope()->where('post_target_id', $targetId)->first();
     expect($post->metrics[Metric::LIKES])->toBe(7)->and($post->metrics[Metric::COMMENTS])->toBe(1)->and($post->metrics[Metric::SHARES])->toBe(2)->and($post->metrics[Metric::INTERACTIONS])->toBe(10)->and($post->metrics[Metric::VIEWS])->toBeNull();
 });
+
+/** Intentos de publicacion registrados de un destino, en orden. */
+function flowAttempts(PostTarget $target): Collection
+{
+    return PublishAttempt::withoutUserScope()->where('post_target_id', $target->id)->orderBy('attempt_no')->get();
+}

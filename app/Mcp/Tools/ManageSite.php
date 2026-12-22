@@ -15,7 +15,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('manage_site')]
-#[Description('Sitios publicados de una marca (T-15). action: list (de la marca, o todos si no indicas marca; id, slug, titulo, estado publicado, modo de acceso y URL), get_url (URL publica de site_id y si esta accesible), publish (copia el borrador a la version publicada y la hace visible) o unpublish (la retira al instante; la URL pasa a 404). El contenido se edita en la app; aqui no se escribe contenido ni se cambia el acceso. Una URL con token de acceso nunca se devuelve: los tokens solo se muestran al crearlos en la app. list/get_url requieren sites:read; publish/unpublish, sites:write.')]
+#[Description('Sitios publicados de una marca (T-15). action: list (de la marca, o todos si no indicas marca; id, slug, título, estado publicado, modo de acceso y URL), get_url (URL pública de site_id y si está accesible), publish (copia el borrador a la versión publicada y la hace visible) o unpublish (la retira al instante; la URL pasa a 404). El contenido se edita en la app; aquí no se escribe contenido ni se cambia el acceso. Una URL con token de acceso nunca se devuelve: los tokens solo se muestran al crearlos en la app. list/get_url requieren sites:read; publish/unpublish, sites:write.')]
 class ManageSite extends SchedulerTool
 {
     protected function ability(): string

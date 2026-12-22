@@ -123,10 +123,10 @@ class BlueskyInsights implements BatchPostInsights, InsightsReader
             return $call();
         } catch (BlueskyException $e) {
             if ($e->isTransient()) {
-                throw new TransientPublishException('Bluesky no esta disponible temporalmente para leer metricas.', 'bluesky_no_disponible');
+                throw new TransientPublishException('Bluesky no está disponible temporalmente para leer métricas.', 'bluesky_no_disponible');
             }
 
-            throw new PermanentPublishException('Bluesky rechazo la consulta de metricas ('.($e->errorCode ?: $e->status).').', $e->errorCode ?: null);
+            throw new PermanentPublishException('Bluesky rechazó la consulta de métricas ('.($e->errorCode ?: $e->status).').', $e->errorCode ?: null);
         }
     }
 }

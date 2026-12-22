@@ -5,17 +5,20 @@ namespace App\Services;
 use App\Models\Brand;
 use App\Models\Studio\StudioAiJob;
 use App\Models\User;
+use App\Support\DailyQuota;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /** Una unidad por petición de texto o por imagen pedida, siempre en el día UTC de la reserva. */
 final class AiDailyQuota
 {
-    public function textKey(User $user, CarbonImmutable $at): string
+    /** Peticiones de texto de toda la instalación. */
+    public const GLOBAL_COUNTER = 'ai:global';
+
+    public static function textCounter(User $user): string
     {
-        return 'ai:'.$user->id.':'.$at->toDateString();
+        return 'ai:'.$user->id;
     }
 
     /**
@@ -26,7 +29,7 @@ final class AiDailyQuota
     public function snapshot(User $user, ?CarbonImmutable $at = null): array
     {
         $at ??= CarbonImmutable::now('UTC');
-        $text = max(0, (int) Cache::get($this->textKey($user, $at), 0));
+        $text = DailyQuota::used(self::textCounter($user), $at->toDateString());
         $jobs = $this->countedJobs($user, $at)->groupBy('provider')->selectRaw('provider, SUM(count) AS units')->toBase();
         $deletedBrands = DB::table('studio_ai_deleted_brand_usage')->where('user_id', $user->id)
             ->where('usage_day', $at->toDateString())->select(['provider', 'units']);

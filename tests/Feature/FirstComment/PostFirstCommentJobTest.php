@@ -56,7 +56,7 @@ test('PostFirstComment es unico por destino y va en la cola de comentarios', fun
     $job = new PostFirstComment(7);
 
     expect($job)->toBeInstanceOf(ShouldBeUnique::class)->and($job->uniqueId())->toBe('fc:7')
-        ->and($job->queue)->toBe(config('publishing.comment_queue'));
+        ->and($job->queue)->toBe('publish');
 });
 
 test('comenta, guarda el id y deja el destino publicado', function () {
@@ -153,7 +153,7 @@ test('un error permanente o de reconexion deja fallido sin tocar el destino', fu
 
 test('comentarios cerrados deja no_admitido', function () {
     $t = fcTarget();
-    $this->net->commentScript = [new CommentNotAllowedException('La publicacion tiene los comentarios cerrados.', 'comentarios_cerrados')];
+    $this->net->commentScript = [new CommentNotAllowedException('La publicación tiene los comentarios cerrados.', 'comentarios_cerrados')];
 
     runFc($t);
 

@@ -47,7 +47,7 @@ class AiAssistantController extends Controller
         try {
             $text = $this->ai->suggest($request->user(), $data['brief'], $brand?->name, $data['network'] ?? null, $brand);
         } catch (PostValidationException $e) {
-            return response()->json(['message' => collect($e->errors())->flatten()->first(), 'remaining' => $this->ai->remaining($request->user())], 422);
+            return $this->rejected($request, $e);
         }
 
         return response()->json(['text' => $text, 'remaining' => $this->ai->remaining($request->user())]);
@@ -68,7 +68,7 @@ class AiAssistantController extends Controller
         try {
             $proposal = $this->ai->proposeSchedule($request->user(), $brand, $data['phrase']);
         } catch (PostValidationException $e) {
-            return response()->json(['message' => collect($e->errors())->flatten()->first(), 'remaining' => $this->ai->remaining($request->user())], 422);
+            return $this->rejected($request, $e);
         }
 
         return response()->json(['proposal' => $proposal, 'remaining' => $this->ai->remaining($request->user())]);
@@ -104,7 +104,7 @@ class AiAssistantController extends Controller
         try {
             $results = $this->ai->adapt($request->user(), $brand, $data['text'], $targets);
         } catch (PostValidationException $e) {
-            return response()->json(['message' => collect($e->errors())->flatten()->first(), 'remaining' => $this->ai->remaining($request->user())], 422);
+            return $this->rejected($request, $e);
         }
 
         $uuids = array_column(array_map(fn ($target) => ['id' => $target['account']->id, 'uuid' => $target['account']->uuid], $targets), 'uuid', 'id');
@@ -136,5 +136,11 @@ class AiAssistantController extends Controller
     private function notEnabled(): JsonResponse
     {
         return response()->json(['message' => 'El asistente IA no está activado.', 'remaining' => 0], 409);
+    }
+
+    /** Con los usos de IA que quedan: el panel los actualiza tambien cuando la peticion se rechaza. */
+    private function rejected(Request $request, PostValidationException $e): JsonResponse
+    {
+        return response()->json(['message' => collect($e->errors())->flatten()->first(), 'remaining' => $this->ai->remaining($request->user())], 422);
     }
 }

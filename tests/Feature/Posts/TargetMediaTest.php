@@ -35,7 +35,7 @@ beforeEach(function () {
     $this->brand = Brand::factory()->for($this->user)->create();
     $acc = fn (Network $n, array $over = []) => SocialAccount::factory()->for($this->user)->create($over + ['brand_id' => $this->brand->id, 'network' => $n]);
     $this->ig = $acc(Network::Instagram, ['external_id' => '17841400001', 'name' => 'ana_ig']);
-    $this->fb = $acc(Network::Facebook, ['external_id' => '1065269806670394', 'name' => 'Pagina Ana']);
+    $this->fb = $acc(Network::Facebook, ['external_id' => '1065269806670394', 'name' => 'Página Ana']);
     $this->service = app(PostService::class);
     $this->a = tmAsset($this->user, 'A');
     $this->b = tmAsset($this->user, 'B');
@@ -101,7 +101,7 @@ test('TargetMedia: se valida la media efectiva del destino con los validadores d
         ['account_id' => $this->fb->id, 'content_type' => 'facebook_photo', 'media' => [['id' => $this->a->id], ['id' => $this->b->id]]],
     ], [$this->a->id])));
 
-    expect($errors['targets.0'][0])->toContain('Media propia de Pagina Ana (Facebook)')->toContain('admite como maximo 1 archivo');
+    expect($errors['targets.0'][0])->toContain('Media propia de Página Ana (Facebook)')->toContain('admite como máximo 1 archivo');
     // La misma regla sobre la media comun: sin prefijo (el comportamiento de siempre).
     $common = tmErrors(fn () => $this->service->create($this->user, $this->brand, tmData([['account_id' => $this->fb->id, 'content_type' => 'facebook_photo']], [$this->a->id, $this->b->id])));
     expect($common['targets.0'][0])->not->toContain('Media propia');
@@ -128,7 +128,7 @@ test('TargetMedia: alt solo donde la red lo publica, solo en imagenes y con tope
     $long = tmErrors(fn () => $this->service->create($this->user, $this->brand, tmData([
         ['account_id' => $this->ig->id, 'content_type' => 'instagram_image', 'media' => [['id' => $this->a->id, 'alt' => str_repeat('a', 1001)]]],
     ], [])));
-    expect(implode(' ', $long['targets.0']))->toContain('admite como maximo 1000 caracteres');
+    expect(implode(' ', $long['targets.0']))->toContain('admite como máximo 1000 caracteres');
 
     $cover = tmErrors(fn () => $this->service->create($this->user, $this->brand, tmData([
         ['account_id' => $this->ig->id, 'content_type' => 'instagram_image', 'media' => [['id' => $this->a->id, 'cover_id' => $this->b->id]]],

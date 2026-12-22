@@ -104,7 +104,7 @@ class InstagramContainers implements ContainerNetwork
         $id = (string) ($created['id'] ?? '');
 
         if ($id === '') {
-            throw new PermanentPublishException('Instagram no devolvio el contenedor de media.', 'sin_contenedor');
+            throw new PermanentPublishException('Instagram no devolvió el contenedor de media.', 'sin_contenedor');
         }
 
         return $id;
@@ -124,7 +124,7 @@ class InstagramContainers implements ContainerNetwork
         if (preg_match('/(\d{7})/', $detail, $m)) {
             $text = match ((int) $m[1]) {
                 2207026 => 'el formato del video no es admitido (usa MP4/MOV con H.264 y audio AAC)',
-                2207003 => 'Instagram tardo demasiado en descargar el archivo',
+                2207003 => 'Instagram tardó demasiado en descargar el archivo',
                 2207052 => 'Instagram no pudo descargar el archivo desde la URL',
                 2207023 => 'el tipo de contenido no es admitido para la cuenta',
                 default => null,
@@ -136,7 +136,7 @@ class InstagramContainers implements ContainerNetwork
         }
 
         return $status['code'] === 'EXPIRED'
-            ? 'El contenedor de media de Instagram caduco antes de publicarse.'
+            ? 'El contenedor de media de Instagram caducó antes de publicarse.'
             : 'Instagram no pudo procesar el contenido'.($detail !== '' ? ': '.mb_substr($detail, 0, 200) : '.');
     }
 
@@ -146,7 +146,7 @@ class InstagramContainers implements ContainerNetwork
         $id = (string) ($published['id'] ?? '');
 
         if ($id === '') {
-            throw new PermanentPublishException('Instagram no devolvio el ID de la publicacion.', 'sin_id');
+            throw new PermanentPublishException('Instagram no devolvió el ID de la publicación.', 'sin_id');
         }
 
         return $id;

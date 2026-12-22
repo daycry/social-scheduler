@@ -7,13 +7,14 @@ return [
     // Vacío = nadie. Requiere correo verificado; no concede permisos editables desde la web.
     'admin_emails' => array_values(array_filter(array_map('trim', explode(',', (string) env('SYSTEM_ADMIN_EMAILS', ''))))),
     // Segundos que puede llevar esperando el job pendiente mas viejo de una cola antes de avisar de «cola atrasada».
-    // Las colas de trabajo nativo (media, studio) toleran mas. Una cola sin entrada usa `default`.
+    // Clave = la de `queue.map`. Las subidas y las colas de trabajo nativo (media, studio) toleran mas. Una cola sin entrada usa `default`.
     'queue_max_age' => [
         'default' => (int) env('HEALTH_QUEUE_MAX_AGE', 600),
+        'uploads' => (int) env('HEALTH_QUEUE_MAX_AGE_NATIVE', 1800),
         'media' => (int) env('HEALTH_QUEUE_MAX_AGE_NATIVE', 1800),
         'studio' => (int) env('HEALTH_QUEUE_MAX_AGE_NATIVE', 1800),
         // Un solo worker: hasta 24 exportaciones de 110 s, con margen para el relevo del worker.
-        (trim((string) env('STUDIO_RENDER_QUEUE')) ?: 'studio-render') => (int) env('HEALTH_QUEUE_MAX_AGE_STUDIO_RENDER', 3000),
+        'studio_render' => (int) env('HEALTH_QUEUE_MAX_AGE_STUDIO_RENDER', 3000),
         // Una exportacion de datos puede tardar hasta exports.timeout (1 h): otra pendiente detras no es una cola atrasada.
         'exports' => (int) env('HEALTH_QUEUE_MAX_AGE_EXPORTS', 4200),
     ],

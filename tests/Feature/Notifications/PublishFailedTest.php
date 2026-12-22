@@ -127,13 +127,13 @@ test('PublishFailed: la cuota agotada se aplaza por defecto (reprogramar) sin av
 test('PublishFailed: con la politica fail la cuota agotada falla con motivo cuota y avisa', function () {
     Notification::fake();
     config(['publishing.quota_policy' => 'fail']);
-    $this->publisher->script = [new QuotaExceededException('Limite diario de Instagram alcanzado.', now()->addHours(3))];
+    $this->publisher->script = [new QuotaExceededException('Límite diario de Instagram alcanzado.', now()->addHours(3))];
     $target = failingTarget();
 
     runTick();
 
     $t = $target->fresh();
-    expect($t->status)->toBe(PostStatus::Failed)->and($t->error_code)->toBe('cuota')->and($t->error_message)->toContain('Cuota de publicacion agotada')->toContain('Limite diario');
+    expect($t->status)->toBe(PostStatus::Failed)->and($t->error_code)->toBe('cuota')->and($t->error_message)->toContain('Cuota de publicación agotada')->toContain('Límite diario');
     Notification::assertSentToTimes($this->user, PublishFailed::class, 1);
 });
 

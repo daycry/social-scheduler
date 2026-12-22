@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { studioRequest } from '@/Studio/api';
 import { createDateFormatter, endOfDay } from '@/lib/format';
 import { onTabsKeydown, useTabs } from '@/Composables/useTabs';
@@ -38,7 +38,7 @@ const body = ref('');
 const anchor = ref('design');
 const guestName = ref('');
 const replyTo = ref(null);
-const replyBody = ref('');
+const replies = reactive({}); // borrador de cada hilo, por el id de su primer comentario
 
 const shares = ref([]);
 const shareEmail = ref('');
@@ -105,8 +105,11 @@ const addComment = () => run(async () => {
     await loadComments();
 });
 const sendReply = parent => run(async () => {
-    await studioRequest('POST', url('comments.store'), { body: replyBody.value, parent_id: parent.id, ...(guest.value ? { guest_name: guestName.value } : {}) });
-    replyBody.value = ''; replyTo.value = null; notice.value = 'Respuesta publicada.';
+    const sent = replies[parent.id];
+    await studioRequest('POST', url('comments.store'), { body: sent, parent_id: parent.id, ...(guest.value ? { guest_name: guestName.value } : {}) });
+    if (replies[parent.id] === sent) delete replies[parent.id];
+    if (replyTo.value === parent.id && !replies[parent.id]) replyTo.value = null;
+    notice.value = 'Respuesta publicada.';
     await loadComments();
 });
 const setResolved = (comment, resolved) => run(async () => {
@@ -281,13 +284,16 @@ const restore = version => run(async () => {
                         <label class="block text-xs" :for="`${idPrefix}-reply-${thread.root.id}`">Respuesta</label>
                         <textarea
                             :id="`${idPrefix}-reply-${thread.root.id}`"
-                            v-model="replyBody"
+                            v-model="replies[thread.root.id]"
                             rows="2"
                             maxlength="2000"
                             class="field w-full text-xs"
                             required
                         />
-                        <button type="submit" class="btn-secondary text-xs" :disabled="busy || !replyBody.trim()"
+                        <button
+                            type="submit"
+                            class="btn-secondary text-xs"
+                            :disabled="busy || !replies[thread.root.id]?.trim()"
                             >Publicar respuesta</button
                         >
                     </form>

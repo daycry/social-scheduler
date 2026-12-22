@@ -18,7 +18,7 @@ generacion:
 | | |
 |---|---|
 | **Fecha** | 2026-12-04 |
-| **Estado** | borrador |
+| **Estado** | cancelado (sustituido por [auditoria-completa](../2026-12-21-auditoria-completa/tasks.md)) |
 | **Tipo** | Refactor transversal + nueva funcionalidad |
 | **Prioridad** | Alta la ola A; el resto por olas |
 | **Responsable** | daycry |

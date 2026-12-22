@@ -5,6 +5,71 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Sin publicar]
 
+### Added — crear diseños en lote en el Estudio
+
+- De una tabla pegada, un CSV o una tabla guardada en la marca salen tantos diseños como filas y, si se quiere, un borrador por diseño con cuenta, texto y fecha. El asistente enseña vistas previas antes de crear nada y nunca publica. También en la API y en MCP (`batch_designs`).
+- Variables opcionales: `STUDIO_BULK_MAX_ROWS`, `STUDIO_BULK_MAX_ACTIVE_RUNS` y `RETENTION_STUDIO_BULK_RUNS_DAYS`.
+
+### Added — galería de plantillas del Estudio
+
+- `/studio/templates` reúne las plantillas con búsqueda, categorías, formatos y vista previa con los colores de la marca. La API añade `GET /api/v1/design-templates` y el parámetro `template` al crear un diseño.
+- Una plantilla propia puede dejar de serlo desde la web, la API y MCP.
+
+### Changed — Recursos
+
+- Un único selector para el compositor, SmartLinks, Sitios, la imagen de la marca, el Estudio y Canva. Buscar sin carpeta elegida abarca toda la marca.
+- El gestor permite selección múltiple, arrastrar, descargar, mover, renombrar, importar desde una dirección, Google Drive o GIF a la carpeta abierta y añadir un archivo a otra marca.
+- Lo que está en uso no se borra y se dice dónde se usa. Lo ya publicado no impide borrar un archivo.
+- Las descargas del Estudio caducan a los 30 días (`STUDIO_EXPORT_FILES_DAYS`; 0 = no caducan). Se pueden volver a generar.
+
+### Changed — publicación, colas y conectores
+
+- Un mapa único de colas en `config/queue.php`. Dejan de leerse `SOCIAL_REFRESH_QUEUE`, `SOCIAL_AUTOLISTS_QUEUE`, `GOALS_QUEUE`, `GOALS_MAIL_QUEUE`, `WEBHOOK_QUEUE`, `PUSH_QUEUE` y `PUBLISH_COMMENT_QUEUE`.
+- Los conectores comparten cliente HTTP, OAuth y lectura de archivos. Los vídeos de LinkedIn se suben por partes y siguen donde se quedaron.
+- Permiso nuevo `reports:read`, que reciben las claves que ya tenían `reports:write`.
+- La entrega de webhooks y las instantáneas de métricas tienen un plazo de conservación configurable.
+
+### Changed — despliegue, copias y CI
+
+- Un despliegue o una vuelta atrás a medias no abre la web con código y dependencias que no encajan. El script espera a los trabajos en curso e impide dos despliegues a la vez.
+- `backup.sh` y `restore.sh` necesitan PHP CLI (`PHP_BIN`, por defecto `php8.5`). La restauración admite contraseñas con cualquier carácter.
+- La CI usa PHP 8.5, prueba las migraciones también en MySQL y falla si se omiten más pruebas de las previstas. El nocturno avisa si falla.
+
+### Changed — un Estudio más ligero
+
+- Un diseño de la papelera se puede eliminar para siempre en la web, la API y MCP. Sus archivos de Recursos y las publicaciones no se tocan.
+- Guardar, abrir y exportar un diseño consultan menos la base de datos y usan menos memoria. Los archivos del Estudio se guardan en la caché del navegador y el permiso se comprueba en cada uso.
+
+### Changed — interfaz común
+
+- Los diálogos, los formularios en línea, las tarjetas del calendario y las peticiones usan las mismas piezas en toda la aplicación.
+- La letra de la interfaz se sirve desde la propia aplicación, sin llamar a Google. La página publica solo las rutas que usa la interfaz.
+
+### Fixed — publicaciones duplicadas o detenidas
+
+- Reintentar no publica dos veces: se busca antes lo ya publicado y, si la red no deja comprobarlo, decide la persona.
+- Las autolistas y las series avisan cuando dejan de publicar, y conservan la hora local al cruzar un cambio de hora.
+- La misma respuesta al mismo comentario no se envía dos veces.
+
+### Fixed — identidad de marca y plantillas del Estudio
+
+- Aplicar la identidad de marca mantiene legibles los textos y conserva lo elegido a mano. Los textos de las plantillas caben también con otras fuentes.
+- Los campos admiten tildes, eñes, espacios y tablas, y los mal escritos se avisan.
+- Las miniaturas de imágenes transparentes dejan de verse con fondo negro y se rehacen solas si faltan.
+
+### Fixed — interfaz
+
+- Sitios, SmartLinks, el compositor y la bandeja conservan lo que se escribe mientras responde el servidor, y salir con cambios pregunta antes.
+- Los errores del servidor, los cortes de red y las versiones nuevas se explican en un aviso propio en castellano.
+- Una búsqueda pendiente en la galería no impide abrir el diseño recién creado.
+
+### Security — cuentas, invitados y límites
+
+- Cambiar la contraseña cierra las demás sesiones. Cambiar el correo, crear una clave de API o autorizar un cliente MCP pide confirmar la identidad.
+- Los diseños solo se comparten con cuentas de correo verificado, y retirar un acceso alcanza a las copias que hizo esa persona.
+- La web, la API y MCP aplican los mismos límites de uso, y el tamaño máximo de las peticiones es pequeño por defecto.
+- Se actualizan `phpseclib` a 4.0.5, `league/commonmark` a 2.11.1 y `parse5` a 8.1.1 por vulnerabilidades conocidas.
+
 ### Fixed — IA de imágenes con Google
 
 - La generación de imágenes con Google pide JPEG, el único formato de salida que admite la API Interactions. Antes cada petición fallaba con «El proveedor rechazó la petición».

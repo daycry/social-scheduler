@@ -110,10 +110,17 @@ class PostTarget extends Model
     /** Destino fallido del que no se sabe si llego a la red: el usuario puede darlo por publicado o publicarlo igualmente. */
     public function mayBePublished(): bool
     {
-        return $this->status === PostStatus::Failed && ! $this->manual
-            && ($this->delivery_uncertain || $this->error_code === UnverifiablePublishException::CODE || isset($this->progress['reconcile'])
-                // La red acepto el contenido y nunca dijo como acabo.
-                || ($this->error_code === 'timeout_procesado' && ! PublishResult::isUploadingState($this->external_reference, $this->progress)));
+        return $this->status === PostStatus::Failed && ! $this->manual && ($this->deliveryInDoubt() || isset($this->progress['reconcile']));
+    }
+
+    /** ¿Hay un envio, de este contenido o del anterior a una edicion, del que no se sabe si llego a la red? */
+    public function deliveryInDoubt(): bool
+    {
+        return $this->delivery_uncertain || $this->error_code === UnverifiablePublishException::CODE
+            // `reconcile` guarda tambien envios que la red rechazo: `doubt` los distingue (los guardados antes de existir no lo llevan).
+            || (isset($this->progress['reconcile']) && ($this->progress['reconcile']['doubt'] ?? true))
+            // La red acepto el contenido y nunca dijo como acabo.
+            || ($this->error_code === 'timeout_procesado' && ! PublishResult::isUploadingState($this->external_reference, $this->progress));
     }
 
     public function mediaItems(): HasMany

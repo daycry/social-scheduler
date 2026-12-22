@@ -135,6 +135,7 @@ class PostTransitions
                 'text' => $oldText,
                 'options' => $target->options ?? [],
                 'duration' => $this->firstDuration($target, $oldCommonMedia),
+                'doubt' => $target->deliveryInDoubt(),
                 'pending' => true,
             ];
         }

@@ -431,6 +431,7 @@ class PostPlanner
     public function fill(Post $post, array $plan, ?Collection $existing = null, ?array $before = null, bool $preserveTargetStatuses = false, ?PostMediaProvenance $provenance = null): void
     {
         $existing ??= new Collection;
+        $this->assertNoDoubtIsDropped($plan['targets'], $existing);
         // La media comun es la base de los destinos que heredan; texto y media EFECTIVOS se comparan por destino (ADR-005, T-17).
         $commonIds = array_map(fn (MediaAsset $m) => (int) $m->id, $plan['media']);
         $previousCommonLinks = $before === null || $provenance !== null ? [] : $post->media()->newPivotQuery()
@@ -515,6 +516,32 @@ class PostPlanner
         }
 
         $post->syncStatus();
+    }
+
+    /**
+     * Quitar un destino, o cambiarlo de tipo (que es otro destino), borra lo que hace falta para comprobar un envio sin respuesta: al
+     * volver a añadirlo se publicaria dos veces.
+     *
+     * @param  list<array{account: SocialAccount, type: ContentType}>  $planned
+     * @param  Collection<string, PostTarget>  $existing
+     */
+    private function assertNoDoubtIsDropped(array $planned, Collection $existing): void
+    {
+        $kept = array_map(fn (array $t) => $t['account']->id.'|'.$t['type']->value, $planned);
+        // Sin cuenta no hay a donde volver a publicarlo.
+        $doubtful = $existing->diffKeys(array_flip($kept))
+            ->filter(fn (PostTarget $t): bool => $t->social_account_id !== null && $t->deliveryInDoubt())->load('account');
+        $errors = [];
+        foreach ($doubtful as $target) {
+            $errors[] = "{$target->network->label()} ({$target->account->name}): no se sabe si el envío anterior llegó a publicarse, así que el destino no se puede quitar ni cambiar de tipo. "
+                .($target->mayBePublished()
+                    ? 'Míralo en la red: si está, pulsa «Ya está publicado»; si no, «Publicar igualmente».'
+                    : 'Se comprobará en la red antes del próximo envío; si no se puede, elige entonces «Ya está publicado» o «Publicar igualmente».');
+        }
+
+        if ($errors !== []) {
+            throw new PostValidationException(['targets' => $errors]);
+        }
     }
 
     private function sameInstant(?CarbonInterface $a, ?CarbonInterface $b): bool

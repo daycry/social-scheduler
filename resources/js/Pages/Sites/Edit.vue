@@ -5,13 +5,14 @@ import InputError from '@/Components/InputError.vue';
 import { createBlockKey, focusEditedBlock, focusFirstFormError } from '@/lib/form-errors';
 import ResourceField from '@/Components/ResourceField.vue';
 import ResourcePickerButton from '@/Components/ResourcePickerButton.vue';
+import { adoptSaved } from '@/lib/saved-form';
 import SiteAccessPanel from '@/Components/Sites/SiteAccessPanel.vue';
 import SiteContactInbox from '@/Components/Sites/SiteContactInbox.vue';
 import SiteSavedPreview from '@/Components/Sites/SiteSavedPreview.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import UnsavedGuard from '@/Components/UnsavedGuard.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
-import { computed, ref, useId, watch } from 'vue';
+import { computed, ref, useId } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 
 import { useChosenAssets } from '@/Composables/useChosenAssets';
@@ -42,7 +43,7 @@ const props = defineProps({
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const hex8 = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, '0')).join('');
 
-const form = useForm({
+const serverFields = () => ({
     title: props.site.title,
     slug: props.site.slug,
     description: props.site.description ?? '',
@@ -53,17 +54,9 @@ const form = useForm({
 });
 const { assetOf, choose } = useChosenAssets(() => props.images);
 const { uploading } = providePickerUploads();
+const form = useForm(serverFields());
 const current = ref(0);
 const page = computed(() => form.pages[current.value] ?? form.pages[0]);
-
-// Tras guardar, el servidor es la verdad (claves de bloque, saneado).
-watch(
-    () => props.site.revision,
-    () => {
-        form.defaults({ title: props.site.title, slug: props.site.slug, description: props.site.description ?? '', theme_source: props.site.theme_source, theme_color: props.site.theme_color, theme_mode: props.site.theme_mode, pages: clone(props.site.pages) }).reset();
-        if (current.value >= form.pages.length) current.value = 0;
-    },
-);
 
 const TYPE_LABELS = { heading: 'Título', text: 'Texto', image: 'Imagen', gallery: 'Galería', button: 'Botón o enlace', youtube: 'Vídeo de YouTube', contact: 'Formulario de contacto', design: 'Diseño del estudio', faq: 'Preguntas frecuentes (acordeón)', poll: 'Encuesta' };
 const TYPES = Object.keys(TYPE_LABELS);
@@ -140,14 +133,21 @@ const blockErrors = (index, block) => {
         .join(' ');
 };
 const blocksError = computed(() => form.errors[`pages.${current.value}.blocks`]);
-const save = () => form.put(route('sites.update', props.site.id), {
-    preserveScroll: true,
-    onError: (errors) => {
-        const first = Object.keys(errors).map(key => /^pages\.(\d+)\./.exec(key)).find(Boolean);
-        if (first && form.pages[Number(first[1])]) current.value = Number(first[1]);
-        return focusFirstFormError(formElement.value);
-    },
-});
+const save = () => {
+    const adopt = adoptSaved(form, serverFields);
+    form.put(route('sites.update', props.site.id), {
+        preserveScroll: true,
+        onError: (errors) => {
+            const first = Object.keys(errors).map(key => /^pages\.(\d+)\./.exec(key)).find(Boolean);
+            if (first && form.pages[Number(first[1])]) current.value = Number(first[1]);
+            return focusFirstFormError(formElement.value);
+        },
+        onSuccess: () => {
+            adopt();
+            if (current.value >= form.pages.length) current.value = 0;
+        },
+    });
+};
 
 // Publicación.
 const publish = () => router.post(route('sites.publish', props.site.id), {}, { preserveScroll: true });

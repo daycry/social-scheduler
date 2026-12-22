@@ -5,7 +5,7 @@ import { mockApi } from './support/composer.mjs';
 
 const modules = await load({
     ai: 'Components/Studio/StudioAiPanel.vue', image: 'Components/Studio/StudioImageJob.vue', collab: 'Components/Studio/StudioCollabPanel.vue',
-    composer: 'Composables/useAiStatus.js',
+    composer: 'Composables/useAiStatus.js', layers: 'Studio/layers.js',
 }, { 'Components/Composer/MediaLibraryPicker.vue': '<template><div /></template>' });
 const host = (component, props) => ({ setup() { modules.composer.provideAiStatus?.(); return () => runtime.h(component, props); } });
 const show = (t, component, props) => visitPage(t, { modules, page: host(component, props) });
@@ -117,4 +117,49 @@ test('si el portapapeles falla, el texto alternativo lo dice', async t => {
     await view.click('Sugerir texto alternativo');
     await view.click('Copiar');
     assert.match(view.text(), /No se ha podido copiar/);
+});
+
+test('los comentarios de una capa agrupada la nombran', async t => {
+    mockApi(t, { 'studio.comments.index': { comments: [comment] }, 'studio.shares.index': { shares: [] }, 'studio.links.index': { links: [] }, 'studio.versions.index': { versions: [] } });
+    const pages = modules.layers.commentPages({ pages: [{ id: 'p1', name: '', elements: [{ id: 'g1', type: 'group', name: 'Cabecera', elements: [{ id: 'g2', type: 'group', name: 'Titular', elements: [{ id: 'el_9f8e7d', type: 'text', name: 'Precio' }] }] }] }] });
+    const view = await show(t, modules.collab.default, { ...collabProps, pages });
+    assert.match(view.text(), /Página 1 · Precio/);
+    assert.doesNotMatch(view.text(), /elemento eliminado/);
+});
+
+test('cada hilo conserva su propia respuesta y enviar una no vacía la otra', async t => {
+    let sent = Promise.withResolvers();
+    const calls = mockApi(t, {
+        'studio.comments.index': { comments: [comment, { ...comment, id: 'c2', author_name: 'Berto' }] }, 'studio.shares.index': { shares: [] }, 'studio.links.index': { links: [] }, 'studio.versions.index': { versions: [] },
+        'studio.comments.store': () => sent.promise,
+    });
+    const view = await show(t, modules.collab.default, collabProps);
+    const reply = index => view.all('button').filter(button => button.textContent.trim().startsWith('Responder'))[index];
+    const box = id => view.find(`#collab-reply-${id}`);
+    await view.click(reply(0));
+    await view.fill(box('c1'), 'Para Ana');
+    await view.click(reply(1));
+    assert.equal(box('c2').value, '');
+    await view.fill(box('c2'), 'Para Berto');
+    await view.click(reply(0));
+    assert.equal(box('c1').value, 'Para Ana');
+    await view.submit(box('c1').closest('form'));
+    await view.click(reply(1));
+    sent.resolve({});
+    await settle();
+    assert.equal(calls.find(call => call.name === 'studio.comments.store').body.body, 'Para Ana');
+    assert.equal(box('c2').value, 'Para Berto');
+    await view.click(reply(0));
+    assert.equal(box('c1').value, '');
+
+    // Lo que se escribe en el mismo hilo mientras se envía tampoco se pierde; si no se escribe nada, la caja se cierra.
+    await view.click(reply(1));
+    for (const [written, left] of [['Para Berto, y algo más', 'Para Berto, y algo más'], [null, undefined]]) {
+        sent = Promise.withResolvers();
+        await view.submit(box('c2').closest('form'));
+        if (written) await view.fill(box('c2'), written);
+        sent.resolve({});
+        await settle();
+        assert.equal(box('c2')?.value, left);
+    }
 });

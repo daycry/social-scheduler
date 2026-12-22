@@ -51,7 +51,7 @@ test.describe('Estado del sistema', { tag: '@responsive' }, () => {
         await loginAs(page, operator);
         await page.goto('/profile');
         await page.getByRole('button', { name: 'Menú de usuario', exact: true }).click();
-        await page.getByRole('link', { name: 'Estado del sistema', exact: true }).click();
+        await page.getByRole('banner').getByRole('link', { name: 'Estado del sistema', exact: true }).click();
         await expect(page.getByRole('heading', { name: 'Estado del sistema', exact: true })).toBeVisible();
         await expect(page.getByTestId('system-health-status')).toHaveText('Hay comprobaciones fallidas');
         await expect(page.getByRole('heading', { name: 'Cron · Fallo', exact: true })).toBeVisible();

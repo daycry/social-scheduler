@@ -51,3 +51,60 @@ test('cambiar de página con bloques sin guardar pide confirmación', async t =>
     assert.match(document.querySelector('[data-testid="unsaved-guard"]').textContent, /sin guardar en tu SmartLink/);
     assert.equal(view.requests.length, 0);
 });
+
+test('mientras se guarda no se puede lanzar otra acción que interrumpa el guardado', async t => {
+    const pending = Promise.withResolvers();
+    const view = await open(t, () => pending.promise, { props: { ...structuredClone(pageProps), stats: { ...pageProps.stats, subscribers: 1 }, subscribers: [{ id: 'u1', email: 'ana@example.test', created_at: '2026-12-01T10:00:00Z' }] } });
+    const actions = () => ['Guardar', 'Eliminar SmartLink', 'Acortar', 'Desactivar', 'Eliminar'].map(name => {
+        const buttons = view.all('button').filter(node => node.textContent.trim() === name);
+        assert.ok(buttons.length, name);
+        return buttons.every(button => button.disabled);
+    });
+    assert.deepEqual(actions(), [false, false, false, false, false]);
+    await view.submit(view.find('form'));
+    assert.deepEqual(actions(), [true, true, true, true, true]);
+    pending.resolve({ props: structuredClone(pageProps) });
+    await settle();
+    assert.equal(view.all('button').find(node => node.textContent.trim() === 'Guardar').disabled, false);
+});
+
+test('lo que se escribe mientras se guarda no se pierde ni se da por guardado', async t => {
+    const pending = Promise.withResolvers();
+    const view = await open(t, () => pending.promise);
+    await view.fill('[data-testid="block-label"]', 'Tienda de invierno');
+    await view.submit(view.find('form'));
+    const title = view.all('label').find(node => node.textContent.trim() === 'Título').querySelector('input');
+    await view.fill(title, 'Título escrito durante el guardado');
+    pending.resolve({ props: { ...structuredClone(pageProps), link: { ...link([block('b1', 'Tienda de invierno'), block('b2', 'Blog')]), slug: 'marca-uno-2' } } });
+    await settle();
+    assert.equal(title.value, 'Título escrito durante el guardado');
+    assert.equal(view.find('#sl-slug').value, 'marca-uno-2', 'lo que no se ha tocado sí adopta lo guardado');
+    inertia.router.visit('/calendar');
+    await settle();
+    assert.ok(document.querySelector('[data-testid="unsaved-guard"]'), 'queda pendiente de guardar');
+});
+
+test('un bloque nuevo recibe su identificador aunque se edite otro mientras se guarda, y no pierde el foco', async t => {
+    const pending = Promise.withResolvers();
+    const view = await open(t, () => pending.promise);
+    await view.click('Añadir enlace');
+    await view.submit(view.find('form'));
+    await view.click('Subir bloque 3');
+    const field = view.all('[data-testid="block-label"]')[1];
+    field.focus();
+    await view.fill(field, 'Nuevo');
+    pending.resolve({ props: { ...structuredClone(pageProps), link: link([block('b1', 'Tienda'), block('b2', 'Blog'), block('b3', '')]) } });
+    await settle();
+    assert.equal(document.activeElement, field, 'se sigue escribiendo en el mismo campo');
+    await view.submit(view.find('form'));
+    assert.deepEqual(view.requests[1].data.blocks.map(({ id, label }) => [id, label]), [['b1', 'Tienda'], ['b3', 'Nuevo'], ['b2', 'Blog']]);
+});
+
+test('tras eliminar el SmartLink se puede crear otro desde cero', async t => {
+    const view = await open(t, request => request.method === 'delete' ? { props: { ...structuredClone(pageProps), link: null, stats: null } } : {});
+    await view.click('Eliminar SmartLink');
+    assert.deepEqual(labels(view), []);
+    await view.submit(view.find('form'));
+    assert.deepEqual(view.requests.at(-1).data.blocks, []);
+    assert.equal(view.requests.at(-1).data.slug, '');
+});

@@ -3,6 +3,7 @@ import BlockCard from '@/Components/BlockCard.vue';
 import FormField from '@/Components/FormField.vue';
 import { createBlockKey, focusEditedBlock, focusFirstFormError } from '@/lib/form-errors';
 import ResourceField from '@/Components/ResourceField.vue';
+import { adoptSaved } from '@/lib/saved-form';
 import SmartLinkPreview from '@/Components/SmartLinks/SmartLinkPreview.vue';
 import ShortLinks from '@/Components/SmartLinks/ShortLinks.vue';
 import SmartLinkSubscribers from '@/Components/SmartLinks/SmartLinkSubscribers.vue';
@@ -16,9 +17,11 @@ import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { useChosenAssets } from '@/Composables/useChosenAssets';
 import { useNetworks } from '@/Composables/useNetworks';
 import { providePickerUploads } from '@/Composables/useResourceUploads';
+import { useActionLock } from '@/Composables/useActionLock';
 import { useConfirm } from '@/Composables/useConfirm';
 
 const ask = useConfirm();
+const busy = useActionLock(); // acortar un enlace a mitad del guardado lo cortaría, y los bloques nuevos se quedarían sin identificador
 
 /**
  * SmartLinks (PA-07): microsite «link in bio» de la marca con título, bio, avatar, bloques (enlace / cabecera) y tema.
@@ -109,12 +112,12 @@ const move = (i, d) => {
 const submit = () => form.post(route('smartlinks.save'), {
     preserveScroll: true,
     onError: () => focusFirstFormError(formElement.value),
-    // Solo tras guardar el servidor es la verdad (ids nuevos, visibilidad y orden): cualquier otra respuesta conserva lo que se está editando.
-    onSuccess: () => form.defaults(serverFields()).reset(),
+    // Solo al guardar se adopta lo del servidor (ids nuevos, visibilidad y orden): cualquier otra respuesta conserva lo que se está editando.
+    onSuccess: adoptSaved(form, serverFields),
 });
 const destroy = async () => {
     const target = route('smartlinks.destroy', props.link.id);
-    if (await ask({ message: '¿Eliminar tu SmartLink? La página pública dejará de existir.', confirmLabel: 'Eliminar SmartLink' })) router.delete(target);
+    if (await ask({ message: '¿Eliminar tu SmartLink? La página pública dejará de existir.', confirmLabel: 'Eliminar SmartLink' })) router.delete(target, { onSuccess: () => form.defaults(serverFields()).reset() });
 };
 const clicks = (b) => (b.id ? (props.stats?.by_block?.[b.id] ?? 0) : 0);
 // Cuota de clics de un bloque sobre el total de clics (30 días): da contexto a «N clics».
@@ -480,11 +483,12 @@ const hexDraft = computed({
                         </FormField>
 
                         <div class="flex items-center gap-4">
-                            <PrimaryButton :disabled="form.processing">Guardar</PrimaryButton>
+                            <PrimaryButton :disabled="busy">Guardar</PrimaryButton>
                             <button
                                 v-if="link"
                                 type="button"
                                 class="text-sm font-medium text-danger underline"
+                                :disabled="busy"
                                 @click="destroy"
                                 >Eliminar SmartLink</button
                             >
@@ -495,6 +499,7 @@ const hexDraft = computed({
                         :link-id="link?.id"
                         :count="stats?.subscribers ?? 0"
                         :subscribers="subscribers"
+                        :busy="busy"
                     />
 
                     <SmartLinkPreview
@@ -505,7 +510,7 @@ const hexDraft = computed({
                 </div>
             </template>
 
-            <ShortLinks :links="short_links" />
+            <ShortLinks :links="short_links" :busy="busy" />
         </div>
         <UnsavedGuard
             :dirty="form.isDirty"

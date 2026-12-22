@@ -12,7 +12,7 @@ import { confirmKey, createConfirmState } from './Composables/useConfirm';
 import { themeKey, useTheme } from './Composables/useTheme';
 import { installBackGuard } from './Composables/backGuard';
 import { installNavigationProgress } from './Composables/navigationProgress';
-import { installServerErrors } from './Composables/serverErrors';
+import { announceDownload, installServerErrors } from './Composables/serverErrors';
 
 import { registerPushWorker } from './lib/push';
 
@@ -26,7 +26,7 @@ const appName = import.meta.env.VITE_APP_NAME || 'Social Scheduler';
 
 createInertiaApp({
     title: (title) => `${title} - ${appName}`,
-    resolve: (name) => resolvePageComponent(`./Pages/${name}.vue`, import.meta.glob(['./Pages/**/*.vue', '!./Pages/**/Partials/**'])),
+    resolve: (name) => announceDownload(resolvePageComponent(`./Pages/${name}.vue`, import.meta.glob(['./Pages/**/*.vue', '!./Pages/**/Partials/**']))),
     setup({ el, App, props, plugin }) {
         return createApp({
             setup() {

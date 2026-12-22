@@ -4,7 +4,7 @@ import { load, runtime, settle, visitPage, inertia } from './support/inertia-app
 
 const modules = await load({
     layout: 'Layouts/AuthenticatedLayout.vue', composer: 'Layouts/ComposerLayout.vue', dialog: 'Components/ServerFailureDialog.vue',
-    errors: 'Composables/serverErrors.js', polling: 'Composables/reloadProps.js', creation: 'Composables/useStudioCreation.js', library: 'Pages/Library/Index.vue',
+    errors: 'Composables/serverErrors.js', polling: 'Composables/reloadProps.js', creation: 'Composables/useStudioCreation.js', library: 'Pages/Library/Index.vue', studio: 'Pages/Studio/Index.vue',
 });
 const { router, useForm } = inertia;
 let uninstall;
@@ -109,6 +109,46 @@ for (const [name, answer, detail] of [['un error interno', { status: 500, html: 
         assert.match(dialog().textContent, detail);
     });
 }
+
+test('el fallo de un sondeo durante una acción no se atribuye a la acción, y el de la acción sí se avisa', async t => {
+    const pending = Promise.withResolvers();
+    const view = await open(t, request => request.method === 'post' ? pending.promise : { status: 500, html: '<h1>Error</h1>' });
+    await view.click('Publicar');
+    await view.click('Sondear');
+    assert.equal(view.requests.length, 2);
+    assert.equal(dialog(), null);
+    pending.resolve({ status: 500, html: '<h1>Error</h1>' });
+    await settle();
+    assert.match(dialog().textContent, /en el servidor/);
+});
+
+test('las miniaturas pendientes del Estudio se piden en segundo plano: si el servidor falla, no se interrumpe a nadie', async t => {
+    const wait = globalThis.setTimeout;
+    let poll;
+    t.mock.method(globalThis, 'setTimeout', (callback, delay, ...rest) => delay === 8000 ? void (poll = callback) : wait(callback, delay, ...rest));
+    const design = { id: 'd1', name: 'Diseño', thumbnail_status: 'pending', width: 1080, height: 1080, updated_at: '2026-12-10T10:00:00Z', access: {}, tags: [] };
+    const view = await open(t, () => ({ status: 500, html: '<h1>Error</h1>' }), { page: modules.studio.default, props: { brand: { id: 'marca-1', name: 'Marca uno', timezone: 'Europe/Madrid' }, designs: { designs: [design], total: 1, has_more: false, next_cursor: null }, folders: [], filters: {}, templateKit: {} } });
+    poll();
+    await settle();
+    assert.equal(view.requests.length, 1);
+    assert.equal(dialog(), null);
+});
+
+test('si no se puede descargar el editor de un diseño recién creado, solo lo explica su propio aviso, que ofrece recargar', async t => {
+    let creation;
+    const page = { setup() {
+        creation = modules.creation.useStudioCreation({
+            getBrandId: () => 'marca-1', save: async () => ({ href: '/editor', message: 'Diseño creado.' }), router, busy: runtime.ref(false), error: runtime.ref(''),
+        });
+        return () => runtime.h('button', { onClick: () => creation.create() }, 'Crear');
+    } };
+    const view = await open(t, () => ({ component: 'Studio/Editor', url: '/editor' }), {
+        page, resolve: (component, name) => name === 'Studio/Editor' ? modules.errors.announceDownload(Promise.reject(new TypeError('Failed to fetch dynamically imported module'))) : component,
+    });
+    await view.click('Crear');
+    assert.match(creation.openDesignError.value, /No se pudo abrir el editor.*recarga la página/);
+    assert.equal(dialog(), null);
+});
 
 for (const [name, answer] of [['un corte de red', { offline: true }], ['un error interno', { status: 500, html: '<h1>Error</h1>' }]]) {
     test(`abrir un diseño recién creado explica ${name} en su propio aviso, sin un diálogo encima`, async t => {

@@ -80,7 +80,7 @@ export function useStudioCreation({ getBrandId, save, router, busy, error, getLo
                 busy.value = false;
                 // Otra navegación puede interrumpir esta visita sin un fallo de red.
                 if (!disposed && !opened && createdDesign.value === saved && !visit.cancelled && !visit.interrupted) {
-                    openDesignError.value = 'No se pudo abrir el editor. Inténtalo de nuevo.';
+                    openDesignError.value = 'No se pudo abrir el editor. Inténtalo de nuevo o recarga la página.';
                 }
             },
         }));

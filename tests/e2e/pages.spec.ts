@@ -734,3 +734,40 @@ test('entrar en la cuenta no recarga la página y deja listas las rutas de la ap
     expect(loads).toBe(1);
     expect(w.errors).toEqual([]);
 });
+
+for (const lost of ['al salir', 'al perder la sesión']) {
+    test(`Atrás y Adelante hacia páginas privadas llevan al acceso ${lost}, no a una página en blanco`, async ({ page, context }, info) => {
+        const w = watch(page);
+        await loginAs(page, e2eUser(info.project.name));
+        await page.getByRole('link', { name: 'Planificación', exact: true }).click();
+        await page.waitForURL(/\/calendar/);
+        await page.getByRole('link', { name: 'Informes', exact: true }).click();
+        await page.waitForURL(/\/reports/);
+        await settle(page);
+        if (lost === 'al salir') {
+            await page.getByRole('button', { name: 'Menú de usuario', exact: true }).click();
+            await page.getByRole('button', { name: 'Salir', exact: true }).click();
+            await page.waitForURL((url) => url.pathname === '/');
+        } else {
+            await context.clearCookies();
+            await page.getByRole('link', { name: 'Planificación', exact: true }).click();
+            await page.waitForURL(/\/login$/);
+        }
+        await settle(page);
+        await page.reload();
+        await settle(page);
+
+        const access = page.getByRole('button', { name: 'Entrar', exact: true });
+        await page.goBack(); // Informes
+        await expect(access).toBeVisible();
+        await expect(page).toHaveURL(/\/login$/);
+        await page.goBack(); // Planificación
+        await expect(access).toBeVisible();
+        await page.goBack(); // Resumen
+        await expect(access).toBeVisible();
+        await page.goForward(); // Planificación
+        await expect(access).toBeVisible();
+        await expect(page).toHaveURL(/\/login$/);
+        expect(w.errors).toEqual([]);
+    });
+}

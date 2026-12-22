@@ -83,7 +83,7 @@ Solo llaman a `fetch` por su cuenta las lecturas que no son de la API web: los f
 
 `route()` solo conoce las rutas que `config/ziggy.php` deja escribir en la página. Las de la API, el MCP, las vueltas de otros servicios y las que el servidor entrega ya firmadas se quedan fuera. Sin sesión se vuelca el grupo `guest`: las de acceso, registro y revisión de un diseño por enlace. `ZiggyRoutesTest` recorre `resources/js` y falla si se usa un nombre que no se vuelca, o si el grupo `guest` no coincide con lo que usan sus páginas. Para que la prueba lo vea, un nombre variable se escribe con una plantilla (`` `studio.bulk.${action}` ``), nunca concatenado con `+`, y sus partes aparecen en el mismo fichero.
 
-Al entrar en la cuenta Inertia no recarga la página: `lib/sessionRoutes.js` avisa de que solo tiene las rutas públicas y la respuesta trae las demás, que se añaden antes de pintar.
+Al entrar en la cuenta Inertia no recarga la página: `lib/sessionRoutes.js` avisa de que solo tiene las rutas públicas y la respuesta trae las demás, que se añaden antes de pintar. Con Atrás o Adelante Inertia pinta lo que guardó sin preguntar al servidor; si el documento solo tiene las rutas públicas, una página privada se vuelve a pedir y acaba en el acceso.
 
 ## Diálogos
 

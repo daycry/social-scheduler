@@ -3,7 +3,6 @@
 namespace App\Mcp\Tools;
 
 use App\Mcp\Abilities;
-use App\Models\Post;
 use App\Models\User;
 use App\Services\PostService;
 use App\Support\PublicId;
@@ -37,7 +36,7 @@ class ReschedulePost extends SchedulerTool
     protected function run(Request $request, User $user): array
     {
         $data = $request->validate(['post_id' => ['required', PublicId::FORMAT], 'scheduled_at' => ['required', 'string', 'max:40']]);
-        $post = $this->owned(Post::class, $user, $data['post_id'], 'post_id', 'Publicación');
+        $post = $this->writablePost($user, $data['post_id']);
 
         return $this->presentPost(app(PostService::class)->reschedule($user, $post, $data['scheduled_at']));
     }

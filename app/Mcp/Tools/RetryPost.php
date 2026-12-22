@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Enums\Audience;
 use App\Mcp\Abilities;
 use App\Models\Post;
 use App\Models\User;
@@ -42,6 +43,6 @@ class RetryPost extends SchedulerTool
 
         $postId = $this->owned(Post::class, $user, $request->get('post_id'), 'post_id', 'Publicación')->id;
 
-        return $actions->retry($user, $postId, $data);
+        return $actions->retry($user, Audience::External, $postId, $data);
     }
 }

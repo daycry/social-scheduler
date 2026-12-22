@@ -6,6 +6,7 @@ use App\Analytics\ComparisonQuality;
 use App\Analytics\Metric;
 use App\Analytics\MetricCoverage;
 use App\Analytics\Period;
+use App\Enums\Audience;
 use App\Models\Brand;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
@@ -26,28 +27,28 @@ class AggregateAnalytics
     /**
      * @return array{period: array<string, mixed>, comparison: ?array<string, mixed>, networks: list<array<string, mixed>>, cards: list<array<string, mixed>>, brands: list<array<string, mixed>>}
      */
-    public function summary(User $user, Period $period, ?Period $compare = null): array
+    public function summary(User $user, Period $period, ?Period $compare = null, Audience $audience = Audience::Web): array
     {
         $minutes = (int) config('social.analytics.all_brands_cache_minutes', 5);
-        $compute = fn (): array => $this->compute($user, $period, $compare);
+        $compute = fn (): array => $this->compute($user, $period, $compare, $audience);
 
         if ($minutes <= 0) {
             return $compute();
         }
 
-        $key = sprintf('all-brands:%d:%s:%s:%s', $user->id, $period->from->format('Y-m-d'), $period->to->format('Y-m-d'), $compare ? $compare->from->format('Y-m-d').'/'.$compare->to->format('Y-m-d') : 'none');
+        $key = sprintf('all-brands:%s:%d:%s:%s:%s', $audience->value, $user->id, $period->from->format('Y-m-d'), $period->to->format('Y-m-d'), $compare ? $compare->from->format('Y-m-d').'/'.$compare->to->format('Y-m-d') : 'none');
 
         return Cache::remember($key, now()->addMinutes($minutes), $compute);
     }
 
     /** @return array<string, mixed> */
-    private function compute(User $user, Period $period, ?Period $compare): array
+    private function compute(User $user, Period $period, ?Period $compare, Audience $audience): array
     {
         $brands = Brand::ownedBy($user->id)->orderBy('name')->orderBy('id')->get();
         $summaries = [];
 
         foreach ($brands as $brand) {
-            $summaries[$brand->id] = $this->analytics->summary($user, $brand, $period, $compare);
+            $summaries[$brand->id] = $this->analytics->summary($user, $brand, $period, $compare, audience: $audience);
         }
 
         $networks = [];

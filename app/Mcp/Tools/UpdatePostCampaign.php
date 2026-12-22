@@ -4,7 +4,6 @@ namespace App\Mcp\Tools;
 
 use App\Mcp\Abilities;
 use App\Models\Campaign;
-use App\Models\Post;
 use App\Models\User;
 use App\Services\PostService;
 use App\Support\PublicId;
@@ -41,7 +40,7 @@ class UpdatePostCampaign extends SchedulerTool
             'post_id' => ['required', PublicId::FORMAT],
             'campaign_id' => ['present', 'nullable', PublicId::FORMAT],
         ]);
-        $post = $this->owned(Post::class, $user, $data['post_id'], 'post_id', 'Publicación');
+        $post = $this->writablePost($user, $data['post_id']);
 
         return $this->presentPost(app(PostService::class)->updateCampaign($user, $post, PublicId::resolve(Campaign::ownedBy($user->id)->where('brand_id', $post->brand_id), $data['campaign_id'], 'campaign_id')));
     }

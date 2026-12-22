@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\Audience;
 use App\Enums\PostStatus;
 use App\Exceptions\PostValidationException;
 use App\Models\Brand;
@@ -120,14 +121,14 @@ class ManualPublishService
      *
      * @return list<array<string, mixed>>
      */
-    public function content(User $actor, Post $post): array
+    public function content(User $actor, Post $post, Audience $audience = Audience::Web): array
     {
         Ownership::assert($post, $actor);
         $post->loadMissing(['targets.account', 'media']);
         $common = $post->media->pluck('id')->all();
         $assets = $post->media->keyBy('id');
 
-        return $post->targets->filter(fn (PostTarget $t) => $t->manual)->map(function (PostTarget $t) use ($post, $common, $assets) {
+        return $post->targetsFor($audience)->filter(fn (PostTarget $t) => $t->manual)->map(function (PostTarget $t) use ($post, $common, $assets) {
             $t->setRelation('post', $post);
             $media = collect(TargetMedia::effective($t, $common))->map(function ($m) use ($assets, $post) {
                 $id = (int) (is_array($m) ? $m['id'] : $m);

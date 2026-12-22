@@ -79,14 +79,14 @@ test('McpInstagramAudio: create get update and remove preserve the exact per-tar
     expect($error)->toBeFalse()->and($updated['targets'][0]['options']['instagram_audio'] ?? null)->toBeNull();
 });
 
-test('McpInstagramAudio: all six networks describe supported audio without promising a universal catalog', function () {
+test('McpInstagramAudio: every network available to external clients describes supported audio without promising a universal catalog', function () {
     config(['social.threads.enabled' => true, 'services.threads.client_id' => 'fake-app', 'social.tiktok.verified_domain' => 'https://media.example.test']);
-    foreach ([Network::Facebook, Network::TikTok, Network::YouTube, Network::Bluesky, Network::Threads] as $network) {
+    foreach ([Network::Facebook, Network::TikTok, Network::Bluesky, Network::Threads] as $network) {
         SocialAccount::factory()->for($this->user)->create(['brand_id' => $this->brand->id, 'network' => $network, 'meta' => ['direct_post' => true]]);
     }
     [$err, $data] = $this->callTool($this->key, 'list_accounts', ['brand_id' => $this->brand->uuid]);
     $accounts = collect($data['accounts'])->keyBy('network');
-    expect($err)->toBeFalse()->and($accounts)->toHaveCount(6);
+    expect($err)->toBeFalse()->and($accounts)->toHaveCount(5);
     foreach ($accounts as $account) {
         expect($account)->toHaveKey('audio');
         expect($account['audio']['embedded_video_types'])->not->toBeEmpty();

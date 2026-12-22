@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\Audience;
 use App\Enums\PostStatus;
 use App\Models\Post;
 use App\Models\User;
@@ -17,6 +18,9 @@ use Illuminate\Database\Eloquent\Builder;
  * adelante, y las fechas señaladas de ese tramo salvo que el usuario las haya ocultado. Cada evento resume la publicación: marca,
  * redes, estado y un extracto del texto; nunca credenciales ni enlaces internos. Con más publicaciones que `social.calendar_feed.max_posts`
  * se prioriza lo próximo: primero las de ahora en adelante (de la más cercana a la más lejana) y el pasado reciente usa el cupo restante.
+ *
+ * Lo leen otras aplicaciones, así que nada sale de lo que respondan las redes que solo se gestionan desde la web: se incluye lo que la persona
+ * programó en ellas, el estado es el de los demás destinos y, si no hay otros, el evento no lleva estado ni depende de él.
  */
 class CalendarFeed
 {
@@ -103,7 +107,14 @@ class CalendarFeed
     private function posts(User $user, CarbonImmutable $from, CarbonImmutable $to)
     {
         return Post::ownedBy($user->id)
-            ->whereIn('status', [PostStatus::Scheduled, PostStatus::Publishing, PostStatus::Processing, PostStatus::Published])
+            ->where(function (Builder $q): void {
+                foreach ([PostStatus::Scheduled, PostStatus::Publishing, PostStatus::Processing, PostStatus::Published] as $status) {
+                    $q->orWhere(fn (Builder $visible) => $visible->withStatusFor($status, Audience::External));
+                }
+                // Solo de redes de la web: basta con que la persona la programara.
+                $q->orWhere(fn (Builder $webOnly) => $webOnly->where('status', '!=', PostStatus::Draft)
+                    ->whereNotIn('id', Post::withoutUserScope()->visibleTo(Audience::External)->select('id')));
+            })
             ->whereBetween('scheduled_at', [$from, $to])
             ->with(['targets' => fn ($t) => $t->withoutGlobalScopes(), 'brand' => fn ($b) => $b->withoutGlobalScopes()]);
     }
@@ -118,7 +129,7 @@ class CalendarFeed
         $details = array_filter([
             $brand !== '' ? "Marca: {$brand}" : null,
             $networks !== '' ? "Redes: {$networks}" : null,
-            'Estado: '.$post->status->label(),
+            $post->targets->isEmpty() || $post->targetsFor(Audience::External)->isNotEmpty() ? 'Estado: '.$post->statusFor(Audience::External)->label() : null,
             '',
             mb_strimwidth($text, 0, 300, '…'),
         ], fn ($line) => $line !== null);

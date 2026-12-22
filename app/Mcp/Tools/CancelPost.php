@@ -3,7 +3,6 @@
 namespace App\Mcp\Tools;
 
 use App\Mcp\Abilities;
-use App\Models\Post;
 use App\Models\User;
 use App\Services\PostService;
 use App\Support\PublicId;
@@ -33,7 +32,7 @@ class CancelPost extends SchedulerTool
 
     protected function run(Request $request, User $user): array
     {
-        $post = $this->owned(Post::class, $user, $request->get('post_id'), 'post_id', 'Publicación');
+        $post = $this->writablePost($user, $request->get('post_id'));
 
         return $this->presentPost(app(PostService::class)->unschedule($user, $post));
     }

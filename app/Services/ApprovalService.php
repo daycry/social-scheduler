@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\Audience;
 use App\Enums\PostStatus;
 use App\Exceptions\PostValidationException;
 use App\Models\Brand;
@@ -90,9 +91,9 @@ class ApprovalService
      *
      * @return list<Post>
      */
-    public function pendingFor(User $user): array
+    public function pendingFor(User $user, Audience $audience = Audience::Web): array
     {
-        return $this->queryFor($user)->where('approval_status', Post::APPROVAL_PENDING)->orderBy('approval_requested_at')->orderBy('id')->limit(200)->get()->all();
+        return $this->queryFor($user)->visibleTo($audience)->where('approval_status', Post::APPROVAL_PENDING)->orderBy('approval_requested_at')->orderBy('id')->limit(200)->get()->all();
     }
 
     /** @return Builder<Post> */
@@ -104,10 +105,11 @@ class ApprovalService
     }
 
     /** @return array<string, mixed> */
-    public function present(Post $post): array
+    public function present(Post $post, Audience $audience = Audience::Web): array
     {
         $post->loadMissing(['brand', 'targets', 'media', 'user:id,name']);
         $tz = $post->brand?->timezone ?: 'UTC';
+        $webOnly = $post->hiddenNetworksFor($audience);
 
         return [
             'id' => $post->uuid,
@@ -120,9 +122,9 @@ class ApprovalService
             'content_signature' => $post->approval_signature,
             'requested_by' => (string) $post->user?->name,
             'scheduled_at_local' => $post->scheduled_at?->copy()->setTimezone($tz)->format('Y-m-d\TH:i'),
-            'networks' => $post->targets->map(fn ($t) => $t->network->label())->unique()->values()->all(),
+            'networks' => $post->targetsFor($audience)->map(fn ($t) => $t->network->label())->unique()->values()->all(),
             'media_count' => $post->media->count(),
-        ];
+        ] + ($webOnly === [] ? [] : ['web_only_networks' => $webOnly]);
     }
 
     public function requestDesign(User $actor, Design $design): Design

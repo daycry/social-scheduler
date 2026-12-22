@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\Audience;
 use App\Models\Concerns\BelongsToUser;
 use App\Models\Concerns\HasPublicUuid;
 use Illuminate\Database\Eloquent\Builder;
@@ -30,11 +31,13 @@ class Report extends Model
 
     protected $hidden = ['source_account_ids', 'highlight_target_uuids', 'competitor_network'];
 
-    protected $fillable = ['user_id', 'brand_id', 'format', 'from', 'to', 'compare', 'status', 'path', 'size', 'error', 'generated_at', 'blocks', 'schedule_id'];
+    protected $fillable = ['user_id', 'brand_id', 'format', 'from', 'to', 'compare', 'status', 'path', 'size', 'error', 'generated_at', 'blocks', 'schedule_id', 'audience'];
+
+    protected $attributes = ['audience' => Audience::Web->value];
 
     protected function casts(): array
     {
-        return ['source_account_ids' => 'array', 'highlight_target_uuids' => 'array', 'from' => 'date:Y-m-d', 'to' => 'date:Y-m-d', 'generated_at' => 'datetime', 'size' => 'integer', 'blocks' => 'array'];
+        return ['audience' => Audience::class, 'source_account_ids' => 'array', 'highlight_target_uuids' => 'array', 'from' => 'date:Y-m-d', 'to' => 'date:Y-m-d', 'generated_at' => 'datetime', 'size' => 'integer', 'blocks' => 'array'];
     }
 
     protected static function booted(): void

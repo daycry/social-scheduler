@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\Audience;
 use App\Exceptions\InvalidPostTransition;
 use App\Exceptions\OwnershipException;
 use App\Exceptions\PostStateConflict;
@@ -31,27 +32,27 @@ class PostWorkflowController extends Controller
 
     public function pending(Request $request): JsonResponse
     {
-        return $this->guard($request, 'list_pending_approvals', null, fn () => $this->actions->pending($request->user()));
+        return $this->guard($request, 'list_pending_approvals', null, fn () => $this->actions->pending($request->user(), Audience::of($request)));
     }
 
     public function requestApproval(Request $request, string $post): JsonResponse
     {
-        return $this->guardPost($request, 'request_post_approval', $post, fn (int $id) => $this->actions->requestApproval($request->user(), $id));
+        return $this->guardPost($request, 'request_post_approval', $post, fn (int $id) => $this->actions->requestApproval($request->user(), Audience::of($request), $id));
     }
 
     public function approve(Request $request, string $post): JsonResponse
     {
-        return $this->guardPost($request, 'approve_post', $post, fn (int $id) => $this->actions->approve($request->user(), $id, $request->input('signature')));
+        return $this->guardPost($request, 'approve_post', $post, fn (int $id) => $this->actions->approve($request->user(), Audience::of($request), $id, $request->input('signature')));
     }
 
     public function reject(Request $request, string $post): JsonResponse
     {
-        return $this->guardPost($request, 'reject_post', $post, fn (int $id) => $this->actions->reject($request->user(), $id, $request->input('comment'), $request->input('signature')));
+        return $this->guardPost($request, 'reject_post', $post, fn (int $id) => $this->actions->reject($request->user(), Audience::of($request), $id, $request->input('comment'), $request->input('signature')));
     }
 
     public function manualContent(Request $request, string $post): JsonResponse
     {
-        return $this->guardPost($request, 'manual_content', $post, fn (int $id) => $this->actions->manualContent($request->user(), $id));
+        return $this->guardPost($request, 'manual_content', $post, fn (int $id) => $this->actions->manualContent($request->user(), Audience::of($request), $id));
     }
 
     public function markPublished(Request $request, string $post, string $target): JsonResponse
@@ -60,13 +61,13 @@ class PostWorkflowController extends Controller
             $targetId = PostTarget::withoutUserScope()->where('post_id', $id)->where('uuid', $target)->value('id');
             abort_if($targetId === null, 404);
 
-            return $this->actions->markPublished($request->user(), $id, $targetId, $request->input('url'));
+            return $this->actions->markPublished($request->user(), Audience::of($request), $id, $targetId, $request->input('url'));
         });
     }
 
     public function retry(RetryPostRequest $request, string $post): JsonResponse
     {
-        return $this->guardPost($request, 'retry_post', $post, fn (int $id) => $this->actions->retry($request->user(), $id, $request->validated()));
+        return $this->guardPost($request, 'retry_post', $post, fn (int $id) => $this->actions->retry($request->user(), Audience::of($request), $id, $request->validated()));
     }
 
     public function batch(Request $request): JsonResponse
@@ -78,7 +79,7 @@ class PostWorkflowController extends Controller
         $key = $request->header('Idempotency-Key') ?: $request->input('idempotency_key');
         $replayed = false;
         $response = $this->guard($request, 'batch_posts', null, function () use ($request, $key, &$replayed) {
-            $run = $this->actions->batch($request->user(), $request->all(), is_string($key) ? trim($key) : null);
+            $run = $this->actions->batch($request->user(), Audience::of($request), $request->all(), is_string($key) ? trim($key) : null);
             $replayed = $run['replayed'];
 
             return $run['result'] + ['replayed' => $run['replayed']];
@@ -89,14 +90,14 @@ class PostWorkflowController extends Controller
 
     public function seriesIndex(Request $request): JsonResponse
     {
-        return $this->guard($request, 'list_series', null, fn () => $this->actions->seriesIndex($request->user()));
+        return $this->guard($request, 'list_series', null, fn () => $this->actions->seriesIndex($request->user(), Audience::of($request)));
     }
 
     public function seriesShow(Request $request, string $series): JsonResponse
     {
         $series = PostSeries::ownedBy($request->user()->id)->where('uuid', $series)->firstOrFail()->id;
 
-        return $this->guard($request, 'get_series', null, fn () => $this->actions->seriesShow($request->user(), $series));
+        return $this->guard($request, 'get_series', null, fn () => $this->actions->seriesShow($request->user(), Audience::of($request), $series));
     }
 
     /** En la API la marca va en la ruta (`brands/{brand}/series`) y manda sobre cualquier `brand_id` del cuerpo; la web la envia en el cuerpo. */
@@ -110,28 +111,28 @@ class PostWorkflowController extends Controller
             $input['brand_id'] = Brand::ownedBy($request->user()->id)->where('uuid', $data['brand_id'])->firstOrFail()->id;
         }
 
-        return $this->guard($request, 'create_series', null, fn () => $this->actions->seriesStore($request->user(), PostRequest::internalPayload($request->user(), $input)), 201);
+        return $this->guard($request, 'create_series', null, fn () => $this->actions->seriesStore($request->user(), Audience::of($request), PostRequest::internalPayload($request->user(), $input)), 201);
     }
 
     public function seriesUpdate(Request $request, string $series): JsonResponse
     {
         $series = PostSeries::ownedBy($request->user()->id)->where('uuid', $series)->firstOrFail()->id;
 
-        return $this->guard($request, 'update_series', null, fn () => $this->actions->seriesUpdate($request->user(), $series, PostRequest::internalPayload($request->user(), $request->all())));
+        return $this->guard($request, 'update_series', null, fn () => $this->actions->seriesUpdate($request->user(), Audience::of($request), $series, PostRequest::internalPayload($request->user(), $request->all())));
     }
 
     public function seriesCancel(Request $request, string $series): JsonResponse
     {
         $series = PostSeries::ownedBy($request->user()->id)->where('uuid', $series)->firstOrFail()->id;
 
-        return $this->guard($request, 'cancel_series', null, fn () => $this->actions->seriesCancel($request->user(), $series));
+        return $this->guard($request, 'cancel_series', null, fn () => $this->actions->seriesCancel($request->user(), Audience::of($request), $series));
     }
 
     public function seriesRecover(Request $request, string $series): JsonResponse
     {
         $series = PostSeries::ownedBy($request->user()->id)->where('uuid', $series)->firstOrFail()->id;
 
-        return $this->guard($request, 'recover_series', null, fn () => $this->actions->seriesRecover($request->user(), $series));
+        return $this->guard($request, 'recover_series', null, fn () => $this->actions->seriesRecover($request->user(), Audience::of($request), $series));
     }
 
     public function collaborators(Request $request, string $brand): JsonResponse

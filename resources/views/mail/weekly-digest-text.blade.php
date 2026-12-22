@@ -3,7 +3,7 @@ Semana del {!! $period !!}, comparada con la anterior.
 @if ($ai)
 
 {!! $ai !!}
-(Párrafo generado con IA a partir de las cifras de abajo.)
+(Párrafo generado con IA a partir de las cifras de abajo{!! $aiExcludes === '' ? '' : ', sin contar las de '.$aiExcludes !!}.)
 @endif
 @foreach ($brands as $brand)
 

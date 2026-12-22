@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\Audience;
 use App\Models\Brand;
 use App\Models\ComposerPreset;
 use App\Models\PostTarget;
@@ -30,14 +31,14 @@ class ComposerPresetService
      *
      * @return array<string, array<string, bool>>
      */
-    public function forBrand(User $user, Brand $brand): array
+    public function forBrand(User $user, Brand $brand, Audience $audience = Audience::Web): array
     {
         if (! $this->owns($user, $brand)) {
             return [];
         }
 
         $out = [];
-        foreach (ComposerPreset::ownedBy($user->id)->where('brand_id', $brand->id)->get() as $preset) {
+        foreach (ComposerPreset::ownedBy($user->id)->where('brand_id', $brand->id)->whereNotIn('network', $audience->hiddenNetworks())->get() as $preset) {
             $clean = $this->clean((string) $preset->network, (array) $preset->options);
 
             if ($clean !== []) {

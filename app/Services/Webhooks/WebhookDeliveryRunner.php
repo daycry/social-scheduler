@@ -44,6 +44,11 @@ final class WebhookDeliveryRunner
 
                 return null;
             }
+            if (! $event->isDeliverable()) {
+                $this->finish($delivery, 'cancelled', 'web_only_network');
+
+                return null;
+            }
             if ($delivery->attempts >= self::MAX_ATTEMPTS) {
                 $this->finish($delivery, 'exhausted', $delivery->last_error);
 

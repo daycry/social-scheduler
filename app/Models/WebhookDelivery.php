@@ -26,6 +26,7 @@ class WebhookDelivery extends Model
 
     public const ERRORS = [
         'subscription_unavailable' => 'El receptor está pausado, eliminado o ya no recibe este evento.',
+        'web_only_network' => 'El evento es de una red que solo se gestiona desde la web.',
         'unsafe_url' => 'La URL ya no apunta a una dirección pública permitida.',
         'redirect' => 'El receptor devolvió una redirección. No se ha seguido.',
         'invalid_secret' => 'No se puede leer el secreto. Crea un receptor nuevo.',

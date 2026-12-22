@@ -2,10 +2,12 @@
 
 namespace App\Services\Media;
 
+use App\Enums\Audience;
 use App\Enums\PostStatus;
 use App\Models\Brand;
 use App\Models\MediaAsset;
 use App\Models\Post;
+use App\Models\PostTarget;
 use App\Models\User;
 use App\Services\Studio\StudioAssets;
 use App\Support\Ownership;
@@ -32,6 +34,9 @@ final class ResourceUsage
         'export' => 'El archivo se usa en una exportación reciente del Estudio y está protegido durante %d días desde que se generó.',
     ];
 
+    /** Tipos de uso que son una publicación. */
+    private const POSTS = ['post', 'published', 'trash'];
+
     /** Todas las ramas se correlacionan con el archivo y verifican el propietario de la marca. */
     private function base(string $table, int $ownerId): Query
     {
@@ -40,15 +45,15 @@ final class ResourceUsage
     }
 
     /** @return array<string, Query> Contenido vivo que dejaría de funcionar sin el archivo. */
-    private function blockingSources(int $ownerId): array
+    private function blockingSources(int $ownerId, Audience $audience = Audience::Web): array
     {
         $published = PostStatus::Published->value;
         $post = $this->base('posts', $ownerId)->selectRaw("case when src.deleted_at is null then 'post' else 'trash' end as type, src.uuid as id, substr(src.text, 1, 120) as name");
 
         return [
-            'post' => (clone $post)->where('src.status', '!=', $published)
+            'post' => (clone $post)->whereNotIn('src.id', $this->publishedPosts($ownerId, $audience))
                 ->join('post_media as pm', 'pm.post_id', '=', 'src.id')->whereColumn('pm.media_asset_id', 'media_assets.id'),
-            'post_target' => $this->joinTargetMedia($post)->where('t.status', '!=', $published),
+            'post_target' => $this->joinTargetMedia($post, $audience)->where('t.status', '!=', $published),
             'design' => $this->base('studio_designs', $ownerId)->selectRaw("'design' as type, src.uuid as id, substr(src.name, 1, 120) as name")->whereNull('src.deleted_at')
                 ->join('studio_design_resources as dr', 'dr.design_id', '=', 'src.id')->whereColumn('dr.media_asset_id', 'media_assets.id'),
             'kit' => $this->base('studio_brand_kits', $ownerId)->selectRaw("'kit' as type, b.uuid as id, substr(b.name, 1, 120) as name")
@@ -72,14 +77,14 @@ final class ResourceUsage
     }
 
     /** @return list<Query> Historial: se muestra y cuenta como uso, pero no protege el archivo por sí solo. */
-    private function informativeSources(int $ownerId): array
+    private function informativeSources(int $ownerId, Audience $audience = Audience::Web): array
     {
         $published = PostStatus::Published->value;
         $post = $this->base('posts', $ownerId)->selectRaw("'published' as type, src.uuid as id, substr(src.text, 1, 120) as name");
         $sources = [
-            (clone $post)->where('src.status', $published)
+            (clone $post)->whereIn('src.id', $this->publishedPosts($ownerId, $audience))
                 ->join('post_media as pm', 'pm.post_id', '=', 'src.id')->whereColumn('pm.media_asset_id', 'media_assets.id'),
-            $this->joinTargetMedia($post)->where('t.status', $published),
+            $this->joinTargetMedia($post, $audience)->where('t.status', $published),
             $this->base('studio_designs', $ownerId)->selectRaw("'history' as type, src.uuid as id, substr(src.name, 1, 120) as name")
                 ->join('studio_design_revisions as r', 'r.design_id', '=', 'src.id')->whereColumn('r.user_id', 'b.user_id')
                 ->join('studio_revision_resources as rr', 'rr.revision_id', '=', 'r.id')->whereColumn('rr.media_asset_id', 'media_assets.id')
@@ -90,9 +95,16 @@ final class ResourceUsage
         return $this->exportGuardDays() > 0 ? [...$sources, $this->recentExports($ownerId)] : $sources;
     }
 
-    private function joinTargetMedia(Query $post): Query
+    /** Publicaciones que quien pregunta ve como publicadas: el estado de una mixta depende de los destinos que ve. */
+    private function publishedPosts(int $ownerId, Audience $audience): Builder
+    {
+        return Post::withTrashed()->ownedBy($ownerId)->withStatusFor(PostStatus::Published, $audience)->select('id');
+    }
+
+    private function joinTargetMedia(Query $post, Audience $audience): Query
     {
         return (clone $post)->join('post_targets as t', 't.post_id', '=', 'src.id')->whereColumn('t.user_id', 'b.user_id')
+            ->whereNotIn('t.network', $audience->hiddenNetworks())
             ->join('post_target_media as tm', 'tm.post_target_id', '=', 't.id')
             ->where(fn ($q) => $q->whereColumn('tm.media_asset_id', 'media_assets.id')->orWhereColumn('tm.cover_id', 'media_assets.id'));
     }
@@ -182,35 +194,54 @@ final class ResourceUsage
         return $query->crossJoin('media_assets')->where('media_assets.id', $asset->id);
     }
 
-    public function detail(User $user, Brand $brand, string $uuid, string $scope = 'folder'): array
+    /**
+     * Usos del archivo. Para los clientes externos, sin las publicaciones ni los destinos de las redes que solo se gestionan desde la web: si
+     * los hay, `web_only_networks` lo avisa, porque también impiden borrarlo.
+     */
+    public function detail(User $user, Brand $brand, string $uuid, string $scope = 'folder', Audience $audience = Audience::Web): array
     {
         Ownership::assert($brand, $user);
         $uuid = strtolower($uuid);
         $asset = $scope === 'unclassified'
             ? app(ResourceLibrary::class)->unclassified($user, $uuid)
             : app(StudioAssets::class)->ownedByUuid($user, $brand, $uuid);
-        $uses = DB::table('studio_assets as a')->join('brands as b', 'b.id', '=', 'a.brand_id')
-            ->where('a.user_id', $user->id)->where('b.user_id', $user->id)->where('a.media_asset_id', $asset->id)->where('b.id', '!=', $brand->id)
-            ->selectRaw("b.uuid as brand_id, b.name as brand, 'brand' as type, b.uuid as id, substr(b.name, 1, 120) as name");
-        foreach ([...array_values($this->blockingSources($user->id)), ...$this->informativeSources($user->id), $this->watermarkUse($user->id)] as $source) {
-            $uses->union($this->forAsset($source, $asset));
+        $query = $this->uses($user, $brand, $asset, Audience::Web);
+        $hidden = $audience->hiddenNetworks();
+        $webOnly = $hidden === [] ? collect() : PostTarget::ownedBy($user->id)->whereIn('network', $hidden)
+            ->whereIn('post_id', Post::withTrashed()->ownedBy($user)->whereIn('uuid', (clone $query)->whereIn('type', self::POSTS)->select('id'))->select('id'))
+            ->distinct()->pluck('network');
+        if ($webOnly->isNotEmpty()) {
+            $query = $this->uses($user, $brand, $asset, $audience)->where(fn ($q) => $q->whereNotIn('type', self::POSTS)
+                ->orWhereIn('id', Post::withTrashed()->ownedBy($user)->visibleTo($audience)->select('uuid')));
         }
-        $query = DB::query()->fromSub($uses, 'visible_uses');
 
         $visible = (clone $query)->orderBy('type')->orderBy('id')->limit(50)->get();
 
-        return ['uses' => $this->withPostState($visible, $user)->all(), 'total' => $query->count()];
+        return ['uses' => $this->withPostState($visible, $user, $audience)->all(), 'total' => $query->count()]
+            + ($webOnly->isEmpty() ? [] : ['web_only_networks' => $audience->hiddenAmong($webOnly)]);
+    }
+
+    private function uses(User $user, Brand $brand, MediaAsset $asset, Audience $audience): Query
+    {
+        $uses = DB::table('studio_assets as a')->join('brands as b', 'b.id', '=', 'a.brand_id')
+            ->where('a.user_id', $user->id)->where('b.user_id', $user->id)->where('a.media_asset_id', $asset->id)->where('b.id', '!=', $brand->id)
+            ->selectRaw("b.uuid as brand_id, b.name as brand, 'brand' as type, b.uuid as id, substr(b.name, 1, 120) as name");
+        foreach ([...array_values($this->blockingSources($user->id, $audience)), ...$this->informativeSources($user->id, $audience), $this->watermarkUse($user->id)] as $source) {
+            $uses->union($this->forAsset($source, $asset));
+        }
+
+        return DB::query()->fromSub($uses, 'visible_uses');
     }
 
     /** Estado y fecha de las publicaciones, para distinguir en la lista las que comparten texto o no lo tienen. */
-    private function withPostState(Collection $uses, User $user): Collection
+    private function withPostState(Collection $uses, User $user, Audience $audience): Collection
     {
-        $posts = Post::withTrashed()->ownedBy($user)->whereIn('uuid', $uses->whereIn('type', ['post', 'published', 'trash'])->pluck('id'))
-            ->get(['uuid', 'status', 'scheduled_at'])->keyBy('uuid');
+        $posts = Post::withTrashed()->ownedBy($user)->whereIn('uuid', $uses->whereIn('type', self::POSTS)->pluck('id'))->with('targets:id,post_id,network,status')
+            ->get(['id', 'uuid', 'status', 'scheduled_at'])->keyBy('uuid');
 
-        return $uses->map(function (object $use) use ($posts) {
+        return $uses->map(function (object $use) use ($posts, $audience) {
             $post = $posts->get($use->id);
-            $use->status = $post?->status->value;
+            $use->status = $post?->statusFor($audience)->value;
             $use->date = $post?->scheduled_at?->toIso8601String();
 
             return $use;

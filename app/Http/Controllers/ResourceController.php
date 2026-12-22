@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\Audience;
 use App\Http\Requests\ListMediaRequest;
 use App\Http\Requests\ResourceActionRequest;
 use App\Http\Requests\ResourceBatchRequest;
@@ -72,7 +73,7 @@ class ResourceController extends Controller
     {
         $this->authorize('manageResources', $brand);
         $web = ! $request->routeIs('api.*');
-        $result = $usage->detail($request->user(), $brand, $media, $request->validated('scope', 'folder'));
+        $result = $usage->detail($request->user(), $brand, $media, $request->validated('scope', 'folder'), Audience::of($request));
         if ($web) {
             foreach ($result['uses'] as $use) {
                 $use->url = ResourceUsage::url($use);

@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Enums\Audience;
 use App\Mcp\Abilities;
 use App\Models\Post;
 use App\Models\PostTarget;
@@ -38,6 +39,6 @@ class MarkPostPublished extends SchedulerTool
 
         $postId = $this->owned(Post::class, $user, $request->get('post_id'), 'post_id', 'Publicación')->id;
 
-        return $actions->markPublished($user, $postId, PublicId::query(PostTarget::withoutUserScope()->where('post_id', $postId), $request->get('target_id'), 'target_id')->firstOrFail()->id, $request->get('url'));
+        return $actions->markPublished($user, Audience::External, $postId, PublicId::query(PostTarget::withoutUserScope()->where('post_id', $postId), $request->get('target_id'), 'target_id')->firstOrFail()->id, $request->get('url'));
     }
 }

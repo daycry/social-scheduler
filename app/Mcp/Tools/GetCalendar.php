@@ -3,6 +3,7 @@
 namespace App\Mcp\Tools;
 
 use App\Connectors\Network;
+use App\Enums\Audience;
 use App\Mcp\Abilities;
 use App\Models\CalendarView;
 use App\Models\User;
@@ -39,7 +40,7 @@ class GetCalendar extends SchedulerTool
             ])->description('week (por defecto), month, list o el UUID de una vista guardada'),
             'date' => $schema->string()->description('Fecha ancla YYYY-MM-DD (por defecto hoy)'),
             ...$this->brandSchema($schema, 'Filtrar por marca'),
-            'network' => $schema->string()->description(Network::listing()),
+            'network' => $schema->string()->description(Network::externalListing()),
             'status' => $schema->string()->description('Filtrar por estado (borrador, programada, publicada, fallida...)'),
         ];
     }
@@ -65,7 +66,7 @@ class GetCalendar extends SchedulerTool
             $filters = array_merge(array_diff_key($filters, array_flip(['network', 'status', 'view'])), [], app(CalendarViewService::class)->filtersFor($user, $saved));
         }
 
-        $calendar = app(CalendarService::class)->build($user, $filters);
+        $calendar = app(CalendarService::class)->build($user, $filters, Audience::External);
         $this->attributeBrand(isset($filters['brand_id']) ? (int) $filters['brand_id'] : null);
 
         return $calendar;

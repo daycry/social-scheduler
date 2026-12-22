@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Enums\Audience;
 use App\Http\Requests\PostRequest;
 use App\Mcp\Abilities;
 use App\Models\PostSeries;
@@ -56,12 +57,12 @@ class ManagePostSeries extends SchedulerTool
         }
 
         return match ($action) {
-            'list' => $actions->seriesIndex($user),
-            'get' => $actions->seriesShow($user, $id),
-            'create' => $actions->seriesStore($user, $input),
-            'update' => $actions->seriesUpdate($user, $id, $input),
-            'cancel' => $actions->seriesCancel($user, $id),
-            'recover' => $actions->seriesRecover($user, $id),
+            'list' => $actions->seriesIndex($user, Audience::External),
+            'get' => $actions->seriesShow($user, Audience::External, $id),
+            'create' => $actions->seriesStore($user, Audience::External, $input),
+            'update' => $actions->seriesUpdate($user, Audience::External, $id, $input),
+            'cancel' => $actions->seriesCancel($user, Audience::External, $id),
+            'recover' => $actions->seriesRecover($user, Audience::External, $id),
             default => throw new \InvalidArgumentException('action debe ser list, get, create, update, cancel o recover.'),
         };
     }

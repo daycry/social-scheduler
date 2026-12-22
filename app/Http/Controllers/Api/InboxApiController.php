@@ -6,6 +6,7 @@ use App\Http\Requests\InboxCommentsPageRequest;
 use App\Models\InboxComment;
 use App\Models\User;
 use App\Services\AuditLog;
+use App\Services\ExternalAccess;
 use App\Services\InboxService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -48,6 +49,7 @@ class InboxApiController extends ApiController
         $found = InboxComment::ownedBy($request->user()->id)->where('uuid', $comment)->firstOrFail();
 
         return $this->respond($request, 'reply_comment', 'inbox_comment', $found->id, function () use ($request, $found, $data) {
+            ExternalAccess::assertNetwork($found->network);
             $reply = $this->inbox->reply($request->user(), $found, $data['text']);
 
             return ['id' => $reply->uuid, 'comment_id' => $found->uuid, 'replied' => true];

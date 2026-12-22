@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\Audience;
 use App\Enums\PostStatus;
 use App\Exceptions\PostStateConflict;
 use App\Exceptions\PostValidationException;
@@ -30,9 +31,9 @@ class TrashService
      *
      * @return Builder<Post>
      */
-    public function query(User $user): Builder
+    public function query(User $user, Audience $audience = Audience::Web): Builder
     {
-        return Post::ownedBy($user->id)->onlyTrashed()->with(['brand:id,name,timezone', 'targets'])->orderByDesc('deleted_at')->orderByDesc('id');
+        return Post::ownedBy($user->id)->onlyTrashed()->visibleTo($audience)->with(['brand:id,name,timezone', 'targets'])->orderByDesc('deleted_at')->orderByDesc('id');
     }
 
     /**
@@ -40,16 +41,18 @@ class TrashService
      *
      * @return array<string, mixed>
      */
-    public function present(Post $p): array
+    public function present(Post $p, Audience $audience = Audience::Web): array
     {
+        $webOnly = $p->hiddenNetworksFor($audience);
+
         return [
             'id' => $p->uuid,
             'brand' => $p->brand?->name,
             'text' => $p->text,
-            'networks' => $p->targets->pluck('network')->map(fn ($n) => $n->value)->unique()->values()->all(),
+            'networks' => $p->targetsFor($audience)->pluck('network')->map(fn ($n) => $n->value)->unique()->values()->all(),
             'deleted_at' => $p->deleted_at?->toIso8601String(),
             'days_left' => max(0, self::RETENTION_DAYS - (int) $p->deleted_at?->diffInDays(now())),
-        ];
+        ] + ($webOnly === [] ? [] : ['web_only_networks' => $webOnly]);
     }
 
     public function trash(User $user, Post $post): void

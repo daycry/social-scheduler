@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Studio;
 
+use App\Enums\Audience;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Studio\BulkCreateRequest;
 use App\Http\Requests\Studio\BulkPreviewRequest;
@@ -10,6 +11,7 @@ use App\Http\Requests\Studio\ListBulkRunsRequest;
 use App\Models\Brand;
 use App\Models\Studio\Design;
 use App\Models\Studio\StudioBulkRun;
+use App\Services\AuditLog;
 use App\Services\Studio\Bulk\BulkRuns;
 use App\Services\Studio\StudioEditor;
 use App\Support\CurrentBrand;
@@ -24,7 +26,7 @@ use Inertia\Response;
 /** Creación en lote: las páginas de la web y las operaciones, iguales en la web y en la API v1. */
 class StudioBulkController extends Controller
 {
-    public function __construct(private readonly BulkRuns $runs) {}
+    public function __construct(private readonly BulkRuns $runs, private readonly AuditLog $audit) {}
 
     public function index(ListBulkRunsRequest $request, Brand $brand): Response|JsonResponse
     {
@@ -52,12 +54,14 @@ class StudioBulkController extends Controller
 
     public function preview(BulkPreviewRequest $request, Design $design): JsonResponse
     {
-        return response()->json($this->runs->preview($request->user(), $design, $request->validated(), $request->canSeeAccounts()));
+        return response()->json($this->audit->rejections($request->user(), 'preview_bulk', 'design', $design->id, $design->brand_id,
+            fn () => $this->runs->preview($request->user(), $design, $request->validated(), Audience::of($request), $request->canSeeAccounts())));
     }
 
     public function store(BulkCreateRequest $request, Design $design): JsonResponse
     {
-        $result = $this->runs->create($request->user(), $design, $request->validated());
+        $result = $this->audit->rejections($request->user(), 'create_bulk', 'design', $design->id, $design->brand_id,
+            fn () => $this->runs->create($request->user(), $design, $request->validated(), Audience::of($request)));
 
         return $this->run($request, $result['run'], $result['created'] ? 201 : 200);
     }

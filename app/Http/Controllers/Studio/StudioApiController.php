@@ -19,6 +19,8 @@ use App\Models\Brand;
 use App\Models\Studio\Design;
 use App\Models\Studio\DesignExport;
 use App\Models\Studio\DesignFolder;
+use App\Services\AuditLog;
+use App\Services\ExternalAccess;
 use App\Services\Studio\StudioAssets;
 use App\Services\Studio\StudioAutomation;
 use App\Services\Studio\StudioAvControl;
@@ -215,9 +217,11 @@ class StudioApiController extends Controller
         return response()->json($this->exports->present($request->user(), $current), 202);
     }
 
-    public function createPost(ExportPostRequest $request, DesignExport $export): JsonResponse
+    public function createPost(ExportPostRequest $request, DesignExport $export, AuditLog $audit): JsonResponse
     {
-        $post = $this->exports->createPost($request->user(), $export, PostRequest::internalPayload($request->user(), $request->validated('payload')));
+        $payload = PostRequest::internalPayload($request->user(), $request->validated('payload'));
+        $audit->rejections($request->user(), 'create_post', 'design_export', $export->id, $export->brand_id, fn () => ExternalAccess::assertTargets($request->user(), $payload['targets'] ?? []));
+        $post = $this->exports->createPost($request->user(), $export, $payload);
 
         return response()->json(['post' => ['id' => $post->uuid, 'status' => $post->status->value, 'edit_url' => route('posts.edit', $post, absolute: false)]], 201);
     }

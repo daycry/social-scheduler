@@ -131,7 +131,7 @@ async function revoke(device) {
                             />
                             <span
                                 >Añadir un párrafo escrito con IA. Se envía al proveedor solo el nombre de tus marcas y
-                                las cifras agregadas.</span
+                                las cifras agregadas, sin las de YouTube.</span
                             >
                         </label>
                     </FormField>

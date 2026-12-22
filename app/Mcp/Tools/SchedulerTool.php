@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Enums\Audience;
 use App\Exceptions\InvalidPostTransition;
 use App\Exceptions\OwnershipException;
 use App\Exceptions\PostStateConflict;
@@ -10,6 +11,7 @@ use App\Models\Brand;
 use App\Models\Post;
 use App\Models\User;
 use App\Services\AuditLog;
+use App\Services\ExternalAccess;
 use App\Services\PostPresenter;
 use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -216,6 +218,26 @@ abstract class SchedulerTool extends Tool
     /** @return array<string, mixed> */
     protected function presentPost(Post $post): array
     {
-        return app(PostPresenter::class)->present($post);
+        return app(PostPresenter::class)->present($post, Audience::External);
+    }
+
+    /** Publicación del usuario que se va a cambiar: si va a una red que solo se gestiona desde la web, 403 sin tocar nada. */
+    protected function writablePost(User $user, mixed $id): Post
+    {
+        /** @var Post $post */
+        $post = $this->owned(Post::class, $user, $id, 'post_id', 'Publicación');
+        ExternalAccess::assertWritable($post);
+
+        return $post;
+    }
+
+    /** Publicación del usuario que se consulta: si solo va a redes que se gestionan desde la web, 403. */
+    protected function readablePost(User $user, mixed $id): Post
+    {
+        /** @var Post $post */
+        $post = $this->owned(Post::class, $user, $id, 'post_id', 'Publicación');
+        ExternalAccess::assertReadable($post);
+
+        return $post;
     }
 }

@@ -2,18 +2,21 @@
 
 namespace App\Models;
 
+use App\Enums\Audience;
 use App\Enums\PostStatus;
 use App\Models\Concerns\BelongsToUser;
 use App\Models\Concerns\HasPublicUuid;
 use App\Models\Studio\DesignExport;
 use App\Scopes\UserScope;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection;
 use InvalidArgumentException;
 
 /**
@@ -123,21 +126,94 @@ class Post extends Model
         return $this->scheduled_at?->copy()->setTimezone($this->brand->timezone ?: 'UTC');
     }
 
+    /**
+     * Estado agregado: el primer grupo del que haya algún destino manda sobre los siguientes.
+     *
+     * @return list<array{0: PostStatus, 1: list<PostStatus>}>
+     */
+    private static function precedence(): array
+    {
+        return [
+            [PostStatus::Publishing, [PostStatus::Publishing, PostStatus::Processing]],
+            [PostStatus::Scheduled, [PostStatus::Scheduled]],
+            [PostStatus::Draft, [PostStatus::Draft]],
+            [PostStatus::Failed, [PostStatus::Failed]],
+            [PostStatus::Published, [PostStatus::Published]],
+        ];
+    }
+
+    /** @param  Collection<int, PostStatus>  $statuses */
+    private static function aggregate(Collection $statuses): PostStatus
+    {
+        foreach (self::precedence() as [$status, $members]) {
+            if ($statuses->contains(fn (PostStatus $s) => in_array($s, $members, true))) {
+                return $status;
+            }
+        }
+
+        return PostStatus::Draft;
+    }
+
     /** Recalcula el estado agregado a partir de los targets. */
     public function syncStatus(): static
     {
-        $statuses = $this->targets()->pluck('status')->map(fn ($s) => $s instanceof PostStatus ? $s : PostStatus::from($s));
-
-        $this->status = match (true) {
-            $statuses->isEmpty() => PostStatus::Draft,
-            $statuses->contains(fn (PostStatus $s) => $s->isInFlight()) => PostStatus::Publishing,
-            $statuses->contains(PostStatus::Scheduled) => PostStatus::Scheduled,
-            $statuses->contains(PostStatus::Draft) => PostStatus::Draft,
-            $statuses->contains(PostStatus::Failed) => PostStatus::Failed,
-            default => PostStatus::Published,
-        };
+        $this->status = self::aggregate($this->targets()->pluck('status')->map(fn ($s) => $s instanceof PostStatus ? $s : PostStatus::from($s)));
         $this->save();
 
         return $this;
+    }
+
+    /** @return Collection<int, PostTarget> Destinos que ve esa audiencia. */
+    public function targetsFor(Audience $audience): Collection
+    {
+        return $this->targets->filter(fn (PostTarget $t) => $audience->sees($t->network))->values();
+    }
+
+    /** Estado para esa audiencia: si hay destinos que no ve, el de los demás, para no contar lo que respondió esa red. */
+    public function statusFor(Audience $audience): PostStatus
+    {
+        return $this->hiddenNetworksFor($audience) === [] ? $this->status : self::aggregate($this->targetsFor($audience)->pluck('status'));
+    }
+
+    /** @return list<string> Redes de sus destinos que esa audiencia no ve. */
+    public function hiddenNetworksFor(Audience $audience): array
+    {
+        // La web lo ve todo: no hace falta cargar los destinos para saberlo.
+        return $audience === Audience::Web ? [] : $audience->hiddenAmong($this->targets->pluck('network'));
+    }
+
+    /** Deja fuera las publicaciones cuyos destinos no ve ninguno esa audiencia; las que no tienen destinos se conservan. */
+    public function scopeVisibleTo(Builder $query, Audience $audience): Builder
+    {
+        $hidden = $audience->hiddenNetworks();
+
+        return $hidden === [] ? $query : $query->where(fn (Builder $q) => $q
+            ->whereDoesntHave('targets', fn (Builder $t) => $t->withoutGlobalScope(UserScope::class)->whereIn('network', $hidden))
+            ->orWhereHas('targets', fn (Builder $t) => $t->withoutGlobalScope(UserScope::class)->whereNotIn('network', $hidden)));
+    }
+
+    /** Las que están en ese estado para esa audiencia (el mismo cálculo que `statusFor()`). */
+    public function scopeWithStatusFor(Builder $query, PostStatus $status, Audience $audience): Builder
+    {
+        $hidden = $audience->hiddenNetworks();
+        if ($hidden === []) {
+            return $query->where('status', $status);
+        }
+        $visible = fn (array $statuses) => fn (Builder $t) => $t->withoutGlobalScope(UserScope::class)->whereNotIn('network', $hidden)->whereIn('status', $statuses);
+        $mixed = fn (Builder $t) => $t->withoutGlobalScope(UserScope::class)->whereIn('network', $hidden);
+        $before = [];
+        $members = null;
+        foreach (self::precedence() as [$aggregate, $group]) {
+            if ($aggregate === $status) {
+                $members = $group;
+                break;
+            }
+            array_push($before, ...$group);
+        }
+
+        return $query->where(fn (Builder $q) => $q
+            ->where(fn (Builder $own) => $own->where('status', $status)->whereDoesntHave('targets', $mixed))
+            ->when($members !== null, fn (Builder $q) => $q->orWhere(fn (Builder $derived) => $derived
+                ->whereHas('targets', $mixed)->whereHas('targets', $visible($members))->whereDoesntHave('targets', $visible($before)))));
     }
 }

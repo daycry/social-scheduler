@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Enums\Audience;
 use App\Mcp\Abilities;
 use App\Models\Post;
 use App\Models\User;
@@ -37,6 +38,6 @@ class RequestPostApproval extends SchedulerTool
 
         $postId = $this->owned(Post::class, $user, $request->get('post_id'), 'post_id', 'Publicación')->id;
 
-        return $actions->requestApproval($user, $postId);
+        return $actions->requestApproval($user, Audience::External, $postId);
     }
 }

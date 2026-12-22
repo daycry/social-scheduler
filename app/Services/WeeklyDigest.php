@@ -5,12 +5,15 @@ namespace App\Services;
 use App\Analytics\Metric;
 use App\Analytics\Period;
 use App\Connectors\Network;
+use App\Enums\Audience;
 use App\Models\Brand;
 use App\Models\ReportSchedule;
+use App\Models\SocialAccount;
 use App\Models\User;
 use App\Services\Ai\AiTask;
 use App\Services\Ai\Prompts;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Throwable;
 
 /**
@@ -78,43 +81,49 @@ class WeeklyDigest
     }
 
     /**
-     * @return array{week: string, period: array{from: string, to: string, label: string}, brands: list<array<string, mixed>>, ai: ?string}
+     * @return array{week: string, period: array{from: string, to: string, label: string}, brands: list<array<string, mixed>>, ai: ?string, ai_excludes: list<string>}
      */
     public function build(User $user, string $zone, CarbonImmutable $now): array
     {
         $period = ReportSchedule::periodFor(ReportSchedule::WEEKLY, $zone, $now);
         $previous = $period->comparison('previous');
-        $brands = Brand::ownedBy($user->id)->orderBy('name')->orderBy('id')->get()
-            ->map(fn (Brand $brand) => $this->brand($user, $brand, $period, $previous))->all();
+        $owned = Brand::ownedBy($user->id)->orderBy('name')->orderBy('id')->get();
+        $brands = $owned->map(fn (Brand $brand) => $this->brand($user, $brand, $period, $previous))->all();
+        $ai = $user->weekly_digest_ai ? $this->paragraph($user, $owned, $period, $previous) : null;
 
         return [
             'week' => $now->setTimezone($zone)->startOfWeek()->format('Y-m-d'),
             'period' => ['from' => $period->from->format('Y-m-d'), 'to' => $period->to->format('Y-m-d'), 'label' => $this->label($period)],
             'brands' => $brands,
-            'ai' => $user->weekly_digest_ai ? $this->paragraph($user, $brands) : null,
+            'ai' => $ai,
+            // Las cifras del correo son completas y las del parrafo no: se dice cuales le faltan.
+            'ai_excludes' => $ai === null ? [] : $this->hiddenNetworks($user, $owned),
         ];
     }
 
     /** @return array<string, mixed> */
     private function brand(User $user, Brand $brand, Period $period, ?Period $previous): array
     {
-        $summary = $this->analytics->summary($user, $brand, $period, $previous);
+        return ['id' => $brand->uuid, ...$this->figures($user, $brand, $period, $previous, Audience::Web), 'best' => $this->best($user, $brand, $period)];
+    }
+
+    /** @return array{name: string, has_data: bool, metrics: list<array<string, mixed>>, published: int} */
+    private function figures(User $user, Brand $brand, Period $period, ?Period $previous, Audience $audience): array
+    {
+        $summary = $this->analytics->summary($user, $brand, $period, $previous, audience: $audience);
         $metrics = array_map(fn (array $card) => [
             'label' => $card['label'],
             'value' => $this->number($card['total']),
             'change' => $card['total'] === null ? self::NO_DATA : $this->change($card['delta_abs'], $card['delta_pct']),
             'has_data' => $card['total'] !== null,
         ], $summary['cards']);
-        $published = $this->analytics->publishedCount($user, $brand, $period);
-        $best = $this->best($user, $brand, $period);
+        $published = $this->analytics->publishedCount($user, $brand, $period, $audience);
 
         return [
-            'id' => $brand->uuid,
             'name' => $brand->name,
             'has_data' => $published > 0 || collect($metrics)->contains('has_data', true),
             'metrics' => $metrics,
             'published' => $published,
-            'best' => $best,
         ];
     }
 
@@ -143,15 +152,23 @@ class WeeklyDigest
     }
 
     /**
-     * Parrafo opcional de IA con la politica de cuota unica de `AiAssistant::complete()`. Viaja SOLO lo agregado que ya sale en el resumen:
-     * nombres de marca (sin correos, telefonos ni enlaces) y cifras, como DATOS dentro de un JSON; nada de textos de publicaciones ni de
-     * datos del usuario. Si la IA no esta configurada, falla o responde algo inservible, el resumen sale igual sin el parrafo.
+     * Parrafo opcional de IA con la politica de cuota unica de `AiAssistant::complete()`. Viaja SOLO lo agregado del resumen: nombres de marca
+     * (sin correos, telefonos ni enlaces) y cifras, como DATOS dentro de un JSON; nada de textos de publicaciones ni de datos del usuario.
+     * Se calcula de nuevo sin las redes que solo se gestionan desde la web: una marca que no tiene otras no viaja y, si no queda ninguna, no hay
+     * llamada. Si la IA no esta configurada, falla o responde algo inservible, el resumen sale igual sin el parrafo.
      *
-     * @param  list<array<string, mixed>>  $brands
+     * @param  Collection<int, Brand>  $owned
      */
-    private function paragraph(User $user, array $brands): ?string
+    private function paragraph(User $user, Collection $owned, Period $period, ?Period $previous): ?string
     {
         if (! $this->ai->enabled()) {
+            return null;
+        }
+
+        $networks = $this->networksByBrand($user, $owned);
+        $brands = $owned->filter(fn (Brand $brand) => Audience::External->seesAny($networks[$brand->id] ?? []))
+            ->map(fn (Brand $brand) => $this->figures($user, $brand, $period, $previous, Audience::External))->values()->all();
+        if ($brands === []) {
             return null;
         }
 
@@ -171,6 +188,27 @@ class WeeklyDigest
         return array_keys($reply) === ['text'] && is_string($text) && trim($text) !== '' && mb_strlen($text) <= self::AI_MAX_CHARS
             ? trim($text)
             : null;
+    }
+
+    /**
+     * @param  Collection<int, Brand>  $owned
+     * @return array<int, list<Network>> redes de las cuentas de cada marca que cuentan en sus cifras
+     */
+    private function networksByBrand(User $user, Collection $owned): array
+    {
+        return SocialAccount::ownedBy($user->id)->whereIn('brand_id', $owned->modelKeys())
+            ->where('status', '!=', SocialAccount::STATUS_DISCONNECTED)->get(['brand_id', 'network'])
+            ->groupBy('brand_id')->map(fn (Collection $accounts) => $accounts->pluck('network')->all())->all();
+    }
+
+    /**
+     * @param  Collection<int, Brand>  $owned
+     * @return list<string> nombres de las redes que cuentan en el correo y no en el parrafo
+     */
+    private function hiddenNetworks(User $user, Collection $owned): array
+    {
+        return array_map(fn (string $network) => Network::from($network)->label(),
+            Audience::External->hiddenAmong(collect($this->networksByBrand($user, $owned))->flatten()));
     }
 
     private function change(int|float|null $abs, int|float|null $pct): string

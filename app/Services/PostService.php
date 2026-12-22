@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\Audience;
 use App\Enums\PostStatus;
 use App\Exceptions\PostValidationException;
 use App\Http\Requests\PostRequest;
@@ -142,9 +143,12 @@ class PostService
      * conservan (misma cuenta y tipo) se ACTUALIZAN en vez de borrarse y recrearse, asi su historial de intentos
      * sobrevive; solo se borran los destinos pendientes/con error que ya no estan en la lista.
      *
+     * Un cliente externo pasa su audiencia: se vuelve a comprobar con los destinos bloqueados que ninguno sea de una red que solo se gestiona
+     * desde la web, porque pudo añadirse allí mientras se preparaba el cambio.
+     *
      * @param  array<string, mixed>  $data
      */
-    public function update(User $user, Post $post, array $data, ?PostMediaProvenance $provenance = null): Post
+    public function update(User $user, Post $post, array $data, ?PostMediaProvenance $provenance = null, Audience $audience = Audience::Web): Post
     {
         $this->assertOwns($user, $post);
 
@@ -160,10 +164,11 @@ class PostService
         // Una reexportación solo cambia adjuntos. Un cambio que invalida la aprobación sí vuelve a borrador.
         $keepStatuses = $provenance !== null && ! ($plan['reset_approval'] ?? false);
 
-        return DB::transaction(function () use ($post, $plan, $keepStatuses, $provenance) {
+        return DB::transaction(function () use ($post, $plan, $keepStatuses, $provenance, $audience) {
             // Bloquea los destinos ANTES de decidir: el claim de `PublishPostTarget` toma el mismo lock, asi que o
             // gana el claim (aqui se ve `publicando` y se rechaza) o ganamos nosotros (el claim ve el estado nuevo).
             $existing = $this->transitions->lockEditable($post);
+            ExternalAccess::assertNetworks($existing->pluck('network'), $audience);
 
             // Contenido ANTES de la edicion: si cambia el texto o la media, el estado residual de un intento anterior
             // (contenedor de Instagram, hijos de un carrusel, sesion de subida...) ya no corresponde a lo que se va a publicar.
@@ -253,11 +258,11 @@ class PostService
     }
 
     /** Programa un borrador (o una publicacion con error): exige fecha futura y contenido valido. */
-    public function schedule(User $user, Post $post, string|CarbonInterface|null $when = null): Post
+    public function schedule(User $user, Post $post, string|CarbonInterface|null $when = null, Audience $audience = Audience::Web): Post
     {
         $this->assertOwns($user, $post);
 
-        return $this->update($user, $post, $this->planner->dataFromPost($post, ['scheduled_at' => $when ?? $post->scheduled_at, 'schedule' => true]));
+        return $this->update($user, $post, $this->planner->dataFromPost($post, ['scheduled_at' => $when ?? $post->scheduled_at, 'schedule' => true]), audience: $audience);
     }
 
     /**
@@ -267,11 +272,11 @@ class PostService
      * dispatch lo frena `ShouldBeUnique` y, si el job ya corre o termino, el `claim()` de `PublishPostTarget` sale sin publicar.
      * Un post en vuelo o publicado se rechaza con el mismo error que `update()`.
      */
-    public function publishNow(User $user, Post $post): Post
+    public function publishNow(User $user, Post $post, Audience $audience = Audience::Web): Post
     {
         $this->assertOwns($user, $post);
 
-        return $this->update($user, $post, $this->planner->dataFromPost($post, ['publish_now' => true]));
+        return $this->update($user, $post, $this->planner->dataFromPost($post, ['publish_now' => true]), audience: $audience);
     }
 
     /** Cupo por usuario de «publicar ahora», uno solo para la web, la API y MCP, al crear, editar o publicar. @param array<string, mixed> $data */

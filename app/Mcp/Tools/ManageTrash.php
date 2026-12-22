@@ -2,9 +2,11 @@
 
 namespace App\Mcp\Tools;
 
+use App\Enums\Audience;
 use App\Mcp\Abilities;
 use App\Models\Post;
 use App\Models\User;
+use App\Services\ExternalAccess;
 use App\Services\TrashService;
 use App\Support\CursorPage;
 use App\Support\PublicId;
@@ -51,9 +53,9 @@ class ManageTrash extends SchedulerTool
 
         if ($action === 'list') {
             $request->validate(CursorPage::RULES);
-            [$rows, $page] = CursorPage::fetch($trash->query($user), $request->get('limit'), $request->get('cursor'), 'trash:u'.$user->id);
+            [$rows, $page] = CursorPage::fetch($trash->query($user, Audience::External), $request->get('limit'), $request->get('cursor'), 'trash:u'.$user->id);
 
-            return ['retention_days' => TrashService::RETENTION_DAYS, 'posts' => $rows->map(fn (Post $p) => $trash->present($p))->values()->all()] + $page;
+            return ['retention_days' => TrashService::RETENTION_DAYS, 'posts' => $rows->map(fn (Post $p) => $trash->present($p, Audience::External))->values()->all()] + $page;
         }
 
         if ($action === 'delete_forever' && $request->get('confirm') !== true) {
@@ -67,6 +69,7 @@ class ManageTrash extends SchedulerTool
 
             throw new NotOwned('Publicación no encontrada en la papelera.', 'post', $id, $crossUser);
         }
+        ExternalAccess::assertWritable($post);
 
         if ($action === 'delete_forever') {
             $trash->forceDelete($user, $post);

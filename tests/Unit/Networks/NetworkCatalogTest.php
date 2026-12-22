@@ -40,18 +40,18 @@ test('offered() solo incluye las redes con conector registrado', function () {
     expect(Network::offered())->toBe([Network::Instagram, Network::Facebook]);
 });
 
-test('listing() enumera las redes del catalogo para el MCP y la IA', function () {
+test('externalListing() enumera las redes que se ofrecen fuera de la web, sin YouTube', function () {
     config(['social.bluesky.enabled' => true, 'social.threads.enabled' => false]);
 
-    expect(Network::listing())->toBe('instagram, facebook, youtube, tiktok, bluesky, mastodon o telegram');
+    expect(Network::externalListing())->toBe('instagram, facebook, tiktok, bluesky, mastodon o telegram');
 
     config(['social.threads.enabled' => true, 'services.threads.client_id' => 'THAPP1']);
 
-    expect(Network::listing())->toBe('instagram, facebook, youtube, tiktok, bluesky, threads, mastodon o telegram');
+    expect(Network::externalListing())->toBe('instagram, facebook, tiktok, bluesky, threads, mastodon o telegram');
 
     config(['social.mastodon.enabled' => false, 'social.telegram.enabled' => false]);
 
-    expect(Network::listing())->toBe('instagram, facebook, youtube, tiktok, bluesky o threads');
+    expect(Network::externalListing())->toBe('instagram, facebook, tiktok, bluesky o threads');
 });
 
 test('toArray() expone solo datos publicos', function () {

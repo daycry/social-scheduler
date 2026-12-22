@@ -5,6 +5,7 @@ namespace App\Mcp\Tools;
 use App\Mcp\Abilities;
 use App\Models\InboxComment;
 use App\Models\User;
+use App\Services\ExternalAccess;
 use App\Services\InboxService;
 use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -38,6 +39,7 @@ class ReplyComment extends SchedulerTool
     {
         /** @var InboxComment $comment */
         $comment = $this->owned(InboxComment::class, $user, $request->get('comment_id'), 'comment_id', 'Comentario', masculine: true);
+        ExternalAccess::assertNetwork($comment->network);
         $reply = app(InboxService::class)->reply($user, $comment, (string) $request->get('text'));
 
         return ['id' => $reply->uuid, 'comment_id' => $comment->uuid, 'replied' => true];

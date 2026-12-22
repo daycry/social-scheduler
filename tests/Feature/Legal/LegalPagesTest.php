@@ -25,6 +25,15 @@ test('Google and YouTube disclosures are public in both languages', function (st
         ->assertSeeText('encrypted backups are deleted within 14 days')
         ->assertSeeText('objetivos agregados')
         ->assertSeeText('aggregate goals')
+        ->assertSeeText('No los enviamos a proveedores de inteligencia artificial ni los ofrecemos a través de nuestra API, del servidor MCP o de los webhooks.')
+        ->assertSeeText('We do not send it to artificial intelligence providers or make it available through our API, MCP server or webhooks.')
+        // Dónde aparecen los datos de YouTube: la web y lo que la persona configura para enviar o publicar.
+        ->assertSeeText('Fuera de ella solo aparecen donde tú lo configuras: los informes programados y el resumen semanal por correo, los avisos que actives y los SmartLinks y sitios que publiques')
+        ->assertSeeText('Elsewhere it only appears where you set it up: scheduled reports and the weekly digest by email, the notifications you turn on, and the SmartLinks and sites you publish')
+        ->assertSeeText('recibe la programación que has creado, también la destinada a YouTube, pero ningún dato que devuelva YouTube')
+        ->assertSeeText('receives the schedule you created, including posts for YouTube, but no data returned by YouTube')
+        ->assertDontSeeText('is only available and managed on')
+        ->assertDontSeeText('solo se consultan y gestionan')
         ->assertSeeText('desde que el canal se vinculó a la marca')
         ->assertSeeText('since the channel was first linked to the brand')
         ->assertSeeText('The use of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements');
@@ -38,3 +47,12 @@ test('Google and YouTube disclosures are public in both languages', function (st
         $page->assertSee('href="'.$url.'"', false);
     }
 })->with(['/privacy', '/terms']);
+
+test('la política dice que el párrafo de IA del resumen semanal se calcula sin YouTube', function () {
+    config(['social.ai.enabled' => true]);
+
+    $this->get('/privacy')->assertOk()
+        ->assertSeeText('las cifras agregadas de la semana anterior, calculadas sin YouTube')
+        ->assertSeeText('Una marca que solo tiene YouTube no se envía')
+        ->assertDontSeeText('el nombre de cada marca');
+});

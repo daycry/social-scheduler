@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Enums\Audience;
 use App\Mcp\Abilities;
 use App\Models\User;
 use App\Services\PostWorkflowActions;
@@ -33,6 +34,6 @@ class ListPendingApprovals extends SchedulerTool
     {
         $actions = app(PostWorkflowActions::class);
 
-        return $actions->pending($user);
+        return $actions->pending($user, Audience::External);
     }
 }

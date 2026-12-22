@@ -28,8 +28,7 @@ class BrandApiController extends ApiController
         return $this->respond($request, 'list_accounts', 'brand', $brand, function () use ($request, $brand, $accounts, $presenter) {
             $brand = $this->ownedBrand($request, $brand);
 
-            return ['brand_id' => $brand->uuid, 'brand_name' => $brand->name, 'accounts' => $accounts->listForBrand($request->user(), $brand)
-                ->map(fn ($a) => $presenter->present($a))->values()->all()];
+            return ['brand_id' => $brand->uuid, 'brand_name' => $brand->name] + $presenter->listing($accounts->listForBrand($request->user(), $brand));
         });
     }
 

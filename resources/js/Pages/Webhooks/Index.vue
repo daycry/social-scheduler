@@ -100,7 +100,8 @@ function refresh() {
             <template v-if="brand">
                 <p class="text-sm text-foreground-muted"
                     >Recibe eventos de esta marca en un receptor HTTPS público. Máximo {{ max_per_user }} webhooks entre
-                    todas tus marcas.</p
+                    todas tus marcas. YouTube solo se gestiona en esta web: sus publicaciones y comentarios no generan
+                    eventos.</p
                 >
                 <form
                     class="grid gap-4 card p-4 sm:grid-cols-2"

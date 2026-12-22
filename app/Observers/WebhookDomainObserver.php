@@ -2,6 +2,7 @@
 
 namespace App\Observers;
 
+use App\Enums\Audience;
 use App\Enums\PostStatus;
 use App\Events\OutboundDomainEvent;
 use App\Models\InboxComment;
@@ -11,12 +12,12 @@ use App\Models\SocialAccount;
 use App\Models\Webhook;
 use Illuminate\Support\Facades\Event;
 
-/** Adapta hechos persistidos a eventos de dominio; no modifica conectores ni realiza peticiones. */
+/** Adapta hechos persistidos a eventos de dominio, salvo los de redes que solo se gestionan desde la web; no modifica conectores ni realiza peticiones. */
 final class WebhookDomainObserver
 {
     public function updated(PostTarget|InboxComment $model): void
     {
-        if (! $model instanceof PostTarget || ! $model->wasChanged('status') || ! in_array($model->status, [PostStatus::Published, PostStatus::Failed], true)) {
+        if (! $model instanceof PostTarget || ! Audience::External->sees($model->network) || ! $model->wasChanged('status') || ! in_array($model->status, [PostStatus::Published, PostStatus::Failed], true)) {
             return;
         }
         $post = Post::ownedBy($model->user_id)->withTrashed()->find($model->post_id);
@@ -34,7 +35,7 @@ final class WebhookDomainObserver
 
     public function created(PostTarget|InboxComment $model): void
     {
-        if (! $model instanceof InboxComment || $model->is_own
+        if (! $model instanceof InboxComment || $model->is_own || ! Audience::External->sees($model->network)
             || ! $this->hasSubscribers((int) $model->user_id, (int) $model->brand_id, 'comment.created')
             || ! $this->ownsAccount((int) $model->user_id, (int) $model->brand_id, $model->social_account_id)) {
             return;

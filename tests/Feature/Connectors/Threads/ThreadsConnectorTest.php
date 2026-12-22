@@ -179,9 +179,9 @@ test('una cuenta que no es tester da un mensaje especifico, tanto en el canje co
 });
 
 test('con Threads apagada, los valores de red de los esquemas MCP no la enumeran', function () {
-    expect(Network::availableValues())->toContain('threads');
+    expect(Network::externalValues())->toContain('threads');
 
     config(['social.threads.enabled' => false]);
 
-    expect(Network::availableValues())->not->toContain('threads')->and(Network::availableValues())->toContain('bluesky');
+    expect(Network::externalValues())->not->toContain('threads')->and(Network::externalValues())->toContain('bluesky');
 });

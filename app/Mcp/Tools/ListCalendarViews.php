@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Enums\Audience;
 use App\Mcp\Abilities;
 use App\Models\CalendarView;
 use App\Models\User;
@@ -37,7 +38,7 @@ class ListCalendarViews extends SchedulerTool
         $service = app(CalendarViewService::class);
         $names = $this->brandNames($user);
 
-        return ['views' => $service->list($user)->map(function (CalendarView $v) use ($service, $names) {
+        return ['views' => $service->list($user, Audience::External)->map(function (CalendarView $v) use ($service, $names) {
             $row = $service->toArray($v);
             $row['brand_name'] = isset($row['filters']['brand_id']) ? ($names[$row['filters']['brand_id']] ?? null) : null;
 

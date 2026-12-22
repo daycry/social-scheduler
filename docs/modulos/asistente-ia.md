@@ -2,6 +2,8 @@
 
 El compositor ofrece «Sugerir texto», «Retocar el texto actual», «Escribe cuándo», «Adaptar a cada red» y «Generar» un texto alternativo. La página «Plan de contenido» propone un lote de publicaciones con fecha. El asistente se activa con `AI_ASSISTANT_ENABLED=true` y `ANTHROPIC_API_KEY`. Usa la Messages API de Anthropic mediante `Http`.
 
+Ningún proveedor de IA recibe datos obtenidos de YouTube. El párrafo del resumen semanal se calcula sin esa red ([informes](informes.md#resumen-semanal-t-86)). Escribir textos **para** YouTube a partir de lo que teclea la persona sigue disponible en la web.
+
 | Pieza | Ruta |
 |---|---|
 | Cuota y funciones | `app/Services/AiAssistant.php` |

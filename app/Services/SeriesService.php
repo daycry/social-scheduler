@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\Audience;
 use App\Enums\PostStatus;
 use App\Exceptions\InvalidPostTransition;
 use App\Exceptions\PostStateConflict;
@@ -413,10 +414,23 @@ class SeriesService
         return $total;
     }
 
-    /** @return array<string, mixed> */
-    public function present(PostSeries $series): array
+    /**
+     * Las cien series mas recientes del usuario que ve esa audiencia. Los destinos estan en el JSON de la serie: las que no tienen ninguno
+     * visible se descartan al leer, por tandas, para que no ocupen sitio entre las cien.
+     *
+     * @return Collection<int, PostSeries>
+     */
+    public function latest(User $user, Audience $audience): Collection
     {
-        return $this->presentMany([$series])[0];
+        return PostSeries::ownedBy($user->id)->lazyByIdDesc(100)
+            ->filter(fn (PostSeries $s) => $audience->seesAny(ExternalAccess::networksOf($s->payload['targets'] ?? [])))
+            ->take(100)->values()->collect();
+    }
+
+    /** @return array<string, mixed> */
+    public function present(PostSeries $series, Audience $audience = Audience::Web): array
+    {
+        return $this->presentMany([$series], $audience)[0];
     }
 
     /**
@@ -426,17 +440,17 @@ class SeriesService
      * @param  iterable<PostSeries>  $seriesList
      * @return list<array<string, mixed>>
      */
-    public function presentMany(iterable $seriesList): array
+    public function presentMany(iterable $seriesList, Audience $audience = Audience::Web): array
     {
         $seriesList = collect($seriesList)->values();
         $ids = $seriesList->pluck('id')->all();
         $allRows = PostSeriesOccurrence::query()->whereIn('series_id', $ids)->orderBy('occurrence_date')->get()->groupBy('series_id');
-        $posts = Post::withoutUserScope()->withTrashed()->whereIn('id', $allRows->flatten(1)->pluck('post_id')->filter()->unique())->get()->keyBy('id');
+        $posts = Post::withoutUserScope()->withTrashed()->visibleTo($audience)->when($audience === Audience::External, fn ($q) => $q->with('targets'))->whereIn('id', $allRows->flatten(1)->pluck('post_id')->filter()->unique())->get()->keyBy('id');
         $brands = Brand::withoutUserScope()->whereIn('id', $seriesList->pluck('brand_id')->unique())->get(['id', 'uuid', 'timezone'])->keyBy('id');
         $accountIds = $seriesList->flatMap(fn (PostSeries $series) => array_column($series->payload['targets'] ?? [], 'account_id'))->unique();
         $accounts = SocialAccount::withoutUserScope()->whereIn('id', $accountIds)->get(['id', 'uuid', 'user_id'])->keyBy('id');
 
-        return $seriesList->map(fn (PostSeries $series) => $this->presentOne($series, $allRows->get($series->id, collect()), $posts, $brands->get($series->brand_id), $accounts))->all();
+        return $seriesList->map(fn (PostSeries $series) => $this->presentOne($series, $allRows->get($series->id, collect()), $posts, $brands->get($series->brand_id), $accounts, $audience))->all();
     }
 
     /**
@@ -444,8 +458,12 @@ class SeriesService
      * @param  Collection<int, Post>  $posts
      * @return array<string, mixed>
      */
-    private function presentOne(PostSeries $series, Collection $rows, Collection $posts, ?Brand $brand, Collection $accounts): array
+    private function presentOne(PostSeries $series, Collection $rows, Collection $posts, ?Brand $brand, Collection $accounts, Audience $audience): array
     {
+        $targets = collect($series->payload['targets'] ?? []);
+        $webOnly = $audience->hiddenAmong(ExternalAccess::networksOf($targets));
+        $visible = $rows->filter(fn ($r) => $audience === Audience::Web || $r->post_id === null || $posts->has($r->post_id));
+
         return [
             'id' => $series->uuid,
             'brand_id' => $brand?->uuid,
@@ -456,24 +474,25 @@ class SeriesService
             'ends_on' => $series->ends_on?->format('Y-m-d'),
             'max_occurrences' => $series->max_occurrences,
             'status' => $series->status,
-            'last_error' => $series->last_error,
-            'last_error_at' => $series->last_error_at?->toIso8601String(),
+            // El motivo puede ser de una red que esa audiencia no ve.
+            'last_error' => $webOnly === [] ? $series->last_error : null,
+            'last_error_at' => $webOnly === [] ? $series->last_error_at?->toIso8601String() : null,
             'text' => $series->payload['text'] ?? null,
             'requires_approval' => (bool) ($series->payload['requires_approval'] ?? false),
             'recoverable' => count($this->recoverableDates($series, null, $brand?->timezone ?: 'UTC', $rows->map(fn ($r) => $r->occurrence_date->format('Y-m-d'))->all())),
-            'targets' => collect($series->payload['targets'] ?? [])->map(function ($t) use ($accounts, $series) {
+            'targets' => $targets->filter(fn ($t) => $audience->hiddenAmong(ExternalAccess::networksOf([$t])) === [])->values()->map(function ($t) use ($accounts, $series) {
                 $account = $accounts->get($t['account_id'] ?? null);
 
                 return ['account_id' => $account?->user_id === $series->user_id ? $account->uuid : null] + Arr::only($t, ['content_type', 'manual']);
             })->all(),
-            'generated' => $rows->count(),
-            'occurrences' => $rows->take(60)->map(fn ($r) => [
+            'generated' => $visible->count(),
+            'occurrences' => $visible->take(60)->map(fn ($r) => [
                 'date' => $r->occurrence_date->format('Y-m-d'),
                 'post_id' => $posts->get($r->post_id)?->uuid,
-                'status' => $posts->get($r->post_id)?->trashed() ? 'eliminada' : $posts->get($r->post_id)?->status->value,
+                'status' => $posts->get($r->post_id)?->trashed() ? 'eliminada' : $posts->get($r->post_id)?->statusFor($audience)->value,
                 'edited' => (bool) $posts->get($r->post_id)?->series_exception,
             ])->values()->all(),
-        ];
+        ] + ($webOnly === [] ? [] : ['web_only_networks' => $webOnly]);
     }
 
     // ------------------------------------------------------------------ internals

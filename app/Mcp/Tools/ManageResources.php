@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Enums\Audience;
 use App\Http\Requests\ResourceActionRequest;
 use App\Http\Requests\ResourceBatchRequest;
 use App\Http\Requests\ResourceUploadRequest;
@@ -70,7 +71,7 @@ class ManageResources extends SchedulerTool
     {
         $data = $request->validate(['media_id' => ['required', 'uuid']] + (new ResourceUsesRequest)->rules());
 
-        return app(ResourceUsage::class)->detail($user, $brand, $data['media_id'], $data['scope'] ?? 'folder');
+        return app(ResourceUsage::class)->detail($user, $brand, $data['media_id'], $data['scope'] ?? 'folder', Audience::External);
     }
 
     private function batch(Request $request, User $user, Brand $brand): array

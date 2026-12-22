@@ -9,6 +9,7 @@ use App\Analytics\Metric;
 use App\Analytics\MetricCoverage;
 use App\Analytics\Period;
 use App\Connectors\Network;
+use App\Enums\Audience;
 use App\Enums\PostStatus;
 use App\Models\AccountSnapshot;
 use App\Models\Brand;
@@ -109,10 +110,11 @@ class AnalyticsService
      *
      * @return array<string, mixed>
      */
-    public function summary(User $user, Brand $brand, Period $period, ?Period $compare = null, bool $cacheSnapshots = false): array
+    public function summary(User $user, Brand $brand, Period $period, ?Period $compare = null, bool $cacheSnapshots = false, Audience $audience = Audience::Web): array
     {
         $this->assertOwns($user, $brand);
-        $coverageAccounts = SocialAccount::ownedBy($user->id)->where('brand_id', $brand->id)
+        // Las cuentas deciden que redes entran en los totales, las series y el desglose (y la clave de la cache de snapshots).
+        $coverageAccounts = SocialAccount::ownedBy($user->id)->where('brand_id', $brand->id)->whereNotIn('network', $audience->hiddenNetworks())
             ->get(['id', 'network', 'status']);
         $compute = fn () => $this->summarize($user, $brand, $period, $compare, $coverageAccounts);
 
@@ -374,10 +376,11 @@ class AnalyticsService
      * Publicaciones (destinos) publicadas en el periodo por una marca: las mismas que cuenta el panel (`kpis.posts`), con las cuentas no
      * desconectadas y los dias en la zona de la marca.
      */
-    public function publishedCount(User $user, Brand $brand, Period $period): int
+    public function publishedCount(User $user, Brand $brand, Period $period, Audience $audience = Audience::Web): int
     {
         $this->assertOwns($user, $brand);
-        $accounts = SocialAccount::ownedBy($user->id)->where('brand_id', $brand->id)->where('status', '!=', SocialAccount::STATUS_DISCONNECTED)->pluck('id');
+        $accounts = SocialAccount::ownedBy($user->id)->where('brand_id', $brand->id)->where('status', '!=', SocialAccount::STATUS_DISCONNECTED)
+            ->whereNotIn('network', $audience->hiddenNetworks())->pluck('id');
         [$from, $to] = $this->bounds($brand, $period);
 
         return $this->publishedTargets($user, $accounts, $from, $to)->count();

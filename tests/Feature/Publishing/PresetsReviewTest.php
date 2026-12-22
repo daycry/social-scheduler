@@ -61,13 +61,13 @@ test('PresetsReview: la web normaliza 1, 0, "1" y "0" a booleanos reales de YouT
     expect(prSaved())->toEqualCanonicalizing(['made_for_kids' => true, 'contains_synthetic_media' => true, 'notify_subscribers' => false, 'shorts_hashtag' => false]);
 })->with([[1, 0], ['1', '0'], [true, false]]);
 
-test('PresetsReview: el MCP normaliza 1, 0, "1" y "0" a booleanos reales de YouTube al guardar', function (mixed $on, mixed $off) {
+test('PresetsReview: el MCP normaliza 1, 0, "1" y "0" a booleanos reales al guardar', function (mixed $on, mixed $off) {
     [$err] = $this->callTool($this->key, 'create_post', [
         'brand_id' => $this->brand->uuid, 'text' => 'Hola', 'schedule' => false, 'media_ids' => [$this->video->uuid],
-        'targets' => [['account_id' => $this->yt->uuid, 'content_type' => 'youtube_video', 'options' => ['made_for_kids' => $on, 'notify_subscribers' => $off]]],
+        'targets' => [['account_id' => $this->tt->uuid, 'content_type' => 'tiktok_video', 'options' => ['disable_duet' => $on, 'disable_comment' => $off]]],
     ]);
 
-    expect($err)->toBeFalse()->and(prSaved())->toEqualCanonicalizing(['made_for_kids' => true, 'notify_subscribers' => false]);
+    expect($err)->toBeFalse()->and(prSaved()['disable_duet'])->toBeTrue()->and(prSaved()['disable_comment'])->toBeFalse();
 })->with([[1, 0], ['1', '0']]);
 
 test('PresetsReview: 0 y "0" no cuentan como pedidos en TikTok (borrador y marca de contenido)', function (mixed $zero) {

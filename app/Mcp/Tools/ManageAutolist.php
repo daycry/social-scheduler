@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Enums\Audience;
 use App\Mcp\Abilities;
 use App\Models\Autolist;
 use App\Models\MediaAsset;
@@ -9,6 +10,7 @@ use App\Models\PostTemplate;
 use App\Models\SocialAccount;
 use App\Models\User;
 use App\Services\AutolistService;
+use App\Services\ExternalAccess;
 use App\Support\CursorPage;
 use App\Support\PublicId;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -67,22 +69,24 @@ class ManageAutolist extends SchedulerTool
         if ($action === 'list') {
             $request->validate(CursorPage::RULES);
             $brand = $this->brandFrom($request, $user, required: false);
-            [$rows, $page] = CursorPage::fetch($lists->query($user, $brand?->id)->reorder('id', 'desc'), $request->get('limit'), $request->get('cursor'), 'autolists:u'.$user->id.':b'.($brand?->id ?? 'all'));
+            [$rows, $page] = CursorPage::fetch($lists->query($user, $brand?->id, Audience::External)->reorder('id', 'desc'), $request->get('limit'), $request->get('cursor'), 'autolists:u'.$user->id.':b'.($brand?->id ?? 'all'));
 
-            return ['autolists' => $rows->map(fn (Autolist $l) => $lists->present($l))->values()->all()] + $page;
+            return ['autolists' => $rows->map(fn (Autolist $l) => $lists->present($l, Audience::External))->values()->all()] + $page;
         }
 
         if ($action === 'create') {
             $data = $request->validate(['targets.*.account_id' => ['required', PublicId::FORMAT]] + AutolistService::createRules());
             $brand = $this->brandFrom($request, $user);
             $data = PublicId::resolveFields($data, SocialAccount::ownedBy($user->id)->where('brand_id', $brand->id), ['targets.*.account_id']);
+            ExternalAccess::assertTargets($user, $data['targets']);
             $list = $lists->create($user, $brand, $data['name'], $data['targets'], $data['slots'], (bool) ($data['recycle'] ?? false), $data['rss_url'] ?? null);
 
-            return $lists->present($list);
+            return $lists->present($list, Audience::External);
         }
 
         /** @var Autolist $list */
         $list = $this->owned(Autolist::class, $user, $request->get('autolist_id'), 'autolist_id', 'Autolista');
+        ExternalAccess::assertWritable($list);
 
         switch ($action) {
             case 'update':
@@ -109,6 +113,6 @@ class ManageAutolist extends SchedulerTool
                 return ['id' => $list->uuid] + $lists->generate($list);
         }
 
-        return $lists->present($list->fresh());
+        return $lists->present($list->fresh(), Audience::External);
     }
 }

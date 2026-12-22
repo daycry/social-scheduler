@@ -85,6 +85,9 @@ const submit = (decision) => {
                     <strong class="break-all text-foreground-strong">{{ redirectHost }}</strong>. Autoriza solo si has
                     iniciado tú esta conexión.
                 </p>
+                <p class="mt-2 text-sm text-foreground-muted"
+                    >YouTube solo se gestiona en la web: esta aplicación no verá sus datos ni publicará en él.</p
+                >
             </div>
 
             <FormField :error="abilitiesError" error-class="mt-2" v-slot="{ group }">

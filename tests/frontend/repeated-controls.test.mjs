@@ -33,7 +33,7 @@ test('los archivos del compositor nombran sus botones y no se mueven más allá 
 });
 
 test('los controles de las autolistas dicen a qué lista o contenido pertenecen', async t => {
-    const list = (id, name) => ({ id, name, active: true, recycle: false, rss_url: null, rss_error: null, rss_checked_at: null, last_generated_at: null, cursor: 0, targets: [], slots: [{ day: 1, time: '10:00' }],
+    const list = (id, name) => ({ id, name, active: true, recycle: false, rss_url: null, rss_error: null, rss_checked_at: null, last_generated_at: null, cursor: 0, targets: [], skipped: [], slots: [{ day: 1, time: '10:00' }],
         items: [{ id: `${id}-1`, label: `Consejo ${name}`, is_template: false }, { id: `${id}-2`, label: `Receta ${name}`, is_template: false }] });
     const view = await visitPage(t, { modules, page: modules.autolists.default, routeName: 'autolists.index', props: { brand: { id: 'marca-1', name: 'Marca uno', timezone: 'Europe/Madrid' }, templates: [], autolists: [list('l1', 'Lunes'), list('l2', 'Verano')],
         accounts: [{ id: 'a1', name: 'Página', network: 'facebook', network_label: 'Facebook', content_types: [{ value: 'facebook_text', label: 'Texto' }] }] } });

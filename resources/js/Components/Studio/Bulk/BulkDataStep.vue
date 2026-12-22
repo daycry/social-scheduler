@@ -2,7 +2,7 @@
 import { computed, onScopeDispose, ref } from 'vue';
 import FormField from '@/Components/FormField.vue';
 import InfoNote from '@/Components/InfoNote.vue';
-import StudioDialog from '@/Components/Studio/StudioDialog.vue';
+import DialogShell from '@/Components/DialogShell.vue';
 import BulkDatasetPicker from './BulkDatasetPicker.vue';
 import { decodeTableFile, plural, tableText } from '@/Studio/bulk';
 
@@ -183,8 +183,8 @@ onScopeDispose(() => clearTimeout(copyTimer));
             >
         </div>
 
-        <StudioDialog v-model="datasetsOpen" title="Tablas de la marca">
+        <DialogShell :open="datasetsOpen" title="Tablas de la marca" @close="datasetsOpen = false">
             <BulkDatasetPicker v-if="datasetsOpen" :brand-id="brand.id" :limits="limits" @select="useDataset" />
-        </StudioDialog>
+        </DialogShell>
     </div>
 </template>

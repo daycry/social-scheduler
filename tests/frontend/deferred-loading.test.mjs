@@ -103,12 +103,12 @@ test('si la descarga falla se avisa y se puede reintentar', async t => {
 test('los diálogos del compositor devuelven el foco al botón que los abrió', async t => {
     mockApi(t, { 'brands.posts.validate': { ok: true }, 'gifs.search': { results: [], next_offset: null } });
     const view = await visitPage(t, { modules, page: composer.default, props: composerProps(), url: '/redactar', routeName: 'brands.posts.create' });
-    for (const [opener, title] of [['Enlace con UTM', 'utm-title'], ['GIF', 'gif-picker-title']]) {
+    for (const [opener, title] of [['Enlace con UTM', 'Generar enlace con UTM'], ['GIF', 'Buscar un GIF']]) {
         if (!view.button(opener)) await view.click('Añadir archivos');
         view.button(opener).focus();
         await view.click(opener);
         await settle();
-        const dialog = document.querySelector(`dialog[aria-labelledby="${title}"]`);
+        const dialog = document.querySelector(`dialog[aria-label="${title}"]`);
         assert.ok(dialog?.open, title);
         dialog.dispatchEvent(new window.Event('cancel', { cancelable: true }));
         await settle();

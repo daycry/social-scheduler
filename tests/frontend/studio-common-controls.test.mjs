@@ -119,7 +119,7 @@ test('batch export keeps the default sizes selected and excludes another preset 
     const { find } = mount(t, 'Studio/BatchExportDialog', { document: { pages: [{ id: 'one' }] } }, {}, () => ({
         presets,
         STUDIO_RESIZE_MODES,
-        StudioDialog: passthroughDialog,
+        DialogShell: passthroughDialog,
         createStudioExportClient: () => ({}),
         createExportMonitor: () => ({ stop() {} }),
     }));
@@ -135,7 +135,7 @@ test('batch export keeps the default sizes selected and excludes another preset 
 
 test('variants respect the server limit when there are more than twelve presets', async (t) => {
     const { find } = mount(t, 'Studio/VariantsDialog', { modelValue: true }, {}, () => ({
-        presets, STUDIO_RESIZE_MODES, StudioDialog: passthroughDialog,
+        presets, STUDIO_RESIZE_MODES, DialogShell: passthroughDialog,
     }));
     for (const preset of presets.slice(0, 12)) {
         const checkbox = find(node => node.tag === 'input' && node.props.value === preset.key);
@@ -288,7 +288,7 @@ test('cada fila lista del lote permite guardar, publicar y descargar su exportac
     t.after(() => { delete globalThis.route; });
     const { root, find } = mount(t, 'Studio/BatchExportDialog', { document: doc, prepare: async () => ({document: doc, revision: 1}) }, {}, instantiate => ({
         ExportDownload: instantiate('Studio/ExportDownload', { createDateFormatter: () => String }),
-        presets, STUDIO_RESIZE_MODES, StudioDialog: passthroughDialog,
+        presets, STUDIO_RESIZE_MODES, DialogShell: passthroughDialog,
         requestJson: async () => ({ exports: result }),
         createStudioExportClient: () => ({ saveResources: async id => calls.push(id) }),
         createExportMonitor: () => ({ start() {}, stop() {} }),

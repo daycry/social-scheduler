@@ -3,7 +3,7 @@ import DangerButton from '@/Components/DangerButton.vue';
 import EmptyState from '@/Components/EmptyState.vue';
 import FormField from '@/Components/FormField.vue';
 import InputLabel from '@/Components/InputLabel.vue';
-import BaseDialog from '@/Components/BaseDialog.vue';
+import DialogShell from '@/Components/DialogShell.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
@@ -212,17 +212,17 @@ onMounted(() => {
         </template>
 
         <!-- Alta: el nombre se pide antes; el diálogo del navegador (biometría) se abre al enviar. -->
-        <BaseDialog
+        <DialogShell
             v-if="adding"
             open
             close-on-backdrop
-            class="dialog-panel max-w-md"
-            aria-label="Añadir una passkey"
+            title="Añadir una passkey"
+            size="sm"
+            :close-button="false"
             @close="closeAdd"
         >
-            <form class="p-6" novalidate @submit.prevent="submitAdd">
-                <h2 class="text-lg font-medium text-foreground-strong">Añadir una passkey</h2>
-                <p class="mt-1 text-sm text-foreground-muted">
+            <form novalidate @submit.prevent="submitAdd">
+                <p class="text-sm text-foreground-muted">
                     Ponle un nombre que te ayude a reconocerla y, al continuar, tu dispositivo te pedirá la huella, la
                     cara o el PIN.
                 </p>
@@ -253,79 +253,68 @@ onMounted(() => {
                     >
                 </div>
             </form>
-        </BaseDialog>
+        </DialogShell>
 
         <!-- Renombrar -->
-        <BaseDialog
+        <DialogShell
             v-if="renaming !== null"
             open
             close-on-backdrop
-            class="dialog-panel max-w-md"
-            aria-label="Renombrar la passkey"
+            title="Renombrar la passkey"
+            size="sm"
+            :close-button="false"
             @close="closeRename"
         >
-            <form class="p-6" novalidate @submit.prevent="submitRename">
-                <h2 class="text-lg font-medium text-foreground-strong">Renombrar la passkey</h2>
-
-                <div class="mt-6">
-                    <FormField
-                        id="passkey_rename"
-                        :error="renameForm.errors.name"
-                        error-class="mt-2"
-                        v-slot="{ control }"
-                    >
-                        <InputLabel for="passkey_rename" value="Nombre de la passkey" />
-                        <TextInput
-                            v-bind="control"
-                            ref="renameInput"
-                            data-dialog-initial-focus
-                            v-model="renameForm.name"
-                            type="text"
-                            maxlength="100"
-                            autocomplete="off"
-                            class="mt-1 block w-full"
-                            required
-                        />
-                    </FormField>
-                </div>
+            <form novalidate @submit.prevent="submitRename">
+                <FormField id="passkey_rename" :error="renameForm.errors.name" error-class="mt-2" v-slot="{ control }">
+                    <InputLabel for="passkey_rename" value="Nombre de la passkey" />
+                    <TextInput
+                        v-bind="control"
+                        ref="renameInput"
+                        data-dialog-initial-focus
+                        v-model="renameForm.name"
+                        type="text"
+                        maxlength="100"
+                        autocomplete="off"
+                        class="mt-1 block w-full"
+                        required
+                    />
+                </FormField>
 
                 <div class="mt-6 flex justify-end gap-3">
                     <SecondaryButton @click="closeRename">Cancelar</SecondaryButton>
                     <PrimaryButton :disabled="renameForm.processing">Guardar</PrimaryButton>
                 </div>
             </form>
-        </BaseDialog>
+        </DialogShell>
 
         <!-- Eliminar -->
-        <BaseDialog
+        <DialogShell
             v-if="deleting !== null"
             open
             role="alertdialog"
             aria-describedby="delete-passkey-description"
             :closeable="!deleteForm.processing"
             close-on-backdrop
-            class="dialog-panel max-w-md"
-            aria-label="Eliminar la passkey"
+            title="Eliminar la passkey"
+            size="sm"
             @close="closeDelete"
         >
-            <div class="p-6">
-                <h2 class="text-lg font-medium text-foreground-strong">Eliminar la passkey</h2>
-                <p id="delete-passkey-description" class="mt-1 text-sm text-foreground-muted">
-                    ¿Eliminar «{{ deleting?.name }}»? Dejará de servir para entrar. Podrás volver a añadirla cuando
-                    quieras y seguirás pudiendo entrar con tu contraseña.
-                </p>
+            <p id="delete-passkey-description" class="text-sm text-foreground-muted">
+                ¿Eliminar «{{ deleting?.name }}»? Dejará de servir para entrar. Podrás volver a añadirla cuando quieras
+                y seguirás pudiendo entrar con tu contraseña.
+            </p>
 
-                <div class="mt-6 flex justify-end gap-3">
-                    <SecondaryButton :disabled="deleteForm.processing" @click="closeDelete">Cancelar</SecondaryButton>
-                    <DangerButton
-                        type="button"
-                        :class="{ 'opacity-25': deleteForm.processing }"
-                        :disabled="deleteForm.processing"
-                        @click="submitDelete"
-                        >Eliminar</DangerButton
-                    >
-                </div>
+            <div class="mt-6 flex justify-end gap-3">
+                <SecondaryButton :disabled="deleteForm.processing" @click="closeDelete">Cancelar</SecondaryButton>
+                <DangerButton
+                    type="button"
+                    :class="{ 'opacity-25': deleteForm.processing }"
+                    :disabled="deleteForm.processing"
+                    @click="submitDelete"
+                    >Eliminar</DangerButton
+                >
             </div>
-        </BaseDialog>
+        </DialogShell>
     </section>
 </template>

@@ -5,7 +5,7 @@ import { createDateFormatter } from '@/lib/format';
 import { useDesignActions } from '@/Studio/composables/useDesignActions';
 import { useThumbnailPolling } from '@/Studio/composables/useThumbnailPolling';
 import DesignCard from './DesignCard.vue';
-import StudioDialog from './StudioDialog.vue';
+import DialogShell from '@/Components/DialogShell.vue';
 import TemplateInstanceDialog from './TemplateInstanceDialog.vue';
 
 const props = defineProps({
@@ -45,7 +45,7 @@ defineExpose({ dialogOpen: computed(() => moveOpen.value || instanceOpen.value) 
             @archive="archive(design)"
             @restore="restore(design)"
         />
-        <StudioDialog v-model="moveOpen" title="Mover a carpeta">
+        <DialogShell :open="moveOpen" title="Mover a carpeta" @close="moveOpen = false">
             <form class="space-y-4" @submit.prevent="moveDesign">
                 <label class="block text-sm font-medium" for="studio-move-target"
                     >Carpeta de «{{ moving?.name }}»</label
@@ -57,7 +57,7 @@ defineExpose({ dialogOpen: computed(() => moveOpen.value || instanceOpen.value) 
                 <FlashBanner :error="error" />
                 <button type="submit" class="btn-primary" :disabled="busy" data-testid="move-confirm">Mover</button>
             </form>
-        </StudioDialog>
+        </DialogShell>
         <TemplateInstanceDialog
             v-model="instanceOpen"
             :template="instanceTemplate"

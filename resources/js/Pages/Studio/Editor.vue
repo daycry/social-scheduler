@@ -5,6 +5,7 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import Icon from '@/Components/Icon.vue';
 import ResourceBrowser from '@/Pages/Resources/ResourceBrowser.vue';
+import DialogShell from '@/Components/DialogShell.vue';
 import FlashBanner from '@/Components/FlashBanner.vue';
 import EditorToolbar from '@/Components/Studio/EditorToolbar.vue';
 import Inspector from '@/Components/Studio/Inspector.vue';
@@ -521,7 +522,6 @@ const {
     ExportDialog,
     BatchExportDialog,
     PresentationDialog,
-    StudioDialog,
     StudioCollabPanel,
     VariantsDialog,
     StudioFontsDialog,
@@ -530,7 +530,6 @@ const {
     loadPresentationDialog,
     exportMounted,
     batchMounted,
-    templateSaveMounted,
     fontsMounted,
     datasetsMounted,
     chartsMounted,
@@ -553,7 +552,6 @@ const {
 } = useEditorDialogs({
     error,
     isDisposed: () => !contextActive.value,
-    templateSaveOpen,
     variantsOpen,
     datasetsOpen,
     chartsOpen,
@@ -621,9 +619,8 @@ const {
                 <button
                     v-if="access.is_owner"
                     type="button"
-                    class="btn-tool aria-busy:cursor-wait aria-busy:opacity-60"
+                    class="btn-tool"
                     :disabled="!ready || busy || automationBusy || exportBusy || conflict"
-                    :aria-busy="dialogLoading.template || undefined"
                     @click="openTemplateSave"
                     >Guardar como plantilla</button
                 >
@@ -1332,11 +1329,12 @@ const {
             @choose-data="(draft, isCurrent) => prepareRelatedDialog('datasets', () => { if (isCurrent()) chooseChartData(draft); })"
             @apply="applyChart"
         />
-        <StudioDialog
-            v-if="contextActive && templateSaveMounted"
-            :model-value="templateSaveOpen"
+        <DialogShell
+            v-if="contextActive"
+            :open="templateSaveOpen"
             title="Guardar como plantilla"
-            @update:model-value="value => { if (!automationBusy) templateSaveOpen = value; }"
+            :closeable="!automationBusy"
+            @close="templateSaveOpen = false"
         >
             <FlashBanner
                 :success="templateCreated ? `Plantilla guardada en ${brand.name}. Tu diseño original se conserva.` : ''"
@@ -1371,8 +1369,14 @@ const {
                     ></div
                 ></form
             >
-        </StudioDialog>
-        <StudioDialog v-if="contextActive && collabMounted" v-model="collabOpen" title="Compartir y comentarios" wide>
+        </DialogShell>
+        <DialogShell
+            v-if="contextActive && collabMounted"
+            :open="collabOpen"
+            title="Compartir y comentarios"
+            size="lg"
+            @close="collabOpen = false"
+        >
             <StudioCollabPanel
                 v-if="collabOpen"
                 :design-id="initialContext.designId"
@@ -1385,7 +1389,7 @@ const {
                 id-prefix="editor-collab"
                 @restored="restoredVersion"
             />
-        </StudioDialog>
+        </DialogShell>
         <VariantsDialog
             v-if="contextActive && variantsMounted"
             v-model="variantsOpen"

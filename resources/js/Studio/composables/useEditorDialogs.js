@@ -6,8 +6,6 @@ const loadBatchExportDialog = () => import('@/Components/Studio/BatchExportDialo
 const BatchExportDialog = defineAsyncComponent(loadBatchExportDialog);
 const loadPresentationDialog = () => import('@/Components/Studio/PresentationDialog.vue');
 const PresentationDialog = defineAsyncComponent(loadPresentationDialog);
-const loadStudioDialog = () => import('@/Components/Studio/StudioDialog.vue');
-const StudioDialog = defineAsyncComponent(loadStudioDialog);
 const loadStudioCollabPanel = () => import('@/Components/Studio/StudioCollabPanel.vue');
 const StudioCollabPanel = defineAsyncComponent(loadStudioCollabPanel);
 const loadVariantsDialog = () => import('@/Components/Studio/VariantsDialog.vue');
@@ -19,7 +17,7 @@ const StudioChartsDialog = defineAsyncComponent(loadStudioChartsDialog);
 const loadStudioDatasetsDialog = () => import('@/Components/Studio/StudioDatasetsDialog.vue');
 const StudioDatasetsDialog = defineAsyncComponent(loadStudioDatasetsDialog);
 
-export function useEditorDialogs({ error, isDisposed, templateSaveOpen, variantsOpen, datasetsOpen, chartsOpen }) {
+export function useEditorDialogs({ error, isDisposed, variantsOpen, datasetsOpen, chartsOpen }) {
     const exporter = ref(null);
     const exportOpen = ref(false);
     const exportBusy = ref(false);
@@ -47,14 +45,11 @@ export function useEditorDialogs({ error, isDisposed, templateSaveOpen, variants
 
     const exportMounted = mountDialogOnOpen(exportOpen, loadExportDialog);
     const batchMounted = mountDialogOnOpen(batchOpen, loadBatchExportDialog);
-    const templateSaveMounted = mountDialogOnOpen(templateSaveOpen, loadStudioDialog);
     const fontsMounted = mountDialogOnOpen(fontsOpen, loadStudioFontsDialog);
     const datasetsMounted = mountDialogOnOpen(datasetsOpen, loadStudioDatasetsDialog);
     const chartsMounted = mountDialogOnOpen(chartsOpen, loadStudioChartsDialog);
     const variantsMounted = mountDialogOnOpen(variantsOpen, loadVariantsDialog);
-    const collabMounted = mountDialogOnOpen(collabOpen, () =>
-        Promise.all([loadStudioDialog(), loadStudioCollabPanel()]),
-    );
+    const collabMounted = mountDialogOnOpen(collabOpen, loadStudioCollabPanel);
 
     const relatedDialogLoading = ref(false);
     const relatedDialogError = ref('');
@@ -98,7 +93,6 @@ export function useEditorDialogs({ error, isDisposed, templateSaveOpen, variants
     const dialogLoading = computed(() => ({
         export: exportOpen.value && !exportMounted.value,
         batch: batchOpen.value && !batchMounted.value,
-        template: templateSaveOpen.value && !templateSaveMounted.value,
         fonts: fontsOpen.value && !fontsMounted.value,
         datasets: datasetsOpen.value && !datasetsMounted.value,
         charts: chartsOpen.value && !chartsMounted.value,
@@ -161,7 +155,6 @@ export function useEditorDialogs({ error, isDisposed, templateSaveOpen, variants
         ExportDialog,
         BatchExportDialog,
         PresentationDialog,
-        StudioDialog,
         StudioCollabPanel,
         VariantsDialog,
         StudioFontsDialog,
@@ -170,7 +163,6 @@ export function useEditorDialogs({ error, isDisposed, templateSaveOpen, variants
         loadPresentationDialog,
         exportMounted,
         batchMounted,
-        templateSaveMounted,
         fontsMounted,
         datasetsMounted,
         chartsMounted,

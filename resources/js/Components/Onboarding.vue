@@ -1,7 +1,7 @@
 <script setup>
 import { router } from '@inertiajs/vue3';
 import { computed, nextTick, ref } from 'vue';
-import BaseDialog from '@/Components/BaseDialog.vue';
+import DialogShell from '@/Components/DialogShell.vue';
 import InputError from '@/Components/InputError.vue';
 import { useNavigationContext } from '@/Composables/useNavigationContext';
 import { navigationDestination } from '@/navigation';
@@ -12,7 +12,7 @@ const { ctx, page, brand } = useNavigationContext();
 const open = ref(false);
 const processing = ref(false);
 const error = ref('');
-const heading = ref(/** @type {HTMLHeadingElement | null} */ (null));
+const dialog = ref(/** @type {InstanceType<typeof DialogShell> | null} */ (null));
 /** @type {import('vue').ComputedRef<'brand' | 'connection' | 'post'>} */
 const step = computed(() => {
     const current = page.props.onboarding;
@@ -76,7 +76,7 @@ function advance() {
     }
     persist(step.value === 'brand' ? 'connection' : 'post', async () => {
         await nextTick();
-        heading.value?.focus();
+        dialog.value?.focusTitle();
     });
 }
 
@@ -91,25 +91,19 @@ function goToStep() {
 </script>
 
 <template>
-    <BaseDialog
+    <DialogShell
         v-if="open"
+        ref="dialog"
         open
         :return-focus-to="returnFocusTo"
         role="dialog"
-        aria-labelledby="onboarding-title"
+        :title="content.title"
+        :eyebrow="`Primeros pasos · ${content.number} de 3`"
+        focus-title
+        :close-button="false"
         aria-describedby="onboarding-description"
-        class="dialog-panel max-w-lg space-y-4 p-4 sm:p-6"
         @close="close"
     >
-        <p class="text-sm font-medium text-foreground-muted">Primeros pasos · {{ content.number }} de 3</p>
-        <h2
-            id="onboarding-title"
-            ref="heading"
-            tabindex="-1"
-            data-dialog-initial-focus
-            class="text-lg font-semibold text-foreground-strong"
-            >{{ content.title }}</h2
-        >
         <p id="onboarding-description" class="text-sm text-foreground-muted">{{ content.description }}</p>
         <button
             v-if="content.href"
@@ -131,5 +125,5 @@ function goToStep() {
                 >{{ step === 'post' ? 'Terminar guía' : 'Siguiente' }}</button
             >
         </div>
-    </BaseDialog>
+    </DialogShell>
 </template>

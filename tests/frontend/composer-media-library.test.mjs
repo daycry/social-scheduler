@@ -33,7 +33,7 @@ async function openLibrary(filterAsset, searchResponse, brandId = 42) {
         computed: Vue.computed,
         ref: Vue.ref,
         reactive: Vue.reactive, watch: Vue.watch, Icon: {}, useResourceTree, useResourceFilters, useThumbnailPolling() {}, ...media, ResourceFilters:{}, FolderBranch:{}, ResourceUploadRows:{}, usePickerUploads: () => ({ rows: [], queue: {}, detach() {} }),
-        BaseDialog: {},
+        DialogShell: {},
         MediaThumbnail: {},
         onMounted: (callback) => mounted.push(callback),
         onBeforeUnmount: (callback) => beforeUnmount.push(callback),
@@ -149,7 +149,7 @@ async function renderLibrary() {
         render,
         setup: () => ({ ...state, scope:'picker', selectedIds: [], returnFocusTo: null }),
     });
-    app.component('BaseDialog', {
+    app.component('DialogShell', {
         inheritAttrs: false,
         render() {
             return this.$slots.default();
@@ -258,7 +258,7 @@ test('el selector pide confirmación si se cierra o elige con una subida activa'
     let accepted = false;
     const events = [];
     const component = loadComponent('Composer/MediaLibraryPicker.vue', {
-        ...Vue, BaseDialog: {}, ResourceBrowser: {}, useConfirm: () => async () => accepted,
+        ...Vue, DialogShell: {}, ResourceBrowser: {}, useConfirm: () => async () => accepted,
     });
     const picker = component.setup({}, {expose() {}, emit: (...args) => events.push(args)});
     assert.equal(typeof picker.finish, 'function');
@@ -329,7 +329,7 @@ test('remontar un panel conserva la transferencia, la carpeta y la fila de la co
 test('se pide confirmación al salir durante una subida con el formulario limpio', () => {
     const props = Vue.reactive({ dirty: false, transferring: true, place: 'en esta publicación' });
     const guard = loadComponent('UnsavedGuard.vue', {
-        ...Vue, BaseDialog: {}, router: {}, setBackHandler() {}, onMounted() {}, onBeforeUnmount() {},
+        ...Vue, DialogShell: {}, router: {}, setBackHandler() {}, onMounted() {}, onBeforeUnmount() {},
         history: { go: delta => assert.equal(delta, 1) },
         window: { location: new URL('https://example.test/compose') }, document: { activeElement: {} },
     }).setup(props, { expose() {} });

@@ -26,7 +26,7 @@ function mount(client = {}, initial = {}, core = fakeCore) {
     const props = reactive({ modelValue: true, brandId: 3, brandName: 'Marca A', ...initial }), hooks = [], emitted = [];
     const defaults = { list: async () => ({ datasets: [], pagination: { current_page: 1, last_page: 1, total: 0 } }), ...client };
     const confirmation = createConfirmState();
-    const factory = new Function('computed', 'nextTick', 'onBeforeUnmount', 'ref', 'shallowRef', 'watch', 'createDatasetClient', 'tableCore', 'downloadBlob', 'window', 'BaseDialog', 'useConfirm', 'ClientPagination', compiled);
+    const factory = new Function('computed', 'nextTick', 'onBeforeUnmount', 'ref', 'shallowRef', 'watch', 'createDatasetClient', 'tableCore', 'downloadBlob', 'window', 'DialogShell', 'useConfirm', 'ClientPagination', compiled);
     const component = factory(computed, nextTick, fn => hooks.push(fn), ref, shallowRef, watch, () => defaults, core, (...args) => downloads.push(args), fakeWindow, {}, () => confirmation.ask, {});
     const scope = effectScope(); const state = scope.run(() => component.setup(props, { expose() {}, emit: (...args) => emitted.push(args) }));
     return { state, props, emitted, downloads, windowListeners, confirmation, close() { hooks.forEach(hook => hook()); scope.stop(); } };
@@ -61,7 +61,7 @@ function chartMount(renderStudioPage, initial={}) {
  const {descriptor}=parse(source); const compiled=compileScript(descriptor,{id:'charts-regression'}).content.replace(/^import .*?;\r?$/gm,'').replace('export default','return');
  const props=reactive({modelValue:true,brandId:3,chartResources:{},fonts:[],kit:{palette:['#11223388'],fonts:['Georgia']},chart:null,source:{dataset:{id:'01938900-0000-7000-8000-000000000007',revision:2,sha256:'a'.repeat(64)},columns:[{id:'cat',label:'Categoría',numeric:false},{id:'val',label:'Valor',numeric:true}]},...initial});
  const hooks=[],emitted=[];
- const factory=new Function('computed','nextTick','onBeforeUnmount','ref','shallowRef','watch','CHART_TEXT_LIMIT','normalizeChartSpec','blankDocument','newElement','STUDIO_CHART_COLOR_EXAMPLES','STUDIO_FONT_WEIGHTS','studioFontGroups','studioFontWeightChoices','studioFontWeightStyle','renderStudioPage','StudioDialog','tableCore','useTabs','onTabsKeydown','ClientPagination','FormField',compiled);
+ const factory=new Function('computed','nextTick','onBeforeUnmount','ref','shallowRef','watch','CHART_TEXT_LIMIT','normalizeChartSpec','blankDocument','newElement','STUDIO_CHART_COLOR_EXAMPLES','STUDIO_FONT_WEIGHTS','studioFontGroups','studioFontWeightChoices','studioFontWeightStyle','renderStudioPage','DialogShell','tableCore','useTabs','onTabsKeydown','ClientPagination','FormField',compiled);
  const component=factory(computed,nextTick,fn=>hooks.push(fn),ref,shallowRef,watch,CHART_TEXT_LIMIT,normalizeChartSpec,blankDocument,newElement,STUDIO_CHART_COLOR_EXAMPLES,STUDIO_FONT_WEIGHTS,studioFontGroups,studioFontWeightChoices,studioFontWeightStyle,renderStudioPage,{},realCore,() => ({ tabProps: () => ({}), panelProps: () => ({}) }),() => {},{},formFieldStub);
  const scope=effectScope();const state=scope.run(()=>component.setup(props,{expose(){},emit:(...args)=>emitted.push(args)}));
  return {state,props,emitted,close(){hooks.forEach(h=>h());scope.stop();}};

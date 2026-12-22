@@ -1,5 +1,5 @@
 <script setup>
-import BaseDialog from '@/Components/BaseDialog.vue';
+import DialogShell from '@/Components/DialogShell.vue';
 
 defineProps({
     text: { type: /** @type {import('vue').PropType<string | null>} */ (String), default: '' },
@@ -10,18 +10,17 @@ const emit = defineEmits(['confirm', 'cancel']);
 </script>
 
 <template>
-    <BaseDialog
+    <DialogShell
         open
         :return-focus-to="opener"
         role="alertdialog"
-        aria-labelledby="publish-now-title"
+        title="¿Publicar ahora?"
+        size="sm"
         aria-describedby="publish-now-desc"
-        class="m-auto w-[calc(100vw_-_2rem)] max-w-md rounded-lg border-0 bg-surface p-5 shadow-xl backdrop:bg-overlay-strong/50"
         data-testid="publish-now-confirm"
         @close="emit('cancel')"
     >
-        <h2 id="publish-now-title" class="text-lg font-semibold text-foreground-strong">¿Publicar ahora?</h2>
-        <p id="publish-now-desc" class="mt-2 break-words text-sm text-foreground-secondary">
+        <p id="publish-now-desc" class="break-words text-sm text-foreground-secondary">
             «{{ text || 'Sin texto' }}» se enviará en unos segundos a {{ [...new Set(networks)].join(', ') }}, sin
             esperar a ninguna hora programada. No se puede deshacer.
         </p>
@@ -31,5 +30,5 @@ const emit = defineEmits(['confirm', 'cancel']);
             >
             <button type="button" class="btn btn-primary" @click="emit('confirm')">Publicar ahora</button>
         </div>
-    </BaseDialog>
+    </DialogShell>
 </template>

@@ -1,6 +1,6 @@
 <script setup>
 import { onBeforeUnmount, ref, watch } from 'vue';
-import BaseDialog from '@/Components/BaseDialog.vue';
+import DialogShell from '@/Components/DialogShell.vue';
 import { HttpError, requestJson, serverMessage } from '@/lib/http';
 
 /**
@@ -77,23 +77,17 @@ const pick = (gif) => emit('pick', { id: gif.id, title: gif.title, mp4: gif.mp4 
 </script>
 
 <template>
-    <BaseDialog
+    <DialogShell
         v-if="show"
         open
         close-on-backdrop
-        class="dialog-panel max-w-2xl"
-        aria-labelledby="gif-picker-title"
+        title="Buscar un GIF"
+        size="lg"
+        data-testid="gif-picker"
         @close="emit('close')"
     >
-        <div class="p-4 sm:p-6" data-testid="gif-picker" role="group" aria-labelledby="gif-picker-title">
-            <div class="flex items-start justify-between gap-2">
-                <h2 id="gif-picker-title" class="text-lg font-medium text-foreground-strong">Buscar un GIF</h2>
-                <button type="button" class="btn btn-secondary" data-testid="gif-picker-close" @click="emit('close')"
-                    >Cerrar</button
-                >
-            </div>
-
-            <form class="mt-3 flex flex-wrap items-end gap-2" novalidate @submit.prevent="load()">
+        <div>
+            <form class="flex flex-wrap items-end gap-2" novalidate @submit.prevent="load()">
                 <div class="min-w-0 flex-1 basis-48">
                     <label for="gif-picker-q" class="mb-1 block text-sm font-medium text-foreground-strong"
                         >Buscar GIFs</label
@@ -165,5 +159,5 @@ const pick = (gif) => emit('pick', { id: gif.id, title: gif.title, mp4: gif.mp4 
                 >Powered by GIPHY</p
             >
         </div>
-    </BaseDialog>
+    </DialogShell>
 </template>

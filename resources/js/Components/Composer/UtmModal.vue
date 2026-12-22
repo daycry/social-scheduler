@@ -1,5 +1,5 @@
 <script setup>
-import BaseDialog from '@/Components/BaseDialog.vue';
+import DialogShell from '@/Components/DialogShell.vue';
 import { computed, nextTick, reactive, ref } from 'vue';
 import { UTM_FIELDS, buildUtmUrl, parseHttpUrl } from '@/Composables/utm';
 import { requestJson } from '@/lib/http';
@@ -82,19 +82,18 @@ const addOnEnter = () => {
 </script>
 
 <template>
-    <BaseDialog
+    <DialogShell
         v-if="open"
         :open="open"
         :return-focus-to="returnFocusTo"
         close-on-backdrop
-        aria-labelledby="utm-title"
-        class="bottom-3 top-auto mx-auto my-0 max-h-[calc(100dvh_-_1.5rem)] w-[calc(100vw_-_1.5rem)] max-w-lg overflow-y-auto rounded-lg border-0 bg-surface p-0 shadow-xl backdrop:bg-overlay-strong/40 sm:inset-y-0 sm:my-auto"
+        title="Generar enlace con UTM"
+        :close-button="false"
         data-testid="utm-modal"
         @close="close"
     >
         <div class="p-4">
-            <h2 id="utm-title" class="text-base font-semibold text-foreground-strong">Generar enlace con UTM</h2>
-            <p class="mt-1 text-xs text-foreground-muted"
+            <p class="text-xs text-foreground-muted"
                 >Añade parámetros de seguimiento a un enlace. Se inserta en el texto, donde tengas el cursor.</p
             >
 
@@ -187,5 +186,5 @@ const addOnEnter = () => {
                 >
             </div>
         </div>
-    </BaseDialog>
+    </DialogShell>
 </template>

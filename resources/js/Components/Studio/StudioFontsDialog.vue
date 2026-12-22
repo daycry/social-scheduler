@@ -2,7 +2,7 @@
 import ClientPagination from '@/Components/ClientPagination.vue';
 import { requestJson } from '@/lib/http';
 import { onBeforeUnmount, ref, watch } from 'vue';
-import StudioDialog from './StudioDialog.vue';
+import DialogShell from '@/Components/DialogShell.vue';
 import { loadStudioFont } from '@/Studio/fonts';
 import { useConfirm } from '@/Composables/useConfirm';
 
@@ -103,12 +103,7 @@ onBeforeUnmount(() => { disposed = true; generation++; requests.forEach(controll
 </script>
 
 <template>
-    <StudioDialog
-        :model-value="modelValue"
-        title="Tipografías de marca"
-        wide
-        @update:model-value="value => emit('update:modelValue', value)"
-    >
+    <DialogShell :open="modelValue" title="Tipografías de marca" size="lg" @close="emit('update:modelValue', false)">
         <div class="space-y-6">
             <p class="text-sm leading-relaxed text-foreground-subtle"
                 >Sube los archivos tipográficos de esta marca para usarlos en el editor y en sus exportaciones. Los
@@ -237,5 +232,5 @@ onBeforeUnmount(() => { disposed = true; generation++; requests.forEach(controll
                 primero debe dejar de estar referenciada por diseños, revisiones o la identidad de marca.</p
             >
         </div>
-    </StudioDialog>
+    </DialogShell>
 </template>

@@ -1,5 +1,5 @@
 <script setup>
-import BaseDialog from '@/Components/BaseDialog.vue';
+import DialogShell from '@/Components/DialogShell.vue';
 import { BRANDED_CONTENT_URL, MUSIC_USAGE_URL } from '@/Composables/tiktokCreator';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import DangerButton from '@/Components/DangerButton.vue';
@@ -166,18 +166,18 @@ const confirmLibrary = () => saveToLibrary(libraryName.value, { onSaved: closeLi
         @confirm="confirmNow"
         @cancel="confirmingNow = false"
     />
-    <BaseDialog
+    <DialogShell
         v-if="libraryOpen"
         :open="libraryOpen"
         :return-focus-to="toggle"
-        aria-labelledby="library-title"
-        class="m-auto w-[calc(100vw_-_2rem)] max-w-md rounded-lg border-0 bg-surface p-5 shadow-xl backdrop:bg-overlay-strong/50"
+        title="Guardar como plantilla"
+        size="sm"
+        :close-button="false"
         data-testid="library-dialog"
         @close="closeLibrary"
         @opened="nameInput?.select()"
     >
-        <h2 id="library-title" class="text-lg font-semibold text-foreground-strong">Guardar como plantilla</h2>
-        <p class="mt-1 text-sm text-foreground-secondary"
+        <p class="text-sm text-foreground-secondary"
             >Se guarda una copia del texto, los archivos y las redes actuales. No se crea ninguna publicación.</p
         >
         <label class="mt-3 block text-sm">
@@ -210,5 +210,5 @@ const confirmLibrary = () => saveToLibrary(libraryName.value, { onSaved: closeLi
                 >Guardar</button
             >
         </div>
-    </BaseDialog>
+    </DialogShell>
 </template>

@@ -120,7 +120,7 @@ test.describe('Editor del Estudio', { tag: '@responsive' }, () => {
 
 const studioDialogNames = [
     'ExportDialog', 'PresentationDialog', 'StudioChartsDialog', 'StudioCollabPanel',
-    'StudioDatasetsDialog', 'StudioDialog', 'StudioFontsDialog', 'VariantsDialog',
+    'StudioDatasetsDialog', 'StudioFontsDialog', 'VariantsDialog',
 ];
 
 async function loadedResources(page: Page) {

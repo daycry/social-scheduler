@@ -11,7 +11,7 @@ import EmptyState from '@/Components/EmptyState.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import FlashBanner from '@/Components/FlashBanner.vue';
 import DesignGrid from '@/Components/Studio/DesignGrid.vue';
-import StudioDialog from '@/Components/Studio/StudioDialog.vue';
+import DialogShell from '@/Components/DialogShell.vue';
 import FormatPresetSelect from '@/Components/Studio/FormatPresetSelect.vue';
 import StudioFontsDialog from '@/Components/Studio/StudioFontsDialog.vue';
 import StudioDatasetsDialog from '@/Components/Studio/StudioDatasetsDialog.vue';
@@ -328,7 +328,11 @@ const sharedDate = createZonedDateFormatter({ day: 'numeric', month: 'short' });
             </template>
         </div>
 
-        <StudioDialog v-model="createOpen" :title="createdDesign ? 'Diseño creado' : 'Nuevo diseño'">
+        <DialogShell
+            :open="createOpen"
+            :title="createdDesign ? 'Diseño creado' : 'Nuevo diseño'"
+            @close="createOpen = false"
+        >
             <form class="space-y-5" @submit.prevent="create()"
                 ><fieldset v-if="!createdDesign" class="min-w-0 space-y-5">
                     <div
@@ -391,8 +395,8 @@ const sharedDate = createZonedDateFormatter({ day: 'numeric', month: 'short' });
                     ></div
                 ></form
             >
-        </StudioDialog>
-        <StudioDialog v-model="folderOpen" title="Nueva carpeta"
+        </DialogShell>
+        <DialogShell :open="folderOpen" title="Nueva carpeta" @close="folderOpen = false"
             ><form class="space-y-4" @submit.prevent="createFolder"
                 ><label class="block text-sm font-medium"
                     >Nombre de la carpeta<input
@@ -404,9 +408,9 @@ const sharedDate = createZonedDateFormatter({ day: 'numeric', month: 'short' });
                 ><FlashBanner :error="error" /><button type="submit" class="btn-primary" :disabled="busy"
                     >Crear carpeta</button
                 ></form
-            ></StudioDialog
+            ></DialogShell
         >
-        <StudioDialog v-model="foldersOpen" title="Carpetas">
+        <DialogShell :open="foldersOpen" title="Carpetas" @close="foldersOpen = false">
             <p v-if="!folders?.length" class="text-sm text-foreground-muted">Todavía no hay carpetas en esta marca.</p>
             <ul v-else class="space-y-2">
                 <li
@@ -459,7 +463,7 @@ const sharedDate = createZonedDateFormatter({ day: 'numeric', month: 'short' });
                 </li>
             </ul>
             <FlashBanner :error="error" />
-        </StudioDialog>
+        </DialogShell>
         <StudioFontsDialog v-if="brand" v-model="fontsOpen" :brand-id="brand.id" />
         <StudioDatasetsDialog v-if="brand" v-model="datasetsOpen" :brand-id="brand.id" :brand-name="brand.name" />
     </AuthenticatedLayout>

@@ -1,7 +1,7 @@
 <script setup>
 import { onMounted, onBeforeUnmount, ref } from 'vue';
 import { Link } from '@inertiajs/vue3';
-import BaseDialog from '@/Components/BaseDialog.vue';
+import DialogShell from '@/Components/DialogShell.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
 import { requestJson } from '@/lib/http';
 import { formatBytes, formatDuration, kindLabels } from '@/lib/media';
@@ -87,12 +87,13 @@ async function mediaError(event) {
 }
 </script>
 <template>
-    <BaseDialog
+    <DialogShell
         open
         close-on-backdrop
-        :aria-label="asset.name"
+        :title="asset.name"
+        side
+        close-label="Cerrar"
         :return-focus-to="opener"
-        class="m-0 ml-auto h-dvh max-h-dvh w-full max-w-full rounded-none bg-surface p-0 text-foreground sm:max-w-lg"
         @close="$emit('close')"
     >
         <Transition
@@ -100,17 +101,7 @@ async function mediaError(event) {
             enter-active-class="motion-safe:transition motion-safe:duration-150"
             enter-from-class="motion-safe:translate-x-3 motion-safe:opacity-0"
         >
-            <div class="space-y-5 p-4 sm:p-6">
-                <header class="flex items-start justify-between gap-3"
-                    ><h2 class="min-w-0 break-words text-xl font-bold">{{asset.name}}</h2
-                    ><button
-                        type="button"
-                        class="btn-secondary shrink-0"
-                        data-dialog-initial-focus
-                        @click="$emit('close')"
-                        >Cerrar</button
-                    ></header
-                >
+            <div class="space-y-5">
                 <img
                     v-if="asset.kind==='image' && asset.preview_url"
                     :src="asset.preview_url"
@@ -254,5 +245,5 @@ async function mediaError(event) {
                 </section>
             </div>
         </Transition>
-    </BaseDialog>
+    </DialogShell>
 </template>

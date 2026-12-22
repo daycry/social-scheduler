@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import BaseDialog from '@/Components/BaseDialog.vue';
+import DialogShell from '@/Components/DialogShell.vue';
 import FlashBanner from '@/Components/FlashBanner.vue';
 import Icon from '@/Components/Icon.vue';
 import MediaImportSources from '@/Components/MediaImportSources.vue';
@@ -875,19 +875,15 @@ onBeforeUnmount(() => {
             @batch="(operation, event) => prepareBatch(operation, event, [detail.id])"
             @studio="studio"
         />
-        <BaseDialog
+        <DialogShell
             :open="!!batchDialog"
             :return-focus-to="batchOpener"
-            aria-labelledby="batch-title"
-            class="m-auto w-[calc(100vw_-_2rem)] max-w-md rounded-xl bg-surface p-5 text-foreground shadow-xl backdrop:bg-overlay-strong/50"
+            :title="batchDialog ? batchTitle(batchDialog.operation, batchDialog.ids) : ''"
+            size="sm"
+            :close-button="false"
             @close="batchDialog = null"
         >
             <form v-if="batchDialog" class="space-y-4" @submit.prevent="runBatch(batchDialog)">
-                <h2
-                    id="batch-title"
-                    class="text-lg font-semibold"
-                    >{{ batchTitle(batchDialog.operation, batchDialog.ids) }}</h2
-                >
                 <p>{{
                     batchDialog.ids.length === 1
                         ? assets.find((asset) => asset.id === batchDialog.ids[0])?.name
@@ -937,16 +933,16 @@ onBeforeUnmount(() => {
                     >
                 </div>
             </form>
-        </BaseDialog>
-        <BaseDialog
+        </DialogShell>
+        <DialogShell
             :open="!!editor"
             :return-focus-to="opener"
-            aria-labelledby="resource-dialog-title"
-            class="m-auto w-[calc(100vw_-_2rem)] max-w-md rounded-xl bg-surface p-5 text-foreground shadow-xl backdrop:bg-overlay-strong/50"
+            :title="editor ? titles[editor.action] : ''"
+            size="sm"
+            :close-button="false"
             @close="editor = null"
         >
             <form v-if="editor" class="space-y-4" @submit.prevent="submit">
-                <h2 id="resource-dialog-title" class="text-lg font-semibold">{{ titles[editor.action] }}</h2>
                 <label v-if="editor.action.startsWith('move')" class="block"
                     >Carpeta de destino<select v-model="target" data-dialog-initial-focus class="field w-full"
                         ><option value="">Raíz de la marca</option
@@ -997,7 +993,7 @@ onBeforeUnmount(() => {
                     >
                 </div>
             </form>
-        </BaseDialog>
+        </DialogShell>
         <UnsavedGuard
             :transferring="uploading"
             transfer-warning="Hay archivos subiendo. Si sales ahora, se cancelarán las subidas en curso."

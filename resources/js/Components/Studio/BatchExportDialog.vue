@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
-import StudioDialog from './StudioDialog.vue';
+import DialogShell from '@/Components/DialogShell.vue';
 import ExportDownload from './ExportDownload.vue';
 import { requestJson } from '@/lib/http';
 import { exportFailure } from '@/Studio/export-conflict';
@@ -101,11 +101,12 @@ onBeforeUnmount(() => { disposed = true; monitor.stop(); emit('busy', false); })
 </script>
 
 <template>
-    <StudioDialog
-        :model-value="modelValue"
+    <DialogShell
+        :open="modelValue"
         title="Exportar en lote"
-        wide
-        @update:model-value="value => { if (!busy) emit('update:modelValue', value); }"
+        size="lg"
+        :closeable="!busy"
+        @close="emit('update:modelValue', false)"
     >
         <form class="space-y-5" @submit.prevent="start">
             <p class="text-sm leading-relaxed text-foreground-subtle"
@@ -237,5 +238,5 @@ onBeforeUnmount(() => { disposed = true; monitor.stop(); emit('busy', false); })
                 ></div
             >
         </form>
-    </StudioDialog>
+    </DialogShell>
 </template>

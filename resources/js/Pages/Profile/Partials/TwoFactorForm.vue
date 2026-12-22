@@ -2,7 +2,7 @@
 import FormField from '@/Components/FormField.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import InputLabel from '@/Components/InputLabel.vue';
-import BaseDialog from '@/Components/BaseDialog.vue';
+import DialogShell from '@/Components/DialogShell.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
@@ -247,20 +247,18 @@ const downloadCodes = () => {
             </div>
         </div>
 
-        <BaseDialog
+        <DialogShell
             v-if="confirmingDisable"
             open
             role="alertdialog"
             aria-describedby="disable-two-factor-description"
             :closeable="!disableForm.processing"
             close-on-backdrop
-            class="dialog-panel max-w-2xl"
-            aria-label="Desactivar el doble factor"
+            title="Desactivar el doble factor"
             @close="closeDisable"
         >
-            <form class="p-6" @submit.prevent="disable" novalidate>
-                <h2 class="text-lg font-medium text-foreground-strong">Desactivar el doble factor</h2>
-                <p id="disable-two-factor-description" class="mt-1 text-sm text-foreground-muted"
+            <form @submit.prevent="disable" novalidate>
+                <p id="disable-two-factor-description" class="text-sm text-foreground-muted"
                     >Para confirmarlo, escribe tu contraseña y un código de tu app (o uno de recuperación).</p
                 >
 
@@ -344,6 +342,6 @@ const downloadCodes = () => {
                     >
                 </div>
             </form>
-        </BaseDialog>
+        </DialogShell>
     </section>
 </template>

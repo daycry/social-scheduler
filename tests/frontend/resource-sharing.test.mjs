@@ -40,7 +40,7 @@ test('el detalle también lo ofrece; con la marca por elegir', async t => {
     const view = await open(t);
     await view.click('a.png');
     await view.click(view.button('Añadir a otra marca', dialog()));
-    assert.match(document.querySelector('dialog[aria-labelledby="batch-title"]').textContent, /Elige una marca/);
+    assert.match(document.querySelector('dialog[aria-label^="Añadir a"]').textContent, /Elige una marca/);
 });
 
 test('con una sola marca no se ofrece', async t => {

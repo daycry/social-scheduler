@@ -2,7 +2,7 @@
 import { exportFailure } from '@/Studio/export-conflict';
 import { computed, nextTick, ref, useId, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
-import StudioDialog from './StudioDialog.vue';
+import DialogShell from '@/Components/DialogShell.vue';
 import NativeExportJobs from './NativeExportJobs.vue';
 import { EXPORT_FORMATS, exportDesign } from '@/Studio/exports';
 import { requestJson, uploadMedia } from '@/lib/http';
@@ -163,10 +163,11 @@ function publish() {
 defineExpose({ publish });
 </script>
 <template>
-    <StudioDialog
-        :model-value="modelValue"
+    <DialogShell
+        :open="modelValue"
         title="Exportar diseño"
-        @update:model-value="value => { if (!busy) emit('update:modelValue', value); }"
+        :closeable="!busy"
+        @close="emit('update:modelValue', false)"
     >
         <div class="space-y-5">
             <p
@@ -329,5 +330,5 @@ defineExpose({ publish });
                 ></div
             >
         </div>
-    </StudioDialog>
+    </DialogShell>
 </template>

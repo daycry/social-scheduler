@@ -13,7 +13,7 @@ function mount(filename, initialProps, extra = {}) {
     const hooks = [];
     const events = [];
     const props = reactive(initialProps);
-    const dependencies = { ref, watch, onBeforeUnmount: hook => hooks.push(hook), BaseDialog: {}, HttpError, serverMessage,
+    const dependencies = { ref, watch, onBeforeUnmount: hook => hooks.push(hook), BaseDialog: {}, DialogShell: {}, HttpError, serverMessage,
         requestJson: (method, url, options) => requestJson(method, url, { ...options, fetchImpl: extra.fetch }), ...extra };
     const component = new Function(...Object.keys(dependencies), script)(...Object.values(dependencies));
     const state = scope.run(() => component.setup(props, { expose() {}, emit: event => events.push(event) }));
@@ -317,7 +317,7 @@ test('profile destructive forms describe the consequence and keep the dialog ope
         ['TwoFactorForm', 'disableForm'],
     ]) {
         const source = readFileSync(new URL(`../../resources/js/Pages/Profile/Partials/${file}.vue`, import.meta.url), 'utf8');
-        const dialog = source.match(/<BaseDialog\b[^]*?<\/BaseDialog>/g).at(-1);
+        const dialog = source.match(/<DialogShell\b[^]*?<\/DialogShell>/g).at(-1);
         assert.match(dialog, /role="alertdialog"/, file);
         const description = dialog.match(/aria-describedby="([^"]+)"/)?.[1];
         assert.ok(description && dialog.includes(`id="${description}"`), file);
@@ -328,7 +328,7 @@ test('profile destructive forms describe the consequence and keep the dialog ope
 test('search, help and onboarding are regular dialogs', () => {
     for (const file of ['CommandPalette', 'GlobalActions', 'Onboarding']) {
         const source = readFileSync(new URL(`../../resources/js/Components/${file}.vue`, import.meta.url), 'utf8');
-        assert.match(source, /<BaseDialog\b[^]*?role="dialog"/, file);
+        assert.match(source, /<(?:BaseDialog|DialogShell)\b[^]*?role="dialog"/, file);
         assert.doesNotMatch(source, /role="alertdialog"/, file);
     }
 });

@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
 import { Link } from '@inertiajs/vue3';
-import StudioDialog from './StudioDialog.vue';
+import DialogShell from '@/Components/DialogShell.vue';
 import presets from '@/Studio/format-presets.json';
 import Icon from '@/Components/Icon.vue';
 import ResizeModeSelect from './ResizeModeSelect.vue';
@@ -37,11 +37,12 @@ function create() {
 </script>
 
 <template>
-    <StudioDialog
-        :model-value="modelValue"
+    <DialogShell
+        :open="modelValue"
         title="Crear variantes"
-        wide
-        @update:model-value="value => { if (!busy) emit('update:modelValue', value); }"
+        size="lg"
+        :closeable="!busy"
+        @close="emit('update:modelValue', false)"
     >
         <div v-if="results?.length" class="space-y-5">
             <p role="status" class="rounded-xl bg-success-soft p-4 text-sm text-success-ink"
@@ -154,5 +155,5 @@ function create() {
                 ></div
             >
         </form>
-    </StudioDialog>
+    </DialogShell>
 </template>

@@ -1,5 +1,5 @@
 <script setup>
-import BaseDialog from '@/Components/BaseDialog.vue';
+import DialogShell from '@/Components/DialogShell.vue';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { setBackHandler } from '@/Composables/backGuard';
@@ -105,21 +105,20 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <BaseDialog
+    <DialogShell
         v-if="pending"
         :open="Boolean(pending)"
         :return-focus-to="opener"
         role="alertdialog"
-        aria-labelledby="unsaved-title"
+        title="¿Salir sin guardar?"
+        size="sm"
         aria-describedby="unsaved-desc"
-        class="m-auto w-[calc(100vw_-_2rem)] max-w-md rounded-lg border-0 bg-surface p-5 shadow-xl backdrop:bg-overlay-strong/50"
         data-testid="unsaved-guard"
         @close="stay"
     >
-        <h2 id="unsaved-title" class="text-lg font-semibold text-foreground-strong">¿Salir sin guardar?</h2>
         <p
             id="unsaved-desc"
-            class="mt-2 text-sm text-foreground-secondary"
+            class="text-sm text-foreground-secondary"
             >{{ transferring ? transferWarning : `Tienes cambios sin guardar ${place}. Si sales ahora, se perderán.` }}</p
         >
         <div class="mt-4 flex flex-wrap justify-end gap-2">
@@ -128,5 +127,5 @@ onBeforeUnmount(() => {
             >
             <button type="button" class="btn btn-secondary" @click="leave">Salir sin guardar</button>
         </div>
-    </BaseDialog>
+    </DialogShell>
 </template>

@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import FormatPresetSelect from './FormatPresetSelect.vue';
 import ResizeModeSelect from './ResizeModeSelect.vue';
-import StudioDialog from './StudioDialog.vue';
+import DialogShell from '@/Components/DialogShell.vue';
 import TemplateFields from './TemplateFields.vue';
 
 const props = defineProps({ modelValue: Boolean, template: Object, busy: Boolean, error: String });
@@ -30,11 +30,7 @@ function create() {
 </script>
 
 <template>
-    <StudioDialog
-        :model-value="modelValue"
-        title="Usar plantilla"
-        @update:model-value="value => { if (!busy) emit('update:modelValue', value); }"
-    >
+    <DialogShell :open="modelValue" title="Usar plantilla" :closeable="!busy" @close="emit('update:modelValue', false)">
         <form class="space-y-5" @submit.prevent="create">
             <p class="text-sm leading-relaxed text-foreground-subtle"
                 >Crea un diseño independiente a partir de
@@ -90,5 +86,5 @@ function create() {
                 ></div
             >
         </form>
-    </StudioDialog>
+    </DialogShell>
 </template>

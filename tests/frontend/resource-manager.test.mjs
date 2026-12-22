@@ -116,7 +116,7 @@ function openManager(send, refresh = async () => {}, document = { getElementById
         exits = [],
         visits = [];
     const components = Object.fromEntries(
-        ['Head', 'AuthenticatedLayout', 'BaseDialog', 'FlashBanner', 'Icon', 'UnsavedGuard', 'FolderBranch', 'ResourceCard',
+        ['Head', 'AuthenticatedLayout', 'DialogShell', 'FlashBanner', 'Icon', 'UnsavedGuard', 'FolderBranch', 'ResourceCard',
             'ResourceDetail', 'ResourceFilters', 'ResourceUploadRows'].map((name) => [name, {}]),
     );
     const deps = {
@@ -671,7 +671,7 @@ function mountDetail(httpOk = true, fetch = async () => ({ ok: httpOk })) {
         .replace('export default', 'return');
     let mounted;
     const deps = {
-        BaseDialog: {},
+        DialogShell: {},
         StatusBadge: {},
         Link: {},
         ...media,

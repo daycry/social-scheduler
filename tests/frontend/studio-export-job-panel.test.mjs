@@ -59,7 +59,7 @@ test('guardar dos veces o reintentar un vínculo utiliza la misma exportación d
         uploadMedia: async () => { uploads.push(revision); return { id: 'imagen' + revision }; },
         requestJson: async () => ({ export: { id: 'export' + revision } }),
         createStudioExportClient: () => ({ saveResources: async id => { saves.push(id); if (saves.length === 1) throw Error('Sin conexión'); } }),
-        exportFailure: error => ({ message: error.message }), StudioDialog: {}, NativeExportJobs: {},
+        exportFailure: error => ({ message: error.message }), DialogShell: {}, NativeExportJobs: {},
     };
     const component = new Function(...Object.keys(mocks), compiled)(...Object.values(mocks));
     const scope = effectScope();

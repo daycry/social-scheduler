@@ -2,7 +2,7 @@
 import DangerButton from '@/Components/DangerButton.vue';
 import FormField from '@/Components/FormField.vue';
 import InputLabel from '@/Components/InputLabel.vue';
-import BaseDialog from '@/Components/BaseDialog.vue';
+import DialogShell from '@/Components/DialogShell.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import { useForm } from '@inertiajs/vue3';
@@ -57,21 +57,18 @@ const closeModal = () => {
 
         <DangerButton type="button" @click="confirmUserDeletion">Eliminar cuenta</DangerButton>
 
-        <BaseDialog
+        <DialogShell
             v-if="confirmingUserDeletion"
             open
             role="alertdialog"
             aria-describedby="delete-account-description"
             :closeable="!form.processing"
             close-on-backdrop
-            class="dialog-panel max-w-2xl"
-            aria-label="¿Seguro que quieres eliminar tu cuenta?"
+            title="¿Seguro que quieres eliminar tu cuenta?"
             @close="closeModal"
         >
-            <form class="p-6" @keydown.enter="ignoreRepeatedEnter" @submit.prevent="deleteUser">
-                <h2 class="text-lg font-medium text-foreground-strong"> ¿Seguro que quieres eliminar tu cuenta? </h2>
-
-                <p id="delete-account-description" class="mt-1 text-sm text-foreground-muted">
+            <form @keydown.enter="ignoreRepeatedEnter" @submit.prevent="deleteUser">
+                <p id="delete-account-description" class="text-sm text-foreground-muted">
                     Esta acción es permanente. Introduce tu contraseña para confirmar que quieres eliminar tu cuenta.
                 </p>
 
@@ -109,6 +106,6 @@ const closeModal = () => {
                     </DangerButton>
                 </div>
             </form>
-        </BaseDialog>
+        </DialogShell>
     </section>
 </template>

@@ -214,10 +214,6 @@
         background-color: rgb(var(--color-overlay, 2 6 23) / 0.75);
     }
 
-    .dialog-panel {
-        @apply mx-auto my-6 max-h-[calc(100dvh_-_3rem)] w-[calc(100vw_-_2rem)] overflow-y-auto rounded-lg border-0 p-0 shadow-xl;
-    }
-
     body:has(> dialog:modal) {
         overflow: hidden;
     }

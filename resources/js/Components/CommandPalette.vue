@@ -152,7 +152,7 @@ onBeforeUnmount(() => search.close());
         role="dialog"
         close-on-backdrop
         :return-focus-to="returnTo"
-        class="dialog-panel max-w-2xl max-sm:my-0 max-sm:h-dvh max-sm:max-h-none max-sm:w-screen max-sm:max-w-none max-sm:rounded-none sm:mt-20"
+        class="mx-auto my-6 max-h-[calc(100dvh_-_3rem)] w-[calc(100vw_-_2rem)] max-w-2xl overflow-y-auto rounded-lg border-0 p-0 shadow-xl max-sm:my-0 max-sm:h-dvh max-sm:max-h-none max-sm:w-screen max-sm:max-w-none max-sm:rounded-none sm:mt-20"
         aria-labelledby="command-palette-title"
         aria-describedby="command-palette-hint"
         @close="close"

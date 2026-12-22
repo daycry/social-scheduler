@@ -4,7 +4,7 @@ import ClientPagination from '@/Components/ClientPagination.vue';
 import FormField from '@/Components/FormField.vue';
 import { onTabsKeydown, useTabs } from '@/Composables/useTabs';
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
-import StudioDialog from '@/Components/Studio/StudioDialog.vue';
+import DialogShell from '@/Components/DialogShell.vue';
 import { CHART_TEXT_LIMIT, normalizeChartSpec } from '@/Studio/chart-spec';
 import { blankDocument, newElement, STUDIO_CHART_COLOR_EXAMPLES } from '@/Studio/document';
 import { renderStudioPage } from '@/Studio/canvas';
@@ -149,7 +149,7 @@ watch(()=>props.fonts,()=>{invalidate();disposeScene();timer=setTimeout(refreshP
 onBeforeUnmount(()=>{disposed=true;invalidate();invalidateData();disposeScene();dataTable.value=null;});
 </script>
 <template>
-    <StudioDialog :model-value="modelValue" title="Diseñar gráfico" wide @update:model-value="close">
+    <DialogShell :open="modelValue" title="Diseñar gráfico" size="lg" @close="close">
         <div class="space-y-5 min-w-0">
             <div
                 v-if="draft"
@@ -583,5 +583,5 @@ onBeforeUnmount(()=>{disposed=true;invalidate();invalidateData();disposeScene();
                 ></footer
             >
         </div>
-    </StudioDialog>
+    </DialogShell>
 </template>

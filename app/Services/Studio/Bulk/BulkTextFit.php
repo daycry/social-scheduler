@@ -111,10 +111,11 @@ final readonly class BulkTextFit
         $family = $element['fontFamily'] ?? StudioDocument::DEFAULT_FONT;
         $font = ['family' => $family === StudioDocument::DEFAULT_FONT ? self::ARIAL_LIKE : $family, 'weight' => $element['fontWeight'] ?? 400, 'style' => $element['fontStyle'] ?? 'normal'];
         $width = max($element['width'], StudioTextFit::longest($element['text'], $font, $size, $spacing));
-        $height = StudioTextFit::height(StudioTextFit::lines($element['text'], $width, $font, $size, $spacing), $size, $lineHeight);
+        // La medida es prudente y puede contar líneas de más; la caja guardada por el editor tiene la altura que se ve.
+        $height = min(StudioTextFit::height(StudioTextFit::lines($element['text'], $width, $font, $size, $spacing), $size, $lineHeight), max($element['height'], StudioTextFit::height(1, $size, $lineHeight)));
         if ($layer['scale'] !== null) {
             // Media letra de margen: la caja de una línea incluye aire, y la capa siguiente suele empezar un poco dentro de él.
-            $edge = $layer['top'] + (min($height, $element['height']) - $size / 2) * $layer['scale'];
+            $edge = $layer['top'] + ($height - $size / 2) * $layer['scale'];
             $below = array_column(array_filter($layers, fn (array $other) => $other['top'] >= $edge && $other['left'] < $layer['right'] && $other['right'] > $layer['left'] && $other['element']['id'] !== $element['id']), 'top');
             $height = max($height, (min([$pageHeight, ...$below]) - $layer['top']) / $layer['scale']);
         }

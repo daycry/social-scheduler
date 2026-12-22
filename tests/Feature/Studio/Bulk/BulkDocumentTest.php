@@ -158,3 +158,11 @@ test('si no cabe ni al 60 %, se queda en ese tamaño y se avisa', function (arra
     'girado: solo cuenta su propia caja' => [fn () => [bulkHeadline(['rotation' => 90])], 'Café de especialidad de Etiopía tostado en casa cada mañana'],
     'dentro de un grupo girado' => [fn () => [bulkElement('g', 'group', ['rotation' => 10, 'elements' => [bulkHeadline()]])], 'Café de especialidad de Etiopía tostado en casa cada mañana'],
 ]);
+
+test('el hueco parte de la caja guardada aunque la medida de la fuente calcule más líneas de las que se ven', function () {
+    // En Arial, «Producto de la semana» ocupa una línea de esta caja, pero la medida prudente calcula dos.
+    $headline = ['x' => 80, 'y' => 700, 'width' => 920, 'height' => 95, 'fontFamily' => 'Arial', 'fontSize' => 84, 'lineHeight' => 1.2, 'text' => 'Producto de la semana'] + bulkHeadline();
+    [$document, $overflow] = bulkFit([$headline, bulkElement('precio', 'text', ['x' => 80, 'y' => 860, 'text' => '3 €'])], 'Mermelada de higo con nueces y un nombre larguísimo que no cabe en una línea');
+
+    expect($document['pages'][0]['elements'][0]['fontSize'])->toBe(51)->and($overflow)->toBe(['titular']);
+});

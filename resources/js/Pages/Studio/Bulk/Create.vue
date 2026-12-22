@@ -96,6 +96,8 @@ const body = (step, { columns, rows } = table.value, watermark = draft.watermark
     ...(step >= 2 && draft.publication.enabled ? { publication: publicationPayload(draft.publication) } : {}),
 });
 
+/** Sin respuesta del servidor, el navegador solo da un mensaje técnico en inglés. */
+const reason = (failure) => (failure.status ? failure.message : 'No hay conexión con el servidor. Vuelve a intentarlo.');
 /** Pide la revisión de unos datos sin tocar lo que hay en pantalla. Devuelve null si se canceló. */
 const inspect = async (payload) => {
     checking?.abort();
@@ -119,7 +121,7 @@ const check = async (step) => {
     if (!answer) return null;
     if (answer.failure) {
         issues.value = validationIssues(answer.failure.data);
-        if (!issues.value.length) error.value = answer.failure.message;
+        if (!issues.value.length) error.value = reason(answer.failure);
         return null;
     }
     issues.value = answer.result.issues.filter(({ field }) => stepOf(field) <= step || step === 2);
@@ -173,7 +175,7 @@ const change = async (position, changed, watermark = draft.watermark) => {
     const answer = await inspect(body(2, changed, watermark));
     if (!answer) return;
     if (answer.failure) {
-        error.value = `No se ha aplicado el cambio. ${validationIssues(answer.failure.data)[0]?.message ?? answer.failure.message}`;
+        error.value = `No se ha aplicado el cambio. ${validationIssues(answer.failure.data)[0]?.message ?? reason(answer.failure)}`;
         return;
     }
     if (position !== null) {

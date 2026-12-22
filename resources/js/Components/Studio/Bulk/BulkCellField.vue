@@ -48,7 +48,7 @@ const choose = (asset) => {
                     v-else
                     v-bind="control"
                     v-model="value"
-                    :rows="value.includes('\n') || value.length > 80 ? 3 : 1"
+                    :rows="value.includes('\n') || value.length > 30 ? 3 : 1"
                     maxlength="10000"
                     class="field min-w-0 flex-1"
                 />

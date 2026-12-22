@@ -167,7 +167,7 @@ test.describe('Creación en lote', { tag: '@responsive' }, () => {
         // Si la comprobación falla, la pantalla sigue como estaba, con todo lo escrito.
         await page.route('**/bulk/preview', (route) => route.abort());
         await page.getByTestId('bulk-problem-3').getByRole('button', { name: 'Guardar corrección' }).click();
-        await expect(page.getByRole('alert').filter({ hasText: 'No se ha aplicado el cambio.' })).toBeVisible();
+        await expect(page.getByRole('alert').filter({ hasText: 'No se ha aplicado el cambio. No hay conexión con el servidor.' })).toBeVisible();
         await expect(page.getByTestId('bulk-problems')).toContainText('2 filas necesitan un cambio');
         await expect(photo(3)).toHaveValue('leche.jpg');
         await page.unroute('**/bulk/preview');

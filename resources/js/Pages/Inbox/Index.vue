@@ -103,9 +103,6 @@ const addLabel = (c) => {
 };
 /** @param {InboxComment} c @param {string} label */
 const removeLabel = (c, label) => router.post(route('inbox.label', c.id), { label, remove: 1 }, { preserveScroll: true });
-/** @param {string | null} id */
-const assigneeName = (id) => props.assignees.find((a) => a.id === id)?.name ?? null;
-
 const savedForm = useForm({ title: '', body: '' });
 const saveReply = () => savedForm.post(route('inbox.saved-replies.store'), { preserveScroll: true, onSuccess: () => { savedForm.reset(); } });
 /** @param {SavedReply} r */

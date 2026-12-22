@@ -271,7 +271,7 @@ function structure(action) {
     if (action === 'add-row') { selectedRowId.value = table.value.rows.at(-1).id; rowPage.value = Math.floor((table.value.rows.length - 1) / 20); }
     if (action === 'add-column') { selectedColumnId.value = table.value.columns.at(-1).id; columnPage.value = Math.floor((table.value.columns.length - 1) / 8); }
 }
-function renameColumn(id, label, event) {
+function renameColumn(id, label) {
     if (applyEdit(table => tableCore.renameDatasetColumn(table, id, label), { allowHeader: true })) {
         const next = Object.assign(Object.create(null), columnDrafts.value); delete next[id]; columnDrafts.value = next;
     }
@@ -616,7 +616,7 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                                                 :disabled="!canEdit"
                                                 class="w-full min-w-0 rounded-md border border-transparent bg-transparent px-1 py-1 font-semibold text-foreground hover:border-control-border focus:border-focus focus:bg-surface disabled:opacity-100"
                                                 @input="stageColumnLabel(column.id, $event.target.value)"
-                                                @change="renameColumn(column.id, $event.target.value, $event)" /></th></tr
+                                                @change="renameColumn(column.id, $event.target.value)" /></th></tr
                                 ></thead>
                                 <tbody
                                     ><tr

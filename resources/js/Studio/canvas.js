@@ -2,7 +2,7 @@ import {
     Canvas, StaticCanvas, Rect, Ellipse, Triangle, Line, Path, Textbox, Group, ActiveSelection,
     FabricImage, FabricObject, Gradient, Shadow, Color, PencilBrush, Point, LayoutManager, FixedLayout, util, filters,
 } from 'fabric';
-import { blankDocument, cloneDocument, findPage, newElement, newId, normalizeFill, renameElements, validateDocument, StudioDocumentError } from './document.js';
+import { blankDocument, findPage, newElement, newId, normalizeFill, renameElements, validateDocument, StudioDocumentError } from './document.js';
 import { loadTemplatePhoto } from './template-photos.js';
 import { createStudioFontRegistry, ensureStudioFonts } from './fonts.js';
 import { clipMediaState, restrictElementWindow } from './timeline.js';
@@ -21,7 +21,6 @@ const StudioImage = withStudioPerspective(FabricImage);
 
 const clone = value => JSON.parse(JSON.stringify(value));
 const round = value => Math.round((Number(value) || 0) * 1e6) / 1e6;
-const activeGroup = object => object.group instanceof ActiveSelection;
 const assetMap = assets => assets instanceof Map ? assets : new Map((Array.isArray(assets) ? assets : Object.values(assets ?? {})).map(asset => [asset.id, asset]));
 const groupFrameCenter = ({ width, height, strokeWidth = 0 }) => ({ x: (width + strokeWidth) / 2, y: (height + strokeWidth) / 2 });
 const groupFrameChanged = (before, after) => ['width', 'height', 'strokeWidth'].some(key => before[key] !== after[key]);

@@ -1,4 +1,4 @@
-import { accent, caps, display, ink, paper } from './composition.js';
+import { accent, caps, display, paper } from './composition.js';
 
 const photo = 'stoneware-cup';
 

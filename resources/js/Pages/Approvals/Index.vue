@@ -15,7 +15,7 @@ const ask = useConfirm();
  * Aprobaciones (T-19): bandeja de publicaciones pendientes que puedes decidir (las tuyas y las de las marcas donde eres aprobador),
  * las tuyas ya decididas y la gestión de aprobadores invitados por marca. Aprobar/rechazar son idempotentes; rechazar exige comentario.
  */
-const props = defineProps({
+defineProps({
     pending: { type: Array, default: () => [] },
     mine: { type: Array, default: () => [] },
     brands: { type: Array, default: () => [] },

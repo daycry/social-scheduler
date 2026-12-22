@@ -51,7 +51,6 @@ const createdLink = ref(null);
 const versions = ref([]);
 
 const roles = [['reader', 'Lector'], ['commenter', 'Comentarista'], ['editor', 'Editor']];
-const roleLabel = role => ({ reader: 'Lector', commenter: 'Comentarista', editor: 'Editor' })[role] ?? role;
 const when = computed(() => createDateFormatter(props.timezone, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }));
 const url = (name, params = {}) => props.link
     ? route(`studio.link.${name}`, { token: props.link.token, ...params })

@@ -3,7 +3,6 @@ import { providePickerUploads } from '@/Composables/useResourceUploads';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import Icon from '@/Components/Icon.vue';
 import ResourceBrowser from '@/Pages/Resources/ResourceBrowser.vue';
 import DialogShell from '@/Components/DialogShell.vue';
 import FlashBanner from '@/Components/FlashBanner.vue';

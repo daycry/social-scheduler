@@ -12,7 +12,7 @@ import { ref } from 'vue';
  * `connectHref` («+ Conectar»). `summary` añade el primer chip («Resumen»). Con flechas, Inicio y Fin se mueve el foco entre los enlaces.
  * Los estilos son los de la barra de redes del Dashboard: ninguna pantalla repite este patrón.
  */
-const props = defineProps({
+defineProps({
     items: { type: /** @type {import('vue').PropType<NetworkChip[]>} */ (Array), required: true },
     active: { type: /** @type {import('vue').PropType<string | null>} */ (String), default: null },
     summary: { type: /** @type {import('vue').PropType<NetworkLink | null>} */ (Object), default: null },

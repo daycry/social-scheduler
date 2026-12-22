@@ -58,7 +58,7 @@ Con Laragon (`https://metricool.test`) el RP ID de las passkeys sale de `APP_URL
 ```bash
 composer test            # Pest, SQLite en memoria
 vendor/bin/pint --test   # estilo
-npm run lint             # ESLint en componentes Vue
+npm run lint             # ESLint en componentes y módulos de resources/js
 npm run format:check     # comprueba el formato de Vue
 npm run build            # compila assets
 ```

@@ -3,6 +3,30 @@ const vue = require('eslint-plugin-vue');
 module.exports = [
     ...vue.configs['flat/essential'],
     {
+        // Errores probables, los mismos en componentes y en módulos.
+        files: ['resources/js/**/*.{js,vue}'],
+        rules: {
+            eqeqeq: ['error', 'always', { null: 'ignore' }],
+            'no-cond-assign': 'error',
+            'no-const-assign': 'error',
+            'no-dupe-else-if': 'error',
+            'no-dupe-keys': 'error',
+            'no-empty': 'error',
+            'no-fallthrough': 'error',
+            'no-redeclare': 'error',
+            'no-self-assign': 'error',
+            'no-unreachable': 'error',
+            'no-unsafe-optional-chaining': 'error',
+            // `const { transition: ignored, ...source } = page` es la forma de copiar sin una clave.
+            'no-unused-vars': ['error', { ignoreRestSiblings: true }],
+            'no-useless-assignment': 'error',
+            'no-useless-catch': 'error',
+            'no-useless-escape': 'error',
+            'no-var': 'error',
+            'prefer-const': 'error',
+        },
+    },
+    {
         files: ['resources/js/Components/**/*.vue'],
         rules: {
             'vue/multi-word-component-names': [

@@ -7,7 +7,8 @@ return [
     'python' => env('STUDIO_PYTHON_BINARY', is_file($python) ? $python : (PHP_OS_FAMILY === 'Windows' ? 'python' : 'python3')),
     // Ruta de Chromium para el renderizado (la leen los scripts Node por STUDIO_CHROMIUM_PATH); vacia = el de Playwright.
     'chromium_path' => env('STUDIO_CHROMIUM_PATH'),
-    'preview_wait_ms' => 25_000,
+    // Espera máxima de `preview_design` dentro de la petición; si no está lista, el cliente repite la llamada.
+    'preview_wait_ms' => 10_000,
     'av' => [
         'lease_seconds' => 180,
         'disk' => ['snapshot' => 8 * 1024 ** 3, 'pcm' => 8 * 1024 ** 3, 'segment' => 8 * 1024 ** 3, 'output' => 8 * 1024 ** 3],

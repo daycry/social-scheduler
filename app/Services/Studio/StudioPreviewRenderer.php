@@ -16,7 +16,7 @@ final class StudioPreviewRenderer
 {
     public function __construct(private readonly StudioRenderer $renderer) {}
 
-    /** @return array{data: string, mime: string} */
+    /** @return array{path: string, mime: string} */
     public function page(User $owner, Brand $brand, array $document, string $pageId, int $maxSide, string $directory): array
     {
         try {
@@ -29,26 +29,25 @@ final class StudioPreviewRenderer
         }
 
         $disk = Storage::disk('local');
-        $path = $disk->path($output);
-        [$width, $height] = $this->dimensions($path, 'image/jpeg');
+        [$width, $height] = $this->dimensions($disk->path($output), 'image/jpeg');
         if (max($width, $height) > $maxSide) {
             // El renderizador admite escalas desde 0,1. Aplica también los límites por debajo de ese mínimo.
             $scale = $maxSide / max($width, $height);
             $scaledWidth = max(1, (int) round($width * $scale));
             $scaledHeight = max(1, (int) round($height * $scale));
-            $jpeg = @imagecreatefromjpeg($path);
+            $jpeg = @imagecreatefromjpeg($disk->path($output));
             $target = imagecreatetruecolor($scaledWidth, $scaledHeight);
-            $path = $disk->path($directory.'/preview.jpg');
+            $output = $directory.'/preview.jpg';
             if ($jpeg === false || ! imagecopyresampled($target, $jpeg, 0, 0, 0, 0, $scaledWidth, $scaledHeight, $width, $height)
-                || ! imagejpeg($target, $path, 82)) {
+                || ! imagejpeg($target, $disk->path($output), 82)) {
                 throw new StudioRenderFailure('No se pudo reducir el JPEG de la vista previa.');
             }
         }
 
-        return $this->image($path, 'image/jpeg', $maxSide);
+        return $this->image($output, 'image/jpeg', $maxSide);
     }
 
-    /** @return array{data: string, mime: string} */
+    /** @return array{path: string, mime: string} */
     public function export(MediaAsset $asset, string $format, ?int $atMs, int $maxSide, string $directory): array
     {
         $disk = Storage::disk('local');
@@ -57,30 +56,30 @@ final class StudioPreviewRenderer
         $ratio = "min(1,$maxSide/max(iw,ih))";
         $scale = "scale=w='max(1,floor(iw*$ratio+0.5))':h='max(1,floor(ih*$ratio+0.5))'";
         if ($atMs !== null) {
-            $path = $disk->path($directory.'/preview.jpg');
+            $output = $directory.'/preview.jpg';
             $seconds = sprintf('%d.%03d', intdiv($atMs, 1000), $atMs % 1000);
             $demuxer = $format === 'mp4' ? 'mov' : 'gif';
             // La búsqueda conserva las muestras anteriores necesarias para ver el fotograma activo en t=0 tras el desplazamiento.
             $this->ffmpeg([
                 '-f', $demuxer, '-ss', $seconds, '-noaccurate_seek', '-threads', '1', '-i', $source, '-map', '0:v:0',
                 '-vf', "fps=fps=1000:start_time=0:round=up,$scale:out_range=full,format=yuvj444p",
-                '-frames:v', '1', '-threads', '1', '-q:v', '3', '-update', '1', $path,
+                '-frames:v', '1', '-threads', '1', '-q:v', '3', '-update', '1', $disk->path($output),
             ], 'extraer el fotograma');
-            if (! is_file($path)) {
+            if (! $disk->exists($output)) {
                 throw ValidationException::withMessages(['at_ms' => ['No hay un fotograma en el instante indicado.']]);
             }
 
-            return $this->image($path, 'image/jpeg', $maxSide);
+            return $this->image($output, 'image/jpeg', $maxSide);
         }
 
-        $path = $disk->path($directory.'/preview.webp');
+        $output = $directory.'/preview.webp';
         $this->dimensions($source, $asset->mime);
         $this->ffmpeg([
             '-f', $format.'_pipe', '-threads', '1', '-i', $source, '-map', '0:v:0', '-vf', $scale,
-            '-frames:v', '1', '-threads', '1', '-c:v', 'libwebp', '-quality', '82', '-f', 'webp', $path,
+            '-frames:v', '1', '-threads', '1', '-c:v', 'libwebp', '-quality', '82', '-f', 'webp', $disk->path($output),
         ], 'reducir la imagen');
 
-        return $this->image($path, 'image/webp', $maxSide);
+        return $this->image($output, 'image/webp', $maxSide);
     }
 
     private function exportPath(MediaAsset $asset, string $temporary): string
@@ -149,15 +148,16 @@ final class StudioPreviewRenderer
         return [$info[0], $info[1]];
     }
 
-    /** @return array{data: string, mime: string} */
-    private function image(string $path, string $mime, int $maxSide): array
+    /** @return array{path: string, mime: string} */
+    private function image(string $output, string $mime, int $maxSide): array
     {
+        $path = Storage::disk('local')->path($output);
         $size = @filesize($path);
         if ($size === false || $size < 1 || $size > max(2_000_000, $maxSide * $maxSide)
-            || max($this->dimensions($path, $mime)) > $maxSide || ($data = @file_get_contents($path)) === false) {
-            throw new StudioRenderFailure('No se pudo leer una imagen que cumpla el límite de la vista previa.');
+            || max($this->dimensions($path, $mime)) > $maxSide) {
+            throw new StudioRenderFailure('No se pudo obtener una imagen que cumpla el límite de la vista previa.');
         }
 
-        return ['data' => base64_encode($data), 'mime' => $mime];
+        return ['path' => $output, 'mime' => $mime];
     }
 }

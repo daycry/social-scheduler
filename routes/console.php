@@ -76,6 +76,8 @@ Schedule::command('reports:prune')->dailyAt('04:10')->name('reports-prune')->wit
 
 // Estudio: borra los ficheros de descarga caducados (studio.export.files_days) y las carpetas de trabajo sin dueño.
 Schedule::command('studio:prune-exports')->dailyAt('04:20')->name('studio-prune-exports')->withoutOverlapping()->runInBackground();
+// Estudio: vistas previas caducadas (10 min) y carpetas de vistas previas y miniaturas que dejó un corte del worker.
+Schedule::command('studio:prune-previews')->hourly()->name('studio-prune-previews')->withoutOverlapping()->runInBackground();
 
 // Informes programados (T-21): cada hora encola los envios por email (semanal/mensual) cuya fecha ya paso. Cola `reports`.
 Schedule::command('reports:send-scheduled')->hourly()->name('reports-send-scheduled')->withoutOverlapping()->runInBackground();

@@ -29,7 +29,7 @@ const badge = computed(() => {
 
 <template>
     <span
-        class="rounded text-[11px]"
+        class="rounded-sm text-[11px]"
         :class="[badge.style, roomy ? 'px-1.5 py-0.5' : 'px-1', { 'font-medium': kind === 'approval' || kind === 'series' }]"
         :data-testid="badge.test"
         :title="kind === 'notes' ? 'Esta publicación tiene notas internas' : undefined"

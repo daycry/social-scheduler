@@ -4,9 +4,8 @@ import { silent } from './serverErrors.js';
 
 const defaultName = 'Diseño sin título';
 const defaultSize = 1080;
-const transportCodes = ['ERR_NETWORK', 'ECONNABORTED', 'ETIMEDOUT'];
 
-export function useStudioCreation({ getBrandId, save, router, busy, error, getLocation = () => location.href }) {
+export function useStudioCreation({ getBrandId, save, router, busy, error }) {
     const createOpen = ref(false);
     const createError = ref('');
     const openDesignError = ref('');
@@ -22,13 +21,7 @@ export function useStudioCreation({ getBrandId, save, router, busy, error, getLo
     const createNameInput = ref(null);
     const openCreatedButton = ref(null);
     const openCreatedBannerButton = ref(null);
-    let stopWatchingNetwork;
     let disposed = false;
-
-    function stopWatching() {
-        stopWatchingNetwork?.();
-        stopWatchingNetwork = undefined;
-    }
 
     function clearCreatedDesign() {
         createdDesign.value = null;
@@ -50,7 +43,6 @@ export function useStudioCreation({ getBrandId, save, router, busy, error, getLo
     );
     onScopeDispose(() => {
         disposed = true;
-        stopWatching();
     });
 
     function visitCreatedDesign() {
@@ -61,29 +53,15 @@ export function useStudioCreation({ getBrandId, save, router, busy, error, getLo
             saved.href,
             silent({
                 onStart() {
-                    stopWatching();
                     opening.value = true;
                     busy.value = true;
                     openDesignError.value = '';
-                    const base = getLocation();
-                    const target = new URL(saved.href, base).href;
-                    stopWatchingNetwork = router.on('exception', ({ detail: { exception } }) => {
-                        const { code, config } = exception;
-                        if (!transportCodes.includes(code) || config?.method !== 'get' || !config.url) return;
-                        try {
-                            // Este GET tiene su propio aviso y reintento en lugar del manejo por defecto de Inertia.
-                            if (new URL(config.url, base).href === target) return false;
-                        } catch {
-                            // Otras visitas conservan el comportamiento de Inertia.
-                        }
-                    });
                 },
                 onSuccess(page) {
                     opened = page.component === 'Studio/Editor';
                     if (opened && createdDesign.value === saved) router.flash('success', saved.message);
                 },
                 onFinish(visit) {
-                    stopWatching();
                     opening.value = false;
                     busy.value = false;
                     // Otra navegación puede interrumpir esta visita sin un fallo de red.

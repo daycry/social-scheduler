@@ -95,7 +95,7 @@ const remove = async (link) => {
                             >
                             <span
                                 v-if="!link.active"
-                                class="ml-2 rounded bg-surface-hover px-1.5 py-0.5 text-xs font-medium text-foreground-secondary"
+                                class="ml-2 rounded-sm bg-surface-hover px-1.5 py-0.5 text-xs font-medium text-foreground-secondary"
                                 >Desactivado</span
                             >
                         </p>

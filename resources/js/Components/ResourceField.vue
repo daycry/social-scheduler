@@ -31,7 +31,7 @@ async function clear() {
             <div v-bind="group" role="group" :aria-label="label" class="flex min-w-0 flex-wrap items-center gap-3">
                 <template v-if="asset">
                     <MediaThumbnail :asset="asset" square plain class="w-14 shrink-0" />
-                    <span class="min-w-0 flex-1 basis-24 break-words text-sm">{{ asset.name }}</span>
+                    <span class="min-w-0 flex-1 basis-24 wrap-break-word text-sm">{{ asset.name }}</span>
                 </template>
                 <div class="flex flex-wrap items-center gap-3">
                     <ResourcePickerButton

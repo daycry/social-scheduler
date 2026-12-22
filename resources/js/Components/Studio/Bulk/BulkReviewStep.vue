@@ -82,7 +82,7 @@ const ready = computed(() => props.preview.rows.filter((row) => !row.problems.le
                     @click.prevent="emit('watermark', !preview.watermark.applied)"
                 />Añadir la marca de agua a las imágenes</label
             >
-            <p id="bulk-watermark-help" class="mt-1 break-words text-sm text-foreground-muted">{{
+            <p id="bulk-watermark-help" class="mt-1 wrap-break-word text-sm text-foreground-muted">{{
                 preview.watermark.applied ? `Se añadirá la marca de agua de ${brand.name}. No se ve en estas vistas previas.` : 'Las imágenes saldrán sin marca de agua.'
             }}</p>
         </section>
@@ -131,7 +131,7 @@ const ready = computed(() => props.preview.rows.filter((row) => !row.problems.le
                     :key="row.position"
                     class="flex flex-wrap justify-between gap-x-4 gap-y-1 px-4 py-2"
                 >
-                    <span class="min-w-0 break-words">{{ row.position }}. {{ row.name }}</span>
+                    <span class="min-w-0 wrap-break-word">{{ row.position }}. {{ row.name }}</span>
                     <span v-if="withDrafts" class="text-foreground-muted">{{ date(row.scheduled_at) }}</span>
                 </li>
             </ol>

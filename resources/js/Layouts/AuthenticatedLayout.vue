@@ -67,7 +67,7 @@ const initials = computed(() => (user.value?.name ?? '?').split(/\s+/).map((p) =
     <div class="min-h-screen bg-canvas">
         <a
             href="#contenido"
-            class="sr-only z-[100] rounded bg-surface px-3 py-2 text-sm font-medium text-accent-strong focus:not-sr-only focus:fixed focus:left-2 focus:top-2"
+            class="sr-only z-100 rounded-sm bg-surface px-3 py-2 text-sm font-medium text-accent-strong focus:not-sr-only focus:fixed focus:left-2 focus:top-2"
             >Saltar al contenido</a
         >
 
@@ -117,7 +117,7 @@ const initials = computed(() => (user.value?.name ?? '?').split(/\s+/).map((p) =
                         <template #trigger="{ open }">
                             <button
                                 type="button"
-                                class="flex max-w-[7rem] items-center gap-1.5 rounded-lg border border-chrome-border bg-chrome-strong/5 px-2 py-1.5 text-sm text-chrome-strong hover:bg-chrome-hover min-[420px]:max-w-[10rem] sm:max-w-[16rem] sm:gap-2 sm:px-2.5"
+                                class="flex max-w-28 items-center gap-1.5 rounded-lg border border-chrome-border bg-chrome-strong/5 px-2 py-1.5 text-sm text-chrome-strong hover:bg-chrome-hover min-[420px]:max-w-40 sm:max-w-[16rem] sm:gap-2 sm:px-2.5"
                                 aria-label="Cambiar de marca"
                                 :aria-expanded="open"
                                 :title="brand?.name"
@@ -186,7 +186,7 @@ const initials = computed(() => (user.value?.name ?? '?').split(/\s+/).map((p) =
                         <Icon name="bell" class="h-5 w-5" />
                         <span
                             v-if="unread"
-                            class="absolute -end-0.5 -top-0.5 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-danger-badge px-1 text-[10px] font-bold text-on-danger"
+                            class="absolute -inset-e-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger-badge px-1 text-[10px] font-bold text-on-danger"
                             data-testid="unread-badge"
                             >{{ unread > 99 ? '99+' : unread }}</span
                         >
@@ -202,7 +202,7 @@ const initials = computed(() => (user.value?.name ?? '?').split(/\s+/).map((p) =
                                 :aria-expanded="open"
                             >
                                 <span
-                                    class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-chrome-avatar-start to-chrome-avatar-end text-xs font-bold text-chrome-strong"
+                                    class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-chrome-avatar-start to-chrome-avatar-end text-xs font-bold text-chrome-strong"
                                     >{{ initials }}</span
                                 >
                             </button>
@@ -250,7 +250,7 @@ const initials = computed(() => (user.value?.name ?? '?').split(/\s+/).map((p) =
                     <Icon :name="m.icon" class="h-5 w-5" />{{ m.label
                     }}<span
                         v-if="m.badge"
-                        class="ms-auto rounded-full bg-danger-badge px-1.5 py-0.5 text-[10px] font-bold text-on-danger"
+                        class="ms-auto rounded-full bg-danger-badge px-1.5 py-0.5 text-[10px] leading-5 font-bold text-on-danger"
                         >{{ m.badge > 99 ? '99+' : m.badge }}</span
                     >
                 </Link>

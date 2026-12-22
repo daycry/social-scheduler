@@ -10,43 +10,43 @@ verificacion: obligatoria
 
 | Fase | Completadas | Total | Estado |
 |---|---|---|---|
-| Fase 1 — Lote compatible | 0 | 1 | en-progreso |
-| Fase 2 — Saltos mayores | 0 | 3 | borrador |
+| Fase 1 — Lote compatible | 1 | 1 | completado |
+| Fase 2 — Saltos mayores | 1 | 3 | en-progreso |
 | Fase 3 — Cierre | 0 | 1 | borrador |
 
 ## Fase 1 — Lote compatible
 
 ### T-01 — PHP, JavaScript, Python y acciones de CI
 
-- **Estado**: en-progreso
-- **Verificación**: suite completa de Pest y Node, tipos, lint, formato, compilación y pruebas del runtime de Python con las versiones nuevas.
+- **Estado**: completado
+- **Verificación**: suite completa de Pest y Node, tipos, lint, formato, compilación y pruebas del runtime de Python con las versiones nuevas; CI de la PR 85.
 
 **Criterios de aceptación**
 
 - [x] Sin avisos de seguridad y sin excepciones en `composer audit`.
 - [x] Los rechazos de passkeys conservan su causa en la auditoría.
-- [ ] CI en verde.
+- [x] CI en verde.
 
 ## Fase 2 — Saltos mayores
 
 ### T-02 — Inertia 3
 
-- **Estado**: borrador
-- **Verificación**: pruebas de Node con Inertia real, Pest y Playwright.
+- **Estado**: completado
+- **Verificación**: pruebas de Node con Inertia real (1416/1416), Pest (6607, 9 omitidas) y Playwright en la CI de la PR 86.
 
 **Criterios de aceptación**
 
-- [ ] Los fallos de servidor, los cortes de red y los sondeos silenciosos se comportan como antes.
-- [ ] CI en verde.
+- [x] Los fallos de servidor, los cortes de red y los sondeos silenciosos se comportan como antes.
+- [x] CI en verde.
 
 ### T-03 — Tailwind 4
 
-- **Estado**: borrador
+- **Estado**: en-progreso
 - **Verificación**: comparación de capturas antes y después en escritorio y móvil, en claro y en oscuro.
 
 **Criterios de aceptación**
 
-- [ ] Sin diferencias visuales no buscadas.
+- [x] Sin diferencias visuales no buscadas (208 capturas en escritorio y móvil, en claro y en oscuro; cambian a propósito las casillas, que se unifican).
 - [ ] CI en verde.
 
 ### T-04 — Pest 5 y TypeScript 7

@@ -54,7 +54,7 @@ Aplicación web personal para programar publicaciones y consultar analítica en 
 | Módulo | Página | Código principal |
 |---|---|---|
 | Conexiones OAuth por red | [conexiones.md](modulos/conexiones.md) | `app/Connectors/`, `app/Services/SocialAccountService.php` |
-| Paletas de la interfaz y contraste | [Tokens de color](guias/tokens-de-color.md) | `resources/css/app.css`, `tailwind.config.js`, `resources/js/Composables/useTheme.js` |
+| Paletas de la interfaz y contraste | [Tokens de color](guias/tokens-de-color.md) | `resources/css/app.css`, `resources/js/Composables/useTheme.js` |
 | Publicación y cola | [publicacion.md](modulos/publicacion.md) | `app/Jobs/PublishPostTarget.php`, `app/Services/PostService.php`, `app/Services/SavedTextService.php` |
 | Media, validación e importación (URL y Drive) | [media.md](modulos/media.md) | `app/Services/Media*.php`, `app/Services/Media/`, `app/Jobs/ImportRemoteMedia.php`, `config/media*.php` |
 | Calendario y cuadrícula de Instagram | [calendario.md](modulos/calendario.md) | `app/Services/CalendarService.php`, `app/Services/GridService.php` |

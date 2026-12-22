@@ -135,7 +135,7 @@ const fmt = computed(() => createDateFormatter(page.props.shell?.currentBrand?.t
                 >
                     <p class="font-medium text-warning-ink">Copia ahora tu API key: no volverás a verla.</p>
                     <code
-                        class="mt-2 block break-all rounded bg-surface p-2 text-sm"
+                        class="mt-2 block break-all rounded-sm bg-surface p-2 text-sm"
                         data-testid="new-key"
                         >{{ shownKey }}</code
                     >
@@ -147,8 +147,8 @@ const fmt = computed(() => createDateFormatter(page.props.shell?.currentBrand?.t
                     >
                     <p class="mt-1 text-sm text-foreground-muted">
                         Servidor MCP por HTTP en
-                        <code class="break-all rounded bg-surface-hover px-1">{{ endpoint }}</code>. El agente solo ve y
-                        modifica tus datos, con los permisos de la key.
+                        <code class="break-all rounded-sm bg-surface-hover px-1">{{ endpoint }}</code>. El agente solo
+                        ve y modifica tus datos, con los permisos de la key.
                         <template v-if="!shownKey"
                             >Crea una API key abajo y estas instrucciones la incluirán ya rellena.</template
                         >
@@ -181,7 +181,7 @@ const fmt = computed(() => createDateFormatter(page.props.shell?.currentBrand?.t
                         <div v-for="(step, idx) in client.steps" :key="`${client.id}-${idx}`">
                             <div class="flex items-center justify-between gap-3">
                                 <p
-                                    class="min-w-0 break-words text-xs font-medium text-foreground-subtle"
+                                    class="min-w-0 wrap-break-word text-xs font-medium text-foreground-subtle"
                                     >{{ step.label }}</p
                                 >
                                 <button type="button" class="link shrink-0 text-xs" @click="copy(step.code, idx)">
@@ -191,7 +191,7 @@ const fmt = computed(() => createDateFormatter(page.props.shell?.currentBrand?.t
                             <pre
                                 tabindex="0"
                                 :aria-label="step.label"
-                                class="mt-1 overflow-x-auto rounded-lg bg-chrome p-3 text-xs text-chrome-text focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                                class="mt-1 overflow-x-auto rounded-lg bg-chrome p-3 text-xs text-chrome-text focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
                             ><code>{{ step.code }}</code></pre>
                         </div>
                         <p
@@ -259,12 +259,7 @@ const fmt = computed(() => createDateFormatter(page.props.shell?.currentBrand?.t
                                     :key="ability"
                                     class="mt-2 flex items-start gap-2 text-sm text-foreground-secondary"
                                 >
-                                    <input
-                                        v-model="form.abilities"
-                                        type="checkbox"
-                                        :value="ability"
-                                        class="mt-0.5 rounded border-control-border"
-                                    />
+                                    <input v-model="form.abilities" type="checkbox" :value="ability" class="mt-0.5" />
                                     <span
                                         ><code>{{ ability }}</code> - {{ label }}</span
                                     >
@@ -297,16 +292,16 @@ const fmt = computed(() => createDateFormatter(page.props.shell?.currentBrand?.t
                             :data-testid="`key-${key.id}`"
                         >
                             <div class="min-w-0">
-                                <p class="break-words font-medium text-foreground-strong">{{ key.name }}</p>
+                                <p class="wrap-break-word font-medium text-foreground-strong">{{ key.name }}</p>
                                 <p class="mt-1">
                                     <span
-                                        class="inline-block max-w-full break-words rounded-full px-2 py-0.5 text-xs font-medium"
+                                        class="inline-block max-w-full wrap-break-word rounded-full px-2 py-0.5 text-xs font-medium"
                                         :class="key.origin === 'oauth' ? 'bg-accent-soft text-accent-strong' : 'bg-surface-hover text-foreground-secondary'"
                                         data-testid="key-origin"
                                         >Origen: {{ originLabel(key) }}</span
                                     >
                                 </p>
-                                <p class="mt-1 break-words text-xs text-foreground-subtle">
+                                <p class="mt-1 wrap-break-word text-xs text-foreground-subtle">
                                     {{ (key.abilities || []).join(', ') }} · último uso: {{ fmt(key.last_used_at) }} ·
                                     caduca: {{ fmt(key.expires_at) }}
                                 </p>

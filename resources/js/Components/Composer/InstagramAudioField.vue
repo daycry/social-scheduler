@@ -122,8 +122,12 @@ onBeforeUnmount(() => { ++searchSequence; ++trackSequence; clearTimeout(searchTi
             class="text-sm text-warning-ink"
             >{{ account.instagram_audio?.reason || 'Reconecta Instagram mediante Facebook para usar el catálogo de audio.' }}</p
         >
-        <div v-if="selection" class="space-y-2 rounded border border-border p-3" data-testid="selected-instagram-audio">
-            <p class="break-words text-sm font-medium"
+        <div
+            v-if="selection"
+            class="space-y-2 rounded-sm border border-border p-3"
+            data-testid="selected-instagram-audio"
+        >
+            <p class="wrap-break-word text-sm font-medium"
                 >{{ track?.title || `Audio ${selection.audio_id}`
                 }}<span v-if="track?.artist" class="font-normal"> · {{ track.artist }}</span></p
             >
@@ -144,7 +148,7 @@ onBeforeUnmount(() => { ++searchSequence; ++trackSequence; clearTimeout(searchTi
                 :href="track.platform_url"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="text-sm text-accent-strong underline"
+                class="inline-block text-sm text-accent-strong underline"
                 >Escuchar en Instagram</a
             >
             <p v-else-if="track && !trackLoading" class="text-xs text-foreground-muted"
@@ -265,7 +269,7 @@ onBeforeUnmount(() => { ++searchSequence; ++trackSequence; clearTimeout(searchTi
                     <li
                         v-for="result in results"
                         :key="result.audio_id"
-                        class="space-y-2 rounded border border-border p-3"
+                        class="space-y-2 rounded-sm border border-border p-3"
                     >
                         <div class="flex min-w-0 items-center gap-3">
                             <img
@@ -273,10 +277,10 @@ onBeforeUnmount(() => { ++searchSequence; ++trackSequence; clearTimeout(searchTi
                                 :src="result.artwork_url"
                                 alt=""
                                 referrerpolicy="no-referrer"
-                                class="h-10 w-10 shrink-0 rounded"
+                                class="h-10 w-10 shrink-0 rounded-sm"
                                 loading="lazy"
                             />
-                            <div class="min-w-0 flex-1 break-words text-sm"
+                            <div class="min-w-0 flex-1 wrap-break-word text-sm"
                                 ><p class="font-medium">{{ result.title || result.audio_id }}</p
                                 ><p
                                     >{{ result.artist }}
@@ -299,7 +303,7 @@ onBeforeUnmount(() => { ++searchSequence; ++trackSequence; clearTimeout(searchTi
                             :href="result.platform_url"
                             target="_blank"
                             rel="noopener noreferrer"
-                            class="text-sm text-accent-strong underline"
+                            class="inline-block text-sm text-accent-strong underline"
                             >Escuchar en Instagram</a
                         >
                         <p v-else class="text-xs text-foreground-muted">Sin preescucha disponible.</p>

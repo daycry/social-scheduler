@@ -63,7 +63,7 @@ const use = (suggestion) => {
         <button ref="trigger" type="button" class="btn btn-secondary" :aria-expanded="open" @click="open = !open"
             >Sugerir texto</button
         >
-        <div v-if="open" class="card space-y-3 p-3 text-sm" @keydown.esc.stop="closePanel">
+        <div v-if="open" class="card flex flex-col gap-3 p-3 text-sm" @keydown.esc.stop="closePanel">
             <label class="block">
                 <span class="block text-xs font-medium text-foreground-subtle"
                     >¿De qué trata la publicación? (no incluyas datos personales)</span
@@ -107,7 +107,7 @@ const use = (suggestion) => {
             <ul v-if="suggestions.length" role="list" class="space-y-2">
                 <li v-for="(suggestion, index) in suggestions" :key="index" class="space-y-2 rounded-lg bg-canvas p-3">
                     <p
-                        class="whitespace-pre-line break-words text-foreground"
+                        class="whitespace-pre-line wrap-break-word text-foreground"
                         data-testid="ai-proposal-text"
                         >{{ suggestion }}</p
                     >

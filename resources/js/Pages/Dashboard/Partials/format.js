@@ -1,5 +1,5 @@
 /** Color del total agregado. El de cada red sale del catalogo del servidor (`useNetworks().color`). */
-export const TOTAL_COLOR = 'rgb(var(--color-accent-fill))';
+export const TOTAL_COLOR = 'var(--color-accent-fill)';
 
 export const UNAVAILABLE = 'No disponible';
 

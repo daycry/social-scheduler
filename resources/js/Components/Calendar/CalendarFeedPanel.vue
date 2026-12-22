@@ -142,7 +142,7 @@ const copy = async () => {
                             id="calendar-feed-url"
                             type="text"
                             readonly
-                            class="min-w-0 flex-1 rounded-lg border-control-border text-xs"
+                            class="min-w-0 flex-1 rounded-lg border-control-border focus:border-focus text-xs"
                             :value="shownUrl"
                             @focus="selectAll"
                         />

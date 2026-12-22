@@ -22,11 +22,11 @@ defineEmits(['move', 'remove']);
             :data-block-index="index"
             role="group"
             :aria-label="`Bloque ${index + 1}`"
-            class="rounded border border-border p-3"
+            class="rounded-sm border border-border p-3"
             data-testid="block"
         >
             <div class="flex flex-wrap items-center gap-2">
-                <span class="rounded bg-surface-hover px-2 py-0.5 text-xs" data-testid="block-type">{{ type }}</span>
+                <span class="rounded-sm bg-surface-hover px-2 py-0.5 text-xs" data-testid="block-type">{{ type }}</span>
                 <slot name="header"><span class="flex-1"></span></slot>
                 <button
                     type="button"

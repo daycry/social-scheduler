@@ -126,7 +126,7 @@ const readyImages = template => template.media.filter(asset => asset.kind === 'i
                                 :key="asset.id"
                                 class="flex flex-wrap items-center gap-2"
                             >
-                                <span class="max-w-full break-words">{{ asset.name }}</span>
+                                <span class="max-w-full wrap-break-word">{{ asset.name }}</span>
                                 <OpenStudioImage :brand-id="t.brand_id" :media="asset" :csrf-token="csrfToken" />
                             </li>
                         </ul>

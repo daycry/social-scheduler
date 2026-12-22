@@ -156,8 +156,8 @@ async function revoke(device) {
                         </label>
                     </FormField>
                     <FormField :error="prefs.errors.notification_channels" v-slot="{ group }">
-                        <fieldset v-bind="group" class="min-w-0 space-y-3">
-                            <legend class="pt-2 text-base font-semibold text-foreground-strong"
+                        <fieldset v-bind="group" class="flex min-w-0 flex-col gap-3">
+                            <legend class="mb-3 pt-2 text-base font-semibold text-foreground-strong"
                                 >Canales por tipo de aviso</legend
                             >
                             <InfoNote>
@@ -263,7 +263,7 @@ async function revoke(device) {
                     class="card flex flex-wrap items-start justify-between gap-4 p-4"
                 >
                     <div class="min-w-0"
-                        ><h3 class="break-words font-semibold text-foreground-strong"
+                        ><h3 class="wrap-break-word font-semibold text-foreground-strong"
                             >{{ device.device_name
                             }}<span v-if="device.current" class="text-sm font-normal"> · Este navegador</span></h3
                         >

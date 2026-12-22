@@ -77,7 +77,7 @@ const confirmUnlink = () => {
                     </span>
                     <div class="min-w-0">
                         <p class="font-medium text-foreground-strong">{{ nameOf(account.provider) }}</p>
-                        <p v-if="account.linked" class="break-words text-sm text-foreground-muted">
+                        <p v-if="account.linked" class="wrap-break-word text-sm text-foreground-muted">
                             Vinculada<template v-if="account.linked_at">
                                 el {{ formatDate(account.linked_at) }}</template
                             >

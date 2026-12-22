@@ -63,7 +63,7 @@ onBeforeUnmount(() => { disposed = true; generation++; });
         <div class="flex items-start justify-between gap-3"
             ><div class="min-w-0"
                 ><h3 class="text-sm font-semibold text-accent-strong">Quitar fondo</h3
-                ><p class="mt-1 break-words text-xs text-foreground-subtle">{{ sourceName }}</p></div
+                ><p class="mt-1 wrap-break-word text-xs text-foreground-subtle">{{ sourceName }}</p></div
             ><button
                 type="button"
                 class="rounded-lg px-2 py-1 text-xs text-foreground-subtle hover:bg-surface"

@@ -8,7 +8,7 @@ Fuente: `composer.json`, `package.json` y [ADR-001](knowledge/adr/ADR-001-stack-
 |---|---|---|
 | Lenguaje | PHP >= 8.3 (producción 8.5) | `composer.json` |
 | Framework | Laravel `^13.17` | `composer.json` |
-| Frontend | Vue 3 + Inertia (`inertiajs/inertia-laravel ^2.0`, `@inertiajs/vue3 ^2`), Vite 8, Tailwind 3 | `package.json` |
+| Frontend | Vue 3 + Inertia (`inertiajs/inertia-laravel ^3.0`, `@inertiajs/vue3 ^3`), Vite 8, Tailwind 4 | `package.json` |
 | Rutas en JS | `tightenco/ziggy ^2.0` | `composer.json` |
 | Auth web | Laravel Breeze 2.4 (registro, login, reset, verificación) | `composer.json` (dev) |
 | API keys / MCP | `laravel/sanctum ^4.0`, `laravel/mcp ~1.0.2` | `composer.json` |

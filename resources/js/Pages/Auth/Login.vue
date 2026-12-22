@@ -30,7 +30,7 @@ defineProps({
 const socialNames = { google: 'Google', facebook: 'Facebook' };
 
 const socialButtonBase =
-    'inline-flex w-full items-center justify-center gap-3 rounded-lg border px-4 py-2.5 text-sm font-semibold shadow-sm transition focus-visible:ring-focus';
+    'inline-flex w-full items-center justify-center gap-3 rounded-lg border px-4 py-2.5 text-sm font-semibold shadow-xs transition focus-visible:ring-focus';
 const socialButtonClass = {
     google: `${socialButtonBase} google-sign-in`,
     facebook: `${socialButtonBase} facebook-sign-in`,
@@ -167,9 +167,7 @@ const submit = () => {
                     ¿Has olvidado tu contraseña?
                 </Link>
 
-                <PrimaryButton class="ms-4" :class="{ 'opacity-25': form.processing }" :disabled="form.processing">
-                    Entrar
-                </PrimaryButton>
+                <PrimaryButton class="ms-4" :disabled="form.processing"> Entrar </PrimaryButton>
             </div>
         </form>
 

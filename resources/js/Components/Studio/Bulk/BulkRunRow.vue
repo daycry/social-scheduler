@@ -56,7 +56,7 @@ const save = () => {
     <li class="space-y-3 p-4" :data-testid="`bulk-item-${item.position}`">
         <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
             <div class="min-w-0 flex-1 basis-56">
-                <p class="break-words text-sm font-medium text-foreground-strong"
+                <p class="wrap-break-word text-sm font-medium text-foreground-strong"
                     ><span class="text-foreground-subtle">{{ item.position }}.</span> {{ item.name }}</p
                 >
                 <p v-if="item.scheduled_at" class="mt-0.5 text-xs text-foreground-muted"
@@ -81,7 +81,7 @@ const save = () => {
                 <StatusBadge :status="STATUS[item.status].style" :label="STATUS[item.status].label" />
             </div>
         </div>
-        <p v-if="item.error" class="break-words text-sm text-danger">{{ item.error }}</p>
+        <p v-if="item.error" class="wrap-break-word text-sm text-danger">{{ item.error }}</p>
         <div v-if="canRetry && !editing" class="flex flex-wrap gap-2">
             <button
                 type="button"

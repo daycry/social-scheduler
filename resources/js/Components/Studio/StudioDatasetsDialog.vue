@@ -436,7 +436,7 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                                     :class="selected?.id === dataset.id ? 'border-accent-fill bg-accent-soft' : 'border-border bg-surface'"
                                     @click="selectDataset(dataset)"
                                     ><span
-                                        class="block break-words text-sm font-semibold text-foreground-strong"
+                                        class="block wrap-break-word text-sm font-semibold text-foreground-strong"
                                         >{{ dataset.name }}</span
                                     ><span class="mt-1 block text-xs text-foreground-muted"
                                         >Revisión {{ dataset.revision }} · {{ dataset.row_count }} filas ×
@@ -485,11 +485,8 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                                 <label
                                     v-if="importFormat !== 'json'"
                                     class="flex items-start gap-2 text-xs leading-relaxed"
-                                    ><input
-                                        v-model="importHeader"
-                                        type="checkbox"
-                                        class="mt-0.5 rounded border-control-border text-accent-strong"
-                                    />La primera fila contiene encabezados</label
+                                    ><input v-model="importHeader" type="checkbox" class="mt-0.5" />La primera fila
+                                    contiene encabezados</label
                                 >
                                 <label class="block text-xs font-medium text-foreground-secondary"
                                     >Archivo de datos<input
@@ -526,7 +523,7 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                             <label class="block min-w-0 flex-1 text-xs font-medium text-foreground-muted"
                                 >Nombre de la tabla<input
                                     v-model="name"
-                                    class="field mt-1 w-full text-base font-semibold text-foreground-strong"
+                                    class="field mt-1 w-full text-base font-semibold"
                                     :disabled="!canEdit"
                             /></label>
                             <button
@@ -643,7 +640,7 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                                                     class="mb-1 block text-xs font-semibold uppercase tracking-wide text-foreground-muted"
                                                     >{{ { text: 'Texto', number: 'Número', empty: 'Vacío' }[tableCore.cellType(row.values[column.index])] }}</span
                                                 ><span
-                                                    class="block max-h-16 overflow-hidden whitespace-pre-wrap break-words text-foreground"
+                                                    class="block max-h-16 overflow-hidden whitespace-pre-wrap wrap-break-word text-foreground"
                                                     >{{ row.values[column.index] === null ? '—' : tableCore.cellText(row.values[column.index]) || 'Texto vacío' }}</span
                                                 ></button
                                             ></td
@@ -829,11 +826,8 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                                     class="space-y-3 border-t border-border-subtle pt-4"
                                     aria-label="Buscar y rellenar"
                                     ><label class="flex items-start gap-2 text-xs"
-                                        ><input
-                                            v-model="onlySelectedColumn"
-                                            type="checkbox"
-                                            class="rounded border-control-border text-accent-strong"
-                                        />Sólo columna seleccionada</label
+                                        ><input v-model="onlySelectedColumn" type="checkbox" />Sólo columna
+                                        seleccionada</label
                                     ><div class="grid gap-3 sm:grid-cols-2"
                                         ><label class="block text-xs font-medium"
                                             >Texto a buscar<input
@@ -861,11 +855,8 @@ onBeforeUnmount(() => { disposed = true; invalidateReads(); if (typeof window !=
                                                 class="field mt-1 w-full"
                                                 :disabled="fillType === 'empty'" /></label></div
                                     ><label class="flex items-start gap-2 text-xs"
-                                        ><input
-                                            v-model="includeEmptyStrings"
-                                            type="checkbox"
-                                            class="rounded border-control-border text-accent-strong"
-                                        />Incluir textos vacíos</label
+                                        ><input v-model="includeEmptyStrings" type="checkbox" />Incluir textos
+                                        vacíos</label
                                     ><button type="button" class="btn-tool" @click="fillBlanks"
                                         >Rellenar vacíos</button
                                     ></section

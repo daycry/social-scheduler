@@ -21,6 +21,7 @@ for (const key of ['window', 'document', 'navigator', 'location', 'history', 'lo
     Object.defineProperty(globalThis, key, { configurable: true, writable: true, value: key === 'window' ? window : window[key] });
 }
 window.scrollTo = () => {};
+window.performance.getEntriesByType = () => []; // Inertia mira si la página se ha recargado
 window.matchMedia = globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 window.ResizeObserver = globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
 window.IntersectionObserver = globalThis.IntersectionObserver = class { observe() {} unobserve() {} disconnect() {} };

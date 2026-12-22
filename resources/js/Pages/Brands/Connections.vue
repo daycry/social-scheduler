@@ -106,12 +106,7 @@ const discardPending = () => router.delete(route('brands.connections.pending.dis
                         :key="c.key"
                         class="flex items-center gap-3 text-sm text-foreground-secondary"
                     >
-                        <input
-                            v-model="selection.keys"
-                            type="checkbox"
-                            :value="c.key"
-                            class="rounded border-control-border"
-                        />
+                        <input v-model="selection.keys" type="checkbox" :value="c.key" />
                         <span class="font-medium">{{ c.network_label }}</span>
                         <span>{{ c.name }}</span>
                         <span v-if="c.username" class="text-foreground-subtle">@{{ c.username }}</span>
@@ -161,7 +156,7 @@ const discardPending = () => router.delete(route('brands.connections.pending.dis
                             :data-account="a.id"
                         >
                             <div class="min-w-0">
-                                <p class="text-sm font-medium break-words text-foreground-strong">
+                                <p class="text-sm font-medium wrap-break-word text-foreground-strong">
                                     {{ a.name }}
                                     <span v-if="a.username" class="font-normal text-foreground-subtle"
                                         >@{{ a.username }}</span
@@ -176,7 +171,7 @@ const discardPending = () => router.delete(route('brands.connections.pending.dis
                                 >
                                     <input
                                         type="checkbox"
-                                        class="mt-0.5 rounded border-control-border"
+                                        class="mt-0.5"
                                         :checked="a.direct_post"
                                         @change="toggleDirectPost(a, $event.target.checked)"
                                     />

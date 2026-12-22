@@ -165,13 +165,8 @@ function refresh() {
                                     >Generar secreto</button
                                 >
                                 <label class="flex items-center gap-2 text-sm text-foreground"
-                                    ><input
-                                        v-model="showSecret"
-                                        type="checkbox"
-                                        class="rounded border-control-border"
-                                        :disabled="busy"
-                                    />
-                                    Mostrar secreto</label
+                                    ><input v-model="showSecret" type="checkbox" :disabled="busy" /> Mostrar
+                                    secreto</label
                                 >
                             </div>
                             <p id="webhook-secret-help" class="text-xs text-foreground-muted"
@@ -184,29 +179,18 @@ function refresh() {
                         >{{ form.url }} · Para cambiar de URL o secreto, crea un webhook nuevo.</p
                     >
                     <fieldset class="space-y-2 sm:col-span-2" :disabled="busy">
-                        <legend class="mb-2 text-sm font-medium text-foreground">Eventos que quieres recibir</legend>
+                        <legend class="mb-4 text-sm font-medium text-foreground">Eventos que quieres recibir</legend>
                         <label
                             v-for="(label, eventName) in events"
                             :key="eventName"
                             class="flex items-center gap-2 text-sm text-foreground"
                         >
-                            <input
-                                v-model="form.events"
-                                type="checkbox"
-                                :value="eventName"
-                                class="rounded border-control-border"
-                            />
+                            <input v-model="form.events" type="checkbox" :value="eventName" />
                             {{ label }}
                         </label>
                     </fieldset>
                     <label class="flex items-center gap-2 text-sm text-foreground sm:col-span-2"
-                        ><input
-                            v-model="form.enabled"
-                            type="checkbox"
-                            class="rounded border-control-border"
-                            :disabled="busy"
-                        />
-                        Activo</label
+                        ><input v-model="form.enabled" type="checkbox" :disabled="busy" /> Activo</label
                     >
                     <div v-if="errors.length" role="alert" class="space-y-1 text-sm text-danger sm:col-span-2"
                         ><p v-for="(error, index) in errors" :key="index">{{ error }}</p></div
@@ -246,7 +230,7 @@ function refresh() {
                     <article v-for="hook in webhooks" :key="hook.id" class="space-y-2 card p-4">
                         <div class="flex flex-wrap items-start justify-between gap-3">
                             <div class="min-w-0"
-                                ><h3 class="break-words font-semibold text-foreground-strong">{{ hook.name }}</h3
+                                ><h3 class="wrap-break-word font-semibold text-foreground-strong">{{ hook.name }}</h3
                                 ><p
                                     class="text-sm text-foreground-muted"
                                     >{{ hook.enabled ? 'Activo' : 'Pausado' }}</p

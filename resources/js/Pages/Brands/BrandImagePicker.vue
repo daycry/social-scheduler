@@ -93,8 +93,8 @@ async function upload(event) {
                 >Elegir de Recursos</button
             >
         </div>
-        <p v-if="status" role="status" class="break-words text-sm text-foreground-muted">{{ status }}</p>
-        <p v-if="error" role="alert" class="break-words text-sm text-danger">{{ error }}</p>
+        <p v-if="status" role="status" class="wrap-break-word text-sm text-foreground-muted">{{ status }}</p>
+        <p v-if="error" role="alert" class="wrap-break-word text-sm text-danger">{{ error }}</p>
         <MediaLibraryPicker
             v-if="open"
             :brand-id="brandId"

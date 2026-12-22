@@ -27,12 +27,12 @@ const unsaved = computed(() => unsavedRows(props.edits, props.table).includes(pr
     >
         <form class="space-y-3" :aria-label="`Corregir la fila ${row.position}`" @submit.prevent="emit('fix')">
             <div class="text-sm text-warning-ink">
-                <p class="break-words font-medium">Fila {{ row.position }} · {{ row.name }}</p>
+                <p class="wrap-break-word font-medium">Fila {{ row.position }} · {{ row.name }}</p>
                 <ul class="mt-1 list-disc space-y-0.5 pl-5">
                     <li
                         v-for="problem in [...row.problems, ...row.warnings]"
                         :key="problem.message"
-                        class="break-words"
+                        class="wrap-break-word"
                         >{{ problem.message }}</li
                     >
                 </ul>

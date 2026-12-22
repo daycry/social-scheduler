@@ -207,7 +207,7 @@ const hexDraft = computed({
                                             type="text"
                                             maxlength="40"
                                             required
-                                            class="field !rounded-l-none"
+                                            class="field rounded-l-none!"
                                         />
                                     </div>
                                     <p id="sl-slug-help" class="mt-1 text-xs text-foreground-muted"
@@ -266,7 +266,7 @@ const hexDraft = computed({
                                             v-model="form.theme_color"
                                             type="color"
                                             aria-label="Elegir color"
-                                            class="h-9 w-9 shrink-0 cursor-pointer rounded border border-control-border p-0.5"
+                                            class="h-9 w-9 shrink-0 cursor-pointer rounded-sm border border-control-border p-0.5"
                                         />
                                         <input
                                             v-bind="control"
@@ -289,8 +289,7 @@ const hexDraft = computed({
                             </label>
                         </div>
                         <label class="flex items-center gap-2 text-sm"
-                            ><input v-model="form.published" type="checkbox" class="rounded border-control-border" />
-                            Página publicada</label
+                            ><input v-model="form.published" type="checkbox" /> Página publicada</label
                         >
 
                         <FormField :error="form.errors.blocks" v-slot="{ group }">

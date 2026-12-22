@@ -34,7 +34,7 @@ function create() {
         <form class="space-y-5" @submit.prevent="create">
             <p class="text-sm leading-relaxed text-foreground-subtle"
                 >Crea un diseño independiente a partir de
-                <strong class="break-words font-medium text-foreground-secondary">{{ template?.name }}</strong>. La
+                <strong class="wrap-break-word font-medium text-foreground-secondary">{{ template?.name }}</strong>. La
                 plantilla conserva su contenido.</p
             >
             <fieldset class="min-w-0 space-y-5" :disabled="busy">
@@ -53,7 +53,7 @@ function create() {
                 />
                 <p
                     v-if="template?.unrecognized_fields?.length"
-                    class="break-words rounded-xl bg-warning-soft p-3 text-sm text-warning-ink"
+                    class="wrap-break-word rounded-xl bg-warning-soft p-3 text-sm text-warning-ink"
                     >Estas llaves no son campos y saldrán tal cual: {{ template.unrecognized_fields.join(', ') }}.
                     Corrígelas en «Editar plantilla».</p
                 >

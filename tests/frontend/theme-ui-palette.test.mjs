@@ -88,10 +88,10 @@ const contentColors = {
     'Pages/Studio/Editor.vue': [/class="m-auto shrink-0 bg-white shadow/],
     'Pages/Studio/Review.vue': [/class="mx-auto h-auto max-w-full bg-white shadow-lg"/],
     // Neutral light-to-dark sample post behind the watermark preview, independent of theme.
-    'Pages/Brands/BrandWatermarkPreview.vue': [/bg-gradient-to-br from-slate-200 via-slate-400 to-slate-700/],
+    'Pages/Brands/BrandWatermarkPreview.vue': [/bg-linear-to-br from-slate-200 via-slate-400 to-slate-700/],
     'Components/Studio/PresentationDialog.vue': [/state\.value\.blackout|(?:aspect-video).*\bbg-black\b/],
-    'Components/Sites/SiteSavedPreview.vue': [/class="mx-auto block h-\[28rem\] max-w-full border-0 bg-white"/],
-    'Components/Composer/PreviewPanel.vue': [/class="max-h-72 w-full rounded bg-black object-contain"/],
+    'Components/Sites/SiteSavedPreview.vue': [/class="mx-auto block h-112 max-w-full border-0 bg-white"/],
+    'Components/Composer/PreviewPanel.vue': [/class="max-h-72 w-full rounded-sm bg-black object-contain"/],
     // The preview shows the SmartLink's published appearance and selected accent.
     'Components/SmartLinks/SmartLinkPreview.vue': [
         /:style="\{ (?:background|color): dark \?|class="mx-auto inline-flex h-20|class="my-1 border-slate-400"|class="block rounded-xl (?:bg-slate-900|px-3 py-2\.5 text-sm font-semibold text-white)/,
@@ -153,7 +153,7 @@ test('allows semantic colors and non-color arbitrary values', () => {
         'class="text-[color:var(--brand-red)] bg-[currentColor] from-[transparent] to-[inherit]"',
         'class="text-[var(--brand_red)] bg-[url(/img/red.svg)]"',
         'color: currentColor; background: transparent; border-color: inherit;',
-        'backgroundColor: `color-mix(in srgb, ${c} 12%, rgb(var(--color-surface)))`',
+        'backgroundColor: `color-mix(in srgb, ${c} 12%, var(--color-surface))`',
         'fill="var(--brand-red)" stroke="currentColor"',
         'fill="url(#abc)"',
         'name: "AliceBlue", color: network.color',
@@ -201,22 +201,20 @@ test('application UI uses semantic colors', () => {
     const sample = findings.slice(0, 20).map(({ file, line, color }) => `${file}:${line} ${color}`);
     assert.equal(findings.length, 0, `${findings.length} fixed colors in ${files.size} files\n${sample.join('\n')}`);
 });
-test('native backdrops fall back to the overlay channels of each theme', () => {
+test('native backdrops fall back to the overlay color of each theme', () => {
     const css = readFileSync(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
-    const [light, dark] = [...css.matchAll(/--color-overlay: ([\d ]+);/g)].map(match => match[1]);
-    assert.ok(css.match(/\.base-dialog::backdrop\s*\{([^}]*)\}/)?.[1].includes(`var(--color-overlay, ${light}) / 0.75`));
-    assert.ok(css.match(/:root\.dark[^{}]*\.base-dialog::backdrop\s*\{([^}]*)\}/)?.[1].includes(`var(--color-overlay, ${dark}) / 0.75`));
+    const [light, dark] = [...css.matchAll(/--color-overlay: (rgb\([\d ]+\));/g)].map(match => match[1]);
+    assert.ok(css.match(/\.base-dialog::backdrop\s*\{([^}]*)\}/)?.[1].includes(`--alpha(var(--color-overlay, ${light}) / 75%)`));
+    assert.ok(css.match(/:root\.dark[^{}]*\.base-dialog::backdrop\s*\{([^}]*)\}/)?.[1].includes(`--alpha(var(--color-overlay, ${dark}) / 75%)`));
 });
 
 test('the app shares a single accent family', () => {
     const css = readFileSync(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
-    const config = readFileSync(new URL('../../tailwind.config.js', import.meta.url), 'utf8');
     const legacyAccent = /\b(?:accent-secondary|on-accent-secondary|btn-secondary-accent|(?:indigo|violet)-\d+)\b/;
     const findings = uiFiles().filter((file) => legacyAccent.test(readFileSync(new URL(file, js), 'utf8')));
     assert.deepEqual(findings, [], 'UI files with a separate accent palette');
     assert.doesNotMatch(css, legacyAccent);
-    assert.doesNotMatch(config, legacyAccent);
-    assert.match(config, /'accent'/);
+    assert.match(css, /--color-accent:/);
 });
 
 test('the studio stage is the only scoped stylesheet', () => {
@@ -227,7 +225,7 @@ test('the studio stage is the only scoped stylesheet', () => {
     assert.deepEqual(styles.map(({ file }) => file), ['Pages/Studio/Editor.vue']);
     assert.match(styles[0].css.trim(), /^\.studio-stage\s*\{[^{}]+\}$/);
     const css = readFileSync(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
-    assert.match(css, /\.btn-tool\s*\{/);
+    assert.match(css, /\.btn-tool[\s,{]/);
     assert.match(css, /\.btn-toggle\s*\{/);
 });
 

@@ -32,7 +32,7 @@ const shows = {
 <template>
     <article
         :draggable="item.editable"
-        class="rounded border p-1 text-xs shadow-sm"
+        class="rounded-sm border p-1 text-xs shadow-xs"
         :class="item.editable ? 'cursor-move bg-surface' : 'bg-canvas'"
     >
         <Link :href="route('posts.edit', item.id)" class="block">

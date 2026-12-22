@@ -264,7 +264,7 @@ const retry = async (item) => {
                         <ul class="mt-2 space-y-1 text-sm">
                             <li v-for="m in marketing_dates" :key="m.date + m.name" data-testid="marketing-date">
                                 <span
-                                    class="rounded border border-calendar-event-border bg-calendar-event-soft px-1 text-xs font-medium text-calendar-event-ink"
+                                    class="rounded-sm border border-calendar-event-border bg-calendar-event-soft px-1 text-xs font-medium text-calendar-event-ink"
                                     >{{ m.name }}</span
                                 >
                                 <span class="ml-2 text-foreground-muted">{{ longDayLabel(m.date) }}</span>
@@ -285,7 +285,7 @@ const retry = async (item) => {
                         role="region"
                         aria-label="Calendario semanal"
                     >
-                        <div class="grid min-w-[56rem]" style="grid-template-columns: 3.5rem repeat(7, minmax(0, 1fr))">
+                        <div class="grid min-w-4xl" style="grid-template-columns: 3.5rem repeat(7, minmax(0, 1fr))">
                             <div></div>
                             <div
                                 v-for="d in days"
@@ -296,7 +296,7 @@ const retry = async (item) => {
                                 <span
                                     v-for="m in marketing.get(d)"
                                     :key="m.name"
-                                    class="mt-1 block rounded border border-calendar-event-border bg-calendar-event-soft px-1 text-[11px] font-medium text-calendar-event-ink"
+                                    class="mt-1 block rounded-sm border border-calendar-event-border bg-calendar-event-soft px-1 text-[11px] font-medium text-calendar-event-ink"
                                     data-testid="marketing-date"
                                     ><span class="sr-only">Fecha señalada: </span>{{ m.name }}</span
                                 ></div
@@ -309,7 +309,7 @@ const retry = async (item) => {
                                 <div
                                     v-for="d in days"
                                     :key="`${d}-${h}`"
-                                    class="min-h-[2.25rem] space-y-1 border-b border-l border-border-subtle p-0.5"
+                                    class="min-h-9 space-y-1 border-b border-l border-border-subtle p-0.5"
                                     @dragover.prevent
                                     @drop.prevent="drop(d, h)"
                                 >
@@ -343,7 +343,7 @@ const retry = async (item) => {
                             <div
                                 v-for="d in days"
                                 :key="d"
-                                class="min-h-[6.5rem] space-y-1 border-b border-l border-border-subtle p-1"
+                                class="min-h-26 space-y-1 border-b border-l border-border-subtle p-1"
                                 :class="d.slice(0, 7) === monthOf ? '' : 'bg-canvas text-foreground-subtle'"
                                 @dragover.prevent
                                 @drop.prevent="drop(d)"
@@ -356,7 +356,7 @@ const retry = async (item) => {
                                 <p
                                     v-for="m in marketing.get(d)"
                                     :key="m.name"
-                                    class="rounded border border-calendar-event-border bg-calendar-event-soft px-1 text-[11px] font-medium text-calendar-event-ink"
+                                    class="rounded-sm border border-calendar-event-border bg-calendar-event-soft px-1 text-[11px] font-medium text-calendar-event-ink"
                                     data-testid="marketing-date"
                                     ><span class="sr-only">Fecha señalada: </span>{{ m.name }}</p
                                 >
@@ -388,7 +388,6 @@ const retry = async (item) => {
                                     <th class="px-3 py-2">
                                         <input
                                             type="checkbox"
-                                            class="h-4 w-4 rounded border-control-border text-accent"
                                             aria-label="Seleccionar todas las publicaciones"
                                             :checked="allSelected"
                                             data-testid="select-all"
@@ -419,7 +418,6 @@ const retry = async (item) => {
                                             v-model="selected"
                                             type="checkbox"
                                             :value="item.id"
-                                            class="h-4 w-4 rounded border-control-border text-accent"
                                             :aria-label="`Seleccionar ${itemName(item)}`"
                                             :data-testid="`select-${item.id}`"
                                         />

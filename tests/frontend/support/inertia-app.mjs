@@ -13,7 +13,7 @@ import { build } from 'vite';
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const source = path.join(root, 'resources/js');
 
-const { default: axios } = await import('axios');
+const { http, HttpNetworkError, HttpResponseError } = await import('@inertiajs/core');
 const inertia = await import('@inertiajs/vue3');
 const runtime = await import('vue');
 
@@ -54,7 +54,7 @@ export async function load(files, stubs = {}) {
             write: false, minify: false, target: 'node22', assetsInlineLimit: 0,
             rollupOptions: {
                 input: entry, preserveEntrySignatures: 'strict',
-                external: id => /^(vue|axios|@inertiajs\/|@vue\/)/.test(id),
+                external: id => /^(vue|@inertiajs\/|@vue\/)/.test(id),
                 output: { format: 'es', codeSplitting: false },
             },
         },
@@ -93,21 +93,22 @@ export async function visitPage(t, { modules, page, props = {}, pages = {}, url 
     current = { name: routeName, params: routeParams };
     window.history.replaceState({}, '', url);
     const requests = [];
-    const first = { component: 'Prueba', props: { ...shared, ...props }, url, version: '1', clearHistory: false, encryptHistory: false };
-    axios.defaults.adapter = async config => {
-        const request = { method: config.method, url: config.url, data: typeof config.data === 'string' ? JSON.parse(config.data) : config.data };
+    const first = { component: 'Prueba', props: { ...shared, ...props }, url, version: '1' };
+    http.setClient({ request: async config => {
+        const request = { method: config.method, url: config.url, data: config.data };
         requests.push(request);
         const answer = await respond(request) ?? {};
-        if (answer.offline) throw new axios.AxiosError('Network Error', 'ERR_NETWORK', config, {});
+        if (answer.offline) throw new HttpNetworkError('Network error', config.url);
         const status = answer.status ?? 200;
         const response = answer.html === undefined
-            ? { data: { ...first, ...answer, url: answer.url ?? url, props: { ...first.props, ...answer.props } }, headers: { 'x-inertia': 'true' } }
-            : { data: answer.html, headers: { 'content-type': 'text/html', ...answer.headers } };
-        const complete = { ...response, status, statusText: '', config, request: {} };
+            ? { data: JSON.stringify({ ...first, ...answer, url: answer.url ?? url, props: { ...first.props, ...answer.props } }), headers: { 'x-inertia': 'true' } }
+            : { data: typeof answer.html === 'string' ? answer.html : JSON.stringify(answer.html), headers: { 'content-type': 'text/html', ...answer.headers } };
+        const complete = { ...response, status };
         if (status < 400) return complete;
-        throw Object.assign(new axios.AxiosError('Respuesta de error', 'ERR_BAD_RESPONSE', config, {}, complete), { response: complete });
-    };
+        throw new HttpResponseError('Respuesta de error', complete, config.url);
+    } });
     const element = document.createElement('div');
+    element.id = 'prueba';
     document.body.append(element);
     const asked = [];
     let app;

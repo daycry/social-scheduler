@@ -97,9 +97,7 @@ const submit = () => {
             <div class="mt-4 flex items-center justify-end">
                 <Link :href="route('login')" class="link text-sm"> ¿Ya tienes cuenta? </Link>
 
-                <PrimaryButton class="ms-4" :class="{ 'opacity-25': form.processing }" :disabled="form.processing">
-                    Crear cuenta
-                </PrimaryButton>
+                <PrimaryButton class="ms-4" :disabled="form.processing"> Crear cuenta </PrimaryButton>
             </div>
         </form>
     </GuestLayout>

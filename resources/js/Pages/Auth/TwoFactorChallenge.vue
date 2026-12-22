@@ -96,9 +96,7 @@ const submit = () => {
                     {{ usingRecovery ? 'Usar el código de mi app' : 'Usar un código de recuperación' }}
                 </button>
 
-                <PrimaryButton :class="{ 'opacity-25': form.processing }" :disabled="form.processing">
-                    Verificar
-                </PrimaryButton>
+                <PrimaryButton :disabled="form.processing"> Verificar </PrimaryButton>
             </div>
         </form>
 

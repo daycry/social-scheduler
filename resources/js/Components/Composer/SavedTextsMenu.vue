@@ -42,7 +42,7 @@ const pick = (t) => {
             :open="open"
             :trigger="button"
             label="Textos guardados"
-            class="inset-x-0 top-full sm:inset-x-auto sm:left-0 sm:w-[22rem] sm:max-w-[calc(100vw-1.5rem)]"
+            class="inset-x-0 top-full sm:inset-x-auto sm:left-0 sm:w-88 sm:max-w-[calc(100vw-1.5rem)]"
             data-testid="saved-texts-menu"
             @close="close"
         >
@@ -53,7 +53,7 @@ const pick = (t) => {
                 <li v-for="t in savedTexts" :key="t.id">
                     <button
                         type="button"
-                        class="block w-full rounded px-2 py-2 text-start hover:bg-surface-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                        class="block w-full rounded-sm px-2 py-2 text-start hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
                         data-testid="saved-text-option"
                         @click="pick(t)"
                     >

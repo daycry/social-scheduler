@@ -208,9 +208,9 @@ const maxFollowers = computed(() => Math.max(1, ...rows.value.map((r) => r.follo
                                         >@{{ r.username }}
                                         <span v-if="r.own" class="text-xs font-normal text-accent">(tú)</span></p
                                     >
-                                    <div class="mt-1 h-1.5 w-40 rounded bg-surface-hover" aria-hidden="true">
+                                    <div class="mt-1 h-1.5 w-40 rounded-sm bg-surface-hover" aria-hidden="true">
                                         <div
-                                            class="h-1.5 rounded bg-focus"
+                                            class="h-1.5 rounded-sm bg-focus"
                                             :style="{ width: `${((r.followers ?? 0) / maxFollowers) * 100}%` }"
                                         ></div>
                                     </div>
@@ -279,11 +279,11 @@ const maxFollowers = computed(() => Math.max(1, ...rows.value.map((r) => r.follo
                         <li
                             v-for="(p, index) in selected.posts"
                             :key="index"
-                            class="rounded border border-border p-3"
+                            class="rounded-sm border border-border p-3"
                             data-testid="top-post"
                         >
                             <p
-                                class="whitespace-pre-line break-words text-foreground"
+                                class="whitespace-pre-line wrap-break-word text-foreground"
                                 >{{ p.caption || 'Sin texto' }}</p
                             >
                             <p class="mt-1 text-xs text-foreground-muted">

@@ -1,5 +1,5 @@
 /**
- * Indicador de navegacion de Inertia. La barra que trae Inertia (`@inertiajs/core` 2.x) inyecta `<div class="bar" role="bar">` y
+ * Indicador de navegacion de Inertia. La barra que trae Inertia (`@inertiajs/core` 3.x) inyecta `<div class="bar" role="bar">` y
  * `role="spinner"`, roles ARIA que no existen (axe: `aria-roles`, critical) y su plantilla no es configurable (`setupProgress` solo admite
  * `delay`, `color`, `includeCSS` y `showSpinner`; el selector `[role="bar"]` esta fijo en el componente). Por eso se desactiva
  * (`progress: false` en app.js) y se escucha el mismo par de eventos (`inertia:start`/`inertia:finish`) con una barra propia:

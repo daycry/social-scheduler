@@ -93,7 +93,7 @@ const range = (c) => {
                                 v-bind="control"
                                 v-model="form.color"
                                 type="color"
-                                class="h-9 w-14 cursor-pointer rounded border border-control-border bg-surface p-1"
+                                class="h-9 w-14 cursor-pointer rounded-sm border border-control-border bg-surface p-1"
                                 data-testid="campaign-color"
                             />
                             <span class="text-xs text-foreground-muted">{{ form.color }}</span>
@@ -132,12 +132,12 @@ const range = (c) => {
                                     aria-hidden="true"
                                 ></span>
                                 <div class="min-w-0">
-                                    <p class="break-words font-medium text-foreground-strong">
+                                    <p class="wrap-break-word font-medium text-foreground-strong">
                                         <a v-if="c.show_url" :href="c.show_url" class="underline">{{ c.name }}</a>
                                         <template v-else>{{ c.name }}</template>
                                         <span
                                             v-if="c.archived"
-                                            class="ms-2 rounded bg-surface-pressed px-1.5 py-0.5 text-xs font-medium text-foreground-secondary"
+                                            class="ms-2 rounded-sm bg-surface-pressed px-1.5 py-0.5 text-xs font-medium text-foreground-secondary"
                                             >Archivada</span
                                         >
                                     </p>

@@ -19,7 +19,7 @@ const id = computed(() => `manual-${props.account.id}`);
             :id="id"
             v-model="target.manual"
             type="checkbox"
-            class="mt-0.5 h-4 w-4 rounded border-control-border text-accent"
+            class="mt-0.5"
             :disabled="!editable"
             :data-testid="`manual-${account.id}`"
         />

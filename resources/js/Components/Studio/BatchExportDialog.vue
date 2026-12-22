@@ -115,7 +115,7 @@ onBeforeUnmount(() => { disposed = true; monitor.stop(); emit('busy', false); })
             >
             <fieldset class="min-w-0 space-y-5" :disabled="busy">
                 <fieldset class="space-y-2"
-                    ><legend class="mb-2 text-sm font-medium">Formatos</legend
+                    ><legend class="mb-4 text-sm font-medium">Formatos</legend
                     ><div class="grid grid-cols-1 gap-3 sm:grid-cols-2"
                         ><label
                             v-for="preset in presets"
@@ -154,14 +154,15 @@ onBeforeUnmount(() => { disposed = true; monitor.stop(); emit('busy', false); })
                     ></div
                 >
                 <fieldset v-if="document.pages.length > 1" class="space-y-2"
-                    ><legend class="mb-2 text-sm font-medium">Páginas</legend
+                    ><legend class="mb-4 text-sm font-medium">Páginas</legend
                     ><p class="text-xs text-foreground-subtle">Cada formato incluye un archivo por página elegida.</p
                     ><div class="max-h-40 space-y-2 overflow-y-auto rounded-xl border border-border p-3"
                         ><label
                             v-for="(page, index) in document.pages"
                             :key="page.id"
                             class="flex items-center gap-2 text-sm"
-                            ><input v-model="selectedPages" type="checkbox" :value="page.id" /><span class="break-words"
+                            ><input v-model="selectedPages" type="checkbox" :value="page.id" /><span
+                                class="wrap-break-word"
                                 >{{ index + 1 }}. {{ page.name }}</span
                             ></label
                         ></div
@@ -183,7 +184,7 @@ onBeforeUnmount(() => { disposed = true; monitor.stop(); emit('busy', false); })
                         v-for="item in items"
                         :key="item.export.id"
                         class="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-4 py-3 text-sm"
-                        ><span class="min-w-0 break-words"
+                        ><span class="min-w-0 wrap-break-word"
                             >{{ item.preset.label }}
                             <span class="text-xs text-foreground-subtle">· {{ sizeLabel(item.preset) }}</span></span
                         ><span

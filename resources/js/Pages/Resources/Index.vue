@@ -696,7 +696,7 @@ onBeforeUnmount(() => {
                         >Suelta los archivos para subirlos a {{ folderName(draggedOver ?? selected) }}</p
                     >
                 </div>
-                <h2 id="resource-folder" class="break-words text-xl font-semibold">{{
+                <h2 id="resource-folder" class="wrap-break-word text-xl font-semibold">{{
                     hasFilters && (everywhere || !selectedFolder) && !unclassified ? 'Resultados en toda la marca' : path(selected)
                 }}</h2>
                 <ResourceUploadRows :rows="rows" :folder-name="folderName" :queue="queue" />
@@ -752,7 +752,7 @@ onBeforeUnmount(() => {
                                 aria-label="Archivos sin cambiar"
                                 class="max-h-44 list-disc overflow-auto pl-5"
                             >
-                                <li v-for="row in outcomes" :key="row.id" class="break-words"
+                                <li v-for="row in outcomes" :key="row.id" class="wrap-break-word"
                                     >{{ row.name }}: {{ row.reason }}</li
                                 >
                             </ul>
@@ -782,7 +782,7 @@ onBeforeUnmount(() => {
                         >
                             <Icon name="folder" class="h-6 w-6 shrink-0 text-accent" />
                             <span class="min-w-0">
-                                <span class="block break-words font-medium">{{ folder.name }}</span>
+                                <span class="block wrap-break-word font-medium">{{ folder.name }}</span>
                                 <span class="block text-xs text-foreground-secondary">{{
                                     count(folder.files, 'archivo', 'archivos')
                                 }}</span>
@@ -918,7 +918,7 @@ onBeforeUnmount(() => {
                 <p
                     v-if="batchDialog.error"
                     role="alert"
-                    class="break-words text-sm text-danger"
+                    class="wrap-break-word text-sm text-danger"
                     >{{ batchDialog.error }}</p
                 >
                 <div class="flex flex-wrap justify-end gap-2">
@@ -974,7 +974,7 @@ onBeforeUnmount(() => {
                 <p
                     id="resource-dialog-error"
                     role="alert"
-                    class="break-words text-sm text-danger"
+                    class="wrap-break-word text-sm text-danger"
                     >{{ editor.error }}</p
                 >
                 <div class="flex flex-wrap justify-end gap-2">

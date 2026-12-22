@@ -55,7 +55,7 @@ function create() {
                         :href="route('studio.designs.edit', design.id)"
                         :aria-label="design.name"
                         class="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-4 py-3 text-sm font-medium text-accent-strong hover:border-accent-border hover:bg-accent-soft"
-                        ><span class="min-w-0 break-words">{{ design.name }}</span
+                        ><span class="min-w-0 wrap-break-word">{{ design.name }}</span
                         ><span
                             class="inline-flex shrink-0 items-center gap-1 text-xs font-normal text-foreground-subtle"
                             >Abrir<Icon name="chevronRight" class="h-4 w-4" /></span></Link></li

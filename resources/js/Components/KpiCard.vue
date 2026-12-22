@@ -69,7 +69,7 @@ defineProps({
                 {{ b.label }}: {{ b.available ? fmt(b.value) : UNAVAILABLE }}
                 <span
                     v-if="comparing && b.delta_pct !== null"
-                    class="rounded px-1"
+                    class="rounded-sm px-1"
                     :class="deltaClass(b.delta_pct)"
                     >{{ fmtPct(b.delta_pct) }}</span
                 >

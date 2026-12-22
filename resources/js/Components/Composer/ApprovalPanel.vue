@@ -31,7 +31,7 @@ const request = () =>
                     id="requires-approval"
                     v-model="form.requires_approval"
                     type="checkbox"
-                    class="mt-0.5 h-4 w-4 rounded border-control-border text-accent"
+                    class="mt-0.5"
                     data-testid="requires-approval"
                 />
                 <label for="requires-approval" class="text-sm text-foreground">

@@ -46,11 +46,11 @@ const date = createDateFormatter(props.brand.timezone, { day: 'numeric', month: 
                 <li v-for="run in runs" :key="run.id">
                     <Link
                         :href="route('studio.bulk.show', run.id)"
-                        class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 p-4 hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
+                        class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 p-4 hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
                     >
                         <span class="min-w-0 flex-1 basis-56">
                             <span
-                                class="block break-words text-sm font-medium text-foreground-strong"
+                                class="block wrap-break-word text-sm font-medium text-foreground-strong"
                                 >{{ run.name }}</span
                             >
                             <span class="mt-0.5 block text-xs text-foreground-muted"

@@ -143,7 +143,7 @@ const visible = computed(() => {
                     >
                         <div class="min-w-0">
                             <p class="font-medium text-foreground-strong">{{ t.title }}</p>
-                            <p class="whitespace-pre-line break-words text-foreground-muted">{{ t.body }}</p>
+                            <p class="whitespace-pre-line wrap-break-word text-foreground-muted">{{ t.body }}</p>
                             <p class="mt-1 text-xs text-foreground-subtle"
                                 >{{ kinds[t.kind] }} · {{ t.brand ?? 'Todas las marcas' }}</p
                             >

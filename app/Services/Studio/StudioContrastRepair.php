@@ -3,7 +3,7 @@
 namespace App\Services\Studio;
 
 /**
- * Devuelve la legibilidad a los textos y figuras que la tenían antes de cambiar los colores de un diseño.
+ * Devuelve la legibilidad a los textos y figuras que la tenían antes de cambiar los colores de un diseño, y no deja peor a los textos que ya se leían mal.
  * Cada color ajustado guarda en el tema de su capa el de la marca, el fondo y el contraste pedidos: así el siguiente kit parte del color de la marca.
  */
 final class StudioContrastRepair
@@ -38,12 +38,16 @@ final class StudioContrastRepair
         });
     }
 
-    /** Los dos documentos tienen las mismas capas en el mismo orden. */
-    public static function apply(array $before, array $after): array
+    /**
+     * Los dos documentos tienen las mismas capas en el mismo orden.
+     *
+     * @param  list<string>  $brand  colores del kit que se aplica
+     */
+    public static function apply(array $before, array $after, array $brand): array
     {
         foreach ($after['pages'] as $index => &$page) {
             $original = $before['pages'][$index];
-            $layers = self::repairedLayers(self::layers($original['elements'], $page['elements']), StudioPageSurface::of($original['background'], $page['background']));
+            $layers = self::repairedLayers(self::layers($original['elements'], $page['elements']), StudioPageSurface::of($original['background'], $page['background']), $brand);
             $page['elements'] = self::withLayers($page['elements'], $layers);
         }
         unset($page);
@@ -84,11 +88,11 @@ final class StudioContrastRepair
         return $elements;
     }
 
-    private static function repairedLayers(array $layers, StudioPageSurface $page): array
+    private static function repairedLayers(array $layers, StudioPageSurface $page, array $brand): array
     {
         $centers = array_map(fn (array $layer): array => StudioPageSurface::point($layer, 0.5, 0.5), $layers);
         foreach ($layers as $index => $layer) {
-            $layers[$index]['new'] = $layer['new'] = self::repairedLayer($layer, $page, $centers[$index], array_slice($centers, $index + 1));
+            $layers[$index]['new'] = $layer['new'] = self::repairedLayer($layer, $page, $brand, $centers[$index], array_slice($centers, $index + 1));
             $page->add($layer);
         }
 
@@ -96,10 +100,11 @@ final class StudioContrastRepair
     }
 
     /**
+     * @param  list<string>  $brand
      * @param  array{0: float, 1: float}  $center
      * @param  list<array{0: float, 1: float}>  $above  centros de las capas que tiene encima
      */
-    private static function repairedLayer(array $layer, StudioPageSurface $page, array $center, array $above): array
+    private static function repairedLayer(array $layer, StudioPageSurface $page, array $brand, array $center, array $above): array
     {
         ['old' => $original, 'new' => $element, 'opacity' => $opacity] = $layer;
         // Medir los colores de debajo es lo más caro: solo se hace cuando de verdad hacen falta.
@@ -116,7 +121,7 @@ final class StudioContrastRepair
             return self::keepColors($original, $element);
         }
 
-        return $page->onMedia($center) ? $element : self::repair($original, $element, $surface, $opacity);
+        return $page->onMedia($center) ? $element : self::repair($original, $element, $surface, $opacity, $brand);
     }
 
     /** Una figura translúcida sobre una foto o un vídeo se eligió para esa imagen y para el texto que lleva encima. */
@@ -173,6 +178,9 @@ final class StudioContrastRepair
 
                 continue;
             }
+            if ($style[$text] === $kept && self::unchanged($behind)) {
+                continue;
+            }
             $read = self::read($kept, $behind, StudioTemplatePalette::TEXT_LEGIBLE) ?: $behind;
             if (self::worst($style[$text], $read) < StudioTemplatePalette::TEXT_LEGIBLE) {
                 $style[$text] = self::worst($kept, $read) >= StudioTemplatePalette::TEXT_LEGIBLE ? $kept : self::shade($style[$text], $read, StudioTemplatePalette::TEXT_MINIMUM);
@@ -182,8 +190,11 @@ final class StudioContrastRepair
         return $style;
     }
 
-    /** @param callable(): list<array{0: string, 1: string}> $surface */
-    private static function repair(array $original, array $element, callable $surface, float $opacity): array
+    /**
+     * @param  callable(): list<array{0: string, 1: string}>  $surface
+     * @param  list<string>  $brand
+     */
+    private static function repair(array $original, array $element, callable $surface, float $opacity, array $brand): array
     {
         $text = $element['type'] === 'text';
         $fill = $element['fill'] ?? null;
@@ -200,25 +211,46 @@ final class StudioContrastRepair
             return $unmeasured;
         }
         $surface = $surface();
-        if ($sameBrand && array_all($surface, fn (array $pair): bool => $pair[0] === $pair[1])) {
+        if ($sameBrand && self::unchanged($surface)) {
             return self::worst($fill, $surface) >= $role['min'] ? $element : $unmeasured;
         }
         $legible = $text ? StudioTemplatePalette::TEXT_LEGIBLE : self::FIGURE_MINIMUM;
         $read = self::read($oldFill, $surface, $legible);
         if ($read === []) {
-            return $unmeasured;
+            if (! $text || ($fill === $oldFill && self::unchanged($surface))) {
+                return $unmeasured;
+            }
+            $read = $surface;
         }
-        $minimum = $adjusted ? $role['min'] : min($text ? StudioTemplatePalette::TEXT_MINIMUM : self::FIGURE_MINIMUM, ...array_map(fn (array $pair): float => StudioTemplatePalette::contrast($oldFill, $pair[0]), $read));
+        // Al texto que ya se leía mal se le pide que se lea; al resto, el contraste que tenía si no llegaba al mínimo.
+        $own = min(array_map(fn (array $pair): float => StudioTemplatePalette::contrast($oldFill, $pair[0]), $read));
+        $minimum = $adjusted ? $role['min'] : max($legible, min($text ? StudioTemplatePalette::TEXT_MINIMUM : self::FIGURE_MINIMUM, $own));
         if (self::worst($fill, $read) >= $minimum) {
             return $element;
         }
-        $shade = self::shade($fill, $read, $minimum);
+        $shade = ($text && $minimum <= $legible ? self::readable($brand, $fill, $read) : null) ?? self::shade($fill, $read, $minimum);
         if ($shade === $fill) {
             return $element;
         }
         [, $worst] = array_find($read, fn (array $pair): bool => self::worst($fill, [$pair]) < $minimum);
 
         return self::withFillRole(array_replace($element, ['fill' => $shade]), ['color' => $fill, 'on' => $worst, 'min' => $minimum, 'value' => $shade]);
+    }
+
+    /** El color de la marca que mejor se lee o, si no hay ninguno que se lea, blanco o negro. */
+    private static function readable(array $brand, string $fill, array $surface): ?string
+    {
+        foreach ([$brand, ['#000000', '#ffffff']] as $colors) {
+            $contrasts = [];
+            foreach ($colors as $color) {
+                $contrasts[StudioTemplatePalette::withOpacityOf($color, $fill)] = self::worst($color, $surface);
+            }
+            if ($contrasts !== [] && max($contrasts) >= StudioTemplatePalette::TEXT_LEGIBLE) {
+                return array_search(max($contrasts), $contrasts, true);
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -284,6 +316,12 @@ final class StudioContrastRepair
     private static function read(string $color, array $surface, float $legible): array
     {
         return array_values(array_filter($surface, fn (array $pair): bool => StudioTemplatePalette::contrast($color, $pair[0]) >= $legible));
+    }
+
+    /** @param list<array{0: string, 1: string}> $surface */
+    private static function unchanged(array $surface): bool
+    {
+        return array_all($surface, fn (array $pair): bool => $pair[0] === $pair[1]);
     }
 
     /** @param list<array{0: string, 1: string}> $surface */

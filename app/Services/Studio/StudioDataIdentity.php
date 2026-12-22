@@ -98,7 +98,7 @@ final class StudioDataIdentity
     }
 
     /**
-     * Indica si algún color que se distinguía de su relleno deja de hacerlo con los nuevos.
+     * Indica si algún color que se distinguía de su relleno deja de hacerlo con los nuevos, o si uno que ya se veía mal empeora.
      *
      * @param  list<string>  $before
      * @param  list<string>  $after
@@ -106,7 +106,7 @@ final class StudioDataIdentity
     private static function fades(array $before, array $after, string $oldFill, string $newFill, float $minimum): bool
     {
         return ! StudioTemplatePalette::isTransparent($oldFill) && ! StudioTemplatePalette::isTransparent($newFill)
-            && array_any($before, fn (string $color, int $index): bool => StudioTemplatePalette::contrast($color, $oldFill) >= $minimum && StudioTemplatePalette::contrast($after[$index], $newFill) < $minimum);
+            && array_any($before, fn (string $color, int $index): bool => StudioTemplatePalette::contrast($after[$index], $newFill) < min($minimum, StudioTemplatePalette::contrast($color, $oldFill)));
     }
 
     /** @param array<string, string> $style */

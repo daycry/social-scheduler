@@ -202,7 +202,7 @@ class StudioAutomation
             $result = $themed['document'];
             $keptFonts += $themed['kept_fonts'];
         }
-        $result = $this->replaceLogos($user, $brand, StudioContrastRepair::apply($document, $result), $reference['logos'] ?? [], $kit['logos'] ?? []);
+        $result = $this->replaceLogos($user, $brand, StudioContrastRepair::apply($document, $result, $kit['palette'] ?? []), $reference['logos'] ?? [], $kit['logos'] ?? []);
 
         return ['document' => $result, 'changed' => ! StudioDocument::equals($result, $document), 'kept_fonts' => $keptFonts];
     }

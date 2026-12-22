@@ -562,6 +562,50 @@ test('un texto atenuado a propósito no se corrige', function () {
     expect(safetyFills($result)['marca de agua'])->toBe('#ffe600');
 });
 
+test('un texto que ya se leía mal toma un color de la marca, o blanco o negro, si el kit lo deja ilegible', function (string $button, array $kit, string $expected) {
+    $document = safetyDocument('#ffffff', [
+        safetyLayer('titular', 'text', [80, 40, 800, 80], ['fill' => '#111111']),
+        safetyLayer('boton', 'rect', [80, 600, 300, 100], ['fill' => $button]),
+        safetyLayer('llamada', 'text', [90, 610, 280, 80], ['fill' => '#ffffff']),
+    ]);
+    $result = ($this->identity)($document, ['palette' => [$button, '#111111']], $kit);
+    $layer = $result['document']['pages'][0]['elements'][2];
+
+    expect($layer['fill'])->toBe($expected)
+        ->and($layer['theme']['fill']['color'])->toBe('#ffffff')
+        ->and(($this->identity)($result['document'], $kit, $kit)['changed'])->toBeFalse()
+        // Con la marca siguiente vuelve a mandar el color del diseño si se lee.
+        ->and(safetyFills(($this->identity)($result['document'], $kit, ['palette' => ['#1d4ed8', '#111111']])['document'])['llamada'])->toBe('#ffffff');
+})->with([
+    'celeste a amarillo' => ['#0ea5e9', ['palette' => ['#ffe600', '#111111']], '#111111'],
+    'naranja a crema' => ['#f97316', ['palette' => ['#fde68a', '#111111']], '#111111'],
+    'verde a rosa' => ['#10b981', ['palette' => ['#fbcfe8', '#1e1b4b']], '#1e1b4b'],
+    'sin un color de la marca que se lea' => ['#0ea5e9', ['palette' => ['#ffe600', '#fde68a']], '#000000'],
+]);
+
+test('un texto que se lee mal donde el kit no cambia nada se queda como está', function () {
+    $document = safetyDocument('#ffffff', [
+        safetyLayer('titular', 'text', [80, 40, 800, 80], ['fill' => '#2563eb']), safetyLayer('tenue', 'text', [80, 400, 800, 80], ['fill' => '#d1d5db']),
+        safetyLayer('tabla', 'table', [80, 600, 800, 200], ['table' => array_replace(LABELLED_TABLE, ['cellFill' => '#ffffff00', 'textColor' => '#d1d5db'])]),
+    ]);
+    $layers = ($this->identity)($document, WHITE_KIT, ['palette' => ['#ffffff', '#16a34a', '#111111']])['document']['pages'][0]['elements'];
+
+    expect($layers[1]['fill'])->toBe('#d1d5db')->and($layers[2]['table']['textColor'])->toBe('#d1d5db');
+});
+
+test('un texto de tabla o gráfico que ya se leía mal no empeora', function () {
+    $table = array_replace(LABELLED_TABLE, ['headerFill' => '#f97316']);
+    $chart = ['options' => ['kind' => 'column'], 'style' => ['background' => '#f97316', 'text_color' => '#ffffff', 'axis_color' => '#ffffff', 'grid_color' => '#ffffff']];
+    $layers = ($this->identity)(safetyDocument('#ffffff', [
+        safetyLayer('titular', 'text', [80, 40, 800, 80], ['fill' => '#111111']),
+        safetyLayer('tabla', 'table', [80, 300, 800, 200], ['table' => array_replace($table, ['headerColor' => '#fff7ed'])]),
+        safetyLayer('grafico', 'chart', [80, 600, 800, 200], ['chart' => $chart]),
+    ]), ['palette' => ['#f97316', '#111111']], ['palette' => ['#fde68a', '#111111']])['document']['pages'][0]['elements'];
+
+    expect(StudioTemplatePalette::contrast($layers[1]['table']['headerColor'], $layers[1]['table']['headerFill']))->toBeGreaterThan(2.6)
+        ->and(StudioTemplatePalette::contrast($layers[2]['chart']['style']['text_color'], $layers[2]['chart']['style']['background']))->toBeGreaterThan(2.7);
+});
+
 test('en una página transparente el contraste se mide sobre blanco', function () {
     $result = ($this->identity)(safetyDocument('#00000000', [
         safetyLayer('enlace', 'text', [0, 400, 800, 80], ['fill' => '#1d4ed8']), safetyLayer('titular', 'text', [0, 600, 800, 80], ['fill' => '#111111']),
@@ -720,14 +764,14 @@ function safetyReadings(array $document): array
     return $readings;
 }
 
-test('ningún texto que se leía deja de leerse ni cambia sobre una foto', function () {
+test('ningún texto deja de leerse, empeora ni cambia sobre una foto', function () {
     // Generador propio: ninguna otra llamada altera la serie.
     $random = new Randomizer(new Mt19937(20261222));
     $hex = fn (): string => sprintf('#%06x', $random->getInt(0, 0xFFFFFF));
     $of = fn (array $options): mixed => $options[$random->getInt(0, count($options) - 1)];
     $table = ['textColor' => '#111827', 'headerFill' => '#7c3aed', 'headerColor' => '#ffffff', 'cellFill' => '#ffffff', 'borderColor' => '#cbd5e1'];
     $grays = array_map(fn (int $level): string => sprintf('#%1$02x%1$02x%1$02x', $level), range(0, 255, 5));
-    $read = $photos = 0;
+    $read = $photos = $faint = 0;
     foreach (range(1, 1800) as $case) {
         $kit = fn (): array => ['palette' => [$of(['#ffffff', '#0b1120', '#fff7ed', $hex()]), $hex(), $of(['#111111', '#f8fafc', $hex()])]];
         $reference = $of([StudioService::SAMPLE_KIT, $kit(), $kit()]);
@@ -763,6 +807,13 @@ test('ningún texto que se leía deja de leerse ni cambia sobre una foto', funct
 
                 continue;
             }
+            $worst = fn (string $color, array $surfaces): float => min(array_map(fn (string $surface): float => StudioTemplatePalette::contrast($color, $surface), $surfaces));
+            if ($before !== [] && [$new, $now] !== [$old, $before] && array_all($before, fn (string $surface): bool => StudioTemplatePalette::contrast($old, $surface) < 3)) {
+                // Lo que ya se leía mal se corrige si hay con qué; el texto de una tabla, al menos, no empeora.
+                $best = max(array_map(fn (string $color): float => $worst($color, $now), [...$target['palette'], '#000000', '#ffffff']));
+                $faint++;
+                $best < 3 || $worst($new, $now) >= (str_contains($name, '.') ? $worst($old, $before) : 3) || $this->fail("$name se leía mal y sigue así: $new sobre ".implode(' ', $now).". $trace");
+            }
             // Sobre un degradado puede no existir un color que se lea en todas sus paradas.
             $needed = array_intersect_key($now, array_filter($before, fn (string $surface): bool => StudioTemplatePalette::contrast($old, $surface) >= 3));
             $possible = array_any($grays, fn (string $gray): bool => array_all($needed, fn (string $surface): bool => StudioTemplatePalette::contrast($gray, $surface) >= 3.5));
@@ -776,5 +827,5 @@ test('ningún texto que se leía deja de leerse ni cambia sobre una foto', funct
         }
     }
 
-    expect($read)->toBeGreaterThan(3500)->and($photos)->toBeGreaterThan(200);
+    expect($read)->toBeGreaterThan(3500)->and($photos)->toBeGreaterThan(200)->and($faint)->toBeGreaterThan(300);
 });

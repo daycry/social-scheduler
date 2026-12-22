@@ -512,6 +512,21 @@ paths:
       responses:
         '200': { description: Diseño restaurado, content: { application/json: { schema: { $ref: '#/components/schemas/Design' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
+  /designs/{design}/permanent:
+    parameters:
+      - $ref: '#/components/parameters/Design'
+    delete:
+      operationId: deleteStudioDesignForever
+      description: Requiere designs:write. Elimina para siempre un diseño propio de la papelera, con sus revisiones, comentarios, enlaces, accesos, miniatura y descargas, y cancela sus exportaciones en curso. Conserva los archivos de Recursos, las publicaciones y los lotes. No se puede deshacer.
+      responses:
+        '200':
+          description: Diseño eliminado
+          content:
+            application/json:
+              schema: { type: object, required: [deleted], properties: { deleted: { type: boolean, enum: [true] } } }
+        '403': { $ref: '#/components/responses/MissingAbility' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /brands/{brand}/design-folders:
     parameters:
       - $ref: '#/components/parameters/Brand'

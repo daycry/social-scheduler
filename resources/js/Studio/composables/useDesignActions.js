@@ -60,6 +60,20 @@ export function useDesignActions({ error, busy }) {
             router.reload({ only: ['designs'] });
         });
 
+    async function removeForever(design) {
+        if (busy.value) return;
+        const confirmed = await ask({
+            title: 'Eliminar para siempre',
+            message: `«${design.name}» se eliminará con su historial de versiones, comentarios, enlaces, accesos compartidos y descargas, y se cancelarán sus exportaciones en curso. Se conservan los archivos de Recursos, las publicaciones y los lotes creados con él. No se puede deshacer.`,
+            confirmLabel: 'Eliminar para siempre',
+        });
+        if (!confirmed) return;
+        await run(async () => {
+            await studioRequest('DELETE', route('studio.designs.force-destroy', design.id));
+            router.reload({ only: ['designs'] });
+        });
+    }
+
     const duplicate = (design) =>
         run(async () => {
             const result = await studioRequest('POST', route('studio.designs.duplicate', design.id), {
@@ -118,6 +132,7 @@ export function useDesignActions({ error, busy }) {
         archive,
         releaseTemplate,
         restore,
+        removeForever,
         duplicate,
         requestApproval,
         useTemplate,

@@ -102,6 +102,7 @@ Las respuestas de crear/leer/actualizar un diseño son el objeto de diseño en e
 | `POST /designs/{design}/variants` | `designs:write` | `201`, `{designs}` independientes, hasta doce en una transacción. |
 | `POST /designs/{design}/apply-kit` | `designs:write` | `200`, `{design}` con los estilos del kit actual. |
 | `POST /designs/{design}/restore` | `designs:write` | Restaura un diseño archivado. |
+| `DELETE /designs/{design}/permanent` | `designs:write` | `{deleted:true}`. Elimina para siempre un diseño de la papelera; `409` si no está en ella. |
 | `GET /brands/{brand}/brand-kit` | `designs:read` | Kit de esa marca. |
 | `PUT /brands/{brand}/brand-kit` | `designs:write` | Actualización parcial de los campos del kit. |
 | `GET /brands/{brand}/design-folders` | `designs:read` | Carpetas de esa marca. |
@@ -307,6 +308,8 @@ curl --fail -X POST "$BASE/api/v1/designs/$DESIGN_ID/restore" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
+`DELETE /api/v1/designs/{id}/permanent` elimina para siempre un diseño propio que ya está en la papelera, con sus revisiones, comentarios, enlaces, accesos, miniatura y descargas. Las exportaciones en curso se cancelan. Los archivos de Recursos, las publicaciones y los lotes se conservan. No se puede deshacer. En MCP es `manage_design` con `action: "delete_forever"` y `confirm: true`, que se envía solo tras la confirmación de una persona; sin él no se borra nada.
+
 Las carpetas están aisladas por marca y usuario. Crear una devuelve `{"folder":{...}}`; el listado devuelve `{"folders":[...]}`. Asigna su ID mediante `folder_id` al crear un diseño; actualizar un diseño ignora `folder_id` (guardar nunca cambia la carpeta) y para cambiarla se usa `PATCH /api/v1/designs/{id}/folder` con `folder_id` (o `null` para «Sin carpeta»). `PATCH /api/v1/design-folders/{id}` renombra. Eliminar una carpeta pasa sus diseños, activos y archivados, a «Sin carpeta» (la respuesta trae `designs_moved`), sin borrar documentos, revisiones o exportaciones; los números de revisión se conservan.
 
 ## Plantillas y automatización por marca
@@ -450,7 +453,7 @@ La siguiente llamada tiene la forma `{"jsonrpc":"2.0","id":2,"method":"tools/lis
 | `manage_design_export` | `export_id`, `action`: get (designs:read), cancel/retry (designs:write), post (designs:write y posts:write). Devuelve progreso/descarga o borrador; no publica. |
 | `manage_brand_kit` | Marca; `kit` omitido consulta y, si está presente, actualiza sus campos. Requiere `designs:write` en ambos casos; `get_design` permite leer el kit con `designs:read`. |
 | `attach_design_asset` | Marca y `media_id` propio listo. Registra el recurso y devuelve sus metadatos. `designs:write`. |
-| `manage_design` | `design_id` y una acción. `duplicate` crea una copia independiente. `archive` y `restore` conservan revisiones y exportaciones. `untemplate` hace que una plantilla vuelva a ser un diseño. `template`, `instantiate`, `resize`, `variants` y `apply-kit` requieren la revisión actual. `designs:write`. |
+| `manage_design` | `design_id` y una acción. `duplicate` crea una copia independiente. `archive` y `restore` conservan revisiones y exportaciones. `delete_forever` elimina para siempre un diseño de la papelera y exige `confirm: true`. `untemplate` hace que una plantilla vuelva a ser un diseño. `template`, `instantiate`, `resize`, `variants` y `apply-kit` requieren la revisión actual. `designs:write`. |
 | `batch_designs` | `action: slots\|preview\|create\|list\|get\|cancel\|retry`. Un diseño por fila de una tabla y, si se pide, un borrador por diseño. Las lecturas requieren `designs:read`; los cambios, `designs:write`, y también `posts:write` si hay borradores. Las cuentas y `preview` con `publication` requieren `brands:read`. Ver [Crear diseños en lote](#crear-diseños-en-lote). |
 | `manage_design_folder` | Marca y `action: list\|create\|rename\|move\|delete`; `name` obligatorio al crear y renombrar, `folder_id` al renombrar y eliminar, `design_id` (y `folder_id`, vacío = «Sin carpeta») al mover. `list` requiere `designs:read`; el resto, `designs:write`. Eliminar pasa los diseños a «Sin carpeta». |
 | `manage_studio_font` | Marca y acción. Para fuentes remotas, prefiere `import_url`. `list` y `get` requieren `designs:read`. Los cambios requieren `designs:write`. |

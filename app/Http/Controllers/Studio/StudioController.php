@@ -26,6 +26,7 @@ use App\Services\Studio\StudioAutomation;
 use App\Services\Studio\StudioAvControl;
 use App\Services\Studio\StudioBatchExport;
 use App\Services\Studio\StudioCollab;
+use App\Services\Studio\StudioDesignRemoval;
 use App\Services\Studio\StudioEditor;
 use App\Services\Studio\StudioExports;
 use App\Services\Studio\StudioFrames;
@@ -203,6 +204,13 @@ class StudioController extends Controller
 
         return $request->expectsJson() ? response()->json(['design' => $this->studio->present($request->user(), $restored)])
             : redirect()->route('studio.index', ['brand_id' => $design->brand?->uuid]);
+    }
+
+    public function forceDestroy(Request $request, Design $design, StudioDesignRemoval $removal): JsonResponse
+    {
+        $removal->forever($request->user(), $design);
+
+        return response()->json(['deleted' => true]);
     }
 
     public function releaseTemplate(Request $request, Design $design): JsonResponse

@@ -110,6 +110,11 @@ class StudioThumbnails
             DB::table('studio_designs')->where('id', $design->id)->update([
                 'thumbnail_path' => $path, 'thumbnail_revision' => $revision, 'thumbnail_font_catalog_version' => $catalogVersion,
             ]);
+            if (! DB::table('studio_designs')->where('id', $design->id)->exists()) {
+                $disk->delete($path); // el diseño se eliminó mientras se dibujaba
+
+                return;
+            }
             if ($previous !== null && $previous !== $path) {
                 $disk->delete($previous);
             }

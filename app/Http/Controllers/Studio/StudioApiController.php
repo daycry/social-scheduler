@@ -23,6 +23,7 @@ use App\Services\Studio\StudioAssets;
 use App\Services\Studio\StudioAutomation;
 use App\Services\Studio\StudioAvControl;
 use App\Services\Studio\StudioCollab;
+use App\Services\Studio\StudioDesignRemoval;
 use App\Services\Studio\StudioEditor;
 use App\Services\Studio\StudioExports;
 use App\Services\Studio\StudioFrames;
@@ -105,6 +106,13 @@ class StudioApiController extends Controller
     public function restore(Request $request, Design $design): JsonResponse
     {
         return response()->json($this->studio->present($request->user(), $this->studio->restore($request->user(), $design), true));
+    }
+
+    public function forceDestroy(Request $request, Design $design, StudioDesignRemoval $removal): JsonResponse
+    {
+        $removal->forever($request->user(), $design);
+
+        return response()->json(['deleted' => true]);
     }
 
     public function releaseTemplate(Request $request, Design $design): JsonResponse

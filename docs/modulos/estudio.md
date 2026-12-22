@@ -77,6 +77,16 @@ El listado muestra el total de diseños que coinciden con los filtros actuales. 
 
 Cada diseño del listado muestra su primera página reducida (480 px en el lado mayor, JPEG). `StudioThumbnails` la genera **bajo demanda**: al listar, un diseño sin miniatura vigente encola `RenderStudioThumbnail` en la cola `studio` (único por diseño, como mucho 12 por listado) y el listado enseña el hueco con el nombre hasta que está lista (cada fila trae `thumbnail_status`: `ready`, `pending`, `failed` u `off`, y solo se recarga unas pocas veces mientras haya alguna `pending`). La miniatura se **cachea por revisión** (`studio_designs.thumbnail_path` y `thumbnail_revision`) y editar la **invalida** sin renderizar nada: el autoguardado no espera a Chromium. Generarla no cambia `revision` ni `updated_at`, un render fallido (o un job que el worker mata por tiempo: `failed()`) aplaza esa revisión 10 minutos y la anterior se borra al regenerar. Al borrar la cuenta se borran del disco las miniaturas y las exportaciones renderizadas del usuario. Se sirve con una URL firmada temporal (`studio/thumbnails/{design}/{owner}`, misma política que las descargas). `STUDIO_THUMBNAILS=false` las desactiva (sin Chromium en el servidor) y la papelera no las genera. Requiere el worker de `studio` y Chromium (CS-M-08).
 
+## Papelera de diseños
+
+**Mover a papelera** conserva el diseño entero y se puede deshacer; los diseños no se borran solos con el tiempo. Desde **Papelera de diseños**, su propietario puede elegir **Eliminar para siempre**, que no se puede deshacer. Lo hace `StudioDesignRemoval` para la web, la API (`DELETE /designs/{design}/permanent`) y el MCP (`manage_design` con `delete_forever` y `confirm: true`).
+
+| Se elimina | Se conserva |
+|---|---|
+| Documento, revisiones, comentarios, enlaces, accesos compartidos, miniatura y descargas | Archivos de Recursos, publicaciones hechas con él, copias y lotes |
+
+Una exportación en curso se cancela y no deja archivos. Un PPTX, PDF, SVG o ZIP que solo existía como descarga se pierde. Un lote sigue con la copia del documento que guardó al crearse; si estaba exportando el diseño eliminado, esa fila falla con el motivo y al reintentarla se crea otro diseño.
+
 ## Carpetas (T-33)
 
 Cada marca tiene sus carpetas de diseños. En `/studio`, «Gestionar carpetas» (diálogo común del estudio, accesible con teclado) permite renombrarlas y borrarlas, y el menú de cada tarjeta ofrece «Mover a carpeta» (también «Sin carpeta»). Mover es organización, no contenido: no crea revisión y la carpeta solo cambia con su endpoint: **ningún guardado cambia la carpeta** (el editor ya no la envía y el servidor ignora `folder_id` al actualizar), así que guardar o exportar con el editor abierto no deshace un «Mover a carpeta» ni falla si la carpeta se borró. En el diálogo, Esc dentro del campo de renombrar cancela solo el renombrado, el foco va al campo al empezar y vuelve al botón al terminar. **Política al borrar:** los diseños de una carpeta borrada (activos, plantillas y archivados) no se borran ni piden destino: pasan a «Sin carpeta», y la confirmación dice cuántos. Solo el propietario administra carpetas; un recurso ajeno o de otra marca responde 404 o 422 igual que uno inexistente.

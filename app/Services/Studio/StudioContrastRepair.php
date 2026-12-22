@@ -8,26 +8,11 @@ namespace App\Services\Studio;
  */
 final class StudioContrastRepair
 {
-    private const TEXT_MINIMUM = 4.5;
-
     /** Como en `StudioTemplatePalette`: un color de marca claro sigue siendo el de la marca. */
     private const FIGURE_MINIMUM = 1.3;
 
-    /** Por debajo de este contraste el original ya se leía mal a propósito, por ejemplo una marca de agua. */
-    private const TEXT_LEGIBLE = 3.0;
-
-    /** Una capa más transparente es un adorno que no necesita contraste, y una foto así no llega a tapar lo que hay debajo. */
-    private const VISIBLE_OPACITY = 0.5;
-
-    /** Varios degradados translúcidos superpuestos multiplican los colores posibles. */
-    private const MAX_SURFACE = 32;
-
     /** Puntos de una figura, en fracciones de su ancho y su alto, donde se busca una foto debajo. */
     private const VEIL_SAMPLES = [0.1, 0.5, 0.9];
-
-    private const MEDIA = ['image', 'video'];
-
-    private const FIGURES = ['rect', 'ellipse', 'triangle', 'path'];
 
     /** Un papel de la plantilla con color propio vale siempre ese color; solo un ajuste tiene un valor distinto. */
     public static function repaired(array $role): bool
@@ -58,9 +43,7 @@ final class StudioContrastRepair
     {
         foreach ($after['pages'] as $index => &$page) {
             $original = $before['pages'][$index];
-            // Una página transparente se ve sobre blanco.
-            $background = self::painted($original['background'], $page['background'], [['#ffffff', '#ffffff']], 1);
-            $layers = self::repairedLayers(self::layers($original['elements'], $page['elements']), $background);
+            $layers = self::repairedLayers(self::layers($original['elements'], $page['elements']), StudioPageSurface::of($original['background'], $page['background']));
             $page['elements'] = self::withLayers($page['elements'], $layers);
         }
         unset($page);
@@ -72,17 +55,18 @@ final class StudioContrastRepair
      * Capas de una página de abajo arriba, sin grupos.
      *
      * @param  list<float>  $matrix  del sistema de las capas al de la página, como `DOMMatrix`: [a, b, c, d, e, f]
-     * @return list<array{old: array, new: array, matrix: list<float>, opacity: float}>
+     * @return list<array{old: array, new: array, matrix: list<float>, height: float, opacity: float}>
      */
     private static function layers(array $originals, array $elements, array $matrix = [1, 0, 0, 1, 0, 0], float $opacity = 1): array
     {
         $layers = [];
         foreach ($elements as $index => $element) {
-            $placed = self::placed($element, $matrix);
+            $height = $element['type'] === 'table' ? array_sum(StudioTableLayout::rowHeights($element['table'], $element['width'])) : $element['height'];
+            $placed = self::placed($element, $height, $matrix);
             $alpha = ($element['visible'] ?? true) ? $opacity * ($element['opacity'] ?? 1) : 0;
             array_push($layers, ...($element['type'] === 'group'
                 ? self::layers($originals[$index]['elements'], $element['elements'], $placed, $alpha)
-                : [['old' => $originals[$index], 'new' => $element, 'matrix' => $placed, 'opacity' => $alpha]]));
+                : [['old' => $originals[$index], 'new' => $element, 'matrix' => $placed, 'height' => $height, 'opacity' => $alpha]]));
         }
 
         return $layers;
@@ -100,52 +84,60 @@ final class StudioContrastRepair
         return $elements;
     }
 
-    /**
-     * Una superficie es la lista de colores que puede haber en un punto, cada uno con el que tenía antes: [antes, después]. Es null sobre una foto o un vídeo.
-     *
-     * @param  list<array{0: string, 1: string}>  $background
-     */
-    private static function repairedLayers(array $layers, array $background): array
+    private static function repairedLayers(array $layers, StudioPageSurface $page): array
     {
-        $centers = array_map(fn (array $layer): array => self::at($layer, 0.5, 0.5), $layers);
-        $media = array_any($layers, fn (array $layer): bool => in_array($layer['new']['type'], self::MEDIA, true));
-        foreach ($layers as $index => ['old' => $original, 'new' => $element, 'opacity' => $opacity]) {
-            $behind = fn (array $point): ?array => self::surface(array_slice($layers, 0, $index), $point, $background);
-            $surface = $behind($centers[$index]);
-            $layers[$index]['new'] = match (true) {
-                $element['type'] === 'table' => array_replace($element, ['table' => self::dataTexts($original['table'], $element['table'], ['headerColor' => 'headerFill', 'textColor' => 'cellFill'], $surface)]),
-                $element['type'] === 'chart' && isset($element['chart']['style']) => array_replace_recursive($element, ['chart' => ['style' => self::dataTexts($original['chart']['style'] ?? [], $element['chart']['style'], ['text_color' => 'background', 'axis_color' => 'background'], $surface)]]),
-                $element['type'] === 'text' && $surface === null, $media && self::veils($layers[$index], array_slice($centers, $index + 1), $behind) => self::keepColors($original, $element),
-                $surface !== null => self::repair($original, $element, $surface, $opacity),
-                default => $element,
-            };
+        $centers = array_map(fn (array $layer): array => StudioPageSurface::point($layer, 0.5, 0.5), $layers);
+        foreach ($layers as $index => $layer) {
+            $layers[$index]['new'] = $layer['new'] = self::repairedLayer($layer, $page, $centers[$index], array_slice($centers, $index + 1));
+            $page->add($layer);
         }
 
         return $layers;
     }
 
     /**
-     * Una figura translúcida sobre una foto o un vídeo se eligió para esa imagen y para el texto que lleva encima.
-     *
+     * @param  array{0: float, 1: float}  $center
      * @param  list<array{0: float, 1: float}>  $above  centros de las capas que tiene encima
      */
-    private static function veils(array $layer, array $above, callable $behind): bool
+    private static function repairedLayer(array $layer, StudioPageSurface $page, array $center, array $above): array
     {
-        if (! in_array($layer['new']['type'], self::FIGURES, true)) {
+        ['old' => $original, 'new' => $element, 'opacity' => $opacity] = $layer;
+        // Medir los colores de debajo es lo más caro: solo se hace cuando de verdad hacen falta.
+        $surface = fn (): ?array => $page->at($center);
+        if ($element['type'] === 'table') {
+            return array_replace($element, ['table' => self::dataTexts($original['table'], $element['table'], ['headerColor' => 'headerFill', 'textColor' => 'cellFill'], $surface)]);
+        }
+        if ($element['type'] === 'chart') {
+            return isset($element['chart']['style'])
+                ? array_replace_recursive($element, ['chart' => ['style' => self::dataTexts($original['chart']['style'] ?? [], $element['chart']['style'], ['text_color' => 'background', 'axis_color' => 'background'], $surface)]])
+                : $element;
+        }
+        if ($element['type'] === 'text' ? $page->onMedia($center) : self::veils($layer, $above, $page)) {
+            return self::keepColors($original, $element);
+        }
+
+        return $page->onMedia($center) ? $element : self::repair($original, $element, $surface, $opacity);
+    }
+
+    /** Una figura translúcida sobre una foto o un vídeo se eligió para esa imagen y para el texto que lleva encima. */
+    private static function veils(array $layer, array $above, StudioPageSurface $page): bool
+    {
+        if (! in_array($layer['new']['type'], StudioPageSurface::FIGURES, true)) {
             return false;
         }
-        $alphas = array_map(fn (string $color): float => self::alpha($color) * $layer['opacity'], self::colors($layer['old']['fill'] ?? ''));
+        $alphas = array_map(fn (string $color): float => StudioPageSurface::alpha($color) * $layer['opacity'], StudioPageSurface::colors($layer['old']['fill'] ?? ''));
         if (max($alphas) <= 0 || min($alphas) >= 1) {
             return false;
         }
-        $points = array_filter($above, fn (array $point): bool => self::contains($layer, $point));
         foreach (self::VEIL_SAMPLES as $x) {
             foreach (self::VEIL_SAMPLES as $y) {
-                $points[] = self::at($layer, $x, $y);
+                if ($page->onMedia(StudioPageSurface::point($layer, $x, $y))) {
+                    return true;
+                }
             }
         }
 
-        return array_any($points, fn (array $point): bool => $behind($point) === null);
+        return array_any($above, fn (array $point): bool => StudioPageSurface::contains($layer, $point) && $page->onMedia($point));
     }
 
     /** No se puede medir el contraste con una foto: lo que va encima conserva los colores con los que se diseñó. */
@@ -165,38 +157,38 @@ final class StudioContrastRepair
      * Los textos de tablas y gráficos con relleno translúcido se leen sobre la mezcla con lo que haya debajo.
      *
      * @param  array<string, string>  $texts  propiedad del texto => propiedad de su relleno
-     * @param  list<array{0: string, 1: string}>|null  $surface
+     * @param  callable(): ?list<array{0: string, 1: string}>  $surface
      */
-    private static function dataTexts(array $original, array $style, array $texts, ?array $surface): array
+    private static function dataTexts(array $original, array $style, array $texts, callable $surface): array
     {
         foreach ($texts as $text => $fill) {
-            if (! isset($style[$text], $style[$fill]) || self::alpha($style[$fill]) >= 1) {
+            if (! isset($style[$text], $style[$fill]) || StudioPageSurface::alpha($style[$fill]) >= 1) {
                 continue;
             }
             // El original de un gráfico puede no tener este color: vale el que lleva ahora.
             $kept = $original[$text] ?? $style[$text];
-            $behind = self::painted($original[$fill] ?? $style[$fill], $style[$fill], $surface, 1);
+            $behind = StudioPageSurface::painted($original[$fill] ?? $style[$fill], $style[$fill], $surface());
             if ($behind === null) {
                 $style[$text] = $kept;
 
                 continue;
             }
-            $read = self::read($kept, $behind, self::TEXT_LEGIBLE) ?: $behind;
-            if (self::worst($style[$text], $read) < self::TEXT_LEGIBLE) {
-                $style[$text] = self::worst($kept, $read) >= self::TEXT_LEGIBLE ? $kept : self::shade($style[$text], $read, self::TEXT_MINIMUM);
+            $read = self::read($kept, $behind, StudioTemplatePalette::TEXT_LEGIBLE) ?: $behind;
+            if (self::worst($style[$text], $read) < StudioTemplatePalette::TEXT_LEGIBLE) {
+                $style[$text] = self::worst($kept, $read) >= StudioTemplatePalette::TEXT_LEGIBLE ? $kept : self::shade($style[$text], $read, StudioTemplatePalette::TEXT_MINIMUM);
             }
         }
 
         return $style;
     }
 
-    /** @param list<array{0: string, 1: string}> $surface */
-    private static function repair(array $original, array $element, array $surface, float $opacity): array
+    /** @param callable(): list<array{0: string, 1: string}> $surface */
+    private static function repair(array $original, array $element, callable $surface, float $opacity): array
     {
         $text = $element['type'] === 'text';
         $fill = $element['fill'] ?? null;
         $oldFill = $original['fill'] ?? null;
-        if ((! $text && ! in_array($element['type'], self::FIGURES, true)) || ! is_string($fill) || ! is_string($oldFill) || StudioTemplateTheme::follows($element, 'fill')) {
+        if ((! $text && ! in_array($element['type'], StudioPageSurface::FIGURES, true)) || ! is_string($fill) || ! is_string($oldFill) || StudioTemplateTheme::follows($element, 'fill')) {
             return $element;
         }
         $role = $original['theme']['fill'] ?? [];
@@ -204,18 +196,19 @@ final class StudioContrastRepair
         $sameBrand = $adjusted && $fill === $role['color'];
         // Con el mismo color de marca, un ajuste que no se puede volver a medir sigue siendo el mejor que hay.
         $unmeasured = $sameBrand ? self::withFillRole(array_replace($element, ['fill' => $oldFill]), $role) : $element;
-        if (self::alpha($fill) < self::VISIBLE_OPACITY || $opacity < self::VISIBLE_OPACITY) {
+        if (StudioPageSurface::alpha($fill) < StudioPageSurface::VISIBLE_OPACITY || $opacity < StudioPageSurface::VISIBLE_OPACITY) {
             return $unmeasured;
         }
+        $surface = $surface();
         if ($sameBrand && array_all($surface, fn (array $pair): bool => $pair[0] === $pair[1])) {
             return self::worst($fill, $surface) >= $role['min'] ? $element : $unmeasured;
         }
-        $legible = $text ? self::TEXT_LEGIBLE : self::FIGURE_MINIMUM;
+        $legible = $text ? StudioTemplatePalette::TEXT_LEGIBLE : self::FIGURE_MINIMUM;
         $read = self::read($oldFill, $surface, $legible);
         if ($read === []) {
             return $unmeasured;
         }
-        $minimum = $adjusted ? $role['min'] : min($text ? self::TEXT_MINIMUM : self::FIGURE_MINIMUM, ...array_map(fn (array $pair): float => StudioTemplatePalette::contrast($oldFill, $pair[0]), $read));
+        $minimum = $adjusted ? $role['min'] : min($text ? StudioTemplatePalette::TEXT_MINIMUM : self::FIGURE_MINIMUM, ...array_map(fn (array $pair): float => StudioTemplatePalette::contrast($oldFill, $pair[0]), $read));
         if (self::worst($fill, $read) >= $minimum) {
             return $element;
         }
@@ -243,7 +236,7 @@ final class StudioContrastRepair
         }
 
         return array_find_key($contrasts, fn (float $contrast): bool => $contrast >= $minimum)
-            ?? array_find_key($contrasts, fn (float $contrast): bool => $contrast >= self::TEXT_LEGIBLE)
+            ?? array_find_key($contrasts, fn (float $contrast): bool => $contrast >= StudioTemplatePalette::TEXT_LEGIBLE)
             ?? ($contrasts[$fill] >= self::FIGURE_MINIMUM ? $fill : array_search(max($contrasts), $contrasts, true));
     }
 
@@ -255,73 +248,12 @@ final class StudioContrastRepair
     }
 
     /**
-     * Superficie que dejan unas capas en un punto de la página.
-     *
-     * @param  array{0: float, 1: float}  $point
-     * @param  list<array{0: string, 1: string}>|null  $surface  lo que hay debajo de todas ellas
-     * @return list<array{0: string, 1: string}>|null
-     */
-    private static function surface(array $layers, array $point, ?array $surface): ?array
-    {
-        foreach ($layers as $layer) {
-            ['old' => $original, 'new' => $element, 'opacity' => $opacity] = $layer;
-            $media = in_array($element['type'], self::MEDIA, true);
-            if ((! $media && ! in_array($element['type'], self::FIGURES, true)) || ! self::contains($layer, $point)) {
-                continue;
-            }
-            if (! $media) {
-                $surface = self::painted($original['fill'] ?? '', $element['fill'] ?? '', $surface, $opacity);
-            } elseif ($opacity >= self::VISIBLE_OPACITY) {
-                $surface = null;
-            }
-        }
-
-        return $surface;
-    }
-
-    /**
-     * Superficie que queda al pintar sobre otra. Lo translúcido se mezcla con lo que tiene debajo; sobre una foto no se puede medir,
-     * salvo que el tema le haya cambiado el color: entonces manda el velo.
-     *
-     * @param  list<array{0: string, 1: string}>|null  $surface
-     * @return list<array{0: string, 1: string}>|null
-     */
-    private static function painted(mixed $original, mixed $paint, ?array $surface, float $opacity): ?array
-    {
-        $stops = array_map(null, self::colors($original), self::colors($paint));
-        $solid = array_all($stops, fn (array $stop): bool => min(self::alpha($stop[0]), self::alpha($stop[1])) * $opacity >= 1);
-        if ($solid || ($surface === null && $original !== $paint)) {
-            return array_values(array_filter($stops, fn (array $stop): bool => self::alpha($stop[1]) * $opacity >= self::VISIBLE_OPACITY)) ?: $surface;
-        }
-        if ($surface === null) {
-            return null;
-        }
-        $mixed = [];
-        foreach ($surface as [$before, $after]) {
-            foreach ($stops as [$old, $new]) {
-                $pair = [self::over($old, $before, $opacity), self::over($new, $after, $opacity)];
-                $mixed[implode($pair)] = $pair;
-            }
-        }
-        $every = (int) ceil(count($mixed) / self::MAX_SURFACE);
-
-        return array_values(array_filter(array_values($mixed), fn (int $index): bool => $index % $every === 0, ARRAY_FILTER_USE_KEY));
-    }
-
-    private static function over(string $color, string $surface, float $opacity): string
-    {
-        $alpha = self::alpha($color) * $opacity;
-
-        return $alpha <= 0 ? $surface : StudioTemplatePalette::mix($surface, $color, $alpha);
-    }
-
-    /**
      * Sitúa una capa como el editor: mide desde su esquina, gira alrededor de ella y se voltea sobre su centro.
      *
      * @param  list<float>  $matrix  del sistema que la contiene
      * @return list<float>
      */
-    private static function placed(array $element, array $matrix): array
+    private static function placed(array $element, float $height, array $matrix): array
     {
         [$a, $b, $c, $d, $e, $f] = $matrix;
         [$x, $y] = [$element['x'], $element['y']];
@@ -336,43 +268,11 @@ final class StudioContrastRepair
             $right = [-$right[0], -$right[1]];
         }
         if ($element['flipY'] ?? false) {
-            $corner = [$corner[0] + $down[0] * $element['height'], $corner[1] + $down[1] * $element['height']];
+            $corner = [$corner[0] + $down[0] * $height, $corner[1] + $down[1] * $height];
             $down = [-$down[0], -$down[1]];
         }
 
         return [...$right, ...$down, ...$corner];
-    }
-
-    /** Punto de la página que ocupa una fracción del ancho y del alto de una capa. */
-    private static function at(array $layer, float $x, float $y): array
-    {
-        [$a, $b, $c, $d, $e, $f] = $layer['matrix'];
-        [$x, $y] = [$x * $layer['new']['width'], $y * $layer['new']['height']];
-
-        return [$a * $x + $c * $y + $e, $b * $x + $d * $y + $f];
-    }
-
-    /** @param array{0: float, 1: float} $point punto de la página */
-    private static function contains(array $layer, array $point): bool
-    {
-        [$a, $b, $c, $d, $e, $f] = $layer['matrix'];
-        [$x, $y] = [$point[0] - $e, $point[1] - $f];
-        $area = $a * $d - $b * $c;
-        [$x, $y] = [($d * $x - $c * $y) / $area, ($a * $y - $b * $x) / $area];
-
-        return $x >= 0 && $x <= $layer['new']['width'] && $y >= 0 && $y <= $layer['new']['height'];
-    }
-
-    /** @return list<string> */
-    private static function colors(mixed $paint): array
-    {
-        return is_array($paint) ? array_column($paint['stops'], 'color') : [$paint];
-    }
-
-    /** Un relleno vacío no pinta nada. */
-    private static function alpha(string $color): float
-    {
-        return $color === '' ? 0 : hexdec(substr(StudioTemplatePalette::key($color), 7, 2)) / 255;
     }
 
     /**

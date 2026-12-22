@@ -62,6 +62,14 @@ final class StudioTextFit
         return $lines;
     }
 
+    /** Líneas que ocupa un texto que puede partirse en cualquier letra, como el de una celda. */
+    public static function brokenLines(string $text, int|float $width, array $font, int|float $size): int
+    {
+        $widths = self::widths($font);
+
+        return array_sum(array_map(fn (string $paragraph): int => max(1, (int) ceil(self::advance($paragraph, $widths, 0) * $size / 1000 / $width)), explode("\n", $text)));
+    }
+
     private static function advance(string $word, array $widths, int|float $charSpacing): int|float
     {
         return array_sum(array_map(fn (string $char) => ($widths[$char] ?? self::estimate($char)) + $charSpacing, mb_str_split($word)));

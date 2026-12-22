@@ -8,11 +8,6 @@ namespace App\Services\Studio;
  */
 final class StudioDataIdentity
 {
-    private const TEXT_MINIMUM = 4.5;
-
-    /** Por debajo de este contraste, un texto elegido a mano ya no se lee. */
-    private const TEXT_LEGIBLE = 3.0;
-
     private const SERIES_MINIMUM = 1.3;
 
     /** Por debajo de este contraste, una serie elegida a mano se confunde con el fondo. */
@@ -21,13 +16,13 @@ final class StudioDataIdentity
     private const MAX_SERIES = 12;
 
     /** Colores con los que el editor crea una tabla. */
-    private const TABLE = ['textColor' => '#111827', 'headerFill' => '#7c3aed', 'headerColor' => '#ffffff', 'cellFill' => '#ffffff', 'borderColor' => '#cbd5e1'];
+    public const TABLE = ['textColor' => '#111827', 'headerFill' => '#7c3aed', 'headerColor' => '#ffffff', 'cellFill' => '#ffffff', 'borderColor' => '#cbd5e1'];
 
     /** Texto => relleno sobre el que se lee. */
     private const TABLE_TEXTS = ['textColor' => 'cellFill', 'headerColor' => 'headerFill'];
 
     /** Colores con los que el editor crea un gráfico. */
-    private const CHART = ['text_color' => '#111827', 'axis_color' => '#64748b', 'grid_color' => '#e2e8f0', 'background' => '#ffffff'];
+    public const CHART = ['text_color' => '#111827', 'axis_color' => '#64748b', 'grid_color' => '#e2e8f0', 'background' => '#ffffff'];
 
     private const CHART_TEXTS = ['text_color' => 'background', 'axis_color' => 'background'];
 
@@ -79,7 +74,7 @@ final class StudioDataIdentity
         $next = array_map($this->mapped(...), $chosen);
         $surfaces = $next + $assign($this, $style);
         foreach (array_intersect_key($texts, $chosen) as $text => $fill) {
-            if (self::fades([$style[$text]], [$next[$text]], $style[$fill], $surfaces[$fill], self::TEXT_LEGIBLE)) {
+            if (self::fades([$style[$text]], [$next[$text]], $style[$fill], $surfaces[$fill], StudioTemplatePalette::TEXT_LEGIBLE)) {
                 $kept[] = $fill;
             }
         }
@@ -139,7 +134,7 @@ final class StudioDataIdentity
 
         return [
             'text_color' => $text,
-            'axis_color' => StudioTemplatePalette::contrast($axis, $background) >= self::TEXT_LEGIBLE ? $axis : $text,
+            'axis_color' => StudioTemplatePalette::contrast($axis, $background) >= StudioTemplatePalette::TEXT_LEGIBLE ? $axis : $text,
             'grid_color' => StudioTemplatePalette::mix($background, $text, 0.12),
             'background' => $this->palette['paper'],
         ];
@@ -171,7 +166,7 @@ final class StudioDataIdentity
 
     private static function legible(string $text, string $surface): string
     {
-        return StudioTemplatePalette::contrast($text, $surface) >= self::TEXT_MINIMUM ? $text : StudioTemplatePalette::extreme($surface);
+        return StudioTemplatePalette::contrast($text, $surface) >= StudioTemplatePalette::TEXT_MINIMUM ? $text : StudioTemplatePalette::extreme($surface);
     }
 
     /**

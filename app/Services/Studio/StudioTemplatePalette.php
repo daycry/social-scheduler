@@ -5,6 +5,12 @@ namespace App\Services\Studio;
 /** Palette roles for the system catalog. The editor uses the same rules in palette.js. */
 final class StudioTemplatePalette
 {
+    /** Contraste que se pide al elegir el color de un texto. */
+    public const TEXT_MINIMUM = 4.5;
+
+    /** Por debajo de este contraste un texto ya no se lee. */
+    public const TEXT_LEGIBLE = 3.0;
+
     private const DARK_LUMINANCE = 0.1;
 
     /** Blanco y negro en la forma de `key`. */

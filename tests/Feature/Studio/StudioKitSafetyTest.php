@@ -584,6 +584,78 @@ test('un gráfico transparente se lee sobre lo que tiene debajo', function (arra
     'panel oscuro' => [safetyLayer('panel', 'rect', [0, 0, 1000, 500], ['fill' => '#1f2937'])], 'foto' => [safetyLayer('foto', 'image', [0, 0, 1000, 500])],
 ])->with(['sin fondo' => ['#00000000'], 'fondo translúcido' => ['#00000040']])->with([[['text_color' => '#ffffff', 'axis_color' => '#e5e7eb']]]);
 
+/** Tabla de 300 a 516: cabecera, una fila corta y otra de dos líneas. */
+const LABELLED_TABLE = ['rows' => [['Mes', 'Ventas'], ['Enero', '10'], ['Febrero, con la campaña de invierno y todas las tiendas', '12']], 'header' => true,
+    'textColor' => '#111827', 'headerFill' => '#7c3aed', 'headerColor' => '#ffffff', 'cellFill' => '#ffffff', 'borderColor' => '#cbd5e1'];
+
+test('un rótulo sobre una tabla o un gráfico se lee sobre sus colores nuevos', function (string $page, array $data, int $top, string $ink, array $reference, string $surface) {
+    $document = safetyDocument($page, [
+        safetyLayer('titular', 'text', [80, 40, 800, 80], ['fill' => StudioTemplatePalette::extreme($page)]),
+        safetyLayer('datos', isset($data['rows']) ? 'table' : 'chart', [80, 300, 900, 500], isset($data['rows']) ? ['table' => $data] : ['chart' => $data]),
+        safetyLayer('rotulo', 'text', [120, $top, 600, 30], ['fill' => $ink]),
+    ]);
+    foreach ([NAVY_KIT, WHITE_KIT, ['palette' => ['#16a34a']]] as $kit) {
+        $elements = ($this->identity)($document, $reference, $kit)['document']['pages'][0]['elements'];
+        expect(StudioTemplatePalette::contrast($elements[2]['fill'], data_get($elements[1], $surface)))->toBeGreaterThanOrEqual(4.5);
+    }
+})->with([
+    'celda de una página oscura' => ['#0b1120', LABELLED_TABLE, 370, '#111827', NAVY_KIT, 'table.cellFill'],
+    'cabecera' => ['#ffffff', LABELLED_TABLE, 312, '#ffffff', StudioService::SAMPLE_KIT, 'table.headerFill'],
+    'segunda línea de la última fila' => ['#0b1120', LABELLED_TABLE, 455, '#111827', NAVY_KIT, 'table.cellFill'],
+    'gráfico' => ['#0b1120', ['options' => ['kind' => 'column']], 500, '#111827', NAVY_KIT, 'chart.style.background'],
+    'gráfico oscuro a mano' => ['#ffffff', ['style' => ['background' => '#1f2937', 'text_color' => '#ffffff']], 500, '#ffffff', StudioService::SAMPLE_KIT, 'chart.style.background'],
+]);
+
+test('un rótulo por debajo de la última fila de una tabla se lee sobre la página', function () {
+    // La caja mide 500 de alto, pero la tabla se dibuja con el de sus filas.
+    $elements = ($this->identity)(safetyDocument('#0b1120', [
+        safetyLayer('tabla', 'table', [80, 300, 900, 500], ['table' => LABELLED_TABLE]), safetyLayer('rotulo', 'text', [120, 700, 600, 40], ['fill' => '#ffffff']),
+    ]), NAVY_KIT, WHITE_KIT)['document']['pages'][0];
+
+    expect(StudioTemplatePalette::contrast($elements['elements'][1]['fill'], $elements['background']))->toBeGreaterThanOrEqual(4.5);
+});
+
+test('sobre varios degradados superpuestos cuentan todos los colores del último', function () {
+    $glass = fn (string $id, float $opacity, array $colors): array => safetyLayer($id, 'rect', [0, 0, 1080, 600], ['opacity' => $opacity, 'fill' => ['type' => 'linear', 'angle' => 0,
+        'stops' => array_map(fn (string $color, int $index): array => ['offset' => $index / 3, 'color' => $color], $colors, array_keys($colors))]]);
+    $document = ($this->identity)(safetyDocument('#ffffff', [
+        $glass('primero', 0.5, ['#ff0000', '#00ff00', '#0000ff', '#ffffff']),
+        $glass('segundo', 0.5, ['#308000', '#803000', '#003080', '#aa00ff']),
+        $glass('tercero', 0.5, ['#112233', '#887766', '#55ff00', '#0055ff']),
+        $glass('ultimo', 0.9, ['#ffffff', '#f97316', '#fffff0', '#f0ffff']),
+        safetyLayer('texto', 'text', [100, 200, 800, 80], ['fill' => '#111111']),
+    ]), ['palette' => ['#f97316', '#111111']], ['palette' => ['#0b1120', '#111111']])['document'];
+
+    foreach (['#000000', '#888888'] as $under) {
+        expect(StudioTemplatePalette::contrast(safetyFills($document)['texto'], StudioTemplatePalette::mix($under, '#0b1120', 0.9)))->toBeGreaterThanOrEqual(3);
+    }
+});
+
+test('el coste de una página con velos no se dispara al superponer capas', function () {
+    // Con la medida completa en cada punto de cada velo, este diseño tardaba un minuto; ahora, menos de un segundo.
+    $random = new Randomizer(new Mt19937(3));
+    $hex = fn (): string => sprintf('#%06x', $random->getInt(0, 0xFFFFFF));
+    $document = safetyDocument('#ffffff', []);
+    foreach (range(0, 49) as $page) {
+        $layers = [safetyLayer("logo_$page", 'image', [960, 20, 100, 60])];
+        foreach (range(1, 99) as $index) {
+            $box = [$random->getInt(0, 700), $random->getInt(0, 700), $random->getInt(200, 600), $random->getInt(200, 600)];
+            $color = $hex();
+            $layers[] = $index % 4 === 0
+                ? safetyLayer("texto_{$page}_$index", 'text', $box, ['fill' => $color])
+                : safetyLayer("destello_{$page}_$index", 'ellipse', $box, ['fill' => ['type' => 'radial', 'stops' => [['offset' => 0, 'color' => $color.'80'], ['offset' => 1, 'color' => $color.'00']]]]);
+        }
+        $document['pages'][$page] = ['id' => "pagina_$page", 'elements' => $layers] + $document['pages'][0];
+    }
+    $start = hrtime(true);
+    ($this->identity)($document, WHITE_KIT, NAVY_KIT);
+
+    expect((hrtime(true) - $start) / 1e9)->toBeLessThan(15);
+});
+
+/** Alto de una fila de una línea con el cuerpo inicial del editor. */
+const TABLE_ROW = 54;
+
 /**
  * Pinta por su cuenta lo que hay bajo cada texto, con matrices afines y sin usar el código que se prueba.
  *
@@ -602,9 +674,13 @@ function safetyReadings(array $document): array
             $under === null => null,
             default => collect($under)->flatMap(fn (string $color) => $stops->map(fn (string $stop): string => StudioTemplatePalette::mix($color, $stop, $alpha($stop) * $opacity)))->all(),
         });
+    // La identidad también cambia un gráfico translúcido sobre una foto: ahí no hay ni foto a la vista ni un color que medir.
+    $data = fn (?array $under, string $fill, float $opacity): array => $paint($under, $fill, $opacity) ?? [];
     $flat = [];
     $flatten = function (array $elements, array $outer, float $opacity) use (&$flatten, &$flat, $times): void {
         foreach ($elements as $element) {
+            // Todas las tablas de estas pruebas tienen dos filas de una línea.
+            $element['height'] = $element['type'] === 'table' ? 2 * TABLE_ROW : $element['height'];
             ['width' => $w, 'height' => $h] = $element;
             $angle = deg2rad($element['rotation'] ?? 0);
             $matrix = $times($outer, [cos($angle), sin($angle), -sin($angle), cos($angle), $element['x'], $element['y']]);
@@ -627,7 +703,8 @@ function safetyReadings(array $document): array
             [$x, $y] = [($n[3] * $dx - $n[2] * $dy) / $det, ($n[0] * $dy - $n[1] * $dx) / $det];
             if ($x >= 0 && $x <= $layer['width'] && $y >= 0 && $y <= $layer['height']) {
                 $under = match ($layer['type']) {
-                    'image' => null, 'rect' => $paint($under, $layer['fill'], $opacity), default => $under,
+                    'image' => null, 'rect' => $paint($under, $layer['fill'], $opacity), 'chart' => $data($under, $layer['chart']['style']['background'], $opacity),
+                    'table' => $data($under, $layer['table'][$y <= TABLE_ROW ? 'headerFill' : 'cellFill'], $opacity), default => $under,
                 };
             }
         }
@@ -651,18 +728,19 @@ test('ningún texto que se leía deja de leerse ni cambia sobre una foto', funct
     $table = ['textColor' => '#111827', 'headerFill' => '#7c3aed', 'headerColor' => '#ffffff', 'cellFill' => '#ffffff', 'borderColor' => '#cbd5e1'];
     $grays = array_map(fn (int $level): string => sprintf('#%1$02x%1$02x%1$02x', $level), range(0, 255, 5));
     $read = $photos = 0;
-    foreach (range(1, 1500) as $case) {
+    foreach (range(1, 1800) as $case) {
         $kit = fn (): array => ['palette' => [$of(['#ffffff', '#0b1120', '#fff7ed', $hex()]), $hex(), $of(['#111111', '#f8fafc', $hex()])]];
         $reference = $of([StudioService::SAMPLE_KIT, $kit(), $kit()]);
         $color = fn (): string => $of([...$reference['palette'], '#ffffff', '#000000', '#111827', $hex()]);
         $id = 0;
         $layer = function (int $depth) use (&$layer, &$id, $random, $of, $color, $table): array {
-            $type = $of(['image', 'image', 'veil', 'veil', 'rect', 'text', 'text', 'text', 'table', ...($depth < 2 ? ['group', 'group'] : [])]);
+            $type = $of(['image', 'image', 'veil', 'veil', 'rect', 'text', 'text', 'text', 'table', 'chart', ...($depth < 2 ? ['group', 'group'] : [])]);
             $box = [$random->getInt(-100, 700), $random->getInt(-100, 700), $random->getInt(200, 900), $random->getInt(60, 700)];
             $extra = ['rotation' => $of([0, 0, 0, 90, 180, $random->getInt(-360, 360)]), 'scaleX' => $of([1, 1, 0.5, 1.7]), 'scaleY' => $of([1, 1, 0.6, 1.4]), 'flipX' => $of([false, false, true])] + match ($type) {
                 'group' => ['opacity' => $of([1, 1, 0.8]), 'elements' => array_map(fn (): array => $layer($depth + 1), range(1, $random->getInt(1, 4)))],
                 'veil' => $of([['fill' => $color(), 'opacity' => $random->getInt(1, 19) / 20], ['fill' => $color().sprintf('%02x', $random->getInt(1, 254))], ['fill' => safetyGradient($color().'00', $color().$of(['', 'cc']))]]),
                 'table' => ['table' => ['rows' => [['Mes', 'Ventas'], ['Enero', '10']], 'header' => true] + array_replace($table, $random->getInt(0, 1) ? [] : [$random->pickArrayKeys($table, 1)[0] => $color()], $random->getInt(0, 3) ? [] : ['cellFill' => $of(['#ffffff00', '#ffffff80'])])],
+                'chart' => ['chart' => ['options' => ['kind' => 'column'], 'style' => ['background' => $of(['#ffffff', $color()]), 'text_color' => '#111827', 'axis_color' => '#64748b', 'grid_color' => '#e2e8f0']]],
                 'image' => [],
                 default => ['fill' => $color()],
             };

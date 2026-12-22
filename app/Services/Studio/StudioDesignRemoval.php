@@ -12,8 +12,9 @@ use Throwable;
 
 /**
  * Elimina para siempre un diseño de la papelera. Con su fila caen por clave ajena las revisiones, los accesos, los enlaces, los
- * comentarios y las exportaciones, y sus invitados pierden también las copias que sacaron de él. Los archivos de Recursos y las publicaciones no dependen de él, y un lote trabaja con su propia
- * copia del documento: si estaba exportando este diseño, esa fila falla con su motivo y se puede reintentar.
+ * comentarios y las exportaciones, y sus invitados pierden también las copias que sacaron de él. Los archivos de Recursos y
+ * las publicaciones no dependen de él, y un lote trabaja con su propia copia del documento: si estaba exportando este diseño, esa
+ * fila falla con su motivo y se puede reintentar.
  */
 final class StudioDesignRemoval
 {

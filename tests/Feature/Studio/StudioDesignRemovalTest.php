@@ -264,7 +264,8 @@ test('una miniatura que el disco no deja borrar queda en el registro y la recoge
     $kept = app(StudioService::class)->create($this->user, $this->brand, ['name' => 'Otro', 'document' => $this->document]);
     $current = 'studio-thumbnails/'.$this->user->id.'/'.$kept->id.'-r2.jpg';
     $replaced = 'studio-thumbnails/'.$this->user->id.'/'.$kept->id.'-r1.jpg';
-    foreach ([$thumbnail, $current, $replaced] as $file) {
+    $unsaved = 'studio-thumbnails/'.$this->user->id.'/'.app(StudioService::class)->create($this->user, $this->brand, ['name' => 'Sin miniatura', 'document' => $this->document])->id.'-r1.jpg';
+    foreach ([$thumbnail, $current, $replaced, $unsaved] as $file) {
         $disk->put($file, 'jpg');
     }
     DB::table('studio_designs')->where('id', $this->design->id)->update(['thumbnail_path' => $thumbnail]);
@@ -279,10 +280,10 @@ test('una miniatura que el disco no deja borrar queda en el registro y la recoge
     $log->shouldHaveReceived('warning')->once()->with('studio.removal_files_left', ['design' => $this->design->id, 'paths' => [$thumbnail]]);
 
     $this->artisan('studio:prune-previews')->assertSuccessful();
-    $disk->assertExists([$thumbnail, $current, $replaced]); // puede ser de un trabajo que aún no ha guardado su ruta
+    $disk->assertExists([$thumbnail, $current, $replaced, $unsaved]); // puede ser de un trabajo que aún no ha guardado su ruta
     $this->travel(2)->hours();
     $this->artisan('studio:prune-previews')->assertSuccessful();
-    $disk->assertMissing([$thumbnail, $replaced])->assertExists($current);
+    $disk->assertMissing([$thumbnail, $replaced, $unsaved])->assertExists($current);
 });
 
 test('una miniatura que se estaba dibujando al eliminar el diseño no deja su archivo', function () {

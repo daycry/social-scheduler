@@ -27,11 +27,18 @@ class HandleInertiaRequests extends Middleware
     protected $rootView = 'app';
 
     /**
-     * Determine the current asset version.
+     * Versión de los assets y de las rutas volcadas en la página: al entrar o salir de la cuenta cambian las rutas, y la siguiente visita
+     * de Inertia recarga la página entera en lugar de seguir con las que tenía.
      */
-    public function version(Request $request): ?string
+    public function version(Request $request): string
     {
-        return parent::version($request);
+        return (self::routeGroup($request) ?? 'app').'-'.parent::version($request);
+    }
+
+    /** Grupo de `config/ziggy.php` que se vuelca en la página; null si van todas las de la aplicación. */
+    public static function routeGroup(Request $request): ?string
+    {
+        return $request->user() === null ? 'guest' : null;
     }
 
     /**

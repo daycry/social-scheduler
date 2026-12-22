@@ -79,6 +79,12 @@ Solo llaman a `fetch` por su cuenta las lecturas que no son de la API web: los f
 
 `uploadMedia()` centraliza la preparación de la subida, el envío local o al almacenamiento firmado y la confirmación. Admite progreso y cancelación. Las peticiones al almacenamiento firmado omiten la sesión de Laravel.
 
+## Rutas en el navegador
+
+`route()` solo conoce las rutas que `config/ziggy.php` deja escribir en la página. Las de la API, el MCP, las vueltas de otros servicios y las que el servidor entrega ya firmadas se quedan fuera. Sin sesión se vuelca el grupo `guest`: las de acceso, registro y revisión de un diseño por enlace. `ZiggyRoutesTest` recorre `resources/js` y falla si se usa un nombre que no se vuelca, o si el grupo `guest` no coincide con lo que usan sus páginas. Para que la prueba lo vea, un nombre variable se escribe con una plantilla (`` `studio.bulk.${action}` ``), nunca concatenado con `+`, y sus partes aparecen en el mismo fichero.
+
+Al entrar o salir de la cuenta cambian las rutas, así que también cambia la versión de Inertia y la siguiente visita recarga la página entera.
+
 ## Diálogos
 
 `DialogShell.vue` es la carcasa común de los diálogos: título, cierre y contenido desplazable con la cabecera siempre a la vista. Recibe `open` y `title`, que también da el nombre accesible, y emite `close`. `size` elige el ancho (`sm`, `md`, `lg`, `xl`, `full`), `side` lo convierte en un panel lateral, `eyebrow` añade una línea sobre el título y `focus-title` lleva el foco al título al abrir. El aspa se llama «Cerrar» y el título; `close-label` lo cambia y `:close-button="false"` la quita cuando el contenido ya ofrece «Cancelar». Las confirmaciones (`role="alertdialog"`) no llevan aspa: se cierran con sus propias respuestas.

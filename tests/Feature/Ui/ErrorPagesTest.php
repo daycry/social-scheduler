@@ -44,9 +44,10 @@ test('un enlace firmado caducado o manipulado lo dice y propone pedir otro', fun
 });
 
 test('una visita de Inertia recibe el código original y una página que no es de Inertia', function () {
-    $version = (string) app(HandleInertiaRequests::class)->version(request());
+    $user = User::factory()->create();
+    $version = app(HandleInertiaRequests::class)->version(request()->setUserResolver(fn () => $user));
 
-    $this->actingAs(User::factory()->create())->get('/_error/500', ['X-Inertia' => 'true', 'X-Inertia-Version' => $version])
+    $this->actingAs($user)->get('/_error/500', ['X-Inertia' => 'true', 'X-Inertia-Version' => $version])
         ->assertStatus(500)->assertHeaderMissing('X-Inertia');
 });
 

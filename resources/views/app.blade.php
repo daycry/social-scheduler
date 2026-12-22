@@ -33,7 +33,7 @@
         <link rel="manifest" href="/manifest.webmanifest">
 
         <!-- Scripts -->
-        @routes(nonce: Vite::cspNonce())
+        @routes(App\Http\Middleware\HandleInertiaRequests::routeGroup(request()), Vite::cspNonce())
         @vite(['resources/js/app.js', "resources/js/Pages/{$page['component']}.vue"])
         @inertiaHead
     </head>

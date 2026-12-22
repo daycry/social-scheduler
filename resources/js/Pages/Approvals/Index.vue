@@ -37,7 +37,7 @@ const decide = (action) => run(action, () => { message.value = ''; });
 const isDesign = (item) => item.kind === 'design';
 const keyFor = (item) => isDesign(item) ? 'design-' + item.id : String(item.id);
 const detail = (item) => route(isDesign(item) ? 'studio.designs.edit' : 'posts.edit', item.id);
-const action = (item, verb) => route('workflow.' + (isDesign(item) ? 'design-approval' : 'approval') + '.' + verb, item.id);
+const action = (item, verb) => route(isDesign(item) ? `workflow.design-approval.${verb}` : `workflow.approval.${verb}`, item.id);
 const labelFor = (item) => isDesign(item) ? 'el diseño' : 'la publicación';
 const decisionLabel = (item) => {
     if (isDesign(item)) return item.approval_status === 'aprobado' ? 'Aprobado' : 'Rechazado';

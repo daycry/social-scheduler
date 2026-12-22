@@ -6,13 +6,15 @@ import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { PDFDocument } from 'pdf-lib';
 import { chromium } from 'playwright';
+import { stageRenderResources } from './support/render-resources.mjs';
 import { blankDocument, newElement, duplicatePage } from '../../resources/js/Studio/document.js';
 
 const base = path.resolve('storage/app/private/studio-exports/1/1');
 async function render(document, format, pageIds, assets = [], fonts = [], options = {}) {
     const directory = path.join(base, crypto.randomUUID());
     assert.ok(directory.startsWith(`${base}${path.sep}`));
-    const input = { document, format, pageIds, assets, fonts, ...options };
+    const input = { document, format, pageIds, assets: await stageRenderResources(directory, 'asset', assets),
+        fonts: await stageRenderResources(directory, 'font', fonts), ...options };
     let stdout = '', stderr = '';
     const child = spawn(process.execPath, ['scripts/studio/render.mjs', directory], { cwd: process.cwd(), stdio: ['pipe', 'pipe', 'pipe'] });
     child.stdout.on('data', value => { stdout += value; });
@@ -61,7 +63,7 @@ test('server render can load a registered private image without a cookie or exte
     document.pages[0].background = '#0000ff';
     document.pages[0].elements.push(newElement('image', { asset_id: '01938900-0000-7000-8000-000000000042', x: 10, y: 10, width: 1, height: 1, scaleX: 100, scaleY: 100 }));
     const files = await render(document, 'png', [document.pages[0].id], [{ id: '01938900-0000-7000-8000-000000000042', kind: 'image', mime: 'image/png', width: 1, height: 1,
-        preview_url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/nDkAAAAASUVORK5CYII=' }]);
+        data: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/nDkAAAAASUVORK5CYII=', 'base64') }]);
     assert.equal(files.length, 1);
     assert.equal(files[0].bytes.readUInt32BE(16), 120);
     const browser = await chromium.launch({ headless: true });
@@ -104,7 +106,7 @@ test('isolated server renderer honors page frame times and does not load inactiv
 
 test('isolated server browser renders packaged private WOFF2 and embeds its exact bytes in portable SVG', { timeout: 120000 }, async () => {
     const bytes = await fs.readFile('tests/Fixtures/fonts/SpaceGrotesk-Variable.woff2');
-    const font = { id: '01938900-0000-7000-8000-000000000017', brand_id: '01938900-0000-7000-8000-000000000001', name: 'Space Grotesk', family: 'Space Grotesk', weight: 400, style: 'normal', format: 'woff2', mime: 'font/woff2', size: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex'), status: 'ready', file_url: `data:font/woff2;base64,${bytes.toString('base64')}` };
+    const font = { id: '01938900-0000-7000-8000-000000000017', brand_id: '01938900-0000-7000-8000-000000000001', name: 'Space Grotesk', family: 'Space Grotesk', weight: 400, style: 'normal', format: 'woff2', mime: 'font/woff2', size: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex'), status: 'ready', data: bytes, file_url: `data:font/woff2;base64,${bytes.toString('base64')}` };
     const document = blankDocument(400, 160);
     document.pages[0].elements = [newElement('text', { x: 10, y: 10, width: 380, height: 120, text: 'Marca 123 MmW', fontFamily: 'Arial', fontSize: 48, fill: '#111111' })];
     const [fallback] = await render(document, 'png', [document.pages[0].id]);
@@ -124,7 +126,7 @@ test('isolated server renderer uses both private family weights in PNG and SVG',
         const bytes = await fs.readFile(`tests/Fixtures/fonts/SpaceGrotesk-${nativeWeight}.woff2`);
         return { id: `01938900-0000-7000-8000-${String(index + 17).padStart(12, '0')}`, family: 'Atlas', weight, style: 'normal',
             format: 'woff2', mime: 'font/woff2', size: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex'),
-            status: 'ready', file_url: `data:font/woff2;base64,${bytes.toString('base64')}` };
+            status: 'ready', data: bytes, file_url: `data:font/woff2;base64,${bytes.toString('base64')}` };
     }));
     assert.notEqual(fonts[0].sha256, fonts[1].sha256);
     const document = blankDocument(400, 100);

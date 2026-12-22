@@ -187,6 +187,7 @@ test('renderer packages only referenced private fonts with verified bytes and no
     $packet = null;
     Process::fake(function ($process) use (&$packet) {
         $packet = json_decode($process->input, true);
+        $packet['bytes'] = file_get_contents($process->command[2].'/'.$packet['fonts'][0]['file']);
         file_put_contents($process->command[2].DIRECTORY_SEPARATOR.'page-001.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>');
 
         return Process::result(output: '{"files":[{"name":"page-001.svg","mime":"image/svg+xml"}]}');
@@ -194,8 +195,10 @@ test('renderer packages only referenced private fonts with verified bytes and no
     app(StudioRenderer::class)->render($export->id);
     expect($export->refresh()->status)->toBe('ready', $export->error ?? '')
         ->and($packet['fonts'] ?? [])->toHaveCount(1)
-        ->and($packet['fonts'][0]['file_url'])->toBe('data:font/woff2;base64,'.base64_encode($bytes))
-        ->and($packet['fonts'][0])->not->toHaveKey('path')->not->toHaveKey('disk');
+        ->and($packet['bytes'])->toBe($bytes)
+        ->and($packet['fonts'][0]['bytes'])->toBe(strlen($bytes))
+        ->and(array_map('basename', Storage::disk('local')->directories(dirname($export->path))))->toBe([])
+        ->and($packet['fonts'][0])->not->toHaveKeys(['path', 'disk', 'file_url']);
     Storage::disk('local')->put($font->path, str_repeat('x', strlen($bytes)));
     $failed = app(StudioRenderer::class)->export($this->user, $design, ['revision' => 1, 'format' => 'svg', 'pages' => ['page_one']]);
     app(StudioRenderer::class)->render($failed->id);

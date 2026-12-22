@@ -18,52 +18,57 @@ export async function prepareStudioRenderInput(input, directory, fileSystem = fs
         throw new Error('Directorio de render no válido.');
     const resources = new Map();
     let resourceBytes = 0;
-    input.assets = (input.assets ?? []).map((asset) => {
-        const id = asset.id;
-        const match = /^data:(image\/(?:png|jpeg|webp)|video\/(?:mp4|quicktime));base64,([A-Za-z0-9+/]*={0,2})$/.exec(
-            asset.preview_url ?? '',
-        );
+    // Los bytes de recursos y fuentes llegan como copias en la carpeta del trabajo, nunca en el JSON de entrada.
+    const readResource = async (kind, { id, file, bytes }) => {
         if (
             !isPublicId(id) ||
-            !match ||
-            asset.mime !== match[1] ||
-            resources.has(`${origin}/assets/${id}`)
+            file !== `resources/${kind}-${id}` ||
+            !Number.isSafeInteger(bytes) ||
+            bytes < 1 ||
+            resources.has(`${origin}/${kind}s/${id}`)
         )
             throw new Error('Recurso de render no válido.');
-        const body = Buffer.from(match[2], 'base64');
-        resourceBytes += body.length;
-        if (!body.length || resourceBytes > 64_000_000) throw new Error('Los recursos superan el tamaño permitido.');
-        const url = `${origin}/assets/${id}`;
-        resources.set(url, { body, mime: match[1] });
-        return { ...asset, studio_url: url, preview_url: url };
-    });
-    input.fonts = (input.fonts ?? []).map((font) => {
-        const id = font.id;
-        const match = /^data:font\/woff2;base64,([A-Za-z0-9+/]*={0,2})$/.exec(font.file_url ?? '');
+        resourceBytes += bytes;
+        if (resourceBytes > 64_000_000) throw new Error('Los recursos y fuentes superan el tamaño permitido.');
+        const filename = path.join(output, file);
+        const stat = await fileSystem.lstat(filename);
         if (
-            !isPublicId(id) ||
-            !match ||
-            font.mime !== 'font/woff2' ||
-            font.format !== 'woff2' ||
-            resources.has(`${origin}/fonts/${id}`)
+            stat.isSymbolicLink() ||
+            !stat.isFile() ||
+            stat.size !== bytes ||
+            (await fileSystem.realpath(filename)) !== path.join(await fileSystem.realpath(output), file)
         )
+            throw new Error('Archivo de recurso no válido.');
+        const body = await fileSystem.readFile(filename);
+        if (body.length !== bytes) throw new Error('Archivo de recurso incompleto.');
+        return body;
+    };
+    const assets = [];
+    for (const { file, bytes, ...asset } of input.assets ?? []) {
+        if (!/^(?:image\/(?:png|jpeg|webp)|video\/(?:mp4|quicktime))$/.test(asset.mime ?? ''))
+            throw new Error('Recurso de render no válido.');
+        const body = await readResource('asset', { id: asset.id, file, bytes });
+        const url = `${origin}/assets/${asset.id}`;
+        resources.set(url, { body, mime: asset.mime });
+        assets.push({ ...asset, studio_url: url, preview_url: url });
+    }
+    input.assets = assets;
+    const fonts = [];
+    for (const { file, bytes, ...font } of input.fonts ?? []) {
+        if (font.mime !== 'font/woff2' || font.format !== 'woff2' || bytes !== font.size || bytes > 8 * 1024 * 1024)
             throw new Error('Fuente de render no válida.');
-        const body = Buffer.from(match[1], 'base64');
+        const body = await readResource('font', { id: font.id, file, bytes });
         if (
-            body.toString('base64') !== match[1] ||
             body.subarray(0, 4).toString() !== 'wOF2' ||
-            body.length !== font.size ||
-            body.length > 8 * 1024 * 1024 ||
             !/^[a-f0-9]{64}$/i.test(font.sha256 ?? '') ||
             createHash('sha256').update(body).digest('hex') !== font.sha256.toLowerCase()
         )
             throw new Error('El hash o los bytes de la fuente no son válidos.');
-        resourceBytes += body.length;
-        if (resourceBytes > 64_000_000) throw new Error('Los recursos y fuentes superan el tamaño permitido.');
-        const url = `${origin}/fonts/${id}`;
+        const url = `${origin}/fonts/${font.id}`;
         resources.set(url, { body, mime: 'font/woff2' });
-        return { ...font, file_url: url };
-    });
+        fonts.push({ ...font, file_url: url });
+    }
+    input.fonts = fonts;
     // Dataset bytes have a separate budget and never travel in stdin or page script text.
     const chartFiles = input.chartFiles ?? [];
     if (!Array.isArray(chartFiles) || chartFiles.length > 32) throw new Error('Lista de datos no válida.');

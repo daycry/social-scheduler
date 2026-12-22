@@ -200,13 +200,16 @@ class StudioRenderer
     private function execute(User $user, Brand $brand, array $document, array $pageIds, array $times, string $format, array $options, string $directory): array
     {
         $disk = Storage::disk('local');
-        ['assets' => $assets, 'fonts' => $fonts, 'chartFiles' => $chartFiles] = $this->resources->prepare($user, $brand, $document, $pageIds, $times, $directory);
-        $disk->makeDirectory($directory);
-        $input = ['document' => $document, 'assets' => $assets, 'fonts' => $fonts, 'brandId' => $brand->uuid, 'chartFiles' => $chartFiles,
-            'format' => $format, 'pageIds' => $pageIds] + $options;
-        $result = Process::path(base_path())->timeout(100)->input(json_encode($input, JSON_THROW_ON_ERROR))->run([
-            config('studio.node', 'node'), base_path('scripts/studio/render.mjs'), $disk->path($directory),
-        ]);
+        try {
+            $resources = $this->resources->prepare($user, $brand, $document, $pageIds, $times, $directory);
+            $disk->makeDirectory($directory);
+            $input = ['document' => $document, 'brandId' => $brand->uuid, 'format' => $format, 'pageIds' => $pageIds] + $resources + $options;
+            $result = Process::path(base_path())->timeout(100)->input(json_encode($input, JSON_THROW_ON_ERROR))->run([
+                config('studio.node', 'node'), base_path('scripts/studio/render.mjs'), $disk->path($directory),
+            ]);
+        } finally {
+            $disk->deleteDirectory($directory.'/'.StudioRenderResources::FOLDER);
+        }
         if (! $result->successful()) {
             // El detalle (rutas, versiones de Playwright/Chromium) va solo al log del servidor; al usuario, el mensaje genérico.
             Log::warning('studio.render_failed', ['brand' => (int) $brand->id, 'exit_code' => $result->exitCode(),

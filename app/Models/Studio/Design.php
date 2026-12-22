@@ -21,6 +21,14 @@ class Design extends Model
 
     protected $table = 'studio_designs';
 
+    /** Todas las columnas salvo `document`, que puede ocupar megas y no hace falta para comprobar permisos o revisiones. */
+    private const COLUMNS_WITHOUT_DOCUMENT = [
+        'id', 'uuid', 'user_id', 'brand_id', 'folder_id', 'name', 'width', 'height', 'page_count', 'revision', 'is_template', 'kit_reference',
+        'approval_status', 'approval_revision', 'approval_signature', 'approval_comment', 'approval_requested_at', 'approval_decided_at', 'approval_decided_by',
+        'copied_from_id', 'copied_by_id', 'thumbnail_path', 'thumbnail_revision', 'thumbnail_font_catalog_version',
+        'created_at', 'updated_at', 'deleted_at',
+    ];
+
     protected $guarded = ['id'];
 
     protected $hidden = [
@@ -66,17 +74,26 @@ class Design extends Model
             ->whereColumn('brand_collaborators.owner_id', 'studio_designs.user_id');
     }
 
+    public function scopeWithoutDocument(Builder $query): Builder
+    {
+        return $query->select($this->qualifyColumns(self::COLUMNS_WITHOUT_DOCUMENT));
+    }
+
+    /** Los diseños propios, los compartidos directamente y los de marcas que el usuario aprueba. */
+    public function scopeVisibleTo(Builder $query, int $userId): Builder
+    {
+        return $query->withoutGlobalScope(UserScope::class)
+            ->where(fn (Builder $scope) => $scope->where($this->qualifyColumn('user_id'), $userId)
+                ->orWhereIn($this->qualifyColumn('id'), DesignShare::query()->inForceFor($userId)->select('design_id'))
+                ->orWhereExists(self::brandApproverGrant($userId)->selectRaw('1')));
+    }
+
     /**
-     * El binding ve los diseños propios, los compartidos directamente y los de marcas que el usuario aprueba; quien no tiene acceso sigue
-     * recibiendo 404. Las operaciones solo del propietario lo vuelven a comprobar en el servicio (`owned`).
+     * El binding responde 404 a quien no puede ver el diseño. Las operaciones solo del propietario lo vuelven a comprobar en el
+     * servicio (`owned`).
      */
     public function resolveRouteBindingQuery($query, $value, $field = null)
     {
-        $userId = Auth::id();
-
-        return parent::resolveRouteBindingQuery($query->withoutGlobalScope(UserScope::class), $value, $field)
-            ->where(fn (Builder $scope) => $scope->where($this->qualifyColumn('user_id'), $userId)
-                ->orWhereIn($this->qualifyColumn('id'), DesignShare::query()->inForceFor((int) $userId)->select('design_id'))
-                ->orWhereExists(self::brandApproverGrant((int) $userId)->selectRaw('1')));
+        return parent::resolveRouteBindingQuery($query, $value, $field)->visibleTo((int) Auth::id());
     }
 }

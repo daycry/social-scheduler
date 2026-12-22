@@ -175,11 +175,12 @@ class StudioController extends Controller
         return $this->shared->font($owner, $design, $role, $font);
     }
 
-    public function update(UpdateDesignRequest $request, Design $design): JsonResponse|RedirectResponse
+    public function update(UpdateDesignRequest $request, string $design): JsonResponse|RedirectResponse
     {
+        $design = Design::query()->visibleTo($request->user()->id)->withoutDocument()->where('uuid', $design)->firstOrFail();
         $design = $this->studio->update($request->user(), $design, $request->except('folder_id'));
 
-        return $request->expectsJson() ? response()->json(['design' => $this->studio->present($request->user(), $design)])
+        return $request->expectsJson() ? response()->json(['design' => $this->studio->saved($design)])
             : redirect()->route('studio.designs.edit', $design)->with('success', 'Diseño guardado.');
     }
 

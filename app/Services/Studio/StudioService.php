@@ -129,7 +129,6 @@ class StudioService
     {
         $actor = $user;
         $user = $this->collab->authorize($actor, $design, 'edit');
-        $current = $this->owned($user, $design);
         $data = $this->input($data, true);
         // Guardar nunca cambia la carpeta (T-33): se mueve solo con su endpoint (`moveDesign`). Asi un guardado del editor con la carpeta con la
         // que se abrio no deshace un «Mover a carpeta» hecho despues, ni falla (ni bloquea el guardado o la exportacion) con una carpeta ya borrada.
@@ -137,15 +136,15 @@ class StudioService
         if ($actor->id !== $user->id) {
             unset($data['is_template']); // la condición de plantilla es decisión del propietario: un editor invitado no la cambia
         }
-        $brand = Brand::ownedBy($user->id)->findOrFail($current->brand_id);
         // Autoguardado del editor: llega con `kit_revision` en cada PATCH, asi que ese campo no impide fundirlo (A-07).
         $autosave = ($data['autosave'] ?? false) === true && $kitReference === null;
 
-        return DB::transaction(function () use ($user, $actor, $current, $data, $brand, $kitReference, $autosave): Design {
-            $locked = Design::ownedBy($user->id)->lockForUpdate()->findOrFail($current->id);
+        return DB::transaction(function () use ($user, $actor, $design, $data, $kitReference, $autosave): Design {
+            $locked = Design::ownedBy($user->id)->withoutDocument()->lockForUpdate()->findOrFail($design->id);
+            $brand = Brand::ownedBy($user->id)->findOrFail($locked->brand_id);
             if ($locked->revision !== (int) $data['revision']) {
-                $last = DesignRevision::withoutUserScope()->where('design_id', $locked->id)->where('revision', $locked->revision)->first();
-                $by = $last?->author_id !== null ? User::query()->whereKey($last->author_id)->value('name') : null;
+                $authorId = DesignRevision::withoutUserScope()->where('design_id', $locked->id)->where('revision', $locked->revision)->value('author_id');
+                $by = $authorId !== null ? User::query()->whereKey($authorId)->value('name') : null;
                 throw new StudioDesignConflict($locked->revision, $by);
             }
             $document = $this->documents->validate($user, $brand, $data['document']);
@@ -153,7 +152,7 @@ class StudioService
                 $locked->kit_reference = self::reference($kitReference);
             } elseif (isset($data['kit_revision'])) {
                 $snapshot = DesignRevision::ownedBy($user->id)
-                    ->where('design_id', $locked->id)->where('revision', $data['kit_revision'])->first();
+                    ->where('design_id', $locked->id)->where('revision', $data['kit_revision'])->first(['id', 'kit_reference']);
                 if ($snapshot !== null) {
                     $locked->kit_reference = self::reference($snapshot->kit_reference);
                 } elseif (! $autosave) {
@@ -260,6 +259,15 @@ class StudioService
         }
 
         return $data + ['role' => $role, 'template_fields' => StudioTemplateFields::names($current->document), 'unrecognized_fields' => StudioTemplateFields::unrecognized($current->document), 'fonts' => $this->fonts->neededFor($user, Brand::withoutUserScope()->findOrFail($current->brand_id), $current->document, $api)];
+    }
+
+    /** Lo que el editor necesita tras guardar: ya tiene el documento, así que no se vuelve a leer ni a enviar. */
+    public function saved(Design $design): array
+    {
+        $document = $design->document;
+
+        return ['id' => $design->uuid, 'name' => $design->name, 'revision' => $design->revision, 'is_template' => $design->is_template, 'updated_at' => $design->updated_at,
+            'template_fields' => StudioTemplateFields::names($document), 'unrecognized_fields' => StudioTemplateFields::unrecognized($document)];
     }
 
     /** Preserve legacy meaning without recapturing a newer brand kit or serializing an empty list. */
@@ -509,16 +517,20 @@ class StudioService
         $replace = null;
         $interval = (int) config('studio.revisions.min_interval_seconds', 300);
         if ($autosave && $interval > 0) {
-            $previous = DesignRevision::withoutUserScope()->where('design_id', $design->id)->where('revision', '<', $design->revision)->whereNull('superseded_at')->orderByDesc('revision')->first();
+            $previous = DesignRevision::withoutUserScope()->where('design_id', $design->id)->where('revision', '<', $design->revision)->whereNull('superseded_at')->orderByDesc('revision')
+                ->first(['id', 'revision', 'author_id', 'autosave', 'created_at']);
             if ($previous !== null && $previous->autosave && $previous->revision > 1 && (int) $previous->author_id === (int) $author
                 && $previous->created_at !== null && $previous->created_at->gt(now()->subSeconds($interval))
                 && $previous->revision !== $kitRevision && ! $previous->pinnedByExport()) {
                 $replace = $previous;
             }
         }
-        $revision = DesignRevision::create(['user_id' => $design->user_id, 'author_id' => $author, 'design_id' => $design->id, 'revision' => $design->revision, 'name' => $design->name,
-            'document' => $design->document, 'kit_reference' => $design->kit_reference]
+        $revision = (new DesignRevision)->fill(['user_id' => $design->user_id, 'author_id' => $author, 'design_id' => $design->id, 'revision' => $design->revision,
+            'name' => $design->name, 'kit_reference' => $design->kit_reference]
             + ($autosave ? ['autosave' => true] : []) + ($replace !== null ? ['created_at' => $replace->created_at] : []));
+        // El documento ya está en la fila del diseño: la base de datos lo copia, sin enviarlo ni analizarlo otra vez.
+        $revision->setRawAttributes($revision->getAttributes() + ['document' => DB::raw('(select document from studio_designs where id = '.(int) $design->id.')')]);
+        $revision->save();
         app(DesignResourceIndex::class)->addRevision($revision->id, $mediaIds);
         if ($replace !== null) {
             $replace->forceFill(['superseded_at' => now()])->save();

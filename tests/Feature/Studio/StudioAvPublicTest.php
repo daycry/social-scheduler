@@ -149,6 +149,8 @@ test('AV public request crosses the actual database worker to native download an
     }
     expect($export->refresh()->status)->toBe('ready', $export->error ?? '')->and($export->media_ids)->toHaveCount(1);
     $dto = app(StudioExports::class)->present($this->user, $export);
+    // La descarga es una petición web: empieza sin el guard de token que dejó la llamada anterior.
+    auth()->shouldUse('web');
     $download = $this->get($dto['download_url'])->assertOk();
     $hash = app(StudioAvStore::class)->checkpoints($export, ['assemble'])->sole()->result['sha256'];
     expect(hash('sha256', $download->streamedContent()))->toBe($hash);

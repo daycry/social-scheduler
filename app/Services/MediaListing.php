@@ -171,7 +171,7 @@ class MediaListing
 
     /**
      * Forma de un fichero. Las URLs de vista previa y descarga son de la web (piden la sesion del navegador): no sirven a un cliente de la API
-     * ni del MCP, que no las reciben.
+     * ni del MCP, que solicitan un enlace temporal con MediaTransfers.
      *
      * @return array<string, mixed>
      */

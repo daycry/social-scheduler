@@ -86,7 +86,7 @@ test('subir y organizar un recurso por canal conserva el destino y audita la ope
     if ($channel === 'web') {
         $this->actingAs($owner);
     }
-    $response = $this->call('PUT', $ticket['upload']['url'], [], [], [], $channel === 'web' ? [] : ['HTTP_AUTHORIZATION' => 'Bearer '.$key], $png);
+    $response = $this->call('PUT', $ticket['upload']['url'], [], [], [], [], $png);
     $response->assertOk();
     $send($ticket['attach']);
     $send(['action' => 'rename_media', 'media_id' => $ticket['id'], 'name' => ' Renombrada.png ']);
@@ -123,7 +123,7 @@ test('las habilidades de organización y subida son independientes y los destino
     [$failed, $reason] = $this->callTool($write, 'manage_resources', ['action' => 'upload', 'brand_id' => $brand->uuid]);
     expect($failed)->toBeTrue()->and($reason)->toContain('resources:upload');
     $ticket = ['folder_id' => $folder->uuid, 'mime' => 'image/png', 'name' => 'x.png', 'size' => 50];
-    $key = $this->mcpKey($owner, ['resources:upload']);
+    $key = $this->mcpKey($owner, ['resources:upload', 'media:write']);
     app('auth')->forgetGuards();
     $this->withToken($key)->postJson($url.'/uploads', $ticket)->assertNotFound();
     [$failed, $reason] = $this->callTool($key, 'manage_resources', $ticket + ['action' => 'upload', 'brand_id' => $brand->uuid]);

@@ -278,7 +278,7 @@ test('Studio MCP: create_design advertises preset keys and sizes without relaxin
         ->and($properties['template']['enum'])->toContain('educativo-carrusel')
         ->and($properties['template']['description'])->toContain('educativo-carrusel (Guía educativa')
         ->and($create['inputSchema']['required'])->not->toContain('document')
-        ->and($tools)->toHaveCount(68);
+        ->and($tools)->toHaveCount(69);
     $presets = app(StudioPresets::class)->all();
     expect($properties['preset']['enum'])->toBe(array_column($presets, 'key'))
         ->and($properties['document']['required'])->not->toContain('width', 'height')

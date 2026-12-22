@@ -16,6 +16,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Filesystem\AwsS3V3Adapter;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 
 /**
  * Fichero de media subido por un usuario (directo navegador -> R2). Guarda metadatos para validarlo
@@ -190,12 +192,20 @@ class MediaAsset extends Model
     /** URL temporal firmada que fuerza la DESCARGA como adjunto (R2/S3 la sirve en linea si no se le pide `attachment`). */
     public function downloadUrl(int $minutes = 30): string
     {
-        $name = (string) preg_replace('/[\x00-\x1f"\\\\]/', '', (string) $this->original_name);
-
         return Storage::disk($this->disk)->temporaryUrl($this->path, now()->addMinutes($minutes), [
-            'ResponseContentDisposition' => 'attachment; filename="'.$name.'"; filename*=UTF-8\'\''.rawurlencode($name),
+            'ResponseContentDisposition' => $this->downloadDisposition(),
+            'ResponseCacheControl' => 'private, no-store',
             'ResponseContentType' => $this->mime,
         ]);
+    }
+
+    public function downloadDisposition(): string
+    {
+        $name = preg_replace('~[\x00-\x1f\x7f/\\\\]~', '_', $this->original_name);
+        $name = $name !== '' ? $name : 'archivo';
+        $fallback = str_replace('%', '', Str::ascii($name));
+
+        return HeaderUtils::makeDisposition('attachment', $name, $fallback !== '' ? $fallback : 'archivo');
     }
 
     /** Campos seguros para el navegador. */

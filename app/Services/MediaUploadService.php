@@ -19,6 +19,7 @@ use App\Services\Studio\StudioAudioFiles;
 use App\Services\Studio\StudioAudioProbe;
 use App\Services\Studio\StudioAudioProbeUnavailable;
 use Aws\Exception\AwsException;
+use Carbon\CarbonInterface;
 use GuzzleHttp\Psr7\LimitStream;
 use GuzzleHttp\Psr7\Stream;
 use GuzzleHttp\Psr7\StreamWrapper;
@@ -50,7 +51,7 @@ class MediaUploadService
     /**
      * Registra el asset y devuelve como subirlo.
      *
-     * @return array{asset: MediaAsset, upload: array<string, mixed>}
+     * @return array{asset: MediaAsset, upload: array<string, mixed>, expires_at: CarbonInterface}
      */
     public function initiate(User $user, string $name, string $mime, int $size, bool $allowAudio = false, bool $resource = false): array
     {
@@ -107,12 +108,12 @@ class MediaUploadService
 
     private function ticket(MediaAsset $asset, int $size, string $mime): array
     {
+        $expires = now()->addMinutes(max(1, (int) config('media.upload_url_ttl')));
 
         if (! $this->storage->isS3()) {
-            return ['asset' => $asset, 'upload' => ['mode' => 'local']];
+            return ['asset' => $asset, 'upload' => ['mode' => 'local'], 'expires_at' => $expires];
         }
 
-        $ttl = '+'.(int) config('media.upload_url_ttl', 120).' minutes';
         $client = $this->storage->client();
         $bucket = $this->storage->bucket();
 
@@ -131,19 +132,19 @@ class MediaUploadService
             $parts = [];
             for ($n = 1; $n <= $count; $n++) {
                 $cmd = $client->getCommand('UploadPart', ['Bucket' => $bucket, 'Key' => $asset->path, 'UploadId' => $asset->upload_id, 'PartNumber' => $n]);
-                $parts[] = ['number' => $n, 'url' => (string) $client->createPresignedRequest($cmd, $ttl)->getUri()];
+                $parts[] = ['number' => $n, 'url' => (string) $client->createPresignedRequest($cmd, $expires)->getUri()];
             }
 
-            return ['asset' => $asset, 'upload' => ['mode' => 'multipart', 'part_size' => $partSize, 'parts' => $parts]];
+            return ['asset' => $asset, 'upload' => ['mode' => 'multipart', 'part_size' => $partSize, 'parts' => $parts], 'expires_at' => $expires];
         }
 
         $cmd = $client->getCommand('PutObject', ['Bucket' => $bucket, 'Key' => $asset->path, 'ContentType' => $mime]);
 
         return ['asset' => $asset, 'upload' => [
             'mode' => 'single',
-            'url' => (string) $client->createPresignedRequest($cmd, $ttl)->getUri(),
+            'url' => (string) $client->createPresignedRequest($cmd, $expires)->getUri(),
             'headers' => ['Content-Type' => $mime],
-        ]];
+        ], 'expires_at' => $expires];
     }
 
     /** Prepara el mismo registro pendiente para subidas de cliente y transferencias desde el servidor. */
@@ -303,7 +304,7 @@ class MediaUploadService
     public function receiveLocal(MediaAsset $asset, $stream): MediaAsset
     {
         $this->assertGenericUpload($asset);
-        abort_if($this->storage->isS3() || $asset->status !== MediaAsset::STATUS_PENDING, 409, 'La subida local no esta disponible.');
+        abort_if($this->storage->isS3() || $this->storage->diskName() !== $asset->disk || $asset->status !== MediaAsset::STATUS_PENDING, 409, 'La subida local no está disponible.');
 
         $asset = DB::transaction(function () use ($asset) {
             $pending = MediaAsset::ownedBy($asset->user_id)->lockForUpdate()->findOrFail($asset->id);
@@ -315,11 +316,34 @@ class MediaUploadService
         if ($asset->kind === MediaAsset::KIND_AUDIO) {
             return $this->audioFiles->locked($asset, fn () => $this->audioFiles->receiveLocal($asset->refresh(), $stream));
         }
-        // La cuota se reservó con el tamaño declarado: no se escribe más. El byte de más deja que `finalize` vea el exceso y lo rechace.
-        // `new Stream` y no `Utils::streamFor`, que copiaría antes todo `php://input` a un temporal.
-        $this->storage->disk()->writeStream($asset->path, StreamWrapper::getResource(new LimitStream(new Stream($stream), $asset->declared_size + 1)));
+        $disk = $this->storage->disk();
+        $staged = clone $asset;
+        $staged->path = $asset->path.'.upload-'.Str::uuid().'.part';
 
-        return $this->finalize($asset);
+        try {
+            // El byte adicional permite detectar el exceso sin copiar todo el cuerpo de la petición.
+            $body = StreamWrapper::getResource(new LimitStream(new Stream($stream), $asset->declared_size + 1));
+            abort_unless($disk->writeStream($staged->path, $body), 503, 'No se pudo guardar la subida.');
+            abort_if((int) $disk->size($staged->path) < $asset->declared_size, 422, 'La subida está incompleta. Vuelve a enviar el archivo completo.');
+            $attributes = $this->inspectUploadedObject($staged);
+
+            return DB::transaction(function () use ($asset, $staged, $disk, $attributes) {
+                $pending = $this->lockUpload($asset);
+                abort_unless($pending->status === MediaAsset::STATUS_PENDING, 409, 'La subida local ya ha terminado.');
+
+                // El guardado puede reintentarse porque todavía no se ha movido el temporal.
+                $pending->forceFill($attributes)->save();
+                if ($pending->isReady()) {
+                    abort_unless($disk->move($staged->path, $pending->path), 503, 'No se pudo confirmar la subida.');
+                } else {
+                    $disk->delete($pending->path);
+                }
+
+                return $pending;
+            }, attempts: 5)->refresh();
+        } finally {
+            $disk->delete($staged->path);
+        }
     }
 
     /**
@@ -330,12 +354,18 @@ class MediaUploadService
     public function completeClientUpload(MediaAsset $asset, array $parts = []): MediaAsset
     {
         $this->assertGenericUpload($asset);
+        $audio = $asset->kind === MediaAsset::KIND_AUDIO;
+        $complete = function () use ($asset, $parts, $audio): MediaAsset {
+            $asset->refresh();
+            if ($asset->status === MediaAsset::STATUS_PENDING && ! $this->storage->for($asset->disk)->isS3()) {
+                // Si falla el analizador, la web puede retomar un audio que ya recibió todos los bytes.
+                abort_unless($audio && $this->audioFiles->hasCompleteObject($asset), 409, 'El archivo está pendiente. Envía primero el archivo completo.');
+            }
 
-        if ($asset->kind === MediaAsset::KIND_AUDIO) {
-            return $this->audioFiles->locked($asset, fn () => $this->complete($asset->refresh(), $parts, timeout: 20));
-        }
+            return $this->complete($asset, $parts, timeout: $audio ? 20 : null);
+        };
 
-        return $this->complete($asset, $parts);
+        return $audio ? $this->audioFiles->locked($asset, $complete) : $complete();
     }
 
     private function assertGenericUpload(MediaAsset $asset): void
@@ -361,7 +391,7 @@ class MediaUploadService
                 if ($asset->kind === MediaAsset::KIND_AUDIO && $this->audioFiles->hasCompleteObject($asset)) {
                     $asset->forceFill(['upload_id' => null])->save();
 
-                    return $this->finalize($asset);
+                    return $this->finalize($asset, clientUpload: true);
                 }
                 throw new InvalidArgumentException('Faltan las partes subidas del multipart.');
             }
@@ -384,24 +414,53 @@ class MediaUploadService
             }
         }
 
-        return $this->finalize($asset);
+        return $this->finalize($asset, clientUpload: true);
     }
 
-    /** Lee el objeto ya subido y rellena tamano y metadatos; deja `invalido` si no es lo declarado. */
-    public function finalize(MediaAsset $asset): MediaAsset
+    /** Valida el objeto y publica el resultado solo mientras la fila siga pendiente. */
+    public function finalize(MediaAsset $asset, bool $clientUpload = false): MediaAsset
     {
+        $asset->refresh();
+        if ($asset->status !== MediaAsset::STATUS_PENDING) {
+            return $asset;
+        }
         if ($asset->kind === MediaAsset::KIND_AUDIO) {
             $this->guardStudioRender($asset);
 
-            return $this->audioFiles->finalize($asset);
+            return $this->audioFiles->finalize($asset, waitForObject: $clientUpload && $this->storage->for($asset->disk)->isS3());
         }
-        $asset->forceFill($this->inspectUploadedObject($asset))->save();
+
+        $attributes = $this->inspectUploadedObject($asset, exactSize: $clientUpload);
+        $discard = DB::transaction(function () use ($asset, $attributes): bool {
+            $pending = $this->lockUpload($asset);
+            if ($pending->status !== MediaAsset::STATUS_PENDING) {
+                return false;
+            }
+            abort_unless($pending->path === $asset->path, 409, 'La subida cambió durante su validación.');
+            $pending->forceFill($attributes)->save();
+
+            return ! $pending->isReady();
+        }, attempts: 5);
+
+        if ($discard) {
+            $this->storage->disk()->delete($asset->path);
+        }
 
         return $asset->refresh();
     }
 
-    /** Devuelve los atributos de imagen, vídeo o PDF sin guardar el modelo. Elimina los objetos inválidos. */
-    public function inspectUploadedObject(MediaAsset $asset): array
+    private function lockUpload(MediaAsset $asset): MediaAsset
+    {
+        // SQLite omite FOR UPDATE. Toma el bloqueo de escritura antes de leer el estado.
+        if (DB::getDriverName() === 'sqlite') {
+            DB::table('media_assets')->where('id', $asset->id)->update(['id' => DB::raw('id')]);
+        }
+
+        return MediaAsset::ownedBy($asset->user_id)->lockForUpdate()->findOrFail($asset->id);
+    }
+
+    /** Inspecciona imágenes, vídeos o PDF. El llamante confirma el resultado y retira los objetos rechazados. */
+    public function inspectUploadedObject(MediaAsset $asset, bool $exactSize = false): array
     {
         if ($asset->kind === MediaAsset::KIND_AUDIO) {
             throw new InvalidArgumentException('El audio se finaliza con su servicio específico.');
@@ -412,23 +471,23 @@ class MediaUploadService
         $disk = $this->storage->disk();
 
         if (! $disk->exists($asset->path)) {
+            abort_if($exactSize && $asset->upload_id === null, 409, 'El archivo aún no está en el almacenamiento. Termina la subida y vuelve a completar.');
+
             return $this->invalidUploadAttributes('El fichero no llegó al almacenamiento.');
         }
 
         $size = (int) $disk->size($asset->path);
 
         if ($size > (int) config("media.max_bytes.{$asset->kind}")) {
-            $disk->delete($asset->path);
-
             return $this->invalidUploadAttributes('El fichero supera el tamaño máximo permitido.');
         }
 
-        // La URL prefirmada no puede limitar el tamano del PUT: se comprueba aqui el objeto REAL contra lo declarado
-        // (y ya validado contra el maximo al iniciar la subida), para que declarar poco no permita subir mucho (CWE-770).
-        if ($size > $asset->declared_size) {
-            $disk->delete($asset->path);
-
+        // Una reserva de cliente declara el tamaño exacto. Los flujos internos pueden usar un tope o desconocer el tamaño.
+        if ($size > $asset->declared_size && ($exactSize || $asset->declared_size > 0)) {
             return $this->invalidUploadAttributes('El fichero pesa más de lo declarado al iniciar la subida.');
+        }
+        if ($exactSize && $size < $asset->declared_size) {
+            return $this->invalidUploadAttributes('El fichero pesa menos de lo declarado al iniciar la subida.');
         }
 
         try {
@@ -436,8 +495,6 @@ class MediaUploadService
         } catch (StudioAudioProbeUnavailable $e) {
             throw $e;
         } catch (RuntimeException $e) {
-            $disk->delete($asset->path);
-
             return $this->invalidUploadAttributes($e->getMessage());
         }
 
@@ -445,8 +502,6 @@ class MediaUploadService
         unset($meta['mime']);
 
         if ($realMime !== null && $realMime !== $asset->mime) {
-            $disk->delete($asset->path);
-
             return $this->invalidUploadAttributes('El contenido no coincide con el tipo de fichero declarado.');
         }
 
@@ -626,8 +681,8 @@ class MediaUploadService
     }
 
     /**
-     * Borra los parciales de importacion (`media/{user}/*.part`) abandonados: de mas de `$hours` horas y sin un asset
-     * `pendiente` que los siga usando. Solo disco local (en S3/R2 no hay parciales).
+     * Borra los temporales de subidas locales y las importaciones (`media/{user}/*.part`) de más de `$hours` horas
+     * que ningún asset pendiente está usando. Solo disco local.
      *
      * @return int Ficheros eliminados.
      */

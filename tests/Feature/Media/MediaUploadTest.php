@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Brand;
 use App\Models\MediaAsset;
 use App\Models\User;
 use App\Services\MediaProbe;
@@ -11,8 +12,12 @@ use Aws\MockHandler;
 use Aws\Result;
 use Aws\S3\S3Client;
 use GuzzleHttp\Promise\FulfilledPromise;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Psr\Http\Message\RequestInterface;
+use Tests\Support\McpClient;
+
+uses(McpClient::class);
 
 beforeEach(function () {
     Storage::fake('local');
@@ -72,13 +77,14 @@ function fakeR2(array $queue = []): ArrayObject
 }
 
 test('MediaUpload: en dev el asset se sube a la app y se extraen las dimensiones', function () {
-    $response = $this->actingAs($this->user)->postJson(route('media.store'), ['name' => 'a.png', 'mime' => 'image/png', 'size' => 500]);
+    $bytes = pngBytes(40, 30);
+    $response = $this->actingAs($this->user)->postJson(route('media.store'), ['name' => 'a.png', 'mime' => 'image/png', 'size' => strlen($bytes)]);
 
     $response->assertCreated()->assertJsonPath('upload.mode', 'local')->assertJsonPath('asset.status', 'pendiente');
     $asset = MediaAsset::withoutUserScope()->first();
     expect($asset->user_id)->toBe($this->user->id)->and($response->json('upload.url'))->toBe(route('media.upload', $asset, absolute: false));
 
-    $this->actingAs($this->user)->call('PUT', route('media.upload', $asset), [], [], [], [], pngBytes(40, 30))
+    $this->actingAs($this->user)->call('PUT', route('media.upload', $asset), [], [], [], [], $bytes)
         ->assertOk()->assertJsonPath('asset.status', 'listo')->assertJsonPath('asset.width', 40)->assertJsonPath('asset.height', 30);
 
     expect($asset->fresh()->size)->toBeGreaterThan(0);
@@ -141,7 +147,11 @@ test('MediaUpload: un video grande se sube por multipart con una URL prefirmada 
 
     $asset = MediaAsset::withoutUserScope()->first();
     // Simula que el navegador ya subio el objeto a R2 (aqui, al disco falso).
-    Storage::disk('local')->put($asset->path, str_repeat('x', 1024));
+    $disk = Storage::disk('local');
+    $disk->put($asset->path, 'x');
+    $object = fopen($disk->path($asset->path), 'r+b');
+    expect(ftruncate($object, $size))->toBeTrue();
+    fclose($object);
 
     $parts = collect(range(1, 7))->map(fn ($n) => ['number' => $n, 'etag' => "\"etag$n\""])->shuffle()->all();
     $this->actingAs($this->user)->postJson(route('media.complete', $asset), ['parts' => $parts])
@@ -256,4 +266,136 @@ test('MediaUpload: al rotar el disco cancela el multipart en su bucket original'
     config(['filesystems.media' => 'nuevo']);
     app(MediaUploadService::class)->delete($media);
     expect($calls->getArrayCopy())->toBe([['AbortMultipartUpload', 'original', $media->path, 'pendiente']]);
+});
+
+test('MCP reserva y completa en R2 con el mismo formato de ticket para cada modo', function (bool $multipart) {
+    config(['media.multipart_threshold' => $multipart ? 1 : 1024, 'media.upload_url_ttl' => 17]);
+    $calls = fakeR2($multipart ? [new Result(['UploadId' => 'up-mcp']), new Result] : []);
+    $brand = Brand::factory()->for($this->user)->create();
+    $key = $this->mcpKey($this->user, ['resources:upload', 'media:write']);
+    $bytes = pngBytes();
+    $this->freezeSecond();
+    [$failed, $ticket] = $this->callTool($key, 'manage_resources', [
+        'action' => 'upload', 'brand_id' => $brand->uuid, 'name' => 'foto.png', 'mime' => 'image/png', 'size' => strlen($bytes),
+    ]);
+    expect($failed)->toBeFalse();
+    expect($ticket['upload'])->toMatchArray([
+        'mode' => $multipart ? 'multipart' : 'single', 'expires_at' => now()->addMinutes(17)->toIso8601String(),
+    ]);
+    $parts = [];
+    if ($multipart) {
+        expect($ticket['upload']['parts'][0]['url'])->toContain('X-Amz-Signature=', 'uploadId=up-mcp');
+        $parts = [['number' => 1, 'etag' => '"part-1"']];
+        expect($this->callTool($key, 'manage_resources', ['action' => 'complete', 'media_id' => $ticket['id'], 'parts' => [['number' => 0]]])[1])->toContain('parts.0.');
+    } else {
+        expect($ticket['upload']['method'])->toBe('PUT');
+        expect($ticket['upload']['url'])->toContain('X-Amz-Signature=');
+    }
+    $asset = MediaAsset::ownedBy($this->user)->where('uuid', $ticket['id'])->firstOrFail();
+    Storage::disk('local')->put($asset->path, $bytes);
+    [$failed, $done] = $this->callTool($key, 'manage_resources', ['action' => 'complete', 'media_id' => $ticket['id'], 'parts' => $parts]);
+    expect($failed)->toBeFalse()->and($done['asset']['status'])->toBe('listo');
+    expect($asset->refresh()->size)->toBe(strlen($bytes));
+    expect(array_column($calls->getArrayCopy(), 'name'))->toBe($multipart ? ['CreateMultipartUpload', 'CompleteMultipartUpload'] : []);
+})->with([false, true]);
+
+test('complete local rechaza una reserva sin PUT y permite cerrarla después de subir', function () {
+    $bytes = pngBytes();
+    $asset = app(MediaUploadService::class)->initiate($this->user, 'foto.png', 'image/png', strlen($bytes))['asset'];
+    $this->actingAs($this->user)->postJson(route('media.complete', $asset))->assertConflict();
+    expect($asset->refresh()->status)->toBe(MediaAsset::STATUS_PENDING);
+    $this->call('PUT', route('media.upload', $asset), [], [], [], [], $bytes)->assertOk();
+    $this->postJson(route('media.complete', $asset))->assertOk()->assertJsonPath('asset.status', MediaAsset::STATUS_READY);
+});
+
+test('finalize descarta el resultado del sondeo si el archivo ya pasó a listo', function () {
+    $asset = app(MediaUploadService::class)->initiate($this->user, 'foto.png', 'image/png', 4096)['asset'];
+    $bytes = pngBytes();
+    $disk = Storage::disk('local');
+    $disk->put($asset->path, $bytes);
+    $this->partialMock(MediaProbe::class)->shouldReceive('inspect')->once()->andReturnUsing(function () use ($asset, $bytes) {
+        MediaAsset::ownedBy($asset->user_id)->whereKey($asset->id)->update([
+            'status' => MediaAsset::STATUS_READY, 'size' => strlen($bytes), 'width' => 80,
+        ]);
+
+        throw new RuntimeException('Este intento de validación falló.');
+    });
+
+    $result = app(MediaUploadService::class)->finalize($asset);
+    expect($result->status)->toBe(MediaAsset::STATUS_READY)->and($result->width)->toBe(80)
+        ->and($disk->get($asset->path))->toBe($bytes);
+});
+
+test('una finalización interna acepta un tamaño estimado o desconocido', function (int $declared) {
+    $bytes = pngBytes();
+    $asset = MediaAsset::factory()->for($this->user)->create([
+        'mime' => 'image/png', 'declared_size' => $declared, 'status' => MediaAsset::STATUS_PENDING,
+    ]);
+    Storage::disk('local')->put($asset->path, $bytes);
+    $done = app(MediaUploadService::class)->finalize($asset);
+    expect($done->status)->toBe(MediaAsset::STATUS_READY)->and($done->size)->toBe(strlen($bytes));
+})->with([0, 4096]);
+
+test('R2 single admite repetir complete cuando aún no hay objeto y rechaza el objeto corto', function () {
+    fakeR2();
+    $bytes = pngBytes();
+    $asset = app(MediaUploadService::class)->initiate($this->user, 'foto.png', 'image/png', strlen($bytes))['asset'];
+    $url = route('media.complete', $asset);
+    $this->actingAs($this->user)->postJson($url)->assertConflict();
+    expect($asset->refresh()->status)->toBe(MediaAsset::STATUS_PENDING);
+
+    Storage::disk('local')->put($asset->path, substr($bytes, 0, 60));
+    $response = $this->postJson($url)->assertUnprocessable()->assertJsonPath('asset.status', MediaAsset::STATUS_INVALID);
+    expect($response->json('asset.error'))->toContain('menos de lo declarado');
+    Storage::disk('local')->assertMissing($asset->path);
+});
+
+test('si falla el movimiento de una subida local, el guardado se revierte y el PUT se puede repetir', function () {
+    $bytes = pngBytes();
+    $asset = app(MediaUploadService::class)->initiate($this->user, 'foto.png', 'image/png', strlen($bytes))['asset'];
+    $disk = Storage::disk('local');
+    $mock = Mockery::mock($disk);
+    $mock->shouldReceive('move')->once()->andReturnUsing(function () use ($asset) {
+        expect(MediaAsset::ownedBy($asset->user_id)->findOrFail($asset->id)->status)->toBe(MediaAsset::STATUS_READY);
+
+        return false;
+    });
+    Storage::set('local', $mock);
+    $this->actingAs($this->user)->call('PUT', route('media.upload', $asset), [], [], [], [], $bytes)->assertServiceUnavailable();
+    expect($asset->refresh()->status)->toBe(MediaAsset::STATUS_PENDING);
+    expect($disk->allFiles(dirname($asset->path)))->toBe([]);
+
+    Storage::set('local', $disk);
+    $this->call('PUT', route('media.upload', $asset), [], [], [], [], $bytes)->assertOk();
+    expect($disk->get($asset->path))->toBe($bytes);
+});
+
+test('un interbloqueo al guardar reintenta la confirmación sin publicar antes de tiempo', function () {
+    $default = config('database.default');
+    config(['database.connections.upload_retry' => array_replace(config('database.connections.sqlite'), ['database' => ':memory:', 'url' => null])]);
+    DB::setDefaultConnection('upload_retry');
+    try {
+        $this->artisan('migrate', ['--database' => 'upload_retry', '--force' => true])->assertSuccessful();
+        $user = User::factory()->create();
+        $bytes = pngBytes();
+        $uploads = app(MediaUploadService::class);
+        $asset = $uploads->initiate($user, 'foto.png', 'image/png', strlen($bytes))['asset'];
+        $disk = Storage::disk('local');
+        $publishedBeforeSave = [];
+        DB::connection()->beforeExecuting(function (string $sql, array $bindings) use ($disk, $asset, &$publishedBeforeSave) {
+            if (str_starts_with($sql, 'update "media_assets"') && in_array(MediaAsset::STATUS_READY, $bindings, true)) {
+                $publishedBeforeSave[] = $disk->exists($asset->path);
+                if (count($publishedBeforeSave) === 1) {
+                    throw new PDOException('database is locked');
+                }
+            }
+        });
+
+        $result = $uploads->receiveLocal($asset, fopen('data://text/plain;base64,'.base64_encode($bytes), 'rb'));
+        expect($publishedBeforeSave)->toBe([false, false])->and($result->status)->toBe(MediaAsset::STATUS_READY)
+            ->and($disk->get($asset->path))->toBe($bytes)->and($disk->allFiles(dirname($asset->path)))->toBe([$asset->path]);
+    } finally {
+        DB::setDefaultConnection($default);
+        DB::purge('upload_retry');
+    }
 });

@@ -375,6 +375,7 @@ class RemoteMediaImporter
         }
 
         if ($asset->status === MediaAsset::STATUS_INVALID) {
+            $disk->delete($final);
             $this->notifier->import($asset);
         } else {
             $this->notifier->importDone($asset);

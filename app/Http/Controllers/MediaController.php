@@ -170,7 +170,11 @@ class MediaController extends Controller
         $disk = $this->storage->disk();
         abort_unless($disk->exists($asset->path), 404);
 
-        return response()->download($disk->path($asset->path), $asset->original_name, ['Content-Type' => $asset->mime, 'X-Content-Type-Options' => 'nosniff'])->setPrivate();
+        return response()->file($disk->path($asset->path), [
+            'Content-Type' => $asset->mime,
+            'Content-Disposition' => $asset->downloadDisposition(),
+            'X-Content-Type-Options' => 'nosniff',
+        ])->setPrivate();
     }
 
     public function destroy(DestroyMediaRequest $request, MediaAsset $asset): JsonResponse

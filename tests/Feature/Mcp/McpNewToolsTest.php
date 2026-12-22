@@ -384,8 +384,8 @@ test('tools/list incluye las herramientas nuevas y pagina el catalogo completo',
         $cursor = $response->json('result.nextCursor');
     } while ($cursor !== null);
 
-    expect($sizes)->toBe([30, 30, 8]);
-    expect($names)->toHaveCount(68)->and($names->unique())->toHaveCount(68)->and($names)->toContain('manage_resources')
+    expect($sizes)->toBe([30, 30, 9]);
+    expect($names)->toHaveCount(69)->and($names->unique())->toHaveCount(69)->and($names)->toContain('manage_resources', 'download_media')
         ->toContain('manage_smartlink', 'get_ads', 'manage_autolist', 'manage_competitor', 'manage_saved_texts', 'get_composer_presets', 'manage_trash', 'triage_comments', 'preview_design');
 });
 
@@ -410,7 +410,7 @@ test('tools/list limits an oversized page to 50 tools', function () {
     $last = $this->rpc($this->key, 'tools/list', ['per_page' => 1000, 'cursor' => $result['nextCursor']])->assertOk()->json('result');
 
     expect($result['tools'])->toHaveCount(50)
-        ->and($last['tools'])->toHaveCount(18)
+        ->and($last['tools'])->toHaveCount(19)
         ->and($last)->not->toHaveKey('nextCursor');
 });
 

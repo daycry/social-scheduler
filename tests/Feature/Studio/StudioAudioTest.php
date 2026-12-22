@@ -8,6 +8,7 @@ use App\Models\Studio\StudioAsset;
 use App\Models\User;
 use App\Services\MediaUploadService;
 use App\Services\MediaValidator;
+use App\Services\Studio\StudioAudioProbe;
 use App\Services\Studio\StudioAudioProbeUnavailable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -292,8 +293,10 @@ test('Studio audio does not accept a concurrent transfer or a truncated body', f
         $lock->release();
     }
     $this->call('PUT', $start['upload']['url'], [], [], [], ['HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$this->audioKey], substr($wave, 0, -1))
-        ->assertStatus(422)->assertJsonPath('asset.status', 'invalido');
+        ->assertUnprocessable();
+    expect($asset->refresh()->status)->toBe(MediaAsset::STATUS_PENDING);
     expect(Storage::disk('local')->allFiles('media'))->toBe([]);
+    $this->call('PUT', $start['upload']['url'], [], [], [], ['HTTP_AUTHORIZATION' => 'Bearer '.$this->audioKey], $wave)->assertOk();
 });
 
 test('Studio audio R2 multipart uses ordered parts bounded requests and complete file probing', function () {
@@ -448,4 +451,25 @@ test('Recursos conserva el bloqueo de transferencia y la copia privada del audio
     $this->call('PUT', $ticket['upload']['url'], [], [], [], [], $wave)->assertOk()->assertJsonPath('asset.status', 'listo');
     expect($asset->fresh()->path)->not->toBe($asset->path);
     $this->postJson($base.'/actions', $ticket['attach'])->assertOk();
+});
+
+test('Recursos permite reanudar por web el análisis de un audio local completo', function () {
+    $wave = studioAudioWave();
+    $this->actingAs($this->user);
+    $ticket = $this->postJson('/brands/'.$this->brand->uuid.'/resources/uploads', [
+        'name' => 'Tono.wav', 'mime' => 'audio/wav', 'size' => strlen($wave),
+    ])->assertCreated()->json();
+    $this->postJson($ticket['complete_url'])->assertConflict();
+
+    $probe = app(StudioAudioProbe::class);
+    $this->mock(StudioAudioProbe::class)->shouldReceive('inspect')->once()
+        ->andThrow(new StudioAudioProbeUnavailable('El analizador no está disponible.'));
+    $this->call('PUT', $ticket['upload']['url'], [], [], [], ['HTTP_ACCEPT' => 'application/json'], $wave)
+        ->assertServiceUnavailable();
+    $asset = MediaAsset::ownedBy($this->user)->where('uuid', $ticket['id'])->firstOrFail();
+    expect($asset->status)->toBe(MediaAsset::STATUS_PENDING);
+    Storage::disk('local')->assertExists($asset->path);
+
+    $this->app->instance(StudioAudioProbe::class, $probe);
+    $this->postJson($ticket['complete_url'])->assertOk()->assertJsonPath('asset.status', MediaAsset::STATUS_READY);
 });

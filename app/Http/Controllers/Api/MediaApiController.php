@@ -10,6 +10,7 @@ use App\Http\Requests\StoreMediaRequest;
 use App\Mcp\Abilities;
 use App\Models\MediaAsset;
 use App\Services\AuditLog;
+use App\Services\Media\MediaTransfers;
 use App\Services\Media\UnsafeUrlException;
 use App\Services\MediaListing;
 use App\Services\MediaUploadService;
@@ -40,6 +41,12 @@ class MediaApiController extends ApiController
         $asset = $this->listing->owned($request->user(), $asset);
 
         return $this->respond($request, 'get_media', 'media', $asset->id, fn () => ['asset' => MediaListing::present($asset)]);
+    }
+
+    public function downloadLink(Request $request, string $asset, MediaTransfers $transfers): JsonResponse
+    {
+        return $this->respond($request, 'download_media', 'media', $asset, fn () => $transfers->download($request->user(), $asset))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     /** Registra el fichero y devuelve como subirlo (`upload.mode`: local, single o multipart). */

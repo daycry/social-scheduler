@@ -19,8 +19,10 @@ La API está en `/api/v1`; MCP en `/mcp`. Ambos aceptan una API key personal com
 | `stats:read` | Consultar métricas mediante la API o `get_stats`. |
 | `brands:read` | Consultar marcas con `list_brands`. |
 | `posts:write` | Crear una publicación con `create_post`. |
-| `media:read` | Consultar los archivos con `list_media`. |
-| `media:write` | Importar archivos con `import_media_from_url`. |
+| `media:read` | Consultar archivos con `list_media` y descargar los que estén listos con `download_media`. |
+| `media:write` | Subir, completar e importar archivos. |
+| `resources:upload` | Pedir el ticket y completar subidas a Recursos junto con `media:write`. |
+| `resources:write` | Organizar Recursos y añadir archivos listos a una marca. |
 | `canva:read` | Estado de Canva de una marca, diseños de Canva y trabajos de importación (`manage_canva`, `GET /brands/{brand}/canva*`). Ver [Canva](../modulos/canva.md). |
 | `canva:write` | Exportar un diseño de Canva a la biblioteca o enviar un recurso a Canva (`manage_canva`, `POST .../canva/exports` y `.../canva/uploads`). No compra ni publica nada. |
 | `designs:ai` | Generar y editar imágenes con IA (`generate_studio_image`, `/brands/{brand}/ai*`). Consume la cuota del proveedor; `designs:write` no basta. Ver [IA del estudio](../modulos/estudio-ia.md). |
@@ -351,7 +353,18 @@ Para explorar la marca, usa `manage_resources(action=list_folders)` y `list_medi
 
 Una exportación lista conserva sus `media_ids`. Para guardarlos en Recursos, llama a `attach_design_asset` por UUID o a `POST /brands/{brand}/design-assets` con `media_id`. Repetir la acción conserva un solo vínculo. Para quitar hasta 50 vínculos, usa `manage_resources(action=batch, operation=unlink, media_ids=[…])` o `POST /brands/{brand}/resources/batch`. Un diseño vigente que use el recurso bloquea la retirada. Revisa el motivo de cada resultado. Reconecta el cliente MCP para actualizar el contrato.
 
-Primero sube el archivo mediante la biblioteca existente o impórtalo mediante MCP. Espera a que su estado sea `listo`. Registrar un recurso en una marca no transfiere su propiedad; un ID ajeno o pendiente no es utilizable. Para este ejemplo, `MEDIA_ID` debe ser el ID real de una imagen propia lista.
+### Subir o descargar un archivo con MCP o REST
+
+1. Llama a `manage_resources` con `action=upload`, `brand_id`, `name`, `mime`, `size` en bytes y, si procede, `folder_id`. En REST, usa `POST /api/v1/brands/{brand}/resources/uploads`. Ambos requieren `resources:upload` y `media:write`.
+2. En modo `local` o `single`, envía el binario con `upload.method`, `upload.url` y `upload.headers`. En modo `multipart`, envía un PUT por URL de `upload.parts`, corta el archivo según `upload.part_size` y guarda el ETag de cada parte. Envía los bytes sin sesión ni Bearer. Usa los enlaces antes de `upload.expires_at` (`MEDIA_UPLOAD_URL_TTL`, 120 minutos por defecto).
+3. Envía exactamente el tamaño declarado. Si el PUT local recibe menos bytes, responde 422 y puedes reenviar el archivo completo al mismo enlace. Hay un límite de seis intentos por minuto y archivo, además del límite por IP. En R2/S3, llama a `manage_resources` con `action=complete` y `media_id`, o envía un POST autenticado a `complete_url`. En modo `multipart`, incluye `parts` con `number` y `etag`. En modo `single`, si el archivo aún no llegó, el cierre responde 409 y admite reintento. Un objeto recibido con menos bytes de los declarados queda inválido. El cierre MCP exige los mismos permisos que el ticket.
+4. Usa el objeto `attach` del ticket en `manage_resources` con la marca, o en `POST /api/v1/brands/{brand}/resources/actions`. Necesitas `resources:write`.
+
+Para descargar, llama a `download_media` con `media_id` o a `GET /api/v1/media/{asset}/download-link`. Necesitas `media:read` y un archivo propio listo. Ambos devuelven `id`, `name`, `mime`, `size`, `url` y `expires_at`. Haz un GET a `url` sin sesión ni Bearer. Si no puedes hacer peticiones HTTP, dale el enlace de descarga a la persona. Puedes pedir otro enlace al caducar (`MEDIA_DOWNLOAD_LINK_MINUTES`, 10 minutos por defecto).
+
+Cualquiera que tenga uno de estos enlaces puede usarlo mientras esté vigente. Trátalo como una credencial. Si el enlace local caduca o se altera, la aplicación responde 403 y pide solicitar otro. La aplicación comprueba de nuevo que la cuenta existe y tiene el correo verificado al usar un enlace local. Las URLs directas ya emitidas de R2/S3 tienen la vigencia que comprueba el proveedor.
+
+Para usar un archivo en el Estudio, puedes subirlo desde Recursos o importarlo mediante MCP. Espera a que su estado sea `listo`. Registrar un recurso en una marca no transfiere su propiedad; un ID ajeno o pendiente no es utilizable. Para este ejemplo, `MEDIA_ID` debe ser el ID real de una imagen propia lista.
 
 ```bash
 MEDIA_ID=01938900-0000-7000-8000-000000000701
@@ -474,7 +487,7 @@ Flujo reproducible de las herramientas de diseño, adaptando los IDs a cada resp
 
 1. `list_designs({"brand_id":"01938900-0000-7000-8000-000000000012"})` para consultar los diseños existentes. Usa el `next_cursor` devuelto como `cursor` para continuar.
 2. `manage_brand_kit({"brand_id":"01938900-0000-7000-8000-000000000012","kit":{"palette":["#7c3aed","#ffffff"],"fonts":["Arial"],"voice":"Clara"}})` para preparar la marca. Repetir sin `kit` consulta el resultado.
-3. Si necesitas un recurso nuevo, usa la herramienta previa `import_media_from_url({"url":"https://tu-dominio.example/foto.png"})` con una URL pública válida; con `brand_id` y `folder_id` queda además en los Recursos de esa marca (requiere `resources:write`). Consulta `list_media({"status":"pendiente"})` hasta que el archivo pase a `listo`; `list_media({"status":"invalido"})` da el motivo de fallo. La importación requiere `media:write` y la consulta con `list_media` requiere `media:read`.
+3. Si tienes un archivo local, sube sus bytes con `manage_resources(action=upload)`. Para importar un recurso de Internet, usa `import_media_from_url({"url":"https://tu-dominio.example/foto.png"})` con una URL pública válida; con `brand_id` y `folder_id` queda además en los Recursos de esa marca (requiere `resources:write`). Consulta `list_media({"status":"pendiente"})` hasta que el archivo pase a `listo`; `list_media({"status":"invalido"})` da el motivo de fallo. La importación requiere `media:write` y la consulta con `list_media` requiere `media:read`.
 4. `attach_design_asset({"brand_id":"01938900-0000-7000-8000-000000000012","media_id":"01938900-0000-7000-8000-000000000701"})`. Utiliza el ID real devuelto en un elemento `image`/`video` del documento, no la URL de importación.
 5. `create_design({"brand_id":"01938900-0000-7000-8000-000000000012","name":"Campaña","document":DOCUMENTO_V1})` con el objeto completo del ejemplo anterior. Para un logo, registra primero la imagen y actualiza después `kit.logos` con su ID.
 6. `preview_design({"design_id":"01938900-0000-7000-8000-000000000042","page_id":"page_1"})` para ver la composición guardada. Consulta `get_design({"design_id":"01938900-0000-7000-8000-000000000042"})` para recuperar el documento y la revisión que vas a ajustar.
@@ -784,7 +797,7 @@ La herramienta MCP `manage_studio_dataset` admite `list`, `get`, `create`, `repl
 {"action":"rows","brand_id":"01938900-0000-7000-8000-000000000012","dataset_id":"01938900-0000-7000-8000-000000000023","revision":1,"offset":0,"limit":50}
 ```
 
-La acción MCP `import` recibe `text` en lugar de un archivo. `export` devuelve `download_url`, revisión, SHA y formato; el enlace requiere un bearer con `designs:read`. Los clientes con mensajes pequeños pueden usar la API multipart autenticada. Todavía no existe un protocolo de chunks para datasets. El catálogo actual contiene 57 herramientas y se obtiene acumulando páginas de 30 con `nextCursor`.
+La acción MCP `import` recibe `text` en lugar de un archivo. `export` devuelve `download_url`, revisión, SHA y formato; el enlace requiere un bearer con `designs:read`. Los clientes con mensajes pequeños pueden usar la API multipart autenticada. Todavía no existe un protocolo de chunks para datasets. El catálogo actual contiene 69 herramientas y se obtiene acumulando páginas de 30 con `nextCursor`.
 
 Los cuerpos JSON de datasets se limitan a53MiB antes de decodificar; el transporte MCP permite160MiB para envoltorios Unicode habituales. El dataset conserva su límite de52MB. Multipart requiere configurar el servidor para aceptar al menos64MiB. El ensayo TCP local aceptó una tabla JSON de52.000.000bytes mediante un envoltorio MCP de155.970.107bytes; PHP512MiB tuvo un pico de asignador465.567.744bytes. CSVmultipart25.000.000bytes también se comprobó porTCP. La aplicación no aumenta automáticamente la memoria de producción; estas pruebas no certifican FPM, proxy o VPS del usuario.
 

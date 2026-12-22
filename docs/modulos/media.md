@@ -22,9 +22,13 @@ Un PDF se valida por sus bytes (`%PDF-`) y por `MEDIA_MAX_PDF_BYTES`, se ve y se
 | Completar | `POST media/{asset}/complete` | `complete()` → `finalize()` |
 | Borrar | `DELETE media/{asset}` | `delete()` — rechaza (409) un archivo en uso: publicación, media por destino, serie activa o autolista; ver [media por destino](media-por-destino.md#almacenamiento-y-borrado) |
 
-A partir de `MEDIA_MULTIPART_THRESHOLD` (32 MiB) se usa multipart con partes de `MEDIA_PART_SIZE` (16 MiB). En `complete` se compara el objeto real con el tamaño declarado y con `max_bytes`; si excede, se borra.
+A partir de `MEDIA_MULTIPART_THRESHOLD` (32 MiB) se usa multipart con partes de `MEDIA_PART_SIZE` (16 MiB). Las subidas de cliente exigen el tamaño exacto y respetan `max_bytes`. Un PUT local incompleto responde 422 y deja la reserva pendiente para reenviar el archivo. En R2/S3, cerrar una subida `single` sin objeto responde 409 y conserva la reserva. Si el objeto está disponible pero su tamaño no coincide, se invalida y se elimina. Los flujos internos pueden reservar un tamaño estimado o desconocido.
 
 `MediaProbe` ejecuta `ffprobe` (duración, fps, códec). En R2 baja solo los primeros y últimos `MEDIA_PROBE_EDGE_BYTES` (16 MiB), donde vive el atom `moov`. Un MP4 fragmentado se baja entero hasta `MEDIA_PROBE_FRAGMENTED_MAX_BYTES` (256 MiB); por encima se rechaza pidiendo `faststart`.
+
+Cada PUT local escribe un temporal propio junto al destino. Después de validar los bytes, solo el primer intento que encuentra la fila pendiente bajo el bloqueo puede guardar el resultado. El movimiento del temporal es el último paso y un fallo revierte el estado en la base de datos. El cierre local de un archivo pendiente responde 409. Si el audio ya recibió todos los bytes y falló el análisis, se puede reintentar el cierre. La limpieza de pendientes retira los temporales antiguos que deja un proceso interrumpido.
+
+MCP y REST pueden pedir enlaces temporales para subir recursos y descargar archivos propios listos. Cada enlace permite una sola operación y caduca. [Pasos, permisos y caducidad](../guias/estudio-api-mcp.md#subir-o-descargar-un-archivo-con-mcp-o-rest).
 
 ## Recursos de la marca
 

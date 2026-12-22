@@ -94,7 +94,7 @@ class GraphClient
             return $json;
         }
 
-        $error = $json['error'] ?? [];
+        $error = is_array($json['error'] ?? null) ? $json['error'] : [];
         $code = (int) ($error['code'] ?? 0);
         $sub = (int) ($error['error_subcode'] ?? 0);
 

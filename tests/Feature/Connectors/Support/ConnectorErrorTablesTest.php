@@ -12,6 +12,8 @@ use App\Connectors\Google\YouTubeCompetitors;
 use App\Connectors\Google\YouTubeGrantRevoked;
 use App\Connectors\LinkedIn\LinkedInClient;
 use App\Connectors\Meta\CompetitorNotFound;
+use App\Connectors\Meta\GraphClient;
+use App\Connectors\Meta\GraphConnectionClient;
 use App\Connectors\Meta\MetaConnector;
 use App\Connectors\Network;
 use App\Connectors\Pinterest\PinterestClient;
@@ -138,6 +140,11 @@ function youtubeErrorBody(?string $reason, string $message = 'x'): array
 {
     return ['error' => ['message' => $message] + ($reason === null ? [] : ['errors' => [['reason' => $reason]]])];
 }
+
+test('un error de Meta que no viene como objeto se traduce igual', function (mixed $body) {
+    expect(connectorError([400, $body], fn () => (new GraphClient)->post('1/feed', [], 'T')))->toBe([PermanentPublishException::class, 'Meta rechazó la publicación: respuesta inesperada', 'rechazada']);
+    expect(connectorError([400, $body], fn () => (new GraphConnectionClient)->get('me', [], 'T')))->toBe([ConnectorException::class, 'Meta devolvió un error: respuesta inesperada', null]);
+})->with(['cadena' => [['error' => 'algo']], 'booleano' => [['error' => true]]]);
 
 test('errores de YouTube al publicar', function (int $status, ?string $reason, string $class, string $message, ?string $code) {
     $account = new SocialAccount(['access_token' => 'T']);

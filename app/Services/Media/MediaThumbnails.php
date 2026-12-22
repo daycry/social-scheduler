@@ -46,6 +46,7 @@ class MediaThumbnails
                 'image/jpeg' => 'jpeg_pipe',
                 'image/png' => 'png_pipe',
                 'image/webp' => 'webp_pipe',
+                'image/gif' => 'gif',
                 'video/mp4', 'video/quicktime' => 'mov',
                 default => throw new RuntimeException('Formato no admitido.'),
             };
@@ -80,7 +81,7 @@ class MediaThumbnails
 
     private function filters(string $mime): string
     {
-        if (! in_array($mime, ['image/png', 'image/webp'], true)) {
+        if (! in_array($mime, ['image/png', 'image/webp', 'image/gif'], true)) {
             return self::SCALE;
         }
         $channels = array_map(fn ($c) => "$c='$c(X,Y)*alpha(X,Y)/255+".self::BACKDROP."'", ['r', 'g', 'b']);

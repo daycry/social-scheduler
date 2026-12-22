@@ -60,9 +60,9 @@ Hestia resuelve `../app/public` desde `public_html` del mismo dominio y reconstr
 
 ## 3. Ajustes de Nginx / PHP-FPM versionados [VPS]
 
-- `nginx-overrides.conf`: `client_max_body_size`, cabeceras de seguridad, bloqueo de ficheros ocultos y rutas `/up` y de transferencias firmadas sin registro de acceso. Las instrucciones de copia estan en la cabecera del fichero. `nginx-http-map.conf` va aparte, a `/etc/nginx/conf.d/` (nivel http): evita que Nginx duplique la `Referrer-Policy` que ya envia PHP en `/oauth/authorize`.
+- `nginx-overrides.conf`: `client_max_body_size`, cabeceras de seguridad y transferencias firmadas sin registro de acceso. Es para la plantilla de Hestia con Nginx delante de Apache, la de este despliegue. `nginx-http-map.conf` va aparte, a `/etc/nginx/conf.d/` (nivel http): evita duplicar las cabeceras que ya envía PHP.
 - PHP-FPM (pool del dominio, `/etc/php/8.5/fpm/pool.d/<DOMINIO>.conf`): `upload_max_filesize = 512M`, `post_max_size = 512M`, `memory_limit = 256M`, `max_execution_time = 300` (con media local los vídeos pasan por PHP; con R2 bastan 64M y 120). Hestia permite fijarlos desde el panel (Editar dominio -> PHP) o con `v-change-web-domain-backend-tpl`.
-- Tras cambiar: `nginx -t && systemctl reload nginx php8.5-fpm`.
+- Tras cambiar el pool: `systemctl reload php8.5-fpm`.
 
 ### Tamaño del cuerpo por ubicación
 
@@ -76,15 +76,24 @@ PHP lee el cuerpo de una petición antes de saber quién la envía. El límite d
 | `/mcp` | 160m | Ficheros en base64 dentro de las herramientas |
 | `/security/csp-report` | 16k | Informes del navegador |
 
-Estas ubicaciones van a PHP-FPM por `@laravel`, que necesita el mismo destino que el `location ~ \.php$` del dominio. Sustituye `<BACKEND_PHP>` en las copias antes del `nginx -t`:
+Las ubicaciones grandes van a Apache. Las transferencias firmadas (`api/v1/transfers/{asset}/{owner}/file` y `/upload`, 512m) van directas a PHP-FPM, porque Apache anotaría la URL con su firma en el registro de acceso.
+
+Instalación como root, desde la raíz del checkout. Con otra plantilla de Hestia hay que adaptar los `proxy_pass`:
 
 ```bash
-grep -h fastcgi_pass /home/<USUARIO>/conf/web/<DOMINIO>/nginx*.conf   # p. ej. unix:/run/php/php8.5-fpm-<DOMINIO>.sock
+C=/home/<USUARIO>/conf/web/<DOMINIO>
+RAIZ=/home/<USUARIO>/web/<DOMINIO>/public_html/public      # la carpeta public/ del checkout
+APACHE=$(grep -m1 -oE 'proxy_pass +https://[^;]+' "$C/nginx.ssl.conf" | awk '{print $2}')
+SOCKET=unix:$(grep -hoE '^listen = .*' /etc/php/8.5/fpm/pool.d/<DOMINIO>.conf | cut -d' ' -f3)
+cp deploy/hestia/nginx-http-map.conf /etc/nginx/conf.d/social-scheduler-map.conf
+sed -e "s#<APACHE>#$APACHE#" -e "s#<BACKEND_PHP>#$SOCKET#" -e "s#<RAIZ>#$RAIZ#" \
+  deploy/hestia/nginx-overrides.conf > "$C/nginx.ssl.conf_social-scheduler"
+nginx -t && systemctl reload nginx
 ```
 
-Repite la sustitución si cambias la versión de PHP del dominio: el socket lleva el número. Un `try_files … /index.php` en una ubicación grande no funciona: la redirección interna vuelve a comprobar el tamaño con el valor por defecto y responde 413.
+Los marcadores de los comentarios también se sustituyen y no afecta. Para deshacerlo, borra los dos ficheros y recarga Nginx. Repite la instalación si cambia la versión de PHP del dominio: el socket lleva el número.
 
-**Pendiente de aplicar en el VPS.** Comprobación, sin sesión ni clave (deben dar 413 las dos de `login` y otro código las demás):
+Comprobación, sin sesión ni clave (deben dar 413 las dos de `login` y otro código las demás):
 
 ```bash
 head -c 11000000 /dev/zero > /tmp/11mb

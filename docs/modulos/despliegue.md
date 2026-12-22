@@ -51,7 +51,7 @@ Con la URL de ngrok de desarrollo ya registrada, añade estas **sin quitar** las
 ## Pasos
 
 1. Crea el dominio, TLS y BD con `v-add-web-domain`, `v-add-letsencrypt-domain` y `v-add-database`. Tras clonar en `app/` en el paso 3, fija `app/public/` como docroot con el [paso 2.1 de la guía de Hestia](../../deploy/hestia/README.md#21-plantilla-laravel). En un VPS existente, comprueba qué directorio contiene `artisan` y que el docroot efectivo corresponde a su subdirectorio `public/`. La comprobación del VPS está pendiente de M-06.
-2. Ajustes de Nginx (`deploy/hestia/nginx-overrides.conf`, con `<BACKEND_PHP>` sustituido) y PHP-FPM (`upload_max_filesize=512M`, `post_max_size=512M`, `memory_limit=256M`, `max_execution_time=300`; con media local las subidas pasan por PHP).
+2. Ajustes de Nginx ([instalación](../../deploy/hestia/README.md#tamaño-del-cuerpo-por-ubicación) de `deploy/hestia/nginx-overrides.conf`) y PHP-FPM (`upload_max_filesize=512M`, `post_max_size=512M`, `memory_limit=256M`, `max_execution_time=300`; con media local las subidas pasan por PHP).
 3. Primera instalación: clona el repositorio en el directorio del checkout elegido en el paso 1. Desde allí ejecuta `cp .env.production.example .env`, `chmod 600 .env`, `composer install --no-dev`, `php artisan key:generate` y `php artisan migrate --force`.
 4. Configura el scheduler y los workers. Usa cinco tareas en el cron de Hestia o deja solo el scheduler en cron y ejecuta los workers en systemd. Ambas opciones requieren la unidad `scheduler-studio` con la configuración por defecto. Consulta [Cron y workers](#cron-y-workers).
 5. Comprobar que procesan: `app:queue-probe` y `app:health`.
@@ -368,7 +368,7 @@ Nunca pongas `MEDIA_DISK=public`: toda la media (también la no publicada y los 
 
 ### Requisitos con disco local
 
-- **Tamaño de subida.** El fichero pasa por Nginx y PHP-FPM: sube a la vez `client_max_body_size` de su ubicación (Nginx, `nginx-overrides.conf`, 512m; ver [tamaños por ubicación](../../deploy/hestia/README.md#tamaño-del-cuerpo-por-ubicación)) y `upload_max_filesize`/`post_max_size` (PHP del dominio en Hestia, 512M), y `max_execution_time=300` para vídeos grandes. La aplicación rechaza antes lo que no cabe: `MEDIA_MAX_VIDEO_BYTES` vale 512 MiB con este disco; si subes los límites del servidor, súbelo también.
+- **Tamaño de subida.** El fichero pasa por Nginx, Apache y PHP-FPM: sube a la vez `client_max_body_size` de su ubicación (Nginx, `nginx-overrides.conf`, 512m; ver [tamaños por ubicación](../../deploy/hestia/README.md#tamaño-del-cuerpo-por-ubicación)) y `upload_max_filesize`/`post_max_size` (PHP del dominio en Hestia, 512M), y `max_execution_time=300` para vídeos grandes. La aplicación rechaza antes lo que no cabe: `MEDIA_MAX_VIDEO_BYTES` vale 512 MiB con este disco; si subes los límites del servidor, súbelo también.
 - **Asistente de Claude.** Nginx corta las peticiones web a los 60 s (`fastcgi_read_timeout`). `AI_ASSISTANT_TIMEOUT` vale 50 s por defecto y tiene un máximo de 55 s. El trabajo del resumen semanal dispone de 100 s para la preparación y la entrega.
 - **Cloudflare (plan gratuito) corta las peticiones de más de 100 MB.** Con el proxy activo, un vídeo de más de 100 MB falla al subirlo. Para vídeos mayores: subir sin proxy (nube gris) o pasar a R2, que sube directo sin atravesar Cloudflare.
 - **Cloudflare no debe cachear ni retar `/storage/*`**: Meta y Google descargan la media de ahí. Va en la misma regla de *Bypass* y de omisión del WAF que `/mcp` y `/oauth/*` (ver [Cloudflare delante](#cloudflare-delante)).

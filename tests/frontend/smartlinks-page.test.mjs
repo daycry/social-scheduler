@@ -52,6 +52,22 @@ test('cambiar de página con bloques sin guardar pide confirmación', async t =>
     assert.equal(view.requests.length, 0);
 });
 
+test('mientras se guarda no se puede lanzar otra acción que interrumpa el guardado', async t => {
+    const pending = Promise.withResolvers();
+    const view = await open(t, () => pending.promise, { props: { ...structuredClone(pageProps), stats: { ...pageProps.stats, subscribers: 1 }, subscribers: [{ id: 'u1', email: 'ana@example.test', created_at: '2026-12-01T10:00:00Z' }] } });
+    const actions = () => ['Guardar', 'Eliminar SmartLink', 'Acortar', 'Desactivar', 'Eliminar'].map(name => {
+        const buttons = view.all('button').filter(node => node.textContent.trim() === name);
+        assert.ok(buttons.length, name);
+        return buttons.every(button => button.disabled);
+    });
+    assert.deepEqual(actions(), [false, false, false, false, false]);
+    await view.submit(view.find('form'));
+    assert.deepEqual(actions(), [true, true, true, true, true]);
+    pending.resolve({ props: structuredClone(pageProps) });
+    await settle();
+    assert.equal(view.all('button').find(node => node.textContent.trim() === 'Guardar').disabled, false);
+});
+
 test('lo que se escribe mientras se guarda no se pierde ni se da por guardado', async t => {
     const pending = Promise.withResolvers();
     const view = await open(t, () => pending.promise);

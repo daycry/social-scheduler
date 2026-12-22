@@ -14,9 +14,11 @@ import { computed, ref } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 
 import { useNetworks } from '@/Composables/useNetworks';
+import { useActionLock } from '@/Composables/useActionLock';
 import { useConfirm } from '@/Composables/useConfirm';
 
 const ask = useConfirm();
+const busy = useActionLock(); // acortar un enlace a mitad del guardado lo cortaría, y los bloques nuevos se quedarían sin identificador
 
 /**
  * SmartLinks (PA-07): microsite «link in bio» de la marca con título, bio, avatar, bloques (enlace / cabecera) y tema.
@@ -477,11 +479,12 @@ const hexDraft = computed({
                         </FormField>
 
                         <div class="flex items-center gap-4">
-                            <PrimaryButton :disabled="form.processing">Guardar</PrimaryButton>
+                            <PrimaryButton :disabled="busy">Guardar</PrimaryButton>
                             <button
                                 v-if="link"
                                 type="button"
                                 class="text-sm font-medium text-danger underline"
+                                :disabled="busy"
                                 @click="destroy"
                                 >Eliminar SmartLink</button
                             >
@@ -492,13 +495,14 @@ const hexDraft = computed({
                         :link-id="link?.id"
                         :count="stats?.subscribers ?? 0"
                         :subscribers="subscribers"
+                        :busy="busy"
                     />
 
                     <SmartLinkPreview :draft="form" :images="images" :default-color="defaults.theme_color" />
                 </div>
             </template>
 
-            <ShortLinks :links="short_links" />
+            <ShortLinks :links="short_links" :busy="busy" />
         </div>
         <UnsavedGuard :dirty="form.isDirty" place="en tu SmartLink" />
     </AuthenticatedLayout>

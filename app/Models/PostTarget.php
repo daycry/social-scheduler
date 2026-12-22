@@ -117,6 +117,8 @@ class PostTarget extends Model
     public function deliveryInDoubt(): bool
     {
         return $this->delivery_uncertain || $this->error_code === UnverifiablePublishException::CODE
+            // La creacion se envio y el worker murio antes de anotar el resultado.
+            || ($this->progress['posting'] ?? false) === true
             // `reconcile` guarda tambien envios que la red rechazo: `doubt` los distingue (los guardados antes de existir no lo llevan).
             || (isset($this->progress['reconcile']) && ($this->progress['reconcile']['doubt'] ?? true))
             // La red acepto el contenido y nunca dijo como acabo.

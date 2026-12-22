@@ -143,7 +143,7 @@ test('una búsqueda pendiente no impide abrir el diseño recién creado', async 
             await route.continue();
         });
         const catalog = page.getByRole('region', { name: 'Elige un diseño', exact: true });
-        const use = catalog.getByRole('button', { name: /^Usar plantilla/ }).first();
+        const use = catalog.getByRole('button', { name: /^Usar plantilla Portada editorial/ });
         await expect(use).toBeVisible();
         const opening = page.waitForRequest((request) => request.url().endsWith('/edit'));
         await use.click();

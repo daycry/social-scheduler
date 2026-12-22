@@ -5,6 +5,12 @@ namespace App\Services\Studio;
 /** Palette roles for the system catalog. The editor uses the same rules in palette.js. */
 final class StudioTemplatePalette
 {
+    /** Contraste que se pide al elegir el color de un texto. */
+    public const TEXT_MINIMUM = 4.5;
+
+    /** Por debajo de este contraste un texto ya no se lee. */
+    public const TEXT_LEGIBLE = 3.0;
+
     private const DARK_LUMINANCE = 0.1;
 
     /** Blanco y negro en la forma de `key`. */
@@ -66,7 +72,7 @@ final class StudioTemplatePalette
      * Las tarjetas son blancas salvo que desaparezcan sobre el papel; entonces se tiñen con la tinta.
      * `block` es un segundo bloque junto al acento: la tinta, o su versión aclarada si la marca usa el mismo color para ambos.
      */
-    private static function withSurfaces(string $ink, string $accent, string $paper, string $pop): array
+    public static function withSurfaces(string $ink, string $accent, string $paper, string $pop): array
     {
         $dark = self::luminance($paper) < self::DARK_LUMINANCE;
         $card = ! $dark && self::contrast('#ffffff', $paper) >= 1.08 ? '#ffffff' : self::mix($paper, $ink, $dark ? 0.12 : 0.07);
@@ -124,14 +130,12 @@ final class StudioTemplatePalette
 
     public static function luminance(string $color): float
     {
-        $luminance = 0.0;
-        $rgb = self::channels($color);
-        foreach ([0.2126, 0.7152, 0.0722] as $index => $weight) {
-            $channel = $rgb[$index] / 255;
-            $luminance += $weight * ($channel <= 0.04045 ? $channel / 12.92 : (($channel + 0.055) / 1.055) ** 2.4);
-        }
+        // Corregir un diseño grande mide cientos de miles de contrastes: los 256 valores de un canal se calculan una vez.
+        static $linear = null;
+        $linear ??= array_map(fn (int $value): float => $value / 255 <= 0.04045 ? $value / 255 / 12.92 : (($value / 255 + 0.055) / 1.055) ** 2.4, range(0, 255));
+        $rgb = hexdec(substr(self::expanded($color), 0, 6));
 
-        return $luminance;
+        return 0.2126 * $linear[$rgb >> 16] + 0.7152 * $linear[$rgb >> 8 & 0xFF] + 0.0722 * $linear[$rgb & 0xFF];
     }
 
     private static function channels(string $color): array

@@ -62,7 +62,7 @@ class StudioDocument
         if (($document['schema_version'] ?? null) === 2) {
             return $this->timeline->validate($user, $brand, $document, $this);
         }
-        $this->keys($document, ['schema_version', 'width', 'height', 'pages', 'theme'], 'document');
+        $this->keys($document, ['schema_version', 'width', 'height', 'pages', 'theme', 'kit'], 'document');
         $encoded = json_encode($document, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_LINE_TERMINATORS);
         $this->ensure($encoded !== false && strlen($encoded) <= 2 * 1024 * 1024, 'document', 'El documento supera el límite de 2 MiB o contiene valores no finitos.');
         $this->ensure(($document['schema_version'] ?? null) === 1, 'document.schema_version', 'Versión de documento no compatible.');
@@ -73,6 +73,9 @@ class StudioDocument
         $this->ensure(is_array($pages) && array_is_list($pages) && count($pages) >= 1 && count($pages) <= 100, 'document.pages', 'Indica entre 1 y 100 páginas.');
         if (array_key_exists('theme', $document)) {
             $this->documentTheme($document['theme']);
+        }
+        if (array_key_exists('kit', $document)) {
+            $this->appliedKit($document['kit']);
         }
         $seen = [];
         $needed = [];
@@ -532,6 +535,18 @@ class StudioDocument
         $palette = $theme['palette'] ?? null;
         $this->ensure(is_array($palette) && array_is_list($palette) && count($palette) === 4 && array_all($palette, self::color(...)), 'document.theme.palette', 'Indica los colores de tinta, acento, papel y contrapunto.');
         $this->ensure(! array_key_exists('darkPaper', $theme) || self::color($theme['darkPaper']), 'document.theme.darkPaper', 'El papel oscuro debe ser un color hexadecimal.');
+    }
+
+    /** Último kit que recibió el diseño: sus colores, la función de cada uno y si hubo que deducirla porque el diseño no era de la marca. */
+    private function appliedKit(mixed $kit): void
+    {
+        $this->ensure(is_array($kit), 'document.kit', 'El kit aplicado debe ser un objeto.');
+        $this->keys($kit, ['palette', 'roles', 'deduced'], 'document.kit');
+        foreach (['palette' => [1, 50], 'roles' => [4, 4]] as $key => [$minimum, $maximum]) {
+            $colors = $kit[$key] ?? null;
+            $this->ensure(is_array($colors) && array_is_list($colors) && count($colors) >= $minimum && count($colors) <= $maximum && array_all($colors, self::color(...)), 'document.kit.'.$key, 'Los colores del kit aplicado no son válidos.');
+        }
+        $this->ensure(is_bool($kit['deduced'] ?? null), 'document.kit.deduced', 'Indica si se dedujo la función de cada color.');
     }
 
     /** Papeles de tema de una página o capa: qué color o fuente de la marca sigue cada propiedad y el último valor que recibió. */

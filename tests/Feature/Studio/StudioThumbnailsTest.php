@@ -80,6 +80,21 @@ test('Miniaturas: el job renderiza solo la primera pagina reducida, la guarda po
     $this->get('/studio/thumbnails/'.$design->uuid.'/'.$this->user->uuid)->assertForbidden();
 });
 
+test('Miniaturas: si el archivo ya no está en el disco, el siguiente listado la vuelve a pedir', function () {
+    thumbRender();
+    (new RenderStudioThumbnail($this->design->id))->handle(app(StudioThumbnails::class));
+    $list = fn () => app(StudioThumbnails::class)->decorate($this->user, [['id' => $this->design->uuid, 'revision' => 1, 'deleted_at' => null]])[0];
+    $url = $list()['thumbnail_url'];
+    Storage::disk('local')->deleteDirectory(StudioThumbnails::ROOT);
+
+    $this->actingAs($this->user)->get($url)->assertNotFound();
+    expect($list())->toMatchArray(['thumbnail_url' => null, 'thumbnail_status' => 'pending']);
+    Queue::assertPushed(RenderStudioThumbnail::class, 1);
+
+    (new RenderStudioThumbnail($this->design->id))->handle(app(StudioThumbnails::class));
+    $this->get($list()['thumbnail_url'])->assertOk();
+});
+
 test('Miniaturas: editar el diseno invalida la miniatura, se vuelve a encolar y la anterior se borra al regenerar', function () {
     thumbRender();
     (new RenderStudioThumbnail($this->design->id))->handle(app(StudioThumbnails::class));

@@ -339,6 +339,17 @@ test('no se crea un lote que no puede dar nada', function (Closure $changes, str
     'sin clave' => [fn () => ['request_key' => ''], 'request_key'],
 ]);
 
+test('sin ninguna columna elegida, la revisión y la creación explican qué falta', function () {
+    $message = 'Elige al menos una columna: sin ninguna, todos los diseños serían iguales.';
+    DB::table('studio_designs')->where('id', $this->design->id)->update(['document' => str_replace('{{precio}}', '1', $this->design->getRawOriginal('document'))]);
+    $empty = ($this->payload)(['mapping' => ['slots' => []]]);
+
+    $this->postJson(route('studio.bulk.preview', $this->design), $empty)->assertOk()->assertJsonPath('issues', [['field' => 'mapping.slots', 'message' => $message]]);
+    $this->postJson(route('studio.bulk.store', $this->design), $empty)->assertUnprocessable()->assertExactJson(['message' => $message, 'errors' => ['mapping.slots' => [$message]]]);
+    $this->postJson(route('studio.bulk.preview', $this->design), ($this->payload)(['mapping' => ['name_column' => 'Título']]))->assertUnprocessable()
+        ->assertJsonPath('message', 'El campo mapping.slots debe estar presente cuando mapping está presente.');
+});
+
 test('un diseño con línea de tiempo se rechaza con su motivo', function () {
     DB::table('studio_designs')->where('id', $this->design->id)->update(['document' => json_encode(['schema_version' => 2] + bulkDocument($this->original->uuid))]);
     $this->postJson(route('studio.bulk.preview', $this->design))->assertUnprocessable()->assertJsonValidationErrors('design');

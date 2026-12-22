@@ -75,6 +75,12 @@ class StudioThumbnails
         return $rows;
     }
 
+    /** El archivo anotado no está en el disco: se olvida para que el siguiente listado la vuelva a pedir, salvo que ya haya otra. */
+    public function forgetMissing(string $design, string $path): void
+    {
+        DB::table('studio_designs')->where('uuid', $design)->where('thumbnail_path', $path)->update(['thumbnail_path' => null]);
+    }
+
     /** Renderiza la miniatura de la revision actual del diseno (la que lee al empezar). No lanza: un fallo solo aplaza esa revision. */
     public function generate(int $designId): void
     {
